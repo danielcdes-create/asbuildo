@@ -68,6 +68,18 @@ describe('guia as-built — cobertura e ferramentas', () => {
     }
   });
 
+  it('inclui coleta de rodapé (altura, espessura e notas)', () => {
+    const steps = getAllSteps();
+    const ids = steps.map((s) => s.id);
+    assert.ok(ids.includes('baseboard_height'));
+    assert.ok(ids.includes('baseboard_thickness'));
+    assert.ok(ids.includes('baseboard_note'));
+    const h = steps.find((s) => s.id === 'baseboard_height');
+    assert.match(h.title + h.how, /rodapé|NPA|piso/i);
+    assert.equal(h.kind, 'measure');
+    assert.equal(h.unit, 'mm');
+  });
+
   it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {
     const m = toolMentionsPresent();
     assert.equal(m.hasD9, true);

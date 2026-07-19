@@ -91,6 +91,8 @@ export const MEASURE_ROLES = {
   tank_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true },
   outlet_height_main: { role: 'height', label: 'Altura tomada', axis: 'Z', fromNPA: true },
   switch_height: { role: 'height', label: 'Altura interruptor', axis: 'Z', fromNPA: true },
+  baseboard_height: { role: 'height', label: 'Altura do rodapé', axis: 'Z', fromNPA: true },
+  baseboard_thickness: { role: 'depth', label: 'Espessura do rodapé', axis: 'Y', fromNPA: false },
   ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
   ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
   ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },

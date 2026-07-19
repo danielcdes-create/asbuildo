@@ -235,6 +235,39 @@ const illustrations = {
     ${label(320, 90, 'Δh = |h1 − h2|  →  i% = (Δh/L)×100', { size: 13, fill: ACCENT })}
   `),
 
+  // —— baseboard (rodapé) ——
+  baseboard_height: svg(`
+    ${label(320, 36, 'Rodapé — altura (NPA → topo)', { size: 17 })}
+    <rect x="120" y="70" width="28" height="220" fill="${STROKE}"/>
+    <rect x="148" y="240" width="36" height="50" fill="${ACCENT}" opacity="0.85"/>
+    <rect x="100" y="290" width="400" height="16" fill="${STROKE}"/>
+    ${dimV(220, 240, 290, 'altura')}
+    ${label(320, 200, 'parede', { size: 13, fill: MUTED })}
+    ${label(166, 270, 'rodapé', { size: 12, fill: TEXT, anchor: 'start' })}
+    ${label(320, 330, 'Do piso acabado até o topo do rodapé', { size: 13, fill: MUTED })}
+  `),
+
+  baseboard_thickness: svg(`
+    ${label(320, 36, 'Rodapé — espessura / projeção', { size: 17 })}
+    <rect x="200" y="80" width="24" height="200" fill="${STROKE}"/>
+    <rect x="224" y="220" width="50" height="60" fill="${ACCENT}" opacity="0.85"/>
+    <rect x="160" y="280" width="320" height="16" fill="${STROKE}"/>
+    ${dimH(224, 274, 200, 'espessura')}
+    ${label(212, 150, 'parede', { size: 12, fill: MUTED })}
+    ${label(320, 320, 'Quanto o rodapé “sai” da parede', { size: 13, fill: MUTED })}
+  `),
+
+  baseboard_note: svg(`
+    ${label(320, 36, 'Rodapé — onde existe e observações', { size: 16 })}
+    <rect x="80" y="90" width="480" height="18" fill="${STROKE}"/>
+    <rect x="80" y="108" width="480" height="40" fill="${ACCENT}" opacity="0.5"/>
+    <rect x="200" y="90" width="80" height="58" fill="${BG}" stroke="${WARN}" stroke-width="2" stroke-dasharray="5 4"/>
+    ${label(240, 125, 'vão', { size: 12, fill: WARN })}
+    ${label(320, 180, 'Marque no croqui: paredes com / sem rodapé', { size: 14 })}
+    ${label(320, 220, 'Material · se mantém ou remove · trechos quebrados', { size: 13, fill: MUTED })}
+    ${label(320, 280, 'Importante para sapatas e módulos baixos', { size: 13, fill: ACCENT2 })}
+  `),
+
   // —— openings ——
   door_width: svg(`
     ${label(320, 36, 'Porta — largura do vão', { size: 18 })}
@@ -455,6 +488,9 @@ const stepMap = {
   ceiling_wall_mid_B: 'ceiling_height',
   ceiling_extremes_note: 'ceiling_plan',
   ceiling_slope_howto: 'ceiling_slope',
+  baseboard_height: 'baseboard_height',
+  baseboard_thickness: 'baseboard_thickness',
+  baseboard_note: 'baseboard_note',
   countertop_height: 'countertop_height',
   tank_height: 'tank_height',
   window_sill_height: 'window_sill',
