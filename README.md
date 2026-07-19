@@ -105,6 +105,8 @@ Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas prátic
 | `js/domain/dimensions.js` | Labels, eixos, grupos de elementos |
 | `js/domain/export.js` | Relatório + CAD/BIM texto/JSON |
 | `js/domain/guide.js` | Sequência as-built + dicas D9 Pro / trena 5 m |
+| `assets/guide/*.svg` | Ilustrações de exemplo por etapa (esquemas simples) |
+| `scripts/gen-guide-illustrations.mjs` | Regenera os SVGs padronizados |
 | `js/app.js` | UI |
 | `test/` | Testes unitários (`node:test`) |
 

@@ -60,6 +60,14 @@ describe('guia as-built — cobertura e ferramentas', () => {
     assert.match(blob, /arctan|razão|1:\s*\(|porcentagem|i\s*\(%\)/i);
   });
 
+  it('cada etapa tem ilustração de exemplo mapeada', () => {
+    const steps = getAllSteps();
+    for (const s of steps) {
+      assert.ok(s.image, `step ${s.id} deve ter image`);
+      assert.match(s.image, /^assets\/guide\/.+\.svg$/);
+    }
+  });
+
   it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {
     const m = toolMentionsPresent();
     assert.equal(m.hasD9, true);

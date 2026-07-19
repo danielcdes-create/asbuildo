@@ -216,6 +216,24 @@ function renderGuideStep() {
   $('step-section').title = `Seção do guia: ${step.section}. Agrupa etapas parecidas (segurança, planta, alturas…).`;
   $('step-title').textContent = step.title;
   $('step-title').title = step.title;
+
+  // Ilustração de exemplo (SVG estático em assets/guide)
+  const imgWrap = $('step-image-wrap');
+  const img = $('step-image');
+  const cap = $('step-image-caption');
+  if (step.image) {
+    img.src = step.image;
+    img.alt = `Exemplo visual: ${step.title}`;
+    img.title = `Desenho simples de como fazer: “${step.title}”. Setas azuis = o que medir. É só um esquema — o seu cômodo pode ser diferente.`;
+    if (cap) {
+      cap.textContent = `Exemplo visual · ${step.title}`;
+    }
+    imgWrap?.classList.remove('hidden');
+  } else {
+    img.removeAttribute('src');
+    imgWrap?.classList.add('hidden');
+  }
+
   $('step-why').innerHTML = `<strong>Por quê:</strong> ${step.why}`;
   $('step-why').title = `Por que medir isso: ${step.why}`;
   $('step-how').innerHTML = `<strong>Como:</strong> ${step.how}`;

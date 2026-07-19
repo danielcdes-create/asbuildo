@@ -13,8 +13,11 @@
  *   toolTip: string,
  *   unit: 'mm'|null,
  *   required: boolean,
+ *   image?: string|null,
  * }} GuideStep
  */
+
+import { getStepImage } from './guideImages.js';
 
 /** @type {GuideStep[]} */
 export const GUIDE_STEPS = [
@@ -562,17 +565,26 @@ export const GUIDE_STEPS = [
 ];
 
 /**
+ * Enriquece o passo com caminho da ilustração de exemplo (SVG em assets/guide).
+ * @param {GuideStep} step
+ * @returns {GuideStep}
+ */
+function withImage(step) {
+  return { ...step, image: getStepImage(step.id) };
+}
+
+/**
  * @returns {GuideStep[]}
  */
 export function getAllSteps() {
-  return GUIDE_STEPS;
+  return GUIDE_STEPS.map(withImage);
 }
 
 /**
  * @returns {GuideStep[]}
  */
 export function getMeasureSteps() {
-  return GUIDE_STEPS.filter((s) => s.kind === 'measure');
+  return getAllSteps().filter((s) => s.kind === 'measure');
 }
 
 /**
@@ -580,7 +592,8 @@ export function getMeasureSteps() {
  * @returns {GuideStep|undefined}
  */
 export function getStepById(id) {
-  return GUIDE_STEPS.find((s) => s.id === id);
+  const step = GUIDE_STEPS.find((s) => s.id === id);
+  return step ? withImage(step) : undefined;
 }
 
 /**

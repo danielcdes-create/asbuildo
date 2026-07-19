@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
+  <rect width="100%" height="100%" rx="16" fill="#1a2332"/>
+  
+    <text x="320" y="36" fill="#e8eef6" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Altura do tanque (borda)</text>
+    <rect x="200" y="120" width="240" height="100" rx="8" fill="#243044" stroke="#8b9cb3" stroke-width="4"/>
+    <ellipse cx="320" cy="170" rx="70" ry="30" fill="#1a2332" stroke="#3d9cf0" stroke-width="2"/>
+    <rect x="180" y="280" width="280" height="16" fill="#8b9cb3"/>
+    
+  <line x1="480" y1="120" x2="480" y2="280" stroke="#3d9cf0" stroke-width="2.5"/>
+  <polygon points="480,120 475,130 485,130" fill="#3d9cf0"/>
+  <polygon points="480,280 475,270 485,270" fill="#3d9cf0"/>
+  <text x="494" y="205" fill="#3d9cf0" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">até a borda</text>
+  
+  
+</svg>

@@ -345,6 +345,33 @@ footer {
   display: none !important;
 }
 
+/* Ilustração de exemplo por etapa do guia */
+.step-image-wrap {
+  margin: 0.85rem 0 1rem;
+  padding: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.step-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 280px;
+  object-fit: contain;
+  background: #1a2332;
+}
+
+.step-image-caption {
+  margin: 0;
+  padding: 0.4rem 0.75rem 0.55rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+}
+
 #file-protocol-banner {
   background: rgba(240, 180, 41, 0.15);
   border: 1px solid var(--warn);
