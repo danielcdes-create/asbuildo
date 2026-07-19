@@ -25,19 +25,29 @@ function settingsOf(session) {
  */
 export function exportHumanReport(session, steps) {
   const s = settingsOf(session);
+  const scope = session.surveyScope;
+  const modList = scope?.modules
+    ? Object.entries(scope.modules)
+        .filter(([, on]) => on)
+        .map(([id]) => id)
+        .join(', ')
+    : '(não definido)';
   const lines = [
     'ASBUILDO — Relatório de as-built',
     `Sessão: ${session.id}`,
     `Data: ${session.createdAt}`,
     `Responsável: ${session.surveyorName || '(não informado)'}`,
     `Descrição: ${session.basicDescription}`,
+    `Perfil do levantamento: ${scope?.profileId || session.roomType || 'generic'}`,
+    `Módulos ativos: ${modList}`,
+    'Nota: a foto é evidência/contexto; a lista de medidas vem do perfil+módulos (não de IA na imagem).',
     '',
     unitLegend(s),
     settingsTooltip(s),
     '',
     s.conventionsNote,
     '',
-    '--- Medidas pontuais (rótulos explícitos) ---',
+    '--- Medidas pontuais do escopo (rótulos explícitos) ---',
     '',
   ];
 

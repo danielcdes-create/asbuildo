@@ -1,5 +1,8 @@
 /**
- * Catálogo de etapas as-built para cozinha / área de serviço.
+ * Catálogo completo de etapas as-built (biblioteca).
+ * O que aparece na sessão depende do SurveyScope (perfil + módulos),
+ * NÃO da foto automaticamente — a foto é evidência/contexto.
+ *
  * Linguagem para leigo; ferramentas: Mileseey D9 Pro + trena de 5 m.
  *
  * @typedef {'safety'|'setup'|'measure'|'check'|'note'} StepKind
@@ -18,7 +21,9 @@
  */
 
 import { getStepImage } from './guideImages.js';
+import { filterStepsByScope } from './profiles.js';
 
+/** Biblioteca completa de etapas (filtrar com getAllSteps(scope)). */
 /** @type {GuideStep[]} */
 export const GUIDE_STEPS = [
   // —— Segurança e preparação ——
@@ -28,7 +33,7 @@ export const GUIDE_STEPS = [
     kind: 'safety',
     title: 'Calçado e piso',
     why: 'Piso perto de pia e tanque pode estar molhado e escorregadio.',
-    how: 'Use calçado antiderrapante. Seque o piso antes de medir. Não obstrua portas de saída.',
+    how: 'Use calçado antiderrapante. Seque o piso se estiver molhado. Não obstrua portas de saída.',
     toolTip: 'Nenhuma trena ainda — só preparação.',
     unit: null,
     required: false,
@@ -37,9 +42,9 @@ export const GUIDE_STEPS = [
     id: 'safety_pets_ladder',
     section: 'Segurança',
     kind: 'safety',
-    title: 'Pets, escada e eletros',
+    title: 'Pets, escada e objetos',
     why: 'Tropeços e quedas são as principais causas de acidente em levantamento.',
-    how: 'Coloque pets em outro cômodo. Nunca suba em bancada, fogão ou geladeira — use escada estável, de preferência com ajuda. Cuidado com tomadas e ponto de gás do fogão.',
+    how: 'Coloque pets em outro cômodo. Nunca suba em móveis ou eletros — use escada estável, de preferência com ajuda. Cuidado com tomadas e, se houver, ponto de gás.',
     toolTip: 'Trabalhe em dupla quando possível: um mede, outro anota no app.',
     unit: null,
     required: false,
@@ -50,7 +55,7 @@ export const GUIDE_STEPS = [
     kind: 'setup',
     title: 'Fotos gerais e croqui',
     why: 'Fotos e croqui amarram as medidas aos cantos reais do ambiente.',
-    how: 'Tire fotos de todos os ângulos. No papel, desenhe a planta baixa e numere as paredes (A, B, C…). Marque pilar, porta, janela, geladeira, fogão, bancada e tanque.',
+    how: 'Tire fotos de todos os ângulos. No papel, desenhe a planta baixa e numere as paredes (A, B, C…). Marque o que existir: porta, janela, pilar, móveis fixos relevantes.',
     toolTip: 'Nas fotos de detalhe, deixe a trena de 5 m ou o laser Mileseey D9 Pro visível como escala.',
     unit: null,
     required: false,
@@ -61,7 +66,7 @@ export const GUIDE_STEPS = [
     kind: 'setup',
     title: 'Ponto de origem (datum)',
     why: 'Todas as posições devem partir do mesmo ponto para o croqui fechar.',
-    how: 'Escolha um canto fixo (ex.: canto da parede junto à porta ou face do pilar estrutural). Marque com fita crepe se precisar. Sempre meça a partir das faces acabadas das paredes.',
+    how: 'Escolha um canto fixo (ex.: canto da parede junto à porta ou face de um pilar). Marque com fita crepe se precisar. Sempre meça a partir das faces acabadas das paredes.',
     toolTip: 'Use o Mileseey D9 Pro do canto ao alvo (modo distância simples). Confirme com a trena de 5 m se o laser não “vê” bem o canto.',
     unit: null,
     required: false,
@@ -72,9 +77,9 @@ export const GUIDE_STEPS = [
     id: 'wall_A_length',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Comprimento da parede A (perímetro)',
-    why: 'Define o contorno da cozinha/área de serviço no croqui.',
-    how: 'Do canto de origem, meça o primeiro trecho de parede no sentido horário. Anote 3 vezes o mesmo vão.',
+    title: 'Comprimento da parede / trecho A (perímetro)',
+    why: 'Define o contorno do ambiente no croqui (qualquer cômodo).',
+    how: 'Do canto de origem, meça o primeiro trecho de parede no sentido horário. Anote 3 vezes o mesmo vão. Se o croqui tiver mais de 3 lados, use as notas para trechos D, E…',
     toolTip: 'Preferência: Mileseey D9 Pro (face a face, alvo na parede oposta ou canto). Trena de 5 m se o vão for curto ou houver obstáculo no laser.',
     unit: 'mm',
     required: true,
@@ -83,9 +88,9 @@ export const GUIDE_STEPS = [
     id: 'wall_B_length',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Comprimento da parede B',
+    title: 'Comprimento da parede / trecho B',
     why: 'Fecha o perímetro com a parede adjacente.',
-    how: 'Meça o próximo segmento de parede no mesmo sentido. Se houver recuo ou pilar, meça cada face separadamente depois.',
+    how: 'Meça o próximo segmento de parede no mesmo sentido. Se houver recuo, meça cada face separadamente e anote.',
     toolTip: 'Mileseey D9 Pro: mantenha o aparelho nivelado. Em vão > 5 m, use só o laser (a trena de 5 m não alcança).',
     unit: 'mm',
     required: true,
@@ -94,9 +99,9 @@ export const GUIDE_STEPS = [
     id: 'wall_C_length',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Comprimento da parede C',
-    why: 'Completa o perímetro principal.',
-    how: 'Continue no sentido horário até cobrir todas as faces do contorno. Repita para cada segmento extra (D, E…) se o croqui tiver mais lados.',
+    title: 'Comprimento da parede / trecho C',
+    why: 'Completa o perímetro principal (ambientes retangulares típicos).',
+    how: 'Continue no sentido horário. Ambientes com mais lados: registre trechos extras nas notas ou em fotos com croqui.',
     toolTip: 'D9 Pro em modo contínuo ajuda a “varrer” até achar o canto. Trave a leitura e confira com trena de 5 m quando couber.',
     unit: 'mm',
     required: true,
@@ -105,9 +110,9 @@ export const GUIDE_STEPS = [
     id: 'width_near_fridge',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Largura do espaço (perto da geladeira)',
-    why: 'Larguras em 3 pontos mostram se as paredes estão paralelas.',
-    how: 'Meça a largura livre de parede a parede na região da geladeira (ou onde ela fica / ficará).',
+    title: 'Largura do espaço — zona 1',
+    why: 'Larguras em 3 pontos mostram se as paredes estão paralelas (válido em qualquer cômodo).',
+    how: 'Meça parede a parede em um 1º ponto característico (ex.: perto de um móvel principal, da porta ou da cama). Anote nas notas qual ponto usou.',
     toolTip: 'Mileseey D9 Pro: aponte perpendicular à parede oposta. Evite medir em ângulo (aumenta o valor).',
     unit: 'mm',
     required: true,
@@ -116,10 +121,10 @@ export const GUIDE_STEPS = [
     id: 'width_near_stove',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Largura do espaço (perto do fogão)',
+    title: 'Largura do espaço — zona 2',
     why: 'Segundo ponto de largura para detectar afunilamento.',
-    how: 'Mesma lógica na altura do fogão. Compare mentalmente com a largura da geladeira — diferenças grandes pedem mais atenção no esquadro.',
-    toolTip: 'Trena de 5 m é boa aqui se o laser bater em botijões, forno ou utensílios.',
+    how: 'Outro ponto ao longo do ambiente (ex.: meio do cômodo ou outro móvel). Compare com a zona 1.',
+    toolTip: 'Trena de 5 m se o laser bater em móveis ou obstáculos.',
     unit: 'mm',
     required: true,
   },
@@ -127,10 +132,10 @@ export const GUIDE_STEPS = [
     id: 'width_near_sink',
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: 'Largura do espaço (perto do tanque/pia)',
-    why: 'Terceiro ponto de largura (boa prática do guia as-built).',
-    how: 'Meça na região do tanque ou pia. Anote se o peitoril da janela interfere no caminho da trena.',
-    toolTip: 'D9 Pro: se a janela refletir o laser, use alvo opaco ou a trena de 5 m.',
+    title: 'Largura do espaço — zona 3',
+    why: 'Terceiro ponto de largura (boa prática as-built).',
+    how: 'Terceiro ponto distinto (ex.: perto da janela ou do fundo do cômodo). Anote o local nas notas.',
+    toolTip: 'D9 Pro: se vidro refletir o laser, use alvo opaco ou a trena de 5 m.',
     unit: 'mm',
     required: true,
   },
@@ -607,26 +612,40 @@ function withImage(step) {
 }
 
 /**
+ * Biblioteca completa (sem filtro de perfil).
  * @returns {GuideStep[]}
  */
-export function getAllSteps() {
+export function getCatalogSteps() {
   return GUIDE_STEPS.map(withImage);
 }
 
 /**
+ * Etapas ativas para o escopo da sessão (perfil + módulos).
+ * @param {import('./profiles.js').SurveyScope|null|undefined} [scope]
  * @returns {GuideStep[]}
  */
-export function getMeasureSteps() {
-  return getAllSteps().filter((s) => s.kind === 'measure');
+export function getAllSteps(scope) {
+  const all = getCatalogSteps();
+  if (!scope) return all;
+  return filterStepsByScope(all, scope);
+}
+
+/**
+ * @param {import('./profiles.js').SurveyScope|null|undefined} [scope]
+ * @returns {GuideStep[]}
+ */
+export function getMeasureSteps(scope) {
+  return getAllSteps(scope).filter((s) => s.kind === 'measure');
 }
 
 /**
  * @param {string} id
+ * @param {import('./profiles.js').SurveyScope|null|undefined} [scope]
  * @returns {GuideStep|undefined}
  */
-export function getStepById(id) {
-  const step = GUIDE_STEPS.find((s) => s.id === id);
-  return step ? withImage(step) : undefined;
+export function getStepById(id, scope) {
+  const step = getAllSteps(scope).find((s) => s.id === id);
+  return step;
 }
 
 /**

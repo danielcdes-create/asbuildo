@@ -32,6 +32,7 @@
  *   widePhotoName: string|null,
  *   basicDescription: string,
  *   roomType: string,
+ *   surveyScope: import('./profiles.js').SurveyScope,
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
  *   settings: import('./settings.js').ProjectSettings,
@@ -64,10 +65,15 @@ import { computeSlope, formatSlopeReport } from './slope.js';
 import { createProjectSettings, updateProjectSettings } from './settings.js';
 import { parseTripleToMm, parseUserLinear, roundToPrecision } from './units.js';
 import { exportHumanReport } from './export.js';
+import {
+  createSurveyScope,
+  applyProfile,
+  setModuleEnabled,
+} from './profiles.js';
 
 /**
  * Cria uma nova sessão vazia em estágio de intake.
- * @param {{ toleranceMm?: number, surveyorName?: string, settings?: Partial<import('./settings.js').ProjectSettings> }} [opts]
+ * @param {{ toleranceMm?: number, surveyorName?: string, settings?: Partial<import('./settings.js').ProjectSettings>, profileId?: string }} [opts]
  * @returns {Session}
  */
 export function createSession(opts = {}) {
@@ -76,6 +82,7 @@ export function createSession(opts = {}) {
     toleranceMm:
       typeof opts.toleranceMm === 'number' ? opts.toleranceMm : opts.settings?.toleranceMm,
   });
+  const surveyScope = createSurveyScope(opts.profileId || 'generic');
   return {
     id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
     createdAt: new Date().toISOString(),
@@ -83,13 +90,44 @@ export function createSession(opts = {}) {
     widePhotoDataUrl: null,
     widePhotoName: null,
     basicDescription: '',
-    roomType: 'cozinha_area_servico',
+    roomType: surveyScope.profileId,
+    surveyScope,
     measures: {},
     slopes: [],
     settings,
     toleranceMm: settings.toleranceMm,
     surveyorName: opts.surveyorName || '',
     unitWarnings: [],
+  };
+}
+
+/**
+ * Define perfil do cômodo e pré-liga módulos (ainda editáveis).
+ * @param {Session} session
+ * @param {string} profileId
+ * @returns {Session}
+ */
+export function setSurveyProfile(session, profileId) {
+  const surveyScope = applyProfile(session.surveyScope, profileId);
+  return {
+    ...session,
+    surveyScope,
+    roomType: surveyScope.profileId,
+  };
+}
+
+/**
+ * Liga/desliga um módulo de checklist (ex.: geladeira, pilar).
+ * @param {Session} session
+ * @param {string} moduleId
+ * @param {boolean} enabled
+ * @returns {Session}
+ */
+export function setSurveyModule(session, moduleId, enabled) {
+  const base = session.surveyScope || createSurveyScope('generic');
+  return {
+    ...session,
+    surveyScope: setModuleEnabled(base, moduleId, enabled),
   };
 }
 

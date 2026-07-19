@@ -18,6 +18,8 @@ import {
   addSlope,
   removeSlope,
   setSessionSettings,
+  setSurveyProfile,
+  setSurveyModule,
 } from './domain/session.js';
 import { getAllSteps, getMeasureSteps } from './domain/guide.js';
 import { DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
@@ -35,6 +37,14 @@ import {
   listFilledElementGroups,
 } from './domain/dimensions.js';
 import { exportCadBimText, exportCadBimJson, exportHumanReport } from './domain/export.js';
+import {
+  PROFILES,
+  MODULE_DEFS,
+  MODULE_IDS,
+  createSurveyScope,
+  countActiveMeasures,
+} from './domain/profiles.js';
+import { GUIDE_STEPS } from './domain/guide.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
 
@@ -42,10 +52,19 @@ const STORAGE_KEY = 'asbuildo_session_v1';
 let session = createSession();
 let stepIndex = 0;
 
-const steps = getAllSteps();
-const measureSteps = getMeasureSteps();
-
 const $ = (id) => document.getElementById(id);
+
+/** Etapas ativas conforme perfil/módulos da sessão. */
+function steps() {
+  if (!session.surveyScope) {
+    session = { ...session, surveyScope: createSurveyScope('generic') };
+  }
+  return getAllSteps(session.surveyScope);
+}
+
+function measureSteps() {
+  return getMeasureSteps(session.surveyScope);
+}
 
 function ensureSettings() {
   if (!session.settings) {
@@ -125,6 +144,7 @@ function readSettingsFromForm() {
 
 function renderIntake() {
   ensureSettings();
+  ensureScope();
   const s = session.settings;
   $('description').value = session.basicDescription || '';
   $('surveyor').value = session.surveyorName || '';
@@ -136,6 +156,7 @@ function renderIntake() {
   $('cfg-room-order').value = s.roomDimOrder || 'CL';
   const tip = $('settings-tooltip');
   if (tip) tip.title = settingsTooltip(s);
+  renderScopeControls();
 
   const img = $('photo-preview');
   if (session.widePhotoDataUrl) {
@@ -162,9 +183,16 @@ function onPhotoChange(file) {
 
 function onStartGuide() {
   session = setBasicDescription(session, $('description').value);
+  ensureScope();
+  // sincroniza perfil do select (módulos já estão na sessão via checkboxes)
+  const profileId = $('cfg-profile')?.value || session.surveyScope.profileId;
+  if (profileId !== session.surveyScope.profileId) {
+    session = setSurveyProfile(session, profileId);
+  }
   session = {
     ...setSessionSettings(session, readSettingsFromForm()),
     surveyorName: $('surveyor').value.trim(),
+    roomType: session.surveyScope.profileId,
   };
   const result = advanceFromIntake(session);
   const err = $('intake-error');
@@ -180,11 +208,60 @@ function onStartGuide() {
 }
 
 function measureProgress() {
+  const ms = measureSteps();
   let done = 0;
-  for (const m of measureSteps) {
+  for (const m of ms) {
     if (isMeasureResolved(session.measures[m.id])) done++;
   }
-  return { done, total: measureSteps.length };
+  return { done, total: ms.length };
+}
+
+function ensureScope() {
+  if (!session.surveyScope) {
+    session = { ...session, surveyScope: createSurveyScope(session.roomType || 'generic') };
+  }
+  return session.surveyScope;
+}
+
+function renderScopeControls() {
+  ensureScope();
+  const scope = session.surveyScope;
+  const sel = $('cfg-profile');
+  if (sel) sel.value = scope.profileId || 'generic';
+  const profile = PROFILES[scope.profileId] || PROFILES.generic;
+  const desc = $('profile-desc');
+  if (desc) desc.textContent = profile.description;
+
+  const box = $('module-checks');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const id of MODULE_IDS) {
+    const def = MODULE_DEFS[id];
+    const row = document.createElement('label');
+    row.className = 'module-check';
+    row.title = def.hint;
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.dataset.module = id;
+    cb.checked = Boolean(scope.modules[id]);
+    cb.disabled = Boolean(def.locked);
+    cb.addEventListener('change', () => {
+      session = setSurveyModule(session, id, cb.checked);
+      persist();
+      renderScopeControls();
+    });
+    const text = document.createElement('span');
+    text.innerHTML = `<span class="mod-label">${def.label}</span><span class="mod-hint">${def.hint}</span>`;
+    row.appendChild(cb);
+    row.appendChild(text);
+    box.appendChild(row);
+  }
+
+  const n = countActiveMeasures(GUIDE_STEPS, scope);
+  const sum = $('scope-summary');
+  if (sum) {
+    sum.textContent = `Este levantamento terá cerca de ${n} pontos de medida numéricos (além de etapas de texto/segurança). Foto ≠ lista automática.`;
+  }
 }
 
 function displayReadingInWorkUnit(mm) {
@@ -205,16 +282,19 @@ function renderGuideStep() {
     return;
   }
   ensureSettings();
+  ensureScope();
   const s = session.settings;
-  const step = steps[stepIndex];
+  const all = steps();
+  if (stepIndex >= all.length) stepIndex = Math.max(0, all.length - 1);
+  const step = all[stepIndex];
   if (!step) return;
 
   const { done, total } = measureProgress();
   const pct = total ? Math.round((done / total) * 100) : 0;
   $('progress-bar').style.width = `${pct}%`;
-  $('progress-label').textContent = `Resolvidas (medidas ou N/A): ${done}/${total} (${pct}%)`;
+  $('progress-label').textContent = `Resolvidas (medidas ou N/A): ${done}/${total} (${pct}%) · perfil ${session.surveyScope.profileId}`;
   $('progress-label').title =
-    'Conta pontos já medidos com sucesso e também os marcados como ausentes (N/A). Elementos que não existem no seu cômodo não precisam de número inventado.';
+    'Só entram medidas dos módulos ligados neste levantamento. Conta medidos OK e N/A. Foto não define a lista automaticamente.';
 
   $('step-section').textContent = step.section;
   $('step-section').title = `Seção do guia: ${step.section}. Agrupa etapas parecidas (segurança, planta, alturas…).`;
@@ -244,8 +324,8 @@ function renderGuideStep() {
   $('step-how').title = `Como fazer na prática: ${step.how}`;
   $('step-tool').innerHTML = `<strong>Ferramenta:</strong> ${step.toolTip}`;
   $('step-tool').title = `Dica de trena: ${step.toolTip}`;
-  $('step-counter').textContent = `Etapa ${stepIndex + 1} de ${steps.length}`;
-  $('step-counter').title = `Você está na etapa ${stepIndex + 1} de ${steps.length} do guia.`;
+  $('step-counter').textContent = `Etapa ${stepIndex + 1} de ${all.length}`;
+  $('step-counter').title = `Você está na etapa ${stepIndex + 1} de ${all.length} do guia (filtrado pelo perfil/módulos).`;
 
   const isMeasure = step.kind === 'measure';
   $('measure-form').classList.toggle('hidden', !isMeasure);
@@ -296,12 +376,12 @@ function renderGuideStep() {
   }
 
   $('btn-prev').disabled = stepIndex === 0;
-  $('btn-next').textContent = stepIndex >= steps.length - 1 ? 'Ir à revisão' : 'Próxima etapa';
+  $('btn-next').textContent = stepIndex >= all.length - 1 ? 'Ir à revisão' : 'Próxima etapa';
 
   const nav = $('step-nav');
   nav.innerHTML = '';
-  measureSteps.forEach((ms, i) => {
-    const globalIdx = steps.findIndex((s2) => s2.id === ms.id);
+  measureSteps().forEach((ms, i) => {
+    const globalIdx = all.findIndex((s2) => s2.id === ms.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = String(i + 1);
@@ -352,7 +432,7 @@ function renderFinalBox(entry) {
     const method = entry.usedMedianForOutlier
       ? 'mediana (outlier detectado)'
       : 'média aritmética';
-    const step = steps[stepIndex];
+    const step = steps()[stepIndex];
     const labeled =
       step && step.kind === 'measure'
         ? formatLabeledMeasure(step.id, entry.asBuiltMm, s)
@@ -369,7 +449,7 @@ function renderFinalBox(entry) {
 }
 
 function onMarkAbsent() {
-  const step = steps[stepIndex];
+  const step = steps()[stepIndex];
   if (!step || step.kind !== 'measure') return;
   const notes = $('measure-notes').value.trim();
   session = markMeasureAbsent(session, step.id, notes);
@@ -386,7 +466,7 @@ function onMarkAbsent() {
 }
 
 function onClearAbsent() {
-  const step = steps[stepIndex];
+  const step = steps()[stepIndex];
   if (!step || step.kind !== 'measure') return;
   session = clearMeasureAbsent(session, step.id);
   persist();
@@ -398,7 +478,7 @@ function onClearAbsent() {
 }
 
 function onSaveMeasure() {
-  const step = steps[stepIndex];
+  const step = steps()[stepIndex];
   if (!step || step.kind !== 'measure') return;
   const { session: next, result, warnings } = recordTripleMeasure(
     session,
@@ -426,7 +506,7 @@ function onSaveMeasure() {
 }
 
 function onSaveNote() {
-  const step = steps[stepIndex];
+  const step = steps()[stepIndex];
   if (!step || step.kind === 'measure') return;
   const notes = $('free-notes').value;
   session = {
@@ -460,7 +540,8 @@ function onSaveNote() {
 }
 
 function onNext() {
-  if (stepIndex >= steps.length - 1) {
+  const all = steps();
+  if (stepIndex >= all.length - 1) {
     session = goToReview(session);
     persist();
     setStageVisibility();
@@ -481,20 +562,25 @@ function onPrev() {
 
 function buildExportText() {
   ensureSettings();
+  ensureScope();
+  const ms = measureSteps();
   const mode = $('export-mode')?.value || 'human';
-  if (mode === 'cad') return exportCadBimText(session, measureSteps);
-  if (mode === 'json') return JSON.stringify(exportCadBimJson(session, measureSteps), null, 2);
-  return exportHumanReport(session, measureSteps);
+  if (mode === 'cad') return exportCadBimText(session, ms);
+  if (mode === 'json') return JSON.stringify(exportCadBimJson(session, ms), null, 2);
+  return exportHumanReport(session, ms);
 }
 
 function renderReview() {
   ensureSettings();
+  ensureScope();
   const s = session.settings;
-  $('unit-legend-review').textContent = unitLegend(s);
+  $('unit-legend-review').textContent =
+    unitLegend(s) +
+    ` · Perfil: ${session.surveyScope.profileId} (só módulos ativos no export).`;
 
   const tbody = $('review-body');
   tbody.innerHTML = '';
-  for (const m of measureSteps) {
+  for (const m of measureSteps()) {
     const e = session.measures[m.id];
     const tr = document.createElement('tr');
     const role = getMeasureRole(m.id);
@@ -559,7 +645,7 @@ function renderReview() {
 
 function renderSlopeUi() {
   const s = ensureSettings();
-  const pts = listCeilingHeights(session, measureSteps);
+  const pts = listCeilingHeights(session, measureSteps());
   const sel1 = $('slope-p1');
   const sel2 = $('slope-p2');
   const prev1 = sel1.value;
@@ -618,7 +704,7 @@ function renderSlopeUi() {
 }
 
 function onAddSlope() {
-  const pts = listCeilingHeights(session, measureSteps);
+  const pts = listCeilingHeights(session, measureSteps());
   const id1 = $('slope-p1').value;
   const id2 = $('slope-p2').value;
   const p1 = pts.find((p) => p.id === id1);
@@ -661,7 +747,7 @@ function onAddSlope() {
 }
 
 function onSuggestExtremes() {
-  const pts = listCeilingHeights(session, measureSteps);
+  const pts = listCeilingHeights(session, measureSteps());
   const pair = pickMaxDeltaHeightPair(pts);
   const msg = $('slope-msg');
   if (!pair.ok) {
@@ -700,6 +786,11 @@ function wire() {
     onPhotoChange(f);
   });
   $('btn-start').addEventListener('click', onStartGuide);
+  $('cfg-profile')?.addEventListener('change', () => {
+    session = setSurveyProfile(session, $('cfg-profile').value);
+    persist();
+    renderScopeControls();
+  });
   $('btn-save-measure').addEventListener('click', onSaveMeasure);
   $('btn-measure-na')?.addEventListener('click', onMarkAbsent);
   $('btn-clear-na')?.addEventListener('click', onClearAbsent);

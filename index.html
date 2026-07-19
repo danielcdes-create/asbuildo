@@ -28,10 +28,12 @@
 
     <!-- INTAKE -->
     <section id="panel-intake" class="card" aria-labelledby="intake-heading">
-      <h2 id="intake-heading">1. Foto ampla e descrição do local</h2>
+      <h2 id="intake-heading">1. Foto, descrição e o que medir neste cômodo</h2>
       <p>
-        Antes de qualquer orientação de medida ou ângulo, registre o ambiente.
-        Isso ancora o croqui e a sequência as-built (cozinha / área de serviço).
+        A <strong>foto</strong> e a <strong>descrição</strong> registram o local (evidência).
+        A lista de medidas <strong>não é lida da foto por IA</strong> — você escolhe o
+        <strong>perfil</strong> e os <strong>módulos</strong> (genérico, cozinha, banheiro…).
+        Assim o mesmo app serve vários ambientes.
       </p>
 
       <label for="photo-input" title="Passe o mouse nos campos: cada um explica o que fazer em linguagem simples.">Foto ampla do local (obrigatória)</label>
@@ -40,16 +42,42 @@
         type="file"
         accept="image/*"
         capture="environment"
-        title="Tire ou escolha uma foto de longe que mostre o cômodo inteiro (cozinha/área de serviço). Serve para lembrar o lugar depois. Obrigatória antes de medir."
+        title="Tire ou escolha uma foto de longe do cômodo. Serve de lembrete e evidência — não monta a lista de medidas sozinha."
       />
       <img id="photo-preview" class="photo-preview" alt="Pré-visualização da foto ampla" title="Aqui aparece a foto que você enviou." />
 
       <label for="description" title="Conte com suas palavras o que tem no ambiente.">Descrição básica do ambiente (obrigatória)</label>
       <textarea
         id="description"
-        placeholder="Ex.: Cozinha integrada à área de serviço, pilar branco, geladeira à esquerda da porta, fogão, bancada com pia, tanque sob janela deslizante de alumínio…"
-        title="Escreva em português simples o que você vê: onde fica a geladeira, o fogão, a janela, o tanque, se tem pilar, etc. Não precisa ser perfeito — só o básico para orientar as medidas."
+        placeholder="Ex.: Sala retangular com 1 porta e 2 janelas; ou cozinha com bancada e geladeira…"
+        title="Escreva em português simples o que você vê. Ajuda a lembrar o contexto no relatório — a lista de passos vem do perfil abaixo."
       ></textarea>
+
+      <h3 style="margin-top: 1.25rem" title="Define quais grupos de medida entram no guia deste levantamento.">
+        O que existe neste cômodo? (perfil + módulos)
+      </h3>
+      <p class="help-rule" title="Perfil só pré-marca os módulos; você ainda pode ligar ou desligar cada um.">
+        Escolha um <strong>perfil</strong> (modelo pronto) e ajuste os módulos.
+        Elementos que não existirem também podem ser marcados como <strong>N/A</strong> na coleta.
+      </p>
+
+      <label for="cfg-profile" title="Modelo inicial da lista de medidas.">Perfil do ambiente</label>
+      <select
+        id="cfg-profile"
+        title="Genérico = lista enxuta para qualquer cômodo. Cozinha = template completo. Banheiro / sala = combinações intermediárias. Depois você ainda desliga o que não tiver."
+      >
+        <option value="generic" selected>Ambiente genérico (recomendado p/ vários locais)</option>
+        <option value="kitchen_service">Cozinha / área de serviço (completo)</option>
+        <option value="bathroom">Banheiro / lavabo</option>
+        <option value="living">Sala / quarto / circulação</option>
+      </select>
+      <p id="profile-desc" class="help-rule" style="margin-top: 0.5rem"></p>
+
+      <fieldset id="module-fieldset" class="module-fieldset" title="Marque só o que faz sentido neste cômodo.">
+        <legend>Módulos de medição</legend>
+        <div id="module-checks"></div>
+      </fieldset>
+      <p id="scope-summary" style="color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 0"></p>
 
       <label for="surveyor" title="Opcional: quem está medindo.">Seu nome (opcional)</label>
       <input

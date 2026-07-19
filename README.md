@@ -4,10 +4,13 @@ App web que **conduz um leigo** no levantamento **as-built** de cozinha / área 
 
 ## Fluxo
 
-1. **Foto ampla do local** + **descrição básica** (obrigatórios — sem isso o guia de medidas não abre).
-2. **Guia passo a passo** (segurança, perímetro, aberturas, eletros/fixos, alturas, instalações, diagonais/esquadro).
-3. Em cada medida dimensional: **3 leituras** → o sistema define o **valor final** automaticamente.
-4. **Revisão** com tabela e texto copiável.
+1. **Foto ampla** + **descrição** (obrigatórios — evidência/contexto; **não** montam a lista por IA).
+2. **Perfil do ambiente** + **módulos** (o que medir neste cômodo): genérico, cozinha, banheiro, sala…
+3. **Guia filtrado** só com os módulos ativos (e **N/A** se um item não existir no trecho).
+4. Em cada medida dimensional: **3 leituras** → média / mín / máx (+ seguro).
+5. **Revisão** e export (só o escopo ativo).
+
+A foto **não** detecta paredes/móveis. Você escolhe o checklist; a foto amarra o relatório ao local.
 
 ## Ferramentas assumidas
 
