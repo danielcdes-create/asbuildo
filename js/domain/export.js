@@ -48,6 +48,8 @@ export function exportHumanReport(session, steps) {
     .filter(([, on]) => on)
     .map(([id]) => id)
     .join(', ');
+  const q = scope.quantities || {};
+  const qtyLine = `Quantidades: portas=${q.door ?? 1}, janelas=${q.window ?? 1}, rebaixos=${q.ceiling_drop ?? 1}`;
   const lines = [
     'ASBUILDO — Relatório de as-built',
     `Sessão: ${session.id}`,
@@ -56,7 +58,8 @@ export function exportHumanReport(session, steps) {
     `Descrição: ${session.basicDescription}`,
     `Perfil do levantamento: ${scope.profileId}`,
     `Módulos ativos: ${modList}`,
-    'Nota: a foto é evidência/contexto; a lista de medidas vem do perfil+módulos (não de IA na imagem).',
+    qtyLine,
+    'Nota: a foto é evidência/contexto; lista = perfil+módulos+quantidades (Porta 1, Janela 2… são elementos distintos no croqui).',
     '',
     unitLegend(s),
     settingsTooltip(s),

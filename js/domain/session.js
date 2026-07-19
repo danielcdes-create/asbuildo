@@ -70,6 +70,7 @@ import {
   createSurveyScope,
   applyProfile,
   setModuleEnabled,
+  setQuantity,
   normalizeSurveyScope,
 } from './profiles.js';
 import { migrateMeasureIds, isCustomMeasureId } from './measureIds.js';
@@ -131,6 +132,21 @@ export function setSurveyModule(session, moduleId, enabled) {
   return {
     ...session,
     surveyScope: setModuleEnabled(base, moduleId, enabled),
+  };
+}
+
+/**
+ * Quantidade de portas / janelas / rebaixos (1–3).
+ * @param {Session} session
+ * @param {string} kind
+ * @param {number} qty
+ * @returns {Session}
+ */
+export function setSurveyQuantity(session, kind, qty) {
+  const base = normalizeSurveyScope(session.surveyScope);
+  return {
+    ...session,
+    surveyScope: setQuantity(base, kind, qty),
   };
 }
 

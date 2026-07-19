@@ -21,7 +21,149 @@
  */
 
 import { getStepImage } from './guideImages.js';
-import { filterStepsByScope } from './profiles.js';
+import { filterStepsByScope, MAX_INSTANCE } from './profiles.js';
+
+/**
+ * Gera etapas de porta 1..MAX (quantidade no intake filtra).
+ * @returns {GuideStep[]}
+ */
+function buildDoorSteps() {
+  /** @type {GuideStep[]} */
+  const out = [];
+  for (let n = 1; n <= MAX_INSTANCE; n++) {
+    out.push(
+      {
+        id: `door_${n}_width`,
+        section: 'C. Aberturas',
+        kind: 'measure',
+        title: `Porta ${n} — largura do vão`,
+        why: `Largura da Porta ${n}. No croqui, marque qual porta é a ${n} (ex.: entrada, despensa).`,
+        how: `Identifique a Porta ${n} no croqui. Meça a largura livre do vão (entre batentes). Prefira vão livre. Nas notas: sentido de abertura e nome da porta (ex.: “Porta 2 = banheiro”).`,
+        toolTip: 'Trena de 5 m no vão. D9 Pro se preferir, com alvo no batente oposto.',
+        unit: 'mm',
+        required: n === 1,
+      },
+      {
+        id: `door_${n}_height`,
+        section: 'C. Aberturas',
+        kind: 'measure',
+        title: `Porta ${n} — altura do vão`,
+        why: `Altura da Porta ${n} (piso → verga).`,
+        how: `Na mesma Porta ${n}: do piso acabado até a face inferior da verga / batente superior.`,
+        toolTip: 'D9 Pro vertical ou trena de 5 m.',
+        unit: 'mm',
+        required: n === 1,
+      },
+      {
+        id: `door_${n}_to_corner`,
+        section: 'C. Aberturas',
+        kind: 'measure',
+        title: `Porta ${n} — distância até canto/pilar`,
+        why: `Posiciona a Porta ${n} no croqui e nos módulos laterais.`,
+        how: `Da face do batente da Porta ${n} até o canto de parede ou pilar de referência. Anote qual lado (esquerdo/direito no croqui).`,
+        toolTip: 'Trena de 5 m ou D9 Pro.',
+        unit: 'mm',
+        required: n === 1,
+      }
+    );
+  }
+  return out;
+}
+
+/**
+ * Gera etapas de janela 1..MAX.
+ * @returns {GuideStep[]}
+ */
+function buildWindowSteps() {
+  /** @type {GuideStep[]} */
+  const out = [];
+  for (let n = 1; n <= MAX_INSTANCE; n++) {
+    out.push(
+      {
+        id: `window_${n}_sill_height`,
+        section: 'B. Alturas / C. Aberturas',
+        kind: 'measure',
+        title: `Janela ${n} — altura do peitoril`,
+        why: `Peitoril da Janela ${n}. Marque no croqui qual é a Janela ${n} (ex.: sobre a pia, fachada).`,
+        how: `Do NPA até a face superior do peitoril da Janela ${n}. Nas notas: localização (ex.: “Janela 2 = parede do fundo”).`,
+        toolTip: 'D9 Pro ou trena de 5 m. Meça no centro do peitoril.',
+        unit: 'mm',
+        required: n === 1,
+      },
+      {
+        id: `window_${n}_opening_height`,
+        section: 'B. Alturas / C. Aberturas',
+        kind: 'measure',
+        title: `Janela ${n} — altura do vão`,
+        why: `Altura total do vão da Janela ${n}.`,
+        how: `Na Janela ${n}: do peitoril até a parte inferior da verga / topo do vão.`,
+        toolTip: 'Mileseey D9 Pro na vertical; trena de 5 m se o laser refletir no alumínio.',
+        unit: 'mm',
+        required: n === 1,
+      },
+      {
+        id: `window_${n}_width`,
+        section: 'C. Aberturas',
+        kind: 'measure',
+        title: `Janela ${n} — largura do vão`,
+        why: `Largura da Janela ${n} para marcenaria sob/ao lado.`,
+        how: `Largura total do vão da Janela ${n}. Anote nº de folhas se for deslizante.`,
+        toolTip: 'D9 Pro horizontal; se o alumínio ofuscar, use trena de 5 m.',
+        unit: 'mm',
+        required: n === 1,
+      }
+    );
+  }
+  return out;
+}
+
+/**
+ * Rebaixamento de teto (forro/gesso) — até 3 trechos distintos.
+ * @returns {GuideStep[]}
+ */
+function buildCeilingDropSteps() {
+  /** @type {GuideStep[]} */
+  const out = [
+    {
+      id: 'ceiling_drop_intro',
+      section: 'B. Alturas / Rebaixamento',
+      kind: 'setup',
+      title: 'Rebaixamento de teto — o que medir',
+      why: 'Forro rebaixado muda o pé-direito útil e a marcenaria piso–teto / aéreos.',
+      how: 'No intake você disse quantos trechos de rebaixo existem. Cada “Rebaixo N” deve ser identificado no croqui (ex.: Rebaixo 1 = sobre a ilha; Rebaixo 2 = corredor). Meça só os trechos que marcou. Sem rebaixo? Desligue o módulo ou use N/A.',
+      toolTip: 'D9 Pro vertical + croqui com contorno do rebaixo. Trena de 5 m se o laser falhar no gesso escuro.',
+      unit: null,
+      required: false,
+    },
+  ];
+  for (let n = 1; n <= MAX_INSTANCE; n++) {
+    out.push(
+      {
+        id: `ceiling_drop_${n}_height_useful`,
+        section: 'B. Alturas / Rebaixamento',
+        kind: 'measure',
+        title: `Rebaixo ${n} — pé-direito sob o rebaixo (piso → face inferior)`,
+        why: `Altura útil sob o Rebaixo ${n} (o “teto” que se vê no forro).`,
+        how: `No trecho do Rebaixo ${n}: do NPA até a face inferior do forro rebaixado. Nas notas: onde fica (ex.: “sobre a mesa”). 3 leituras no mesmo ponto.`,
+        toolTip: 'Mileseey D9 Pro apontando ao forro. Escada se necessário — nunca suba em móveis.',
+        unit: 'mm',
+        required: false,
+      },
+      {
+        id: `ceiling_drop_${n}_drop_depth`,
+        section: 'B. Alturas / Rebaixamento',
+        kind: 'measure',
+        title: `Rebaixo ${n} — altura do rebaixo (profundidade do “degrau”)`,
+        why: `Quanto o Rebaixo ${n} desce em relação ao teto mais alto / estrutural.`,
+        how: `Diferença entre o teto alto (ou laje) e a face inferior do rebaixo — meça o “degrau” vertical do rebaixo, ou meça os dois pés-direitos e anote a diferença. 3 leituras do mesmo vão vertical.`,
+        toolTip: 'D9 Pro: do forro rebaixado até o teto alto, se acessível; senão calcule com duas alturas de pé-direito.',
+        unit: 'mm',
+        required: false,
+      }
+    );
+  }
+  return out;
+}
 
 /** Biblioteca completa de etapas (filtrar com getAllSteps(scope)). */
 /** @type {GuideStep[]} */
@@ -394,74 +536,12 @@ export const GUIDE_STEPS = [
     unit: 'mm',
     required: false,
   },
-  {
-    id: 'window_sill_height',
-    section: 'B. Alturas',
-    kind: 'measure',
-    title: 'Altura do peitoril da janela',
-    why: 'Define peitoril, prateleiras e altura de armários sob a janela.',
-    how: 'Do piso acabado até a face superior do peitoril (onde a janela “assenta”).',
-    toolTip: 'D9 Pro ou trena de 5 m. Meça no centro e confira nos cantos do peitoril se parecer torto.',
-    unit: 'mm',
-    required: true,
-  },
-  {
-    id: 'window_opening_height',
-    section: 'B. Alturas / C. Aberturas',
-    kind: 'measure',
-    title: 'Altura total do vão da janela',
-    why: 'Vão livre da janela (não só o vidro).',
-    how: 'Do peitoril até a parte inferior da verga / topo do vão de alvenaria ou caixilho.',
-    toolTip: 'Mileseey D9 Pro na vertical; trena de 5 m se o laser refletir no alumínio.',
-    unit: 'mm',
-    required: true,
-  },
+  // —— Rebaixamento de teto (módulo ceiling_drop; qtd no intake) ——
+  ...buildCeilingDropSteps(),
 
-  // —— C. Aberturas ——
-  {
-    id: 'door_width',
-    section: 'C. Aberturas',
-    kind: 'measure',
-    title: 'Porta — largura do vão',
-    why: 'Largura de passagem e batente para projeto de marcenaria.',
-    how: 'Meça a largura livre do vão (entre batentes) ou a largura da folha — anote nas notas qual critério usou. Prefira vão livre para circulação.',
-    toolTip: 'Trena de 5 m no vão. D9 Pro se preferir, com alvo no batente oposto.',
-    unit: 'mm',
-    required: true,
-  },
-  {
-    id: 'door_height',
-    section: 'C. Aberturas',
-    kind: 'measure',
-    title: 'Porta — altura do vão',
-    why: 'Altura de porta e verga.',
-    how: 'Do piso acabado até a face inferior da verga / batente superior.',
-    toolTip: 'D9 Pro vertical ou trena de 5 m.',
-    unit: 'mm',
-    required: true,
-  },
-  {
-    id: 'door_to_corner',
-    section: 'C. Aberturas',
-    kind: 'measure',
-    title: 'Porta — distância até canto ou pilar mais próximo',
-    why: 'Posiciona a porta no croqui e nos módulos laterais.',
-    how: 'Da face do batente até o canto de parede ou face do pilar de referência.',
-    toolTip: 'Trena de 5 m ou D9 Pro. Anote o sentido de abertura da porta nas notas.',
-    unit: 'mm',
-    required: true,
-  },
-  {
-    id: 'window_width',
-    section: 'C. Aberturas',
-    kind: 'measure',
-    title: 'Janela — largura total do vão',
-    why: 'Define caixilho e qualquer marcenaria sob/ao lado da janela.',
-    how: 'Largura total do vão (alvenaria a alvenaria ou entre peitoris laterais, conforme o croqui). Anote nº de folhas se for deslizante de alumínio.',
-    toolTip: 'D9 Pro horizontal; se o alumínio ofuscar o laser, use a trena de 5 m.',
-    unit: 'mm',
-    required: true,
-  },
+  // —— Janelas e portas: instâncias 1..3 (quantidade no intake) ——
+  ...buildWindowSteps(),
+  ...buildDoorSteps(),
 
   // —— D. Fixos e eletros ——
   {

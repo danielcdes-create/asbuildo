@@ -7,6 +7,13 @@ export const MEASURE_ID_ALIASES = {
   width_near_fridge: 'width_zone_1',
   width_near_stove: 'width_zone_2',
   width_near_sink: 'width_zone_3',
+  // aberturas antigas (sem número) → instância 1
+  door_width: 'door_1_width',
+  door_height: 'door_1_height',
+  door_to_corner: 'door_1_to_corner',
+  window_width: 'window_1_width',
+  window_sill_height: 'window_1_sill_height',
+  window_opening_height: 'window_1_opening_height',
 };
 
 /**

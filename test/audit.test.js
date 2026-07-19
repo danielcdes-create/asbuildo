@@ -88,8 +88,8 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
       fridge_width: { asBuiltMm: 800 },
       fridge_depth: { asBuiltMm: 600 },
       fridge_height: { asBuiltMm: 1800 },
-      door_width: { asBuiltMm: 800 },
-      door_height: { asBuiltMm: 2100 },
+      door_1_width: { asBuiltMm: 800 },
+      door_1_height: { asBuiltMm: 2100 },
     };
     const withKitchen = listFilledElementGroups(measures, settings, {
       enabledModules: { core: true, kitchen_appliances: true, door: true },

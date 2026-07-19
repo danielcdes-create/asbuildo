@@ -1,18 +1,43 @@
 /**
  * Escopo do levantamento: o guia NÃO é adivinhado pela foto (sem ML).
  * Foto + descrição = contexto e evidência.
- * O que medir = perfil do ambiente + módulos que o usuário marca como presentes.
- *
- * Assim o mesmo app serve cozinha, sala, quarto, banheiro, etc.
+ * O que medir = perfil + módulos + quantidades (ex.: 2 janelas → Janela 1 e Janela 2).
  */
 
 /** @typedef {Record<string, boolean>} ModuleFlags */
+/** @typedef {Record<string, number>} QuantityMap */
 /**
  * @typedef {{
  *   profileId: string,
  *   modules: ModuleFlags,
+ *   quantities: QuantityMap,
  * }} SurveyScope
  */
+
+/** Máximo de instâncias por tipo contável. */
+export const MAX_INSTANCE = 3;
+
+/**
+ * Módulos contáveis: usuário diz quantos existem; o guia gera Porta 1..N, Janela 1..N, etc.
+ * @type {Record<string, { max: number, idPattern: RegExp, label: (n: number) => string }>}
+ */
+export const COUNTABLE_KINDS = {
+  door: {
+    max: MAX_INSTANCE,
+    idPattern: /^door_(\d+)_/,
+    label: (n) => `Porta ${n}`,
+  },
+  window: {
+    max: MAX_INSTANCE,
+    idPattern: /^window_(\d+)_/,
+    label: (n) => `Janela ${n}`,
+  },
+  ceiling_drop: {
+    max: MAX_INSTANCE,
+    idPattern: /^ceiling_drop_(\d+)_/,
+    label: (n) => `Rebaixo ${n}`,
+  },
+};
 
 /** Módulos de checklist (core sempre entra). */
 export const MODULE_DEFS = {
@@ -35,12 +60,23 @@ export const MODULE_DEFS = {
   door: {
     id: 'door',
     label: 'Porta(s)',
-    hint: 'Vão de porta e posição.',
+    hint: 'Informe quantas portas — cada uma vira “Porta 1”, “Porta 2”… no guia.',
+    countable: true,
+    countKey: 'door',
   },
   window: {
     id: 'window',
     label: 'Janela(s)',
-    hint: 'Vão, peitoril e altura.',
+    hint: 'Informe quantas janelas — medidas separadas por “Janela 1”, “Janela 2”…',
+    countable: true,
+    countKey: 'window',
+  },
+  ceiling_drop: {
+    id: 'ceiling_drop',
+    label: 'Rebaixamento de teto',
+    hint: 'Forro/gesso rebaixado. Quantos trechos/rebaixos distintos (ex.: ilha + corredor).',
+    countable: true,
+    countKey: 'ceiling_drop',
   },
   counter: {
     id: 'counter',
@@ -90,19 +126,29 @@ export const PROFILES = {
     label: 'Ambiente genérico (qualquer cômodo)',
     description:
       'Lista enxuta: paredes, larguras, diagonais, pé-direito, porta, janela, rodapé e tomadas. Ideal quando for medir vários lugares diferentes.',
-    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes', 'extras'],
+    modules: [
+      'core',
+      'door',
+      'window',
+      'baseboard',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
   },
   kitchen_service: {
     id: 'kitchen_service',
     label: 'Cozinha / área de serviço',
     description:
-      'Template completo do guia original: geladeira, fogão, bancada, tanque, pilar, etc.',
+      'Template completo: geladeira, fogão, bancada, tanque, pilar, rebaixo se marcar, etc.',
     modules: [
       'core',
       'pillar',
       'baseboard',
       'door',
       'window',
+      'ceiling_drop',
       'counter',
       'kitchen_appliances',
       'sink_tank',
@@ -133,14 +179,18 @@ export const PROFILES = {
     id: 'living',
     label: 'Sala / quarto / circulação',
     description:
-      'Núcleo + aberturas + rodapé + MEP + extras; sem eletros de cozinha. Pilar desligado por padrão (ative se houver).',
+      'Núcleo + aberturas + rodapé + MEP + extras. Pilar/rebaixo desligados por padrão (ative se houver).',
     modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes', 'extras'],
   },
 };
 
+/** Quantidades padrão (1 de cada tipo contável). */
+export function defaultQuantities() {
+  return { door: 1, window: 1, ceiling_drop: 1 };
+}
+
 /**
  * Quais módulos cada etapa do guia exige (basta um módulo ativo).
- * Etapas só-core = qualquer ambiente.
  * @type {Record<string, string[]>}
  */
 export const STEP_MODULES = {
@@ -177,12 +227,34 @@ export const STEP_MODULES = {
   baseboard_thickness: ['baseboard'],
   countertop_height: ['counter'],
   tank_height: ['sink_tank'],
-  window_sill_height: ['window'],
-  window_opening_height: ['window'],
-  door_width: ['door'],
-  door_height: ['door'],
-  door_to_corner: ['door'],
-  window_width: ['window'],
+  // portas 1–3
+  door_1_width: ['door'],
+  door_1_height: ['door'],
+  door_1_to_corner: ['door'],
+  door_2_width: ['door'],
+  door_2_height: ['door'],
+  door_2_to_corner: ['door'],
+  door_3_width: ['door'],
+  door_3_height: ['door'],
+  door_3_to_corner: ['door'],
+  // janelas 1–3
+  window_1_sill_height: ['window'],
+  window_1_opening_height: ['window'],
+  window_1_width: ['window'],
+  window_2_sill_height: ['window'],
+  window_2_opening_height: ['window'],
+  window_2_width: ['window'],
+  window_3_sill_height: ['window'],
+  window_3_opening_height: ['window'],
+  window_3_width: ['window'],
+  // rebaixamento 1–3
+  ceiling_drop_intro: ['ceiling_drop'],
+  ceiling_drop_1_height_useful: ['ceiling_drop'],
+  ceiling_drop_1_drop_depth: ['ceiling_drop'],
+  ceiling_drop_2_height_useful: ['ceiling_drop'],
+  ceiling_drop_2_drop_depth: ['ceiling_drop'],
+  ceiling_drop_3_height_useful: ['ceiling_drop'],
+  ceiling_drop_3_drop_depth: ['ceiling_drop'],
   fridge_width: ['kitchen_appliances'],
   fridge_depth: ['kitchen_appliances'],
   fridge_height: ['kitchen_appliances'],
@@ -204,6 +276,18 @@ export const STEP_MODULES = {
 };
 
 /**
+ * @param {number} n
+ * @param {number} max
+ * @returns {number}
+ */
+export function clampQty(n, max = MAX_INSTANCE) {
+  const v = Math.floor(Number(n));
+  if (!Number.isFinite(v) || v < 1) return 1;
+  if (v > max) return max;
+  return v;
+}
+
+/**
  * @param {string} [profileId='generic']
  * @returns {SurveyScope}
  */
@@ -214,11 +298,11 @@ export function createSurveyScope(profileId = 'generic') {
   for (const id of MODULE_IDS) {
     modules[id] = id === 'core' || profile.modules.includes(id);
   }
-  return { profileId: profile.id, modules };
+  return { profileId: profile.id, modules, quantities: defaultQuantities() };
 }
 
 /**
- * Normaliza escopo vindo de sessionStorage antigo (módulos faltando, core off, etc.).
+ * Normaliza escopo vindo de sessionStorage antigo.
  * @param {Partial<SurveyScope>|null|undefined} raw
  * @returns {SurveyScope}
  */
@@ -228,26 +312,38 @@ export function normalizeSurveyScope(raw) {
       ? raw.profileId
       : 'generic';
   const base = createSurveyScope(profileId);
-  if (!raw || typeof raw !== 'object' || !raw.modules || typeof raw.modules !== 'object') {
-    return base;
-  }
+  if (!raw || typeof raw !== 'object') return base;
+
   /** @type {ModuleFlags} */
   const modules = { ...base.modules };
-  for (const id of MODULE_IDS) {
-    if (typeof raw.modules[id] === 'boolean') {
-      modules[id] = raw.modules[id];
+  if (raw.modules && typeof raw.modules === 'object') {
+    for (const id of MODULE_IDS) {
+      if (typeof raw.modules[id] === 'boolean') {
+        modules[id] = raw.modules[id];
+      }
     }
   }
   modules.core = true;
-  return { profileId, modules };
+
+  /** @type {QuantityMap} */
+  const quantities = { ...base.quantities };
+  if (raw.quantities && typeof raw.quantities === 'object') {
+    for (const kind of Object.keys(COUNTABLE_KINDS)) {
+      if (raw.quantities[kind] != null) {
+        quantities[kind] = clampQty(raw.quantities[kind], COUNTABLE_KINDS[kind].max);
+      }
+    }
+  }
+  // se módulo off, qty ainda existe mas steps filtrados
+  return { profileId, modules, quantities };
 }
 
 /**
- * @param {SurveyScope} scope
+ * @param {SurveyScope} _scope
  * @param {string} profileId
  * @returns {SurveyScope}
  */
-export function applyProfile(scope, profileId) {
+export function applyProfile(_scope, profileId) {
   return createSurveyScope(profileId);
 }
 
@@ -268,6 +364,25 @@ export function setModuleEnabled(scope, moduleId, enabled) {
 }
 
 /**
+ * Define quantidade de um tipo contável (portas, janelas, rebaixos).
+ * @param {SurveyScope} scope
+ * @param {string} kind
+ * @param {number} qty
+ * @returns {SurveyScope}
+ */
+export function setQuantity(scope, kind, qty) {
+  if (!COUNTABLE_KINDS[kind]) return scope;
+  const max = COUNTABLE_KINDS[kind].max;
+  return {
+    ...scope,
+    quantities: {
+      ...(scope.quantities || defaultQuantities()),
+      [kind]: clampQty(qty, max),
+    },
+  };
+}
+
+/**
  * @param {SurveyScope|null|undefined} scope
  * @returns {Set<string>}
  */
@@ -281,6 +396,19 @@ export function enabledModuleSet(scope) {
 }
 
 /**
+ * Se o step é instância contável, retorna { kind, instance } ou null.
+ * @param {string} stepId
+ * @returns {{ kind: string, instance: number }|null}
+ */
+export function parseCountableStep(stepId) {
+  for (const [kind, def] of Object.entries(COUNTABLE_KINDS)) {
+    const m = String(stepId).match(def.idPattern);
+    if (m) return { kind, instance: Number(m[1]) };
+  }
+  return null;
+}
+
+/**
  * @param {string} stepId
  * @param {SurveyScope|null|undefined} scope
  * @returns {boolean}
@@ -288,7 +416,16 @@ export function enabledModuleSet(scope) {
 export function isStepActive(stepId, scope) {
   const need = STEP_MODULES[stepId] || ['core'];
   const enabled = enabledModuleSet(scope);
-  return need.some((m) => enabled.has(m));
+  if (!need.some((m) => enabled.has(m))) return false;
+
+  const inst = parseCountableStep(stepId);
+  if (!inst) return true;
+
+  const qty = clampQty(
+    scope?.quantities?.[inst.kind] ?? 1,
+    COUNTABLE_KINDS[inst.kind]?.max || MAX_INSTANCE
+  );
+  return inst.instance >= 1 && inst.instance <= qty;
 }
 
 /**
@@ -303,7 +440,6 @@ export function filterStepsByScope(steps, scope, getId = (s) => /** @type {{id:s
 }
 
 /**
- * Contagem de etapas de medida ativas (para UI).
  * @param {{ id: string, kind: string }[]} steps
  * @param {SurveyScope|null|undefined} scope
  */

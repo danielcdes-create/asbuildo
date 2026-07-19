@@ -1,6 +1,5 @@
 /**
  * Ilustrações de exemplo por etapa do guia (assets SVG padronizados).
- * Geradas em build por scripts/gen-guide-illustrations.mjs — não é IA em runtime.
  */
 
 /** @type {Record<string, string>} */
@@ -38,12 +37,6 @@ export const GUIDE_STEP_IMAGES = {
   baseboard_note: 'assets/guide/baseboard_note.svg',
   countertop_height: 'assets/guide/countertop_height.svg',
   tank_height: 'assets/guide/tank_height.svg',
-  window_sill_height: 'assets/guide/window_sill.svg',
-  window_opening_height: 'assets/guide/window_opening_h.svg',
-  door_width: 'assets/guide/door_width.svg',
-  door_height: 'assets/guide/door_height.svg',
-  door_to_corner: 'assets/guide/door_to_corner.svg',
-  window_width: 'assets/guide/window_width.svg',
   fridge_width: 'assets/guide/fridge_width.svg',
   fridge_depth: 'assets/guide/fridge_depth.svg',
   fridge_height: 'assets/guide/fridge_height.svg',
@@ -62,11 +55,24 @@ export const GUIDE_STEP_IMAGES = {
   custom_3: 'assets/guide/ceiling_height.svg',
   custom_4: 'assets/guide/wall_length.svg',
   custom_5: 'assets/guide/door_width.svg',
+  ceiling_drop_intro: 'assets/guide/ceiling_height.svg',
 };
+
+// Portas / janelas / rebaixos 1–3 (mesmo desenho por tipo)
+for (let n = 1; n <= 3; n++) {
+  GUIDE_STEP_IMAGES[`door_${n}_width`] = 'assets/guide/door_width.svg';
+  GUIDE_STEP_IMAGES[`door_${n}_height`] = 'assets/guide/door_height.svg';
+  GUIDE_STEP_IMAGES[`door_${n}_to_corner`] = 'assets/guide/door_to_corner.svg';
+  GUIDE_STEP_IMAGES[`window_${n}_sill_height`] = 'assets/guide/window_sill.svg';
+  GUIDE_STEP_IMAGES[`window_${n}_opening_height`] = 'assets/guide/window_opening_h.svg';
+  GUIDE_STEP_IMAGES[`window_${n}_width`] = 'assets/guide/window_width.svg';
+  GUIDE_STEP_IMAGES[`ceiling_drop_${n}_height_useful`] = 'assets/guide/ceiling_height.svg';
+  GUIDE_STEP_IMAGES[`ceiling_drop_${n}_drop_depth`] = 'assets/guide/ceiling_height.svg';
+}
 
 /**
  * @param {string} stepId
- * @returns {string|null} caminho relativo ao root do app
+ * @returns {string|null}
  */
 export function getStepImage(stepId) {
   return GUIDE_STEP_IMAGES[stepId] || null;

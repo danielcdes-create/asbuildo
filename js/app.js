@@ -20,6 +20,7 @@ import {
   setSessionSettings,
   setSurveyProfile,
   setSurveyModule,
+  setSurveyQuantity,
   hydrateSession,
   recordStepNote,
   displayMeasureTitle,
@@ -45,10 +46,12 @@ import {
   PROFILES,
   MODULE_DEFS,
   MODULE_IDS,
+  COUNTABLE_KINDS,
   createSurveyScope,
   countActiveMeasures,
   enabledModuleSet,
   normalizeSurveyScope,
+  MAX_INSTANCE,
 } from './domain/profiles.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
@@ -270,9 +273,13 @@ function renderScopeControls() {
   box.innerHTML = '';
   for (const id of MODULE_IDS) {
     const def = MODULE_DEFS[id];
-    const row = document.createElement('label');
+    const row = document.createElement('div');
     row.className = 'module-check';
     row.title = def.hint;
+
+    const label = document.createElement('label');
+    label.className = 'module-check-main';
+    label.title = def.hint;
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.dataset.module = id;
@@ -284,16 +291,57 @@ function renderScopeControls() {
       renderScopeControls();
     });
     const text = document.createElement('span');
-    text.innerHTML = `<span class="mod-label">${def.label}</span><span class="mod-hint">${def.hint}</span>`;
-    row.appendChild(cb);
-    row.appendChild(text);
+    text.innerHTML = `<span class="mod-label">${escapeHtml(def.label)}</span><span class="mod-hint">${escapeHtml(def.hint)}</span>`;
+    label.appendChild(cb);
+    label.appendChild(text);
+    row.appendChild(label);
+
+    // Quantidade (portas / janelas / rebaixos)
+    if (def.countable && def.countKey && COUNTABLE_KINDS[def.countKey]) {
+      const qtyWrap = document.createElement('div');
+      qtyWrap.className = 'module-qty';
+      qtyWrap.title =
+        'Quantos elementos deste tipo existem? Cada um vira um bloco separado no guia (ex.: Janela 1, Janela 2), com medidas próprias — assim não se confunde qual é qual.';
+      const qtyLab = document.createElement('label');
+      qtyLab.textContent = 'Qtd:';
+      const qtySel = document.createElement('select');
+      qtySel.disabled = !scope.modules[id];
+      for (let q = 1; q <= MAX_INSTANCE; q++) {
+        const opt = document.createElement('option');
+        opt.value = String(q);
+        opt.textContent = String(q);
+        qtySel.appendChild(opt);
+      }
+      const cur = scope.quantities?.[def.countKey] ?? 1;
+      qtySel.value = String(cur);
+      qtySel.addEventListener('change', () => {
+        session = setSurveyQuantity(session, def.countKey, Number(qtySel.value));
+        persist();
+        renderScopeControls();
+      });
+      qtyWrap.appendChild(qtyLab);
+      qtyWrap.appendChild(qtySel);
+      row.appendChild(qtyWrap);
+    }
+
     box.appendChild(row);
   }
 
   const n = countActiveMeasures(GUIDE_STEPS, scope);
   const sum = $('scope-summary');
   if (sum) {
-    sum.textContent = `Este levantamento terá cerca de ${n} pontos de medida numéricos (além de etapas de texto/segurança). Foto ≠ lista automática.`;
+    const q = scope.quantities || {};
+    const qtxt = [
+      scope.modules.door ? `${q.door || 1} porta(s)` : null,
+      scope.modules.window ? `${q.window || 1} janela(s)` : null,
+      scope.modules.ceiling_drop ? `${q.ceiling_drop || 1} rebaixo(s)` : null,
+    ]
+      .filter(Boolean)
+      .join(', ');
+    sum.textContent =
+      `Cerca de ${n} pontos numéricos` +
+      (qtxt ? ` · ${qtxt}` : '') +
+      `. Cada porta/janela/rebaixo tem medidas próprias (Porta 1, Janela 2…). Foto ≠ lista automática.`;
   }
 }
 
