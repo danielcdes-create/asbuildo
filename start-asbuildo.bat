@@ -1,39 +1,60 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 cd /d "%~dp0"
 
-REM Abre o Asbuildo no navegador (sobe o servidor se precisar)
+set "PORT=5173"
+set "URL=http://127.0.0.1:%PORT%/"
+set "LOG=%~dp0asbuildo-serve.log"
+
 title Asbuildo
 
 where node >nul 2>&1
 if errorlevel 1 (
-  echo Node.js nao encontrado. Instale em https://nodejs.org
+  echo.
+  echo  Node.js nao encontrado.
+  echo  Instale em https://nodejs.org e tente de novo.
+  echo.
   pause
   exit /b 1
 )
 
-REM Se a porta 5173 ja estiver em uso, so abre o navegador
-powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', 5173); $c.Close(); exit 0 } catch { exit 1 }" >nul 2>&1
-if %errorlevel%==0 (
-  start "" "http://localhost:5173/"
-  exit /b 0
-)
+REM Se ja estiver rodando, so abre o navegador
+powershell -NoProfile -Command "try { (New-Object Net.Sockets.TcpClient('127.0.0.1',%PORT%)).Close(); exit 0 } catch { exit 1 }" >nul 2>&1
+if %errorlevel%==0 goto OPEN_BROWSER
 
-echo Iniciando Asbuildo...
-start "Asbuildo-server" /min cmd /c "cd /d \"%~dp0\" && npx --yes serve -l 5173 ."
+echo.
+echo  Iniciando Asbuildo em %URL%
+echo  (pode demorar alguns segundos na primeira vez)
+echo.
 
-REM Aguarda o servidor responder (ate ~15s)
-set /a n=0
-:wait
-set /a n+=1
-if %n% gtr 30 goto open_anyway
-powershell -NoProfile -Command "try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', 5173); $c.Close(); exit 0 } catch { exit 1 }" >nul 2>&1
-if %errorlevel%==0 goto open
+REM /D define o diretorio de trabalho; aspas simples no caminho do log
+start "Asbuildo-server" /D "%~dp0" /min cmd /c "npx --yes serve -l %PORT% . > asbuildo-serve.log 2>&1"
+
+set /a N=0
+:WAIT_LOOP
+set /a N+=1
+if %N% gtr 60 goto FAIL_START
+powershell -NoProfile -Command "try { (New-Object Net.Sockets.TcpClient('127.0.0.1',%PORT%)).Close(); exit 0 } catch { exit 1 }" >nul 2>&1
+if %errorlevel%==0 goto OPEN_BROWSER
 timeout /t 1 /nobreak >nul
-goto wait
+goto WAIT_LOOP
 
-:open_anyway
-echo Servidor demorou a subir; abrindo o navegador mesmo assim...
-:open
-start "" "http://localhost:5173/"
+:FAIL_START
+echo.
+echo  Nao foi possivel iniciar o servidor na porta %PORT%.
+echo  Conteudo do log:
+echo  ----------------------------------------
+if exist "%LOG%" type "%LOG%"
+if not exist "%LOG%" echo  (log vazio — npx pode ter falhado antes de gravar)
+echo  ----------------------------------------
+echo.
+echo  Tente no terminal:
+echo    cd /d "%~dp0"
+echo    npm start
+echo.
+pause
+exit /b 1
+
+:OPEN_BROWSER
+start "" "%URL%"
 exit /b 0
