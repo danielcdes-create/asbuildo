@@ -213,11 +213,17 @@ function renderGuideStep() {
   $('progress-label').textContent = `Medidas aceitas: ${done}/${total} (${pct}%)`;
 
   $('step-section').textContent = step.section;
+  $('step-section').title = `Seção do guia: ${step.section}. Agrupa etapas parecidas (segurança, planta, alturas…).`;
   $('step-title').textContent = step.title;
+  $('step-title').title = step.title;
   $('step-why').innerHTML = `<strong>Por quê:</strong> ${step.why}`;
+  $('step-why').title = `Por que medir isso: ${step.why}`;
   $('step-how').innerHTML = `<strong>Como:</strong> ${step.how}`;
+  $('step-how').title = `Como fazer na prática: ${step.how}`;
   $('step-tool').innerHTML = `<strong>Ferramenta:</strong> ${step.toolTip}`;
+  $('step-tool').title = `Dica de trena: ${step.toolTip}`;
   $('step-counter').textContent = `Etapa ${stepIndex + 1} de ${steps.length}`;
+  $('step-counter').title = `Você está na etapa ${stepIndex + 1} de ${steps.length} do guia.`;
 
   const isMeasure = step.kind === 'measure';
   $('measure-form').classList.toggle('hidden', !isMeasure);
@@ -237,6 +243,25 @@ function renderGuideStep() {
     $('label-r1').textContent = `Leitura 1 (${role.label}, ${unit})`;
     $('label-r2').textContent = `Leitura 2 (${role.label}, ${unit})`;
     $('label-r3').textContent = `Leitura 3 (${role.label}, ${unit})`;
+
+    const npaHint =
+      role.fromNPA && s.heightsFromNPA
+        ? ' Medida a partir do chão pronto (NPA) até o ponto.'
+        : '';
+    const baseTip = `${step.title}. O que você está medindo: ${role.label}${
+      role.axis ? ` (eixo ${role.axis})` : ''
+    }.${npaHint} Unidade: ${unit}. Pode digitar só o número ou com mm/cm/m.`;
+    $('r1').title = `Leitura 1 de 3 — ${baseTip} Meça uma vez com calma (trena laser D9 Pro ou trena de 5 m).`;
+    $('r2').title = `Leitura 2 de 3 — ${baseTip} Meça de novo o MESMO vão (não copie o primeiro número).`;
+    $('r3').title = `Leitura 3 de 3 — ${baseTip} Terceira medição do mesmo lugar; o app compara as três.`;
+    $('label-r1').title = $('r1').title;
+    $('label-r2').title = $('r2').title;
+    $('label-r3').title = $('r3').title;
+    $('measure-notes').title =
+      `Anotações de “${step.title}”. Opcional: diga com qual trena mediu, se havia obstáculo, qual face da parede, qual é a frente do móvel, etc.`;
+    $('measure-role-label').title =
+      `Tipo desta cota: ${role.label}. Eixos do projeto: X = ${s.axisXLabel}, Y = ${s.axisYLabel}, Z = ${s.axisZLabel}. O app nunca assume ordem sem nome.`;
+
     $('r1').value = displayReadingInWorkUnit(existing?.reading1);
     $('r2').value = displayReadingInWorkUnit(existing?.reading2);
     $('r3').value = displayReadingInWorkUnit(existing?.reading3);
@@ -244,6 +269,7 @@ function renderGuideStep() {
     renderFinalBox(existing);
   } else {
     $('free-notes').value = existing?.notes ?? '';
+    $('free-notes').title = `Anotações da etapa “${step.title}”: ${step.how} Escreva em linguagem simples o que observou.`;
     $('final-box').classList.add('hidden');
   }
 
@@ -257,7 +283,7 @@ function renderGuideStep() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = String(i + 1);
-    btn.title = ms.title;
+    btn.title = `Ir para: ${ms.title}. Clique para abrir essa medida sem passar por todas as etapas.`;
     const ent = session.measures[ms.id];
     if (globalIdx === stepIndex) btn.classList.add('current');
     if (ent?.asBuiltMm != null && !ent.needsRecollect) btn.classList.add('done');
@@ -451,6 +477,8 @@ function renderReview() {
 
   $('review-desc').textContent = session.basicDescription;
   $('label-slope-L').textContent = `Distância horizontal L entre os pontos (${s.unit})`;
+  $('label-slope-L').title = `Distância no CHÃO entre o ponto 1 e o ponto 2, na unidade ${s.unit} (ou com sufixo m/cm/mm). Não é a altura — é o “comprimento do caminho” entre eles no piso.`;
+  $('slope-L').title = $('label-slope-L').title;
   renderSlopeUi();
   $('export-text').value = buildExportText();
   if (session.widePhotoDataUrl) {

@@ -34,21 +34,37 @@
         Isso ancora o croqui e a sequência as-built (cozinha / área de serviço).
       </p>
 
-      <label for="photo-input">Foto ampla do local (obrigatória)</label>
-      <input id="photo-input" type="file" accept="image/*" capture="environment" />
-      <img id="photo-preview" class="photo-preview" alt="Pré-visualização da foto ampla" />
+      <label for="photo-input" title="Passe o mouse nos campos: cada um explica o que fazer em linguagem simples.">Foto ampla do local (obrigatória)</label>
+      <input
+        id="photo-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        title="Tire ou escolha uma foto de longe que mostre o cômodo inteiro (cozinha/área de serviço). Serve para lembrar o lugar depois. Obrigatória antes de medir."
+      />
+      <img id="photo-preview" class="photo-preview" alt="Pré-visualização da foto ampla" title="Aqui aparece a foto que você enviou." />
 
-      <label for="description">Descrição básica do ambiente (obrigatória)</label>
+      <label for="description" title="Conte com suas palavras o que tem no ambiente.">Descrição básica do ambiente (obrigatória)</label>
       <textarea
         id="description"
         placeholder="Ex.: Cozinha integrada à área de serviço, pilar branco, geladeira à esquerda da porta, fogão, bancada com pia, tanque sob janela deslizante de alumínio…"
+        title="Escreva em português simples o que você vê: onde fica a geladeira, o fogão, a janela, o tanque, se tem pilar, etc. Não precisa ser perfeito — só o básico para orientar as medidas."
       ></textarea>
 
-      <label for="surveyor">Seu nome (opcional)</label>
-      <input id="surveyor" type="text" placeholder="Quem está medindo" />
+      <label for="surveyor" title="Opcional: quem está medindo.">Seu nome (opcional)</label>
+      <input
+        id="surveyor"
+        type="text"
+        placeholder="Quem está medindo"
+        title="Pode deixar em branco. Se quiser, coloque seu nome para constar no relatório final."
+      />
 
-      <h3 style="margin-top: 1.25rem">Configurações de medidas (SI / ABNT)</h3>
-      <p class="help-rule" id="settings-tooltip" title="">
+      <h3 style="margin-top: 1.25rem" title="Ajustes de como os números serão escritos e arredondados. Pode deixar o padrão se não souber o que escolher.">Configurações de medidas (SI / ABNT)</h3>
+      <p
+        class="help-rule"
+        id="settings-tooltip"
+        title="Resumo: o app guarda tudo em milímetros por dentro (padrão de desenho técnico). Você escolhe se prefere digitar em mm, cm ou metros. Alturas partem do chão pronto (NPA)."
+      >
         Armazenamento canônico em <strong>mm</strong> (CAD/BIM). Escolha a unidade
         de trabalho; valores sem sufixo usam essa unidade. Sufixos
         <code>mm</code>/<code>cm</code>/<code>m</code> são convertidos e geram aviso
@@ -56,41 +72,66 @@
         <strong>×</strong>; alturas a partir do <strong>NPA</strong>.
       </p>
 
-      <label for="cfg-unit">Unidade de trabalho (exibição e entrada)</label>
-      <select id="cfg-unit">
+      <label for="cfg-unit" title="Em qual unidade você quer digitar e ver as medidas.">Unidade de trabalho (exibição e entrada)</label>
+      <select
+        id="cfg-unit"
+        title="Escolha como você prefere trabalhar: mm (mais preciso, igual desenho de marcenaria), cm (comum em casa) ou m (vãos grandes). Se digitar só o número, o app assume esta unidade. Ex.: 80 com cm = 80 centímetros."
+      >
         <option value="mm" selected>Milímetros (mm) — preferencial precisão / CAD</option>
         <option value="cm">Centímetros (cm) — campo residencial</option>
         <option value="m">Metros (m) — vãos grandes</option>
       </select>
 
-      <label for="cfg-precision">Arredondamento (precisão)</label>
-      <select id="cfg-precision">
+      <label for="cfg-precision" title="Quão “arredondado” o número final fica.">Arredondamento (precisão)</label>
+      <select
+        id="cfg-precision"
+        title="Arredonda o resultado para facilitar. 1 mm = mais fiel (recomendado). 5 mm ou 1 cm = um pouco mais “grosso”. Para marcenaria de precisão, deixe em 1 mm."
+      >
         <option value="1" selected>1 mm (recomendado)</option>
         <option value="5">5 mm</option>
         <option value="10">10 mm (1 cm)</option>
       </select>
 
-      <label for="cfg-locale">Formatação numérica (separador decimal)</label>
-      <select id="cfg-locale">
+      <label for="cfg-locale" title="Vírgula ou ponto nos números decimais.">Formatação numérica (separador decimal)</label>
+      <select
+        id="cfg-locale"
+        title="No Brasil usamos vírgula (ex.: 2,65 m). Se preferir estilo americano/inglês, escolha ponto (2.65 m). Só muda a forma de escrever o número."
+      >
         <option value="pt-BR" selected>pt-BR — vírgula (2,65 m)</option>
         <option value="en-US">en-US — ponto (2.65 m)</option>
       </select>
 
-      <label for="cfg-object-order">Ordem dimensional de objetos / móveis</label>
-      <select id="cfg-object-order">
+      <label for="cfg-object-order" title="Ordem em que largura, profundidade e altura aparecem no relatório.">Ordem dimensional de objetos / móveis</label>
+      <select
+        id="cfg-object-order"
+        title="Para geladeira, armário, fogão etc.: o mais comum em cozinha é Largura × Profundidade × Altura (de lado × de fundo × de altura). A outra opção troca a ordem. O app sempre escreve o nome de cada medida para não confundir."
+      >
         <option value="LPA" selected>Largura × Profundidade × Altura (L × P × A)</option>
         <option value="CLA">Comprimento × Largura × Altura (C × L × A)</option>
       </select>
 
-      <label for="cfg-room-order">Ordem em planta (ambiente)</label>
-      <select id="cfg-room-order">
+      <label for="cfg-room-order" title="Como descrever o tamanho do cômodo em planta.">Ordem em planta (ambiente)</label>
+      <select
+        id="cfg-room-order"
+        title="Só para o tamanho do ambiente no chão (planta). Comprimento e largura são as duas medidas horizontais; a altura do teto (pé-direito) fica separada. Escolha a ordem que fizer mais sentido para você."
+      >
         <option value="CL" selected>Comprimento × Largura (+ pé-direito separado)</option>
         <option value="LC">Largura × Comprimento (+ pé-direito separado)</option>
       </select>
 
-      <label for="tolerance">Tolerância de recoleta — spread máx. entre 3 leituras (sempre em mm)</label>
-      <input id="tolerance" type="number" min="0" step="0.5" value="5" />
-      <p class="help-rule">
+      <label for="tolerance" title="Quanto as 3 medições podem “brigar” entre si antes de pedir para medir de novo.">Tolerância de recoleta — spread máx. entre 3 leituras (sempre em mm)</label>
+      <input
+        id="tolerance"
+        type="number"
+        min="0"
+        step="0.5"
+        value="5"
+        title="Você mede o mesmo lugar 3 vezes. Se a maior e a menor forem muito diferentes (mais que este valor em milímetros), o app pede para medir de novo — pode ter sido erro. Padrão 5 mm costuma servir bem. Pode ajustar se quiser mais ou menos rigor."
+      />
+      <p
+        class="help-rule"
+        title="Resumo: 3 medições → o app mostra a média (como era), o menor valor (para o móvel caber no lugar mais “apertado”) e o intervalo entre elas."
+      >
         <strong>Regra das 3 leituras:</strong> registra média, mínima e máxima.
         <strong>As-built</strong> = média (mediana se outlier).
         <strong>Seguro / encaixe</strong> = mínimo. Spread &gt; tolerância → recoleta
@@ -98,7 +139,13 @@
       </p>
 
       <div id="intake-error" class="alert error hidden" role="alert"></div>
-      <button type="button" id="btn-start">Continuar para o guia de medidas</button>
+      <button
+        type="button"
+        id="btn-start"
+        title="Só funciona se você já enviou a foto e escreveu a descrição. Depois o app abre o passo a passo de medições."
+      >
+        Continuar para o guia de medidas
+      </button>
     </section>
 
     <!-- GUIDE -->
@@ -125,35 +172,84 @@
         <div class="readings">
           <div>
             <label for="r1" id="label-r1">Leitura 1</label>
-            <input id="r1" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
+            <input
+              id="r1"
+              type="text"
+              inputmode="decimal"
+              placeholder="ex.: 800 ou 80 cm"
+              autocomplete="off"
+              title="Primeira medição deste ponto. Meça com a trena a laser ou a de 5 m. Digite o número na unidade escolhida (mm/cm/m) ou com o sufixo, ex.: 80 cm."
+            />
           </div>
           <div>
             <label for="r2" id="label-r2">Leitura 2</label>
-            <input id="r2" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
+            <input
+              id="r2"
+              type="text"
+              inputmode="decimal"
+              placeholder="ex.: 800 ou 80 cm"
+              autocomplete="off"
+              title="Segunda medição do MESMO lugar. Meça de novo (não copie o número). Isso ajuda a pegar erro de mão ou de laser."
+            />
           </div>
           <div>
             <label for="r3" id="label-r3">Leitura 3</label>
-            <input id="r3" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
+            <input
+              id="r3"
+              type="text"
+              inputmode="decimal"
+              placeholder="ex.: 800 ou 80 cm"
+              autocomplete="off"
+              title="Terceira medição do MESMO lugar. Com as 3, o app calcula a média, o menor e o maior valor."
+            />
           </div>
         </div>
-        <label for="measure-notes">Notas deste ponto (orientação / face / frente)</label>
-        <input id="measure-notes" type="text" placeholder="Ex.: D9 Pro; face acabada; frente = portas" />
-        <button type="button" id="btn-save-measure">Calcular as-built + seguro (3 leituras)</button>
-        <div id="final-box" class="final-box hidden"></div>
+        <label for="measure-notes" title="Espaço livre para detalhes que o número sozinho não conta.">Notas deste ponto (orientação / face / frente)</label>
+        <input
+          id="measure-notes"
+          type="text"
+          placeholder="Ex.: D9 Pro; face acabada; frente = portas"
+          title="Opcional. Ex.: usei laser D9 Pro; medi na parede com azulejo; a “frente” do móvel é o lado das portas; havia panela no caminho, etc."
+        />
+        <button
+          type="button"
+          id="btn-save-measure"
+          title="Usa as 3 leituras: define o valor as-built (média), o valor seguro (o menor, para o móvel caber) e avisa se precisou medir de novo."
+        >
+          Calcular as-built + seguro (3 leituras)
+        </button>
+        <div id="final-box" class="final-box hidden" title="Resultado das 3 medições deste ponto."></div>
       </div>
 
       <div id="note-form" class="hidden">
-        <label for="free-notes">Anotações desta etapa</label>
-        <textarea id="free-notes" placeholder="Registre observações, segurança cumprida, pontos de água/gás…"></textarea>
-        <button type="button" id="btn-save-note">Salvar anotação</button>
+        <label for="free-notes" title="Etapa só de texto, sem número de trena.">Anotações desta etapa</label>
+        <textarea
+          id="free-notes"
+          placeholder="Registre observações, segurança cumprida, pontos de água/gás…"
+          title="Escreva o que for útil: se tirou o pet do cômodo, se viu ponto de gás, se o piso estava molhado, irregularidades, etc. Não precisa de medida numérica aqui."
+        ></textarea>
+        <button type="button" id="btn-save-note" title="Guarda o texto desta etapa e segue quando quiser.">
+          Salvar anotação
+        </button>
       </div>
 
       <div id="measure-msg" class="alert hidden"></div>
 
       <div>
-        <button type="button" class="secondary" id="btn-prev">Anterior</button>
-        <button type="button" id="btn-next">Próxima etapa</button>
-        <button type="button" class="secondary" id="btn-to-review">Ir à revisão</button>
+        <button type="button" class="secondary" id="btn-prev" title="Volta para a etapa anterior do guia.">
+          Anterior
+        </button>
+        <button type="button" id="btn-next" title="Avança para a próxima etapa. No fim, abre a revisão.">
+          Próxima etapa
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          id="btn-to-review"
+          title="Pula para a tela final: tabela, inclinações e texto para copiar. Pode voltar depois."
+        >
+          Ir à revisão
+        </button>
       </div>
     </section>
 
@@ -190,40 +286,90 @@
         (na unidade do projeto). Calcula Δh, <strong>i%</strong>, razão
         <strong>1:X</strong> e <strong>θ°</strong>. Prefira o par máx/mín.
       </p>
-      <label for="slope-p1">Ponto 1 — altura h1 (NPA → teto)</label>
-      <select id="slope-p1"></select>
-      <label for="slope-p2">Ponto 2 — altura h2 (NPA → teto)</label>
-      <select id="slope-p2"></select>
-      <label for="slope-L" id="label-slope-L">Distância horizontal L entre os pontos</label>
-      <input id="slope-L" type="text" inputmode="decimal" placeholder="Ex.: 3000 ou 3 m" />
-      <label for="slope-dir">Direção da inclinação (croqui)</label>
+      <label for="slope-p1" title="Primeiro ponto de altura do teto que você já mediu no guia.">Ponto 1 — altura h1 (NPA → teto)</label>
+      <select
+        id="slope-p1"
+        title="Escolha um canto (ou outro ponto) onde você já mediu o pé-direito (chão até o teto). Esse valor é a altura h1. Prefira o ponto mais alto se quiser a inclinação máxima."
+      ></select>
+      <label for="slope-p2" title="Segundo ponto de altura do teto.">Ponto 2 — altura h2 (NPA → teto)</label>
+      <select
+        id="slope-p2"
+        title="Escolha outro ponto já medido (ex.: o canto oposto ou o mais baixo). A diferença entre h1 e h2 mostra se o teto “desce” ou “sobe”."
+      ></select>
+      <label for="slope-L" id="label-slope-L" title="Distância no chão entre os dois pontos.">Distância horizontal L entre os pontos</label>
+      <input
+        id="slope-L"
+        type="text"
+        inputmode="decimal"
+        placeholder="Ex.: 3000 ou 3 m"
+        title="Meça no chão (com trena ou laser) a distância em linha reta entre o ponto 1 e o ponto 2. Não meça na diagonal do ar — é a distância no piso. Use a unidade do projeto ou escreva com m/cm/mm."
+      />
+      <label for="slope-dir" title="Para onde o teto desce, em palavras simples.">Direção da inclinação (croqui)</label>
       <input
         id="slope-dir"
         type="text"
         placeholder="Ex.: desce de oeste para leste / em direção à janela"
+        title="Ex.: “desce em direção à janela” ou “do pilar para a porta”. Ajuda quem for fazer o móvel a entender o croqui. Opcional, mas muito útil."
       />
-      <button type="button" id="btn-add-slope">Calcular e registrar inclinação</button>
-      <button type="button" class="secondary" id="btn-suggest-extremes">
+      <button
+        type="button"
+        id="btn-add-slope"
+        title="Calcula quanto o teto inclina em porcentagem (%), em razão (1:X) e em graus, e grava no relatório."
+      >
+        Calcular e registrar inclinação
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        id="btn-suggest-extremes"
+        title="Seleciona sozinho o ponto mais alto e o mais baixo que você já mediu — bom para achar a maior inclinação."
+      >
         Sugerir par máx/mín
       </button>
       <div id="slope-msg" class="alert hidden"></div>
-      <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
+      <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem" title="Lista das inclinações que você já calculou."></div>
 
-      <h3>Exportação</h3>
-      <label for="export-mode">Formato</label>
-      <select id="export-mode">
+      <h3 title="Gera um texto com todas as medidas para copiar ou enviar.">Exportação</h3>
+      <label for="export-mode" title="Escolha o tipo de texto de saída.">Formato</label>
+      <select
+        id="export-mode"
+        title="Relatório legível = para você ler e enviar por WhatsApp/e-mail. CAD/BIM = lista técnica em mm para quem desenha. JSON = arquivo de dados para sistemas."
+      >
         <option value="human" selected>Relatório legível (pt-BR / locale do projeto)</option>
         <option value="cad">CAD/BIM texto (preferência mm, labels explícitos)</option>
         <option value="json">JSON estruturado (CAD/BIM)</option>
       </select>
-      <textarea id="export-text" rows="14" readonly></textarea>
-      <button type="button" id="btn-copy-export">Copiar exportação</button>
-      <button type="button" class="secondary" id="btn-refresh-export">Atualizar texto</button>
+      <textarea
+        id="export-text"
+        rows="14"
+        readonly
+        title="Texto gerado automaticamente com suas medidas. Só copiar; não precisa editar aqui."
+      ></textarea>
+      <button type="button" id="btn-copy-export" title="Copia o texto da caixa para a área de transferência (Ctrl+V em outro lugar).">
+        Copiar exportação
+      </button>
+      <button
+        type="button"
+        class="secondary"
+        id="btn-refresh-export"
+        title="Recarrega o texto se você mudou medidas ou o formato de exportação."
+      >
+        Atualizar texto
+      </button>
       <span id="copy-msg" style="color: var(--ok); font-size: 0.85rem"></span>
 
       <div>
-        <button type="button" class="secondary" id="btn-back-guide">Voltar ao guia</button>
-        <button type="button" class="danger" id="btn-new">Nova sessão</button>
+        <button type="button" class="secondary" id="btn-back-guide" title="Volta ao passo a passo de medições sem apagar o que já fez.">
+          Voltar ao guia
+        </button>
+        <button
+          type="button"
+          class="danger"
+          id="btn-new"
+          title="Apaga esta sessão nesta aba e começa do zero (foto e descrição de novo). Use só se tiver certeza."
+        >
+          Nova sessão
+        </button>
       </div>
     </section>
 

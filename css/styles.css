@@ -111,6 +111,8 @@ label {
 
 input[type="text"],
 input[type="number"],
+input[type="file"],
+select,
 textarea {
   width: 100%;
   padding: 0.65rem 0.75rem;
@@ -119,6 +121,28 @@ textarea {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+
+/* Campos com dica no hover (title) */
+input[title],
+select[title],
+textarea[title],
+button[title],
+label[title] {
+  cursor: help;
+}
+
+label[title]::after {
+  content: " ⓘ";
+  font-size: 0.75em;
+  opacity: 0.55;
+  font-weight: 400;
+}
+
+/* Select nativo também com padding legível */
+select {
+  cursor: help;
+  appearance: auto;
 }
 
 textarea {
