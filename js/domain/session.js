@@ -4,7 +4,23 @@
 
 /**
  * @typedef {'intake'|'guided_measure'|'review'} SessionStage
- * @typedef {{ id: string, reading1: number|null, reading2: number|null, reading3: number|null, finalMm: number|null, needsRecollect: boolean, notes: string }} MeasureEntry
+ * @typedef {{
+ *   id: string,
+ *   reading1: number|null,
+ *   reading2: number|null,
+ *   reading3: number|null,
+ *   minMm: number|null,
+ *   maxMm: number|null,
+ *   meanMm: number|null,
+ *   medianMm: number|null,
+ *   asBuiltMm: number|null,
+ *   safeMm: number|null,
+ *   finalMm: number|null,
+ *   spreadMm: number|null,
+ *   usedMedianForOutlier: boolean,
+ *   needsRecollect: boolean,
+ *   notes: string,
+ * }} MeasureEntry
  * @typedef {{
  *   id: string,
  *   createdAt: string,
@@ -154,7 +170,16 @@ export function getMeasureStepsIfAllowed(session, allSteps) {
 }
 
 /**
- * Registra 3 leituras para um ponto de medida e aplica consenso.
+ * @param {string|number} raw
+ * @returns {number|null}
+ */
+function parseInputOrder(raw) {
+  const n = Number(String(raw).replace(',', '.'));
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/**
+ * Registra 3 leituras para um ponto de medida e aplica consenso as-built + seguro.
  * @param {Session} session
  * @param {string} measureId
  * @param {number|string} r1
@@ -165,26 +190,30 @@ export function getMeasureStepsIfAllowed(session, allSteps) {
  */
 export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') {
   const result = finalizeTriple(r1, r2, r3, session.toleranceMm);
+
+  const p1 = parseInputOrder(r1);
+  const p2 = parseInputOrder(r2);
+  const p3 = parseInputOrder(r3);
+
+  /** @type {MeasureEntry} */
   const entry = {
     id: measureId,
-    reading1: result.readingsMm[0] ?? null,
-    reading2: result.readingsMm[1] ?? null,
-    reading3: result.readingsMm[2] ?? null,
+    reading1: p1,
+    reading2: p2,
+    reading3: p3,
+    minMm: result.minMm,
+    maxMm: result.maxMm,
+    meanMm: result.meanMm,
+    medianMm: result.medianMm,
+    asBuiltMm: result.ok ? result.asBuiltMm : null,
+    safeMm: result.safeMm,
     finalMm: result.ok ? result.finalMm : null,
+    spreadMm: result.spreadMm,
+    usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
     needsRecollect: result.needsRecollect,
     notes: notes || '',
   };
-  // Preserve original order of inputs for display when all three parsed
-  if (result.readingsMm.length === 3) {
-    const p1 = Number(String(r1).replace(',', '.'));
-    const p2 = Number(String(r2).replace(',', '.'));
-    const p3 = Number(String(r3).replace(',', '.'));
-    if (Number.isFinite(p1) && Number.isFinite(p2) && Number.isFinite(p3)) {
-      entry.reading1 = p1;
-      entry.reading2 = p2;
-      entry.reading3 = p3;
-    }
-  }
+
   return {
     session: {
       ...session,
@@ -195,7 +224,7 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
 }
 
 /**
- * Avança para revisão se houver ao menos um final aceito (ou permite revisão a qualquer momento no guia).
+ * Avança para revisão.
  * @param {Session} session
  * @returns {Session}
  */
@@ -215,7 +244,7 @@ export function backToGuide(session) {
 }
 
 /**
- * Exporta resumo textual das medidas finais.
+ * Exporta resumo textual das medidas (as-built + seguro + intervalo).
  * @param {Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @returns {string}
@@ -227,9 +256,9 @@ export function exportSummaryText(session, steps) {
     `Data: ${session.createdAt}`,
     `Responsável: ${session.surveyorName || '(não informado)'}`,
     `Descrição: ${session.basicDescription}`,
-    `Tolerância de consenso: ${session.toleranceMm} mm`,
+    `Tolerância de recoleta (spread máx.): ${session.toleranceMm} mm`,
     '',
-    'Medidas finais (mediana de 3 leituras, spread ≤ tolerância):',
+    'Regra: 3 leituras → as-built = média (mediana se outlier); seguro/encaixe = mínimo; sempre min–máx.',
     '',
   ];
   for (const step of steps) {
@@ -239,10 +268,16 @@ export function exportSummaryText(session, steps) {
       lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
       continue;
     }
-    if (m.needsRecollect || m.finalMm === null) {
-      lines.push(`- [${step.id}] ${step.title}: RECOLETA NECESSÁRIA`);
+    if (m.needsRecollect || m.asBuiltMm === null) {
+      const band =
+        m.minMm != null && m.maxMm != null ? ` intervalo observado ${m.minMm}–${m.maxMm} mm` : '';
+      lines.push(`- [${step.id}] ${step.title}: RECOLETA NECESSÁRIA${band}`);
     } else {
-      lines.push(`- [${step.id}] ${step.title}: ${m.finalMm} mm`);
+      const method = m.usedMedianForOutlier ? 'mediana/outlier' : 'média';
+      lines.push(
+        `- [${step.id}] ${step.title}: as-built ${m.asBuiltMm} mm (${method}); ` +
+          `seguro(mín) ${m.safeMm} mm; intervalo ${m.minMm}–${m.maxMm} mm`
+      );
     }
     if (m.notes) lines.push(`  Notas: ${m.notes}`);
   }

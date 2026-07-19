@@ -83,22 +83,30 @@ describe('gate foto ampla + descrição', () => {
 });
 
 describe('recordTripleMeasure na sessão', () => {
-  it('grava final quando spread ok e marca recoleta quando não', () => {
-    let s = createSession({ toleranceMm: 2 });
+  it('grava as-built (média) e seguro (mín); recoleta se spread alto', () => {
+    let s = createSession({ toleranceMm: 5 });
     s = setWidePhoto(s, FAKE_PHOTO);
     s = setBasicDescription(s, 'Teste');
     const ok = recordTripleMeasure(s, 'wall_A_length', 2000, 2001, 1999);
     assert.equal(ok.result.ok, true);
+    assert.equal(ok.session.measures.wall_A_length.asBuiltMm, 2000);
     assert.equal(ok.session.measures.wall_A_length.finalMm, 2000);
+    assert.equal(ok.session.measures.wall_A_length.safeMm, 1999);
+    assert.equal(ok.session.measures.wall_A_length.minMm, 1999);
+    assert.equal(ok.session.measures.wall_A_length.maxMm, 2001);
     assert.equal(ok.session.measures.wall_A_length.needsRecollect, false);
 
     const bad = recordTripleMeasure(ok.session, 'wall_B_length', 1000, 1020, 1010);
     assert.equal(bad.result.ok, false);
     assert.equal(bad.session.measures.wall_B_length.finalMm, null);
+    assert.equal(bad.session.measures.wall_B_length.asBuiltMm, null);
     assert.equal(bad.session.measures.wall_B_length.needsRecollect, true);
+    // variação observada não é apagada
+    assert.equal(bad.session.measures.wall_B_length.minMm, 1000);
+    assert.equal(bad.session.measures.wall_B_length.maxMm, 1020);
   });
 
-  it('exportSummaryText lista finais e recoletas', () => {
+  it('exportSummaryText lista as-built, seguro e recoletas', () => {
     let s = createSession();
     s = setWidePhoto(s, FAKE_PHOTO);
     s = setBasicDescription(s, 'Cozinha de teste');
@@ -106,7 +114,8 @@ describe('recordTripleMeasure na sessão', () => {
     s = goToReview(s);
     const text = exportSummaryText(s, getMeasureSteps());
     assert.match(text, /wall_A_length/);
-    assert.match(text, /3000 mm/);
+    assert.match(text, /as-built 3000 mm/);
+    assert.match(text, /seguro\(mín\) 3000 mm/);
     assert.match(text, /ASBUILDO/);
   });
 });

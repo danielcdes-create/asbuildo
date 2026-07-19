@@ -47,15 +47,16 @@
       <label for="surveyor">Seu nome (opcional)</label>
       <input id="surveyor" type="text" placeholder="Quem está medindo" />
 
-      <label for="tolerance">Tolerância de consenso entre 3 leituras (mm)</label>
-      <input id="tolerance" type="number" min="0" step="0.5" value="2" />
+      <label for="tolerance">Tolerância de recoleta — spread máx. entre 3 leituras (mm)</label>
+      <input id="tolerance" type="number" min="0" step="0.5" value="5" />
       <p class="help-rule">
-        <strong>Regra do valor final:</strong> cada medida dimensional pede
-        <strong>3 leituras</strong>. O app usa a <strong>mediana</strong> como valor
-        final. Se a diferença entre a maior e a menor leitura for
-        <em>maior</em> que a tolerância (padrão 2&nbsp;mm), o sistema
-        <strong>exige recoleta</strong> — não inventa média silenciosa. Boa prática
-        de marcenaria de precisão.
+        <strong>Regra das 3 leituras:</strong> o app registra sempre as três e o
+        intervalo (mín–máx). <strong>As-built (real)</strong> = média aritmética;
+        se houver <em>outlier claro</em> (erro/reflexo), usa a mediana.
+        <strong>Seguro / encaixe</strong> = valor <strong>mínimo</strong> (controlante
+        para armários, bancadas e clearances). Se o spread superar a tolerância
+        (padrão 5&nbsp;mm), pede recoleta por possível erro — mas o intervalo
+        observado não é apagado.
       </p>
 
       <div id="intake-error" class="alert error hidden" role="alert"></div>
@@ -96,7 +97,7 @@
         </div>
         <label for="measure-notes">Notas deste ponto</label>
         <input id="measure-notes" type="text" placeholder="Ex.: medido com D9 Pro, parede com azulejo" />
-        <button type="button" id="btn-save-measure">Calcular valor final (mediana)</button>
+        <button type="button" id="btn-save-measure">Calcular as-built + seguro (3 leituras)</button>
         <div id="final-box" class="final-box hidden"></div>
       </div>
 
@@ -121,13 +122,15 @@
       <p><strong>Descrição:</strong> <span id="review-desc"></span></p>
       <img id="review-photo" class="photo-preview" alt="Foto ampla da sessão" />
 
-      <h3>Tabela de medidas finais</h3>
+      <h3>Tabela de medidas (as-built + seguro)</h3>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Ponto</th>
-              <th>Final</th>
+              <th>As-built</th>
+              <th>Seguro (mín)</th>
+              <th>Intervalo</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -147,8 +150,8 @@
     </section>
 
     <footer>
-      Asbuildo · as-built seguro para marcenaria · medidas a partir de faces acabadas ·
-      3 leituras → mediana · recoleta se spread &gt; tolerância
+      Asbuildo · as-built real + seguro para marcenaria · faces acabadas ·
+      3 leituras → média (mediana se outlier) + mínimo controlante · min–máx sempre
     </footer>
 
     <script type="module" src="js/app.js"></script>

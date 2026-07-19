@@ -40,6 +40,18 @@ describe('guia as-built — cobertura e ferramentas', () => {
     );
   });
 
+  it('pé-direito: cantos, centro, pilar e plano de amostragem 100–150 cm', () => {
+    const steps = getAllSteps();
+    const blob = steps.map((s) => `${s.id} ${s.title} ${s.how}`).join('\n');
+    assert.match(blob, /ceiling_corner_1/);
+    assert.match(blob, /ceiling_corner_4/);
+    assert.match(blob, /ceiling_center/);
+    assert.match(blob, /ceiling_near_pillar|pilar estrutural/i);
+    assert.match(blob, /100\s*[–-]\s*150\s*cm|1,0\s*a\s*1,5\s*m/i);
+    assert.match(blob, /parede curta|ponto médio|extremos/i);
+    assert.match(blob, /50\s*[–-]\s*100\s*cm|densif/i);
+  });
+
   it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {
     const m = toolMentionsPresent();
     assert.equal(m.hasD9, true);

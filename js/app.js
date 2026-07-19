@@ -123,7 +123,7 @@ function measureProgress() {
   let done = 0;
   for (const m of measureSteps) {
     const e = session.measures[m.id];
-    if (e && e.finalMm != null && !e.needsRecollect) done++;
+    if (e && e.asBuiltMm != null && !e.needsRecollect) done++;
   }
   return { done, total: measureSteps.length };
 }
@@ -180,7 +180,7 @@ function renderGuideStep() {
     btn.title = ms.title;
     const ent = session.measures[ms.id];
     if (globalIdx === stepIndex) btn.classList.add('current');
-    if (ent?.finalMm != null && !ent.needsRecollect) btn.classList.add('done');
+    if (ent?.asBuiltMm != null && !ent.needsRecollect) btn.classList.add('done');
     if (ent?.needsRecollect) btn.classList.add('recollect');
     btn.addEventListener('click', () => {
       stepIndex = globalIdx;
@@ -197,14 +197,28 @@ function renderFinalBox(entry) {
     return;
   }
   box.classList.remove('hidden');
-  if (entry.needsRecollect || entry.finalMm == null) {
+  if (entry.needsRecollect || entry.asBuiltMm == null) {
     box.classList.add('recollect');
+    const band =
+      entry.minMm != null && entry.maxMm != null
+        ? ` Intervalo observado: ${entry.minMm}–${entry.maxMm} mm (não descartado).`
+        : '';
     box.innerHTML = `<div class="value">⚠ Recoleta necessária</div>
-      <div>As 3 leituras divergem além da tolerância (${session.toleranceMm} mm). Refaça as medições.</div>`;
+      <div>Spread acima de ${session.toleranceMm} mm (possível erro de leitura). Refaça as 3 medições.${band}</div>`;
   } else {
     box.classList.remove('recollect');
-    box.innerHTML = `<div class="value">${formatMm(entry.finalMm)}</div>
-      <div>Valor final = mediana das 3 leituras (spread aceitável ≤ ${session.toleranceMm} mm).</div>`;
+    const method = entry.usedMedianForOutlier
+      ? 'mediana (outlier detectado)'
+      : 'média aritmética';
+    box.innerHTML = `
+      <div class="value">${formatMm(entry.asBuiltMm)}</div>
+      <div><strong>As-built (real):</strong> ${method}</div>
+      <div><strong>Seguro / encaixe (mínimo):</strong> ${formatMm(entry.safeMm)}</div>
+      <div><strong>Intervalo:</strong> ${entry.minMm}–${entry.maxMm} mm
+        (spread ${entry.spreadMm} mm) · média ${entry.meanMm} · mediana ${entry.medianMm}</div>
+      <div style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)">
+        Para marcenaria e clearances, priorize o <strong>mínimo</strong>. A variação faz parte do as-built.
+      </div>`;
   }
 }
 
@@ -225,7 +239,8 @@ function onSaveMeasure() {
   const msg = $('measure-msg');
   if (result.ok) {
     msg.className = 'alert success';
-    msg.textContent = `Valor final definido: ${formatMm(result.finalMm)} (spread ${result.spreadMm} mm).`;
+    const method = result.usedMedianForOutlier ? 'mediana/outlier' : 'média';
+    msg.textContent = `As-built (${method}): ${formatMm(result.asBuiltMm)} · Seguro(mín): ${formatMm(result.safeMm)} · Intervalo ${result.minMm}–${result.maxMm} mm.`;
   } else {
     msg.className = 'alert warn';
     msg.textContent = result.reason || 'Recoleta necessária.';
@@ -247,7 +262,15 @@ function onSaveNote() {
         reading1: null,
         reading2: null,
         reading3: null,
+        minMm: null,
+        maxMm: null,
+        meanMm: null,
+        medianMm: null,
+        asBuiltMm: null,
+        safeMm: null,
         finalMm: null,
+        spreadMm: null,
+        usedMedianForOutlier: false,
         needsRecollect: false,
         notes,
       },
@@ -287,15 +310,19 @@ function renderReview() {
     const e = session.measures[m.id];
     const tr = document.createElement('tr');
     let status = 'Pendente';
-    let final = '—';
+    let asBuilt = '—';
+    let safe = '—';
+    let band = '—';
     if (e?.needsRecollect) {
       status = 'Recoleta';
-      final = '—';
-    } else if (e?.finalMm != null) {
+      band = e.minMm != null ? `${e.minMm}–${e.maxMm}` : '—';
+    } else if (e?.asBuiltMm != null) {
       status = 'OK';
-      final = `${e.finalMm} mm`;
+      asBuilt = `${e.asBuiltMm} mm`;
+      safe = `${e.safeMm} mm`;
+      band = `${e.minMm}–${e.maxMm}`;
     }
-    tr.innerHTML = `<td>${m.title}</td><td>${final}</td><td>${status}</td>`;
+    tr.innerHTML = `<td>${m.title}</td><td>${asBuilt}</td><td>${safe}</td><td>${band}</td><td>${status}</td>`;
     tbody.appendChild(tr);
   }
   $('review-desc').textContent = session.basicDescription;

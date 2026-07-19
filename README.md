@@ -15,17 +15,29 @@ App web que **conduz um leigo** no levantamento **as-built** de cozinha / área 
 - **Trena de 5 m** (manual)
 - Nível / esquadro / fita crepe / celular (dicas no guia)
 
-## Regra das 3 medidas (valor final)
+## Regra das 3 medidas (as-built + seguro)
 
 Unidade interna: **milímetros (mm)**.
 
-1. Ordena as 3 leituras.
-2. **Valor final = mediana** (o valor do meio).
-3. Se `(máximo − mínimo) > tolerância` (padrão **2 mm**, configurável no intake):
-   - o app **não aceita** o ponto;
-   - marca **recoleta** (não inventa média silenciosa).
+1. Registra sempre as **3 leituras** e o **intervalo (mín–máx)**.
+2. **As-built (real)** = **média aritmética** das 3.
+   - Se houver **outlier claro** (um extremo isolado, típico de erro/reflexo do laser), usa a **mediana** em vez da média.
+3. **Seguro / encaixe** = **mínimo** das 3 (dimensionamento controlante para marcenaria, clearances e irregularidades de parede).
+4. Se `(máximo − mínimo) > tolerância` (padrão **5 mm**, configurável):
+   - marca **recoleta** (possível erro de leitura);
+   - o intervalo observado **não é apagado**.
 
-Ordem das 3 entradas **não altera** o resultado (regra ordem-invariante).
+Ordem das 3 entradas **não altera** médias, mediana, min nem max (ordem-invariante).
+
+## Amostragem de pé-direito
+
+- **Obrigatório:** todos os cantos, centro do ambiente e próximo ao pilar.
+- **Ao longo de cada parede:** a cada **100–150 cm**.
+- **Parede curta** (&lt; ~2,5–3 m): extremos + ponto médio.
+- **Desnível visual / alta precisão:** densificar para **50–100 cm** no trecho.
+- Objetivo: localizar **maior e menor** altura e a inclinação aproximada.
+
+A função `suggestWallCeilingSamples(wallLengthMm)` em `js/domain/consensus.js` calcula as posições ao longo de uma parede.
 
 ## Como iniciar
 
