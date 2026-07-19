@@ -1,0 +1,253 @@
+/**
+ * Ordem e notação de dimensões (nunca implícita).
+ * Separador “×”; eixos X/Y/Z; grupos L × P × A ou C × L × A.
+ */
+
+import { formatLinear } from './units.js';
+import { OBJECT_DIM_ORDERS } from './settings.js';
+
+/**
+ * Grupos de elementos com dimensões nomeadas (cozinha / área de serviço).
+ * keys apontam para measure ids do guia.
+ */
+export const ELEMENT_GROUPS = {
+  fridge: {
+    id: 'fridge',
+    label: 'Geladeira',
+    kind: 'object',
+    width: 'fridge_width',
+    depth: 'fridge_depth',
+    height: 'fridge_height',
+    length: null,
+    frontNote: 'Frente = face das portas',
+  },
+  stove: {
+    id: 'stove',
+    label: 'Fogão',
+    kind: 'object',
+    width: 'stove_width',
+    depth: null,
+    height: null,
+    length: null,
+    frontNote: 'Frente = face do painel/manípulos',
+  },
+  counter: {
+    id: 'counter',
+    label: 'Bancada',
+    kind: 'object',
+    width: null,
+    depth: 'counter_depth',
+    height: 'countertop_height',
+    length: 'counter_length',
+    frontNote: 'Frente = borda frontal do tampo',
+  },
+  door: {
+    id: 'door',
+    label: 'Porta',
+    kind: 'opening',
+    width: 'door_width',
+    depth: null,
+    height: 'door_height',
+    length: null,
+    frontNote: 'Vão de passagem',
+  },
+  window: {
+    id: 'window',
+    label: 'Janela',
+    kind: 'opening',
+    width: 'window_width',
+    depth: null,
+    height: 'window_opening_height',
+    length: null,
+    frontNote: 'Vão de alvenaria/caixilho',
+  },
+};
+
+/**
+ * Papel dimensional de cada measure id (rótulos explícitos).
+ * @type {Record<string, { role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }>}
+ */
+export const MEASURE_ROLES = {
+  wall_A_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
+  wall_B_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
+  wall_C_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
+  width_near_fridge: { role: 'width', label: 'Largura', axis: 'Y', fromNPA: false },
+  width_near_stove: { role: 'width', label: 'Largura', axis: 'Y', fromNPA: false },
+  width_near_sink: { role: 'width', label: 'Largura', axis: 'Y', fromNPA: false },
+  pillar_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false },
+  pillar_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false },
+  fridge_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'fridge' },
+  fridge_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false, group: 'fridge' },
+  fridge_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'fridge' },
+  stove_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'stove' },
+  counter_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false, group: 'counter' },
+  counter_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false, group: 'counter' },
+  countertop_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'counter' },
+  door_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'door' },
+  door_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'door' },
+  window_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'window' },
+  window_opening_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'window' },
+  window_sill_height: { role: 'height', label: 'Altura peitoril', axis: 'Z', fromNPA: true },
+  tank_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true },
+  outlet_height_main: { role: 'height', label: 'Altura tomada', axis: 'Z', fromNPA: true },
+  switch_height: { role: 'height', label: 'Altura interruptor', axis: 'Z', fromNPA: true },
+  ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_corner_4: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_center: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_near_pillar: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_A: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_B: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+};
+
+/**
+ * @param {string} measureId
+ * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }}
+ */
+export function getMeasureRole(measureId) {
+  return (
+    MEASURE_ROLES[measureId] || {
+      role: 'linear',
+      label: 'Dimensão',
+      axis: null,
+      fromNPA: false,
+    }
+  );
+}
+
+/**
+ * Rótulo explícito para UI: "Largura (eixo X): 800 mm"
+ * @param {string} measureId
+ * @param {number|null} mm
+ * @param {import('./settings.js').ProjectSettings} settings
+ * @returns {string}
+ */
+export function formatLabeledMeasure(measureId, mm, settings) {
+  const role = getMeasureRole(measureId);
+  const val = formatLinear(mm, {
+    unit: settings.unit,
+    locale: settings.locale,
+    precisionMm: settings.precisionMm,
+  });
+  const axis = role.axis ? ` (eixo ${role.axis})` : '';
+  const npa = role.fromNPA && settings.heightsFromNPA ? ' [NPA]' : '';
+  return `${role.label}${axis}${npa}: ${val}`;
+}
+
+/**
+ * Formata três dimensões com labels e símbolo ×.
+ * @param {{ widthMm?: number|null, depthMm?: number|null, heightMm?: number|null, lengthMm?: number|null }} dims
+ * @param {import('./settings.js').ProjectSettings} settings
+ * @param {{ order?: 'LPA'|'CLA', frontFace?: string }} [opts]
+ * @returns {{ compact: string, labeled: string[], legend: string }}
+ */
+export function formatObjectBox(dims, settings, opts = {}) {
+  const orderId = opts.order || settings.objectDimOrder || 'LPA';
+  const order = OBJECT_DIM_ORDERS[orderId] || OBJECT_DIM_ORDERS.LPA;
+  const map = {
+    width: { mm: dims.widthMm, label: 'Largura', axis: 'X' },
+    depth: { mm: dims.depthMm, label: 'Profundidade', axis: 'Y' },
+    height: { mm: dims.heightMm, label: 'Altura', axis: 'Z' },
+    length: { mm: dims.lengthMm, label: 'Comprimento', axis: 'X' },
+  };
+
+  const parts = [];
+  const labeled = [];
+  for (let i = 0; i < order.keys.length; i++) {
+    const key = order.keys[i];
+    const meta = map[key];
+    if (!meta || meta.mm == null || !Number.isFinite(meta.mm)) continue;
+    const fmt = formatLinear(meta.mm, {
+      unit: settings.unit,
+      locale: settings.locale,
+      precisionMm: settings.precisionMm,
+      showUnit: false,
+    });
+    parts.push(fmt);
+    labeled.push(
+      `${meta.label} (eixo ${meta.axis}): ${formatLinear(meta.mm, {
+        unit: settings.unit,
+        locale: settings.locale,
+        precisionMm: settings.precisionMm,
+      })}`
+    );
+  }
+
+  const unit = settings.unit || 'mm';
+  const compact =
+    parts.length > 0 ? `${parts.join(' × ')} ${unit}` : '— (dimensões incompletas)';
+
+  let legend = `Ordem: ${order.labelPt}. Separador “×”. Unidade: ${unit}.`;
+  if (opts.frontFace) legend += ` Frente: ${opts.frontFace}.`;
+  if (settings.heightsFromNPA) legend += ' Alturas a partir do NPA.';
+
+  return { compact, labeled, legend };
+}
+
+/**
+ * Monta caixa dimensional a partir das medidas da sessão + grupo.
+ * @param {Record<string, { asBuiltMm?: number|null }>} measures
+ * @param {keyof typeof ELEMENT_GROUPS} groupId
+ * @param {import('./settings.js').ProjectSettings} settings
+ */
+export function formatElementGroup(measures, groupId, settings) {
+  const g = ELEMENT_GROUPS[groupId];
+  if (!g) return null;
+  const get = (id) => {
+    if (!id) return null;
+    const m = measures[id];
+    return m && m.asBuiltMm != null ? m.asBuiltMm : null;
+  };
+  const box = formatObjectBox(
+    {
+      widthMm: get(g.width),
+      depthMm: get(g.depth),
+      heightMm: get(g.height),
+      lengthMm: get(g.length),
+    },
+    settings,
+    { frontFace: g.frontNote }
+  );
+  return {
+    id: g.id,
+    label: g.label,
+    frontNote: g.frontNote,
+    ...box,
+  };
+}
+
+/**
+ * Lista todos os grupos com ao menos uma dimensão preenchida.
+ * @param {Record<string, { asBuiltMm?: number|null }>} measures
+ * @param {import('./settings.js').ProjectSettings} settings
+ */
+export function listFilledElementGroups(measures, settings) {
+  return Object.keys(ELEMENT_GROUPS)
+    .map((id) => formatElementGroup(measures, id, settings))
+    .filter((g) => g && g.labeled.length > 0);
+}
+
+/**
+ * Estatísticas de 3 leituras formatadas (média, mín, máx).
+ * @param {{ meanMm?: number|null, minMm?: number|null, maxMm?: number|null, asBuiltMm?: number|null, safeMm?: number|null, medianMm?: number|null }} entry
+ * @param {import('./settings.js').ProjectSettings} settings
+ * @returns {string}
+ */
+export function formatTripleStats(entry, settings) {
+  if (!entry) return '—';
+  const f = (mm) =>
+    formatLinear(mm, {
+      unit: settings.unit,
+      locale: settings.locale,
+      precisionMm: settings.precisionMm,
+    });
+  const parts = [];
+  if (entry.asBuiltMm != null) parts.push(`as-built ${f(entry.asBuiltMm)}`);
+  if (entry.meanMm != null) parts.push(`média ${f(entry.meanMm)}`);
+  if (entry.minMm != null) parts.push(`mín ${f(entry.minMm)}`);
+  if (entry.maxMm != null) parts.push(`máx ${f(entry.maxMm)}`);
+  if (entry.safeMm != null) parts.push(`seguro ${f(entry.safeMm)}`);
+  if (entry.medianMm != null) parts.push(`mediana ${f(entry.medianMm)}`);
+  return parts.join(' · ') || '—';
+}

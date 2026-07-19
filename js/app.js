@@ -1,5 +1,5 @@
 /**
- * Asbuildo — UI do fluxo intake → medidas guiadas → revisão.
+ * Asbuildo — UI: intake → medidas guiadas → revisão / export SI.
  */
 import {
   createSession,
@@ -14,10 +14,24 @@ import {
   listCeilingHeights,
   addSlope,
   removeSlope,
+  setSessionSettings,
 } from './domain/session.js';
 import { getAllSteps, getMeasureSteps } from './domain/guide.js';
-import { formatMm, DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
+import { DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
 import { pickMaxDeltaHeightPair } from './domain/slope.js';
+import {
+  formatLinear,
+  fromMm,
+  unitLegend,
+} from './domain/units.js';
+import { createProjectSettings, settingsTooltip } from './domain/settings.js';
+import {
+  formatLabeledMeasure,
+  formatTripleStats,
+  getMeasureRole,
+  listFilledElementGroups,
+} from './domain/dimensions.js';
+import { exportCadBimText, exportCadBimJson, exportHumanReport } from './domain/export.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
 
@@ -30,6 +44,25 @@ const measureSteps = getMeasureSteps();
 
 const $ = (id) => document.getElementById(id);
 
+function ensureSettings() {
+  if (!session.settings) {
+    session = {
+      ...session,
+      settings: createProjectSettings({ toleranceMm: session.toleranceMm }),
+    };
+  }
+  return session.settings;
+}
+
+function fmt(mm) {
+  const s = ensureSettings();
+  return formatLinear(mm, {
+    unit: s.unit,
+    locale: s.locale,
+    precisionMm: s.precisionMm,
+  });
+}
+
 function showFileProtocolBanner() {
   if (location.protocol === 'file:') {
     const el = $('file-protocol-banner');
@@ -39,13 +72,9 @@ function showFileProtocolBanner() {
 
 function persist() {
   try {
-    const toSave = {
-      ...session,
-      // keep photo in sessionStorage (may be large); still try
-    };
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session));
   } catch {
-    /* quota — ignore */
+    /* quota */
   }
 }
 
@@ -56,6 +85,7 @@ function restore() {
     const data = JSON.parse(raw);
     if (data && data.id && data.stage) {
       session = data;
+      ensureSettings();
     }
   } catch {
     /* ignore */
@@ -76,10 +106,34 @@ function setStageVisibility() {
   if (stage === 'review') renderReview();
 }
 
+function readSettingsFromForm() {
+  const precision = Number($('cfg-precision').value);
+  return {
+    unit: $('cfg-unit').value,
+    precisionMm: precision === 5 || precision === 10 ? precision : 1,
+    locale: $('cfg-locale').value === 'en-US' ? 'en-US' : 'pt-BR',
+    objectDimOrder: $('cfg-object-order').value === 'CLA' ? 'CLA' : 'LPA',
+    roomDimOrder: $('cfg-room-order').value === 'LC' ? 'LC' : 'CL',
+    toleranceMm: Math.max(0, Number($('tolerance').value) || DEFAULT_TOLERANCE_MM),
+    exportUnit: 'mm',
+    heightsFromNPA: true,
+  };
+}
+
 function renderIntake() {
+  ensureSettings();
+  const s = session.settings;
   $('description').value = session.basicDescription || '';
   $('surveyor').value = session.surveyorName || '';
-  $('tolerance').value = String(session.toleranceMm ?? DEFAULT_TOLERANCE_MM);
+  $('tolerance').value = String(session.toleranceMm ?? s.toleranceMm ?? DEFAULT_TOLERANCE_MM);
+  $('cfg-unit').value = s.unit || 'mm';
+  $('cfg-precision').value = String(s.precisionMm || 1);
+  $('cfg-locale').value = s.locale || 'pt-BR';
+  $('cfg-object-order').value = s.objectDimOrder || 'LPA';
+  $('cfg-room-order').value = s.roomDimOrder || 'CL';
+  const tip = $('settings-tooltip');
+  if (tip) tip.title = settingsTooltip(s);
+
   const img = $('photo-preview');
   if (session.widePhotoDataUrl) {
     img.src = session.widePhotoDataUrl;
@@ -106,9 +160,8 @@ function onPhotoChange(file) {
 function onStartGuide() {
   session = setBasicDescription(session, $('description').value);
   session = {
-    ...session,
+    ...setSessionSettings(session, readSettingsFromForm()),
     surveyorName: $('surveyor').value.trim(),
-    toleranceMm: Math.max(0, Number($('tolerance').value) || DEFAULT_TOLERANCE_MM),
   };
   const result = advanceFromIntake(session);
   const err = $('intake-error');
@@ -132,13 +185,25 @@ function measureProgress() {
   return { done, total: measureSteps.length };
 }
 
+function displayReadingInWorkUnit(mm) {
+  if (mm == null || !Number.isFinite(mm)) return '';
+  const s = ensureSettings();
+  const v = fromMm(mm, s.unit);
+  // text input: use locale-ish string without thousands for editing
+  if (s.locale === 'pt-BR' && !Number.isInteger(v)) {
+    return String(v).replace('.', ',');
+  }
+  return String(v);
+}
+
 function renderGuideStep() {
   if (!canAccessMeasureGuide(session)) {
     session = { ...session, stage: 'intake' };
     setStageVisibility();
     return;
   }
-
+  ensureSettings();
+  const s = session.settings;
   const step = steps[stepIndex];
   if (!step) return;
 
@@ -160,9 +225,21 @@ function renderGuideStep() {
 
   const existing = session.measures[step.id];
   if (isMeasure) {
-    $('r1').value = existing?.reading1 ?? '';
-    $('r2').value = existing?.reading2 ?? '';
-    $('r3').value = existing?.reading3 ?? '';
+    const role = getMeasureRole(step.id);
+    const unit = s.unit;
+    $('unit-legend-guide').textContent = unitLegend(s);
+    let roleText = `${role.label}${role.axis ? ` · eixo ${role.axis}` : ''}`;
+    if (role.fromNPA && s.heightsFromNPA) {
+      roleText += ' · referência: NPA (nível do piso acabado)';
+    }
+    roleText += ` · eixos do projeto: X=${s.axisXLabel}, Y=${s.axisYLabel}, Z=${s.axisZLabel}`;
+    $('measure-role-label').textContent = roleText;
+    $('label-r1').textContent = `Leitura 1 (${role.label}, ${unit})`;
+    $('label-r2').textContent = `Leitura 2 (${role.label}, ${unit})`;
+    $('label-r3').textContent = `Leitura 3 (${role.label}, ${unit})`;
+    $('r1').value = displayReadingInWorkUnit(existing?.reading1);
+    $('r2').value = displayReadingInWorkUnit(existing?.reading2);
+    $('r3').value = displayReadingInWorkUnit(existing?.reading3);
     $('measure-notes').value = existing?.notes ?? '';
     renderFinalBox(existing);
   } else {
@@ -173,11 +250,10 @@ function renderGuideStep() {
   $('btn-prev').disabled = stepIndex === 0;
   $('btn-next').textContent = stepIndex >= steps.length - 1 ? 'Ir à revisão' : 'Próxima etapa';
 
-  // mini nav for measures only (compact)
   const nav = $('step-nav');
   nav.innerHTML = '';
   measureSteps.forEach((ms, i) => {
-    const globalIdx = steps.findIndex((s) => s.id === ms.id);
+    const globalIdx = steps.findIndex((s2) => s2.id === ms.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = String(i + 1);
@@ -201,27 +277,32 @@ function renderFinalBox(entry) {
     return;
   }
   box.classList.remove('hidden');
+  const s = ensureSettings();
   if (entry.needsRecollect || entry.asBuiltMm == null) {
     box.classList.add('recollect');
     const band =
       entry.minMm != null && entry.maxMm != null
-        ? ` Intervalo observado: ${entry.minMm}–${entry.maxMm} mm (não descartado).`
+        ? ` Intervalo: ${fmt(entry.minMm)} – ${fmt(entry.maxMm)} (não descartado).`
         : '';
     box.innerHTML = `<div class="value">⚠ Recoleta necessária</div>
-      <div>Spread acima de ${session.toleranceMm} mm (possível erro de leitura). Refaça as 3 medições.${band}</div>`;
+      <div>Spread acima de ${s.toleranceMm} mm. Refaça as 3 medições.${band}</div>`;
   } else {
     box.classList.remove('recollect');
     const method = entry.usedMedianForOutlier
       ? 'mediana (outlier detectado)'
       : 'média aritmética';
+    const step = steps[stepIndex];
+    const labeled =
+      step && step.kind === 'measure'
+        ? formatLabeledMeasure(step.id, entry.asBuiltMm, s)
+        : fmt(entry.asBuiltMm);
     box.innerHTML = `
-      <div class="value">${formatMm(entry.asBuiltMm)}</div>
-      <div><strong>As-built (real):</strong> ${method}</div>
-      <div><strong>Seguro / encaixe (mínimo):</strong> ${formatMm(entry.safeMm)}</div>
-      <div><strong>Intervalo:</strong> ${entry.minMm}–${entry.maxMm} mm
-        (spread ${entry.spreadMm} mm) · média ${entry.meanMm} · mediana ${entry.medianMm}</div>
+      <div class="value">${labeled}</div>
+      <div><strong>As-built (real):</strong> ${method} → ${fmt(entry.asBuiltMm)}</div>
+      <div><strong>Seguro / encaixe (mínimo):</strong> ${fmt(entry.safeMm)}</div>
+      <div><strong>Estatísticas:</strong> ${formatTripleStats(entry, s)}</div>
       <div style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)">
-        Para marcenaria e clearances, priorize o <strong>mínimo</strong>. A variação faz parte do as-built.
+        ${unitLegend(s)}
       </div>`;
   }
 }
@@ -229,7 +310,7 @@ function renderFinalBox(entry) {
 function onSaveMeasure() {
   const step = steps[stepIndex];
   if (!step || step.kind !== 'measure') return;
-  const { session: next, result } = recordTripleMeasure(
+  const { session: next, result, warnings } = recordTripleMeasure(
     session,
     step.id,
     $('r1').value,
@@ -243,8 +324,9 @@ function onSaveMeasure() {
   const msg = $('measure-msg');
   if (result.ok) {
     msg.className = 'alert success';
-    const method = result.usedMedianForOutlier ? 'mediana/outlier' : 'média';
-    msg.textContent = `As-built (${method}): ${formatMm(result.asBuiltMm)} · Seguro(mín): ${formatMm(result.safeMm)} · Intervalo ${result.minMm}–${result.maxMm} mm.`;
+    let t = `As-built: ${fmt(result.asBuiltMm)} · Seguro(mín): ${fmt(result.safeMm)} · Intervalo ${fmt(result.minMm)} – ${fmt(result.maxMm)}.`;
+    if (warnings && warnings.length) t += ' ⚠ ' + warnings.join(' ');
+    msg.textContent = t;
   } else {
     msg.className = 'alert warn';
     msg.textContent = result.reason || 'Recoleta necessária.';
@@ -307,31 +389,70 @@ function onPrev() {
   }
 }
 
+function buildExportText() {
+  ensureSettings();
+  const mode = $('export-mode')?.value || 'human';
+  if (mode === 'cad') return exportCadBimText(session, measureSteps);
+  if (mode === 'json') return JSON.stringify(exportCadBimJson(session, measureSteps), null, 2);
+  return exportHumanReport(session, measureSteps);
+}
+
 function renderReview() {
+  ensureSettings();
+  const s = session.settings;
+  $('unit-legend-review').textContent = unitLegend(s);
+
   const tbody = $('review-body');
   tbody.innerHTML = '';
   for (const m of measureSteps) {
     const e = session.measures[m.id];
     const tr = document.createElement('tr');
+    const role = getMeasureRole(m.id);
     let status = 'Pendente';
     let asBuilt = '—';
     let safe = '—';
-    let band = '—';
+    let stats = '—';
+    const title = `${m.title}${role.axis ? ` [${role.label}/${role.axis}]` : ''}`;
     if (e?.needsRecollect) {
       status = 'Recoleta';
-      band = e.minMm != null ? `${e.minMm}–${e.maxMm}` : '—';
+      stats =
+        e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
     } else if (e?.asBuiltMm != null) {
       status = 'OK';
-      asBuilt = `${e.asBuiltMm} mm`;
-      safe = `${e.safeMm} mm`;
-      band = `${e.minMm}–${e.maxMm}`;
+      asBuilt = fmt(e.asBuiltMm);
+      safe = fmt(e.safeMm);
+      stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
     }
-    tr.innerHTML = `<td>${m.title}</td><td>${asBuilt}</td><td>${safe}</td><td>${band}</td><td>${status}</td>`;
+    tr.innerHTML = `<td>${title}</td><td>${asBuilt}</td><td>${safe}</td><td>${stats}</td><td>${status}</td>`;
     tbody.appendChild(tr);
   }
+
+  // Element groups L×P×A
+  const boxes = $('element-boxes');
+  const groups = listFilledElementGroups(session.measures, s);
+  if (!groups.length) {
+    boxes.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Nenhum elemento com dimensões parciais/completas ainda.</p>';
+  } else {
+    boxes.innerHTML = groups
+      .map(
+        (g) => `<div class="card" style="margin:0.5rem 0;padding:0.75rem">
+        <strong>${g.label}</strong>: ${g.compact}
+        <ul style="margin:0.35rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:0.9rem">
+          ${g.labeled.map((l) => `<li>${l}</li>`).join('')}
+        </ul>
+        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.35rem">${g.legend}${
+          g.frontNote ? ` · ${g.frontNote}` : ''
+        }</div>
+      </div>`
+      )
+      .join('');
+  }
+
   $('review-desc').textContent = session.basicDescription;
+  $('label-slope-L').textContent = `Distância horizontal L entre os pontos (${s.unit})`;
   renderSlopeUi();
-  $('export-text').value = exportSummaryText(session, measureSteps);
+  $('export-text').value = buildExportText();
   if (session.widePhotoDataUrl) {
     const img = $('review-photo');
     img.src = session.widePhotoDataUrl;
@@ -340,6 +461,7 @@ function renderReview() {
 }
 
 function renderSlopeUi() {
+  const s = ensureSettings();
   const pts = listCeilingHeights(session, measureSteps);
   const sel1 = $('slope-p1');
   const sel2 = $('slope-p2');
@@ -357,12 +479,9 @@ function renderSlopeUi() {
     for (const p of pts) {
       const o1 = document.createElement('option');
       o1.value = p.id;
-      o1.textContent = `${p.label} — ${p.heightMm} mm`;
-      o1.dataset.height = String(p.heightMm);
-      o1.dataset.label = p.label;
+      o1.textContent = `${p.label} — ${fmt(p.heightMm)}`;
       sel1.appendChild(o1);
-      const o2 = o1.cloneNode(true);
-      sel2.appendChild(o2);
+      sel2.appendChild(o1.cloneNode(true));
     }
     if (prev1 && [...sel1.options].some((o) => o.value === prev1)) sel1.value = prev1;
     if (prev2 && [...sel2.options].some((o) => o.value === prev2)) sel2.value = prev2;
@@ -372,21 +491,22 @@ function renderSlopeUi() {
   const list = $('slope-list');
   const slopes = session.slopes || [];
   if (slopes.length === 0) {
-    list.innerHTML = '<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>';
+    list.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>';
     return;
   }
   let html =
     '<table><thead><tr><th>Par</th><th>Δh</th><th>i%</th><th>Razão</th><th>θ°</th><th>Direção</th><th></th></tr></thead><tbody>';
-  for (const s of slopes) {
-    const flag = s.isHigh ? ' ⚠≥1%' : s.isNotable ? ' ⚠≥0,5%' : '';
+  for (const sl of slopes) {
+    const flag = sl.isHigh ? ' ⚠≥1%' : sl.isNotable ? ' ⚠≥0,5%' : '';
     html += `<tr>
-      <td>${s.point1Label} ↔ ${s.point2Label}</td>
-      <td>${s.deltaHMm} mm</td>
-      <td>${s.percent}%${flag}</td>
-      <td>${s.ratioLabel}</td>
-      <td>${s.degrees}°</td>
-      <td>${s.directionNote || '—'}</td>
-      <td><button type="button" class="secondary slope-del" data-id="${s.id}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">Remover</button></td>
+      <td>${sl.point1Label} ↔ ${sl.point2Label}</td>
+      <td>${fmt(sl.deltaHMm)}</td>
+      <td>${sl.percent}%${flag}</td>
+      <td>${sl.ratioLabel}</td>
+      <td>${sl.degrees}°</td>
+      <td>${sl.directionNote || '—'}</td>
+      <td><button type="button" class="secondary slope-del" data-id="${sl.id}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">Remover</button></td>
     </tr>`;
   }
   html += '</tbody></table>';
@@ -419,7 +539,6 @@ function onAddSlope() {
     msg.classList.remove('hidden');
     return;
   }
-  const L = $('slope-L').value;
   const added = addSlope(session, {
     point1Id: p1.id,
     point2Id: p2.id,
@@ -427,7 +546,7 @@ function onAddSlope() {
     point2Label: p2.label,
     h1Mm: p1.heightMm,
     h2Mm: p2.heightMm,
-    lengthMm: L,
+    lengthMm: $('slope-L').value,
     directionNote: $('slope-dir').value,
   });
   if (!added.ok) {
@@ -439,7 +558,7 @@ function onAddSlope() {
   session = added.session;
   persist();
   msg.className = 'alert success';
-  msg.textContent = `i = ${added.entry.percent}% · ${added.entry.ratioLabel} · θ ≈ ${added.entry.degrees}° (Δh ${added.entry.deltaHMm} mm).`;
+  msg.textContent = `i = ${added.entry.percent}% · ${added.entry.ratioLabel} · θ ≈ ${added.entry.degrees}° (Δh ${fmt(added.entry.deltaHMm)}).`;
   msg.classList.remove('hidden');
   renderReview();
 }
@@ -460,7 +579,7 @@ function onSuggestExtremes() {
   msg.textContent =
     pair.deltaHMm === 0
       ? 'Pontos no mesmo nível (Δh = 0). Informe L se quiser registrar nível.'
-      : `Par máx/mín: ${pair.high.label || pair.high.id} (${pair.high.heightMm} mm) ↔ ${pair.low.label || pair.low.id} (${pair.low.heightMm} mm), Δh = ${pair.deltaHMm} mm. Meça L no piso entre eles e calcule.`;
+      : `Par máx/mín: ${pair.high.label || pair.high.id} (${fmt(pair.high.heightMm)}) ↔ ${pair.low.label || pair.low.id} (${fmt(pair.low.heightMm)}), Δh = ${fmt(pair.deltaHMm)}. Meça L no piso e calcule.`;
   msg.classList.remove('hidden');
 }
 
@@ -509,6 +628,12 @@ function wire() {
       document.execCommand('copy');
       $('copy-msg').textContent = 'Copiado (fallback).';
     }
+  });
+  $('btn-refresh-export')?.addEventListener('click', () => {
+    $('export-text').value = buildExportText();
+  });
+  $('export-mode')?.addEventListener('change', () => {
+    $('export-text').value = buildExportText();
   });
   $('btn-add-slope').addEventListener('click', onAddSlope);
   $('btn-suggest-extremes').addEventListener('click', onSuggestExtremes);

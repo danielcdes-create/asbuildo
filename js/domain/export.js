@@ -1,0 +1,234 @@
+/**
+ * Exportação de as-built para relatório e CAD/BIM.
+ * Preferência: mm canônicos + legenda de unidades + labels explícitos.
+ */
+
+import { formatLinear, unitLegend } from './units.js';
+import { formatTripleStats, listFilledElementGroups, formatLabeledMeasure, getMeasureRole } from './dimensions.js';
+import { settingsTooltip } from './settings.js';
+import { formatSlopeReport } from './slope.js';
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {import('./settings.js').ProjectSettings}
+ */
+function settingsOf(session) {
+  return session.settings;
+}
+
+/**
+ * Relatório humano (pt-BR) com formatação do projeto.
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {string}
+ */
+export function exportHumanReport(session, steps) {
+  const s = settingsOf(session);
+  const lines = [
+    'ASBUILDO — Relatório de as-built',
+    `Sessão: ${session.id}`,
+    `Data: ${session.createdAt}`,
+    `Responsável: ${session.surveyorName || '(não informado)'}`,
+    `Descrição: ${session.basicDescription}`,
+    '',
+    unitLegend(s),
+    settingsTooltip(s),
+    '',
+    s.conventionsNote,
+    '',
+    '--- Medidas pontuais (rótulos explícitos) ---',
+    '',
+  ];
+
+  for (const step of steps) {
+    if (step.kind !== 'measure') continue;
+    const m = session.measures[step.id];
+    const role = getMeasureRole(step.id);
+    if (!m) {
+      lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
+      continue;
+    }
+    if (m.needsRecollect || m.asBuiltMm == null) {
+      const band =
+        m.minMm != null
+          ? ` intervalo ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
+          : '';
+      lines.push(`- [${step.id}] ${step.title}: RECOLETA NECESSÁRIA${band}`);
+    } else {
+      lines.push(`- [${step.id}] ${step.title}`);
+      lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s)}`);
+      lines.push(`  ${formatTripleStats(m, s)}`);
+      if (role.fromNPA && s.heightsFromNPA) {
+        lines.push('  Referência vertical: NPA (nível do piso acabado)');
+      }
+    }
+    if (m.notes) lines.push(`  Notas: ${m.notes}`);
+  }
+
+  lines.push('', '--- Elementos (L × P × A / C × L × A) ---', '');
+  const groups = listFilledElementGroups(session.measures, s);
+  if (groups.length === 0) {
+    lines.push('(nenhum grupo tridimensional completo/parcial)');
+  } else {
+    for (const g of groups) {
+      lines.push(`${g.label}: ${g.compact}`);
+      for (const lab of g.labeled) lines.push(`  · ${lab}`);
+      lines.push(`  ${g.legend}`);
+      if (g.frontNote) lines.push(`  Orientação: ${g.frontNote}`);
+    }
+  }
+
+  lines.push('', '--- Inclinações de pé-direito ---', '');
+  const slopes = session.slopes || [];
+  if (slopes.length === 0) {
+    lines.push('(nenhuma)');
+  } else {
+    for (const sl of slopes) {
+      lines.push(
+        formatSlopeReport(
+          {
+            ok: true,
+            h1Mm: sl.h1Mm,
+            h2Mm: sl.h2Mm,
+            lengthMm: sl.lengthMm,
+            deltaHMm: sl.deltaHMm,
+            percent: sl.percent,
+            ratioLabel: sl.ratioLabel,
+            degrees: sl.degrees,
+            whichHigher: sl.whichHigher,
+            isLevel: sl.deltaHMm === 0,
+            isNotable: sl.isNotable,
+            isHigh: sl.isHigh,
+          },
+          {
+            point1Label: sl.point1Label,
+            point2Label: sl.point2Label,
+            directionNote: sl.directionNote,
+          }
+        ),
+        ''
+      );
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Export orientado a CAD/BIM: valores em mm (ou exportUnit), CSV-like + JSON header.
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {string}
+ */
+export function exportCadBimText(session, steps) {
+  const s = settingsOf(session);
+  const unit = s.exportUnit || 'mm';
+  const lines = [
+    '# ASBUILDO CAD/BIM export',
+    `# ${unitLegend({ ...s, unit })}`,
+    `# canonical_storage=mm; display_unit=${s.unit}; export_unit=${unit}; precision_mm=${s.precisionMm}`,
+    `# locale=${s.locale}; object_order=${s.objectDimOrder}; room_order=${s.roomDimOrder}`,
+    `# axes: X=${s.axisXLabel}; Y=${s.axisYLabel}; Z=${s.axisZLabel}`,
+    `# height_datum=${s.heightsFromNPA ? 'NPA' : 'custom'}`,
+    `# session=${session.id}; created=${session.createdAt}`,
+    '# format: id | label | role | axis | as_built | min | max | mean | safe | unit | notes',
+    '',
+  ];
+
+  for (const step of steps) {
+    if (step.kind !== 'measure') continue;
+    const m = session.measures[step.id];
+    const role = getMeasureRole(step.id);
+    if (!m || m.asBuiltMm == null) continue;
+    const fmt = (mm) =>
+      formatLinear(mm, {
+        unit,
+        locale: 'en-US', // CAD: ponto decimal, sem ambiguidade
+        precisionMm: s.precisionMm,
+        showUnit: false,
+      });
+    const notes = (m.notes || '').replace(/\|/g, '/');
+    lines.push(
+      [
+        step.id,
+        step.title.replace(/\|/g, '/'),
+        role.role,
+        role.axis || '',
+        fmt(m.asBuiltMm),
+        m.minMm != null ? fmt(m.minMm) : '',
+        m.maxMm != null ? fmt(m.maxMm) : '',
+        m.meanMm != null ? fmt(m.meanMm) : '',
+        m.safeMm != null ? fmt(m.safeMm) : '',
+        unit,
+        notes,
+      ].join(' | ')
+    );
+  }
+
+  lines.push('', '# element_boxes');
+  for (const g of listFilledElementGroups(session.measures, { ...s, unit })) {
+    lines.push(`# ${g.id}: ${g.compact} // ${g.labeled.join('; ')}`);
+  }
+
+  lines.push('', '# slopes_percent_degrees');
+  for (const sl of session.slopes || []) {
+    lines.push(
+      `# ${sl.point1Id}->${sl.point2Id}: delta_mm=${sl.deltaHMm}; i_percent=${sl.percent}; ratio=${sl.ratioLabel}; deg=${sl.degrees}; dir=${sl.directionNote || ''}`
+    );
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Export JSON estruturado (máquina + CAD).
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {object}
+ */
+export function exportCadBimJson(session, steps) {
+  const s = settingsOf(session);
+  const measures = {};
+  for (const step of steps) {
+    if (step.kind !== 'measure') continue;
+    const m = session.measures[step.id];
+    if (!m) continue;
+    const role = getMeasureRole(step.id);
+    measures[step.id] = {
+      title: step.title,
+      role: role.role,
+      axis: role.axis,
+      fromNPA: role.fromNPA && s.heightsFromNPA,
+      unit_storage: 'mm',
+      readings_mm: [m.reading1, m.reading2, m.reading3],
+      as_built_mm: m.asBuiltMm,
+      mean_mm: m.meanMm,
+      min_mm: m.minMm,
+      max_mm: m.maxMm,
+      median_mm: m.medianMm,
+      safe_mm: m.safeMm,
+      needs_recollect: m.needsRecollect,
+      notes: m.notes || '',
+      display: m.asBuiltMm != null ? formatLabeledMeasure(step.id, m.asBuiltMm, s) : null,
+    };
+  }
+
+  return {
+    format: 'asbuildo-cad-bim-v1',
+    standards: [
+      'SI/Inmetro',
+      'ABNT NBR 6492:2021',
+      'ABNT NBR 17068 / ISO 129 (cotagem)',
+      'BIM as-built best practices',
+    ],
+    session_id: session.id,
+    created_at: session.createdAt,
+    description: session.basicDescription,
+    settings: s,
+    unit_legend: unitLegend(s),
+    measures,
+    element_groups: listFilledElementGroups(session.measures, s),
+    slopes: session.slopes || [],
+  };
+}

@@ -1,0 +1,371 @@
+/**
+ * Unidades SI e formatação numérica (ABNT / ISO / Inmetro).
+ *
+ * Armazenamento canônico linear: milímetros (mm) — preferencial CAD/BIM e
+ * desenhos técnicos (alinhado a práticas ABNT NBR 6492 e cotagem ISO 129).
+ *
+ * Unidades de trabalho: mm | cm | m
+ * Áreas: m² · Volumes: m³
+ * Locale: pt-BR (vírgula) | en-US (ponto)
+ */
+
+/** @typedef {'mm'|'cm'|'m'} LinearUnit */
+/** @typedef {'pt-BR'|'en-US'} AppLocale */
+/** @typedef {1|5|10} PrecisionMm — 1 mm | 5 mm | 1 cm */
+
+export const LINEAR_UNITS = /** @type {const} */ (['mm', 'cm', 'm']);
+
+/** Fatores para converter unidade → mm. */
+export const TO_MM = {
+  mm: 1,
+  cm: 10,
+  m: 1000,
+};
+
+/** Precisões de arredondamento permitidas (mm). */
+export const PRECISION_OPTIONS_MM = /** @type {const} */ ([1, 5, 10]);
+
+/**
+ * Detecta locale preferido do ambiente (navegador/Node).
+ * @returns {AppLocale}
+ */
+export function detectLocale() {
+  try {
+    const loc =
+      (typeof navigator !== 'undefined' && navigator.language) ||
+      (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().locale) ||
+      'pt-BR';
+    if (String(loc).toLowerCase().startsWith('en')) return 'en-US';
+    return 'pt-BR';
+  } catch {
+    return 'pt-BR';
+  }
+}
+
+/**
+ * @param {unknown} unit
+ * @returns {unit is LinearUnit}
+ */
+export function isLinearUnit(unit) {
+  return unit === 'mm' || unit === 'cm' || unit === 'm';
+}
+
+/**
+ * Converte valor na unidade dada para mm canônicos.
+ * @param {number} value
+ * @param {LinearUnit} unit
+ * @returns {number}
+ */
+export function toMm(value, unit) {
+  if (!Number.isFinite(value)) return NaN;
+  const u = isLinearUnit(unit) ? unit : 'mm';
+  return value * TO_MM[u];
+}
+
+/**
+ * Converte mm canônicos para a unidade de trabalho.
+ * @param {number} mm
+ * @param {LinearUnit} unit
+ * @returns {number}
+ */
+export function fromMm(mm, unit) {
+  if (!Number.isFinite(mm)) return NaN;
+  const u = isLinearUnit(unit) ? unit : 'mm';
+  return mm / TO_MM[u];
+}
+
+/**
+ * Arredonda valor em mm para a precisão do projeto (1, 5 ou 10 mm).
+ * @param {number} mm
+ * @param {number} [precisionMm=1]
+ * @returns {number}
+ */
+export function roundToPrecision(mm, precisionMm = 1) {
+  if (!Number.isFinite(mm)) return NaN;
+  const p =
+    precisionMm === 5 || precisionMm === 10 || precisionMm === 1 ? precisionMm : 1;
+  return Math.round(mm / p) * p;
+}
+
+/**
+ * Normaliza string numérica conforme locale (pt-BR: 1.234,56 ou 1234,56).
+ * @param {string} raw
+ * @param {AppLocale} [locale='pt-BR']
+ * @returns {string} forma com ponto decimal para Number()
+ */
+export function normalizeDecimalString(raw, locale = 'pt-BR') {
+  let s = String(raw).trim().replace(/\s/g, '');
+  if (!s) return '';
+  if (locale === 'en-US') {
+    // remove milhares com vírgula: 1,234.56
+    s = s.replace(/,/g, '');
+    return s;
+  }
+  // pt-BR: se tem vírgula e ponto, ponto = milhar, vírgula = decimal
+  if (s.includes(',') && s.includes('.')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  } else if (s.includes(',')) {
+    s = s.replace(',', '.');
+  }
+  return s;
+}
+
+/**
+ * Extrai número e unidade opcional de entrada do usuário.
+ * Exemplos: "2650", "265,0 cm", "2.65 m", "800mm"
+ *
+ * @param {unknown} input
+ * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale }} [opts]
+ * @returns {{
+ *   ok: true,
+ *   valueInUnit: number,
+ *   unit: LinearUnit,
+ *   mm: number,
+ *   unitFromInput: boolean,
+ *   unitMismatch: boolean,
+ *   warning: string|null,
+ * } | {
+ *   ok: false,
+ *   reason: string,
+ *   valueInUnit: null,
+ *   unit: null,
+ *   mm: null,
+ *   unitFromInput: false,
+ *   unitMismatch: false,
+ *   warning: null,
+ * }}
+ */
+export function parseUserLinear(input, opts = {}) {
+  const defaultUnit = isLinearUnit(opts.defaultUnit) ? opts.defaultUnit : 'mm';
+  const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
+
+  if (input === null || input === undefined || input === '') {
+    return {
+      ok: false,
+      reason: 'Valor vazio: informe um número com unidade de trabalho do projeto (ou sufixo mm/cm/m).',
+      valueInUnit: null,
+      unit: null,
+      mm: null,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+
+  if (typeof input === 'number') {
+    if (!Number.isFinite(input) || input < 0) {
+      return {
+        ok: false,
+        reason: 'Número inválido (use valor ≥ 0).',
+        valueInUnit: null,
+        unit: null,
+        mm: null,
+        unitFromInput: false,
+        unitMismatch: false,
+        warning: null,
+      };
+    }
+    const mm = toMm(input, defaultUnit);
+    return {
+      ok: true,
+      valueInUnit: input,
+      unit: defaultUnit,
+      mm,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+
+  const text = String(input).trim();
+  const match = text.match(/^([+-]?[\d.,\s]+)\s*(mm|cm|m|m²|m2|m³|m3)?$/i);
+  if (!match) {
+    return {
+      ok: false,
+      reason: 'Formato inválido. Use número e, se quiser, unidade (mm, cm ou m). Ex.: 2650 ou 265,0 cm.',
+      valueInUnit: null,
+      unit: null,
+      mm: null,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+
+  const numStr = normalizeDecimalString(match[1], locale);
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n < 0) {
+    return {
+      ok: false,
+      reason: 'Número inválido (use valor ≥ 0).',
+      valueInUnit: null,
+      unit: null,
+      mm: null,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+
+  let unit = defaultUnit;
+  let unitFromInput = false;
+  let warning = null;
+  const suf = match[2] ? match[2].toLowerCase() : null;
+  if (suf === 'm2' || suf === 'm²' || suf === 'm3' || suf === 'm³') {
+    return {
+      ok: false,
+      reason: 'Área/volume não são aceitos em campo linear. Use mm, cm ou m.',
+      valueInUnit: null,
+      unit: null,
+      mm: null,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+  if (suf === 'mm' || suf === 'cm' || suf === 'm') {
+    unit = suf;
+    unitFromInput = true;
+  }
+
+  const unitMismatch = unitFromInput && unit !== defaultUnit;
+  if (unitMismatch) {
+    warning = `Unidade digitada (${unit}) difere da unidade do projeto (${defaultUnit}); valor convertido para mm canônicos.`;
+  }
+  if (!unitFromInput) {
+    // Projeto sempre define a unidade — valor nu é interpretado na unidade padrão (nunca “sem unidade”).
+    warning = null;
+  }
+
+  const mm = toMm(n, unit);
+  return {
+    ok: true,
+    valueInUnit: n,
+    unit,
+    mm,
+    unitFromInput,
+    unitMismatch,
+    warning,
+  };
+}
+
+/**
+ * Formata número conforme locale (sem unidade).
+ * @param {number} value
+ * @param {AppLocale} [locale='pt-BR']
+ * @param {{ maxFractionDigits?: number, minFractionDigits?: number }} [opts]
+ * @returns {string}
+ */
+export function formatNumber(value, locale = 'pt-BR', opts = {}) {
+  if (!Number.isFinite(value)) return '—';
+  const loc = locale === 'en-US' ? 'en-US' : 'pt-BR';
+  const max =
+    typeof opts.maxFractionDigits === 'number' ? opts.maxFractionDigits : 3;
+  const min =
+    typeof opts.minFractionDigits === 'number' ? opts.minFractionDigits : 0;
+  return new Intl.NumberFormat(loc, {
+    maximumFractionDigits: max,
+    minimumFractionDigits: min,
+    useGrouping: true,
+  }).format(value);
+}
+
+/**
+ * Formata comprimento a partir de mm canônicos.
+ * @param {number} mm
+ * @param {{
+ *   unit?: LinearUnit,
+ *   locale?: AppLocale,
+ *   precisionMm?: number,
+ *   showUnit?: boolean,
+ *   applyPrecision?: boolean,
+ * }} [opts]
+ * @returns {string}
+ */
+export function formatLinear(mm, opts = {}) {
+  if (!Number.isFinite(mm)) return '—';
+  const unit = isLinearUnit(opts.unit) ? opts.unit : 'mm';
+  const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
+  const showUnit = opts.showUnit !== false;
+  let v = mm;
+  if (opts.applyPrecision !== false && opts.precisionMm) {
+    v = roundToPrecision(v, opts.precisionMm);
+  }
+  const display = fromMm(v, unit);
+  // mm: 0 casas; cm: até 1; m: até 3
+  const maxFrac = unit === 'mm' ? 0 : unit === 'cm' ? 1 : 3;
+  const num = formatNumber(display, locale, { maxFractionDigits: maxFrac });
+  return showUnit ? `${num} ${unit}` : num;
+}
+
+/**
+ * Formata área em m².
+ * @param {number} m2
+ * @param {AppLocale} [locale='pt-BR']
+ * @returns {string}
+ */
+export function formatArea(m2, locale = 'pt-BR') {
+  if (!Number.isFinite(m2)) return '—';
+  return `${formatNumber(m2, locale, { maxFractionDigits: 3 })} m²`;
+}
+
+/**
+ * Formata volume em m³.
+ * @param {number} m3
+ * @param {AppLocale} [locale='pt-BR']
+ * @returns {string}
+ */
+export function formatVolume(m3, locale = 'pt-BR') {
+  if (!Number.isFinite(m3)) return '—';
+  return `${formatNumber(m3, locale, { maxFractionDigits: 3 })} m³`;
+}
+
+/**
+ * Legenda global de unidades do projeto (UI / export).
+ * @param {{ unit: LinearUnit, precisionMm: number, locale: AppLocale }} settings
+ * @returns {string}
+ */
+export function unitLegend(settings) {
+  const unit = settings?.unit || 'mm';
+  const prec = settings?.precisionMm ?? 1;
+  const locale = settings?.locale === 'en-US' ? 'en-US' : 'pt-BR';
+  if (locale === 'en-US') {
+    return `All linear dimensions in ${unit} (SI). Storage: mm. Rounding: ${prec} mm. Areas in m², volumes in m³.`;
+  }
+  return `Todas as dimensões lineares em ${unit} (SI). Armazenamento canônico: mm. Arredondamento: ${prec} mm. Áreas em m², volumes em m³. Referência de alturas: NPA (nível do piso acabado).`;
+}
+
+/**
+ * Converte 3 leituras de entrada do usuário para mm (com avisos).
+ * @param {unknown} a
+ * @param {unknown} b
+ * @param {unknown} c
+ * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale }} settingsLike
+ * @returns {{ ok: true, mm: [number, number, number], warnings: string[] } | { ok: false, reason: string, mm: null, warnings: string[] }}
+ */
+export function parseTripleToMm(a, b, c, settingsLike = {}) {
+  const opts = {
+    defaultUnit: settingsLike.defaultUnit || settingsLike.unit || 'mm',
+    locale: settingsLike.locale || 'pt-BR',
+  };
+  const ra = parseUserLinear(a, opts);
+  const rb = parseUserLinear(b, opts);
+  const rc = parseUserLinear(c, opts);
+  const warnings = [];
+  for (const r of [ra, rb, rc]) {
+    if (r.ok && r.warning) warnings.push(r.warning);
+  }
+  if (!ra.ok || !rb.ok || !rc.ok) {
+    return {
+      ok: false,
+      reason: (!ra.ok && ra.reason) || (!rb.ok && rb.reason) || (!rc.ok && rc.reason) || 'Leituras inválidas.',
+      mm: null,
+      warnings,
+    };
+  }
+  return {
+    ok: true,
+    mm: [ra.mm, rb.mm, rc.mm],
+    warnings: [...new Set(warnings)],
+  };
+}

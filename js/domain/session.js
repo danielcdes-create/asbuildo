@@ -31,8 +31,10 @@
  *   roomType: string,
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
+ *   settings: import('./settings.js').ProjectSettings,
  *   toleranceMm: number,
  *   surveyorName: string,
+ *   unitWarnings: string[],
  * }} Session
  * @typedef {{
  *   id: string,
@@ -54,15 +56,23 @@
  * }} SlopeEntry
  */
 
-import { DEFAULT_TOLERANCE_MM, finalizeTriple } from './consensus.js';
+import { finalizeTriple } from './consensus.js';
 import { computeSlope, formatSlopeReport } from './slope.js';
+import { createProjectSettings, updateProjectSettings } from './settings.js';
+import { parseTripleToMm, parseUserLinear, roundToPrecision } from './units.js';
+import { exportHumanReport } from './export.js';
 
 /**
  * Cria uma nova sessão vazia em estágio de intake.
- * @param {{ toleranceMm?: number, surveyorName?: string }} [opts]
+ * @param {{ toleranceMm?: number, surveyorName?: string, settings?: Partial<import('./settings.js').ProjectSettings> }} [opts]
  * @returns {Session}
  */
 export function createSession(opts = {}) {
+  const settings = createProjectSettings({
+    ...opts.settings,
+    toleranceMm:
+      typeof opts.toleranceMm === 'number' ? opts.toleranceMm : opts.settings?.toleranceMm,
+  });
   return {
     id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
     createdAt: new Date().toISOString(),
@@ -73,11 +83,25 @@ export function createSession(opts = {}) {
     roomType: 'cozinha_area_servico',
     measures: {},
     slopes: [],
-    toleranceMm:
-      typeof opts.toleranceMm === 'number' && opts.toleranceMm >= 0
-        ? opts.toleranceMm
-        : DEFAULT_TOLERANCE_MM,
+    settings,
+    toleranceMm: settings.toleranceMm,
     surveyorName: opts.surveyorName || '',
+    unitWarnings: [],
+  };
+}
+
+/**
+ * Atualiza configurações do projeto na sessão (unidade, precisão, locale, tolerância…).
+ * @param {Session} session
+ * @param {Partial<import('./settings.js').ProjectSettings>} patch
+ * @returns {Session}
+ */
+export function setSessionSettings(session, patch) {
+  const settings = updateProjectSettings(session.settings || createProjectSettings(), patch);
+  return {
+    ...session,
+    settings,
+    toleranceMm: settings.toleranceMm,
   };
 }
 
@@ -191,30 +215,56 @@ export function getMeasureStepsIfAllowed(session, allSteps) {
 }
 
 /**
- * @param {string|number} raw
- * @returns {number|null}
- */
-function parseInputOrder(raw) {
-  const n = Number(String(raw).replace(',', '.'));
-  return Number.isFinite(n) && n >= 0 ? n : null;
-}
-
-/**
  * Registra 3 leituras para um ponto de medida e aplica consenso as-built + seguro.
+ * Entradas na unidade do projeto (ou com sufixo mm/cm/m); armazenamento sempre em mm.
  * @param {Session} session
  * @param {string} measureId
  * @param {number|string} r1
  * @param {number|string} r2
  * @param {number|string} r3
  * @param {string} [notes]
- * @returns {{ session: Session, result: import('./consensus.js').TripleResult }}
+ * @returns {{ session: Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') {
-  const result = finalizeTriple(r1, r2, r3, session.toleranceMm);
+  const settings = session.settings || createProjectSettings();
+  const tol = session.toleranceMm ?? settings.toleranceMm;
+  const parsed = parseTripleToMm(r1, r2, r3, settings);
+  const warnings = parsed.warnings || [];
 
-  const p1 = parseInputOrder(r1);
-  const p2 = parseInputOrder(r2);
-  const p3 = parseInputOrder(r3);
+  if (!parsed.ok) {
+    const result = finalizeTriple(null, null, null, tol);
+    result.reason = parsed.reason;
+    /** @type {MeasureEntry} */
+    const entry = {
+      id: measureId,
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      spreadMm: null,
+      usedMedianForOutlier: false,
+      needsRecollect: true,
+      notes: notes || '',
+    };
+    return {
+      session: {
+        ...session,
+        measures: { ...session.measures, [measureId]: entry },
+        unitWarnings: warnings,
+      },
+      result,
+      warnings,
+    };
+  }
+
+  const [p1, p2, p3] = parsed.mm.map((v) => roundToPrecision(v, settings.precisionMm));
+  const result = finalizeTriple(p1, p2, p3, tol);
 
   /** @type {MeasureEntry} */
   const entry = {
@@ -239,8 +289,10 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
     session: {
       ...session,
       measures: { ...session.measures, [measureId]: entry },
+      unitWarnings: warnings,
     },
     result,
+    warnings,
   };
 }
 
@@ -300,7 +352,17 @@ export function listCeilingHeights(session, steps) {
  *          | { ok: false, session: Session, error: string }}
  */
 export function addSlope(session, input) {
-  const result = computeSlope(input.h1Mm, input.h2Mm, input.lengthMm);
+  const settings = session.settings || createProjectSettings();
+  // Alturas já em mm (vindas dos pontos); L pode vir na unidade do projeto
+  let lengthMm = input.lengthMm;
+  if (input.lengthAlreadyMm !== true) {
+    const p = parseUserLinear(input.lengthMm, settings);
+    if (!p.ok) {
+      return { ok: false, session, error: p.reason || 'L inválido.' };
+    }
+    lengthMm = p.mm;
+  }
+  const result = computeSlope(input.h1Mm, input.h2Mm, lengthMm);
   if (!result.ok) {
     return { ok: false, session, error: result.reason || 'Não foi possível calcular a inclinação.' };
   }
@@ -350,73 +412,16 @@ export function removeSlope(session, slopeId) {
 }
 
 /**
- * Exporta resumo textual das medidas (as-built + seguro + intervalo + inclinações).
+ * Exporta resumo textual (delegado ao módulo de export com SI/labels).
  * @param {Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @returns {string}
  */
 export function exportSummaryText(session, steps) {
-  const lines = [
-    'ASBUILDO — Resumo de as-built',
-    `Sessão: ${session.id}`,
-    `Data: ${session.createdAt}`,
-    `Responsável: ${session.surveyorName || '(não informado)'}`,
-    `Descrição: ${session.basicDescription}`,
-    `Tolerância de recoleta (spread máx.): ${session.toleranceMm} mm`,
-    '',
-    'Regra: 3 leituras → as-built = média (mediana se outlier); seguro/encaixe = mínimo; sempre min–máx.',
-    '',
-  ];
-  for (const step of steps) {
-    if (step.kind !== 'measure') continue;
-    const m = session.measures[step.id];
-    if (!m) {
-      lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
-      continue;
-    }
-    if (m.needsRecollect || m.asBuiltMm === null) {
-      const band =
-        m.minMm != null && m.maxMm != null ? ` intervalo observado ${m.minMm}–${m.maxMm} mm` : '';
-      lines.push(`- [${step.id}] ${step.title}: RECOLETA NECESSÁRIA${band}`);
-    } else {
-      const method = m.usedMedianForOutlier ? 'mediana/outlier' : 'média';
-      lines.push(
-        `- [${step.id}] ${step.title}: as-built ${m.asBuiltMm} mm (${method}); ` +
-          `seguro(mín) ${m.safeMm} mm; intervalo ${m.minMm}–${m.maxMm} mm`
-      );
-    }
-    if (m.notes) lines.push(`  Notas: ${m.notes}`);
-  }
-
-  lines.push('', 'Inclinações de pé-direito (Δh/L):', '');
-  const slopes = session.slopes || [];
-  if (slopes.length === 0) {
-    lines.push('(nenhuma inclinação calculada)');
-  } else {
-    for (const s of slopes) {
-      const rep = formatSlopeReport(
-        {
-          ok: true,
-          h1Mm: s.h1Mm,
-          h2Mm: s.h2Mm,
-          lengthMm: s.lengthMm,
-          deltaHMm: s.deltaHMm,
-          percent: s.percent,
-          ratioLabel: s.ratioLabel,
-          degrees: s.degrees,
-          whichHigher: s.whichHigher,
-          isLevel: s.deltaHMm === 0,
-          isNotable: s.isNotable,
-          isHigh: s.isHigh,
-        },
-        {
-          point1Label: s.point1Label,
-          point2Label: s.point2Label,
-          directionNote: s.directionNote,
-        }
-      );
-      lines.push(rep, '');
-    }
-  }
-  return lines.join('\n');
+  // Garante settings mesmo em sessões antigas restauradas do storage
+  const s =
+    session.settings != null
+      ? session
+      : { ...session, settings: createProjectSettings({ toleranceMm: session.toleranceMm }) };
+  return exportHumanReport(s, steps);
 }

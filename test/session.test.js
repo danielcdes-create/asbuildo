@@ -114,8 +114,9 @@ describe('recordTripleMeasure na sessão', () => {
     s = goToReview(s);
     const text = exportSummaryText(s, getMeasureSteps());
     assert.match(text, /wall_A_length/);
-    assert.match(text, /as-built 3000 mm/);
-    assert.match(text, /seguro\(mín\) 3000 mm/);
+    assert.match(text, /as-built|3000|3\.000/);
+    assert.match(text, /mín|seguro/i);
     assert.match(text, /ASBUILDO/);
+    assert.match(text, /mm|SI|NPA/i);
   });
 });

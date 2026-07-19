@@ -47,16 +47,54 @@
       <label for="surveyor">Seu nome (opcional)</label>
       <input id="surveyor" type="text" placeholder="Quem está medindo" />
 
-      <label for="tolerance">Tolerância de recoleta — spread máx. entre 3 leituras (mm)</label>
+      <h3 style="margin-top: 1.25rem">Configurações de medidas (SI / ABNT)</h3>
+      <p class="help-rule" id="settings-tooltip" title="">
+        Armazenamento canônico em <strong>mm</strong> (CAD/BIM). Escolha a unidade
+        de trabalho; valores sem sufixo usam essa unidade. Sufixos
+        <code>mm</code>/<code>cm</code>/<code>m</code> são convertidos e geram aviso
+        se diferirem do projeto. Cotas sempre <strong>rotuladas</strong>; separador
+        <strong>×</strong>; alturas a partir do <strong>NPA</strong>.
+      </p>
+
+      <label for="cfg-unit">Unidade de trabalho (exibição e entrada)</label>
+      <select id="cfg-unit">
+        <option value="mm" selected>Milímetros (mm) — preferencial precisão / CAD</option>
+        <option value="cm">Centímetros (cm) — campo residencial</option>
+        <option value="m">Metros (m) — vãos grandes</option>
+      </select>
+
+      <label for="cfg-precision">Arredondamento (precisão)</label>
+      <select id="cfg-precision">
+        <option value="1" selected>1 mm (recomendado)</option>
+        <option value="5">5 mm</option>
+        <option value="10">10 mm (1 cm)</option>
+      </select>
+
+      <label for="cfg-locale">Formatação numérica (separador decimal)</label>
+      <select id="cfg-locale">
+        <option value="pt-BR" selected>pt-BR — vírgula (2,65 m)</option>
+        <option value="en-US">en-US — ponto (2.65 m)</option>
+      </select>
+
+      <label for="cfg-object-order">Ordem dimensional de objetos / móveis</label>
+      <select id="cfg-object-order">
+        <option value="LPA" selected>Largura × Profundidade × Altura (L × P × A)</option>
+        <option value="CLA">Comprimento × Largura × Altura (C × L × A)</option>
+      </select>
+
+      <label for="cfg-room-order">Ordem em planta (ambiente)</label>
+      <select id="cfg-room-order">
+        <option value="CL" selected>Comprimento × Largura (+ pé-direito separado)</option>
+        <option value="LC">Largura × Comprimento (+ pé-direito separado)</option>
+      </select>
+
+      <label for="tolerance">Tolerância de recoleta — spread máx. entre 3 leituras (sempre em mm)</label>
       <input id="tolerance" type="number" min="0" step="0.5" value="5" />
       <p class="help-rule">
-        <strong>Regra das 3 leituras:</strong> o app registra sempre as três e o
-        intervalo (mín–máx). <strong>As-built (real)</strong> = média aritmética;
-        se houver <em>outlier claro</em> (erro/reflexo), usa a mediana.
-        <strong>Seguro / encaixe</strong> = valor <strong>mínimo</strong> (controlante
-        para armários, bancadas e clearances). Se o spread superar a tolerância
-        (padrão 5&nbsp;mm), pede recoleta por possível erro — mas o intervalo
-        observado não é apagado.
+        <strong>Regra das 3 leituras:</strong> registra média, mínima e máxima.
+        <strong>As-built</strong> = média (mediana se outlier).
+        <strong>Seguro / encaixe</strong> = mínimo. Spread &gt; tolerância → recoleta
+        (intervalo não é apagado). Tolerância configurável em mm.
       </p>
 
       <div id="intake-error" class="alert error hidden" role="alert"></div>
@@ -78,25 +116,28 @@
       <p id="step-tool"></p>
 
       <div id="measure-form">
-        <p style="margin-top: 1rem; color: var(--text); font-size: 0.9rem">
-          Informe as <strong>3 leituras em milímetros (mm)</strong> do mesmo vão.
+        <p id="unit-legend-guide" class="help-rule" style="margin-top: 1rem"></p>
+        <p id="measure-role-label" style="margin-top: 0.5rem; color: var(--text); font-size: 0.95rem; font-weight: 600"></p>
+        <p style="color: var(--muted); font-size: 0.9rem">
+          Três leituras do <strong>mesmo</strong> vão. Valores na unidade do projeto
+          ou com sufixo (<code>mm</code>, <code>cm</code>, <code>m</code>).
         </p>
         <div class="readings">
           <div>
-            <label for="r1">Leitura 1</label>
-            <input id="r1" type="number" min="0" step="0.1" inputmode="decimal" />
+            <label for="r1" id="label-r1">Leitura 1</label>
+            <input id="r1" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
           </div>
           <div>
-            <label for="r2">Leitura 2</label>
-            <input id="r2" type="number" min="0" step="0.1" inputmode="decimal" />
+            <label for="r2" id="label-r2">Leitura 2</label>
+            <input id="r2" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
           </div>
           <div>
-            <label for="r3">Leitura 3</label>
-            <input id="r3" type="number" min="0" step="0.1" inputmode="decimal" />
+            <label for="r3" id="label-r3">Leitura 3</label>
+            <input id="r3" type="text" inputmode="decimal" placeholder="ex.: 800 ou 80 cm" autocomplete="off" />
           </div>
         </div>
-        <label for="measure-notes">Notas deste ponto</label>
-        <input id="measure-notes" type="text" placeholder="Ex.: medido com D9 Pro, parede com azulejo" />
+        <label for="measure-notes">Notas deste ponto (orientação / face / frente)</label>
+        <input id="measure-notes" type="text" placeholder="Ex.: D9 Pro; face acabada; frente = portas" />
         <button type="button" id="btn-save-measure">Calcular as-built + seguro (3 leituras)</button>
         <div id="final-box" class="final-box hidden"></div>
       </div>
@@ -122,15 +163,17 @@
       <p><strong>Descrição:</strong> <span id="review-desc"></span></p>
       <img id="review-photo" class="photo-preview" alt="Foto ampla da sessão" />
 
+      <p id="unit-legend-review" class="help-rule"></p>
+
       <h3>Tabela de medidas (as-built + seguro)</h3>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Ponto</th>
+              <th>Ponto / rótulo</th>
               <th>As-built</th>
               <th>Seguro (mín)</th>
-              <th>Intervalo</th>
+              <th>Média · mín–máx</th>
               <th>Status</th>
             </tr>
           </thead>
@@ -138,20 +181,21 @@
         </table>
       </div>
 
+      <h3>Elementos (L × P × A)</h3>
+      <div id="element-boxes" class="table-wrap"></div>
+
       <h3>Inclinação do pé-direito</h3>
       <p style="color: var(--muted); font-size: 0.9rem">
-        Escolha dois pontos já medidos, informe a distância horizontal
-        <strong>L</strong> no piso (mm) e a direção. O app calcula
-        Δh, <strong>i%</strong>, razão <strong>1:X</strong> e
-        <strong>θ°</strong>. Prefira o par com maior e menor altura na direção
-        de interesse.
+        Dois pontos de pé-direito + distância horizontal <strong>L</strong> no piso
+        (na unidade do projeto). Calcula Δh, <strong>i%</strong>, razão
+        <strong>1:X</strong> e <strong>θ°</strong>. Prefira o par máx/mín.
       </p>
-      <label for="slope-p1">Ponto 1 (altura h1)</label>
+      <label for="slope-p1">Ponto 1 — altura h1 (NPA → teto)</label>
       <select id="slope-p1"></select>
-      <label for="slope-p2">Ponto 2 (altura h2)</label>
+      <label for="slope-p2">Ponto 2 — altura h2 (NPA → teto)</label>
       <select id="slope-p2"></select>
-      <label for="slope-L">Distância horizontal L entre os pontos (mm)</label>
-      <input id="slope-L" type="number" min="1" step="1" placeholder="Ex.: 3000" />
+      <label for="slope-L" id="label-slope-L">Distância horizontal L entre os pontos</label>
+      <input id="slope-L" type="text" inputmode="decimal" placeholder="Ex.: 3000 ou 3 m" />
       <label for="slope-dir">Direção da inclinação (croqui)</label>
       <input
         id="slope-dir"
@@ -165,9 +209,16 @@
       <div id="slope-msg" class="alert hidden"></div>
       <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
 
-      <h3>Texto para copiar</h3>
-      <textarea id="export-text" rows="12" readonly></textarea>
-      <button type="button" id="btn-copy-export">Copiar resumo</button>
+      <h3>Exportação</h3>
+      <label for="export-mode">Formato</label>
+      <select id="export-mode">
+        <option value="human" selected>Relatório legível (pt-BR / locale do projeto)</option>
+        <option value="cad">CAD/BIM texto (preferência mm, labels explícitos)</option>
+        <option value="json">JSON estruturado (CAD/BIM)</option>
+      </select>
+      <textarea id="export-text" rows="14" readonly></textarea>
+      <button type="button" id="btn-copy-export">Copiar exportação</button>
+      <button type="button" class="secondary" id="btn-refresh-export">Atualizar texto</button>
       <span id="copy-msg" style="color: var(--ok); font-size: 0.85rem"></span>
 
       <div>

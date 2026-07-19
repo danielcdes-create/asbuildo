@@ -75,6 +75,24 @@ Abra no navegador: **http://localhost:5173**
 npm test
 ```
 
+## Unidades e convenções (SI / ABNT / ISO)
+
+| Item | Padrão |
+|------|--------|
+| Armazenamento linear | **mm** (canônico CAD/BIM) |
+| Trabalho / exibição | **mm**, **cm** ou **m** (configurável) |
+| Precisão | 1 mm (ou 5 mm / 10 mm) |
+| Locale | **pt-BR** (vírgula) ou en-US (ponto) |
+| Objetos / móveis | **L × P × A** (ou C × L × A) com rótulos explícitos |
+| Eixos | X / Y / Z nomeados (nunca ordem implícita) |
+| Alturas | a partir do **NPA** (nível do piso acabado) |
+| Áreas / volumes | m² / m³ |
+| Export CAD/BIM | preferência **mm** + legenda + labels |
+
+Módulos: `js/domain/units.js`, `settings.js`, `dimensions.js`, `export.js`.
+
+Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas práticas BIM as-built.
+
 ## Estrutura
 
 | Caminho | Função |
@@ -82,6 +100,10 @@ npm test
 | `index.html` | Entry point da UI |
 | `js/domain/session.js` | Sessão + **gate** foto/descrição |
 | `js/domain/consensus.js` | `finalizeTriple` (3 leituras → final) |
+| `js/domain/units.js` | SI, parse/format, locale |
+| `js/domain/settings.js` | Unidade, precisão, ordem L×P×A |
+| `js/domain/dimensions.js` | Labels, eixos, grupos de elementos |
+| `js/domain/export.js` | Relatório + CAD/BIM texto/JSON |
 | `js/domain/guide.js` | Sequência as-built + dicas D9 Pro / trena 5 m |
 | `js/app.js` | UI |
 | `test/` | Testes unitários (`node:test`) |
