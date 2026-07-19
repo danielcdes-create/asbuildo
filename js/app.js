@@ -81,17 +81,25 @@ function measureSteps() {
 }
 
 function ensureSettings() {
-  if (!session.settings) {
-    session = {
-      ...session,
-      settings: createProjectSettings({ toleranceMm: session.toleranceMm }),
-    };
-  } else {
-    session = {
-      ...session,
-      settings: createProjectSettings(session.settings),
-    };
-  }
+  session = {
+    ...session,
+    settings: createProjectSettings({
+      ...(session.settings || {}),
+      toleranceMm:
+        typeof session.toleranceMm === 'number'
+          ? session.toleranceMm
+          : session.settings?.toleranceMm,
+    }),
+    toleranceMm:
+      typeof session.toleranceMm === 'number'
+        ? session.toleranceMm
+        : createProjectSettings(session.settings || {}).toleranceMm,
+  };
+  // keep toleranceMm aligned with settings
+  session = {
+    ...session,
+    toleranceMm: session.settings.toleranceMm,
+  };
   return session.settings;
 }
 
@@ -237,14 +245,13 @@ function measureProgress() {
 }
 
 function ensureScope() {
+  const surveyScope = normalizeSurveyScope(
+    session.surveyScope || { profileId: session.roomType || 'generic' }
+  );
   session = {
     ...session,
-    surveyScope: normalizeSurveyScope(
-      session.surveyScope || { profileId: session.roomType || 'generic' }
-    ),
-    roomType: normalizeSurveyScope(
-      session.surveyScope || { profileId: session.roomType || 'generic' }
-    ).profileId,
+    surveyScope,
+    roomType: surveyScope.profileId,
   };
   return session.surveyScope;
 }
@@ -629,10 +636,8 @@ function renderReview() {
     let asBuilt = '—';
     let safe = '—';
     let stats = '—';
-    const e0 = session.measures[m.id];
-    const disp = displayMeasureTitle(m, e0);
+    const disp = displayMeasureTitle(m, e);
     const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${role.label}/${role.axis}]` : ''}`;
-    const e = e0;
     if (e?.notApplicable || e?.status === 'absent') {
       status = 'N/A (ausente)';
       asBuilt = '—';

@@ -136,7 +136,12 @@ export function normalizeDecimalString(raw, locale = 'pt-BR') {
  * }}
  */
 export function parseUserLinear(input, opts = {}) {
-  const defaultUnit = isLinearUnit(opts.defaultUnit) ? opts.defaultUnit : 'mm';
+  // Aceita defaultUnit ou unit (ProjectSettings usa unit)
+  const defaultUnit = isLinearUnit(opts.defaultUnit)
+    ? opts.defaultUnit
+    : isLinearUnit(opts.unit)
+      ? opts.unit
+      : 'mm';
   const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
 
   if (input === null || input === undefined || input === '') {

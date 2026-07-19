@@ -183,9 +183,19 @@ export function exportCadBimText(session, steps) {
 
   for (const step of steps) {
     if (step.kind !== 'measure') continue;
-    const m = session.measures[step.id];
+    const m = session.measures?.[step.id];
     const role = getMeasureRole(step.id);
-    if (!m || m.asBuiltMm == null) continue;
+    if (!m) continue;
+    if (m.notApplicable || m.status === 'absent') {
+      const label = (m.customLabel || step.title).replace(/\|/g, '/');
+      lines.push(
+        [step.id, label, role.role, role.axis || '', '', '', '', '', '', unit, 'N/A absent'].join(
+          ' | '
+        )
+      );
+      continue;
+    }
+    if (m.asBuiltMm == null) continue;
     const fmt = (mm) =>
       formatLinear(mm, {
         unit,
@@ -194,10 +204,11 @@ export function exportCadBimText(session, steps) {
         showUnit: false,
       });
     const notes = (m.notes || '').replace(/\|/g, '/');
+    const label = (m.customLabel || step.title).replace(/\|/g, '/');
     lines.push(
       [
         step.id,
-        step.title.replace(/\|/g, '/'),
+        label,
         role.role,
         role.axis || '',
         fmt(m.asBuiltMm),

@@ -82,3 +82,41 @@ describe('medidas extras (custom)', () => {
     assert.match(text, /custom_1/);
   });
 });
+
+describe('parse de unidade via ProjectSettings (unit, não só defaultUnit)', () => {
+  it('parseUserLinear com { unit: cm } interpreta número nu em cm', async () => {
+    const { parseUserLinear } = await import('../js/domain/units.js');
+    const r = parseUserLinear('300', { unit: 'cm', locale: 'pt-BR' });
+    assert.equal(r.ok, true);
+    assert.equal(r.mm, 3000);
+  });
+
+  it('addSlope usa unidade do projeto para L', async () => {
+    const { addSlope, listCeilingHeights } = await import('../js/domain/session.js');
+    let s = createSession({
+      profileId: 'generic',
+      settings: { unit: 'cm', toleranceMm: 5, locale: 'pt-BR' },
+    });
+    s = {
+      ...s,
+      settings: { ...s.settings, unit: 'cm' },
+      toleranceMm: 5,
+    };
+    s = recordTripleMeasure(s, 'ceiling_corner_1', '270', '270', '270').session;
+    s = recordTripleMeasure(s, 'ceiling_corner_2', '268', '268', '268').session;
+    const pts = listCeilingHeights(s, getMeasureSteps(s.surveyScope));
+    assert.ok(pts.length >= 2);
+    const as = addSlope(s, {
+      point1Id: pts[0].id,
+      point2Id: pts[1].id,
+      point1Label: 'A',
+      point2Label: 'B',
+      h1Mm: pts[0].heightMm,
+      h2Mm: pts[1].heightMm,
+      lengthMm: '300',
+      directionNote: 'teste',
+    });
+    assert.equal(as.ok, true);
+    assert.equal(as.entry.lengthMm, 3000);
+  });
+});
