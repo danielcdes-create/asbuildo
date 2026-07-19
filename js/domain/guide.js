@@ -321,6 +321,17 @@ export const GUIDE_STEPS = [
     required: false,
   },
   {
+    id: 'ceiling_slope_howto',
+    section: 'B. Alturas / Inclinação',
+    kind: 'setup',
+    title: 'Como calcular a inclinação do pé-direito',
+    why: 'Quantifica desnível de forma objetiva (%, razão 1:X e graus) para o croqui as-built e marcenaria piso–teto.',
+    how: 'Escolha dois pontos na direção de interesse (ex.: ao longo de uma parede). Prefira o de maior e o de menor altura para a inclinação máxima nessa direção. Meça a distância horizontal L no piso (realmente horizontal). Δh = |h1 − h2|; i(%) = (Δh/L)×100; razão 1:(L/Δh); θ = arctan(Δh/L). Repita em outros pares. Anote a direção (ex.: “desce em direção à janela”). Valores ≥ 0,5–1% merecem registro detalhado. Se o piso também desnivelar, o Δh do pé-direito combina teto+piso.',
+    toolTip: 'L com Mileseey D9 Pro ou trena de 5 m no piso. O cálculo fica na etapa de Revisão do app (selecione dois pé-direitos já medidos + L).',
+    unit: null,
+    required: false,
+  },
+  {
     id: 'countertop_height',
     section: 'B. Alturas',
     kind: 'measure',

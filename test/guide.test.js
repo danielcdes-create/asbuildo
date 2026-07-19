@@ -52,6 +52,14 @@ describe('guia as-built — cobertura e ferramentas', () => {
     assert.match(blob, /50\s*[–-]\s*100\s*cm|densif/i);
   });
 
+  it('inclui procedimento de inclinação (Δh, %, razão, graus)', () => {
+    const steps = getAllSteps();
+    const blob = steps.map((s) => `${s.id} ${s.title} ${s.how}`).join('\n');
+    assert.match(blob, /ceiling_slope_howto|inclinação/i);
+    assert.match(blob, /Δh|delta/i);
+    assert.match(blob, /arctan|razão|1:\s*\(|porcentagem|i\s*\(%\)/i);
+  });
+
   it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {
     const m = toolMentionsPresent();
     assert.equal(m.hasD9, true);

@@ -138,6 +138,33 @@
         </table>
       </div>
 
+      <h3>Inclinação do pé-direito</h3>
+      <p style="color: var(--muted); font-size: 0.9rem">
+        Escolha dois pontos já medidos, informe a distância horizontal
+        <strong>L</strong> no piso (mm) e a direção. O app calcula
+        Δh, <strong>i%</strong>, razão <strong>1:X</strong> e
+        <strong>θ°</strong>. Prefira o par com maior e menor altura na direção
+        de interesse.
+      </p>
+      <label for="slope-p1">Ponto 1 (altura h1)</label>
+      <select id="slope-p1"></select>
+      <label for="slope-p2">Ponto 2 (altura h2)</label>
+      <select id="slope-p2"></select>
+      <label for="slope-L">Distância horizontal L entre os pontos (mm)</label>
+      <input id="slope-L" type="number" min="1" step="1" placeholder="Ex.: 3000" />
+      <label for="slope-dir">Direção da inclinação (croqui)</label>
+      <input
+        id="slope-dir"
+        type="text"
+        placeholder="Ex.: desce de oeste para leste / em direção à janela"
+      />
+      <button type="button" id="btn-add-slope">Calcular e registrar inclinação</button>
+      <button type="button" class="secondary" id="btn-suggest-extremes">
+        Sugerir par máx/mín
+      </button>
+      <div id="slope-msg" class="alert hidden"></div>
+      <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
+
       <h3>Texto para copiar</h3>
       <textarea id="export-text" rows="12" readonly></textarea>
       <button type="button" id="btn-copy-export">Copiar resumo</button>

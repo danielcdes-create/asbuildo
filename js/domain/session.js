@@ -30,12 +30,32 @@
  *   basicDescription: string,
  *   roomType: string,
  *   measures: Record<string, MeasureEntry>,
+ *   slopes: SlopeEntry[],
  *   toleranceMm: number,
  *   surveyorName: string,
  * }} Session
+ * @typedef {{
+ *   id: string,
+ *   point1Id: string,
+ *   point2Id: string,
+ *   point1Label: string,
+ *   point2Label: string,
+ *   h1Mm: number,
+ *   h2Mm: number,
+ *   lengthMm: number,
+ *   deltaHMm: number,
+ *   percent: number,
+ *   ratioLabel: string,
+ *   degrees: number,
+ *   directionNote: string,
+ *   whichHigher: string|null,
+ *   isNotable: boolean,
+ *   isHigh: boolean,
+ * }} SlopeEntry
  */
 
 import { DEFAULT_TOLERANCE_MM, finalizeTriple } from './consensus.js';
+import { computeSlope, formatSlopeReport } from './slope.js';
 
 /**
  * Cria uma nova sessão vazia em estágio de intake.
@@ -52,6 +72,7 @@ export function createSession(opts = {}) {
     basicDescription: '',
     roomType: 'cozinha_area_servico',
     measures: {},
+    slopes: [],
     toleranceMm:
       typeof opts.toleranceMm === 'number' && opts.toleranceMm >= 0
         ? opts.toleranceMm
@@ -244,7 +265,92 @@ export function backToGuide(session) {
 }
 
 /**
- * Exporta resumo textual das medidas (as-built + seguro + intervalo).
+ * Pontos de pé-direito já coletados (as-built aceito) para cálculo de inclinação.
+ * @param {Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {{ id: string, label: string, heightMm: number }[]}
+ */
+export function listCeilingHeights(session, steps) {
+  const out = [];
+  for (const step of steps) {
+    if (step.kind !== 'measure') continue;
+    if (!String(step.id).startsWith('ceiling_')) continue;
+    if (step.id === 'ceiling_sampling_plan' || step.id === 'ceiling_extremes_note') continue;
+    const m = session.measures[step.id];
+    if (!m || m.needsRecollect || m.asBuiltMm == null) continue;
+    out.push({ id: step.id, label: step.title, heightMm: m.asBuiltMm });
+  }
+  return out;
+}
+
+/**
+ * Registra uma inclinação entre dois pontos (h1, h2) com L horizontal.
+ * @param {Session} session
+ * @param {{
+ *   point1Id: string,
+ *   point2Id: string,
+ *   point1Label?: string,
+ *   point2Label?: string,
+ *   h1Mm: number|string,
+ *   h2Mm: number|string,
+ *   lengthMm: number|string,
+ *   directionNote?: string,
+ * }} input
+ * @returns {{ ok: true, session: Session, entry: SlopeEntry, report: string }
+ *          | { ok: false, session: Session, error: string }}
+ */
+export function addSlope(session, input) {
+  const result = computeSlope(input.h1Mm, input.h2Mm, input.lengthMm);
+  if (!result.ok) {
+    return { ok: false, session, error: result.reason || 'Não foi possível calcular a inclinação.' };
+  }
+  /** @type {SlopeEntry} */
+  const entry = {
+    id: `slope_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    point1Id: input.point1Id || 'p1',
+    point2Id: input.point2Id || 'p2',
+    point1Label: input.point1Label || input.point1Id || 'Ponto 1',
+    point2Label: input.point2Label || input.point2Id || 'Ponto 2',
+    h1Mm: result.h1Mm,
+    h2Mm: result.h2Mm,
+    lengthMm: result.lengthMm,
+    deltaHMm: result.deltaHMm,
+    percent: result.percent,
+    ratioLabel: result.ratioLabel,
+    degrees: result.degrees,
+    directionNote: (input.directionNote || '').trim(),
+    whichHigher: result.whichHigher,
+    isNotable: result.isNotable,
+    isHigh: result.isHigh,
+  };
+  const report = formatSlopeReport(result, {
+    point1Label: entry.point1Label,
+    point2Label: entry.point2Label,
+    directionNote: entry.directionNote,
+  });
+  return {
+    ok: true,
+    session: { ...session, slopes: [...(session.slopes || []), entry] },
+    entry,
+    report,
+  };
+}
+
+/**
+ * Remove uma inclinação pelo id.
+ * @param {Session} session
+ * @param {string} slopeId
+ * @returns {Session}
+ */
+export function removeSlope(session, slopeId) {
+  return {
+    ...session,
+    slopes: (session.slopes || []).filter((s) => s.id !== slopeId),
+  };
+}
+
+/**
+ * Exporta resumo textual das medidas (as-built + seguro + intervalo + inclinações).
  * @param {Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @returns {string}
@@ -280,6 +386,37 @@ export function exportSummaryText(session, steps) {
       );
     }
     if (m.notes) lines.push(`  Notas: ${m.notes}`);
+  }
+
+  lines.push('', 'Inclinações de pé-direito (Δh/L):', '');
+  const slopes = session.slopes || [];
+  if (slopes.length === 0) {
+    lines.push('(nenhuma inclinação calculada)');
+  } else {
+    for (const s of slopes) {
+      const rep = formatSlopeReport(
+        {
+          ok: true,
+          h1Mm: s.h1Mm,
+          h2Mm: s.h2Mm,
+          lengthMm: s.lengthMm,
+          deltaHMm: s.deltaHMm,
+          percent: s.percent,
+          ratioLabel: s.ratioLabel,
+          degrees: s.degrees,
+          whichHigher: s.whichHigher,
+          isLevel: s.deltaHMm === 0,
+          isNotable: s.isNotable,
+          isHigh: s.isHigh,
+        },
+        {
+          point1Label: s.point1Label,
+          point2Label: s.point2Label,
+          directionNote: s.directionNote,
+        }
+      );
+      lines.push(rep, '');
+    }
   }
   return lines.join('\n');
 }

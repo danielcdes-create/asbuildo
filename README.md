@@ -39,6 +39,23 @@ Ordem das 3 entradas **não altera** médias, mediana, min nem max (ordem-invari
 
 A função `suggestWallCeilingSamples(wallLengthMm)` em `js/domain/consensus.js` calcula as posições ao longo de uma parede.
 
+## Inclinação do pé-direito
+
+A partir de **duas alturas** (h₁, h₂) e da **distância horizontal L** no piso:
+
+| Forma | Fórmula |
+|--------|---------|
+| Diferença | Δh = \|h₁ − h₂\| |
+| Porcentagem | i(%) = (Δh / L) × 100 |
+| Razão | 1 : (L / Δh) |
+| Graus | θ = arctan(Δh / L) |
+
+- Prefira o par **máx/mín** na direção de interesse (inclinação máxima).
+- ≥ **0,5%** e ≥ **1%** são sinalizados (residencial).
+- Se o piso desnivelar, o Δh do pé-direito **combina** teto+piso.
+
+API: `computeSlope(h1, h2, L)` em `js/domain/slope.js`. Na UI: etapa **Revisão**.
+
 ## Como iniciar
 
 Requisitos: **Node.js 18+**.

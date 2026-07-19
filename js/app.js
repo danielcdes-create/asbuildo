@@ -11,9 +11,13 @@ import {
   goToReview,
   backToGuide,
   exportSummaryText,
+  listCeilingHeights,
+  addSlope,
+  removeSlope,
 } from './domain/session.js';
 import { getAllSteps, getMeasureSteps } from './domain/guide.js';
 import { formatMm, DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
+import { pickMaxDeltaHeightPair, formatSlopeReport, computeSlope } from './domain/slope.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
 
@@ -326,12 +330,138 @@ function renderReview() {
     tbody.appendChild(tr);
   }
   $('review-desc').textContent = session.basicDescription;
+  renderSlopeUi();
   $('export-text').value = exportSummaryText(session, measureSteps);
   if (session.widePhotoDataUrl) {
     const img = $('review-photo');
     img.src = session.widePhotoDataUrl;
     img.classList.add('visible');
   }
+}
+
+function renderSlopeUi() {
+  const pts = listCeilingHeights(session, measureSteps);
+  const sel1 = $('slope-p1');
+  const sel2 = $('slope-p2');
+  const prev1 = sel1.value;
+  const prev2 = sel2.value;
+  sel1.innerHTML = '';
+  sel2.innerHTML = '';
+  if (pts.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '(meça pé-direitos no guia primeiro)';
+    sel1.appendChild(opt.cloneNode(true));
+    sel2.appendChild(opt);
+  } else {
+    for (const p of pts) {
+      const o1 = document.createElement('option');
+      o1.value = p.id;
+      o1.textContent = `${p.label} — ${p.heightMm} mm`;
+      o1.dataset.height = String(p.heightMm);
+      o1.dataset.label = p.label;
+      sel1.appendChild(o1);
+      const o2 = o1.cloneNode(true);
+      sel2.appendChild(o2);
+    }
+    if (prev1 && [...sel1.options].some((o) => o.value === prev1)) sel1.value = prev1;
+    if (prev2 && [...sel2.options].some((o) => o.value === prev2)) sel2.value = prev2;
+    else if (pts.length > 1) sel2.selectedIndex = Math.min(1, pts.length - 1);
+  }
+
+  const list = $('slope-list');
+  const slopes = session.slopes || [];
+  if (slopes.length === 0) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>';
+    return;
+  }
+  let html =
+    '<table><thead><tr><th>Par</th><th>Δh</th><th>i%</th><th>Razão</th><th>θ°</th><th>Direção</th><th></th></tr></thead><tbody>';
+  for (const s of slopes) {
+    const flag = s.isHigh ? ' ⚠≥1%' : s.isNotable ? ' ⚠≥0,5%' : '';
+    html += `<tr>
+      <td>${s.point1Label} ↔ ${s.point2Label}</td>
+      <td>${s.deltaHMm} mm</td>
+      <td>${s.percent}%${flag}</td>
+      <td>${s.ratioLabel}</td>
+      <td>${s.degrees}°</td>
+      <td>${s.directionNote || '—'}</td>
+      <td><button type="button" class="secondary slope-del" data-id="${s.id}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">Remover</button></td>
+    </tr>`;
+  }
+  html += '</tbody></table>';
+  list.innerHTML = html;
+  list.querySelectorAll('.slope-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      session = removeSlope(session, btn.getAttribute('data-id'));
+      persist();
+      renderReview();
+    });
+  });
+}
+
+function onAddSlope() {
+  const pts = listCeilingHeights(session, measureSteps);
+  const id1 = $('slope-p1').value;
+  const id2 = $('slope-p2').value;
+  const p1 = pts.find((p) => p.id === id1);
+  const p2 = pts.find((p) => p.id === id2);
+  const msg = $('slope-msg');
+  if (!p1 || !p2) {
+    msg.className = 'alert error';
+    msg.textContent = 'Selecione dois pontos de pé-direito já medidos.';
+    msg.classList.remove('hidden');
+    return;
+  }
+  if (p1.id === p2.id) {
+    msg.className = 'alert warn';
+    msg.textContent = 'Escolha dois pontos distintos.';
+    msg.classList.remove('hidden');
+    return;
+  }
+  const L = $('slope-L').value;
+  const added = addSlope(session, {
+    point1Id: p1.id,
+    point2Id: p2.id,
+    point1Label: p1.label,
+    point2Label: p2.label,
+    h1Mm: p1.heightMm,
+    h2Mm: p2.heightMm,
+    lengthMm: L,
+    directionNote: $('slope-dir').value,
+  });
+  if (!added.ok) {
+    msg.className = 'alert error';
+    msg.textContent = added.error;
+    msg.classList.remove('hidden');
+    return;
+  }
+  session = added.session;
+  persist();
+  msg.className = 'alert success';
+  msg.textContent = `i = ${added.entry.percent}% · ${added.entry.ratioLabel} · θ ≈ ${added.entry.degrees}° (Δh ${added.entry.deltaHMm} mm).`;
+  msg.classList.remove('hidden');
+  renderReview();
+}
+
+function onSuggestExtremes() {
+  const pts = listCeilingHeights(session, measureSteps);
+  const pair = pickMaxDeltaHeightPair(pts);
+  const msg = $('slope-msg');
+  if (!pair.ok) {
+    msg.className = 'alert warn';
+    msg.textContent = pair.reason;
+    msg.classList.remove('hidden');
+    return;
+  }
+  $('slope-p1').value = pair.high.id;
+  $('slope-p2').value = pair.low.id;
+  msg.className = 'alert success';
+  msg.textContent =
+    pair.deltaHMm === 0
+      ? 'Pontos no mesmo nível (Δh = 0). Informe L se quiser registrar nível.'
+      : `Par máx/mín: ${pair.high.label || pair.high.id} (${pair.high.heightMm} mm) ↔ ${pair.low.label || pair.low.id} (${pair.low.heightMm} mm), Δh = ${pair.deltaHMm} mm. Meça L no piso entre eles e calcule.`;
+  msg.classList.remove('hidden');
 }
 
 function onNewSession() {
@@ -380,6 +510,8 @@ function wire() {
       $('copy-msg').textContent = 'Copiado (fallback).';
     }
   });
+  $('btn-add-slope').addEventListener('click', onAddSlope);
+  $('btn-suggest-extremes').addEventListener('click', onSuggestExtremes);
 }
 
 if (document.readyState === 'loading') {
