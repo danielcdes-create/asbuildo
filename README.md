@@ -12,6 +12,21 @@ App web que **conduz um leigo** no levantamento **as-built** de cozinha / área 
 
 A foto **não** detecta paredes/móveis. Você escolhe o checklist; a foto amarra o relatório ao local.
 
+### IDs canônicos (ex-legados)
+
+| Antigo | Atual |
+|--------|--------|
+| `width_near_fridge` | `width_zone_1` |
+| `width_near_stove` | `width_zone_2` |
+| `width_near_sink` | `width_zone_3` |
+
+Sessões antigas no navegador são migradas ao abrir (`hydrateSession`).
+
+### Medidas extras
+
+Módulo **Medidas extras**: 5 slots livres no fim do guia (`custom_1`…`custom_5`).  
+Você nomeia o que está medindo (ex.: “vão do nicho”) e coleta 3 leituras — para o que o checklist fixo não cobre.
+
 ## Ferramentas assumidas
 
 - Trena a laser **Mileseey D9 Pro**

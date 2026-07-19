@@ -72,6 +72,11 @@ export const MODULE_DEFS = {
     label: 'Acabamentos e irregularidades',
     hint: 'Notas de piso, azulejo, desnível.',
   },
+  extras: {
+    id: 'extras',
+    label: 'Medidas extras (livres)',
+    hint: '5 slots no fim do guia para o que não está no checklist.',
+  },
 };
 
 export const MODULE_IDS = Object.keys(MODULE_DEFS);
@@ -85,7 +90,7 @@ export const PROFILES = {
     label: 'Ambiente genérico (qualquer cômodo)',
     description:
       'Lista enxuta: paredes, larguras, diagonais, pé-direito, porta, janela, rodapé e tomadas. Ideal quando for medir vários lugares diferentes.',
-    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes'],
+    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes', 'extras'],
   },
   kitchen_service: {
     id: 'kitchen_service',
@@ -104,20 +109,32 @@ export const PROFILES = {
       'mep',
       'slope',
       'finishes',
+      'extras',
     ],
   },
   bathroom: {
     id: 'bathroom',
     label: 'Banheiro / lavabo',
-    description: 'Núcleo + porta/janela + bancada/cuba + rodapé + MEP.',
-    modules: ['core', 'door', 'window', 'baseboard', 'counter', 'sink_tank', 'mep', 'slope', 'finishes'],
+    description: 'Núcleo + porta/janela + bancada/cuba + rodapé + MEP + extras.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'baseboard',
+      'counter',
+      'sink_tank',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
   },
   living: {
     id: 'living',
     label: 'Sala / quarto / circulação',
     description:
-      'Núcleo + aberturas + rodapé + MEP; sem eletros de cozinha. Pilar desligado por padrão (ative se houver).',
-    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes'],
+      'Núcleo + aberturas + rodapé + MEP + extras; sem eletros de cozinha. Pilar desligado por padrão (ative se houver).',
+    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes', 'extras'],
   },
 };
 
@@ -134,9 +151,9 @@ export const STEP_MODULES = {
   wall_A_length: ['core'],
   wall_B_length: ['core'],
   wall_C_length: ['core'],
-  width_near_fridge: ['core'],
-  width_near_stove: ['core'],
-  width_near_sink: ['core'],
+  width_zone_1: ['core'],
+  width_zone_2: ['core'],
+  width_zone_3: ['core'],
   pillar_width: ['pillar'],
   pillar_depth: ['pillar'],
   pillar_to_wall_left: ['pillar'],
@@ -178,6 +195,12 @@ export const STEP_MODULES = {
   water_point_note: ['mep'],
   tile_note: ['finishes'],
   esquadro_check: ['core'],
+  extras_intro: ['extras'],
+  custom_1: ['extras'],
+  custom_2: ['extras'],
+  custom_3: ['extras'],
+  custom_4: ['extras'],
+  custom_5: ['extras'],
 };
 
 /**

@@ -75,12 +75,16 @@ export function exportHumanReport(session, steps) {
   for (const step of measureSteps) {
     const m = session.measures?.[step.id];
     const role = getMeasureRole(step.id);
+    const title =
+      m?.customLabel && String(m.customLabel).trim()
+        ? String(m.customLabel).trim()
+        : step.title;
     if (!m) {
-      lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
+      lines.push(`- [${step.id}] ${title}: (não coletada)`);
       continue;
     }
     if (m.notApplicable || m.status === 'absent') {
-      lines.push(`- [${step.id}] ${step.title}: AUSENTE / N/A (elemento não existe neste trecho)`);
+      lines.push(`- [${step.id}] ${title}: AUSENTE / N/A (elemento não existe neste trecho)`);
       if (m.notes) lines.push(`  Notas: ${m.notes}`);
       continue;
     }
@@ -89,10 +93,16 @@ export function exportHumanReport(session, steps) {
         m.minMm != null
           ? ` intervalo ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
-      lines.push(`- [${step.id}] ${step.title}: RECOLETA NECESSÁRIA${band}`);
+      lines.push(`- [${step.id}] ${title}: RECOLETA NECESSÁRIA${band}`);
     } else {
-      lines.push(`- [${step.id}] ${step.title}`);
-      lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s)}`);
+      lines.push(`- [${step.id}] ${title}`);
+      if (m.customLabel) {
+        lines.push(
+          `  Valor: ${formatLinear(m.asBuiltMm, s)} (medida extra nomeada pelo usuário)`
+        );
+      } else {
+        lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s)}`);
+      }
       lines.push(`  ${formatTripleStats(m, s)}`);
       if (role.fromNPA && s.heightsFromNPA) {
         lines.push('  Referência vertical: NPA (nível do piso acabado)');
@@ -234,8 +244,14 @@ export function exportCadBimJson(session, steps) {
     const m = session.measures[step.id];
     if (!m) continue;
     const role = getMeasureRole(step.id);
+    const title =
+      m.customLabel && String(m.customLabel).trim()
+        ? String(m.customLabel).trim()
+        : step.title;
     measures[step.id] = {
-      title: step.title,
+      title,
+      catalog_title: step.title,
+      custom_label: m.customLabel || null,
       role: role.role,
       axis: role.axis,
       fromNPA: role.fromNPA && s.heightsFromNPA,
@@ -254,7 +270,9 @@ export function exportCadBimJson(session, steps) {
       display: m.notApplicable
         ? 'AUSENTE / N/A'
         : m.asBuiltMm != null
-          ? formatLabeledMeasure(step.id, m.asBuiltMm, s)
+          ? m.customLabel
+            ? `${title}: ${formatLinear(m.asBuiltMm, s)}`
+            : formatLabeledMeasure(step.id, m.asBuiltMm, s)
           : null,
     };
   }

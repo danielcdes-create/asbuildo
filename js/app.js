@@ -22,7 +22,9 @@ import {
   setSurveyModule,
   hydrateSession,
   recordStepNote,
+  displayMeasureTitle,
 } from './domain/session.js';
+import { isCustomMeasureId } from './domain/measureIds.js';
 import { getAllSteps, getMeasureSteps, GUIDE_STEPS } from './domain/guide.js';
 import { DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
 import { pickMaxDeltaHeightPair } from './domain/slope.js';
@@ -322,8 +324,10 @@ function renderGuideStep() {
 
   $('step-section').textContent = step.section;
   $('step-section').title = `Seção do guia: ${step.section}. Agrupa etapas parecidas (segurança, planta, alturas…).`;
-  $('step-title').textContent = step.title;
-  $('step-title').title = step.title;
+  const existingForTitle = session.measures[step.id];
+  const shownTitle = displayMeasureTitle(step, existingForTitle);
+  $('step-title').textContent = shownTitle;
+  $('step-title').title = shownTitle;
 
   // Ilustração de exemplo (SVG estático em assets/guide)
   const imgWrap = $('step-image-wrap');
@@ -359,6 +363,16 @@ function renderGuideStep() {
   if (isMeasure) {
     const role = getMeasureRole(step.id);
     const unit = s.unit;
+    const customWrap = $('custom-label-wrap');
+    if (isCustomMeasureId(step.id)) {
+      customWrap?.classList.remove('hidden');
+      $('custom-label').value = existing?.customLabel || '';
+      $('custom-label').title =
+        'Nome livre desta medida extra (ex.: “largura do nicho”). Será o nome no relatório.';
+    } else {
+      customWrap?.classList.add('hidden');
+      if ($('custom-label')) $('custom-label').value = '';
+    }
     $('unit-legend-guide').textContent = unitLegend(s);
     let roleText = `${role.label}${role.axis ? ` · eixo ${role.axis}` : ''}`;
     if (role.fromNPA && s.heightsFromNPA) {
@@ -480,6 +494,18 @@ function onMarkAbsent() {
   const step = steps()[stepIndex];
   if (!step || step.kind !== 'measure') return;
   const notes = $('measure-notes').value.trim();
+  if (isCustomMeasureId(step.id) && $('custom-label')?.value?.trim()) {
+    session = {
+      ...session,
+      measures: {
+        ...session.measures,
+        [step.id]: {
+          ...(session.measures[step.id] || {}),
+          customLabel: $('custom-label').value.trim(),
+        },
+      },
+    };
+  }
   session = markMeasureAbsent(session, step.id, notes);
   $('r1').value = '';
   $('r2').value = '';
@@ -508,13 +534,23 @@ function onClearAbsent() {
 function onSaveMeasure() {
   const step = steps()[stepIndex];
   if (!step || step.kind !== 'measure') return;
+  const customLabel = isCustomMeasureId(step.id) ? $('custom-label')?.value || '' : undefined;
+  if (isCustomMeasureId(step.id) && !String(customLabel || '').trim()) {
+    const msg = $('measure-msg');
+    msg.className = 'alert warn';
+    msg.textContent =
+      'Nas medidas extras, diga o que está medindo no campo “O que está medindo?” antes de calcular.';
+    msg.classList.remove('hidden');
+    return;
+  }
   const { session: next, result, warnings } = recordTripleMeasure(
     session,
     step.id,
     $('r1').value,
     $('r2').value,
     $('r3').value,
-    $('measure-notes').value
+    $('measure-notes').value,
+    customLabel
   );
   session = next;
   persist();
@@ -593,7 +629,10 @@ function renderReview() {
     let asBuilt = '—';
     let safe = '—';
     let stats = '—';
-    const title = `${m.title}${role.axis ? ` [${role.label}/${role.axis}]` : ''}`;
+    const e0 = session.measures[m.id];
+    const disp = displayMeasureTitle(m, e0);
+    const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${role.label}/${role.axis}]` : ''}`;
+    const e = e0;
     if (e?.notApplicable || e?.status === 'absent') {
       status = 'N/A (ausente)';
       asBuilt = '—';

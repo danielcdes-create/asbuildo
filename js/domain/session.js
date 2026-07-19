@@ -23,6 +23,7 @@
  *   notApplicable: boolean,
  *   status: MeasureStatus,
  *   notes: string,
+ *   customLabel: string|null,
  * }} MeasureEntry
  * @typedef {{
  *   id: string,
@@ -71,6 +72,7 @@ import {
   setModuleEnabled,
   normalizeSurveyScope,
 } from './profiles.js';
+import { migrateMeasureIds, isCustomMeasureId } from './measureIds.js';
 
 /**
  * Cria uma nova sessão vazia em estágio de intake.
@@ -146,6 +148,9 @@ export function hydrateSession(raw) {
       typeof raw.toleranceMm === 'number' ? raw.toleranceMm : raw.settings?.toleranceMm,
   });
   const surveyScope = normalizeSurveyScope(raw.surveyScope || { profileId: raw.roomType });
+  const measures = migrateMeasureIds(
+    raw.measures && typeof raw.measures === 'object' ? raw.measures : {}
+  );
   return {
     ...base,
     ...raw,
@@ -153,7 +158,7 @@ export function hydrateSession(raw) {
     surveyScope,
     roomType: surveyScope.profileId,
     toleranceMm: settings.toleranceMm,
-    measures: raw.measures && typeof raw.measures === 'object' ? raw.measures : {},
+    measures,
     slopes: Array.isArray(raw.slopes) ? raw.slopes : [],
     unitWarnings: Array.isArray(raw.unitWarnings) ? raw.unitWarnings : [],
     stage: raw.stage === 'guided_measure' || raw.stage === 'review' ? raw.stage : 'intake',
@@ -186,7 +191,46 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     notApplicable: false,
     status: 'pending',
     notes: notes || '',
+    customLabel: null,
     ...extra,
+  };
+}
+
+/**
+ * Título de exibição: label customizado (extras) ou título do step.
+ * @param {{ id: string, title: string }} step
+ * @param {MeasureEntry|null|undefined} entry
+ * @returns {string}
+ */
+export function displayMeasureTitle(step, entry) {
+  if (entry?.customLabel && String(entry.customLabel).trim()) {
+    return String(entry.customLabel).trim();
+  }
+  if (isCustomMeasureId(step?.id)) {
+    return step?.title || step?.id || 'Medida extra';
+  }
+  return step?.title || step?.id || 'Medida';
+}
+
+/**
+ * Define o nome livre de uma medida extra.
+ * @param {Session} session
+ * @param {string} measureId
+ * @param {string} customLabel
+ * @returns {Session}
+ */
+export function setMeasureCustomLabel(session, measureId, customLabel) {
+  const prev = session.measures[measureId] || emptyMeasureEntry(measureId);
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [measureId]: {
+        ...prev,
+        id: measureId,
+        customLabel: typeof customLabel === 'string' ? customLabel.trim() || null : null,
+      },
+    },
   };
 }
 
@@ -342,11 +386,25 @@ export function getMeasureStepsIfAllowed(session, allSteps) {
  * @param {string} [notes]
  * @returns {{ session: Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
-export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') {
+/**
+ * @param {Session} session
+ * @param {string} measureId
+ * @param {number|string} r1
+ * @param {number|string} r2
+ * @param {number|string} r3
+ * @param {string} [notes]
+ * @param {string} [customLabel]
+ */
+export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '', customLabel) {
   const settings = session.settings || createProjectSettings();
   const tol = session.toleranceMm ?? settings.toleranceMm;
   const parsed = parseTripleToMm(r1, r2, r3, settings);
   const warnings = parsed.warnings || [];
+  const prev = session.measures[measureId];
+  const label =
+    typeof customLabel === 'string'
+      ? customLabel.trim() || null
+      : prev?.customLabel || null;
 
   if (!parsed.ok) {
     const result = finalizeTriple(null, null, null, tol);
@@ -370,6 +428,7 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
       notApplicable: false,
       status: /** @type {const} */ ('recollect'),
       notes: notes || '',
+      customLabel: label,
     };
     return {
       session: {
@@ -404,6 +463,7 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
     notApplicable: false,
     status: result.ok ? 'ok' : 'recollect',
     notes: notes || '',
+    customLabel: label,
   };
 
   return {
@@ -449,6 +509,7 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     notApplicable: true,
     status: 'absent',
     notes: noteText,
+    customLabel: prev?.customLabel || null,
   };
   return {
     ...session,

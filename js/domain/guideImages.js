@@ -12,9 +12,9 @@ export const GUIDE_STEP_IMAGES = {
   wall_A_length: 'assets/guide/wall_length.svg',
   wall_B_length: 'assets/guide/wall_length.svg',
   wall_C_length: 'assets/guide/wall_length.svg',
-  width_near_fridge: 'assets/guide/room_width.svg',
-  width_near_stove: 'assets/guide/room_width.svg',
-  width_near_sink: 'assets/guide/room_width.svg',
+  width_zone_1: 'assets/guide/room_width.svg',
+  width_zone_2: 'assets/guide/room_width.svg',
+  width_zone_3: 'assets/guide/room_width.svg',
   pillar_width: 'assets/guide/pillar_width.svg',
   pillar_depth: 'assets/guide/pillar_depth.svg',
   pillar_to_wall_left: 'assets/guide/pillar_to_wall.svg',
@@ -56,6 +56,12 @@ export const GUIDE_STEP_IMAGES = {
   water_point_note: 'assets/guide/water_note.svg',
   tile_note: 'assets/guide/tile_note.svg',
   esquadro_check: 'assets/guide/esquadro.svg',
+  extras_intro: 'assets/guide/generic_note.svg',
+  custom_1: 'assets/guide/room_width.svg',
+  custom_2: 'assets/guide/room_width.svg',
+  custom_3: 'assets/guide/ceiling_height.svg',
+  custom_4: 'assets/guide/wall_length.svg',
+  custom_5: 'assets/guide/door_width.svg',
 };
 
 /**

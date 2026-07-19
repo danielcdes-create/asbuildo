@@ -204,6 +204,18 @@
       <div id="measure-form">
         <p id="unit-legend-guide" class="help-rule" style="margin-top: 1rem"></p>
         <p id="measure-role-label" style="margin-top: 0.5rem; color: var(--text); font-size: 0.95rem; font-weight: 600"></p>
+        <div id="custom-label-wrap" class="hidden">
+          <label for="custom-label" title="Dê um nome simples ao que você está medindo neste slot extra.">
+            O que está medindo? (medida extra)
+          </label>
+          <input
+            id="custom-label"
+            type="text"
+            placeholder="Ex.: vão do nicho sob a escada · soleira da porta · altura do AC"
+            title="Obrigatório para medidas extras: diga o que é o vão/objeto. Aparece no relatório no lugar do nome genérico."
+            autocomplete="off"
+          />
+        </div>
         <p style="color: var(--muted); font-size: 0.9rem">
           Três leituras do <strong>mesmo</strong> vão. Valores na unidade do projeto
           ou com sufixo (<code>mm</code>, <code>cm</code>, <code>m</code>).
