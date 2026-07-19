@@ -17,7 +17,7 @@ import {
 } from './domain/session.js';
 import { getAllSteps, getMeasureSteps } from './domain/guide.js';
 import { formatMm, DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
-import { pickMaxDeltaHeightPair, formatSlopeReport, computeSlope } from './domain/slope.js';
+import { pickMaxDeltaHeightPair } from './domain/slope.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
 
