@@ -5,16 +5,34 @@
 
 import { formatLinear, unitLegend } from './units.js';
 import { formatTripleStats, listFilledElementGroups, formatLabeledMeasure, getMeasureRole } from './dimensions.js';
-import { settingsTooltip } from './settings.js';
+import { settingsTooltip, createProjectSettings } from './settings.js';
 import { formatSlopeReport } from './slope.js';
+import { enabledModuleSet, normalizeSurveyScope } from './profiles.js';
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {import('./settings.js').ProjectSettings}
+ */
+function settingsOf(session) {
+  if (session?.settings && typeof session.settings === 'object') {
+    return createProjectSettings(session.settings);
+  }
+  return createProjectSettings({ toleranceMm: session?.toleranceMm });
+}
 
 /**
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
- * @returns {import('./settings.js').ProjectSettings}
  */
-function settingsOf(session) {
-  return session.settings;
+function groupOpts(session, steps) {
+  const allowed = new Set(
+    (steps || []).filter((s) => s.kind === 'measure').map((s) => s.id)
+  );
+  const scope = normalizeSurveyScope(session.surveyScope);
+  return {
+    allowedMeasureIds: allowed,
+    enabledModules: enabledModuleSet(scope),
+  };
 }
 
 /**
@@ -25,20 +43,18 @@ function settingsOf(session) {
  */
 export function exportHumanReport(session, steps) {
   const s = settingsOf(session);
-  const scope = session.surveyScope;
-  const modList = scope?.modules
-    ? Object.entries(scope.modules)
-        .filter(([, on]) => on)
-        .map(([id]) => id)
-        .join(', ')
-    : '(não definido)';
+  const scope = normalizeSurveyScope(session.surveyScope);
+  const modList = Object.entries(scope.modules)
+    .filter(([, on]) => on)
+    .map(([id]) => id)
+    .join(', ');
   const lines = [
     'ASBUILDO — Relatório de as-built',
     `Sessão: ${session.id}`,
     `Data: ${session.createdAt}`,
     `Responsável: ${session.surveyorName || '(não informado)'}`,
     `Descrição: ${session.basicDescription}`,
-    `Perfil do levantamento: ${scope?.profileId || session.roomType || 'generic'}`,
+    `Perfil do levantamento: ${scope.profileId}`,
     `Módulos ativos: ${modList}`,
     'Nota: a foto é evidência/contexto; a lista de medidas vem do perfil+módulos (não de IA na imagem).',
     '',
@@ -51,9 +67,13 @@ export function exportHumanReport(session, steps) {
     '',
   ];
 
-  for (const step of steps) {
-    if (step.kind !== 'measure') continue;
-    const m = session.measures[step.id];
+  const measureSteps = (steps || []).filter((step) => step.kind === 'measure');
+  if (measureSteps.length === 0) {
+    lines.push('(nenhuma medida no escopo ativo — confira perfil/módulos)');
+  }
+
+  for (const step of measureSteps) {
+    const m = session.measures?.[step.id];
     const role = getMeasureRole(step.id);
     if (!m) {
       lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
@@ -82,9 +102,9 @@ export function exportHumanReport(session, steps) {
   }
 
   lines.push('', '--- Elementos (L × P × A / C × L × A) ---', '');
-  const groups = listFilledElementGroups(session.measures, s);
+  const groups = listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps));
   if (groups.length === 0) {
-    lines.push('(nenhum grupo tridimensional completo/parcial)');
+    lines.push('(nenhum grupo tridimensional no escopo com dados)');
   } else {
     for (const g of groups) {
       lines.push(`${g.label}: ${g.compact}`);
@@ -182,7 +202,11 @@ export function exportCadBimText(session, steps) {
   }
 
   lines.push('', '# element_boxes');
-  for (const g of listFilledElementGroups(session.measures, { ...s, unit })) {
+  for (const g of listFilledElementGroups(
+    session.measures || {},
+    { ...s, unit },
+    groupOpts(session, steps)
+  )) {
     lines.push(`# ${g.id}: ${g.compact} // ${g.labeled.join('; ')}`);
   }
 
@@ -249,7 +273,8 @@ export function exportCadBimJson(session, steps) {
     settings: s,
     unit_legend: unitLegend(s),
     measures,
-    element_groups: listFilledElementGroups(session.measures, s),
+    element_groups: listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps)),
     slopes: session.slopes || [],
+    survey_scope: normalizeSurveyScope(session.surveyScope),
   };
 }

@@ -69,6 +69,7 @@ import {
   createSurveyScope,
   applyProfile,
   setModuleEnabled,
+  normalizeSurveyScope,
 } from './profiles.js';
 
 /**
@@ -124,10 +125,85 @@ export function setSurveyProfile(session, profileId) {
  * @returns {Session}
  */
 export function setSurveyModule(session, moduleId, enabled) {
-  const base = session.surveyScope || createSurveyScope('generic');
+  const base = normalizeSurveyScope(session.surveyScope);
   return {
     ...session,
     surveyScope: setModuleEnabled(base, moduleId, enabled),
+  };
+}
+
+/**
+ * Normaliza sessão restaurada do storage (settings, scope, slopes, measures).
+ * @param {Partial<Session>} raw
+ * @returns {Session}
+ */
+export function hydrateSession(raw) {
+  const base = createSession();
+  if (!raw || typeof raw !== 'object') return base;
+  const settings = createProjectSettings({
+    ...(raw.settings || {}),
+    toleranceMm:
+      typeof raw.toleranceMm === 'number' ? raw.toleranceMm : raw.settings?.toleranceMm,
+  });
+  const surveyScope = normalizeSurveyScope(raw.surveyScope || { profileId: raw.roomType });
+  return {
+    ...base,
+    ...raw,
+    settings,
+    surveyScope,
+    roomType: surveyScope.profileId,
+    toleranceMm: settings.toleranceMm,
+    measures: raw.measures && typeof raw.measures === 'object' ? raw.measures : {},
+    slopes: Array.isArray(raw.slopes) ? raw.slopes : [],
+    unitWarnings: Array.isArray(raw.unitWarnings) ? raw.unitWarnings : [],
+    stage: raw.stage === 'guided_measure' || raw.stage === 'review' ? raw.stage : 'intake',
+  };
+}
+
+/**
+ * Entrada vazia / de anotação com campos completos.
+ * @param {string} measureId
+ * @param {string} [notes]
+ * @param {Partial<MeasureEntry>} [extra]
+ * @returns {MeasureEntry}
+ */
+export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
+  return {
+    id: measureId,
+    reading1: null,
+    reading2: null,
+    reading3: null,
+    minMm: null,
+    maxMm: null,
+    meanMm: null,
+    medianMm: null,
+    asBuiltMm: null,
+    safeMm: null,
+    finalMm: null,
+    spreadMm: null,
+    usedMedianForOutlier: false,
+    needsRecollect: false,
+    notApplicable: false,
+    status: 'pending',
+    notes: notes || '',
+    ...extra,
+  };
+}
+
+/**
+ * Salva anotação de etapa não-numérica (setup/note/check).
+ * @param {Session} session
+ * @param {string} stepId
+ * @param {string} notes
+ * @returns {Session}
+ */
+export function recordStepNote(session, stepId, notes) {
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [stepId]: emptyMeasureEntry(stepId, notes, { status: 'ok' }),
+    },
   };
 }
 
@@ -526,10 +602,5 @@ export function removeSlope(session, slopeId) {
  * @returns {string}
  */
 export function exportSummaryText(session, steps) {
-  // Garante settings mesmo em sessões antigas restauradas do storage
-  const s =
-    session.settings != null
-      ? session
-      : { ...session, settings: createProjectSettings({ toleranceMm: session.toleranceMm }) };
-  return exportHumanReport(s, steps);
+  return exportHumanReport(hydrateSession(session), steps || []);
 }

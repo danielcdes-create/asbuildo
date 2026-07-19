@@ -20,8 +20,10 @@ import {
   setSessionSettings,
   setSurveyProfile,
   setSurveyModule,
+  hydrateSession,
+  recordStepNote,
 } from './domain/session.js';
-import { getAllSteps, getMeasureSteps } from './domain/guide.js';
+import { getAllSteps, getMeasureSteps, GUIDE_STEPS } from './domain/guide.js';
 import { DEFAULT_TOLERANCE_MM } from './domain/consensus.js';
 import { pickMaxDeltaHeightPair } from './domain/slope.js';
 import {
@@ -43,8 +45,9 @@ import {
   MODULE_IDS,
   createSurveyScope,
   countActiveMeasures,
+  enabledModuleSet,
+  normalizeSurveyScope,
 } from './domain/profiles.js';
-import { GUIDE_STEPS } from './domain/guide.js';
 
 const STORAGE_KEY = 'asbuildo_session_v1';
 
@@ -54,15 +57,24 @@ let stepIndex = 0;
 
 const $ = (id) => document.getElementById(id);
 
+/** Escape HTML para evitar XSS em notas do usuário. */
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Etapas ativas conforme perfil/módulos da sessão. */
 function steps() {
-  if (!session.surveyScope) {
-    session = { ...session, surveyScope: createSurveyScope('generic') };
-  }
+  ensureScope();
   return getAllSteps(session.surveyScope);
 }
 
 function measureSteps() {
+  ensureScope();
   return getMeasureSteps(session.surveyScope);
 }
 
@@ -71,6 +83,11 @@ function ensureSettings() {
     session = {
       ...session,
       settings: createProjectSettings({ toleranceMm: session.toleranceMm }),
+    };
+  } else {
+    session = {
+      ...session,
+      settings: createProjectSettings(session.settings),
     };
   }
   return session.settings;
@@ -106,11 +123,12 @@ function restore() {
     if (!raw) return;
     const data = JSON.parse(raw);
     if (data && data.id && data.stage) {
-      session = data;
+      session = hydrateSession(data);
       ensureSettings();
+      ensureScope();
     }
   } catch {
-    /* ignore */
+    /* ignore corrupt storage */
   }
 }
 
@@ -217,9 +235,15 @@ function measureProgress() {
 }
 
 function ensureScope() {
-  if (!session.surveyScope) {
-    session = { ...session, surveyScope: createSurveyScope(session.roomType || 'generic') };
-  }
+  session = {
+    ...session,
+    surveyScope: normalizeSurveyScope(
+      session.surveyScope || { profileId: session.roomType || 'generic' }
+    ),
+    roomType: normalizeSurveyScope(
+      session.surveyScope || { profileId: session.roomType || 'generic' }
+    ).profileId,
+  };
   return session.surveyScope;
 }
 
@@ -415,7 +439,11 @@ function renderFinalBox(entry) {
     box.classList.add('absent-box');
     box.innerHTML = `<div class="value">N/A — elemento ausente</div>
       <div>Não há valor numérico (e não se inventa zero). Use as notas para dizer em quais paredes/trechos isso vale.</div>
-      ${entry.notes ? `<div style="margin-top:0.35rem"><strong>Notas:</strong> ${entry.notes}</div>` : ''}`;
+      ${
+        entry.notes
+          ? `<div style="margin-top:0.35rem"><strong>Notas:</strong> ${escapeHtml(entry.notes)}</div>`
+          : ''
+      }`;
     return;
   }
   box.classList.remove('absent-box');
@@ -508,30 +536,7 @@ function onSaveMeasure() {
 function onSaveNote() {
   const step = steps()[stepIndex];
   if (!step || step.kind === 'measure') return;
-  const notes = $('free-notes').value;
-  session = {
-    ...session,
-    measures: {
-      ...session.measures,
-      [step.id]: {
-        id: step.id,
-        reading1: null,
-        reading2: null,
-        reading3: null,
-        minMm: null,
-        maxMm: null,
-        meanMm: null,
-        medianMm: null,
-        asBuiltMm: null,
-        safeMm: null,
-        finalMm: null,
-        spreadMm: null,
-        usedMedianForOutlier: false,
-        needsRecollect: false,
-        notes,
-      },
-    },
-  };
+  session = recordStepNote(session, step.id, $('free-notes').value);
   persist();
   const msg = $('measure-msg');
   msg.className = 'alert success';
@@ -604,26 +609,40 @@ function renderReview() {
       safe = fmt(e.safeMm);
       stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
     }
-    tr.innerHTML = `<td>${title}</td><td>${asBuilt}</td><td>${safe}</td><td>${stats}</td><td>${status}</td>`;
+    const td0 = document.createElement('td');
+    td0.textContent = title;
+    const td1 = document.createElement('td');
+    td1.textContent = asBuilt;
+    const td2 = document.createElement('td');
+    td2.textContent = safe;
+    const td3 = document.createElement('td');
+    td3.textContent = stats;
+    const td4 = document.createElement('td');
+    td4.textContent = status;
+    tr.append(td0, td1, td2, td3, td4);
     tbody.appendChild(tr);
   }
 
-  // Element groups L×P×A
+  // Element groups L×P×A (só módulos do escopo)
   const boxes = $('element-boxes');
-  const groups = listFilledElementGroups(session.measures, s);
+  const ms = measureSteps();
+  const groups = listFilledElementGroups(session.measures, s, {
+    allowedMeasureIds: new Set(ms.map((m) => m.id)),
+    enabledModules: enabledModuleSet(session.surveyScope),
+  });
   if (!groups.length) {
     boxes.innerHTML =
-      '<p style="color:var(--muted);font-size:0.9rem">Nenhum elemento com dimensões parciais/completas ainda.</p>';
+      '<p style="color:var(--muted);font-size:0.9rem">Nenhum elemento com dimensões no escopo atual ainda.</p>';
   } else {
     boxes.innerHTML = groups
       .map(
         (g) => `<div class="card" style="margin:0.5rem 0;padding:0.75rem">
-        <strong>${g.label}</strong>: ${g.compact}
+        <strong>${escapeHtml(g.label)}</strong>: ${escapeHtml(g.compact)}
         <ul style="margin:0.35rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:0.9rem">
-          ${g.labeled.map((l) => `<li>${l}</li>`).join('')}
+          ${g.labeled.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}
         </ul>
-        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.35rem">${g.legend}${
-          g.frontNote ? ` · ${g.frontNote}` : ''
+        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.35rem">${escapeHtml(g.legend)}${
+          g.frontNote ? ` · ${escapeHtml(g.frontNote)}` : ''
         }</div>
       </div>`
       )

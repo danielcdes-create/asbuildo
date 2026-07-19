@@ -115,8 +115,9 @@ export const PROFILES = {
   living: {
     id: 'living',
     label: 'Sala / quarto / circulação',
-    description: 'Núcleo + aberturas + rodapé + MEP; sem eletros de cozinha.',
-    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes', 'pillar'],
+    description:
+      'Núcleo + aberturas + rodapé + MEP; sem eletros de cozinha. Pilar desligado por padrão (ative se houver).',
+    modules: ['core', 'door', 'window', 'baseboard', 'mep', 'slope', 'finishes'],
   },
 };
 
@@ -191,6 +192,31 @@ export function createSurveyScope(profileId = 'generic') {
     modules[id] = id === 'core' || profile.modules.includes(id);
   }
   return { profileId: profile.id, modules };
+}
+
+/**
+ * Normaliza escopo vindo de sessionStorage antigo (módulos faltando, core off, etc.).
+ * @param {Partial<SurveyScope>|null|undefined} raw
+ * @returns {SurveyScope}
+ */
+export function normalizeSurveyScope(raw) {
+  const profileId =
+    raw && typeof raw.profileId === 'string' && PROFILES[raw.profileId]
+      ? raw.profileId
+      : 'generic';
+  const base = createSurveyScope(profileId);
+  if (!raw || typeof raw !== 'object' || !raw.modules || typeof raw.modules !== 'object') {
+    return base;
+  }
+  /** @type {ModuleFlags} */
+  const modules = { ...base.modules };
+  for (const id of MODULE_IDS) {
+    if (typeof raw.modules[id] === 'boolean') {
+      modules[id] = raw.modules[id];
+    }
+  }
+  modules.core = true;
+  return { profileId, modules };
 }
 
 /**

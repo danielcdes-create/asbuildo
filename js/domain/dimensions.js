@@ -15,6 +15,7 @@ export const ELEMENT_GROUPS = {
     id: 'fridge',
     label: 'Geladeira',
     kind: 'object',
+    module: 'kitchen_appliances',
     width: 'fridge_width',
     depth: 'fridge_depth',
     height: 'fridge_height',
@@ -25,6 +26,7 @@ export const ELEMENT_GROUPS = {
     id: 'stove',
     label: 'Fogão',
     kind: 'object',
+    module: 'kitchen_appliances',
     width: 'stove_width',
     depth: null,
     height: null,
@@ -35,6 +37,7 @@ export const ELEMENT_GROUPS = {
     id: 'counter',
     label: 'Bancada',
     kind: 'object',
+    module: 'counter',
     width: null,
     depth: 'counter_depth',
     height: 'countertop_height',
@@ -45,6 +48,7 @@ export const ELEMENT_GROUPS = {
     id: 'door',
     label: 'Porta',
     kind: 'opening',
+    module: 'door',
     width: 'door_width',
     depth: null,
     height: 'door_height',
@@ -55,6 +59,7 @@ export const ELEMENT_GROUPS = {
     id: 'window',
     label: 'Janela',
     kind: 'opening',
+    module: 'window',
     width: 'window_width',
     depth: null,
     height: 'window_opening_height',
@@ -221,12 +226,43 @@ export function formatElementGroup(measures, groupId, settings) {
 
 /**
  * Lista todos os grupos com ao menos uma dimensão preenchida.
- * @param {Record<string, { asBuiltMm?: number|null }>} measures
+ * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean }>} measures
  * @param {import('./settings.js').ProjectSettings} settings
+ * @param {{
+ *   allowedMeasureIds?: Set<string>|string[]|null,
+ *   enabledModules?: Set<string>|Record<string, boolean>|null,
+ * }} [opts]
  */
-export function listFilledElementGroups(measures, settings) {
+export function listFilledElementGroups(measures, settings, opts = {}) {
+  const allowed = opts.allowedMeasureIds
+    ? opts.allowedMeasureIds instanceof Set
+      ? opts.allowedMeasureIds
+      : new Set(opts.allowedMeasureIds)
+    : null;
+  let modules = null;
+  if (opts.enabledModules) {
+    if (opts.enabledModules instanceof Set) {
+      modules = opts.enabledModules;
+    } else {
+      modules = new Set(
+        Object.entries(opts.enabledModules)
+          .filter(([, on]) => on)
+          .map(([id]) => id)
+      );
+      modules.add('core');
+    }
+  }
+
   return Object.keys(ELEMENT_GROUPS)
-    .map((id) => formatElementGroup(measures, id, settings))
+    .map((id) => {
+      const g = ELEMENT_GROUPS[id];
+      if (modules && g.module && !modules.has(g.module)) return null;
+      if (allowed) {
+        const dimIds = [g.width, g.depth, g.height, g.length].filter(Boolean);
+        if (!dimIds.some((d) => allowed.has(d))) return null;
+      }
+      return formatElementGroup(measures, id, settings);
+    })
     .filter((g) => g && g.labeled.length > 0);
 }
 

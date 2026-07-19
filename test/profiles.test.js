@@ -51,10 +51,10 @@ describe('perfis e módulos — escopo genérico vs cozinha', () => {
     s = setSurveyProfile(s, 'kitchen_service');
     const n1 = getMeasureSteps(s.surveyScope).length;
     assert.ok(n1 > n0);
-    s = setSurveyModule(s, 'pillar', false);
-    assert.equal(s.surveyScope.modules.pillar, false);
+    s = setSurveyModule(s, 'kitchen_appliances', false);
+    assert.equal(s.surveyScope.modules.kitchen_appliances, false);
     assert.equal(
-      getAllSteps(s.surveyScope).some((x) => x.id === 'pillar_width'),
+      getAllSteps(s.surveyScope).some((x) => x.id === 'fridge_width'),
       false
     );
   });

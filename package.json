@@ -6,7 +6,8 @@
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
     "test": "node --test test/**/*.test.js",
-    "serve": "npx --yes serve -l 5173 ."
+    "serve": "npx --yes serve -l 5173 .",
+    "gen:illustrations": "node scripts/gen-guide-illustrations.mjs"
   },
   "engines": {
     "node": ">=18"
