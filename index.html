@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Asbuildo — As-built guiado para marcenaria</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1 id="app-title">Asbuildo</h1>
+      <p class="tagline">
+        Guia de as-built para leigos · marcenaria de precisão ·
+        <strong>Mileseey D9 Pro</strong> + <strong>trena de 5&nbsp;m</strong>
+      </p>
+      <div>
+        <span class="badge" id="badge-intake">1. Foto + descrição</span>
+        <span class="badge" id="badge-guide">2. Medidas guiadas</span>
+        <span class="badge" id="badge-review">3. Revisão</span>
+      </div>
+    </header>
+
+    <div id="file-protocol-banner" class="hidden">
+      Você abriu via <code>file://</code>. Módulos ES podem ser bloqueados pelo navegador.
+      No diretório do projeto rode: <code>npm start</code> e abra
+      <code>http://localhost:5173</code>.
+    </div>
+
+    <!-- INTAKE -->
+    <section id="panel-intake" class="card" aria-labelledby="intake-heading">
+      <h2 id="intake-heading">1. Foto ampla e descrição do local</h2>
+      <p>
+        Antes de qualquer orientação de medida ou ângulo, registre o ambiente.
+        Isso ancora o croqui e a sequência as-built (cozinha / área de serviço).
+      </p>
+
+      <label for="photo-input">Foto ampla do local (obrigatória)</label>
+      <input id="photo-input" type="file" accept="image/*" capture="environment" />
+      <img id="photo-preview" class="photo-preview" alt="Pré-visualização da foto ampla" />
+
+      <label for="description">Descrição básica do ambiente (obrigatória)</label>
+      <textarea
+        id="description"
+        placeholder="Ex.: Cozinha integrada à área de serviço, pilar branco, geladeira à esquerda da porta, fogão, bancada com pia, tanque sob janela deslizante de alumínio…"
+      ></textarea>
+
+      <label for="surveyor">Seu nome (opcional)</label>
+      <input id="surveyor" type="text" placeholder="Quem está medindo" />
+
+      <label for="tolerance">Tolerância de consenso entre 3 leituras (mm)</label>
+      <input id="tolerance" type="number" min="0" step="0.5" value="2" />
+      <p class="help-rule">
+        <strong>Regra do valor final:</strong> cada medida dimensional pede
+        <strong>3 leituras</strong>. O app usa a <strong>mediana</strong> como valor
+        final. Se a diferença entre a maior e a menor leitura for
+        <em>maior</em> que a tolerância (padrão 2&nbsp;mm), o sistema
+        <strong>exige recoleta</strong> — não inventa média silenciosa. Boa prática
+        de marcenaria de precisão.
+      </p>
+
+      <div id="intake-error" class="alert error hidden" role="alert"></div>
+      <button type="button" id="btn-start">Continuar para o guia de medidas</button>
+    </section>
+
+    <!-- GUIDE -->
+    <section id="panel-guide" class="card hidden" aria-labelledby="guide-heading">
+      <h2 id="guide-heading">2. Coleta guiada</h2>
+      <p id="progress-label">Medidas aceitas: 0/0</p>
+      <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+      <div class="step-nav" id="step-nav" aria-label="Atalhos das medidas"></div>
+
+      <p class="badge" id="step-section">Seção</p>
+      <p id="step-counter" style="color: var(--muted); font-size: 0.85rem; margin: 0"></p>
+      <h3 id="step-title">Título</h3>
+      <p id="step-why"></p>
+      <p id="step-how"></p>
+      <p id="step-tool"></p>
+
+      <div id="measure-form">
+        <p style="margin-top: 1rem; color: var(--text); font-size: 0.9rem">
+          Informe as <strong>3 leituras em milímetros (mm)</strong> do mesmo vão.
+        </p>
+        <div class="readings">
+          <div>
+            <label for="r1">Leitura 1</label>
+            <input id="r1" type="number" min="0" step="0.1" inputmode="decimal" />
+          </div>
+          <div>
+            <label for="r2">Leitura 2</label>
+            <input id="r2" type="number" min="0" step="0.1" inputmode="decimal" />
+          </div>
+          <div>
+            <label for="r3">Leitura 3</label>
+            <input id="r3" type="number" min="0" step="0.1" inputmode="decimal" />
+          </div>
+        </div>
+        <label for="measure-notes">Notas deste ponto</label>
+        <input id="measure-notes" type="text" placeholder="Ex.: medido com D9 Pro, parede com azulejo" />
+        <button type="button" id="btn-save-measure">Calcular valor final (mediana)</button>
+        <div id="final-box" class="final-box hidden"></div>
+      </div>
+
+      <div id="note-form" class="hidden">
+        <label for="free-notes">Anotações desta etapa</label>
+        <textarea id="free-notes" placeholder="Registre observações, segurança cumprida, pontos de água/gás…"></textarea>
+        <button type="button" id="btn-save-note">Salvar anotação</button>
+      </div>
+
+      <div id="measure-msg" class="alert hidden"></div>
+
+      <div>
+        <button type="button" class="secondary" id="btn-prev">Anterior</button>
+        <button type="button" id="btn-next">Próxima etapa</button>
+        <button type="button" class="secondary" id="btn-to-review">Ir à revisão</button>
+      </div>
+    </section>
+
+    <!-- REVIEW -->
+    <section id="panel-review" class="card hidden" aria-labelledby="review-heading">
+      <h2 id="review-heading">3. Revisão e exportação</h2>
+      <p><strong>Descrição:</strong> <span id="review-desc"></span></p>
+      <img id="review-photo" class="photo-preview" alt="Foto ampla da sessão" />
+
+      <h3>Tabela de medidas finais</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Ponto</th>
+              <th>Final</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="review-body"></tbody>
+        </table>
+      </div>
+
+      <h3>Texto para copiar</h3>
+      <textarea id="export-text" rows="12" readonly></textarea>
+      <button type="button" id="btn-copy-export">Copiar resumo</button>
+      <span id="copy-msg" style="color: var(--ok); font-size: 0.85rem"></span>
+
+      <div>
+        <button type="button" class="secondary" id="btn-back-guide">Voltar ao guia</button>
+        <button type="button" class="danger" id="btn-new">Nova sessão</button>
+      </div>
+    </section>
+
+    <footer>
+      Asbuildo · as-built seguro para marcenaria · medidas a partir de faces acabadas ·
+      3 leituras → mediana · recoleta se spread &gt; tolerância
+    </footer>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

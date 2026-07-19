@@ -1,0 +1,15 @@
+{
+  "name": "asbuildo",
+  "version": "1.0.0",
+  "description": "Guia de as-built para leigos — marcenaria de precisão (Mileseey D9 Pro + trena 5 m)",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve -l 5173 .",
+    "test": "node --test test/**/*.test.js",
+    "serve": "npx --yes serve -l 5173 ."
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}

@@ -1,0 +1,524 @@
+/**
+ * Catálogo de etapas as-built para cozinha / área de serviço.
+ * Linguagem para leigo; ferramentas: Mileseey D9 Pro + trena de 5 m.
+ *
+ * @typedef {'safety'|'setup'|'measure'|'check'|'note'} StepKind
+ * @typedef {{
+ *   id: string,
+ *   section: string,
+ *   kind: StepKind,
+ *   title: string,
+ *   why: string,
+ *   how: string,
+ *   toolTip: string,
+ *   unit: 'mm'|null,
+ *   required: boolean,
+ * }} GuideStep
+ */
+
+/** @type {GuideStep[]} */
+export const GUIDE_STEPS = [
+  // —— Segurança e preparação ——
+  {
+    id: 'safety_shoes',
+    section: 'Segurança',
+    kind: 'safety',
+    title: 'Calçado e piso',
+    why: 'Piso perto de pia e tanque pode estar molhado e escorregadio.',
+    how: 'Use calçado antiderrapante. Seque o piso antes de medir. Não obstrua portas de saída.',
+    toolTip: 'Nenhuma trena ainda — só preparação.',
+    unit: null,
+    required: false,
+  },
+  {
+    id: 'safety_pets_ladder',
+    section: 'Segurança',
+    kind: 'safety',
+    title: 'Pets, escada e eletros',
+    why: 'Tropeços e quedas são as principais causas de acidente em levantamento.',
+    how: 'Coloque pets em outro cômodo. Nunca suba em bancada, fogão ou geladeira — use escada estável, de preferência com ajuda. Cuidado com tomadas e ponto de gás do fogão.',
+    toolTip: 'Trabalhe em dupla quando possível: um mede, outro anota no app.',
+    unit: null,
+    required: false,
+  },
+  {
+    id: 'setup_photos',
+    section: 'Preparação',
+    kind: 'setup',
+    title: 'Fotos gerais e croqui',
+    why: 'Fotos e croqui amarram as medidas aos cantos reais do ambiente.',
+    how: 'Tire fotos de todos os ângulos. No papel, desenhe a planta baixa e numere as paredes (A, B, C…). Marque pilar, porta, janela, geladeira, fogão, bancada e tanque.',
+    toolTip: 'Nas fotos de detalhe, deixe a trena de 5 m ou o laser Mileseey D9 Pro visível como escala.',
+    unit: null,
+    required: false,
+  },
+  {
+    id: 'setup_datum',
+    section: 'Preparação',
+    kind: 'setup',
+    title: 'Ponto de origem (datum)',
+    why: 'Todas as posições devem partir do mesmo ponto para o croqui fechar.',
+    how: 'Escolha um canto fixo (ex.: canto da parede junto à porta ou face do pilar estrutural). Marque com fita crepe se precisar. Sempre meça a partir das faces acabadas das paredes.',
+    toolTip: 'Use o Mileseey D9 Pro do canto ao alvo (modo distância simples). Confirme com a trena de 5 m se o laser não “vê” bem o canto.',
+    unit: null,
+    required: false,
+  },
+
+  // —— A. Dimensões gerais ——
+  {
+    id: 'wall_A_length',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Comprimento da parede A (perímetro)',
+    why: 'Define o contorno da cozinha/área de serviço no croqui.',
+    how: 'Do canto de origem, meça o primeiro trecho de parede no sentido horário. Anote 3 vezes o mesmo vão.',
+    toolTip: 'Preferência: Mileseey D9 Pro (face a face, alvo na parede oposta ou canto). Trena de 5 m se o vão for curto ou houver obstáculo no laser.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'wall_B_length',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Comprimento da parede B',
+    why: 'Fecha o perímetro com a parede adjacente.',
+    how: 'Meça o próximo segmento de parede no mesmo sentido. Se houver recuo ou pilar, meça cada face separadamente depois.',
+    toolTip: 'Mileseey D9 Pro: mantenha o aparelho nivelado. Em vão > 5 m, use só o laser (a trena de 5 m não alcança).',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'wall_C_length',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Comprimento da parede C',
+    why: 'Completa o perímetro principal.',
+    how: 'Continue no sentido horário até cobrir todas as faces do contorno. Repita para cada segmento extra (D, E…) se o croqui tiver mais lados.',
+    toolTip: 'D9 Pro em modo contínuo ajuda a “varrer” até achar o canto. Trave a leitura e confira com trena de 5 m quando couber.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'width_near_fridge',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Largura do espaço (perto da geladeira)',
+    why: 'Larguras em 3 pontos mostram se as paredes estão paralelas.',
+    how: 'Meça a largura livre de parede a parede na região da geladeira (ou onde ela fica / ficará).',
+    toolTip: 'Mileseey D9 Pro: aponte perpendicular à parede oposta. Evite medir em ângulo (aumenta o valor).',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'width_near_stove',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Largura do espaço (perto do fogão)',
+    why: 'Segundo ponto de largura para detectar afunilamento.',
+    how: 'Mesma lógica na altura do fogão. Compare mentalmente com a largura da geladeira — diferenças grandes pedem mais atenção no esquadro.',
+    toolTip: 'Trena de 5 m é boa aqui se o laser bater em botijões, forno ou utensílios.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'width_near_sink',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Largura do espaço (perto do tanque/pia)',
+    why: 'Terceiro ponto de largura (boa prática do guia as-built).',
+    how: 'Meça na região do tanque ou pia. Anote se o peitoril da janela interfere no caminho da trena.',
+    toolTip: 'D9 Pro: se a janela refletir o laser, use alvo opaco ou a trena de 5 m.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'pillar_width',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Pilar estrutural — largura',
+    why: 'Pilares definem módulos de marcenaria e circulação.',
+    how: 'Meça a face mais larga do pilar (largura aparente na planta).',
+    toolTip: 'Trena de 5 m ou D9 Pro em distâncias curtas (modo face frontal). Meça face acabada (pintura/revestimento).',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'pillar_depth',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Pilar estrutural — profundidade',
+    why: 'Profundidade do pilar impacta profundidade de armários e vãos.',
+    how: 'Meça a face perpendicular à largura (quanto o pilar “entra” no ambiente).',
+    toolTip: 'Trena de 5 m costuma ser mais prática em pilares pequenos que o laser.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'pillar_to_wall_left',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Pilar — distância até parede adjacente (lado 1)',
+    why: 'Posiciona o pilar no croqui a partir das paredes.',
+    how: 'Do face do pilar até a parede mais próxima desse lado, em linha reta e paralela ao piso.',
+    toolTip: 'Mileseey D9 Pro: apoie o aparelho na face do pilar, alvo na parede.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'pillar_to_wall_right',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Pilar — distância até parede adjacente (lado 2)',
+    why: 'Fecha a posição do pilar nos dois lados.',
+    how: 'Repita no outro lado do pilar até a outra parede ou elemento de referência do croqui.',
+    toolTip: 'Confira: largura do vão + pilar + outro vão deve bater com a parede de fundo (tolerância de alguns mm).',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'clearance_to_room',
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: 'Vão livre de circulação (pilar → sala / passagem)',
+    why: 'Garante passagem e abertura de portas de armários/geladeira.',
+    how: 'Meça a menor largura livre de circulação no caminho principal (ex.: ao lado do pilar em direção à sala).',
+    toolTip: 'D9 Pro ou trena de 5 m; use o menor vão real, não o “ideal” sem móveis.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'diagonal_1',
+    section: 'A. Planta baixa / Esquadro',
+    kind: 'measure',
+    title: 'Diagonal 1 do ambiente',
+    why: 'Diagonais iguais (ou quase) indicam esquadro; diferença grande = paredes fora de 90°.',
+    how: 'Meça de um canto ao canto oposto (diagonal). Anote os 3 valores com cuidado — diagonais longas amplificam erro de ângulo.',
+    toolTip: 'Preferência forte: Mileseey D9 Pro (vãos longos). Trena de 5 m só se a diagonal for ≤ 5 m.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'diagonal_2',
+    section: 'A. Planta baixa / Esquadro',
+    kind: 'measure',
+    title: 'Diagonal 2 do ambiente',
+    why: 'Compara com a diagonal 1 para verificar se o retângulo está “em esquadro”.',
+    how: 'Meça a outra diagonal (os outros dois cantos opostos). Se a diferença for grande, anote na etapa de irregularidades.',
+    toolTip: 'Mesma ferramenta e mesma altura do laser nas duas diagonais para comparar de forma justa.',
+    unit: 'mm',
+    required: true,
+  },
+
+  // —— B. Alturas ——
+  {
+    id: 'ceiling_corner_1',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Pé-direito — canto 1',
+    why: 'Pé-direito varia; marcenaria de piso a teto precisa do menor e do maior valor.',
+    how: 'Do piso acabado ao teto no primeiro canto. Use escada se necessário — nunca suba em eletros.',
+    toolTip: 'Mileseey D9 Pro apontando ao teto (modo vertical). Confira nível do aparelho; trena de 5 m se o laser falhar no teto escuro.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'ceiling_corner_2',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Pé-direito — canto 2',
+    why: 'Segundo ponto para detectar desnível de laje/forro.',
+    how: 'Repita em outro canto do ambiente.',
+    toolTip: 'D9 Pro: mesmo procedimento; anote se o teto for rebaixado (gesso) em só parte do cômodo.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'ceiling_center',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Pé-direito — centro (ou próximo ao pilar)',
+    why: 'Centro e pilar costumam mostrar a maior variação.',
+    how: 'Meça no centro da área de trabalho ou junto ao pilar estrutural.',
+    toolTip: 'Laser vertical do D9 Pro; se o piso for irregular, apoie sobre uma base estável e plana.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'countertop_height',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Altura da bancada (piso → face superior)',
+    why: 'Altura padrão de bancada e alinhamento de módulos baixos.',
+    how: 'Do piso acabado até a face superior da bancada (não a saia inferior).',
+    toolTip: 'Trena de 5 m ou D9 Pro em distância curta. Meça em 3 pontos ao longo da bancada se ela for longa (use o menor se for para portas de módulo).',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'tank_height',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Altura do tanque (piso → borda superior)',
+    why: 'Alinha marcenaria e tampo com o tanque existente.',
+    how: 'Do piso até a borda superior do tanque de lavar.',
+    toolTip: 'Trena de 5 m é ideal. Evite medir com a borda molhada escorregadia.',
+    unit: 'mm',
+    required: false,
+  },
+  {
+    id: 'window_sill_height',
+    section: 'B. Alturas',
+    kind: 'measure',
+    title: 'Altura do peitoril da janela',
+    why: 'Define peitoril, prateleiras e altura de armários sob a janela.',
+    how: 'Do piso acabado até a face superior do peitoril (onde a janela “assenta”).',
+    toolTip: 'D9 Pro ou trena de 5 m. Meça no centro e confira nos cantos do peitoril se parecer torto.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'window_opening_height',
+    section: 'B. Alturas / C. Aberturas',
+    kind: 'measure',
+    title: 'Altura total do vão da janela',
+    why: 'Vão livre da janela (não só o vidro).',
+    how: 'Do peitoril até a parte inferior da verga / topo do vão de alvenaria ou caixilho.',
+    toolTip: 'Mileseey D9 Pro na vertical; trena de 5 m se o laser refletir no alumínio.',
+    unit: 'mm',
+    required: true,
+  },
+
+  // —— C. Aberturas ——
+  {
+    id: 'door_width',
+    section: 'C. Aberturas',
+    kind: 'measure',
+    title: 'Porta — largura do vão',
+    why: 'Largura de passagem e batente para projeto de marcenaria.',
+    how: 'Meça a largura livre do vão (entre batentes) ou a largura da folha — anote nas notas qual critério usou. Prefira vão livre para circulação.',
+    toolTip: 'Trena de 5 m no vão. D9 Pro se preferir, com alvo no batente oposto.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'door_height',
+    section: 'C. Aberturas',
+    kind: 'measure',
+    title: 'Porta — altura do vão',
+    why: 'Altura de porta e verga.',
+    how: 'Do piso acabado até a face inferior da verga / batente superior.',
+    toolTip: 'D9 Pro vertical ou trena de 5 m.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'door_to_corner',
+    section: 'C. Aberturas',
+    kind: 'measure',
+    title: 'Porta — distância até canto ou pilar mais próximo',
+    why: 'Posiciona a porta no croqui e nos módulos laterais.',
+    how: 'Da face do batente até o canto de parede ou face do pilar de referência.',
+    toolTip: 'Trena de 5 m ou D9 Pro. Anote o sentido de abertura da porta nas notas.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'window_width',
+    section: 'C. Aberturas',
+    kind: 'measure',
+    title: 'Janela — largura total do vão',
+    why: 'Define caixilho e qualquer marcenaria sob/ao lado da janela.',
+    how: 'Largura total do vão (alvenaria a alvenaria ou entre peitoris laterais, conforme o croqui). Anote nº de folhas se for deslizante de alumínio.',
+    toolTip: 'D9 Pro horizontal; se o alumínio ofuscar o laser, use a trena de 5 m.',
+    unit: 'mm',
+    required: true,
+  },
+
+  // —— D. Fixos e eletros ——
+  {
+    id: 'fridge_width',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Geladeira — largura',
+    why: 'Nicho e laterais de marcenaria dependem da largura real do aparelho.',
+    how: 'Largura máxima do corpo (incluindo puxadores se entrarem no vão). Meça com portas fechadas.',
+    toolTip: 'Trena de 5 m. Reserve espaço extra nas notas para abertura total das portas.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'fridge_depth',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Geladeira — profundidade',
+    why: 'Profundidade define alinhamento com balcão e circulação.',
+    how: 'Da face traseira (ou parede) até a parte mais saliente da frente (porta/puxador).',
+    toolTip: 'Trena de 5 m entre parede e frente. D9 Pro se houver espaço atrás.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'fridge_height',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Geladeira — altura',
+    why: 'Armários altos e duto de ventilação superior.',
+    how: 'Do piso até o topo do aparelho (incluindo eventuais suportes).',
+    toolTip: 'D9 Pro vertical ou trena de 5 m.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'stove_width',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Fogão — largura',
+    why: 'Vão do fogão e continuidade da bancada.',
+    how: 'Largura total do fogão/cooktop no lugar de uso. Localize visualmente o ponto de gás (não force conexões).',
+    toolTip: 'Trena de 5 m. Cuidado com grades quentes se o fogão tiver sido usado.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'counter_length',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Bancada — comprimento do trecho principal',
+    why: 'Comprimento de tampo e módulos baixos.',
+    how: 'Ao longo da face frontal ou da parede de apoio — use o mesmo critério no croqui. Meça cada trecho em L separadamente se houver.',
+    toolTip: 'Mileseey D9 Pro ao longo da parede; trena de 5 m em trechos curtos ou com obstáculo.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'counter_depth',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Bancada — profundidade',
+    why: 'Profundidade padrão de marcenaria e encaixe de cuba.',
+    how: 'Da parede (ou frente do fundo) até a borda frontal do tampo.',
+    toolTip: 'Trena de 5 m é a mais simples aqui.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'sink_outer',
+    section: 'D. Eletros e fixos',
+    kind: 'measure',
+    title: 'Tanque/cuba — dimensão externa principal (largura)',
+    why: 'Corta do tampo e posição sob a janela.',
+    how: 'Largura externa do tanque ou da cuba da pia. Anote nas notas se é tanque de serviço ou cuba de cozinha.',
+    toolTip: 'Trena de 5 m. Inclua flanges se forem do modelo atual a manter.',
+    unit: 'mm',
+    required: false,
+  },
+
+  // —— E. Instalações (MEP) ——
+  {
+    id: 'outlet_height_main',
+    section: 'E. Instalações',
+    kind: 'measure',
+    title: 'Tomada principal da bancada — altura ao piso',
+    why: 'Altura de tomadas define recortes e posição de eletros de bancada.',
+    how: 'Do piso acabado até o centro (ou base) da tomada — use o mesmo critério em todas. Meça também a distância horizontal ao canto no croqui (anote nas notas).',
+    toolTip: 'Trena de 5 m. Não force plugues; desligue se for mexer no circuito.',
+    unit: 'mm',
+    required: true,
+  },
+  {
+    id: 'switch_height',
+    section: 'E. Instalações',
+    kind: 'measure',
+    title: 'Interruptor (ou interfone de parede) — altura ao piso',
+    why: 'Posição de interruptores e aparelhos de parede no projeto.',
+    how: 'Altura do piso ao centro do dispositivo. Inclua interfone ou aparelho próximo ao pilar se existir.',
+    toolTip: 'Trena de 5 m.',
+    unit: 'mm',
+    required: false,
+  },
+  {
+    id: 'water_point_note',
+    section: 'E. Instalações',
+    kind: 'note',
+    title: 'Pontos de água, esgoto e gás (registro descritivo)',
+    why: 'MEP é essencial para as-built seguro; nem tudo é “só número”.',
+    how: 'Nas notas: localize visualmente água fria/quente, sifão/esgoto da pia e tanque, ralo de piso e ponto de gás do fogão (altura aproximada se visível). Não desconecte registros sem necessidade.',
+    toolTip: 'Use a trena de 5 m ou o D9 Pro só para distâncias horizontais/altura quando o ponto estiver acessível e seguro.',
+    unit: null,
+    required: false,
+  },
+
+  // —— F. Acabamentos e irregularidades ——
+  {
+    id: 'tile_note',
+    section: 'F. Acabamentos',
+    kind: 'note',
+    title: 'Piso, azulejo e irregularidades',
+    why: 'Acabamento e desníveis explicam por que medidas “não fecham” no croqui.',
+    how: 'Anote: tamanho aproximado do piso/azulejo, altura do revestimento se não for total, rachaduras, desníveis, desalinhamentos e o que é fixo vs móvel (bolsas, panos, utensílios).',
+    toolTip: 'Para um azulejo de amostra, trena de 5 m ou régua; D9 Pro não é necessário.',
+    unit: null,
+    required: false,
+  },
+  {
+    id: 'esquadro_check',
+    section: 'Verificação final',
+    kind: 'check',
+    title: 'Conferir esquadro e consistência',
+    why: 'Antes de encerrar, valide se perímetro + diagonais fazem sentido.',
+    how: 'Compare diagonal 1 e 2. Some trechos de parede e confira com medidas opostas. Se o spread das 3 leituras de algum ponto passou da tolerância, refaça esse ponto.',
+    toolTip: 'Releia com Mileseey D9 Pro os vãos longos e com trena de 5 m os detalhes curtos. Prefira milímetros no app.',
+    unit: null,
+    required: false,
+  },
+];
+
+/**
+ * @returns {GuideStep[]}
+ */
+export function getAllSteps() {
+  return GUIDE_STEPS;
+}
+
+/**
+ * @returns {GuideStep[]}
+ */
+export function getMeasureSteps() {
+  return GUIDE_STEPS.filter((s) => s.kind === 'measure');
+}
+
+/**
+ * @param {string} id
+ * @returns {GuideStep|undefined}
+ */
+export function getStepById(id) {
+  return GUIDE_STEPS.find((s) => s.id === id);
+}
+
+/**
+ * Seções únicas na ordem de aparição.
+ * @returns {string[]}
+ */
+export function getSections() {
+  const seen = new Set();
+  const out = [];
+  for (const s of GUIDE_STEPS) {
+    if (!seen.has(s.section)) {
+      seen.add(s.section);
+      out.push(s.section);
+    }
+  }
+  return out;
+}
+
+/**
+ * Confirma menções às ferramentas oficiais do projeto.
+ * @returns {{ hasD9: boolean, hasTape5m: boolean }}
+ */
+export function toolMentionsPresent() {
+  const blob = GUIDE_STEPS.map((s) => `${s.toolTip} ${s.how}`).join(' ');
+  return {
+    hasD9: /Mileseey D9 Pro/i.test(blob),
+    hasTape5m: /trena de 5\s*m/i.test(blob),
+  };
+}

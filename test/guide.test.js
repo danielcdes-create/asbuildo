@@ -1,0 +1,64 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GUIDE_STEPS,
+  getAllSteps,
+  getMeasureSteps,
+  getSections,
+  toolMentionsPresent,
+  getStepById,
+} from '../js/domain/guide.js';
+
+describe('guia as-built — cobertura e ferramentas', () => {
+  it('tem etapas de medida e seções A–F relevantes', () => {
+    const steps = getAllSteps();
+    assert.ok(steps.length >= 20);
+    const measures = getMeasureSteps();
+    assert.ok(measures.length >= 10);
+    const sections = getSections().join(' | ').toLowerCase();
+    // Cobertura temática do guia (planta, alturas, aberturas, fixos, instalações, esquadro)
+    assert.match(sections, /planta|perímetro|a\./i);
+    assert.ok(
+      steps.some((s) => /abertura|porta|janela/i.test(s.section + s.title)),
+      'deve cobrir aberturas'
+    );
+    assert.ok(
+      steps.some((s) => /altura|pé-direito|bancada/i.test(s.section + s.title)),
+      'deve cobrir alturas'
+    );
+    assert.ok(
+      steps.some((s) => /eletro|geladeira|fogão|fixo|bancada/i.test(s.section + s.title)),
+      'deve cobrir fixos/eletros'
+    );
+    assert.ok(
+      steps.some((s) => /instala|tomada|água|gás|mep/i.test(s.section + s.title + s.how)),
+      'deve cobrir instalações'
+    );
+    assert.ok(
+      steps.some((s) => /diagonal|esquadro/i.test(s.section + s.title)),
+      'deve cobrir esquadro/diagonais'
+    );
+  });
+
+  it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {
+    const m = toolMentionsPresent();
+    assert.equal(m.hasD9, true);
+    assert.equal(m.hasTape5m, true);
+    const blob = GUIDE_STEPS.map((s) => s.toolTip).join('\n');
+    assert.match(blob, /Mileseey D9 Pro/);
+    assert.match(blob, /trena de 5\s*m/i);
+  });
+
+  it('getStepById resolve ids conhecidos', () => {
+    assert.ok(getStepById('diagonal_1'));
+    assert.equal(getStepById('nao_existe'), undefined);
+  });
+
+  it('cada step de medida tem unit mm e toolTip', () => {
+    for (const s of getMeasureSteps()) {
+      assert.equal(s.unit, 'mm');
+      assert.ok(s.toolTip.length > 10);
+      assert.ok(s.how.length > 10);
+    }
+  });
+});
