@@ -229,6 +229,26 @@
         >
           Calcular as-built + seguro (3 leituras)
         </button>
+        <button
+          type="button"
+          class="secondary"
+          id="btn-measure-na"
+          title="Use quando o elemento NÃO existe neste trecho (ex.: parede sem rodapé, sem tanque, sem pilar). Não inventa número zero — grava “ausente / N/A” e você pode seguir."
+        >
+          Sem este elemento / N/A
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          id="btn-clear-na"
+          title="Se marcou N/A por engano e o elemento existe, clique aqui para poder medir de verdade."
+        >
+          Desfazer N/A (quero medir)
+        </button>
+        <p id="na-hint" class="help-rule" style="margin-top: 0.65rem">
+          Flexível: nem todo cômodo tem todos os elementos (rodapé, tanque, pilar…).
+          Se não existir aqui, use <strong>Sem este elemento / N/A</strong> — não invente medida.
+        </p>
         <div id="final-box" class="final-box hidden" title="Resultado das 3 medições deste ponto."></div>
       </div>
 

@@ -8,6 +8,9 @@ import {
   advanceFromIntake,
   canAccessMeasureGuide,
   recordTripleMeasure,
+  markMeasureAbsent,
+  clearMeasureAbsent,
+  isMeasureResolved,
   goToReview,
   backToGuide,
   exportSummaryText,
@@ -179,8 +182,7 @@ function onStartGuide() {
 function measureProgress() {
   let done = 0;
   for (const m of measureSteps) {
-    const e = session.measures[m.id];
-    if (e && e.asBuiltMm != null && !e.needsRecollect) done++;
+    if (isMeasureResolved(session.measures[m.id])) done++;
   }
   return { done, total: measureSteps.length };
 }
@@ -210,7 +212,9 @@ function renderGuideStep() {
   const { done, total } = measureProgress();
   const pct = total ? Math.round((done / total) * 100) : 0;
   $('progress-bar').style.width = `${pct}%`;
-  $('progress-label').textContent = `Medidas aceitas: ${done}/${total} (${pct}%)`;
+  $('progress-label').textContent = `Resolvidas (medidas ou N/A): ${done}/${total} (${pct}%)`;
+  $('progress-label').title =
+    'Conta pontos já medidos com sucesso e também os marcados como ausentes (N/A). Elementos que não existem no seu cômodo não precisam de número inventado.';
 
   $('step-section').textContent = step.section;
   $('step-section').title = `Seção do guia: ${step.section}. Agrupa etapas parecidas (segurança, planta, alturas…).`;
@@ -304,8 +308,12 @@ function renderGuideStep() {
     btn.title = `Ir para: ${ms.title}. Clique para abrir essa medida sem passar por todas as etapas.`;
     const ent = session.measures[ms.id];
     if (globalIdx === stepIndex) btn.classList.add('current');
-    if (ent?.asBuiltMm != null && !ent.needsRecollect) btn.classList.add('done');
-    if (ent?.needsRecollect) btn.classList.add('recollect');
+    if (ent?.notApplicable) btn.classList.add('absent');
+    else if (ent?.asBuiltMm != null && !ent.needsRecollect) btn.classList.add('done');
+    if (ent?.needsRecollect && !ent?.notApplicable) btn.classList.add('recollect');
+    if (ent?.notApplicable) {
+      btn.title = `N/A — ${ms.title} (elemento ausente neste trecho)`;
+    }
     btn.addEventListener('click', () => {
       stepIndex = globalIdx;
       renderGuideStep();
@@ -322,6 +330,15 @@ function renderFinalBox(entry) {
   }
   box.classList.remove('hidden');
   const s = ensureSettings();
+  if (entry.notApplicable || entry.status === 'absent') {
+    box.classList.remove('recollect');
+    box.classList.add('absent-box');
+    box.innerHTML = `<div class="value">N/A — elemento ausente</div>
+      <div>Não há valor numérico (e não se inventa zero). Use as notas para dizer em quais paredes/trechos isso vale.</div>
+      ${entry.notes ? `<div style="margin-top:0.35rem"><strong>Notas:</strong> ${entry.notes}</div>` : ''}`;
+    return;
+  }
+  box.classList.remove('absent-box');
   if (entry.needsRecollect || entry.asBuiltMm == null) {
     box.classList.add('recollect');
     const band =
@@ -349,6 +366,35 @@ function renderFinalBox(entry) {
         ${unitLegend(s)}
       </div>`;
   }
+}
+
+function onMarkAbsent() {
+  const step = steps[stepIndex];
+  if (!step || step.kind !== 'measure') return;
+  const notes = $('measure-notes').value.trim();
+  session = markMeasureAbsent(session, step.id, notes);
+  $('r1').value = '';
+  $('r2').value = '';
+  $('r3').value = '';
+  persist();
+  const msg = $('measure-msg');
+  msg.className = 'alert success';
+  msg.textContent =
+    'Marcado como ausente (N/A). Nenhum número foi inventado. Pode ir à próxima etapa.';
+  msg.classList.remove('hidden');
+  renderGuideStep();
+}
+
+function onClearAbsent() {
+  const step = steps[stepIndex];
+  if (!step || step.kind !== 'measure') return;
+  session = clearMeasureAbsent(session, step.id);
+  persist();
+  const msg = $('measure-msg');
+  msg.className = 'alert success';
+  msg.textContent = 'N/A desfeito. Agora você pode preencher as 3 leituras.';
+  msg.classList.remove('hidden');
+  renderGuideStep();
 }
 
 function onSaveMeasure() {
@@ -457,7 +503,12 @@ function renderReview() {
     let safe = '—';
     let stats = '—';
     const title = `${m.title}${role.axis ? ` [${role.label}/${role.axis}]` : ''}`;
-    if (e?.needsRecollect) {
+    if (e?.notApplicable || e?.status === 'absent') {
+      status = 'N/A (ausente)';
+      asBuilt = '—';
+      safe = '—';
+      stats = e.notes ? e.notes.slice(0, 40) : 'sem elemento';
+    } else if (e?.needsRecollect) {
       status = 'Recoleta';
       stats =
         e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
@@ -650,6 +701,8 @@ function wire() {
   });
   $('btn-start').addEventListener('click', onStartGuide);
   $('btn-save-measure').addEventListener('click', onSaveMeasure);
+  $('btn-measure-na')?.addEventListener('click', onMarkAbsent);
+  $('btn-clear-na')?.addEventListener('click', onClearAbsent);
   $('btn-save-note').addEventListener('click', onSaveNote);
   $('btn-next').addEventListener('click', onNext);
   $('btn-prev').addEventListener('click', onPrev);

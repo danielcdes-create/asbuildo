@@ -74,10 +74,15 @@ describe('guia as-built — cobertura e ferramentas', () => {
     assert.ok(ids.includes('baseboard_height'));
     assert.ok(ids.includes('baseboard_thickness'));
     assert.ok(ids.includes('baseboard_note'));
+    // nota de presença vem antes das medidas (flexibilidade por parede)
+    assert.ok(ids.indexOf('baseboard_note') < ids.indexOf('baseboard_height'));
     const h = steps.find((s) => s.id === 'baseboard_height');
-    assert.match(h.title + h.how, /rodapé|NPA|piso/i);
+    assert.match(h.title + h.how, /rodapé|NPA|piso|N\/A|onde existir/i);
     assert.equal(h.kind, 'measure');
     assert.equal(h.unit, 'mm');
+    assert.equal(h.required, false);
+    const th = steps.find((s) => s.id === 'baseboard_thickness');
+    assert.equal(th.required, false);
   });
 
   it('menciona explicitamente Mileseey D9 Pro e trena de 5 m', () => {

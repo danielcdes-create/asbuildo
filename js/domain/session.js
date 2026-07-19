@@ -4,6 +4,7 @@
 
 /**
  * @typedef {'intake'|'guided_measure'|'review'} SessionStage
+ * @typedef {'ok'|'recollect'|'absent'|'pending'} MeasureStatus
  * @typedef {{
  *   id: string,
  *   reading1: number|null,
@@ -19,6 +20,8 @@
  *   spreadMm: number|null,
  *   usedMedianForOutlier: boolean,
  *   needsRecollect: boolean,
+ *   notApplicable: boolean,
+ *   status: MeasureStatus,
  *   notes: string,
  * }} MeasureEntry
  * @typedef {{
@@ -250,6 +253,8 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
       spreadMm: null,
       usedMedianForOutlier: false,
       needsRecollect: true,
+      notApplicable: false,
+      status: /** @type {const} */ ('recollect'),
       notes: notes || '',
     };
     return {
@@ -282,6 +287,8 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
     spreadMm: result.spreadMm,
     usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
     needsRecollect: result.needsRecollect,
+    notApplicable: false,
+    status: result.ok ? 'ok' : 'recollect',
     notes: notes || '',
   };
 
@@ -294,6 +301,69 @@ export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '') 
     result,
     warnings,
   };
+}
+
+/**
+ * Marca ponto como ausente / N/A (ex.: sem rodapé nesta parede).
+ * Não inventa valor numérico — registra só o fato da ausência.
+ * @param {Session} session
+ * @param {string} measureId
+ * @param {string} [notes]
+ * @returns {Session}
+ */
+export function markMeasureAbsent(session, measureId, notes = '') {
+  const prev = session.measures[measureId];
+  const noteText =
+    (notes || prev?.notes || '').trim() ||
+    'Elemento ausente neste trecho/ambiente (N/A).';
+  /** @type {MeasureEntry} */
+  const entry = {
+    id: measureId,
+    reading1: null,
+    reading2: null,
+    reading3: null,
+    minMm: null,
+    maxMm: null,
+    meanMm: null,
+    medianMm: null,
+    asBuiltMm: null,
+    safeMm: null,
+    finalMm: null,
+    spreadMm: null,
+    usedMedianForOutlier: false,
+    needsRecollect: false,
+    notApplicable: true,
+    status: 'absent',
+    notes: noteText,
+  };
+  return {
+    ...session,
+    measures: { ...session.measures, [measureId]: entry },
+  };
+}
+
+/**
+ * Remove marcação N/A e volta o ponto a pendente (para medir de verdade).
+ * @param {Session} session
+ * @param {string} measureId
+ * @returns {Session}
+ */
+export function clearMeasureAbsent(session, measureId) {
+  const prev = session.measures[measureId];
+  if (!prev?.notApplicable) return session;
+  const { [measureId]: _removed, ...rest } = session.measures;
+  return { ...session, measures: rest };
+}
+
+/**
+ * Ponto resolvido para progresso: medido OK ou explicitamente ausente.
+ * @param {MeasureEntry|undefined|null} entry
+ * @returns {boolean}
+ */
+export function isMeasureResolved(entry) {
+  if (!entry) return false;
+  if (entry.notApplicable || entry.status === 'absent') return true;
+  return entry.asBuiltMm != null && !entry.needsRecollect && entry.status !== 'recollect';
 }
 
 /**

@@ -49,6 +49,11 @@ export function exportHumanReport(session, steps) {
       lines.push(`- [${step.id}] ${step.title}: (não coletada)`);
       continue;
     }
+    if (m.notApplicable || m.status === 'absent') {
+      lines.push(`- [${step.id}] ${step.title}: AUSENTE / N/A (elemento não existe neste trecho)`);
+      if (m.notes) lines.push(`  Notas: ${m.notes}`);
+      continue;
+    }
     if (m.needsRecollect || m.asBuiltMm == null) {
       const band =
         m.minMm != null
@@ -209,8 +214,14 @@ export function exportCadBimJson(session, steps) {
       median_mm: m.medianMm,
       safe_mm: m.safeMm,
       needs_recollect: m.needsRecollect,
+      not_applicable: Boolean(m.notApplicable),
+      status: m.status || (m.notApplicable ? 'absent' : m.asBuiltMm != null ? 'ok' : 'pending'),
       notes: m.notes || '',
-      display: m.asBuiltMm != null ? formatLabeledMeasure(step.id, m.asBuiltMm, s) : null,
+      display: m.notApplicable
+        ? 'AUSENTE / N/A'
+        : m.asBuiltMm != null
+          ? formatLabeledMeasure(step.id, m.asBuiltMm, s)
+          : null,
     };
   }
 

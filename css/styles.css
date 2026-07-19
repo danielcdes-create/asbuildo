@@ -284,6 +284,16 @@ button.danger {
   outline: 1px solid var(--warn);
 }
 
+.step-nav button.absent {
+  outline: 1px solid var(--muted);
+  opacity: 0.85;
+}
+
+.final-box.absent-box .value {
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+
 .final-box {
   margin-top: 0.75rem;
   padding: 0.75rem;

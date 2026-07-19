@@ -10,6 +10,9 @@ import {
   advanceFromIntake,
   getMeasureStepsIfAllowed,
   recordTripleMeasure,
+  markMeasureAbsent,
+  clearMeasureAbsent,
+  isMeasureResolved,
   goToReview,
   exportSummaryText,
 } from '../js/domain/session.js';
@@ -118,5 +121,27 @@ describe('recordTripleMeasure na sessão', () => {
     assert.match(text, /mín|seguro/i);
     assert.match(text, /ASBUILDO/);
     assert.match(text, /mm|SI|NPA/i);
+  });
+
+  it('markMeasureAbsent: sem número inventado; conta como resolvido', () => {
+    let s = createSession();
+    s = setWidePhoto(s, FAKE_PHOTO);
+    s = setBasicDescription(s, 'Sem rodapé na parede C');
+    s = markMeasureAbsent(s, 'baseboard_height', 'Parede C e atrás da geladeira: sem rodapé');
+    const e = s.measures.baseboard_height;
+    assert.equal(e.notApplicable, true);
+    assert.equal(e.status, 'absent');
+    assert.equal(e.asBuiltMm, null);
+    assert.equal(e.needsRecollect, false);
+    assert.equal(isMeasureResolved(e), true);
+    assert.match(e.notes, /sem rodapé/i);
+
+    const text = exportSummaryText(s, getMeasureSteps());
+    assert.match(text, /baseboard_height/);
+    assert.match(text, /AUSENTE|N\/A/i);
+
+    s = clearMeasureAbsent(s, 'baseboard_height');
+    assert.equal(s.measures.baseboard_height, undefined);
+    assert.equal(isMeasureResolved(undefined), false);
   });
 });
