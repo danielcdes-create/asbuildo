@@ -5,7 +5,7 @@
  * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
  */
 
-import { finalizeTriple } from './consensus.js';
+import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
 import { createProjectSettings } from './settings.js';
 import { parseTripleToMm, roundToPrecision } from './units.js';
 import { isCustomMeasureId, resolveCanonicalMeasureId } from './measureIds.js';
@@ -94,6 +94,7 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     spreadMm: extra.spreadMm ?? null,
     usedMedianForOutlier: Boolean(extra.usedMedianForOutlier),
     needsRecollect: Boolean(extra.needsRecollect),
+    spreadAccepted: Boolean(extra.spreadAccepted),
     notApplicable: Boolean(extra.notApplicable),
     measureLater: Boolean(extra.measureLater) || status === 'later',
     status,
@@ -285,10 +286,13 @@ export function recordTripleMeasure(
 ) {
   const id = resolveCanonicalMeasureId(measureId);
   const settings = session.settings || createProjectSettings();
-  const tol = session.toleranceMm ?? settings.toleranceMm;
   const parsed = parseTripleToMm(r1, r2, r3, settings);
   const warnings = parsed.warnings || [];
   const prev = session.measures[id] || session.measures[measureId];
+  // Instrumento resolvido ANTES do consenso: a tolerância de spread depende
+  // dele (trena dispersa mais que laser — resolveSpreadToleranceMm).
+  const instrument = opts.instrument != null ? opts.instrument : (prev?.instrument ?? null);
+  const tol = resolveSpreadToleranceMm(session.toleranceMm ?? settings.toleranceMm, instrument);
   const label =
     typeof customLabel === 'string' ? customLabel.trim() || null : prev?.customLabel || null;
   /** @type {import('./intExt.js').MeasureFace} */
@@ -374,13 +378,14 @@ export function recordTripleMeasure(
     spreadMm: result.spreadMm,
     usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
     needsRecollect: result.needsRecollect,
+    spreadAccepted: false,
     notApplicable: false,
     measureLater: false,
     status: result.ok ? 'ok' : 'recollect',
     notes: notes || '',
     customLabel: label,
     face,
-    instrument: opts.instrument != null ? opts.instrument : (prev?.instrument ?? null),
+    instrument,
     attachments: normalizeAttachments(prev?.attachments),
     updatedAt: new Date().toISOString(),
   };
@@ -393,6 +398,51 @@ export function recordTripleMeasure(
     },
     result,
     warnings,
+  };
+}
+
+/**
+ * Válvula de escape do spread (F2.2 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE):
+ * aceita um ponto preso em 'recollect' por spread alto, usando a MEDIANA das
+ * 3 leituras já registradas como as-built e o MÍNIMO como seguro — nada é
+ * inventado, o dado observado é aceito com ressalva explícita
+ * (`spreadAccepted: true`), que a revisão e os exports carregam adiante.
+ * Uma recoleta posterior com spread ok limpa a flag (recordTripleMeasure
+ * sempre grava `spreadAccepted: false`).
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @returns {{ ok: true, session: import('./session.js').Session, entry: import('./session.js').MeasureEntry }
+ *          | { ok: false, reason: string, session: import('./session.js').Session }}
+ */
+export function acceptSpreadMeasure(session, measureId) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  if (!prev || prev.status !== 'recollect') {
+    return { ok: false, reason: 'not_recollect', session };
+  }
+  if (prev.medianMm == null || prev.minMm == null) {
+    // 'recollect' sem leituras (ex.: parse inválido) não tem o que aceitar.
+    return { ok: false, reason: 'no_readings', session };
+  }
+  const settings = session.settings || createProjectSettings();
+  const precision = settings.precisionMm;
+  const asBuiltMm = roundToPrecision(prev.medianMm, precision);
+  const safeMm = Math.min(roundToPrecision(prev.minMm, precision), asBuiltMm);
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    ...prev,
+    asBuiltMm,
+    finalMm: asBuiltMm,
+    safeMm,
+    needsRecollect: false,
+    spreadAccepted: true,
+    status: 'ok',
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ok: true,
+    session: { ...session, measures: { ...session.measures, [id]: entry } },
+    entry,
   };
 }
 

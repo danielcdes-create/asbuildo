@@ -138,6 +138,7 @@ function escapeHtml(str) {
  * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
  * @property {() => void} onSaveMeasureDom
+ * @property {() => void} [onAcceptSpreadDom]
  * @property {() => void} [onFieldConfirmDom]
  * @property {() => void} onMarkAbsentDom
  * @property {(reason: 'absent'|'inaccessible'|'later') => void} [onNaReasonDom]
@@ -806,6 +807,7 @@ export function createDomShell(ctx) {
     $('pro-btn-add-wall')?.addEventListener('click', () => api.onProAddWallDom?.());
     $('pro-btn-add-opening')?.addEventListener('click', () => api.onProAddOpeningStartDom?.());
     $('pro-btn-toggle-close')?.addEventListener('click', () => api.onProToggleCloseDom?.());
+    $('btn-accept-spread')?.addEventListener('click', () => api.onAcceptSpreadDom?.());
     $('btn-measure-na')?.addEventListener('click', () => api.onMarkAbsentDom());
     $('btn-measure-redo')?.addEventListener('click', () => api.onRedoMeasureDom?.());
     $('btn-clear-na')?.addEventListener('click', () => api.onClearAbsentDom());

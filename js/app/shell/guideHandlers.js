@@ -79,6 +79,14 @@ export function createGuideHandlers(api) {
   function renderFinalBox(entry) {
     const box = $('final-box');
     if (!box) return;
+    // Válvula de escape do spread (F2.2): visível só com o ponto preso em
+    // recoleta E leituras registradas (mediana/mínimo existem) — parse
+    // inválido continua sem saída além de refazer.
+    const acceptBtn = $('btn-accept-spread');
+    acceptBtn?.classList.toggle(
+      'hidden',
+      !(entry && entry.status === 'recollect' && entry.medianMm != null && entry.minMm != null)
+    );
     if (!entry) {
       box.classList.add('hidden');
       return;
@@ -629,6 +637,35 @@ export function createGuideHandlers(api) {
   }
 
   /**
+   * Aceitar o ponto preso em recoleta por spread alto (F2.2): grava mediana
+   * como as-built + mínimo como seguro, com a ressalva spreadAccepted que a
+   * revisão e os exports mostram. Texto literal pt-BR (regra do projeto:
+   * sem chave de i18n nova).
+   */
+  function onAcceptSpreadDom() {
+    const r = guide.onAcceptSpread();
+    const msg = $('measure-msg');
+    if (!r.ok) {
+      if (msg && r.reason === 'no_readings') {
+        msg.className = 'alert warn';
+        msg.textContent = 'Sem 3 leituras válidas registradas — refaça as leituras primeiro.';
+        msg.classList.remove('hidden');
+      }
+      return r;
+    }
+    if (r.entry) renderFinalBox(r.entry);
+    if (msg && r.entry && r.entry.asBuiltMm != null && r.entry.safeMm != null) {
+      msg.className = 'alert warn';
+      msg.textContent =
+        `Medida aceita com spread de ${r.entry.spreadMm ?? '—'} mm — marcada para conferir. ` +
+        `As-built = mediana (${fmt(r.entry.asBuiltMm)}); seguro = mínimo (${fmt(r.entry.safeMm)}).`;
+      msg.classList.remove('hidden');
+    }
+    renderGuideStep();
+    return r;
+  }
+
+  /**
    * Confirmar na barra de polegar: salva e avança se OK.
    * No-op no menu da Lista livre (form oculto).
    */
@@ -954,6 +991,7 @@ export function createGuideHandlers(api) {
     onSetGuideModeDom,
     onBackToListDom,
     onSaveMeasureDom,
+    onAcceptSpreadDom,
     onFieldConfirmDom,
     setFieldActionBarVisible,
     isFreeListMenuShowing,

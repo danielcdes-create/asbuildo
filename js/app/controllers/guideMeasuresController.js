@@ -6,6 +6,7 @@ import { isCustomMeasureId } from '../../domain/measureIds.js';
 import { faceAppliesToMeasure } from '../../domain/intExt.js';
 import {
   recordTripleMeasure,
+  acceptSpreadMeasure,
   markMeasureAbsent,
   clearMeasureAbsent,
   goToReview,
@@ -50,6 +51,18 @@ export function createGuideMeasuresController(store, deps) {
     const ext = /** @type {HTMLInputElement|null} */ ($('face-ext'));
     if (ext?.checked) return 'ext';
     return 'int';
+  }
+
+  /**
+   * Chip de instrumento pressionado no formulário — precisa entrar no save
+   * (não só no grampo pós-save do shell): a tolerância de spread depende
+   * dele (trena → resolveSpreadToleranceMm afrouxa; laser → base).
+   * @returns {'d9'|'tape'|null}
+   */
+  function selectedInstrument() {
+    if ($('inst-tape')?.getAttribute('aria-pressed') === 'true') return 'tape';
+    if ($('inst-d9')?.getAttribute('aria-pressed') === 'true') return 'd9';
+    return null;
   }
 
   function onMarkAbsent() {
@@ -112,7 +125,7 @@ export function createGuideMeasuresController(store, deps) {
       r3?.value ?? '',
       notesEl?.value ?? '',
       customLabel,
-      { face }
+      { face, instrument: selectedInstrument() }
     );
     let session = next;
     const allWarnings = [...warnings];
@@ -142,6 +155,21 @@ export function createGuideMeasuresController(store, deps) {
       entry: session.measures[step.id],
       stepId: step.id,
     };
+  }
+
+  /**
+   * Válvula de escape do spread: aceita o ponto atual (preso em 'recollect')
+   * com mediana + mínimo já registrados — ver acceptSpreadMeasure (domain).
+   */
+  function onAcceptSpread() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
+    const r = acceptSpreadMeasure(state.session, step.id);
+    if (!r.ok) return r;
+    store.setState({ session: r.session });
+    deps.persist();
+    return { ok: true, entry: r.entry, stepId: step.id };
   }
 
   function onNext() {
@@ -207,6 +235,7 @@ export function createGuideMeasuresController(store, deps) {
     onMarkAbsent,
     onClearAbsent,
     onSaveMeasure,
+    onAcceptSpread,
     onNext,
     onPrev,
     openGuideAtStepId,

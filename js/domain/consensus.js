@@ -41,6 +41,25 @@ export const DEFAULT_TOLERANCE_MM = 5;
 export const DEFAULT_OUTLIER_GAP_MM = 3;
 
 /**
+ * Tolerância efetiva de spread por instrumento. A trena de 5 m nas mãos de um
+ * leigo dispersa bem mais que o laser (D9 Pro) — exigir dela a tolerância do
+ * laser (default 5 mm) deixa o ponto preso em "recoleta" para sempre numa
+ * parede de 3 m (achado N4 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE).
+ * 'tape' → max(base×3, 15 mm); 'd9', null ou desconhecido → base (o
+ * comportamento de sempre — sem instrumento declarado não se afrouxa nada).
+ * @param {number|null|undefined} baseToleranceMm
+ * @param {string|null|undefined} instrument - 'd9' | 'tape' | null
+ * @returns {number}
+ */
+export function resolveSpreadToleranceMm(baseToleranceMm, instrument) {
+  const base =
+    typeof baseToleranceMm === 'number' && Number.isFinite(baseToleranceMm) && baseToleranceMm >= 0
+      ? baseToleranceMm
+      : DEFAULT_TOLERANCE_MM;
+  return instrument === 'tape' ? Math.max(base * 3, 15) : base;
+}
+
+/**
  * Valida e normaliza uma leitura numérica em mm.
  * @param {unknown} value
  * @returns {number|null}

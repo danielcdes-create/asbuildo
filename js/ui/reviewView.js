@@ -163,7 +163,12 @@ export function renderReviewStage(ctx) {
           ? `${fmt(e.reading1)} · ${fmt(e.reading2)} · ${fmt(e.reading3)}`
           : '—';
       const tdSpread = document.createElement('td');
-      tdSpread.textContent = e?.spreadMm != null ? fmt(e.spreadMm) : '—';
+      tdSpread.textContent =
+        e?.spreadMm != null ? `${fmt(e.spreadMm)}${e.spreadAccepted ? ' (aceito)' : ''}` : '—';
+      if (e?.spreadAccepted) {
+        tdSpread.style.color = 'var(--warn, #b45309)';
+        tdSpread.style.fontWeight = '600';
+      }
       const td2 = document.createElement('td');
       td2.textContent = safe;
       const td3 = document.createElement('td');

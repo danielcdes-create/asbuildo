@@ -242,6 +242,13 @@ export function exportHumanReport(session, steps) {
         lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face })}`);
       }
       lines.push(`  ${formatTripleStats(m, s)}`);
+      if (m.spreadAccepted) {
+        // Ressalva da válvula de escape (F2.2): o dado foi aceito com spread
+        // acima da tolerância — o leitor do relatório precisa saber conferir.
+        lines.push(
+          `  ATENÇÃO: spread de ${m.spreadMm ?? '—'} mm aceito acima da tolerância — conferir em campo se possível.`
+        );
+      }
       if (role.fromNPA && s.heightsFromNPA) {
         lines.push(`  ${t('report.verticalRef', loc)}`);
       }
@@ -436,6 +443,7 @@ export function exportMeasuresCsv(session, steps) {
     'notes',
     'not_applicable',
     'needs_recollect',
+    'spread_accepted',
   ];
   const lines = [header.join(',')];
   const designTol = s.designToleranceMm ?? 5;
@@ -472,6 +480,7 @@ export function exportMeasuresCsv(session, steps) {
         esc(e?.notes || ''),
         e?.notApplicable ? '1' : '0',
         e?.needsRecollect ? '1' : '0',
+        e?.spreadAccepted ? '1' : '0',
       ].join(',')
     );
   }
@@ -660,6 +669,7 @@ export function exportCadBimJson(session, steps) {
       median_mm: m.medianMm,
       safe_mm: m.safeMm,
       needs_recollect: m.needsRecollect,
+      spread_accepted: Boolean(m.spreadAccepted),
       not_applicable: Boolean(m.notApplicable),
       status: m.status || (m.notApplicable ? 'absent' : m.asBuiltMm != null ? 'ok' : 'pending'),
       notes: m.notes || '',
@@ -1062,7 +1072,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         asBuiltCell = `${escapeHtml(formatLinear(m.minMm, s))} – ${escapeHtml(formatLinear(m.maxMm, s))}`;
       }
     } else {
-      statusLabel = 'OK';
+      statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
+      if (m.spreadAccepted) rowClass = ' class="warn"';
       asBuiltCell = m.customLabel
         ? escapeHtml(formatLinear(m.asBuiltMm, s))
         : escapeHtml(formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face }));
