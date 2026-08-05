@@ -1371,6 +1371,8 @@
         <ul id="review-pendencies-list" class="review-pendencies-list"></ul>
       </section>
       <div id="storage-quota-banner-review" class="alert hidden" role="status"></div>
+      <!-- Lembrete de backup (F4.2) — não-bloqueante, some ao baixar backup. -->
+      <div id="backup-reminder" class="alert warn hidden" role="status"></div>
       <div id="perimeter-panel" class="alert hidden" role="status"></div>
       <div id="room-box-review" class="alert hidden room-box-panel" role="status"></div>
 
@@ -2232,6 +2234,24 @@
           <strong>novo ambiente</strong>; o atual é preservado com um snapshot
           <code>before_restore</code> para desfazer.
         </p>
+        <!-- Backup da biblioteca inteira (F4.1) — os ambientes vivem só no
+             localStorage deste browser; este é o caminho para um arquivo fora. -->
+        <div class="session-file-bar" style="margin-bottom: 0.25rem; flex-wrap: wrap; gap: 0.4rem">
+          <button type="button" class="secondary" id="btn-backup-download">
+            Baixar backup (todos os ambientes)
+          </button>
+          <label style="display: inline-flex; align-items: center; gap: 0.35rem; min-height: 44px">
+            <input type="checkbox" id="backup-include-media" style="width: 1.1rem; height: 1.1rem" />
+            Incluir fotos
+          </label>
+          <button type="button" class="secondary" id="btn-backup-restore">Restaurar backup…</button>
+          <input type="file" id="backup-restore-input" accept="application/json,.json" class="hidden" />
+        </div>
+        <p class="help-rule" style="margin-top: 0">
+          O backup é um único <code>.json</code> com todos os ambientes (sem fotos por padrão).
+          Restaurar adiciona cada ambiente como <strong>novo</strong> — nada é sobrescrito.
+        </p>
+        <div id="backup-msg" class="alert hidden" role="status"></div>
         <div class="session-file-bar" style="margin-bottom: 0.5rem">
           <button
             type="button"

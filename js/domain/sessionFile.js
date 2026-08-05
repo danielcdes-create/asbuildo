@@ -83,6 +83,99 @@ export function sessionFileName(session) {
   return `asbuildo-sessao_${stamp}${mid}_${id}.json`;
 }
 
+// --- Backup da biblioteca inteira (F4.1 PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE) ---
+// Todos os ambientes vivem só no localStorage de UM browser; snapshots e
+// backup de índice também moram lá. Este é o único caminho para um arquivo
+// FORA do browser que restaura tudo.
+
+export const LIBRARY_BACKUP_FORMAT = 'asbuildo-library-backup-v1';
+
+/**
+ * Monta o payload do backup de todos os ambientes.
+ * Privacidade por padrão: mídia (fotos/anexos) só com opt-in explícito,
+ * mesmo default do arquivo de sessão única.
+ * @param {import('./session.js').Session[]} sessions
+ * @param {{ includeMedia?: boolean }} [opts]
+ * @returns {object}
+ */
+export function buildLibraryBackup(sessions, opts = {}) {
+  const includeMedia = opts.includeMedia === true;
+  const list = (Array.isArray(sessions) ? sessions : []).filter(
+    (s) => s && typeof s === 'object' && typeof s.id === 'string' && s.id
+  );
+  return {
+    format: LIBRARY_BACKUP_FORMAT,
+    app: 'asbuildo',
+    sessionSchemaVersion: SESSION_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    note:
+      'Backup completo da biblioteca Asbuildo. Restaure pelo app (Central de recuperação → ' +
+      'Restaurar backup) — cada ambiente entra como NOVO, sem sobrescrever os existentes.',
+    sessions: list.map((s) => buildSessionFile(s, { includePhoto: includeMedia }).session),
+  };
+}
+
+/**
+ * @param {import('./session.js').Session[]} sessions
+ * @param {{ includeMedia?: boolean }} [opts]
+ * @returns {string}
+ */
+export function serializeLibraryBackup(sessions, opts = {}) {
+  return JSON.stringify(buildLibraryBackup(sessions, opts), null, 2);
+}
+
+/** @returns {string} */
+export function libraryBackupFileName() {
+  const stamp = new Date().toISOString().slice(0, 10);
+  return `asbuildo-backup_${stamp}.json`;
+}
+
+/**
+ * Valida e hidrata um backup de biblioteca.
+ * @param {string|object} raw
+ * @returns {{ ok: true, sessions: import('./session.js').Session[], meta: { exportedAt: string|null, total: number, valid: number } }
+ *          | { ok: false, error: string }}
+ */
+export function parseLibraryBackup(raw) {
+  let data;
+  try {
+    data = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch {
+    return { ok: false, error: 'Arquivo JSON inválido (não deu para ler).' };
+  }
+  if (!data || typeof data !== 'object' || data.format !== LIBRARY_BACKUP_FORMAT) {
+    return {
+      ok: false,
+      error:
+        'JSON não reconhecido como backup de biblioteca Asbuildo (format esperado: ' +
+        `${LIBRARY_BACKUP_FORMAT}). Para 1 ambiente, use "Abrir arquivo de sessão".`,
+    };
+  }
+  if (!Array.isArray(data.sessions) || data.sessions.length === 0) {
+    return { ok: false, error: 'Backup sem ambientes.' };
+  }
+  /** @type {import('./session.js').Session[]} */
+  const sessions = [];
+  for (const r of data.sessions) {
+    if (!r || typeof r !== 'object') continue;
+    const id = typeof (/** @type {{ id?: unknown }} */ (r).id) === 'string' ? String(r.id).trim() : '';
+    if (!id) continue; // sem ID não entra — mesma regra do arquivo de sessão
+    sessions.push(hydrateSession({ ...r, id }));
+  }
+  if (sessions.length === 0) {
+    return { ok: false, error: 'Nenhum ambiente válido no backup.' };
+  }
+  return {
+    ok: true,
+    sessions,
+    meta: {
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null,
+      total: data.sessions.length,
+      valid: sessions.length,
+    },
+  };
+}
+
 /**
  * Valida e hidrata um JSON de arquivo de sessão (ou sessão crua legada).
  * @param {string|object} raw

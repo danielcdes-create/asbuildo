@@ -17,7 +17,7 @@ import {
   NO_PROJECT_LABEL,
 } from '../../domain/sessionLibrary.js';
 import { exportHumanReport } from '../../domain/export.js';
-import { shouldSuggestExpertMode } from '../../domain/fieldPrefs.js';
+import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -623,6 +623,53 @@ export function createLibraryUi(api) {
     renderLibraryPanel();
   }
 
+  /** Mensagem inline da área de backup (Central de recuperação). */
+  function showBackupMsg(kind, text) {
+    const msg = $('backup-msg');
+    if (!msg) return;
+    msg.className = kind === 'success' ? 'alert success' : 'alert error';
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+  }
+
+  function onDownloadLibraryBackup() {
+    const includeMedia =
+      /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
+    const r = library.downloadLibraryBackup({ includeMedia });
+    if (!r.ok) {
+      showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+      return r;
+    }
+    setLastBackupAt(new Date().toISOString());
+    $('backup-reminder')?.classList.add('hidden');
+    showBackupMsg(
+      'success',
+      `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. ` +
+        'Guarde o arquivo fora deste aparelho.'
+    );
+    return r;
+  }
+
+  /** @param {File|null|undefined} file */
+  async function onRestoreLibraryBackup(file) {
+    if (!file) return;
+    const r = await library.restoreLibraryBackup(file);
+    if (!r.ok) {
+      showBackupMsg('error', r.error || 'Falha ao restaurar o backup.');
+      return r;
+    }
+    api.resetIllustratedReportState?.();
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.setStageVisibility();
+    renderLibraryPanel();
+    showBackupMsg(
+      'success',
+      `${r.restored} de ${r.total} ambiente(s) restaurados como novos — nada foi sobrescrito.`
+    );
+    return r;
+  }
+
   function onDownloadSession(includePhoto = false) {
     const loc = locale();
     if (includePhoto && !confirm(t('library.confirm.downloadMedia', loc))) {
@@ -716,6 +763,8 @@ export function createLibraryUi(api) {
     onStorageSync,
     onImportSessionFile,
     onDownloadSession,
+    onDownloadLibraryBackup,
+    onRestoreLibraryBackup,
     onNewSession,
     createNewEnvironmentWithName,
   };

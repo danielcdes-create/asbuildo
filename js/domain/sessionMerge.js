@@ -127,7 +127,25 @@ export function pickMeasureEntry(base, other, preferOnTie = 'other') {
   // D-P8: designMm é metadado independente — preserva do lado que tiver valor.
   const loser = source === 'base' ? other : base;
   entry = mergeDesignMmOntoWinner(entry, loser) || entry;
-  return { entry, source, conflict: true };
+  // "Conflito" só quando os dois lados diferem de verdade. Dois lados com a
+  // MESMA entrada (eco da própria escrita voltando pelo reconcile) contavam
+  // "1 conflito resolvido" no banner multi-aba sem conflito nenhum — achado
+  // R3 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE, observado ao vivo.
+  return { entry, source, conflict: !measureEntriesEquivalent(b, o) };
+}
+
+/**
+ * Entradas idênticas em conteúdo (inclui updatedAt/attachments)?
+ * @param {MeasureEntry} a
+ * @param {MeasureEntry} b
+ */
+function measureEntriesEquivalent(a, b) {
+  if (a === b) return true;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }
 
 /**

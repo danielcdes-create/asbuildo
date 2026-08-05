@@ -87,6 +87,18 @@ describe('measureCompleteness / pickMeasureEntry', () => {
     assert.equal(p.source, 'other');
     assert.equal(p.conflict, true);
   });
+
+  it('entradas IDÊNTICAS nos dois lados não contam conflito (eco de escrita própria — R3 novatos)', () => {
+    const entry = {
+      id: 'wall_1_length',
+      asBuiltMm: 1000,
+      needsRecollect: false,
+      updatedAt: '2024-06-01T00:00:00.000Z',
+    };
+    const p = pickMeasureEntry({ ...entry }, { ...entry }, 'other');
+    assert.equal(p.entry.asBuiltMm, 1000);
+    assert.equal(p.conflict, false);
+  });
 });
 
 describe('mergeSessionBodies — medidas multi-aba', () => {

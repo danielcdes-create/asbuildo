@@ -27,6 +27,7 @@ import { renderReviewStage } from '../../ui/reviewView.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
 import { applyChromeI18n } from '../../domain/i18n.js';
+import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
 
 /**
@@ -364,6 +365,32 @@ export function createReviewUi(api) {
     });
     store.setState({ session: out.session });
     applyChromeI18n(document, out.session?.settings?.locale);
+    renderBackupReminder();
+  }
+
+  /**
+   * Lembrete de backup (F4.2 PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE): ≥2
+   * ambientes só neste navegador e nenhum backup nos últimos 30 dias →
+   * aviso não-bloqueante na revisão. Some ao baixar o backup (o handler em
+   * libraryUi grava o timestamp e esconde).
+   */
+  function renderBackupReminder() {
+    const el = $('backup-reminder');
+    if (!el) return;
+    const entryCount = store.getState().library?.entries?.length ?? 0;
+    const remind = shouldRemindBackup({
+      entryCount,
+      lastBackupAt: getLastBackupAt(),
+      now: Date.now(),
+    });
+    if (!remind) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent =
+      `Seus ${entryCount} ambientes existem só neste navegador — limpar os dados do site os apaga. ` +
+      'Baixe um backup em Ajustes → Central de recuperação.';
+    el.classList.remove('hidden');
   }
 
   function onAddSlope() {

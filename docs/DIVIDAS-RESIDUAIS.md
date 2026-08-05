@@ -19,6 +19,7 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 | Campo | Validação leitor de tela / dispositivo móvel físico | Aberto (planejado) | Plano: [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) |
 | P3 | **D-S5** — Backend / sync multi-dispositivo | Aberto (planejado) | Plano: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) — não priorizar até pedido explícito |
 | Fora de escopo | mm só por visão/IA · Bluetooth Mileseey · IFC completo · multi-usuário realtime · FF/FL ASTM | Não planejar | Ver tabela abaixo |
+| Investigado | **R3** — banner "Outra aba atualizou… conflito resolvido" em aba única | Mitigado 2026-08-05 | Não reproduzível em aba única real (3 tentativas com listener de `storage` instalado — zero eventos; as 2 ocorrências originais coincidem com reload sob automação/SW, dois documentos vivos por instante). Causa do texto enganoso corrigida na raiz: `pickMeasureEntry` contava "conflito" para entradas **idênticas** (eco da própria escrita) — agora só difere real conta (`sessionMerge.js`); reconcile no-op (sessão igual à da tela) não mostra banner nenhum (`libraryController.onStorageSync`). Ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE F4.3. |
 
 **P1 e P2 do backlog histórico: todas feitas** (incluindo D-P8, DXF, D-E2, Prettier/D-E3).  
 **Manutenção:** split `domShell` **feito** — [PLANO-SPLIT-DOMSHELL.md](./PLANO-SPLIT-DOMSHELL.md).

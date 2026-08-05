@@ -9,6 +9,7 @@ export const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
 export const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
 export const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
 export const ONBOARDING_DONE_KEY = 'asbuildo_onboarding_done_v1';
+export const LAST_BACKUP_AT_KEY = 'asbuildo_last_backup_at_v1';
 
 /**
  * @param {Storage|null|undefined} store
@@ -171,6 +172,50 @@ export function markOnboardingCompleted(store) {
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * Momento do último backup de biblioteca baixado (ms epoch), ou null.
+ * @param {Storage|null|undefined} [store]
+ * @returns {number|null}
+ */
+export function getLastBackupAt(store) {
+  try {
+    const s = resolveStore(store);
+    const v = s?.getItem(LAST_BACKUP_AT_KEY);
+    const t = v ? Date.parse(v) : NaN;
+    return Number.isFinite(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {string} isoTimestamp
+ * @param {Storage|null|undefined} [store]
+ */
+export function setLastBackupAt(isoTimestamp, store) {
+  try {
+    const s = resolveStore(store);
+    s?.setItem(LAST_BACKUP_AT_KEY, isoTimestamp);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lembrete de backup (F4.2 PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE): com ≥2
+ * ambientes só neste navegador e nenhum backup (ou backup velho), a revisão
+ * mostra um aviso não-bloqueante. `now` é injetado (testável, sem Date.now
+ * solto).
+ * @param {{ entryCount: number, lastBackupAt: number|null, now: number, maxAgeDays?: number }} p
+ * @returns {boolean}
+ */
+export function shouldRemindBackup({ entryCount, lastBackupAt, now, maxAgeDays = 30 }) {
+  if (!Number.isFinite(entryCount) || entryCount < 2) return false;
+  if (lastBackupAt == null) return true;
+  return now - lastBackupAt > maxAgeDays * 86_400_000;
 }
 
 /** @type {WakeLockSentinel|null} */

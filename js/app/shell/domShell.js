@@ -116,6 +116,8 @@ function escapeHtml(str) {
  * @property {(ev: StorageEvent|null) => ({ kind: string, [key: string]: any }|null)} onStorageSync
  * @property {(file: File|null|undefined, mode?: string) => Promise<void>} onImportSessionFile
  * @property {(includePhoto?: boolean) => void} onDownloadSession
+ * @property {() => any} [onDownloadLibraryBackup]
+ * @property {(file?: File|null) => Promise<any>} [onRestoreLibraryBackup]
  * @property {() => void} onSignatureClear
  * @property {() => void} onDownloadIllustratedReport
  * @property {() => void} resetIllustratedReportState
@@ -1003,6 +1005,16 @@ export function createDomShell(ctx) {
         f,
         /** @type {HTMLSelectElement|null} */ ($('import-mode-intake'))?.value || 'new'
       );
+      /** @type {HTMLInputElement} */ (ev.target).value = '';
+    });
+    // Backup da biblioteca inteira (F4.1)
+    $('btn-backup-download')?.addEventListener('click', () => api.onDownloadLibraryBackup?.());
+    $('btn-backup-restore')?.addEventListener('click', () =>
+      /** @type {HTMLInputElement|null} */ ($('backup-restore-input'))?.click()
+    );
+    $('backup-restore-input')?.addEventListener('change', (ev) => {
+      const f = /** @type {HTMLInputElement} */ (ev.target).files?.[0];
+      void api.onRestoreLibraryBackup?.(f);
       /** @type {HTMLInputElement} */ (ev.target).value = '';
     });
     $('btn-copy-export')?.addEventListener('click', async () => {

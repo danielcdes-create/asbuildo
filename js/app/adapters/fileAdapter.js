@@ -6,6 +6,9 @@ import {
   serializeSessionFile,
   sessionFileName,
   parseSessionFile,
+  serializeLibraryBackup,
+  libraryBackupFileName,
+  parseLibraryBackup,
 } from '../../domain/sessionFile.js';
 
 /** Teto de import (IMP-SIZE): evita DoS de memória no FileReader. */
@@ -30,7 +33,36 @@ export function createFileAdapter(deps = {}) {
     serializeSessionFile,
     sessionFileName,
     parseSessionFile,
+    parseLibraryBackup,
     MAX_SESSION_IMPORT_BYTES,
+
+    /**
+     * Backup da biblioteca inteira (F4.1) — mesmo mecanismo de download do
+     * arquivo de sessão única.
+     * @param {import('../../domain/session.js').Session[]} sessions
+     * @param {{ includeMedia?: boolean }} [opts]
+     */
+    downloadLibraryBackup(sessions, opts = {}) {
+      try {
+        const text = serializeLibraryBackup(sessions, opts);
+        const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = doc.createElement('a');
+        a.href = url;
+        a.download = libraryBackupFileName();
+        a.rel = 'noopener';
+        doc.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        return { ok: true };
+      } catch (e) {
+        return {
+          ok: false,
+          error: e instanceof Error ? e.message : 'Falha ao gerar backup',
+        };
+      }
+    },
 
     /**
      * @param {import('../../domain/session.js').Session} session

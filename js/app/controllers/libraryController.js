@@ -82,6 +82,17 @@ export function createLibraryController(store, deps) {
     if (rec.session && rec.session.id === state.session?.id) {
       const prevStage = state.session.stage;
       const session = deps.ensureSession(rec.session);
+      // Reconcile no-op (o storage tinha exatamente o que já está na tela —
+      // eco de escrita própria via segundo contexto do mesmo origin): sem
+      // banner. Anunciar "Outra aba atualizou este ambiente" aqui só assusta
+      // (achado R3 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE).
+      try {
+        if (!rec.merge?.hadMeasureMerge && JSON.stringify(session) === JSON.stringify(state.session)) {
+          return { kind: 'library_only' };
+        }
+      } catch {
+        /* sessão não serializável não deve travar o reconcile */
+      }
       store.setState({ session });
       deps.restoreStepIndex();
       let banner =
@@ -290,6 +301,64 @@ export function createLibraryController(store, deps) {
     return deps.files.downloadSessionFile(store.getState().session, opts);
   }
 
+  /**
+   * Backup da biblioteca inteira num único .json (F4.1). Salva a sessão
+   * ativa antes, para o backup não perder o rascunho atual.
+   * @param {{ includeMedia?: boolean }} [opts]
+   */
+  function downloadLibraryBackup(opts = {}) {
+    const state = store.getState();
+    if (state.session?.id) deps.storage.saveSessionToLibrary(state.session);
+    const lib = deps.storage.loadLibrary();
+    /** @type {import('../../domain/session.js').Session[]} */
+    const sessions = [];
+    for (const entry of lib?.entries || []) {
+      const s = deps.storage.loadSessionById(entry.id);
+      if (s) sessions.push(deps.ensureSession(s));
+    }
+    if (sessions.length === 0 && state.session?.id) sessions.push(state.session);
+    if (sessions.length === 0) {
+      return { ok: false, error: 'Nenhum ambiente para incluir no backup.' };
+    }
+    const r = deps.files.downloadLibraryBackup(sessions, opts);
+    return r.ok ? { ok: true, count: sessions.length } : r;
+  }
+
+  /**
+   * Restaura um backup de biblioteca: cada ambiente entra como NOVO (id
+   * novo, mesmo pipeline de sanitize do import de sessão única) — nunca
+   * sobrescreve os existentes.
+   * @param {File} file
+   */
+  async function restoreLibraryBackup(file) {
+    const read = await deps.files.readTextFile(file);
+    if (!read.ok) return { ok: false, error: read.error };
+    const parsed = deps.files.parseLibraryBackup(read.text);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    const state = store.getState();
+    if (state.session?.id) deps.storage.saveSessionToLibrary(state.session);
+    let restored = 0;
+    let lastSaved = null;
+    for (const s of parsed.sessions) {
+      // PRIV-EXIF: mesmo reencode/strip do import de sessão única.
+      const clean = await sanitizeSessionMedia(s);
+      const saved = deps.storage.importSessionAsNew(clean);
+      if (saved?.ok) {
+        restored += 1;
+        lastSaved = saved;
+      }
+    }
+    if (restored === 0 || !lastSaved) {
+      return { ok: false, error: 'Nenhum ambiente pôde ser restaurado deste backup.' };
+    }
+    store.setState({
+      session: deps.ensureSession(lastSaved.session),
+      library: lastSaved.library,
+    });
+    deps.restoreStepIndex();
+    return { ok: true, restored, total: parsed.meta.total };
+  }
+
   function listRecoverySnapshots() {
     return deps.storage.listSnapshotSummaries();
   }
@@ -311,6 +380,8 @@ export function createLibraryController(store, deps) {
     listProjects,
     importSessionFile,
     downloadSessionFile,
+    downloadLibraryBackup,
+    restoreLibraryBackup,
     listRecoverySnapshots,
     deleteRecoverySnapshot,
   };
