@@ -78,7 +78,9 @@ export function ensureScope(session) {
  */
 function resolveStepsForSession(session, opts = {}) {
   const scoped = ensureScope(session);
-  const base = opts.measureOnly ? getMeasureSteps(scoped.surveyScope) : getAllSteps(scoped.surveyScope);
+  const base = opts.measureOnly
+    ? getMeasureSteps(scoped.surveyScope)
+    : getAllSteps(scoped.surveyScope);
   if (scoped.guideViewMode !== 'pro') return base;
   const kept = base.filter((s) => !isProPositionalCatalogId(s.id));
   const proSteps = stepsFromProSequence(scoped);

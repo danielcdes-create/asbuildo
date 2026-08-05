@@ -39,7 +39,10 @@ describe('generateProFloorPlanSvg', () => {
   });
 
   it('retângulo 4 paredes: polígono com 4+1 vértices (o ponto final ilustra o fechamento), rótulos P1..P4', () => {
-    const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 4000, 3000]);
+    const { session } = withProWalls(
+      createSession({ profileId: 'essential' }),
+      [4000, 3000, 4000, 3000]
+    );
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(svg, /<polygon/);
     const pointsMatch = svg.match(/points="([^"]+)"/);
@@ -64,13 +67,19 @@ describe('generateProFloorPlanSvg', () => {
   });
 
   it('não fechado: mostra callout "Perímetro ainda não fechado"', () => {
-    const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 4000, 3000]);
+    const { session } = withProWalls(
+      createSession({ profileId: 'essential' }),
+      [4000, 3000, 4000, 3000]
+    );
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(svg, /ainda não fechado/i);
   });
 
   it('fechado com gap grande: mostra o desvio em mm, linha tracejada de gap', () => {
-    let { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 3500, 3000]);
+    let { session } = withProWalls(
+      createSession({ profileId: 'essential' }),
+      [4000, 3000, 3500, 3000]
+    );
     session = closeProSequence(session);
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(svg, /desvio de/i);
@@ -78,7 +87,10 @@ describe('generateProFloorPlanSvg', () => {
   });
 
   it('fechado com gap dentro da tolerância: sem callout de desvio', () => {
-    let { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 4000, 3000]);
+    let { session } = withProWalls(
+      createSession({ profileId: 'essential' }),
+      [4000, 3000, 4000, 3000]
+    );
     session = closeProSequence(session);
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.doesNotMatch(svg, /desvio de/i);
@@ -97,7 +109,12 @@ describe('generateProFloorPlanSvg', () => {
     for (const spec of specs) {
       const r = addProWall(s);
       s = r.session;
-      s = setProWallTurn(s, r.item.id, spec.turnDeg ?? r.item.turnDeg, spec.turnDirection ?? r.item.turnDirection);
+      s = setProWallTurn(
+        s,
+        r.item.id,
+        spec.turnDeg ?? r.item.turnDeg,
+        spec.turnDirection ?? r.item.turnDirection
+      );
       s = recordTripleMeasure(s, r.item.lengthMeasureId, spec.mm, spec.mm, spec.mm).session;
     }
     const svg = generateProFloorPlanSvg(walkProSequence(s));
@@ -176,7 +193,10 @@ describe('generateProFloorPlanSvg', () => {
   });
 
   it("tema 'sun': paleta clara (fundo branco) em vez da paleta escura padrão", () => {
-    const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 4000, 3000]);
+    const { session } = withProWalls(
+      createSession({ profileId: 'essential' }),
+      [4000, 3000, 4000, 3000]
+    );
     const dark = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(dark, /#1a2332/);
     const sun = generateProFloorPlanSvg(walkProSequence(session), { theme: 'sun' });

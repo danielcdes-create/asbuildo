@@ -87,7 +87,10 @@ export function createLibraryController(store, deps) {
       // banner. Anunciar "Outra aba atualizou este ambiente" aqui só assusta
       // (achado R3 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE).
       try {
-        if (!rec.merge?.hadMeasureMerge && JSON.stringify(session) === JSON.stringify(state.session)) {
+        if (
+          !rec.merge?.hadMeasureMerge &&
+          JSON.stringify(session) === JSON.stringify(state.session)
+        ) {
           return { kind: 'library_only' };
         }
       } catch {

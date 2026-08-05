@@ -40,8 +40,14 @@ async function closeServer(server) {
 async function startProGuide(page, origin) {
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
   await page.fill('#description', 'E2E Modo Profissional');
-  await page.setInputFiles('#photo-input', { name: 'room.png', mimeType: 'image/png', buffer: PNG });
-  await page.waitForFunction(() => document.querySelector('#wide-photo-count')?.textContent?.includes('1'));
+  await page.setInputFiles('#photo-input', {
+    name: 'room.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+  );
   await page.click('#btn-capture-mode-pro');
   await page.click('#btn-start');
   await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
@@ -293,10 +299,18 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const bar = await page.evaluate(() => {
         const el = document.getElementById('pro-action-bar');
         const r = el.getBoundingClientRect();
-        return { hidden: el.classList.contains('hidden'), top: r.top, bottom: r.bottom, vh: window.innerHeight };
+        return {
+          hidden: el.classList.contains('hidden'),
+          top: r.top,
+          bottom: r.bottom,
+          vh: window.innerHeight,
+        };
       });
       assert.equal(bar.hidden, false);
-      assert.ok(bar.top >= 0 && bar.bottom <= bar.vh, `barra fora da viewport: ${JSON.stringify(bar)}`);
+      assert.ok(
+        bar.top >= 0 && bar.bottom <= bar.vh,
+        `barra fora da viewport: ${JSON.stringify(bar)}`
+      );
     } finally {
       await page.close();
     }
@@ -366,7 +380,9 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         rect.top < rect.vh && rect.bottom > 0,
         `picker fora da viewport: ${JSON.stringify(rect)}`
       );
-      const focused = await page.evaluate(() => document.activeElement?.classList.contains('pro-turn-default'));
+      const focused = await page.evaluate(() =>
+        document.activeElement?.classList.contains('pro-turn-default')
+      );
       assert.equal(focused, true);
     } finally {
       await page.close();
@@ -433,7 +449,9 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('#pro-guide-view .pro-timeline');
 
       // Pé-direito padrão do ambiente, pela lista não-posicional reaproveitada.
-      const ceilingRow = page.locator('.free-guide-row', { hasText: 'Pé-direito padrão do ambiente' });
+      const ceilingRow = page.locator('.free-guide-row', {
+        hasText: 'Pé-direito padrão do ambiente',
+      });
       await ceilingRow.click();
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 2700);

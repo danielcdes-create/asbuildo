@@ -118,7 +118,14 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     }
   }
 
-  const bounds = { minX: 0, minY: 0, maxX: lengthMm, maxY: heightMm, width: lengthMm, height: heightMm };
+  const bounds = {
+    minX: 0,
+    minY: 0,
+    maxX: lengthMm,
+    maxY: heightMm,
+    width: lengthMm,
+    height: heightMm,
+  };
   const titleH = 26;
   const pad = 20;
   const t = fitTransform(bounds, W, H - titleH, pad);

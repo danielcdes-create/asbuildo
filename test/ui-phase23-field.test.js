@@ -317,7 +317,9 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
     };
     const $ = (id) => nodes[id] || null;
     let s = createSession();
-    const stepIds = [1, 2, 3, 4].map((n) => `wall_${n}_length`).concat(['width_1', 'diagonal_1', 'diagonal_2']);
+    const stepIds = [1, 2, 3, 4]
+      .map((n) => `wall_${n}_length`)
+      .concat(['width_1', 'diagonal_1', 'diagonal_2']);
     for (const id of stepIds) s = markMeasureLater(s, id);
     renderReviewPendenciesPanel(
       $,

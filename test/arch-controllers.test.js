@@ -16,7 +16,12 @@ import {
   MAX_SESSION_IMPORT_BYTES,
   sessionImportTooLargeMessage,
 } from '../js/app/adapters/fileAdapter.js';
-import { createSession, setBasicDescription, setWidePhoto, recordTripleMeasure } from '../js/domain/session.js';
+import {
+  createSession,
+  setBasicDescription,
+  setWidePhoto,
+  recordTripleMeasure,
+} from '../js/domain/session.js';
 import { ensureScope, ensureSettings, stepsForSession } from '../js/app/sessionHelpers.js';
 
 function mockStorage() {
@@ -442,7 +447,10 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     let r = proSeq.onProStepConfirmed('pro_door_1_offset');
     assert.equal(r.done, false);
     assert.deepEqual(opened, ['pro_door_1_width']);
-    assert.deepEqual(store.getState().proActiveCreationQueue, ['pro_door_1_width', 'pro_door_1_height']);
+    assert.deepEqual(store.getState().proActiveCreationQueue, [
+      'pro_door_1_width',
+      'pro_door_1_height',
+    ]);
 
     r = proSeq.onProStepConfirmed('pro_door_1_width');
     assert.equal(r.done, false);
@@ -496,7 +504,10 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
     const { proSeq } = makeProSequenceController(store);
     proSeq.onAddWall();
-    store.setState({ proPendingAction: { kind: 'turn', wallItemId: 'x' }, proActiveCreationQueue: ['y'] });
+    store.setState({
+      proPendingAction: { kind: 'turn', wallItemId: 'x' },
+      proActiveCreationQueue: ['y'],
+    });
     const r = proSeq.onUndoLast();
     assert.equal(r.ok, true);
     assert.equal(store.getState().session.proSequence.length, 0);
@@ -513,7 +524,8 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     proSeq.onAddWall();
     const wall = store.getState().session.proSequence[0];
     store.setState({
-      session: recordTripleMeasure(store.getState().session, wall.lengthMeasureId, 3200, 3200, 3200).session,
+      session: recordTripleMeasure(store.getState().session, wall.lengthMeasureId, 3200, 3200, 3200)
+        .session,
     });
     assert.ok(store.getState().session.measures[wall.lengthMeasureId]);
     const r = proSeq.onUndoLast();

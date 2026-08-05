@@ -32,7 +32,11 @@ export function createProSequenceController(store, deps) {
   /** Acrescenta uma parede e abre direto o formulário de comprimento dela. */
   function onAddWall() {
     const { session, item } = addProWall(getSession());
-    store.setState({ session, proActiveCreationQueue: [item.lengthMeasureId], proPendingAction: null });
+    store.setState({
+      session,
+      proActiveCreationQueue: [item.lengthMeasureId],
+      proPendingAction: null,
+    });
     deps.persist();
     deps.openGuideAtStepId(item.lengthMeasureId);
     return { ok: true, item };
@@ -103,7 +107,11 @@ export function createProSequenceController(store, deps) {
       });
       return { done: true, nextAction: 'turn' };
     }
-    store.setState({ proActiveCreationQueue: null, proPendingAction: null, guideListSubview: 'menu' });
+    store.setState({
+      proActiveCreationQueue: null,
+      proPendingAction: null,
+      guideListSubview: 'menu',
+    });
     return { done: true };
   }
 
@@ -136,7 +144,11 @@ export function createProSequenceController(store, deps) {
       detail === 'height'
         ? [wall.heightMeasureId]
         : detail === 'ceilingDrop'
-          ? [wall.ceilingDrop.startMeasureId, wall.ceilingDrop.endMeasureId, wall.ceilingDrop.depthMeasureId]
+          ? [
+              wall.ceilingDrop.startMeasureId,
+              wall.ceilingDrop.endMeasureId,
+              wall.ceilingDrop.depthMeasureId,
+            ]
           : [wall.plumb.deltaMeasureId, wall.plumb.heightMeasureId];
     store.setState({ proActiveCreationQueue: ids });
     deps.openGuideAtStepId(ids[0]);

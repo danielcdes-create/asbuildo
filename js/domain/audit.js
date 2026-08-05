@@ -460,7 +460,8 @@ export function auditAndRepairSession(session, opts = {}) {
   // isto, toda medida do Modo Profissional geraria um orphan_measure
   // falso-positivo em todo hydrate/auditoria.
   const catalog =
-    opts.catalogSteps || (s.guideViewMode === 'pro' ? [...GUIDE_STEPS, ...stepsFromProSequence(s)] : GUIDE_STEPS);
+    opts.catalogSteps ||
+    (s.guideViewMode === 'pro' ? [...GUIDE_STEPS, ...stepsFromProSequence(s)] : GUIDE_STEPS);
   for (const id of Object.keys(measures)) {
     const step = catalog.find((st) => st.id === id);
     if (!step && !isCustomMeasureId(id)) {

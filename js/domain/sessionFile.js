@@ -158,7 +158,8 @@ export function parseLibraryBackup(raw) {
   const sessions = [];
   for (const r of data.sessions) {
     if (!r || typeof r !== 'object') continue;
-    const id = typeof (/** @type {{ id?: unknown }} */ (r).id) === 'string' ? String(r.id).trim() : '';
+    const id =
+      typeof (/** @type {{ id?: unknown }} */ (r).id) === 'string' ? String(r.id).trim() : '';
     if (!id) continue; // sem ID não entra — mesma regra do arquivo de sessão
     sessions.push(hydrateSession({ ...r, id }));
   }

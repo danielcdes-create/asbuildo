@@ -71,7 +71,10 @@ describe('generateProWallElevationSvg', () => {
     s = recordTripleMeasure(s, updatedWall.ceilingDrop.depthMeasureId, 200, 200, 200).session;
     updatedWall = s.proSequence[0];
     const svgWithDrop = generateProWallElevationSvg(s, updatedWall, walkProSequence(s));
-    const pts = svgWithDrop.match(/points="([^"]+)"/)[1].trim().split(/\s+/);
+    const pts = svgWithDrop
+      .match(/points="([^"]+)"/)[1]
+      .trim()
+      .split(/\s+/);
     // contorno base tem 6 vértices; com degrau do rebaixo, +2.
     assert.equal(pts.length, 8);
   });
@@ -96,7 +99,7 @@ describe('generateProWallElevationSvg', () => {
     s = recordTripleMeasure(s, win.item.dimMeasureIds.opening_height, 1200, 1200, 1200).session;
 
     const svg = generateProWallElevationSvg(s, wall.item, walkProSequence(s));
-    const rects = (svg.match(/<rect[^>]*class="pev-opening"[^>]*>/g) || []);
+    const rects = svg.match(/<rect[^>]*class="pev-opening"[^>]*>/g) || [];
     assert.equal(rects.length, 2);
     assert.match(svg, /Porta/);
     assert.match(svg, /Janela/);

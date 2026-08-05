@@ -34,7 +34,9 @@ function escapeHtml(s) {
  * @returns {'dark'|'sun'}
  */
 function currentSvgTheme() {
-  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode') ? 'sun' : 'dark';
+  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
+    ? 'sun'
+    : 'dark';
 }
 
 /**
@@ -176,7 +178,8 @@ export function renderProElevationsPanel(el, session) {
   const theme = currentSvgTheme();
   const svgs = withHeight
     .map(
-      (wall) => `<div class="pro-elevation-card">${generateProWallElevationSvg(session, wall, walk, { theme })}</div>`
+      (wall) =>
+        `<div class="pro-elevation-card">${generateProWallElevationSvg(session, wall, walk, { theme })}</div>`
     )
     .join('');
   const missingLine = withoutHeight.length

@@ -238,7 +238,13 @@ describe('auditoria profunda — integração de dados', () => {
 
   it('sessão não-pro continua detectando orphan_measure normalmente (guarda de regressão)', () => {
     let s = createSession({ profileId: 'essential' });
-    s = { ...s, measures: { ...s.measures, totally_unknown_id_xyz: { id: 'totally_unknown_id_xyz', asBuiltMm: 100 } } };
+    s = {
+      ...s,
+      measures: {
+        ...s.measures,
+        totally_unknown_id_xyz: { id: 'totally_unknown_id_xyz', asBuiltMm: 100 },
+      },
+    };
     const r = auditAndRepairSession(s, { autoFix: true });
     assert.ok(r.findings.some((f) => f.code === 'orphan_measure'));
   });

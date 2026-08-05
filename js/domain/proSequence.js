@@ -152,9 +152,14 @@ export function addProOpening(session, typeId, hostWallId) {
     };
   }
   const order = nextOpeningOrder(sequence, typeId);
-  const dimEntries = buildDimStepsForInstance(typeId, order, (dimKey) => `pro_${typeId}_${order}_${dimKey}`, {
-    excludeDimKeys: positionDimKeysFor(typeId),
-  });
+  const dimEntries = buildDimStepsForInstance(
+    typeId,
+    order,
+    (dimKey) => `pro_${typeId}_${order}_${dimKey}`,
+    {
+      excludeDimKeys: positionDimKeysFor(typeId),
+    }
+  );
   /** @type {Record<string, string>} */
   const dimMeasureIds = {};
   for (const entry of dimEntries) dimMeasureIds[entry.dimKey] = entry.step.id;
@@ -241,7 +246,9 @@ export function undoLastProItem(session) {
     proSequence: sequence.slice(0, -1),
     measures,
     currentStepId:
-      session.currentStepId != null && staleIds.has(session.currentStepId) ? null : session.currentStepId,
+      session.currentStepId != null && staleIds.has(session.currentStepId)
+        ? null
+        : session.currentStepId,
     ...(last.kind === 'wall' ? { proSequenceClosed: false } : null),
   };
   return { ok: true, session: nextSession, removed: last };
@@ -525,7 +532,9 @@ export function detectSelfIntersections(wallSegments) {
 export function walkProSequence(session) {
   const sequence = sequenceOf(session);
   const walls = /** @type {ProWallItem[]} */ (sequence.filter((it) => it.kind === 'wall'));
-  const openingItems = /** @type {ProOpeningItem[]} */ (sequence.filter((it) => it.kind === 'opening'));
+  const openingItems = /** @type {ProOpeningItem[]} */ (
+    sequence.filter((it) => it.kind === 'opening')
+  );
 
   const wallMm = walls.map((w) => resolveMm(session, w.lengthMeasureId));
   let lastResolvedIndex = -1;
@@ -574,7 +583,8 @@ export function walkProSequence(session) {
 
   const closed = Boolean(session?.proSequenceClosed);
   const toleranceMm = Math.max(15, perimeterMm * 0.004);
-  const closeGapMm = closed && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
+  const closeGapMm =
+    closed && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
   const selfIntersections = detectSelfIntersections(wallSegments);
 
   const points = wallSegments.map((s) => s.from);
@@ -599,7 +609,8 @@ export function walkProSequence(session) {
     const hostSeg = wallSegments.find((s) => s.id === op.hostWallId);
     /** @type {Record<string, number|null>} */
     const dimsMm = {};
-    for (const [dimKey, id] of Object.entries(op.dimMeasureIds)) dimsMm[dimKey] = resolveMm(session, id);
+    for (const [dimKey, id] of Object.entries(op.dimMeasureIds))
+      dimsMm[dimKey] = resolveMm(session, id);
     if (!hostSeg) {
       // Parede-anfitriã ainda sem leitura (existe na sequência, mas o
       // segmento não foi resolvido acima) — não dá pra posicionar ainda.
@@ -679,7 +690,12 @@ export function walkProSequence(session) {
 // ---------------------------------------------------------------------------
 
 /** @type {Record<string, string>} */
-export const OPENING_LABEL = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina/persiana' };
+export const OPENING_LABEL = {
+  door: 'Porta',
+  window: 'Janela',
+  niche: 'Nicho',
+  curtain: 'Cortina/persiana',
+};
 
 /**
  * Prefixos de id do catálogo estático (GUIDE_STEPS) que o Modo Profissional
@@ -735,7 +751,14 @@ export function isProPositionalCatalogId(id) {
  * aparece em stepsForSession).
  * @type {string[]}
  */
-export const PRO_EXCLUDED_COUNT_KEYS = ['door', 'window', 'niche', 'curtain', 'wall_plumb', 'ceiling_drop'];
+export const PRO_EXCLUDED_COUNT_KEYS = [
+  'door',
+  'window',
+  'niche',
+  'curtain',
+  'wall_plumb',
+  'ceiling_drop',
+];
 
 /**
  * Um id `pro_*` pertence a um item da sequência (parede ou abertura) — ids
@@ -921,17 +944,29 @@ export function proFieldPositionForStep(session, stepId) {
         return { itemLabel: `Parede ${item.order} — pé-direito próprio`, index: 1, total: 1 };
       }
       if (item.ceilingDrop) {
-        const order = [item.ceilingDrop.startMeasureId, item.ceilingDrop.endMeasureId, item.ceilingDrop.depthMeasureId];
+        const order = [
+          item.ceilingDrop.startMeasureId,
+          item.ceilingDrop.endMeasureId,
+          item.ceilingDrop.depthMeasureId,
+        ];
         const idx = order.indexOf(stepId);
         if (idx >= 0) {
-          return { itemLabel: `Parede ${item.order} — rebaixo de teto`, index: idx + 1, total: order.length };
+          return {
+            itemLabel: `Parede ${item.order} — rebaixo de teto`,
+            index: idx + 1,
+            total: order.length,
+          };
         }
       }
       if (item.plumb) {
         const order = [item.plumb.deltaMeasureId, item.plumb.heightMeasureId];
         const idx = order.indexOf(stepId);
         if (idx >= 0) {
-          return { itemLabel: `Parede ${item.order} — desaprumo`, index: idx + 1, total: order.length };
+          return {
+            itemLabel: `Parede ${item.order} — desaprumo`,
+            index: idx + 1,
+            total: order.length,
+          };
         }
       }
     } else {
@@ -1044,7 +1079,9 @@ export function normalizeProSequence(raw) {
         id: rec.id,
         order,
         lengthMeasureId:
-          typeof rec.lengthMeasureId === 'string' ? rec.lengthMeasureId : `pro_wall_${order}_length`,
+          typeof rec.lengthMeasureId === 'string'
+            ? rec.lengthMeasureId
+            : `pro_wall_${order}_length`,
         turnDeg: Number.isFinite(rec.turnDeg)
           ? Math.min(180, Math.max(0, /** @type {number} */ (rec.turnDeg)))
           : 90,
@@ -1080,7 +1117,9 @@ export function normalizeProSequence(raw) {
         order,
         hostWallId: rec.hostWallId,
         offsetMeasureId:
-          typeof rec.offsetMeasureId === 'string' ? rec.offsetMeasureId : `pro_${typeId}_${order}_offset`,
+          typeof rec.offsetMeasureId === 'string'
+            ? rec.offsetMeasureId
+            : `pro_${typeId}_${order}_offset`,
         dimMeasureIds:
           rec.dimMeasureIds && typeof rec.dimMeasureIds === 'object'
             ? { .../** @type {Record<string,string>} */ (rec.dimMeasureIds) }

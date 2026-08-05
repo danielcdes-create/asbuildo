@@ -23,7 +23,12 @@ import {
   PRO_GLOBAL_CEILING_HEIGHT_ID,
 } from '../domain/proSequence.js';
 
-const OPENING_TYPE_LABEL = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina/persiana' };
+const OPENING_TYPE_LABEL = {
+  door: 'Porta',
+  window: 'Janela',
+  niche: 'Nicho',
+  curtain: 'Cortina/persiana',
+};
 const OPENING_TYPES = ['door', 'window', 'niche', 'curtain'];
 
 /**
@@ -32,7 +37,9 @@ const OPENING_TYPES = ['door', 'window', 'niche', 'curtain'];
  * @returns {'dark'|'sun'}
  */
 function currentSvgTheme() {
-  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode') ? 'sun' : 'dark';
+  return typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
+    ? 'sun'
+    : 'dark';
 }
 
 /**
@@ -182,7 +189,8 @@ function renderHostWallPicker(ctx, typeId) {
   const { escapeHtml, session, fmt } = ctx;
   const walls = /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
     (session.proSequence || []).filter((it) => it.kind === 'wall')
-  ).slice()
+  )
+    .slice()
     .reverse(); // mais recente primeiro — provavelmente a que o usuário está olhando agora
   const label = OPENING_TYPE_LABEL[typeId] || typeId;
   const rows = walls
@@ -195,7 +203,11 @@ function renderHostWallPicker(ctx, typeId) {
   // Prévia da planta acima da lista — pra casar "Parede 3" com o traço
   // certo no desenho, em vez de decorar números de cabeça (achado P3-7 da
   // auditoria de UX).
-  const planPreview = generateProFloorPlanSvg(ctx.walk, { width: 320, height: 200, theme: currentSvgTheme() });
+  const planPreview = generateProFloorPlanSvg(ctx.walk, {
+    width: 320,
+    height: 200,
+    theme: currentSvgTheme(),
+  });
   return `<div class="pro-picker" role="group" aria-labelledby="pro-picker-heading">
     <h4 id="pro-picker-heading">${escapeHtml(label)} — em qual parede?</h4>
     <div class="pro-plan-preview">${planPreview}</div>
@@ -231,7 +243,9 @@ function cornerPreviewSvg(interiorDeg) {
  * @param {string} wallItemId
  */
 function renderTurnPicker(ctx, wallItemId) {
-  const wall = (ctx.session.proSequence || []).find((it) => it.kind === 'wall' && it.id === wallItemId);
+  const wall = (ctx.session.proSequence || []).find(
+    (it) => it.kind === 'wall' && it.id === wallItemId
+  );
   const order = wall?.order ?? '?';
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
     <h4 id="pro-picker-heading">Parede ${order} — qual o ângulo deste canto?</h4>
@@ -318,9 +332,9 @@ function renderMain(ctx) {
   const { session } = ctx;
   const sequence = session.proSequence || [];
   const wallsById = new Map(
-    /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (sequence.filter((it) => it.kind === 'wall')).map(
-      (w) => [w.id, w]
-    )
+    /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
+      sequence.filter((it) => it.kind === 'wall')
+    ).map((w) => [w.id, w])
   );
   const lastId = sequence.length ? sequence[sequence.length - 1].id : null;
   const rows = sequence
@@ -334,8 +348,14 @@ function renderMain(ctx) {
     ? ''
     : '<p class="help-rule">Nenhum elemento ainda. Comece pela primeira parede — a mesma origem/sentido do resto do app: batente interno da porta de entrada.</p>';
   const wallCount = sequence.filter((it) => it.kind === 'wall').length;
-  const openingHint = wallCount === 0 ? '<p class="help-rule">Insira ao menos 1 parede antes de adicionar porta/janela/nicho/cortina.</p>' : '';
-  const closeHint = wallCount < 3 ? '<p class="help-rule">Insira ao menos 3 paredes antes de fechar o perímetro.</p>' : '';
+  const openingHint =
+    wallCount === 0
+      ? '<p class="help-rule">Insira ao menos 1 parede antes de adicionar porta/janela/nicho/cortina.</p>'
+      : '';
+  const closeHint =
+    wallCount < 3
+      ? '<p class="help-rule">Insira ao menos 3 paredes antes de fechar o perímetro.</p>'
+      : '';
 
   return `<div id="pro-plan-preview" class="pro-plan-preview">${generateProFloorPlanSvg(ctx.walk, { width: 340, height: 300, theme: currentSvgTheme() })}</div>
   ${countLineHtml(ctx)}
@@ -381,7 +401,9 @@ function wire(ctx, host) {
   });
   host.querySelectorAll('[data-wall-detail]').forEach((el) => {
     el.addEventListener('click', () => {
-      const detail = /** @type {'height'|'ceilingDrop'|'plumb'} */ (el.getAttribute('data-wall-detail'));
+      const detail = /** @type {'height'|'ceilingDrop'|'plumb'} */ (
+        el.getAttribute('data-wall-detail')
+      );
       const wallId = el.getAttribute('data-wall-id');
       if (detail && wallId) ctx.onToggleWallDetail(wallId, detail, true);
     });
@@ -396,7 +418,9 @@ function wire(ctx, host) {
   host.querySelectorAll('.pro-item-undo').forEach((el) => {
     el.addEventListener('click', () => ctx.onUndoLast());
   });
-  host.querySelector('.pro-picker-cancel')?.addEventListener('click', () => ctx.onCancelPendingAction());
+  host
+    .querySelector('.pro-picker-cancel')
+    ?.addEventListener('click', () => ctx.onCancelPendingAction());
   host.querySelectorAll('[data-type]').forEach((el) => {
     el.addEventListener('click', () => {
       const typeId = el.getAttribute('data-type');
@@ -426,7 +450,9 @@ function wire(ctx, host) {
   const otherBtn = host.querySelector('[data-turn-other]');
   const customBox = host.querySelector('#pro-turn-custom');
   otherBtn?.addEventListener('click', () => customBox?.classList.remove('hidden'));
-  const customInput = /** @type {HTMLInputElement|null} */ (host.querySelector('#pro-turn-custom-deg'));
+  const customInput = /** @type {HTMLInputElement|null} */ (
+    host.querySelector('#pro-turn-custom-deg')
+  );
   const miniPreview = host.querySelector('#pro-turn-mini-preview');
   const warning180 = host.querySelector('#pro-turn-180-warning');
   customInput?.addEventListener('input', () => {

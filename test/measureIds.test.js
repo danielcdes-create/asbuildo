@@ -209,7 +209,10 @@ describe('Modo Profissional — namespace pro_* não colide com ids/aliases lega
   it('resolveCanonicalMeasureId não altera ids pro_* (nunca casam com nenhum alias)', () => {
     assert.equal(resolveCanonicalMeasureId('pro_wall_7_length'), 'pro_wall_7_length');
     assert.equal(resolveCanonicalMeasureId('pro_door_2_offset'), 'pro_door_2_offset');
-    assert.equal(resolveCanonicalMeasureId('pro_ceiling_height_default'), 'pro_ceiling_height_default');
+    assert.equal(
+      resolveCanonicalMeasureId('pro_ceiling_height_default'),
+      'pro_ceiling_height_default'
+    );
   });
 
   it('migrateMeasureIdsDetailed passa ids pro_* direto, sem tentar migrar/agrupar com wall_N legado', () => {

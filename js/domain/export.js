@@ -120,9 +120,11 @@ function proSequenceReportLines(session, s) {
     }
   }
   lines.push('');
-  const perimeterText = `${formatLinear(walk.perimeterMm, s)} (${(walk.perimeterMm / 1000)
-    .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m)`;
-  const areaText = walk.areaMm2 != null ? formatArea(walk.areaMm2 / 1e6, s.locale) : '(perímetro não fechado)';
+  const perimeterText = `${formatLinear(walk.perimeterMm, s)} (${(
+    walk.perimeterMm / 1000
+  ).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m)`;
+  const areaText =
+    walk.areaMm2 != null ? formatArea(walk.areaMm2 / 1e6, s.locale) : '(perímetro não fechado)';
   lines.push(`Perímetro: ${perimeterText} · Área: ${areaText}`);
   if (walk.closed) {
     const gapOk = walk.closeGapMm != null && walk.closeGapMm <= walk.toleranceMm;

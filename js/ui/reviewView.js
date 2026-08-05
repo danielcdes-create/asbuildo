@@ -10,7 +10,11 @@ import { listFloorLevelResults, listWallPlumbResults } from '../domain/audit.js'
 import { formatFloorLevelReport, formatWallPlumbReport } from '../domain/plumb.js';
 import { computeDesignDelta } from '../domain/designCompare.js';
 import { instrumentLabel } from '../domain/export.js';
-import { renderPerimeterPanel, renderFloorPlanPanel, renderProElevationsPanel } from './reviewPanels.js';
+import {
+  renderPerimeterPanel,
+  renderFloorPlanPanel,
+  renderProElevationsPanel,
+} from './reviewPanels.js';
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';

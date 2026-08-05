@@ -85,7 +85,9 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
       'Parede(s) sem leitura no meio do percurso — o desenho está deslocado até você medir. Não use esta prévia para conferir a forma.'
     );
   } else if (walkResult.missingWallCount > 0) {
-    footerLines.push(`${walkResult.missingWallCount} parede(s) ainda sem leitura — prévia parcial.`);
+    footerLines.push(
+      `${walkResult.missingWallCount} parede(s) ainda sem leitura — prévia parcial.`
+    );
   }
   if (!walkResult.closed) {
     footerLines.push('Perímetro ainda não fechado.');
@@ -152,8 +154,14 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
         return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="5" stroke-linecap="round"><title>${escapeXml(label)} — ${escapeXml(fmtMm(widthMm))}</title></line>`;
       }
       const { dx, dy } = headingVector(o.wallHeading + 90);
-      const mmA = { x: point.x - dx * FALLBACK_HALF_MARK_MM, y: point.y - dy * FALLBACK_HALF_MARK_MM };
-      const mmB = { x: point.x + dx * FALLBACK_HALF_MARK_MM, y: point.y + dy * FALLBACK_HALF_MARK_MM };
+      const mmA = {
+        x: point.x - dx * FALLBACK_HALF_MARK_MM,
+        y: point.y - dy * FALLBACK_HALF_MARK_MM,
+      };
+      const mmB = {
+        x: point.x + dx * FALLBACK_HALF_MARK_MM,
+        y: point.y + dy * FALLBACK_HALF_MARK_MM,
+      };
       const a = toSvg(mmA, shiftedT);
       const b = toSvg(mmB, shiftedT);
       return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="3" stroke-linecap="round"><title>${escapeXml(label)} — largura ainda não medida</title></line>`;
@@ -164,7 +172,8 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   let gapMark = '';
   if (
     walkResult.wallSegments.length &&
-    (!walkResult.closed || (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm))
+    (!walkResult.closed ||
+      (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm))
   ) {
     const last = walkResult.wallSegments[walkResult.wallSegments.length - 1];
     const first = walkResult.wallSegments[0];

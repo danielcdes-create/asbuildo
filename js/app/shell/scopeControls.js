@@ -366,7 +366,9 @@ export function createScopeControls(api) {
       row.appendChild(panels);
       box.appendChild(row);
     }
-    const catalogForCount = isPro ? GUIDE_STEPS.filter((s) => !isProPositionalCatalogId(s.id)) : GUIDE_STEPS;
+    const catalogForCount = isPro
+      ? GUIDE_STEPS.filter((s) => !isProPositionalCatalogId(s.id))
+      : GUIDE_STEPS;
     const n = countActiveMeasures(catalogForCount, scope);
     const sum = $('scope-summary');
     if (sum) {

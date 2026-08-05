@@ -348,7 +348,10 @@ describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
     const legacy = { ...createSession({ profileId: 'essential' }) };
     delete legacy.guideViewMode;
     assert.equal(hydrateSession(legacy).guideViewMode, 'wizard');
-    const corrupted = { ...createSession({ profileId: 'essential' }), guideViewMode: 'professional' };
+    const corrupted = {
+      ...createSession({ profileId: 'essential' }),
+      guideViewMode: 'professional',
+    };
     assert.equal(hydrateSession(corrupted).guideViewMode, 'wizard');
   });
 });

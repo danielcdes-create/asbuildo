@@ -345,7 +345,12 @@ const PRO_DIM_LABEL_WORDS = {
 };
 
 /** @type {Record<string, string>} */
-const PRO_OPENING_TYPE_LABELS = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina/persiana' };
+const PRO_OPENING_TYPE_LABELS = {
+  door: 'Porta',
+  window: 'Janela',
+  niche: 'Nicho',
+  curtain: 'Cortina/persiana',
+};
 
 const PRO_WALL_LENGTH_RE = /^pro_wall_(\d+)_length$/;
 const PRO_WALL_HEIGHT_RE = /^pro_wall_(\d+)_height$/;
@@ -397,7 +402,12 @@ function proMeasureRoleFallback(id) {
 
   m = id.match(PRO_OPENING_OFFSET_RE);
   if (m && PRO_OPENING_TYPE_LABELS[m[1]]) {
-    return { role: 'length', label: `${PRO_OPENING_TYPE_LABELS[m[1]]} ${m[2]} — posição`, axis: 'X', fromNPA: false };
+    return {
+      role: 'length',
+      label: `${PRO_OPENING_TYPE_LABELS[m[1]]} ${m[2]} — posição`,
+      axis: 'X',
+      fromNPA: false,
+    };
   }
 
   m = id.match(PRO_OPENING_DIM_RE);
@@ -406,7 +416,12 @@ function proMeasureRoleFallback(id) {
     const base = MEASURE_ROLES[`${typeId}_1_${dimKey}`];
     if (base) {
       const word = PRO_DIM_LABEL_WORDS[dimKey] || dimKey.replace(/_/g, ' ');
-      return { role: base.role, axis: base.axis, fromNPA: base.fromNPA, label: `${PRO_OPENING_TYPE_LABELS[typeId]} ${n} — ${word}` };
+      return {
+        role: base.role,
+        axis: base.axis,
+        fromNPA: base.fromNPA,
+        label: `${PRO_OPENING_TYPE_LABELS[typeId]} ${n} — ${word}`,
+      };
     }
   }
 

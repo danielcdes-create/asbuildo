@@ -36,9 +36,16 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
 
   it('trena: spread 15 dentro da tolerância efetiva (15) → OK', () => {
     const s = createSession();
-    const { session, result } = recordTripleMeasure(s, 'wall_1_length', ...READINGS, '', undefined, {
-      instrument: 'tape',
-    });
+    const { session, result } = recordTripleMeasure(
+      s,
+      'wall_1_length',
+      ...READINGS,
+      '',
+      undefined,
+      {
+        instrument: 'tape',
+      }
+    );
     assert.equal(result.ok, true);
     const e = session.measures.wall_1_length;
     assert.equal(e.status, 'ok');
@@ -48,9 +55,16 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
 
   it('laser (d9): mesmas leituras excedem a base (5) → recoleta, como sempre', () => {
     const s = createSession();
-    const { session, result } = recordTripleMeasure(s, 'wall_1_length', ...READINGS, '', undefined, {
-      instrument: 'd9',
-    });
+    const { session, result } = recordTripleMeasure(
+      s,
+      'wall_1_length',
+      ...READINGS,
+      '',
+      undefined,
+      {
+        instrument: 'd9',
+      }
+    );
     assert.equal(result.ok, false);
     assert.equal(session.measures.wall_1_length.status, 'recollect');
   });
@@ -96,13 +110,7 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
     const s = recollectSession();
     const accepted = acceptSpreadMeasure(s, 'wall_1_length');
     assert.equal(accepted.ok, true);
-    const { session } = recordTripleMeasure(
-      accepted.session,
-      'wall_1_length',
-      3200,
-      3201,
-      3199
-    );
+    const { session } = recordTripleMeasure(accepted.session, 'wall_1_length', 3200, 3201, 3199);
     const e = session.measures.wall_1_length;
     assert.equal(e.spreadAccepted, false);
     assert.equal(e.status, 'ok');

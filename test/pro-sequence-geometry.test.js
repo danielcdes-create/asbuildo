@@ -29,7 +29,12 @@ function withProWalls(session, specs) {
     const r = addProWall(s);
     s = r.session;
     if (spec.turnDeg != null || spec.turnDirection != null) {
-      s = setProWallTurn(s, r.item.id, spec.turnDeg ?? r.item.turnDeg, spec.turnDirection ?? r.item.turnDirection);
+      s = setProWallTurn(
+        s,
+        r.item.id,
+        spec.turnDeg ?? r.item.turnDeg,
+        spec.turnDirection ?? r.item.turnDirection
+      );
     }
     s = recordTripleMeasure(s, r.item.lengthMeasureId, spec.mm, spec.mm, spec.mm).session;
     wallIds.push(r.item.id);
@@ -75,7 +80,11 @@ describe('walkProSequence — N-gono regular (ângulo livre, N ilimitado)', () =
   for (const n of [7, 9, 12]) {
     it(`N=${n}: lados iguais + giro 360/${n}° fecha dentro da tolerância`, () => {
       const turnDeg = 360 / n;
-      const specs = Array.from({ length: n }, () => ({ mm: 3000, turnDeg, turnDirection: /** @type {const} */ ('left') }));
+      const specs = Array.from({ length: n }, () => ({
+        mm: 3000,
+        turnDeg,
+        turnDirection: /** @type {const} */ ('left'),
+      }));
       let { session: s } = withProWalls(createSession({ profileId: 'essential' }), specs);
       s = closeProSequence(s);
       const r = walkProSequence(s);
@@ -83,13 +92,23 @@ describe('walkProSequence — N-gono regular (ângulo livre, N ilimitado)', () =
       assert.equal(r.wallSegments.length, n);
       assert.equal(r.selfIntersections.length, 0);
       assert.ok(r.closeGapMm != null, `N=${n} deveria ter closeGapMm calculado`);
-      assert.ok(r.closeGapMm < r.toleranceMm, `N=${n}: gap ${r.closeGapMm} deveria ficar sob a tolerância ${r.toleranceMm}`);
-      assert.ok(r.closeGapMm < 1, `N=${n}: polígono regular deveria fechar quase exatamente (gap=${r.closeGapMm})`);
+      assert.ok(
+        r.closeGapMm < r.toleranceMm,
+        `N=${n}: gap ${r.closeGapMm} deveria ficar sob a tolerância ${r.toleranceMm}`
+      );
+      assert.ok(
+        r.closeGapMm < 1,
+        `N=${n}: polígono regular deveria fechar quase exatamente (gap=${r.closeGapMm})`
+      );
     });
   }
 
   it('sem teto de paredes: 15 paredes é aceito e caminhado normalmente', () => {
-    const specs = Array.from({ length: 15 }, () => ({ mm: 2000, turnDeg: 24, turnDirection: /** @type {const} */ ('left') }));
+    const specs = Array.from({ length: 15 }, () => ({
+      mm: 2000,
+      turnDeg: 24,
+      turnDirection: /** @type {const} */ ('left'),
+    }));
     const { session: s } = withProWalls(createSession({ profileId: 'essential' }), specs);
     const r = walkProSequence(s);
     assert.equal(r.wallSegments.length, 15);
@@ -128,7 +147,10 @@ describe('walkProSequence — dados parciais/ausentes', () => {
   });
 
   it('closed=true mas com parede faltando: closeGapMm continua null (não estima fechamento incompleto)', () => {
-    let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [{ mm: 4000 }, { mm: 3000 }]);
+    let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [
+      { mm: 4000 },
+      { mm: 3000 },
+    ]);
     s = addProWall(s).session; // 3ª sem leitura
     s = closeProSequence(s);
     const r = walkProSequence(s);
@@ -251,7 +273,10 @@ describe('detectSelfIntersections', () => {
 
 describe('walkProSequence — buraco no meio do percurso (hasInteriorGap)', () => {
   it('parede sem leitura só na CAUDA (última): hasInteriorGap false — é só "prévia parcial"', () => {
-    const { session: s } = withProWalls(createSession({ profileId: 'essential' }), [{ mm: 4000 }, { mm: 3000 }]);
+    const { session: s } = withProWalls(createSession({ profileId: 'essential' }), [
+      { mm: 4000 },
+      { mm: 3000 },
+    ]);
     const withGap = addProWall(s).session; // 3ª sem leitura, no fim
     const r = walkProSequence(withGap);
     assert.equal(r.missingWallCount, 1);
@@ -298,7 +323,10 @@ describe('walkProSequence — perímetro e área', () => {
     const r = walkProSequence(s);
     assert.equal(r.perimeterMm, 14000);
     assert.ok(r.areaMm2 != null);
-    assert.ok(Math.abs(r.areaMm2 - 12_000_000) < 1, `área esperada ≈12.000.000 mm², veio ${r.areaMm2}`);
+    assert.ok(
+      Math.abs(r.areaMm2 - 12_000_000) < 1,
+      `área esperada ≈12.000.000 mm², veio ${r.areaMm2}`
+    );
   });
 
   it('perímetro NÃO fechado: areaMm2 é null (nunca estima área de polígono aberto)', () => {

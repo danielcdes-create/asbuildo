@@ -10,7 +10,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession, recordTripleMeasure, setGuideViewMode } from '../js/domain/session.js';
-import { stepsForSession, measureStepsForSession, measureProgressForSession } from '../js/app/sessionHelpers.js';
+import {
+  stepsForSession,
+  measureStepsForSession,
+  measureProgressForSession,
+} from '../js/app/sessionHelpers.js';
 import { buildFullMeasureChecklist } from '../js/domain/session.js';
 import {
   addProWall,
@@ -50,7 +54,10 @@ describe('stepsForSession — Modo Profissional', () => {
     let s = createSession({ profileId: 'kitchen_service' });
     s = setGuideViewMode(s, 'pro');
     const steps = stepsForSession(s);
-    assert.ok(steps.some((st) => /^pillar_1_/.test(st.id)), 'pilar deve continuar vindo do catálogo em modo pro');
+    assert.ok(
+      steps.some((st) => /^pillar_1_/.test(st.id)),
+      'pilar deve continuar vindo do catálogo em modo pro'
+    );
   });
 
   it('mantém módulos não-posicionais (fotos/segurança/MEP/acabamentos) intactos', () => {

@@ -7,7 +7,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildIllustratedReportHtml, exportHumanReport, exportCadBimJson } from '../js/domain/export.js';
+import {
+  buildIllustratedReportHtml,
+  exportHumanReport,
+  exportCadBimJson,
+} from '../js/domain/export.js';
 import {
   createSession,
   recordTripleMeasure,
