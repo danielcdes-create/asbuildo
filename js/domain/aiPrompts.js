@@ -1,0 +1,82 @@
+/**
+ * Prompts do pipeline IA as-built (Imagine line drawing + análise de escopo).
+ * Não inventa cotas numéricas — só clareza visual e lista de elementos a medir.
+ */
+
+import { PROFILES } from './profiles.js';
+
+/** Prompt de edição de imagem (Grok Imagine) — intent do usuário em campo. */
+export const LINE_DRAWING_PROMPT = `Transform the uploaded photograph into a pure black-and-white architectural line drawing of professional as-built survey quality. Use only clean, precise thin black outlines on a pure white background. Strictly preserve the exact original camera perspective, vanishing points, proportions, spatial relationships, and all geometric details without any distortion, artistic interpretation, or alteration.
+
+Accurately outline every permanent architectural and fixed element: tile grids on walls and floor, plumbing fixtures and exposed pipes, sinks, countertops, faucets, window frames and glazing divisions, door frames, ceiling details, wall outlets, and structural edges.
+
+Do not invent furniture that is not permanent. Do not add text, dimensions, arrows, or numbers. Output a clean survey sketch only.`;
+
+/**
+ * Prompt de análise (visão) → JSON de elementos necessários para o escopo.
+ */
+export function buildAnalysisSystemPrompt() {
+  return `You are an as-built survey assistant for residential cabinetry (marcenaria).
+You receive one or more architectural line-drawing style images of the SAME room, taken in ANTI-CLOCKWISE (counter-clockwise) order starting from the room entrance (photo 1 near the entry, then leftward around the perimeter).
+
+Your job: identify which FIXED architectural / built-in elements are present so the surveyor knows what to measure. Use ALL views together for a deeper inventory (elements may appear only on one wall/view).
+
+Rules:
+- Do NOT invent numeric dimensions (mm/cm). Never guess sizes.
+- Only mark what is VISIBLE or clearly implied as permanent in the images.
+- Prefer false-negative (omit) over inventing elements that are not there.
+- When several images are provided, treat them as sequential anti-clockwise coverage of the room (survey convention). Merge evidence across photos for counts (e.g. doors/windows on different walls).
+- Respond with ONLY valid JSON (no markdown fences), matching the schema.`;
+}
+
+/**
+ * @param {{ imageCount?: number, profileHint?: string }} [opts]
+ */
+export function buildAnalysisUserPrompt(opts = {}) {
+  const n = opts.imageCount || 1;
+  const profile =
+    typeof opts.profileHint === 'string' &&
+    Object.prototype.hasOwnProperty.call(PROFILES, opts.profileHint)
+      ? opts.profileHint
+      : 'unknown';
+  const orderNote =
+    n > 1
+      ? `Images are ordered 1…${n} in ANTI-CLOCKWISE survey order from the entrance (same convention as wall numbering: entry wall first, then CCW). Combine all views.`
+      : `Single overview image (if possible, treat entrance / main opening as reference for orientation).`;
+  return `Analyze these ${n} as-built line drawing image(s) of a room (profile hint: ${profile}).
+${orderNote}
+
+Return JSON with this exact shape:
+{
+  "summary": "one short sentence in Portuguese describing the room for the survey form (e.g. tipo de cômodo + portas/janelas/eletros notáveis). This may be used as the environment description field — no invented millimetre measures.",
+  "confidence": 0.0,
+  "elements": {
+    "wall": { "present": true, "count": 4, "notes": "" },
+    "width": { "present": true, "count": 1, "notes": "" },
+    "door": { "present": true|false, "count": 0-3, "notes": "" },
+    "window": { "present": true|false, "count": 0-3, "notes": "" },
+    "pillar": { "present": true|false, "count": 0-3, "notes": "" },
+    "ceiling_drop": { "present": true|false, "count": 0-3, "notes": "" },
+    "counter": { "present": true|false, "count": 0-3, "notes": "" },
+    "fridge": { "present": true|false, "count": 0-2, "notes": "" },
+    "stove": { "present": true|false, "count": 0-2, "notes": "" },
+    "sink": { "present": true|false, "count": 0-2, "notes": "" },
+    "baseboard": { "present": true|false, "count": 1, "notes": "" },
+    "outlet": { "present": true|false, "count": 0-3, "notes": "" },
+    "switch": { "present": true|false, "count": 0-3, "notes": "" },
+    "curtain": { "present": true|false, "count": 0-3, "notes": "" },
+    "floor_levelness": { "present": true|false, "count": 1, "notes": "recommend if floor looks uneven" },
+    "wall_plumb": { "present": true|false, "count": 1, "notes": "recommend if tall cabinetry walls" }
+  },
+  "omitModules": ["fridge", "stove"],
+  "suggestedProfileId": "generic|kitchen_service|bathroom|living|null"
+}
+
+Mapping notes:
+- fridge and stove are separate modules (present true/false independently)
+- sink → sink_tank module
+- curtain → curtains module
+- wall+width always needed (core)
+- omitModules: module ids that should be OFF because absent
+- count is how many instances to survey (1..max), not a physical mm measure`;
+}

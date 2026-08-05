@@ -1,0 +1,122 @@
+name: CI
+
+on:
+
+  push:
+
+    branches: [main, master]
+
+  pull_request:
+
+jobs:
+
+  smoke-node-min:
+
+    name: Smoke (Node 20.19)
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "20.19"
+
+          cache: npm
+
+          cache-dependency-path: package-lock.json
+
+      - name: Install locked dependencies
+
+        run: npm ci
+
+      - name: Health + server smoke
+
+        run: node --test test/health-endpoint.test.js test/dev-server-security.test.js
+
+      - name: Lint (widened scope)
+
+        run: npm run lint
+
+      - name: Prettier format check (FMT-01)
+
+        run: npm run format:check
+
+      - name: Typecheck (checkJs helpers)
+
+        run: npm run typecheck
+
+
+
+  test-audit:
+
+    name: Full suite + Playwright (Node 22)
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "22"
+
+          cache: npm
+
+          cache-dependency-path: package-lock.json
+
+      - name: Install locked dependencies
+
+        run: npm ci
+
+      - name: Install Playwright Chromium
+
+        run: npm run browser:install:ci
+
+      - name: Verify generated PWA manifest
+
+        run: npm run pwa:check
+
+      - name: Test
+
+        run: npm test
+
+      - name: Audit
+
+        run: npm run audit
+
+      - name: Final review gate
+
+        run: npm run review
+
+      - name: Exhaustive probe
+
+        run: npm run probe
+
+      - name: Coverage gate (c8 obrigatório, QA-01)
+
+        run: npm run coverage
+
+      - name: Lint domain/ui/app/scripts/tests (QA-03)
+
+        run: npm run lint
+
+      - name: Prettier format check (FMT-01)
+
+        run: npm run format:check
+
+      - name: Typecheck (QA-03)
+
+        run: npm run typecheck
+

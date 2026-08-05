@@ -1,0 +1,478 @@
+/**
+ * Modo Profissional — fluxo completo no guia real (Playwright), mesmo
+ * padrão de test/capture-mode-flow.test.js: inserir paredes com ângulos
+ * variados, adicionar uma abertura hospedada, desfazer só o último item,
+ * editar reabre o formulário certo, fechar perímetro com gap mostra aviso
+ * sem bloquear.
+ */
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function closeServer(server) {
+  if (!server.listening) return;
+  await new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+}
+
+/**
+ * Entra no guia já em Modo Profissional.
+ * @param {import('playwright').Page} page
+ * @param {string} origin
+ */
+async function startProGuide(page, origin) {
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await page.fill('#description', 'E2E Modo Profissional');
+  await page.setInputFiles('#photo-input', { name: 'room.png', mimeType: 'image/png', buffer: PNG });
+  await page.waitForFunction(() => document.querySelector('#wide-photo-count')?.textContent?.includes('1'));
+  await page.click('#btn-capture-mode-pro');
+  await page.click('#btn-start');
+  await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+  await page.waitForSelector('#pro-guide-view:not(.hidden)', { timeout: 10000 });
+}
+
+/**
+ * Preenche as 3 leituras do campo atualmente aberto e confirma.
+ * @param {import('playwright').Page} page
+ * @param {number} mm
+ */
+async function fillAndConfirm(page, mm) {
+  await page.fill('#r1', String(mm));
+  await page.fill('#r2', String(mm));
+  await page.fill('#r3', String(mm));
+  await page.click('#btn-field-confirm');
+}
+
+/**
+ * Adiciona uma parede com o ângulo/sentido padrão (90° esquerda).
+ * @param {import('playwright').Page} page
+ * @param {number} mm
+ */
+async function addWallDefault(page, mm) {
+  await page.click('#pro-btn-add-wall');
+  await page.waitForSelector('#step-title');
+  await fillAndConfirm(page, mm);
+  await page.waitForSelector('.pro-turn-picker');
+  await page.click('.pro-turn-default');
+  await page.waitForSelector('#pro-guide-view .pro-timeline');
+}
+
+describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
+  let browser;
+  let server;
+  let origin;
+
+  before(async () => {
+    browser = await chromium.launch({ headless: true });
+    server = createAsbuildoServer({ sessionToken: 'pro-guide-flow-secret' });
+    origin = await listen(server);
+  });
+
+  after(async () => {
+    await browser?.close();
+    await closeServer(server);
+  });
+
+  it('insere 4 paredes com ângulos variados: timeline correta, planta gerada', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+
+      await addWallDefault(page, 4000);
+      // 2ª parede: ângulo custom (não 90°) — testa o picker "Outro ângulo…".
+      // Input agora é o ÂNGULO INTERNO do canto (105°), não a deflexão —
+      // equivale à mesma geometria (turnDeg=75°, esquerda) que a versão
+      // anterior deste teste exercitava com a deflexão direto.
+      await page.click('#pro-btn-add-wall');
+      await fillAndConfirm(page, 3000);
+      await page.waitForSelector('.pro-turn-picker');
+      await page.click('[data-turn-other]');
+      await page.fill('#pro-turn-custom-deg', '105');
+      await page.click('#pro-turn-custom-confirm');
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+
+      await addWallDefault(page, 4000);
+      await addWallDefault(page, 3000);
+
+      const titles = await page.$$eval('.pro-item-title', (els) => els.map((e) => e.textContent));
+      assert.deepEqual(titles, ['Parede 1', 'Parede 2', 'Parede 3', 'Parede 4']);
+      const turnTexts = await page.$$eval('.pro-item-turn', (els) => els.map((e) => e.textContent));
+      assert.match(turnTexts[1], /105°/);
+
+      const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
+      assert.match(svg, /<polygon/);
+      assert.match(svg, /4 parede\(s\)/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('adiciona porta hospedada numa parede: timeline mostra posição + dimensões', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+      await addWallDefault(page, 3000);
+
+      await page.click('#pro-btn-add-opening');
+      await page.waitForSelector('.pro-picker-chip[data-type]');
+      await page.click('[data-type="door"]');
+      await page.waitForSelector('.pro-picker-row');
+      await page.click('[data-host-wall-id="prow_1"]');
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /posição na Parede 1/);
+
+      await fillAndConfirm(page, 500); // offset
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /largura/i);
+      await fillAndConfirm(page, 800); // width
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /altura/i);
+      await fillAndConfirm(page, 2100); // height
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+
+      const openingRow = await page.textContent('.pro-item-opening');
+      assert.match(openingRow, /Porta 1/);
+      assert.match(openingRow, /na Parede 1, a 500 mm do início/);
+      assert.match(openingRow, /800 mm.*2\.100 mm/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('desfazer remove só o último item; itens anteriores não ganham botão de desfazer', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+      await addWallDefault(page, 3000);
+
+      let undoButtons = await page.$$('.pro-item-undo');
+      assert.equal(undoButtons.length, 1);
+      const beforeCount = await page.$$eval('.pro-item', (els) => els.length);
+      await page.click('.pro-item-undo');
+      await page.waitForFunction(
+        (n) => document.querySelectorAll('.pro-item').length === n,
+        beforeCount - 1
+      );
+      const titles = await page.$$eval('.pro-item-title', (els) => els.map((e) => e.textContent));
+      assert.deepEqual(titles, ['Parede 1']);
+      undoButtons = await page.$$('.pro-item-undo');
+      assert.equal(undoButtons.length, 1); // agora só Parede 1 tem o botão
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('"Editar" reabre o formulário do item, "Voltar à sequência" retorna à timeline', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+
+      await page.click('.pro-item-wall .pro-item-edit');
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /Parede 1 — comprimento/);
+      const backText = await page.textContent('#btn-back-to-list');
+      assert.match(backText, /sequência/i);
+
+      await page.click('#btn-back-to-list');
+      await page.waitForSelector('#pro-guide-view:not(.hidden)');
+      const proHidden = await page.evaluate(() =>
+        document.getElementById('pro-guide-view')?.classList.contains('hidden')
+      );
+      assert.equal(proHidden, false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('fechar perímetro com gap intencional mostra aviso no SVG, sem bloquear a ação', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      // Retângulo levemente errado de propósito (3500 em vez de 3000) — gap real no fechamento.
+      await addWallDefault(page, 4000);
+      await addWallDefault(page, 3000);
+      await addWallDefault(page, 3500);
+      await addWallDefault(page, 3000);
+
+      await page.click('#pro-btn-toggle-close');
+      await page.waitForFunction(() =>
+        document.getElementById('pro-btn-toggle-close')?.textContent?.includes('Reabrir')
+      );
+      const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
+      assert.match(svg, /desvio de/i);
+      assert.match(svg, /pfp-gap/);
+      // Ação não ficou bloqueada — o botão continua clicável (reabre sem travar).
+      await page.click('#pro-btn-toggle-close');
+      await page.waitForFunction(() =>
+        document.getElementById('pro-btn-toggle-close')?.textContent?.includes('Fechar')
+      );
+    } finally {
+      await page.close();
+    }
+  });
+
+  // Achado de smoke test manual pós-implementação: a linha de contagem
+  // passou a mostrar perímetro/área (achado P2-6 da auditoria de UX), mas
+  // a primeira versão esqueceu de converter mm² → m² antes de formatar —
+  // "área 7.680.000 m²" em vez de "área 7,68 m²". Trava a conversão certa.
+  it('retângulo 3200×2400 fechado: linha de contagem mostra perímetro e ÁREA EM M² (não mm²)', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 3200);
+      await addWallDefault(page, 2400);
+      await addWallDefault(page, 3200);
+      await addWallDefault(page, 2400);
+      await page.click('#pro-btn-toggle-close');
+      await page.waitForFunction(() =>
+        document.getElementById('pro-btn-toggle-close')?.textContent?.includes('Reabrir')
+      );
+      const countText = await page.textContent('.pro-count-line');
+      assert.match(countText, /perímetro 11\.200 mm/);
+      assert.match(countText, /área 7,68 m²/);
+      assert.doesNotMatch(countText, /7\.680\.000/);
+      const closureText = await page.evaluate(
+        () => document.querySelector('#pro-guide-view .alert.success')?.textContent
+      );
+      assert.match(closureText, /desvio 0 mm/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('não fica troca de modo dentro do guia — segmented-control fica escondido em modo pro', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      const hidden = await page.evaluate(() =>
+        document.getElementById('guide-mode-toggle-wrap')?.classList.contains('hidden')
+      );
+      assert.equal(hidden, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  // Achado P0-1 da auditoria de UX: #pro-guide-view vinha DEPOIS de
+  // #free-guide-list no DOM, então o construtor da sequência ficava a até
+  // ~4 telas de rolagem do topo com a timeline cheia. Corrigido: ordem no
+  // DOM + barra de ações fixa (#pro-action-bar) que nunca sai da viewport.
+  it('layout: #pro-guide-view vem antes de #free-guide-list no DOM; #pro-action-bar continua na viewport mesmo com 8 paredes', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+
+      const domOrder = await page.evaluate(() => {
+        const html = document.getElementById('panel-guide').innerHTML;
+        return html.indexOf('id="pro-guide-view"') < html.indexOf('id="free-guide-list"');
+      });
+      assert.equal(domOrder, true);
+
+      for (let i = 0; i < 8; i++) await addWallDefault(page, 2000);
+
+      const bar = await page.evaluate(() => {
+        const el = document.getElementById('pro-action-bar');
+        const r = el.getBoundingClientRect();
+        return { hidden: el.classList.contains('hidden'), top: r.top, bottom: r.bottom, vh: window.innerHeight };
+      });
+      assert.equal(bar.hidden, false);
+      assert.ok(bar.top >= 0 && bar.bottom <= bar.vh, `barra fora da viewport: ${JSON.stringify(bar)}`);
+    } finally {
+      await page.close();
+    }
+  });
+
+  // Achados P0-3/P0-4 da auditoria de UX: os chevrons ‹ › da barra de
+  // polegar e a faixa numerada (#step-nav) navegavam/mostravam o catálogo
+  // ESTÁTICO inteiro, sem sentido nenhum em modo pro (sem "etapa anterior/
+  // próxima" linear). E #pro-action-bar nunca pode aparecer junto de
+  // #field-action-bar (teriam ações conflitantes na mesma zona do polegar).
+  it('dentro do formulário de uma parede em modo pro: chevrons de campo e #step-nav escondidos; barras fixas nunca visíveis juntas', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await page.click('#pro-btn-add-wall');
+      await page.waitForSelector('#step-title');
+
+      const state = await page.evaluate(() => ({
+        fieldPrevHidden: document.getElementById('btn-field-prev')?.classList.contains('hidden'),
+        fieldNextHidden: document.getElementById('btn-field-next')?.classList.contains('hidden'),
+        stepNavHidden: document.getElementById('step-nav')?.classList.contains('hidden'),
+        fieldBarHidden: document.getElementById('field-action-bar')?.classList.contains('hidden'),
+        proBarHidden: document.getElementById('pro-action-bar')?.classList.contains('hidden'),
+      }));
+      assert.equal(state.fieldPrevHidden, true);
+      assert.equal(state.fieldNextHidden, true);
+      assert.equal(state.stepNavHidden, true);
+      // Dentro do FORMULÁRIO, quem manda é a barra de polegar normal — a
+      // barra do percurso fica escondida (nunca as duas juntas).
+      assert.equal(state.fieldBarHidden, false);
+      assert.equal(state.proBarHidden, true);
+
+      // De volta à timeline (menu do builder): inverte — barra do percurso
+      // aparece, a de polegar some.
+      await fillAndConfirm(page, 3000);
+      await page.waitForSelector('.pro-turn-picker');
+      await page.click('.pro-turn-default');
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+      const back = await page.evaluate(() => ({
+        fieldBarHidden: document.getElementById('field-action-bar')?.classList.contains('hidden'),
+        proBarHidden: document.getElementById('pro-action-bar')?.classList.contains('hidden'),
+      }));
+      assert.equal(back.fieldBarHidden, true);
+      assert.equal(back.proBarHidden, false);
+    } finally {
+      await page.close();
+    }
+  });
+
+  // Achado P0-2 da auditoria de UX: ao confirmar o comprimento, o picker de
+  // ângulo abria fora da tela (o usuário via só a faixa de fotos e achava
+  // que nada tinha acontecido).
+  it('picker de ângulo fica dentro da viewport logo após confirmar o comprimento da parede', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await page.click('#pro-btn-add-wall');
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 3200);
+      await page.waitForSelector('.pro-turn-picker');
+      const rect = await page.evaluate(() => {
+        const el = document.querySelector('.pro-turn-picker');
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, vh: window.innerHeight };
+      });
+      assert.ok(
+        rect.top < rect.vh && rect.bottom > 0,
+        `picker fora da viewport: ${JSON.stringify(rect)}`
+      );
+      const focused = await page.evaluate(() => document.activeElement?.classList.contains('pro-turn-default'));
+      assert.equal(focused, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('ponta-a-ponta: 6 paredes (com ângulo não-reto) + 2 aberturas em paredes diferentes + fechar → revisão mostra planta E elevações por parede', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+
+      // Hexágono irregular: 5 paredes com o giro padrão (90° esquerda) e 1
+      // com ângulo interno custom (255°, reentrante — equivale à mesma
+      // geometria de "75° direita" no modelo antigo de deflexão) via "Outro
+      // ângulo…" — prova que o motor aceita ângulo/sentido livre, não só
+      // múltiplos de 90° à esquerda. Não precisa fechar perfeitamente pra
+      // este teste (só interessa que as 2 seções da revisão apareçam com
+      // conteúdo real).
+      for (let i = 0; i < 6; i++) {
+        await page.click('#pro-btn-add-wall');
+        await page.waitForSelector('#step-title');
+        await fillAndConfirm(page, 2500);
+        await page.waitForSelector('.pro-turn-picker');
+        if (i === 2) {
+          await page.click('[data-turn-other]');
+          await page.fill('#pro-turn-custom-deg', '255');
+          await page.click('#pro-turn-custom-confirm');
+        } else {
+          await page.click('.pro-turn-default');
+        }
+        await page.waitForSelector('#pro-guide-view .pro-timeline');
+      }
+
+      // Janela na Parede 1.
+      await page.click('#pro-btn-add-opening');
+      await page.waitForSelector('.pro-picker-chip[data-type]');
+      await page.click('[data-type="window"]');
+      await page.waitForSelector('.pro-picker-row');
+      await page.click('[data-host-wall-id="prow_1"]');
+      await fillAndConfirm(page, 300); // offset
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1000); // sill_height
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1200); // opening_height
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1000); // width
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+
+      // Nicho na Parede 4.
+      await page.click('#pro-btn-add-opening');
+      await page.waitForSelector('.pro-picker-chip[data-type]');
+      await page.click('[data-type="niche"]');
+      await page.waitForSelector('.pro-picker-row');
+      await page.click('[data-host-wall-id="prow_4"]');
+      await fillAndConfirm(page, 200); // offset
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 600); // width
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 400); // height
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 900); // depth
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 800); // floor_height
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+
+      // Pé-direito padrão do ambiente, pela lista não-posicional reaproveitada.
+      const ceilingRow = page.locator('.free-guide-row', { hasText: 'Pé-direito padrão do ambiente' });
+      await ceilingRow.click();
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 2700);
+      await page.waitForSelector('#pro-guide-view:not(.hidden), #free-guide-list:not(.hidden)');
+
+      await page.click('#pro-btn-toggle-close');
+      await page.waitForFunction(() =>
+        document.getElementById('pro-btn-toggle-close')?.textContent?.includes('Reabrir')
+      );
+
+      const wallCountText = await page.textContent('.pro-count-line');
+      assert.match(wallCountText, /6 parede\(s\)/);
+      assert.match(wallCountText, /2 abertura\(s\)/);
+
+      // Vai pra revisão — os 2 painéis novos (planta + elevações) precisam
+      // aparecer, sem depender do relatório baixável (esse já é coberto a
+      // fundo em test/illustrated-report.test.js no nível de domínio).
+      await page.click('#btn-to-review');
+      await page.waitForSelector('#panel-review:not(.hidden)');
+
+      const floorPlanSvg = await page.$eval('#floor-plan-panel', (el) => el.innerHTML);
+      assert.match(floorPlanSvg, /Planta livre/);
+      assert.match(floorPlanSvg, /6 parede/);
+
+      const elevationsHidden = await page.evaluate(() =>
+        document.getElementById('pro-elevations-panel')?.classList.contains('hidden')
+      );
+      assert.equal(elevationsHidden, false);
+      const elevationCards = await page.$$('.pro-elevation-card');
+      assert.equal(elevationCards.length, 6);
+      const elevationsHtml = await page.$eval('#pro-elevations-panel', (el) => el.innerHTML);
+      assert.match(elevationsHtml, /Janela/);
+      assert.match(elevationsHtml, /Nicho/);
+
+      const perimeterText = await page.textContent('#perimeter-panel');
+      assert.match(perimeterText, /Modo Profissional/);
+      assert.match(perimeterText, /fechado/);
+    } finally {
+      await page.close();
+    }
+  });
+});

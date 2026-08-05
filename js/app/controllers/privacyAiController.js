@@ -1,0 +1,360 @@
+/**
+ * Controller testável: privacidade + pipeline IA (sem DOM).
+ */
+
+import {
+  listWidePhotos,
+  listWidePhotoDataUrls,
+  listClarifiedPhotos,
+  setClarifiedPhotosFromPipeline,
+  addStepAttachment,
+  MAX_WIDE_PHOTOS,
+} from '../../domain/session.js';
+import {
+  mergeAnalysisIntoScope,
+  applyAnalysisToSession,
+  diffSurveyScopes,
+  buildPartialSuggestedScope,
+} from '../../domain/aiScope.js';
+import {
+  grantAiPhotoConsent,
+  hasAiPhotoConsent,
+  revokeAiPhotoConsent,
+} from '../../domain/privacy.js';
+import { isSafeImageDataUrl } from '../../domain/mediaPolicy.js';
+import { formatAiProxyStatusMessage, t } from '../../domain/i18n.js';
+
+export const AI_AUTO_PREF_KEY = 'asbuildo_ai_auto_pipeline';
+
+/**
+ * @param {import('../store.js').AppStore} store
+ * @param {{
+ *   network: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
+ *   persist: () => { ok: boolean },
+ *   storage?: ReturnType<import('../adapters/storageAdapter.js').createStorageAdapter>,
+ *   confirm?: (msg: string) => boolean,
+ *   localStorage?: Storage,
+ *   navigator?: Navigator,
+ * }} deps
+ */
+export function createPrivacyAiController(store, deps) {
+  const confirmFn = deps.confirm ?? ((msg) => globalThis.confirm(msg));
+  const ls = deps.localStorage ?? globalThis.localStorage;
+  const nav = deps.navigator ?? globalThis.navigator;
+
+  function locale() {
+    return store.getState().session?.settings?.locale;
+  }
+
+  function collectSessionPhotoDataUrls() {
+    const { session } = store.getState();
+    /** @type {string[]} */
+    const out = [];
+    const seen = new Set();
+    for (const u of listWidePhotoDataUrls(session)) {
+      if (!isSafeImageDataUrl(u) || seen.has(u)) continue;
+      seen.add(u);
+      out.push(u);
+      if (out.length >= MAX_WIDE_PHOTOS) break;
+    }
+    return out;
+  }
+
+  function isAiAutoPipelineEnabled(checked) {
+    if (typeof checked === 'boolean') return checked;
+    return Boolean(checked);
+  }
+
+  function loadAiAutoPref() {
+    try {
+      return ls.getItem(AI_AUTO_PREF_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function saveAiAutoPref(checked) {
+    try {
+      ls.setItem(AI_AUTO_PREF_KEY, checked ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function shouldAutoRunAiPipeline(checkboxChecked) {
+    const state = store.getState();
+    return (
+      isAiAutoPipelineEnabled(checkboxChecked) && state.aiProxyAvailable && !state.aiPipelineRunning
+    );
+  }
+
+  function ensureAiPhotoConsent() {
+    if (hasAiPhotoConsent()) return { ok: true, granted: true };
+    const accepted = confirmFn(t('ai.consent.dialog', locale()));
+    if (!accepted) return { ok: false, granted: false, reason: 'denied' };
+    const saved = grantAiPhotoConsent();
+    if (!saved.ok) return { ok: false, granted: false, error: saved.error };
+    return { ok: true, granted: true };
+  }
+
+  /**
+   * @param {{ confirmed?: boolean, scopeOverride?: import('../../domain/profiles.js').SurveyScope }} [opts]
+   */
+  function applyAiSuggestedScope(opts = {}) {
+    if (opts.confirmed !== true) {
+      return { ok: false, reason: 'not_confirmed' };
+    }
+    const state = store.getState();
+    if (!state.lastAiSuggestedScope && !state.lastAiAnalysis) {
+      return { ok: false, reason: 'no_suggestion' };
+    }
+    const result = applyAnalysisToSession(state.session, state.lastAiAnalysis, {
+      suggestedScope: opts.scopeOverride || state.lastAiSuggestedScope || undefined,
+      applyProfile: false,
+      fillDescription: 'if_empty',
+    });
+    let session = result.session;
+    for (const c of listClarifiedPhotos(session)) {
+      const add = addStepAttachment(session, 'setup_photos', {
+        dataUrl: c.dataUrl,
+        fileName: c.fileName || 'croqui-ia-asbuilt.jpg',
+      });
+      if (add.ok) session = add.session;
+      else break;
+    }
+    store.setState({
+      session,
+      lastAiSuggestedScope: result.after,
+    });
+    deps.persist();
+    return {
+      ok: true,
+      diff: result.diff,
+      descriptionFilled: Boolean(result.descriptionFilled),
+      session,
+    };
+  }
+
+  async function refreshAiStatus() {
+    const { session } = store.getState();
+    const loc = session?.settings?.locale || 'pt-BR';
+    const n = listWidePhotos(session).length;
+    if (typeof nav !== 'undefined' && nav.onLine === false) {
+      store.setState({ aiProxyAvailable: false });
+      return {
+        aiProxyAvailable: false,
+        message: t('ai.status.offline', loc, {
+          n: String(n),
+          max: String(MAX_WIDE_PHOTOS),
+        }),
+      };
+    }
+    try {
+      let res = await deps.network.fetchAiStatus();
+      if (res.status === 401) {
+        const sessionResponse = await deps.network.fetchDevSession();
+        if (sessionResponse.ok) {
+          res = await deps.network.fetchAiStatus();
+        }
+      }
+      if (res.status === 403) {
+        // Servidor alcançado mas peer não autorizado (LAN mode desligado,
+        // ou peer fora da rede privada mesmo com o modo ligado). Mensagem
+        // específica em vez do genérico "servidor não alcançado", que
+        // induz o usuário a tentar reiniciar um servidor que já está rodando.
+        store.setState({ aiProxyAvailable: false });
+        return {
+          aiProxyAvailable: false,
+          lanBlocked: true,
+          message: formatAiProxyStatusMessage(
+            { reachable: false, lanBlocked: true, widePhotoCount: n, maxWide: MAX_WIDE_PHOTOS },
+            loc
+          ),
+        };
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const st = await res.json();
+      store.setState({ aiProxyAvailable: Boolean(st.configured) });
+      return {
+        aiProxyAvailable: Boolean(st.configured),
+        message: formatAiProxyStatusMessage(
+          {
+            reachable: true,
+            configured: Boolean(st.configured),
+            chatModel: st.chatModel,
+            imageModel: st.imageModel,
+            message: st.message,
+            widePhotoCount: n,
+            maxWide: MAX_WIDE_PHOTOS,
+          },
+          loc
+        ),
+      };
+    } catch {
+      store.setState({ aiProxyAvailable: false });
+      return {
+        aiProxyAvailable: false,
+        message: formatAiProxyStatusMessage(
+          { reachable: false, widePhotoCount: n, maxWide: MAX_WIDE_PHOTOS },
+          loc
+        ),
+      };
+    }
+  }
+
+  /**
+   * Offline: entra na fila em vez de só falhar (§7.7 da UX spec) — não
+   * tenta o fetch, marca `aiPipelineQueued` e devolve `reason:'offline'`.
+   * Quem já escuta o evento `online` (domShell.js) reexecuta 1× ao voltar
+   * a rede, sem exigir clique novo do usuário.
+   */
+  async function onAiPipeline() {
+    const state = store.getState();
+    const photos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
+    if (!photos.length) {
+      return { ok: false, reason: 'no_photos' };
+    }
+    if (state.aiPipelineRunning) return { ok: false, reason: 'running' };
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      store.setState({ aiPipelineQueued: true });
+      return { ok: false, reason: 'offline', queued: true };
+    }
+    store.setState({ aiPipelineQueued: false });
+    const consent = ensureAiPhotoConsent();
+    if (!consent.ok) return { ok: false, reason: 'consent', consent };
+
+    store.setState({
+      aiPipelineRunning: true,
+      lastAiAnalysis: null,
+      lastAiSuggestedScope: null,
+    });
+
+    try {
+      const res = await deps.network.fetchAiPipeline({
+        images: photos,
+        profileHint: state.session.surveyScope?.profileId || 'generic',
+        currentScope: state.session.surveyScope,
+        applyProfile: false,
+      });
+      if (res.status === 403) {
+        // Mesmo achado do refreshAiStatus: peer não autorizado (LAN mode
+        // desligado no servidor, ou peer fora da rede privada).
+        throw new Error(t('ai.status.lanBlocked', locale()));
+      }
+      const data = await res.json().catch(() => ({}));
+
+      const clarifiedList = Array.isArray(data.clarified) ? data.clarified : [];
+      if (clarifiedList.length) {
+        // Usa o estado ATUAL (não `state`, capturado antes do await de rede
+        // acima) — do contrário, edições feitas pelo usuário enquanto o
+        // pipeline estava em voo seriam descartadas por este merge baseado
+        // em sessão obsoleta (achado #3 da auditoria 2026-07-25).
+        const session = setClarifiedPhotosFromPipeline(store.getState().session, clarifiedList);
+        store.setState({ session });
+        deps.persist();
+      }
+
+      const loc = locale();
+      if (!res.ok || data.ok === false) {
+        const nCl = listClarifiedPhotos(store.getState().session).length;
+        throw new Error(
+          (data.error || t('ai.pipeline.httpFail', loc, { status: String(res.status) })) +
+            (nCl ? t('ai.pipeline.sketchesKept', loc, { n: String(nCl) }) : '')
+        );
+      }
+
+      const lastAiAnalysis = data.analysis || null;
+      let lastAiSuggestedScope = data.suggestedScope || null;
+      if (!lastAiSuggestedScope && lastAiAnalysis) {
+        lastAiSuggestedScope = mergeAnalysisIntoScope(
+          store.getState().session.surveyScope,
+          lastAiAnalysis
+        );
+      }
+      store.setState({ lastAiAnalysis, lastAiSuggestedScope });
+
+      const pendingDiff = diffSurveyScopes(
+        store.getState().session.surveyScope,
+        lastAiSuggestedScope || store.getState().session.surveyScope
+      );
+
+      const nCl = listClarifiedPhotos(store.getState().session).length;
+      const lines = [];
+      lines.push(t('ai.pipeline.photosAnalyzed', loc, { n: String(photos.length) }));
+      lines.push(
+        nCl
+          ? t('ai.pipeline.sketchesSaved', loc, { n: String(nCl) })
+          : t('ai.pipeline.noSketch', loc)
+      );
+      if (data.analysis?.summary) lines.push(data.analysis.summary);
+      lines.push(
+        t('ai.pipeline.confidence', loc, {
+          pct: ((data.analysis?.confidence ?? 0) * 100).toFixed(0),
+        })
+      );
+      const omit = data.analysis?.omitModules || [];
+      if (omit.length) {
+        lines.push(t('ai.pipeline.omit', loc, { list: omit.join(', ') }));
+      }
+      const els = data.analysis?.elements || {};
+      const present = Object.entries(els)
+        .filter(([, v]) => v && v.present)
+        .map(([k, v]) => `${k}${v.count != null ? `×${v.count}` : ''}`);
+      if (present.length) {
+        lines.push(t('ai.pipeline.present', loc, { list: present.join(', ') }));
+      }
+      lines.push(t('ai.pipeline.notAppliedYet', loc));
+      lines.push(...pendingDiff.lines);
+      lines.push(t('ai.pipeline.reviewDiff', loc));
+
+      return {
+        ok: true,
+        summaryLines: lines,
+        statusMessage: t('ai.pipeline.doneStatus', loc, {
+          n: String(photos.length),
+        }),
+        canApply: Boolean(lastAiSuggestedScope),
+      };
+    } catch (e) {
+      store.setState({ lastAiAnalysis: null, lastAiSuggestedScope: null });
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : t('ai.pipeline.failManual', locale()),
+      };
+    } finally {
+      store.setState({ aiPipelineRunning: false });
+    }
+  }
+
+  function buildApplyScopeConfirmMessage() {
+    const state = store.getState();
+    if (!state.lastAiSuggestedScope && !state.lastAiAnalysis) return null;
+    const pendingScope =
+      state.lastAiSuggestedScope ||
+      mergeAnalysisIntoScope(state.session.surveyScope, state.lastAiAnalysis);
+    const pendingDiff = diffSurveyScopes(state.session.surveyScope, pendingScope);
+    return t('ai.apply.confirm', locale(), {
+      diff: pendingDiff.lines.join('\n'),
+    });
+  }
+
+  return {
+    collectSessionPhotoDataUrls,
+    isAiAutoPipelineEnabled,
+    loadAiAutoPref,
+    saveAiAutoPref,
+    shouldAutoRunAiPipeline,
+    ensureAiPhotoConsent,
+    applyAiSuggestedScope,
+    refreshAiStatus,
+    onAiPipeline,
+    buildApplyScopeConfirmMessage,
+    hasAiPhotoConsent,
+    grantAiPhotoConsent,
+    revokeAiPhotoConsent,
+    diffSurveyScopes,
+    mergeAnalysisIntoScope,
+    applyAnalysisToSession,
+    buildPartialSuggestedScope,
+  };
+}

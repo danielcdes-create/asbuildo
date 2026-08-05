@@ -18,21 +18,36 @@ export const NOTABLE_SLOPE_PERCENT = 0.5;
 export const HIGH_SLOPE_PERCENT = 1.0;
 
 /**
- * @typedef {object} SlopeResult
- * @property {boolean} ok
- * @property {string} [reason]
- * @property {number|null} h1Mm
- * @property {number|null} h2Mm
- * @property {number|null} lengthMm
- * @property {number|null} deltaHMm
- * @property {number|null} percent
- * @property {number|null} ratioX
- * @property {string|null} ratioLabel
- * @property {number|null} degrees
- * @property {'h1_higher'|'h2_higher'|'level'|null} whichHigher
- * @property {boolean} isLevel
- * @property {boolean} isNotable
- * @property {boolean} isHigh
+ * @typedef {{
+ *   ok: true,
+ *   h1Mm: number,
+ *   h2Mm: number,
+ *   lengthMm: number,
+ *   deltaHMm: number,
+ *   percent: number,
+ *   ratioX: number|null,
+ *   ratioLabel: string,
+ *   degrees: number,
+ *   whichHigher: 'h1_higher'|'h2_higher'|'level',
+ *   isLevel: boolean,
+ *   isNotable: boolean,
+ *   isHigh: boolean,
+ * } | {
+ *   ok: false,
+ *   reason: string,
+ *   h1Mm: null,
+ *   h2Mm: null,
+ *   lengthMm: null,
+ *   deltaHMm: null,
+ *   percent: null,
+ *   ratioX: null,
+ *   ratioLabel: null,
+ *   degrees: null,
+ *   whichHigher: null,
+ *   isLevel: boolean,
+ *   isNotable: boolean,
+ *   isHigh: boolean,
+ * }} SlopeResult
  */
 
 /**
@@ -138,7 +153,7 @@ function emptyFail(reason) {
  * para a inclinação máxima *naquela malha* — ainda precisa de L medido entre eles.
  *
  * @param {{ id: string, label?: string, heightMm: number }[]} points
- * @returns {{ ok: true, high: object, low: object, deltaHMm: number } | { ok: false, reason: string }}
+ * @returns {{ ok: true, high: { id: string, label?: string, heightMm: number }, low: { id: string, label?: string, heightMm: number }, deltaHMm: number } | { ok: false, reason: string }}
  */
 export function pickMaxDeltaHeightPair(points) {
   const valid = (points || []).filter(
@@ -191,6 +206,97 @@ export function computeMaxSlopeFromPoints(points, lengthBetweenExtremesMm) {
 }
 
 /**
+ * Revalida um slope persistido via computeSlope. Entradas inválidas → null.
+ * Nunca publica null mm / undefined % no corpo normalizado.
+ * @param {object|null|undefined} raw
+ * @returns {{
+ *   ok: true,
+ *   entry: object,
+ * } | {
+ *   ok: false,
+ *   reason: string,
+ *   rawId?: string,
+ * }}
+ */
+export function normalizeSlopeEntry(raw) {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, reason: 'entrada de inclinação ausente' };
+  }
+  const computed = computeSlope(raw.h1Mm, raw.h2Mm, raw.lengthMm);
+  if (!computed.ok) {
+    return {
+      ok: false,
+      reason: computed.reason || 'inclinação inválida',
+      rawId: typeof raw.id === 'string' ? raw.id : undefined,
+    };
+  }
+  const id =
+    typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim()
+      : `slope_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  return {
+    ok: true,
+    entry: {
+      id,
+      point1Id: String(raw.point1Id || 'p1'),
+      point2Id: String(raw.point2Id || 'p2'),
+      point1Label: String(raw.point1Label || raw.point1Id || 'Ponto 1'),
+      point2Label: String(raw.point2Label || raw.point2Id || 'Ponto 2'),
+      h1Mm: computed.h1Mm,
+      h2Mm: computed.h2Mm,
+      lengthMm: computed.lengthMm,
+      deltaHMm: computed.deltaHMm,
+      percent: computed.percent,
+      ratioLabel: computed.ratioLabel,
+      degrees: computed.degrees,
+      directionNote: typeof raw.directionNote === 'string' ? raw.directionNote.trim() : '',
+      whichHigher: computed.whichHigher,
+      isNotable: computed.isNotable,
+      isHigh: computed.isHigh,
+    },
+  };
+}
+
+/**
+ * Normaliza lista de slopes; descarta inválidos e reporta findings.
+ * @param {unknown} slopes
+ * @returns {{
+ *   slopes: object[],
+ *   findings: { code: string, severity: string, message: string, detail?: string, fixed?: boolean }[],
+ * }}
+ */
+export function normalizeSessionSlopes(slopes) {
+  /** @type {{ code: string, severity: string, message: string, detail?: string, fixed?: boolean }[]} */
+  const findings = [];
+  if (!Array.isArray(slopes)) {
+    findings.push({
+      code: 'slopes_array',
+      severity: 'info',
+      message: 'Lista de inclinações de teto inicializada.',
+      fixed: true,
+    });
+    return { slopes: [], findings };
+  }
+  /** @type {object[]} */
+  const out = [];
+  for (const raw of slopes) {
+    const n = normalizeSlopeEntry(raw);
+    if (n.ok) {
+      out.push(n.entry);
+      continue;
+    }
+    findings.push({
+      code: 'slope_invalid_removed',
+      severity: 'warn',
+      message: `Inclinação inválida removida: ${n.reason}`,
+      detail: n.rawId ? `id=${n.rawId}` : undefined,
+      fixed: true,
+    });
+  }
+  return { slopes: out, findings };
+}
+
+/**
  * Texto legível para croqui / export.
  * @param {SlopeResult} r
  * @param {{ point1Label?: string, point2Label?: string, directionNote?: string }} [meta]
@@ -221,8 +327,6 @@ export function formatSlopeReport(r, meta = {}) {
   } else if (r.isNotable) {
     lines.push('  ⚠ Inclinação ≥ 0,5% — merece registro detalhado (residencial).');
   }
-  lines.push(
-    '  Nota: se o piso também desnivelar, Δh do pé-direito combina teto+piso.'
-  );
+  lines.push('  Nota: se o piso também desnivelar, Δh do pé-direito combina teto+piso.');
   return lines.join('\n');
 }

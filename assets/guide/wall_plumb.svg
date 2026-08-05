@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" role="img" aria-label="Desaprumo de parede: Δx e H">
+  <rect width="320" height="200" fill="#f7f9fc"/>
+  <text x="12" y="22" font-family="system-ui,sans-serif" font-size="13" fill="#1a3a5c" font-weight="600">Desaprumo (prumo)</text>
+  <text x="12" y="40" font-family="system-ui,sans-serif" font-size="11" fill="#5a6a7a">Δx horizontal em altura H</text>
+  <!-- plumb reference -->
+  <line x1="120" y1="50" x2="120" y2="170" stroke="#a0aec0" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="100" y="48" font-family="system-ui,sans-serif" font-size="10" fill="#718096">prumo</text>
+  <!-- leaning wall -->
+  <line x1="120" y1="170" x2="160" y2="50" stroke="#2c5282" stroke-width="4"/>
+  <!-- delta x -->
+  <line x1="120" y1="55" x2="160" y2="55" stroke="#e53e3e" stroke-width="2"/>
+  <text x="128" y="48" font-family="system-ui,sans-serif" font-size="12" fill="#c53030" font-weight="600">Δx</text>
+  <!-- H -->
+  <line x1="175" y1="50" x2="175" y2="170" stroke="#38a169" stroke-width="2"/>
+  <text x="182" y="115" font-family="system-ui,sans-serif" font-size="12" fill="#276749" font-weight="600">H</text>
+  <text x="12" y="190" font-family="system-ui,sans-serif" font-size="11" fill="#4a5568">i (mm/m) = Δx/H × 1000 · ref. ~2 mm/m</text>
+</svg>

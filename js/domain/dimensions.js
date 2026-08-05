@@ -1,169 +1,428 @@
 /**
  * Ordem e notação de dimensões (nunca implícita).
  * Separador “×”; eixos X/Y/Z; grupos L × P × A ou C × L × A.
+ * IDs multi-instância: wall_1_*, door_1_*, fridge_1_*, etc.
  */
 
-import { formatLinear } from './units.js';
+import { formatLinear, formatNumber, fromMm } from './units.js';
 import { OBJECT_DIM_ORDERS } from './settings.js';
+import { resolveCanonicalMeasureId } from './measureIds.js';
+import { faceSymbol, normalizeFace } from './intExt.js';
+import { buildMeasureRoles, buildCountableKinds } from './elementCatalog.js';
 
 /**
- * Grupos de elementos com dimensões nomeadas (cozinha / área de serviço).
+ * Max de instâncias de um countKey (do catálogo). Fallback 1 se desconhecido.
+ * @param {string} countKey
+ * @param {number} [fallback=1]
+ */
+function maxOf(countKey, fallback = 1) {
+  const m = buildCountableKinds()[countKey]?.max;
+  return typeof m === 'number' && m >= 1 ? m : fallback;
+}
+
+/**
+ * Monta grupos L×P×A multi-instância a partir dos tetos do catálogo (F3.a).
+ * @returns {Record<string, object>}
+ */
+function buildElementGroups() {
+  /** @type {Record<string, object>} */
+  const g = {};
+  const maxFridge = maxOf('fridge', 2);
+  for (let n = 1; n <= maxFridge; n++) {
+    const fId = n === 1 ? 'fridge' : `fridge_${n}`;
+    g[fId] = {
+      id: fId,
+      label: `Geladeira ${n}`,
+      kind: 'object',
+      module: 'fridge',
+      width: `fridge_${n}_width`,
+      depth: `fridge_${n}_depth`,
+      height: `fridge_${n}_height`,
+      length: null,
+      frontNote: 'Frente = face das portas',
+    };
+    if (n > 1) g[`fridge_${n}`] = g[fId];
+    const sId = n === 1 ? 'stove' : `stove_${n}`;
+    g[sId] = {
+      id: sId,
+      label: `Fogão ${n}`,
+      kind: 'object',
+      module: 'stove',
+      width: `stove_${n}_width`,
+      depth: null,
+      height: null,
+      length: null,
+      frontNote: 'Frente = face do painel/manípulos',
+    };
+    if (n > 1) g[`stove_${n}`] = g[sId];
+    const kId = n === 1 ? 'sink' : `sink_${n}`;
+    g[kId] = {
+      id: kId,
+      label: `Pia/tanque ${n}`,
+      kind: 'object',
+      module: 'sink_tank',
+      width: `sink_${n}_outer`,
+      depth: null,
+      height: `sink_${n}_height`,
+      length: null,
+      frontNote: 'Largura externa da cuba',
+    };
+    if (n > 1) g[`sink_${n}`] = g[kId];
+  }
+  for (let n = 1; n <= maxOf('counter', 4); n++) {
+    const cId = n === 1 ? 'counter' : `counter_${n}`;
+    g[cId] = {
+      id: cId,
+      label: `Bancada ${n}`,
+      kind: 'object',
+      module: 'counter',
+      width: null,
+      depth: `counter_${n}_depth`,
+      height: `counter_${n}_height`,
+      length: `counter_${n}_length`,
+      frontNote: 'Frente = borda frontal do tampo',
+    };
+    if (n > 1) g[`counter_${n}`] = g[cId];
+  }
+  for (let n = 1; n <= maxOf('door', 6); n++) {
+    const dId = n === 1 ? 'door' : `door_${n}`;
+    g[dId] = {
+      id: dId,
+      label: `Porta ${n}`,
+      kind: 'opening',
+      module: 'door',
+      width: `door_${n}_width`,
+      depth: null,
+      height: `door_${n}_height`,
+      length: null,
+      frontNote: `Vão (Porta ${n})`,
+    };
+    if (n > 1) g[`door_${n}`] = g[dId];
+  }
+  for (let n = 1; n <= maxOf('window', 6); n++) {
+    const wId = n === 1 ? 'window' : `window_${n}`;
+    g[wId] = {
+      id: wId,
+      label: `Janela ${n}`,
+      kind: 'opening',
+      module: 'window',
+      width: `window_${n}_width`,
+      depth: null,
+      height: `window_${n}_opening_height`,
+      length: null,
+      frontNote: `Vão (Janela ${n})`,
+    };
+    if (n > 1) g[`window_${n}`] = g[wId];
+  }
+  for (let n = 1; n <= maxOf('pillar', 4); n++) {
+    const pId = n === 1 ? 'pillar' : `pillar_${n}`;
+    g[pId] = {
+      id: pId,
+      label: `Pilar ${n}`,
+      kind: 'object',
+      module: 'pillar',
+      width: `pillar_${n}_width`,
+      depth: `pillar_${n}_depth`,
+      height: null,
+      length: null,
+      frontNote: `Seções em planta (Pilar ${n})`,
+    };
+    if (n > 1) g[`pillar_${n}`] = g[pId];
+  }
+  for (let n = 1; n <= maxOf('curtain', 6); n++) {
+    const crId = n === 1 ? 'curtain' : `curtain_${n}`;
+    g[crId] = {
+      id: crId,
+      label: `Cortina/persiana ${n}`,
+      kind: 'opening',
+      module: 'curtains',
+      width: `curtain_${n}_opening_width`,
+      depth: `curtain_${n}_depth_clearance`,
+      height: `curtain_${n}_opening_height`,
+      length: null,
+      frontNote: `Vão + folga (cortina/persiana ${n})`,
+    };
+    if (n > 1) g[`curtain_${n}`] = g[crId];
+  }
+  for (let n = 1; n <= maxOf('baseboard', 4); n++) {
+    const id = `baseboard_${n}`;
+    g[id] = {
+      id,
+      label: `Rodapé ${n}`,
+      kind: 'finish',
+      module: 'baseboard',
+      width: null,
+      depth: `baseboard_${n}_thickness`,
+      height: `baseboard_${n}_height`,
+      length: null,
+      frontNote:
+        'Altura (NPA → topo) define sapata/recorte; espessura = projeção da parede. Anote quais paredes este trecho cobre.',
+      dimLabels: {
+        height: `Altura rodapé ${n}`,
+        depth: `Espessura / projeção ${n}`,
+      },
+    };
+  }
+  // F3.b — nichos L×P×A
+  for (let n = 1; n <= maxOf('niche', 6); n++) {
+    const id = n === 1 ? 'niche' : `niche_${n}`;
+    g[id] = {
+      id,
+      label: `Nicho ${n}`,
+      kind: 'object',
+      module: 'niche',
+      width: `niche_${n}_width`,
+      depth: `niche_${n}_depth`,
+      height: `niche_${n}_height`,
+      length: null,
+      frontNote: 'L × P × A internos do vão embutido',
+    };
+    if (n > 1) g[`niche_${n}`] = g[id];
+  }
+  // Corrida de armário — larguras de vão + profundidade
+  for (let n = 1; n <= maxOf('cabinet_run', 4); n++) {
+    const id = n === 1 ? 'cabinet_run' : `cabinet_run_${n}`;
+    g[id] = {
+      id,
+      label: `Corrida de armário ${n}`,
+      kind: 'object',
+      module: 'cabinet_run',
+      width: `cabinet_run_${n}_width_top`,
+      depth: `cabinet_run_${n}_depth_clear`,
+      height: `cabinet_run_${n}_height_left`,
+      length: null,
+      frontNote: 'Vão de marcenaria (largura topo + profundidade livre + altura esq.)',
+      dimLabels: {
+        width: `Largura topo corrida ${n}`,
+        depth: `Profundidade livre ${n}`,
+        height: `Altura esq. ${n}`,
+      },
+    };
+    if (n > 1) g[`cabinet_run_${n}`] = g[id];
+  }
+  for (let n = 1; n <= maxOf('ac_unit', 3); n++) {
+    const id = n === 1 ? 'ac_unit' : `ac_unit_${n}`;
+    g[id] = {
+      id,
+      label: `Split/AC ${n}`,
+      kind: 'object',
+      module: 'ac_unit',
+      width: `ac_unit_${n}_width`,
+      depth: `ac_unit_${n}_depth`,
+      height: null,
+      length: null,
+      frontNote: 'Evaporadora (largura × projeção)',
+    };
+    if (n > 1) g[`ac_unit_${n}`] = g[id];
+  }
+  for (let n = 1; n <= maxOf('shaft', 4); n++) {
+    const id = n === 1 ? 'shaft' : `shaft_${n}`;
+    g[id] = {
+      id,
+      label: `Prumada ${n}`,
+      kind: 'object',
+      module: 'shaft',
+      width: `shaft_${n}_width`,
+      depth: `shaft_${n}_depth`,
+      height: null,
+      length: null,
+      frontNote: 'Prumada/tubulação aparente',
+    };
+    if (n > 1) g[`shaft_${n}`] = g[id];
+  }
+  // alias legado: "baseboard" = trecho 1 (não duplicar no listFilled — ver filtro)
+  g.baseboard = g.baseboard_1;
+  return g;
+}
+
+/**
+ * Grupos de elementos com dimensões nomeadas (instâncias 1..N).
  * keys apontam para measure ids do guia.
  */
-export const ELEMENT_GROUPS = {
-  fridge: {
-    id: 'fridge',
-    label: 'Geladeira',
-    kind: 'object',
-    module: 'kitchen_appliances',
-    width: 'fridge_width',
-    depth: 'fridge_depth',
-    height: 'fridge_height',
-    length: null,
-    frontNote: 'Frente = face das portas',
-  },
-  stove: {
-    id: 'stove',
-    label: 'Fogão',
-    kind: 'object',
-    module: 'kitchen_appliances',
-    width: 'stove_width',
-    depth: null,
-    height: null,
-    length: null,
-    frontNote: 'Frente = face do painel/manípulos',
-  },
-  counter: {
-    id: 'counter',
-    label: 'Bancada',
-    kind: 'object',
-    module: 'counter',
-    width: null,
-    depth: 'counter_depth',
-    height: 'countertop_height',
-    length: 'counter_length',
-    frontNote: 'Frente = borda frontal do tampo',
-  },
-  door: {
-    id: 'door',
-    label: 'Porta 1',
-    kind: 'opening',
-    module: 'door',
-    width: 'door_1_width',
-    depth: null,
-    height: 'door_1_height',
-    length: null,
-    frontNote: 'Vão de passagem (instância 1; há Porta 2/3 se quantidade > 1)',
-  },
-  window: {
-    id: 'window',
-    label: 'Janela 1',
-    kind: 'opening',
-    module: 'window',
-    width: 'window_1_width',
-    depth: null,
-    height: 'window_1_opening_height',
-    length: null,
-    frontNote: 'Vão (instância 1; há Janela 2/3 se quantidade > 1)',
-  },
-};
+export const ELEMENT_GROUPS = buildElementGroups();
 
 /**
- * Papel dimensional de cada measure id (rótulos explícitos).
+ * Papéis dimensionais que NÃO pertencem a nenhum dos 13 tipos de elemento do
+ * catálogo (js/domain/elementCatalog.js): paredes/zonas de largura, diagonais,
+ * medidas extras, pé-direito (cantos/centro/perto do pilar/meio de parede) e
+ * os dois aliases legados de rodapé (baseboard_height/thickness — apontam
+ * para o trecho 1, mas nenhum id gerado pelo catálogo é "baseboard_height"
+ * sem número de instância, então não colidem com buildMeasureRoles()).
  * @type {Record<string, { role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }>}
  */
-export const MEASURE_ROLES = {
-  wall_A_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
-  wall_B_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
-  wall_C_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false },
-  width_zone_1: { role: 'width', label: 'Largura zona 1', axis: 'Y', fromNPA: false },
-  width_zone_2: { role: 'width', label: 'Largura zona 2', axis: 'Y', fromNPA: false },
-  width_zone_3: { role: 'width', label: 'Largura zona 3', axis: 'Y', fromNPA: false },
+const ROLES_AVULSOS = {
+  // paredes / larguras
+  wall_1_length: { role: 'length', label: 'Comprimento Parede 1', axis: 'X', fromNPA: false },
+  wall_2_length: { role: 'length', label: 'Comprimento Parede 2', axis: 'X', fromNPA: false },
+  wall_3_length: { role: 'length', label: 'Comprimento Parede 3', axis: 'X', fromNPA: false },
+  wall_4_length: { role: 'length', label: 'Comprimento Parede 4', axis: 'X', fromNPA: false },
+  wall_5_length: { role: 'length', label: 'Comprimento Parede 5', axis: 'X', fromNPA: false },
+  wall_6_length: { role: 'length', label: 'Comprimento Parede 6', axis: 'X', fromNPA: false },
+  width_1: { role: 'width', label: 'Largura zona 1', axis: 'Y', fromNPA: false },
+  width_2: { role: 'width', label: 'Largura zona 2', axis: 'Y', fromNPA: false },
+  width_3: { role: 'width', label: 'Largura zona 3', axis: 'Y', fromNPA: false },
+  diagonal_1: { role: 'diagonal', label: 'Diagonal 1', axis: null, fromNPA: false },
+  diagonal_2: { role: 'diagonal', label: 'Diagonal 2', axis: null, fromNPA: false },
+  // extras (custom_1…10 — F3.a)
   custom_1: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
   custom_2: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
   custom_3: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
   custom_4: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
   custom_5: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
-  pillar_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false },
-  pillar_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false },
-  fridge_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'fridge' },
-  fridge_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false, group: 'fridge' },
-  fridge_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'fridge' },
-  stove_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'stove' },
-  counter_length: { role: 'length', label: 'Comprimento', axis: 'X', fromNPA: false, group: 'counter' },
-  counter_depth: { role: 'depth', label: 'Profundidade', axis: 'Y', fromNPA: false, group: 'counter' },
-  countertop_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'counter' },
-  door_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'door' },
-  door_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'door' },
-  window_width: { role: 'width', label: 'Largura', axis: 'X', fromNPA: false, group: 'window' },
-  window_opening_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true, group: 'window' },
-  tank_height: { role: 'height', label: 'Altura', axis: 'Z', fromNPA: true },
-  outlet_height_main: { role: 'height', label: 'Altura tomada', axis: 'Z', fromNPA: true },
-  switch_height: { role: 'height', label: 'Altura interruptor', axis: 'Z', fromNPA: true },
-  baseboard_height: { role: 'height', label: 'Altura do rodapé', axis: 'Z', fromNPA: true },
-  baseboard_thickness: { role: 'depth', label: 'Espessura do rodapé', axis: 'Y', fromNPA: false },
-  ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_corner_4: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
+  custom_6: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
+  custom_7: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
+  custom_8: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
+  custom_9: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
+  custom_10: { role: 'custom', label: 'Medida extra', axis: null, fromNPA: false },
+  // aliases legados (roles) — resolveCanonical migra storage
+  baseboard_height: {
+    role: 'height',
+    label: 'Altura Rodapé 1',
+    axis: 'Z',
+    fromNPA: true,
+    group: 'baseboard_1',
+  },
+  baseboard_thickness: {
+    role: 'depth',
+    label: 'Espessura Rodapé 1',
+    axis: 'Y',
+    fromNPA: false,
+    group: 'baseboard_1',
+  },
+  ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito canto 1', axis: 'Z', fromNPA: true },
+  ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito canto 2', axis: 'Z', fromNPA: true },
+  ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito canto 3', axis: 'Z', fromNPA: true },
+  ceiling_corner_4: { role: 'ceiling', label: 'Pé-direito canto 4', axis: 'Z', fromNPA: true },
+  ceiling_corner_5: { role: 'ceiling', label: 'Pé-direito canto 5', axis: 'Z', fromNPA: true },
+  ceiling_corner_6: { role: 'ceiling', label: 'Pé-direito canto 6', axis: 'Z', fromNPA: true },
   ceiling_center: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
   ceiling_near_pillar: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_A: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_B: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  // portas / janelas / rebaixos (instâncias)
-  door_1_width: { role: 'width', label: 'Largura Porta 1', axis: 'X', fromNPA: false, group: 'door' },
-  door_1_height: { role: 'height', label: 'Altura Porta 1', axis: 'Z', fromNPA: true, group: 'door' },
-  door_1_to_corner: { role: 'length', label: 'Posição Porta 1', axis: 'X', fromNPA: false },
-  door_2_width: { role: 'width', label: 'Largura Porta 2', axis: 'X', fromNPA: false },
-  door_2_height: { role: 'height', label: 'Altura Porta 2', axis: 'Z', fromNPA: true },
-  door_2_to_corner: { role: 'length', label: 'Posição Porta 2', axis: 'X', fromNPA: false },
-  door_3_width: { role: 'width', label: 'Largura Porta 3', axis: 'X', fromNPA: false },
-  door_3_height: { role: 'height', label: 'Altura Porta 3', axis: 'Z', fromNPA: true },
-  door_3_to_corner: { role: 'length', label: 'Posição Porta 3', axis: 'X', fromNPA: false },
-  window_1_sill_height: { role: 'height', label: 'Peitoril Janela 1', axis: 'Z', fromNPA: true },
-  window_1_opening_height: {
-    role: 'height',
-    label: 'Altura vão Janela 1',
-    axis: 'Z',
-    fromNPA: true,
-    group: 'window',
-  },
-  window_1_width: { role: 'width', label: 'Largura Janela 1', axis: 'X', fromNPA: false, group: 'window' },
-  window_2_sill_height: { role: 'height', label: 'Peitoril Janela 2', axis: 'Z', fromNPA: true },
-  window_2_opening_height: { role: 'height', label: 'Altura vão Janela 2', axis: 'Z', fromNPA: true },
-  window_2_width: { role: 'width', label: 'Largura Janela 2', axis: 'X', fromNPA: false },
-  window_3_sill_height: { role: 'height', label: 'Peitoril Janela 3', axis: 'Z', fromNPA: true },
-  window_3_opening_height: { role: 'height', label: 'Altura vão Janela 3', axis: 'Z', fromNPA: true },
-  window_3_width: { role: 'width', label: 'Largura Janela 3', axis: 'X', fromNPA: false },
-  ceiling_drop_1_height_useful: {
-    role: 'ceiling',
-    label: 'Pé-dir. sob Rebaixo 1',
-    axis: 'Z',
-    fromNPA: true,
-  },
-  ceiling_drop_1_drop_depth: { role: 'height', label: 'Prof. Rebaixo 1', axis: 'Z', fromNPA: false },
-  ceiling_drop_2_height_useful: {
-    role: 'ceiling',
-    label: 'Pé-dir. sob Rebaixo 2',
-    axis: 'Z',
-    fromNPA: true,
-  },
-  ceiling_drop_2_drop_depth: { role: 'height', label: 'Prof. Rebaixo 2', axis: 'Z', fromNPA: false },
-  ceiling_drop_3_height_useful: {
-    role: 'ceiling',
-    label: 'Pé-dir. sob Rebaixo 3',
-    axis: 'Z',
-    fromNPA: true,
-  },
-  ceiling_drop_3_drop_depth: { role: 'height', label: 'Prof. Rebaixo 3', axis: 'Z', fromNPA: false },
+  ceiling_wall_mid_1: { role: 'ceiling', label: 'Pé-direito meio P1', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_2: { role: 'ceiling', label: 'Pé-direito meio P2', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_3: { role: 'ceiling', label: 'Pé-direito meio P3', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_4: { role: 'ceiling', label: 'Pé-direito meio P4', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_5: { role: 'ceiling', label: 'Pé-direito meio P5', axis: 'Z', fromNPA: true },
+  ceiling_wall_mid_6: { role: 'ceiling', label: 'Pé-direito meio P6', axis: 'Z', fromNPA: true },
 };
+
+/**
+ * Papel dimensional de cada measure id (rótulos explícitos).
+ *
+ * Combina ROLES_AVULSOS (acima) com os papéis dos 13 tipos de elemento do
+ * catálogo dirigido por dados (pilar, porta, janela, rebaixo, bancada,
+ * geladeira, fogão, pia, tomada/interruptor, rodapé, desnível de piso,
+ * desaprumo de parede, cortina/persiana), derivados de
+ * js/domain/elementCatalog.js's buildMeasureRoles() — fonte única de
+ * verdade para esses ids, nenhum dos quais colide com ROLES_AVULSOS.
+ * @type {Record<string, { role: string, label: string, axis: 'X'|'Y'|'Z'|null, fromNPA: boolean, group?: string }>}
+ */
+export const MEASURE_ROLES = {
+  ...ROLES_AVULSOS,
+  ...buildMeasureRoles(),
+};
+
+/**
+ * Rótulos de dimKey usados só pelo Modo Profissional (ids `pro_<typeId>_N_
+ * <dimKey>`, N = ordem própria do tipo, nunca casa com nenhum id do
+ * catálogo estático). role/axis/fromNPA são reaproveitados do MEASURE_ROLES
+ * já derivado do catálogo (instância 1 como referência — esses 3 campos não
+ * variam por instância, só o texto do label).
+ * @type {Record<string, string>}
+ */
+const PRO_DIM_LABEL_WORDS = {
+  width: 'largura',
+  height: 'altura',
+  depth: 'profundidade',
+  sill_height: 'peitoril',
+  opening_height: 'altura do vão',
+  opening_width: 'largura do vão',
+  floor_height: 'altura da base',
+  drop_height: 'queda',
+  track_height: 'altura do trilho',
+  side_left: 'folga esquerda',
+  side_right: 'folga direita',
+  depth_clearance: 'folga de profundidade',
+};
+
+/** @type {Record<string, string>} */
+const PRO_OPENING_TYPE_LABELS = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina/persiana' };
+
+const PRO_WALL_LENGTH_RE = /^pro_wall_(\d+)_length$/;
+const PRO_WALL_HEIGHT_RE = /^pro_wall_(\d+)_height$/;
+const PRO_WALL_DROP_RE = /^pro_wall_(\d+)_ceiling_drop_(start|end|depth)$/;
+const PRO_WALL_PLUMB_RE = /^pro_wall_(\d+)_plumb_(delta_x|height)$/;
+const PRO_OPENING_OFFSET_RE = /^pro_([a-z]+)_(\d+)_offset$/;
+const PRO_OPENING_DIM_RE = /^pro_([a-z]+)_(\d+)_(.+)$/;
+
+/**
+ * Fallback de rótulo pros ids do Modo Profissional — antes deste fallback,
+ * qualquer `pro_*` caía no genérico "Dimensão" (funcionalmente correto, só
+ * feio). Só cobre rótulo/eixo/NPA; não afeta resolução de id nem storage.
+ * @param {string} id
+ * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }|null}
+ */
+function proMeasureRoleFallback(id) {
+  let m = id.match(PRO_WALL_LENGTH_RE);
+  if (m) return { role: 'length', label: `Comprimento Parede ${m[1]}`, axis: 'X', fromNPA: false };
+
+  m = id.match(PRO_WALL_HEIGHT_RE);
+  if (m) return { role: 'height', label: `Pé-direito Parede ${m[1]}`, axis: 'Z', fromNPA: true };
+
+  m = id.match(PRO_WALL_DROP_RE);
+  if (m) {
+    const part = { start: 'início', end: 'fim', depth: 'profundidade' }[m[2]];
+    const isDepth = m[2] === 'depth';
+    return {
+      role: isDepth ? 'height' : 'length',
+      label: `Rebaixo Parede ${m[1]} — ${part}`,
+      axis: isDepth ? 'Z' : 'X',
+      fromNPA: isDepth,
+    };
+  }
+
+  m = id.match(PRO_WALL_PLUMB_RE);
+  if (m) {
+    const isDelta = m[2] === 'delta_x';
+    return {
+      role: isDelta ? 'length' : 'height',
+      label: isDelta ? `Desaprumo Parede ${m[1]} (Δx)` : `Desaprumo Parede ${m[1]} — altura ref.`,
+      axis: isDelta ? 'X' : 'Z',
+      fromNPA: !isDelta,
+    };
+  }
+
+  if (id === 'pro_ceiling_height_default') {
+    return { role: 'height', label: 'Pé-direito padrão do ambiente', axis: 'Z', fromNPA: true };
+  }
+
+  m = id.match(PRO_OPENING_OFFSET_RE);
+  if (m && PRO_OPENING_TYPE_LABELS[m[1]]) {
+    return { role: 'length', label: `${PRO_OPENING_TYPE_LABELS[m[1]]} ${m[2]} — posição`, axis: 'X', fromNPA: false };
+  }
+
+  m = id.match(PRO_OPENING_DIM_RE);
+  if (m && PRO_OPENING_TYPE_LABELS[m[1]]) {
+    const [, typeId, n, dimKey] = m;
+    const base = MEASURE_ROLES[`${typeId}_1_${dimKey}`];
+    if (base) {
+      const word = PRO_DIM_LABEL_WORDS[dimKey] || dimKey.replace(/_/g, ' ');
+      return { role: base.role, axis: base.axis, fromNPA: base.fromNPA, label: `${PRO_OPENING_TYPE_LABELS[typeId]} ${n} — ${word}` };
+    }
+  }
+
+  return null;
+}
 
 /**
  * @param {string} measureId
  * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }}
  */
 export function getMeasureRole(measureId) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const proFallback = proMeasureRoleFallback(id);
+  if (proFallback) return proFallback;
   return (
+    MEASURE_ROLES[id] ||
     MEASURE_ROLES[measureId] || {
       role: 'linear',
       label: 'Dimensão',
@@ -174,22 +433,34 @@ export function getMeasureRole(measureId) {
 }
 
 /**
- * Rótulo explícito para UI: "Largura (eixo X): 800 mm"
+ * Rótulo explícito para UI: "Largura (eixo X) [Lint]: 800 mm"
+ *
+ * `MEASURE_ROLES.label`/a palavra "eixo" são PT-BR fixos (dimensions.js fica
+ * livre do catálogo i18n de propósito — função pura de formatação). Para
+ * localizar em en-US, quem chama passa `opts.labelOverride`/`opts.axisWord`
+ * já traduzidos (ex. via `tMeasureLabel()`/`t('measure.axisWord', locale)`
+ * de js/domain/i18n.js) — achado médio #9 da auditoria 2026-07-25.
  * @param {string} measureId
  * @param {number|null} mm
  * @param {import('./settings.js').ProjectSettings} settings
+ * @param {{ face?: import('./intExt.js').MeasureFace, labelOverride?: string, axisWord?: string }} [opts]
  * @returns {string}
  */
-export function formatLabeledMeasure(measureId, mm, settings) {
+export function formatLabeledMeasure(measureId, mm, settings, opts = {}) {
   const role = getMeasureRole(measureId);
+  const label = typeof opts.labelOverride === 'string' ? opts.labelOverride : role.label;
+  const axisWord = typeof opts.axisWord === 'string' ? opts.axisWord : 'eixo';
   const val = formatLinear(mm, {
     unit: settings.unit,
     locale: settings.locale,
     precisionMm: settings.precisionMm,
   });
-  const axis = role.axis ? ` (eixo ${role.axis})` : '';
+  const axis = role.axis ? ` (${axisWord} ${role.axis})` : '';
   const npa = role.fromNPA && settings.heightsFromNPA ? ' [NPA]' : '';
-  return `${role.label}${axis}${npa}: ${val}`;
+  const face = normalizeFace(opts.face);
+  const sym = face ? faceSymbol(face, { role: role.role }) : '';
+  const faceTag = sym ? ` [${sym}]` : '';
+  return `${label}${axis}${npa}${faceTag}: ${val}`;
 }
 
 /**
@@ -202,11 +473,12 @@ export function formatLabeledMeasure(measureId, mm, settings) {
 export function formatObjectBox(dims, settings, opts = {}) {
   const orderId = opts.order || settings.objectDimOrder || 'LPA';
   const order = OBJECT_DIM_ORDERS[orderId] || OBJECT_DIM_ORDERS.LPA;
+  const custom = opts.dimLabels && typeof opts.dimLabels === 'object' ? opts.dimLabels : {};
   const map = {
-    width: { mm: dims.widthMm, label: 'Largura', axis: 'X' },
-    depth: { mm: dims.depthMm, label: 'Profundidade', axis: 'Y' },
-    height: { mm: dims.heightMm, label: 'Altura', axis: 'Z' },
-    length: { mm: dims.lengthMm, label: 'Comprimento', axis: 'X' },
+    width: { mm: dims.widthMm, label: custom.width || 'Largura', axis: 'X' },
+    depth: { mm: dims.depthMm, label: custom.depth || 'Profundidade', axis: 'Y' },
+    height: { mm: dims.heightMm, label: custom.height || 'Altura', axis: 'Z' },
+    length: { mm: dims.lengthMm, label: custom.length || 'Comprimento', axis: 'X' },
   };
 
   const parts = [];
@@ -232,8 +504,7 @@ export function formatObjectBox(dims, settings, opts = {}) {
   }
 
   const unit = settings.unit || 'mm';
-  const compact =
-    parts.length > 0 ? `${parts.join(' × ')} ${unit}` : '— (dimensões incompletas)';
+  const compact = parts.length > 0 ? `${parts.join(' × ')} ${unit}` : '— (dimensões incompletas)';
 
   let legend = `Ordem: ${order.labelPt}. Separador “×”. Unidade: ${unit}.`;
   if (opts.frontFace) legend += ` Frente: ${opts.frontFace}.`;
@@ -248,14 +519,93 @@ export function formatObjectBox(dims, settings, opts = {}) {
  * @param {keyof typeof ELEMENT_GROUPS} groupId
  * @param {import('./settings.js').ProjectSettings} settings
  */
+/**
+ * asBuiltMm válido (não N/A / ausente / a recoletar). Não inventa mm.
+ * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string, needsRecollect?: boolean }>} measures
+ * @param {string|null|undefined} id
+ * @returns {number|null}
+ */
+export function getMeasureAsBuiltMm(measures, id) {
+  if (!id || !measures || typeof measures !== 'object') return null;
+  const m = measures[id];
+  if (!m || typeof m !== 'object') return null;
+  if (m.notApplicable || m.status === 'absent') return null;
+  // Mesmo guard usado em perimeter.js/geometryHints.js/session.js — uma
+  // leitura marcada para recoleta não é as-built definitivo, mesmo que
+  // asBuiltMm ainda tenha um valor residual (achado médio #1 da auditoria
+  // 2026-07-25).
+  if (m.needsRecollect) return null;
+  if (m.asBuiltMm == null || !Number.isFinite(m.asBuiltMm)) return null;
+  return m.asBuiltMm;
+}
+
+/**
+ * Derivados de marcenaria a partir do rodapé (só mm reais).
+ * Aceita trecho N (baseboard_N_*) ou legado (baseboard_height/thickness → trecho 1).
+ * - toeKickHeightMm = altura do rodapé (sapata / recorte de módulo baixo)
+ * - usableDepthReductionMm = espessura/projeção (reduz profundidade útil do móvel)
+ * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string }>} measures
+ * @param {{ n?: number }} [opts] — trecho 1..3 (default: agrega todos os preenchidos; se n setado, só esse)
+ * @returns {{
+ *   heightMm: number|null,
+ *   projectionMm: number|null,
+ *   toeKickHeightMm: number|null,
+ *   usableDepthReductionMm: number|null,
+ *   segments: { n: number, heightMm: number|null, projectionMm: number|null }[],
+ *   lines: string[],
+ * }}
+ */
+export function deriveBaseboardCabinetryHints(measures, opts = {}) {
+  /** @type {{ n: number, heightMm: number|null, projectionMm: number|null }[]} */
+  const segments = [];
+  const onlyN = typeof opts.n === 'number' && opts.n >= 1 ? opts.n : null;
+  const maxBb = maxOf('baseboard', 4);
+  for (let n = 1; n <= maxBb; n++) {
+    if (onlyN != null && n !== onlyN) continue;
+    const heightMm =
+      getMeasureAsBuiltMm(measures, `baseboard_${n}_height`) ??
+      (n === 1 ? getMeasureAsBuiltMm(measures, 'baseboard_height') : null);
+    const projectionMm =
+      getMeasureAsBuiltMm(measures, `baseboard_${n}_thickness`) ??
+      (n === 1 ? getMeasureAsBuiltMm(measures, 'baseboard_thickness') : null);
+    if (heightMm == null && projectionMm == null) continue;
+    segments.push({ n, heightMm, projectionMm });
+  }
+  /** @type {string[]} */
+  const lines = [];
+  for (const seg of segments) {
+    const tag = segments.length > 1 ? ` (trecho ${seg.n})` : '';
+    if (seg.heightMm != null) {
+      lines.push(
+        `Sapata / recorte de módulo baixo${tag}: ${seg.heightMm} mm (altura do rodapé, NPA → topo).`
+      );
+    }
+    if (seg.projectionMm != null) {
+      lines.push(
+        `Projeção do rodapé${tag}: ${seg.projectionMm} mm (reduz profundidade útil do móvel junto à parede).`
+      );
+    }
+    if (seg.heightMm != null && seg.projectionMm != null) {
+      lines.push(
+        `Rodapé${tag} (resumo marcenaria): H=${seg.heightMm} mm · projeção=${seg.projectionMm} mm.`
+      );
+    }
+  }
+  const first = segments[0] || { heightMm: null, projectionMm: null };
+  return {
+    heightMm: first.heightMm,
+    projectionMm: first.projectionMm,
+    toeKickHeightMm: first.heightMm,
+    usableDepthReductionMm: first.projectionMm,
+    segments,
+    lines,
+  };
+}
+
 export function formatElementGroup(measures, groupId, settings) {
   const g = ELEMENT_GROUPS[groupId];
   if (!g) return null;
-  const get = (id) => {
-    if (!id) return null;
-    const m = measures[id];
-    return m && m.asBuiltMm != null ? m.asBuiltMm : null;
-  };
+  const get = (id) => getMeasureAsBuiltMm(measures, id);
   const box = formatObjectBox(
     {
       widthMm: get(g.width),
@@ -264,13 +614,26 @@ export function formatElementGroup(measures, groupId, settings) {
       lengthMm: get(g.length),
     },
     settings,
-    { frontFace: g.frontNote }
+    { frontFace: g.frontNote, dimLabels: g.dimLabels }
   );
+  /** @type {Record<string, unknown>} */
+  const extra = {};
+  const bbMatch = String(g.id || groupId).match(/^baseboard(?:_(\d+))?$/);
+  if (bbMatch || g.module === 'baseboard') {
+    const n = bbMatch?.[1] ? Number(bbMatch[1]) : g.id === 'baseboard' ? 1 : null;
+    const hints = deriveBaseboardCabinetryHints(measures, n != null ? { n } : {});
+    extra.cabinetryHints = hints;
+    if (hints.lines.length) {
+      extra.derivedLines = hints.lines;
+    }
+  }
   return {
     id: g.id,
     label: g.label,
     frontNote: g.frontNote,
+    module: g.module,
     ...box,
+    ...extra,
   };
 }
 
@@ -303,15 +666,23 @@ export function listFilledElementGroups(measures, settings, opts = {}) {
     }
   }
 
+  /** Evita duplicar aliases (ex.: baseboard === baseboard_1) */
+  const seenGroupIds = new Set();
   return Object.keys(ELEMENT_GROUPS)
     .map((id) => {
       const g = ELEMENT_GROUPS[id];
+      if (!g) return null;
+      // só a chave canônica do grupo (id do objeto); pula alias de mapa
+      if (id !== g.id && ELEMENT_GROUPS[g.id] === g) return null;
+      if (seenGroupIds.has(g.id)) return null;
       if (modules && g.module && !modules.has(g.module)) return null;
       if (allowed) {
         const dimIds = [g.width, g.depth, g.height, g.length].filter(Boolean);
         if (!dimIds.some((d) => allowed.has(d))) return null;
       }
-      return formatElementGroup(measures, id, settings);
+      const formatted = formatElementGroup(measures, id, settings);
+      if (formatted?.id) seenGroupIds.add(formatted.id);
+      return formatted;
     })
     .filter((g) => g && g.labeled.length > 0);
 }
@@ -330,12 +701,16 @@ export function formatTripleStats(entry, settings) {
       locale: settings.locale,
       precisionMm: settings.precisionMm,
     });
+  const evidence = (mm) =>
+    `${formatNumber(fromMm(mm, settings.unit), settings.locale, {
+      maxFractionDigits: 6,
+    })} ${settings.unit}`;
   const parts = [];
   if (entry.asBuiltMm != null) parts.push(`as-built ${f(entry.asBuiltMm)}`);
-  if (entry.meanMm != null) parts.push(`média ${f(entry.meanMm)}`);
-  if (entry.minMm != null) parts.push(`mín ${f(entry.minMm)}`);
-  if (entry.maxMm != null) parts.push(`máx ${f(entry.maxMm)}`);
-  if (entry.safeMm != null) parts.push(`seguro ${f(entry.safeMm)}`);
-  if (entry.medianMm != null) parts.push(`mediana ${f(entry.medianMm)}`);
+  if (entry.meanMm != null) parts.push(`média estatística ${evidence(entry.meanMm)}`);
+  if (entry.minMm != null) parts.push(`mín ${evidence(entry.minMm)}`);
+  if (entry.maxMm != null) parts.push(`máx ${evidence(entry.maxMm)}`);
+  if (entry.safeMm != null) parts.push(`seguro ${evidence(entry.safeMm)}`);
+  if (entry.medianMm != null) parts.push(`mediana ${evidence(entry.medianMm)}`);
   return parts.join(' · ') || '—';
 }

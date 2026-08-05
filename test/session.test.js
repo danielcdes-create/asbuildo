@@ -5,6 +5,7 @@ import {
   hasWidePhoto,
   hasBasicDescription,
   canAccessMeasureGuide,
+  canContinueSurvey,
   setWidePhoto,
   setBasicDescription,
   advanceFromIntake,
@@ -16,9 +17,11 @@ import {
   goToReview,
   exportSummaryText,
 } from '../js/domain/session.js';
+import { stripSessionPhoto } from '../js/domain/sessionLibrary.js';
 import { getAllSteps, getMeasureSteps } from '../js/domain/guide.js';
 
-const FAKE_PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const FAKE_PHOTO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 describe('gate foto ampla + descrição', () => {
   it('sessão nova não tem foto nem descrição e não acessa o guia', () => {
@@ -34,7 +37,7 @@ describe('gate foto ampla + descrição', () => {
     const r = getMeasureStepsIfAllowed(s, getAllSteps());
     assert.equal(r.ok, false);
     assert.equal(r.steps.length, 0);
-    assert.match(r.error, /foto ampla|descrição/i);
+    assert.match(r.reason, /foto ampla|descrição/i);
   });
 
   it('bloquear com só foto (sem descrição)', () => {
@@ -46,7 +49,7 @@ describe('gate foto ampla + descrição', () => {
     assert.equal(r.ok, false);
     const adv = advanceFromIntake(s);
     assert.equal(adv.ok, false);
-    assert.match(adv.error, /descrição/i);
+    assert.match(adv.reason, /descrição/i);
   });
 
   it('bloquear com só descrição (sem foto)', () => {
@@ -58,7 +61,7 @@ describe('gate foto ampla + descrição', () => {
     assert.equal(r.ok, false);
     const adv = advanceFromIntake(s);
     assert.equal(adv.ok, false);
-    assert.match(adv.error, /foto/i);
+    assert.match(adv.reason, /foto/i);
   });
 
   it('com foto e descrição, orientações de medida ficam disponíveis', () => {
@@ -77,6 +80,30 @@ describe('gate foto ampla + descrição', () => {
     assert.equal(adv.session.stage, 'guided_measure');
   });
 
+  it('setWidePhoto rejeita URL não-data:image (alinha hasWidePhoto)', () => {
+    let s = createSession();
+    s = setWidePhoto(s, 'https://cdn.example/foto.jpg', 'x.jpg');
+    assert.equal(s.widePhotoDataUrl, null);
+    assert.equal(hasWidePhoto(s), false);
+    s = setWidePhoto(s, FAKE_PHOTO, 'ok.png');
+    assert.equal(hasWidePhoto(s), true);
+  });
+
+  it('canContinueSurvey após strip de cota (sem foto) se já no guia', () => {
+    let s = createSession();
+    s = setWidePhoto(s, FAKE_PHOTO, 'a.png');
+    s = setBasicDescription(s, 'Cozinha em medição');
+    s = { ...s, stage: 'guided_measure' };
+    assert.equal(canAccessMeasureGuide(s), true);
+    assert.equal(canContinueSurvey(s), true);
+    s = stripSessionPhoto(s);
+    s = { ...s, stage: 'guided_measure' };
+    assert.equal(hasWidePhoto(s), false);
+    assert.equal(canAccessMeasureGuide(s), false);
+    assert.equal(canContinueSurvey(s), true, 'não expulsa mid-guia só por falta de foto');
+    assert.equal(goToReview(s).stage, 'review');
+  });
+
   it('descrição só com espaços não conta', () => {
     let s = createSession();
     s = setWidePhoto(s, FAKE_PHOTO);
@@ -90,45 +117,48 @@ describe('recordTripleMeasure na sessão', () => {
     let s = createSession({ toleranceMm: 5 });
     s = setWidePhoto(s, FAKE_PHOTO);
     s = setBasicDescription(s, 'Teste');
-    const ok = recordTripleMeasure(s, 'wall_A_length', 2000, 2001, 1999);
+    const ok = recordTripleMeasure(s, 'wall_1_length', 2000, 2001, 1999);
     assert.equal(ok.result.ok, true);
-    assert.equal(ok.session.measures.wall_A_length.asBuiltMm, 2000);
-    assert.equal(ok.session.measures.wall_A_length.finalMm, 2000);
-    assert.equal(ok.session.measures.wall_A_length.safeMm, 1999);
-    assert.equal(ok.session.measures.wall_A_length.minMm, 1999);
-    assert.equal(ok.session.measures.wall_A_length.maxMm, 2001);
-    assert.equal(ok.session.measures.wall_A_length.needsRecollect, false);
+    assert.equal(ok.session.measures.wall_1_length.asBuiltMm, 2000);
+    assert.equal(ok.session.measures.wall_1_length.finalMm, 2000);
+    assert.equal(ok.session.measures.wall_1_length.safeMm, 1999);
+    assert.equal(ok.session.measures.wall_1_length.minMm, 1999);
+    assert.equal(ok.session.measures.wall_1_length.maxMm, 2001);
+    assert.equal(ok.session.measures.wall_1_length.needsRecollect, false);
 
-    const bad = recordTripleMeasure(ok.session, 'wall_B_length', 1000, 1020, 1010);
+    const bad = recordTripleMeasure(ok.session, 'wall_2_length', 1000, 1020, 1010);
     assert.equal(bad.result.ok, false);
-    assert.equal(bad.session.measures.wall_B_length.finalMm, null);
-    assert.equal(bad.session.measures.wall_B_length.asBuiltMm, null);
-    assert.equal(bad.session.measures.wall_B_length.needsRecollect, true);
+    assert.equal(bad.session.measures.wall_2_length.finalMm, null);
+    assert.equal(bad.session.measures.wall_2_length.asBuiltMm, null);
+    assert.equal(bad.session.measures.wall_2_length.needsRecollect, true);
     // variação observada não é apagada
-    assert.equal(bad.session.measures.wall_B_length.minMm, 1000);
-    assert.equal(bad.session.measures.wall_B_length.maxMm, 1020);
+    assert.equal(bad.session.measures.wall_2_length.minMm, 1000);
+    assert.equal(bad.session.measures.wall_2_length.maxMm, 1020);
   });
 
   it('exportSummaryText lista as-built, seguro e recoletas', () => {
     let s = createSession();
     s = setWidePhoto(s, FAKE_PHOTO);
     s = setBasicDescription(s, 'Cozinha de teste');
-    s = recordTripleMeasure(s, 'wall_A_length', 3000, 3000, 3000).session;
+    s = recordTripleMeasure(s, 'wall_1_length', 3000, 3000, 3000).session;
     s = goToReview(s);
-    const text = exportSummaryText(s, getMeasureSteps());
-    assert.match(text, /wall_A_length/);
+    const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
+    assert.match(text, /wall_1_length/);
     assert.match(text, /as-built|3000|3\.000/);
     assert.match(text, /mín|seguro/i);
     assert.match(text, /ASBUILDO/);
     assert.match(text, /mm|SI|NPA/i);
+    assert.match(text, /ANTI-HORÁR|anti-horár|entrada/i);
   });
 
   it('markMeasureAbsent: sem número inventado; conta como resolvido', () => {
     let s = createSession();
     s = setWidePhoto(s, FAKE_PHOTO);
     s = setBasicDescription(s, 'Sem rodapé na parede C');
+    // legado ou canônico → grava em baseboard_1_height
     s = markMeasureAbsent(s, 'baseboard_height', 'Parede C e atrás da geladeira: sem rodapé');
-    const e = s.measures.baseboard_height;
+    const e = s.measures.baseboard_1_height || s.measures.baseboard_height;
+    assert.ok(e);
     assert.equal(e.notApplicable, true);
     assert.equal(e.status, 'absent');
     assert.equal(e.asBuiltMm, null);
@@ -137,10 +167,11 @@ describe('recordTripleMeasure na sessão', () => {
     assert.match(e.notes, /sem rodapé/i);
 
     const text = exportSummaryText(s, getMeasureSteps());
-    assert.match(text, /baseboard_height/);
+    assert.match(text, /baseboard_1_height|baseboard_height/);
     assert.match(text, /AUSENTE|N\/A/i);
 
     s = clearMeasureAbsent(s, 'baseboard_height');
+    assert.equal(s.measures.baseboard_1_height, undefined);
     assert.equal(s.measures.baseboard_height, undefined);
     assert.equal(isMeasureResolved(undefined), false);
   });

@@ -1,0 +1,179 @@
+/**
+ * Gera o manifesto de precache a partir do grafo ESM real da aplicação.
+ *
+ * Uso:
+ *   node scripts/build-pwa.mjs
+ *   node scripts/build-pwa.mjs --check
+ *   node scripts/build-pwa.mjs --root <diretório>
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function cliValue(name) {
+  const index = process.argv.indexOf(name);
+  return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : null;
+}
+
+function toPosix(relativePath) {
+  return relativePath.split(path.sep).join('/');
+}
+
+async function isFile(filePath) {
+  try {
+    return (await fs.stat(filePath)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {string} directory
+ * @returns {Promise<string[]>}
+ */
+async function listFilesRecursive(directory) {
+  if (!(await isFile(directory))) {
+    try {
+      const entries = await fs.readdir(directory, { withFileTypes: true });
+      const nested = await Promise.all(
+        entries
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((entry) => {
+            const absolute = path.join(directory, entry.name);
+            return entry.isDirectory()
+              ? listFilesRecursive(absolute)
+              : entry.isFile()
+                ? [absolute]
+                : [];
+          })
+      );
+      return nested.flat();
+    } catch {
+      return [];
+    }
+  }
+  return [directory];
+}
+
+/**
+ * @param {string} source
+ * @returns {string[]}
+ */
+export function localModuleSpecifiers(source) {
+  const specs = new Set();
+  const staticImport = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const dynamicImport = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  for (const expression of [staticImport, dynamicImport]) {
+    let match;
+    while ((match = expression.exec(source))) {
+      if (match[1]?.startsWith('.')) specs.add(match[1]);
+    }
+  }
+  return [...specs];
+}
+
+/**
+ * @param {string} root
+ * @param {string} entryRelative
+ */
+async function collectEsmGraph(root, entryRelative) {
+  const collected = new Set();
+  const queue = [path.resolve(root, entryRelative)];
+  while (queue.length) {
+    const filePath = queue.shift();
+    if (!filePath || collected.has(filePath)) continue;
+    if (!(await isFile(filePath))) {
+      throw new Error(`Import ESM não encontrado: ${path.relative(root, filePath)}`);
+    }
+    collected.add(filePath);
+    const source = await fs.readFile(filePath, 'utf8');
+    for (const specifier of localModuleSpecifiers(source)) {
+      const resolved = path.resolve(path.dirname(filePath), specifier);
+      const candidate = path.extname(resolved) ? resolved : `${resolved}.js`;
+      if (!candidate.startsWith(`${root}${path.sep}`)) {
+        throw new Error(`Import fora da raiz pública: ${specifier}`);
+      }
+      queue.push(candidate);
+    }
+  }
+  return collected;
+}
+
+/**
+ * @param {{ root?: string }} [opts]
+ */
+export async function buildPrecacheManifest(opts = {}) {
+  const root = path.resolve(opts.root || SCRIPT_ROOT);
+  const files = new Set(await collectEsmGraph(root, path.join('js', 'app.js')));
+  for (const relative of ['index.html', path.join('css', 'styles.css'), 'manifest.webmanifest']) {
+    const absolute = path.resolve(root, relative);
+    if (!(await isFile(absolute))) {
+      throw new Error(`Asset obrigatório ausente: ${relative}`);
+    }
+    files.add(absolute);
+  }
+  for (const asset of await listFilesRecursive(path.resolve(root, 'assets'))) {
+    files.add(asset);
+  }
+
+  const relativeFiles = [...files]
+    .map((absolute) => toPosix(path.relative(root, absolute)))
+    .sort((a, b) => a.localeCompare(b));
+  const hash = crypto.createHash('sha256');
+  for (const relative of [...relativeFiles, 'sw.js']) {
+    const absolute = path.resolve(root, relative);
+    if (!(await isFile(absolute))) continue;
+    hash.update(relative);
+    hash.update('\0');
+    hash.update(await fs.readFile(absolute));
+    hash.update('\0');
+  }
+  const version = hash.digest('hex').slice(0, 16);
+  const assets = relativeFiles.map((relative) => `./${relative}`);
+  const source = [
+    '/* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */',
+    'self.__ASBUILDO_PRECACHE = Object.freeze({',
+    `  version: '${version}',`,
+    '  assets: Object.freeze([',
+    ...assets.map((asset) => `    ${JSON.stringify(asset)},`),
+    '  ]),',
+    '});',
+    '',
+  ].join('\n');
+  return { root, version, assets, source };
+}
+
+async function main() {
+  const rootArg = cliValue('--root');
+  const built = await buildPrecacheManifest({
+    root: rootArg ? path.resolve(rootArg) : SCRIPT_ROOT,
+  });
+  const output = path.join(built.root, 'sw-precache.js');
+  if (process.argv.includes('--check')) {
+    const current = await fs.readFile(output, 'utf8').catch(() => '');
+    if (current !== built.source) {
+      console.error('[pwa] sw-precache.js desatualizado. Execute: npm run pwa:build');
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`[pwa] manifesto OK: ${built.version} (${built.assets.length} assets)`);
+    return;
+  }
+  await fs.writeFile(output, built.source, 'utf8');
+  console.log(
+    `[pwa] gerado ${path.relative(built.root, output)}: ${built.version} (${built.assets.length} assets)`
+  );
+}
+
+const isMain =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+if (isMain) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

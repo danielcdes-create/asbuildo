@@ -1,0 +1,357 @@
+/**
+ * View do estágio revisão / export (D-P6).
+ */
+
+import { isCustomMeasureId } from '../domain/measureIds.js';
+import { getMeasureRole, listFilledElementGroups } from '../domain/dimensions.js';
+import { unitLegend } from '../domain/units.js';
+import { enabledModuleSet } from '../domain/profiles.js';
+import { listFloorLevelResults, listWallPlumbResults } from '../domain/audit.js';
+import { formatFloorLevelReport, formatWallPlumbReport } from '../domain/plumb.js';
+import { computeDesignDelta } from '../domain/designCompare.js';
+import { instrumentLabel } from '../domain/export.js';
+import { renderPerimeterPanel, renderFloorPlanPanel, renderProElevationsPanel } from './reviewPanels.js';
+import { renderRoomBoxPanel } from './intakeView.js';
+import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
+import { formatWorkUnitInput } from '../domain/units.js';
+import { listReviewPendencies } from '../domain/measureField.js';
+
+/**
+ * Painel de pendências no topo da revisão (Fase 2/3).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
+ * @param {{ escapeHtml: (s: string) => string, openGuideAtStepId?: (id: string) => void, displayMeasureTitle?: Function }} opts
+ */
+export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
+  const list = $('review-pendencies-list');
+  const summary = $('review-pendencies-summary');
+  if (!list) return;
+  const pend = listReviewPendencies(session, measureSteps);
+  if (summary) {
+    summary.textContent =
+      pend.length === 0
+        ? 'Nenhuma pendência — coleta completa para exportação final.'
+        : `${pend.length} pendência${pend.length === 1 ? '' : 's'}`;
+  }
+  list.innerHTML = '';
+  const kindLabel = {
+    recollect: 'Recoletar',
+    later: 'Medir depois',
+    missing: 'Pendente',
+  };
+  for (const p of pend) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.stepId = p.id;
+    const title = opts.displayMeasureTitle
+      ? opts.displayMeasureTitle({ id: p.id, title: p.title }, session.measures[p.id])
+      : p.title;
+    btn.innerHTML = `<span class="pend-kind">${opts.escapeHtml(kindLabel[p.kind] || p.kind)}</span> ${opts.escapeHtml(title)}`;
+    btn.addEventListener('click', () => {
+      if (typeof opts.openGuideAtStepId === 'function') opts.openGuideAtStepId(p.id);
+    });
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+}
+
+/**
+ * @typedef {object} ReviewViewCtx
+ * @property {(id: string) => HTMLElement|null} $
+ * @property {import('../domain/session.js').Session} session
+ * @property {(s: import('../domain/session.js').Session) => void} [setSession]
+ * @property {(mm: number|null|undefined) => string} fmt
+ * @property {(str: string) => string} escapeHtml
+ * @property {() => void} ensureSettings
+ * @property {() => void} ensureScope
+ * @property {() => import('../domain/guide.js').GuideStep[]} measureSteps
+ * @property {() => void} refreshStorageQuotaBanners
+ * @property {() => void} renderMissingChecklist
+ * @property {() => void} renderAuditPanel
+ * @property {() => void} renderSlopeUi
+ * @property {() => void} [renderPlanningZones]
+ * @property {() => string} buildExportText
+ * @property {() => void} renderSessionPhotoStrips
+ * @property {(session: object) => { session: object, findings: object[], fixedCount: number }} [runSessionAudit]
+ * @property {() => void} [persist]
+ * @property {(session: object, measureSteps: object[]) => object[]} [listCeilingHeights] — não usado hoje pela implementação (mantido no tipo por compat)
+ * @property {() => object} [ensureSettingsReturn] — não usado hoje pela implementação (mantido no tipo por compat)
+ * @property {(step: { id: string, title?: string }, entry: object|null|undefined) => string} [displayMeasureTitle]
+ * @property {(stepId: string) => void} [openGuideAtStepId]
+ */
+
+/**
+ * @param {ReviewViewCtx} ctx
+ * @returns {{ session: import('../domain/session.js').Session }}
+ */
+export function renderReviewStage(ctx) {
+  const session = ctx.session;
+  const { $, escapeHtml, fmt } = ctx;
+  ctx.ensureSettings();
+  ctx.ensureScope();
+  const s = session.settings;
+
+  const legend = $('unit-legend-review');
+  if (legend)
+    legend.textContent =
+      unitLegend(s) + ` · Perfil: ${session.surveyScope.profileId} (só módulos ativos no export).`;
+
+  ctx.refreshStorageQuotaBanners();
+  renderReviewPendenciesPanel($, session, ctx.measureSteps(), {
+    escapeHtml,
+    openGuideAtStepId: ctx.openGuideAtStepId,
+    displayMeasureTitle: ctx.displayMeasureTitle,
+  });
+  renderPerimeterPanel($('perimeter-panel'), session);
+  renderFloorPlanPanel($('floor-plan-panel'), session, ctx.measureSteps());
+  renderProElevationsPanel($('pro-elevations-panel'), session);
+  ctx.renderPlanningZones?.();
+  renderRoomBoxPanel($('room-box-review'), session, s, fmt);
+  ctx.renderMissingChecklist();
+
+  const tbody = $('review-body');
+  if (tbody) {
+    tbody.innerHTML = '';
+    for (const m of ctx.measureSteps()) {
+      const e = session.measures[m.id];
+      const tr = document.createElement('tr');
+      const role = getMeasureRole(m.id);
+      let status = 'Pendente';
+      let asBuilt = '—';
+      let safe = '—';
+      let stats = '—';
+      const delta = computeDesignDelta(e, s.designToleranceMm ?? 5);
+      const design = delta.designMm != null ? fmt(delta.designMm) : '—';
+      let deltaTxt = '—';
+      if (delta.comparable && delta.deltaMm != null) {
+        const sign = delta.deltaMm > 0 ? '+' : '';
+        deltaTxt = `${sign}${fmt(delta.deltaMm)}`;
+        if (delta.exceedsTolerance) deltaTxt += ' !';
+      }
+      const disp = ctx.displayMeasureTitle ? ctx.displayMeasureTitle(m, e) : m.title;
+      const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${role.label}/${role.axis}]` : ''}`;
+      if (e?.notApplicable || e?.status === 'absent') {
+        status = 'N/A (ausente)';
+        stats = e.notes ? e.notes.slice(0, 40) : 'sem elemento';
+      } else if (e?.needsRecollect) {
+        status = 'Recoleta';
+        stats = e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
+      } else if (e?.asBuiltMm != null) {
+        status = 'OK';
+        asBuilt = fmt(e.asBuiltMm);
+        safe = fmt(e.safeMm);
+        stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
+      }
+      const td0 = document.createElement('td');
+      const faceTag = e?.face === 'int' ? ' [Int]' : e?.face === 'ext' ? ' [Ext]' : '';
+      td0.textContent = title + faceTag;
+      const tdDesign = document.createElement('td');
+      tdDesign.textContent = design;
+      const td1 = document.createElement('td');
+      td1.textContent = asBuilt;
+      const tdDelta = document.createElement('td');
+      tdDelta.textContent = deltaTxt;
+      if (delta.exceedsTolerance) {
+        tdDelta.style.color = 'var(--warn, #b45309)';
+        tdDelta.style.fontWeight = '600';
+      }
+      const tdReadings = document.createElement('td');
+      tdReadings.textContent =
+        e && e.reading1 != null && e.reading2 != null && e.reading3 != null
+          ? `${fmt(e.reading1)} · ${fmt(e.reading2)} · ${fmt(e.reading3)}`
+          : '—';
+      const tdSpread = document.createElement('td');
+      tdSpread.textContent = e?.spreadMm != null ? fmt(e.spreadMm) : '—';
+      const td2 = document.createElement('td');
+      td2.textContent = safe;
+      const td3 = document.createElement('td');
+      td3.textContent = stats;
+      const tdInstrument = document.createElement('td');
+      tdInstrument.textContent = instrumentLabel(e?.instrument, s.locale) || '—';
+      const td4 = document.createElement('td');
+      td4.textContent = status;
+      tr.append(td0, tdDesign, td1, tdDelta, tdReadings, tdSpread, td2, td3, tdInstrument, td4);
+      tbody.appendChild(tr);
+    }
+  }
+
+  const boxes = $('element-boxes');
+  if (boxes) {
+    const ms = ctx.measureSteps();
+    const groups = listFilledElementGroups(session.measures, s, {
+      allowedMeasureIds: new Set(ms.map((m) => m.id)),
+      enabledModules: enabledModuleSet(session.surveyScope),
+    });
+    if (!groups.length) {
+      boxes.innerHTML =
+        '<p style="color:var(--muted);font-size:0.9rem">Nenhum elemento com dimensões no escopo atual ainda.</p>';
+    } else {
+      boxes.innerHTML = groups
+        .map((g) => {
+          const derived =
+            Array.isArray(g.derivedLines) && g.derivedLines.length
+              ? `<ul style="margin:0.4rem 0 0;padding-left:1.1rem;color:var(--accent);font-size:0.85rem">
+          ${g.derivedLines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}
+        </ul>`
+              : '';
+          return `<div class="card" style="margin:0.5rem 0;padding:0.75rem">
+        <strong>${escapeHtml(g.label)}</strong>: ${escapeHtml(g.compact)}
+        <ul style="margin:0.35rem 0 0;padding-left:1.1rem;color:var(--muted);font-size:0.9rem">
+          ${g.labeled.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}
+        </ul>
+        ${derived}
+        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.35rem">${escapeHtml(g.legend)}${
+          g.frontNote ? ` · ${escapeHtml(g.frontNote)}` : ''
+        }</div>
+      </div>`;
+        })
+        .join('');
+    }
+  }
+
+  const rd = $('review-desc');
+  if (rd) rd.textContent = session.basicDescription;
+  const lsl = $('label-slope-L');
+  if (lsl) lsl.textContent = `Distância horizontal L entre os pontos (${s.unit})`;
+  $('slope-L')?.setAttribute('aria-label', `Distância no chão entre ponto 1 e 2, em ${s.unit}`);
+
+  // D-G2: sugerir L no formulário de inclinação do teto
+  renderSlopeSuggestL($('suggest-l-slope'), session, fmt, escapeHtml);
+
+  ctx.renderAuditPanel();
+  // Achado #11 da auditoria de fluidez: mostrar o cabeçalho + painel de um
+  // módulo DESLIGADO (só com uma frase muted dentro) é peso morto visível
+  // na maioria dos levantamentos — o perfil padrão já vem com os dois
+  // desligados. Esconde a seção inteira (título + info + painel) quando o
+  // módulo não está ligado neste escopo, em vez de renderizar "desligado".
+  $('floor-level-section')?.classList.toggle(
+    'hidden',
+    !session.surveyScope?.modules?.floor_levelness
+  );
+  $('wall-plumb-section')?.classList.toggle('hidden', !session.surveyScope?.modules?.wall_plumb);
+  renderFloorLevelPanelDom($('floor-level-panel'), session, fmt, escapeHtml);
+  renderWallPlumbPanelDom($('wall-plumb-panel'), session, fmt, escapeHtml);
+  ctx.renderSlopeUi();
+  const exportEl = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
+  if (exportEl) exportEl.value = ctx.buildExportText();
+  ctx.renderSessionPhotoStrips();
+
+  return { session };
+}
+
+/**
+ * @param {HTMLElement|null} panel
+ * @param {import('../domain/session.js').Session} session
+ * @param {(mm: number) => string} fmt
+ * @param {(s: string) => string} escapeHtml
+ */
+export function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
+  if (!panel) return;
+  const qty = session.surveyScope?.quantities?.floor_pair || 1;
+  const rows = listFloorLevelResults(session.measures || {}, qty);
+  const complete = rows.filter((r) => r.complete);
+  if (!session.surveyScope?.modules?.floor_levelness) {
+    panel.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de piso desligado neste levantamento.</p>';
+    return;
+  }
+  if (complete.length === 0) {
+    panel.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Nenhum par completo (h1 + h2 + L). Meça no guia no módulo Desnível de piso.</p>';
+    return;
+  }
+  panel.innerHTML = complete
+    .map((row) => {
+      const r = row.result;
+      const flag =
+        r?.exceedsTransverse || r?.exceedsLongitudinal || r?.abruptClass === 'tratar_como_degrau';
+      const report = formatFloorLevelReport(r, {
+        point1Label: `Par ${row.n} · A`,
+        point2Label: 'B',
+      });
+      return `<div class="plumb-card${flag ? ' flag' : ''}">
+        <div class="plumb-title">Par piso ${row.n}</div>
+        <div class="plumb-meta">h1=${fmt(row.h1Mm)} · h2=${fmt(row.h2Mm)} · L=${fmt(row.lengthMm)}</div>
+        <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
+      </div>`;
+    })
+    .join('');
+}
+
+/**
+ * @param {HTMLElement|null} panel
+ * @param {import('../domain/session.js').Session} session
+ * @param {(mm: number) => string} fmt
+ * @param {(s: string) => string} escapeHtml
+ */
+export function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
+  if (!panel) return;
+  const qty = session.surveyScope?.quantities?.wall_plumb || 1;
+  const rows = listWallPlumbResults(session.measures || {}, qty);
+  const complete = rows.filter((r) => r.complete);
+  if (!session.surveyScope?.modules?.wall_plumb) {
+    panel.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de parede (desaprumo) desligado neste levantamento.</p>';
+    return;
+  }
+  if (complete.length === 0) {
+    panel.innerHTML =
+      '<p style="color:var(--muted);font-size:0.9rem">Nenhum desaprumo completo (Δx + H). Meça no guia no módulo Desnível de parede.</p>';
+    return;
+  }
+  panel.innerHTML = complete
+    .map((row) => {
+      const r = row.result;
+      const flag = r?.exceedsMmPerM || r?.exceedsAbs;
+      const report = formatWallPlumbReport(r, {
+        wallLabel: `Pano ${row.n}`,
+        directionNote: row.notes || undefined,
+      });
+      return `<div class="plumb-card${flag ? ' flag' : ''}">
+        <div class="plumb-title">Desaprumo ${row.n}</div>
+        <div class="plumb-meta">Δx=${fmt(row.deltaXMm)} · H=${fmt(row.heightMm)} · <strong>${r.mmPerM} mm/m</strong></div>
+        <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
+      </div>`;
+    })
+    .join('');
+}
+
+/**
+ * @param {HTMLElement|null} el
+ * @param {import('../domain/session.js').Session} session
+ * @param {(mm: number) => string} fmt
+ * @param {(s: string) => string} escapeHtml
+ */
+function renderSlopeSuggestL(el, session, fmt, escapeHtml) {
+  if (!el) return;
+  const unit = session?.settings?.unit || 'mm';
+  const locale = session?.settings?.locale || 'pt-BR';
+  const sug = suggestHorizontalLFromWalls(session);
+  if (!sug.ok) {
+    el.className = 'help-rule';
+    el.textContent = sug.message;
+    return;
+  }
+  el.className = 'help-rule';
+  el.innerHTML = `D-G2: preencher L com parede medida (unidade ${escapeHtml(unit)}):
+      ${sug.suggestions
+        .slice(0, 3)
+        .map(
+          (s) =>
+            `<button type="button" class="secondary slope-suggest-l" data-mm="${s.mm}" style="margin:0.15rem;padding:0.3rem 0.5rem;font-size:0.75rem">${escapeHtml(fmt(s.mm))} (${escapeHtml(s.wallId)})</button>`
+        )
+        .join('')}`;
+  el.querySelectorAll('.slope-suggest-l').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mm = Number(btn.getAttribute('data-mm'));
+      const slopeL = /** @type {HTMLInputElement|null} */ (document.getElementById('slope-L'));
+      if (slopeL && Number.isFinite(mm)) {
+        // Mesma unidade do label slope-L / parseUserLinear no addSlope
+        slopeL.value = formatWorkUnitInput(mm, { unit, locale });
+        slopeL.focus();
+      }
+    });
+  });
+}

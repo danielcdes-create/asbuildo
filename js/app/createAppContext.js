@@ -1,0 +1,87 @@
+/**
+ * Composition root interno: store + adapters + controllers.
+ */
+
+import { createAppStore } from './store.js';
+import { createStorageAdapter } from './adapters/storageAdapter.js';
+import { createNetworkAdapter } from './adapters/networkAdapter.js';
+import { createFileAdapter } from './adapters/fileAdapter.js';
+import { createCustomProfilesAdapter } from './adapters/customProfilesAdapter.js';
+import { createIntakeDraftController } from './controllers/intakeDraftController.js';
+import { createLibraryController } from './controllers/libraryController.js';
+import { createPrivacyAiController } from './controllers/privacyAiController.js';
+import { createGuideMeasuresController } from './controllers/guideMeasuresController.js';
+import { createProSequenceController } from './controllers/proSequenceController.js';
+import { ensureScope, ensureSettings } from './sessionHelpers.js';
+
+/**
+ * @param {{
+ *   $?: (id: string) => HTMLElement|null,
+ *   document?: Document,
+ *   confirm?: (msg: string) => boolean,
+ *   localStorage?: Storage,
+ *   fetch?: typeof fetch,
+ * }} [deps]
+ */
+export function createAppContext(deps = {}) {
+  const store = createAppStore();
+  const storage = createStorageAdapter(deps);
+  const network = createNetworkAdapter(deps);
+  const files = createFileAdapter(deps);
+  const customProfiles = createCustomProfilesAdapter({
+    local: deps.localStorage,
+  });
+  const $ = deps.$ ?? ((id) => (deps.document ?? document).getElementById(id));
+
+  function ensureSession(session) {
+    return ensureScope(ensureSettings(session));
+  }
+
+  const library = createLibraryController(store, {
+    storage,
+    files,
+    ensureSession,
+    restoreStepIndex: () => guide.restoreStepIndex(),
+    confirm: deps.confirm,
+  });
+
+  const guide = createGuideMeasuresController(store, {
+    persist: () => library.persist(),
+    $,
+  });
+
+  const proSequence = createProSequenceController(store, {
+    persist: () => library.persist(),
+    openGuideAtStepId: (stepId) => guide.openGuideAtStepId(stepId),
+  });
+
+  const intakeDraft = createIntakeDraftController(store, {
+    persist: () => library.persist(),
+    $,
+  });
+
+  const privacyAi = createPrivacyAiController(store, {
+    network,
+    persist: () => library.persist(),
+    storage,
+    confirm: deps.confirm,
+    localStorage: deps.localStorage,
+  });
+
+  return {
+    store,
+    storage,
+    network,
+    files,
+    customProfiles,
+    library,
+    guide,
+    proSequence,
+    intakeDraft,
+    privacyAi,
+    $,
+    ensureSession,
+  };
+}
+
+/** @typedef {ReturnType<typeof createAppContext>} AppContext */

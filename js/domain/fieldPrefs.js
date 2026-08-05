@@ -1,0 +1,257 @@
+// @ts-check
+/**
+ * Preferências de campo (modo experiente, wake lock, som de confirmação) —
+ * localStorage, não sessão.
+ */
+
+export const EXPERT_MODE_KEY = 'asbuildo_expert_mode_v1';
+export const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
+export const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
+export const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
+export const ONBOARDING_DONE_KEY = 'asbuildo_onboarding_done_v1';
+
+/**
+ * @param {Storage|null|undefined} store
+ */
+function resolveStore(store) {
+  if (store !== undefined) return store;
+  return typeof localStorage !== 'undefined' ? localStorage : null;
+}
+
+/**
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function isExpertModeEnabled(store) {
+  try {
+    const s = resolveStore(store);
+    return s?.getItem(EXPERT_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {boolean} on
+ * @param {Storage|null|undefined} [store]
+ */
+export function setExpertModeEnabled(on, store) {
+  try {
+    const s = resolveStore(store);
+    if (!s) return false;
+    if (on) s.setItem(EXPERT_MODE_KEY, '1');
+    else s.removeItem(EXPERT_MODE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function isWakeLockPreferred(store) {
+  try {
+    const s = resolveStore(store);
+    return s?.getItem(WAKE_LOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {boolean} on
+ * @param {Storage|null|undefined} [store]
+ */
+export function setWakeLockPreferred(on, store) {
+  try {
+    const s = resolveStore(store);
+    if (!s) return false;
+    if (on) s.setItem(WAKE_LOCK_KEY, '1');
+    else s.removeItem(WAKE_LOCK_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sugestão de Modo experiente a partir do 3º ambiente (§6.3 da UX spec) —
+ * mostrada no máximo 1× (flag persistida), independente do usuário aceitar
+ * ou dispensar.
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function hasExpertModeSuggestionShown(store) {
+  try {
+    const s = resolveStore(store);
+    return s?.getItem(EXPERT_MODE_SUGGESTED_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * @param {Storage|null|undefined} [store]
+ */
+export function markExpertModeSuggestionShown(store) {
+  try {
+    const s = resolveStore(store);
+    s?.setItem(EXPERT_MODE_SUGGESTED_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * @param {number} environmentCount total de ambientes na biblioteca (após a ação atual)
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function shouldSuggestExpertMode(environmentCount, store) {
+  if (isExpertModeEnabled(store)) return false;
+  if (hasExpertModeSuggestionShown(store)) return false;
+  return environmentCount >= 3;
+}
+
+/**
+ * Modo sol — alto contraste + fonte maior para leitura em luz direta de
+ * obra (§7.6 da UX spec).
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function isSunModeEnabled(store) {
+  try {
+    const s = resolveStore(store);
+    return s?.getItem(SUN_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {boolean} on
+ * @param {Storage|null|undefined} [store]
+ */
+export function setSunModeEnabled(on, store) {
+  try {
+    const s = resolveStore(store);
+    if (!s) return false;
+    if (on) s.setItem(SUN_MODE_KEY, '1');
+    else s.removeItem(SUN_MODE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Onboarding de 4 perguntas (§12 da UX spec) — mostrado no máximo 1× por
+ * navegador; depois disso as mesmas preferências vivem só em Ajustes.
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function hasOnboardingCompleted(store) {
+  try {
+    const s = resolveStore(store);
+    return s?.getItem(ONBOARDING_DONE_KEY) === '1';
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * @param {Storage|null|undefined} [store]
+ */
+export function markOnboardingCompleted(store) {
+  try {
+    const s = resolveStore(store);
+    s?.setItem(ONBOARDING_DONE_KEY, '1');
+  } catch {
+    /* ignore */
+  }
+}
+
+/** @type {WakeLockSentinel|null} */
+let wakeLockSentinel = null;
+
+/**
+ * Tenta manter a tela acesa (Wake Lock API). No-op se indisponível.
+ * @returns {Promise<{ ok: boolean, active: boolean, error?: string }>}
+ */
+export async function requestWakeLock() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) {
+      return { ok: false, active: false, error: 'unsupported' };
+    }
+    if (wakeLockSentinel) return { ok: true, active: true };
+    wakeLockSentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel.addEventListener('release', () => {
+      wakeLockSentinel = null;
+    });
+    return { ok: true, active: true };
+  } catch (e) {
+    wakeLockSentinel = null;
+    return {
+      ok: false,
+      active: false,
+      error: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+/**
+ * @returns {Promise<void>}
+ */
+export async function releaseWakeLock() {
+  try {
+    if (wakeLockSentinel) {
+      await wakeLockSentinel.release();
+      wakeLockSentinel = null;
+    }
+  } catch {
+    wakeLockSentinel = null;
+  }
+}
+
+/**
+ * @returns {boolean}
+ */
+export function isWakeLockActive() {
+  return Boolean(wakeLockSentinel);
+}
+
+/** @type {AudioContext|null} */
+let sharedAudioCtx = null;
+
+/**
+ * Beep curto sintético (WebAudio, sem asset externo) ao confirmar uma
+ * medida — feedback além da vibração para quem não sente o celular vibrar
+ * em obra barulhenta (§4.j da UX spec). Best-effort: nunca lança.
+ * @returns {void}
+ */
+export function playConfirmSound() {
+  try {
+    if (typeof window === 'undefined') return;
+    const Ctx = window.AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    if (!Ctx) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new Ctx();
+    const ctx = sharedAudioCtx;
+    if (ctx.state === 'suspended') void ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = 880;
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.2, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.13);
+  } catch {
+    /* best-effort — nunca bloqueia a confirmação da medida */
+  }
+}

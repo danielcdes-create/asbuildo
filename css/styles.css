@@ -2,6 +2,10 @@
   --bg: #0f1419;
   --surface: #1a2332;
   --surface2: #243044;
+  /* Alias de --surface para os color-mix() de fundo "tintado" (banner
+     multi-aba/PWA, cards de destaque) — estava referenciada em 5 lugares
+     mas nunca definida (achado médio #6 da auditoria 2026-07-25). */
+  --card: var(--surface);
   --border: #2d3a4f;
   --text: #e8eef6;
   --muted: #8b9cb3;
@@ -10,8 +14,16 @@
   --ok: #3ecf8e;
   --warn: #f0b429;
   --danger: #f07178;
+  /* Tokens de estado (Fase 3) — usar só estes para status de ponto/mapa */
+  --state-neutral: var(--muted);
+  --state-active: var(--accent);
+  --state-ok: var(--ok);
+  --state-warn: var(--warn);
+  --state-na: #6b7a8f;
+  --state-danger: var(--danger);
   --radius: 12px;
-  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --field-bar-h: 4.25rem;
 }
 
 * {
@@ -32,7 +44,293 @@ body {
 body {
   max-width: 720px;
   margin: 0 auto;
-  padding: 1rem 1rem 4rem;
+  padding: 0.5rem 1rem 4rem;
+  /* espaço sob a barra fixa */
+  padding-top: 0;
+}
+
+/* —— Barra fixa de topo (chrome de app) —— */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0 -1rem 0.5rem;
+  padding: 0.55rem 1rem;
+  background: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(8px);
+}
+
+.app-topbar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.app-topbar-brand {
+  font-size: 1.05rem;
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.app-topbar-brand-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0.2rem 0.1rem;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.app-topbar-brand-btn:hover,
+.app-topbar-brand-btn:focus-visible {
+  color: var(--accent);
+}
+
+.app-topbar-env {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-topbar-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 5.5rem;
+}
+
+.app-topbar-progress[hidden] {
+  display: none !important;
+}
+
+.app-topbar-progress-track {
+  width: 3.5rem;
+  height: 0.4rem;
+  border-radius: 999px;
+  background: var(--surface2);
+  overflow: hidden;
+}
+
+.app-topbar-progress-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.2s ease;
+}
+
+.app-topbar-progress-text {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.app-topbar-save {
+  font-size: 0.75rem;
+  color: var(--ok);
+  white-space: nowrap;
+}
+
+.app-topbar-save[data-status='saving'] {
+  color: var(--muted);
+}
+
+.app-topbar-save[data-status='error'] {
+  color: var(--danger);
+}
+
+.app-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 0 0 auto;
+}
+
+/* Abas Escopo/Medir/Revisar (§2 da UX spec) — navegação real, precisa
+   caber e ser tocável no topo mesmo em telas estreitas (uso em campo). */
+.app-topbar-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  width: 100%;
+  order: 3;
+}
+
+.app-topbar-stages.hidden {
+  display: none;
+}
+
+.app-topbar-stages .badge {
+  margin: 0;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  min-height: 36px;
+}
+
+.app-topbar-stages .badge:hover,
+.app-topbar-stages .badge:focus-visible {
+  background: var(--surface2);
+}
+
+.app-topbar-stages .badge.active:hover {
+  background: var(--accent-dim);
+}
+
+@media (min-width: 520px) {
+  .app-topbar-stages {
+    width: auto;
+    order: 0;
+  }
+}
+
+.app-topbar-icon-btn {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.app-tagline {
+  margin: 0 0 0.85rem;
+  font-size: 0.85rem;
+}
+
+/* Chip de padrões (somente leitura no Escopo) */
+.standards-chip {
+  margin: 1rem 0 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+
+.standards-chip-label {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+}
+
+.standards-chip-text {
+  margin: 0 0 0.45rem !important;
+  font-size: 0.88rem !important;
+  color: var(--text) !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.standards-chip-btn {
+  margin: 0 !important;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.settings-header h2 {
+  margin: 0;
+}
+
+.settings-header #btn-settings-back,
+.settings-header #btn-home-back {
+  margin: 0;
+}
+
+/* Diálogos (novo ambiente / ajuda) */
+.app-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.app-dialog.hidden,
+.app-dialog[hidden] {
+  display: none !important;
+}
+
+.app-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.app-dialog-panel {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 420px);
+  max-height: min(90vh, 640px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.1rem 1.15rem;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 520px) {
+  .app-dialog {
+    align-items: center;
+  }
+}
+
+.app-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.app-dialog-actions button {
+  margin-top: 0;
+}
+
+.new-env-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.75rem;
+}
+
+.new-env-chip {
+  margin: 0 !important;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.82rem;
+}
+
+.help-drawer-panel {
+  width: min(100%, 480px);
 }
 
 h1 {
@@ -109,9 +407,9 @@ label {
   margin: 0.75rem 0 0.35rem;
 }
 
-input[type="text"],
-input[type="number"],
-input[type="file"],
+input[type='text'],
+input[type='number'],
+input[type='file'],
 select,
 textarea {
   width: 100%;
@@ -133,7 +431,7 @@ label[title] {
 }
 
 label[title]::after {
-  content: " ⓘ";
+  content: ' ⓘ';
   font-size: 0.75em;
   opacity: 0.55;
   font-weight: 400;
@@ -150,10 +448,29 @@ textarea {
   resize: vertical;
 }
 
-input[type="file"] {
+input[type='file'] {
   width: 100%;
   font-size: 0.9rem;
   color: var(--muted);
+}
+
+/* input[type="file"] (acima) tem mais especificidade que .sr-only sozinha
+   (atributo+tag vs. só classe) e vencia o width:1px que devia esconder o
+   input — o input de arquivo oculto (ex.: importar sessão) renderizava a
+   100% de um container sem position, esticando a página inteira e
+   permitindo arrastar pra "espaço vazio" (achado real, reportado pelo
+   usuário). Esta regra é mais específica que a de cima e restaura o
+   ocultamento. */
+input[type='file'].sr-only {
+  width: 1px;
+  height: 1px;
+}
+
+.readings-unit-label {
+  margin: 0.5rem 0 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .readings {
@@ -202,6 +519,127 @@ button.danger {
   color: #1a1010;
 }
 
+/* Ações de medida: N/A + desfazer compacto lado a lado */
+.btn-save-measure {
+  width: 100%;
+  margin-right: 0;
+}
+
+.measure-na-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.65rem;
+  margin-top: 0.65rem;
+}
+
+/* Alvo de toque ≥48px (achado §4.k da UX spec — ficavam no default do
+   button, ~41-44px efetivos). */
+.measure-na-row button {
+  min-height: 48px;
+}
+
+.measure-na-row #btn-measure-na {
+  margin-top: 0;
+  margin-right: 0;
+  flex: 1 1 auto;
+  min-width: min(100%, 12rem);
+}
+
+.measure-na-row .btn-clear-na {
+  margin-top: 0;
+  margin-right: 0;
+  flex: 0 0 auto;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+}
+
+.measure-na-row .btn-clear-na:hover {
+  color: var(--accent);
+  border-color: var(--accent-dim);
+  background: color-mix(in srgb, var(--surface2) 70%, transparent);
+}
+
+.measure-na-row .btn-clear-na.hidden {
+  display: none;
+}
+
+/* Navegação do guia: avançar / revisão / sair */
+.guide-nav {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.guide-nav-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.guide-nav-main button {
+  margin-top: 0;
+  margin-right: 0;
+}
+
+/* "Ir à revisão" é destino (aba Revisar), não "próximo passo" — visualmente
+   separado da navegação linear acima (achado §3.4 da UX spec). */
+.guide-nav-review {
+  display: flex;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border);
+}
+
+.guide-nav-review button {
+  margin: 0;
+  background: var(--surface2);
+  border: 1px solid var(--accent-dim);
+  color: var(--text);
+}
+
+.guide-nav-review button:hover {
+  border-color: var(--accent);
+}
+
+.guide-nav-exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.guide-nav-exit .btn-exit-guide {
+  margin-top: 0;
+  margin-right: 0;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.guide-nav-exit .btn-exit-guide:hover {
+  color: var(--text);
+  border-color: var(--muted);
+  background: var(--surface2);
+}
+
+.guide-nav-exit-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
 .alert {
   border-radius: 8px;
   padding: 0.75rem 0.9rem;
@@ -227,18 +665,286 @@ button.danger {
   color: #ffe6a8;
 }
 
-.photo-preview {
-  margin-top: 0.75rem;
-  max-width: 100%;
-  max-height: 220px;
+/* Fotos amplas no intake (até 5 · ordem anti-horária) */
+.wide-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.wide-photo-actions input[type='file'] {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+
+.wide-photo-count {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.wide-photo-gallery,
+.ai-clarified-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+}
+
+.wide-photo-thumb {
+  position: relative;
+  width: 5.75rem;
+  height: 5.75rem;
   border-radius: 8px;
+  overflow: hidden;
   border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.wide-photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+}
+
+.wide-photo-order {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  z-index: 1;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: rgba(15, 20, 25, 0.82);
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wide-photo-remove {
+  position: absolute;
+  top: 0.1rem;
+  right: 0.1rem;
+  z-index: 1;
+  margin: 0;
+  /* achado de auditoria mobile: ~20x18px original, no canto de uma miniatura
+     também clicável (zoom-in) — risco real de apagar a foto por engano em
+     vez de abrir. Alvo de toque decente sem cobrir demais a miniatura. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  font-size: 0.85rem;
+  line-height: 1.1;
+  border-radius: 6px;
+  background: rgba(15, 20, 25, 0.75);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.wide-photo-remove:hover {
+  background: var(--danger);
+  color: #1a1010;
+}
+
+.ai-clarified-thumb {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.wide-photo-thumb {
+  cursor: zoom-in;
+}
+
+.wide-photo-thumb img,
+.ai-clarified-thumb img {
+  cursor: zoom-in;
+}
+
+.wide-photo-gallery.compact .wide-photo-thumb,
+.ai-clarified-gallery.compact .wide-photo-thumb {
+  width: 4.25rem;
+  height: 4.25rem;
+}
+
+.clarified-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin: 0.35rem 0 0.25rem;
+}
+
+.session-photos-strip {
+  margin: 0.65rem 0 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface2) 55%, transparent);
+}
+
+.session-photos-strip.hidden {
   display: none;
 }
 
-.photo-preview.visible {
+.session-photos-strip-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.session-photos-strip-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.session-photos-group .session-photos-label {
   display: block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 0.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.session-photos-empty {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+.session-photos-empty-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.session-photos-empty-action p {
+  margin: 0;
+}
+
+/* Lightbox full-view */
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.photo-lightbox.hidden,
+.photo-lightbox[hidden] {
+  display: none !important;
+}
+
+.photo-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 8, 12, 0.88);
+  cursor: zoom-out;
+}
+
+.photo-lightbox-panel {
+  position: relative;
+  z-index: 1;
+  max-width: min(96vw, 960px);
+  max-height: 92vh;
+  /* achado de auditoria mobile: sem isso, conteúdo mais alto que 92vh (ex.:
+     o anotador de fotos em paisagem, com toolbar + canvas + botões) apenas
+     transbordava em silêncio — Salvar/Cancelar ficavam fora da tela sem
+     nenhum jeito de rolar até eles. */
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.photo-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: min(80vh, 820px);
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #0a0e14;
+  object-fit: contain;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+}
+
+.photo-lightbox-caption {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  text-align: center;
+  max-width: 40rem;
+}
+
+.photo-lightbox-close {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.35rem;
+  z-index: 2;
+  margin: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 1.35rem;
+  line-height: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.photo-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  margin: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: 999px;
+  font-size: 1.6rem;
+  line-height: 1;
+  background: rgba(26, 35, 50, 0.92);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.photo-lightbox-prev {
+  left: -0.25rem;
+}
+
+.photo-lightbox-next {
+  right: -0.25rem;
+}
+
+@media (max-width: 560px) {
+  .photo-lightbox-prev {
+    left: 0.15rem;
+  }
+  .photo-lightbox-next {
+    right: 0.15rem;
+  }
 }
 
 .progress {
@@ -260,33 +966,444 @@ button.danger {
 .step-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.35rem;
+  /* achado de auditoria mobile: 0.35rem deixava os pills quase colados —
+     este é o controle mais tocado do app inteiro (navega entre pontos de
+     medida, dezenas de vezes por ambiente) */
+  gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
 
 .step-nav button {
+  position: relative;
   margin: 0;
-  padding: 0.4rem 0.65rem;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0.6rem 0.75rem;
   font-size: 0.8rem;
   font-weight: 500;
   background: var(--surface2);
 }
 
-.step-nav button.current {
-  background: var(--accent);
+/* Glifo de estado além da cor (§5 da UX spec — cor sozinha não bastava,
+   só ia pro aria-label). ✓/! visíveis, não só contorno/fundo. */
+.step-nav button.point-state-ok::after,
+.step-nav button.point-state-warn::after {
+  content: '';
+  position: absolute;
+  top: -0.3rem;
+  right: -0.3rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  line-height: 1;
+  font-weight: 700;
+  color: #fff;
 }
 
-.step-nav button.done {
-  outline: 1px solid var(--ok);
+.step-nav button.point-state-ok::after {
+  content: '✓';
+  background: var(--state-ok);
 }
 
-.step-nav button.recollect {
-  outline: 1px solid var(--warn);
+.step-nav button.point-state-warn::after {
+  content: '!';
+  background: var(--state-warn);
+  color: #1a1010;
 }
 
-.step-nav button.absent {
-  outline: 1px solid var(--muted);
-  opacity: 0.85;
+.step-nav button.current,
+.step-nav button.point-state-active {
+  background: var(--state-active);
+  color: #fff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--state-active) 55%, transparent);
+}
+
+.step-nav button.done,
+.step-nav button.point-state-ok {
+  background: color-mix(in srgb, var(--state-ok) 28%, var(--surface2));
+  outline: 1px solid var(--state-ok);
+  color: var(--text);
+}
+
+.step-nav button.recollect,
+.step-nav button.point-state-warn {
+  background: color-mix(in srgb, var(--state-warn) 22%, var(--surface2));
+  outline: 1px solid var(--state-warn);
+}
+
+.step-nav button.absent,
+.step-nav button.point-state-na {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--surface2),
+    var(--surface2) 4px,
+    color-mix(in srgb, var(--state-na) 35%, var(--surface2)) 4px,
+    color-mix(in srgb, var(--state-na) 35%, var(--surface2)) 8px
+  );
+  outline: 1px solid var(--state-na);
+  opacity: 0.9;
+  color: var(--muted);
+}
+
+.step-nav button.point-state-later {
+  background: transparent;
+  outline: 1px dashed var(--state-warn);
+  color: var(--state-warn);
+}
+
+.step-nav button.point-state-neutral {
+  background: var(--surface2);
+  outline: 1px solid var(--border);
+}
+
+.point-map-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.45rem;
+}
+
+.point-map-section-label {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Preview ao vivo da captura */
+.live-measure-preview {
+  margin-top: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.live-measure-preview.hidden {
+  display: none !important;
+}
+
+.live-spread {
+  margin: 0 !important;
+  font-size: 0.9rem !important;
+  font-weight: 600;
+  color: var(--text) !important;
+}
+
+.live-spread.ok {
+  color: var(--state-ok) !important;
+}
+
+.live-spread.warn {
+  color: var(--state-warn) !important;
+}
+
+.live-registered {
+  margin: 0.35rem 0 0 !important;
+  font-size: 1.35rem !important;
+  font-weight: 700;
+  color: var(--text) !important;
+}
+
+.live-method {
+  margin: 0.2rem 0 0 !important;
+  font-size: 0.8rem !important;
+}
+
+.readings input.reading-suspect {
+  border-color: var(--state-warn);
+  box-shadow: 0 0 0 1px var(--state-warn);
+}
+
+.instrument-row {
+  margin-top: 0.65rem;
+}
+
+.instrument-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.3rem;
+}
+
+.instrument-chips,
+.na-reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.instrument-chip,
+.na-reason-chip {
+  margin: 0 !important;
+  min-height: 48px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.instrument-chip[aria-pressed='true'] {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.na-reason-chips.hidden {
+  display: none !important;
+}
+
+.na-reason-chips {
+  margin-top: 0.5rem;
+}
+
+/* Barra fixa inferior (zona do polegar) */
+.field-action-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  z-index: 35;
+  width: min(100%, 720px);
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.field-action-bar.hidden,
+.field-action-bar[hidden] {
+  display: none !important;
+}
+
+.field-action-bar button {
+  margin: 0;
+  min-height: 56px;
+}
+
+.field-bar-prev,
+.field-bar-next {
+  flex: 0 0 3rem;
+  font-size: 1.4rem;
+  padding: 0.4rem;
+}
+
+.field-bar-primary {
+  flex: 1 1 auto;
+  font-size: 1rem;
+  font-weight: 700;
+  min-height: 56px;
+}
+
+/* Barra fixa inferior do Modo Profissional — mesmo tratamento visual da
+   barra de polegar; nunca aparece junto com ela (ver renderGuidePanel). */
+.pro-action-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  z-index: 35;
+  width: min(100%, 720px);
+  display: flex;
+  align-items: stretch;
+  gap: 0.45rem;
+  padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, var(--surface));
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.35);
+}
+
+.pro-action-bar.hidden {
+  display: none !important;
+}
+
+.pro-action-bar .pro-action-btn {
+  flex: 1 1 140px;
+  min-height: 56px;
+  margin: 0;
+}
+
+.pro-other-measures-heading {
+  margin: 1.25rem 0 0.5rem;
+}
+
+.pro-other-measures-heading.hidden {
+  display: none !important;
+}
+
+/* Espaço sob a barra no guia */
+#panel-guide:not(.hidden) {
+  padding-bottom: calc(var(--field-bar-h) + 1.5rem);
+}
+
+.btn-step-understand {
+  margin: 0.35rem 0 0.5rem !important;
+  padding: 0.4rem 0.7rem;
+  font-size: 0.82rem;
+  min-height: 2.5rem;
+}
+
+.step-didactic-extra.hidden {
+  display: none !important;
+}
+
+.step-how-primary {
+  color: var(--text) !important;
+  font-size: 0.95rem !important;
+}
+
+body.expert-mode .btn-step-understand,
+body.expert-mode .step-didactic-extra,
+body.expert-mode .guide-mode-hint {
+  display: none !important;
+}
+
+/* Modo sol (§7.6 da UX spec) — alto contraste + fonte maior para leitura em
+   luz direta de obra. Redefine só os tokens de cor: o resto do CSS já lê
+   essas variáveis em toda regra, então o tema muda inteiro sem editar
+   nenhuma outra declaração. */
+body.sun-mode {
+  --bg: #ffffff;
+  --surface: #f4f4f4;
+  --surface2: #e6e6e6;
+  --card: #ffffff;
+  --border: #4a4a4a;
+  --text: #0a0a0a;
+  --muted: #333333;
+  --accent: #0052cc;
+  --accent-dim: #003d99;
+  --ok: #0a7a3d;
+  --warn: #8a5200;
+  --danger: #b30000;
+  --state-neutral: var(--muted);
+  --state-active: var(--accent);
+  --state-ok: var(--ok);
+  --state-warn: var(--warn);
+  --state-na: #555555;
+  --state-danger: var(--danger);
+  font-size: 1.15rem;
+}
+
+body.sun-mode .app-topbar {
+  background: var(--bg);
+}
+
+body.sun-mode button,
+body.sun-mode .btn {
+  color: #ffffff;
+}
+
+body.sun-mode button.secondary {
+  color: var(--text);
+}
+
+.step-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.step-photo-actions button {
+  margin: 0 !important;
+  min-height: 48px;
+}
+
+.sr-only-action {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.review-pendencies {
+  margin: 0.75rem 0 1rem;
+  border-left: 3px solid var(--state-warn);
+}
+
+.review-pendencies-list {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+}
+
+.review-pendencies-list li {
+  margin: 0.3rem 0;
+}
+
+.review-pendencies-list button {
+  margin: 0;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 48px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.review-pendencies-list .pend-kind {
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-right: 0.4rem;
+  color: var(--state-warn);
+}
+
+.storage-meter {
+  margin-bottom: 0.85rem;
+}
+
+.storage-meter-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--surface2);
+  overflow: hidden;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.storage-meter-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--state-ok);
+  border-radius: inherit;
+  transition: width 0.2s ease;
+}
+
+.storage-meter-fill.warn {
+  background: var(--state-warn);
+}
+
+.storage-meter-fill.hard {
+  background: var(--state-danger);
+}
+
+/* Danger exclusivo de destrutivo irreversível */
+button.danger {
+  background: var(--state-danger);
+  color: #1a1010;
+}
+
+.library-card-menu-list .danger {
+  /* Excluir vive dentro do menu ⋯, não mais como "×" solto no card (§8) */
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+.library-card-menu-list .danger:hover {
+  color: var(--state-danger);
+  border-color: var(--state-danger);
 }
 
 .final-box.absent-box .value {
@@ -318,8 +1435,13 @@ button.danger {
   overflow-x: auto;
 }
 
+/* min-width força a tabela a exceder telas de celular (achado de auditoria
+   mobile) — sem isso, width:100% deixa a tabela sempre caber no viewport e
+   as células colunas espremem/quebram o texto em várias linhas em vez de
+   respeitar .table-wrap's overflow-x:auto, que nunca chega a disparar. */
 table {
   width: 100%;
+  min-width: 600px;
   border-collapse: collapse;
   font-size: 0.85rem;
 }
@@ -342,6 +1464,112 @@ th {
   border-left: 3px solid var(--accent);
   padding-left: 0.75rem;
   margin: 0.75rem 0 0;
+}
+
+/* Ajuda compacta: botão “i” clique para mostrar/ocultar */
+.heading-with-info,
+.label-with-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.4rem;
+  margin: 0;
+}
+
+.heading-with-info h2,
+.heading-with-info h3,
+.heading-with-info h4,
+.label-with-info label,
+.label-with-info strong {
+  margin: 0;
+}
+
+/* Chip "Modo Profissional" — único indicador de modo quando o
+   segmented-control fica escondido por completo (achado P3-1 da auditoria
+   de UX). */
+.guide-mode-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--accent-dim);
+  color: var(--accent);
+}
+
+.guide-mode-badge.hidden {
+  display: none !important;
+}
+
+.info-tip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-width: 1.5rem;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Alvo de toque real ~40px mesmo com o círculo visível pequeno (44 buttons
+   no app inteiro — achado de auditoria mobile: 19px originais ficavam
+   abaixo até do mínimo WCAG 2.5.8 AA de 24px, sem chance num touchscreen). */
+.info-tip-btn::before {
+  content: '';
+  position: absolute;
+  inset: -0.4rem;
+}
+
+.info-tip-btn:hover,
+.info-tip-btn:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--surface2, rgba(255, 255, 255, 0.06));
+  outline: none;
+}
+
+.info-tip-btn[aria-expanded='true'] {
+  color: var(--bg, #0f1419);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.info-tip-panel {
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-left: 3px solid var(--accent);
+  padding: 0.55rem 0.75rem;
+  margin: 0.4rem 0 0.65rem;
+  background: var(--surface2, rgba(255, 255, 255, 0.03));
+  border-radius: 0 8px 8px 0;
+  line-height: 1.45;
+}
+
+.info-tip-panel.hidden {
+  display: none !important;
+}
+
+.info-tip-panel code {
+  font-size: 0.8em;
+}
+
+/* Módulos: dica longa só no painel “i” (nunca inline) */
+.module-check .mod-hint {
+  display: none !important;
 }
 
 footer {
@@ -370,29 +1598,100 @@ footer {
   font-size: 0.9rem;
 }
 
+/* F1.a (docs/PLANO-EVOLUCAO-PLANEJAMENTO.md): módulos/quantidades viram um
+   disclosure opcional no intake — Guiado começa fechado (o perfil já
+   decide), Lista livre começa aberto. #scope-summary (sempre visível, FORA
+   deste <details>) é o resumo que evita a sensação de "perdi minha
+   configuração" quando fechado. */
+.scope-advanced {
+  margin: 0.6rem 0 0;
+}
+
+.scope-advanced-summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0.4rem 0.1rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.scope-advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.scope-advanced-summary::before {
+  content: '▸';
+  display: inline-block;
+  width: 1em;
+  margin-right: 0.3rem;
+  transition: transform 0.15s ease;
+}
+
+.scope-advanced[open] > .scope-advanced-summary::before {
+  transform: rotate(90deg);
+}
+
+/* Um módulo = um bloco; divisória só ENTRE módulos */
 .module-check {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 0.65rem;
-  margin: 0.55rem 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.7rem 0;
   font-size: 0.9rem;
+  border-bottom: 1px solid var(--border);
+  position: relative;
+}
+
+.module-check:last-child {
+  border-bottom: none;
+  padding-bottom: 0.25rem;
+}
+
+/* Destaque leve enquanto um “i” do módulo está aberto */
+.module-check.module-check--info-open {
+  z-index: 2;
+  background: color-mix(in srgb, var(--surface2, rgba(255, 255, 255, 0.04)) 80%, transparent);
+  margin-inline: -0.35rem;
+  padding-inline: 0.35rem;
+  border-radius: 8px;
+}
+
+/* Linha principal: checkbox+label | quantidades (mesmo componente) */
+.module-check-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 1rem;
   flex-wrap: wrap;
+}
+
+.module-check-top .label-with-info {
+  display: flex;
+  align-items: center;
+  flex: 1 1 12rem;
+  min-width: min(100%, 12rem);
+  gap: 0.35rem;
 }
 
 .module-check-main {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.5rem;
-  flex: 1;
-  min-width: 12rem;
-  cursor: help;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
 }
 
 .module-check input[type='checkbox'] {
   width: auto;
-  margin-top: 0.25rem;
+  margin: 0;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .module-check .mod-label {
@@ -400,25 +1699,58 @@ footer {
   color: var(--text);
 }
 
-.module-check .mod-hint {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--muted);
-  font-weight: 400;
+/* Quantidades ao lado (sem borda interna — evita “partir” Janela/Porta) */
+.module-qty-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.85rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: auto;
+  flex: 0 1 auto;
+}
+
+.module-qty-block {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: none;
+}
+
+.module-qty-head {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: nowrap;
+}
+
+.module-qty-head .module-qty {
+  margin: 0;
 }
 
 .module-qty {
   display: flex;
   align-items: center;
   gap: 0.35rem;
-  font-size: 0.8rem;
-  color: var(--muted);
+  font-size: 0.85rem;
+  color: var(--text);
   white-space: nowrap;
+}
+
+.module-qty label {
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0;
+  cursor: help;
 }
 
 .module-qty select {
   width: auto;
   min-width: 3.2rem;
+  min-height: 2.4rem;
   padding: 0.35rem 0.45rem;
   margin: 0;
   cursor: pointer;
@@ -426,6 +1758,894 @@ footer {
 
 .module-qty select:disabled {
   opacity: 0.4;
+}
+
+/* Painéis “i” do módulo: largura total, abaixo da linha principal, acima do próximo */
+.module-check-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.module-check-panels:empty {
+  display: none;
+}
+
+.module-check-panels .info-tip-panel,
+.module-check .info-tip-panel {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+}
+
+/* Módulo sem quantidade multi-instância (rodapé, slope, acabamentos) */
+.module-fixed-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0.9;
+  padding: 0.2rem 0.45rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Multi-aba: aviso last-write-wins (D-S2) */
+.multi-tab-banner {
+  margin: 0.75rem auto;
+  max-width: 52rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: var(--radius, 8px);
+  /* Também usado como banner de update do PWA (js/app/shell/banners.js).
+     Cores de tema claro fixas destoavam do tema escuro único do app —
+     achado baixo da auditoria 2026-07-25. Segue o mesmo padrão de
+     .badge.warn (rgba do token + var(--warn) no texto). */
+  border: 1px solid var(--warn);
+  background: rgba(240, 180, 41, 0.15);
+  color: var(--text);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.multi-tab-banner.hidden {
+  display: none;
+}
+
+/* Toast "Desfazer" (§7.5) — ações reversíveis sem confirm() bloqueante. */
+.toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 55;
+  max-width: calc(100% - 1.5rem);
+}
+
+.toast-host.hidden {
+  display: none;
+}
+
+.app-toast {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  font-size: 0.88rem;
+}
+
+.app-toast-msg {
+  color: var(--text);
+}
+
+.app-toast-undo {
+  margin: 0;
+  flex: 0 0 auto;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.82rem;
+  min-height: 44px;
+  background: var(--accent);
+  color: #fff;
+}
+
+.multi-tab-banner-text {
+  flex: 1 1 12rem;
+}
+
+.multi-tab-banner-dismiss {
+  margin: 0 !important;
+  padding: 0.3rem 0.7rem !important;
+  font-size: 0.8rem !important;
+  font-weight: 700;
+  background: transparent;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.multi-tab-banner-dismiss:hover {
+  background: rgba(240, 180, 41, 0.1);
+}
+
+.ai-auto-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin: 0.55rem 0 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.ai-auto-label input {
+  width: auto;
+  margin: 0.2rem 0 0;
+  flex-shrink: 0;
+}
+
+.missing-checklist-list .checklist-go {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 0.2rem 0.25rem;
+  margin-left: -0.25rem;
+}
+
+.missing-checklist-list .checklist-go:hover,
+.missing-checklist-list .checklist-go:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.checklist-go-hint {
+  font-size: 0.75rem;
+  color: var(--muted, #6b7c93);
+  margin-left: 0.35rem;
+}
+
+/* Croqui SVG da convenção (D-P2) — intake + guia */
+.survey-sketch-wrap {
+  margin: 0.85rem 0 0.25rem;
+  padding: 0.75rem 0.9rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--card) 90%, #3d9cf0 10%);
+}
+
+.survey-sketch-heading {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.survey-sketch-help {
+  margin: 0 0 0.55rem;
+  font-size: 0.85rem;
+}
+
+.survey-sketch {
+  max-width: 360px;
+  margin: 0 auto;
+  line-height: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.survey-sketch svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+}
+
+.guide-survey-sketch-wrap {
+  margin-top: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+/* Checklist “o que falta” (revisão) */
+.missing-checklist {
+  margin: 0.85rem 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--card) 88%, #f59e0b 12%);
+}
+
+.missing-checklist.complete {
+  background: color-mix(in srgb, var(--card) 88%, #22c55e 12%);
+}
+
+.missing-checklist-list {
+  margin: 0.4rem 0 0;
+  padding-left: 1.15rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.missing-checklist-list li {
+  margin: 0.2rem 0;
+}
+
+.missing-checklist-list .tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+}
+
+.missing-checklist-list .tag-recollect {
+  background: rgba(240, 180, 41, 0.2);
+  color: var(--warn);
+}
+
+.missing-checklist-list .tag-partial {
+  background: rgba(61, 156, 240, 0.2);
+  color: var(--accent);
+}
+
+.missing-checklist-list .tag-missing {
+  background: rgba(240, 113, 120, 0.2);
+  color: var(--danger);
+}
+
+/* Alternador Guiado / Lista livre (Modo Livre). Achado #7 da auditoria de
+   fluidez: antes era quase idêntico a qualquer botão secundário do app —
+   nada sinalizava "esta é a decisão mais importante desta tela". Visual de
+   segmented-control (trilho arredondado + segmento ativo preenchido) fica
+   deliberadamente diferente de qualquer outro controle do Asbuildo. */
+.guide-mode-toggle {
+  display: flex;
+  gap: 0.2rem;
+  margin: 0.6rem 0 0.35rem;
+  padding: 0.25rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.guide-mode-btn {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 0.55rem 0.6rem;
+  min-height: 40px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 999px;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.guide-mode-btn[aria-pressed='true'] {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.guide-mode-hint {
+  margin: 0 0 0.75rem;
+}
+
+/* Modo Livre: lista de todas as medidas do escopo, agrupada por seção —
+   toque em qualquer linha (feito ou não) abre a mesma etapa do guia. */
+.free-guide-list {
+  margin: 0.5rem 0 1rem;
+}
+
+.free-guide-section {
+  margin: 0 0 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
+  background: var(--card);
+}
+
+.free-guide-section summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.15rem 0;
+}
+
+.free-guide-section-count {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.free-guide-list-items {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.free-guide-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.5rem 0.4rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.free-guide-row:hover,
+.free-guide-row:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.free-guide-row-title {
+  flex: 1 1 auto;
+}
+
+.free-guide-row-value {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Tags de status do Modo Livre — mesmo vocabulário visual do checklist "o
+   que falta" da Revisão, com dois estados a mais (ok/absent) porque aqui
+   a lista mostra TODOS os pontos, não só os pendentes. */
+.free-guide-row .tag {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.free-guide-row .tag-recollect {
+  background: rgba(240, 180, 41, 0.2);
+  color: var(--warn);
+}
+
+.free-guide-row .tag-partial {
+  background: rgba(61, 156, 240, 0.2);
+  color: var(--accent);
+}
+
+.free-guide-row .tag-missing {
+  background: rgba(240, 113, 120, 0.2);
+  color: var(--danger);
+}
+
+.free-guide-row .tag-ok {
+  background: rgba(62, 207, 142, 0.2);
+  color: var(--ok);
+}
+
+.free-guide-row .tag-absent {
+  background: rgba(139, 156, 179, 0.2);
+  color: var(--muted);
+}
+
+.free-guide-row .tag-note {
+  background: rgba(61, 156, 240, 0.2);
+  color: var(--accent);
+}
+
+/* Card fixo "Preparação e segurança" no topo da Lista livre — mesma
+   estrutura visual das seções normais, com uma borda de destaque pra ler
+   como "leia isto primeiro", não mais uma seção igual às outras. */
+.free-guide-prep {
+  border-color: var(--accent-dim);
+}
+
+/* F1.b (docs/PLANO-EVOLUCAO-PLANEJAMENTO.md): rodapé "+ Adicionar elemento"
+   da Lista livre — borda tracejada de propósito, pra ler como "ação", não
+   mais uma seção de status igual às outras (.free-guide-section). */
+.free-guide-add {
+  margin: 0 0 0.6rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.65rem;
+  background: var(--card);
+}
+
+.free-guide-add summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.95rem;
+  padding: 0.15rem 0;
+  color: var(--accent);
+}
+
+.free-guide-add-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.free-guide-add-row {
+  flex: 1 1 140px;
+  min-width: 120px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  text-align: left;
+}
+
+.free-guide-add-row:hover,
+.free-guide-add-row:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.free-guide-add-row-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.free-guide-add-row-status {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+/* Modo Profissional (percurso livre/sequencial): prévia da planta ao vivo,
+   timeline de itens inseridos, ações e pickers de tipo/parede-anfitriã/
+   ângulo. Mesmo vocabulário visual do Modo Livre (.free-guide-*) — cartões
+   com borda, alvo de toque ≥44px, sem depender de hover. */
+.pro-guide-view {
+  margin: 0.5rem 0 1rem;
+}
+
+.pro-plan-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+  line-height: 0;
+}
+
+.pro-count-line {
+  margin: 0 0 0.6rem;
+}
+
+.pro-timeline {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pro-section-heading {
+  margin: 0.75rem 0 0.5rem;
+}
+
+/* `.pro-item` agora vive no <details>, não no <li> — o <li> é só o item de
+   lista sem estilo próprio (facilita o gap vertical do .pro-timeline). */
+.pro-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.65rem;
+  background: var(--card);
+}
+
+/* Timeline colapsada (achado P3-6 da auditoria de UX: 4 paredes já
+   somavam 24 botões sempre abertos) — só o ÚLTIMO item nasce expandido
+   (open no <details>, ver renderWallRow/renderOpeningRow). */
+.pro-item-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 0.6rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.pro-item-title {
+  font-weight: 700;
+}
+
+.pro-item-value {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.pro-item-turn {
+  font-size: 0.85rem;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.pro-item-body {
+  margin-top: 0.3rem;
+}
+
+.pro-item-extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.pro-chip-add,
+.pro-chip-edit {
+  min-height: 44px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px dashed var(--border);
+  background: transparent;
+  color: var(--muted);
+}
+
+.pro-chip-edit {
+  border-style: solid;
+  color: var(--accent);
+  border-color: var(--accent-dim);
+}
+
+.pro-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.pro-item-edit,
+.pro-item-edit-turn,
+.pro-item-undo {
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
+  font-size: 0.85rem;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.pro-item-undo {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: transparent;
+}
+
+/* Ações do percurso (#pro-action-bar) agora vivem numa barra fixa estática
+   em index.html (mesmo padrão de #field-action-bar) — só o estilo do botão
+   em si (.pro-action-btn) continua reaproveitado aqui. */
+.pro-action-btn {
+  flex: 1 1 140px;
+  min-height: 44px;
+  padding: 0.5rem 0.7rem;
+  font-weight: 700;
+  border-radius: 8px;
+  border: 1px solid var(--accent-dim);
+  background: var(--accent);
+  color: #fff;
+}
+
+.pro-action-btn.secondary {
+  background: var(--surface2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.pro-action-btn:disabled {
+  opacity: 0.5;
+}
+
+/* Pickers (tipo de elemento / parede-anfitriã / ângulo de giro) — substitui
+   a timeline+ações inteira enquanto uma escolha está em andamento, mesmo
+   princípio "uma coisa de cada vez" do resto do guia. */
+.pro-picker {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.75rem;
+  background: var(--card);
+}
+
+.pro-picker h4 {
+  margin: 0 0 0.6rem;
+}
+
+.pro-picker .pro-plan-preview {
+  margin-bottom: 0.6rem;
+}
+
+.pro-picker-chips,
+.pro-picker-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.pro-picker-list {
+  flex-direction: column;
+}
+
+.pro-picker-chip,
+.pro-picker-row {
+  min-height: 44px;
+  padding: 0.5rem 0.7rem;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  text-align: left;
+}
+
+.pro-picker-chip.pro-turn-default {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface2, #fff) 70%, var(--accent) 30%);
+}
+
+.pro-picker-chip:hover,
+.pro-picker-row:hover,
+.pro-picker-chip:focus,
+.pro-picker-row:focus {
+  outline: none;
+  background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.pro-picker-cancel {
+  min-height: 44px;
+}
+
+.pro-turn-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.6rem;
+}
+
+.pro-turn-mini-preview {
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.pro-turn-custom-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1 1 180px;
+}
+
+.pro-turn-custom-input input[type='number'] {
+  width: 5.5rem;
+  min-height: 44px;
+}
+
+.pro-turn-custom-input button {
+  min-height: 44px;
+}
+
+/* Elevações por parede (revisão) — sem equivalente nos outros 2 modos. */
+.pro-elevations-panel {
+  margin-bottom: 1rem;
+}
+
+.pro-elevations-panel h3 {
+  margin: 0 0 0.5rem;
+}
+
+.pro-elevations-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.pro-elevation-card {
+  flex: 1 1 280px;
+  min-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  line-height: 0;
+}
+
+/* Painel assistente IA de escopo (intake) */
+.privacy-center {
+  margin: 0.75rem 0 1rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 90%, var(--ok) 10%);
+}
+
+.privacy-center h3 {
+  margin: 0 0 0.35rem;
+}
+
+.privacy-consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+}
+
+.privacy-consent-label input {
+  width: auto;
+  margin-top: 0.15rem;
+}
+
+.ai-scope-panel {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--card) 90%, #6366f1 10%);
+}
+
+.ai-scope-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.ai-diff-panel {
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.ai-diff-panel[hidden] {
+  display: none;
+}
+
+.ai-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ai-diff-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-height: 48px;
+  padding: 0.2rem 0;
+}
+
+.ai-diff-item input[type='checkbox'] {
+  margin-top: 0.2rem;
+  width: auto;
+}
+
+.ai-diff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.ai-scope-summary {
+  margin: 0.5rem 0 0;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--bg);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  max-height: 14rem;
+  overflow: auto;
+}
+
+/* Anexos de foto por etapa (croqui, ângulos) */
+.step-attachments-wrap {
+  margin: 1rem 0 0.75rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--card) 92%, var(--accent, #3b82f6) 8%);
+}
+
+.step-attachments-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.step-att-count {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.step-photo-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.65rem;
+}
+
+.step-photo-thumb {
+  position: relative;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.step-photo-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.step-photo-thumb button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  /* achado de auditoria mobile: 23.2px original era pequeno demais junto de
+     uma miniatura maior (também clicável) — mesmo raciocínio de
+     .wide-photo-remove */
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.step-photo-thumb button:hover {
+  background: var(--danger, #c0392b);
+}
+
+.step-photo-empty {
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 0.5rem;
 }
 
 /* Ilustração de exemplo por etapa do guia */
@@ -455,6 +2675,367 @@ footer {
   border-top: 1px solid var(--border);
 }
 
+/* Biblioteca de ambientes */
+.library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.library-project-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+}
+
+.library-project-group:first-child {
+  margin-top: 0;
+}
+
+.library-project-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.35rem 0.15rem 0.15rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.library-project-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.library-project-meta {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 0.35rem;
+}
+
+.library-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+
+.library-project-actions button {
+  margin: 0;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.library-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.6rem;
+}
+
+.library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.library-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-dim);
+}
+
+.library-card-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.library-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-card-profile {
+  flex: 0 0 auto;
+  font-size: 0.7rem;
+  color: var(--muted);
+  background: var(--surface2);
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+}
+
+.library-card-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.library-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-top: 0.15rem;
+}
+
+.library-card-actions button {
+  margin: 0;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.8rem;
+  min-height: 44px;
+}
+
+.library-card-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.library-card-menu-btn {
+  min-width: 44px;
+  line-height: 1;
+}
+
+.library-card-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 11rem;
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.library-card-menu-list[hidden] {
+  display: none;
+}
+
+.library-card-menu-list button {
+  width: 100%;
+  text-align: left;
+  margin: 0;
+  min-height: 44px;
+}
+
+.export-menu {
+  position: relative;
+}
+
+.export-menu-list {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 0.25rem);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 14rem;
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.export-menu-list[hidden] {
+  display: none;
+}
+
+.export-menu-list button {
+  width: 100%;
+  text-align: left;
+  margin: 0;
+  min-height: 48px;
+}
+
+/* Arquivo de sessão (download / import) */
+.session-file-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+/* button/.btn (regra global) traz margin-top/margin-right próprios, que se
+   somavam ao gap do flex acima só para os <button> reais — o <label> do
+   botão "Importar arquivo…" só tinha o gap. Zerar aqui deixa o gap como
+   única fonte de espaçamento pros dois tipos de item (achado: botões
+   desalinhados/despadronizados reportado pelo usuário). */
+.session-file-bar > button,
+.session-file-bar > .secondary-btn-label {
+  margin: 0;
+}
+
+.secondary-btn-label {
+  display: inline-flex;
+  /* Reseta o font-size:0.85rem/font-weight:600 da regra genérica `label`
+     (pensada pra rótulos de campo) — esse <label> é usado como gatilho de
+     botão, então .btn-like (font:inherit) herdava o tamanho errado por
+     causa deste ancestral, não do body. */
+  font: inherit;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* .btn-like precisa bater exatamente com o box model de button/.btn
+   (mesmo padding, mesmo font-size via font:inherit, mesmo inline-flex) —
+   antes usava padding e font-size menores, então o botão "Importar
+   arquivo…" renderizava visivelmente mais baixo/apertado que os <button>
+   reais ao lado dele. */
+.btn-like {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-like.secondary:hover {
+  border-color: var(--accent);
+}
+
+/* O <label> delega o clique ao <input type=file> oculto via semântica
+   nativa do HTML — quem recebe foco de teclado é o input (.sr-only), não
+   o span .btn-like visível, então tabular até "Importar arquivo…" não
+   mostrava nenhum indicador de foco. Pinta o anel no span visível quando
+   o input escondido atrás dele está em :focus-visible. */
+.secondary-btn-label input.sr-only:focus-visible ~ .btn-like {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Seletor Int / Ext (Lint / Lext) */
+.face-wrap {
+  margin: 0.75rem 0 1rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.face-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.45rem;
+  color: var(--text);
+}
+
+.face-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.face-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  flex: 1 1 10rem;
+  margin: 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+
+.face-opt:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-dim);
+}
+
+.face-opt small {
+  color: var(--muted);
+}
+
+.face-opt input {
+  margin-top: 0.2rem;
+  width: auto;
+}
+
+/* Auditoria + painéis de desnível */
+.audit-panel {
+  margin: 0.5rem 0 1.25rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.audit-panel .audit-ok {
+  color: var(--ok);
+}
+
+.audit-panel .audit-warn {
+  color: var(--warn);
+}
+
+.audit-panel .audit-err {
+  color: var(--danger);
+}
+
+.plumb-card {
+  margin: 0.5rem 0;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.plumb-card.flag {
+  border-color: var(--warn);
+}
+
+.plumb-card .plumb-title {
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.plumb-card .plumb-meta {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 #file-protocol-banner {
   background: rgba(240, 180, 41, 0.15);
   border: 1px solid var(--warn);
@@ -469,4 +3050,87 @@ footer {
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
   font-size: 0.85rem;
+}
+
+/* D-C2 glossary + D-G3 room box */
+.asbuildo-glossary-host .asbuildo-glossary {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.65rem 0.85rem;
+  font-size: 0.85rem;
+}
+.asbuildo-glossary-title {
+  display: block;
+  margin-bottom: 0.35rem;
+  color: var(--accent);
+}
+.asbuildo-glossary-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+}
+.asbuildo-glossary-list strong {
+  color: var(--text);
+}
+.room-box-panel ul {
+  color: inherit;
+}
+
+/* DATA-04 Central de recuperação */
+.recovery-center,
+.privacy-center {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  margin: 0.75rem 0 1rem;
+}
+.recovery-center h3,
+.privacy-center h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+}
+.recovery-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.recovery-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.recovery-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 12rem;
+  flex: 1;
+}
+.recovery-item-meta {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.recovery-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* achado de auditoria mobile: sem isto, os 3 botões (Restaurar/Apagar/
+   Comparar) usavam o botão padrão de tamanho normal (padding 0.7rem 1.1rem
+   + margin-top) — não cabe 3 num telefone e empilhava torto. Compacto mas
+   ainda ~40px de altura (toque confortável), sem o margin-top redundante
+   já que o gap do container cuida do espaçamento. */
+.recovery-item-actions button {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.8rem;
 }

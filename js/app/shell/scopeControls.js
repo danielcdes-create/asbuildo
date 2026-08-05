@@ -1,0 +1,425 @@
+// @ts-check
+/**
+ * Controles de escopo (perfil, módulos, quantidades, croqui).
+ */
+
+import { setSurveyModule, setSurveyQuantity, setSurveyProfile } from '../../domain/session.js';
+import { generateSurveySketchSvg } from '../../domain/surveySketch.js';
+import { makeInfoTipBtn } from '../../ui/infoTips.js';
+import {
+  t,
+  tModuleLabel,
+  tModuleHint,
+  tModuleFixedLabel,
+  tQtyLabel,
+  tProfileDesc,
+} from '../../domain/i18n.js';
+// Direto do domain (não via sessionHelpers.js) — achado baixo da auditoria
+// 2026-07-25: sessionHelpers.js reexportava esses símbolos em bloco sem
+// nenhum consumidor de verdade, criando dois caminhos de import válidos
+// para o mesmo símbolo (o resto do app já importa de profiles.js/guide.js
+// direto, ex. js/domain/i18n.js).
+import {
+  PROFILES,
+  MODULE_IDS,
+  MODULE_DEFS,
+  COUNTABLE_KINDS,
+  QTY_UI,
+  MAX_INSTANCE,
+  countActiveMeasures,
+  isBuiltinProfileId,
+  isCustomProfileId,
+  resolveProfileDef,
+} from '../../domain/profiles.js';
+import { GUIDE_STEPS } from '../../domain/guide.js';
+import { isProPositionalCatalogId } from '../../domain/proSequence.js';
+
+/**
+ * @param {import('./domShell.js').ShellApi} api
+ */
+export function createScopeControls(api) {
+  const { $, store, getSession, escapeHtml } = api;
+
+  function locale() {
+    return getSession()?.settings?.locale;
+  }
+
+  /** @returns {import('../../domain/profiles.js').CustomProfileDef[]} */
+  function listCustomProfiles() {
+    try {
+      return api.ctx.customProfiles?.list() || [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Se a sessão aponta a um perfil custom apagado, troca o id para generic
+   * (preserva módulos/quantidades já salvos na sessão).
+   * @param {import('../../domain/session.js').Session} session
+   */
+  function fallbackDeletedCustomProfile(session) {
+    const pid = session?.surveyScope?.profileId;
+    if (!isCustomProfileId(pid)) return session;
+    const list = listCustomProfiles();
+    if (list.some((p) => p.id === pid)) return session;
+    return {
+      ...session,
+      surveyScope: { ...session.surveyScope, profileId: 'generic' },
+      roomType: 'generic',
+    };
+  }
+
+  /** Preenche `#cfg-profile` com builtins + personalizados. */
+  function fillProfileSelect(selectedId) {
+    const sel = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
+    if (!sel) return;
+    const customs = listCustomProfiles();
+    const current = selectedId || 'generic';
+    // Mantém as opções builtin do HTML e recria só o grupo de personalizados.
+    const builtinValues = new Set(Object.keys(PROFILES));
+    for (const opt of [...sel.options]) {
+      if (!builtinValues.has(opt.value)) opt.remove();
+    }
+    for (const og of [...sel.querySelectorAll('optgroup')]) {
+      if (!og.querySelector('option')) og.remove();
+    }
+    if (customs.length) {
+      const group = document.createElement('optgroup');
+      group.label = 'Perfis personalizados';
+      for (const p of customs) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.label;
+        group.appendChild(opt);
+      }
+      sel.appendChild(group);
+    }
+    const has = [...sel.options].some((o) => o.value === current);
+    if (has) sel.value = current;
+    else if (isBuiltinProfileId(current)) sel.value = current;
+    else sel.value = 'generic';
+  }
+
+  /**
+   * Reflete o modo de captura (session.guideViewMode) nos 3 botões do
+   * intake e abre/fecha o `<details id="scope-advanced">` — Guiado começa
+   * recolhido (o perfil já decide os módulos; ajuste é opcional), Lista
+   * livre começa aberto (o usuário está aqui pra decidir o escopo),
+   * Profissional começa fechado (não precisa do painel de quantidades — a
+   * geometria vem da sequência, não do escopo avançado). Só chamado em troca
+   * explícita de modo ou repintura inteira do intake — NUNCA a partir de
+   * renderScopeControls(), senão marcar um checkbox dentro do `<details>`
+   * aberto manualmente no modo Guiado o fecharia de novo a cada mudança
+   * (achado ao desenhar F1 — ver docs/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.a).
+   * @param {'wizard'|'list'|'pro'} mode
+   */
+  function applyCaptureModeToIntake(mode) {
+    const wizardBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-wizard'));
+    const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-list'));
+    const proBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-pro'));
+    wizardBtn?.setAttribute('aria-pressed', String(mode === 'wizard'));
+    listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
+    proBtn?.setAttribute('aria-pressed', String(mode === 'pro'));
+    const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
+    if (details) details.open = mode === 'list';
+    renderScopeControls();
+  }
+
+  /** @param {'wizard'|'list'|'pro'} mode */
+  function onSetCaptureModeDom(mode) {
+    api.guide.onSetGuideViewMode(mode);
+    applyCaptureModeToIntake(mode);
+  }
+
+  function renderSurveySketch(containerId, scope, idPrefix) {
+    const el = $(containerId);
+    if (!el) return;
+    el.innerHTML = generateSurveySketchSvg(scope, { idPrefix });
+  }
+
+  function onSaveCustomProfile() {
+    const session = api.syncEnsure();
+    const scope = session.surveyScope;
+    const name = window.prompt('Nome do perfil personalizado:', '');
+    if (name == null) return; // cancelou
+    const label = String(name).trim();
+    if (!label) {
+      window.alert('Informe um nome para o perfil.');
+      return;
+    }
+    const modules = MODULE_IDS.filter((id) => scope.modules?.[id]);
+    const saved = api.ctx.customProfiles.save({
+      label,
+      modules,
+      quantities: { ...(scope.quantities || {}) },
+      description: `Perfil personalizado: ${label}`,
+    });
+    if (!saved) {
+      window.alert('Não foi possível salvar o perfil. Verifique o armazenamento local.');
+      return;
+    }
+    store.setState({
+      session: setSurveyProfile(getSession(), saved.id, {
+        customProfiles: listCustomProfiles(),
+      }),
+    });
+    api.persist();
+    renderScopeControls();
+  }
+
+  function onDeleteCustomProfile() {
+    const session = getSession();
+    const pid = session?.surveyScope?.profileId;
+    if (!isCustomProfileId(pid)) return;
+    const def = resolveProfileDef(pid, listCustomProfiles());
+    const label = def?.label || pid;
+    // Reversível por toast, não confirm() bloqueante (§7.5 da UX spec) —
+    // "excluir ambiente"/"limpar tudo" continuam com confirmação forte,
+    // isto não é destrutivo real (a sessão atual não é apagada).
+    api.ctx.customProfiles.remove(pid);
+    store.setState({
+      session: setSurveyProfile(getSession(), 'generic'),
+    });
+    api.persist();
+    renderScopeControls();
+    api.toast?.showUndoToast({
+      message: `Perfil “${label}” excluído.`,
+      onUndo: () => {
+        if (def) api.ctx.customProfiles.save(def);
+        store.setState({
+          session: setSurveyProfile(getSession(), pid, { customProfiles: listCustomProfiles() }),
+        });
+        api.persist();
+        renderScopeControls();
+      },
+    });
+  }
+
+  function renderScopeControls() {
+    let session = api.syncEnsure();
+    const fixed = fallbackDeletedCustomProfile(session);
+    if (fixed !== session) {
+      store.setState({ session: fixed });
+      api.persist();
+      session = fixed;
+    }
+    const scope = session.surveyScope;
+    const loc = locale();
+    const isPro = session.guideViewMode === 'pro';
+    fillProfileSelect(scope.profileId || 'generic');
+    const cfgProfileEl = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
+    if (cfgProfileEl) cfgProfileEl.value = scope.profileId || 'generic';
+    const customs = listCustomProfiles();
+    const profile =
+      resolveProfileDef(scope.profileId, customs) || PROFILES[scope.profileId] || PROFILES.generic;
+    const desc = $('profile-desc');
+    // Antes lia profile.description direto (sempre PT-BR); o catálogo
+    // profiles.profile.<id>.desc existe em i18n.js desde sempre mas nunca
+    // era chamado pela tela de intake (achado médio #8 da auditoria
+    // 2026-07-25 — checklist de perfil/módulos ficava 100% PT-BR mesmo com
+    // locale en-US).
+    if (desc) {
+      const base = isCustomProfileId(scope.profileId)
+        ? profile.description || `Perfil personalizado: ${profile.label}`
+        : tProfileDesc(scope.profileId || 'generic', profile.description, loc);
+      // A descrição do perfil promete "paredes, larguras... portas e
+      // janelas" no checklist — em modo pro nada disso vem daqui (achado
+      // P1-5 da auditoria de UX: contradizia o aviso de #cfg-profile-pro-note
+      // logo acima, lido primeiro, mas a descrição do perfil vem DEPOIS na
+      // tela e reafirmava o contrário sem ressalva).
+      desc.textContent = isPro
+        ? `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`
+        : base;
+    }
+    const delBtn = /** @type {HTMLButtonElement|null} */ ($('btn-delete-custom-profile'));
+    if (delBtn) {
+      const showDel = isCustomProfileId(scope.profileId);
+      delBtn.hidden = !showDel;
+      delBtn.classList.toggle('hidden', !showDel);
+      delBtn.disabled = !showDel;
+    }
+    // Modo Profissional: explica ANTES do <select>, não só lá embaixo na
+    // lista de módulos, por que "Perfil do ambiente" ainda pergunta algo —
+    // achado direto do usuário: sem isto, parecia repetir "qual ambiente"
+    // logo depois de já ter escolhido o modo de captura.
+    const proNote = $('cfg-profile-pro-note');
+    if (proNote) {
+      proNote.classList.toggle('hidden', !isPro);
+      proNote.hidden = !isPro;
+    }
+    const box = $('module-checks');
+    if (!box) return;
+    box.innerHTML = '';
+    // Modo Profissional: paredes/larguras e as 4 aberturas hospedáveis numa
+    // parede (porta/janela/nicho/cortina) são definidas ao percorrer o
+    // ambiente na tela do guia (session.proSequence), não aqui — mostrar os
+    // seletores de quantidade normais seria enganoso (não fazem nada nesse
+    // modo). Os módulos em si continuam com o valor padrão do perfil (não
+    // são desligados) — só a UI de quantidade/checkbox some — porque outros
+    // tipos reaproveitam esses moduleIds (ex.: soleira reusa o módulo
+    // "door"). Pilar/MEP/acabamentos/extras continuam normais: não são
+    // gerenciados pela sequência.
+    // moduleId da cortina/persiana é 'curtains' (plural) — countKey/componentId
+    // é 'curtain' (singular); os dois nomes coexistem no catálogo por razões
+    // históricas (ver profiles.js MODULE_DEFS vs elementCatalog.js CURTAIN_SPEC).
+    const PRO_MANAGED_MODULE_IDS = new Set(['door', 'window', 'niche', 'curtains']);
+    if (isPro) {
+      const note = document.createElement('p');
+      note.className = 'help-rule';
+      note.textContent =
+        'Paredes e aberturas (porta/janela/nicho/cortina) são definidas ao percorrer o ambiente no Modo Profissional — não aparecem aqui.';
+      box.appendChild(note);
+    }
+    for (const id of MODULE_IDS) {
+      if (isPro && PRO_MANAGED_MODULE_IDS.has(id)) continue;
+      const def = MODULE_DEFS[id];
+      const row = document.createElement('div');
+      row.className = 'module-check';
+      row.dataset.moduleId = id;
+      const top = document.createElement('div');
+      top.className = 'module-check-top';
+      const label = document.createElement('label');
+      label.className = 'module-check-main';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.dataset.module = id;
+      cb.checked = Boolean(scope.modules[id]);
+      cb.disabled = Boolean(def.locked);
+      cb.addEventListener('change', () => {
+        store.setState({ session: setSurveyModule(getSession(), id, cb.checked) });
+        api.persist();
+        renderScopeControls();
+      });
+      const hintId = `mod-hint-${id}`;
+      const moduleLabel = tModuleLabel(id, loc);
+      const text = document.createElement('span');
+      text.innerHTML = `<span class="mod-label">${escapeHtml(moduleLabel)}</span>`;
+      label.appendChild(cb);
+      label.appendChild(text);
+      const head = document.createElement('div');
+      head.className = 'label-with-info';
+      head.appendChild(label);
+      head.appendChild(makeInfoTipBtn(hintId, t('aria.about', loc, { label: moduleLabel })));
+      top.appendChild(head);
+      const panels = document.createElement('div');
+      panels.className = 'module-check-panels';
+      const hintPanel = document.createElement('div');
+      hintPanel.id = hintId;
+      hintPanel.className = 'info-tip-panel help-rule hidden';
+      hintPanel.hidden = true;
+      hintPanel.setAttribute('data-info-kind', 'module');
+      hintPanel.textContent = def.hint ? tModuleHint(id, def.hint, loc) : def.hint;
+      panels.appendChild(hintPanel);
+      const keys = (def.countKeys || (def.countKey ? [def.countKey] : [])).filter(
+        (k) => !(isPro && (k === 'wall' || k === 'width'))
+      );
+      if (keys.length) {
+        const qtyGroup = document.createElement('div');
+        qtyGroup.className = 'module-qty-group';
+        for (const countKey of keys) {
+          if (!COUNTABLE_KINDS[countKey]) continue;
+          const max = COUNTABLE_KINDS[countKey].max || MAX_INSTANCE;
+          const qtyLabel = QTY_UI[countKey] ? tQtyLabel(countKey, loc) : 'Qtd';
+          const qtyBlock = document.createElement('div');
+          qtyBlock.className = 'module-qty-block';
+          const qtyWrap = document.createElement('div');
+          qtyWrap.className = 'module-qty';
+          const qtyLab = document.createElement('label');
+          qtyLab.textContent = `${qtyLabel}:`;
+          const qtySel = document.createElement('select');
+          // Alvo de toque: sem for/id, só a <select> estreita respondia ao
+          // toque — o texto do label ao lado (achado de auditoria mobile)
+          // parecia clicável mas não fazia nada.
+          const qtySelId = `qty-${id}-${countKey}`;
+          qtySel.id = qtySelId;
+          qtyLab.htmlFor = qtySelId;
+          qtySel.setAttribute('aria-label', qtyLabel);
+          qtySel.disabled = !scope.modules[id];
+          for (let q = 1; q <= max; q++) {
+            const opt = document.createElement('option');
+            opt.value = String(q);
+            opt.textContent = String(q);
+            qtySel.appendChild(opt);
+          }
+          qtySel.value = String(Math.min(scope.quantities?.[countKey] ?? 1, max));
+          qtySel.addEventListener('change', () => {
+            store.setState({
+              session: setSurveyQuantity(getSession(), countKey, Number(qtySel.value)),
+            });
+            api.persist();
+            renderScopeControls();
+          });
+          qtyWrap.appendChild(qtyLab);
+          qtyWrap.appendChild(qtySel);
+          qtyBlock.appendChild(qtyWrap);
+          qtyGroup.appendChild(qtyBlock);
+        }
+        top.appendChild(qtyGroup);
+      } else if (def.fixedGuideLabel) {
+        const fixed = document.createElement('span');
+        fixed.className = 'module-fixed-label';
+        fixed.textContent = tModuleFixedLabel(id, def.fixedGuideLabel, loc);
+        top.appendChild(fixed);
+      }
+      row.appendChild(top);
+      row.appendChild(panels);
+      box.appendChild(row);
+    }
+    const catalogForCount = isPro ? GUIDE_STEPS.filter((s) => !isProPositionalCatalogId(s.id)) : GUIDE_STEPS;
+    const n = countActiveMeasures(catalogForCount, scope);
+    const sum = $('scope-summary');
+    if (sum) {
+      if (isPro) {
+        // Em modo pro, quantities.wall/door/window ficam no valor padrão do
+        // perfil mas NÃO refletem a sequência real (que só existe depois de
+        // entrar no guia) — mostrar "4 parede(s)" aqui seria inventar um
+        // número. O resumo some quantos "pontos numéricos" viriam do resto
+        // do escopo (fotos/segurança/MEP/pilar/acabamentos/extras), sem
+        // contar paredes/aberturas.
+        sum.textContent = `~${n} pontos numéricos fora da planta (fotos, segurança, MEP, pilar, acabamentos, extras). Paredes e aberturas: quantas o ambiente tiver, definidas ao percorrer no guia.`;
+      } else {
+        const q = scope.quantities || {};
+        const bits = [];
+        // "largura" é dimensão (medida por vão de parede), não objeto contável —
+        // fica embutida na contagem de pontos (~N), não listada ao lado de
+        // porta/janela (achado §3.2 da UX spec: não misturar dimensão com módulo).
+        if (scope.modules.core) bits.push(`${q.wall || 1} parede(s)`);
+        if (scope.modules.door) bits.push(`${q.door || 1} porta(s)`);
+        if (scope.modules.window) bits.push(`${q.window || 1} janela(s)`);
+        if (scope.modules.extras) bits.push(`${q.custom || 1} extra(s)`);
+        sum.textContent = `~${n} pontos numéricos${bits.length ? ` · ${bits.join(', ')}` : ''}. Numeração anti-horária desde a entrada; alturas do NPA↑. Foto ≠ lista automática.`;
+      }
+    }
+    if (isPro) {
+      // O croqui normal ilustra CONTAGENS fixas (paredes/portas/janelas do
+      // escopo) — em modo pro essas contagens não existem ainda (só nascem
+      // ao inserir na sequência), então mostrar "Parede 1…4 · 1 porta(s)"
+      // aqui contradiria a nota acima ("definidas ao percorrer no guia").
+      // A convenção em si (origem na entrada, sentido anti-horário) continua
+      // valendo — só a ilustração numérica muda pra uma explicação em texto.
+      const sketchEl = $('survey-sketch');
+      if (sketchEl) {
+        sketchEl.innerHTML = '';
+        const note = document.createElement('p');
+        note.className = 'help-rule';
+        note.textContent =
+          'Mesma convenção dos outros modos: origem no vão de entrada, percurso em qualquer sentido que você escolher, ângulo real de cada canto. Sem croqui de contagem fixa aqui — o formato final vem da sequência que você monta no guia.';
+        sketchEl.appendChild(note);
+      }
+    } else {
+      renderSurveySketch('survey-sketch', scope, 'intake');
+    }
+  }
+
+  return {
+    renderSurveySketch,
+    renderScopeControls,
+    applyCaptureModeToIntake,
+    onSetCaptureModeDom,
+    onSaveCustomProfile,
+    onDeleteCustomProfile,
+    listCustomProfiles,
+    fillProfileSelect,
+  };
+}

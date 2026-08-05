@@ -1,0 +1,209 @@
+// @ts-check
+/**
+ * Estágios da sessão: gates de navegação (intake→guia→revisão), settings,
+ * step atual e auditoria sob demanda.
+ * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
+ */
+
+import { updateProjectSettings, createProjectSettings } from './settings.js';
+import { auditAndRepairSession } from './audit.js';
+import { hasWidePhoto } from './sessionPhotos.js';
+
+/**
+ * Grava o id da etapa ativa do guia (sobrevive a F5 / reabrir ambiente).
+ * @param {import('./session.js').Session} session
+ * @param {string|null|undefined} stepId
+ * @returns {import('./session.js').Session}
+ */
+export function setCurrentStepId(session, stepId) {
+  const id = typeof stepId === 'string' && stepId.trim() ? stepId.trim() : null;
+  return { ...session, currentStepId: id };
+}
+
+/**
+ * Alterna entre o guia passo-a-passo e a lista livre (Modo Livre) — mesma
+ * sessão, mesmas medidas (session.measures); só muda como o usuário navega
+ * até cada uma. Reversível a qualquer momento, sem migração de dados.
+ *
+ * 'pro' (Modo Profissional) é um caso à parte: escolhido no intake, sem
+ * troca em runtime de volta pra 'wizard'/'list' dentro do guia (a sequência
+ * livre de paredes/ângulos não tem como ser representada no catálogo fixo
+ * dos outros 2 modos) — mas esta função em si só grava o valor; quem decide
+ * QUANDO oferecer a troca é a UI (scopeControls.js/guideHandlers.js).
+ * @param {import('./session.js').Session} session
+ * @param {'wizard'|'list'|'pro'} mode
+ * @returns {import('./session.js').Session}
+ */
+export function setGuideViewMode(session, mode) {
+  const next = mode === 'list' ? 'list' : mode === 'pro' ? 'pro' : 'wizard';
+  return { ...session, guideViewMode: next };
+}
+
+/**
+ * Se currentStepId não está nas etapas ativas, zera (ou mantém se lista vazia).
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string }[]|string[]|null|undefined} activeSteps
+ * @returns {import('./session.js').Session}
+ */
+export function clampCurrentStepId(session, activeSteps) {
+  const cur = session?.currentStepId;
+  if (!cur) return { ...session, currentStepId: null };
+  const ids = Array.isArray(activeSteps)
+    ? activeSteps.map((s) => (typeof s === 'string' ? s : s?.id)).filter(Boolean)
+    : [];
+  if (!ids.length) return { ...session, currentStepId: cur };
+  if (ids.includes(cur)) return session;
+  return { ...session, currentStepId: null };
+}
+
+/**
+ * Roda auditoria (com auto-fix) e devolve sessão + findings.
+ * @param {import('./session.js').Session} session
+ * @returns {{ session: import('./session.js').Session, findings: import('./audit.js').AuditFinding[], fixedCount: number }}
+ */
+export function runSessionAudit(session) {
+  const audited = auditAndRepairSession(session, { autoFix: true });
+  /** @type {import('./session.js').Session} */
+  const next = {
+    .../** @type {import('./session.js').Session} */ (audited.session),
+    auditLog: audited.findings,
+  };
+  return {
+    session: next,
+    findings: audited.findings,
+    fixedCount: audited.fixedCount,
+  };
+}
+
+/**
+ * Atualiza configurações do projeto na sessão (unidade, precisão, locale, tolerância…).
+ * @param {import('./session.js').Session} session
+ * @param {Partial<import('./settings.js').ProjectSettings>} patch
+ * @returns {import('./session.js').Session}
+ */
+export function setSessionSettings(session, patch) {
+  const settings = updateProjectSettings(session.settings || createProjectSettings(), patch);
+  return {
+    ...session,
+    settings,
+    toleranceMm: settings.toleranceMm,
+  };
+}
+
+/**
+ * Descrição básica: texto não vazio (após trim).
+ * @param {import('./session.js').Session} session
+ * @returns {boolean}
+ */
+export function hasBasicDescription(session) {
+  if (!session) return false;
+  return typeof session.basicDescription === 'string' && session.basicDescription.trim().length > 0;
+}
+
+/**
+ * Gate para **entrar** no guia a partir do intake: foto ampla + descrição.
+ * @param {import('./session.js').Session} session
+ * @returns {boolean}
+ */
+export function canAccessMeasureGuide(session) {
+  return hasWidePhoto(session) && hasBasicDescription(session);
+}
+
+/**
+ * Pode permanecer / navegar no guia ou revisão após já ter avançado.
+ * Após strip de cota (sem foto), não expulsa o usuário se a descrição
+ * permanece e o estágio já era guided_measure|review.
+ * @param {import('./session.js').Session} session
+ * @returns {boolean}
+ */
+export function canContinueSurvey(session) {
+  if (!hasBasicDescription(session)) return false;
+  if (hasWidePhoto(session)) return true;
+  const stage = session?.stage;
+  return stage === 'guided_measure' || stage === 'review';
+}
+
+/**
+ * Define descrição básica.
+ * @param {import('./session.js').Session} session
+ * @param {string} description
+ * @returns {import('./session.js').Session}
+ */
+export function setBasicDescription(session, description) {
+  return {
+    ...session,
+    basicDescription: typeof description === 'string' ? description : '',
+  };
+}
+
+/**
+ * Tenta avançar do intake para o guia de medidas.
+ * @param {import('./session.js').Session} session
+ * @returns {{ ok: true, session: import('./session.js').Session } | { ok: false, session: import('./session.js').Session, reason: string }}
+ */
+export function advanceFromIntake(session) {
+  if (!hasWidePhoto(session) && !hasBasicDescription(session)) {
+    return {
+      ok: false,
+      session,
+      reason: 'Envie uma foto ampla do local e preencha a descrição básica antes de continuar.',
+    };
+  }
+  if (!hasWidePhoto(session)) {
+    return {
+      ok: false,
+      session,
+      reason: 'A foto ampla do local é obrigatória antes das orientações de medida.',
+    };
+  }
+  if (!hasBasicDescription(session)) {
+    return {
+      ok: false,
+      session,
+      reason: 'A descrição básica do ambiente é obrigatória antes das orientações de medida.',
+    };
+  }
+  return {
+    ok: true,
+    session: { ...session, stage: 'guided_measure' },
+  };
+}
+
+/**
+ * Obtém steps de medida apenas se o gate estiver satisfeito.
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} allSteps
+ * @returns {{ ok: true, steps: import('./guide.js').GuideStep[] } | { ok: false, steps: [], reason: string }}
+ */
+export function getMeasureStepsIfAllowed(session, allSteps) {
+  if (!canAccessMeasureGuide(session)) {
+    return {
+      ok: false,
+      steps: [],
+      reason:
+        'Orientações de medidas e ângulos só ficam disponíveis após registrar foto ampla e descrição básica.',
+    };
+  }
+  return { ok: true, steps: allSteps };
+}
+
+/**
+ * Avança para revisão.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').Session}
+ */
+export function goToReview(session) {
+  if (!canContinueSurvey(session)) return session;
+  const audited = runSessionAudit({ ...session, stage: 'review' });
+  return audited.session;
+}
+
+/**
+ * Volta ao guia de medidas a partir da revisão.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').Session}
+ */
+export function backToGuide(session) {
+  if (!canContinueSurvey(session)) return session;
+  return { ...session, stage: 'guided_measure' };
+}

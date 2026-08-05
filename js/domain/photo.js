@@ -1,0 +1,539 @@
+/**
+ * Compressão de foto ampla para caber no localStorage.
+ * Redimensiona e reencode JPEG no canvas (remove EXIF/GPS).
+ */
+
+import {
+  MAX_SAFE_IMAGE_BYTES,
+  SAFE_IMAGE_MIME_TYPES,
+  imageValidationMessage,
+  inspectImageDataUrl,
+} from './mediaPolicy.js';
+
+/**
+ * Remove APP1–APP15 de um JPEG (EXIF/GPS/IPTC/XMP). Mantém SOI + APP0 JFIF + corpo.
+ * @param {Uint8Array} bytes
+ * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ */
+export function stripJpegAppSegments(bytes) {
+  if (!bytes || bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return { bytes: bytes || new Uint8Array(), stripped: false };
+  }
+  /** @type {number[]} */
+  const out = [0xff, 0xd8];
+  let i = 2;
+  let stripped = false;
+  while (i < bytes.length - 1) {
+    if (bytes[i] !== 0xff) {
+      for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
+      break;
+    }
+    const marker = bytes[i + 1];
+    if (marker === 0xd9 || marker === 0xda) {
+      for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
+      break;
+    }
+    if (marker === 0x00 || marker === 0xff) {
+      i += 1;
+      continue;
+    }
+    // RST0–RST7 / SOI sem comprimento
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0xd8) {
+      out.push(0xff, marker);
+      i += 2;
+      continue;
+    }
+    if (i + 3 >= bytes.length) break;
+    const len = (bytes[i + 2] << 8) | bytes[i + 3];
+    if (len < 2 || i + 2 + len > bytes.length) break;
+    // APP1–APP15: metadados (EXIF, IPTC, XMP…). APP0 (JFIF) permanece.
+    if (marker >= 0xe1 && marker <= 0xef) {
+      stripped = true;
+      i += 2 + len;
+      continue;
+    }
+    for (let j = 0; j < 2 + len; j++) out.push(bytes[i + j]);
+    i += 2 + len;
+  }
+  return { bytes: new Uint8Array(out), stripped };
+}
+
+/**
+ * Remove chunks ancillary de metadados de um PNG (eXIf, tEXt, zTXt, iTXt,
+ * tIME — podem carregar EXIF/GPS/comentários). Mantém IHDR/PLTE/IDAT/IEND e
+ * demais chunks críticos intocados. Para no primeiro chunk truncado/corrompido
+ * (não mexe no resto — falha segura, não gera PNG inválido).
+ * @param {Uint8Array} bytes
+ * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ */
+export function stripPngMetadataChunks(bytes) {
+  const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (!bytes || bytes.length < 8 || !SIG.every((b, i) => bytes[i] === b)) {
+    return { bytes: bytes || new Uint8Array(), stripped: false };
+  }
+  const STRIP_TYPES = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+  /** @type {number[]} */
+  const out = [...SIG];
+  let i = 8;
+  let stripped = false;
+  while (i + 8 <= bytes.length) {
+    const len =
+      ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0;
+    const chunkEnd = i + 12 + len; // length(4) + type(4) + data(len) + crc(4)
+    if (chunkEnd > bytes.length) break;
+    const type = String.fromCharCode(bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]);
+    if (STRIP_TYPES.has(type)) {
+      stripped = true;
+      i = chunkEnd;
+      continue;
+    }
+    for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
+    i = chunkEnd;
+    if (type === 'IEND') break;
+  }
+  return { bytes: new Uint8Array(out), stripped };
+}
+
+/**
+ * Remove chunks RIFF 'EXIF'/'XMP ' de um WebP. Mantém VP8/VP8L/VP8X/ANIM/etc.
+ * Recalcula o tamanho total do RIFF após remover chunks.
+ * @param {Uint8Array} bytes
+ * @returns {{ bytes: Uint8Array, stripped: boolean }}
+ */
+export function stripWebpMetadataChunks(bytes) {
+  const isRiffWebp =
+    bytes &&
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 && // 'RIFF'
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50; // 'WEBP'
+  if (!isRiffWebp) return { bytes: bytes || new Uint8Array(), stripped: false };
+  const STRIP_FOURCC = new Set(['EXIF', 'XMP ']);
+  /** @type {number[]} */
+  const out = [...bytes.slice(0, 12)];
+  let i = 12;
+  let stripped = false;
+  while (i + 8 <= bytes.length) {
+    const fourcc = String.fromCharCode(bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]);
+    const size =
+      (bytes[i + 4] | (bytes[i + 5] << 8) | (bytes[i + 6] << 16) | (bytes[i + 7] << 24)) >>> 0;
+    const padded = size + (size % 2); // chunks RIFF são alinhados a 2 bytes
+    const chunkEnd = i + 8 + padded;
+    if (chunkEnd > bytes.length) break;
+    if (STRIP_FOURCC.has(fourcc)) {
+      stripped = true;
+      i = chunkEnd;
+      continue;
+    }
+    for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
+    i = chunkEnd;
+  }
+  if (!stripped) return { bytes, stripped: false };
+  const total = out.length - 8;
+  out[4] = total & 0xff;
+  out[5] = (total >> 8) & 0xff;
+  out[6] = (total >> 16) & 0xff;
+  out[7] = (total >> 24) & 0xff;
+  return { bytes: new Uint8Array(out), stripped: true };
+}
+
+/**
+ * Remove metadados (EXIF/GPS/comentários) conforme o formato. JPEG/PNG/WebP
+ * têm parser dedicado; GIF passa intacto (formato não carrega EXIF/GPS na
+ * prática — não há segmento padrão para isso). Antes só cobria JPEG (achado
+ * baixo da auditoria 2026-07-25) — na prática o caminho com DOM já reencoda
+ * tudo via canvas→JPEG (descarta metadados independente do formato de
+ * origem), então este caminho "puro" é o único que dependia só do MIME.
+ * @param {string} dataUrl
+ * @returns {{ dataUrl: string, stripped: boolean }}
+ */
+export function stripImageMetadataFromDataUrl(dataUrl) {
+  const inspected = inspectImageDataUrl(dataUrl, {
+    maxBytes: Number.MAX_SAFE_INTEGER,
+  });
+  const strippers = {
+    'image/jpeg': stripJpegAppSegments,
+    'image/png': stripPngMetadataChunks,
+    'image/webp': stripWebpMetadataChunks,
+  };
+  const stripFn = inspected.ok ? strippers[inspected.mime] : null;
+  if (!stripFn) {
+    return { dataUrl: String(dataUrl || ''), stripped: false };
+  }
+  const comma = String(dataUrl).indexOf(',');
+  if (comma < 0) return { dataUrl: String(dataUrl), stripped: false };
+  const b64 = String(dataUrl).slice(comma + 1);
+  let raw;
+  try {
+    if (typeof Buffer !== 'undefined') {
+      raw = new Uint8Array(Buffer.from(b64, 'base64'));
+    } else if (typeof atob === 'function') {
+      const bin = atob(b64);
+      raw = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+    } else {
+      return { dataUrl: String(dataUrl), stripped: false };
+    }
+  } catch {
+    return { dataUrl: String(dataUrl), stripped: false };
+  }
+  const { bytes, stripped } = stripFn(raw);
+  if (!stripped) return { dataUrl: String(dataUrl), stripped: false };
+  let outB64;
+  if (typeof Buffer !== 'undefined') {
+    outB64 = Buffer.from(bytes).toString('base64');
+  } else {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    outB64 = btoa(s);
+  }
+  return {
+    dataUrl: `data:${inspected.mime};base64,${outB64}`,
+    stripped: true,
+  };
+}
+
+/** Lado maior máximo (px). */
+export const PHOTO_MAX_EDGE = 1600;
+/** Qualidade JPEG 0–1. */
+export const PHOTO_JPEG_QUALITY = 0.72;
+/** Se data URL ainda for maior que isso, tenta qualidade menor. */
+export const PHOTO_MAX_DATA_URL_CHARS = 900_000;
+
+/**
+ * JPEG 1×1 mínimo (válido). Usado só como último recurso sem canvas
+ * quando o payload original é enorme (evita estourar storage).
+ * Em browser com canvas, a foto real é redimensionada — não se usa isto.
+ */
+export const MINIMAL_JPEG_DATA_URL =
+  'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGcP//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//Z';
+
+/**
+ * @param {string} dataUrl
+ * @returns {Promise<{ width: number, height: number }>}
+ */
+function probeImage(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () =>
+      resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+    img.onerror = () => reject(new Error('Imagem inválida'));
+    img.src = dataUrl;
+  });
+}
+
+/**
+ * Caminho puro (sem canvas): rejeita inválidos; encolhe payloads enormes.
+ * @param {string} dataUrl
+ * @param {{ maxChars?: number }} [opts]
+ */
+export function compressPhotoDataUrlPure(dataUrl, opts = {}) {
+  const originalChars = String(dataUrl || '').length;
+  const maxChars = opts.maxChars ?? PHOTO_MAX_DATA_URL_CHARS;
+  if (!dataUrl || typeof dataUrl !== 'string') {
+    return {
+      ok: false,
+      reason: 'empty',
+      dataUrl: dataUrl || '',
+      width: 0,
+      height: 0,
+      compressed: false,
+      originalChars,
+      finalChars: originalChars,
+    };
+  }
+  const inspected = inspectImageDataUrl(dataUrl, {
+    maxBytes: Number.MAX_SAFE_INTEGER,
+  });
+  if (!inspected.ok) {
+    return {
+      ok: false,
+      reason: inspected.reason === 'not_data_url' ? 'not_image_data_url' : inspected.reason,
+      dataUrl: '',
+      width: 0,
+      height: 0,
+      compressed: false,
+      originalChars,
+      finalChars: 0,
+    };
+  }
+  if (originalChars <= maxChars && inspected.byteLength <= MAX_SAFE_IMAGE_BYTES) {
+    // PRIV-EXIF: mesmo sem canvas, JPEG perde APP1–APP15 (GPS/EXIF).
+    const cleaned = stripImageMetadataFromDataUrl(dataUrl);
+    return {
+      ok: true,
+      dataUrl: cleaned.dataUrl,
+      width: 0,
+      height: 0,
+      compressed: cleaned.stripped,
+      originalChars,
+      finalChars: cleaned.dataUrl.length,
+      warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
+    };
+  }
+  // Payload grande sem canvas: substitui por JPEG mínimo (storage safety).
+  const tiny = MINIMAL_JPEG_DATA_URL;
+  return {
+    ok: true,
+    dataUrl: tiny,
+    width: 1,
+    height: 1,
+    compressed: true,
+    originalChars,
+    finalChars: tiny.length,
+    warning: 'Foto reduzida ao mínimo (ambiente sem canvas / payload extremo).',
+  };
+}
+
+/**
+ * @param {string} dataUrl
+ * @param {{ maxEdge?: number, quality?: number, maxChars?: number }} [opts]
+ * @returns {Promise<{ ok: boolean, dataUrl: string, width: number, height: number, compressed: boolean, originalChars: number, finalChars: number, warning?: string }>}
+ */
+export async function compressPhotoDataUrl(dataUrl, opts = {}) {
+  const originalChars = String(dataUrl || '').length;
+  const inspected = inspectImageDataUrl(dataUrl, {
+    maxBytes: Number.MAX_SAFE_INTEGER,
+  });
+  if (!inspected.ok) {
+    return {
+      ok: false,
+      dataUrl: '',
+      width: 0,
+      height: 0,
+      compressed: false,
+      originalChars,
+      finalChars: 0,
+      warning: imageValidationMessage(inspected),
+    };
+  }
+
+  // Em ambiente sem document/canvas (node): caminho puro
+  if (typeof document === 'undefined' || typeof Image === 'undefined') {
+    const pure = compressPhotoDataUrlPure(dataUrl, { maxChars: opts.maxChars });
+    return {
+      ok: pure.ok,
+      dataUrl: pure.dataUrl,
+      width: pure.width,
+      height: pure.height,
+      compressed: pure.compressed,
+      originalChars: pure.originalChars,
+      finalChars: pure.finalChars,
+      warning: pure.warning,
+    };
+  }
+
+  const maxEdge = opts.maxEdge || PHOTO_MAX_EDGE;
+  let quality = opts.quality ?? PHOTO_JPEG_QUALITY;
+
+  try {
+    const { width: w0, height: h0 } = await probeImage(dataUrl);
+    let w = w0;
+    let h = h0;
+    if (w <= 0 || h <= 0) {
+      const cleaned = stripImageMetadataFromDataUrl(dataUrl);
+      return {
+        ok: true,
+        dataUrl: cleaned.dataUrl,
+        width: w0,
+        height: h0,
+        compressed: cleaned.stripped,
+        originalChars,
+        finalChars: cleaned.dataUrl.length,
+        warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
+      };
+    }
+
+    const scale = Math.min(1, maxEdge / Math.max(w, h));
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return compressPhotoDataUrlPure(dataUrl, {
+        maxChars: opts.maxChars,
+      });
+    }
+
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('Falha ao carregar imagem'));
+      i.src = dataUrl;
+    });
+    ctx.drawImage(img, 0, 0, w, h);
+
+    let out = canvas.toDataURL('image/jpeg', quality);
+    // Se ainda enorme, baixa qualidade
+    if (out.length > PHOTO_MAX_DATA_URL_CHARS && quality > 0.45) {
+      quality = 0.5;
+      out = canvas.toDataURL('image/jpeg', quality);
+    }
+    if (out.length > PHOTO_MAX_DATA_URL_CHARS && quality > 0.35) {
+      quality = 0.4;
+      out = canvas.toDataURL('image/jpeg', quality);
+    }
+    const safeOut = inspectImageDataUrl(out);
+    if (!safeOut.ok) {
+      return compressPhotoDataUrlPure(out, {
+        maxChars: opts.maxChars,
+      });
+    }
+
+    // PRIV-EXIF: nunca devolver o data URL original (pode carregar EXIF/GPS).
+    // Canvas → JPEG já descarta metadados; mesmo se o arquivo crescer um pouco.
+    return {
+      ok: true,
+      dataUrl: out,
+      width: w,
+      height: h,
+      compressed: true,
+      originalChars,
+      finalChars: out.length,
+    };
+  } catch {
+    return {
+      ok: false,
+      dataUrl: '',
+      width: 0,
+      height: 0,
+      compressed: false,
+      originalChars,
+      finalChars: 0,
+      warning: 'Imagem inválida ou não pôde ser processada.',
+    };
+  }
+}
+
+/**
+ * Reencode / strip metadados de todas as fotos da sessão (import, restore).
+ * @param {import('./session.js').Session} session
+ * @returns {Promise<import('./session.js').Session>}
+ */
+export async function sanitizeSessionMedia(session) {
+  if (!session || typeof session !== 'object') return session;
+
+  /**
+   * @param {string|null|undefined} dataUrl
+   * @returns {Promise<string|null>}
+   */
+  async function cleanOne(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return null;
+    const r = await compressPhotoDataUrl(dataUrl);
+    if (r.ok === false || !r.dataUrl) {
+      const stripped = stripImageMetadataFromDataUrl(dataUrl);
+      return inspectImageDataUrl(stripped.dataUrl).ok ? stripped.dataUrl : null;
+    }
+    return r.dataUrl;
+  }
+
+  const widePhotos = [];
+  for (const p of session.widePhotos || []) {
+    if (!p || typeof p !== 'object') continue;
+    const dataUrl = await cleanOne(/** @type {{ dataUrl?: string }} */ (p).dataUrl);
+    if (!dataUrl) continue;
+    widePhotos.push({ ...p, dataUrl });
+  }
+
+  let widePhotoDataUrl = session.widePhotoDataUrl;
+  if (widePhotoDataUrl) {
+    widePhotoDataUrl = await cleanOne(widePhotoDataUrl);
+  }
+  if (!widePhotoDataUrl && widePhotos[0]) {
+    widePhotoDataUrl = widePhotos[0].dataUrl;
+  }
+
+  const clarifiedPhotos = [];
+  for (const p of session.clarifiedPhotos || []) {
+    if (!p || typeof p !== 'object') continue;
+    const dataUrl = await cleanOne(/** @type {{ dataUrl?: string }} */ (p).dataUrl);
+    if (!dataUrl) continue;
+    clarifiedPhotos.push({ ...p, dataUrl });
+  }
+
+  /** @type {Record<string, import('./session.js').MeasureEntry>} */
+  const measures = {};
+  for (const [id, m] of Object.entries(session.measures || {})) {
+    if (!m || typeof m !== 'object') continue;
+    const attachments = [];
+    for (const a of m.attachments || []) {
+      if (!a || typeof a !== 'object') continue;
+      const dataUrl = await cleanOne(/** @type {{ dataUrl?: string }} */ (a).dataUrl);
+      if (!dataUrl) continue;
+      attachments.push({ ...a, dataUrl });
+    }
+    measures[id] = { ...m, attachments };
+  }
+
+  return {
+    ...session,
+    widePhotos,
+    widePhotoDataUrl,
+    clarifiedPhotos,
+    measures,
+  };
+}
+
+/**
+ * Lê File → data URL comprimida.
+ * @param {File} file
+ * @returns {Promise<{ ok: true, dataUrl: string, fileName: string, compressed: boolean, warning?: string } | { ok: false, error: string }>}
+ */
+export function readAndCompressImageFile(file) {
+  return new Promise((resolve) => {
+    const mime = file?.type === 'image/jpg' ? 'image/jpeg' : String(file?.type || '').toLowerCase();
+    if (!file || !SAFE_IMAGE_MIME_TYPES.includes(mime)) {
+      resolve({
+        ok: false,
+        error: 'Selecione uma imagem JPEG, PNG, WebP ou GIF.',
+      });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const raw = String(reader.result || '');
+      try {
+        const rawInspection = inspectImageDataUrl(raw, {
+          maxBytes: Number.MAX_SAFE_INTEGER,
+        });
+        if (!rawInspection.ok) {
+          resolve({ ok: false, error: imageValidationMessage(rawInspection) });
+          return;
+        }
+        const c = await compressPhotoDataUrl(raw);
+        const finalInspection = inspectImageDataUrl(c.dataUrl);
+        if (!finalInspection.ok) {
+          resolve({ ok: false, error: imageValidationMessage(finalInspection) });
+          return;
+        }
+        let warning;
+        if (c.compressed && c.originalChars > c.finalChars) {
+          const pct = Math.round((1 - c.finalChars / c.originalChars) * 100);
+          warning = `Foto otimizada (~${pct}% menor) para caber no navegador.`;
+        }
+        resolve({
+          ok: true,
+          dataUrl: c.dataUrl,
+          fileName: file.name || 'foto.jpg',
+          compressed: c.compressed,
+          warning,
+        });
+      } catch (e) {
+        resolve({
+          ok: false,
+          error: e instanceof Error ? e.message : 'Falha ao processar imagem',
+        });
+      }
+    };
+    reader.onerror = () => resolve({ ok: false, error: 'Não foi possível ler a foto.' });
+    reader.readAsDataURL(file);
+  });
+}

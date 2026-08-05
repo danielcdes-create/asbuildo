@@ -20,21 +20,23 @@ describe('perfis e módulos — escopo genérico vs cozinha', () => {
 
   it('generic não inclui geladeira/fogão por padrão', () => {
     const scope = createSurveyScope('generic');
-    assert.equal(isStepActive('fridge_width', scope), false);
-    assert.equal(isStepActive('stove_width', scope), false);
-    assert.equal(isStepActive('wall_A_length', scope), true);
-    assert.equal(isStepActive('door_width', scope), true);
+    assert.equal(isStepActive('fridge_1_width', scope), false);
+    assert.equal(isStepActive('stove_1_width', scope), false);
+    assert.equal(isStepActive('wall_1_length', scope), true);
+    assert.equal(isStepActive('door_1_width', scope), true);
+    assert.equal(isStepActive('floor_level_1_h1', scope), true);
+    assert.equal(isStepActive('wall_plumb_1_delta_x', scope), true);
   });
 
   it('kitchen inclui eletros; desligar módulo remove do filtro', () => {
     let scope = createSurveyScope('kitchen_service');
-    assert.equal(isStepActive('fridge_width', scope), true);
+    assert.equal(isStepActive('fridge_1_width', scope), true);
     scope = {
       ...scope,
-      modules: { ...scope.modules, kitchen_appliances: false },
+      modules: { ...scope.modules, fridge: false, stove: false },
     };
-    assert.equal(isStepActive('fridge_width', scope), false);
-    assert.equal(isStepActive('countertop_height', scope), true);
+    assert.equal(isStepActive('fridge_1_width', scope), false);
+    assert.equal(isStepActive('counter_1_height', scope), true);
   });
 
   it('getAllSteps(scope) filtra a biblioteca', () => {
@@ -44,17 +46,19 @@ describe('perfis e módulos — escopo genérico vs cozinha', () => {
     assert.ok(gen.every((s) => isStepActive(s.id, createSurveyScope('generic'))));
   });
 
-  it('sessão default é generic; setSurveyProfile troca', () => {
+  it('sessão default é essential; setSurveyProfile troca', () => {
     let s = createSession();
-    assert.equal(s.surveyScope.profileId, 'generic');
+    assert.equal(s.surveyScope.profileId, 'essential');
     const n0 = getMeasureSteps(s.surveyScope).length;
     s = setSurveyProfile(s, 'kitchen_service');
     const n1 = getMeasureSteps(s.surveyScope).length;
     assert.ok(n1 > n0);
-    s = setSurveyModule(s, 'kitchen_appliances', false);
-    assert.equal(s.surveyScope.modules.kitchen_appliances, false);
+    s = setSurveyModule(s, 'fridge', false);
+    s = setSurveyModule(s, 'stove', false);
+    assert.equal(s.surveyScope.modules.fridge, false);
+    assert.equal(s.surveyScope.modules.stove, false);
     assert.equal(
-      getAllSteps(s.surveyScope).some((x) => x.id === 'fridge_width'),
+      getAllSteps(s.surveyScope).some((x) => x.id === 'fridge_1_width'),
       false
     );
   });

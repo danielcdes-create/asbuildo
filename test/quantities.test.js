@@ -17,7 +17,15 @@ import {
 } from '../js/domain/session.js';
 import { migrateMeasureIds } from '../js/domain/measureIds.js';
 
-describe('quantidades de portas / janelas / rebaixos', () => {
+describe('quantidades de portas / janelas / rebaixos / paredes / desníveis', () => {
+  it('paredes default 4; qty filtra wall_N', () => {
+    const scope = createSurveyScope('generic');
+    assert.equal(scope.quantities.wall, 4);
+    assert.equal(isStepActive('wall_1_length', scope), true);
+    assert.equal(isStepActive('wall_4_length', scope), true);
+    assert.equal(isStepActive('wall_5_length', scope), false);
+  });
+
   it('com 1 janela só ativa window_1_*', () => {
     const scope = createSurveyScope('generic');
     assert.equal(scope.quantities.window, 1);

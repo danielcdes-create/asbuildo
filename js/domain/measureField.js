@@ -1,0 +1,347 @@
+// @ts-check
+/**
+ * Campo de captura (Fase 2–3 UI): preview de spread/valor, estados do mapa,
+ * “medir depois”, pendências de revisão — sem alterar finalizeTriple.
+ */
+
+import { finalizeTriple, DEFAULT_TOLERANCE_MM } from './consensus.js';
+import { parseUserLinear } from './units.js';
+import { createProjectSettings } from './settings.js';
+import { resolveCanonicalMeasureId } from './measureIds.js';
+import { normalizeAttachments } from './sessionMeasures.js';
+import { normalizeDesignMm } from './designCompare.js';
+
+/** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'} PointMapState */
+
+/**
+ * Motivos de N/A / deferir.
+ * @typedef {'absent'|'inaccessible'|'later'} NaReason
+ */
+
+/**
+ * Preview ao vivo a partir das strings do formulário (unidade de trabalho).
+ * Reusa finalizeTriple quando há 3 leituras válidas; com 2, só spread parcial.
+ * @param {string|number|null|undefined} r1
+ * @param {string|number|null|undefined} r2
+ * @param {string|number|null|undefined} r3
+ * @param {Partial<import('./settings.js').ProjectSettings>|null|undefined} settingsLike
+ * @param {number} [toleranceMm]
+ */
+export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm) {
+  const settings = createProjectSettings(settingsLike || {});
+  const tol =
+    typeof toleranceMm === 'number' && Number.isFinite(toleranceMm) && toleranceMm >= 0
+      ? toleranceMm
+      : (settings.toleranceMm ?? DEFAULT_TOLERANCE_MM);
+  const opts = {
+    unit: settings.unit,
+    locale: settings.locale,
+    defaultUnit: settings.unit,
+  };
+  /** @type {(number|null)[]} */
+  const parsed = [r1, r2, r3].map((raw) => {
+    const s = raw == null ? '' : String(raw).trim();
+    if (!s) return null;
+    const p = parseUserLinear(s, opts);
+    return p.ok ? p.mm : null;
+  });
+  const valid = /** @type {number[]} */ (parsed.filter((n) => n != null));
+  const filledCount = valid.length;
+
+  if (filledCount === 0) {
+    return {
+      filledCount: 0,
+      readingsMm: /** @type {number[]} */ ([]),
+      spreadMm: null,
+      withinTolerance: null,
+      toleranceMm: tol,
+      registeredMm: null,
+      method: null,
+      needsRecollect: false,
+      ok: false,
+      suspectIndex: /** @type {number|null} */ (null),
+      triple: null,
+    };
+  }
+
+  if (filledCount < 2) {
+    return {
+      filledCount: 1,
+      readingsMm: valid,
+      spreadMm: null,
+      withinTolerance: null,
+      toleranceMm: tol,
+      registeredMm: null,
+      method: null,
+      needsRecollect: false,
+      ok: false,
+      suspectIndex: null,
+      triple: null,
+    };
+  }
+
+  if (filledCount === 2) {
+    const spreadMm = Math.round(Math.abs(valid[0] - valid[1]) * 10) / 10;
+    const within = spreadMm <= tol;
+    // destaque na leitura maior (discrepante se for a mais alta)
+    /** @type {number|null} */
+    let suspectIndex = null;
+    if (!within) {
+      const i0 = parsed.indexOf(valid[0]);
+      const i1 = parsed.indexOf(valid[1]);
+      suspectIndex = valid[0] >= valid[1] ? i0 : i1;
+    }
+    return {
+      filledCount: 2,
+      readingsMm: valid,
+      spreadMm,
+      withinTolerance: within,
+      toleranceMm: tol,
+      registeredMm: null,
+      method: null,
+      needsRecollect: !within,
+      ok: false,
+      suspectIndex,
+      triple: null,
+    };
+  }
+
+  // 3 leituras: path canônico
+  const triple = finalizeTriple(parsed[0], parsed[1], parsed[2], tol);
+  /** @type {number|null} */
+  let suspectIndex = null;
+  if (triple.suspectSpread && triple.readingsMm?.length === 3) {
+    const mean = (triple.readingsMm[0] + triple.readingsMm[1] + triple.readingsMm[2]) / 3;
+    let maxDev = -1;
+    triple.readingsMm.forEach((v, i) => {
+      const d = Math.abs(v - mean);
+      if (d > maxDev) {
+        maxDev = d;
+        suspectIndex = i;
+      }
+    });
+  }
+  const registeredMm =
+    triple.ok && triple.asBuiltMm != null
+      ? triple.asBuiltMm
+      : triple.meanMm != null
+        ? triple.meanMm
+        : null;
+  return {
+    filledCount: 3,
+    readingsMm: triple.readingsMm || valid,
+    spreadMm: triple.spreadMm ?? null,
+    withinTolerance: triple.ok ? true : triple.suspectSpread ? false : null,
+    toleranceMm: tol,
+    registeredMm,
+    method: triple.usedMedianForOutlier ? 'median' : 'mean',
+    needsRecollect: Boolean(triple.needsRecollect),
+    ok: Boolean(triple.ok),
+    suspectIndex,
+    triple,
+  };
+}
+
+/**
+ * Estado visual do ponto no mapa de calor.
+ * @param {import('./session.js').MeasureEntry|null|undefined} entry
+ * @param {{ isCurrent?: boolean }} [opts]
+ * @returns {PointMapState}
+ */
+export function classifyPointMapState(entry, opts = {}) {
+  if (opts.isCurrent) return 'current';
+  if (!entry) return 'pending';
+  if (entry.status === 'later' || entry.measureLater) return 'later';
+  if (entry.notApplicable || entry.status === 'absent') return 'na';
+  if (entry.needsRecollect || entry.status === 'recollect') return 'recollect';
+  if (entry.asBuiltMm != null) {
+    return 'done';
+  }
+  return 'pending';
+}
+
+/**
+ * Classe CSS canônica do mapa (tokens --state-*).
+ * @param {PointMapState} state
+ */
+export function pointMapStateClass(state) {
+  switch (state) {
+    case 'current':
+      return 'point-state-active';
+    case 'done':
+      return 'point-state-ok';
+    case 'recollect':
+      return 'point-state-warn';
+    case 'na':
+      return 'point-state-na';
+    case 'later':
+      return 'point-state-later';
+    default:
+      return 'point-state-neutral';
+  }
+}
+
+/**
+ * Marca “medir depois” — pendência explícita, NÃO conta como resolvido.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {string} [notes]
+ * @returns {import('./session.js').Session}
+ */
+export function markMeasureLater(session, measureId, notes = '') {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  const noteText = (notes || prev?.notes || '').trim() || 'Medir depois (pendência de campo).';
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    id,
+    reading1: prev?.reading1 ?? null,
+    reading2: prev?.reading2 ?? null,
+    reading3: prev?.reading3 ?? null,
+    minMm: null,
+    maxMm: null,
+    meanMm: null,
+    medianMm: null,
+    asBuiltMm: null,
+    safeMm: null,
+    finalMm: null,
+    designMm: normalizeDesignMm(prev?.designMm),
+    spreadMm: null,
+    usedMedianForOutlier: false,
+    needsRecollect: false,
+    notApplicable: false,
+    measureLater: true,
+    status: /** @type {const} */ ('later'),
+    notes: noteText,
+    customLabel: prev?.customLabel || null,
+    face: prev?.face ?? null,
+    instrument: prev?.instrument ?? null,
+    attachments: normalizeAttachments(prev?.attachments),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ...session,
+    measures: { ...session.measures, [id]: entry },
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {'d9'|'tape'|string|null} instrument
+ */
+export function setMeasureInstrument(session, measureId, instrument) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  if (!prev) {
+    // cria entrada mínima pendente
+    const entry = {
+      id,
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      designMm: null,
+      spreadMm: null,
+      usedMedianForOutlier: false,
+      needsRecollect: false,
+      notApplicable: false,
+      status: /** @type {const} */ ('pending'),
+      notes: '',
+      customLabel: null,
+      face: null,
+      instrument: instrument || null,
+      attachments: [],
+      updatedAt: new Date().toISOString(),
+    };
+    return { ...session, measures: { ...session.measures, [id]: entry } };
+  }
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [id]: {
+        ...prev,
+        instrument: instrument || null,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+  };
+}
+
+/**
+ * Lista pendências de revisão (recoleta, medir depois, obrigatórios vazios).
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
+ * @returns {{ id: string, kind: 'recollect'|'later'|'missing', title: string, section: string }[]}
+ */
+export function listReviewPendencies(session, measureSteps) {
+  /** @type {{ id: string, kind: 'recollect'|'later'|'missing', title: string, section: string }[]} */
+  const out = [];
+  for (const m of measureSteps || []) {
+    const e = session?.measures?.[m.id];
+    const title = m.title || m.id;
+    const section = m.section || '';
+    if (e?.status === 'later' || e?.measureLater) {
+      out.push({ id: m.id, kind: 'later', title, section });
+      continue;
+    }
+    if (e?.needsRecollect || e?.status === 'recollect') {
+      out.push({ id: m.id, kind: 'recollect', title, section });
+      continue;
+    }
+    if (e?.notApplicable || e?.status === 'absent') continue;
+    if (e?.asBuiltMm != null) continue;
+    // pendente / obrigatório vazio
+    if (m.required !== false) {
+      out.push({ id: m.id, kind: 'missing', title, section });
+    }
+  }
+  // prioridade: recollect → later → missing
+  const rank = { recollect: 0, later: 1, missing: 2 };
+  out.sort((a, b) => rank[a.kind] - rank[b.kind]);
+  return out;
+}
+
+/**
+ * Agrupa measure steps por seção com índices 1-based no mapa global.
+ * @param {{ id: string, section?: string, title?: string }[]} measureSteps
+ * @returns {{ section: string, start: number, end: number, steps: { id: string, index: number, title: string }[] }[]}
+ */
+export function groupMeasureStepsBySection(measureSteps) {
+  /** @type {Map<string, { id: string, index: number, title: string }[]>} */
+  const map = new Map();
+  (measureSteps || []).forEach((m, i) => {
+    const section = m.section || 'Medidas';
+    if (!map.has(section)) map.set(section, []);
+    map.get(section)?.push({
+      id: m.id,
+      index: i + 1,
+      title: m.title || m.id,
+    });
+  });
+  return [...map.entries()].map(([section, steps]) => ({
+    section,
+    start: steps[0]?.index ?? 0,
+    end: steps[steps.length - 1]?.index ?? 0,
+    steps,
+  }));
+}
+
+/**
+ * Rótulo de motivo N/A para notas.
+ * @param {NaReason} reason
+ * @param {string|null|undefined} [locale]
+ */
+export function naReasonNote(reason, locale) {
+  const en = locale === 'en-US';
+  if (reason === 'inaccessible') return en ? 'Not accessible' : 'Não acessível';
+  if (reason === 'later') return en ? 'Measure later' : 'Medir depois';
+  return en ? 'Does not exist' : 'Não existe';
+}

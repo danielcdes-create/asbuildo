@@ -63,7 +63,7 @@ function dimV(x, y1, y2, caption) {
   `;
 }
 
-function roomPlan() {
+function _roomPlan() {
   // simple L-ish kitchen rectangle with walls
   return `
   <rect x="80" y="60" width="400" height="240" fill="none" stroke="${STROKE}" stroke-width="8" rx="4"/>
@@ -203,10 +203,12 @@ const illustrations = {
   ceiling_plan: svg(`
     ${label(320, 32, 'Onde medir o pé-direito', { size: 17 })}
     <rect x="100" y="60" width="440" height="240" fill="none" stroke="${STROKE}" stroke-width="5"/>
-    ${['M120,80', 'M520,80', 'M120,280', 'M520,280', 'M320,180', 'M400,200'].map((p, i) => {
-      const [x, y] = p.slice(1).split(',').map(Number);
-      return `<circle cx="${x}" cy="${y}" r="10" fill="${i < 4 ? ACCENT : ACCENT2}"/>`;
-    }).join('')}
+    ${['M120,80', 'M520,80', 'M120,280', 'M520,280', 'M320,180', 'M400,200']
+      .map((p, i) => {
+        const [x, y] = p.slice(1).split(',').map(Number);
+        return `<circle cx="${x}" cy="${y}" r="10" fill="${i < 4 ? ACCENT : ACCENT2}"/>`;
+      })
+      .join('')}
     ${label(120, 100, 'cantos', { size: 11, fill: MUTED })}
     ${label(320, 200, 'centro', { size: 11, fill: ACCENT2 })}
     ${label(420, 220, 'pilar', { size: 11, fill: ACCENT2 })}
@@ -427,15 +429,17 @@ const illustrations = {
 
   tile_note: svg(`
     ${label(320, 36, 'Piso, azulejo e irregularidades', { size: 17 })}
-    ${[0, 1, 2, 3].map((r) =>
-      [0, 1, 2, 3]
-        .map((c) => {
-          const x = 160 + c * 70;
-          const y = 80 + r * 50;
-          return `<rect x="${x}" y="${y}" width="66" height="46" fill="${FILL}" stroke="${STROKE}" stroke-width="1.5"/>`;
-        })
-        .join('')
-    ).join('')}
+    ${[0, 1, 2, 3]
+      .map((r) =>
+        [0, 1, 2, 3]
+          .map((c) => {
+            const x = 160 + c * 70;
+            const y = 80 + r * 50;
+            return `<rect x="${x}" y="${y}" width="66" height="46" fill="${FILL}" stroke="${STROKE}" stroke-width="1.5"/>`;
+          })
+          .join('')
+      )
+      .join('')}
     ${label(320, 310, 'Anote tamanho, desnível, rachadura, o que é fixo/móvel', { size: 13, fill: MUTED })}
   `),
 
@@ -458,80 +462,15 @@ const illustrations = {
   `),
 };
 
-// Map step id → illustration key (reuse templates)
-const stepMap = {
-  safety_shoes: 'safety_shoes',
-  safety_pets_ladder: 'safety_pets_ladder',
-  setup_photos: 'setup_photos',
-  setup_datum: 'setup_datum',
-  wall_A_length: 'wall_length',
-  wall_B_length: 'wall_length',
-  wall_C_length: 'wall_length',
-  width_zone_1: 'room_width',
-  width_zone_2: 'room_width',
-  width_zone_3: 'room_width',
-  extras_intro: 'generic_note',
-  custom_1: 'room_width',
-  custom_2: 'room_width',
-  custom_3: 'ceiling_height',
-  custom_4: 'wall_length',
-  custom_5: 'door_width',
-  pillar_width: 'pillar_width',
-  pillar_depth: 'pillar_depth',
-  pillar_to_wall_left: 'pillar_to_wall',
-  pillar_to_wall_right: 'pillar_to_wall',
-  clearance_to_room: 'clearance',
-  diagonal_1: 'diagonal',
-  diagonal_2: 'diagonal',
-  ceiling_sampling_plan: 'ceiling_plan',
-  ceiling_corner_1: 'ceiling_height',
-  ceiling_corner_2: 'ceiling_height',
-  ceiling_corner_3: 'ceiling_height',
-  ceiling_corner_4: 'ceiling_height',
-  ceiling_center: 'ceiling_height',
-  ceiling_near_pillar: 'ceiling_height',
-  ceiling_wall_mid_A: 'ceiling_height',
-  ceiling_wall_mid_B: 'ceiling_height',
-  ceiling_extremes_note: 'ceiling_plan',
-  ceiling_slope_howto: 'ceiling_slope',
-  baseboard_height: 'baseboard_height',
-  baseboard_thickness: 'baseboard_thickness',
-  baseboard_note: 'baseboard_note',
-  countertop_height: 'countertop_height',
-  tank_height: 'tank_height',
-  window_sill_height: 'window_sill',
-  window_opening_height: 'window_opening_h',
-  door_width: 'door_width',
-  door_height: 'door_height',
-  door_to_corner: 'door_to_corner',
-  window_width: 'window_width',
-  fridge_width: 'fridge_width',
-  fridge_depth: 'fridge_depth',
-  fridge_height: 'fridge_height',
-  stove_width: 'stove_width',
-  counter_length: 'counter_length',
-  counter_depth: 'counter_depth',
-  sink_outer: 'sink_outer',
-  outlet_height_main: 'outlet_height',
-  switch_height: 'switch_height',
-  water_point_note: 'water_note',
-  tile_note: 'tile_note',
-  esquadro_check: 'esquadro',
-};
-
-// Write unique illustration files
+// Write unique illustration files. O mapeamento step id → arquivo .svg de
+// verdade (usado em runtime) vive só em js/domain/guideImages.js — um
+// `stepMap`/manifest.json duplicado aqui já tinha divergido para IDs de
+// etapa legados/pré-migração (wall_A_length, width_zone_1, etc.) e não era
+// lido por nenhum código (achado baixo da auditoria 2026-07-25). Gerar só
+// os arquivos .svg evita ter duas fontes de verdade para a mesma coisa.
 for (const [key, content] of Object.entries(illustrations)) {
   writeFileSync(join(outDir, `${key}.svg`), content, 'utf8');
 }
 
-// Write per-step copies (optional aliases) + manifest
-const manifest = {};
-for (const [stepId, key] of Object.entries(stepMap)) {
-  const file = `${key}.svg`;
-  manifest[stepId] = `assets/guide/${file}`;
-}
-writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf8');
-
 console.log('Generated', Object.keys(illustrations).length, 'SVG templates');
-console.log('Mapped', Object.keys(stepMap).length, 'steps');
 console.log('Out:', outDir);

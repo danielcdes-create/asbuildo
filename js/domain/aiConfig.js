@@ -1,0 +1,147 @@
+/**
+ * Configuração xAI via ambiente (sem secrets no repositório Asbuildo).
+ *
+ * Independência: `process.env` + `asbuildo/.env` local (gitignored).
+ * Não há descoberta/fallback de outros projetos em runtime.
+ */
+
+/**
+ * @typedef {{
+ *   apiKey: string|null,
+ *   baseUrl: string,
+ *   chatModel: string,
+ *   imageModel: string,
+ *   configured: boolean,
+ *   schemaVersion: number,
+ *   customBaseUrl: boolean,
+ *   configWarning: string|null,
+ * }} XaiConfig
+ */
+
+/** Contrato estável (D-AI1) — defaults pinados do produto. */
+export const PINNED_XAI_CHAT_MODEL = 'grok-4-fast';
+export const PINNED_XAI_IMAGE_MODEL = 'grok-imagine-image';
+export const PINNED_XAI_BASE_URL = 'https://api.x.ai/v1';
+/** Versão do schema de análise de escopo esperado pelo merge. */
+export const SCOPE_ANALYSIS_SCHEMA_VERSION = 1;
+
+/**
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function validHttpsBaseUrl(raw) {
+  try {
+    const url = new URL(String(raw || '').trim());
+    if (
+      url.protocol !== 'https:' ||
+      !url.hostname ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash
+    ) {
+      return null;
+    }
+    return url.toString().replace(/\/$/, '');
+  } catch {
+    return null;
+  }
+}
+
+/** @returns {XaiConfig} */
+export function getXaiConfig(env = typeof process !== 'undefined' ? process.env : {}) {
+  const apiKey =
+    (env.XAI_API_KEY && String(env.XAI_API_KEY).trim()) ||
+    (env.GROK_API_KEY && String(env.GROK_API_KEY).trim()) ||
+    null;
+  const requestedBase = String(env.XAI_BASE_URL || '').trim();
+  const allowCustom = String(env.ASBUILDO_ALLOW_CUSTOM_XAI_BASE || '') === '1';
+  let baseUrl = PINNED_XAI_BASE_URL;
+  let customBaseUrl = false;
+  let configWarning = null;
+  if (requestedBase && requestedBase.replace(/\/$/, '') !== PINNED_XAI_BASE_URL) {
+    const validCustom = validHttpsBaseUrl(requestedBase);
+    if (!allowCustom) {
+      configWarning =
+        'XAI_BASE_URL custom ignorada: defina ASBUILDO_ALLOW_CUSTOM_XAI_BASE=1 para opt-in.';
+    } else if (!validCustom) {
+      configWarning =
+        'XAI_BASE_URL custom ignorada: somente endpoint HTTPS sem credenciais, query ou fragmento.';
+    } else {
+      baseUrl = validCustom;
+      customBaseUrl = true;
+    }
+  }
+  const chatModel = String(env.XAI_MODEL || env.XAI_CHAT_MODEL || PINNED_XAI_CHAT_MODEL);
+  const imageModel = String(env.XAI_IMAGE_MODEL || env.XAI_IMAGINE_MODEL || PINNED_XAI_IMAGE_MODEL);
+  return {
+    apiKey,
+    baseUrl,
+    chatModel,
+    imageModel,
+    configured: Boolean(apiKey),
+    schemaVersion: SCOPE_ANALYSIS_SCHEMA_VERSION,
+    customBaseUrl,
+    configWarning,
+  };
+}
+
+/**
+ * Carrega chaves de um arquivo .env estilo KEY=VALUE (não comita o arquivo).
+ * @param {string} text
+ * @returns {Record<string, string>}
+ */
+export function parseDotEnv(text) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i <= 0) continue;
+    const k = t.slice(0, i).trim();
+    let v = t.slice(i + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Caminhos candidatos a arquivos `.env` com XAI_*.
+ * Ordem: override explícito → **asbuildo/.env**. Sem fallback externo.
+ * @param {{ asbuildoRoot?: string }} [opts]
+ * @returns {string[]}
+ */
+export function defaultXaiEnvFileCandidates(opts = {}) {
+  const sep = typeof process !== 'undefined' && process.platform === 'win32' ? '\\' : '/';
+  const join = (...parts) =>
+    parts
+      .filter(Boolean)
+      .join(sep)
+      .replace(/[\\/]+/g, sep);
+  const root = opts.asbuildoRoot || '';
+  /** @type {string[]} */
+  const out = [];
+  if (typeof process !== 'undefined' && process.env.ASBUILDO_XAI_ENV_FILE) {
+    out.push(process.env.ASBUILDO_XAI_ENV_FILE);
+  }
+  // 1) Independência: .env do próprio Asbuildo
+  if (root) {
+    out.push(join(root, '.env'));
+  }
+  return out;
+}
+
+/**
+ * Mensagem amigável quando a chave não está configurada.
+ */
+export function missingKeyMessage() {
+  return (
+    'Chave xAI não encontrada. Crie asbuildo/.env com XAI_API_KEY ' +
+    '(veja .env.example). ' +
+    'Depois: npm start. O intake manual continua disponível.'
+  );
+}

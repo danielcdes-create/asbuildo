@@ -1,0 +1,431 @@
+// @ts-check
+/**
+ * Revisão: checklist, auditoria, export, inclinações.
+ */
+
+import {
+  runSessionAudit,
+  buildMissingChecklist,
+  listCeilingHeights,
+  addSlope,
+  removeSlope,
+  displayMeasureTitle,
+} from '../../domain/session.js';
+import {
+  exportCadBimText,
+  exportCadBimJson,
+  exportHumanReport,
+  exportMeasuresCsv,
+  exportDxfR12,
+  exportCutListText,
+  exportInstallSheetsText,
+  buildIllustratedReportHtml,
+} from '../../domain/export.js';
+import { createSignaturePad } from '../../ui/signaturePad.js';
+import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
+import { renderReviewStage } from '../../ui/reviewView.js';
+import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
+import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
+import { applyChromeI18n } from '../../domain/i18n.js';
+import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
+
+/**
+ * @param {import('./domShell.js').ShellApi} api
+ */
+export function createReviewUi(api) {
+  const { $, store, getSession, escapeHtml, fmt } = api;
+
+  const signatureCanvas = /** @type {HTMLCanvasElement|null} */ ($('signature-pad-canvas'));
+  const signaturePad = signatureCanvas ? createSignaturePad({ canvas: signatureCanvas }) : null;
+
+  /** @type {import('../../ui/planningZonesView.js').PlanningZoneDraft} */
+  let planningZoneDraft = emptyPlanningZoneDraft();
+
+  function openGuideAtStepId(stepId) {
+    const r = api.guide.openGuideAtStepId(stepId);
+    if (r.ok) api.setStageVisibility();
+  }
+
+  function renderMissingChecklist() {
+    const wrap = $('missing-checklist');
+    const summary = $('missing-checklist-summary');
+    const list = $('missing-checklist-list');
+    if (!wrap || !summary || !list) return;
+    const cl = buildMissingChecklist(getSession(), measureStepsForSession(getSession()));
+    summary.textContent = cl.summaryLine;
+    wrap.classList.toggle('complete', cl.complete);
+    if (!cl.actionItems.length) {
+      list.innerHTML = cl.total
+        ? '<li>Nada pendente — todos os pontos do escopo estão OK ou N/A.</li>'
+        : '<li>Escopo sem pontos de medida.</li>';
+      return;
+    }
+    list.innerHTML = cl.actionItems
+      .map((it) => {
+        const tag =
+          it.kind === 'recollect' ? 'recollect' : it.kind === 'partial' ? 'partial' : 'missing';
+        const label =
+          it.kind === 'recollect' ? 'Recoleta' : it.kind === 'partial' ? 'Parcial' : 'Pendente';
+        return `<li class="checklist-go" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0" aria-label="Abrir no guia: ${escapeHtml(it.title)}">
+        <span class="tag tag-${tag}">${label}</span>
+        <span class="checklist-go-title">${escapeHtml(it.title)}</span>
+        <code style="font-size:0.75rem;color:var(--muted)">${escapeHtml(it.id)}</code>
+        <span class="checklist-go-hint">→ ir ao guia</span>
+      </li>`;
+      })
+      .join('');
+    list.querySelectorAll('.checklist-go').forEach((el) => {
+      const go = () => openGuideAtStepId(el.getAttribute('data-step-id') || '');
+      el.addEventListener('click', go);
+      el.addEventListener('keydown', (ev) => {
+        const key = /** @type {KeyboardEvent} */ (ev).key;
+        if (key === 'Enter' || key === ' ') {
+          ev.preventDefault();
+          go();
+        }
+      });
+    });
+  }
+
+  function buildExportText() {
+    const session = api.syncEnsure();
+    const ms = measureStepsForSession(session);
+    const mode = /** @type {HTMLSelectElement|null} */ ($('export-mode'))?.value || 'human';
+    if (mode === 'cad') return exportCadBimText(session, ms);
+    if (mode === 'json') return JSON.stringify(exportCadBimJson(session, ms), null, 2);
+    if (mode === 'csv') return exportMeasuresCsv(session, ms);
+    if (mode === 'dxf') return exportDxfR12(session, ms);
+    if (mode === 'cutlist') return exportCutListText(session);
+    if (mode === 'install') return exportInstallSheetsText(session);
+    return exportHumanReport(session, ms);
+  }
+
+  function onSignatureClear() {
+    signaturePad?.clear();
+  }
+
+  /**
+   * Zera rascunho do formulário de zonas de projeto ao trocar de sessão
+   * (mesmo ponto único que evita vazamento de anotador/assinatura/IA).
+   */
+  function resetPlanningZoneDraft() {
+    planningZoneDraft = emptyPlanningZoneDraft();
+  }
+
+  /**
+   * Zera assinatura + opções do relatório ilustrado ao trocar de sessão
+   * (abrir outro ambiente da biblioteca, restaurar snapshot, novo ambiente,
+   * importar arquivo) — sem isto, a tinta desenhada e os checkboxes de um
+   * cliente vazariam para o relatório de outro (achado da revisão adversarial
+   * ao implementar esta função: nada limpava esse estado ao trocar de sessão).
+   */
+  function resetIllustratedReportState() {
+    signaturePad?.clear();
+    const photosEl = /** @type {HTMLInputElement|null} */ ($('report-include-photos'));
+    if (photosEl) photosEl.checked = false;
+    const floorPlanEl = /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'));
+    if (floorPlanEl) floorPlanEl.checked = true;
+    const cutListEl = /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'));
+    if (cutListEl) cutListEl.checked = false;
+    const installEl = /** @type {HTMLInputElement|null} */ ($('report-include-install'));
+    if (installEl) installEl.checked = false;
+    const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
+    if (signerNameEl) signerNameEl.value = '';
+    const msg = $('report-pdf-msg');
+    if (msg) {
+      msg.textContent = '';
+      msg.classList.add('hidden');
+    }
+  }
+
+  function renderPlanningZones() {
+    const session = getSession();
+    renderPlanningZonesPanel($('planning-zones-panel'), {
+      session,
+      measureSteps: measureStepsForSession(session),
+      fmt,
+      escapeHtml,
+      draft: planningZoneDraft,
+      onDraftChange: (d) => {
+        planningZoneDraft = d;
+        renderPlanningZones();
+      },
+      onSave: (partial) => {
+        const sessionNow = getSession();
+        const zones = normalizePlanningZones(sessionNow.planningZones);
+        const partialRec = /** @type {Record<string, unknown>} */ (partial || {});
+        const zone = createPlanningZone({
+          ...partialRec,
+          clearances: undefined,
+          updatedAt: new Date().toISOString(),
+        });
+        // Preserva clearances se edição de zona existente
+        const editId = typeof partialRec.id === 'string' ? partialRec.id : '';
+        if (editId) {
+          const prev = zones.find((z) => z.id === editId);
+          if (prev) {
+            const updated = createPlanningZone({
+              ...prev,
+              ...partialRec,
+              id: prev.id,
+              clearances: prev.clearances,
+              updatedAt: new Date().toISOString(),
+            });
+            const next = zones.map((z) => (z.id === prev.id ? updated : z));
+            store.setState({ session: { ...sessionNow, planningZones: next } });
+          } else {
+            store.setState({
+              session: { ...sessionNow, planningZones: [...zones, zone] },
+            });
+          }
+        } else {
+          store.setState({
+            session: { ...sessionNow, planningZones: [...zones, zone] },
+          });
+        }
+        planningZoneDraft = emptyPlanningZoneDraft();
+        api.persist();
+        renderReview();
+      },
+      onDelete: (zoneId) => {
+        const sessionNow = getSession();
+        const next = normalizePlanningZones(sessionNow.planningZones).filter(
+          (z) => z.id !== zoneId
+        );
+        store.setState({ session: { ...sessionNow, planningZones: next } });
+        if (planningZoneDraft.editingId === zoneId) {
+          planningZoneDraft = emptyPlanningZoneDraft();
+        }
+        api.persist();
+        renderReview();
+      },
+      onEdit: (zoneId) => {
+        const z = normalizePlanningZones(getSession().planningZones).find((x) => x.id === zoneId);
+        if (!z) return;
+        planningZoneDraft = {
+          editingId: z.id,
+          kind: z.kind,
+          label: z.label || '',
+          widthIds: [...(z.widthIds || [])],
+          heightIds: [...(z.heightIds || [])],
+          depthIds: [...(z.depthIds || [])],
+          plumbRef: z.plumbRef,
+          floorPairRef: z.floorPairRef,
+          obstacleIds: [...(z.obstacleIds || [])],
+          notes: z.notes || '',
+        };
+        renderPlanningZones();
+      },
+      onCancelEdit: () => {
+        planningZoneDraft = emptyPlanningZoneDraft();
+        renderPlanningZones();
+      },
+    });
+  }
+
+  function onDownloadIllustratedReport() {
+    const session = api.syncEnsure();
+    const ms = measureStepsForSession(session);
+    const includePhoto =
+      /** @type {HTMLInputElement|null} */ ($('report-include-photos'))?.checked || false;
+    const includeFloorPlan =
+      /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'))?.checked !== false;
+    const includeCutList =
+      /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'))?.checked === true;
+    const includeInstallSheets =
+      /** @type {HTMLInputElement|null} */ ($('report-include-install'))?.checked === true;
+    const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
+    const signerName = (signerNameEl?.value || '').trim();
+    /** @type {{ dataUrl: string, signerName?: string } | null} */
+    let signature = null;
+    if (signaturePad && !signaturePad.isEmpty()) {
+      const dataUrl = signaturePad.toDataUrl();
+      if (dataUrl) signature = { dataUrl, signerName };
+    }
+    const html = buildIllustratedReportHtml(session, ms, {
+      includePhoto,
+      includeFloorPlan,
+      includeCutList,
+      includeInstallSheets,
+      signature,
+    });
+    const msg = $('report-pdf-msg');
+    const win = window.open('', '_blank');
+    if (!win) {
+      if (msg) {
+        msg.className = 'alert error';
+        msg.textContent = 'Pop-up bloqueado — permita pop-ups para este site e tente de novo.';
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    if (msg) {
+      msg.classList.add('hidden');
+      msg.textContent = '';
+    }
+  }
+
+  function renderAuditPanel() {
+    const panel = $('audit-panel');
+    if (!panel) return;
+    const audited = runSessionAudit(getSession());
+    store.setState({ session: audited.session });
+    if (audited.fixedCount > 0) api.persist();
+    const lines = (audited.findings || []).map((f) => {
+      const cls =
+        f.severity === 'error' ? 'audit-err' : f.severity === 'warn' ? 'audit-warn' : 'audit-ok';
+      const tag = f.severity === 'error' ? '✗' : f.severity === 'warn' ? '⚠' : f.fixed ? '✓' : '·';
+      return `<div class="${cls}">${tag} ${escapeHtml(f.message)}</div>`;
+    });
+    panel.innerHTML =
+      `<div style="margin-bottom:0.4rem;color:var(--muted)">Correções automáticas: <strong>${audited.fixedCount || 0}</strong></div>` +
+      (lines.length ? lines.join('') : '<div class="audit-ok">Auditoria OK.</div>');
+  }
+
+  function renderSlopeUi() {
+    const session = getSession();
+    ensureSettings(session);
+    const pts = listCeilingHeights(session, measureStepsForSession(session));
+    const sel1 = /** @type {HTMLSelectElement|null} */ ($('slope-p1'));
+    const sel2 = /** @type {HTMLSelectElement|null} */ ($('slope-p2'));
+    if (!sel1 || !sel2) return;
+    sel1.innerHTML = '';
+    sel2.innerHTML = '';
+    if (pts.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(meça pé-direitos no guia primeiro)';
+      sel1.appendChild(opt.cloneNode(true));
+      sel2.appendChild(opt);
+    } else {
+      for (const p of pts) {
+        const o1 = document.createElement('option');
+        o1.value = p.id;
+        o1.textContent = `${p.label} — ${fmt(p.heightMm)}`;
+        sel1.appendChild(o1);
+        sel2.appendChild(o1.cloneNode(true));
+      }
+    }
+    const list = $('slope-list');
+    if (!list) return;
+    const slopes = session.slopes || [];
+    if (slopes.length === 0) {
+      list.innerHTML =
+        '<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>';
+      return;
+    }
+    let html =
+      '<table><thead><tr><th>Par</th><th>Δh</th><th>i%</th><th>Razão</th><th>θ°</th><th>Direção</th><th></th></tr></thead><tbody>';
+    for (const sl of slopes) {
+      html += `<tr>
+      <td>${escapeHtml(sl.point1Label)} ↔ ${escapeHtml(sl.point2Label)}</td>
+      <td>${escapeHtml(fmt(sl.deltaHMm))}</td>
+      <td>${escapeHtml(String(sl.percent))}%</td>
+      <td>${escapeHtml(String(sl.ratioLabel || ''))}</td>
+      <td>${escapeHtml(String(sl.degrees))}°</td>
+      <td>${escapeHtml(sl.directionNote || '—')}</td>
+      <td><button type="button" class="secondary slope-del" data-id="${escapeHtml(String(sl.id || ''))}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">Remover</button></td>
+    </tr>`;
+    }
+    html += '</tbody></table>';
+    list.innerHTML = html;
+    list.querySelectorAll('.slope-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        store.setState({ session: removeSlope(getSession(), btn.getAttribute('data-id') || '') });
+        api.persist();
+        renderReview();
+      });
+    });
+  }
+
+  function renderReview() {
+    const session = getSession();
+    const out = renderReviewStage({
+      $,
+      session,
+      setSession: (s) => store.setState({ session: s }),
+      fmt,
+      escapeHtml,
+      ensureSettings: () => ensureSettings(session),
+      ensureScope: () => ensureScope(session),
+      measureSteps: () => measureStepsForSession(getSession()),
+      refreshStorageQuotaBanners: () => api.refreshStorageQuotaBanners(),
+      renderMissingChecklist,
+      renderAuditPanel,
+      renderSlopeUi,
+      renderPlanningZones,
+      buildExportText,
+      renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
+      displayMeasureTitle,
+      openGuideAtStepId: (id) => api.openGuideAtStepId?.(id),
+    });
+    store.setState({ session: out.session });
+    applyChromeI18n(document, out.session?.settings?.locale);
+  }
+
+  function onAddSlope() {
+    const session = getSession();
+    const pts = listCeilingHeights(session, measureStepsForSession(session));
+    const id1 = /** @type {HTMLSelectElement|null} */ ($('slope-p1'))?.value;
+    const id2 = /** @type {HTMLSelectElement|null} */ ($('slope-p2'))?.value;
+    const p1 = pts.find((p) => p.id === id1);
+    const p2 = pts.find((p) => p.id === id2);
+    const msg = $('slope-msg');
+    if (!p1 || !p2 || !msg) return;
+    const added = addSlope(session, {
+      point1Id: p1.id,
+      point2Id: p2.id,
+      point1Label: p1.label,
+      point2Label: p2.label,
+      h1Mm: p1.heightMm,
+      h2Mm: p2.heightMm,
+      lengthMm: /** @type {HTMLInputElement|null} */ ($('slope-L'))?.value ?? '',
+      directionNote: /** @type {HTMLInputElement|null} */ ($('slope-dir'))?.value,
+    });
+    if (!added.ok) {
+      msg.className = 'alert error';
+      msg.textContent = /** @type {{ ok: false, session: object, reason: string }} */ (
+        added
+      ).reason;
+      msg.classList.remove('hidden');
+      return;
+    }
+    store.setState({ session: added.session });
+    api.persist();
+    msg.className = 'alert success';
+    msg.textContent = `i = ${added.entry.percent}% · ${added.entry.ratioLabel} · θ ≈ ${added.entry.degrees}°.`;
+    msg.classList.remove('hidden');
+    renderReview();
+  }
+
+  function onSuggestExtremes() {
+    const pts = listCeilingHeights(getSession(), measureStepsForSession(getSession()));
+    const pair = pickMaxDeltaHeightPair(pts);
+    const msg = $('slope-msg');
+    if (!pair.ok || !msg) return;
+    /** @type {HTMLSelectElement} */ ($('slope-p1')).value = pair.high.id;
+    /** @type {HTMLSelectElement} */ ($('slope-p2')).value = pair.low.id;
+    msg.className = 'alert success';
+    msg.textContent = `Par máx/mín: Δh = ${fmt(pair.deltaHMm)}. Meça L no piso e calcule.`;
+    msg.classList.remove('hidden');
+  }
+
+  return {
+    openGuideAtStepId,
+    renderMissingChecklist,
+    buildExportText,
+    onSignatureClear,
+    onDownloadIllustratedReport,
+    resetIllustratedReportState,
+    resetPlanningZoneDraft,
+    renderAuditPanel,
+    renderSlopeUi,
+    renderPlanningZones,
+    renderReview,
+    onAddSlope,
+    onSuggestExtremes,
+  };
+}

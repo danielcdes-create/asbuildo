@@ -19,7 +19,8 @@ import {
 } from '../js/domain/session.js';
 import { getMeasureSteps } from '../js/domain/guide.js';
 
-const FAKE_PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const FAKE_PHOTO =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 describe('computeSlope — fórmulas as-built residencial', () => {
   it('exemplo numérico do guia: 265,0 cm e 263,2 cm em L=300 cm → 0,6% · 1:167 · ~0,34°', () => {

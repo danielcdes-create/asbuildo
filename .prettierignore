@@ -1,0 +1,10 @@
+node_modules
+coverage
+**/sw.js
+sw-precache.js
+package-lock.json
+*.min.js
+assets
+docs/**/*.md
+*.plan.md
+coverage/**

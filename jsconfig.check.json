@@ -1,0 +1,34 @@
+{
+  "extends": "./jsconfig.json",
+  "compilerOptions": {
+    "checkJs": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": false,
+    "noImplicitAny": false
+  },
+  "include": [
+    "js/domain/session.js",
+    "js/domain/sessionPhotos.js",
+    "js/domain/sessionScope.js",
+    "js/domain/sessionMeasures.js",
+    "js/domain/sessionStages.js",
+    "js/domain/sessionSlopes.js",
+    "js/domain/floorPlanLayout.js",
+    "js/domain/floorPlanView.js",
+    "js/domain/designCompare.js",
+    "js/domain/settings.js",
+    "js/domain/sessionMerge.js",
+    "js/domain/i18n.js",
+    "js/domain/i18n-guide-en.js",
+    "js/ui/photoThumbs.js",
+    "js/app/shell/domShell.js",
+    "js/app/shell/photoGalleries.js",
+    "js/app/shell/scopeControls.js",
+    "js/app/shell/libraryUi.js",
+    "js/app/shell/reviewUi.js",
+    "js/app/shell/guideHandlers.js",
+    "js/app/shell/aiHandlers.js"
+  ],
+  "exclude": ["node_modules"]
+}

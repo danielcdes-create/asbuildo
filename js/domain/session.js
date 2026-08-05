@@ -1,10 +1,25 @@
+// @ts-check
 /**
  * Sessão de as-built: gate foto ampla + descrição → guia de medidas.
+ *
+ * Este arquivo é o núcleo (schema/lifecycle: migração, criação, hidratação)
+ * + fachada de compatibilidade: reexporta as funções que foram extraídas
+ * para módulos coesos por responsabilidade (achado baixo "god module" da
+ * auditoria 2026-07-25 — 52 exports cobrindo ≥8 responsabilidades
+ * ortogonais em um único arquivo). Consumidores continuam importando tudo
+ * de `./session.js` sem mudança — só a organização interna mudou:
+ *   - `sessionPhotos.js`   — fotos amplas (intake) + croquis Imagine
+ *   - `sessionScope.js`    — perfil, módulos, quantidades
+ *   - `sessionMeasures.js` — entrada de medida, 3 leituras, N/A, face,
+ *                            anexos, checklist "o que falta"
+ *   - `sessionStages.js`   — gates de navegação, settings, step atual,
+ *                            auditoria sob demanda
+ *   - `sessionSlopes.js`   — inclinações de teto
  */
 
 /**
  * @typedef {'intake'|'guided_measure'|'review'} SessionStage
- * @typedef {'ok'|'recollect'|'absent'|'pending'} MeasureStatus
+ * @typedef {'ok'|'recollect'|'absent'|'pending'|'later'} MeasureStatus
  * @typedef {{
  *   id: string,
  *   reading1: number|null,
@@ -17,30 +32,64 @@
  *   asBuiltMm: number|null,
  *   safeMm: number|null,
  *   finalMm: number|null,
+ *   designMm: number|null,
  *   spreadMm: number|null,
  *   usedMedianForOutlier: boolean,
  *   needsRecollect: boolean,
  *   notApplicable: boolean,
+ *   measureLater?: boolean,
  *   status: MeasureStatus,
  *   notes: string,
  *   customLabel: string|null,
+ *   face: import('./intExt.js').MeasureFace,
+ *   instrument?: string|null,
+ *   attachments: StepAttachment[],
+ *   updatedAt?: string|null,
  * }} MeasureEntry
+ * @typedef {{
+ *   id: string,
+ *   dataUrl: string,
+ *   fileName: string,
+ *   addedAt: string,
+ * }} StepAttachment
  * @typedef {{
  *   id: string,
  *   createdAt: string,
  *   stage: SessionStage,
  *   widePhotoDataUrl: string|null,
  *   widePhotoName: string|null,
+ *   widePhotos: WidePhoto[],
+ *   clarifiedPhotos: ClarifiedPhoto[],
  *   basicDescription: string,
  *   roomType: string,
  *   surveyScope: import('./profiles.js').SurveyScope,
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
+ *   planningZones: import('./planningZones.js').PlanningZone[],
  *   settings: import('./settings.js').ProjectSettings,
  *   toleranceMm: number,
  *   surveyorName: string,
  *   unitWarnings: string[],
+ *   auditLog: import('./audit.js').AuditFinding[],
+ *   currentStepId: string|null,
+ *   guideViewMode: 'wizard'|'list'|'pro',
+ *   proSequence: import('./proSequence.js').ProSequenceItem[],
+ *   proSequenceClosed: boolean,
+ *   sessionSchemaVersion?: number,
  * }} Session
+ * @typedef {{
+ *   id: string,
+ *   dataUrl: string,
+ *   fileName: string,
+ *   addedAt: string,
+ * }} WidePhoto
+ * @typedef {{
+ *   id: string,
+ *   dataUrl: string,
+ *   sourceIndex: number,
+ *   fileName: string,
+ *   addedAt: string,
+ * }} ClarifiedPhoto
  * @typedef {{
  *   id: string,
  *   point1Id: string,
@@ -59,21 +108,165 @@
  *   isNotable: boolean,
  *   isHigh: boolean,
  * }} SlopeEntry
+ * @typedef {'missing'|'recollect'|'partial'|'ok'|'absent'} ChecklistKind
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   kind: ChecklistKind,
+ *   priority: number,
+ * }} ChecklistItem
+ * @typedef {{
+ *   total: number,
+ *   ok: number,
+ *   absent: number,
+ *   missing: ChecklistItem[],
+ *   recollect: ChecklistItem[],
+ *   partial: ChecklistItem[],
+ *   actionItems: ChecklistItem[],
+ *   complete: boolean,
+ *   summaryLine: string,
+ * }} MissingChecklist
  */
 
-import { finalizeTriple } from './consensus.js';
-import { computeSlope, formatSlopeReport } from './slope.js';
-import { createProjectSettings, updateProjectSettings } from './settings.js';
-import { parseTripleToMm, parseUserLinear, roundToPrecision } from './units.js';
+import { normalizeSessionSlopes } from './slope.js';
+import { normalizePlanningZones } from './planningZones.js';
+import { normalizeProSequence } from './proSequence.js';
+import { createProjectSettings } from './settings.js';
 import { exportHumanReport } from './export.js';
-import {
-  createSurveyScope,
-  applyProfile,
-  setModuleEnabled,
-  setQuantity,
-  normalizeSurveyScope,
-} from './profiles.js';
-import { migrateMeasureIds, isCustomMeasureId } from './measureIds.js';
+import { createSurveyScope, normalizeSurveyScope } from './profiles.js';
+import { auditAndRepairSession } from './audit.js';
+import { normalizeDesignMm } from './designCompare.js';
+import { withWidePhotos, normalizeWidePhotos, normalizeClarifiedPhotos } from './sessionPhotos.js';
+
+export { isSafeImageDataUrl } from './mediaPolicy.js';
+export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
+
+/** Versão de schema do corpo vivo (localStorage / arquivo). */
+export const SESSION_SCHEMA_VERSION = 4;
+
+/**
+ * Migra sessão legada (sem campo ou versão antiga) até a versão atual.
+ * Idempotente: reaplicar na versão atual não altera o corpo.
+ * @param {object} raw
+ * @returns {{
+ *   session: Partial<Session> & Record<string, unknown>,
+ *   from: number,
+ *   to: number,
+ *   findings: import('./audit.js').AuditFinding[],
+ * }}
+ */
+export function migrateSessionSchema(raw) {
+  /** @type {import('./audit.js').AuditFinding[]} */
+  const findings = [];
+  if (!raw || typeof raw !== 'object') {
+    return {
+      session: {},
+      from: 0,
+      to: SESSION_SCHEMA_VERSION,
+      findings: [
+        {
+          code: 'schema_migrate_empty',
+          severity: 'warn',
+          message: 'Corpo vazio na migração de schema.',
+        },
+      ],
+    };
+  }
+  let session = { ...raw };
+  const from =
+    typeof session.sessionSchemaVersion === 'number' &&
+    Number.isFinite(session.sessionSchemaVersion)
+      ? Math.max(0, Math.floor(session.sessionSchemaVersion))
+      : 0;
+  let version = from;
+  if (version < 1) {
+    session = { ...session, sessionSchemaVersion: 1 };
+    version = 1;
+    findings.push({
+      code: 'schema_migrated_v1',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=1.',
+      fixed: true,
+      detail: `from=${from}`,
+    });
+  }
+  if (version < 2) {
+    /** @type {Record<string, object>} */
+    const measures = {};
+    const rawMeasures =
+      session.measures && typeof session.measures === 'object' ? session.measures : {};
+    for (const [id, m] of Object.entries(rawMeasures)) {
+      if (!m || typeof m !== 'object') continue;
+      const design = normalizeDesignMm(
+        /** @type {{ designMm?: unknown, projectMm?: unknown }} */ (m).designMm ??
+          /** @type {{ projectMm?: unknown }} */ (m).projectMm
+      );
+      measures[id] = { ...m, designMm: design };
+    }
+    const settings = {
+      ...(session.settings && typeof session.settings === 'object' ? session.settings : {}),
+    };
+    if (
+      typeof settings.designToleranceMm !== 'number' ||
+      !Number.isFinite(settings.designToleranceMm)
+    ) {
+      settings.designToleranceMm = 5;
+    }
+    session = {
+      ...session,
+      measures,
+      settings,
+      sessionSchemaVersion: 2,
+    };
+    version = 2;
+    findings.push({
+      code: 'schema_migrated_v2',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=2 (designMm).',
+      fixed: true,
+    });
+  }
+  if (version < 3) {
+    session = {
+      ...session,
+      planningZones: Array.isArray(session.planningZones) ? session.planningZones : [],
+      sessionSchemaVersion: 3,
+    };
+    version = 3;
+    findings.push({
+      code: 'schema_migrated_v3',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=3 (planningZones).',
+      fixed: true,
+    });
+  }
+  if (version < 4) {
+    session = {
+      ...session,
+      proSequence: Array.isArray(session.proSequence) ? session.proSequence : [],
+      proSequenceClosed: Boolean(session.proSequenceClosed),
+      sessionSchemaVersion: 4,
+    };
+    version = 4;
+    findings.push({
+      code: 'schema_migrated_v4',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=4 (proSequence / Modo Profissional).',
+      fixed: true,
+    });
+  }
+  if (version !== SESSION_SCHEMA_VERSION) {
+    session = { ...session, sessionSchemaVersion: SESSION_SCHEMA_VERSION };
+    findings.push({
+      code: 'schema_version_clamped',
+      severity: 'warn',
+      message: `Versão de schema ${version} normalizada para ${SESSION_SCHEMA_VERSION}.`,
+      fixed: true,
+    });
+    version = SESSION_SCHEMA_VERSION;
+  }
+  return { session, from, to: version, findings };
+}
 
 /**
  * Cria uma nova sessão vazia em estágio de intake.
@@ -86,589 +279,122 @@ export function createSession(opts = {}) {
     toleranceMm:
       typeof opts.toleranceMm === 'number' ? opts.toleranceMm : opts.settings?.toleranceMm,
   });
-  const surveyScope = createSurveyScope(opts.profileId || 'generic');
+  const surveyScope = createSurveyScope(opts.profileId || 'essential');
   return {
     id: `sess_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
     createdAt: new Date().toISOString(),
     stage: 'intake',
     widePhotoDataUrl: null,
     widePhotoName: null,
+    widePhotos: [],
+    clarifiedPhotos: [],
     basicDescription: '',
     roomType: surveyScope.profileId,
     surveyScope,
     measures: {},
     slopes: [],
+    planningZones: [],
+    proSequence: [],
+    proSequenceClosed: false,
     settings,
     toleranceMm: settings.toleranceMm,
     surveyorName: opts.surveyorName || '',
     unitWarnings: [],
-  };
-}
-
-/**
- * Define perfil do cômodo e pré-liga módulos (ainda editáveis).
- * @param {Session} session
- * @param {string} profileId
- * @returns {Session}
- */
-export function setSurveyProfile(session, profileId) {
-  const surveyScope = applyProfile(session.surveyScope, profileId);
-  return {
-    ...session,
-    surveyScope,
-    roomType: surveyScope.profileId,
-  };
-}
-
-/**
- * Liga/desliga um módulo de checklist (ex.: geladeira, pilar).
- * @param {Session} session
- * @param {string} moduleId
- * @param {boolean} enabled
- * @returns {Session}
- */
-export function setSurveyModule(session, moduleId, enabled) {
-  const base = normalizeSurveyScope(session.surveyScope);
-  return {
-    ...session,
-    surveyScope: setModuleEnabled(base, moduleId, enabled),
-  };
-}
-
-/**
- * Quantidade de portas / janelas / rebaixos (1–3).
- * @param {Session} session
- * @param {string} kind
- * @param {number} qty
- * @returns {Session}
- */
-export function setSurveyQuantity(session, kind, qty) {
-  const base = normalizeSurveyScope(session.surveyScope);
-  return {
-    ...session,
-    surveyScope: setQuantity(base, kind, qty),
+    auditLog: [],
+    currentStepId: null,
+    // Sessões novas já abrem em Lista livre (Modo Livre) — ataca direto o
+    // receio de ordem fixa não bater com o campo real. Sessões restauradas
+    // do storage sem este campo (dados legados) usam 'wizard' em
+    // hydrateSession, preservando o comportamento de antes desta feature.
+    guideViewMode: 'list',
+    sessionSchemaVersion: SESSION_SCHEMA_VERSION,
   };
 }
 
 /**
  * Normaliza sessão restaurada do storage (settings, scope, slopes, measures).
  * @param {Partial<Session>} raw
+ * @param {{ customProfiles?: Iterable<unknown>|null }} [opts]
+ *   Se `customProfiles` for passado e a sessão apontar a um perfil custom
+ *   apagado, o escopo cai para `generic` (F3.c).
  * @returns {Session}
  */
-export function hydrateSession(raw) {
+export function hydrateSession(raw, opts = {}) {
   const base = createSession();
   if (!raw || typeof raw !== 'object') return base;
+  const migrated = migrateSessionSchema(raw);
+  const source = migrated.session;
   const settings = createProjectSettings({
-    ...(raw.settings || {}),
+    ...(source.settings || {}),
     toleranceMm:
-      typeof raw.toleranceMm === 'number' ? raw.toleranceMm : raw.settings?.toleranceMm,
+      typeof source.toleranceMm === 'number' ? source.toleranceMm : source.settings?.toleranceMm,
   });
-  const surveyScope = normalizeSurveyScope(raw.surveyScope || { profileId: raw.roomType });
-  const measures = migrateMeasureIds(
-    raw.measures && typeof raw.measures === 'object' ? raw.measures : {}
+  const surveyScope = normalizeSurveyScope(
+    source.surveyScope || { profileId: source.roomType },
+    opts
   );
-  return {
+  // A auditoria recebe as chaves cruas para detectar/registrar colisões de alias.
+  const measures = source.measures && typeof source.measures === 'object' ? source.measures : {};
+  const rawStepId =
+    typeof source.currentStepId === 'string' && source.currentStepId.trim()
+      ? source.currentStepId.trim()
+      : null;
+  let partial = {
     ...base,
-    ...raw,
+    ...source,
     settings,
     surveyScope,
     roomType: surveyScope.profileId,
     toleranceMm: settings.toleranceMm,
     measures,
-    slopes: Array.isArray(raw.slopes) ? raw.slopes : [],
-    unitWarnings: Array.isArray(raw.unitWarnings) ? raw.unitWarnings : [],
-    stage: raw.stage === 'guided_measure' || raw.stage === 'review' ? raw.stage : 'intake',
+    slopes: Array.isArray(source.slopes) ? source.slopes : [],
+    planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
+    proSequence: Array.isArray(source.proSequence) ? source.proSequence : [],
+    proSequenceClosed: Boolean(source.proSequenceClosed),
+    unitWarnings: Array.isArray(source.unitWarnings) ? source.unitWarnings : [],
+    stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
+    auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],
+    currentStepId: rawStepId,
+    // Legado sem o campo (ou valor inválido): 'wizard' preserva o
+    // comportamento de antes desta feature — não muda a experiência de
+    // ninguém que já estava no meio de uma sessão. 'pro' só sobrevive se já
+    // era exatamente 'pro' (nunca é o fallback de um valor desconhecido).
+    guideViewMode:
+      source.guideViewMode === 'list' ? 'list' : source.guideViewMode === 'pro' ? 'pro' : 'wizard',
+    widePhotos: Array.isArray(source.widePhotos) ? source.widePhotos : [],
+    widePhotoDataUrl: typeof source.widePhotoDataUrl === 'string' ? source.widePhotoDataUrl : null,
+    widePhotoName: typeof source.widePhotoName === 'string' ? source.widePhotoName : null,
+    clarifiedPhotos: Array.isArray(source.clarifiedPhotos) ? source.clarifiedPhotos : [],
+    sessionSchemaVersion: SESSION_SCHEMA_VERSION,
   };
-}
-
-/**
- * Entrada vazia / de anotação com campos completos.
- * @param {string} measureId
- * @param {string} [notes]
- * @param {Partial<MeasureEntry>} [extra]
- * @returns {MeasureEntry}
- */
-export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
+  // EXP-01: revalida slopes antes da auditoria geral.
+  const slopeNorm = normalizeSessionSlopes(partial.slopes);
+  const zonesNorm = normalizePlanningZones(partial.planningZones);
+  partial = {
+    ...partial,
+    slopes: /** @type {SlopeEntry[]} */ (slopeNorm.slopes),
+    planningZones: zonesNorm,
+    proSequence: normalizeProSequence(partial.proSequence),
+  };
+  // Auto-correção na restauração (inclui mídia legada insegura).
+  const audited = auditAndRepairSession(partial, { autoFix: true });
+  const auditedSession = /** @type {Session} */ (audited.session);
+  const synced = withWidePhotos(auditedSession, normalizeWidePhotos(auditedSession));
+  /** @type {import('./audit.js').AuditFinding[]} */
+  const auditLog = /** @type {import('./audit.js').AuditFinding[]} */ ([
+    ...migrated.findings,
+    ...slopeNorm.findings,
+    ...audited.findings,
+  ]);
   return {
-    id: measureId,
-    reading1: null,
-    reading2: null,
-    reading3: null,
-    minMm: null,
-    maxMm: null,
-    meanMm: null,
-    medianMm: null,
-    asBuiltMm: null,
-    safeMm: null,
-    finalMm: null,
-    spreadMm: null,
-    usedMedianForOutlier: false,
-    needsRecollect: false,
-    notApplicable: false,
-    status: 'pending',
-    notes: notes || '',
-    customLabel: null,
-    ...extra,
-  };
-}
-
-/**
- * Título de exibição: label customizado (extras) ou título do step.
- * @param {{ id: string, title: string }} step
- * @param {MeasureEntry|null|undefined} entry
- * @returns {string}
- */
-export function displayMeasureTitle(step, entry) {
-  if (entry?.customLabel && String(entry.customLabel).trim()) {
-    return String(entry.customLabel).trim();
-  }
-  if (isCustomMeasureId(step?.id)) {
-    return step?.title || step?.id || 'Medida extra';
-  }
-  return step?.title || step?.id || 'Medida';
-}
-
-/**
- * Define o nome livre de uma medida extra.
- * @param {Session} session
- * @param {string} measureId
- * @param {string} customLabel
- * @returns {Session}
- */
-export function setMeasureCustomLabel(session, measureId, customLabel) {
-  const prev = session.measures[measureId] || emptyMeasureEntry(measureId);
-  return {
-    ...session,
-    measures: {
-      ...session.measures,
-      [measureId]: {
-        ...prev,
-        id: measureId,
-        customLabel: typeof customLabel === 'string' ? customLabel.trim() || null : null,
-      },
-    },
-  };
-}
-
-/**
- * Salva anotação de etapa não-numérica (setup/note/check).
- * @param {Session} session
- * @param {string} stepId
- * @param {string} notes
- * @returns {Session}
- */
-export function recordStepNote(session, stepId, notes) {
-  return {
-    ...session,
-    measures: {
-      ...session.measures,
-      [stepId]: emptyMeasureEntry(stepId, notes, { status: 'ok' }),
-    },
-  };
-}
-
-/**
- * Atualiza configurações do projeto na sessão (unidade, precisão, locale, tolerância…).
- * @param {Session} session
- * @param {Partial<import('./settings.js').ProjectSettings>} patch
- * @returns {Session}
- */
-export function setSessionSettings(session, patch) {
-  const settings = updateProjectSettings(session.settings || createProjectSettings(), patch);
-  return {
-    ...session,
-    settings,
-    toleranceMm: settings.toleranceMm,
-  };
-}
-
-/**
- * Foto ampla válida: string data URL ou referência não vazia.
- * @param {Session} session
- * @returns {boolean}
- */
-export function hasWidePhoto(session) {
-  if (!session) return false;
-  const url = session.widePhotoDataUrl;
-  return typeof url === 'string' && url.trim().length > 0;
-}
-
-/**
- * Descrição básica: texto não vazio (após trim).
- * @param {Session} session
- * @returns {boolean}
- */
-export function hasBasicDescription(session) {
-  if (!session) return false;
-  return typeof session.basicDescription === 'string' && session.basicDescription.trim().length > 0;
-}
-
-/**
- * Gate: foto ampla + descrição básica registrados.
- * @param {Session} session
- * @returns {boolean}
- */
-export function canAccessMeasureGuide(session) {
-  return hasWidePhoto(session) && hasBasicDescription(session);
-}
-
-/**
- * Define foto ampla na sessão (sem avançar estágio).
- * @param {Session} session
- * @param {string} dataUrl
- * @param {string} [fileName]
- * @returns {Session}
- */
-export function setWidePhoto(session, dataUrl, fileName = null) {
-  return {
-    ...session,
-    widePhotoDataUrl: typeof dataUrl === 'string' ? dataUrl : null,
-    widePhotoName: fileName || session.widePhotoName,
-  };
-}
-
-/**
- * Define descrição básica.
- * @param {Session} session
- * @param {string} description
- * @returns {Session}
- */
-export function setBasicDescription(session, description) {
-  return {
-    ...session,
-    basicDescription: typeof description === 'string' ? description : '',
-  };
-}
-
-/**
- * Tenta avançar do intake para o guia de medidas.
- * @param {Session} session
- * @returns {{ ok: true, session: Session } | { ok: false, session: Session, error: string }}
- */
-export function advanceFromIntake(session) {
-  if (!hasWidePhoto(session) && !hasBasicDescription(session)) {
-    return {
-      ok: false,
-      session,
-      error: 'Envie uma foto ampla do local e preencha a descrição básica antes de continuar.',
-    };
-  }
-  if (!hasWidePhoto(session)) {
-    return {
-      ok: false,
-      session,
-      error: 'A foto ampla do local é obrigatória antes das orientações de medida.',
-    };
-  }
-  if (!hasBasicDescription(session)) {
-    return {
-      ok: false,
-      session,
-      error: 'A descrição básica do ambiente é obrigatória antes das orientações de medida.',
-    };
-  }
-  return {
-    ok: true,
-    session: { ...session, stage: 'guided_measure' },
-  };
-}
-
-/**
- * Obtém steps de medida apenas se o gate estiver satisfeito.
- * @param {Session} session
- * @param {import('./guide.js').GuideStep[]} allSteps
- * @returns {{ ok: true, steps: import('./guide.js').GuideStep[] } | { ok: false, steps: [], error: string }}
- */
-export function getMeasureStepsIfAllowed(session, allSteps) {
-  if (!canAccessMeasureGuide(session)) {
-    return {
-      ok: false,
-      steps: [],
-      error:
-        'Orientações de medidas e ângulos só ficam disponíveis após registrar foto ampla e descrição básica.',
-    };
-  }
-  return { ok: true, steps: allSteps };
-}
-
-/**
- * Registra 3 leituras para um ponto de medida e aplica consenso as-built + seguro.
- * Entradas na unidade do projeto (ou com sufixo mm/cm/m); armazenamento sempre em mm.
- * @param {Session} session
- * @param {string} measureId
- * @param {number|string} r1
- * @param {number|string} r2
- * @param {number|string} r3
- * @param {string} [notes]
- * @returns {{ session: Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
- */
-/**
- * @param {Session} session
- * @param {string} measureId
- * @param {number|string} r1
- * @param {number|string} r2
- * @param {number|string} r3
- * @param {string} [notes]
- * @param {string} [customLabel]
- */
-export function recordTripleMeasure(session, measureId, r1, r2, r3, notes = '', customLabel) {
-  const settings = session.settings || createProjectSettings();
-  const tol = session.toleranceMm ?? settings.toleranceMm;
-  const parsed = parseTripleToMm(r1, r2, r3, settings);
-  const warnings = parsed.warnings || [];
-  const prev = session.measures[measureId];
-  const label =
-    typeof customLabel === 'string'
-      ? customLabel.trim() || null
-      : prev?.customLabel || null;
-
-  if (!parsed.ok) {
-    const result = finalizeTriple(null, null, null, tol);
-    result.reason = parsed.reason;
-    /** @type {MeasureEntry} */
-    const entry = {
-      id: measureId,
-      reading1: null,
-      reading2: null,
-      reading3: null,
-      minMm: null,
-      maxMm: null,
-      meanMm: null,
-      medianMm: null,
-      asBuiltMm: null,
-      safeMm: null,
-      finalMm: null,
-      spreadMm: null,
-      usedMedianForOutlier: false,
-      needsRecollect: true,
-      notApplicable: false,
-      status: /** @type {const} */ ('recollect'),
-      notes: notes || '',
-      customLabel: label,
-    };
-    return {
-      session: {
-        ...session,
-        measures: { ...session.measures, [measureId]: entry },
-        unitWarnings: warnings,
-      },
-      result,
-      warnings,
-    };
-  }
-
-  const [p1, p2, p3] = parsed.mm.map((v) => roundToPrecision(v, settings.precisionMm));
-  const result = finalizeTriple(p1, p2, p3, tol);
-
-  /** @type {MeasureEntry} */
-  const entry = {
-    id: measureId,
-    reading1: p1,
-    reading2: p2,
-    reading3: p3,
-    minMm: result.minMm,
-    maxMm: result.maxMm,
-    meanMm: result.meanMm,
-    medianMm: result.medianMm,
-    asBuiltMm: result.ok ? result.asBuiltMm : null,
-    safeMm: result.safeMm,
-    finalMm: result.ok ? result.finalMm : null,
-    spreadMm: result.spreadMm,
-    usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
-    needsRecollect: result.needsRecollect,
-    notApplicable: false,
-    status: result.ok ? 'ok' : 'recollect',
-    notes: notes || '',
-    customLabel: label,
-  };
-
-  return {
-    session: {
-      ...session,
-      measures: { ...session.measures, [measureId]: entry },
-      unitWarnings: warnings,
-    },
-    result,
-    warnings,
-  };
-}
-
-/**
- * Marca ponto como ausente / N/A (ex.: sem rodapé nesta parede).
- * Não inventa valor numérico — registra só o fato da ausência.
- * @param {Session} session
- * @param {string} measureId
- * @param {string} [notes]
- * @returns {Session}
- */
-export function markMeasureAbsent(session, measureId, notes = '') {
-  const prev = session.measures[measureId];
-  const noteText =
-    (notes || prev?.notes || '').trim() ||
-    'Elemento ausente neste trecho/ambiente (N/A).';
-  /** @type {MeasureEntry} */
-  const entry = {
-    id: measureId,
-    reading1: null,
-    reading2: null,
-    reading3: null,
-    minMm: null,
-    maxMm: null,
-    meanMm: null,
-    medianMm: null,
-    asBuiltMm: null,
-    safeMm: null,
-    finalMm: null,
-    spreadMm: null,
-    usedMedianForOutlier: false,
-    needsRecollect: false,
-    notApplicable: true,
-    status: 'absent',
-    notes: noteText,
-    customLabel: prev?.customLabel || null,
-  };
-  return {
-    ...session,
-    measures: { ...session.measures, [measureId]: entry },
-  };
-}
-
-/**
- * Remove marcação N/A e volta o ponto a pendente (para medir de verdade).
- * @param {Session} session
- * @param {string} measureId
- * @returns {Session}
- */
-export function clearMeasureAbsent(session, measureId) {
-  const prev = session.measures[measureId];
-  if (!prev?.notApplicable) return session;
-  const { [measureId]: _removed, ...rest } = session.measures;
-  return { ...session, measures: rest };
-}
-
-/**
- * Ponto resolvido para progresso: medido OK ou explicitamente ausente.
- * @param {MeasureEntry|undefined|null} entry
- * @returns {boolean}
- */
-export function isMeasureResolved(entry) {
-  if (!entry) return false;
-  if (entry.notApplicable || entry.status === 'absent') return true;
-  return entry.asBuiltMm != null && !entry.needsRecollect && entry.status !== 'recollect';
-}
-
-/**
- * Avança para revisão.
- * @param {Session} session
- * @returns {Session}
- */
-export function goToReview(session) {
-  if (!canAccessMeasureGuide(session)) return session;
-  return { ...session, stage: 'review' };
-}
-
-/**
- * Volta ao guia de medidas a partir da revisão.
- * @param {Session} session
- * @returns {Session}
- */
-export function backToGuide(session) {
-  if (!canAccessMeasureGuide(session)) return session;
-  return { ...session, stage: 'guided_measure' };
-}
-
-/**
- * Pontos de pé-direito já coletados (as-built aceito) para cálculo de inclinação.
- * @param {Session} session
- * @param {import('./guide.js').GuideStep[]} steps
- * @returns {{ id: string, label: string, heightMm: number }[]}
- */
-export function listCeilingHeights(session, steps) {
-  const out = [];
-  for (const step of steps) {
-    if (step.kind !== 'measure') continue;
-    if (!String(step.id).startsWith('ceiling_')) continue;
-    if (step.id === 'ceiling_sampling_plan' || step.id === 'ceiling_extremes_note') continue;
-    const m = session.measures[step.id];
-    if (!m || m.needsRecollect || m.asBuiltMm == null) continue;
-    out.push({ id: step.id, label: step.title, heightMm: m.asBuiltMm });
-  }
-  return out;
-}
-
-/**
- * Registra uma inclinação entre dois pontos (h1, h2) com L horizontal.
- * @param {Session} session
- * @param {{
- *   point1Id: string,
- *   point2Id: string,
- *   point1Label?: string,
- *   point2Label?: string,
- *   h1Mm: number|string,
- *   h2Mm: number|string,
- *   lengthMm: number|string,
- *   directionNote?: string,
- * }} input
- * @returns {{ ok: true, session: Session, entry: SlopeEntry, report: string }
- *          | { ok: false, session: Session, error: string }}
- */
-export function addSlope(session, input) {
-  const settings = session.settings || createProjectSettings();
-  // Alturas já em mm (vindas dos pontos); L pode vir na unidade do projeto
-  let lengthMm = input.lengthMm;
-  if (input.lengthAlreadyMm !== true) {
-    const p = parseUserLinear(input.lengthMm, settings);
-    if (!p.ok) {
-      return { ok: false, session, error: p.reason || 'L inválido.' };
-    }
-    lengthMm = p.mm;
-  }
-  const result = computeSlope(input.h1Mm, input.h2Mm, lengthMm);
-  if (!result.ok) {
-    return { ok: false, session, error: result.reason || 'Não foi possível calcular a inclinação.' };
-  }
-  /** @type {SlopeEntry} */
-  const entry = {
-    id: `slope_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    point1Id: input.point1Id || 'p1',
-    point2Id: input.point2Id || 'p2',
-    point1Label: input.point1Label || input.point1Id || 'Ponto 1',
-    point2Label: input.point2Label || input.point2Id || 'Ponto 2',
-    h1Mm: result.h1Mm,
-    h2Mm: result.h2Mm,
-    lengthMm: result.lengthMm,
-    deltaHMm: result.deltaHMm,
-    percent: result.percent,
-    ratioLabel: result.ratioLabel,
-    degrees: result.degrees,
-    directionNote: (input.directionNote || '').trim(),
-    whichHigher: result.whichHigher,
-    isNotable: result.isNotable,
-    isHigh: result.isHigh,
-  };
-  const report = formatSlopeReport(result, {
-    point1Label: entry.point1Label,
-    point2Label: entry.point2Label,
-    directionNote: entry.directionNote,
-  });
-  return {
-    ok: true,
-    session: { ...session, slopes: [...(session.slopes || []), entry] },
-    entry,
-    report,
-  };
-}
-
-/**
- * Remove uma inclinação pelo id.
- * @param {Session} session
- * @param {string} slopeId
- * @returns {Session}
- */
-export function removeSlope(session, slopeId) {
-  return {
-    ...session,
-    slopes: (session.slopes || []).filter((s) => s.id !== slopeId),
+    ...synced,
+    sessionSchemaVersion: SESSION_SCHEMA_VERSION,
+    clarifiedPhotos: normalizeClarifiedPhotos(auditedSession),
+    auditLog,
+    currentStepId:
+      typeof auditedSession.currentStepId === 'string' && auditedSession.currentStepId.trim()
+        ? auditedSession.currentStepId.trim()
+        : null,
   };
 }
 
@@ -681,3 +407,77 @@ export function removeSlope(session, slopeId) {
 export function exportSummaryText(session, steps) {
   return exportHumanReport(hydrateSession(session), steps || []);
 }
+
+// --- Fotos: fotos amplas (intake) + croquis Imagine — sessionPhotos.js ---
+export {
+  MAX_WIDE_PHOTOS,
+  normalizeWidePhotos,
+  listWidePhotos,
+  listWidePhotoDataUrls,
+  addWidePhoto,
+  removeWidePhoto,
+  setWidePhoto,
+  hasWidePhoto,
+  normalizeClarifiedPhotos,
+  listClarifiedPhotos,
+  setClarifiedPhotosFromPipeline,
+} from './sessionPhotos.js';
+
+// --- Escopo: perfil, módulos, quantidades — sessionScope.js ---
+export {
+  setSurveyProfile,
+  setSurveyModule,
+  setSurveyQuantity,
+  addElementInstance,
+} from './sessionScope.js';
+
+// --- Medidas: entrada, 3 leituras, N/A, face, anexos, checklist — sessionMeasures.js ---
+export {
+  MAX_STEP_ATTACHMENTS,
+  normalizeAttachments,
+  emptyMeasureEntry,
+  setDesignMeasure,
+  displayMeasureTitle,
+  recordStepNote,
+  addStepAttachment,
+  removeStepAttachment,
+  countSessionAttachments,
+  recordTripleMeasure,
+  markMeasureAbsent,
+  clearMeasureAbsent,
+  isMeasureResolved,
+  classifyMeasureForChecklist,
+  buildMissingChecklist,
+  buildFullMeasureChecklist,
+} from './sessionMeasures.js';
+
+export {
+  previewLiveTriple,
+  classifyPointMapState,
+  pointMapStateClass,
+  markMeasureLater,
+  setMeasureInstrument,
+  listReviewPendencies,
+  groupMeasureStepsBySection,
+  naReasonNote,
+} from './measureField.js';
+
+// --- Estágios: gates de navegação, settings, step atual, auditoria — sessionStages.js ---
+export {
+  setCurrentStepId,
+  setGuideViewMode,
+  clampCurrentStepId,
+  runSessionAudit,
+  setSessionSettings,
+  hasBasicDescription,
+  canAccessMeasureGuide,
+  canContinueSurvey,
+  setBasicDescription,
+  advanceFromIntake,
+  getMeasureStepsIfAllowed,
+  goToReview,
+  backToGuide,
+} from './sessionStages.js';
+
+// --- Inclinações de teto — sessionSlopes.js ---
+export { listCeilingHeights, addSlope, removeSlope } from './sessionSlopes.js';

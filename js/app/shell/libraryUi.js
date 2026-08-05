@@ -1,0 +1,722 @@
+// @ts-check
+/**
+ * Biblioteca de ambientes, recuperação, import/export de sessão, multi-aba.
+ */
+
+import { createSession } from '../../domain/session.js';
+import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessionHistory.js';
+import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
+import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
+import { measureStepsForSession } from '../sessionHelpers.js';
+import { closePhotoAnnotator } from '../../ui/photoAnnotator.js';
+import { t } from '../../domain/i18n.js';
+import {
+  groupEntriesByProject,
+  listProjects,
+  createProjectId,
+  NO_PROJECT_LABEL,
+} from '../../domain/sessionLibrary.js';
+import { exportHumanReport } from '../../domain/export.js';
+import { shouldSuggestExpertMode } from '../../domain/fieldPrefs.js';
+
+/**
+ * @param {import('./domShell.js').ShellApi} api
+ */
+export function createLibraryUi(api) {
+  const { $, store, library, intakeDraft, ctx, banners, escapeHtml, getSession, fmt } = api;
+
+  function locale() {
+    return getSession()?.settings?.locale;
+  }
+
+  // Fecha o menu "⋯" de card ao clicar fora dele — wiring único (não por
+  // render, senão cada refresh da lista acumularia mais um listener global).
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (ev) => {
+      const target = /** @type {HTMLElement} */ (ev.target);
+      if (!target.closest?.('.library-card-menu')) closeAllLibraryCardMenus();
+    });
+  }
+
+  function stageLabel(stage, loc) {
+    if (stage === 'review') return t('library.stage.review', loc);
+    if (stage === 'guided_measure') return t('library.stage.guide', loc);
+    return t('library.stage.intake', loc);
+  }
+
+  /**
+   * "última edição" em texto curto (pt-BR) — só apresentação de card,
+   * sem chave de i18n nova (achado: novo texto de UI fica em pt-BR fixo).
+   * @param {string|null|undefined} iso
+   * @returns {string}
+   */
+  function relativeUpdatedAt(iso) {
+    const t0 = iso ? Date.parse(iso) : NaN;
+    if (!Number.isFinite(t0)) return '';
+    const diffMs = Date.now() - t0;
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return 'editado agora';
+    if (diffMin < 60) return `editado há ${diffMin} min`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24) return `editado há ${diffH} h`;
+    const diffD = Math.floor(diffH / 24);
+    if (diffD === 1) return 'editado ontem';
+    if (diffD < 7) return `editado há ${diffD} dias`;
+    const d = new Date(t0);
+    return `editado em ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function renderRecoveryCenter() {
+    const host = $('recovery-list');
+    if (!host) return;
+    // Zera o diff de revisita a cada refresh da Central de recuperação: a
+    // comparação é contra a sessão ativa no momento do clique, então trocar
+    // de ambiente (abrir outro da biblioteca, restaurar snapshot, novo
+    // ambiente, importar arquivo — todos chamam renderIntake→
+    // renderLibraryPanel→esta função) deixaria um diff de outra sessão
+    // visível e desatualizado se não fosse limpo aqui.
+    const diffPanel = $('recovery-diff-panel');
+    if (diffPanel) diffPanel.innerHTML = '';
+    const summaries = library.listRecoverySnapshots();
+    host.innerHTML = renderRecoveryCenterHtml(summaries, {
+      lastReindex: store.getState().lastReindexSummary,
+    });
+    host.querySelectorAll('.recovery-restore').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-snap-id');
+        if (id) onRestoreSnapshotAsNew(id);
+      });
+    });
+    host.querySelectorAll('.recovery-delete').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-snap-id');
+        if (!id) return;
+        if (!confirm(t('library.confirm.deleteSnapshot', locale()))) return;
+        const r = library.deleteRecoverySnapshot(id);
+        if (!r.ok) {
+          banners.showStorageError(r.error || t('library.msg.deleteSnapshotFail', locale()));
+          return;
+        }
+        renderRecoveryCenter();
+      });
+    });
+    host.querySelectorAll('.recovery-compare').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-snap-id');
+        if (id) onCompareSnapshot(id);
+      });
+    });
+  }
+
+  /**
+   * Compara um snapshot (visita antiga) com a coleta atual e renderiza o
+   * diff em #recovery-diff-panel (revisita — DATA-04/sessionRevisit.js).
+   * @param {string} snapshotId
+   */
+  function onCompareSnapshot(snapshotId) {
+    const oldSession = restoreSessionSnapshot(snapshotId, undefined);
+    if (!oldSession) {
+      banners.showStorageError('Snapshot corrompido ou ausente.');
+      return;
+    }
+    const newSession = getSession();
+    const steps = measureStepsForSession(newSession);
+    const toleranceMm = newSession?.settings?.designToleranceMm ?? 5;
+    const rows = diffSessionMeasures(oldSession, newSession, steps, toleranceMm);
+    const summary = summarizeRevisitDiff(rows);
+    const panel = $('recovery-diff-panel');
+    if (panel) panel.innerHTML = renderRevisitDiffHtml(rows, summary, { fmt });
+  }
+
+  /**
+   * A partir do 3º ambiente sem Modo experiente ligado, sugere 1× (§6.3 da
+   * UX spec) — checa a contagem real da biblioteca após a ação.
+   */
+  function maybeSuggestExpertMode() {
+    const count = (store.getState().library?.entries || []).length;
+    if (shouldSuggestExpertMode(count)) banners.showExpertModeSuggestBanner?.();
+  }
+
+  /**
+   * @param {'success'|'error'|'warn'} kind
+   * @param {string} text
+   */
+  function showLibraryMsg(kind, text) {
+    const msg = $('intake-session-msg') || $('session-file-msg') || $('copy-msg');
+    if (!msg) return;
+    msg.className = `alert ${kind === 'error' ? 'error' : kind === 'warn' ? 'error' : 'success'}`;
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+  }
+
+  /**
+   * HTML de um item da lista de ambientes.
+   * @param {import('../../domain/sessionLibrary.js').LibraryEntry} e
+   * @param {string|null} activeId
+   * @param {string|undefined} loc
+   */
+  function renderLibraryItemHtml(e, activeId, loc) {
+    const active = e.id === activeId;
+    const stage = stageLabel(e.stage, loc);
+    const openAria = t('library.btn.openAria', loc, { title: e.title });
+    const updated = relativeUpdatedAt(e.updatedAt);
+    return `<div class="library-card${active ? ' active' : ''}" data-id="${escapeHtml(e.id)}">
+        <div class="library-card-main">
+          <strong class="library-card-title">${escapeHtml(e.title)}</strong>
+          <span class="library-card-profile">${escapeHtml(e.profileId)}</span>
+        </div>
+        <p class="library-card-meta">${e.measureCount} ponto${e.measureCount === 1 ? '' : 's'} preenchido${e.measureCount === 1 ? '' : 's'} · ${escapeHtml(stage)}${
+          e.hasPhoto ? ' · 📷' : ''
+        }${updated ? ` · ${escapeHtml(updated)}` : ''}</p>
+        <div class="library-card-actions">
+          ${
+            active
+              ? `<span class="badge ok">${escapeHtml(t('library.badge.active', loc))}</span>`
+              : `<button type="button" class="secondary library-open" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(openAria)}">${escapeHtml(t('library.btn.open', loc))}</button>`
+          }
+          <div class="library-card-menu">
+            <button type="button" class="secondary library-card-menu-btn" data-id="${escapeHtml(e.id)}" aria-haspopup="true" aria-expanded="false" aria-label="Mais ações">⋯</button>
+            <div class="library-card-menu-list hidden" hidden>
+              <button type="button" class="library-rename" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.renameAria', loc))}">✎ ${escapeHtml(t('library.btn.renameAria', loc))}</button>
+              <button type="button" class="library-move-project" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.moveProjectAria', loc))}">${escapeHtml(t('library.btn.moveProject', loc))}</button>
+              <button type="button" class="danger library-del" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.deleteAria', loc))}">✕ Excluir</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /** Fecha qualquer menu "⋯" de card aberto (documento inteiro). */
+  function closeAllLibraryCardMenus() {
+    document.querySelectorAll('.library-card-menu-list:not(.hidden)').forEach((el) => {
+      el.classList.add('hidden');
+      el.setAttribute('hidden', '');
+    });
+    document.querySelectorAll('.library-card-menu-btn[aria-expanded="true"]').forEach((btn) => {
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  /**
+   * Prompt: mover ambiente para projeto existente / novo / sem projeto.
+   * @param {string} entryId
+   */
+  function onMoveToProject(entryId) {
+    const loc = locale();
+    const libraryState = store.getState().library;
+    const projects = listProjects(libraryState);
+    const optionLines = projects.map((p, i) => `${i + 1} = ${p.name} (${p.count})`).join('\n');
+    const optionsText =
+      optionLines || (loc === 'en-US' ? '(no projects yet)' : '(nenhum projeto ainda)');
+    const raw = prompt(
+      t('library.prompt.moveProject', loc, { options: optionsText }),
+      projects.length ? '1' : 'N'
+    );
+    if (raw == null) return;
+    const choice = String(raw).trim();
+    if (choice === '0' || choice === '') {
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(entryId, null, null),
+      });
+      showLibraryMsg('success', t('library.msg.clearedProject', loc));
+      renderLibraryPanel();
+      return;
+    }
+    const upper = choice.toUpperCase();
+    if (upper === 'N' || upper === 'NOVO' || upper === 'NEW') {
+      const name = prompt(t('library.prompt.newProject', loc), '');
+      if (name == null) return;
+      const trimmed = String(name).trim();
+      if (!trimmed) return;
+      const pid = ctx.storage.createProjectId ? ctx.storage.createProjectId() : createProjectId();
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(entryId, pid, trimmed),
+      });
+      showLibraryMsg('success', t('library.msg.movedProject', loc, { name: trimmed }));
+      renderLibraryPanel();
+      return;
+    }
+    const num = Number(choice);
+    if (Number.isInteger(num) && num >= 1 && num <= projects.length) {
+      const p = projects[num - 1];
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(entryId, p.id, p.name),
+      });
+      showLibraryMsg('success', t('library.msg.movedProject', loc, { name: p.name }));
+      renderLibraryPanel();
+      return;
+    }
+    // Aceita nome direto se corresponder a um projeto existente
+    const byName = projects.find(
+      (p) => p.name.toLowerCase() === choice.toLowerCase() || p.id === choice
+    );
+    if (byName) {
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(entryId, byName.id, byName.name),
+      });
+      showLibraryMsg('success', t('library.msg.movedProject', loc, { name: byName.name }));
+      renderLibraryPanel();
+    }
+  }
+
+  /**
+   * Cria um projeto e move o ambiente (ou só cria via move).
+   * Botão de cabeçalho: cria projeto vazio? Melhor: pede nome e move o ativo se houver.
+   * @param {string|null} [entryId]
+   */
+  function onNewProject(entryId) {
+    const loc = locale();
+    const name = prompt(t('library.prompt.newProject', loc), '');
+    if (name == null) return;
+    const trimmed = String(name).trim();
+    if (!trimmed) return;
+    const pid = ctx.storage.createProjectId ? ctx.storage.createProjectId() : createProjectId();
+    const targetId =
+      entryId || store.getState().library?.activeId || store.getState().library?.entries?.[0]?.id;
+    if (!targetId) {
+      // Sem ambientes: nada a associar; feedback neutro
+      showLibraryMsg('success', t('library.msg.movedProject', loc, { name: trimmed }));
+      return;
+    }
+    store.setState({
+      library: ctx.storage.setLibraryEntryProject(targetId, pid, trimmed),
+    });
+    showLibraryMsg('success', t('library.msg.movedProject', loc, { name: trimmed }));
+    renderLibraryPanel();
+  }
+
+  /**
+   * Renomeia projeto (todas as entradas com o mesmo projectId).
+   * @param {string} projectId
+   * @param {string} currentName
+   */
+  function onRenameProject(projectId, currentName) {
+    const loc = locale();
+    const name = prompt(t('library.prompt.renameProject', loc), currentName || '');
+    if (name == null) return;
+    const trimmed = String(name).trim();
+    if (!trimmed) return;
+    const library = ctx.storage.renameLibraryProject(projectId, trimmed);
+    store.setState({ library });
+    const count = (library.entries || []).filter((e) => e.projectId === projectId).length;
+    showLibraryMsg(
+      'success',
+      t('library.msg.projectRenamed', loc, { name: trimmed, count: String(count) })
+    );
+    renderLibraryPanel();
+  }
+
+  /**
+   * Export consolidado: concatena relatórios humanos dos ambientes do projeto.
+   * @param {string} projectId
+   * @param {string} projectName
+   */
+  function onExportProject(projectId, projectName) {
+    const loc = locale();
+    const libraryState = store.getState().library;
+    const entries = (libraryState.entries || []).filter((e) => e.projectId === projectId);
+    /** @type {string[]} */
+    const parts = [];
+    for (const e of entries) {
+      const sess = ctx.storage.loadSessionById(e.id);
+      if (!sess) continue;
+      const report = exportHumanReport(sess, measureStepsForSession(sess));
+      parts.push(
+        `### ${e.title || e.id}\n${t('report.session', loc) || 'Sessão'}: ${sess.id}\n\n${report}`
+      );
+    }
+    if (!parts.length) {
+      showLibraryMsg('error', t('library.msg.projectExportEmpty', loc));
+      return;
+    }
+    const header = [
+      `Asbuildo — projeto: ${projectName}`,
+      `${parts.length} ambiente(s)`,
+      new Date().toISOString(),
+      '',
+    ].join('\n');
+    const text = `${header}\n${parts.join('\n\n==========\n\n')}\n`;
+    try {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safe = String(projectName || 'projeto')
+        .replace(/[^\w\-]+/g, '_')
+        .slice(0, 40);
+      a.href = url;
+      a.download = `asbuildo-projeto-${safe}.txt`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showLibraryMsg(
+        'success',
+        t('library.msg.projectExportOk', loc, {
+          name: projectName,
+          count: String(parts.length),
+        })
+      );
+    } catch {
+      showLibraryMsg('error', t('library.msg.projectExportFail', loc));
+    }
+  }
+
+  function renderLibraryPanel() {
+    const list = $('library-list');
+    const meta = $('library-meta');
+    if (!list) return;
+    store.setState({ library: ctx.storage.loadLibrary() });
+    const libraryState = store.getState().library;
+    const entries = libraryState.entries || [];
+    const loc = locale();
+    if (meta) {
+      meta.textContent =
+        entries.length === 0
+          ? t('library.meta.empty', loc)
+          : t('library.meta.count', loc, {
+              count: String(entries.length),
+              title: entries.find((e) => e.id === libraryState.activeId)?.title || '—',
+            });
+    }
+    renderRecoveryCenter();
+    if (entries.length === 0) {
+      list.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;margin:0">${escapeHtml(
+        t('library.emptyList', loc)
+      )}</p>`;
+      return;
+    }
+    const noProjectLabel = t('library.project.none', loc) || NO_PROJECT_LABEL;
+    const groups = groupEntriesByProject(entries, { noProjectLabel });
+    const toolbar = `<div class="library-project-actions" style="margin-bottom:0.35rem">
+      <button type="button" class="secondary library-new-project">${escapeHtml(t('library.btn.newProject', loc))}</button>
+    </div>`;
+    list.innerHTML =
+      toolbar +
+      groups
+        .map((g) => {
+          const isNamed = Boolean(g.projectId);
+          const name = g.projectName || noProjectLabel;
+          const countLabel = t('library.project.count', loc, {
+            count: String(g.entries.length),
+          });
+          const headerActions = isNamed
+            ? `<div class="library-project-actions">
+            <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}" aria-label="${escapeHtml(t('library.btn.renameProjectAria', loc, { name }))}">${escapeHtml(t('library.btn.renameProject', loc))}</button>
+            <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}" aria-label="${escapeHtml(t('library.btn.exportProjectAria', loc, { name }))}">${escapeHtml(t('library.btn.exportProject', loc))}</button>
+          </div>`
+            : '';
+          return `<div class="library-project-group" data-project-id="${escapeHtml(g.projectId || '')}">
+        <div class="library-project-header">
+          <p class="library-project-title">${escapeHtml(name)}<span class="library-project-meta">${escapeHtml(countLabel)}</span></p>
+          ${headerActions}
+        </div>
+        ${g.entries.map((e) => renderLibraryItemHtml(e, libraryState.activeId, loc)).join('')}
+      </div>`;
+        })
+        .join('');
+
+    list.querySelectorAll('.library-new-project').forEach((btn) => {
+      btn.addEventListener('click', () => onNewProject(null));
+    });
+    list.querySelectorAll('.library-rename-project').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-project-id');
+        const pname = btn.getAttribute('data-project-name') || '';
+        if (pid) onRenameProject(pid, pname);
+      });
+    });
+    list.querySelectorAll('.library-export-project').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-project-id');
+        const pname = btn.getAttribute('data-project-name') || '';
+        if (pid) onExportProject(pid, pname);
+      });
+    });
+    list.querySelectorAll('.library-open').forEach((btn) => {
+      btn.addEventListener('click', () => openLibrarySession(btn.getAttribute('data-id')));
+    });
+    list.querySelectorAll('.library-card-menu-btn').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const menu = btn.nextElementSibling;
+        const willOpen = menu?.classList.contains('hidden');
+        closeAllLibraryCardMenus();
+        if (willOpen && menu) {
+          menu.classList.remove('hidden');
+          menu.removeAttribute('hidden');
+          btn.setAttribute('aria-expanded', 'true');
+        }
+      });
+    });
+    list.querySelectorAll('.library-rename').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const cur = libraryState.entries.find((e) => e.id === id);
+        const title = prompt(t('library.prompt.rename', locale()), cur?.title || '');
+        if (title == null) return;
+        store.setState({ library: ctx.storage.renameLibraryEntry(id, title) });
+        renderLibraryPanel();
+      });
+    });
+    list.querySelectorAll('.library-move-project').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        if (id) onMoveToProject(id);
+      });
+    });
+    list.querySelectorAll('.library-del').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const cur = libraryState.entries.find((e) => e.id === id);
+        if (
+          !confirm(
+            t('library.confirm.delete', locale(), {
+              title: cur?.title || id || '',
+            })
+          )
+        ) {
+          return;
+        }
+        library.deleteLibraryEntry(id);
+        api.renderIntake();
+        api.setStageVisibility();
+        renderLibraryPanel();
+      });
+    });
+  }
+
+  function openLibrarySession(id) {
+    intakeDraft.persistIntakeDraftNow();
+    const r = library.openLibrarySession(id);
+    if (!r.ok) {
+      banners.showStorageError(r.error);
+      return;
+    }
+    api.resetIllustratedReportState?.();
+    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
+    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
+    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
+    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
+    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
+    // achado real da revisão final). Fechar aqui invalida esse onSave.
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.closeHomeView();
+    renderLibraryPanel();
+    const msg = $('intake-session-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = t('library.msg.opened', locale(), { title: r.title });
+      msg.classList.remove('hidden');
+    }
+    maybeSuggestExpertMode();
+  }
+
+  function onRestoreSnapshotAsNew(snapshotId) {
+    intakeDraft.persistIntakeDraftNow();
+    const r = library.onRestoreSnapshotAsNew(snapshotId);
+    if (!r.ok) {
+      if (!r.cancelled) banners.showStorageError(r.error);
+      return;
+    }
+    api.resetIllustratedReportState?.();
+    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
+    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
+    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
+    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
+    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
+    // achado real da revisão final). Fechar aqui invalida esse onSave.
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.setStageVisibility();
+    renderLibraryPanel();
+    const msg = $('intake-session-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = t('library.msg.snapshotRestored', locale(), {
+        title: r.title,
+      });
+      msg.classList.remove('hidden');
+    }
+  }
+
+  function onReindexLibrary() {
+    // As demais ações que recarregam a sessão ativa do storage
+    // (openLibrarySession, onRestoreSnapshotAsNew) persistem o rascunho de
+    // intake em edição primeiro; reindexar biblioteca era a única exceção,
+    // podendo descartar edições não salvas (achado médio #5 da auditoria
+    // 2026-07-25).
+    intakeDraft.persistIntakeDraftNow();
+    const r = library.onReindexLibrary();
+    if (!r.ok) {
+      if (!r.cancelled) banners.showStorageError(r.error);
+      return;
+    }
+    api.renderIntake();
+    api.setStageVisibility();
+    renderLibraryPanel();
+    const msg = $('intake-session-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = r.message;
+      msg.classList.remove('hidden');
+    }
+  }
+
+  function onStorageSync(ev) {
+    const r = library.onStorageSync(ev);
+    if (!r) return;
+    if (r.kind === 'same_session') {
+      banners.showMultiTabBanner(r.banner);
+      if (r.session.stage !== r.prevStage) api.setStageVisibility();
+      else if (r.session.stage === 'intake') api.renderIntake();
+      else if (r.session.stage === 'guided_measure') api.renderGuideStep();
+      else if (r.session.stage === 'review') api.renderReview();
+    } else {
+      renderLibraryPanel();
+    }
+  }
+
+  /**
+   * @param {File|null|undefined} file
+   * @param {'new'|'replace'|'merge'} [mode]
+   */
+  async function onImportSessionFile(file, mode = 'new') {
+    if (!file) return;
+    const r = await library.importSessionFile(file, {
+      mode,
+      persistIntakeDraftNow: () => intakeDraft.persistIntakeDraftNow(),
+    });
+    const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
+    const loc = locale();
+    if (!r.ok) {
+      if (r.cancelled) return;
+      if (msg) {
+        msg.className = 'alert error';
+        msg.textContent = r.error || t('library.msg.importFail', loc);
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
+    api.resetIllustratedReportState?.();
+    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
+    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
+    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
+    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
+    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
+    // achado real da revisão final). Fechar aqui invalida esse onSave.
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.setStageVisibility();
+    if (msg) {
+      msg.className = 'alert success';
+      const summary = r.summary || '';
+      msg.textContent =
+        r.mode === 'merge'
+          ? t('library.msg.importMerge', loc, { summary })
+          : r.mode === 'replace'
+            ? t('library.msg.importReplace', loc, { summary })
+            : t('library.msg.importNew', loc);
+      msg.classList.remove('hidden');
+    }
+    renderLibraryPanel();
+  }
+
+  function onDownloadSession(includePhoto = false) {
+    const loc = locale();
+    if (includePhoto && !confirm(t('library.confirm.downloadMedia', loc))) {
+      return;
+    }
+    const r = library.downloadSessionFile({ includePhoto });
+    const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
+    if (!msg) return;
+    msg.className = r.ok ? 'alert success' : 'alert error';
+    msg.textContent = r.ok
+      ? includePhoto
+        ? t('library.msg.downloadedMedia', loc)
+        : t('library.msg.downloadedSafe', loc)
+      : r.error || t('library.msg.downloadFail', loc);
+    msg.classList.remove('hidden');
+  }
+
+  /**
+   * Abre o diálogo de nome obrigatório (+ chips). Confirmação destrutiva
+   * do ambiente atual só depois de um nome válido.
+   */
+  function onNewSession() {
+    if (typeof api.openNewEnvironmentDialog === 'function') {
+      api.openNewEnvironmentDialog();
+      return;
+    }
+    // Fallback sem diálogo (testes mínimos / DOM sem modal)
+    const name =
+      typeof prompt === 'function' ? prompt(t('library.prompt.envName', locale()), '') : '';
+    if (name == null) return;
+    const trimmed = String(name).trim();
+    if (!trimmed) {
+      showLibraryMsg('error', t('library.msg.envNameRequired', locale()));
+      return;
+    }
+    createNewEnvironmentWithName(trimmed);
+  }
+
+  /**
+   * Cria sessão nova com nome explícito (nunca perfil como título).
+   * @param {string} roomName
+   */
+  function createNewEnvironmentWithName(roomName) {
+    const trimmed = String(roomName || '').trim();
+    if (!trimmed) {
+      showLibraryMsg('error', t('library.msg.envNameRequired', locale()));
+      return { ok: false, reason: 'name_required' };
+    }
+    intakeDraft.persistIntakeDraftNow();
+    const session = getSession();
+    if (session?.id) {
+      try {
+        pushSessionSnapshot(session, { reason: 'before_new_environment' });
+      } catch {
+        /* ignore */
+      }
+      ctx.storage.saveSessionToLibrary(session);
+    }
+    const fresh = createSession();
+    store.setState({
+      session: {
+        ...fresh,
+        basicDescription: trimmed,
+      },
+      stepIndex: 0,
+      lastStorageError: null,
+    });
+    api.persist();
+    api.resetIllustratedReportState?.();
+    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
+    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
+    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
+    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
+    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
+    // achado real da revisão final). Fechar aqui invalida esse onSave.
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.closeHomeView();
+    api.updateAppChrome?.();
+    maybeSuggestExpertMode();
+    return { ok: true };
+  }
+
+  return {
+    renderRecoveryCenter,
+    renderLibraryPanel,
+    openLibrarySession,
+    onRestoreSnapshotAsNew,
+    onCompareSnapshot,
+    onReindexLibrary,
+    onStorageSync,
+    onImportSessionFile,
+    onDownloadSession,
+    onNewSession,
+    createNewEnvironmentWithName,
+  };
+}

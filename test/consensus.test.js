@@ -7,10 +7,6 @@ import {
   formatMm,
   hasClearOutlier,
   computeTripleStats,
-  suggestWallCeilingSamples,
-  requiredCeilingPointTemplates,
-  CEILING_SAMPLE_INTERVAL_MM,
-  SHORT_WALL_MAX_MM,
 } from '../js/domain/consensus.js';
 
 describe('finalizeTriple — média, min/máx e outlier', () => {
@@ -97,6 +93,15 @@ describe('finalizeTriple — média, min/máx e outlier', () => {
     assert.equal(r.safeMm, 100);
     assert.equal(r.asBuiltMm, r.meanMm);
   });
+
+  it('decimais: safeMm nunca excede asBuiltMm (grade roundMm 0,1)', () => {
+    const r = finalizeTriple(1000.04, 1000.04, 1000.04, 5);
+    assert.equal(r.ok, true);
+    assert.ok(r.safeMm <= r.asBuiltMm, `safe=${r.safeMm} asBuilt=${r.asBuiltMm}`);
+    // mean arredonda para 1000; safe na mesma grade
+    assert.equal(r.asBuiltMm, 1000);
+    assert.equal(r.safeMm, 1000);
+  });
 });
 
 describe('hasClearOutlier / computeTripleStats', () => {
@@ -127,46 +132,5 @@ describe('parseReadingMm / formatMm', () => {
   it('formatMm exibe mm e cm', () => {
     assert.match(formatMm(1500), /1500 mm/);
     assert.match(formatMm(1500), /150\.0 cm/);
-  });
-});
-
-describe('suggestWallCeilingSamples — amostragem de pé-direito', () => {
-  it('parede curta: extremos + ponto médio', () => {
-    const r = suggestWallCeilingSamples(2000);
-    assert.ok(2000 <= SHORT_WALL_MAX_MM);
-    assert.deepEqual(r.positionsMm, [0, 1000, 2000]);
-    assert.match(r.rule, /parede curta|médio/i);
-  });
-
-  it('parede longa: pontos a cada ~100–150 cm incluindo cantos', () => {
-    const r = suggestWallCeilingSamples(5000, { intervalMm: CEILING_SAMPLE_INTERVAL_MM });
-    assert.equal(r.positionsMm[0], 0);
-    assert.equal(r.positionsMm[r.positionsMm.length - 1], 5000);
-    assert.ok(r.positionsMm.length >= 4);
-    // intervalo entre pontos internos ~ 1250
-    assert.equal(r.positionsMm[1], 1250);
-    assert.match(r.rule, /100–150|parede/i);
-  });
-
-  it('modo dense usa intervalo menor', () => {
-    const normal = suggestWallCeilingSamples(4000, { mode: 'normal', intervalMm: 1250 });
-    const dense = suggestWallCeilingSamples(4000, { mode: 'dense', intervalMm: 750 });
-    assert.ok(dense.positionsMm.length > normal.positionsMm.length);
-    assert.match(dense.rule, /densificado|50–100/i);
-  });
-
-  it('comprimento inválido → lista vazia', () => {
-    const r = suggestWallCeilingSamples(-10);
-    assert.deepEqual(r.positionsMm, []);
-  });
-
-  it('templates obrigatórios cobrem cantos, centro e pilar', () => {
-    const t = requiredCeilingPointTemplates();
-    const ids = t.map((x) => x.id).join(' ');
-    assert.match(ids, /corner_1/);
-    assert.match(ids, /corner_4/);
-    assert.match(ids, /center/);
-    assert.match(ids, /pillar/);
-    assert.ok(t.every((x) => x.required));
   });
 });

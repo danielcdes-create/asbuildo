@@ -1,0 +1,216 @@
+/**
+ * Controller testável: navegação e gravação de medidas no guia.
+ */
+
+import { isCustomMeasureId } from '../../domain/measureIds.js';
+import { faceAppliesToMeasure } from '../../domain/intExt.js';
+import {
+  recordTripleMeasure,
+  markMeasureAbsent,
+  clearMeasureAbsent,
+  goToReview,
+  setCurrentStepId,
+  setGuideViewMode,
+  canContinueSurvey,
+  setDesignMeasure,
+} from '../../domain/session.js';
+import { parseUserLinear } from '../../domain/units.js';
+import { t } from '../../domain/i18n.js';
+import {
+  stepsForSession,
+  measureStepsForSession,
+  persistCurrentStepFromIndex,
+  restoreStepIndexFromSession,
+  measureProgressForSession,
+} from '../sessionHelpers.js';
+
+/**
+ * @param {import('../store.js').AppStore} store
+ * @param {{
+ *   persist: () => { ok: boolean },
+ *   $?: (id: string) => HTMLElement|null,
+ * }} deps
+ */
+export function createGuideMeasuresController(store, deps) {
+  const $ = deps.$ ?? ((id) => document.getElementById(id));
+
+  function restoreStepIndex() {
+    const state = store.getState();
+    const r = restoreStepIndexFromSession(state.session, state.stepIndex);
+    store.setState({ session: r.session, stepIndex: r.stepIndex });
+  }
+
+  function persistCurrentStep() {
+    const state = store.getState();
+    const session = persistCurrentStepFromIndex(state.session, state.stepIndex);
+    store.setState({ session });
+  }
+
+  function selectedFace() {
+    const ext = /** @type {HTMLInputElement|null} */ ($('face-ext'));
+    if (ext?.checked) return 'ext';
+    return 'int';
+  }
+
+  function onMarkAbsent() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return { ok: false };
+    const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
+    const notes = notesEl?.value?.trim() || '';
+    let session = state.session;
+    if (isCustomMeasureId(step.id) && $('custom-label')?.value?.trim()) {
+      session = {
+        ...session,
+        measures: {
+          ...session.measures,
+          [step.id]: {
+            ...(session.measures[step.id] || {}),
+            customLabel: $('custom-label').value.trim(),
+          },
+        },
+      };
+    }
+    session = markMeasureAbsent(session, step.id, notes);
+    store.setState({ session });
+    deps.persist();
+    return { ok: true, stepId: step.id };
+  }
+
+  function onClearAbsent() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return { ok: false };
+    const session = clearMeasureAbsent(state.session, step.id);
+    store.setState({ session });
+    deps.persist();
+    return { ok: true };
+  }
+
+  function onSaveMeasure() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
+    const customLabel = isCustomMeasureId(step.id) ? $('custom-label')?.value || '' : undefined;
+    if (isCustomMeasureId(step.id) && !String(customLabel || '').trim()) {
+      return { ok: false, reason: 'missing_custom_label' };
+    }
+    const face = faceAppliesToMeasure(step.id) ? selectedFace() : null;
+    const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
+    const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
+    const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
+    const {
+      session: next,
+      result,
+      warnings,
+    } = recordTripleMeasure(
+      state.session,
+      step.id,
+      r1?.value ?? '',
+      r2?.value ?? '',
+      r3?.value ?? '',
+      notesEl?.value ?? '',
+      customLabel,
+      { face }
+    );
+    let session = next;
+    const allWarnings = [...warnings];
+    const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
+    const designRaw = designEl?.value?.trim() ?? '';
+    if (designRaw === '') {
+      session = setDesignMeasure(session, step.id, null);
+    } else {
+      const settings = session.settings;
+      const parsed = parseUserLinear(designRaw, settings);
+      if (parsed.ok) {
+        session = setDesignMeasure(session, step.id, parsed.mm);
+      } else {
+        // Antes, um valor de projeto inválido falhava o parse e era
+        // descartado sem nenhum aviso ao usuário (achado médio #4 da
+        // auditoria 2026-07-25). Agora entra no mesmo array de warnings já
+        // devolvido pelo controller.
+        allWarnings.push(t('guide.msg.designInvalid', settings?.locale));
+      }
+    }
+    store.setState({ session });
+    deps.persist();
+    return {
+      ok: result.ok,
+      result,
+      warnings: allWarnings,
+      entry: session.measures[step.id],
+      stepId: step.id,
+    };
+  }
+
+  function onNext() {
+    const state = store.getState();
+    const all = stepsForSession(state.session);
+    if (state.stepIndex >= all.length - 1) {
+      const session = goToReview(state.session);
+      store.setState({ session });
+      persistCurrentStep();
+      deps.persist();
+      return { kind: 'review' };
+    }
+    store.setState({ stepIndex: state.stepIndex + 1 });
+    persistCurrentStep();
+    deps.persist();
+    return { kind: 'step' };
+  }
+
+  function onPrev() {
+    const state = store.getState();
+    if (state.stepIndex <= 0) return { ok: false };
+    store.setState({ stepIndex: state.stepIndex - 1 });
+    persistCurrentStep();
+    deps.persist();
+    return { ok: true };
+  }
+
+  function openGuideAtStepId(stepId) {
+    const state = store.getState();
+    if (!stepId || !canContinueSurvey(state.session)) return { ok: false };
+    const all = stepsForSession(state.session);
+    const idx = all.findIndex((s) => s.id === stepId);
+    if (idx < 0) return { ok: false };
+    const session = {
+      ...setCurrentStepId(state.session, stepId),
+      stage: 'guided_measure',
+    };
+    // guideListSubview:'form' — este é o mesmo mecanismo usado tanto pela
+    // Revisão ("corrigir esta medida") quanto pelas linhas do Modo Livre;
+    // nos dois casos o destino é o formulário da etapa, nunca a lista.
+    store.setState({ session, stepIndex: idx, guideListSubview: 'form' });
+    deps.persist();
+    return { ok: true, stepIndex: idx };
+  }
+
+  /**
+   * @param {'wizard'|'list'|'pro'} mode
+   */
+  function onSetGuideViewMode(mode) {
+    const state = store.getState();
+    const session = setGuideViewMode(state.session, mode);
+    store.setState({ session, guideListSubview: 'menu' });
+    deps.persist();
+    return { ok: true, mode: session.guideViewMode };
+  }
+
+  return {
+    restoreStepIndex,
+    persistCurrentStep,
+    steps: () => stepsForSession(store.getState().session),
+    measureSteps: () => measureStepsForSession(store.getState().session),
+    measureProgress: () => measureProgressForSession(store.getState().session),
+    onMarkAbsent,
+    onClearAbsent,
+    onSaveMeasure,
+    onNext,
+    onPrev,
+    openGuideAtStepId,
+    onSetGuideViewMode,
+    restoreStepIndexFromSession: restoreStepIndex,
+  };
+}

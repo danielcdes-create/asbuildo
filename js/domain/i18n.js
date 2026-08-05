@@ -1,0 +1,1454 @@
+// @ts-check
+/**
+ * Catálogos pt-BR / en-US completos (I18N-01).
+ * Cobre: chrome, forms, messages, library, privacy, recovery, profiles,
+ * glossary, guide e relatório humano. Lexicon NPA/Int/Ext/Lint/Lext preservado.
+ */
+
+import { GUIDE_STEPS } from './guide.js';
+import { PROFILES, MODULE_DEFS, QTY_UI, COUNTABLE_KINDS } from './profiles.js';
+import { MEASURE_ROLES } from './dimensions.js';
+import { guideEnFromPt } from './i18n-guide-en.js';
+
+/** @typedef {'pt-BR'|'en-US'} UiLocale */
+
+/** Chaves ausentes observadas em runtime (testável). */
+export const missingI18nKeys = new Set();
+
+/** @returns {string[]} */
+export function getMissingI18nKeys() {
+  return [...missingI18nKeys].sort();
+}
+
+/** Limpa registro de faltantes (testes). */
+export function resetMissingI18nKeys() {
+  missingI18nKeys.clear();
+}
+
+/** Marcador visível quando a chave não existe no catálogo. */
+export const I18N_MISSING_PREFIX = '[i18n:';
+
+/**
+ * @param {string} key
+ * @returns {string}
+ */
+export function formatMissingI18nKey(key) {
+  return `${I18N_MISSING_PREFIX}${key}]`;
+}
+
+/**
+ * @param {string|null|undefined} locale
+ * @returns {UiLocale}
+ */
+export function normalizeUiLocale(locale) {
+  return locale === 'en-US' ? 'en-US' : 'pt-BR';
+}
+
+/** @type {Record<string, { 'pt-BR': string, 'en-US': string }>} */
+const STATIC_STRINGS = {
+  'badge.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
+  'badge.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
+  'badge.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
+  'heading.home': { 'pt-BR': 'Ambientes', 'en-US': 'Environments' },
+  'heading.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
+  'heading.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
+  'heading.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
+  // Achado médio #10 da auditoria 2026-07-25: a maior parte do texto
+  // estático (títulos de seção, cabeçalhos de tabela) não tinha hook
+  // data-i18n; trocar para en-US só traduzia um subconjunto pequeno.
+  'heading.intake.aiScope': {
+    'pt-BR': 'Assistente IA de escopo (opcional)',
+    'en-US': 'AI scope assistant (optional)',
+  },
+  'heading.intake.scopeModules': {
+    'pt-BR': 'O que existe neste cômodo? (perfil + módulos)',
+    'en-US': 'What’s in this room? (profile + modules)',
+  },
+  'heading.intake.settings': {
+    'pt-BR': 'Configurações de medidas (SI / ABNT)',
+    'en-US': 'Measurement settings (SI / ABNT)',
+  },
+  'heading.review.checklist': {
+    'pt-BR': 'O que falta (checklist)',
+    'en-US': 'What’s missing (checklist)',
+  },
+  'heading.review.table': {
+    'pt-BR': 'Tabela de medidas (as-built + seguro)',
+    'en-US': 'Measurement table (as-built + safe)',
+  },
+  'heading.review.elements': {
+    'pt-BR': 'Elementos (L × P × A)',
+    'en-US': 'Elements (W × D × H)',
+  },
+  'heading.review.audit': { 'pt-BR': 'Auditoria da sessão', 'en-US': 'Session audit' },
+  'heading.review.floorPlan': {
+    'pt-BR': 'Planta 2D à escala (gerada do as-built)',
+    'en-US': '2D scaled floor plan (generated from as-built)',
+  },
+  'heading.review.floorLevel': {
+    'pt-BR': 'Desnível de piso (se o chão “anda”)',
+    'en-US': 'Floor levelness (if the floor “moves”)',
+  },
+  'heading.review.wallPlumb': {
+    'pt-BR': 'Prumo da parede (se a parede “cai”)',
+    'en-US': 'Wall plumb (if the wall “leans”)',
+  },
+  'heading.review.ceilingSlope': {
+    'pt-BR': 'Inclinação do pé-direito',
+    'en-US': 'Ceiling height slope',
+  },
+  'heading.review.sessionFile': { 'pt-BR': 'Arquivo de sessão', 'en-US': 'Session file' },
+  'heading.review.export': {
+    'pt-BR': 'Exportação avançada (CAD/BIM/CSV)',
+    'en-US': 'Advanced export (CAD/BIM/CSV)',
+  },
+  'table.review.pointLabel': { 'pt-BR': 'Ponto / rótulo', 'en-US': 'Point / label' },
+  'table.review.design': { 'pt-BR': 'Projeto', 'en-US': 'Design' },
+  'table.review.asBuilt': { 'pt-BR': 'As-built', 'en-US': 'As-built' },
+  'table.review.delta': { 'pt-BR': 'Δ', 'en-US': 'Δ' },
+  'table.review.readings': { 'pt-BR': 'Leituras (1·2·3)', 'en-US': 'Readings (1·2·3)' },
+  'table.review.spread': { 'pt-BR': 'Spread', 'en-US': 'Spread' },
+  'table.review.safe': { 'pt-BR': 'Seguro (mín)', 'en-US': 'Safe (min)' },
+  'table.review.stats': { 'pt-BR': 'Média · mín–máx', 'en-US': 'Mean · min–max' },
+  'table.review.instrument': { 'pt-BR': 'Instrumento', 'en-US': 'Instrument' },
+  'table.review.status': { 'pt-BR': 'Status', 'en-US': 'Status' },
+  'chrome.multiTabDismiss': { 'pt-BR': 'Entendi', 'en-US': 'Got it' },
+  'chrome.pwaUpdateText': {
+    'pt-BR': 'Uma versão nova do Asbuildo está pronta.',
+    'en-US': 'A new version of Asbuildo is ready.',
+  },
+  'chrome.pwaUpdateApply': { 'pt-BR': 'Atualizar agora', 'en-US': 'Update now' },
+  'label.photos': {
+    'pt-BR': 'Fotos amplas do local (obrigatório · até 5)',
+    'en-US': 'Wide room photos (required · up to 5)',
+  },
+  'label.description': {
+    'pt-BR': 'Descrição básica do ambiente (obrigatória)',
+    'en-US': 'Basic room description (required)',
+  },
+  'form.placeholder.description': {
+    'pt-BR': 'Ex.: Sala retangular com 1 porta e 2 janelas; ou cozinha com bancada e geladeira…',
+    'en-US': 'E.g. Rectangular room with 1 door and 2 windows; or kitchen with counter and fridge…',
+  },
+  'form.placeholder.surveyor': {
+    'pt-BR': 'Quem está medindo',
+    'en-US': 'Who is surveying',
+  },
+  'form.label.profile': { 'pt-BR': 'Perfil do ambiente', 'en-US': 'Room profile' },
+  'form.label.surveyor': { 'pt-BR': 'Seu nome (opcional)', 'en-US': 'Your name (optional)' },
+  'form.label.importMode': { 'pt-BR': 'Modo da importação', 'en-US': 'Import mode' },
+  'form.label.modules': { 'pt-BR': 'Módulos de medição', 'en-US': 'Measurement modules' },
+  'form.label.scopeHeading': {
+    'pt-BR': 'O que existe neste cômodo? (perfil + módulos)',
+    'en-US': 'What is in this room? (profile + modules)',
+  },
+  'form.label.settings': {
+    'pt-BR': 'Configurações de medidas (SI / ABNT)',
+    'en-US': 'Measurement settings (SI / ABNT)',
+  },
+  'form.btn.continueGuide': {
+    'pt-BR': 'Continuar para o guia de medidas',
+    'en-US': 'Continue to measurement guide',
+  },
+  'form.btn.backIntake': { 'pt-BR': '← Voltar ao início', 'en-US': '← Back to start' },
+  'form.btn.backGuide': { 'pt-BR': 'Voltar ao guia', 'en-US': 'Back to guide' },
+  'form.btn.newEnvironment': { 'pt-BR': '+ Novo ambiente', 'en-US': '+ New environment' },
+  'form.btn.newEnvironmentReview': { 'pt-BR': 'Novo ambiente', 'en-US': 'New environment' },
+  'form.importMode.new': {
+    'pt-BR': 'Criar um ambiente novo',
+    'en-US': 'Create a new environment',
+  },
+  'form.importMode.replace': {
+    'pt-BR': 'Substituir o ambiente aberto do mesmo ID (sem merge)',
+    'en-US': 'Replace open environment with same ID (no merge)',
+  },
+  'form.importMode.merge': {
+    'pt-BR': 'Mesclar no ambiente aberto (mostrar resumo)',
+    'en-US': 'Merge into open environment (show summary)',
+  },
+  'ai.cta': {
+    'pt-BR': 'Analisar fotos e gerar sugestão',
+    'en-US': 'Analyze photos and generate suggestion',
+  },
+  'ai.reapply': {
+    'pt-BR': 'Aplicar sugestão (confirmar diff)',
+    'en-US': 'Apply suggestion (confirm diff)',
+  },
+  'ai.status.unreachable': {
+    'pt-BR':
+      'Servidor de IA não alcançado. Use npm start ou start-asbuildo.bat (lê asbuildo/.env). Módulos manuais OK.',
+    'en-US':
+      'AI server unreachable. Run npm start or start-asbuildo.bat (reads asbuildo/.env). Manual modules OK.',
+  },
+  'ai.status.lanBlocked': {
+    'pt-BR':
+      'Assistente de IA não alcançável a partir deste dispositivo. Ative ASBUILDO_ALLOW_LAN=1 no computador que roda "npm start" e conecte-se pela mesma rede local, ou preencha escopo e módulos manualmente aqui.',
+    'en-US':
+      'AI assistant not reachable from this device. Enable ASBUILDO_ALLOW_LAN=1 on the computer running "npm start" and connect over the same local network, or fill scope and modules manually here.',
+  },
+  'ai.status.noKey': {
+    'pt-BR': 'API IA sem chave. Crie asbuildo/.env a partir de .env.example. Módulos manuais OK.',
+    'en-US': 'AI API key missing. Create asbuildo/.env from .env.example. Manual modules OK.',
+  },
+  'ai.status.ready': { 'pt-BR': 'IA pronta', 'en-US': 'AI ready' },
+  'ai.privacy.consentOn': {
+    'pt-BR':
+      'Consentimento ativo: fotos podem ser enviadas à xAI somente quando você iniciar uma análise.',
+    'en-US': 'Consent active: photos may be sent to xAI only when you start an analysis.',
+  },
+  'ai.privacy.consentOff': {
+    'pt-BR': 'Consentimento não concedido: nenhuma foto pode ser enviada à xAI.',
+    'en-US': 'Consent not granted: no photos can be sent to xAI.',
+  },
+  'ai.apply.needConfirm': {
+    'pt-BR':
+      'A sugestão não foi aplicada: confirme o resumo do diff pelo botão “Aplicar sugestão”.',
+    'en-US':
+      'Suggestion was not applied: confirm the diff summary with the “Apply suggestion” button.',
+  },
+  'ai.apply.none': {
+    'pt-BR': 'Nenhuma sugestão para aplicar. Rode a análise primeiro.',
+    'en-US': 'No suggestion to apply. Run the analysis first.',
+  },
+  'ai.apply.nonePending': {
+    'pt-BR': 'Nenhuma sugestão pendente.',
+    'en-US': 'No pending suggestion.',
+  },
+  'ai.apply.kept': {
+    'pt-BR': 'Sugestão mantida, mas não aplicada.',
+    'en-US': 'Suggestion kept, but not applied.',
+  },
+  'ai.apply.done': {
+    'pt-BR':
+      'Sugestão aplicada após confirmação. {diff} Você ainda pode ligar/desligar módulos manualmente.',
+    'en-US': 'Suggestion applied after confirmation. {diff} You can still toggle modules manually.',
+  },
+  'ai.apply.summaryHeader': {
+    'pt-BR': 'Aplicado ao escopo:',
+    'en-US': 'Applied to scope:',
+  },
+  'ai.apply.confirm': {
+    'pt-BR':
+      'APLICAR SUGESTÃO DA IA?\n\n{diff}\n\nIsso altera módulos/quantidades do guia e pode preencher a descrição se ela estiver vazia. Nenhuma cota em mm será criada.',
+    'en-US':
+      'APPLY AI SUGGESTION?\n\n{diff}\n\nThis changes guide modules/quantities and may fill the description if it is empty. No mm dimensions will be created.',
+  },
+  'ai.consent.dialog': {
+    'pt-BR':
+      'CONSENTIMENTO PARA IA\n\nPara analisar, o Asbuildo enviará as fotos selecionadas à xAI. As imagens sairão deste dispositivo e serão processadas pelo provedor externo.\n\nA análise apenas gera uma sugestão; módulos e quantidades só mudam após outra confirmação.\n\nVocê autoriza este envio? O consentimento fica salvo localmente e pode ser revogado na Central de privacidade.',
+    'en-US':
+      'AI CONSENT\n\nTo analyze, Asbuildo will send the selected photos to xAI. Images will leave this device and be processed by the external provider.\n\nAnalysis only produces a suggestion; modules and quantities change only after another confirmation.\n\nDo you authorize this transfer? Consent is stored locally and can be revoked in the Privacy center.',
+  },
+  'ai.status.offline': {
+    'pt-BR': 'Modo offline — o escopo manual continua disponível. Fotos: {n}/{max}.',
+    'en-US': 'Offline mode — manual scope remains available. Photos: {n}/{max}.',
+  },
+  'ai.pipeline.httpFail': {
+    'pt-BR': 'Falha IA HTTP {status}',
+    'en-US': 'AI HTTP failure {status}',
+  },
+  'ai.pipeline.sketchesKept': {
+    'pt-BR': ' · {n} croqui(s) Imagine já salvos — clique nas miniaturas para abrir.',
+    'en-US': ' · {n} Imagine sketch(es) already saved — click thumbnails to open.',
+  },
+  'ai.pipeline.photosAnalyzed': {
+    'pt-BR': 'Fotos analisadas: {n} (Imagine por foto + visão conjunta, ordem anti-horária).',
+    'en-US': 'Photos analyzed: {n} (Imagine per photo + joint view, counterclockwise order).',
+  },
+  'ai.pipeline.sketchesSaved': {
+    'pt-BR': 'Croquis salvos: {n} — clique em qualquer miniatura para abrir.',
+    'en-US': 'Sketches saved: {n} — click any thumbnail to open.',
+  },
+  'ai.pipeline.noSketch': {
+    'pt-BR': 'Nenhum croqui data URL retornado (veja status da API).',
+    'en-US': 'No sketch data URL returned (see API status).',
+  },
+  'ai.pipeline.confidence': {
+    'pt-BR': 'Confiança: {pct}%',
+    'en-US': 'Confidence: {pct}%',
+  },
+  'ai.pipeline.omit': {
+    'pt-BR': 'Sugerido desligar: {list}',
+    'en-US': 'Suggested off: {list}',
+  },
+  'ai.pipeline.present': {
+    'pt-BR': 'Presentes: {list}',
+    'en-US': 'Present: {list}',
+  },
+  'ai.pipeline.notAppliedYet': {
+    'pt-BR': 'Sugestão ainda NÃO aplicada:',
+    'en-US': 'Suggestion NOT applied yet:',
+  },
+  'ai.pipeline.reviewDiff': {
+    'pt-BR':
+      'Confira o diff e clique em “Aplicar sugestão” para confirmar. A análise automática nunca altera módulos ou quantidades.',
+    'en-US':
+      'Review the diff and click “Apply suggestion” to confirm. Automatic analysis never changes modules or quantities.',
+  },
+  'ai.pipeline.doneStatus': {
+    'pt-BR':
+      'Análise concluída ({n} foto(s)). Nenhuma mudança foi aplicada; confira o diff e confirme pelo botão.',
+    'en-US':
+      'Analysis complete ({n} photo(s)). No changes were applied; review the diff and confirm with the button.',
+  },
+  'ai.pipeline.failManual': {
+    'pt-BR': 'Falha no pipeline IA. Continue com perfil/módulos manuais.',
+    'en-US': 'AI pipeline failed. Continue with manual profile/modules.',
+  },
+  'photo.persist.fail': {
+    'pt-BR': 'Falha ao gravar a foto no navegador.',
+    'en-US': 'Failed to save the photo in the browser.',
+  },
+  'photo.persist.stripped': {
+    'pt-BR':
+      'Medidas salvas, mas a foto não coube no armazenamento do navegador (removida). Baixe o arquivo de sessão e limpe ambientes antigos.',
+    'en-US':
+      'Measures saved, but the photo did not fit in browser storage (removed). Download the session file and clear old environments.',
+  },
+  'photo.persist.ok': {
+    'pt-BR': 'Foto registrada (otimizada para o navegador).',
+    'en-US': 'Photo saved (optimized for the browser).',
+  },
+  'ai.pipeline.noPhotos': {
+    'pt-BR': 'Insira 1 a 5 fotos amplas (anti-horário desde a entrada) antes de analisar.',
+    'en-US': 'Add 1 to 5 wide photos (counterclockwise from the entry) before analyzing.',
+  },
+  'ai.pipeline.consent': {
+    'pt-BR': 'Análise bloqueada: autorize o envio de fotos à xAI na Central de privacidade.',
+    'en-US': 'Analysis blocked: authorize sending photos to xAI in the Privacy center.',
+  },
+  'ai.pipeline.queuedOffline': {
+    'pt-BR': 'Sem rede — a análise entra na fila e roda sozinha assim que a conexão voltar.',
+    'en-US': 'Offline — analysis is queued and runs on its own once the connection returns.',
+  },
+  'ai.pipeline.fail': {
+    'pt-BR': 'Falha no pipeline IA.',
+    'en-US': 'AI pipeline failed.',
+  },
+  'ai.photo.optimizing': {
+    'pt-BR': 'Otimizando foto(s)…',
+    'en-US': 'Optimizing photo(s)…',
+  },
+  'ai.photo.limit': {
+    'pt-BR': 'Limite de {max} fotos amplas. Remova uma para adicionar outra.',
+    'en-US': 'Limit of {max} wide photos. Remove one to add another.',
+  },
+  'ai.photo.fail': { 'pt-BR': 'Falha na foto', 'en-US': 'Photo failed' },
+  'ai.photo.attachFail': {
+    'pt-BR': 'Não foi possível anexar.',
+    'en-US': 'Could not attach.',
+  },
+  'ai.photo.saved': {
+    'pt-BR':
+      '{added} foto(s) ampla(s) salva(s) ({count}/{max}). Ordem = anti-horário desde a entrada.',
+    'en-US':
+      '{added} wide photo(s) saved ({count}/{max}). Order = counterclockwise from the entry.',
+  },
+  'ai.photo.autoRunning': {
+    'pt-BR': ' · Auto-IA: rodando Imagine → análise…',
+    'en-US': ' · Auto-AI: running Imagine → analysis…',
+  },
+  'privacy.clearConfirm': {
+    'pt-BR':
+      'LIMPAR TODOS OS DADOS DO ASBUILDO?\n\nIsso remove ambientes, fotos, medidas, preferências, consentimento de IA e caches offline deste navegador. A ação não pode ser desfeita. Baixe antes um arquivo de sessão se precisar de backup.\n\nPara confirmar, digite ASBUILDO abaixo:',
+    'en-US':
+      'CLEAR ALL ASBUILDO DATA?\n\nThis removes environments, photos, measures, preferences, AI consent and offline caches from this browser. This cannot be undone. Download a session file first if you need a backup.\n\nTo confirm, type ASBUILDO below:',
+  },
+  'privacy.clearConfirm.mismatch': {
+    'pt-BR': 'Digite exatamente ASBUILDO (maiúsculas) para confirmar. Nada foi apagado.',
+    'en-US': 'Type ASBUILDO exactly (uppercase) to confirm. Nothing was deleted.',
+  },
+  'privacy.clearDone': {
+    'pt-BR': 'Limpeza concluída: {keys} chave(s) e {caches} cache(s) removidos.',
+    'en-US': 'Cleanup complete: {keys} key(s) and {caches} cache(s) removed.',
+  },
+  'review.desc': { 'pt-BR': 'Descrição:', 'en-US': 'Description:' },
+  'library.heading': { 'pt-BR': 'Biblioteca de ambientes', 'en-US': 'Environment library' },
+  'library.meta.empty': {
+    'pt-BR': 'Nenhum ambiente salvo ainda — o atual será gravado ao medir ou ao avançar.',
+    'en-US': 'No saved environments yet — the current one is saved when you measure or continue.',
+  },
+  'library.emptyList': {
+    'pt-BR': 'Biblioteca vazia. Comece um levantamento; ele fica salvo ao fechar o browser.',
+    'en-US': 'Empty library. Start a survey; it is saved when you close the browser.',
+  },
+  'library.importSession': { 'pt-BR': 'Importar arquivo…', 'en-US': 'Import file…' },
+  'library.downloadNoMedia': {
+    'pt-BR': 'Baixar sessão sem mídia (padrão)',
+    'en-US': 'Download session without media (default)',
+  },
+  'library.downloadWithMedia': {
+    'pt-BR': 'Baixar sessão com mídia…',
+    'en-US': 'Download session with media…',
+  },
+  'library.stage.intake': { 'pt-BR': 'início', 'en-US': 'start' },
+  'library.stage.guide': { 'pt-BR': 'medindo', 'en-US': 'measuring' },
+  'library.stage.review': { 'pt-BR': 'revisão', 'en-US': 'review' },
+  'library.badge.active': { 'pt-BR': 'Ativo', 'en-US': 'Active' },
+  'library.btn.open': { 'pt-BR': 'Abrir', 'en-US': 'Open' },
+  'library.meta.count': {
+    'pt-BR': '{count} ambiente(s) neste navegador · ativo: {title}',
+    'en-US': '{count} environment(s) in this browser · active: {title}',
+  },
+  'library.btn.openAria': {
+    'pt-BR': 'Abrir ambiente {title}',
+    'en-US': 'Open environment {title}',
+  },
+  'library.btn.renameAria': {
+    'pt-BR': 'Renomear na lista',
+    'en-US': 'Rename in list',
+  },
+  'library.btn.deleteAria': {
+    'pt-BR': 'Apagar ambiente da biblioteca',
+    'en-US': 'Delete environment from library',
+  },
+  'library.prompt.rename': {
+    'pt-BR': 'Nome do ambiente (só na lista):',
+    'en-US': 'Environment name (list only):',
+  },
+  'library.confirm.delete': {
+    'pt-BR':
+      'Apagar “{title}” deste navegador?\nBaixe o arquivo de sessão antes se quiser guardar.',
+    'en-US':
+      'Delete “{title}” from this browser?\nDownload the session file first if you want to keep it.',
+  },
+  'library.confirm.deleteSnapshot': {
+    'pt-BR': 'Apagar este snapshot da Central de recuperação?',
+    'en-US': 'Delete this snapshot from the Recovery center?',
+  },
+  'library.confirm.downloadMedia': {
+    'pt-BR':
+      'Incluir fotos e croquis no arquivo de sessão?\n\nA mídia pode conter dados pessoais e aumenta bastante o arquivo. Escolha OK somente se precisa desse backup completo.',
+    'en-US':
+      'Include photos and sketches in the session file?\n\nMedia may contain personal data and greatly increases file size. Choose OK only if you need a full backup.',
+  },
+  'library.confirm.newEnv': {
+    'pt-BR':
+      'Criar um NOVO ambiente?\n\nO ambiente atual permanece na biblioteca deste navegador.\nUse “Apagar” na lista se quiser removê-lo.\n\nUm snapshot leve (sem fotos) é guardado para recuperação.',
+    'en-US':
+      'Create a NEW environment?\n\nThe current one stays in this browser’s library.\nUse “Delete” in the list if you want to remove it.\n\nA light snapshot (no photos) is kept for recovery.',
+  },
+  'library.msg.opened': {
+    'pt-BR': 'Ambiente aberto: {title}',
+    'en-US': 'Environment opened: {title}',
+  },
+  'library.msg.snapshotRestored': {
+    'pt-BR': 'Snapshot restaurado como novo ambiente: {title}',
+    'en-US': 'Snapshot restored as a new environment: {title}',
+  },
+  'library.msg.importFail': {
+    'pt-BR': 'Falha ao importar.',
+    'en-US': 'Import failed.',
+  },
+  'library.msg.importMerge': {
+    'pt-BR': 'Arquivo mesclado no ambiente aberto. {summary}',
+    'en-US': 'File merged into the open environment. {summary}',
+  },
+  'library.msg.importReplace': {
+    'pt-BR': 'Ambiente substituído fielmente, sem merge. {summary}',
+    'en-US': 'Environment replaced faithfully, without merge. {summary}',
+  },
+  'library.msg.importNew': {
+    'pt-BR': 'Arquivo importado como NOVO ambiente, com ID novo; o original foi preservado.',
+    'en-US': 'File imported as a NEW environment with a new ID; the original was preserved.',
+  },
+  'library.msg.downloadedMedia': {
+    'pt-BR': 'Arquivo de sessão baixado com mídia após confirmação explícita.',
+    'en-US': 'Session file downloaded with media after explicit confirmation.',
+  },
+  'library.msg.downloadedSafe': {
+    'pt-BR': 'Arquivo de sessão baixado sem mídia (padrão seguro).',
+    'en-US': 'Session file downloaded without media (safe default).',
+  },
+  'library.msg.downloadFail': {
+    'pt-BR': 'Falha ao baixar.',
+    'en-US': 'Download failed.',
+  },
+  'library.msg.deleteSnapshotFail': {
+    'pt-BR': 'Falha ao apagar snapshot.',
+    'en-US': 'Failed to delete snapshot.',
+  },
+  'library.project.none': {
+    'pt-BR': 'Sem projeto',
+    'en-US': 'No project',
+  },
+  'library.project.count': {
+    'pt-BR': '{count} ambiente(s)',
+    'en-US': '{count} environment(s)',
+  },
+  'library.btn.moveProject': {
+    'pt-BR': 'Mover para projeto…',
+    'en-US': 'Move to project…',
+  },
+  'library.btn.moveProjectAria': {
+    'pt-BR': 'Mover ambiente para um projeto',
+    'en-US': 'Move environment to a project',
+  },
+  'library.btn.newProject': {
+    'pt-BR': 'Novo projeto',
+    'en-US': 'New project',
+  },
+  'library.btn.renameProject': {
+    'pt-BR': 'Renomear projeto',
+    'en-US': 'Rename project',
+  },
+  'library.btn.renameProjectAria': {
+    'pt-BR': 'Renomear projeto {name}',
+    'en-US': 'Rename project {name}',
+  },
+  'library.btn.exportProject': {
+    'pt-BR': 'Exportar projeto',
+    'en-US': 'Export project',
+  },
+  'library.btn.exportProjectAria': {
+    'pt-BR': 'Exportar relatório consolidado do projeto {name}',
+    'en-US': 'Export consolidated report for project {name}',
+  },
+  'library.prompt.newProject': {
+    'pt-BR': 'Nome do novo projeto:',
+    'en-US': 'New project name:',
+  },
+  'library.prompt.renameProject': {
+    'pt-BR': 'Novo nome do projeto (atualiza todos os ambientes do projeto):',
+    'en-US': 'New project name (updates all environments in the project):',
+  },
+  'library.prompt.moveProject': {
+    'pt-BR':
+      'Mover para qual projeto?\n\nDigite o número da opção:\n{options}\n\n0 = Sem projeto\nN = Novo projeto',
+    'en-US':
+      'Move to which project?\n\nEnter the option number:\n{options}\n\n0 = No project\nN = New project',
+  },
+  'library.msg.movedProject': {
+    'pt-BR': 'Ambiente movido para “{name}”.',
+    'en-US': 'Environment moved to “{name}”.',
+  },
+  'library.msg.clearedProject': {
+    'pt-BR': 'Ambiente removido do projeto (Sem projeto).',
+    'en-US': 'Environment removed from project (No project).',
+  },
+  'library.msg.projectRenamed': {
+    'pt-BR': 'Projeto renomeado para “{name}” ({count} ambiente(s)).',
+    'en-US': 'Project renamed to “{name}” ({count} environment(s)).',
+  },
+  'library.msg.projectExportOk': {
+    'pt-BR': 'Relatório consolidado do projeto “{name}” baixado ({count} ambiente(s)).',
+    'en-US': 'Consolidated project report “{name}” downloaded ({count} environment(s)).',
+  },
+  'library.msg.projectExportFail': {
+    'pt-BR': 'Falha ao exportar o projeto.',
+    'en-US': 'Failed to export the project.',
+  },
+  'library.msg.projectExportEmpty': {
+    'pt-BR': 'Nenhum ambiente legível neste projeto para exportar.',
+    'en-US': 'No readable environments in this project to export.',
+  },
+  'guide.final.absentTitle': {
+    'pt-BR': 'N/A — elemento ausente',
+    'en-US': 'N/A — element absent',
+  },
+  'guide.final.absentBody': {
+    'pt-BR':
+      'Não há valor numérico (e não se inventa zero). Use as notas para dizer em quais paredes/trechos isso vale.',
+    'en-US':
+      'There is no numeric value (and zero is not invented). Use notes to say which walls/spans this applies to.',
+  },
+  'guide.final.notes': { 'pt-BR': 'Notas:', 'en-US': 'Notes:' },
+  'guide.final.recollectTitle': {
+    'pt-BR': '⚠ Recoleta necessária',
+    'en-US': '⚠ Re-measure required',
+  },
+  'guide.final.recollectBody': {
+    'pt-BR': 'Spread acima de {tol} mm. Refaça as 3 medições.',
+    'en-US': 'Spread above {tol} mm. Redo the 3 measurements.',
+  },
+  'guide.final.interval': {
+    'pt-BR': ' Faixa: {min} – {max} (não descartado).',
+    'en-US': ' Range: {min} – {max} (not discarded).',
+  },
+  'guide.final.methodMedian': {
+    'pt-BR': 'mediana (outlier detectado)',
+    'en-US': 'median (outlier detected)',
+  },
+  'guide.final.methodMean': {
+    'pt-BR': 'média aritmética',
+    'en-US': 'arithmetic mean',
+  },
+  'guide.final.asBuilt': {
+    'pt-BR': 'As-built (real):',
+    'en-US': 'As-built (actual):',
+  },
+  'guide.final.safe': {
+    'pt-BR': 'Seguro / encaixe (mínimo):',
+    'en-US': 'Safe / fit (minimum):',
+  },
+  'guide.final.stats': { 'pt-BR': 'Estatísticas:', 'en-US': 'Statistics:' },
+  'guide.msg.missingCustomLabel': {
+    'pt-BR':
+      'Nas medidas extras, diga o que está medindo no campo “O que está medindo?” antes de calcular.',
+    'en-US':
+      'For extra measures, say what you are measuring in “What are you measuring?” before calculating.',
+  },
+  'guide.msg.asBuiltOk': {
+    'pt-BR': 'As-built: {asBuilt} · Seguro(mín): {safe}',
+    'en-US': 'As-built: {asBuilt} · Safe(min): {safe}',
+  },
+  'guide.msg.recollectNeeded': {
+    'pt-BR': 'Recoleta necessária.',
+    'en-US': 'Re-measure required.',
+  },
+  'guide.msg.markedAbsent': {
+    'pt-BR': 'Marcado como ausente (N/A). Nenhum número foi inventado. Pode ir à próxima etapa.',
+    'en-US': 'Marked as absent (N/A). No number was invented. You can go to the next step.',
+  },
+  'guide.msg.clearAbsent': {
+    'pt-BR': 'N/A desfeito. Agora você pode preencher as 3 leituras.',
+    'en-US': 'N/A cleared. You can now fill in the 3 readings.',
+  },
+  'guide.msg.designInvalid': {
+    'pt-BR':
+      'Valor de projeto inválido — não foi salvo. Use número (com unidade opcional mm/cm/m).',
+    'en-US': 'Invalid design value — not saved. Use a number (with optional mm/cm/m unit).',
+  },
+  'aria.lightboxClose': {
+    'pt-BR': 'Fechar visualização ampliada',
+    'en-US': 'Close enlarged view',
+  },
+  'aria.lightboxPrev': { 'pt-BR': 'Foto anterior', 'en-US': 'Previous photo' },
+  'aria.lightboxNext': { 'pt-BR': 'Próxima foto', 'en-US': 'Next photo' },
+  'aria.annotatePhoto': {
+    'pt-BR': 'Anotar esta foto (seta, círculo, texto)',
+    'en-US': 'Annotate this photo (arrow, circle, text)',
+  },
+  'aria.annotatorClose': {
+    'pt-BR': 'Fechar editor de marcação',
+    'en-US': 'Close markup editor',
+  },
+  'aria.about': {
+    'pt-BR': 'Sobre {label}',
+    'en-US': 'About {label}',
+  },
+  'measure.axisWord': {
+    'pt-BR': 'eixo',
+    'en-US': 'axis',
+  },
+  'measure.defaultLabel': {
+    'pt-BR': 'Dimensão',
+    'en-US': 'Dimension',
+  },
+  'aria.widePhotos': {
+    'pt-BR': 'Fotos amplas do ambiente (ordem anti-horária)',
+    'en-US': 'Wide room photos (counterclockwise order)',
+  },
+  'aria.aiAutoTip': {
+    'pt-BR': 'Sobre auto-IA ao adicionar foto',
+    'en-US': 'About auto-AI when adding a photo',
+  },
+  'aria.surveySketch': {
+    'pt-BR': 'Croqui esquemático do ambiente',
+    'en-US': 'Schematic room sketch',
+  },
+  'aria.guideShortcuts': {
+    'pt-BR': 'Atalhos das medidas',
+    'en-US': 'Measurement shortcuts',
+  },
+  'aria.guideModeToggle': {
+    'pt-BR': 'Modo de captura',
+    'en-US': 'Capture mode',
+  },
+  'aria.guideSketch': {
+    'pt-BR': 'Croqui esquemático da convenção de levantamento',
+    'en-US': 'Schematic sketch of the survey convention',
+  },
+  'aria.stepPhotoGallery': {
+    'pt-BR': 'Fotos anexadas nesta etapa',
+    'en-US': 'Photos attached in this step',
+  },
+  'aria.guideNav': {
+    'pt-BR': 'Navegação do guia de medidas',
+    'en-US': 'Measurement guide navigation',
+  },
+  'help.description': {
+    'pt-BR': 'Ajuda: Descrição básica do ambiente (obrigatória)',
+    'en-US': 'Help: Basic room description (required)',
+  },
+  'help.cfgProfile': {
+    'pt-BR': 'Ajuda: Perfil do ambiente',
+    'en-US': 'Help: Room profile',
+  },
+  'help.surveyor': {
+    'pt-BR': 'Ajuda: Seu nome (opcional)',
+    'en-US': 'Help: Your name (optional)',
+  },
+  'help.cfgUnit': {
+    'pt-BR': 'Ajuda: Unidade de trabalho (exibição e entrada)',
+    'en-US': 'Help: Working unit (display and input)',
+  },
+  'help.cfgPrecision': {
+    'pt-BR': 'Ajuda: Arredondamento (precisão)',
+    'en-US': 'Help: Rounding (precision)',
+  },
+  'help.cfgLocale': {
+    'pt-BR': 'Ajuda: Formatação numérica (separador decimal)',
+    'en-US': 'Help: Number formatting (decimal separator)',
+  },
+  'help.cfgObjectOrder': {
+    'pt-BR': 'Ajuda: Ordem dimensional de objetos / móveis',
+    'en-US': 'Help: Dimensional order for objects / furniture',
+  },
+  'help.cfgRoomOrder': {
+    'pt-BR': 'Ajuda: Ordem em planta (ambiente)',
+    'en-US': 'Help: Floor-plan order (room)',
+  },
+  'help.tolerance': {
+    'pt-BR': 'Ajuda: Diferença máxima entre as 3 leituras (mm)',
+    'en-US': 'Help: Maximum difference between the 3 readings (mm)',
+  },
+  'help.materialThickness': {
+    'pt-BR': 'Ajuda: Espessura de chapa',
+    'en-US': 'Help: Sheet thickness',
+  },
+  'help.materialThicknessBody': {
+    'pt-BR':
+      'Espessura do material (MDF, compensado, etc.) usada na lista de corte e no estimador de área de chapa. Padrão 18 mm — comum em marcenaria.',
+    'en-US':
+      'Material thickness (MDF, plywood, etc.) used in the cut list and sheet area estimate. Default 18 mm — common in cabinetry.',
+  },
+  'help.edgeBand': {
+    'pt-BR': 'Ajuda: Fita de borda',
+    'en-US': 'Help: Edge banding',
+  },
+  'help.edgeBandBody': {
+    'pt-BR':
+      'Referência da fita de borda (ex.: 0,4 mm melamínica). Os totais da lista de corte usam metros lineares de perímetro das faces — este valor só documenta a espessura escolhida.',
+    'en-US':
+      'Edge-band reference (e.g. 0.4 mm melamine). Cut-list totals use linear meters of face perimeter — this value only documents the chosen thickness.',
+  },
+  'help.photosGuide': {
+    'pt-BR': 'Ajuda: Fotos do ambiente no guia',
+    'en-US': 'Help: Room photos in the guide',
+  },
+  'help.customLabel': {
+    'pt-BR': 'Ajuda: O que está medindo? (medida extra)',
+    'en-US': 'Help: What are you measuring? (extra measurement)',
+  },
+  'help.readings': {
+    'pt-BR': 'Ajuda: Três leituras na mesma unidade',
+    'en-US': 'Help: Three readings in the same unit',
+  },
+  'help.designMm': {
+    'pt-BR': 'Ajuda: Cota de projeto',
+    'en-US': 'Help: Design dimension',
+  },
+  'help.face': {
+    'pt-BR': 'Ajuda: Face da cota (Int ou Ext)',
+    'en-US': 'Help: Dimension face (Int or Ext)',
+  },
+  'help.measureNotes': {
+    'pt-BR': 'Ajuda: Notas deste ponto (orientação / face / frente)',
+    'en-US': 'Help: Notes for this point (orientation / face / front)',
+  },
+  'help.measureNa': {
+    'pt-BR': 'Ajuda: Sem este elemento ou N/A',
+    'en-US': 'Help: No such element or N/A',
+  },
+  'help.freeNotes': {
+    'pt-BR': 'Ajuda: Anotações desta etapa',
+    'en-US': 'Help: Notes for this step',
+  },
+  'help.stepPhotos': {
+    'pt-BR': 'Ajuda: Fotos anexadas nesta etapa',
+    'en-US': 'Help: Photos attached in this step',
+  },
+  'help.slopeP1': {
+    'pt-BR': 'Ajuda: Ponto 1 — altura h1 (NPA → teto)',
+    'en-US': 'Help: Point 1 — height h1 (NPA → ceiling)',
+  },
+  'help.slopeP2': {
+    'pt-BR': 'Ajuda: Ponto 2 — altura h2 (NPA → teto)',
+    'en-US': 'Help: Point 2 — height h2 (NPA → ceiling)',
+  },
+  'help.slopeL': {
+    'pt-BR': 'Ajuda: Distância horizontal L entre os pontos',
+    'en-US': 'Help: Horizontal distance L between the points',
+  },
+  'help.slopeDir': {
+    'pt-BR': 'Ajuda: Direção da inclinação (croqui)',
+    'en-US': 'Help: Slope direction (sketch)',
+  },
+  'help.exportMode': {
+    'pt-BR': 'Ajuda: Formato',
+    'en-US': 'Help: Format',
+  },
+  'privacy.heading': { 'pt-BR': 'Central de privacidade', 'en-US': 'Privacy center' },
+  'privacy.consent': {
+    'pt-BR': 'Autorizo o envio das fotos selecionadas à xAI para gerar análises de escopo.',
+    'en-US': 'I authorize sending selected photos to xAI to generate scope analyses.',
+  },
+  'privacy.revoke': { 'pt-BR': 'Revogar consentimento da IA', 'en-US': 'Revoke AI consent' },
+  'privacy.clearAll': {
+    'pt-BR': 'Limpar todos os dados locais…',
+    'en-US': 'Clear all local data…',
+  },
+  'recovery.heading': { 'pt-BR': 'Central de recuperação', 'en-US': 'Recovery center' },
+  'recovery.reindex': { 'pt-BR': 'Reindexar biblioteca…', 'en-US': 'Reindex library…' },
+  'recovery.empty': {
+    'pt-BR':
+      'Nenhum snapshot ainda. Ao usar Novo ambiente, o atual é guardado aqui (sem fotos) para recuperação.',
+    'en-US':
+      'No snapshots yet. When using New environment, the current one is saved here (no photos) for recovery.',
+  },
+  'recovery.restore': { 'pt-BR': 'Restaurar como novo', 'en-US': 'Restore as new' },
+  'recovery.delete': { 'pt-BR': 'Apagar', 'en-US': 'Delete' },
+  'glossary.title': { 'pt-BR': 'Glossário', 'en-US': 'Glossary' },
+  'glossary.titleFull': {
+    'pt-BR': 'Glossário (NPA · Int · Ext)',
+    'en-US': 'Glossary (NPA · Int · Ext)',
+  },
+  'glossary.npa.term': { 'pt-BR': 'NPA', 'en-US': 'NPA' },
+  'glossary.npa.def': {
+    'pt-BR': 'Nível do piso acabado — referência zero para alturas (do chão pronto para cima).',
+    'en-US': 'Finished floor level — zero reference for heights (from the finished floor upward).',
+  },
+  'glossary.int.term': { 'pt-BR': 'Int', 'en-US': 'Int' },
+  'glossary.int.def': {
+    'pt-BR': 'Face interna (Lint/Cint/Aint) — vão/coto do lado de dentro do ambiente.',
+    'en-US': 'Internal face (Lint/Cint/Aint) — opening/recess on the inside of the room.',
+  },
+  'glossary.datum.term': { 'pt-BR': 'Datum', 'en-US': 'Datum' },
+  'glossary.datum.def': {
+    'pt-BR': 'Ponto de origem — referência fixa de onde partem todas as medidas do ambiente.',
+    'en-US': 'Origin point — fixed reference all measurements in the room are taken from.',
+  },
+  'glossary.ext.term': { 'pt-BR': 'Ext', 'en-US': 'Ext' },
+  'glossary.ext.def': {
+    'pt-BR': 'Face externa (Lext/…) — fora/fachada; só use se o projeto pedir contorno externo.',
+    'en-US':
+      'External face (Lext/…) — outside/facade; use only if the project needs outer contour.',
+  },
+  'guide.progress': {
+    'pt-BR': 'Concluídos {measured} de {total}',
+    'en-US': 'Completed {measured} of {total}',
+  },
+  'guide.progress.na': { 'pt-BR': '{na} N/A', 'en-US': '{na} N/A' },
+  'guide.progress.recollect': {
+    'pt-BR': '{recollect} recoletar',
+    'en-US': '{recollect} recollect',
+  },
+  'guide.progress.profile': { 'pt-BR': 'perfil {profileId}', 'en-US': 'profile {profileId}' },
+  'guide.progress.aria': {
+    'pt-BR':
+      '{measured} de {total} pontos de medida concluídos · {na} N/A · {recollect} para recoletar',
+    'en-US': '{measured} of {total} measure points completed · {na} N/A · {recollect} to recollect',
+  },
+  'guide.progress.live': {
+    'pt-BR':
+      '{measured} de {total} pontos de medida concluídos, {na} N/A, {recollect} para recoletar',
+    'en-US': '{measured} of {total} measure points completed, {na} N/A, {recollect} to recollect',
+  },
+  'guide.whyPrefix': { 'pt-BR': 'Por quê:', 'en-US': 'Why:' },
+  'guide.howPrefix': { 'pt-BR': 'Como:', 'en-US': 'How:' },
+  'guide.toolPrefix': { 'pt-BR': 'Ferramenta:', 'en-US': 'Tool:' },
+  'guide.sectionAria': { 'pt-BR': 'Seção: {section}', 'en-US': 'Section: {section}' },
+  'guide.stepCounter': {
+    'pt-BR': 'Etapa {current} de {total}',
+    'en-US': 'Step {current} of {total}',
+  },
+  'guide.pointCounter': {
+    'pt-BR': '{section} · ponto {current} de {total}',
+    'en-US': '{section} · point {current} of {total}',
+  },
+  'guide.prepCounter': {
+    'pt-BR': '{section} · {current} de {total}',
+    'en-US': '{section} · {current} of {total}',
+  },
+  'guide.nextStep': { 'pt-BR': 'Próxima etapa', 'en-US': 'Next step' },
+  'chrome.saveStatus.saved': { 'pt-BR': '✓ salvo', 'en-US': '✓ saved' },
+  'chrome.saveStatus.saving': { 'pt-BR': 'salvando…', 'en-US': 'saving…' },
+  'chrome.saveStatus.error': { 'pt-BR': 'erro ao salvar', 'en-US': 'save error' },
+  'chrome.settings': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
+  'chrome.settingsOpen': { 'pt-BR': 'Abrir ajustes', 'en-US': 'Open settings' },
+  'chrome.settingsBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
+  'chrome.homeOpen': { 'pt-BR': 'Ver ambientes', 'en-US': 'View environments' },
+  'chrome.homeBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
+  'chrome.help': { 'pt-BR': 'Ajuda', 'en-US': 'Help' },
+  'chrome.noActiveEnv': { 'pt-BR': 'Sem ambiente', 'en-US': 'No room' },
+  'chrome.progressShort': { 'pt-BR': '{done}/{total}', 'en-US': '{done}/{total}' },
+  'settings.heading': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
+  'settings.measurement': {
+    'pt-BR': 'Padrões de medição',
+    'en-US': 'Measurement standards',
+  },
+  'settings.cabinetry': { 'pt-BR': 'Marcenaria', 'en-US': 'Cabinetry' },
+  'settings.dataBackup': { 'pt-BR': 'Dados e backup', 'en-US': 'Data & backup' },
+  'settings.standardsChip': {
+    'pt-BR': 'Padrões do projeto',
+    'en-US': 'Project standards',
+  },
+  'settings.adjustStandards': {
+    'pt-BR': 'Ajustar padrões',
+    'en-US': 'Adjust standards',
+  },
+  'settings.toleranceLabel': {
+    'pt-BR': 'Diferença máxima entre as 3 leituras (mm)',
+    'en-US': 'Maximum difference between the 3 readings (mm)',
+  },
+  'settings.tripleRuleInfo': {
+    'pt-BR':
+      'Regra das 3 leituras (sempre ligada): registra média, mínima e máxima. As-built = média (mediana se outlier). Seguro / encaixe = mínimo. Spread > tolerância → recoleta.',
+    'en-US':
+      '3-reading rule (always on): records mean, min and max. As-built = mean (median if outlier). Safe fit = min. Spread > tolerance → re-measure.',
+  },
+  'library.prompt.envName': {
+    'pt-BR': 'Nome do ambiente (obrigatório)',
+    'en-US': 'Room name (required)',
+  },
+  'library.msg.envNameRequired': {
+    'pt-BR': 'Informe um nome para o ambiente.',
+    'en-US': 'Enter a name for the room.',
+  },
+  'library.chip.kitchen': { 'pt-BR': 'Cozinha', 'en-US': 'Kitchen' },
+  'library.chip.bathroom': { 'pt-BR': 'Banheiro', 'en-US': 'Bathroom' },
+  'library.chip.bedroom': { 'pt-BR': 'Quarto', 'en-US': 'Bedroom' },
+  'library.chip.living': { 'pt-BR': 'Sala', 'en-US': 'Living room' },
+  'library.chip.service': { 'pt-BR': 'Área de serviço', 'en-US': 'Utility room' },
+  'library.chip.other': { 'pt-BR': 'Outro', 'en-US': 'Other' },
+  'library.unnamed': { 'pt-BR': 'Sem nome', 'en-US': 'Unnamed room' },
+  'library.newEnv.chipsAria': {
+    'pt-BR': 'Sugestões de nome',
+    'en-US': 'Name suggestions',
+  },
+  'chrome.stagesAria': {
+    'pt-BR': 'Etapas do levantamento',
+    'en-US': 'Survey stages',
+  },
+  'chrome.helpClose': { 'pt-BR': 'Fechar ajuda', 'en-US': 'Close help' },
+  'aria.pointMap': {
+    'pt-BR': 'Mapa de pontos de medida',
+    'en-US': 'Measure points map',
+  },
+  'aria.instrument': {
+    'pt-BR': 'Instrumento deste ponto',
+    'en-US': 'Instrument for this point',
+  },
+  'aria.naReason': { 'pt-BR': 'Motivo N/A', 'en-US': 'N/A reason' },
+  'aria.fieldActions': {
+    'pt-BR': 'Ações de campo',
+    'en-US': 'Field actions',
+  },
+  'aria.fieldPrev': { 'pt-BR': 'Anterior', 'en-US': 'Previous' },
+  'aria.fieldNext': { 'pt-BR': 'Próxima', 'en-US': 'Next' },
+  'guide.visualExampleAlt': {
+    'pt-BR': 'Exemplo visual: {title}',
+    'en-US': 'Visual example: {title}',
+  },
+  'guide.visualExampleCaption': {
+    'pt-BR': 'Exemplo visual · {title}',
+    'en-US': 'Visual example · {title}',
+  },
+  'guide.floorPreviewComplete': {
+    'pt-BR': 'Preview desnível (D-G5):',
+    'en-US': 'Floor levelness preview (D-G5):',
+  },
+  'guide.floorPreviewPartial': {
+    'pt-BR': 'Preview desnível:',
+    'en-US': 'Floor levelness preview:',
+  },
+  'guide.floorPreviewOverLimit': {
+    'pt-BR': ' ⚠ acima do limite de atenção',
+    'en-US': ' ⚠ above attention threshold',
+  },
+  'guide.suggestLShort': { 'pt-BR': 'Sugerir L:', 'en-US': 'Suggest L:' },
+  'guide.suggestLTitle': {
+    'pt-BR': 'Sugerir L a partir de parede (D-G2):',
+    'en-US': 'Suggest L from wall (D-G2):',
+  },
+  'guide.suggestLUse': {
+    'pt-BR': 'Usar {value} · {wall}',
+    'en-US': 'Use {value} · {wall}',
+  },
+  'guide.suggestLHint': {
+    'pt-BR':
+      'Clique preenche a Leitura 1 na unidade do projeto ({unit}) — confira e complete as 3 leituras.',
+    'en-US':
+      'Click fills Reading 1 in the project unit ({unit}) — check and complete all 3 readings.',
+  },
+  'chrome.copied': { 'pt-BR': 'Copiado!', 'en-US': 'Copied!' },
+  'chrome.copiedFallback': {
+    'pt-BR': 'Copiado (fallback).',
+    'en-US': 'Copied (fallback).',
+  },
+  'chrome.storagePrefix': {
+    'pt-BR': 'Armazenamento: {msg}',
+    'en-US': 'Storage: {msg}',
+  },
+  'chrome.prefSaveFail': {
+    'pt-BR': 'Falha ao salvar preferência.',
+    'en-US': 'Could not save preference.',
+  },
+  'report.title': {
+    'pt-BR': 'ASBUILDO — Relatório de as-built',
+    'en-US': 'ASBUILDO — As-built report',
+  },
+  'report.partialWatermark': {
+    'pt-BR':
+      '⚠ PARCIAL — {n} pendência(s) em aberto (recoleta/pendente). Este NÃO é o registro final.',
+    'en-US':
+      '⚠ PARTIAL — {n} open pendency(ies) (recollect/missing). This is NOT the final record.',
+  },
+  'report.session': { 'pt-BR': 'Sessão', 'en-US': 'Session' },
+  'report.date': { 'pt-BR': 'Data', 'en-US': 'Date' },
+  'report.surveyor': { 'pt-BR': 'Responsável', 'en-US': 'Surveyor' },
+  'report.surveyorUnknown': { 'pt-BR': '(não informado)', 'en-US': '(not provided)' },
+  'report.description': { 'pt-BR': 'Descrição', 'en-US': 'Description' },
+  'report.profile': { 'pt-BR': 'Perfil do levantamento', 'en-US': 'Survey profile' },
+  'report.modulesActive': { 'pt-BR': 'Módulos ativos', 'en-US': 'Active modules' },
+  'report.quantities': { 'pt-BR': 'Quantidades', 'en-US': 'Quantities' },
+  'report.convention': {
+    'pt-BR':
+      'Convenção: origem = entrada; perímetro ANTI-HORÁRIO; elementos 1,2,3… nessa ordem; alturas do NPA para cima.',
+    'en-US':
+      'Convention: origin = entry; COUNTER-CLOCKWISE perimeter; elements 1,2,3… in that order; heights from NPA upward.',
+  },
+  'report.faces': {
+    'pt-BR':
+      'Faces: Int (Lint/Cint/Aint) = cotas internas/vão livre (padrão marcenaria); Ext (Lext…) = externas/fachada.',
+    'en-US':
+      'Faces: Int (Lint/Cint/Aint) = internal/clear opening dims (cabinetry default); Ext (Lext…) = external/facade.',
+  },
+  'report.noteEvidence': {
+    'pt-BR':
+      'Nota: fotos amplas + anexos = evidência; lista = perfil+módulos (manual ou sugestão IA de escopo); cotas em mm só por trena (3 leituras).',
+    'en-US':
+      'Note: wide photos + attachments = evidence; list = profile+modules (manual or AI scope suggestion); mm dims only by tape (3 readings).',
+  },
+  'report.section.measures': {
+    'pt-BR': '--- Medidas pontuais do escopo (rótulos explícitos) ---',
+    'en-US': '--- Scoped point measures (explicit labels) ---',
+  },
+  'report.section.elements': {
+    'pt-BR': '--- Elementos (L × P × A / C × L × A) ---',
+    'en-US': '--- Elements (L × W × H / L × W × H) ---',
+  },
+  'report.noMeasures': {
+    'pt-BR': '(nenhuma medida no escopo ativo — confira perfil/módulos)',
+    'en-US': '(no measures in active scope — check profile/modules)',
+  },
+  'report.noElements': {
+    'pt-BR': '(nenhum grupo tridimensional no escopo com dados)',
+    'en-US': '(no 3D groups in scope with data)',
+  },
+  'report.notCollected': { 'pt-BR': '(não coletada)', 'en-US': '(not collected)' },
+  'report.absent': {
+    'pt-BR': 'AUSENTE / N/A (elemento não existe neste trecho)',
+    'en-US': 'ABSENT / N/A (element does not exist in this segment)',
+  },
+  'report.recollect': { 'pt-BR': 'RECOLETA NECESSÁRIA', 'en-US': 'RE-MEASURE REQUIRED' },
+  'report.interval': { 'pt-BR': 'intervalo', 'en-US': 'range' },
+  'report.faceInt': { 'pt-BR': ' · face Int (Lint/Cint)', 'en-US': ' · face Int (Lint/Cint)' },
+  'report.faceExt': { 'pt-BR': ' · face Ext (Lext/Cext)', 'en-US': ' · face Ext (Lext/Cext)' },
+  'report.notes': { 'pt-BR': 'Notas', 'en-US': 'Notes' },
+  'report.instrument': { 'pt-BR': 'Instrumento', 'en-US': 'Instrument' },
+  'report.instrument.d9': { 'pt-BR': 'D9 Pro (laser)', 'en-US': 'D9 Pro (laser)' },
+  'report.instrument.tape': { 'pt-BR': 'trena 5 m', 'en-US': '5 m tape' },
+  'report.verticalRef': {
+    'pt-BR': 'Referência vertical: NPA (nível do piso acabado)',
+    'en-US': 'Vertical reference: NPA (finished floor level)',
+  },
+  'report.customValue': {
+    'pt-BR': '(medida extra nomeada pelo usuário)',
+    'en-US': '(extra measure named by user)',
+  },
+  'report.orientation': { 'pt-BR': 'Orientação', 'en-US': 'Orientation' },
+  'report.value': { 'pt-BR': 'Valor', 'en-US': 'Value' },
+};
+
+const PROFILE_EN = {
+  essential: { label: 'Essential (quick field)' },
+  generic: { label: 'Generic room (any space)' },
+  kitchen_service: { label: 'Kitchen / utility area' },
+  bathroom: { label: 'Bathroom / powder room' },
+  living: { label: 'Living / bedroom / circulation' },
+};
+
+const MODULE_EN = {
+  core: 'Core (always)',
+  pillar: 'Structural pillar',
+  baseboard: 'Baseboard',
+  door: 'Door(s)',
+  window: 'Window(s)',
+  ceiling_drop: 'Ceiling drop',
+  floor_levelness: 'Floor levelness (if floor “moves”)',
+  wall_plumb: 'Wall plumb (if wall “leans”)',
+  counter: 'Counter / top',
+  fridge: 'Fridge',
+  stove: 'Stove / cooktop',
+  sink_tank: 'Sink / tub / basin',
+  mep: 'Outlets, switches and installations',
+  curtains: 'Curtains / blinds / roller',
+  slope: 'Ceiling slope (advanced)',
+  finishes: 'Finishes',
+  extras: 'Extra measures (free)',
+  niche: 'Niche / built-in opening',
+  cabinet_run: 'Cabinet run / carpentry',
+  beam: 'Exposed beam',
+  ac_unit: 'AC unit / split',
+  shaft: 'Shaft / exposed pipes',
+};
+
+const QTY_EN = {
+  wall: 'Walls',
+  width: 'Widths',
+  pillar: 'Pillars',
+  door: 'Doors',
+  window: 'Windows',
+  ceiling_drop: 'Ceiling drops',
+  floor_pair: 'Floor pairs',
+  wall_plumb: 'Wall plumb segments',
+  counter: 'Counters',
+  fridge: 'Fridges',
+  stove: 'Stoves',
+  sink: 'Sinks',
+  outlet: 'Outlets',
+  switch: 'Switches',
+  curtain: 'Curtain openings',
+  baseboard: 'Baseboard segments',
+  custom: 'Extras',
+  niche: 'Niches',
+  cabinet_run: 'Cabinet runs',
+  beam: 'Exposed beams',
+  cornice: 'Cornices / moldings',
+  threshold: 'Thresholds',
+  ac_unit: 'AC units',
+  shaft: 'Shafts',
+  panel: 'Electrical panels',
+};
+
+const COUNTABLE_EN = {
+  wall: (n) => `Wall ${n}`,
+  width: (n) => `Width zone ${n}`,
+  pillar: (n) => `Pillar ${n}`,
+  door: (n) => `Door ${n}`,
+  window: (n) => `Window ${n}`,
+  ceiling_drop: (n) => `Ceiling drop ${n}`,
+  counter: (n) => `Counter ${n}`,
+  fridge: (n) => `Fridge ${n}`,
+  stove: (n) => `Stove ${n}`,
+  sink: (n) => `Sink ${n}`,
+  outlet: (n) => `Outlet ${n}`,
+  switch: (n) => `Switch ${n}`,
+  floor_pair: (n) => `Floor pair ${n}`,
+  wall_plumb: (n) => `Wall plumb ${n}`,
+  curtain: (n) => `Curtain/blind ${n}`,
+  baseboard: (n) => `Baseboard ${n}`,
+  custom: (n) => `Extra measure ${n}`,
+  niche: (n) => `Niche ${n}`,
+  cabinet_run: (n) => `Cabinet run ${n}`,
+  beam: (n) => `Beam ${n}`,
+  cornice: (n) => `Cornice ${n}`,
+  threshold: (n) => `Threshold ${n}`,
+  ac_unit: (n) => `AC unit ${n}`,
+  shaft: (n) => `Shaft ${n}`,
+  panel: (n) => `Electrical panel ${n}`,
+};
+
+/**
+ * @param {string} template
+ * @param {Record<string, string>} [params]
+ */
+function interpolate(template, params = {}) {
+  return String(template).replace(/\{(\w+)\}/g, (_, k) =>
+    params[k] != null ? String(params[k]) : `{${k}}`
+  );
+}
+
+function buildProfileCatalog() {
+  /** @type {Record<string, { 'pt-BR': string, 'en-US': string }>} */
+  const out = {};
+  for (const [id, profile] of Object.entries(PROFILES)) {
+    out[`profiles.profile.${id}.label`] = {
+      'pt-BR': profile.label,
+      'en-US': PROFILE_EN[id]?.label ?? guideEnFromPt(profile.label),
+    };
+    // Achado baixo relacionado (auditoria 2026-07-25): PROFILES usa o campo
+    // `description`, não `desc` — a descrição do perfil nunca entrava no
+    // catálogo i18n antes deste fix.
+    if (profile.description) {
+      out[`profiles.profile.${id}.desc`] = {
+        'pt-BR': profile.description,
+        'en-US': guideEnFromPt(profile.description),
+      };
+    }
+  }
+  for (const [id, def] of Object.entries(MODULE_DEFS)) {
+    out[`profiles.module.${id}.label`] = {
+      'pt-BR': def.label,
+      'en-US': MODULE_EN[id] ?? guideEnFromPt(def.label),
+    };
+    if (def.hint) {
+      out[`profiles.module.${id}.hint`] = {
+        'pt-BR': def.hint,
+        'en-US': guideEnFromPt(def.hint),
+      };
+    }
+    if (def.fixedGuideLabel) {
+      out[`profiles.module.${id}.fixedGuideLabel`] = {
+        'pt-BR': def.fixedGuideLabel,
+        'en-US': guideEnFromPt(def.fixedGuideLabel),
+      };
+    }
+  }
+  for (const [key, ui] of Object.entries(QTY_UI)) {
+    out[`profiles.qty.${key}.label`] = {
+      'pt-BR': ui.label,
+      'en-US': QTY_EN[key] ?? guideEnFromPt(ui.label),
+    };
+    if (ui.title) {
+      out[`profiles.qty.${key}.title`] = {
+        'pt-BR': ui.title,
+        'en-US': guideEnFromPt(ui.title),
+      };
+    }
+    if (ui.shortHelp) {
+      out[`profiles.qty.${key}.shortHelp`] = {
+        'pt-BR': ui.shortHelp,
+        'en-US': guideEnFromPt(ui.shortHelp),
+      };
+    }
+  }
+  for (const [kind, cfg] of Object.entries(COUNTABLE_KINDS)) {
+    out[`profiles.countable.${kind}.pattern`] = {
+      'pt-BR': cfg.label(1).replace(/1/, '{n}'),
+      'en-US': (COUNTABLE_EN[kind]?.(1) ?? cfg.label(1)).replace(/1/, '{n}'),
+    };
+  }
+  return out;
+}
+
+/**
+ * Rótulos de MEASURE_ROLES (achado médio #9 da auditoria 2026-07-25) —
+ * dimensions.js fica livre do catálogo i18n de propósito (função pura de
+ * formatação, label injetável via opts.labelOverride), então o catálogo é
+ * gerado aqui, do mesmo jeito que buildProfileCatalog/buildGuideCatalog já
+ * fazem para PROFILES/MODULE_DEFS/GUIDE_STEPS.
+ */
+function buildMeasureRolesCatalog() {
+  /** @type {Record<string, { 'pt-BR': string, 'en-US': string }>} */
+  const out = {};
+  for (const [id, role] of Object.entries(MEASURE_ROLES)) {
+    out[`measure.role.${id}.label`] = {
+      'pt-BR': role.label,
+      'en-US': guideEnFromPt(role.label),
+    };
+  }
+  return out;
+}
+
+function buildGuideCatalog() {
+  /** @type {Record<string, { 'pt-BR': string, 'en-US': string }>} */
+  const out = {};
+  for (const step of GUIDE_STEPS) {
+    for (const field of ['title', 'why', 'how', 'toolTip', 'section']) {
+      const value = step[field];
+      if (value == null || value === '') continue;
+      const key = `guide.step.${step.id}.${field}`;
+      out[key] = {
+        'pt-BR': String(value),
+        'en-US': guideEnFromPt(String(value)),
+      };
+    }
+  }
+  return out;
+}
+
+export const UI_STRINGS = Object.freeze({
+  ...STATIC_STRINGS,
+  ...buildProfileCatalog(),
+  ...buildMeasureRolesCatalog(),
+  ...buildGuideCatalog(),
+});
+
+export function assertI18nKeyParity(catalog = UI_STRINGS) {
+  const errors = [];
+  for (const [key, row] of Object.entries(catalog)) {
+    if (!row?.['pt-BR']) errors.push(`${key}: missing pt-BR`);
+    if (!row?.['en-US']) errors.push(`${key}: missing en-US`);
+  }
+  if (errors.length) {
+    throw new Error(
+      `i18n key parity failed (${errors.length}):\n${errors.slice(0, 20).join('\n')}`
+    );
+  }
+}
+
+export function t(key, locale, params) {
+  const loc = normalizeUiLocale(locale);
+  const row = UI_STRINGS[key];
+  if (!row) {
+    missingI18nKeys.add(key);
+    return formatMissingI18nKey(key);
+  }
+  const raw = row[loc] || row['pt-BR'];
+  if (!raw) {
+    missingI18nKeys.add(`${key}:${loc}`);
+    return formatMissingI18nKey(key);
+  }
+  return params ? interpolate(raw, params) : raw;
+}
+
+export function applyChromeI18n(root, locale) {
+  const elRoot = root || (typeof document !== 'undefined' ? document : null);
+  if (!elRoot || typeof elRoot.querySelectorAll !== 'function') return 0;
+  const loc = normalizeUiLocale(locale);
+  // I18N-RT: sincroniza lang do documento com a UI.
+  const doc =
+    typeof elRoot.ownerDocument !== 'undefined' && elRoot.ownerDocument
+      ? elRoot.ownerDocument
+      : typeof document !== 'undefined'
+        ? document
+        : null;
+  if (doc?.documentElement) {
+    doc.documentElement.lang = loc;
+  }
+  let n = 0;
+  elRoot.querySelectorAll('[data-i18n]').forEach((el) => {
+    const key = el.getAttribute('data-i18n');
+    if (!key) return;
+    const text = t(key, loc);
+    if (text.startsWith(I18N_MISSING_PREFIX)) el.setAttribute('data-i18n-missing', key);
+    else el.removeAttribute('data-i18n-missing');
+
+    const attr = el.getAttribute('data-i18n-attr');
+    if (attr) el.setAttribute(attr, text);
+    else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      if (el.hasAttribute('placeholder')) el.setAttribute('placeholder', text);
+      else el.textContent = text;
+    } else if (el.tagName === 'OPTION') {
+      el.textContent = text;
+    } else {
+      el.textContent = text;
+    }
+    n += 1;
+  });
+  return n;
+}
+
+/**
+ * "Concluídos X de 25 · N N/A · M recoletar · perfil Y" — medido, N/A e
+ * recoleta são 3 contagens distintas (§4 da UX spec: misturar medido+N/A
+ * num único número esconde o estado real do levantamento). Segmentos de
+ * N/A/recoleta só aparecem quando > 0, para não poluir o caso limpo.
+ * @param {{ measured?: number, done?: number, total: number, na?: number, recollect?: number, profileId?: string }} stats
+ * @param {string} [locale]
+ */
+export function formatGuideProgress(stats, locale) {
+  const measured = stats.measured ?? stats.done ?? 0;
+  const na = stats.na ?? 0;
+  const recollect = stats.recollect ?? 0;
+  const parts = [
+    t('guide.progress', locale, { measured: String(measured), total: String(stats.total) }),
+  ];
+  if (na > 0) parts.push(t('guide.progress.na', locale, { na: String(na) }));
+  if (recollect > 0) {
+    parts.push(t('guide.progress.recollect', locale, { recollect: String(recollect) }));
+  }
+  parts.push(t('guide.progress.profile', locale, { profileId: stats.profileId || '—' }));
+  return parts.join(' · ');
+}
+
+export function localizeGuideStep(step, locale) {
+  const loc = normalizeUiLocale(locale);
+  if (loc === 'pt-BR') return step;
+  const out = { ...step };
+  for (const field of ['title', 'why', 'how', 'toolTip', 'section']) {
+    const key = `guide.step.${step.id}.${field}`;
+    if (UI_STRINGS[key]) out[field] = t(key, loc);
+  }
+  return out;
+}
+
+/**
+ * @param {string} profileId
+ * @param {string} fallback pt-BR original (usado se a chave não existir)
+ * @param {string} [locale]
+ */
+export function tProfileDesc(profileId, fallback, locale) {
+  const key = `profiles.profile.${profileId}.desc`;
+  const val = t(key, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback : val;
+}
+
+export function tModuleLabel(moduleId, locale) {
+  return t(`profiles.module.${moduleId}.label`, locale) || moduleId;
+}
+
+/**
+ * @param {string} moduleId
+ * @param {string} fallback pt-BR original (usado se a chave não existir)
+ * @param {string} [locale]
+ */
+export function tModuleHint(moduleId, fallback, locale) {
+  const val = t(`profiles.module.${moduleId}.hint`, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback : val;
+}
+
+/**
+ * @param {string} moduleId
+ * @param {string} fallback pt-BR original (usado se a chave não existir)
+ * @param {string} [locale]
+ */
+export function tModuleFixedLabel(moduleId, fallback, locale) {
+  const val = t(`profiles.module.${moduleId}.fixedGuideLabel`, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback : val;
+}
+
+export function tQtyLabel(qtyKey, locale) {
+  return t(`profiles.qty.${qtyKey}.label`, locale) || qtyKey;
+}
+
+/**
+ * @param {string} measureId
+ * @param {string} fallback pt-BR original (MEASURE_ROLES[id].label, ou o
+ *   default de getMeasureRole se o id não estiver no catálogo domain)
+ * @param {string} [locale]
+ */
+export function tMeasureLabel(measureId, fallback, locale) {
+  const val = t(`measure.role.${measureId}.label`, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback : val;
+}
+
+/** @param {string} [locale] */
+export function tAxisWord(locale) {
+  return t('measure.axisWord', locale);
+}
+
+export function getGlossaryEntries(locale) {
+  return [
+    { id: 'npa', term: t('glossary.npa.term', locale), def: t('glossary.npa.def', locale) },
+    { id: 'int', term: t('glossary.int.term', locale), def: t('glossary.int.def', locale) },
+    { id: 'ext', term: t('glossary.ext.term', locale), def: t('glossary.ext.def', locale) },
+    { id: 'datum', term: t('glossary.datum.term', locale), def: t('glossary.datum.def', locale) },
+  ];
+}
+
+export function glossaryTitle(locale, compact = false) {
+  return t(compact ? 'glossary.title' : 'glossary.titleFull', locale);
+}
+
+export function formatAiProxyStatusMessage(st, locale) {
+  const loc = normalizeUiLocale(locale);
+  const n = Number(st.widePhotoCount) || 0;
+  const max = Number(st.maxWide) || 5;
+  if (st.lanBlocked) return t('ai.status.lanBlocked', loc);
+  if (!st.reachable) return t('ai.status.unreachable', loc);
+  if (!st.configured) return t('ai.status.noKey', loc);
+  const ready = t('ai.status.ready', loc);
+  const models = [st.chatModel, st.imageModel].filter(Boolean).join(' / ');
+  if (loc === 'en-US') {
+    return `${ready}${models ? ` (${models})` : ''} — asbuildo/.env. Wide photos: ${n}/${max}${
+      n ? ' (CCW → Imagine → analysis → suggestion; confirmation required)' : ' — still needed'
+    }.`;
+  }
+  return `${ready}${models ? ` (${models})` : ''} — asbuildo/.env. Fotos amplas: ${n}/${max}${
+    n ? ' (anti-horário → Imagine → análise → sugestão; confirmação obrigatória)' : ' — ainda falta'
+  }.`;
+}

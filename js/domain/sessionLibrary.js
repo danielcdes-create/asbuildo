@@ -1,0 +1,1141 @@
+/**
+ * Biblioteca de ambientes (várias sessões no localStorage).
+ *
+ * - Índice: asbuildo_library_v1
+ * - Corpo: asbuildo_sess_{id}
+ * - Migra asbuildo_session_v1 (sessão única legada) na primeira abertura
+ */
+
+import { hydrateSession } from './session.js';
+import { STORAGE_KEY, LEGACY_SESSION_STORAGE_KEY, parseSessionFile } from './sessionFile.js';
+import { mergeSessionBodies } from './sessionMerge.js';
+import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { t } from './i18n.js';
+
+/**
+ * Une medidas de um JSON importado na sessão atual (D-S4).
+ * Mesmo id ou ids diferentes: merge de measures/scope pelo mergeSessionBodies
+ * com other = importado (preferência do arquivo no empate).
+ * @param {import('./session.js').Session} current
+ * @param {import('./session.js').Session} imported
+ * @returns {{ session: import('./session.js').Session, merge: import('./sessionMerge.js').SessionMergeResult }}
+ */
+export function mergeImportedSession(current, imported) {
+  const base = hydrateSession(current || {});
+  const other = hydrateSession(imported || {});
+  // força mesmo id para unir measures (import enriquece o ambiente aberto)
+  const otherSameId = { ...other, id: base.id || other.id };
+  const merge = mergeSessionBodies(base, otherSameId, {
+    preferOnTie: 'other',
+    preferStep: 'base',
+    preferStage: 'base',
+    preferFields: 'base',
+  });
+  return { session: merge.session, merge };
+}
+
+export const LIBRARY_KEY = 'asbuildo_library_v1';
+export const SESSION_PREFIX = 'asbuildo_sess_';
+/** Backup do índice antes de reconstrução/reindexação. */
+export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
+
+/**
+ * @typedef {{
+ *   id: string,
+ *   title: string,
+ *   profileId: string,
+ *   updatedAt: string,
+ *   stage: string,
+ *   measureCount: number,
+ *   hasPhoto: boolean,
+ *   projectId?: string,
+ *   projectName?: string,
+ * }} LibraryEntry
+ *
+ * @typedef {{
+ *   activeId: string|null,
+ *   entries: LibraryEntry[],
+ * }} SessionLibrary
+ *
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ *   count: number,
+ * }} LibraryProjectSummary
+ *
+ * @typedef {{
+ *   projectId: string|null,
+ *   projectName: string,
+ *   entries: LibraryEntry[],
+ * }} LibraryProjectGroup
+ */
+
+/**
+ * @param {Storage|null|undefined} store
+ * @returns {Storage|null}
+ */
+function resolveStore(store) {
+  if (store !== undefined) return store;
+  return typeof localStorage !== 'undefined' ? localStorage : null;
+}
+
+/**
+ * @param {string} id
+ */
+export function sessionStorageKey(id) {
+  return `${SESSION_PREFIX}${id}`;
+}
+
+/**
+ * Título amigável a partir da sessão.
+ * Nunca usa o id de perfil (`essential`, etc.) como nome do cômodo — o nome
+ * vem da descrição/nome explícito do ambiente (Fase 1 UI/UX).
+ * @param {import('./session.js').Session} session
+ * @param {{ locale?: string|null }} [opts]
+ */
+export function deriveSessionTitle(session, opts = {}) {
+  const desc = String(session?.basicDescription || '').trim();
+  if (desc) return desc.length > 48 ? `${desc.slice(0, 45)}…` : desc;
+  const loc = opts.locale || session?.settings?.locale || 'pt-BR';
+  return loc === 'en-US' ? 'Unnamed room' : 'Sem nome';
+}
+
+/**
+ * Conta medidas "resolvidas" (número real, N/A ou ausente) — ignora entradas
+ * tocadas só por uma nota/anexo (ex. `recordStepNote`), que ainda não têm
+ * uma resposta definitiva. Fonte canônica única do critério de contagem:
+ * antes, `pushSessionSnapshot` (sessionHistory.js) contava
+ * `Object.keys(measures).length` sem filtro nenhum, então a mesma sessão
+ * podia mostrar números diferentes de "pontos" na Biblioteca vs. na Central
+ * de recuperação (achado baixo da auditoria 2026-07-25).
+ * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string }>|null|undefined} measures
+ * @returns {number}
+ */
+export function countFilledMeasures(measures) {
+  return Object.values(measures || {}).filter((m) => {
+    if (!m) return false;
+    // “medir depois” não conta como preenchido
+    if (m.measureLater || m.status === 'later') return false;
+    return m.asBuiltMm != null || m.notApplicable || m.status === 'absent';
+  }).length;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {LibraryEntry}
+ */
+export function entryFromSession(session) {
+  // projectId/projectName vivem só no índice da biblioteca — não inventar a
+  // partir do corpo da sessão (F6; sem bump de schema de sessão).
+  const measureCount = countFilledMeasures(session?.measures);
+  return {
+    id: session.id,
+    title: deriveSessionTitle(session),
+    profileId: session.surveyScope?.profileId || session.roomType || 'generic',
+    updatedAt: new Date().toISOString(),
+    stage: session.stage || 'intake',
+    measureCount,
+    hasPhoto: Boolean(
+      (Array.isArray(session.widePhotos) &&
+        session.widePhotos.some((p) => isSafeImageDataUrl(p?.dataUrl))) ||
+      isSafeImageDataUrl(session.widePhotoDataUrl)
+    ),
+  };
+}
+
+/** Rótulo canônico para entradas sem projeto (F6). */
+export const NO_PROJECT_LABEL = 'Sem projeto';
+
+/**
+ * Gera um id de projeto estável o bastante para o índice local.
+ * @returns {string}
+ */
+export function createProjectId() {
+  return `proj_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/**
+ * Lista projetos distintos presentes no índice (ignora "Sem projeto").
+ * @param {SessionLibrary|{ entries?: LibraryEntry[] }|null|undefined} library
+ * @returns {LibraryProjectSummary[]}
+ */
+export function listProjects(library) {
+  /** @type {Map<string, LibraryProjectSummary>} */
+  const byId = new Map();
+  for (const e of library?.entries || []) {
+    const id = typeof e?.projectId === 'string' ? e.projectId.trim() : '';
+    if (!id) continue;
+    const nameRaw = typeof e.projectName === 'string' ? e.projectName.trim() : '';
+    const prev = byId.get(id);
+    if (!prev) {
+      byId.set(id, { id, name: nameRaw || id, count: 1 });
+    } else {
+      prev.count += 1;
+      if (nameRaw) prev.name = nameRaw;
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    String(a.name).localeCompare(String(b.name), 'pt-BR', { sensitivity: 'base' })
+  );
+}
+
+/**
+ * Agrupa entradas por projeto. Entradas sem projectId caem em "Sem projeto"
+ * (projectId null).
+ * @param {LibraryEntry[]|null|undefined} entries
+ * @param {{ noProjectLabel?: string }} [opts]
+ * @returns {LibraryProjectGroup[]}
+ */
+export function groupEntriesByProject(entries, opts = {}) {
+  const noProjectLabel = opts.noProjectLabel || NO_PROJECT_LABEL;
+  /** @type {Map<string, LibraryProjectGroup>} */
+  const groups = new Map();
+  for (const e of entries || []) {
+    if (!e?.id) continue;
+    const pid = typeof e.projectId === 'string' && e.projectId.trim() ? e.projectId.trim() : null;
+    const key = pid || '';
+    let g = groups.get(key);
+    if (!g) {
+      const nameRaw = typeof e.projectName === 'string' ? e.projectName.trim() : '';
+      g = {
+        projectId: pid,
+        projectName: pid ? nameRaw || pid : noProjectLabel,
+        entries: [],
+      };
+      groups.set(key, g);
+    } else if (pid) {
+      const nameRaw = typeof e.projectName === 'string' ? e.projectName.trim() : '';
+      if (nameRaw) g.projectName = nameRaw;
+    }
+    g.entries.push(e);
+  }
+  const named = [...groups.values()]
+    .filter((g) => g.projectId)
+    .sort((a, b) =>
+      String(a.projectName).localeCompare(String(b.projectName), 'pt-BR', {
+        sensitivity: 'base',
+      })
+    );
+  const ungrouped = groups.get('');
+  /** @type {LibraryProjectGroup[]} */
+  const out = [];
+  if (ungrouped) out.push(ungrouped);
+  out.push(...named);
+  return out;
+}
+
+/**
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function loadLibrary(store) {
+  const local = resolveStore(store);
+  if (!local) return { activeId: null, entries: [] };
+  try {
+    const raw = local.getItem(LIBRARY_KEY);
+    if (!raw) return { activeId: null, entries: [] };
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return { activeId: null, entries: [] };
+    return {
+      activeId: typeof data.activeId === 'string' ? data.activeId : null,
+      entries: Array.isArray(data.entries) ? data.entries.filter((e) => e && e.id) : [],
+    };
+  } catch {
+    return { activeId: null, entries: [] };
+  }
+}
+
+/**
+ * @param {SessionLibrary} lib
+ * @param {Storage|null} [store]
+ */
+export function saveLibrary(lib, store) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  try {
+    local.setItem(
+      LIBRARY_KEY,
+      JSON.stringify({
+        activeId: lib.activeId || null,
+        entries: lib.entries || [],
+      })
+    );
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error:
+        e && typeof e === 'object' && 'name' in e && e.name === 'QuotaExceededError'
+          ? 'Espaço do navegador cheio ao gravar índice de ambientes.'
+          : e instanceof Error
+            ? e.message
+            : 'Falha ao gravar biblioteca',
+    };
+  }
+}
+
+/**
+ * Migra sessão única legada (STORAGE_KEY) para a biblioteca.
+ * @param {Storage|null} [store]
+ * @param {Storage|null} [sessionStore]
+ * @returns {{ migrated: boolean, library: SessionLibrary }}
+ */
+export function migrateLegacyToLibrary(store, sessionStore) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  if (!local) return { migrated: false, library: lib };
+  if (lib.entries.length > 0) return { migrated: false, library: lib };
+
+  let raw = local.getItem(STORAGE_KEY);
+  if (!raw && sessionStore) {
+    raw = sessionStore.getItem(LEGACY_SESSION_STORAGE_KEY);
+  }
+  if (!raw) return { migrated: false, library: lib };
+
+  const parsed = parseSessionFile(raw);
+  if (!parsed.ok) return { migrated: false, library: lib };
+
+  const session = parsed.session;
+  const key = sessionStorageKey(session.id);
+  try {
+    local.setItem(key, JSON.stringify(session));
+  } catch {
+    return { migrated: false, library: lib };
+  }
+
+  const next = {
+    activeId: session.id,
+    entries: [entryFromSession(session)],
+  };
+  saveLibrary(next, local);
+  // Mantém STORAGE_KEY como espelho enxuto da ativa (compat; sem foto/anexos)
+  try {
+    local.setItem(STORAGE_KEY, JSON.stringify(leanMirrorSession(session)));
+  } catch {
+    /* ignore */
+  }
+  if (sessionStore) {
+    try {
+      sessionStore.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+  return { migrated: true, library: next };
+}
+
+/**
+ * @param {string} id
+ * @param {Storage|null} [store]
+ * @returns {import('./session.js').Session|null}
+ */
+export function loadSessionById(id, store) {
+  const local = resolveStore(store);
+  if (!local || !id) return null;
+  try {
+    const raw = local.getItem(sessionStorageKey(id));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const body = parsed?.session && typeof parsed.session === 'object' ? parsed.session : parsed;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
+    const bodyId = typeof body.id === 'string' ? body.id.trim() : '';
+    if (bodyId && bodyId !== id) {
+      // O slot é a autoridade. Nunca hidratar/tocar o ID divergente.
+      return null;
+    }
+    const repairedMissingId = !bodyId;
+    if (repairedMissingId) body.id = id;
+    let session = hydrateSession(body);
+    if (session.id !== id) return null;
+    if (repairedMissingId) {
+      const finding = {
+        code: 'session_id_repaired_from_slot',
+        severity: 'warn',
+        message: `Corpo sem ID reparado com o ID do slot ${id}.`,
+        detail: `slot=${id}`,
+        fixed: true,
+      };
+      session = {
+        ...session,
+        auditLog: [finding, ...(Array.isArray(session.auditLog) ? session.auditLog : [])],
+      };
+    }
+    const repairedUnsafeMedia = session.auditLog.some(
+      (finding) => finding?.code === 'unsafe_attachment_stripped' && finding.fixed === true
+    );
+    if (repairedMissingId || repairedUnsafeMedia) {
+      try {
+        // Repara exatamente o mesmo slot e preserva a identidade da biblioteca.
+        local.setItem(sessionStorageKey(id), JSON.stringify(session));
+      } catch {
+        // Ainda retorna a sessão reparada em memória se a quota estiver cheia.
+      }
+    }
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {unknown} e
+ * @returns {boolean}
+ */
+export function isQuotaExceededError(e) {
+  if (!e || typeof e !== 'object') return false;
+  if ('name' in e && e.name === 'QuotaExceededError') return true;
+  if ('code' in e && (e.code === 22 || e.code === 1014)) return true;
+  return false;
+}
+
+/**
+ * Sessão sem foto embutida (fallback de cota).
+ * @param {import('./session.js').Session} session
+ */
+/**
+ * Remove anexos de foto de todas as etapas (fallback de cota).
+ * @param {import('./session.js').Session} session
+ */
+export function stripStepAttachments(session) {
+  if (!session?.measures) return session;
+  /** @type {Record<string, import('./session.js').MeasureEntry>} */
+  const measures = {};
+  for (const [k, m] of Object.entries(session.measures)) {
+    if (!m || typeof m !== 'object') continue;
+    measures[k] = { ...m, attachments: [] };
+  }
+  return { ...session, measures };
+}
+
+export function stripSessionPhoto(session) {
+  if (!session) return session;
+  const base = {
+    ...session,
+    widePhotoDataUrl: null,
+    widePhotoName: session.widePhotoName
+      ? `${session.widePhotoName} (removida por limite de armazenamento)`
+      : '(foto removida por limite de armazenamento)',
+    widePhotos: [],
+    clarifiedPhotos: [],
+  };
+  // Cota: tira também anexos de etapa (croqui/ângulos) se existirem
+  return stripStepAttachments(base);
+}
+
+/**
+ * Grava chave no Storage; em QuotaExceeded tenta sem foto.
+ * @param {Storage} local
+ * @param {string} key
+ * @param {import('./session.js').Session} session
+ * @returns {{ ok: true, session: import('./session.js').Session, photoStripped: boolean }
+ *          | { ok: false, error: string }}
+ */
+export function writeSessionBody(local, key, session) {
+  try {
+    local.setItem(key, JSON.stringify(session));
+    return { ok: true, session, photoStripped: false };
+  } catch (e) {
+    if (!isQuotaExceededError(e)) {
+      return {
+        ok: false,
+        error: e instanceof Error ? e.message : 'Falha ao gravar sessão',
+      };
+    }
+    // Fallback de cota: remove foto ampla + anexos de etapa (medidas numéricas intactas)
+    const stripped = stripSessionPhoto(session);
+    try {
+      local.setItem(key, JSON.stringify(stripped));
+      return { ok: true, session: stripped, photoStripped: true };
+    } catch (e2) {
+      return {
+        ok: false,
+        error:
+          e2 instanceof Error
+            ? e2.message
+            : 'Espaço do navegador cheio. Apague ambientes antigos ou baixe o arquivo de sessão.',
+      };
+    }
+  }
+}
+
+/**
+ * Espelho legado enxuto (STORAGE_KEY): sem foto ampla nem anexos de etapa.
+ * Corpo completo fica em asbuildo_sess_{id}. Medidas numéricas preservadas.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').Session}
+ */
+export function leanMirrorSession(session) {
+  if (!session || typeof session !== 'object') return session;
+  const measures = session.measures && typeof session.measures === 'object' ? session.measures : {};
+  /** @type {Record<string, import('./session.js').MeasureEntry>} */
+  const leanMeasures = {};
+  for (const [id, ent] of Object.entries(measures)) {
+    if (!ent || typeof ent !== 'object') continue;
+    leanMeasures[id] = {
+      ...ent,
+      attachments: [],
+    };
+  }
+  return {
+    ...session,
+    widePhotoDataUrl: null,
+    widePhotos: [],
+    clarifiedPhotos: [],
+    measures: leanMeasures,
+  };
+}
+
+/**
+ * Grava sessão no slot da biblioteca e atualiza índice.
+ * Em cota cheia: tenta de novo sem foto (medidas preservadas).
+ * @param {import('./session.js').Session} session
+ * @param {Storage|null} [store]
+ * @returns {{ ok: true, library: SessionLibrary, session: import('./session.js').Session, warning?: string }
+ *          | { ok: false, error: string }}
+ */
+function writeSessionToLibrary(session, store, opts = {}) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  if (!session?.id) return { ok: false, error: 'Sessão sem id.' };
+
+  let toWrite = session;
+  if (opts.mergeExisting !== false) {
+    // Save normal/multi-aba: writer vence escalares, medidas são reconciliadas.
+    const existing = loadSessionById(session.id, local);
+    if (existing && existing.id === session.id) {
+      const merged = mergeSessionBodies(existing, session, {
+        preferOnTie: 'other',
+        preferFields: 'other',
+      });
+      toWrite = merged.session;
+    }
+  }
+
+  const bodyKey = sessionStorageKey(session.id);
+  const wrote = writeSessionBody(local, bodyKey, toWrite);
+  if (!wrote.ok) return { ok: false, error: wrote.error };
+
+  const savedSession = wrote.session;
+  // Espelho legado enxuto (sem foto/anexos) — alivia cota; corpo completo no bodyKey
+  const mirrorPayload = leanMirrorSession(savedSession);
+  const mirror = writeSessionBody(local, STORAGE_KEY, mirrorPayload);
+  if (!mirror.ok && !wrote.photoStripped) {
+    // espelho falhou; corpo principal ok — não rebaixa a sessão ativa
+  }
+
+  const lib = loadLibrary(local);
+  const prev = (lib.entries || []).find((e) => e.id === savedSession.id);
+  const entry = entryFromSession(savedSession);
+  // Renomeação na lista é estável: re-save (medida/foto/persist) não sobrescreve
+  // o título custom com basicDescription (deriveSessionTitle).
+  if (opts.preserveExistingTitle !== false && prev?.title && String(prev.title).trim()) {
+    entry.title = String(prev.title).trim();
+  }
+  // F6: vínculo de projeto vive só no índice — preserve como o título.
+  if (opts.preserveExistingProject !== false && prev) {
+    const pid = typeof prev.projectId === 'string' ? prev.projectId.trim() : '';
+    if (pid) {
+      entry.projectId = pid;
+      const pname = typeof prev.projectName === 'string' ? prev.projectName.trim() : '';
+      if (pname) entry.projectName = pname;
+    }
+  }
+  const others = (lib.entries || []).filter((e) => e.id !== savedSession.id);
+  const next = {
+    activeId: savedSession.id,
+    entries: [entry, ...others].sort((a, b) =>
+      String(b.updatedAt).localeCompare(String(a.updatedAt))
+    ),
+  };
+  const saved = saveLibrary(next, local);
+  if (!saved.ok) return { ok: false, error: saved.error };
+
+  /** @type {{ ok: true, library: SessionLibrary, session: import('./session.js').Session, warning?: string }} */
+  const out = { ok: true, library: next, session: savedSession };
+  if (wrote.photoStripped) {
+    out.warning =
+      'Espaço do navegador limitado: a foto foi removida para salvar as medidas. Baixe o arquivo de sessão e apague ambientes antigos se precisar da foto.';
+  }
+  return out;
+}
+
+/**
+ * Save normal da aplicação: reconcilia a mesma sessão com outra aba.
+ * @param {import('./session.js').Session} session
+ * @param {Storage|null} [store]
+ */
+export function saveSessionToLibrary(session, store) {
+  return writeSessionToLibrary(session, store, {
+    mergeExisting: true,
+    preserveExistingTitle: true,
+  });
+}
+
+/**
+ * Substituição fiel: grava o corpo informado no mesmo ID, sem união com o slot.
+ * @param {import('./session.js').Session} session
+ * @param {Storage|null} [store]
+ */
+export function replaceSessionInLibrary(session, store) {
+  return writeSessionToLibrary(session, store, {
+    mergeExisting: false,
+    preserveExistingTitle: false,
+  });
+}
+
+/**
+ * Importação segura padrão: clona o arquivo com uma identidade nova.
+ * @param {import('./session.js').Session} imported
+ * @param {Storage|null} [store]
+ */
+export function importSessionAsNew(imported, store) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  const source = hydrateSession(imported || {});
+  const originalId = source.id;
+  let id;
+  do {
+    id = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+  } while (local.getItem(sessionStorageKey(id)));
+  const finding = {
+    code: 'session_imported_as_new',
+    severity: 'info',
+    message: `Arquivo ${originalId} importado como novo ambiente ${id}.`,
+    detail: `source_id=${originalId}`,
+    fixed: true,
+  };
+  const cloned = {
+    ...source,
+    id,
+    auditLog: [finding, ...(Array.isArray(source.auditLog) ? source.auditLog : [])],
+  };
+  return replaceSessionInLibrary(cloned, local);
+}
+
+/**
+ * Resumo sem mutação para confirmação de merge/replace.
+ * @param {import('./session.js').Session} current
+ * @param {import('./session.js').Session} imported
+ */
+export function summarizeImportDiff(current, imported) {
+  const currentMeasures = current?.measures || {};
+  const importedMeasures = imported?.measures || {};
+  const currentIds = new Set(Object.keys(currentMeasures));
+  const importedIds = new Set(Object.keys(importedMeasures));
+  let added = 0;
+  let changed = 0;
+  for (const id of importedIds) {
+    if (!currentIds.has(id)) {
+      added++;
+      continue;
+    }
+    if (JSON.stringify(currentMeasures[id]) !== JSON.stringify(importedMeasures[id])) {
+      changed++;
+    }
+  }
+  const absentFromFile = [...currentIds].filter((id) => !importedIds.has(id)).length;
+  return {
+    added,
+    changed,
+    absentFromFile,
+    importedTotal: importedIds.size,
+    currentTotal: currentIds.size,
+    text: `Arquivo: ${importedIds.size} ponto(s) · novos: ${added} · conflitos/alterados: ${changed} · existentes ausentes no arquivo: ${absentFromFile}.`,
+  };
+}
+
+/**
+ * Mensagem de UI após gravar foto (não força “sucesso” se a cota removeu a foto).
+ * @param {{ ok?: boolean, warning?: string, error?: string, photoStripped?: boolean }|null} save
+ * @param {{ hasPhoto?: boolean, compressWarning?: string, fallbackError?: string, locale?: string|null }} [opts]
+ * @returns {{ kind: 'success'|'warn'|'error', text: string }}
+ */
+export function messageAfterPhotoPersist(save, opts = {}) {
+  const loc = opts.locale;
+  if (!save || save.ok === false) {
+    return {
+      kind: 'error',
+      text: save?.error || opts.fallbackError || t('photo.persist.fail', loc),
+    };
+  }
+  const stripped = Boolean(save.warning) || Boolean(save.photoStripped) || opts.hasPhoto === false;
+  if (stripped) {
+    return {
+      kind: 'warn',
+      text: save.warning || t('photo.persist.stripped', loc),
+    };
+  }
+  return {
+    kind: 'success',
+    text: opts.compressWarning || t('photo.persist.ok', loc),
+  };
+}
+
+/**
+ * Chave de storage afeta a biblioteca / sessão ativa?
+ * @param {string|null} key
+ */
+export function shouldReconcileStorageKey(key) {
+  if (key == null) return true; // clear()
+  if (key === LIBRARY_KEY || key === STORAGE_KEY) return true;
+  if (String(key).startsWith(SESSION_PREFIX)) return true;
+  return false;
+}
+
+/**
+ * Reconcilia estado a partir do Storage (outra aba ou reload).
+ * Índice: last-write-wins no activeId. Corpo do id atual: **merge de medidas**
+ * com a cópia em memória (se fornecida), em vez de substituir às cegas.
+ * @param {{ local?: Storage|null, session?: Storage|null }} [stores]
+ * @param {{ currentSessionId?: string|null, localSession?: import('./session.js').Session|null, preferLocalFields?: boolean }} [opts]
+ * @returns {{
+ *   library: SessionLibrary,
+ *   session: import('./session.js').Session|null,
+ *   activeChanged: boolean,
+ *   migrated: boolean,
+ *   merge: import('./sessionMerge.js').SessionMergeResult|null,
+ * }}
+ */
+export function reconcileLibraryFromStorage(stores = {}, opts = {}) {
+  const boot = bootstrapLibrary(stores);
+  const prevId = opts.currentSessionId ?? null;
+  const activeId = boot.library.activeId;
+  const activeChanged = Boolean(prevId && activeId && prevId !== activeId);
+  // Se o id atual ainda existe no índice, preferir esse corpo (possivelmente merge)
+  let session = boot.session;
+  /** @type {import('./sessionMerge.js').SessionMergeResult|null} */
+  let merge = null;
+  if (prevId && loadSessionById(prevId, stores.local !== undefined ? stores.local : undefined)) {
+    const remote = loadSessionById(prevId, resolveStore(stores.local));
+    if (remote) {
+      const localSess = opts.localSession;
+      if (localSess && localSess.id === remote.id) {
+        // base = cópia desta aba; other = storage (outra aba gravou)
+        // preferStep base = mantém etapa aberta nesta aba; medidas: other no empate
+        merge = mergeSessionBodies(localSess, remote, {
+          preferOnTie: 'other',
+          preferStep: 'base',
+          preferFields: opts.preferLocalFields ? 'base' : 'other',
+        });
+        session = merge.session;
+      } else {
+        session = remote;
+      }
+      return {
+        library: boot.library,
+        session,
+        activeChanged: false,
+        migrated: boot.migrated,
+        merge,
+      };
+    }
+  }
+  return {
+    library: boot.library,
+    session,
+    activeChanged,
+    migrated: boot.migrated,
+    merge: null,
+  };
+}
+
+/**
+ * @param {string} id
+ * @param {Storage|null} [store]
+ */
+export function setActiveSessionId(id, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const next = { ...lib, activeId: id };
+  saveLibrary(next, local);
+  const session = loadSessionById(id, local);
+  if (session && local) {
+    try {
+      local.setItem(STORAGE_KEY, JSON.stringify(leanMirrorSession(session)));
+    } catch {
+      /* ignore */
+    }
+  }
+  return next;
+}
+
+/**
+ * @param {string} id
+ * @param {string} title
+ * @param {Storage|null} [store]
+ */
+export function renameLibraryEntry(id, title, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const t = String(title || '').trim() || 'Ambiente';
+  const entries = lib.entries.map((e) =>
+    e.id === id ? { ...e, title: t, updatedAt: new Date().toISOString() } : e
+  );
+  const next = { ...lib, entries };
+  saveLibrary(next, local);
+  // opcional: refletir no basicDescription se vazio? não — só título do índice
+  return next;
+}
+
+/**
+ * Associa (ou remove) um ambiente a um projeto no índice.
+ * projectId/projectName null/vazio → remove do projeto ("Sem projeto").
+ * @param {string} id
+ * @param {string|null|undefined} projectId
+ * @param {string|null|undefined} projectName
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function setLibraryEntryProject(id, projectId, projectName, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const pid = typeof projectId === 'string' ? projectId.trim() : '';
+  const pname = typeof projectName === 'string' ? projectName.trim() : '';
+  const now = new Date().toISOString();
+  const entries = (lib.entries || []).map((e) => {
+    if (e.id !== id) {
+      // Alinha o nome em todas as entradas do mesmo projeto quando informado.
+      if (pid && pname && e.projectId === pid) {
+        return { ...e, projectName: pname };
+      }
+      return e;
+    }
+    if (!pid) {
+      /** @type {LibraryEntry} */
+      const cleared = {
+        id: e.id,
+        title: e.title,
+        profileId: e.profileId,
+        updatedAt: now,
+        stage: e.stage,
+        measureCount: e.measureCount,
+        hasPhoto: e.hasPhoto,
+      };
+      return cleared;
+    }
+    return {
+      ...e,
+      projectId: pid,
+      projectName: pname || e.projectName || pid,
+      updatedAt: now,
+    };
+  });
+  const next = { ...lib, entries };
+  saveLibrary(next, local);
+  return next;
+}
+
+/**
+ * Renomeia um projeto em todas as entradas com o mesmo projectId.
+ * @param {string} projectId
+ * @param {string} projectName
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function renameLibraryProject(projectId, projectName, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const pid = String(projectId || '').trim();
+  const pname = String(projectName || '').trim();
+  if (!pid || !pname) return lib;
+  const now = new Date().toISOString();
+  const entries = (lib.entries || []).map((e) =>
+    e.projectId === pid ? { ...e, projectName: pname, updatedAt: now } : e
+  );
+  const next = { ...lib, entries };
+  saveLibrary(next, local);
+  return next;
+}
+
+/**
+ * Remove ambiente da biblioteca. Se era o ativo, activeId = próximo ou null.
+ * @param {string} id
+ * @param {Storage|null} [store]
+ */
+export function deleteSessionFromLibrary(id, store) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.', library: loadLibrary() };
+  try {
+    local.removeItem(sessionStorageKey(id));
+  } catch {
+    /* ignore */
+  }
+  const lib = loadLibrary(local);
+  const entries = lib.entries.filter((e) => e.id !== id);
+  const activeId = lib.activeId === id ? entries[0]?.id || null : lib.activeId;
+  const next = { activeId, entries };
+  saveLibrary(next, local);
+  if (activeId) {
+    setActiveSessionId(activeId, local);
+  } else {
+    try {
+      local.removeItem(STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+  return { ok: true, library: next };
+}
+
+/**
+ * Carrega biblioteca + sessão ativa (com migração legada).
+ * @param {{ local?: Storage|null, session?: Storage|null }} [stores]
+ * @returns {{
+ *   library: SessionLibrary,
+ *   session: import('./session.js').Session|null,
+ *   migrated: boolean,
+ *   error?: string,
+ * }}
+ */
+/**
+ * Guarda o índice atual (truncado) antes de reconstrução.
+ * @param {SessionLibrary} lib
+ * @param {Storage|null} [store]
+ * @param {string} [reason]
+ */
+export function backupLibraryIndex(lib, store, reason = 'reindex') {
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  try {
+    const payload = {
+      savedAt: new Date().toISOString(),
+      reason,
+      activeId: lib?.activeId || null,
+      entries: (lib?.entries || []).slice(0, 64).map((e) => ({
+        id: e.id,
+        title: e.title,
+        profileId: e.profileId,
+        updatedAt: e.updatedAt,
+        stage: e.stage,
+        measureCount: e.measureCount,
+        hasPhoto: e.hasPhoto,
+        ...(e.projectId ? { projectId: e.projectId } : {}),
+        ...(e.projectName ? { projectName: e.projectName } : {}),
+      })),
+    };
+    local.setItem(LIBRARY_INDEX_BACKUP_KEY, JSON.stringify(payload));
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'falha no backup do índice',
+    };
+  }
+}
+
+/**
+ * Compara duas listas de LibraryEntry por id (ordem não importa).
+ * @param {LibraryEntry[]} a
+ * @param {LibraryEntry[]} b
+ * @returns {boolean}
+ */
+function libraryEntriesEqual(a, b) {
+  if (a.length !== b.length) return false;
+  const mapA = new Map(a.map((e) => [e.id, e]));
+  for (const eb of b) {
+    const ea = mapA.get(eb.id);
+    if (!ea || JSON.stringify(ea) !== JSON.stringify(eb)) return false;
+  }
+  return true;
+}
+
+/**
+ * Reindexa corpos `asbuildo_sess_*` órfãos e remove entradas sem corpo.
+ * Autoridade do ID: o id do slot (chave) prevalece sobre o id no JSON.
+ * @param {Storage|null} [store]
+ * @returns {{
+ *   ok: boolean,
+ *   library: SessionLibrary,
+ *   reindexed: number,
+ *   removed: number,
+ *   repairedIds: number,
+ *   error?: string,
+ * }}
+ */
+export function reindexOrphanSessionBodies(store) {
+  const local = resolveStore(store);
+  if (!local) {
+    return {
+      ok: false,
+      library: { activeId: null, entries: [] },
+      reindexed: 0,
+      removed: 0,
+      repairedIds: 0,
+      error: 'localStorage indisponível.',
+    };
+  }
+  const before = loadLibrary(local);
+
+  /** @type {Map<string, LibraryEntry>} */
+  const byId = new Map();
+  let repairedIds = 0;
+  let removed = 0;
+
+  for (const entry of before.entries || []) {
+    if (!entry?.id) continue;
+    const raw = local.getItem(sessionStorageKey(entry.id));
+    if (!raw) {
+      removed += 1;
+      continue;
+    }
+    const parsed = parseSessionFile(raw);
+    if (!parsed.ok || !parsed.session) {
+      removed += 1;
+      continue;
+    }
+    let sess = parsed.session;
+    if (sess.id !== entry.id) {
+      sess = { ...sess, id: entry.id };
+      repairedIds += 1;
+      try {
+        local.setItem(
+          sessionStorageKey(entry.id),
+          JSON.stringify({
+            format: 'asbuildo-session-v1',
+            app: 'asbuildo',
+            session: sess,
+          })
+        );
+      } catch {
+        /* quota — mantém entrada a partir do corpo lido */
+      }
+    }
+    const entryFresh = entryFromSession(sess);
+    /** @type {LibraryEntry} */
+    const preserved = {
+      ...entryFresh,
+      title: entry.title || entryFresh.title,
+      updatedAt: entry.updatedAt || entryFresh.updatedAt,
+    };
+    // F6 / DATA-06: reindex repara o corpo, mas o vínculo de projeto só existe
+    // no índice — copiar de volta da entrada antiga.
+    const oldPid = typeof entry.projectId === 'string' ? entry.projectId.trim() : '';
+    if (oldPid) {
+      preserved.projectId = oldPid;
+      const oldPname = typeof entry.projectName === 'string' ? entry.projectName.trim() : '';
+      if (oldPname) preserved.projectName = oldPname;
+    }
+    byId.set(entry.id, preserved);
+  }
+
+  let reindexed = 0;
+  for (let i = 0; i < local.length; i++) {
+    const key = local.key(i);
+    if (!key || !key.startsWith(SESSION_PREFIX)) continue;
+    const id = key.slice(SESSION_PREFIX.length);
+    if (!id || byId.has(id)) continue;
+    const raw = local.getItem(key);
+    if (!raw) continue;
+    const parsed = parseSessionFile(raw);
+    if (!parsed.ok || !parsed.session) continue;
+    let sess = parsed.session;
+    if (sess.id !== id) {
+      sess = { ...sess, id };
+      repairedIds += 1;
+      try {
+        local.setItem(
+          key,
+          JSON.stringify({
+            format: 'asbuildo-session-v1',
+            app: 'asbuildo',
+            session: sess,
+          })
+        );
+      } catch {
+        /* ignore */
+      }
+    }
+    byId.set(id, entryFromSession(sess));
+    reindexed += 1;
+  }
+
+  const entries = [...byId.values()].sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt))
+  );
+  let activeId = before.activeId;
+  if (activeId && !byId.has(activeId)) {
+    activeId = entries[0]?.id || null;
+  }
+  if (!activeId) activeId = entries[0]?.id || null;
+
+  // Achado baixo da auditoria 2026-07-25: bootstrapLibrary chama esta função
+  // em TODO boot, e antes ela sempre gravava um backup + reescrevia o índice
+  // + índice ativo, mesmo sem nada para corrigir — o que tornava
+  // LIBRARY_INDEX_BACKUP_KEY inútil como ponto de restauração de um estado
+  // bom conhecido (era sobrescrito a cada abertura) e gerava escritas de
+  // localStorage desnecessárias. Agora só grava quando algo de fato mudou.
+  const unchanged =
+    repairedIds === 0 &&
+    removed === 0 &&
+    reindexed === 0 &&
+    activeId === before.activeId &&
+    libraryEntriesEqual(entries, before.entries || []);
+  if (unchanged) {
+    return { ok: true, library: before, reindexed, removed, repairedIds };
+  }
+
+  backupLibraryIndex(before, local, 'before_reindex');
+  const next = { activeId, entries };
+  const saved = saveLibrary(next, local);
+  if (!saved.ok) {
+    return {
+      ok: false,
+      library: before,
+      reindexed,
+      removed,
+      repairedIds,
+      error: saved.error,
+    };
+  }
+  if (activeId) setActiveSessionId(activeId, local);
+  return { ok: true, library: next, reindexed, removed, repairedIds };
+}
+
+export function bootstrapLibrary(stores = {}) {
+  const local = resolveStore(stores.local);
+  const sessStore =
+    stores.session !== undefined
+      ? stores.session
+      : typeof sessionStorage !== 'undefined'
+        ? sessionStorage
+        : null;
+
+  const mig = migrateLegacyToLibrary(local, sessStore);
+  let library = mig.library;
+  let migrated = mig.migrated;
+
+  if (!library.entries.length && local) {
+    // tenta STORAGE_KEY mesmo com índice vazio
+    const raw = local.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = parseSessionFile(raw);
+      if (parsed.ok) {
+        const r = saveSessionToLibrary(parsed.session, local);
+        if (r.ok) {
+          library = r.library;
+          migrated = true;
+        }
+      }
+    }
+  }
+
+  // DATA-06: reindexa órfãos e remove entradas sem corpo na abertura.
+  if (local) {
+    const idx = reindexOrphanSessionBodies(local);
+    if (idx.ok) {
+      library = idx.library;
+      if (idx.reindexed > 0 || idx.removed > 0) migrated = true;
+    }
+  }
+
+  const activeId = library.activeId || library.entries[0]?.id || null;
+  let session = activeId ? loadSessionById(activeId, local) : null;
+  if (!session && library.entries[0]) {
+    session = loadSessionById(library.entries[0].id, local);
+    if (session) {
+      library = setActiveSessionId(session.id, local);
+    }
+  }
+
+  return { library, session, migrated };
+}

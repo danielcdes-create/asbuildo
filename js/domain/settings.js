@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Configurações globais do projeto as-built (unidades, precisão, locale, eixos).
  * Alinhado a SI / ABNT NBR 6492 / práticas de cotagem ISO 129 e BIM.
@@ -22,13 +23,24 @@ import { DEFAULT_TOLERANCE_MM } from './consensus.js';
  * @property {ObjectDimOrder} objectDimOrder
  * @property {RoomDimOrder} roomDimOrder
  * @property {number} toleranceMm - spread máximo entre 3 leituras (recoleta)
+ * @property {number} designToleranceMm - |Δ| projeto vs as-built acima do qual alerta (D-P8)
  * @property {string} axisXLabel - rótulo do eixo X (padrão: Largura)
  * @property {string} axisYLabel - eixo Y (Profundidade)
  * @property {string} axisZLabel - eixo Z (Altura)
  * @property {boolean} heightsFromNPA - alturas a partir do NPA
  * @property {LinearUnit} exportUnit - unidade preferida no export CAD/BIM (default mm)
  * @property {string} conventionsNote
+ * @property {number} materialThicknessMm - espessura de chapa (lista de corte / material)
+ * @property {number} edgeBandMm - espessura da fita de borda (referência; totais usam m lineares)
+ * @property {number} clearanceMm - folga global opcional para lista de corte (mm)
  */
+
+/** Espessura de chapa padrão (MDF/compensado 18 mm — comum em marcenaria). */
+export const DEFAULT_MATERIAL_THICKNESS_MM = 18;
+/** Fita de borda melamínica típica (~0,4 mm). */
+export const DEFAULT_EDGE_BAND_MM = 0.4;
+/** Folga global default (zonas já têm clearances próprias; 0 = só as da zona). */
+export const DEFAULT_CLEARANCE_MM = 0;
 
 export const OBJECT_DIM_ORDERS = {
   LPA: {
@@ -85,7 +97,29 @@ export function createProjectSettings(overrides = {}) {
     typeof overrides.toleranceMm === 'number' && overrides.toleranceMm >= 0
       ? overrides.toleranceMm
       : DEFAULT_TOLERANCE_MM;
+  const designToleranceMm =
+    typeof overrides.designToleranceMm === 'number' && overrides.designToleranceMm >= 0
+      ? overrides.designToleranceMm
+      : 5;
   const exportUnit = isLinearUnit(overrides.exportUnit) ? overrides.exportUnit : 'mm';
+  const materialThicknessMm =
+    typeof overrides.materialThicknessMm === 'number' &&
+    Number.isFinite(overrides.materialThicknessMm) &&
+    overrides.materialThicknessMm >= 0
+      ? overrides.materialThicknessMm
+      : DEFAULT_MATERIAL_THICKNESS_MM;
+  const edgeBandMm =
+    typeof overrides.edgeBandMm === 'number' &&
+    Number.isFinite(overrides.edgeBandMm) &&
+    overrides.edgeBandMm >= 0
+      ? overrides.edgeBandMm
+      : DEFAULT_EDGE_BAND_MM;
+  const clearanceMm =
+    typeof overrides.clearanceMm === 'number' &&
+    Number.isFinite(overrides.clearanceMm) &&
+    overrides.clearanceMm >= 0
+      ? overrides.clearanceMm
+      : DEFAULT_CLEARANCE_MM;
 
   return {
     unit,
@@ -94,12 +128,16 @@ export function createProjectSettings(overrides = {}) {
     objectDimOrder,
     roomDimOrder,
     toleranceMm,
+    designToleranceMm,
     axisXLabel: overrides.axisXLabel || (objectDimOrder === 'CLA' ? 'Comprimento' : 'Largura'),
     axisYLabel: overrides.axisYLabel || (objectDimOrder === 'CLA' ? 'Largura' : 'Profundidade'),
     axisZLabel: overrides.axisZLabel || 'Altura',
     heightsFromNPA: overrides.heightsFromNPA !== false,
     exportUnit,
     conventionsNote: overrides.conventionsNote || CONVENTIONS_NOTE_PT,
+    materialThicknessMm,
+    edgeBandMm,
+    clearanceMm,
   };
 }
 
@@ -135,6 +173,26 @@ export function validateProjectSettings(s) {
   if (s.toleranceMm != null && (typeof s.toleranceMm !== 'number' || s.toleranceMm < 0)) {
     errors.push('Tolerância de recoleta deve ser ≥ 0 mm.');
   }
+  if (
+    s.materialThicknessMm != null &&
+    (typeof s.materialThicknessMm !== 'number' ||
+      !Number.isFinite(s.materialThicknessMm) ||
+      s.materialThicknessMm < 0)
+  ) {
+    errors.push('Espessura de material deve ser ≥ 0 mm.');
+  }
+  if (
+    s.edgeBandMm != null &&
+    (typeof s.edgeBandMm !== 'number' || !Number.isFinite(s.edgeBandMm) || s.edgeBandMm < 0)
+  ) {
+    errors.push('Espessura da fita de borda deve ser ≥ 0 mm.');
+  }
+  if (
+    s.clearanceMm != null &&
+    (typeof s.clearanceMm !== 'number' || !Number.isFinite(s.clearanceMm) || s.clearanceMm < 0)
+  ) {
+    errors.push('Folga global deve ser ≥ 0 mm.');
+  }
   return errors;
 }
 
@@ -146,13 +204,46 @@ export function validateProjectSettings(s) {
 export function settingsTooltip(settings) {
   const o = OBJECT_DIM_ORDERS[settings.objectDimOrder] || OBJECT_DIM_ORDERS.LPA;
   return [
-    `Unidade de trabalho: ${settings.unit}`,
-    `Precisão: ${settings.precisionMm} mm`,
-    `Locale: ${settings.locale}`,
-    `Objetos: ${o.labelPt}`,
-    `Eixos: X=${settings.axisXLabel}, Y=${settings.axisYLabel}, Z=${settings.axisZLabel}`,
-    settings.heightsFromNPA ? 'Alturas a partir do NPA' : 'Alturas: referência customizada',
-    `Tolerância 3 leituras: ${settings.toleranceMm} mm`,
-    `Export CAD/BIM: ${settings.exportUnit}`,
-  ].join(' · ');
+    `Agora: digite e veja em ${settings.unit} (por dentro o app guarda em mm).`,
+    `Arredondamento: ${settings.precisionMm} mm.`,
+    settings.locale === 'pt-BR'
+      ? 'Números com vírgula (padrão BR), ex.: 2,65 m.'
+      : 'Números com ponto (en-US), ex.: 2.65 m.',
+    `Relatório de móveis: ${o.labelPt}.`,
+    settings.heightsFromNPA
+      ? 'Alturas partem do chão pronto (NPA).'
+      : 'Alturas: referência customizada.',
+    `Se as 3 leituras do mesmo ponto diferirem mais que ${settings.toleranceMm} mm, pede recoleta.`,
+    `Alerta projeto×as-built se |Δ| > ${settings.designToleranceMm} mm.`,
+    `Export CAD/BIM em ${settings.exportUnit}.`,
+    `Chapa: ${settings.materialThicknessMm} mm · fita de borda: ${settings.edgeBandMm} mm · folga global: ${settings.clearanceMm} mm.`,
+  ].join(' ');
+}
+
+/**
+ * Chip somente-leitura dos padrões (Escopo / home) — uma linha, sem campos editáveis.
+ * Ex.: `mm · 1 mm · L×P×A · tol. 5 mm · chapa 18 · fita 0,4`
+ * @param {Partial<ProjectSettings>|null|undefined} settings
+ * @param {{ locale?: string|null }} [opts]
+ * @returns {string}
+ */
+export function formatStandardsChip(settings, opts = {}) {
+  const s = createProjectSettings(settings || {});
+  const loc = opts.locale || s.locale || 'pt-BR';
+  const dim =
+    s.objectDimOrder === 'CLA'
+      ? loc === 'en-US'
+        ? 'L×W×H'
+        : 'C×L×A'
+      : loc === 'en-US'
+        ? 'W×D×H'
+        : 'L×P×A';
+  const edge =
+    loc === 'en-US'
+      ? String(s.edgeBandMm).replace(',', '.')
+      : String(s.edgeBandMm).replace('.', ',');
+  const tolLabel = loc === 'en-US' ? 'tol.' : 'tol.';
+  const sheetLabel = loc === 'en-US' ? 'sheet' : 'chapa';
+  const bandLabel = loc === 'en-US' ? 'edge' : 'fita';
+  return `${s.unit} · ${s.precisionMm} mm · ${dim} · ${tolLabel} ${s.toleranceMm} mm · ${sheetLabel} ${s.materialThicknessMm} · ${bandLabel} ${edge}`;
 }

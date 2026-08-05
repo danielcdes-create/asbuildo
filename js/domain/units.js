@@ -13,8 +13,6 @@
 /** @typedef {'pt-BR'|'en-US'} AppLocale */
 /** @typedef {1|5|10} PrecisionMm — 1 mm | 5 mm | 1 cm */
 
-export const LINEAR_UNITS = /** @type {const} */ (['mm', 'cm', 'm']);
-
 /** Fatores para converter unidade → mm. */
 export const TO_MM = {
   mm: 1,
@@ -75,6 +73,25 @@ export function fromMm(mm, unit) {
 }
 
 /**
+ * Converte as-built mm → string para input de leitura na unidade de trabalho.
+ * Deve combinar com parseUserLinear(defaultUnit=unit) no save (D-G2 suggest-L).
+ * @param {number|null|undefined} mm
+ * @param {{ unit?: LinearUnit, locale?: AppLocale }} [opts]
+ * @returns {string}
+ */
+export function formatWorkUnitInput(mm, opts = {}) {
+  if (mm == null || !Number.isFinite(Number(mm))) return '';
+  const unit = isLinearUnit(opts.unit) ? opts.unit : 'mm';
+  const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
+  const v = fromMm(Number(mm), unit);
+  if (!Number.isFinite(v)) return '';
+  if (locale === 'pt-BR' && !Number.isInteger(v)) {
+    return String(v).replace('.', ',');
+  }
+  return String(v);
+}
+
+/**
  * Arredonda valor em mm para a precisão do projeto (1, 5 ou 10 mm).
  * @param {number} mm
  * @param {number} [precisionMm=1]
@@ -82,18 +99,24 @@ export function fromMm(mm, unit) {
  */
 export function roundToPrecision(mm, precisionMm = 1) {
   if (!Number.isFinite(mm)) return NaN;
-  const p =
-    precisionMm === 5 || precisionMm === 10 || precisionMm === 1 ? precisionMm : 1;
+  const p = precisionMm === 5 || precisionMm === 10 || precisionMm === 1 ? precisionMm : 1;
   return Math.round(mm / p) * p;
 }
 
 /**
  * Normaliza string numérica conforme locale (pt-BR: 1.234,56 ou 1234,56).
+ *
+ * A heurística de "ponto = milhar" só é aplicada quando `unit` é 'mm' — a
+ * única unidade onde um inteiro grande sem decimais (ex. "2.650" → 2650mm)
+ * é o padrão comum. Em 'cm'/'m' o mesmo formato ("2.653" m) é o jeito mais
+ * natural de digitar precisão de mm com ponto decimal (achado #4 da
+ * auditoria 2026-07-25: sem essa distinção, "2.653" m virava 2653 m).
  * @param {string} raw
  * @param {AppLocale} [locale='pt-BR']
+ * @param {LinearUnit} [unit='mm']
  * @returns {string} forma com ponto decimal para Number()
  */
-export function normalizeDecimalString(raw, locale = 'pt-BR') {
+export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
   let s = String(raw).trim().replace(/\s/g, '');
   if (!s) return '';
   if (locale === 'en-US') {
@@ -106,7 +129,12 @@ export function normalizeDecimalString(raw, locale = 'pt-BR') {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',')) {
     s = s.replace(',', '.');
+  } else if (unit === 'mm' && /^\d{1,3}(\.\d{3})+$/.test(s)) {
+    // milhar sem vírgula decimal: 2.650 → 2650; 1.234.567 → 1234567
+    // (em pt-BR o decimal é vírgula; grupos de 3 após ponto = milhar, não 2.65)
+    s = s.replace(/\./g, '');
   }
+  // ponto com 1–2 dígitos (ex. 2.65) permanece decimal — comum em digitação mista
   return s;
 }
 
@@ -147,7 +175,8 @@ export function parseUserLinear(input, opts = {}) {
   if (input === null || input === undefined || input === '') {
     return {
       ok: false,
-      reason: 'Valor vazio: informe um número com unidade de trabalho do projeto (ou sufixo mm/cm/m).',
+      reason:
+        'Valor vazio: informe um número com unidade de trabalho do projeto (ou sufixo mm/cm/m).',
       valueInUnit: null,
       unit: null,
       mm: null,
@@ -187,22 +216,8 @@ export function parseUserLinear(input, opts = {}) {
   if (!match) {
     return {
       ok: false,
-      reason: 'Formato inválido. Use número e, se quiser, unidade (mm, cm ou m). Ex.: 2650 ou 265,0 cm.',
-      valueInUnit: null,
-      unit: null,
-      mm: null,
-      unitFromInput: false,
-      unitMismatch: false,
-      warning: null,
-    };
-  }
-
-  const numStr = normalizeDecimalString(match[1], locale);
-  const n = Number(numStr);
-  if (!Number.isFinite(n) || n < 0) {
-    return {
-      ok: false,
-      reason: 'Número inválido (use valor ≥ 0).',
+      reason:
+        'Formato inválido. Use número e, se quiser, unidade (mm, cm ou m). Ex.: 2650 ou 265,0 cm.',
       valueInUnit: null,
       unit: null,
       mm: null,
@@ -214,7 +229,6 @@ export function parseUserLinear(input, opts = {}) {
 
   let unit = defaultUnit;
   let unitFromInput = false;
-  let warning = null;
   const suf = match[2] ? match[2].toLowerCase() : null;
   if (suf === 'm2' || suf === 'm²' || suf === 'm3' || suf === 'm³') {
     return {
@@ -233,6 +247,25 @@ export function parseUserLinear(input, opts = {}) {
     unitFromInput = true;
   }
 
+  // A unidade (sufixo digitado ou padrão do projeto) precisa ser conhecida
+  // ANTES de normalizar o número — só assim a heurística de milhar de
+  // normalizeDecimalString sabe se "2.653" é 2653 (mm) ou 2,653 (cm/m).
+  const numStr = normalizeDecimalString(match[1], locale, unit);
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n < 0) {
+    return {
+      ok: false,
+      reason: 'Número inválido (use valor ≥ 0).',
+      valueInUnit: null,
+      unit: null,
+      mm: null,
+      unitFromInput: false,
+      unitMismatch: false,
+      warning: null,
+    };
+  }
+
+  let warning = null;
   const unitMismatch = unitFromInput && unit !== defaultUnit;
   if (unitMismatch) {
     warning = `Unidade digitada (${unit}) difere da unidade do projeto (${defaultUnit}); valor convertido para mm canônicos.`;
@@ -264,10 +297,8 @@ export function parseUserLinear(input, opts = {}) {
 export function formatNumber(value, locale = 'pt-BR', opts = {}) {
   if (!Number.isFinite(value)) return '—';
   const loc = locale === 'en-US' ? 'en-US' : 'pt-BR';
-  const max =
-    typeof opts.maxFractionDigits === 'number' ? opts.maxFractionDigits : 3;
-  const min =
-    typeof opts.minFractionDigits === 'number' ? opts.minFractionDigits : 0;
+  const max = typeof opts.maxFractionDigits === 'number' ? opts.maxFractionDigits : 3;
+  const min = typeof opts.minFractionDigits === 'number' ? opts.minFractionDigits : 0;
   return new Intl.NumberFormat(loc, {
     maximumFractionDigits: max,
     minimumFractionDigits: min,
@@ -315,17 +346,6 @@ export function formatArea(m2, locale = 'pt-BR') {
 }
 
 /**
- * Formata volume em m³.
- * @param {number} m3
- * @param {AppLocale} [locale='pt-BR']
- * @returns {string}
- */
-export function formatVolume(m3, locale = 'pt-BR') {
-  if (!Number.isFinite(m3)) return '—';
-  return `${formatNumber(m3, locale, { maxFractionDigits: 3 })} m³`;
-}
-
-/**
  * Legenda global de unidades do projeto (UI / export).
  * @param {{ unit: LinearUnit, precisionMm: number, locale: AppLocale }} settings
  * @returns {string}
@@ -363,7 +383,11 @@ export function parseTripleToMm(a, b, c, settingsLike = {}) {
   if (!ra.ok || !rb.ok || !rc.ok) {
     return {
       ok: false,
-      reason: (!ra.ok && ra.reason) || (!rb.ok && rb.reason) || (!rc.ok && rc.reason) || 'Leituras inválidas.',
+      reason:
+        (!ra.ok && ra.reason) ||
+        (!rb.ok && rb.reason) ||
+        (!rc.ok && rc.reason) ||
+        'Leituras inválidas.',
       mm: null,
       warnings,
     };

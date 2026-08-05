@@ -1,0 +1,559 @@
+/**
+ * Testes unitários dos controllers ARCH-01 (sem DOM).
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createAppStore } from '../js/app/store.js';
+import { createIntakeDraftController } from '../js/app/controllers/intakeDraftController.js';
+import { createLibraryController } from '../js/app/controllers/libraryController.js';
+import { createPrivacyAiController } from '../js/app/controllers/privacyAiController.js';
+import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { createProSequenceController } from '../js/app/controllers/proSequenceController.js';
+import { createStorageAdapter } from '../js/app/adapters/storageAdapter.js';
+import { createNetworkAdapter } from '../js/app/adapters/networkAdapter.js';
+import {
+  createFileAdapter,
+  MAX_SESSION_IMPORT_BYTES,
+  sessionImportTooLargeMessage,
+} from '../js/app/adapters/fileAdapter.js';
+import { createSession, setBasicDescription, setWidePhoto, recordTripleMeasure } from '../js/domain/session.js';
+import { ensureScope, ensureSettings, stepsForSession } from '../js/app/sessionHelpers.js';
+
+function mockStorage() {
+  /** @type {Record<string, string>} */
+  const map = {};
+  return {
+    getItem: (k) => (k in map ? map[k] : null),
+    setItem: (k, v) => {
+      map[k] = String(v);
+    },
+    removeItem: (k) => {
+      delete map[k];
+    },
+    clear: () => {
+      for (const k of Object.keys(map)) delete map[k];
+    },
+    key: (i) => Object.keys(map)[i] ?? null,
+    get length() {
+      return Object.keys(map).length;
+    },
+  };
+}
+
+describe('ARCH-01 controllers', () => {
+  it('store get/set/subscribe', () => {
+    const store = createAppStore();
+    let seen = 0;
+    store.subscribe(() => {
+      seen += 1;
+    });
+    const s = createSession();
+    store.setSession(s);
+    store.setStepIndex(2);
+    assert.equal(store.getState().session.id, s.id);
+    assert.equal(store.getState().stepIndex, 2);
+    assert.ok(seen >= 2);
+  });
+
+  it('intakeDraft debounce marca dirty e persiste', async () => {
+    const store = createAppStore({ session: createSession() });
+    let persistCalls = 0;
+    const intake = createIntakeDraftController(store, {
+      persist: () => {
+        persistCalls += 1;
+        return { ok: true };
+      },
+      $: () => null,
+      setTimeout: (fn) => {
+        fn();
+        return 1;
+      },
+      clearTimeout: () => {},
+    });
+    intake.syncIntakeFormToSession('description');
+    assert.equal(store.getState().intakeDirtyFields.has('description'), true);
+    intake.persistIntakeDraftNow();
+    assert.equal(persistCalls, 1);
+    assert.equal(store.getState().intakeDirtyFields.size, 0);
+  });
+
+  it('library restore bootstrap', () => {
+    const local = mockStorage();
+    const storage = createStorageAdapter({ local, session: mockStorage() });
+    const store = createAppStore();
+    let restored = false;
+    const library = createLibraryController(store, {
+      storage,
+      files: createFileAdapter(),
+      ensureSession: (s) => ensureScope(ensureSettings(s)),
+      restoreStepIndex: () => {
+        restored = true;
+      },
+    });
+    library.restore();
+    assert.equal(restored, false);
+    assert.ok(store.getState().library);
+  });
+
+  it('privacyAi shouldAutoRunAiPipeline respeita flags', () => {
+    const store = createAppStore({
+      aiProxyAvailable: true,
+      aiPipelineRunning: false,
+    });
+    const privacy = createPrivacyAiController(store, {
+      network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
+      persist: () => ({ ok: true }),
+      localStorage: mockStorage(),
+    });
+    assert.equal(privacy.shouldAutoRunAiPipeline(true), true);
+    store.setState({ aiPipelineRunning: true });
+    assert.equal(privacy.shouldAutoRunAiPipeline(true), false);
+  });
+
+  it('privacyAi buildApplyScopeConfirmMessage localiza (en-US)', () => {
+    const session = createSession({ profileId: 'essential' });
+    session.settings = { ...session.settings, locale: 'en-US' };
+    const store = createAppStore({
+      session,
+      lastAiAnalysis: {
+        summary: 'ok',
+        confidence: 0.8,
+        elements: { door: { present: true, count: 1 } },
+      },
+      lastAiSuggestedScope: null,
+    });
+    const privacy = createPrivacyAiController(store, {
+      network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
+      persist: () => ({ ok: true }),
+      localStorage: mockStorage(),
+    });
+    const msg = privacy.buildApplyScopeConfirmMessage();
+    assert.ok(msg);
+    assert.match(msg, /APPLY AI SUGGESTION/i);
+    assert.doesNotMatch(msg, /APLICAR SUGESTÃO/);
+  });
+
+  it('privacyAi onAiPipeline não descarta edição feita pelo usuário durante o fetch (race condition)', async () => {
+    // Achado #3 da auditoria 2026-07-25: onAiPipeline capturava `state`
+    // (store.getState()) antes do await de rede e reusava esse snapshot
+    // obsoleto para mesclar as fotos clarificadas, descartando qualquer
+    // edição feita pelo usuário enquanto a IA estava processando.
+    const previousLocalStorage = globalThis.localStorage;
+    globalThis.localStorage = mockStorage();
+    try {
+      const SAFE_PNG_DATA_URL =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let session = createSession({ profileId: 'essential' });
+      session = setWidePhoto(session, SAFE_PNG_DATA_URL);
+      const store = createAppStore({ session, aiPipelineRunning: false });
+      const network = createNetworkAdapter({
+        fetch: async (url) => {
+          if (String(url).includes('/api/ai/pipeline')) {
+            // Simula o usuário editando a sessão enquanto a chamada de rede
+            // está em voo (o controller ainda não recebeu a resposta).
+            store.setState({
+              session: setBasicDescription(store.getState().session, 'Editado durante o fetch'),
+            });
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                clarified: [{ sourceIndex: 0, dataUrl: SAFE_PNG_DATA_URL, url: null }],
+                analysis: null,
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response('{}');
+        },
+      });
+      const privacy = createPrivacyAiController(store, {
+        network,
+        persist: () => ({ ok: true }),
+        confirm: () => true,
+      });
+      const result = await privacy.onAiPipeline();
+      assert.equal(result.ok, true);
+      // A edição feita durante o await precisa sobreviver ao merge das fotos
+      // clarificadas — não pode ser sobrescrita por uma sessão obsoleta.
+      assert.equal(store.getState().session.basicDescription, 'Editado durante o fetch');
+    } finally {
+      globalThis.localStorage = previousLocalStorage;
+    }
+  });
+
+  it('privacyAi refreshAiStatus: 403 (modo LAN, /api/ai/status loopback-only) vira mensagem lanBlocked específica, não a genérica de servidor não alcançado', async () => {
+    // Achado do uso real no celular: um peer LAN recebe 403 do gate
+    // loopback-only de scripts/dev-server.mjs para /api/ai/*. Antes, isso
+    // caía no catch genérico e mostrava "servidor não alcançado, use npm
+    // start" — enganoso, já que o servidor está rodando e foi alcançado.
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const network = createNetworkAdapter({
+      fetch: async () =>
+        new Response(JSON.stringify({ ok: false, error: 'Recurso disponível somente...' }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    });
+    const privacy = createPrivacyAiController(store, {
+      network,
+      persist: () => ({ ok: true }),
+      localStorage: mockStorage(),
+    });
+    const r = await privacy.refreshAiStatus();
+    assert.equal(r.aiProxyAvailable, false);
+    assert.equal(r.lanBlocked, true);
+    assert.match(r.message, /computador|npm start/i);
+    assert.doesNotMatch(r.message, /não alcançado/i);
+    assert.equal(store.getState().aiProxyAvailable, false);
+  });
+
+  it('privacyAi onAiPipeline: 403 em /api/ai/pipeline (modo LAN) retorna erro com mensagem lanBlocked específica', async () => {
+    // ensureAiPhotoConsent grava consentimento via globalThis.localStorage
+    // (js/domain/privacy.js), não via deps.localStorage — mesmo padrão do
+    // teste de race condition acima.
+    const previousLocalStorage = globalThis.localStorage;
+    globalThis.localStorage = mockStorage();
+    try {
+      const SAFE_PNG_DATA_URL =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let session = createSession({ profileId: 'essential' });
+      session = setWidePhoto(session, SAFE_PNG_DATA_URL);
+      const store = createAppStore({ session, aiPipelineRunning: false });
+      const network = createNetworkAdapter({
+        fetch: async (url) => {
+          if (String(url).includes('/api/ai/pipeline')) {
+            return new Response(JSON.stringify({ ok: false, error: 'Recurso disponível...' }), {
+              status: 403,
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+          return new Response('{}');
+        },
+      });
+      const privacy = createPrivacyAiController(store, {
+        network,
+        persist: () => ({ ok: true }),
+        confirm: () => true,
+      });
+      const r = await privacy.onAiPipeline();
+      assert.equal(r.ok, false);
+      assert.match(r.error, /computador|npm start/i);
+    } finally {
+      globalThis.localStorage = previousLocalStorage;
+    }
+  });
+
+  it('fileAdapter rejeita import acima do teto (IMP-SIZE)', async () => {
+    const files = createFileAdapter();
+    const huge = {
+      size: MAX_SESSION_IMPORT_BYTES + 1,
+      name: 'huge.json',
+    };
+    const r = await files.readTextFile(/** @type {any} */ (huge));
+    assert.equal(r.ok, false);
+    assert.equal(r.error, sessionImportTooLargeMessage());
+    assert.match(r.error || '', /12 MB/);
+  });
+
+  it('networkAdapter envia credentials same-origin em status/session/pipeline (NET-CRED)', async () => {
+    /** @type {{ url: string, init: RequestInit }[]} */
+    const calls = [];
+    const network = createNetworkAdapter({
+      fetch: async (url, init = {}) => {
+        calls.push({ url: String(url), init });
+        return new Response('{}');
+      },
+    });
+    await network.fetchAiStatus();
+    await network.fetchDevSession();
+    await network.fetchAiPipeline({ room: {} });
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].url, '/api/ai/status');
+    assert.equal(calls[1].url, '/api/session');
+    assert.equal(calls[2].url, '/api/ai/pipeline');
+    for (const { init } of calls) {
+      assert.equal(init.credentials, 'same-origin');
+    }
+  });
+
+  it('guideMeasures openGuideAtStepId', () => {
+    let session = createSession({ profileId: 'essential' });
+    session = setBasicDescription(session, 'Teste');
+    session = { ...session, stage: 'review' };
+    const store = createAppStore({ session, stepIndex: 0 });
+    let persisted = false;
+    const guide = createGuideMeasuresController(store, {
+      persist: () => {
+        persisted = true;
+        return { ok: true };
+      },
+      $: () => null,
+    });
+    const r = guide.openGuideAtStepId('wall_1_length');
+    assert.equal(r.ok, true);
+    assert.equal(store.getState().session.stage, 'guided_measure');
+    // Modo Livre (D-P6-lite): abrir uma etapa por id (seja da Revisão, seja
+    // da lista livre) sempre pousa no formulário, nunca na lista — mesmo se
+    // a sessão estiver em guideViewMode:'list' (achado: sem isto, o jump-in
+    // da Revisão mostraria a lista em vez da etapa pedida).
+    assert.equal(store.getState().guideListSubview, 'form');
+    assert.ok(persisted);
+  });
+
+  it('guideMeasures onSetGuideViewMode alterna modo, persiste e reseta guideListSubview para "menu"', () => {
+    let session = createSession({ profileId: 'essential' });
+    session = setBasicDescription(session, 'Teste');
+    const store = createAppStore({ session, stepIndex: 0, guideListSubview: 'form' });
+    let persistCalls = 0;
+    const guide = createGuideMeasuresController(store, {
+      persist: () => {
+        persistCalls += 1;
+        return { ok: true };
+      },
+      $: () => null,
+    });
+    const r = guide.onSetGuideViewMode('wizard');
+    assert.equal(r.ok, true);
+    assert.equal(r.mode, 'wizard');
+    assert.equal(store.getState().session.guideViewMode, 'wizard');
+    assert.equal(store.getState().guideListSubview, 'menu');
+    assert.equal(persistCalls, 1);
+
+    guide.onSetGuideViewMode('list');
+    assert.equal(store.getState().session.guideViewMode, 'list');
+    assert.equal(persistCalls, 2);
+  });
+
+  it('guideMeasures onSaveMeasure: valor de projeto inválido não é mais descartado em silêncio (achado médio #4 auditoria 2026-07-25)', () => {
+    let session = createSession({ profileId: 'essential' });
+    session = setBasicDescription(session, 'Teste');
+    session = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
+    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === 'wall_1_length');
+    const store = createAppStore({ session, stepIndex: wallStepIndex });
+    const fields = {
+      r1: { value: '3000' },
+      r2: { value: '3000' },
+      r3: { value: '3000' },
+      'measure-notes': { value: '' },
+      'design-mm': { value: 'não é um número' },
+    };
+    const guide = createGuideMeasuresController(store, {
+      persist: () => ({ ok: true }),
+      $: (id) => fields[id] ?? null,
+    });
+    const r = guide.onSaveMeasure();
+    assert.equal(r.ok, true); // a leitura em si foi salva normalmente
+    assert.ok(
+      r.warnings.some((w) => /inválido/i.test(w)),
+      'deveria haver um aviso visível sobre o valor de projeto inválido'
+    );
+    // o valor de projeto inválido não deve ter sido persistido como designMm
+    assert.equal(store.getState().session.measures.wall_1_length.designMm ?? null, null);
+  });
+
+  it('guideMeasures onSaveMeasure: valor de projeto válido é salvo sem warning', () => {
+    let session = createSession({ profileId: 'essential' });
+    session = setBasicDescription(session, 'Teste');
+    session = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
+    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === 'wall_1_length');
+    const store = createAppStore({ session, stepIndex: wallStepIndex });
+    const fields = {
+      r1: { value: '3000' },
+      r2: { value: '3000' },
+      r3: { value: '3000' },
+      'measure-notes': { value: '' },
+      'design-mm': { value: '3000' },
+    };
+    const guide = createGuideMeasuresController(store, {
+      persist: () => ({ ok: true }),
+      $: (id) => fields[id] ?? null,
+    });
+    const r = guide.onSaveMeasure();
+    assert.equal(r.ok, true);
+    assert.equal(r.warnings.length, 0);
+    assert.equal(store.getState().session.measures.wall_1_length.designMm, 3000);
+  });
+});
+
+describe('proSequenceController — Modo Profissional (encadeamento de fila de criação)', () => {
+  /** @param {import('../js/app/store.js').AppStore} store */
+  function makeProSequenceController(store) {
+    const opened = [];
+    let persistCalls = 0;
+    const proSeq = createProSequenceController(store, {
+      persist: () => {
+        persistCalls += 1;
+        return { ok: true };
+      },
+      openGuideAtStepId: (stepId) => {
+        opened.push(stepId);
+        return { ok: true };
+      },
+    });
+    return { proSeq, opened, getPersistCalls: () => persistCalls };
+  }
+
+  it('onAddWall cria a parede e abre direto o campo de comprimento', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq, opened } = makeProSequenceController(store);
+    const r = proSeq.onAddWall();
+    assert.equal(r.ok, true);
+    assert.deepEqual(opened, ['pro_wall_1_length']);
+    assert.deepEqual(store.getState().proActiveCreationQueue, ['pro_wall_1_length']);
+  });
+
+  it('onHostWallChosen (porta) monta a fila offset→width→height, na ordem do catálogo', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    const r = proSeq.onHostWallChosen('door', wallId);
+    assert.equal(r.ok, true);
+    assert.deepEqual(store.getState().proActiveCreationQueue, [
+      'pro_door_1_offset',
+      'pro_door_1_width',
+      'pro_door_1_height',
+    ]);
+  });
+
+  it('onHostWallChosen (nicho) monta a fila offset→width→height→depth→floor_height', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    proSeq.onHostWallChosen('niche', wallId);
+    assert.deepEqual(store.getState().proActiveCreationQueue, [
+      'pro_niche_1_offset',
+      'pro_niche_1_width',
+      'pro_niche_1_height',
+      'pro_niche_1_depth',
+      'pro_niche_1_floor_height',
+    ]);
+  });
+
+  it('onProStepConfirmed encadeia a fila de uma porta até esvaziar, depois volta pra timeline (sem picker de ângulo — só paredes ganham isso)', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq, opened } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    proSeq.onHostWallChosen('door', wallId);
+    opened.length = 0; // limpa os opens da criação, só interessa os do encadeamento agora
+
+    let r = proSeq.onProStepConfirmed('pro_door_1_offset');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, ['pro_door_1_width']);
+    assert.deepEqual(store.getState().proActiveCreationQueue, ['pro_door_1_width', 'pro_door_1_height']);
+
+    r = proSeq.onProStepConfirmed('pro_door_1_width');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, ['pro_door_1_width', 'pro_door_1_height']);
+
+    r = proSeq.onProStepConfirmed('pro_door_1_height');
+    assert.equal(r.done, true);
+    assert.equal(r.nextAction, undefined);
+    assert.equal(store.getState().proActiveCreationQueue, null);
+    assert.equal(store.getState().proPendingAction, null);
+    assert.equal(store.getState().guideListSubview, 'menu');
+  });
+
+  it('onProStepConfirmed no último campo de uma parede abre o picker de ângulo (nextAction:"turn")', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    const r = proSeq.onProStepConfirmed('pro_wall_1_length');
+    assert.equal(r.done, true);
+    assert.equal(r.nextAction, 'turn');
+    assert.deepEqual(store.getState().proPendingAction, { kind: 'turn', wallItemId: wallId });
+    assert.equal(store.getState().proActiveCreationQueue, null);
+  });
+
+  it('onProStepConfirmed com id que não é a cabeça da fila (edição direta via "Editar"): volta pra timeline sem mexer na fila de outro item', () => {
+    const store = createAppStore({
+      session: createSession({ profileId: 'essential' }),
+      proActiveCreationQueue: null,
+    });
+    const { proSeq, opened } = makeProSequenceController(store);
+    const r = proSeq.onProStepConfirmed('pro_wall_3_length');
+    assert.equal(r.done, true);
+    assert.deepEqual(opened, []);
+    assert.equal(store.getState().guideListSubview, 'menu');
+  });
+
+  it('onTurnChosen grava o ângulo/sentido e limpa proPendingAction', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    store.setState({ proPendingAction: { kind: 'turn', wallItemId: wallId } });
+    proSeq.onTurnChosen(wallId, 45, 'right');
+    assert.equal(store.getState().session.proSequence[0].turnDeg, 45);
+    assert.equal(store.getState().session.proSequence[0].turnDirection, 'right');
+    assert.equal(store.getState().proPendingAction, null);
+  });
+
+  it('onUndoLast remove o último item e limpa proPendingAction/proActiveCreationQueue', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    store.setState({ proPendingAction: { kind: 'turn', wallItemId: 'x' }, proActiveCreationQueue: ['y'] });
+    const r = proSeq.onUndoLast();
+    assert.equal(r.ok, true);
+    assert.equal(store.getState().session.proSequence.length, 0);
+    assert.equal(store.getState().proPendingAction, null);
+    assert.equal(store.getState().proActiveCreationQueue, null);
+  });
+
+  // Achado P0-5 da auditoria de UX: end-to-end pelo CONTROLLER (caminho real
+  // da UI) — desfazer uma parede com leitura já salva não podia deixar a
+  // leitura pra trás, senão reinserir reemitiria o mesmo id já preenchido.
+  it('onUndoLast, pelo controller, também apaga session.measures do item removido', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wall = store.getState().session.proSequence[0];
+    store.setState({
+      session: recordTripleMeasure(store.getState().session, wall.lengthMeasureId, 3200, 3200, 3200).session,
+    });
+    assert.ok(store.getState().session.measures[wall.lengthMeasureId]);
+    const r = proSeq.onUndoLast();
+    assert.equal(r.ok, true);
+    assert.equal(store.getState().session.measures[wall.lengthMeasureId], undefined);
+  });
+
+  it('onToggleWallDetail(enabled:true) abre direto o(s) campo(s) recém-criado(s)', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq, opened } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    opened.length = 0;
+    proSeq.onToggleWallDetail(wallId, 'ceilingDrop', true);
+    assert.deepEqual(store.getState().proActiveCreationQueue, [
+      'pro_wall_1_ceiling_drop_start',
+      'pro_wall_1_ceiling_drop_end',
+      'pro_wall_1_ceiling_drop_depth',
+    ]);
+    assert.deepEqual(opened, ['pro_wall_1_ceiling_drop_start']);
+  });
+
+  it('walk() delega em walkProSequence sobre a sessão atual', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    const before = proSeq.walk();
+    assert.equal(before.ok, false);
+    proSeq.onAddWall();
+    const wall = store.getState().session.proSequence[0];
+    store.setState({
+      session: {
+        ...store.getState().session,
+        measures: {
+          ...store.getState().session.measures,
+          [wall.lengthMeasureId]: { id: wall.lengthMeasureId, asBuiltMm: 4000 },
+        },
+      },
+    });
+    const after = proSeq.walk();
+    assert.equal(after.ok, true);
+    assert.equal(after.wallSegments.length, 1);
+  });
+});

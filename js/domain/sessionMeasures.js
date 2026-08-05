@@ -1,0 +1,591 @@
+// @ts-check
+/**
+ * Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (consenso),
+ * N/A, face, anexos de foto, título de exibição e checklist "o que falta".
+ * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
+ */
+
+import { finalizeTriple } from './consensus.js';
+import { createProjectSettings } from './settings.js';
+import { parseTripleToMm, roundToPrecision } from './units.js';
+import { isCustomMeasureId, resolveCanonicalMeasureId } from './measureIds.js';
+import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './intExt.js';
+import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { normalizeDesignMm } from './designCompare.js';
+
+/** Máximo de fotos anexas por etapa (localStorage). */
+export const MAX_STEP_ATTACHMENTS = 6;
+
+/**
+ * @param {unknown} raw
+ * @returns {import('./session.js').StepAttachment[]}
+ */
+export function normalizeAttachments(raw) {
+  if (!Array.isArray(raw)) return [];
+  /** @type {import('./session.js').StepAttachment[]} */
+  const out = [];
+  for (const a of raw) {
+    if (!a || typeof a !== 'object') continue;
+    const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
+    if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+    const dataUrl = /** @type {string} */ (dataUrlRaw);
+    out.push({
+      id:
+        typeof (/** @type {{ id?: unknown }} */ (a).id) === 'string' &&
+        /** @type {{ id: string }} */ (a).id
+          ? /** @type {{ id: string }} */ (a).id
+          : `att_${out.length + 1}`,
+      dataUrl,
+      fileName:
+        typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
+          ? /** @type {{ fileName: string }} */ (a).fileName
+          : 'foto.jpg',
+      addedAt:
+        typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
+          ? /** @type {{ addedAt: string }} */ (a).addedAt
+          : new Date().toISOString(),
+    });
+    if (out.length >= MAX_STEP_ATTACHMENTS) break;
+  }
+  return out;
+}
+
+/**
+ * @param {string} measureId
+ * @param {string} [notes]
+ * @param {Partial<import('./session.js').MeasureEntry> & { projectMm?: unknown }} [extra]
+ * @returns {import('./session.js').MeasureEntry}
+ */
+export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const applies = faceAppliesToMeasure(id);
+  const attachments = normalizeAttachments(extra.attachments);
+  const designMm = normalizeDesignMm(
+    extra.designMm !== undefined ? extra.designMm : extra.projectMm
+  );
+  /** @type {import('./intExt.js').MeasureFace} */
+  let face = null;
+  if (applies) {
+    face = extra.face !== undefined ? normalizeFace(extra.face) : defaultFaceForMeasure(id);
+  }
+  /** @type {import('./session.js').MeasureStatus} */
+  const status =
+    extra.status === 'ok' ||
+    extra.status === 'recollect' ||
+    extra.status === 'absent' ||
+    extra.status === 'pending' ||
+    extra.status === 'later'
+      ? extra.status
+      : 'pending';
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    id,
+    reading1: extra.reading1 ?? null,
+    reading2: extra.reading2 ?? null,
+    reading3: extra.reading3 ?? null,
+    minMm: extra.minMm ?? null,
+    maxMm: extra.maxMm ?? null,
+    meanMm: extra.meanMm ?? null,
+    medianMm: extra.medianMm ?? null,
+    asBuiltMm: extra.asBuiltMm ?? null,
+    safeMm: extra.safeMm ?? null,
+    finalMm: extra.finalMm ?? null,
+    designMm,
+    spreadMm: extra.spreadMm ?? null,
+    usedMedianForOutlier: Boolean(extra.usedMedianForOutlier),
+    needsRecollect: Boolean(extra.needsRecollect),
+    notApplicable: Boolean(extra.notApplicable),
+    measureLater: Boolean(extra.measureLater) || status === 'later',
+    status,
+    notes: notes || extra.notes || '',
+    customLabel: extra.customLabel ?? null,
+    face: applies ? face : null,
+    instrument: extra.instrument ?? null,
+    attachments,
+    updatedAt: extra.updatedAt ?? null,
+  };
+  return entry;
+}
+
+/**
+ * Define a cota de projeto (desenho) em mm canônicos (D-P8).
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {number|string|null|undefined} designMm
+ * @returns {import('./session.js').Session}
+ */
+export function setDesignMeasure(session, measureId, designMm) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || emptyMeasureEntry(id);
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    ...prev,
+    id,
+    designMm: normalizeDesignMm(designMm),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [id]: entry,
+    },
+  };
+}
+
+/**
+ * Título de exibição: label customizado (extras) ou título do step.
+ * @param {{ id: string, title?: string }} step
+ * @param {import('./session.js').MeasureEntry|null|undefined} entry
+ * @returns {string}
+ */
+export function displayMeasureTitle(step, entry) {
+  if (entry?.customLabel && String(entry.customLabel).trim()) {
+    return String(entry.customLabel).trim();
+  }
+  if (isCustomMeasureId(step?.id)) {
+    return step?.title || step?.id || 'Medida extra';
+  }
+  return step?.title || step?.id || 'Medida';
+}
+
+/**
+ * Salva anotação de etapa não-numérica (setup/note/check).
+ * Preserva anexos de foto já gravados nesta etapa.
+ * @param {import('./session.js').Session} session
+ * @param {string} stepId
+ * @param {string} notes
+ * @returns {import('./session.js').Session}
+ */
+export function recordStepNote(session, stepId, notes) {
+  const prev = session.measures[stepId] || emptyMeasureEntry(stepId);
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [stepId]: {
+        ...prev,
+        id: stepId,
+        notes: notes || '',
+        status: 'ok',
+        needsRecollect: false,
+        notApplicable: false,
+        attachments: normalizeAttachments(prev.attachments),
+      },
+    },
+  };
+}
+
+/**
+ * Anexa foto comprimida a uma etapa (croqui, ângulos, detalhe).
+ * @param {import('./session.js').Session} session
+ * @param {string} stepId
+ * @param {{ dataUrl: string, fileName?: string }} photo
+ * @returns {{ session: import('./session.js').Session, ok: true, attachment: import('./session.js').StepAttachment } | { session: import('./session.js').Session, ok: false, reason: string }}
+ */
+export function addStepAttachment(session, stepId, photo) {
+  const prev = session.measures[stepId] || emptyMeasureEntry(stepId);
+  const list = normalizeAttachments(prev.attachments);
+  if (list.length >= MAX_STEP_ATTACHMENTS) {
+    return {
+      session,
+      ok: false,
+      reason: `No máximo ${MAX_STEP_ATTACHMENTS} fotos por etapa. Remova uma antes de anexar outra.`,
+    };
+  }
+  if (!isSafeImageDataUrl(photo?.dataUrl)) {
+    return {
+      session,
+      ok: false,
+      reason: 'Imagem inválida. Use JPEG, PNG, WebP ou GIF dentro do limite por imagem.',
+    };
+  }
+  /** @type {import('./session.js').StepAttachment} */
+  const attachment = {
+    id: `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    dataUrl: photo.dataUrl,
+    fileName: photo.fileName || 'foto.jpg',
+    addedAt: new Date().toISOString(),
+  };
+  /** @type {import('./session.js').MeasureStatus} */
+  const status = prev.status === 'pending' ? 'ok' : prev.status;
+  /** @type {import('./session.js').MeasureEntry} */
+  const measure = {
+    ...prev,
+    id: stepId,
+    attachments: [...list, attachment],
+    status,
+  };
+  /** @type {import('./session.js').Session} */
+  const next = {
+    ...session,
+    measures: {
+      ...session.measures,
+      [stepId]: measure,
+    },
+  };
+  return { session: next, ok: true, attachment };
+}
+
+/**
+ * Remove um anexo de foto da etapa.
+ * @param {import('./session.js').Session} session
+ * @param {string} stepId
+ * @param {string} attachmentId
+ * @returns {import('./session.js').Session}
+ */
+export function removeStepAttachment(session, stepId, attachmentId) {
+  const prev = session.measures[stepId];
+  if (!prev) return session;
+  const attachments = normalizeAttachments(prev.attachments).filter((a) => a.id !== attachmentId);
+  return {
+    ...session,
+    measures: {
+      ...session.measures,
+      [stepId]: { ...prev, id: stepId, attachments },
+    },
+  };
+}
+
+/**
+ * Conta anexos em todas as etapas.
+ * @param {import('./session.js').Session} session
+ * @returns {number}
+ */
+export function countSessionAttachments(session) {
+  let n = 0;
+  for (const m of Object.values(session?.measures || {})) {
+    n += normalizeAttachments(m?.attachments).length;
+  }
+  return n;
+}
+
+/**
+ * Registra 3 leituras para um ponto de medida e aplica consenso as-built + seguro.
+ * Entradas na unidade do projeto (ou com sufixo mm/cm/m); armazenamento sempre em mm.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {number|string} r1
+ * @param {number|string} r2
+ * @param {number|string} r3
+ * @param {string} [notes]
+ * @param {string} [customLabel]
+ * @param {{ face?: import('./intExt.js').MeasureFace, instrument?: string|null }} [opts]
+ * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
+ */
+export function recordTripleMeasure(
+  session,
+  measureId,
+  r1,
+  r2,
+  r3,
+  notes = '',
+  customLabel,
+  opts = {}
+) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const settings = session.settings || createProjectSettings();
+  const tol = session.toleranceMm ?? settings.toleranceMm;
+  const parsed = parseTripleToMm(r1, r2, r3, settings);
+  const warnings = parsed.warnings || [];
+  const prev = session.measures[id] || session.measures[measureId];
+  const label =
+    typeof customLabel === 'string' ? customLabel.trim() || null : prev?.customLabel || null;
+  /** @type {import('./intExt.js').MeasureFace} */
+  let face = null;
+  if (faceAppliesToMeasure(id)) {
+    face = normalizeFace(opts.face) || normalizeFace(prev?.face) || defaultFaceForMeasure(id);
+  }
+
+  if (parsed.ok === false) {
+    const result = finalizeTriple(null, null, null, tol);
+    result.reason = parsed.reason;
+    /** @type {import('./session.js').MeasureEntry} */
+    const entry = {
+      id,
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      designMm: normalizeDesignMm(prev?.designMm),
+      spreadMm: null,
+      usedMedianForOutlier: false,
+      needsRecollect: true,
+      notApplicable: false,
+      status: /** @type {const} */ ('recollect'),
+      notes: notes || '',
+      customLabel: label,
+      face,
+      attachments: normalizeAttachments(prev?.attachments),
+      updatedAt: new Date().toISOString(),
+    };
+    return {
+      session: {
+        ...session,
+        measures: { ...session.measures, [id]: entry },
+        unitWarnings: warnings,
+      },
+      result,
+      warnings,
+    };
+  }
+
+  // Leituras permanecem como evidência; a precisão do projeto quantiza as
+  // cotas publicadas (asBuilt + safe) depois de média/mediana/outlier.
+  // Invariante: quando ambos existem, safeMm ≤ asBuiltMm (mesmo após precisionMm).
+  const [p1, p2, p3] = parsed.mm;
+  const result = finalizeTriple(p1, p2, p3, tol);
+  const precision = settings.precisionMm;
+  /** @type {number|null} */
+  let canonicalMm = null;
+  /** @type {number|null} */
+  let safePublished =
+    result.safeMm != null && Number.isFinite(Number(result.safeMm)) ? Number(result.safeMm) : null;
+  if (result.ok && result.asBuiltMm != null) {
+    canonicalMm = roundToPrecision(result.asBuiltMm, precision);
+    if (safePublished != null) {
+      safePublished = Math.min(roundToPrecision(safePublished, precision), canonicalMm);
+    }
+  }
+  result.asBuiltMm = canonicalMm;
+  result.finalMm = canonicalMm;
+  result.safeMm = safePublished;
+
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    id,
+    reading1: p1,
+    reading2: p2,
+    reading3: p3,
+    minMm: result.minMm,
+    maxMm: result.maxMm,
+    meanMm: result.meanMm,
+    medianMm: result.medianMm,
+    asBuiltMm: canonicalMm,
+    safeMm: safePublished,
+    finalMm: canonicalMm,
+    designMm: normalizeDesignMm(prev?.designMm),
+    spreadMm: result.spreadMm,
+    usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
+    needsRecollect: result.needsRecollect,
+    notApplicable: false,
+    measureLater: false,
+    status: result.ok ? 'ok' : 'recollect',
+    notes: notes || '',
+    customLabel: label,
+    face,
+    instrument: opts.instrument != null ? opts.instrument : (prev?.instrument ?? null),
+    attachments: normalizeAttachments(prev?.attachments),
+    updatedAt: new Date().toISOString(),
+  };
+
+  return {
+    session: {
+      ...session,
+      measures: { ...session.measures, [id]: entry },
+      unitWarnings: warnings,
+    },
+    result,
+    warnings,
+  };
+}
+
+/**
+ * Marca ponto como ausente / N/A (ex.: sem rodapé nesta parede).
+ * Não inventa valor numérico — registra só o fato da ausência.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {string} [notes]
+ * @returns {import('./session.js').Session}
+ */
+export function markMeasureAbsent(session, measureId, notes = '') {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  const noteText =
+    (notes || prev?.notes || '').trim() || 'Elemento ausente neste trecho/ambiente (N/A).';
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = {
+    id,
+    reading1: null,
+    reading2: null,
+    reading3: null,
+    minMm: null,
+    maxMm: null,
+    meanMm: null,
+    medianMm: null,
+    asBuiltMm: null,
+    safeMm: null,
+    finalMm: null,
+    designMm: normalizeDesignMm(prev?.designMm),
+    spreadMm: null,
+    usedMedianForOutlier: false,
+    needsRecollect: false,
+    notApplicable: true,
+    measureLater: false,
+    status: 'absent',
+    notes: noteText,
+    customLabel: prev?.customLabel || null,
+    face: null,
+    instrument: prev?.instrument ?? null,
+    attachments: normalizeAttachments(prev?.attachments),
+    updatedAt: new Date().toISOString(),
+  };
+  return {
+    ...session,
+    measures: { ...session.measures, [id]: entry },
+  };
+}
+
+/**
+ * Remove marcação N/A (ou medir depois) e volta o ponto a pendente (para medir de verdade).
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @returns {import('./session.js').Session}
+ */
+export function clearMeasureAbsent(session, measureId) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  if (!prev?.notApplicable && !prev?.measureLater && prev?.status !== 'later') return session;
+  const rest = { ...session.measures };
+  delete rest[id];
+  delete rest[measureId];
+  return { ...session, measures: rest };
+}
+
+/**
+ * Ponto resolvido para progresso: medido OK ou explicitamente ausente (N/A).
+ * “Medir depois” NÃO conta como resolvido (pendência de revisão).
+ * @param {import('./session.js').MeasureEntry|undefined|null} entry
+ * @returns {boolean}
+ */
+export function isMeasureResolved(entry) {
+  if (!entry) return false;
+  if (entry.measureLater || entry.status === 'later') return false;
+  if (entry.notApplicable || entry.status === 'absent') return true;
+  return entry.asBuiltMm != null && !entry.needsRecollect && entry.status !== 'recollect';
+}
+
+/**
+ * Classifica um ponto de medida para o checklist “o que falta”.
+ * @param {import('./session.js').MeasureEntry|undefined|null} entry
+ * @returns {import('./session.js').ChecklistKind}
+ */
+export function classifyMeasureForChecklist(entry) {
+  if (!entry) return 'missing';
+  if (entry.measureLater || entry.status === 'later') return 'partial';
+  if (entry.notApplicable || entry.status === 'absent') return 'absent';
+  if (entry.needsRecollect || entry.status === 'recollect') return 'recollect';
+  if (entry.asBuiltMm != null) return 'ok';
+  // alguma leitura sem finalizar
+  if (
+    entry.reading1 != null ||
+    entry.reading2 != null ||
+    entry.reading3 != null ||
+    (entry.notes && String(entry.notes).trim())
+  ) {
+    return 'partial';
+  }
+  return 'missing';
+}
+
+/**
+ * Checklist prioritizado do que falta na coleta (D-P3).
+ * Ordem de ação: recoletas → parciais → pendentes (nunca medidos).
+ *
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, title?: string, kind?: string }[]} measureSteps
+ *   passos de medida já filtrados pelo escopo (perfil/módulos/qty)
+ * @returns {import('./session.js').MissingChecklist}
+ */
+export function buildMissingChecklist(session, measureSteps) {
+  const steps = Array.isArray(measureSteps) ? measureSteps : [];
+  /** @type {import('./session.js').ChecklistItem[]} */
+  const missing = [];
+  /** @type {import('./session.js').ChecklistItem[]} */
+  const recollect = [];
+  /** @type {import('./session.js').ChecklistItem[]} */
+  const partial = [];
+  let ok = 0;
+  let absent = 0;
+
+  for (const step of steps) {
+    if (!step?.id) continue;
+    if (step.kind && step.kind !== 'measure') continue;
+    const entry = session?.measures?.[step.id];
+    const kind = classifyMeasureForChecklist(entry);
+    const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
+    const item = {
+      id: step.id,
+      title,
+      kind,
+      priority: kind === 'recollect' ? 0 : kind === 'partial' ? 1 : kind === 'missing' ? 2 : 9,
+    };
+    if (kind === 'ok') ok += 1;
+    else if (kind === 'absent') absent += 1;
+    else if (kind === 'recollect') recollect.push(item);
+    else if (kind === 'partial') partial.push(item);
+    else missing.push(item);
+  }
+
+  const actionItems = [...recollect, ...partial, ...missing];
+  const total = steps.filter((s) => !s.kind || s.kind === 'measure').length;
+  const complete = actionItems.length === 0 && total > 0;
+  let summaryLine;
+  if (total === 0) {
+    summaryLine = 'Nenhum ponto de medida no escopo atual.';
+  } else if (complete) {
+    summaryLine = `Coleta completa: ${ok} OK · ${absent} N/A · ${total} no escopo.`;
+  } else {
+    summaryLine = `Faltam ${actionItems.length} de ${total} · ${ok} OK · ${absent} N/A · ${recollect.length} recoletas · ${partial.length} parciais · ${missing.length} pendentes.`;
+  }
+
+  return {
+    total,
+    ok,
+    absent,
+    missing,
+    recollect,
+    partial,
+    actionItems,
+    complete,
+    summaryLine,
+  };
+}
+
+/**
+ * Checklist COMPLETO (todos os pontos do escopo, não só os pendentes),
+ * agrupado por seção — base do Modo Livre: navegar sem ordem fixa, tocando
+ * em qualquer medida (feito ou não) para abrir/corrigir. Reaproveita a
+ * mesma classificação de `buildMissingChecklist`; a diferença é incluir
+ * também os itens 'ok'/'absent' e agrupar por `step.section` em vez de
+ * filtrar para uma lista única de ação.
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, title?: string, kind?: string, section?: string }[]} measureSteps
+ * @returns {{ sections: { section: string, items: import('./session.js').ChecklistItem[] }[] }}
+ */
+export function buildFullMeasureChecklist(session, measureSteps) {
+  const steps = Array.isArray(measureSteps) ? measureSteps : [];
+  /** @type {Map<string, import('./session.js').ChecklistItem[]>} */
+  const bySection = new Map();
+  for (const step of steps) {
+    if (!step?.id) continue;
+    if (step.kind && step.kind !== 'measure') continue;
+    const entry = session?.measures?.[step.id];
+    const kind = classifyMeasureForChecklist(entry);
+    const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
+    const priority = kind === 'recollect' ? 0 : kind === 'partial' ? 1 : kind === 'missing' ? 2 : 9;
+    const section = step.section || '';
+    const list = bySection.get(section) || [];
+    list.push({ id: step.id, title, kind, priority });
+    bySection.set(section, list);
+  }
+  return {
+    sections: Array.from(bySection.entries()).map(([section, items]) => ({ section, items })),
+  };
+}

@@ -1,0 +1,329 @@
+/**
+ * View: painel de zonas de projeto (F4) na revisão.
+ * Só HTML string + listeners via callbacks do shell — sem store próprio.
+ */
+
+import { computeZoneFit, formatZoneReport, DEFAULT_CLEARANCES } from '../domain/planningZones.js';
+
+/**
+ * @typedef {object} PlanningZoneDraft
+ * @property {string|null} editingId
+ * @property {import('../domain/planningZones.js').PlanningZoneKind} kind
+ * @property {string} label
+ * @property {string[]} widthIds
+ * @property {string[]} heightIds
+ * @property {string[]} depthIds
+ * @property {string|null} plumbRef
+ * @property {string|null} floorPairRef
+ * @property {string[]} obstacleIds
+ * @property {string} notes
+ */
+
+/**
+ * @returns {PlanningZoneDraft}
+ */
+export function emptyPlanningZoneDraft() {
+  return {
+    editingId: null,
+    kind: 'cabinet',
+    label: '',
+    widthIds: [],
+    heightIds: [],
+    depthIds: [],
+    plumbRef: null,
+    floorPairRef: null,
+    obstacleIds: [],
+    notes: '',
+  };
+}
+
+/**
+ * Medidas já coletadas (numéricas ou N/A) para multi-select.
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, title?: string }[]} measureSteps
+ * @returns {{ id: string, title: string, hasValue: boolean }[]}
+ */
+export function listCollectableMeasures(session, measureSteps) {
+  const measures = session?.measures || {};
+  /** @type {{ id: string, title: string, hasValue: boolean }[]} */
+  const out = [];
+  for (const step of measureSteps || []) {
+    if (!step?.id) continue;
+    const e = measures[step.id];
+    const hasValue =
+      e && (e.asBuiltMm != null || e.safeMm != null || e.notApplicable || e.status === 'absent');
+    if (!hasValue) continue;
+    const title =
+      e?.customLabel && String(e.customLabel).trim()
+        ? String(e.customLabel).trim()
+        : step.title || step.id;
+    out.push({ id: step.id, title, hasValue: true });
+  }
+  // Também inclui medidas no corpo que não estão no catálogo filtrado (legado)
+  for (const [id, e] of Object.entries(measures)) {
+    if (out.some((o) => o.id === id)) continue;
+    if (!e || typeof e !== 'object') continue;
+    if (e.asBuiltMm == null && e.safeMm == null && !e.notApplicable && e.status !== 'absent') {
+      continue;
+    }
+    out.push({
+      id,
+      title: e.customLabel || id,
+      hasValue: true,
+    });
+  }
+  return out;
+}
+
+/**
+ * @param {HTMLElement|null} panel
+ * @param {object} ctx
+ * @param {import('../domain/session.js').Session} ctx.session
+ * @param {{ id: string, title?: string }[]} ctx.measureSteps
+ * @param {(mm: number|null|undefined) => string} ctx.fmt
+ * @param {(s: string) => string} ctx.escapeHtml
+ * @param {PlanningZoneDraft} ctx.draft
+ * @param {(draft: PlanningZoneDraft) => void} ctx.onDraftChange
+ * @param {(zonePartial: object) => void} ctx.onSave
+ * @param {(zoneId: string) => void} ctx.onDelete
+ * @param {(zoneId: string) => void} ctx.onEdit
+ * @param {() => void} ctx.onCancelEdit
+ */
+export function renderPlanningZonesPanel(panel, ctx) {
+  if (!panel) return;
+  const {
+    session,
+    measureSteps,
+    fmt,
+    escapeHtml,
+    draft,
+    onDraftChange,
+    onSave,
+    onDelete,
+    onEdit,
+    onCancelEdit,
+  } = ctx;
+
+  const zones = Array.isArray(session.planningZones) ? session.planningZones : [];
+  const collectable = listCollectableMeasures(session, measureSteps);
+
+  const kindOptions = [
+    { value: 'cabinet', label: 'Armário' },
+    { value: 'curtain', label: 'Cortina/persiana' },
+    { value: 'ceiling', label: 'Rebaixo/teto' },
+    { value: 'generic', label: 'Genérica' },
+  ];
+
+  const listHtml =
+    zones.length === 0
+      ? '<p style="color:var(--muted);font-size:0.9rem">Nenhuma zona de projeto ainda. Crie uma para amarrar medidas a uma intervenção (armário, cortina, rebaixo…).</p>'
+      : zones
+          .map((z) => {
+            const fit = computeZoneFit(session, z);
+            const report = formatZoneReport(z, fit, fmt);
+            const warnCount = (fit.warnings || []).filter((w) => w.severity === 'warn').length;
+            return `<div class="card plumb-card${warnCount ? ' flag' : ''}" style="margin:0.5rem 0;padding:0.75rem" data-zone-id="${escapeHtml(z.id)}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;justify-content:space-between">
+          <div class="plumb-title"><strong>${escapeHtml(z.label || '(sem rótulo)')}</strong>
+            <span style="color:var(--muted);font-size:0.85rem"> · ${escapeHtml(kindLabel(z.kind))}</span>
+          </div>
+          <div style="display:flex;gap:0.35rem">
+            <button type="button" class="secondary zone-edit" data-id="${escapeHtml(z.id)}" style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px">Editar</button>
+            <button type="button" class="secondary zone-del" data-id="${escapeHtml(z.id)}" style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px">Remover</button>
+          </div>
+        </div>
+        <div class="plumb-meta" style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)">
+          Larg. controlante: <strong>${fit.controllingWidthMm != null ? escapeHtml(fmt(fit.controllingWidthMm)) : '—'}</strong>
+          · Alt. controlante: <strong>${fit.controllingHeightMm != null ? escapeHtml(fmt(fit.controllingHeightMm)) : '—'}</strong>
+          ${fit.plumbLossMm != null ? ` · Prumo: ${escapeHtml(fmt(fit.plumbLossMm))}` : ''}
+          ${fit.floorShimMm != null ? ` · Calço: ${escapeHtml(fmt(fit.floorShimMm))}` : ''}
+        </div>
+        <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
+      </div>`;
+          })
+          .join('');
+
+  const multiSelect = (name, selectedIds, label) => {
+    if (collectable.length === 0) {
+      return `<p style="color:var(--muted);font-size:0.85rem">${escapeHtml(label)}: nenhuma medida coletada ainda.</p>`;
+    }
+    const opts = collectable
+      .map((m) => {
+        const sel = selectedIds.includes(m.id) ? ' selected' : '';
+        return `<option value="${escapeHtml(m.id)}"${sel}>${escapeHtml(m.title)} (${escapeHtml(m.id)})</option>`;
+      })
+      .join('');
+    return `<label style="display:block;margin:0.4rem 0 0.15rem;font-size:0.9rem">${escapeHtml(label)}</label>
+      <select multiple id="zone-ms-${escapeHtml(name)}" size="${Math.min(6, Math.max(3, collectable.length))}" style="width:100%;min-height:88px;font-size:0.85rem">
+        ${opts}
+      </select>
+      <span style="font-size:0.75rem;color:var(--muted)">Segure Ctrl/Cmd para várias</span>`;
+  };
+
+  const plumbOpts = buildRefOptions(session, 'plumb');
+  const floorOpts = buildRefOptions(session, 'floor');
+
+  const formTitle = draft.editingId ? 'Editar zona' : 'Nova zona de projeto';
+  const formHtml = `
+    <div class="card" style="margin-top:0.75rem;padding:0.75rem;border:1px dashed var(--border, #ccc)">
+      <strong>${escapeHtml(formTitle)}</strong>
+      <div style="display:grid;gap:0.35rem;margin-top:0.5rem">
+        <label for="zone-kind" style="font-size:0.9rem">Tipo</label>
+        <select id="zone-kind" style="min-height:44px;font-size:1rem">
+          ${kindOptions
+            .map(
+              (o) =>
+                `<option value="${o.value}"${draft.kind === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
+            )
+            .join('')}
+        </select>
+        <label for="zone-label" style="font-size:0.9rem">Rótulo</label>
+        <input type="text" id="zone-label" maxlength="120" placeholder="Ex.: Armário da suíte" value="${escapeHtml(draft.label)}" style="min-height:44px;font-size:1rem" />
+        ${multiSelect('width', draft.widthIds, 'Medidas de largura')}
+        ${multiSelect('height', draft.heightIds, 'Medidas de altura')}
+        ${multiSelect('depth', draft.depthIds, 'Medidas de profundidade')}
+        <label for="zone-plumb" style="font-size:0.9rem">Desaprumo (prumo) associado</label>
+        <select id="zone-plumb" style="min-height:44px">
+          <option value="">(nenhum)</option>
+          ${plumbOpts
+            .map(
+              (o) =>
+                `<option value="${escapeHtml(o.value)}"${draft.plumbRef === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
+            )
+            .join('')}
+        </select>
+        <label for="zone-floor" style="font-size:0.9rem">Par de desnível de piso</label>
+        <select id="zone-floor" style="min-height:44px">
+          <option value="">(nenhum)</option>
+          ${floorOpts
+            .map(
+              (o) =>
+                `<option value="${escapeHtml(o.value)}"${draft.floorPairRef === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
+            )
+            .join('')}
+        </select>
+        ${multiSelect('obstacle', draft.obstacleIds, 'Obstáculos na zona (tomadas, vigas…)')}
+        <label for="zone-notes" style="font-size:0.9rem">Notas</label>
+        <textarea id="zone-notes" rows="2" maxlength="500" placeholder="Observações para o instalador" style="width:100%;font-size:0.95rem">${escapeHtml(draft.notes)}</textarea>
+        <p style="font-size:0.8rem;color:var(--muted);margin:0.25rem 0 0">
+          Folgas padrão (${escapeHtml(draft.kind)}): lado ${DEFAULT_CLEARANCES[draft.kind]?.sideMm ?? 0} mm · topo ${DEFAULT_CLEARANCES[draft.kind]?.topMm ?? 0} mm · fundo ${DEFAULT_CLEARANCES[draft.kind]?.backMm ?? 0} mm
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem">
+          <button type="button" id="zone-save" style="min-height:44px;padding:0.5rem 1rem">${draft.editingId ? 'Salvar alterações' : 'Adicionar zona'}</button>
+          ${draft.editingId ? '<button type="button" class="secondary" id="zone-cancel" style="min-height:44px;padding:0.5rem 1rem">Cancelar</button>' : ''}
+        </div>
+      </div>
+    </div>`;
+
+  panel.innerHTML = `
+    <div id="planning-zones-list">${listHtml}</div>
+    ${formHtml}
+  `;
+
+  // Listeners
+  panel.querySelectorAll('.zone-del').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id') || '';
+      if (id) onDelete(id);
+    });
+  });
+  panel.querySelectorAll('.zone-edit').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-id') || '';
+      if (id) onEdit(id);
+    });
+  });
+
+  const readMulti = (/** @type {string} */ name) => {
+    const sel = /** @type {HTMLSelectElement|null} */ (panel.querySelector(`#zone-ms-${name}`));
+    if (!sel) return [];
+    return [...sel.selectedOptions].map((o) => o.value);
+  };
+
+  const kindEl = /** @type {HTMLSelectElement|null} */ (panel.querySelector('#zone-kind'));
+  kindEl?.addEventListener('change', () => {
+    onDraftChange({
+      ...draft,
+      kind: /** @type {import('../domain/planningZones.js').PlanningZoneKind} */ (
+        kindEl.value || 'generic'
+      ),
+      label: /** @type {HTMLInputElement} */ (panel.querySelector('#zone-label'))?.value || '',
+      widthIds: readMulti('width'),
+      heightIds: readMulti('height'),
+      depthIds: readMulti('depth'),
+      obstacleIds: readMulti('obstacle'),
+      plumbRef:
+        /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-plumb'))?.value || null,
+      floorPairRef:
+        /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-floor'))?.value || null,
+      notes: /** @type {HTMLTextAreaElement} */ (panel.querySelector('#zone-notes'))?.value || '',
+    });
+  });
+
+  panel.querySelector('#zone-save')?.addEventListener('click', () => {
+    const kind =
+      /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-kind'))?.value || 'generic';
+    const label = /** @type {HTMLInputElement} */ (panel.querySelector('#zone-label'))?.value || '';
+    const plumbVal =
+      /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-plumb'))?.value || '';
+    const floorVal =
+      /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-floor'))?.value || '';
+    const notes =
+      /** @type {HTMLTextAreaElement} */ (panel.querySelector('#zone-notes'))?.value || '';
+    onSave({
+      id: draft.editingId || undefined,
+      kind,
+      label,
+      widthIds: readMulti('width'),
+      heightIds: readMulti('height'),
+      depthIds: readMulti('depth'),
+      obstacleIds: readMulti('obstacle'),
+      plumbRef: plumbVal || null,
+      floorPairRef: floorVal || null,
+      notes,
+    });
+  });
+
+  panel.querySelector('#zone-cancel')?.addEventListener('click', () => onCancelEdit());
+}
+
+/**
+ * @param {string|undefined} kind
+ */
+function kindLabel(kind) {
+  const map = {
+    cabinet: 'Armário',
+    curtain: 'Cortina/persiana',
+    ceiling: 'Rebaixo/teto',
+    generic: 'Genérica',
+  };
+  return map[/** @type {keyof typeof map} */ (kind)] || kind || '—';
+}
+
+/**
+ * @param {import('../domain/session.js').Session} session
+ * @param {'plumb'|'floor'} type
+ * @returns {{ value: string, label: string }[]}
+ */
+function buildRefOptions(session, type) {
+  const measures = session?.measures || {};
+  /** @type {{ value: string, label: string }[]} */
+  const out = [];
+  for (let n = 1; n <= 3; n++) {
+    if (type === 'plumb') {
+      const dx = measures[`wall_plumb_${n}_delta_x`];
+      const H = measures[`wall_plumb_${n}_height`];
+      if (dx?.asBuiltMm != null || H?.asBuiltMm != null) {
+        out.push({ value: `wall_plumb_${n}`, label: `Desaprumo ${n}` });
+      }
+    } else {
+      const h1 = measures[`floor_level_${n}_h1`];
+      const h2 = measures[`floor_level_${n}_h2`];
+      const L = measures[`floor_level_${n}_L`];
+      if (h1?.asBuiltMm != null || h2?.asBuiltMm != null || L?.asBuiltMm != null) {
+        out.push({ value: `floor_level_${n}`, label: `Par de piso ${n}` });
+      }
+    }
+  }
+  return out;
+}

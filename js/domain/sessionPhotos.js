@@ -1,0 +1,250 @@
+// @ts-check
+/**
+ * Fotos da sessão: fotos amplas (intake) + croquis Imagine (pós-IA).
+ * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
+ */
+
+import { isSafeImageDataUrl } from './mediaPolicy.js';
+
+/** Máximo de fotos amplas no intake (ordem anti-horária recomendada). */
+export const MAX_WIDE_PHOTOS = 5;
+
+/**
+ * Normaliza lista de fotos amplas (migra legado `widePhotoDataUrl` se necessário).
+ * @param {Partial<import('./session.js').Session>|null|undefined} session
+ * @returns {import('./session.js').WidePhoto[]}
+ */
+export function normalizeWidePhotos(session) {
+  /** @type {import('./session.js').WidePhoto[]} */
+  const out = [];
+  const seen = new Set();
+  const raw = session?.widePhotos;
+  if (Array.isArray(raw)) {
+    for (const a of raw) {
+      if (!a || typeof a !== 'object') continue;
+      const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
+      if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+      const dataUrl = /** @type {string} */ (dataUrlRaw);
+      if (seen.has(dataUrl)) continue;
+      seen.add(dataUrl);
+      out.push({
+        id:
+          typeof (/** @type {{ id?: unknown }} */ (a).id) === 'string' &&
+          /** @type {{ id: string }} */ (a).id
+            ? /** @type {{ id: string }} */ (a).id
+            : `wide_${out.length + 1}`,
+        dataUrl,
+        fileName:
+          typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
+            ? /** @type {{ fileName: string }} */ (a).fileName
+            : `foto-${out.length + 1}.jpg`,
+        addedAt:
+          typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
+            ? /** @type {{ addedAt: string }} */ (a).addedAt
+            : new Date().toISOString(),
+      });
+      if (out.length >= MAX_WIDE_PHOTOS) break;
+    }
+  }
+  // Legado: uma única widePhotoDataUrl
+  if (out.length === 0 && isSafeImageDataUrl(session?.widePhotoDataUrl)) {
+    out.push({
+      id: 'wide_legacy',
+      dataUrl: session.widePhotoDataUrl,
+      fileName: session.widePhotoName || 'foto-ampla.jpg',
+      addedAt: session.createdAt || new Date().toISOString(),
+    });
+  }
+  return out;
+}
+
+/**
+ * Sincroniza widePhotos → widePhotoDataUrl (primeira = evidência principal).
+ * Exportada (não só interna) porque `session.js` também precisa dela em
+ * `hydrateSession`.
+ * @param {import('./session.js').Session} session
+ * @param {import('./session.js').WidePhoto[]} photos
+ * @returns {import('./session.js').Session}
+ */
+export function withWidePhotos(session, photos) {
+  const list = photos.slice(0, MAX_WIDE_PHOTOS);
+  const first = list[0] || null;
+  return {
+    ...session,
+    widePhotos: list,
+    widePhotoDataUrl: first?.dataUrl || null,
+    widePhotoName: first?.fileName || null,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').WidePhoto[]}
+ */
+export function listWidePhotos(session) {
+  return normalizeWidePhotos(session);
+}
+
+/**
+ * Data URLs das fotos amplas (ordem de captura = anti-horário recomendado).
+ * @param {import('./session.js').Session} session
+ * @returns {string[]}
+ */
+export function listWidePhotoDataUrls(session) {
+  return listWidePhotos(session).map((p) => p.dataUrl);
+}
+
+/**
+ * Anexa foto ampla (até MAX_WIDE_PHOTOS). Ordem: 1ª, 2ª… no sentido anti-horário.
+ * @param {import('./session.js').Session} session
+ * @param {{ dataUrl: string, fileName?: string }} photo
+ * @returns {{ ok: true, session: import('./session.js').Session } | { ok: false, session: import('./session.js').Session, reason: string }}
+ */
+export function addWidePhoto(session, photo) {
+  const list = normalizeWidePhotos(session);
+  if (list.length >= MAX_WIDE_PHOTOS) {
+    return {
+      ok: false,
+      session,
+      reason: `No máximo ${MAX_WIDE_PHOTOS} fotos amplas. Remova uma antes de anexar outra.`,
+    };
+  }
+  if (!isSafeImageDataUrl(photo?.dataUrl)) {
+    return {
+      ok: false,
+      session,
+      reason: 'Foto inválida (use JPEG/PNG/WebP/GIF — data:image).',
+    };
+  }
+  if (list.some((p) => p.dataUrl === photo.dataUrl)) {
+    return { ok: true, session: withWidePhotos(session, list) };
+  }
+  const next = [
+    ...list,
+    {
+      id: `wide_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      dataUrl: photo.dataUrl,
+      fileName: photo.fileName || `foto-${list.length + 1}.jpg`,
+      addedAt: new Date().toISOString(),
+    },
+  ];
+  return { ok: true, session: withWidePhotos(session, next) };
+}
+
+/**
+ * Remove uma foto ampla por id.
+ * @param {import('./session.js').Session} session
+ * @param {string} photoId
+ * @returns {import('./session.js').Session}
+ */
+export function removeWidePhoto(session, photoId) {
+  const list = normalizeWidePhotos(session).filter((p) => p.id !== photoId);
+  return withWidePhotos(session, list);
+}
+
+/**
+ * Define a(s) foto(s) ampla(s) — API legada: uma foto substitui a lista.
+ * Preferir `addWidePhoto` para várias (até MAX_WIDE_PHOTOS).
+ * Só aceita data URL de imagem (`data:image…`).
+ * @param {import('./session.js').Session} session
+ * @param {string} dataUrl
+ * @param {string|null} [fileName]
+ * @returns {import('./session.js').Session}
+ */
+export function setWidePhoto(session, dataUrl, fileName = null) {
+  const ok = isSafeImageDataUrl(dataUrl);
+  if (!ok) {
+    return withWidePhotos(session, []);
+  }
+  return withWidePhotos(session, [
+    {
+      id: `wide_${Date.now()}`,
+      dataUrl,
+      fileName: fileName || 'foto-ampla.jpg',
+      addedAt: new Date().toISOString(),
+    },
+  ]);
+}
+
+/**
+ * Pelo menos uma foto ampla válida (data:image…), via widePhotos ou legado.
+ * @param {import('./session.js').Session} session
+ * @returns {boolean}
+ */
+export function hasWidePhoto(session) {
+  if (!session) return false;
+  if (listWidePhotos(session).length > 0) return true;
+  return isSafeImageDataUrl(session.widePhotoDataUrl);
+}
+
+/**
+ * Croquis pós-Imagine persistidos (visíveis a qualquer momento).
+ * @param {Partial<import('./session.js').Session>|null|undefined} session
+ * @returns {import('./session.js').ClarifiedPhoto[]}
+ */
+export function normalizeClarifiedPhotos(session) {
+  /** @type {import('./session.js').ClarifiedPhoto[]} */
+  const out = [];
+  const raw = session?.clarifiedPhotos;
+  if (!Array.isArray(raw)) return out;
+  for (const a of raw) {
+    if (!a || typeof a !== 'object') continue;
+    const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
+    if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+    const dataUrl = /** @type {string} */ (dataUrlRaw);
+    const sourceIndex = Number(/** @type {{ sourceIndex?: unknown }} */ (a).sourceIndex);
+    out.push({
+      id:
+        typeof (/** @type {{ id?: unknown }} */ (a).id) === 'string' &&
+        /** @type {{ id: string }} */ (a).id
+          ? /** @type {{ id: string }} */ (a).id
+          : `clar_${out.length + 1}`,
+      dataUrl,
+      sourceIndex: Number.isFinite(sourceIndex) ? sourceIndex : out.length,
+      fileName:
+        typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
+          ? /** @type {{ fileName: string }} */ (a).fileName
+          : `croqui-imagine-${out.length + 1}.jpg`,
+      addedAt:
+        typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
+          ? /** @type {{ addedAt: string }} */ (a).addedAt
+          : new Date().toISOString(),
+    });
+    if (out.length >= MAX_WIDE_PHOTOS) break;
+  }
+  return out;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').ClarifiedPhoto[]}
+ */
+export function listClarifiedPhotos(session) {
+  return normalizeClarifiedPhotos(session);
+}
+
+/**
+ * Grava croquis Imagine do pipeline (substitui a lista).
+ * @param {import('./session.js').Session} session
+ * @param {{ dataUrl?: string|null, url?: string|null, sourceIndex?: number }[]} clarified
+ * @returns {import('./session.js').Session}
+ */
+export function setClarifiedPhotosFromPipeline(session, clarified) {
+  /** @type {import('./session.js').ClarifiedPhoto[]} */
+  const list = [];
+  const arr = Array.isArray(clarified) ? clarified : [];
+  for (let i = 0; i < arr.length; i++) {
+    const c = arr[i];
+    const dataUrl = isSafeImageDataUrl(c?.dataUrl) ? /** @type {string} */ (c.dataUrl) : null;
+    if (!dataUrl) continue;
+    list.push({
+      id: `clar_${Date.now()}_${i}`,
+      dataUrl,
+      sourceIndex: Number.isFinite(Number(c.sourceIndex)) ? Number(c.sourceIndex) : i,
+      fileName: `croqui-imagine-${list.length + 1}.jpg`,
+      addedAt: new Date().toISOString(),
+    });
+    if (list.length >= MAX_WIDE_PHOTOS) break;
+  }
+  return { ...session, clarifiedPhotos: list };
+}

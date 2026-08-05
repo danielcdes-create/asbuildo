@@ -1,0 +1,1065 @@
+// @ts-check
+/**
+ * Fábrica do shell DOM — orquestra módulos (ARCH-01 / split).
+ */
+
+import { setSurveyProfile, setSessionSettings } from '../../domain/session.js';
+import { renderStorageQuotaBanner } from '../../ui/reviewPanels.js';
+import {
+  renderIntakeStage,
+  fillSettingsFormFromSession,
+  renderStandardsChip,
+} from '../../ui/intakeView.js';
+import { wireInfoTips } from '../../ui/infoTips.js';
+import { wirePhotoLightbox } from '../../ui/lightboxController.js';
+import { wirePhotoAnnotator } from '../../ui/photoAnnotator.js';
+import { applyChromeI18n, t } from '../../domain/i18n.js';
+import {
+  ensureScope,
+  ensureSettings,
+  fmtSession,
+  fmtAreaSession,
+  measureProgressForSession,
+  readSettingsFromForm,
+} from '../sessionHelpers.js';
+import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
+import { renderGlossary } from '../../ui/glossary.js';
+import { createBanners } from './banners.js';
+import { createPwaShell } from './pwa.js';
+import { createToastHost } from './toast.js';
+import { createPhotoGalleries } from './photoGalleries.js';
+import { createScopeControls } from './scopeControls.js';
+import { createLibraryUi } from './libraryUi.js';
+import { createReviewUi } from './reviewUi.js';
+import { createGuideHandlers } from './guideHandlers.js';
+import { createAiHandlers } from './aiHandlers.js';
+import {
+  isExpertModeEnabled,
+  setExpertModeEnabled,
+  isWakeLockPreferred,
+  setWakeLockPreferred,
+  requestWakeLock,
+  releaseWakeLock,
+  markExpertModeSuggestionShown,
+  isSunModeEnabled,
+  setSunModeEnabled,
+  hasOnboardingCompleted,
+  markOnboardingCompleted,
+} from '../../domain/fieldPrefs.js';
+import {
+  estimateAsbuildoStorage,
+  evaluateStoragePressure,
+  formatStorageBytes,
+} from '../../domain/storageQuota.js';
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Formato do "api" mutável compartilhado entre os 6 módulos do split de
+ * domShell (achado baixo da auditoria 2026-07-25: `Record<string, any>` não
+ * tipado). Cada módulo recebe este objeto já com as chaves anteriores no
+ * pipeline de `Object.assign` (photoGalleries → scopeControls → libraryUi →
+ * reviewUi → guideHandlers → aiHandlers) e devolve um subconjunto de novas
+ * chaves — por isso o tipo aqui é a UNIÃO de tudo que qualquer módulo lê ou
+ * escreve, não o que um módulo específico já tem no momento em que roda.
+ *
+ * @typedef {object} ShellApi
+ * @property {import('../createAppContext.js').AppContext} ctx
+ * @property {import('../createAppContext.js').AppContext['store']} store
+ * @property {import('../createAppContext.js').AppContext['library']} library
+ * @property {import('../createAppContext.js').AppContext['guide']} guide
+ * @property {import('../createAppContext.js').AppContext['proSequence']} proSequence
+ * @property {import('../createAppContext.js').AppContext['intakeDraft']} intakeDraft
+ * @property {import('../createAppContext.js').AppContext['privacyAi']} privacyAi
+ * @property {import('../createAppContext.js').AppContext['$']} $
+ * @property {() => import('../../domain/session.js').Session} getSession
+ * @property {ReturnType<typeof import('./banners.js').createBanners>} banners
+ * @property {ReturnType<typeof import('./pwa.js').createPwaShell>} pwa
+ * @property {ReturnType<typeof import('./toast.js').createToastHost>} toast
+ * @property {(str: unknown) => string} escapeHtml
+ * @property {(mm: number) => string} fmt
+ * @property {(m2: number|null|undefined) => string} fmtArea
+ * @property {() => import('../../domain/session.js').Session} syncEnsure
+ * @property {() => void} refreshStorageQuotaBanners
+ * @property {() => void} [renderStorageMeter]
+ * @property {() => void} [syncOfflineBanner]
+ * @property {() => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object }} persist
+ * @property {() => Array<{ src: string, caption: string }>} buildWideLightboxItems
+ * @property {() => Array<{ src: string, caption: string }>} buildClarifiedLightboxItems
+ * @property {() => void} renderWidePhotoGallery
+ * @property {(galleryId: string, opts?: { countId?: string, emptyHtml?: string }) => void} fillClarifiedGallery
+ * @property {() => void} renderClarifiedGalleries
+ * @property {(galleryId: string) => void} fillWideGalleryCompact
+ * @property {() => void} renderSessionPhotoStrips
+ * @property {(stepId: string) => void} renderStepAttachments
+ * @property {(files: FileList|File[]|null|undefined) => Promise<void>} onAddStepPhotos
+ * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
+ * @property {() => void} renderScopeControls
+ * @property {(mode: 'wizard'|'list'|'pro') => void} applyCaptureModeToIntake
+ * @property {(mode: 'wizard'|'list'|'pro') => void} onSetCaptureModeDom
+ * @property {() => void} [onSaveCustomProfile]
+ * @property {() => void} [onDeleteCustomProfile]
+ * @property {() => import('../../domain/profiles.js').CustomProfileDef[]} [listCustomProfiles]
+ * @property {(selectedId?: string) => void} [fillProfileSelect]
+ * @property {() => void} renderRecoveryCenter
+ * @property {() => void} renderLibraryPanel
+ * @property {(id: string) => void} openLibrarySession
+ * @property {(snapshotId: string) => void} onRestoreSnapshotAsNew
+ * @property {() => void} onReindexLibrary
+ * @property {(ev: StorageEvent|null) => ({ kind: string, [key: string]: any }|null)} onStorageSync
+ * @property {(file: File|null|undefined, mode?: string) => Promise<void>} onImportSessionFile
+ * @property {(includePhoto?: boolean) => void} onDownloadSession
+ * @property {() => void} onSignatureClear
+ * @property {() => void} onDownloadIllustratedReport
+ * @property {() => void} resetIllustratedReportState
+ * @property {() => void} resetPlanningZoneDraft
+ * @property {() => void} onNewSession
+ * @property {(stepId: string) => void} openGuideAtStepId
+ * @property {() => void} renderMissingChecklist
+ * @property {() => string} buildExportText
+ * @property {() => void} renderAuditPanel
+ * @property {() => void} renderSlopeUi
+ * @property {() => void} renderReview
+ * @property {() => void} onAddSlope
+ * @property {() => void} onSuggestExtremes
+ * @property {(mm: number) => string} displayReadingInWorkUnit
+ * @property {(entry: object|null|undefined) => void} renderFinalBox
+ * @property {() => void} renderGuideStep
+ * @property {() => void} renderGuidePanel
+ * @property {(stepId: string) => void} onOpenStepFromList
+ * @property {(countKey: string) => void} onAddElementDom
+ * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
+ * @property {() => void} onBackToListDom
+ * @property {() => void} onSaveMeasureDom
+ * @property {() => void} [onFieldConfirmDom]
+ * @property {() => void} onMarkAbsentDom
+ * @property {(reason: 'absent'|'inaccessible'|'later') => void} [onNaReasonDom]
+ * @property {() => void} onClearAbsentDom
+ * @property {() => void} [onRedoMeasureDom]
+ * @property {(instrument: 'd9'|'tape'|string|null) => void} [onInstrumentChipDom]
+ * @property {() => void} [updateLivePreviewFromForm]
+ * @property {(ev: KeyboardEvent, id: 'r1'|'r2'|'r3') => void} [onReadingKeydown]
+ * @property {() => void} onSaveNoteDom
+ * @property {() => void} [queueNoteAutosave]
+ * @property {() => void} onNextDom
+ * @property {() => void} onPrevDom
+ * @property {() => void} [syncWakeLockForStage]
+ * @property {() => void} onStartGuide
+ * @property {() => void} goToReviewDom
+ * @property {() => void} backToIntakeDom
+ * @property {() => void} backToGuideDom
+ * @property {() => void} [onProAddWallDom]
+ * @property {() => void} [onProAddOpeningStartDom]
+ * @property {() => void} [onProToggleCloseDom]
+ * @property {() => void} renderPrivacyCenter
+ * @property {() => Promise<void>} refreshAiStatus
+ * @property {() => boolean} isAiAutoPipelineEnabled
+ * @property {() => void} loadAiAutoPref
+ * @property {() => void} saveAiAutoPref
+ * @property {() => boolean} shouldAutoRunAiPipeline
+ * @property {(opts?: { confirmed?: boolean }) => object} applyAiSuggestedScope
+ * @property {(applyBtn: HTMLButtonElement|null, ready: boolean) => void} setApplySuggestionReady
+ * @property {() => Promise<void>} onAiPipeline
+ * @property {() => void} onAiApplyScope
+ * @property {() => void} onAiDiffApply
+ * @property {() => void} onAiDiffCancel
+ * @property {(files: FileList|File[]|null|undefined) => Promise<void>} onPhotoChange
+ * @property {() => Promise<void>} onClearAllLocalData
+ * @property {() => void} setStageVisibility
+ * @property {() => void} renderIntake
+ * @property {() => void} scrollToTop
+ * @property {(status: 'saved'|'saving'|'error') => void} [setSaveStatus]
+ * @property {() => void} [updateAppChrome]
+ * @property {() => void} [openSettingsPanel]
+ * @property {() => void} [closeSettingsPanel]
+ * @property {() => void} openHomeView
+ * @property {() => void} closeHomeView
+ * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
+ * @property {() => void} [openNewEnvironmentDialog]
+ * @property {(name: string) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
+ * @property {() => void} [openHelpDrawer]
+ * @property {() => void} [closeHelpDrawer]
+ */
+
+/**
+ * @param {import('../createAppContext.js').AppContext} ctx
+ */
+export function createDomShell(ctx) {
+  const { store, library, guide, proSequence, intakeDraft, privacyAi, $ } = ctx;
+  const getSession = () => store.getState().session;
+  const banners = createBanners($, getSession);
+  const pwa = createPwaShell($);
+  const toast = createToastHost($);
+
+  // Cast (não checagem estrutural): as chaves restantes de ShellApi só
+  // existem depois dos Object.assign abaixo — a garantia é temporal, não
+  // do literal em si (ver comentário no typedef).
+  const api = /** @type {ShellApi} */ ({
+    ctx,
+    store,
+    library,
+    guide,
+    proSequence,
+    intakeDraft,
+    privacyAi,
+    $,
+    getSession,
+    banners,
+    pwa,
+    toast,
+    escapeHtml,
+  });
+
+  api.fmt = (mm) => fmtSession(getSession(), mm);
+  api.fmtArea = (m2) => fmtAreaSession(getSession(), m2);
+  api.syncEnsure = () => {
+    const session = ensureScope(ensureSettings(getSession()));
+    store.setState({ session });
+    return session;
+  };
+  function renderStorageMeter() {
+    const text = $('storage-meter-text');
+    const fill = $('storage-meter-fill');
+    const warn = $('storage-meter-warn');
+    try {
+      const est = estimateAsbuildoStorage();
+      const pressure = evaluateStoragePressure(est.bytes);
+      const hard = pressure.hard || Math.floor(5 * 1024 * 1024 * 0.9);
+      const pct = hard ? Math.min(100, Math.round((est.bytes / hard) * 100)) : 0;
+      if (text) {
+        text.textContent = `Uso de armazenamento: ${formatStorageBytes(est.bytes)} (~${pct}% do limite típico)`;
+      }
+      if (fill) {
+        fill.style.width = `${pct}%`;
+        fill.classList.toggle('warn', pressure.level === 'soft' || pct >= 80);
+        fill.classList.toggle('hard', pressure.level === 'hard');
+      }
+      if (warn) {
+        const show = pct >= 80 || pressure.level !== 'ok';
+        warn.classList.toggle('hidden', !show);
+        if (show) {
+          warn.removeAttribute('hidden');
+          warn.textContent =
+            pressure.message ||
+            'Armazenamento acima de 80% — exporte sessões com mídia e limpe fotos antigas.';
+        } else {
+          warn.setAttribute('hidden', '');
+        }
+      }
+    } catch {
+      if (text) text.textContent = 'Uso de armazenamento: indisponível';
+    }
+  }
+  api.renderStorageMeter = renderStorageMeter;
+
+  api.refreshStorageQuotaBanners = () => {
+    renderStorageQuotaBanner($('storage-quota-banner'));
+    renderStorageQuotaBanner($('storage-quota-banner-review'));
+    renderStorageMeter();
+  };
+
+  function syncOfflineBanner() {
+    const banner = $('offline-banner');
+    if (!banner) return;
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    banner.classList.toggle('hidden', !offline);
+    if (offline) banner.removeAttribute('hidden');
+    else banner.setAttribute('hidden', '');
+  }
+  api.syncOfflineBanner = syncOfflineBanner;
+  /** @type {'saved'|'saving'|'error'} */
+  let saveStatus = 'saved';
+  /** @type {boolean} */
+  let settingsPanelOpen = false;
+  /** @type {boolean} */
+  let homeOpen = false;
+
+  api.setSaveStatus = (status) => {
+    saveStatus = status === 'saving' || status === 'error' ? status : 'saved';
+    const el = $('topbar-save-status');
+    if (!el) return;
+    const loc = getSession()?.settings?.locale;
+    el.dataset.status = saveStatus;
+    if (saveStatus === 'saving') el.textContent = t('chrome.saveStatus.saving', loc);
+    else if (saveStatus === 'error') el.textContent = t('chrome.saveStatus.error', loc);
+    else el.textContent = t('chrome.saveStatus.saved', loc);
+  };
+
+  api.updateAppChrome = () => {
+    const session = getSession();
+    const loc = session?.settings?.locale;
+    const title = deriveSessionTitle(session, { locale: loc });
+    const envEl = $('topbar-env-name');
+    if (envEl) {
+      envEl.textContent = title || t('chrome.noActiveEnv', loc);
+    }
+    const progressWrap = $('topbar-progress-wrap');
+    const progressBar = $('topbar-progress-bar');
+    const progressText = $('topbar-progress-text');
+    const { done, total } = measureProgressForSession(session);
+    if (progressWrap) {
+      const show = total > 0 || session?.stage === 'guided_measure' || session?.stage === 'review';
+      progressWrap.hidden = !show;
+      if (show) {
+        const pct = total ? Math.round((done / total) * 100) : 0;
+        if (progressBar) progressBar.style.width = `${pct}%`;
+        if (progressText)
+          progressText.textContent = t('chrome.progressShort', loc, {
+            done: String(done),
+            total: String(total),
+          });
+      }
+    }
+    api.setSaveStatus?.(saveStatus);
+  };
+
+  api.persist = () => {
+    api.setSaveStatus?.('saving');
+    const r = library.persist();
+    if (!r.ok) {
+      banners.showStorageError(r.error, 'error');
+      api.refreshStorageQuotaBanners();
+      api.setSaveStatus?.('error');
+      api.updateAppChrome?.();
+      return r;
+    }
+    if (r.warning) {
+      banners.showStorageError(r.warning, 'warn');
+    } else {
+      try {
+        const est = ctx.storage.estimateAsbuildoStorage();
+        const pressure = ctx.storage.evaluateStoragePressure(est.bytes);
+        if (pressure.level === 'hard') banners.showStorageError(pressure.message, 'error');
+        else if (pressure.level === 'soft') banners.showStorageError(pressure.message, 'warn');
+      } catch {
+        /* private mode */
+      }
+    }
+    api.refreshStorageQuotaBanners();
+    api.renderLibraryPanel();
+    api.setSaveStatus?.('saved');
+    api.updateAppChrome?.();
+    return r;
+  };
+
+  Object.assign(api, createPhotoGalleries(api));
+  Object.assign(api, createScopeControls(api));
+  Object.assign(api, createLibraryUi(api));
+  Object.assign(api, createReviewUi(api));
+  Object.assign(api, createGuideHandlers(api));
+  Object.assign(api, createAiHandlers(api));
+
+  function restoreStepIndexFromSession() {
+    guide.restoreStepIndex();
+  }
+
+  // Achado #1 da auditoria de fluidez: nenhuma transição de estágio/etapa/
+  // modo rolava a página — como o app inteiro é um único documento rolável
+  // (sem scroll interno por painel), trocar de tela deixava o usuário
+  // olhando pro meio da tela anterior (confirmado ao vivo: título ~800px
+  // acima da área visível após "Próxima etapa"). Um helper único, chamado
+  // em toda troca de tela/etapa/modo.
+  function scrollToTop() {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }
+  api.scrollToTop = scrollToTop;
+
+  function setStageVisibility() {
+    const stage = getSession().stage;
+    const showSettings = settingsPanelOpen;
+    // Home (Ambientes) e o levantamento (Escopo/Medir/Revisar) são
+    // mutuamente exclusivos — Ajustes some tudo, igual antes.
+    const showHome = !showSettings && homeOpen;
+    const showSurvey = !showSettings && !homeOpen;
+    $('panel-settings')?.classList.toggle('hidden', !showSettings);
+    if ($('panel-settings')) {
+      if (showSettings) $('panel-settings')?.removeAttribute('hidden');
+      else $('panel-settings')?.setAttribute('hidden', '');
+    }
+    $('panel-home')?.classList.toggle('hidden', !showHome);
+    if ($('panel-home')) {
+      if (showHome) $('panel-home')?.removeAttribute('hidden');
+      else $('panel-home')?.setAttribute('hidden', '');
+    }
+    $('panel-intake')?.classList.toggle('hidden', !showSurvey || stage !== 'intake');
+    $('panel-guide')?.classList.toggle('hidden', !showSurvey || stage !== 'guided_measure');
+    $('panel-review')?.classList.toggle('hidden', !showSurvey || stage !== 'review');
+    $('app-stage-tabs')?.classList.toggle('hidden', !showSurvey);
+    $('badge-intake')?.classList.toggle('active', showSurvey && stage === 'intake');
+    $('badge-guide')?.classList.toggle('active', showSurvey && stage === 'guided_measure');
+    $('badge-review')?.classList.toggle('active', showSurvey && stage === 'review');
+    if (showSurvey && stage === 'guided_measure') {
+      // renderGuidePanel decide barra de polegar (oculta no menu Lista livre)
+      api.renderGuidePanel();
+    } else {
+      // Fora do guia: barra de polegar sempre oculta
+      const fieldBar = $('field-action-bar');
+      if (fieldBar) {
+        fieldBar.classList.add('hidden');
+        fieldBar.setAttribute('hidden', '');
+      }
+    }
+    if (showSurvey && stage === 'review') api.renderReview();
+    api.syncWakeLockForStage?.();
+    api.updateAppChrome?.();
+    scrollToTop();
+  }
+  api.setStageVisibility = setStageVisibility;
+
+  /**
+   * Abre a Home (Ambientes) — fora do fluxo de Levantamento (§2 da UX spec).
+   */
+  function openHomeView() {
+    intakeDraft.persistIntakeDraftNow();
+    homeOpen = true;
+    api.renderLibraryPanel();
+    setStageVisibility();
+  }
+  api.openHomeView = openHomeView;
+
+  /**
+   * Fecha a Home e volta para o levantamento (Escopo/Medir/Revisar) do
+   * ambiente ativo — chamada ao abrir/criar um ambiente a partir da Home.
+   */
+  function closeHomeView() {
+    homeOpen = false;
+    setStageVisibility();
+  }
+  api.closeHomeView = closeHomeView;
+
+  /**
+   * Dispatcher das abas do topo (Escopo/Medir/Revisar): reusa exatamente a
+   * navegação já validada (gate de foto+descrição, autosave da leitura
+   * pendente) — as abas são só uma forma nova de disparar o que "Continuar",
+   * "Ir à revisão" e "Anterior" já faziam.
+   * @param {'intake'|'guided_measure'|'review'} target
+   */
+  function onStageTabDom(target) {
+    if (homeOpen || settingsPanelOpen) return;
+    const stage = getSession().stage;
+    if (target === stage) return;
+    if (target === 'intake') {
+      api.backToIntakeDom?.();
+      return;
+    }
+    if (target === 'guided_measure') {
+      if (stage === 'review') api.backToGuideDom?.();
+      else api.onStartGuide?.();
+      return;
+    }
+    if (target === 'review') {
+      api.goToReviewDom?.();
+    }
+  }
+  api.onStageTabDom = onStageTabDom;
+
+  function openSettingsPanel() {
+    intakeDraft.persistIntakeDraftNow();
+    settingsPanelOpen = true;
+    const session = ensureSettings(getSession());
+    fillSettingsFormFromSession($, session);
+    renderStandardsChip($, session);
+    const expert = /** @type {HTMLInputElement|null} */ ($('cfg-expert-mode'));
+    if (expert) expert.checked = isExpertModeEnabled();
+    const wake = /** @type {HTMLInputElement|null} */ ($('cfg-wake-lock'));
+    if (wake) wake.checked = isWakeLockPreferred();
+    const sun = /** @type {HTMLInputElement|null} */ ($('cfg-sun-mode'));
+    if (sun) sun.checked = isSunModeEnabled();
+    renderStorageMeter();
+    const gloss = $('glossary-settings');
+    if (gloss) renderGlossary(gloss, { compact: false, locale: session.settings?.locale });
+    api.renderPrivacyCenter?.();
+    api.renderRecoveryCenter?.();
+    setStageVisibility();
+  }
+  api.openSettingsPanel = openSettingsPanel;
+
+  function closeSettingsPanel() {
+    // Aplicar settings do form ao fechar Ajustes
+    const session = setSessionSettings(getSession(), readSettingsFromForm($));
+    store.setState({ session });
+    api.persist();
+    settingsPanelOpen = false;
+    renderStandardsChip($, session);
+    setStageVisibility();
+    if (getSession().stage === 'intake') api.renderIntake();
+  }
+  api.closeSettingsPanel = closeSettingsPanel;
+
+  function openNewEnvironmentDialog() {
+    const dlg = $('new-env-dialog');
+    if (!dlg) return;
+    const loc = getSession()?.settings?.locale;
+    const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
+    if (input) input.value = '';
+    const err = $('new-env-error');
+    if (err) {
+      err.classList.add('hidden');
+      err.textContent = '';
+    }
+    dlg.classList.remove('hidden');
+    dlg.removeAttribute('hidden');
+    applyChromeI18n(dlg, loc);
+    input?.focus();
+  }
+  api.openNewEnvironmentDialog = openNewEnvironmentDialog;
+
+  function closeNewEnvironmentDialog() {
+    const dlg = $('new-env-dialog');
+    if (!dlg) return;
+    dlg.classList.add('hidden');
+    dlg.setAttribute('hidden', '');
+  }
+
+  function openOnboardingBanner() {
+    const el = $('onboarding-banner');
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.removeAttribute('hidden');
+  }
+
+  function closeOnboardingBanner() {
+    const el = $('onboarding-banner');
+    if (!el) return;
+    el.classList.add('hidden');
+    el.setAttribute('hidden', '');
+  }
+
+  function openOnboardingDialog() {
+    closeOnboardingBanner();
+    const dlg = $('onboarding-dialog');
+    if (!dlg) return;
+    dlg.classList.remove('hidden');
+    dlg.removeAttribute('hidden');
+    /** @type {HTMLSelectElement|null} */ ($('onboarding-unit'))?.focus();
+  }
+
+  function closeOnboardingDialog() {
+    const dlg = $('onboarding-dialog');
+    if (!dlg) return;
+    dlg.classList.add('hidden');
+    dlg.setAttribute('hidden', '');
+  }
+
+  // Banner não bloqueante (mesmo padrão do aviso de Modo experiente) — uma
+  // modal em tela cheia no boot travaria os testes E2E que interagem com o
+  // intake logo após page.goto() (achado ao medir: 21 specs quebrados).
+  function openOnboardingIfNeeded() {
+    if (hasOnboardingCompleted()) return;
+    openOnboardingBanner();
+  }
+
+  function onOnboardingSkip() {
+    markOnboardingCompleted();
+    closeOnboardingBanner();
+  }
+
+  function onOnboardingStart() {
+    const unit = /** @type {HTMLSelectElement|null} */ ($('onboarding-unit'))?.value;
+    const toleranceMm = Number(
+      /** @type {HTMLInputElement|null} */ ($('onboarding-tolerance'))?.value
+    );
+    const materialThicknessMm = Number(
+      /** @type {HTMLInputElement|null} */ ($('onboarding-material-thickness'))?.value
+    );
+    const edgeBandMm = Number(
+      /** @type {HTMLInputElement|null} */ ($('onboarding-edge-band'))?.value
+    );
+    /** @type {Record<string, unknown>} */
+    const patch = {};
+    if (unit === 'mm' || unit === 'cm' || unit === 'm') patch.unit = unit;
+    if (Number.isFinite(toleranceMm) && toleranceMm >= 0) patch.toleranceMm = toleranceMm;
+    if (Number.isFinite(materialThicknessMm) && materialThicknessMm >= 0)
+      patch.materialThicknessMm = materialThicknessMm;
+    if (Number.isFinite(edgeBandMm) && edgeBandMm >= 0) patch.edgeBandMm = edgeBandMm;
+    const session = setSessionSettings(getSession(), patch);
+    store.setState({ session });
+    api.persist();
+    markOnboardingCompleted();
+    closeOnboardingDialog();
+    if (getSession().stage === 'intake') api.renderIntake();
+  }
+
+  function wireExportMenu(toggleId, menuId) {
+    const toggle = $(toggleId);
+    const menu = $(menuId);
+    if (!toggle || !menu) return;
+    const close = () => {
+      menu.classList.add('hidden');
+      menu.setAttribute('hidden', '');
+      toggle.setAttribute('aria-expanded', 'false');
+    };
+    toggle.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const willOpen = menu.classList.contains('hidden') || menu.hasAttribute('hidden');
+      if (willOpen) {
+        menu.classList.remove('hidden');
+        menu.removeAttribute('hidden');
+        toggle.setAttribute('aria-expanded', 'true');
+      } else {
+        close();
+      }
+    });
+    menu.addEventListener('click', (ev) => {
+      if (/** @type {HTMLElement} */ (ev.target)?.closest?.('button')) close();
+    });
+    document.addEventListener('click', (ev) => {
+      if (menu.classList.contains('hidden')) return;
+      const t = /** @type {HTMLElement} */ (ev.target);
+      if (t === toggle || toggle.contains(t) || menu.contains(t)) return;
+      close();
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && !menu.classList.contains('hidden')) close();
+    });
+  }
+
+  function openHelpDrawer() {
+    const drawer = $('help-drawer');
+    if (!drawer) return;
+    const loc = getSession()?.settings?.locale;
+    const gloss = $('glossary-help');
+    if (gloss) renderGlossary(gloss, { compact: false, locale: loc });
+    drawer.classList.remove('hidden');
+    drawer.removeAttribute('hidden');
+  }
+  api.openHelpDrawer = openHelpDrawer;
+
+  function closeHelpDrawer() {
+    const drawer = $('help-drawer');
+    if (!drawer) return;
+    drawer.classList.add('hidden');
+    drawer.setAttribute('hidden', '');
+  }
+  api.closeHelpDrawer = closeHelpDrawer;
+
+  function renderIntake() {
+    // guideListSubview é efêmero (não vive em session, ver comentário em
+    // store.js) — sem resetar aqui, trocar de ambiente (abrir outro da
+    // biblioteca, restaurar snapshot, importar arquivo, "+ Novo ambiente",
+    // "← Voltar ao início") enquanto estava em 'form' (um passo aberto pela
+    // Lista livre) deixava o AMBIENTE SEGUINTE pousar direto no formulário
+    // do primeiro passo do catálogo em vez da lista — mesmo sendo um
+    // ambiente novo/diferente sem nenhuma etapa escolhida de propósito
+    // (achado ao revisar a troca de sessão depois dos fixes do guia). Todo
+    // "pular pra uma etapa específica" (openGuideAtStepId) passa por
+    // setStageVisibility(), não por renderIntake(), então não conflita.
+    // Modo Profissional: proPendingAction (escolha de tipo/parede-anfitriã/
+    // ângulo em andamento) e proActiveCreationQueue (campos ainda faltando
+    // no item recém-criado) são igualmente efêmeros — mesmo risco de
+    // vazamento entre ambientes que guideListSubview já documentava aqui.
+    store.setState({ guideListSubview: 'menu', proPendingAction: null, proActiveCreationQueue: null });
+    // Achado: trocar de ambiente (abrir outro da biblioteca, restaurar
+    // snapshot, importar arquivo, "+ Novo ambiente", reindexar) NÃO
+    // limpava lastAiAnalysis/lastAiSuggestedScope nem o visual "pronto"
+    // (azul/habilitado) do botão "Aplicar sugestão" — clicar Aplicar no
+    // ambiente NOVO aplicaria a sugestão de IA do ambiente ANTERIOR nele,
+    // um vazamento entre ambientes da mesma classe do já corrigido pro
+    // anotador de fotos. aiProxyAvailable fica de fora do reset (é fato do
+    // ambiente/servidor, não da sessão) — refreshAiStatus() já recarrega a
+    // contagem de fotos certa pro ambiente atual.
+    store.setState({ lastAiAnalysis: null, lastAiSuggestedScope: null });
+    // F4: rascunho do formulário de zonas não pode vazar entre ambientes.
+    api.resetPlanningZoneDraft?.();
+    api.setApplySuggestionReady?.(/** @type {HTMLButtonElement|null} */ ($('btn-ai-apply')), false);
+    const summary = $('ai-scope-summary');
+    if (summary) {
+      summary.textContent = '';
+      summary.classList.add('hidden');
+    }
+    void api.refreshAiStatus?.();
+    const session = api.syncEnsure();
+    renderIntakeStage({
+      $,
+      session,
+      fmt: api.fmt,
+      ensureSettings: () => ensureSettings(session),
+      ensureScope: () => ensureScope(session),
+      renderScopeControls: api.renderScopeControls,
+      renderLibraryPanel: api.renderLibraryPanel,
+      renderWidePhotoGallery: api.renderWidePhotoGallery,
+      renderClarifiedGalleries: api.renderClarifiedGalleries,
+      renderSessionPhotoStrips: api.renderSessionPhotoStrips,
+      refreshStorageQuotaBanners: api.refreshStorageQuotaBanners,
+    });
+    applyChromeI18n(document, session?.settings?.locale);
+    api.applyCaptureModeToIntake(
+      session.guideViewMode === 'list' ? 'list' : session.guideViewMode === 'pro' ? 'pro' : 'wizard'
+    );
+  }
+  api.renderIntake = renderIntake;
+
+  function wire() {
+    banners.showFileProtocolBanner();
+    library.restore();
+    guide.restoreStepIndex();
+    renderIntake();
+    setStageVisibility();
+    api.updateAppChrome?.();
+    document.body?.classList.toggle('expert-mode', isExpertModeEnabled());
+    document.body?.classList.toggle('sun-mode', isSunModeEnabled());
+    syncOfflineBanner();
+    openOnboardingIfNeeded();
+    try {
+      window.addEventListener('online', () => {
+        syncOfflineBanner();
+        // IA enfileirada offline (§7.7 da UX spec) roda sozinha 1× ao
+        // voltar a rede — sem precisar que o usuário clique de novo.
+        if (store.getState().aiPipelineQueued) void api.onAiPipeline?.();
+      });
+      window.addEventListener('offline', () => syncOfflineBanner());
+    } catch {
+      /* ignore */
+    }
+    wireInfoTips(document);
+    try {
+      window.addEventListener('storage', api.onStorageSync);
+      window.addEventListener('pagehide', () => intakeDraft.persistIntakeDraftNow());
+    } catch {
+      /* ignore */
+    }
+    $('photo-input')?.addEventListener('change', (ev) => {
+      api.onPhotoChange(/** @type {HTMLInputElement} */ (ev.target).files);
+    });
+    // Câmera primeiro + galeria secundária (achado §7.2 da UX spec — igual
+    // ao padrão já usado nas fotos de etapa do guia).
+    $('photo-input-gallery')?.addEventListener('change', (ev) => {
+      api.onPhotoChange(/** @type {HTMLInputElement} */ (ev.target).files);
+    });
+    $('btn-photo-camera')?.addEventListener('click', () => $('photo-input')?.click());
+    $('btn-photo-gallery')?.addEventListener('click', () => $('photo-input-gallery')?.click());
+    $('btn-ai-pipeline')?.addEventListener('click', () => void api.onAiPipeline());
+    $('btn-ai-apply')?.addEventListener('click', () => api.onAiApplyScope());
+    $('btn-ai-diff-apply')?.addEventListener('click', () => api.onAiDiffApply());
+    $('btn-ai-diff-cancel')?.addEventListener('click', () => api.onAiDiffCancel());
+    $('multi-tab-banner-dismiss')?.addEventListener('click', () => banners.dismissMultiTabBanner());
+    api.loadAiAutoPref();
+    api.renderPrivacyCenter();
+    api.renderRecoveryCenter();
+    $('btn-reindex-library')?.addEventListener('click', () => api.onReindexLibrary());
+    $('ai-auto-pipeline')?.addEventListener('change', () => api.saveAiAutoPref());
+    $('ai-photo-consent')?.addEventListener('change', (event) => {
+      const checked = Boolean(/** @type {HTMLInputElement} */ (event.currentTarget).checked);
+      const result = checked ? privacyAi.grantAiPhotoConsent() : privacyAi.revokeAiPhotoConsent();
+      api.renderPrivacyCenter();
+      if (!result.ok) {
+        const status = $('privacy-status');
+        if (status) {
+          status.textContent =
+            result.error || t('chrome.prefSaveFail', getSession()?.settings?.locale);
+        }
+      }
+    });
+    $('btn-revoke-ai-consent')?.addEventListener('click', () => {
+      privacyAi.revokeAiPhotoConsent();
+      api.renderPrivacyCenter();
+    });
+    $('btn-clear-all-data')?.addEventListener('click', () => void api.onClearAllLocalData());
+    wirePhotoLightbox(document);
+    wirePhotoAnnotator(document);
+    pwa.registerPwa();
+    void api.refreshAiStatus();
+    api.renderClarifiedGalleries();
+    api.renderSessionPhotoStrips();
+    $('btn-new-environment')?.addEventListener('click', api.onNewSession);
+    $('btn-start')?.addEventListener('click', api.onStartGuide);
+    for (const id of ['description', 'surveyor', 'tolerance']) {
+      $(id)?.addEventListener('input', () => intakeDraft.queueIntakeDraftPersist(id));
+    }
+    for (const id of ['cfg-unit', 'cfg-precision', 'cfg-object-order', 'cfg-room-order']) {
+      $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
+    }
+    $('cfg-locale')?.addEventListener('change', () => {
+      intakeDraft.queueIntakeDraftPersist('cfg-locale');
+      applyChromeI18n(document, /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value);
+      // module-checks/qty labels não têm data-i18n (são montados via JS a
+      // partir do catálogo de perfil/módulo — achado médio #8 da auditoria
+      // 2026-07-25); sem este re-render, o checklist de perfil/módulos
+      // ficava preso no locale de quando a tela abriu até o próximo toggle.
+      api.renderScopeControls();
+      void api.refreshAiStatus();
+    });
+    $('cfg-profile')?.addEventListener('change', () => {
+      intakeDraft.persistIntakeDraftNow();
+      const customProfiles = api.listCustomProfiles?.() || ctx.customProfiles?.list?.() || [];
+      store.setState({
+        session: setSurveyProfile(
+          getSession(),
+          /** @type {HTMLSelectElement} */ ($('cfg-profile')).value,
+          { customProfiles }
+        ),
+      });
+      api.persist();
+      api.renderScopeControls();
+    });
+    $('btn-save-custom-profile')?.addEventListener('click', () => api.onSaveCustomProfile?.());
+    $('btn-delete-custom-profile')?.addEventListener('click', () => api.onDeleteCustomProfile?.());
+    $('btn-save-measure')?.addEventListener('click', () => api.onSaveMeasureDom());
+    $('btn-field-confirm')?.addEventListener('click', () => api.onFieldConfirmDom?.());
+    $('btn-field-prev')?.addEventListener('click', () => api.onPrevDom());
+    $('btn-field-next')?.addEventListener('click', () => api.onNextDom());
+    // Barra fixa do Modo Profissional (#pro-action-bar) — HTML estático,
+    // wiring único aqui (mesmo padrão de #field-action-bar acima);
+    // visibilidade/estado são sincronizados a cada render em
+    // guideHandlers.js's renderGuidePanel().
+    $('pro-btn-add-wall')?.addEventListener('click', () => api.onProAddWallDom?.());
+    $('pro-btn-add-opening')?.addEventListener('click', () => api.onProAddOpeningStartDom?.());
+    $('pro-btn-toggle-close')?.addEventListener('click', () => api.onProToggleCloseDom?.());
+    $('btn-measure-na')?.addEventListener('click', () => api.onMarkAbsentDom());
+    $('btn-measure-redo')?.addEventListener('click', () => api.onRedoMeasureDom?.());
+    $('btn-clear-na')?.addEventListener('click', () => api.onClearAbsentDom());
+    $('na-reason-chips')?.addEventListener('click', (ev) => {
+      const btn = /** @type {HTMLElement|null} */ (
+        /** @type {HTMLElement} */ (ev.target).closest?.('[data-na-reason]')
+      );
+      const reason = btn?.getAttribute('data-na-reason');
+      if (reason === 'absent' || reason === 'inaccessible' || reason === 'later') {
+        api.onNaReasonDom?.(reason);
+      }
+    });
+    $('inst-d9')?.addEventListener('click', () => api.onInstrumentChipDom?.('d9'));
+    $('inst-tape')?.addEventListener('click', () => api.onInstrumentChipDom?.('tape'));
+    for (const id of ['r1', 'r2', 'r3']) {
+      $(id)?.addEventListener('input', () => api.updateLivePreviewFromForm?.());
+      $(id)?.addEventListener('keydown', (ev) =>
+        api.onReadingKeydown?.(
+          /** @type {KeyboardEvent} */ (ev),
+          /** @type {'r1'|'r2'|'r3'} */ (id)
+        )
+      );
+    }
+    $('btn-step-understand')?.addEventListener('click', () => {
+      const extra = $('step-didactic-extra');
+      const btn = $('btn-step-understand');
+      if (!extra || !btn) return;
+      const open = extra.classList.contains('hidden');
+      extra.classList.toggle('hidden', !open);
+      if (open) extra.removeAttribute('hidden');
+      else extra.setAttribute('hidden', '');
+      btn.setAttribute('aria-expanded', String(open));
+    });
+    // Autosave de anotações (sem botão "Salvar anotação")
+    $('free-notes')?.addEventListener('input', () => api.queueNoteAutosave?.());
+    $('btn-add-step-photo')?.addEventListener('click', () => $('step-photo-input')?.click());
+    $('btn-step-photo-camera')?.addEventListener('click', () => $('step-photo-input')?.click());
+    $('btn-step-photo-gallery')?.addEventListener('click', () =>
+      $('step-photo-input-gallery')?.click()
+    );
+    $('step-photo-input-gallery')?.addEventListener('change', (ev) => {
+      void api.onAddStepPhotos(/** @type {HTMLInputElement} */ (ev.target).files);
+      /** @type {HTMLInputElement} */ (ev.target).value = '';
+    });
+    $('btn-open-settings')?.addEventListener('click', () => api.openSettingsPanel?.());
+    $('btn-open-settings-from-chip')?.addEventListener('click', () => api.openSettingsPanel?.());
+    $('btn-settings-back')?.addEventListener('click', () => api.closeSettingsPanel?.());
+    $('btn-open-home')?.addEventListener('click', () => api.openHomeView?.());
+    $('btn-home-back')?.addEventListener('click', () => api.closeHomeView?.());
+    $('expert-mode-suggest-enable')?.addEventListener('click', () => {
+      setExpertModeEnabled(true);
+      markExpertModeSuggestionShown();
+      banners.dismissExpertModeSuggestBanner();
+      const cb = /** @type {HTMLInputElement|null} */ ($('cfg-expert-mode'));
+      if (cb) cb.checked = true;
+    });
+    $('expert-mode-suggest-dismiss')?.addEventListener('click', () => {
+      markExpertModeSuggestionShown();
+      banners.dismissExpertModeSuggestBanner();
+    });
+    $('badge-intake')?.addEventListener('click', () => api.onStageTabDom?.('intake'));
+    $('badge-guide')?.addEventListener('click', () => api.onStageTabDom?.('guided_measure'));
+    $('badge-review')?.addEventListener('click', () => api.onStageTabDom?.('review'));
+    $('btn-open-help')?.addEventListener('click', () => api.openHelpDrawer?.());
+    document.querySelectorAll('[data-help-close]').forEach((el) => {
+      el.addEventListener('click', () => api.closeHelpDrawer?.());
+    });
+    // Diálogo + Novo ambiente
+    document.querySelectorAll('[data-new-env-cancel]').forEach((el) => {
+      el.addEventListener('click', () => closeNewEnvironmentDialog());
+    });
+    $('new-env-chips')?.addEventListener('click', (ev) => {
+      const btn = /** @type {HTMLElement|null} */ (
+        /** @type {HTMLElement} */ (ev.target).closest?.('.new-env-chip')
+      );
+      if (!btn) return;
+      const name = btn.getAttribute('data-name') || '';
+      const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
+      if (input) {
+        input.value = name;
+        if (!name) input.focus();
+        else input.focus();
+      }
+    });
+    $('btn-new-env-confirm')?.addEventListener('click', () => {
+      const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
+      const name = input?.value?.trim() || '';
+      const err = $('new-env-error');
+      if (!name) {
+        if (err) {
+          err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);
+          err.classList.remove('hidden');
+        }
+        return;
+      }
+      const r = api.createNewEnvironmentWithName?.(name);
+      if (r && !r.ok) {
+        if (err) {
+          err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);
+          err.classList.remove('hidden');
+        }
+        return;
+      }
+      closeNewEnvironmentDialog();
+    });
+    $('new-env-name')?.addEventListener('keydown', (ev) => {
+      if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') {
+        ev.preventDefault();
+        $('btn-new-env-confirm')?.click();
+      }
+    });
+    $('btn-onboarding-start')?.addEventListener('click', () => onOnboardingStart());
+    $('btn-onboarding-open')?.addEventListener('click', () => openOnboardingDialog());
+    $('btn-onboarding-skip')?.addEventListener('click', () => onOnboardingSkip());
+    // Settings form changes: queue draft + refresh chip when applicable
+    for (const id of ['cfg-material-thickness', 'cfg-edge-band']) {
+      $(id)?.addEventListener('input', () => intakeDraft.queueIntakeDraftPersist(id));
+      $(id)?.addEventListener('change', () => {
+        intakeDraft.queueIntakeDraftPersist(id);
+        const session = setSessionSettings(getSession(), readSettingsFromForm($));
+        store.setState({ session });
+        renderStandardsChip($, session);
+        api.updateAppChrome?.();
+      });
+    }
+    $('cfg-expert-mode')?.addEventListener('change', (ev) => {
+      const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);
+      setExpertModeEnabled(on);
+      document.body?.classList.toggle('expert-mode', on);
+    });
+    $('cfg-sun-mode')?.addEventListener('change', (ev) => {
+      const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);
+      setSunModeEnabled(on);
+      document.body?.classList.toggle('sun-mode', on);
+    });
+    $('cfg-wake-lock')?.addEventListener('change', (ev) => {
+      const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);
+      setWakeLockPreferred(on);
+      const status = $('wake-lock-status');
+      if (on) {
+        void requestWakeLock().then((r) => {
+          if (status) {
+            status.textContent = r.active
+              ? 'Tela acesa ativa durante a coleta.'
+              : r.error === 'unsupported'
+                ? 'Wake Lock não suportado neste navegador.'
+                : `Wake Lock indisponível: ${r.error || 'erro'}`;
+          }
+        });
+      } else {
+        void releaseWakeLock();
+        if (status) status.textContent = '';
+      }
+    });
+    $('step-photo-input')?.addEventListener('change', (ev) => {
+      void api.onAddStepPhotos(/** @type {HTMLInputElement} */ (ev.target).files);
+    });
+    $('btn-next')?.addEventListener('click', () => api.onNextDom());
+    $('btn-prev')?.addEventListener('click', () => api.onPrevDom());
+    $('btn-to-review')?.addEventListener('click', () => api.goToReviewDom());
+    $('btn-back-intake')?.addEventListener('click', () => api.backToIntakeDom());
+    $('btn-guide-mode-wizard')?.addEventListener('click', () => api.onSetGuideModeDom('wizard'));
+    $('btn-guide-mode-list')?.addEventListener('click', () => api.onSetGuideModeDom('list'));
+    $('btn-capture-mode-wizard')?.addEventListener('click', () =>
+      api.onSetCaptureModeDom('wizard')
+    );
+    $('btn-capture-mode-list')?.addEventListener('click', () => api.onSetCaptureModeDom('list'));
+    $('btn-capture-mode-pro')?.addEventListener('click', () => api.onSetCaptureModeDom('pro'));
+    $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());
+    $('btn-back-guide')?.addEventListener('click', () => api.backToGuideDom());
+    $('btn-new')?.addEventListener('click', api.onNewSession);
+    $('btn-download-session')?.addEventListener('click', () => api.onDownloadSession(false));
+    $('btn-download-session-with-media')?.addEventListener('click', () =>
+      api.onDownloadSession(true)
+    );
+    $('btn-download-session-intake')?.addEventListener('click', () => api.onDownloadSession(false));
+    $('btn-download-session-media-intake')?.addEventListener('click', () =>
+      api.onDownloadSession(true)
+    );
+    wireExportMenu('btn-export-session-toggle', 'export-session-menu');
+    wireExportMenu('btn-export-session-toggle-intake', 'export-session-menu-intake');
+    $('session-file-input')?.addEventListener('change', (ev) => {
+      const f = /** @type {HTMLInputElement} */ (ev.target).files?.[0];
+      void api.onImportSessionFile(
+        f,
+        /** @type {HTMLSelectElement|null} */ ($('import-mode-review'))?.value || 'new'
+      );
+      /** @type {HTMLInputElement} */ (ev.target).value = '';
+    });
+    $('session-file-input-intake')?.addEventListener('change', (ev) => {
+      const f = /** @type {HTMLInputElement} */ (ev.target).files?.[0];
+      void api.onImportSessionFile(
+        f,
+        /** @type {HTMLSelectElement|null} */ ($('import-mode-intake'))?.value || 'new'
+      );
+      /** @type {HTMLInputElement} */ (ev.target).value = '';
+    });
+    $('btn-copy-export')?.addEventListener('click', async () => {
+      const area = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
+      if (!area) return;
+      area.select();
+      const loc = getSession()?.settings?.locale;
+      const copyMsg = $('copy-msg');
+      try {
+        await navigator.clipboard.writeText(area.value);
+        if (copyMsg) copyMsg.textContent = t('chrome.copied', loc);
+      } catch {
+        document.execCommand('copy');
+        if (copyMsg) copyMsg.textContent = t('chrome.copiedFallback', loc);
+      }
+    });
+    $('btn-refresh-export')?.addEventListener('click', () => {
+      const t = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
+      if (t) t.value = api.buildExportText();
+    });
+    $('export-mode')?.addEventListener('change', () => {
+      const t = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
+      if (t) t.value = api.buildExportText();
+    });
+    $('btn-signature-clear')?.addEventListener('click', () => api.onSignatureClear());
+    $('btn-download-report-pdf')?.addEventListener('click', () =>
+      api.onDownloadIllustratedReport()
+    );
+    $('btn-add-slope')?.addEventListener('click', api.onAddSlope);
+    $('btn-suggest-extremes')?.addEventListener('click', api.onSuggestExtremes);
+  }
+
+  return {
+    wire,
+    persist: api.persist,
+    refreshStorageQuotaBanners: api.refreshStorageQuotaBanners,
+    showMultiTabBanner: banners.showMultiTabBanner,
+    dismissMultiTabBanner: banners.dismissMultiTabBanner,
+    restoreStepIndexFromSession,
+    openGuideAtStepId: api.openGuideAtStepId,
+    renderMissingChecklist: api.renderMissingChecklist,
+    renderLibraryPanel: api.renderLibraryPanel,
+    renderWidePhotoGallery: api.renderWidePhotoGallery,
+    renderSessionPhotoStrips: api.renderSessionPhotoStrips,
+    onAiPipeline: api.onAiPipeline,
+    applyAiSuggestedScope: api.applyAiSuggestedScope,
+    shouldAutoRunAiPipeline: api.shouldAutoRunAiPipeline,
+    isAiAutoPipelineEnabled: api.isAiAutoPipelineEnabled,
+    onRestoreSnapshotAsNew: api.onRestoreSnapshotAsNew,
+    onStorageSync: api.onStorageSync,
+    renderIntake,
+    setStageVisibility,
+    renderGuideStep: api.renderGuideStep,
+    renderReview: api.renderReview,
+  };
+}

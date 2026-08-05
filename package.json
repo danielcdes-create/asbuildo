@@ -4,13 +4,38 @@
   "description": "Guia de as-built para leigos — marcenaria de precisão (Mileseey D9 Pro + trena 5 m)",
   "type": "module",
   "scripts": {
-    "start": "npx --yes serve -l 5173 .",
+    "start": "node scripts/dev-server.mjs",
+    "start:static": "serve -l tcp://127.0.0.1:5173 .",
+    "env:from-xsearch": "node scripts/copy-xai-env-from-xsearch.mjs",
     "test": "node --test test/**/*.test.js",
-    "serve": "npx --yes serve -l 5173 .",
-    "gen:illustrations": "node scripts/gen-guide-illustrations.mjs"
+    "audit": "node scripts/mega-audit.mjs",
+    "audit:pack": "node scripts/pack-audit-bundle.mjs",
+    "review": "node scripts/final-review.mjs",
+    "serve": "node scripts/dev-server.mjs",
+    "gen:illustrations": "node scripts/gen-guide-illustrations.mjs",
+    "lint": "eslint js scripts test --max-warnings 0",
+    "format": "prettier --write \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"*.json\" \"eslint.config.js\"",
+    "format:check": "prettier --check \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"*.json\" \"eslint.config.js\"",
+    "typecheck": "tsc -p jsconfig.json --noEmit && tsc -p jsconfig.check.json --noEmit",
+    "coverage": "node scripts/coverage-gate.mjs",
+    "probe": "node scripts/exhaustive-probe.mjs",
+    "pwa:build": "node scripts/build-pwa.mjs",
+    "pwa:check": "node scripts/build-pwa.mjs --check",
+    "browser:install": "playwright install chromium",
+    "browser:install:ci": "playwright install --with-deps chromium"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.19"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@types/node": "20.19.0",
+    "c8": "10.1.3",
+    "eslint": "^10.7.0",
+    "eslint-config-prettier": "^10.1.8",
+    "playwright": "^1.61.1",
+    "prettier": "^3.9.6",
+    "serve": "^14.2.6",
+    "typescript": "^7.0.2"
+  }
 }

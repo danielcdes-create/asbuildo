@@ -59,7 +59,7 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
       widePhotoDataUrl: 'data:image/png;base64,xx',
       toleranceMm: 3,
     });
-    assert.equal(h.surveyScope.profileId, 'generic');
+    assert.equal(h.surveyScope.profileId, 'essential');
     assert.equal(h.surveyScope.modules.core, true);
     assert.ok(h.settings.unit);
     assert.deepEqual(h.slopes, []);
@@ -77,26 +77,26 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
   it('export genérico não lista fridge como não coletada', () => {
     const s = createSession({ profileId: 'generic' });
     const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
-    assert.doesNotMatch(text, /fridge_width/);
-    assert.doesNotMatch(text, /stove_width/);
-    assert.match(text, /wall_A_length|perfil|generic/i);
+    assert.doesNotMatch(text, /fridge_1_width|fridge_width/);
+    assert.doesNotMatch(text, /stove_1_width|stove_width/);
+    assert.match(text, /wall_1_length|perfil|generic/i);
   });
 
   it('listFilledElementGroups respeita módulos desligados', () => {
     const settings = createProjectSettings();
     const measures = {
-      fridge_width: { asBuiltMm: 800 },
-      fridge_depth: { asBuiltMm: 600 },
-      fridge_height: { asBuiltMm: 1800 },
+      fridge_1_width: { asBuiltMm: 800 },
+      fridge_1_depth: { asBuiltMm: 600 },
+      fridge_1_height: { asBuiltMm: 1800 },
       door_1_width: { asBuiltMm: 800 },
       door_1_height: { asBuiltMm: 2100 },
     };
     const withKitchen = listFilledElementGroups(measures, settings, {
-      enabledModules: { core: true, kitchen_appliances: true, door: true },
+      enabledModules: { core: true, fridge: true, stove: true, door: true },
     });
     assert.ok(withKitchen.some((g) => g.id === 'fridge'));
     const noKitchen = listFilledElementGroups(measures, settings, {
-      enabledModules: { core: true, kitchen_appliances: false, door: true },
+      enabledModules: { core: true, fridge: false, stove: false, door: true },
     });
     assert.equal(
       noKitchen.some((g) => g.id === 'fridge'),
@@ -131,7 +131,7 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
 
   it('markMeasureAbsent + export no escopo genérico', () => {
     let s = createSession({ profileId: 'generic' });
-    s = markMeasureAbsent(s, 'baseboard_height', 'sem rodapé');
+    s = markMeasureAbsent(s, 'baseboard_1_height', 'sem rodapé');
     // baseboard só no export se módulo baseboard ativo (generic tem)
     const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
     assert.match(text, /AUSENTE|N\/A/);

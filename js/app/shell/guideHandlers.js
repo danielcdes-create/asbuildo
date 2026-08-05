@@ -1,0 +1,984 @@
+// @ts-check
+/**
+ * Guia de medidas: render da etapa + handlers DOM.
+ */
+
+import {
+  recordStepNote,
+  clampCurrentStepId,
+  setCurrentStepId,
+  canContinueSurvey,
+  displayMeasureTitle,
+  goToReview,
+  backToGuide,
+  setBasicDescription,
+  setSurveyProfile,
+  setSessionSettings,
+  advanceFromIntake,
+  addElementInstance,
+  markMeasureAbsent,
+  markMeasureLater,
+  setMeasureInstrument,
+  clearMeasureAbsent,
+} from '../../domain/session.js';
+import {
+  formatLabeledMeasure,
+  formatTripleStats,
+  getMeasureRole,
+} from '../../domain/dimensions.js';
+import { parseCountableStep, listAddableElements } from '../../domain/profiles.js';
+import { formatWorkUnitInput, unitLegend } from '../../domain/units.js';
+import {
+  renderGuideStage,
+  updateGuideProgress,
+  renderLiveMeasurePreview,
+} from '../../ui/guideView.js';
+import { renderFreeGuideList } from '../../ui/freeGuideView.js';
+import { renderProGuideView } from '../../ui/proGuideView.js';
+import {
+  walkProSequence,
+  isProSequenceItemStepId,
+  PRO_EXCLUDED_COUNT_KEYS,
+  proFieldPositionForStep,
+} from '../../domain/proSequence.js';
+import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
+import { naReasonNote } from '../../domain/measureField.js';
+import {
+  ensureSettings,
+  ensureScope,
+  stepsForSession,
+  measureStepsForSession,
+  measureProgressForSession,
+  readSettingsFromForm,
+} from '../sessionHelpers.js';
+import {
+  isWakeLockPreferred,
+  requestWakeLock,
+  releaseWakeLock,
+  playConfirmSound,
+} from '../../domain/fieldPrefs.js';
+
+/**
+ * @param {import('./domShell.js').ShellApi} api
+ */
+export function createGuideHandlers(api) {
+  const { $, store, guide, proSequence, intakeDraft, getSession, escapeHtml, fmt, fmtArea } = api;
+
+  function locale() {
+    return ensureSettings(getSession()).settings.locale;
+  }
+
+  function displayReadingInWorkUnit(mm) {
+    const s = ensureSettings(getSession());
+    return formatWorkUnitInput(mm, {
+      unit: s.settings.unit,
+      locale: s.settings.locale,
+    });
+  }
+
+  function renderFinalBox(entry) {
+    const box = $('final-box');
+    if (!box) return;
+    if (!entry) {
+      box.classList.add('hidden');
+      return;
+    }
+    box.classList.remove('hidden');
+    const s = ensureSettings(getSession());
+    const loc = s.settings.locale;
+    if (entry.notApplicable || entry.status === 'absent') {
+      box.classList.remove('recollect');
+      box.classList.add('absent-box');
+      const notes = entry.notes
+        ? `<div style="margin-top:0.35rem"><strong>${escapeHtml(t('guide.final.notes', loc))}</strong> ${escapeHtml(entry.notes)}</div>`
+        : '';
+      box.innerHTML = `<div class="value">${escapeHtml(t('guide.final.absentTitle', loc))}</div>
+      <div>${escapeHtml(t('guide.final.absentBody', loc))}</div>
+      ${notes}`;
+      return;
+    }
+    box.classList.remove('absent-box');
+    if (entry.needsRecollect || entry.asBuiltMm == null) {
+      box.classList.add('recollect');
+      const band =
+        entry.minMm != null && entry.maxMm != null
+          ? t('guide.final.interval', loc, {
+              min: fmt(entry.minMm),
+              max: fmt(entry.maxMm),
+            })
+          : '';
+      box.innerHTML = `<div class="value">${escapeHtml(t('guide.final.recollectTitle', loc))}</div>
+      <div>${escapeHtml(
+        t('guide.final.recollectBody', loc, {
+          tol: String(s.settings.toleranceMm),
+        })
+      )}${escapeHtml(band)}</div>`;
+    } else {
+      box.classList.remove('recollect');
+      const method = entry.usedMedianForOutlier
+        ? t('guide.final.methodMedian', loc)
+        : t('guide.final.methodMean', loc);
+      const step = stepsForSession(getSession())[store.getState().stepIndex];
+      const labeled =
+        step && step.kind === 'measure'
+          ? formatLabeledMeasure(step.id, entry.asBuiltMm, s.settings, {
+              face: entry.face,
+              // MEASURE_ROLES é domain layer (PT-BR fixo); labelOverride
+              // injeta a versão localizada de fora — achado médio #9 da
+              // auditoria 2026-07-25.
+              labelOverride: tMeasureLabel(step.id, getMeasureRole(step.id).label, loc),
+              axisWord: tAxisWord(loc),
+            })
+          : fmt(entry.asBuiltMm);
+      box.innerHTML = `
+      <div class="value">${escapeHtml(labeled)}</div>
+      <div><strong>${escapeHtml(t('guide.final.asBuilt', loc))}</strong> ${escapeHtml(method)} → ${fmt(entry.asBuiltMm)}</div>
+      <div><strong>${escapeHtml(t('guide.final.safe', loc))}</strong> ${fmt(entry.safeMm)}</div>
+      <div><strong>${escapeHtml(t('guide.final.stats', loc))}</strong> ${escapeHtml(formatTripleStats(entry, s.settings))}</div>
+      <div style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)">${escapeHtml(unitLegend(s.settings))}</div>`;
+    }
+  }
+
+  function renderGuideStep() {
+    const session = getSession();
+    // Modo Profissional nunca teve "ponto N de M" com sentido (a lista não
+    // é sequencial nem tem tamanho fixo) — computado ANTES de renderGuideStage
+    // pra usar session.currentStepId já correto (setado por quem navegou
+    // até aqui, mesma premissa de hideStepNav abaixo).
+    const isPro = session.guideViewMode === 'pro';
+    const proQueue = store.getState().proActiveCreationQueue;
+    const proFieldPosition =
+      isPro && session.currentStepId ? proFieldPositionForStep(session, session.currentStepId) : null;
+    const proActiveChain = isPro && Array.isArray(proQueue) && proQueue[0] === session.currentStepId;
+    const out = renderGuideStage({
+      $,
+      session,
+      setSession: (s) => store.setState({ session: s }),
+      stepIndex: store.getState().stepIndex,
+      setStepIndex: (n) => store.setState({ stepIndex: n }),
+      fmt,
+      escapeHtml,
+      displayReadingInWorkUnit,
+      // Achado #3 da auditoria de fluidez: a faixa numerada 1..N (step-nav)
+      // é outro "pular pra qualquer medida" — mostrá-la também quando a
+      // etapa foi aberta pela Lista livre duplica a navegação que o usuário
+      // acabou de usar. Some nesses casos; no Guiado continua normal. Modo
+      // Profissional entra aqui também (achado P0-4 da auditoria de UX): as
+      // faixas do catálogo estático não fazem sentido pra sequência livre.
+      hideStepNav: (session.guideViewMode === 'list' && store.getState().guideListSubview === 'form') || isPro,
+      proFieldPosition,
+      proActiveChain,
+      steps: () => stepsForSession(getSession()),
+      measureSteps: () => measureStepsForSession(getSession()),
+      measureProgress: () => measureProgressForSession(getSession()),
+      ensureSettings: () => ensureSettings(getSession()),
+      ensureScope: () => ensureScope(getSession()),
+      persist: () => api.persist(),
+      persistCurrentStepFromIndex: () => guide.persistCurrentStep(),
+      setStageVisibility: () => api.setStageVisibility(),
+      renderFinalBox,
+      renderStepAttachments: (id) => api.renderStepAttachments(id),
+      renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
+      renderSurveySketch: (...args) => api.renderSurveySketch(...args),
+      clampCurrentStepId,
+      setCurrentStepId,
+      canContinueSurvey,
+      displayMeasureTitle,
+      renderGuideStep,
+    });
+    store.setState({ session: out.session, stepIndex: out.stepIndex });
+    // Achado #4 da auditoria de fluidez: fica AQUI (depois do render acima),
+    // não em renderGuidePanel() — onNextDom/onPrevDom chamam
+    // renderGuideStep() direto, sem passar por renderGuidePanel(), então
+    // store.getState().stepIndex só fica correto depois que
+    // renderGuideStage já rodou (ela recalcula a partir de currentStepId).
+    // Fase 1 UI: btn-next NÃO vira mais "Ir à revisão" no último passo
+    // (fica desabilitado). Por isso #btn-to-review tem de permanecer
+    // visível no Guiado — escondê-lo na última etapa deixava o usuário
+    // sem caminho para a revisão. No Modo Livre (lista) o botão já é
+    // forçado visível em renderGuidePanel().
+    if (out.session.guideViewMode !== 'list') {
+      $('btn-to-review')?.classList.remove('hidden');
+    }
+    // Refoca Leitura 1 em toda etapa de medida nova — não só na 1ª visita da
+    // sessão (achado §4.e da UX spec: sem isto, cada Próxima/Anterior/toque
+    // no mapa de pontos exigia um toque manual extra no campo).
+    const stepNow = stepsForSession(out.session)[out.stepIndex];
+    if (stepNow?.kind === 'measure' && !isFreeListMenuShowing()) {
+      setTimeout(() => {
+        const r1el = /** @type {HTMLInputElement|null} */ ($('r1'));
+        if (!r1el) return;
+        // Não rouba o foco se r1/r2/r3 já têm conteúdo quando o timer
+        // disparar — sob carga, os 50ms podem atrasar o bastante pra
+        // atropelar a digitação em andamento (ex.: Playwright preenchendo r3
+        // no meio do caminho), roubando o foco de volta pra r1 e fazendo o
+        // texto da 3ª leitura cair no campo errado (corrida real achada ao
+        // investigar flake em test/guide-flow-fluidity.test.js). Evita tocar
+        // em document.activeElement de propósito — vários testes mockam
+        // apenas os nós usados por `$`, não um `document` completo.
+        const r2el = /** @type {HTMLInputElement|null} */ ($('r2'));
+        const r3el = /** @type {HTMLInputElement|null} */ ($('r3'));
+        const alreadyStarted = [r1el, r2el, r3el].some((el) => String(el?.value ?? '').trim());
+        if (alreadyStarted) return;
+        r1el.focus();
+      }, 50);
+    }
+  }
+
+  /**
+   * Barra de polegar só com formulário de **medida** visível (wizard ou
+   * lista+form). No menu da Lista livre (showList) fica escondida — senão
+   * Confirmar/‹/› gravam/avançam com o form oculto (achado skeptic Fase 2/3).
+   * @param {boolean} show
+   */
+  function setFieldActionBarVisible(show) {
+    const fieldBar = $('field-action-bar');
+    if (!fieldBar) return;
+    fieldBar.classList.toggle('hidden', !show);
+    if (show) fieldBar.removeAttribute('hidden');
+    else fieldBar.setAttribute('hidden', '');
+  }
+
+  /**
+   * true quando a UI está na lista livre (menu), sem formulário de etapa.
+   */
+  function isFreeListMenuShowing() {
+    const session = getSession();
+    const isMenuMode = session.guideViewMode === 'list' || session.guideViewMode === 'pro';
+    return isMenuMode && store.getState().guideListSubview !== 'form';
+  }
+
+  /**
+   * Dispatcher do painel do guia: decide entre lista livre (Modo Livre),
+   * builder sequencial (Modo Profissional) ou formulário de etapa de sempre
+   * (wizard, ou lista/pro com subview 'form' — uma linha/campo foi tocado).
+   * Chamado por setStageVisibility() e por qualquer ação que troque entre
+   * as sub-telas; renderGuideStep() continua fazendo só o formulário, sem
+   * saber que Modo Livre/Profissional existem.
+   *
+   * Modo Profissional NÃO tem troca em runtime pro Guiado/Lista livre (o
+   * percurso livre não cabe no catálogo fixo dos outros 2 modos — decisão
+   * de produto confirmada) — o segmented-control fica escondido por
+   * completo, não só desabilitado.
+   */
+  function renderGuidePanel() {
+    const session = getSession();
+    const mode = session.guideViewMode === 'list' ? 'list' : session.guideViewMode === 'pro' ? 'pro' : 'wizard';
+    const subview = store.getState().guideListSubview === 'form' ? 'form' : 'menu';
+    const showList = mode === 'list' && subview === 'menu';
+    const showPro = mode === 'pro' && subview === 'menu';
+    const inListForm = mode === 'list' && subview === 'form';
+    const inProForm = mode === 'pro' && subview === 'form';
+
+    const wizardBtn = /** @type {HTMLButtonElement|null} */ ($('btn-guide-mode-wizard'));
+    const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-guide-mode-list'));
+    wizardBtn?.setAttribute('aria-pressed', String(mode === 'wizard'));
+    listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
+    $('guide-mode-toggle-wrap')?.classList.toggle('hidden', mode === 'pro');
+
+    // Chip "Modo Profissional" no cabeçalho — único indicador de modo que
+    // sobra quando o segmented-control é escondido (achado P3-1 da
+    // auditoria de UX: nada na tela dizia em que modo o guia estava).
+    const modeBadge = $('guide-mode-badge');
+    if (modeBadge) {
+      modeBadge.classList.toggle('hidden', mode !== 'pro');
+      if (mode === 'pro') modeBadge.textContent = 'Modo Profissional';
+    }
+
+    // Modo Profissional mostra a lista não-posicional reaproveitada
+    // (segurança, pé-direito padrão, pilar, MEP, acabamentos, extras) JUNTO
+    // com o builder sequencial — não em vez dele. O builder cobre só o que
+    // é posicional (paredes/aberturas hospedadas), já filtrado fora da
+    // lista reaproveitada (isProSequenceItemStepId).
+    $('pro-other-measures-heading')?.classList.toggle('hidden', !showPro);
+    $('free-guide-list')?.classList.toggle('hidden', !(showList || showPro));
+    $('pro-guide-view')?.classList.toggle('hidden', !showPro);
+    $('guide-step-view')?.classList.toggle('hidden', showList || showPro);
+
+    // Barra fixa do Modo Profissional (#pro-action-bar) — só aparece no
+    // menu do builder e nunca junto de um picker aberto (a única ação
+    // válida ali é responder o picker) nem junto de #field-action-bar
+    // (achado P0-1 da auditoria de UX: os 3 botões viviam dentro do fluxo
+    // normal, a até 4 telas de rolagem com a timeline cheia).
+    const pendingAction = store.getState().proPendingAction;
+    const showProActionBar = showPro && !pendingAction;
+    const proActionBar = $('pro-action-bar');
+    proActionBar?.classList.toggle('hidden', !showProActionBar);
+    if (showProActionBar) {
+      const wallCount = (session.proSequence || []).filter((it) => it.kind === 'wall').length;
+      const addOpeningBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-add-opening'));
+      if (addOpeningBtn) addOpeningBtn.disabled = wallCount === 0;
+      const toggleCloseBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-toggle-close'));
+      if (toggleCloseBtn) {
+        toggleCloseBtn.disabled = wallCount < 3;
+        toggleCloseBtn.textContent = session.proSequenceClosed ? 'Reabrir perímetro' : 'Fechar perímetro';
+      }
+    }
+
+    // #guide-progress fica FORA do wrapper que alterna lista/formulário
+    // (visível nos dois), mas só renderGuideStage() (rodada abaixo, quando
+    // nem lista nem pro) atualizava a barra — abrir a sessão já em Lista
+    // livre deixava "Medidas aceitas: 0/0" travado. Atualiza aqui incondicional.
+    const { done, total, measured, na, recollect } = measureProgressForSession(session);
+    updateGuideProgress($, {
+      done,
+      total,
+      measured,
+      na,
+      recollect,
+      profileId: ensureScope(session).surveyScope.profileId,
+      locale: ensureSettings(session).settings.locale,
+    });
+
+    // Achado #2 da auditoria de fluidez: Anterior/Próxima ficavam visíveis e
+    // clicáveis por baixo da lista (não só quando um formulário estava
+    // aberto pela lista) — tocar neles mudava a etapa atual sem nada
+    // aparecer na tela. Escondidos em QUALQUER sub-tela do modo Lista
+    // livre/Profissional, não só na de formulário — nos dois não existe
+    // "próxima etapa" linear que faça sentido.
+    $('btn-prev')?.classList.toggle('hidden', mode === 'list' || mode === 'pro');
+    $('btn-next')?.classList.toggle('hidden', mode === 'list' || mode === 'pro');
+    // Chevrons ‹ › da barra de polegar também navegavam o array ESTÁTICO
+    // inteiro em modo pro (achado P0-3 da auditoria de UX: 6 toques em ‹ a
+    // partir de "Parede 4" levavam até "Soleira 1", abandonando a fila de
+    // criação em silêncio) — em modo pro não existe "etapa anterior/
+    // próxima" linear, então somem junto com btn-prev/btn-next.
+    $('btn-field-prev')?.classList.toggle('hidden', mode === 'pro');
+    $('btn-field-next')?.classList.toggle('hidden', mode === 'pro');
+    const backBtn = $('btn-back-to-list');
+    backBtn?.classList.toggle('hidden', !(inListForm || inProForm));
+    if (backBtn) backBtn.textContent = inProForm ? '◀ Voltar à sequência' : '◀ Voltar à lista';
+
+    // Na lista (menu), "Ir à revisão" é sempre a única saída visível — o
+    // cálculo de "última etapa do Guiado" (achado #4) fica em
+    // renderGuideStep(), chamado abaixo no branch de formulário, que roda
+    // de novo com o stepIndex já correto.
+    if (showList || showPro) $('btn-to-review')?.classList.remove('hidden');
+
+    if (showList) {
+      // Menu da lista: sem formulário — esconde barra de polegar.
+      setFieldActionBarVisible(false);
+      renderFreeGuideList({
+        $,
+        session,
+        steps: () => stepsForSession(getSession()),
+        measureSteps: () => measureStepsForSession(getSession()),
+        fmt,
+        escapeHtml,
+        onOpenStep: onOpenStepFromList,
+        listAddable: () => listAddableElements(ensureScope(getSession()).surveyScope),
+        onAddElement: onAddElementDom,
+      });
+    } else if (showPro) {
+      setFieldActionBarVisible(false);
+      renderFreeGuideList({
+        $,
+        session,
+        steps: () => stepsForSession(getSession()).filter((s) => !isProSequenceItemStepId(s.id)),
+        measureSteps: () => measureStepsForSession(getSession()).filter((s) => !isProSequenceItemStepId(s.id)),
+        fmt,
+        escapeHtml,
+        onOpenStep: onOpenStepFromList,
+        listAddable: () =>
+          listAddableElements(ensureScope(getSession()).surveyScope).filter(
+            (item) => !PRO_EXCLUDED_COUNT_KEYS.includes(item.countKey)
+          ),
+        onAddElement: onAddElementDom,
+      });
+      renderProGuideView({
+        $,
+        session,
+        escapeHtml,
+        fmt,
+        fmtArea,
+        pendingAction,
+        walk: walkProSequence(session),
+        onAddWall: onProAddWallDom,
+        onAddOpeningStart: onProAddOpeningStartDom,
+        onOpeningTypeChosen: onProOpeningTypeChosenDom,
+        onCancelPendingAction: onProCancelPendingActionDom,
+        onHostWallChosen: onProHostWallChosenDom,
+        onTurnChosen: onProTurnChosenDom,
+        onEditTurn: onProEditTurnDom,
+        onToggleWallDetail: onProToggleWallDetailDom,
+        onUndoLast: onProUndoLastDom,
+        onCloseSequence: onProCloseSequenceDom,
+        onReopenSequence: onProReopenSequenceDom,
+        onEditField: onOpenStepFromList,
+      });
+    } else {
+      renderGuideStep();
+    }
+  }
+
+  function onOpenStepFromList(stepId) {
+    const r = guide.openGuideAtStepId(stepId);
+    if (r.ok) {
+      renderGuidePanel();
+      api.scrollToTop();
+    }
+  }
+
+  // --- Modo Profissional: handlers DOM finos sobre proSequenceController ---
+  // Cada um só chama o controller (que já persiste/atualiza a store) e
+  // re-renderiza; nenhuma lógica de domínio mora aqui.
+
+  function onProAddWallDom() {
+    proSequence.onAddWall();
+    renderGuidePanel();
+    api.scrollToTop();
+  }
+
+  function onProAddOpeningStartDom() {
+    proSequence.onAddOpeningStart();
+    renderGuidePanel();
+  }
+
+  /** @param {string} typeId */
+  function onProOpeningTypeChosenDom(typeId) {
+    proSequence.onOpeningTypeChosen(typeId);
+    renderGuidePanel();
+  }
+
+  function onProCancelPendingActionDom() {
+    proSequence.onCancelPendingAction();
+    renderGuidePanel();
+  }
+
+  /**
+   * @param {string} typeId
+   * @param {string} hostWallId
+   */
+  function onProHostWallChosenDom(typeId, hostWallId) {
+    proSequence.onHostWallChosen(typeId, hostWallId);
+    renderGuidePanel();
+    api.scrollToTop();
+  }
+
+  /**
+   * @param {string} wallItemId
+   * @param {number} turnDeg
+   * @param {'left'|'right'} turnDirection
+   */
+  function onProTurnChosenDom(wallItemId, turnDeg, turnDirection) {
+    proSequence.onTurnChosen(wallItemId, turnDeg, turnDirection);
+    renderGuidePanel();
+  }
+
+  /** @param {string} wallItemId */
+  function onProEditTurnDom(wallItemId) {
+    store.setState({ proPendingAction: { kind: 'turn', wallItemId } });
+    renderGuidePanel();
+  }
+
+  /**
+   * @param {string} wallItemId
+   * @param {'height'|'ceilingDrop'|'plumb'} detail
+   * @param {boolean} enabled
+   */
+  function onProToggleWallDetailDom(wallItemId, detail, enabled) {
+    proSequence.onToggleWallDetail(wallItemId, detail, enabled);
+    renderGuidePanel();
+    if (enabled) api.scrollToTop();
+  }
+
+  function onProUndoLastDom() {
+    proSequence.onUndoLast();
+    renderGuidePanel();
+  }
+
+  function onProCloseSequenceDom() {
+    proSequence.onCloseSequence();
+    renderGuidePanel();
+  }
+
+  function onProReopenSequenceDom() {
+    proSequence.onReopenSequence();
+    renderGuidePanel();
+  }
+
+  /**
+   * Um único botão estático (#pro-btn-toggle-close, em #pro-action-bar)
+   * cobre as duas ações — o texto/estado já é sincronizado em
+   * renderGuidePanel() a partir de session.proSequenceClosed.
+   */
+  function onProToggleCloseDom() {
+    if (getSession().proSequenceClosed) onProReopenSequenceDom();
+    else onProCloseSequenceDom();
+  }
+
+  /**
+   * Id da primeira etapa da instância recém-criada (ex.: "Janela 2 —
+   * largura...") dentro do catálogo já filtrado pelo escopo ATUALIZADO —
+   * usa parseCountableStep (mesmo parser que isStepActive já usa) em vez de
+   * tentar reconstruir o id à mão, então funciona igual para qualquer tipo
+   * contável sem precisar conhecer o padrão de sufixos de cada um.
+   * @param {import('../../domain/session.js').Session} session
+   * @param {string} countKey
+   * @param {number} instance
+   * @returns {string|null}
+   */
+  function firstStepIdForAddedInstance(session, countKey, instance) {
+    const steps = stepsForSession(session);
+    const found = steps.find((s) => {
+      const parsed = parseCountableStep(s.id);
+      return parsed && parsed.kind === countKey && parsed.instance === instance;
+    });
+    return found ? found.id : null;
+  }
+
+  /**
+   * "+ Adicionar elemento" da Lista livre (F1.b,
+   * docs/PLANO-EVOLUCAO-PLANEJAMENTO.md): liga o módulo se preciso, soma 1
+   * à quantidade ativa, e pula direto para o formulário da nova instância —
+   * o usuário decide o que medir olhando o cômodo, sem voltar ao intake.
+   * @param {string} countKey
+   */
+  function onAddElementDom(countKey) {
+    const result = addElementInstance(getSession(), countKey);
+    if (result.atMax || result.addedInstance == null) return;
+    store.setState({ session: result.session });
+    const stepId = firstStepIdForAddedInstance(result.session, countKey, result.addedInstance);
+    if (!stepId) {
+      api.persist();
+      renderGuidePanel();
+      return;
+    }
+    const r = guide.openGuideAtStepId(stepId);
+    if (r.ok) {
+      renderGuidePanel();
+      api.scrollToTop();
+    }
+  }
+
+  /** @param {'wizard'|'list'} mode */
+  function onSetGuideModeDom(mode) {
+    // Mesma proteção do onNextDom/onBackToListDom: trocar de modo com
+    // leituras digitadas mas não salvas também perdia esse dado em
+    // silêncio ao trocar a tela de baixo do usuário.
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    guide.onSetGuideViewMode(mode);
+    renderGuidePanel();
+    api.scrollToTop();
+  }
+
+  function onBackToListDom() {
+    // Mesma proteção do onNextDom (achado #10 + revisão adversarial): sem
+    // isto, "Voltar à lista" com leituras digitadas mas não salvas perdia
+    // esse dado em silêncio — mesmo risco de "Próxima etapa", só que sem
+    // aviso nenhum antes desta correção.
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    // Modo Profissional: sair do formulário no meio de uma fila de criação
+    // abandona o resto da fila (o item fica parcialmente preenchido — dá
+    // pra completar depois via "Editar" na timeline; nunca perde o que já
+    // foi salvo). proPendingAction também reseta — não faz sentido reabrir
+    // um picker de ângulo/tipo depois de sair do formulário.
+    store.setState({ guideListSubview: 'menu', proActiveCreationQueue: null, proPendingAction: null });
+    renderGuidePanel();
+    api.scrollToTop();
+  }
+
+  function onSaveMeasureDom() {
+    // injeta instrumento selecionado no save via notes/opts — controller
+    // já lê face; instrument é grampado pós-save se necessário.
+    const r = guide.onSaveMeasure();
+    const msg = $('measure-msg');
+    const loc = locale();
+    if (r.reason === 'missing_custom_label' && msg) {
+      msg.className = 'alert warn';
+      msg.textContent = t('guide.msg.missingCustomLabel', loc);
+      msg.classList.remove('hidden');
+      return r;
+    }
+    // Persiste chip de instrumento no entry
+    if (r.ok !== false && r.stepId) {
+      const pressed = document.querySelector('.instrument-chip[aria-pressed="true"]');
+      const inst = pressed?.getAttribute('data-instrument') || null;
+      if (inst) {
+        store.setState({
+          session: setMeasureInstrument(getSession(), r.stepId, inst),
+        });
+        api.persist();
+      }
+    }
+    if (r.entry) renderFinalBox(r.entry);
+    if (msg && r.result) {
+      let text = r.result.ok
+        ? t('guide.msg.asBuiltOk', loc, {
+            asBuilt: fmt(r.result.asBuiltMm),
+            safe: fmt(r.result.safeMm),
+          })
+        : r.result.reason || t('guide.msg.recollectNeeded', loc);
+      const hasWarnings = Array.isArray(r.warnings) && r.warnings.length > 0;
+      if (hasWarnings) text += ' ' + r.warnings.join(' ');
+      msg.className = r.result.ok && !hasWarnings ? 'alert success' : 'alert warn';
+      msg.textContent = text;
+      msg.classList.remove('hidden');
+    }
+    // feedback tátil + sonoro best-effort (campo: olho no laser, não na tela)
+    try {
+      if (r.result?.ok && typeof navigator !== 'undefined' && navigator.vibrate) {
+        navigator.vibrate(30);
+      }
+      if (r.result?.ok) playConfirmSound();
+    } catch {
+      /* ignore */
+    }
+    renderGuideStep();
+    return r;
+  }
+
+  /**
+   * Confirmar na barra de polegar: salva e avança se OK.
+   * No-op no menu da Lista livre (form oculto).
+   */
+  function onFieldConfirmDom() {
+    if (isFreeListMenuShowing()) return;
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    if (!step || step.kind !== 'measure') return;
+    const r = onSaveMeasureDom();
+    if (r?.reason === 'missing_custom_label') return;
+    if (!r?.result?.ok) return;
+    if (getSession().guideViewMode === 'pro') {
+      // Modo Profissional não tem "próxima etapa" linear (a lista não é
+      // sequencial como o catálogo estático) — encadeia a fila de criação
+      // ativa se houver, senão volta pra timeline direto. Nunca cai no
+      // onNextDom() genérico, que andaria pra um step aleatório do array.
+      const outcome = proSequence.onProStepConfirmed(step.id);
+      renderGuidePanel();
+      // Se um picker (ex.: ângulo do canto) abriu em seguida, ele já rola
+      // pra si mesmo e foca o primeiro botão (renderProGuideView) — chamar
+      // scrollToTop() aqui por cima desfaria exatamente isso (achado P0-2
+      // da auditoria de UX: o picker abria fora da viewport).
+      if (!outcome?.nextAction) api.scrollToTop();
+      return;
+    }
+    onNextDom();
+  }
+
+  function onMarkAbsentDom() {
+    // Abre chips de motivo em vez de marcar direto
+    const chips = $('na-reason-chips');
+    if (chips) {
+      chips.classList.toggle('hidden');
+      return;
+    }
+    guide.onMarkAbsent();
+    const msg = $('measure-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = t('guide.msg.markedAbsent', locale());
+      msg.classList.remove('hidden');
+    }
+    renderGuideStep();
+  }
+
+  /**
+   * @param {'absent'|'inaccessible'|'later'} reason
+   */
+  function onNaReasonDom(reason) {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return;
+    const note = naReasonNote(reason, locale());
+    const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
+    if (notesEl && !notesEl.value.trim()) notesEl.value = note;
+    let session = state.session;
+    if (reason === 'later') {
+      session = markMeasureLater(session, step.id, notesEl?.value || note);
+    } else {
+      session = markMeasureAbsent(session, step.id, notesEl?.value || note);
+    }
+    store.setState({ session });
+    api.persist();
+    $('na-reason-chips')?.classList.add('hidden');
+    const msg = $('measure-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent =
+        reason === 'later'
+          ? 'Marcado para medir depois (pendência na revisão).'
+          : t('guide.msg.markedAbsent', locale());
+      msg.classList.remove('hidden');
+    }
+    renderGuideStep();
+  }
+
+  function onClearAbsentDom() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step) return;
+    // clearMeasureAbsent também limpa “later”
+    store.setState({ session: clearMeasureAbsent(state.session, step.id) });
+    api.persist();
+    const msg = $('measure-msg');
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = t('guide.msg.clearAbsent', locale());
+      msg.classList.remove('hidden');
+    }
+    renderGuideStep();
+  }
+
+  function onRedoMeasureDom() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return;
+    const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
+    const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
+    const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    if (r1) r1.value = '';
+    if (r2) r2.value = '';
+    if (r3) r3.value = '';
+    // limpa entry numérico mas preserva notes/attachments se houver
+    store.setState({ session: clearMeasureAbsent(state.session, step.id) });
+    const rest = { ...getSession().measures };
+    delete rest[step.id];
+    store.setState({ session: { ...getSession(), measures: rest } });
+    api.persist();
+    $('final-box')?.classList.add('hidden');
+    updateLivePreviewFromForm();
+    r1?.focus();
+  }
+
+  function updateLivePreviewFromForm() {
+    const s = ensureSettings(getSession());
+    const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
+    const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
+    const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    renderLiveMeasurePreview($, {
+      r1: r1?.value,
+      r2: r2?.value,
+      r3: r3?.value,
+      settings: s.settings,
+      toleranceMm: getSession().toleranceMm ?? s.settings.toleranceMm,
+      fmt,
+      locale: s.settings.locale,
+    });
+  }
+
+  /**
+   * Atualiza preview ao digitar leitura (enter avança em onReadingKeydown).
+   * @param {HTMLInputElement} [_el]
+   */
+  function onReadingInput(_el) {
+    updateLivePreviewFromForm();
+  }
+
+  /**
+   * @param {KeyboardEvent} ev
+   * @param {'r1'|'r2'|'r3'} id
+   */
+  function onReadingKeydown(ev, id) {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    if (id === 'r1') $('r2')?.focus();
+    else if (id === 'r2') $('r3')?.focus();
+    else if (id === 'r3') onFieldConfirmDom();
+  }
+
+  function onInstrumentChipDom(instrument) {
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    if (!step || step.kind !== 'measure') return;
+    store.setState({
+      session: setMeasureInstrument(getSession(), step.id, instrument),
+    });
+    api.persist();
+    const d9 = $('inst-d9');
+    const tape = $('inst-tape');
+    d9?.setAttribute('aria-pressed', String(instrument === 'd9'));
+    tape?.setAttribute('aria-pressed', String(instrument === 'tape'));
+  }
+
+  function syncWakeLockForStage() {
+    const stage = getSession().stage;
+    if (stage === 'guided_measure' && isWakeLockPreferred()) {
+      void requestWakeLock();
+    } else {
+      void releaseWakeLock();
+    }
+  }
+
+  function onSaveNoteDom() {
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    if (!step || step.kind === 'measure') return;
+    const free = /** @type {HTMLTextAreaElement|null} */ ($('free-notes'));
+    store.setState({
+      session: recordStepNote(getSession(), step.id, free?.value ?? ''),
+    });
+    api.persist();
+    api.renderStepAttachments(step.id);
+    api.updateAppChrome?.();
+  }
+
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let noteAutosaveTimer = null;
+
+  /**
+   * Autosave de anotações de etapa (debounce ~800 ms) — sem botão "Salvar".
+   */
+  function queueNoteAutosave() {
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    if (!step || step.kind === 'measure') return;
+    api.setSaveStatus?.('saving');
+    if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
+    noteAutosaveTimer = setTimeout(() => {
+      noteAutosaveTimer = null;
+      onSaveNoteDom();
+      api.setSaveStatus?.('saved');
+    }, 800);
+  }
+
+  /**
+   * Salva as leituras da etapa atual se houver algo digitado e ainda não
+   * confirmado (achado #10 da auditoria de fluidez: dava pra digitar as 3
+   * leituras, esquecer de tocar "Calcular as-built" e navegar embora — a
+   * etapa ficava pendente em silêncio). Reaproveita onSaveMeasureDom, que
+   * já existe e já mostra a mensagem de resultado.
+   * @returns {{ blocked: boolean }} blocked=true quando o salvamento foi
+   *   recusado (ex.: "medida extra" custom_1..5 sem nome) — quem chamou
+   *   deve permanecer na etapa atual, senão a leitura digitada some (achado
+   *   da revisão adversarial ao fix #10: sem este freio, o app avançava
+   *   mesmo com o salvamento recusado e o aviso sumia no re-render da
+   *   PRÓXIMA etapa antes do usuário conseguir ler).
+   */
+  function autoSaveCurrentMeasureIfNeeded() {
+    const currentStep = stepsForSession(getSession())[store.getState().stepIndex];
+    if (currentStep?.kind !== 'measure') return { blocked: false };
+    const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
+    const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
+    const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    const hasUnsavedInput = Boolean(r1?.value?.trim() || r2?.value?.trim() || r3?.value?.trim());
+    if (!hasUnsavedInput) return { blocked: false };
+    const saveResult = onSaveMeasureDom();
+    return { blocked: saveResult?.reason === 'missing_custom_label' };
+  }
+
+  function onNextDom() {
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    const r = guide.onNext();
+    if (r.kind === 'review') {
+      api.setStageVisibility();
+    } else {
+      $('measure-msg')?.classList.add('hidden');
+      renderGuideStep();
+      api.scrollToTop();
+    }
+  }
+
+  function onPrevDom() {
+    // Mesma proteção de onNextDom/onBackToListDom/onSetGuideModeDom: sem
+    // isto, digitar 3 leituras e tocar "Anterior" (em vez de "Próxima")
+    // perdia esse dado em silêncio do mesmo jeito.
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (guide.onPrev().ok) {
+      $('measure-msg')?.classList.add('hidden');
+      renderGuideStep();
+      api.scrollToTop();
+    }
+  }
+
+  function onStartGuide() {
+    intakeDraft.persistIntakeDraftNow();
+    let session = setBasicDescription(
+      getSession(),
+      /** @type {HTMLInputElement|null} */ ($('description'))?.value || ''
+    );
+    session = ensureScope(session);
+    const profileId =
+      /** @type {HTMLSelectElement|null} */ ($('cfg-profile'))?.value ||
+      session.surveyScope.profileId;
+    if (profileId !== session.surveyScope.profileId) {
+      const customProfiles = api.listCustomProfiles?.() || api.ctx.customProfiles?.list?.() || [];
+      session = setSurveyProfile(session, profileId, { customProfiles });
+    }
+    session = {
+      ...setSessionSettings(session, readSettingsFromForm($)),
+      surveyorName: /** @type {HTMLInputElement|null} */ ($('surveyor'))?.value?.trim() || '',
+      roomType: session.surveyScope.profileId,
+    };
+    const result = advanceFromIntake(session);
+    const err = $('intake-error');
+    if (!result.ok) {
+      if (err) {
+        err.textContent = /** @type {{ ok: false, session: object, reason: string }} */ (
+          result
+        ).reason;
+        err.classList.remove('hidden');
+      }
+      return;
+    }
+    store.setState({ session: result.session });
+    guide.restoreStepIndex();
+    guide.persistCurrentStep();
+    api.persist();
+    api.setStageVisibility();
+    syncWakeLockForStage();
+    // foco no 1º campo de leitura: renderGuideStep() (chamado dentro de
+    // setStageVisibility → renderGuidePanel) já cuida disso — achado §4.e.
+  }
+
+  function goToReviewDom() {
+    // Mesma proteção — "Ir à revisão" é a ação mais comum de sair do guia
+    // (fechar o levantamento); sem isto, a ÚLTIMA medida digitada mas não
+    // salva sumia bem na hora de gerar o relatório.
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    store.setState({ session: goToReview(getSession()) });
+    guide.persistCurrentStep();
+    api.persist();
+    api.setStageVisibility();
+  }
+
+  function backToIntakeDom() {
+    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    guide.persistCurrentStep();
+    store.setState({ session: { ...getSession(), stage: 'intake' } });
+    api.persist();
+    api.setStageVisibility();
+    api.renderIntake();
+  }
+
+  function backToGuideDom() {
+    store.setState({ session: backToGuide(getSession()) });
+    api.persist();
+    api.setStageVisibility();
+  }
+
+  return {
+    displayReadingInWorkUnit,
+    renderFinalBox,
+    renderGuideStep,
+    renderGuidePanel,
+    onOpenStepFromList,
+    onAddElementDom,
+    onSetGuideModeDom,
+    onBackToListDom,
+    onSaveMeasureDom,
+    onFieldConfirmDom,
+    setFieldActionBarVisible,
+    isFreeListMenuShowing,
+    onMarkAbsentDom,
+    onNaReasonDom,
+    onClearAbsentDom,
+    onRedoMeasureDom,
+    onInstrumentChipDom,
+    updateLivePreviewFromForm,
+    onReadingInput,
+    onReadingKeydown,
+    syncWakeLockForStage,
+    onSaveNoteDom,
+    queueNoteAutosave,
+    onNextDom,
+    onPrevDom,
+    onStartGuide,
+    goToReviewDom,
+    backToIntakeDom,
+    backToGuideDom,
+    // Modo Profissional — expostos pra wiring ÚNICO em domShell.js (barra
+    // fixa #pro-action-bar, HTML estático, não é re-renderizada a cada
+    // toque como o resto do painel do guia).
+    onProAddWallDom,
+    onProAddOpeningStartDom,
+    onProToggleCloseDom,
+  };
+}

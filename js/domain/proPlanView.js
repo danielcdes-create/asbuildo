@@ -1,0 +1,206 @@
+// @ts-check
+/**
+ * SVG puro (sem DOM) da planta horizontal do Modo Profissional — desenha o
+ * polígono livre (N paredes, ângulos reais) de walkProSequence(), incluindo
+ * aberturas REALMENTE posicionadas (diferença central em relação ao modo
+ * antigo: floorPlanLayout.js's listUnpositionedOpenings() só listava texto
+ * porque nunca havia parede-anfitriã estruturada — aqui há).
+ *
+ * Auto-contido: não envolve generateFloorPlanSvg (floorPlanView.js), cujo
+ * tratamento de abertura é só rodapé de texto e cujo transform interno não
+ * é reaproveitável para posições reais — mas importa os helpers de
+ * coordenada/string já exportados de lá (toSvg/fitTransform/escapeXml/
+ * fmtMm/unavailableSvg) em vez de reimplementá-los.
+ */
+
+import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
+import { headingVector } from './floorPlanLayout.js';
+
+/** @type {Record<string, string>} */
+const TYPE_COLOR = { door: '#3ecf8e', window: '#3d9cf0', niche: '#f0b93d', curtain: '#c98af0' };
+/** @type {Record<string, string>} */
+const TYPE_LABEL = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina' };
+
+/**
+ * Paletas do SVG — 'dark' é a original; 'sun' espelha os tokens de
+ * body.sun-mode (css/styles.css) pro Modo sol (alto contraste, leitura sob
+ * sol de obra), onde a paleta escura fixa ficava ilegível.
+ * @type {Record<'dark'|'sun', { bg: string, room: string, roomStroke: string, label: string, entry: string, title: string, gap: string, footerText: string, warn: string }>}
+ */
+const PALETTES = {
+  dark: {
+    bg: '#1a2332',
+    room: '#243044',
+    roomStroke: '#e8eef6',
+    label: '#3d9cf0',
+    entry: '#3ecf8e',
+    title: '#e8eef6',
+    gap: '#e0703d',
+    footerText: '#8b9cb3',
+    warn: '#e0703d',
+  },
+  sun: {
+    bg: '#ffffff',
+    room: '#f4f4f4',
+    roomStroke: '#0a0a0a',
+    label: '#0052cc',
+    entry: '#0a7a3d',
+    title: '#0a0a0a',
+    gap: '#b30000',
+    footerText: '#333333',
+    warn: '#b30000',
+  },
+};
+
+/**
+ * @param {import('./proSequence.js').ProWalkResult} walkResult
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @returns {string}
+ */
+export function generateProFloorPlanSvg(walkResult, opts = {}) {
+  const W = opts.width || 380;
+  const H = opts.height || 340;
+  const pal = PALETTES[opts.theme || 'dark'];
+
+  if (!walkResult.ok) {
+    return unavailableSvg(walkResult.reason || 'Planta indisponível.', opts);
+  }
+  if (walkResult.selfIntersections.length) {
+    const names = walkResult.selfIntersections.map((s) => `${s.aId} × ${s.bId}`).join(', ');
+    return unavailableSvg(
+      `O percurso se cruza — sentido de giro provavelmente errado em algum canto (${names}). Confira antes de continuar.`,
+      opts
+    );
+  }
+
+  const titleH = 26;
+  /** @type {string[]} */
+  const footerLines = [];
+  if (walkResult.hasInteriorGap) {
+    // Buraco no MEIO do percurso (não só cauda pendente) desloca todo o
+    // resto do desenho — nunca é só "prévia parcial" (achado P2-2 da
+    // auditoria de UX: o desenho fica geometricamente errado até a leitura
+    // que falta ser preenchida).
+    footerLines.push(
+      'Parede(s) sem leitura no meio do percurso — o desenho está deslocado até você medir. Não use esta prévia para conferir a forma.'
+    );
+  } else if (walkResult.missingWallCount > 0) {
+    footerLines.push(`${walkResult.missingWallCount} parede(s) ainda sem leitura — prévia parcial.`);
+  }
+  if (!walkResult.closed) {
+    footerLines.push('Perímetro ainda não fechado.');
+  } else if (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm) {
+    footerLines.push(
+      `Fechamento não bate: desvio de ${fmtMm(walkResult.closeGapMm)} (tolerância ${fmtMm(walkResult.toleranceMm)}).`
+    );
+  }
+  const footerH = footerLines.length ? 30 * footerLines.length + 10 : 0;
+  const pad = 20;
+
+  const t = fitTransform(walkResult.boundsMm, W, H - titleH - footerH, pad);
+  const shiftedT = { ...t, padTop: t.padTop + titleH };
+  const pts = walkResult.points.map((p) => toSvg(p, shiftedT));
+  const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const center = pts.reduce(
+    (acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }),
+    { x: 0, y: 0 }
+  );
+
+  const labels = walkResult.wallSegments.map((w) => {
+    const mid = toSvg(w.midpoint, shiftedT);
+    const dx = mid.x - center.x;
+    const dy = mid.y - center.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const offset = 13;
+    const lx = mid.x + (dx / len) * offset;
+    const ly = mid.y + (dy / len) * offset;
+    const isEntry = w.order === 1;
+    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="${
+      isEntry ? 'pfp-label pfp-entry' : 'pfp-label'
+    }">P${w.order} · ${escapeXml(fmtMm(w.mm))}</text>`;
+  });
+
+  const entrySeg = walkResult.wallSegments.find((w) => w.order === 1);
+  const entryMark = entrySeg
+    ? (() => {
+        const p = toSvg(entrySeg.from, shiftedT);
+        return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" class="pfp-entry-dot"/>`;
+      })()
+    : '';
+
+  // Marca de abertura: um traço SOBRE a parede, do comprimento real da
+  // abertura quando a largura já foi medida (proporcional — antes era um
+  // traço perpendicular de tamanho fixo, então uma porta de 800 mm e uma de
+  // 2.400 mm desenhavam idênticas — achado P2-3 da auditoria de UX).
+  // Sem largura ainda: mantém o traço perpendicular fixo como indicador de
+  // posição, sem inventar tamanho.
+  const FALLBACK_HALF_MARK_MM = 120;
+  const openingMarks = walkResult.openings
+    .filter((o) => o.point)
+    .map((o) => {
+      const point = /** @type {{x:number,y:number}} */ (o.point);
+      const widthMm = o.dimsMm.width ?? o.dimsMm.opening_width ?? null;
+      const color = TYPE_COLOR[o.typeId] || pal.roomStroke;
+      const label = TYPE_LABEL[o.typeId] || o.typeId;
+      if (widthMm != null && widthMm > 0) {
+        const { dx, dy } = headingVector(o.wallHeading);
+        const halfMm = widthMm / 2;
+        const mmA = { x: point.x - dx * halfMm, y: point.y - dy * halfMm };
+        const mmB = { x: point.x + dx * halfMm, y: point.y + dy * halfMm };
+        const a = toSvg(mmA, shiftedT);
+        const b = toSvg(mmB, shiftedT);
+        return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="5" stroke-linecap="round"><title>${escapeXml(label)} — ${escapeXml(fmtMm(widthMm))}</title></line>`;
+      }
+      const { dx, dy } = headingVector(o.wallHeading + 90);
+      const mmA = { x: point.x - dx * FALLBACK_HALF_MARK_MM, y: point.y - dy * FALLBACK_HALF_MARK_MM };
+      const mmB = { x: point.x + dx * FALLBACK_HALF_MARK_MM, y: point.y + dy * FALLBACK_HALF_MARK_MM };
+      const a = toSvg(mmA, shiftedT);
+      const b = toSvg(mmB, shiftedT);
+      return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="3" stroke-linecap="round"><title>${escapeXml(label)} — largura ainda não medida</title></line>`;
+    });
+
+  // Gap de fechamento: linha tracejada do fim ao início — nunca fecha
+  // silenciosamente, só ilustra o desvio real.
+  let gapMark = '';
+  if (
+    walkResult.wallSegments.length &&
+    (!walkResult.closed || (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm))
+  ) {
+    const last = walkResult.wallSegments[walkResult.wallSegments.length - 1];
+    const first = walkResult.wallSegments[0];
+    const a = toSvg(last.to, shiftedT);
+    const b = toSvg(first.from, shiftedT);
+    gapMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="pfp-gap"/>`;
+  }
+
+  const footerColor = walkResult.hasInteriorGap ? pal.warn : pal.footerText;
+  const footer = footerLines.length
+    ? `<foreignObject x="10" y="${H - footerH}" width="${W - 20}" height="${footerH}">
+    <div xmlns="http://www.w3.org/1999/xhtml" style="color:${footerColor};font:10.5px 'Segoe UI',system-ui,sans-serif;text-align:center;line-height:1.4">${footerLines
+      .map((l) => escapeXml(l))
+      .join('<br/>')}</div>
+  </foreignObject>`
+    : '';
+
+  const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
+  <style>
+    .pfp-bg { fill: ${pal.bg}; }
+    .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    .pfp-label { fill: ${pal.label}; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+    .pfp-entry { fill: ${pal.entry}; }
+    .pfp-entry-dot { fill: ${pal.entry}; }
+    .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
+  </style>
+  <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
+  <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
+  <polygon class="pfp-room" points="${poly}"/>
+  ${gapMark}
+  ${openingMarks.join('\n  ')}
+  ${entryMark}
+  ${labels.join('\n  ')}
+  ${footer}
+</svg>`;
+}

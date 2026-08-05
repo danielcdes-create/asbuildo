@@ -68,20 +68,21 @@ describe('guia as-built — cobertura e ferramentas', () => {
     }
   });
 
-  it('inclui coleta de rodapé (altura, espessura e notas)', () => {
+  it('inclui coleta de rodapé (altura, espessura e intro multi-trecho)', () => {
     const steps = getAllSteps();
     const ids = steps.map((s) => s.id);
-    assert.ok(ids.includes('baseboard_height'));
-    assert.ok(ids.includes('baseboard_thickness'));
-    assert.ok(ids.includes('baseboard_note'));
-    // nota de presença vem antes das medidas (flexibilidade por parede)
-    assert.ok(ids.indexOf('baseboard_note') < ids.indexOf('baseboard_height'));
-    const h = steps.find((s) => s.id === 'baseboard_height');
-    assert.match(h.title + h.how, /rodapé|NPA|piso|N\/A|onde existir/i);
+    assert.ok(ids.includes('baseboard_1_height'));
+    assert.ok(ids.includes('baseboard_1_thickness'));
+    assert.ok(ids.includes('baseboard_intro'));
+    assert.ok(ids.includes('baseboard_2_height')); // catálogo tem 1..N
+    // intro vem antes das medidas
+    assert.ok(ids.indexOf('baseboard_intro') < ids.indexOf('baseboard_1_height'));
+    const h = steps.find((s) => s.id === 'baseboard_1_height');
+    assert.match(h.title + h.how, /rodapé|NPA|piso|N\/A|trecho/i);
     assert.equal(h.kind, 'measure');
     assert.equal(h.unit, 'mm');
     assert.equal(h.required, false);
-    const th = steps.find((s) => s.id === 'baseboard_thickness');
+    const th = steps.find((s) => s.id === 'baseboard_1_thickness');
     assert.equal(th.required, false);
   });
 

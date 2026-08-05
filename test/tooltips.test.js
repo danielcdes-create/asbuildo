@@ -1,17 +1,22 @@
 import { describe, it } from 'node:test';
+import { readAppWiringSource } from './helpers/appWiringSource.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { QTY_UI, MODULE_DEFS } from '../js/domain/profiles.js';
+import { settingsTooltip } from '../js/domain/settings.js';
+import { createProjectSettings } from '../js/domain/settings.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
-const app = readFileSync(join(root, 'js/app.js'), 'utf8');
+const app = readAppWiringSource(root);
+const css = readFileSync(join(root, 'css/styles.css'), 'utf8');
 
-/** Campos de preenchimento que devem ter title= (tooltip nativo no hover). */
-const FIELD_IDS = [
-  'photo-input',
+/** Campos de intake/settings que devem ter ajuda no padrão “i” (não title nativo). */
+const LABEL_INFO_FIELDS = [
   'description',
+  'cfg-profile',
   'surveyor',
   'cfg-unit',
   'cfg-precision',
@@ -19,38 +24,84 @@ const FIELD_IDS = [
   'cfg-object-order',
   'cfg-room-order',
   'tolerance',
-  'r1',
-  'r2',
-  'r3',
-  'measure-notes',
-  'free-notes',
-  'slope-p1',
-  'slope-p2',
-  'slope-L',
-  'slope-dir',
-  'export-mode',
-  'export-text',
+  'cfg-material-thickness',
+  'cfg-edge-band',
 ];
 
-describe('tooltips orientativos (title) nos campos', () => {
-  for (const id of FIELD_IDS) {
-    it(`#${id} tem atributo title com texto útil`, () => {
-      // aceita title em qualquer ordem de atributos no mesmo elemento
-      const re = new RegExp(`id="${id}"[^>]*title="[^"]{20,}"|title="[^"]{20,}"[^>]*id="${id}"`);
-      assert.match(html, re, `campo #${id} precisa de title descritivo no HTML`);
-    });
-  }
-
-  it('app.js atualiza title das 3 leituras conforme a etapa', () => {
-    assert.match(app, /\$\('r1'\)\.title/);
-    assert.match(app, /\$\('r2'\)\.title/);
-    assert.match(app, /\$\('r3'\)\.title/);
-    assert.match(app, /Leitura 1 de 3|MESMO vão|MESMO lugar/);
+describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
+  it('index.html não usa title= (tooltips antigos removidos)', () => {
+    assert.doesNotMatch(html, /\stitle="/, 'não deve restar title= nativo no HTML');
   });
 
-  it('textos de tooltip usam linguagem simples (sem jargão excessivo nos campos principais)', () => {
-    assert.match(html, /foto de longe|cômodo inteiro/i);
-    assert.match(html, /3 vezes|medir de novo/i);
-    assert.match(html, /chão|piso/i);
+  it('campos de formulário do intake têm painel info-lbl-*', () => {
+    for (const id of LABEL_INFO_FIELDS) {
+      assert.match(
+        html,
+        new RegExp(`id="info-lbl-${id}"|aria-controls="info-lbl-${id}"`),
+        `campo ${id} precisa de info-tip (info-lbl-${id})`
+      );
+    }
+  });
+
+  it('botão info-tip-btn presente; sem title no botão i', () => {
+    assert.match(html, /class="info-tip-btn"/);
+    assert.doesNotMatch(html, /info-tip-btn[^>]*\stitle="/);
+    assert.match(css, /\.info-tip-btn/);
+    assert.match(app, /wireInfoTips|makeInfoTipBtn/);
+  });
+
+  it('módulos: sem title em row/qty/i', () => {
+    assert.doesNotMatch(app, /row\.title\s*=\s*def\.hint/);
+    assert.doesNotMatch(app, /qtySel\.title\s*=/);
+    assert.doesNotMatch(app, /btn\.title\s*=\s*(title|ariaLabel|navTip)/);
+  });
+
+  it('leituras usam aria-label (não title nativo)', () => {
+    assert.match(app, /setAttribute\(\s*['"]aria-label['"]/);
+    assert.doesNotMatch(app, /\$\('r1'\)\.title\s*=/);
+    assert.doesNotMatch(app, /\$\('r2'\)\.title\s*=/);
+    assert.doesNotMatch(app, /\$\('r3'\)\.title\s*=/);
+  });
+
+  it('textos de ajuda do produto continuam no HTML/painéis', () => {
+    assert.match(html, /foto|cômodo|anti-horár/i);
+    assert.match(html, /3 leituras|as-built|NPA/i);
+    assert.match(html, /Paredes|Larguras|info-modules|info-scope/i);
+  });
+
+  it('QTY_UI e MODULE_DEFS mantêm textos longos para painéis i', () => {
+    assert.equal(QTY_UI.wall.label, 'Paredes');
+    assert.ok(QTY_UI.wall.title.length >= 40);
+    assert.ok(QTY_UI.wall.shortHelp?.length >= 35);
+    for (const [id, def] of Object.entries(MODULE_DEFS)) {
+      assert.ok(def.hint && def.hint.length >= 80, `${id} hint curto`);
+    }
+  });
+
+  it('settingsTooltip alimenta painel settings (não title nativo)', () => {
+    const t = settingsTooltip(createProjectSettings());
+    assert.ok(t.length >= 60);
+    assert.match(t, /digite|recoleta|NPA|mm/i);
+    // D-P6: painel alimentado em intakeView
+    const intake = readFileSync(join(root, 'js/ui/intakeView.js'), 'utf8');
+    assert.match(intake, /settings-tooltip/);
+    assert.match(intake, /settingsTooltip/);
+  });
+
+  it('par no piso e prumo documentados', () => {
+    assert.match(QTY_UI.floor_pair.shortHelp, /dois pontos|2 pontos|chão/i);
+    assert.match(QTY_UI.wall_plumb.shortHelp, /parede|cai|em pé/i);
+    assert.match(html, /Par no piso|dois pontos no chão|2 pontos no chão|prumo|cai/i);
+  });
+
+  it('face Int/Ext e N/A documentados no HTML', () => {
+    assert.match(html, /face-int|Int[\s\S]{0,80}dentro|Lint/i);
+    assert.match(html, /face-ext|Ext[\s\S]{0,80}fora|fachada/i);
+    assert.match(html, /btn-measure-na|N\/A/);
+  });
+
+  it('library usa aria-label (não title) em Abrir/renomear/apagar', () => {
+    assert.match(app, /library-open.*aria-label|aria-label="Abrir ambiente/);
+    assert.doesNotMatch(app, /library-open[^>]*title=/);
   });
 });

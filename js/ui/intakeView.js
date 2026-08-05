@@ -1,0 +1,164 @@
+/**
+ * View do estágio intake (D-P6).
+ * Orquestração de sessão/persist fica no app; esta view preenche o DOM do painel.
+ */
+
+import { settingsTooltip, formatStandardsChip } from '../domain/settings.js';
+import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
+import { formatRoomBox } from '../domain/geometryHints.js';
+import { t } from '../domain/i18n.js';
+
+/**
+ * Preenche controles de Ajustes (ids estáveis cfg-* / tolerance) a partir da sessão.
+ * Usado no painel Ajustes e ao hidratar o intake (chip + forms fora do fluxo de campo).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ */
+export function fillSettingsFormFromSession($, session) {
+  const s = session?.settings || {};
+  const tol = $('tolerance');
+  if (tol)
+    /** @type {HTMLInputElement} */ (tol).value = String(
+      session.toleranceMm ?? s.toleranceMm ?? DEFAULT_TOLERANCE_MM
+    );
+  const unit = $('cfg-unit');
+  if (unit) /** @type {HTMLSelectElement} */ (unit).value = s.unit || 'mm';
+  const prec = $('cfg-precision');
+  if (prec) /** @type {HTMLSelectElement} */ (prec).value = String(s.precisionMm || 1);
+  const loc = $('cfg-locale');
+  if (loc) /** @type {HTMLSelectElement} */ (loc).value = s.locale || 'pt-BR';
+  const objOrd = $('cfg-object-order');
+  if (objOrd) /** @type {HTMLSelectElement} */ (objOrd).value = s.objectDimOrder || 'LPA';
+  const roomOrd = $('cfg-room-order');
+  if (roomOrd) /** @type {HTMLSelectElement} */ (roomOrd).value = s.roomDimOrder || 'CL';
+  const matTh = $('cfg-material-thickness');
+  if (matTh)
+    /** @type {HTMLInputElement} */ (matTh).value = String(
+      s.materialThicknessMm != null ? s.materialThicknessMm : 18
+    );
+  const edgeBand = $('cfg-edge-band');
+  if (edgeBand)
+    /** @type {HTMLInputElement} */ (edgeBand).value = String(
+      s.edgeBandMm != null ? s.edgeBandMm : 0.4
+    );
+  const tip = $('settings-tooltip');
+  if (tip)
+    tip.textContent = settingsTooltip(
+      /** @type {import('../domain/settings.js').ProjectSettings} */ (s)
+    );
+}
+
+/**
+ * Chip somente-leitura dos padrões no Escopo (Levantamento).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ */
+export function renderStandardsChip($, session) {
+  const chip = $('standards-chip-text');
+  if (!chip) return;
+  const s = session?.settings || {};
+  chip.textContent = formatStandardsChip(
+    {
+      ...s,
+      toleranceMm: session.toleranceMm ?? s.toleranceMm,
+    },
+    { locale: s.locale }
+  );
+  const label = $('standards-chip-label');
+  if (label) label.textContent = t('settings.standardsChip', s.locale);
+  const btn = $('btn-open-settings-from-chip');
+  if (btn) btn.textContent = t('settings.adjustStandards', s.locale);
+}
+
+/**
+ * @typedef {object} IntakeViewCtx
+ * @property {(id: string) => HTMLElement|null} $
+ * @property {import('../domain/session.js').Session} session
+ * @property {(mm: number|null|undefined) => string} fmt
+ * @property {() => void} ensureSettings
+ * @property {() => void} ensureScope
+ * @property {() => void} renderScopeControls
+ * @property {() => void} renderLibraryPanel
+ * @property {() => void} renderWidePhotoGallery
+ * @property {() => void} renderClarifiedGalleries
+ * @property {() => void} renderSessionPhotoStrips
+ * @property {() => void} refreshStorageQuotaBanners
+ */
+
+/**
+ * @param {IntakeViewCtx} ctx
+ */
+export function renderIntakeStage(ctx) {
+  const { $, session, fmt } = ctx;
+  ctx.ensureSettings();
+  ctx.ensureScope();
+  const s = session.settings;
+  const desc = $('description');
+  if (desc) /** @type {HTMLInputElement} */ (desc).value = session.basicDescription || '';
+  const surveyor = $('surveyor');
+  if (surveyor) /** @type {HTMLInputElement} */ (surveyor).value = session.surveyorName || '';
+  // Controles de config global moram em Ajustes; ainda preenchemos os ids
+  // (mesmo DOM) para o formulário de Ajustes e o chip refletirem a sessão.
+  fillSettingsFormFromSession($, session);
+  renderStandardsChip($, session);
+
+  ctx.renderScopeControls();
+  ctx.renderLibraryPanel();
+  ctx.renderWidePhotoGallery();
+  ctx.renderClarifiedGalleries();
+  ctx.renderSessionPhotoStrips();
+  ctx.refreshStorageQuotaBanners();
+
+  // D-G3: mini caixa do ambiente no intake (se houver medidas)
+  renderRoomBoxPanel($('room-box-intake'), session, s, fmt);
+
+  // Glossário compacto só no drawer de Ajuda / Ajustes — não repetir no Escopo.
+  const glossIntake = $('glossary-intake');
+  if (glossIntake) glossIntake.innerHTML = '';
+
+  const err = $('intake-error');
+  if (err) {
+    err.classList.add('hidden');
+    err.textContent = '';
+  }
+}
+
+/**
+ * Painel HTML da caixa C×L (D-G3).
+ * @param {HTMLElement|null} el
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ roomDimOrder?: string }} settings
+ * @param {(mm: number|null|undefined) => string} fmt
+ */
+export function renderRoomBoxPanel(el, session, settings, fmt) {
+  if (!el) return;
+  const box = formatRoomBox(session, {
+    roomDimOrder: settings?.roomDimOrder === 'LC' ? 'LC' : 'CL',
+    formatMm: (n) => fmt(n),
+  });
+  if (!box.ok && box.lengthMm == null && box.widthMm == null) {
+    el.className = 'alert hidden room-box-panel';
+    el.innerHTML = '';
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+  el.className = box.ok ? 'alert success room-box-panel' : 'alert warn room-box-panel';
+  const lines = box.labeled.map((l) => `<li>${escapeHtml(l)}</li>`).join('');
+  el.innerHTML = `<strong>${escapeHtml(box.summaryLine)}</strong>${
+    lines
+      ? `<ul style="margin:0.35rem 0 0;padding-left:1.2rem;font-size:0.85rem">${lines}</ul>`
+      : ''
+  }`;
+}
+
+/**
+ * @param {string} s
+ */
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

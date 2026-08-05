@@ -1,0 +1,57 @@
+// @ts-check
+/**
+ * Toast com "Desfazer" para ações reversíveis (§7.5 da UX spec) — substitui
+ * confirm() nativo em ações que não são destrutivo real. Destrutivo real
+ * (excluir ambiente, limpar todos os dados) continua com confirmação forte,
+ * fora daqui.
+ */
+
+/**
+ * @param {(id: string) => HTMLElement|null} $
+ * @returns {{ showUndoToast: (opts: { message: string, onUndo: () => void, timeoutMs?: number }) => void }}
+ */
+export function createToastHost($) {
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let hideTimer = null;
+
+  /**
+   * @param {{ message: string, onUndo: () => void, timeoutMs?: number }} opts
+   */
+  function showUndoToast(opts) {
+    const host = $('toast-host');
+    if (!host) {
+      // Sem host no DOM (ex.: teste unitário sem index.html real) — a ação
+      // já foi aplicada pelo chamador; só não há UI de desfazer.
+      return;
+    }
+    const timeoutMs = opts.timeoutMs ?? 6000;
+    if (hideTimer) clearTimeout(hideTimer);
+    host.innerHTML = '';
+    const toast = document.createElement('div');
+    toast.className = 'app-toast';
+    toast.setAttribute('role', 'status');
+    const msg = document.createElement('span');
+    msg.className = 'app-toast-msg';
+    msg.textContent = opts.message;
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'app-toast-undo';
+    undoBtn.textContent = 'Desfazer';
+    undoBtn.addEventListener('click', () => {
+      if (hideTimer) clearTimeout(hideTimer);
+      host.innerHTML = '';
+      opts.onUndo();
+    });
+    toast.appendChild(msg);
+    toast.appendChild(undoBtn);
+    host.innerHTML = '';
+    host.appendChild(toast);
+    host.classList.remove('hidden');
+    hideTimer = setTimeout(() => {
+      host.innerHTML = '';
+      host.classList.add('hidden');
+    }, timeoutMs);
+  }
+
+  return { showUndoToast };
+}

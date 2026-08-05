@@ -1,0 +1,614 @@
+/**
+ * Auditoria de sessão + catálogo: integra dados, corrige inconsistências sanáveis.
+ * Chamada no hydrate e ao entrar na revisão.
+ */
+
+import {
+  migrateMeasureIdsDetailed,
+  resolveCanonicalMeasureId,
+  isCustomMeasureId,
+} from './measureIds.js';
+import {
+  normalizeSurveyScope,
+  isStepActive,
+  inferModuleFromId,
+  STEP_MODULES,
+  parseCountableStep,
+} from './profiles.js';
+import { createProjectSettings } from './settings.js';
+import { faceAppliesToMeasure, defaultFaceForMeasure, normalizeFace } from './intExt.js';
+import { computeFloorLevelness, computeWallPlumb } from './plumb.js';
+import { GUIDE_STEPS } from './guide.js';
+import { stepsFromProSequence } from './proSequence.js';
+import { roundToPrecision } from './units.js';
+import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { normalizeSessionSlopes } from './slope.js';
+import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZones.js';
+
+/**
+ * @typedef {{
+ *   code: string,
+ *   severity: 'info'|'warn'|'error',
+ *   message: string,
+ *   fixed?: boolean,
+ *   detail?: string,
+ * }} AuditFinding
+ */
+
+/**
+ * @typedef {{
+ *   findings: AuditFinding[],
+ *   session: object,
+ *   fixedCount: number,
+ * }} AuditResult
+ */
+
+/**
+ * Normaliza e corrige uma sessão (medidas, scope, faces, aliases).
+ * @param {object} session
+ * @param {{ autoFix?: boolean, catalogSteps?: {id:string,kind?:string,defaultFace?:string|null}[] }} [opts]
+ * @returns {AuditResult}
+ */
+export function auditAndRepairSession(session, opts = {}) {
+  const autoFix = opts.autoFix !== false;
+  /** @type {AuditFinding[]} */
+  const findings = [];
+  let fixedCount = 0;
+
+  if (!session || typeof session !== 'object') {
+    return {
+      findings: [{ code: 'no_session', severity: 'error', message: 'Sessão inválida.' }],
+      session,
+      fixedCount: 0,
+    };
+  }
+
+  let s = { ...session };
+
+  // Mídia legada: remove qualquer payload remoto, SVG, MIME falso, assinatura
+  // inválida ou imagem acima do teto antes de migrar/mesclar medidas.
+  let unsafeMediaCount = 0;
+  const safeRecords = (raw) => {
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((record) => {
+      const safe = record && typeof record === 'object' && isSafeImageDataUrl(record.dataUrl);
+      if (!safe) unsafeMediaCount += 1;
+      return safe;
+    });
+  };
+  const safeWidePhotos = safeRecords(s.widePhotos);
+  const safeClarifiedPhotos = safeRecords(s.clarifiedPhotos);
+  let safeLegacyWidePhoto =
+    typeof s.widePhotoDataUrl === 'string' && s.widePhotoDataUrl ? s.widePhotoDataUrl : null;
+  if (safeLegacyWidePhoto && !isSafeImageDataUrl(safeLegacyWidePhoto)) {
+    unsafeMediaCount += 1;
+    safeLegacyWidePhoto = null;
+  }
+  const rawMediaMeasures = s.measures && typeof s.measures === 'object' ? s.measures : {};
+  /** @type {Record<string, object>} */
+  const mediaSafeMeasures = {};
+  for (const [key, entry] of Object.entries(rawMediaMeasures)) {
+    if (!entry || typeof entry !== 'object') continue;
+    mediaSafeMeasures[key] = {
+      ...entry,
+      attachments: safeRecords(entry.attachments),
+    };
+  }
+  if (unsafeMediaCount > 0) {
+    if (autoFix) {
+      s = {
+        ...s,
+        widePhotos: safeWidePhotos,
+        clarifiedPhotos: safeClarifiedPhotos,
+        widePhotoDataUrl: safeLegacyWidePhoto,
+        widePhotoName: safeLegacyWidePhoto ? s.widePhotoName : null,
+        measures: mediaSafeMeasures,
+      };
+      fixedCount += 1;
+    }
+    findings.push({
+      code: 'unsafe_attachment_stripped',
+      severity: 'warn',
+      message: `${unsafeMediaCount} mídia(s) legada(s) insegura(s) removida(s).`,
+      detail: 'Permitidos: JPEG, PNG, WebP e GIF com MIME/assinatura válidos e tamanho limitado.',
+      fixed: autoFix,
+    });
+  }
+
+  // Settings
+  const settings = createProjectSettings({
+    ...(s.settings || {}),
+    toleranceMm: typeof s.toleranceMm === 'number' ? s.toleranceMm : s.settings?.toleranceMm,
+  });
+  if (!s.settings || s.toleranceMm !== settings.toleranceMm) {
+    if (autoFix) {
+      s = { ...s, settings, toleranceMm: settings.toleranceMm };
+      fixedCount++;
+      findings.push({
+        code: 'settings_normalized',
+        severity: 'info',
+        message: 'Settings/tolerância normalizados.',
+        fixed: true,
+      });
+    }
+  } else {
+    s = { ...s, settings, toleranceMm: settings.toleranceMm };
+  }
+
+  // Scope
+  const scope = normalizeSurveyScope(s.surveyScope || { profileId: s.roomType });
+  if (JSON.stringify(scope) !== JSON.stringify(s.surveyScope)) {
+    if (autoFix) {
+      s = { ...s, surveyScope: scope, roomType: scope.profileId };
+      fixedCount++;
+      findings.push({
+        code: 'scope_normalized',
+        severity: 'info',
+        message: 'Escopo (perfil/módulos/quantidades) normalizado; core forçado.',
+        fixed: true,
+      });
+    }
+  } else {
+    s = { ...s, surveyScope: scope, roomType: scope.profileId };
+  }
+
+  // Migrate measure IDs
+  const rawMeasures = s.measures && typeof s.measures === 'object' ? s.measures : {};
+  const migration = migrateMeasureIdsDetailed(rawMeasures);
+  let measures = migration.measures;
+  if (migration.changed) {
+    fixedCount++;
+    findings.push({
+      code: 'ids_migrated',
+      severity: 'info',
+      message: 'IDs legados migrados para multi-instância (ex.: wall_A → wall_1).',
+      fixed: true,
+    });
+  }
+  for (const conflict of migration.conflicts) {
+    findings.push({
+      code: 'measure_alias_conflict',
+      severity: 'warn',
+      message: `[${conflict.canonicalId}] Colisão de aliases (${conflict.sourceIds.join(
+        ', '
+      )}); mantida a entrada mais completa/recente (${conflict.selectedSourceId}) e unidos notas/anexos seguros.`,
+      fixed: true,
+      detail: `sources=${conflict.sourceIds.join('|')}; selected=${conflict.selectedSourceId}`,
+    });
+  }
+
+  // Repair each measure entry
+  /** @type {Record<string, object>} */
+  const repaired = {};
+  for (const [key, entry] of Object.entries(measures)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = resolveCanonicalMeasureId(entry.id || key);
+    let e = { ...entry, id };
+
+    // Coerência status / N/A / recolecta
+    if (e.notApplicable || e.status === 'absent') {
+      if (e.asBuiltMm != null || e.finalMm != null || e.reading1 != null || e.needsRecollect) {
+        if (autoFix) {
+          e = {
+            ...e,
+            asBuiltMm: null,
+            finalMm: null,
+            safeMm: null,
+            reading1: null,
+            reading2: null,
+            reading3: null,
+            minMm: null,
+            maxMm: null,
+            meanMm: null,
+            medianMm: null,
+            spreadMm: null,
+            needsRecollect: false,
+            notApplicable: true,
+            status: 'absent',
+          };
+          fixedCount++;
+          findings.push({
+            code: 'na_cleared_numbers',
+            severity: 'warn',
+            message: `[${id}] N/A tinha números — limpos (não se inventa valor).`,
+            fixed: true,
+          });
+        }
+      } else {
+        e = { ...e, notApplicable: true, status: 'absent', needsRecollect: false };
+      }
+    } else if (e.needsRecollect || (e.asBuiltMm == null && e.reading1 != null)) {
+      e = { ...e, status: 'recollect', notApplicable: false };
+    } else if (e.asBuiltMm != null) {
+      e = { ...e, status: 'ok', notApplicable: false, needsRecollect: false };
+      // safeMm = min se faltar
+      if (e.safeMm == null && e.minMm != null && autoFix) {
+        e = { ...e, safeMm: e.minMm };
+        fixedCount++;
+        findings.push({
+          code: 'safe_from_min',
+          severity: 'info',
+          message: `[${id}] Seguro (mín) preenchido a partir de minMm.`,
+          fixed: true,
+        });
+      }
+      if (e.finalMm == null && autoFix) {
+        e = { ...e, finalMm: e.asBuiltMm };
+        fixedCount++;
+      }
+      const currentCanonical = Number(e.asBuiltMm);
+      if (Number.isFinite(currentCanonical)) {
+        const roundedCanonical = roundToPrecision(currentCanonical, settings.precisionMm);
+        const canonicalOutOfGrid = Math.abs(currentCanonical - roundedCanonical) > 1e-9;
+        const finalOutOfSync =
+          e.finalMm == null ||
+          !Number.isFinite(Number(e.finalMm)) ||
+          Math.abs(Number(e.finalMm) - roundedCanonical) > 1e-9;
+        if (canonicalOutOfGrid || finalOutOfSync) {
+          if (autoFix) {
+            // Mantém invariante safeMm ≤ asBuiltMm após quantizar a canônica.
+            let safeFixed = e.safeMm;
+            if (safeFixed != null && Number.isFinite(Number(safeFixed))) {
+              const safeRounded = roundToPrecision(Number(safeFixed), settings.precisionMm);
+              safeFixed = Math.min(safeRounded, roundedCanonical);
+            }
+            e = {
+              ...e,
+              asBuiltMm: roundedCanonical,
+              finalMm: roundedCanonical,
+              safeMm: safeFixed ?? e.safeMm,
+            };
+            fixedCount++;
+          }
+          findings.push({
+            code: 'canonical_precision_repaired',
+            severity: 'warn',
+            message: `[${id}] Cota canônica ${currentCanonical} mm normalizada para ${roundedCanonical} mm (grade ${settings.precisionMm} mm); estatísticas preservadas.`,
+            fixed: autoFix,
+          });
+        } else if (
+          autoFix &&
+          e.safeMm != null &&
+          Number.isFinite(Number(e.safeMm)) &&
+          Number(e.safeMm) > roundedCanonical
+        ) {
+          // safe acima do as-built (legado / quantização parcial) → clamp.
+          e = {
+            ...e,
+            safeMm: Math.min(
+              roundToPrecision(Number(e.safeMm), settings.precisionMm),
+              roundedCanonical
+            ),
+          };
+          fixedCount++;
+          findings.push({
+            code: 'safe_clamped_to_asbuilt',
+            severity: 'info',
+            message: `[${id}] safeMm ajustado para não exceder asBuiltMm (${roundedCanonical} mm).`,
+            fixed: true,
+          });
+        }
+      }
+    }
+
+    // Face Int/Ext — nunca em N/A/ausente; default só em medidas “vivas”
+    if (e.notApplicable || e.status === 'absent') {
+      if (e.face != null && autoFix) {
+        e = { ...e, face: null };
+        fixedCount++;
+        findings.push({
+          code: 'face_cleared_na',
+          severity: 'info',
+          message: `[${id}] Face removida de medida N/A.`,
+          fixed: true,
+        });
+      }
+    } else if (faceAppliesToMeasure(id)) {
+      const face = normalizeFace(e.face);
+      if (!face) {
+        const def = defaultFaceForMeasure(id);
+        if (def && autoFix) {
+          e = { ...e, face: def };
+          fixedCount++;
+          findings.push({
+            code: 'face_defaulted',
+            severity: 'info',
+            message: `[${id}] Face padrão ${def === 'int' ? 'Int (Lint)' : 'Ext (Lext)'} aplicada.`,
+            fixed: true,
+          });
+        }
+      } else {
+        e = { ...e, face };
+      }
+    } else if (e.face != null && autoFix) {
+      e = { ...e, face: null };
+      fixedCount++;
+      findings.push({
+        code: 'face_cleared',
+        severity: 'info',
+        message: `[${id}] Face Int/Ext removida (não se aplica a este tipo).`,
+        fixed: true,
+      });
+    }
+
+    // custom label só em custom_*
+    if (e.customLabel && !isCustomMeasureId(id) && !String(id).startsWith('custom_')) {
+      // keep — user may have named something; only warn
+      findings.push({
+        code: 'custom_label_on_catalog',
+        severity: 'info',
+        message: `[${id}] Tem rótulo custom em id de catálogo (ok se intencional).`,
+      });
+    }
+
+    if (repaired[id] && repaired[id].asBuiltMm != null && e.asBuiltMm == null) {
+      // keep better entry
+      findings.push({
+        code: 'dup_id_keep_filled',
+        severity: 'warn',
+        message: `[${id}] Duplicata na migração — mantida entrada com valor.`,
+      });
+      continue;
+    }
+    repaired[id] = e;
+  }
+  measures = repaired;
+  s = { ...s, measures };
+
+  // EXP-01: revalida slopes via computeSlope; remove inválidos com finding
+  {
+    const slopeNorm = normalizeSessionSlopes(s.slopes);
+    if (autoFix) {
+      const beforeLen = Array.isArray(s.slopes) ? s.slopes.length : 0;
+      s = { ...s, slopes: slopeNorm.slopes };
+      if (slopeNorm.findings.length) {
+        fixedCount += slopeNorm.findings.filter((f) => f.fixed).length;
+        findings.push(...slopeNorm.findings);
+      } else if (beforeLen !== slopeNorm.slopes.length) {
+        fixedCount++;
+      }
+    } else {
+      for (const f of slopeNorm.findings) {
+        if (f.code === 'slope_invalid_removed') {
+          findings.push({ ...f, fixed: false });
+        } else if (!Array.isArray(s.slopes)) {
+          findings.push({
+            code: 'slopes_array',
+            severity: 'warn',
+            message: 'Lista de inclinações ausente ou inválida.',
+          });
+        }
+      }
+    }
+  }
+
+  // F4: zonas de projeto — normaliza + remove refs órfãs/fora do escopo (zona permanece)
+  {
+    const zonesIn = Array.isArray(s.planningZones) ? normalizePlanningZones(s.planningZones) : [];
+    const stripped = stripOrphanZoneMeasureRefs(zonesIn, s, { autoFix });
+    if (autoFix) {
+      s = { ...s, planningZones: stripped.zones };
+      if (stripped.findings.length) {
+        fixedCount += stripped.findings.filter((f) => f.fixed).length;
+        findings.push(...stripped.findings);
+      }
+    } else {
+      for (const f of stripped.findings) {
+        findings.push({ ...f, fixed: false });
+      }
+      if (!Array.isArray(s.planningZones)) {
+        findings.push({
+          code: 'planning_zones_array',
+          severity: 'warn',
+          message: 'Lista de zonas de projeto ausente ou inválida.',
+        });
+      }
+    }
+  }
+
+  // Pares de piso incompletos (aviso)
+  for (let n = 1; n <= 3; n++) {
+    const h1 = measures[`floor_level_${n}_h1`];
+    const h2 = measures[`floor_level_${n}_h2`];
+    const L = measures[`floor_level_${n}_L`];
+    const any = h1 || h2 || L;
+    const ok = h1?.asBuiltMm != null && h2?.asBuiltMm != null && L?.asBuiltMm != null;
+    if (any && !ok) {
+      findings.push({
+        code: 'floor_pair_incomplete',
+        severity: 'warn',
+        message: `Par piso ${n}: colete h1, h2 e L para calcular i% (NBR 9050).`,
+      });
+    } else if (ok) {
+      const r = computeFloorLevelness(h1.asBuiltMm, h2.asBuiltMm, L.asBuiltMm);
+      if (r.ok && (r.exceedsTransverse || r.exceedsLongitudinal)) {
+        findings.push({
+          code: 'floor_out_of_limit',
+          severity: 'warn',
+          message: `Par piso ${n}: i=${r.percent}% — confira limites NBR 9050.`,
+          detail: r.abruptClass || undefined,
+        });
+      }
+    }
+  }
+
+  // Desaprumo incompleto
+  for (let n = 1; n <= 3; n++) {
+    const dx = measures[`wall_plumb_${n}_delta_x`];
+    const H = measures[`wall_plumb_${n}_height`];
+    if ((dx || H) && (dx?.asBuiltMm == null || H?.asBuiltMm == null)) {
+      findings.push({
+        code: 'plumb_incomplete',
+        severity: 'warn',
+        message: `Desaprumo ${n}: colete Δx e H para mm/m.`,
+      });
+    } else if (dx?.asBuiltMm != null && H?.asBuiltMm != null) {
+      const r = computeWallPlumb(dx.asBuiltMm, H.asBuiltMm);
+      if (r.ok && (r.exceedsMmPerM || r.exceedsAbs)) {
+        findings.push({
+          code: 'plumb_out_of_limit',
+          severity: 'warn',
+          message: `Desaprumo ${n}: ${r.mmPerM} mm/m — acima da ref. ~2 mm/m.`,
+        });
+      }
+    }
+  }
+
+  // Medidas fora do escopo (só aviso — não apaga dados do usuário)
+  // Modo Profissional: ids `pro_*` nunca existem em GUIDE_STEPS por
+  // construção (a sequência livre não passa pelo catálogo estático) — sem
+  // isto, toda medida do Modo Profissional geraria um orphan_measure
+  // falso-positivo em todo hydrate/auditoria.
+  const catalog =
+    opts.catalogSteps || (s.guideViewMode === 'pro' ? [...GUIDE_STEPS, ...stepsFromProSequence(s)] : GUIDE_STEPS);
+  for (const id of Object.keys(measures)) {
+    const step = catalog.find((st) => st.id === id);
+    if (!step && !isCustomMeasureId(id)) {
+      findings.push({
+        code: 'orphan_measure',
+        severity: 'info',
+        message: `[${id}] Medida sem step no catálogo (legado ou custom).`,
+      });
+      continue;
+    }
+    if (step?.kind === 'measure' && !isStepActive(id, scope)) {
+      findings.push({
+        code: 'out_of_scope',
+        severity: 'info',
+        message: `[${id}] Fora do escopo atual (módulo off ou qtd menor) — mantida no storage.`,
+      });
+    }
+  }
+
+  // Diagonais vs paredes (soft check)
+  const d1 = measures.diagonal_1?.asBuiltMm;
+  const d2 = measures.diagonal_2?.asBuiltMm;
+  if (d1 != null && d2 != null && Math.abs(d1 - d2) > 30) {
+    findings.push({
+      code: 'diagonal_spread',
+      severity: 'warn',
+      message: `Diagonais diferem ${Math.abs(d1 - d2)} mm — possível fora de esquadro (anote na revisão).`,
+    });
+  }
+
+  // Contáveis com instância > max qty mas com dado
+  for (const [id, e] of Object.entries(measures)) {
+    const inst = parseCountableStep(id);
+    if (!inst || e.asBuiltMm == null) continue;
+    const qty = scope.quantities?.[inst.kind] ?? 1;
+    if (inst.instance > qty) {
+      findings.push({
+        code: 'qty_below_data',
+        severity: 'warn',
+        message: `[${id}] Há dado na instância ${inst.instance}, mas quantidade de ${inst.kind} é ${qty}. Aumente a qtd no intake se quiser no guia.`,
+      });
+    }
+  }
+
+  // Catálogo: steps sem módulo
+  let unmapped = 0;
+  for (const st of catalog) {
+    if (!STEP_MODULES[st.id] && !inferModuleFromId(st.id)) unmapped++;
+  }
+  if (unmapped > 0) {
+    findings.push({
+      code: 'catalog_unmapped',
+      severity: 'warn',
+      message: `${unmapped} steps sem módulo mapeado.`,
+    });
+  }
+
+  // Stage gate
+  if (
+    (s.stage === 'guided_measure' || s.stage === 'review') &&
+    (!s.widePhotoDataUrl || !String(s.basicDescription || '').trim())
+  ) {
+    findings.push({
+      code: 'gate_incomplete',
+      severity: 'error',
+      message:
+        'Foto ou descrição faltando com guia/revisão abertos — volte ao intake se necessário.',
+    });
+  }
+
+  if (fixedCount === 0 && findings.filter((f) => f.severity !== 'info').length === 0) {
+    findings.push({
+      code: 'audit_ok',
+      severity: 'info',
+      message: 'Auditoria OK — dados integrados, sem inconsistências críticas.',
+    });
+  }
+
+  return { findings, session: s, fixedCount };
+}
+
+/**
+ * Calcula desníveis de piso a partir das medidas da sessão.
+ * @param {Record<string, {asBuiltMm?: number|null, notes?: string}>} measures
+ * @param {number} [maxPairs]
+ */
+export function listFloorLevelResults(measures, maxPairs = 3) {
+  /** @type {object[]} */
+  const out = [];
+  for (let n = 1; n <= maxPairs; n++) {
+    const h1 = measures[`floor_level_${n}_h1`]?.asBuiltMm;
+    const h2 = measures[`floor_level_${n}_h2`]?.asBuiltMm;
+    const L = measures[`floor_level_${n}_L`]?.asBuiltMm;
+    if (h1 == null || h2 == null || L == null) {
+      out.push({
+        n,
+        complete: false,
+        h1Mm: h1 ?? null,
+        h2Mm: h2 ?? null,
+        lengthMm: L ?? null,
+        result: null,
+      });
+      continue;
+    }
+    const result = computeFloorLevelness(h1, h2, L);
+    out.push({
+      n,
+      complete: true,
+      h1Mm: h1,
+      h2Mm: h2,
+      lengthMm: L,
+      notes: measures[`floor_level_${n}_h1`]?.notes || '',
+      result,
+    });
+  }
+  return out;
+}
+
+/**
+ * Calcula desaprumos a partir das medidas.
+ * @param {Record<string, {asBuiltMm?: number|null, notes?: string}>} measures
+ * @param {number} [max]
+ */
+export function listWallPlumbResults(measures, max = 3) {
+  /** @type {object[]} */
+  const out = [];
+  for (let n = 1; n <= max; n++) {
+    const dx = measures[`wall_plumb_${n}_delta_x`]?.asBuiltMm;
+    const H = measures[`wall_plumb_${n}_height`]?.asBuiltMm;
+    if (dx == null || H == null) {
+      out.push({
+        n,
+        complete: false,
+        deltaXMm: dx ?? null,
+        heightMm: H ?? null,
+        result: null,
+      });
+      continue;
+    }
+    const result = computeWallPlumb(dx, H);
+    out.push({
+      n,
+      complete: true,
+      deltaXMm: dx,
+      heightMm: H,
+      notes: measures[`wall_plumb_${n}_delta_x`]?.notes || '',
+      result,
+    });
+  }
+  return out;
+}

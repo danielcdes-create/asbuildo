@@ -1,0 +1,220 @@
+/**
+ * Lightbox acessível de fotos (A11Y-01): foco inicial, trap, Escape, setas, inert.
+ */
+
+import { isSafeImageDataUrl } from '../domain/mediaPolicy.js';
+import {
+  getLightboxElements,
+  listLightboxFocusables,
+  renderLightboxSlide,
+} from './lightboxView.js';
+
+/** @type {{ src: string, caption: string }[]} */
+let lightboxItems = [];
+let lightboxIndex = 0;
+/** @type {HTMLElement|null} */
+let openerElement = null;
+/** @type {((index: number, item: { src: string, caption: string }) => void)|null} */
+let onAnnotate = null;
+/** @type {Array<{ el: Element, inert: boolean, ariaHidden: string|null, tabIndex: string|null }>} */
+let backgroundState = [];
+/** @type {((ev: KeyboardEvent) => void)|null} */
+let keyHandler = null;
+
+/**
+ * @param {Document} doc
+ */
+function lockBackground(doc) {
+  backgroundState = [];
+  const box = doc.getElementById('photo-lightbox');
+  for (const child of doc.body.children) {
+    if (child === box || !(child instanceof HTMLElement)) continue;
+    const entry = {
+      el: child,
+      inert: child.inert,
+      ariaHidden: child.getAttribute('aria-hidden'),
+      tabIndex: child.getAttribute('tabindex'),
+    };
+    backgroundState.push(entry);
+    try {
+      child.inert = true;
+    } catch {
+      child.setAttribute('aria-hidden', 'true');
+      if (!child.hasAttribute('tabindex')) child.setAttribute('tabindex', '-1');
+    }
+  }
+}
+
+/**
+ */
+function unlockBackground() {
+  for (const entry of backgroundState) {
+    const el = /** @type {HTMLElement} */ (entry.el);
+    try {
+      el.inert = entry.inert;
+    } catch {
+      /* ignore */
+    }
+    if (entry.ariaHidden == null) el.removeAttribute('aria-hidden');
+    else el.setAttribute('aria-hidden', entry.ariaHidden);
+    if (entry.tabIndex == null) el.removeAttribute('tabindex');
+    else el.setAttribute('tabindex', entry.tabIndex);
+  }
+  backgroundState = [];
+}
+
+/**
+ * @param {HTMLElement} box
+ */
+function focusInitial(box) {
+  const els = getLightboxElements(box.ownerDocument);
+  const focusables = listLightboxFocusables(box);
+  const preferred =
+    els.closeBtn && focusables.includes(els.closeBtn) ? els.closeBtn : focusables[0];
+  (preferred || box).focus?.();
+}
+
+function refreshLightboxView() {
+  const doc = document;
+  const els = getLightboxElements(doc);
+  const it = lightboxItems[lightboxIndex];
+  if (!els.box || !it) return;
+  renderLightboxSlide(els, it, lightboxIndex, lightboxItems.length, Boolean(onAnnotate));
+}
+
+function lightboxStep(delta) {
+  if (lightboxItems.length < 2) return;
+  lightboxIndex = (lightboxIndex + delta + lightboxItems.length) % lightboxItems.length;
+  refreshLightboxView();
+}
+
+/**
+ * @param {{ src: string, caption: string }[]} items
+ * @param {number} [startIndex]
+ * @param {HTMLElement|null} [opener]
+ * @param {{ onAnnotate?: (index: number, item: { src: string, caption: string }) => void }} [opts]
+ */
+export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {}) {
+  const list = (items || []).filter((it) => isSafeImageDataUrl(it?.src));
+  if (!list.length) return;
+  lightboxItems = list;
+  lightboxIndex = Math.max(0, Math.min(startIndex, list.length - 1));
+  openerElement =
+    opener instanceof HTMLElement
+      ? opener
+      : /** @type {HTMLElement|null} */ (document.activeElement);
+  onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
+
+  const els = getLightboxElements();
+  if (!els.box) return;
+  els.box.hidden = false;
+  els.box.classList.remove('hidden');
+  refreshLightboxView();
+  lockBackground(document);
+  try {
+    document.body.style.overflow = 'hidden';
+  } catch {
+    /* ignore */
+  }
+  const raf = globalThis.requestAnimationFrame;
+  if (typeof raf === 'function') raf(() => focusInitial(els.box));
+  else focusInitial(els.box);
+}
+
+export function closePhotoLightbox() {
+  const els = getLightboxElements();
+  if (!els.box) return;
+  els.box.classList.add('hidden');
+  els.box.hidden = true;
+  lightboxItems = [];
+  lightboxIndex = 0;
+  onAnnotate = null;
+  unlockBackground();
+  try {
+    document.body.style.overflow = '';
+  } catch {
+    /* ignore */
+  }
+  const restore = openerElement;
+  openerElement = null;
+  if (restore instanceof HTMLElement && document.contains(restore)) {
+    restore.focus();
+  }
+}
+
+/**
+ * @param {Document} [root]
+ */
+export function wirePhotoLightbox(root = document) {
+  if (/** @type {any} */ (root).__asbuildoLightbox) return;
+  /** @type {any} */ (root).__asbuildoLightbox = true;
+
+  root.querySelectorAll('[data-lightbox-close]').forEach((el) => {
+    el.addEventListener('click', () => closePhotoLightbox());
+  });
+  root.getElementById('photo-lightbox-prev')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    lightboxStep(-1);
+  });
+  root.getElementById('photo-lightbox-next')?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    lightboxStep(1);
+  });
+  getLightboxElements(root).annotateBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    // Fecha o lightbox ANTES de chamar onAnnotate: lockBackground() marca
+    // #photo-annotator (irmão de #photo-lightbox no body) como inert
+    // enquanto o lightbox está aberto, deixando o anotador aberto porém
+    // travado para clique/teclado (achado bloqueante da revisão adversarial
+    // ao implementar esta função) — fechando primeiro, unlockBackground()
+    // libera o overlay do anotador antes dele aparecer. Também evita que
+    // Escape feche os dois overlays de uma vez (o lightbox já estará
+    // hidden quando o handler de Escape do anotador rodar).
+    const cb = onAnnotate;
+    const idx = lightboxIndex;
+    const item = lightboxItems[idx];
+    closePhotoLightbox();
+    cb?.(idx, item);
+  });
+
+  keyHandler = (ev) => {
+    const box = root.getElementById('photo-lightbox');
+    if (!box || box.hidden || box.classList.contains('hidden')) return;
+
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      closePhotoLightbox();
+      return;
+    }
+    if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      lightboxStep(-1);
+      return;
+    }
+    if (ev.key === 'ArrowRight') {
+      ev.preventDefault();
+      lightboxStep(1);
+      return;
+    }
+    if (ev.key !== 'Tab') return;
+
+    const focusables = listLightboxFocusables(box);
+    if (!focusables.length) {
+      ev.preventDefault();
+      return;
+    }
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    const active = /** @type {HTMLElement} */ (root.activeElement);
+    if (ev.shiftKey) {
+      if (active === first || !box.contains(active)) {
+        ev.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !box.contains(active)) {
+      ev.preventDefault();
+      first.focus();
+    }
+  };
+  root.addEventListener('keydown', keyHandler);
+}
