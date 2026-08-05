@@ -40,7 +40,13 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
     later: 'Medir depois',
     missing: 'Pendente',
   };
-  for (const p of pend) {
+  // No mobile, listar as 25 pendências aqui triplicava a mesma informação
+  // (este painel + "O que falta" + tabela — achado N5 do
+  // PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE). Este painel vira o resumo de ação
+  // rápida (5 primeiras); a lista exaustiva continua sendo o checklist
+  // "O que falta" logo abaixo, alcançável pelo link.
+  const MAX_QUICK_PENDENCIES = 5;
+  for (const p of pend.slice(0, MAX_QUICK_PENDENCIES)) {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -51,6 +57,18 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
     btn.innerHTML = `<span class="pend-kind">${opts.escapeHtml(kindLabel[p.kind] || p.kind)}</span> ${opts.escapeHtml(title)}`;
     btn.addEventListener('click', () => {
       if (typeof opts.openGuideAtStepId === 'function') opts.openGuideAtStepId(p.id);
+    });
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+  if (pend.length > MAX_QUICK_PENDENCIES) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'review-pendencies-see-all';
+    btn.textContent = `Ver todas as ${pend.length} pendências ↓`;
+    btn.addEventListener('click', () => {
+      document.getElementById('missing-checklist')?.scrollIntoView({ block: 'start' });
     });
     li.appendChild(btn);
     list.appendChild(li);

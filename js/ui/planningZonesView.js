@@ -143,21 +143,28 @@ export function renderPlanningZonesPanel(panel, ctx) {
           })
           .join('');
 
+  // Checkboxes tocáveis no lugar de <select multiple> ("Segure Ctrl/Cmd") —
+  // app de campo usado com o polegar, não com teclado (achado N6 do
+  // PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE). O id zone-ms-{name} fica no
+  // fieldset para readMulti continuar achando o container.
   const multiSelect = (name, selectedIds, label) => {
     if (collectable.length === 0) {
       return `<p style="color:var(--muted);font-size:0.85rem">${escapeHtml(label)}: nenhuma medida coletada ainda.</p>`;
     }
-    const opts = collectable
+    const rows = collectable
       .map((m) => {
-        const sel = selectedIds.includes(m.id) ? ' selected' : '';
-        return `<option value="${escapeHtml(m.id)}"${sel}>${escapeHtml(m.title)} (${escapeHtml(m.id)})</option>`;
+        const checked = selectedIds.includes(m.id) ? ' checked' : '';
+        return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px;font-size:0.9rem;cursor:pointer">
+          <input type="checkbox" value="${escapeHtml(m.id)}"${checked} style="width:1.2rem;height:1.2rem;flex:none" />
+          <span>${escapeHtml(m.title)} <span style="color:var(--muted);font-size:0.75rem">${escapeHtml(m.id)}</span></span>
+        </label>`;
       })
       .join('');
-    return `<label style="display:block;margin:0.4rem 0 0.15rem;font-size:0.9rem">${escapeHtml(label)}</label>
-      <select multiple id="zone-ms-${escapeHtml(name)}" size="${Math.min(6, Math.max(3, collectable.length))}" style="width:100%;min-height:88px;font-size:0.85rem">
-        ${opts}
-      </select>
-      <span style="font-size:0.75rem;color:var(--muted)">Segure Ctrl/Cmd para várias</span>`;
+    const scroll = collectable.length > 6 ? 'max-height:220px;overflow-y:auto;' : '';
+    return `<fieldset id="zone-ms-${escapeHtml(name)}" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0;${scroll}">
+      <legend style="font-size:0.9rem;padding:0 0.25rem">${escapeHtml(label)}</legend>
+      ${rows}
+    </fieldset>`;
   };
 
   const plumbOpts = buildRefOptions(session, 'plumb');
@@ -235,9 +242,11 @@ export function renderPlanningZonesPanel(panel, ctx) {
   });
 
   const readMulti = (/** @type {string} */ name) => {
-    const sel = /** @type {HTMLSelectElement|null} */ (panel.querySelector(`#zone-ms-${name}`));
-    if (!sel) return [];
-    return [...sel.selectedOptions].map((o) => o.value);
+    const box = panel.querySelector(`#zone-ms-${name}`);
+    if (!box) return [];
+    return [...box.querySelectorAll('input[type="checkbox"]:checked')].map(
+      (i) => /** @type {HTMLInputElement} */ (i).value
+    );
   };
 
   const kindEl = /** @type {HTMLSelectElement|null} */ (panel.querySelector('#zone-kind'));

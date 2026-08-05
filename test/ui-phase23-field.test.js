@@ -277,6 +277,64 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
     delete globalThis.document;
   });
 
+  it('renderReviewPendenciesPanel com >5 pendências: 5 + botão "Ver todas" (F3.1 novatos)', () => {
+    /** @type {Record<string, any>} */
+    const nodes = {
+      'review-pendencies-list': {
+        innerHTML: '',
+        children: /** @type {any[]} */ ([]),
+        appendChild(el) {
+          this.children.push(el);
+        },
+      },
+      'review-pendencies-summary': { textContent: '' },
+    };
+    globalThis.document = {
+      createElement(tag) {
+        const el = {
+          tagName: tag,
+          type: '',
+          className: '',
+          dataset: {},
+          innerHTML: '',
+          textContent: '',
+          children: [],
+          appendChild(c) {
+            this.children.push(c);
+          },
+          addEventListener(type, fn) {
+            this._click = fn;
+          },
+          click() {
+            this._click?.();
+          },
+        };
+        return el;
+      },
+      getElementById() {
+        return null;
+      },
+    };
+    const $ = (id) => nodes[id] || null;
+    let s = createSession();
+    const stepIds = [1, 2, 3, 4].map((n) => `wall_${n}_length`).concat(['width_1', 'diagonal_1', 'diagonal_2']);
+    for (const id of stepIds) s = markMeasureLater(s, id);
+    renderReviewPendenciesPanel(
+      $,
+      s,
+      stepIds.map((id) => ({ id, title: id, required: true, section: 'A' })),
+      { escapeHtml: (x) => String(x) }
+    );
+    assert.match(nodes['review-pendencies-summary'].textContent, /7 pendências/);
+    // 5 pendências + 1 botão "Ver todas as 7 pendências"
+    assert.equal(nodes['review-pendencies-list'].children.length, 6);
+    const seeAll = nodes['review-pendencies-list'].children[5].children[0];
+    assert.match(seeAll.textContent, /Ver todas as 7 pendências/);
+    // Clicar não lança mesmo sem #missing-checklist no DOM mockado.
+    seeAll.click();
+    delete globalThis.document;
+  });
+
   it('HTML revisão + expert + wake lock + storage meter + offline', () => {
     assert.match(html, /id="review-pendencies"/);
     assert.match(html, /id="cfg-expert-mode"/);
