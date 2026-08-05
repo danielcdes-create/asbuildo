@@ -195,7 +195,7 @@ export function createDomShell(ctx) {
   const { store, library, guide, proSequence, intakeDraft, privacyAi, $ } = ctx;
   const getSession = () => store.getState().session;
   const banners = createBanners($, getSession);
-  const pwa = createPwaShell($);
+  const pwa = createPwaShell($, banners);
   const toast = createToastHost($);
 
   // Cast (não checagem estrutural): as chaves restantes de ShellApi só
@@ -519,17 +519,11 @@ export function createDomShell(ctx) {
   }
 
   function openOnboardingBanner() {
-    const el = $('onboarding-banner');
-    if (!el) return;
-    el.classList.remove('hidden');
-    el.removeAttribute('hidden');
+    banners.requestTopBanner('onboarding-banner');
   }
 
   function closeOnboardingBanner() {
-    const el = $('onboarding-banner');
-    if (!el) return;
-    el.classList.add('hidden');
-    el.setAttribute('hidden', '');
+    banners.releaseTopBanner('onboarding-banner');
   }
 
   function openOnboardingDialog() {

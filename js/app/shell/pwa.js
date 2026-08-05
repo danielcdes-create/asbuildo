@@ -2,8 +2,13 @@
  * Registo PWA / service worker.
  */
 
-/** @param {(id: string) => HTMLElement|null} $ */
-export function createPwaShell($) {
+/**
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {{ requestTopBanner?: (id: string) => void }} [banners] — coordenador
+ *   de banners de topo (1 visível por vez); sem ele, mostra direto (fallback
+ *   para testes que instanciam o shell isolado).
+ */
+export function createPwaShell($, banners) {
   /** @type {ServiceWorkerRegistration|null} */
   let pendingPwaRegistration = null;
   let pwaReloadRequested = false;
@@ -11,7 +16,8 @@ export function createPwaShell($) {
   function showPwaUpdate(registration) {
     if (!registration?.waiting || !navigator.serviceWorker.controller) return;
     pendingPwaRegistration = registration;
-    $('pwa-update-banner')?.classList.remove('hidden');
+    if (banners?.requestTopBanner) banners.requestTopBanner('pwa-update-banner');
+    else $('pwa-update-banner')?.classList.remove('hidden');
   }
 
   async function registerPwa() {

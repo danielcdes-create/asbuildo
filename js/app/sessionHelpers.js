@@ -6,9 +6,26 @@ import { createProjectSettings } from '../domain/settings.js';
 import { getAllSteps, getMeasureSteps } from '../domain/guide.js';
 import { formatLinear, formatArea } from '../domain/units.js';
 import { normalizeSurveyScope } from '../domain/profiles.js';
-import { clampCurrentStepId, setCurrentStepId } from '../domain/session.js';
+import { clampCurrentStepId, createSession, setCurrentStepId } from '../domain/session.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
+import { hasOnboardingCompleted } from '../domain/fieldPrefs.js';
+
+/**
+ * Sessão nova com o default de campo certo para quem está começando: antes do
+ * onboarding (primeiro uso deste navegador) o guia nasce no modo Guiado — o
+ * passo-a-passo ilustrado feito para leigo. Depois do onboarding, vale o
+ * default de domínio ('list', Lista livre), o comportamento de sempre para
+ * quem já conhece o app. O default de createSession() em si não muda (puro,
+ * testado, e sessões legadas hidratam como antes).
+ * @param {Storage|null|undefined} [store] — injetável em teste; default localStorage
+ * @returns {import('../domain/session.js').Session}
+ */
+export function createSessionWithFirstRunDefaults(store) {
+  const session = createSession();
+  if (hasOnboardingCompleted(store)) return session;
+  return { ...session, guideViewMode: 'wizard' };
+}
 
 /**
  * @param {import('../domain/session.js').Session} session

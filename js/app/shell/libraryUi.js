@@ -3,7 +3,7 @@
  * Biblioteca de ambientes, recuperação, import/export de sessão, multi-aba.
  */
 
-import { createSession } from '../../domain/session.js';
+import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
 import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessionHistory.js';
 import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
 import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
@@ -681,7 +681,7 @@ export function createLibraryUi(api) {
       }
       ctx.storage.saveSessionToLibrary(session);
     }
-    const fresh = createSession();
+    const fresh = createSessionWithFirstRunDefaults();
     store.setState({
       session: {
         ...fresh,

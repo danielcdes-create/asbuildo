@@ -179,6 +179,12 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
   it('trocar de ambiente depois de sair no meio de um formulário da Lista livre abre o novo na lista (não travado num formulário)', async () => {
     const page = await browser.newPage();
     try {
+      // Premissa deste spec é o veterano (sessão nova = Lista livre); sem o
+      // onboarding concluído, o primeiro uso agora nasce no Guiado (F1.2 do
+      // PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE, coberto em intake-first-run).
+      await page.addInitScript(() => {
+        localStorage.setItem('asbuildo_onboarding_done_v1', '1');
+      });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page, { description: 'Room A' });
       // Sessão nova já abre em Lista livre — toca numa linha (subview vira

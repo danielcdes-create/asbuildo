@@ -4,8 +4,54 @@
 
 import { t } from '../../domain/i18n.js';
 
+/**
+ * Banners de topo coordenados: no primeiro contato do novato chegavam a
+ * empilhar 3 de uma vez (multi-aba + atualização PWA + onboarding) antes de
+ * qualquer conteúdo — achado N3 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE. Só o
+ * pendente de maior prioridade fica visível; dispensar/resolver um revela o
+ * próximo. Integridade de dado (multi-aba) vem antes de tudo.
+ * Fora do coordenador: #file-protocol-banner (erro fatal de boot) e os alerts
+ * inline contextuais (storage/quota/mensagens de estágio).
+ */
+const TOP_BANNER_PRIORITY = [
+  'multi-tab-banner',
+  'pwa-update-banner',
+  'onboarding-banner',
+  'expert-mode-suggest-banner',
+];
+
 /** @param {(id: string) => HTMLElement|null} $ */
 export function createBanners($, getSession) {
+  /** @type {Set<string>} */
+  const pendingTopBanners = new Set();
+
+  function renderTopBanners() {
+    const visibleId = TOP_BANNER_PRIORITY.find((id) => pendingTopBanners.has(id));
+    for (const id of TOP_BANNER_PRIORITY) {
+      const el = $(id);
+      if (!el) continue;
+      if (id === visibleId) {
+        el.classList.remove('hidden');
+        el.removeAttribute('hidden');
+      } else {
+        el.classList.add('hidden');
+        el.setAttribute('hidden', '');
+      }
+    }
+  }
+
+  /** @param {string} id */
+  function requestTopBanner(id) {
+    pendingTopBanners.add(id);
+    renderTopBanners();
+  }
+
+  /** @param {string} id */
+  function releaseTopBanner(id) {
+    pendingTopBanners.delete(id);
+    renderTopBanners();
+  }
+
   function showFileProtocolBanner() {
     if (location.protocol === 'file:') {
       const el = $('file-protocol-banner');
@@ -19,30 +65,20 @@ export function createBanners($, getSession) {
     if (!el) return;
     if (text) text.textContent = msg;
     else el.textContent = msg;
-    el.classList.remove('hidden');
-    el.removeAttribute('hidden');
+    requestTopBanner('multi-tab-banner');
   }
 
   function dismissMultiTabBanner() {
-    const el = $('multi-tab-banner');
-    if (!el) return;
-    el.classList.add('hidden');
-    el.setAttribute('hidden', '');
+    releaseTopBanner('multi-tab-banner');
   }
 
   /** Sugestão de Modo experiente a partir do 3º ambiente (§6.3 da UX spec). */
   function showExpertModeSuggestBanner() {
-    const el = $('expert-mode-suggest-banner');
-    if (!el) return;
-    el.classList.remove('hidden');
-    el.removeAttribute('hidden');
+    requestTopBanner('expert-mode-suggest-banner');
   }
 
   function dismissExpertModeSuggestBanner() {
-    const el = $('expert-mode-suggest-banner');
-    if (!el) return;
-    el.classList.add('hidden');
-    el.setAttribute('hidden', '');
+    releaseTopBanner('expert-mode-suggest-banner');
   }
 
   function showStorageError(msg, kind = 'error') {
@@ -90,5 +126,7 @@ export function createBanners($, getSession) {
     showStorageError,
     showExpertModeSuggestBanner,
     dismissExpertModeSuggestBanner,
+    requestTopBanner,
+    releaseTopBanner,
   };
 }

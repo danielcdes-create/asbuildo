@@ -3,7 +3,7 @@
  * session · library · stepIndex · IA · flags de UI.
  */
 
-import { createSession } from '../domain/session.js';
+import { createSessionWithFirstRunDefaults } from './sessionHelpers.js';
 
 /**
  * @typedef {import('../domain/session.js').Session} Session
@@ -37,7 +37,9 @@ import { createSession } from '../domain/session.js';
 /** @returns {AppState} */
 export function createInitialAppState() {
   return {
-    session: createSession(),
+    // Primeiro uso do navegador (onboarding pendente) nasce no Guiado;
+    // depois disso vale o default de domínio ('list') — ver sessionHelpers.
+    session: createSessionWithFirstRunDefaults(),
     stepIndex: 0,
     // Efêmero (não persiste em session/localStorage, sempre 'menu' num F5
     // novo): qual sub-tela do Modo Livre (session.guideViewMode==='list')

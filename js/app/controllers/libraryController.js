@@ -2,7 +2,7 @@
  * Controller testável: biblioteca, import/export, recovery, multi-tab sync.
  */
 
-import { createSession } from '../../domain/session.js';
+import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
 import { summarizeImportDiff } from '../../domain/sessionLibrary.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { sanitizeSessionMedia } from '../../domain/photo.js';
@@ -192,7 +192,7 @@ export function createLibraryController(store, deps) {
         return { ok: true, kind: 'switched' };
       }
     }
-    store.setState({ session: createSession(), stepIndex: 0 });
+    store.setState({ session: createSessionWithFirstRunDefaults(), stepIndex: 0 });
     return { ok: true, kind: 'new_session' };
   }
 
