@@ -20,6 +20,12 @@
 
 ## Fluxo de trabalho
 
-Ao fechar qualquer plano/fase com o gate verde (`npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:build && npm run pwa:check`), **commitar imediatamente**. Nunca acumular mais de um dia de trabalho sem commit — em 2026-08-05 havia ~3 semanas (47 mil linhas) fora do git, resolvidas com um commit de checkpoint.
+Ao fechar qualquer plano/fase com o gate verde, **commitar imediatamente**. Nunca acumular mais de um dia de trabalho sem commit — em 2026-08-05 havia ~3 semanas (47 mil linhas) fora do git, resolvidas com um commit de checkpoint.
+
+```bash
+npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:check && npm run format:check
+```
+
+**`pwa:build` antes de `npm test`:** `test/pwa-offline.test.js` recarrega o app offline a partir do `sw-precache.js` do disco. Arquivo novo em `js/` que ainda não esteja no manifesto quebra esse teste com "falha de módulo" — sintoma que não aponta para a causa. Commite o `sw-precache.js` regenerado junto com o módulo novo.
 
 Voltar ao [README principal](../README.md).

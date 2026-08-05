@@ -141,6 +141,8 @@ function escapeHtml(str) {
  * @property {() => void} onBackToListDom
  * @property {() => void} onSaveMeasureDom
  * @property {() => void} [onAcceptSpreadDom]
+ * @property {() => void} [onVoiceReadingDom]
+ * @property {() => void} [refreshVoiceReadingAvailability]
  * @property {() => void} [onFieldConfirmDom]
  * @property {() => void} onMarkAbsentDom
  * @property {(reason: 'absent'|'inaccessible'|'later') => void} [onNaReasonDom]
@@ -652,7 +654,11 @@ export function createDomShell(ctx) {
     // ângulo em andamento) e proActiveCreationQueue (campos ainda faltando
     // no item recém-criado) são igualmente efêmeros — mesmo risco de
     // vazamento entre ambientes que guideListSubview já documentava aqui.
-    store.setState({ guideListSubview: 'menu', proPendingAction: null, proActiveCreationQueue: null });
+    store.setState({
+      guideListSubview: 'menu',
+      proPendingAction: null,
+      proActiveCreationQueue: null,
+    });
     // Achado: trocar de ambiente (abrir outro da biblioteca, restaurar
     // snapshot, importar arquivo, "+ Novo ambiente", reindexar) NÃO
     // limpava lastAiAnalysis/lastAiSuggestedScope nem o visual "pronto"
@@ -810,6 +816,8 @@ export function createDomShell(ctx) {
     $('pro-btn-add-opening')?.addEventListener('click', () => api.onProAddOpeningStartDom?.());
     $('pro-btn-toggle-close')?.addEventListener('click', () => api.onProToggleCloseDom?.());
     $('btn-accept-spread')?.addEventListener('click', () => api.onAcceptSpreadDom?.());
+    $('btn-voice-reading')?.addEventListener('click', () => api.onVoiceReadingDom?.());
+    api.refreshVoiceReadingAvailability?.();
     $('btn-measure-na')?.addEventListener('click', () => api.onMarkAbsentDom());
     $('btn-measure-redo')?.addEventListener('click', () => api.onRedoMeasureDom?.());
     $('btn-clear-na')?.addEventListener('click', () => api.onClearAbsentDom());

@@ -62,6 +62,7 @@ const browserGlobals = {
   btoa: 'readonly',
   Image: 'readonly',
   File: 'readonly',
+  Event: 'readonly',
 };
 
 export default [

@@ -190,11 +190,17 @@ Na UI, cada seletor tem **rótulo leigo** + ajuda no painel **“i”** (`shortH
 1. Sempre registra as **3 leituras** e o intervalo **mín–máx**.  
 2. **As-built** = média aritmética; se houver **outlier claro**, usa a **mediana**.  
 3. **Seguro / encaixe** = **mínimo** das 3 (controlante para o móvel caber).  
-4. Se `(máx − mín) > tolerância` (padrão **5 mm**): marca **recoleta**; o intervalo **não é apagado**.
+4. Se `(máx − mín) > tolerância efetiva`: marca **recoleta**; o intervalo **não é apagado**.
 
 Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
 
-API: `finalizeTriple` em `js/domain/consensus.js`.
+**Tolerância efetiva depende do instrumento** (`resolveSpreadToleranceMm`): o chip **Trena 5 m** usa `max(base × 3, 15 mm)`; **D9 Pro** (ou sem instrumento declarado) usa a base do projeto (padrão **5 mm**). Uma trena de mão numa parede de 3 m dispersa mais que o laser — cobrar dela a tolerância do laser prendia o ponto em "recoleta" para sempre.
+
+**Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como as-built e **mínimo** como seguro, com a flag `spreadAccepted`. Nada é inventado — o dado observado é aceito com ressalva, que aparece na revisão (`15 mm (aceito)`), no relatório humano (linha `ATENÇÃO: spread … aceito`), no CSV (`spread_accepted`), no JSON (`spread_accepted`) e no PDF ilustrado (`OK (spread aceito)`). Uma recoleta posterior dentro da tolerância limpa a flag.
+
+**Leitura por voz (opcional):** `🎤 Falar leitura` preenche a primeira leitura vazia via Web Speech API (`js/domain/voiceInput.js` → `parseUserLinear`); o botão só aparece onde o browser suporta e nunca preenche nada que não tenha interpretado como número.
+
+API: `finalizeTriple` / `resolveSpreadToleranceMm` em `js/domain/consensus.js`; `acceptSpreadMeasure` em `js/domain/sessionMeasures.js`.
 
 ---
 
@@ -352,6 +358,18 @@ caminho pessoal hardcoded.
   backup/índice quando há algo real para corrigir — um boot sem órfãos/reparos
   não sobrescreve o backup nem regrava o storage (fix 2026-07-25).
 - Corpos vivos usam `sessionSchemaVersion` (hoje `3`) com migração idempotente no hydrate.
+- **Backup de todos os ambientes (fora do browser).** Snapshots e backup de índice
+  moram no mesmo `localStorage` — limpar os dados do site apaga tudo junto.
+  **"Baixar backup (todos os ambientes)"** gera um único `.json`
+  (`asbuildo-library-backup-v1`) com todas as sessões da biblioteca, **sem mídia
+  por padrão** (checkbox "Incluir fotos" para o opt-in). **"Restaurar backup…"**
+  importa o arquivo passando cada sessão pelo mesmo pipeline de sanitize do
+  import de sessão única e adiciona **como ambiente novo** — nunca sobrescreve
+  os existentes. API: `buildLibraryBackup`/`parseLibraryBackup`
+  (`js/domain/sessionFile.js`).
+- **Lembrete de backup:** com ≥ 2 ambientes e nenhum backup nos últimos 30 dias,
+  a revisão mostra um aviso não-bloqueante (`shouldRemindBackup`,
+  `js/domain/fieldPrefs.js`; carimbo em `asbuildo_last_backup_at_v1`).
 
 **Posição no guia:** campo `currentStepId` na sessão — sobrevive a F5, reabrir ambiente e import; se o id sair do escopo (módulo/qty), é **clampado** a `null`.
 

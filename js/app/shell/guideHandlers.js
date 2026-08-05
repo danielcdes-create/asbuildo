@@ -43,6 +43,7 @@ import {
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
 import { naReasonNote } from '../../domain/measureField.js';
+import { speechToReading } from '../../domain/voiceInput.js';
 import {
   ensureSettings,
   ensureScope,
@@ -156,8 +157,11 @@ export function createGuideHandlers(api) {
     const isPro = session.guideViewMode === 'pro';
     const proQueue = store.getState().proActiveCreationQueue;
     const proFieldPosition =
-      isPro && session.currentStepId ? proFieldPositionForStep(session, session.currentStepId) : null;
-    const proActiveChain = isPro && Array.isArray(proQueue) && proQueue[0] === session.currentStepId;
+      isPro && session.currentStepId
+        ? proFieldPositionForStep(session, session.currentStepId)
+        : null;
+    const proActiveChain =
+      isPro && Array.isArray(proQueue) && proQueue[0] === session.currentStepId;
     const out = renderGuideStage({
       $,
       session,
@@ -173,7 +177,8 @@ export function createGuideHandlers(api) {
       // acabou de usar. Some nesses casos; no Guiado continua normal. Modo
       // Profissional entra aqui também (achado P0-4 da auditoria de UX): as
       // faixas do catálogo estático não fazem sentido pra sequência livre.
-      hideStepNav: (session.guideViewMode === 'list' && store.getState().guideListSubview === 'form') || isPro,
+      hideStepNav:
+        (session.guideViewMode === 'list' && store.getState().guideListSubview === 'form') || isPro,
       proFieldPosition,
       proActiveChain,
       steps: () => stepsForSession(getSession()),
@@ -271,7 +276,12 @@ export function createGuideHandlers(api) {
    */
   function renderGuidePanel() {
     const session = getSession();
-    const mode = session.guideViewMode === 'list' ? 'list' : session.guideViewMode === 'pro' ? 'pro' : 'wizard';
+    const mode =
+      session.guideViewMode === 'list'
+        ? 'list'
+        : session.guideViewMode === 'pro'
+          ? 'pro'
+          : 'wizard';
     const subview = store.getState().guideListSubview === 'form' ? 'form' : 'menu';
     const showList = mode === 'list' && subview === 'menu';
     const showPro = mode === 'pro' && subview === 'menu';
@@ -319,7 +329,9 @@ export function createGuideHandlers(api) {
       const toggleCloseBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-toggle-close'));
       if (toggleCloseBtn) {
         toggleCloseBtn.disabled = wallCount < 3;
-        toggleCloseBtn.textContent = session.proSequenceClosed ? 'Reabrir perímetro' : 'Fechar perímetro';
+        toggleCloseBtn.textContent = session.proSequenceClosed
+          ? 'Reabrir perímetro'
+          : 'Fechar perímetro';
       }
     }
 
@@ -383,7 +395,8 @@ export function createGuideHandlers(api) {
         $,
         session,
         steps: () => stepsForSession(getSession()).filter((s) => !isProSequenceItemStepId(s.id)),
-        measureSteps: () => measureStepsForSession(getSession()).filter((s) => !isProSequenceItemStepId(s.id)),
+        measureSteps: () =>
+          measureStepsForSession(getSession()).filter((s) => !isProSequenceItemStepId(s.id)),
         fmt,
         escapeHtml,
         onOpenStep: onOpenStepFromList,
@@ -581,7 +594,11 @@ export function createGuideHandlers(api) {
     // pra completar depois via "Editar" na timeline; nunca perde o que já
     // foi salvo). proPendingAction também reseta — não faz sentido reabrir
     // um picker de ângulo/tipo depois de sair do formulário.
-    store.setState({ guideListSubview: 'menu', proActiveCreationQueue: null, proPendingAction: null });
+    store.setState({
+      guideListSubview: 'menu',
+      proActiveCreationQueue: null,
+      proPendingAction: null,
+    });
     renderGuidePanel();
     api.scrollToTop();
   }
@@ -663,6 +680,112 @@ export function createGuideHandlers(api) {
     }
     renderGuideStep();
     return r;
+  }
+
+  /** Web Speech API quando disponível (Chrome Android/desktop) — senão null. */
+  function speechRecognitionCtor() {
+    if (typeof window === 'undefined') return null;
+    return (
+      /** @type {any} */ (window).SpeechRecognition ||
+      /** @type {any} */ (window).webkitSpeechRecognition ||
+      null
+    );
+  }
+
+  /**
+   * O botão de voz só existe onde a API existe (Chrome desktop/Android hoje;
+   * Safari/Firefox variam) — em vez de oferecer um botão que erra, ele
+   * simplesmente não aparece. Chamado no wiring inicial do shell.
+   */
+  function refreshVoiceReadingAvailability() {
+    const btn = $('btn-voice-reading');
+    if (!btn) return;
+    btn.classList.toggle('hidden', !speechRecognitionCtor());
+  }
+
+  /**
+   * Leitura por voz (F6 / roadmap item 7 — experimento): preenche a primeira
+   * leitura vazia (r1..r3) com o que o microfone reconheceu, via
+   * speechToReading (domain, delega em parseUserLinear — nada de parsing
+   * novo). Em campo as duas mãos estão ocupadas (trena + celular); digitar 3
+   * leituras é o gesto mais repetido do fluxo inteiro.
+   */
+  function onVoiceReadingDom() {
+    const msg = $('voice-reading-msg');
+    const showVoiceMsg = (text) => {
+      if (!msg) return;
+      msg.textContent = text;
+      msg.classList.remove('hidden');
+    };
+    const Ctor = speechRecognitionCtor();
+    if (!Ctor) {
+      showVoiceMsg('Reconhecimento de voz indisponível neste navegador.');
+      return;
+    }
+    let rec;
+    try {
+      rec = new Ctor();
+    } catch {
+      showVoiceMsg('Não foi possível iniciar o microfone.');
+      return;
+    }
+    rec.lang = 'pt-BR';
+    rec.interimResults = false;
+    rec.maxAlternatives = 3;
+    const btn = $('btn-voice-reading');
+    btn?.setAttribute('aria-pressed', 'true');
+    const done = () => btn?.setAttribute('aria-pressed', 'false');
+    showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
+    rec.onerror = (/** @type {any} */ e) => {
+      done();
+      showVoiceMsg(
+        e?.error === 'not-allowed'
+          ? 'Microfone bloqueado — permita o acesso nas configurações do site.'
+          : 'Não deu para ouvir — tente de novo.'
+      );
+    };
+    rec.onresult = (/** @type {any} */ ev) => {
+      done();
+      const settings = ensureSettings(getSession()).settings;
+      const first = ev?.results?.[0];
+      /** @type {string[]} */
+      const alts = [];
+      for (let i = 0; first && i < first.length; i += 1) {
+        const t = first[i]?.transcript;
+        if (typeof t === 'string') alts.push(t);
+      }
+      // Em obra com ruído a 1ª hipótese do reconhecedor erra com frequência:
+      // vale a primeira alternativa que dê uma medida interpretável.
+      /** @type {{ ok: true, mm: number, fieldText: string }|null} */
+      let hit = null;
+      for (const t of alts) {
+        const r = speechToReading(t, settings);
+        if (r.ok) {
+          hit = r;
+          break;
+        }
+      }
+      if (!hit) {
+        showVoiceMsg(`Não entendi “${alts[0] || ''}” como medida — fale só o número.`);
+        return;
+      }
+      const target = ['r1', 'r2', 'r3']
+        .map((id) => /** @type {HTMLInputElement|null} */ ($(id)))
+        .find((el) => el && !el.value.trim());
+      if (!target) {
+        showVoiceMsg('As 3 leituras já estão preenchidas — apague uma para refazer por voz.');
+        return;
+      }
+      target.value = hit.fieldText;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      showVoiceMsg(`Leitura registrada: ${hit.fieldText} (${fmt(hit.mm)}).`);
+    };
+    try {
+      rec.start();
+    } catch {
+      done();
+      showVoiceMsg('Não foi possível iniciar o microfone.');
+    }
   }
 
   /**
@@ -992,6 +1115,8 @@ export function createGuideHandlers(api) {
     onBackToListDom,
     onSaveMeasureDom,
     onAcceptSpreadDom,
+    onVoiceReadingDom,
+    refreshVoiceReadingAvailability,
     onFieldConfirmDom,
     setFieldActionBarVisible,
     isFreeListMenuShowing,

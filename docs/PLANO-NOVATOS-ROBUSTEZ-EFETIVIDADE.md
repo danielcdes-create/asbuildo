@@ -1,6 +1,6 @@
 # Plano — Fácil para novatos, robusto e efetivo (2026-08-05)
 
-**Status:** proposto (nada implementado).
+**Status:** ✅ **F0–F4 + F6 (voz) implementadas e validadas (2026-08-05)** — gate cheio verde a cada fase (959 testes ao fim, 34 novos), cada fase commitada individualmente, achados-chave verificados no browser real (viewport 375×812). **Aberto:** F5 (3 decisões de produto, aguardam o dono) e a validação de campo A11Y/mobile ([PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md)).
 **Alvo de execução:** LLM implementador simples (Sonnet). Cada tarefa é auto-contida: arquivo, o que mudar, como, e critério de aceite. Executar **em ordem dentro de cada fase**; as fases são independentes entre si salvo indicação.
 **Contexto:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) · [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md) (já entregue — não reabrir).
 
@@ -214,8 +214,8 @@ Nenhuma tarefa executável aqui; são recomendações para o dono decidir. Quand
 
 ### Fase F6 — Oportunista
 
-- **Leitura por voz:** executar [PLANO-MELHORIAS-FUTURAS.md §7](./PLANO-MELHORIAS-FUTURAS.md#7-leitura-de-medida-por-voz) como está lá especificado (baixo custo, ROI incerto — experimento).
-- **Validação de campo A11Y/mobile:** executar [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) **depois** de F1–F3 (para os testes novos fixarem o DOM final).
+- **Leitura por voz — ✅ feito 2026-08-05.** `js/domain/voiceInput.js` (`speechToReading`, puro, delega em `parseUserLinear`) + `onVoiceReadingDom` em `guideHandlers.js` + `#btn-voice-reading` no formulário. Preenche a **primeira leitura vazia**; usa as 3 alternativas do reconhecedor (a 1ª hipótese erra muito em obra); botão some onde a API não existe; nunca inventa número. 10 testes em `test/voice-input-parsing.test.js`; fluxo verificado no browser com reconhecedor sintético. Escrita completa em [PLANO-MELHORIAS-FUTURAS.md §7](./PLANO-MELHORIAS-FUTURAS.md#7-leitura-de-medida-por-voz).
+- **Validação de campo A11Y/mobile — aberto:** executar [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) agora que F1–F3 fixaram o DOM. É o único item de plano ainda pendente aqui.
 
 ---
 
@@ -232,8 +232,16 @@ Nenhuma tarefa executável aqui; são recomendações para o dono decidir. Quand
 **Gate ao final de cada fase** (e commit imediato após o gate verde — F0.3):
 
 ```bash
-npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:build && npm run pwa:check
+npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:check && npm run format:check
 ```
+
+> **`pwa:build` vem primeiro — armadilha real, encontrada ao executar a F6.**
+> `test/pwa-offline.test.js` recarrega o app **offline** usando o `sw-precache.js`
+> que está **no disco**. Um módulo novo em `js/` (ex.: `js/domain/voiceInput.js`)
+> não está nesse manifesto até `pwa:build` rodar, e o teste falha com "falha de
+> módulo" — sintoma que não aponta para a causa. Rodando `pwa:build` antes, o
+> gate reflete o estado real. Se você acrescentou arquivo em `js/`, **commite o
+> `sw-precache.js` regenerado junto**.
 
 ---
 

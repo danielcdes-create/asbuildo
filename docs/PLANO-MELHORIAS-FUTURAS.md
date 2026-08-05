@@ -26,7 +26,7 @@ Todas as propostas foram desenhadas para **encaixar na camada certa** da arquite
 | 4 | ~~[Perfis customizáveis pela UI](#4-perfis-customizáveis-pela-ui)~~ | Ergonomia | M | **Absorvido por F3.c** — ver [PLANO-EVOLUCAO-PLANEJAMENTO §F3](./PLANO-EVOLUCAO-PLANEJAMENTO.md#f3--elementos-que-faltam--tetos-por-tipo) |
 | 5 | ~~[Fotos anotadas (markup)](#5-fotos-anotadas-markup)~~ | Ergonomia | P/M | **Feito 2026-07-26** |
 | 6 | ~~[Modo revisita — diff entre duas coletas](#6-modo-revisita--diff-entre-duas-coletas)~~ | Ergonomia | M | **Feito 2026-07-26** |
-| 7 | [Leitura de medida por voz](#7-leitura-de-medida-por-voz) | Exploratório | P | Web Speech API (suporte de browser varia) |
+| 7 | ~~[Leitura de medida por voz](#7-leitura-de-medida-por-voz)~~ | Exploratório | P | **Feito 2026-08-05** |
 
 **Esforço:** P = poucas horas, M = alguns dias, G = a maior peça deste plano (mas decompõe em passos M).
 Nenhum item aqui exige mudar a regra de camadas — todos cabem como: 1 módulo novo em `js/domain/` (puro, testável) + 1 handler em `js/app/shell/` + 1 view em `js/ui/`, o mesmo padrão que todo o resto do app já usa.
@@ -197,11 +197,28 @@ Depois dos quatro itens acima entregues, rodou-se uma revisão final única cruz
 
 ---
 
-## 7. Leitura de medida por voz
+## 7. Leitura de medida por voz — ✅ Feito 2026-08-05
 
 **Problema:** em campo, as duas mãos costumam estar ocupadas (trena + anotação); digitar 3 leituras por ponto é o gesto mais repetido do fluxo todo.
 
-**Proposta:** um botão de microfone opcional no guia que usa a **Web Speech API** do próprio browser (sem serviço de nuvem, sem custo, mas com suporte de navegador variável — Chrome desktop/Android tem melhor suporte que Safari/Firefox hoje) para preencher os 3 campos de leitura por voz ("dois mil seiscentos e cinquenta" → 2650).
+**Entregue:** botão `🎤 Falar leitura` no formulário de medida, com a **Web Speech API** do próprio browser (sem serviço de nuvem, sem custo). Preenche a **primeira leitura vazia** de r1/r2/r3 — tocar 3 vezes preenche as três, sem tirar a mão da trena.
+
+| Camada | Arquivo | Papel |
+|--------|---------|-------|
+| `domain` | `js/domain/voiceInput.js` (novo) | `speechToReading(transcript, settings)` — puro: normaliza unidade falada por extenso ("centímetros" → `cm`), delega **todo** o parsing numérico em `parseUserLinear` (nenhuma lógica de número nova) e isola o primeiro número quando vem texto em volta |
+| `app` | `js/app/shell/guideHandlers.js` | `onVoiceReadingDom()` liga `SpeechRecognition`/`webkitSpeechRecognition` (`lang: pt-BR`, `maxAlternatives: 3`), tenta as alternativas em ordem e injeta no primeiro campo vazio; `refreshVoiceReadingAvailability()` esconde o botão onde a API não existe |
+| `html` | `index.html` | `#btn-voice-reading` + `#voice-reading-msg` (status), ambos dentro do formulário de medida |
+
+**Decisões de escopo tomadas na implementação:**
+
+- **Alternativas do reconhecedor, não só a primeira.** `maxAlternatives: 3` e a primeira alternativa que `speechToReading` conseguir interpretar vence — em obra com ruído, a 1ª hipótese do reconhecedor erra com frequência e a 2ª costuma ser a certa (comprovado no browser com um reconhecedor sintético devolvendo `["dois mil", "265 centímetros"]`: a 2ª foi usada).
+- **Nunca inventa medida.** Sem número reconhecível, mensagem explícita (`Não entendi "…" como medida — fale só o número.`) e **nenhum** campo é tocado. Mesma disciplina do resto do produto.
+- **Botão some onde a API não existe** (Safari/Firefox variam) em vez de oferecer um botão que falha.
+- **Sem chave de i18n nova** (projeto pt-BR, regra vigente).
+
+**Testes:** `test/voice-input-parsing.test.js` (10 testes) — número puro na unidade do projeto (mm e cm), unidade falada por extenso (`265 centímetros` → 2.650 mm; `800 milímetros` em projeto cm → 800 mm), vírgula decimal pt-BR, texto em volta, entrada não numérica → erro sem valor inventado, vazio/nulo sem lançar, caixa alta/espaços. O reconhecimento de voz em si continua fora dos gates automáticos (não testável em CI), como o plano original previa.
+
+**Verificado no browser** (`npm start`, reconhecedor sintético): botão visível onde a API existe; 1º clique preenche `r1`, 2º preenche `r2`; com as 3 leituras já preenchidas, avisa em vez de sobrescrever.
 
 **Onde entra na arquitetura:**
 
