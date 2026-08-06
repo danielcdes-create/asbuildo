@@ -176,6 +176,52 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     }
   });
 
+  it('medida aceita com "Aceitar assim mesmo" sobrevive a navegar (autosave não pode regravar espelho e reverter)', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page, { description: 'Aceite de spread' });
+      // O guia de primeiro uso nasce no Guiado, cujas primeiras etapas são
+      // de preparação/notas — avança até a primeira etapa de medida.
+      let guard = 0;
+      while (guard++ < 20 && !(await page.isVisible('#r1'))) {
+        await page.click('#btn-next');
+      }
+      assert.equal(await page.isVisible('#r1'), true, 'chegou a uma etapa de medida');
+      // Laser + leituras dispersas → recoleta com a válvula de escape.
+      await page.click('#inst-d9');
+      await page.fill('#r1', '4000');
+      await page.fill('#r2', '4040');
+      await page.fill('#r3', '4020');
+      // #btn-save-measure é sr-only (alias); o botão real de campo é a barra.
+      await page.click('#btn-field-confirm');
+      await page.waitForSelector('#btn-accept-spread:not(.hidden)', { timeout: 5000 });
+      await page.click('#btn-accept-spread');
+
+      const stepId = await page.evaluate(
+        () => JSON.parse(localStorage.getItem('asbuildo_session_v1')).currentStepId
+      );
+      const aceito = await page.evaluate((id) => {
+        const e = JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures[id];
+        return { status: e.status, asBuiltMm: e.asBuiltMm, spreadAccepted: e.spreadAccepted };
+      }, stepId);
+      assert.equal(aceito.spreadAccepted, true);
+      assert.equal(aceito.asBuiltMm, 4020);
+
+      // Navegar SEM tocar nos campos: eles só espelham a entry, então nada
+      // deve ser regravado — antes disto o autosave recalculava o consenso e
+      // devolvia o ponto para 'recoleta', apagando o aceite em silêncio.
+      await page.click('#btn-next');
+      const depois = await page.evaluate((id) => {
+        const e = JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures[id];
+        return { status: e.status, asBuiltMm: e.asBuiltMm, spreadAccepted: e.spreadAccepted };
+      }, stepId);
+      assert.deepEqual(depois, aceito);
+    } finally {
+      await page.close();
+    }
+  });
+
   it('trocar de ambiente depois de sair no meio de um formulário da Lista livre abre o novo na lista (não travado num formulário)', async () => {
     const page = await browser.newPage();
     try {

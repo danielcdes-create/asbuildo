@@ -482,7 +482,8 @@
       <p class="help-rule guide-mode-hint">
         Primeira vez? Comece no <strong>Guiado</strong> — ele mostra um exemplo ilustrado de cada
         ponto. Guiado ⟷ Lista livre trocam a qualquer momento, sem perder nada. Profissional é um
-        modo à parte (percurso livre, sem trocar de volta).
+        modo à parte (percurso livre): o percurso só aparece dentro dele — sair não apaga nada, mas
+        esconde as paredes da sequência até você voltar.
       </p>
 
       <div class="heading-with-info" style="margin-top: 1.25rem">
@@ -2446,6 +2447,9 @@
         <input id="onboarding-edge-band" type="number" min="0" step="0.1" value="0.4" />
 
         <div class="app-dialog-actions">
+          <!-- Saída obrigatória: sem ela o diálogo prendia o usuário (único
+               botão era "Começar"), e um app de campo não pode travar assim. -->
+          <button type="button" class="secondary" id="btn-onboarding-cancel">Agora não</button>
           <button type="button" id="btn-onboarding-start">Começar</button>
         </div>
       </div>

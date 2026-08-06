@@ -33,10 +33,41 @@ describe('speechToReading — texto reconhecido → leitura', () => {
     assert.equal(r.mm, 2650);
   });
 
-  it('"2 metros e meio" não inventa: só o primeiro número com unidade conta', () => {
+  it('"2 metros" puro vale 2000 mm', () => {
     const r = speechToReading('2 metros', MM);
     assert.equal(r.ok, true);
     assert.equal(r.mm, 2000);
+  });
+
+  // Achado da revisão adversarial (2026-08-05): o Chrome pt-BR converte só
+  // parte do número falado ("dois metros e sessenta e cinco" → "2 metros e
+  // 65"). Pegar o primeiro número gravaria 2.000 mm em vez de 2.650 — valor
+  // plausível e errado, repetido igual nas 3 leituras (spread 0, consenso
+  // aprova). Tem que RECUSAR, nunca truncar.
+  it('número composto ("2 metros e 65") é RECUSADO, não truncado para 2000', () => {
+    const r = speechToReading('2 metros e 65', MM);
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /sobrou número/i);
+  });
+
+  it('dígito perdido antes do número ("dois mil 650") é recusado, não vira 650', () => {
+    const r = speechToReading('dois mil 650', MM);
+    assert.equal(r.ok, false);
+  });
+
+  it('"2 metros e meio" é recusado (meio = quantidade que sobrou)', () => {
+    const r = speechToReading('2 metros e meio', MM);
+    assert.equal(r.ok, false);
+  });
+
+  it('"1 metro e 20" é recusado (seria 1000 mm em vez de 1200)', () => {
+    const r = speechToReading('1 metro e 20', MM);
+    assert.equal(r.ok, false);
+  });
+
+  it('"2 e 65" é recusado (seria 2 mm)', () => {
+    const r = speechToReading('2 e 65', MM);
+    assert.equal(r.ok, false);
   });
 
   it('milímetros por extenso: "800 milímetros" → 800 mm mesmo em projeto cm', () => {

@@ -9,6 +9,7 @@ import {
   buildLibraryBackup,
   serializeLibraryBackup,
   parseLibraryBackup,
+  parseSessionFile,
   libraryBackupFileName,
   LIBRARY_BACKUP_FORMAT,
 } from '../js/domain/sessionFile.js';
@@ -83,6 +84,43 @@ describe('buildLibraryBackup / parseLibraryBackup — roundtrip', () => {
 
   it('nome de arquivo carrega a data', () => {
     assert.match(libraryBackupFileName(), /^asbuildo-backup_\d{4}-\d{2}-\d{2}\.json$/);
+  });
+
+  // Achado da revisão adversarial (2026-08-05): título renomeado e vínculo de
+  // projeto vivem SÓ no índice da biblioteca (entryFromSession deriva o título
+  // de basicDescription). Sem levá-los no arquivo, restaurar apagava a
+  // organização inteira em silêncio.
+  it('leva título renomeado e projeto (que vivem só no índice) e devolve no parse', () => {
+    const s = sessionWithPhoto('cozinha 3x4');
+    const backup = buildLibraryBackup([s], {
+      entriesById: {
+        [s.id]: { title: 'Cozinha do Silva', projectId: 'proj_1', projectName: 'Obra Silva' },
+      },
+    });
+    assert.deepEqual(backup.libraryMeta, [
+      { id: s.id, title: 'Cozinha do Silva', projectId: 'proj_1', projectName: 'Obra Silva' },
+    ]);
+    const parsed = parseLibraryBackup(JSON.stringify(backup));
+    assert.equal(parsed.ok, true);
+    assert.deepEqual(parsed.libraryMeta[s.id], {
+      title: 'Cozinha do Silva',
+      projectId: 'proj_1',
+      projectName: 'Obra Silva',
+    });
+  });
+
+  it('backup antigo sem libraryMeta continua válido (libraryMeta vazio, sem lançar)', () => {
+    const s = createSession();
+    const r = parseLibraryBackup({ format: LIBRARY_BACKUP_FORMAT, sessions: [{ ...s }] });
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.libraryMeta, {});
+  });
+
+  it('abrir um backup de biblioteca em "Abrir arquivo de sessão" dá erro com a saída certa', () => {
+    const backup = buildLibraryBackup([createSession()]);
+    const r = parseSessionFile(JSON.stringify(backup));
+    assert.equal(r.ok, false);
+    assert.match(r.error, /Restaurar backup/);
   });
 });
 

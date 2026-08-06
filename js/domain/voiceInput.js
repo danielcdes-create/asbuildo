@@ -43,11 +43,40 @@ export function speechToReading(transcript, settings) {
   // Texto em volta ("é 2650 mm certinho") — isola primeiro número + unidade.
   const m = raw.match(/(\d+(?:[.,]\d+)?)\s*(mm|cm|m)?\b/);
   if (m) {
-    const candidate = m[2] ? `${m[1]} ${m[2]}` : m[1];
-    const attempt = parseUserLinear(candidate, settings || {});
-    if (attempt.ok && attempt.mm != null) {
-      return { ok: true, mm: attempt.mm, fieldText: candidate };
+    // Só vale se o resto da fala NÃO tiver mais quantidade nenhuma. O Chrome
+    // pt-BR faz conversão parcial de número falado ("dois metros e sessenta e
+    // cinco" → "2 metros e 65"), e pegar só o primeiro número gravaria 2.000
+    // mm em vez de 2.650 — valor plausível e errado, o pior tipo de defeito
+    // aqui. Pior ainda: o erro é determinístico, então as 3 leituras saem
+    // idênticas, o spread dá 0 e a rede de segurança do consenso não pega.
+    // Achado da revisão adversarial (2026-08-05).
+    const at = m.index ?? raw.indexOf(m[0]);
+    const rest = (raw.slice(0, at) + raw.slice(at + m[0].length)).trim();
+    if (!hasLeftoverQuantity(rest)) {
+      const candidate = m[2] ? `${m[1]} ${m[2]}` : m[1];
+      const attempt = parseUserLinear(candidate, settings || {});
+      if (attempt.ok && attempt.mm != null) {
+        return { ok: true, mm: attempt.mm, fieldText: candidate };
+      }
     }
+    return {
+      ok: false,
+      reason: `Entendi “${transcript}”, mas sobrou número na frase — repita falando só a medida (ex.: “2650”).`,
+    };
   }
   return { ok: false, reason: `Não entendi “${transcript}” como medida — fale só o número.` };
+}
+
+/** Palavras de quantidade em pt-BR que sobrando na frase invalidam o recorte. */
+const NUMBER_WORDS =
+  /\b(um|uma|dois|duas|tr[êe]s|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|cento|duzentos|trezentos|quatrocentos|quinhentos|seiscentos|setecentos|oitocentos|novecentos|mil|milh[õo]es|milh[ãa]o|meio|meia)\b/;
+
+/**
+ * Sobrou quantidade (dígito ou número por extenso) fora do trecho casado?
+ * @param {string} rest
+ * @returns {boolean}
+ */
+function hasLeftoverQuantity(rest) {
+  if (!rest) return false;
+  return /\d/.test(rest) || NUMBER_WORDS.test(rest);
 }

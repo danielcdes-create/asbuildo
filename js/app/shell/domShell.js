@@ -535,9 +535,29 @@ export function createDomShell(ctx) {
     closeOnboardingBanner();
     const dlg = $('onboarding-dialog');
     if (!dlg) return;
+    // Semeia com os padrões ATUAIS da sessão: os campos nasciam nos valores
+    // fixos do HTML (mm/5/18/0,4) e "Começar" os aplicava por cima, apagando
+    // em silêncio o que o usuário já tivesse ajustado em ⚙ Ajustes (achado da
+    // revisão adversarial 2026-08-05).
+    const s = ensureSettings(getSession()).settings;
+    const unitEl = /** @type {HTMLSelectElement|null} */ ($('onboarding-unit'));
+    if (unitEl && s.unit) unitEl.value = s.unit;
+    const set = (id, value) => {
+      const el = /** @type {HTMLInputElement|null} */ ($(id));
+      if (el && typeof value === 'number' && Number.isFinite(value)) el.value = String(value);
+    };
+    set('onboarding-tolerance', s.toleranceMm);
+    set('onboarding-material-thickness', s.materialThicknessMm);
+    set('onboarding-edge-band', s.edgeBandMm);
     dlg.classList.remove('hidden');
     dlg.removeAttribute('hidden');
-    /** @type {HTMLSelectElement|null} */ ($('onboarding-unit'))?.focus();
+    unitEl?.focus();
+  }
+
+  /** Fecha o onboarding sem aplicar nada e sem reabrir o banner na sessão. */
+  function onOnboardingCancel() {
+    closeOnboardingDialog();
+    markOnboardingCompleted();
   }
 
   function closeOnboardingDialog() {
@@ -930,6 +950,7 @@ export function createDomShell(ctx) {
       }
     });
     $('btn-onboarding-start')?.addEventListener('click', () => onOnboardingStart());
+    $('btn-onboarding-cancel')?.addEventListener('click', () => onOnboardingCancel());
     $('btn-onboarding-open')?.addEventListener('click', () => openOnboardingDialog());
     $('btn-onboarding-skip')?.addEventListener('click', () => onOnboardingSkip());
     // Settings form changes: queue draft + refresh chip when applicable

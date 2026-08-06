@@ -660,6 +660,14 @@ export function createGuideHandlers(api) {
    * sem chave de i18n nova).
    */
   function onAcceptSpreadDom() {
+    // O aceite age sobre o que está GRAVADO (mediana/mínimo da entry). Se o
+    // usuário corrigiu um campo na tela e clicou "Aceitar" direto, aceitar a
+    // leitura antiga seria gravar um número que ele acabou de descartar —
+    // então salva primeiro e aceita o resultado novo (achado da revisão
+    // adversarial 2026-08-05). Se o save já resolver o spread, nem há o que
+    // aceitar e o botão some no render.
+    const saved = autoSaveCurrentMeasureIfNeeded();
+    if (saved.blocked) return { ok: false, reason: 'missing_custom_label' };
     const r = guide.onAcceptSpread();
     const msg = $('measure-msg');
     if (!r.ok) {
@@ -1010,6 +1018,33 @@ export function createGuideHandlers(api) {
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     const hasUnsavedInput = Boolean(r1?.value?.trim() || r2?.value?.trim() || r3?.value?.trim());
     if (!hasUnsavedInput) return { blocked: false };
+    // Autosave só com as 3 leituras: é para isso que ele existe (não perder um
+    // trio digitado ao navegar). Com 2 de 3, o consenso falha e
+    // recordTripleMeasure monta a entrada do zero — reading1..3 viram null e a
+    // medida boa que já estava gravada é DESTRUÍDA (reproduzido: apagar r2 por
+    // engano e tocar "Próxima" zerava as-built, seguro e instrumento). O save
+    // explícito continua avisando normalmente.
+    const trioCompleto = Boolean(r1?.value?.trim() && r2?.value?.trim() && r3?.value?.trim());
+    if (!trioCompleto) return { blocked: false };
+    // Campos que apenas ESPELHAM o que já está gravado não são "input não
+    // salvo": renderGuideStage repovoa r1/r2/r3 (e projeto/notas) a partir da
+    // própria entry, então navegar depois de salvar disparava um re-save
+    // idêntico. Isso revertia em silêncio um ponto aceito com "Aceitar assim
+    // mesmo" (F2) — a regravação recalcula o consenso e devolve o ponto para
+    // 'recoleta', apagando as-built/seguro/spreadAccepted (achado da revisão
+    // adversarial, 2026-08-05).
+    const entry = getSession().measures?.[currentStep.id];
+    if (entry) {
+      const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
+      const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
+      const unchanged =
+        (r1?.value ?? '') === displayReadingInWorkUnit(entry.reading1) &&
+        (r2?.value ?? '') === displayReadingInWorkUnit(entry.reading2) &&
+        (r3?.value ?? '') === displayReadingInWorkUnit(entry.reading3) &&
+        (designEl?.value ?? '') === displayReadingInWorkUnit(entry.designMm) &&
+        (notesEl?.value ?? '') === (entry.notes ?? '');
+      if (unchanged) return { blocked: false };
+    }
     const saveResult = onSaveMeasureDom();
     return { blocked: saveResult?.reason === 'missing_custom_label' };
   }

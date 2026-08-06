@@ -326,6 +326,10 @@ export function recordTripleMeasure(
       notes: notes || '',
       customLabel: label,
       face,
+      // O instrumento é propriedade do ponto (com que ferramenta se mede
+      // aquilo), não da tentativa de leitura — uma leitura inválida não pode
+      // apagá-lo, senão a tolerância por instrumento se perde na recoleta.
+      instrument: opts.instrument != null ? opts.instrument : (prev?.instrument ?? null),
       attachments: normalizeAttachments(prev?.attachments),
       updatedAt: new Date().toISOString(),
     };

@@ -97,32 +97,45 @@ export function pickMeasureEntry(base, other, preferOnTie = 'other') {
   // condição composta (&&), então os casts abaixo tornam isso explícito.
   const b = /** @type {MeasureEntry} */ (base);
   const o = /** @type {MeasureEntry} */ (other);
+  const tb = measureUpdatedAtMs(base);
+  const to = measureUpdatedAtMs(other);
+  // Entre duas AÇÕES REAIS do usuário no mesmo ponto (ambos os lados tocados,
+  // completude ≥ 1), quem decide é o relógio da própria entrada, não a
+  // completude: uma recoleta deliberada (completude 1) precisa vencer um
+  // número antigo (completude 2). Sem isto, remedir um ponto já OK e obter
+  // spread alto era descartado em silêncio — o app dizia "refaça as 3
+  // leituras" e mantinha o valor anterior marcado como OK (reproduzido em
+  // campo simulado, 2026-08-05). É a mesma correção que N/A já recebeu
+  // (achado médio #2 da auditoria 2026-07-25), agora generalizada.
+  // Completude segue decidindo quando um dos lados nunca foi tocado
+  // (completude 0), para que uma aba "vazia" jamais apague dado real.
+  const bothTouched = cb >= 1 && co >= 1;
+  const timesComparable = tb > 0 && to > 0 && tb !== to;
   /** @type {'base'|'other'} */
   let source;
   /** @type {MeasureEntry} */
   let entry;
-  if (co > cb) {
+  if (bothTouched && timesComparable) {
+    source = to > tb ? 'other' : 'base';
+    entry = source === 'other' ? o : b;
+  } else if (co > cb) {
     source = 'other';
     entry = o;
   } else if (cb > co) {
     source = 'base';
     entry = b;
+  } else if (to > tb) {
+    source = 'other';
+    entry = o;
+  } else if (tb > to) {
+    source = 'base';
+    entry = b;
+  } else if (preferOnTie === 'base') {
+    source = 'base';
+    entry = b;
   } else {
-    const tb = measureUpdatedAtMs(base);
-    const to = measureUpdatedAtMs(other);
-    if (to > tb) {
-      source = 'other';
-      entry = o;
-    } else if (tb > to) {
-      source = 'base';
-      entry = b;
-    } else if (preferOnTie === 'base') {
-      source = 'base';
-      entry = b;
-    } else {
-      source = 'other';
-      entry = o;
-    }
+    source = 'other';
+    entry = o;
   }
   // D-P8: designMm é metadado independente — preserva do lado que tiver valor.
   const loser = source === 'base' ? other : base;

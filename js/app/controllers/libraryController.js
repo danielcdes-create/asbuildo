@@ -311,20 +311,45 @@ export function createLibraryController(store, deps) {
    */
   function downloadLibraryBackup(opts = {}) {
     const state = store.getState();
-    if (state.session?.id) deps.storage.saveSessionToLibrary(state.session);
+    if (sessionHasContent(state.session)) deps.storage.saveSessionToLibrary(state.session);
     const lib = deps.storage.loadLibrary();
     /** @type {import('../../domain/session.js').Session[]} */
     const sessions = [];
+    /** @type {Record<string, { title?: string, projectId?: string, projectName?: string }>} */
+    const entriesById = {};
     for (const entry of lib?.entries || []) {
       const s = deps.storage.loadSessionById(entry.id);
-      if (s) sessions.push(deps.ensureSession(s));
+      if (!s) continue;
+      sessions.push(deps.ensureSession(s));
+      // Título renomeado e vínculo de projeto vivem só no índice — sem levá-los
+      // no arquivo, restaurar perde a organização inteira.
+      entriesById[entry.id] = {
+        title: entry.title,
+        projectId: entry.projectId,
+        projectName: entry.projectName,
+      };
     }
-    if (sessions.length === 0 && state.session?.id) sessions.push(state.session);
+    if (sessions.length === 0 && sessionHasContent(state.session)) sessions.push(state.session);
     if (sessions.length === 0) {
       return { ok: false, error: 'Nenhum ambiente para incluir no backup.' };
     }
-    const r = deps.files.downloadLibraryBackup(sessions, opts);
+    const r = deps.files.downloadLibraryBackup(sessions, { ...opts, entriesById });
     return r.ok ? { ok: true, count: sessions.length } : r;
+  }
+
+  /**
+   * Sessão com algo que valha gravar? Uma sessão recém-criada (browser novo,
+   * ou logo após limpar dados) não pode entrar na biblioteca como "Sem nome"
+   * só porque o usuário abriu a Central de recuperação.
+   * @param {import('../../domain/session.js').Session|null|undefined} s
+   */
+  function sessionHasContent(s) {
+    if (!s?.id) return false;
+    if (String(s.basicDescription || '').trim()) return true;
+    if (Object.keys(s.measures || {}).length > 0) return true;
+    if (Array.isArray(s.widePhotos) && s.widePhotos.length > 0) return true;
+    if (Array.isArray(s.proSequence) && s.proSequence.length > 0) return true;
+    return false;
   }
 
   /**
@@ -339,27 +364,48 @@ export function createLibraryController(store, deps) {
     const parsed = deps.files.parseLibraryBackup(read.text);
     if (!parsed.ok) return { ok: false, error: parsed.error };
     const state = store.getState();
-    if (state.session?.id) deps.storage.saveSessionToLibrary(state.session);
+    if (sessionHasContent(state.session)) deps.storage.saveSessionToLibrary(state.session);
     let restored = 0;
+    let photoStripped = 0;
     let lastSaved = null;
     for (const s of parsed.sessions) {
       // PRIV-EXIF: mesmo reencode/strip do import de sessão única.
       const clean = await sanitizeSessionMedia(s);
       const saved = deps.storage.importSessionAsNew(clean);
-      if (saved?.ok) {
-        restored += 1;
-        lastSaved = saved;
+      if (!saved?.ok) continue;
+      restored += 1;
+      lastSaved = saved;
+      // Cota estourada: writeSessionBody grava SEM fotos e devolve ok + warning.
+      // Sem contar isso, a UI dizia "N de N restaurados" em verde enquanto as
+      // fotos sumiam (achado da revisão adversarial 2026-08-05).
+      if (saved.warning || saved.photoStripped) photoStripped += 1;
+      // Título renomeado e projeto voltam do arquivo (vivem só no índice).
+      const meta = parsed.libraryMeta?.[s.id];
+      const newId = saved.session?.id;
+      if (meta && newId) {
+        if (meta.title) deps.storage.renameLibraryEntry(newId, meta.title);
+        if (meta.projectId) {
+          lastSaved = {
+            ...saved,
+            library: deps.storage.setLibraryEntryProject(
+              newId,
+              meta.projectId,
+              meta.projectName || ''
+            ),
+          };
+        }
       }
     }
     if (restored === 0 || !lastSaved) {
       return { ok: false, error: 'Nenhum ambiente pôde ser restaurado deste backup.' };
     }
+    const library = deps.storage.loadLibrary();
     store.setState({
       session: deps.ensureSession(lastSaved.session),
-      library: lastSaved.library,
+      library,
     });
     deps.restoreStepIndex();
-    return { ok: true, restored, total: parsed.meta.total };
+    return { ok: true, restored, total: parsed.meta.total, photoStripped };
   }
 
   function listRecoverySnapshots() {

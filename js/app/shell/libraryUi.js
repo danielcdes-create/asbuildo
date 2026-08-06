@@ -663,10 +663,18 @@ export function createLibraryUi(api) {
     api.renderIntake();
     api.setStageVisibility();
     renderLibraryPanel();
-    showBackupMsg(
-      'success',
-      `${r.restored} de ${r.total} ambiente(s) restaurados como novos — nada foi sobrescrito.`
-    );
+    const base = `${r.restored} de ${r.total} ambiente(s) restaurados como novos — nada foi sobrescrito.`;
+    if ((r.photoStripped ?? 0) > 0) {
+      // Cota do navegador estourou no meio: os ambientes entraram, mas sem as
+      // fotos. Dizer "restaurado" em verde e omitir isso seria enganoso.
+      showBackupMsg(
+        'error',
+        `${base} Atenção: em ${r.photoStripped} deles as FOTOS não couberam no espaço do navegador e ` +
+          'foram removidas. Libere espaço (apague ambientes antigos) e restaure de novo se precisar das fotos.'
+      );
+      return r;
+    }
+    showBackupMsg('success', base);
     return r;
   }
 

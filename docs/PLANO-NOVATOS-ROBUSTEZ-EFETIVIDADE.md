@@ -245,6 +245,26 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 ---
 
+## 4b. Revisão adversarial pós-entrega (2026-08-05)
+
+Depois das fases, rodou-se (a) a **jornada completa de um novato** no browser real (localStorage zerado, 375×812) e (b) uma **revisão adversarial multi-lente** do diff. Resultado: **9 defeitos reais corrigidos**, 12 achados descartados por refutação. Nenhum era regressão de teste — a suíte estava verde o tempo todo; foram encontrados por uso real e por leitura cética.
+
+| # | Defeito | Origem | Correção |
+|---|---|---|---|
+| 1 | **Remedir ponto já OK com spread alto era descartado em silêncio** — o app dizia "Refaça as 3 leituras" e mantinha o valor anterior marcado OK | pré-existente (merge) | `pickMeasureEntry`: entre duas ações reais do usuário decide o `updatedAt`, não a completude; completude só quando um lado nunca foi tocado |
+| 2 | **Leitura por voz truncava número composto** — "2 metros e 65" virava 2.000 mm com mensagem de sucesso; erro determinístico → spread 0 → consenso aprovava | F6 (novo) | `speechToReading` recusa quando sobra dígito ou número por extenso na frase |
+| 3 | **"Aceitar assim mesmo" era desfeito ao navegar** — o autosave regravava os mesmos campos e devolvia o ponto para recoleta | F2 (novo) | autosave não regrava quando o formulário só espelha a entrada gravada |
+| 4 | **Apagar uma leitura e navegar destruía a medida boa** (as-built, seguro, 3 leituras e instrumento) | pré-existente | autosave só dispara com as 3 leituras preenchidas; `instrument` preservado em leitura inválida |
+| 5 | **Backup perdia títulos renomeados e projetos** (vivem só no índice, não no corpo) | F4 (novo) | `libraryMeta` no arquivo + reaplicação no restore |
+| 6 | **Restore dizia "N de N restaurados" em verde mesmo com fotos removidas por cota** | F4 (novo) | conta `photoStripped` e avisa em vermelho |
+| 7 | **Restore criava ambiente fantasma "Sem nome"** em navegador zerado | F4 (novo) | `sessionHasContent` antes de salvar a sessão ativa |
+| 8 | **Sair do Modo Profissional escondia todo o percurso sem aviso** (nada é apagado, mas some da tela) | pré-existente | confirmação explícita + texto do intake corrigido |
+| 9 | **Onboarding sobrescrevia padrões já ajustados e não tinha saída** | pré-existente | diálogo semeado com os valores atuais + botão "Agora não" |
+
+Testes de regressão para 1, 2, 3, 4, 5 e o erro amigável do arquivo trocado.
+
+---
+
 ## 5. Fora de escopo (deliberado — não crescer para cá)
 
 - Reabrir qualquer item do [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md) (entregue) ou o fora-de-escopo dele.

@@ -94,12 +94,19 @@ export const LIBRARY_BACKUP_FORMAT = 'asbuildo-library-backup-v1';
  * Monta o payload do backup de todos os ambientes.
  * Privacidade por padrão: mídia (fotos/anexos) só com opt-in explícito,
  * mesmo default do arquivo de sessão única.
+ *
+ * `entriesById` carrega o que vive **só no índice da biblioteca** e não no
+ * corpo da sessão: o título renomeado pelo usuário e o vínculo de projeto
+ * (F6). Sem isso, restaurar devolvia "Cozinha do Silva" como o título
+ * derivado da descrição e desfazia o agrupamento por projeto — perda
+ * silenciosa de organização (achado da revisão adversarial 2026-08-05).
  * @param {import('./session.js').Session[]} sessions
- * @param {{ includeMedia?: boolean }} [opts]
+ * @param {{ includeMedia?: boolean, entriesById?: Record<string, { title?: string, projectId?: string, projectName?: string }> }} [opts]
  * @returns {object}
  */
 export function buildLibraryBackup(sessions, opts = {}) {
   const includeMedia = opts.includeMedia === true;
+  const entriesById = opts.entriesById || {};
   const list = (Array.isArray(sessions) ? sessions : []).filter(
     (s) => s && typeof s === 'object' && typeof s.id === 'string' && s.id
   );
@@ -112,6 +119,17 @@ export function buildLibraryBackup(sessions, opts = {}) {
       'Backup completo da biblioteca Asbuildo. Restaure pelo app (Central de recuperação → ' +
       'Restaurar backup) — cada ambiente entra como NOVO, sem sobrescrever os existentes.',
     sessions: list.map((s) => buildSessionFile(s, { includePhoto: includeMedia }).session),
+    libraryMeta: list.map((s) => {
+      const e = entriesById[s.id] || {};
+      /** @type {{ id: string, title?: string, projectId?: string, projectName?: string }} */
+      const meta = { id: s.id };
+      if (typeof e.title === 'string' && e.title.trim()) meta.title = e.title.trim();
+      if (typeof e.projectId === 'string' && e.projectId.trim())
+        meta.projectId = e.projectId.trim();
+      if (typeof e.projectName === 'string' && e.projectName.trim())
+        meta.projectName = e.projectName.trim();
+      return meta;
+    }),
   };
 }
 
@@ -133,7 +151,7 @@ export function libraryBackupFileName() {
 /**
  * Valida e hidrata um backup de biblioteca.
  * @param {string|object} raw
- * @returns {{ ok: true, sessions: import('./session.js').Session[], meta: { exportedAt: string|null, total: number, valid: number } }
+ * @returns {{ ok: true, sessions: import('./session.js').Session[], libraryMeta: Record<string, { title?: string, projectId?: string, projectName?: string }>, meta: { exportedAt: string|null, total: number, valid: number } }
  *          | { ok: false, error: string }}
  */
 export function parseLibraryBackup(raw) {
@@ -166,9 +184,25 @@ export function parseLibraryBackup(raw) {
   if (sessions.length === 0) {
     return { ok: false, error: 'Nenhum ambiente válido no backup.' };
   }
+  /** @type {Record<string, { title?: string, projectId?: string, projectName?: string }>} */
+  const libraryMeta = {};
+  if (Array.isArray(data.libraryMeta)) {
+    for (const m of data.libraryMeta) {
+      if (!m || typeof m !== 'object' || typeof m.id !== 'string') continue;
+      /** @type {{ title?: string, projectId?: string, projectName?: string }} */
+      const entry = {};
+      if (typeof m.title === 'string' && m.title.trim()) entry.title = m.title.trim();
+      if (typeof m.projectId === 'string' && m.projectId.trim())
+        entry.projectId = m.projectId.trim();
+      if (typeof m.projectName === 'string' && m.projectName.trim())
+        entry.projectName = m.projectName.trim();
+      libraryMeta[m.id] = entry;
+    }
+  }
   return {
     ok: true,
     sessions,
+    libraryMeta,
     meta: {
       exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null,
       total: data.sessions.length,
@@ -241,6 +275,17 @@ export function parseSessionFile(raw) {
       ok: false,
       error:
         'Sessão crua sem ID. O Asbuildo não cria identidade silenciosamente durante a importação.',
+    };
+  }
+
+  // Confusão com o backup da biblioteca inteira (caminho simétrico do erro
+  // que parseLibraryBackup já trata com dica acionável).
+  if (data.format === LIBRARY_BACKUP_FORMAT) {
+    return {
+      ok: false,
+      error:
+        'Este é um backup da biblioteca inteira, não um ambiente só. Use “Restaurar backup…” na ' +
+        'Central de recuperação (Ajustes).',
     };
   }
 

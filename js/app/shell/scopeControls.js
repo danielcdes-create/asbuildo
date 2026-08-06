@@ -128,6 +128,21 @@ export function createScopeControls(api) {
 
   /** @param {'wizard'|'list'|'pro'} mode */
   function onSetCaptureModeDom(mode) {
+    // Sair do Modo Profissional com percurso já inserido esconde TODAS as
+    // paredes/aberturas da sequência (o funil volta ao catálogo estático) —
+    // nada é apagado, mas na tela some tudo, e em campo isso parece perda
+    // total. O guia esconde o seletor em modo pro; o do intake continuava
+    // trocando sem aviso nenhum (achado da revisão adversarial 2026-08-05).
+    const session = api.getSession();
+    const temPercurso = Array.isArray(session?.proSequence) && session.proSequence.length > 0;
+    if (session?.guideViewMode === 'pro' && mode !== 'pro' && temPercurso) {
+      const ok = window.confirm(
+        `Sair do Modo Profissional?\n\nAs ${session.proSequence.length} entrada(s) do percurso ` +
+          '(paredes, aberturas e suas medidas) NÃO são apagadas, mas somem da tela e da revisão ' +
+          'enquanto você estiver em outro modo.\n\nVoltar para "Profissional" traz tudo de volta.'
+      );
+      if (!ok) return;
+    }
     api.guide.onSetGuideViewMode(mode);
     applyCaptureModeToIntake(mode);
   }

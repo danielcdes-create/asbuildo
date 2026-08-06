@@ -88,6 +88,66 @@ describe('measureCompleteness / pickMeasureEntry', () => {
     assert.equal(p.conflict, true);
   });
 
+  it('recoleta MAIS RECENTE vence número antigo (remedir com spread alto não pode ser descartado em silêncio)', () => {
+    const antigaOk = {
+      id: 'wall_1_length',
+      asBuiltMm: 3202,
+      needsRecollect: false,
+      status: 'ok',
+      updatedAt: '2026-08-05T10:00:00.000Z',
+    };
+    const novaRecoleta = {
+      id: 'wall_1_length',
+      asBuiltMm: null,
+      needsRecollect: true,
+      status: 'recollect',
+      reading1: 2400,
+      reading2: 2435,
+      reading3: 2410,
+      updatedAt: '2026-08-05T10:05:00.000Z',
+    };
+    const p = pickMeasureEntry(antigaOk, novaRecoleta, 'other');
+    assert.equal(p.source, 'other');
+    assert.equal(p.entry.status, 'recollect');
+  });
+
+  it('mas uma entrada NUNCA TOCADA (pending), ainda que mais recente, não apaga medida real', () => {
+    const medidaReal = {
+      id: 'wall_1_length',
+      asBuiltMm: 3202,
+      needsRecollect: false,
+      status: 'ok',
+      updatedAt: '2026-08-05T10:00:00.000Z',
+    };
+    const vaziaRecente = {
+      id: 'wall_1_length',
+      status: 'pending',
+      updatedAt: '2026-08-05T11:00:00.000Z',
+    };
+    const p = pickMeasureEntry(medidaReal, vaziaRecente, 'other');
+    assert.equal(p.source, 'base');
+    assert.equal(p.entry.asBuiltMm, 3202);
+  });
+
+  it('N/A mais recente continua vencendo número antigo (regressão do achado #2 de 2026-07-25)', () => {
+    const numeroAntigo = {
+      id: 'wall_1_length',
+      asBuiltMm: 3202,
+      needsRecollect: false,
+      status: 'ok',
+      updatedAt: '2026-08-05T10:00:00.000Z',
+    };
+    const naNovo = {
+      id: 'wall_1_length',
+      notApplicable: true,
+      status: 'absent',
+      updatedAt: '2026-08-05T10:30:00.000Z',
+    };
+    const p = pickMeasureEntry(numeroAntigo, naNovo, 'other');
+    assert.equal(p.source, 'other');
+    assert.equal(p.entry.status, 'absent');
+  });
+
   it('entradas IDÊNTICAS nos dois lados não contam conflito (eco de escrita própria — R3 novatos)', () => {
     const entry = {
       id: 'wall_1_length',
