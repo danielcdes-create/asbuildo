@@ -83,13 +83,13 @@ A etapa **2. GUIA FILTRADO** tem **3 modos**, escolhidos no intake (`session.gui
 - **Lista livre**: menu com todas as etapas do escopo atual (`js/ui/freeGuideView.js`), incluindo um card fixo de **Segurança/Preparação** no topo (`.free-guide-prep`, seções que valem revisar antes de qualquer medida). Tocar numa linha abre o formulário daquela etapa direto; **"← Voltar à lista"** retorna ao menu. Melhor para quem já conhece o cômodo e quer pular direto para uma medida específica, ou revisitar uma etapa já preenchida sem re-percorrer as anteriores.
 - **Profissional**: percurso livre, sem quantidade fixa de paredes. O usuário insere elemento por elemento na ordem em que mede — parede (comprimento + ângulo/sentido de giro real até a próxima) ou abertura (porta/janela/nicho/cortina, hospedada numa parede já inserida + posição lateral nela). Ao final, gera planta horizontal E elevação por parede com o formato/ângulos reais coletados — ver `docs/PLANO-MODO-PROFISSIONAL.md` para o desenho completo.
 
-**Guiado e Lista livre trocam entre si a qualquer momento, sem perda de dados**, pelo botão segmentado no topo do guia (mesma lista de etapas, filtrada pelo mesmo perfil+módulos+quantidades). **Profissional é independente**: escolhido no intake, sem troca em runtime de volta pra Guiado/Lista livre dentro do mesmo levantamento — o percurso livre (N paredes, ângulos reais) não cabe no catálogo fixo dos outros 2 modos, então o segmented-control do guia fica **escondido por completo** (não só desabilitado) quando `guideViewMode==='pro'`.
+**Guiado e Lista livre trocam entre si a qualquer momento, sem perda de dados**, pelo botão segmentado no topo do guia (mesma lista de etapas, filtrada pelo mesmo perfil+módulos+quantidades). **Profissional é um modo à parte**: o percurso livre (N paredes, ângulos reais) não cabe no catálogo fixo dos outros 2 modos, então o segmented-control do guia fica **escondido por completo** (não só desabilitado) quando `guideViewMode==='pro'`. O **seletor do intake**, porém, continua acessível — e sair do Profissional com percurso já inserido **pede confirmação explícita** (`onSetCaptureModeDom` em `js/app/shell/scopeControls.js`): nada é apagado (`session.proSequence` e as medidas sobrevivem, voltar ao Profissional traz tudo de volta), mas todas as paredes da sequência **somem da tela e da revisão** enquanto o levantamento estiver em outro modo — sem o aviso, isso parecia perda total em campo (achado da revisão adversarial 2026-08-05).
 
-**Sessão nova abre em Lista livre** por padrão; sessões antigas (sem `guideViewMode` salvo) preservam o comportamento anterior (Guiado). Um valor legado/corrompido nunca cai em `'pro'` — só em `'wizard'`.
+**Default do modo depende de ser o primeiro uso do navegador** (`createSessionWithFirstRunDefaults`, `js/app/sessionHelpers.js`): enquanto o onboarding não foi concluído, sessão nova nasce em **Guiado** — o passo-a-passo ilustrado é o modo desenhado para leigo. Depois disso vale o default de domínio, **Lista livre** (`createSession`, puro e inalterado). Sessões antigas (sem `guideViewMode` salvo) preservam o comportamento anterior (Guiado). Um valor legado/corrompido nunca cai em `'pro'` — só em `'wizard'`.
 
 Detalhes de implementação relevantes para manutenção futura:
 
-- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..5`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio.
+- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..5`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só dispara com as 3 leituras preenchidas** — com 2 de 3 o consenso falha e a entrada é remontada do zero, o que **destruía** a medida boa já gravada (leituras, as-built, seguro e instrumento) quando o usuário apagava um campo por engano e navegava. O save **explícito** continua avisando normalmente nos dois casos.
 - Trocar de ambiente (abrir outro da biblioteca, restaurar snapshot, importar arquivo, criar novo, "← Voltar ao início") sempre passa por `renderIntake()` (`js/app/shell/domShell.js`), o **ponto único** que reresete estado específico da sessão anterior: subview da Lista livre/Profissional (volta para `'menu'`), escolha em andamento no Modo Profissional (`proPendingAction`/`proActiveCreationQueue`), sugestão de IA pendente (`lastAiAnalysis`/`lastAiSuggestedScope` e o botão "Aplicar sugestão"), entre outros já cobertos antes (anotador de fotos, assinatura/relatório ilustrado). Qualquer novo estado "pendente de uma etapa/sessão" que for adicionado ao guia deve ser resetado neste mesmo ponto — é a lição recorrente dos vazamentos entre sessões já encontrados e corrigidos aqui.
 - **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado.
 
@@ -134,13 +134,15 @@ Não é planta cotada — só a convenção de numeração.
 
 | ID | Uso típico |
 |----|------------|
-| `essential` | **Campo rápido (D-P1, default):** paredes, larguras, diagonais, pé-direito, portas, janelas |
+| `essential` | **Campo rápido (D-P1, default):** paredes, larguras, diagonais, portas, janelas + pé-direito **por amostra** — 19 pontos |
 | `generic` | Qualquer cômodo (enxuto + desníveis + MEP + extras) |
 | `kitchen_service` | Cozinha / área de serviço (completo) |
 | `bathroom` | Banheiro / lavabo |
 | `living` | Sala / quarto / circulação — **inclui cortinas/persianas** por padrão |
 
 API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usuário pode religar módulos nos checkboxes.
+
+**Amostragem de pé-direito por perfil (decisão D1, 2026-08-05).** O `essential` pedia 9 pontos só de teto (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradizia a promessa de "campo rápido" e fazia o novato desistir no meio. Agora ele coleta a malha mínima: **centro + 2 cantos opostos** (`ceiling_corner_1`/`ceiling_corner_3`), que já revela teto caído ou inclinado. Os demais perfis mantêm a malha completa, que escala com a quantidade de paredes. Total do essencial: **25 → 19 pontos**. Regra em `isStepActive` (`js/domain/profiles.js`); travada por `test/profiles.test.js`.
 
 ### Módulos (exemplos)
 
@@ -379,7 +381,10 @@ caminho pessoal hardcoded.
 - Reconcilia a **lista**; se o corpo do id aberto nesta aba ainda existe, **não força** troca de ambiente.  
 - Escrita concorrente no **mesmo id**: **merge de medidas** (`mergeSessionBodies` em `sessionMerge.js`):
   - ids distintos → **união** (as duas abas contribuem);
-  - mesmo id → vence a entrada mais **completa** (as-built OK > N/A > parcial/recoleta > vazio); empate → `updatedAt` mais recente; ainda empatado → preferência da gravação/storage;
+  - mesmo id, **os dois lados tocados pelo usuário** (as-built OK, N/A ou recoleta — completude ≥ 1) → vence o **`updatedAt` mais recente da entrada**. A completude **não** decide aqui: uma recoleta deliberada precisa vencer um número antigo. Sem essa regra, remedir um ponto já OK e obter spread alto era **descartado em silêncio** — o app dizia "Refaça as 3 leituras" e mantinha o valor anterior marcado OK na revisão e nos exports (defeito real, corrigido em 2026-08-05; é a mesma correção que N/A já recebera em 2026-07-25, agora generalizada);
+  - mesmo id, **um lado nunca tocado** (vazio/pending) → vence a entrada com conteúdo, por mais antiga que seja (uma aba vazia jamais apaga dado real);
+  - empate total de relógio → preferência da gravação/storage;
+  - **conflito só é anunciado quando os lados diferem de verdade:** duas entradas idênticas (eco da própria escrita voltando pelo reconcile) não contam como conflito, e um reconcile que não muda nada não mostra banner nenhum;
   - `currentStepId`: no **save**, vence o writer (navegação avança); no **reconcile**, vence a aba local;
   - save no library também mescla com o corpo já gravado antes de sobrescrever.
 - Banner multi-aba (`#multi-tab-banner`, dispensável) informa que houve merge (não é last-write cego de medidas).  
@@ -434,7 +439,12 @@ N/A conta como resolvido. Cada item **clicável** abre o guia na etapa (`openGui
 | **CSV de medidas** | Excel / planilha (`exportMeasuresCsv`: id, status, as_built_mm, safe_mm, face, …) |
 | CAD/BIM texto | Lista técnica para desenhista |
 | JSON CAD/BIM | Máquina (`measures`, `floor_level_pairs`, `wall_plumbs`, `survey_scope`, …) |
-| Arquivo de sessão | Continuar levantamento depois / outro PC |
+| Relatório ilustrado (PDF) | Cliente / fornecedor — capa, tabela, planta, fotos opcionais, assinatura informal (impressão do browser) |
+| Lista de corte / ficha de instalação | Marceneiro — peças e material a partir das zonas de projeto |
+| Arquivo de sessão | Continuar levantamento depois / outro PC (1 ambiente) |
+| **Backup da biblioteca** | Todos os ambientes num `.json` — sobrevive a limpar os dados do site (Ajustes → Central de recuperação) |
+
+Um ponto aceito com **spread acima da tolerância** carrega a ressalva em todos eles: `spread_accepted` no CSV e no JSON, `ATENÇÃO: spread … aceito` no relatório humano, `OK (spread aceito)` no PDF ilustrado e `15 mm (aceito)` na tabela da revisão.
 
 **pt-BR na entrada:** milhar com ponto em grupos de 3 (`2.650` → 2650 mm; `1.234,56` → 1234.56). Decimal com 1–2 dígitos após ponto (`2.65`) permanece decimal (digitação mista).
 
@@ -449,7 +459,7 @@ Refs. citadas no app: SI/Inmetro; ABNT NBR 6492:2021; NBR 17068 / ISO 129; NBR 9
 O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por grep, sem exceção hoje** (zero import na direção proibida):
 
 ```
-        index.html  →  js/app.js   (composition root, 133 linhas)
+        index.html  →  js/app.js   (composition root, 21 linhas)
                              │
                              ├──▶ js/app/store.js               (estado)
                              ├──▶ js/app/adapters/*              (storage / rede / arquivo)
@@ -471,7 +481,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 
 **Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 43 arquivos e ~15 mil linhas de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
-### 9.2 Camada `js/domain/` — 43 módulos, agrupados por assunto
+### 9.2 Camada `js/domain/` — 49 módulos, agrupados por assunto
 
 Nenhum arquivo desta pasta importa de `js/app/` ou `js/ui/`. Todos são testáveis isoladamente (ver `test/`).
 
@@ -565,7 +575,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 Único lugar que instancia I/O real (storage, fetch, DOM). Estrutura interna, do mais abstrato ao mais concreto:
 
 ```
-js/app.js                     — 133 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
+js/app.js                     — 21 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
 js/app/createAppContext.js    — monta store + os 3 adapters + os 4 controllers num objeto único (AppContext)
 js/app/store.js               — estado mínimo: { session, library, stepIndex, flags de IA/UI }; get/set/subscribe
 js/app/sessionHelpers.js      — glue puro (sem DOM) entre domain e os controllers: ensureScope, ensureSettings…
@@ -593,7 +603,7 @@ js/app/shell/                 — única camada que toca o DOM de verdade (9 arq
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (13 arquivos)
+### 9.4 Camada `js/ui/` — views puras (15 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
@@ -702,11 +712,21 @@ E2E **obrigatório** no CI (Node 22 + Playwright):
 | `recovery-e2e.test.js` | Snapshot após Novo ambiente + restaurar como novo |
 | `a11y-lightbox-e2e.test.js` | Lightbox: foco, setas, Escape (só teclado) |
 | `a11y-guide-progress.test.js` | Progressbar acessível + info-tips |
+| `a11y-mobile-field.test.js` | **Campo/móvel (390×844 com toque):** intake→guia→revisão sem overflow horizontal; leituras com label + `inputmode="decimal"` + ≥44 px; barra fixa ≥44 px; `role="progressbar"` com valores; Escape fecha info-tip; tabela da revisão rola no próprio container |
 | `i18n-screens.test.js` | Intake/guia/revisão em pt-BR e en-US |
+| `intake-first-run.test.js` | Primeiro uso: módulos recolhidos + altura do intake, Guiado por padrão, 1 banner de topo por vez |
+| `guide-flow-fluidity.test.js` | Não perder dado ao navegar; aceite de spread sobrevive à navegação |
+| `pro-guide-flow.test.js` | Modo Profissional ponta a ponta (percurso, planta, elevações) |
 
-Smoke **estrutural** (sem browser): `test/debt-clearance.test.js` — shell HTML, wiring ARCH-01, XSS guards.
+Smoke **estrutural** (sem browser): `test/debt-clearance.test.js` — shell HTML, wiring ARCH-01, XSS guards; `test/a11y-landmarks.test.js` — landmarks, rótulos, info-tips nomeados, regiões anunciadas, diálogos com saída.
 
 Controle de gates: `test/coverage-gate.test.js`, `test/lint-gate.test.js`, `test/health-endpoint.test.js`.
+
+**Ordem do gate (importa):** `pwa:build` **antes** de `npm test` — `test/pwa-offline.test.js` recarrega o app offline a partir do `sw-precache.js` do disco, e um módulo novo em `js/` quebra esse teste com "falha de módulo" até o manifesto ser regenerado. `format:check` fecha o gate (é exigido nos dois jobs do CI).
+
+```bash
+npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:check && npm run format:check
+```
 
 ---
 
@@ -751,7 +771,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 43 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 49 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -762,7 +782,7 @@ asbuildo/
 ├── sw-precache.js                 # [gerado] npm run pwa:build — lista de assets por hash
 │
 ├── js/
-│   ├── app.js                     # Composition root — 133 linhas, cria AppContext + DomShell, chama wire()
+│   ├── app.js                     # Composition root — 21 linhas, cria AppContext + DomShell, chama wire()
 │   │
 │   ├── app/                       # Camada app — único lugar que toca storage/fetch/DOM real (§9.3)
 │   │   ├── createAppContext.js    #   monta store + adapters + controllers num objeto único
@@ -772,7 +792,7 @@ asbuildo/
 │   │   ├── controllers/           #   lógica de app testável sem DOM (4): intakeDraft · library · privacyAi · guideMeasures
 │   │   └── shell/                 #   único lugar com DOM de verdade (9): domShell (orquestrador) + 6 Ui/Handlers + banners/pwa
 │   │
-│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 13 arquivos)
+│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 15 arquivos)
 │   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
 │   │   ├── recoveryView.js · reviewPanels.js · glossary.js
 │   │   ├── infoTips.js            #   ajuda clicável "i"
@@ -782,7 +802,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   marcação seta/círculo/texto sobre foto via canvas
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 43 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 49 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge}.js, storageQuota.js  # persistência/histórico — 6
 │       ├── consensus/perimeter/geometryHints/slope/plumb/           # geometria e medição — 10
@@ -809,7 +829,7 @@ asbuildo/
 │   ├── pack-audit-bundle.mjs      #   empacota arquivos de alto sinal p/ revisor externo
 │   └── copy-xai-env-from-xsearch.mjs # utilitário pontual de setup local
 │
-├── test/                          # node:test + Playwright E2E — 64 arquivos *.test.js (§11)
+├── test/                          # node:test + Playwright E2E — 89 arquivos *.test.js (§11)
 │
 ├── docs/
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo

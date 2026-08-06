@@ -10,7 +10,8 @@
 | [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md) | Revisão de UX/navegação do Modo Profissional (2026-08-04; **implementado e validado 2026-08-05**): auditoria de um ciclo completo em viewport de celular + 6 fases prescritivas (MP-UX1…UX6) |
 | [PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md](./PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md) | Plano 2026-08-05: fácil para novatos, robusto e efetivo — diagnóstico medido no browser (intake 6,6 telas, spread sem escape, revisão triplicada, backup inexistente) + fases F0–F6 |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Plano aprovado: sync LAN multi-dispositivo (não implementado) |
-| [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) | Plano: gates móvel/teclado + checklist leitor de tela (não implementado) |
+| [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) | Plano: gates móvel/teclado + checklist leitor de tela (**implementado 2026-08-05**) |
+| [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | **Checklist humano** — leitor de tela (NVDA/TalkBack/VoiceOver) e aparelho real em obra; o que os gates automáticos não cobrem |
 | [PLANO-SPLIT-DOMSHELL.md](./PLANO-SPLIT-DOMSHELL.md) | Split adicional de `domShell.js` (feito 2026-07-24) |
 | [AUDITORIA-FINAL-2026-07-24.md](./AUDITORIA-FINAL-2026-07-24.md) | Auditoria exaustiva final (ciclo 1) |
 | [AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md](./AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md) | Auditoria exaustiva ciclo 2 (APTO COM RESSALVAS; delta pós PRIV-EXIF/NET-CRED) |

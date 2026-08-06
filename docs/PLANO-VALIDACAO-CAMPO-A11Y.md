@@ -1,6 +1,6 @@
 # Plano — Validação campo (leitor de tela / móvel)
 
-**Status:** planejado (não implementado)  
+**Status:** ✅ **implementado 2026-08-05** — `test/a11y-mobile-field.test.js` (4 casos, viewport 390×844 com toque) e `test/a11y-landmarks.test.js` (6 casos, estático) no CI; checklist humano em [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md). Os gates acharam e fecharam **3 gaps reais**: o documento não tinha `<main>`, 22 info-tips não tinham nome acessível (agora com `aria-label` + chave i18n) e `#measure-msg` não era anunciado (`role="status"`). Ao mover o `<main>`, o overlay do lightbox **precisou ficar fora dele** — `lockBackground()` marca os irmãos como `inert`, e com o overlay dentro do `<main>` ele herdava `inert` (mesmo padrão de bug do anotador em 2026-07-26); pego pelo E2E de foco.  
 **Decisão de produto:** 2026-07-24  
 **Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 

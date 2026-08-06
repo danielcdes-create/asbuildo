@@ -1,6 +1,6 @@
 # Plano — Melhorias futuras (novas funcionalidades)
 
-**Status:** proposto, nada implementado ainda — este documento é um roteiro, não um compromisso de prazo.
+**Status:** ✅ **os 7 itens estão fechados** (2026-07-26 a 2026-08-05): 1 e 4 absorvidos pelo plano de planejamento (F5/F3.c), 2, 3, 5, 6 entregues em 2026-07-26 e 7 (voz) em 2026-08-05. Cada seção abaixo tem a escrita do que foi entregue, os desvios de arquitetura e os testes.
 **Backlog de dívida (bugs/débito):** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) — este arquivo é o complemento: **capacidade nova**, não correção.
 **Arquitetura de referência:** [DOCUMENTACAO.md §9](./DOCUMENTACAO.md#9-arquitetura-técnica).
 

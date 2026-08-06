@@ -13,6 +13,8 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)**                                       | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**                             | Backlog consciente (P1–P3) e o que já foi resolvido                                            |
 | **[docs/PLANO-MELHORIAS-FUTURAS.md](docs/PLANO-MELHORIAS-FUTURAS.md)**                 | Roteiro de **funcionalidades novas** propostas (não é dívida/bug)                              |
+| **[docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md](docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md)** | Plano 2026-08-05 (entregue): primeiro contato enxuto, spread com escape, backup, voz + 9 correções da revisão adversarial |
+| **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)**                       | Checklist humano de leitor de tela / aparelho real (o que os gates não cobrem)                 |
 | **[docs/AUDITORIA-FECHAMENTO-2026-07-23.md](docs/AUDITORIA-FECHAMENTO-2026-07-23.md)** | Fechamento dos 28 achados da auditoria exaustiva                                               |
 
 ---
@@ -83,8 +85,8 @@ O launcher Windows (`start-asbuildo.bat`) valida `/api/health` assinado antes de
 ## Fluxo em 30 segundos
 
 1. **Fotos amplas** (1–5, anti-horário desde a entrada) + **descrição** (obrigatórios; somente JPEG/PNG/WebP/GIF válidos e limitados).
-2. Escolha **perfil** (**Modo essencial** = checklist curto de campo, ou genérico/cozinha/…), **módulos** e **quantidades**.
-3. Siga o **guia**: 3 leituras por ponto (ou **N/A** se não existir).
+2. Escolha **perfil** (**Essencial** = 19 pontos de campo rápido, ou genérico/cozinha/…), **módulos** e **quantidades** — o painel de módulos começa recolhido; o perfil já decide o essencial.
+3. Siga o **guia** (o primeiro uso abre no **Guiado**, com exemplo ilustrado por ponto): 3 leituras por ponto (ou **N/A** se não existir).
 4. **Revisão:** tabela, desníveis, inclinação de teto, auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
@@ -149,13 +151,13 @@ storage/fetch)    sem storage)       roda igual em Node)
 ```
 asbuildo/
 ├── index.html          # HTML único da SPA
-├── js/app.js           # Composition root (133 linhas)
+├── js/app.js           # Composition root (21 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
-├── js/ui/                # 12 views puras — intake/guia/revisão + lightbox + recuperação
-├── js/domain/            # 40 módulos de lógica pura (sessão, geometria, catálogo, IA, i18n…)
+├── js/ui/                # 15 views puras — intake/guia/revisão + lightbox + anotador + recuperação
+├── js/domain/            # 49 módulos de lógica pura (sessão, geometria, catálogo, IA, voz, i18n…)
 ├── assets/guide/         # 41 ilustrações SVG do guia
 ├── scripts/              # dev-server, gates de auditoria (mega-audit/final-review/probe), build PWA
-├── test/                 # 64 arquivos node:test + Playwright E2E
+├── test/                 # 89 arquivos node:test + Playwright E2E
 └── docs/                 # Documentação (ver tabela acima)
 ```
 

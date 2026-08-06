@@ -6,6 +6,7 @@ import {
   isStepActive,
   PROFILES,
   countActiveMeasures,
+  setQuantity,
 } from '../js/domain/profiles.js';
 import { GUIDE_STEPS, getAllSteps, getMeasureSteps } from '../js/domain/guide.js';
 import { createSession, setSurveyProfile, setSurveyModule } from '../js/domain/session.js';
@@ -73,5 +74,46 @@ describe('perfis e módulos — escopo genérico vs cozinha', () => {
     const scope = createSurveyScope('generic');
     const filtered = filterStepsByScope(GUIDE_STEPS, scope);
     assert.ok(filtered.length > 0);
+  });
+});
+
+// D1 (docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md §F5, decidido 2026-08-05):
+// o perfil "Essencial (campo rápido)" pedia 9 pontos só de pé-direito
+// (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradiz a
+// promessa do perfil. Malha mínima: centro + 2 cantos OPOSTOS.
+describe('D1 — amostragem mínima de pé-direito no perfil essencial', () => {
+  const ceilingIds = (profileId) =>
+    getMeasureSteps(createSurveyScope(profileId))
+      .map((s) => s.id)
+      .filter((id) => /^ceiling_/.test(id));
+
+  it('essencial: só centro + cantos 1 e 3 (nenhum meio de parede)', () => {
+    assert.deepEqual(ceilingIds('essential').sort(), [
+      'ceiling_center',
+      'ceiling_corner_1',
+      'ceiling_corner_3',
+    ]);
+  });
+
+  it('essencial cai de 25 para 19 pontos de medida', () => {
+    assert.equal(getMeasureSteps(createSurveyScope('essential')).length, 19);
+  });
+
+  it('os demais perfis mantêm a malha completa (regressão)', () => {
+    for (const id of ['generic', 'bathroom', 'living']) {
+      const ids = ceilingIds(id);
+      assert.ok(ids.includes('ceiling_wall_mid_1'), `${id} mantém meio de parede`);
+      assert.ok(ids.includes('ceiling_corner_2'), `${id} mantém canto 2`);
+      assert.ok(ids.includes('ceiling_corner_4'), `${id} mantém canto 4`);
+    }
+  });
+
+  it('essencial com 3 paredes: canto 3 existe, canto 4 não é exigido', () => {
+    let scope = createSurveyScope('essential');
+    scope = setQuantity(scope, 'wall', 3);
+    const ids = getMeasureSteps(scope)
+      .map((s) => s.id)
+      .filter((id) => /^ceiling_corner/.test(id));
+    assert.deepEqual(ids.sort(), ['ceiling_corner_1', 'ceiling_corner_3']);
   });
 });

@@ -1,0 +1,243 @@
+/**
+ * PLANO-VALIDACAO-CAMPO-A11Y.md §1 — gate automático de campo: viewport de
+ * celular real + toque, do intake à revisão, com teclado e ARIA nos pontos
+ * críticos. Não substitui a validação humana com leitor de tela (checklist em
+ * docs/VALIDACAO-CAMPO-A11Y.md) — trava a regressão do que dá para automatizar.
+ */
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium, devices } from 'playwright';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64'
+);
+
+/** Galaxy S23 Ultra é o aparelho real de campo; 390×844 é o formato do plano. */
+const MOBILE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+  deviceScaleFactor: 3,
+  userAgent: devices['Pixel 5'].userAgent,
+};
+
+async function listen(server) {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function closeServer(server) {
+  if (!server.listening) return;
+  await new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+}
+
+/** Nenhum scroll horizontal: em campo, o polegar rola só na vertical. */
+async function assertNoHorizontalOverflow(page, onde) {
+  const over = await page.evaluate(() => {
+    const doc = document.documentElement;
+    return {
+      scrollWidth: doc.scrollWidth,
+      clientWidth: doc.clientWidth,
+      culpados: [...document.querySelectorAll('body *')]
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.right > doc.clientWidth + 2;
+        })
+        .slice(0, 5)
+        .map((el) => el.tagName + (el.id ? '#' + el.id : '.' + String(el.className).slice(0, 30))),
+    };
+  });
+  assert.ok(
+    over.scrollWidth <= over.clientWidth + 2,
+    `${onde}: overflow horizontal (${over.scrollWidth} > ${over.clientWidth}) — ${over.culpados.join(', ')}`
+  );
+}
+
+describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () => {
+  let browser;
+  let server;
+  let origin;
+
+  before(async () => {
+    browser = await chromium.launch({ headless: true });
+    server = createAsbuildoServer({ sessionToken: 'a11y-mobile-secret' });
+    origin = await listen(server);
+  });
+
+  after(async () => {
+    await browser?.close();
+    await closeServer(server);
+  });
+
+  it('intake → guia → revisão em 390×844: sem overflow horizontal em nenhum estágio', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await assertNoHorizontalOverflow(page, 'intake');
+
+      await page.fill('#description', 'A11Y campo');
+      await page.setInputFiles('#photo-input', {
+        name: 'room.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      await assertNoHorizontalOverflow(page, 'guia');
+
+      await page.click('#btn-to-review');
+      await page.waitForSelector('#panel-review:not(.hidden)', { timeout: 10000 });
+      await assertNoHorizontalOverflow(page, 'revisão');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('formulário de medida: labels ligados, teclado decimal e alvos ≥44 px', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.fill('#description', 'A11Y campo');
+      await page.setInputFiles('#photo-input', {
+        name: 'room.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      let guard = 0;
+      while (guard++ < 20 && !(await page.isVisible('#r1'))) {
+        await page.click('#btn-next');
+      }
+      assert.equal(await page.isVisible('#r1'), true);
+
+      const campos = await page.evaluate(() =>
+        ['r1', 'r2', 'r3'].map((id) => {
+          const el = document.getElementById(id);
+          const lab = document.querySelector(`label[for="${id}"]`);
+          return {
+            id,
+            temLabel: Boolean(lab?.textContent?.trim()) || Boolean(el?.getAttribute('aria-label')),
+            inputmode: el?.getAttribute('inputmode'),
+            altura: Math.round(el.getBoundingClientRect().height),
+          };
+        })
+      );
+      for (const c of campos) {
+        assert.ok(c.temLabel, `${c.id} precisa de label ou aria-label`);
+        assert.equal(c.inputmode, 'decimal', `${c.id} deve abrir teclado numérico`);
+        assert.ok(c.altura >= 44, `${c.id} com ${c.altura}px (mínimo 44)`);
+      }
+
+      // Alvos de toque da barra de ação fixa (o que o polegar usa o tempo todo).
+      const barra = await page.evaluate(() =>
+        [...document.querySelectorAll('#field-action-bar button')]
+          .filter((b) => b.getBoundingClientRect().width > 0)
+          .map((b) => ({ id: b.id, h: Math.round(b.getBoundingClientRect().height) }))
+      );
+      assert.ok(barra.length > 0, 'barra de ação de campo visível no guia');
+      for (const b of barra) {
+        assert.ok(b.h >= 44, `${b.id} com ${b.h}px (mínimo 44)`);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('progresso do guia é anunciável (role=progressbar com valores) e Escape fecha o info-tip', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.fill('#description', 'A11Y campo');
+      await page.setInputFiles('#photo-input', {
+        name: 'room.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+
+      const prog = await page.evaluate(() => {
+        const el = document.querySelector('[role="progressbar"]');
+        if (!el) return null;
+        return {
+          now: el.getAttribute('aria-valuenow'),
+          min: el.getAttribute('aria-valuemin'),
+          max: el.getAttribute('aria-valuemax'),
+        };
+      });
+      assert.ok(prog, 'guia expõe role=progressbar');
+      assert.ok(prog.now != null && prog.max != null, 'progressbar com aria-valuenow/max');
+
+      // Info-tip: abre por toque e fecha por Escape (mão única, sem mouse).
+      const tip = page.locator('#panel-guide .info-tip-btn').first();
+      await tip.click();
+      const alvo = await tip.getAttribute('aria-controls');
+      await page.waitForFunction(
+        (id) => !document.getElementById(id)?.classList.contains('hidden'),
+        alvo
+      );
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(
+        (id) => document.getElementById(id)?.classList.contains('hidden'),
+        alvo
+      );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('tabela de medidas da revisão rola dentro do próprio container, não empurra a página', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.fill('#description', 'A11Y campo revisão');
+      await page.setInputFiles('#photo-input', {
+        name: 'room.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      await page.click('#btn-to-review');
+      await page.waitForSelector('#panel-review:not(.hidden)', { timeout: 10000 });
+
+      const wrap = await page.evaluate(() => {
+        const t = document.querySelector('#panel-review table');
+        if (!t) return null;
+        const box = t.closest('.table-wrap') || t.parentElement;
+        const cs = box ? window.getComputedStyle(box) : null;
+        return { temWrap: Boolean(box), overflowX: cs?.overflowX };
+      });
+      assert.ok(wrap?.temWrap, 'tabela dentro de um container');
+      assert.ok(
+        ['auto', 'scroll'].includes(wrap.overflowX),
+        `container da tabela deve rolar sozinho (overflow-x: ${wrap.overflowX})`
+      );
+      await assertNoHorizontalOverflow(page, 'revisão com tabela');
+    } finally {
+      await page.close();
+    }
+  });
+});

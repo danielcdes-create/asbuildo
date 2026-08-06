@@ -16,7 +16,7 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 | P1 | ~~**IMP-SIZE** — teto no import de sessão~~ | **Feito** | `MAX_SESSION_IMPORT_BYTES` (12 MB) em `fileAdapter` |
 | P1 | ~~**FMT-01** — Prettier enforcement / CI~~ | **Feito** | `format` aplicado; `format:check` no CI smoke+full |
 | P2 | ~~**I18N-RT** — strings/aria runtime~~ | **Feito** | Shell + 33 aria HTML + `aiHandlers` + `privacyAiController` + `messageAfterPhotoPersist` |
-| Campo | Validação leitor de tela / dispositivo móvel físico | Aberto (planejado) | Plano: [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) |
+| Campo | Validação leitor de tela / dispositivo móvel físico | **Feito (gates + checklist)** 2026-08-05 | Gates automáticos no CI: `test/a11y-mobile-field.test.js` (390×844 com toque: sem overflow horizontal em nenhum estágio, campos com label + `inputmode="decimal"` + ≥44 px, barra fixa ≥44 px, `role="progressbar"` com valores, Escape fecha info-tip, tabela rolando no próprio container) e `test/a11y-landmarks.test.js` (landmarks, rótulos, 48 info-tips nomeados, regiões `role="status"`, diálogos com saída). Corrigidos 3 gaps reais que os gates acharam: **faltava `<main>`**, **22 info-tips sem nome acessível** e **`#measure-msg` não era anunciado**. A validação humana (NVDA/TalkBack/VoiceOver e aparelho em obra) tem procedimento próprio em [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) — não é dívida aberta sem dono. |
 | P3 | **D-S5** — Backend / sync multi-dispositivo | Aberto (planejado) | Plano: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) — não priorizar até pedido explícito |
 | Fora de escopo | mm só por visão/IA · Bluetooth Mileseey · IFC completo · multi-usuário realtime · FF/FL ASTM | Não planejar | Ver tabela abaixo |
 | Corrigido | **MERGE-RECOLETA** — remedir ponto já OK com spread alto era descartado em silêncio | Corrigido 2026-08-05 | Achado ao percorrer a jornada completa de novato no browser (não por teste). `writeSessionToLibrary` mescla todo save com o corpo do storage, e `pickMeasureEntry` preferia a entrada **mais completa**: `ok` (2) vencia `recollect` (1) mesmo sendo mais antiga. Em campo: o usuário remedia uma parede, o app diz "Refaça as 3 leituras" — mas mantém o valor anterior marcado **OK** na revisão e nos exports, sem sinal nenhum. Também impedia a válvula "Aceitar assim mesmo" de aparecer. Corrigido em `pickMeasureEntry`: entre duas **ações reais** do usuário (completude ≥ 1 nos dois lados) decide o `updatedAt` da entrada; completude só decide quando um lado nunca foi tocado (protege contra aba vazia apagar dado real). Mesma correção que N/A já recebera em 2026-07-25, generalizada. 3 testes de regressão em `test/session-merge.test.js`. |
@@ -110,8 +110,11 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 ## Ordem sugerida de ataque
 
 ```
-1) Landmarks + validação campo: [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md)
-2) MERGE-MEDIA (sob pedido)
+1) Rodar o checklist humano: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md)
+   (gates automáticos já entregues; falta a passada com leitor de tela real)
+2) Decidir D2: unificar Guiado × Lista livre — reavaliar depois de campo
+   (ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE §F5)
+3) MERGE-MEDIA (sob pedido)
 —) Não priorizar: D-S5 backend, CRDT, IFC, mm só por visão, FF/FL industrial
 ```
 

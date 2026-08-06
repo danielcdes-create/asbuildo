@@ -396,7 +396,7 @@ export const PROFILES = {
     id: 'essential',
     label: 'Essencial (campo rápido)',
     description:
-      'Checklist curto: paredes, larguras, diagonais, pé-direito, portas e janelas. Desníveis, MEP, eletros, cortinas, extras e acabamentos ficam desligados — ligue o que precisar nos módulos.',
+      'Checklist curto: paredes, larguras, diagonais, portas e janelas. Pé-direito por amostra (centro e 2 cantos opostos). Desníveis, MEP, eletros, cortinas, extras e acabamentos ficam desligados — ligue o que precisar nos módulos.',
     modules: [...ESSENTIAL_MODULES],
   },
   generic: {
@@ -959,20 +959,29 @@ export function isStepActive(stepId, scope) {
   const enabled = enabledModuleSet(scope);
   if (!need.some((m) => enabled.has(m))) return false;
 
-  // Pé-direito: cantos e meios de parede escalam com qtd de paredes
+  // Pé-direito: cantos e meios de parede escalam com qtd de paredes.
+  // Exceção do perfil ESSENCIAL (decisão D1, 2026-08-05): ele promete
+  // "campo rápido" e pedia 9 pontos só de teto (4 cantos + centro + 4 meios)
+  // — sobre-amostragem que fazia o novato desistir no meio. No essencial a
+  // malha mínima é centro + 2 cantos OPOSTOS (1 e 3), que já revela teto
+  // caído/inclinado; quem quer a malha completa escolhe outro perfil ou liga
+  // os pontos como medida extra.
+  const essential = isEssentialProfile(scope?.profileId);
   const corner = String(stepId).match(/^ceiling_corner_(\d+)$/);
   if (corner) {
     const n = Number(corner[1]);
-    return n >= 1 && n <= ceilingCornerCount(scope);
+    if (n < 1 || n > ceilingCornerCount(scope)) return false;
+    return essential ? n === 1 || n === 3 : true;
   }
   const mid = String(stepId).match(/^ceiling_wall_mid_(\d+)$/);
   if (mid) {
+    if (essential) return false;
     const n = Number(mid[1]);
     return n >= 1 && n <= wallQuantity(scope);
   }
   // aliases legados A/B = paredes 1 e 2
-  if (stepId === 'ceiling_wall_mid_A') return wallQuantity(scope) >= 1;
-  if (stepId === 'ceiling_wall_mid_B') return wallQuantity(scope) >= 2;
+  if (stepId === 'ceiling_wall_mid_A') return !essential && wallQuantity(scope) >= 1;
+  if (stepId === 'ceiling_wall_mid_B') return !essential && wallQuantity(scope) >= 2;
 
   const inst = parseCountableStep(stepId);
   if (!inst) return true;

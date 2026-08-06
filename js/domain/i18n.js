@@ -667,6 +667,94 @@ const STATIC_STRINGS = {
     'pt-BR': 'Navegação do guia de medidas',
     'en-US': 'Measurement guide navigation',
   },
+  'help.library': {
+    'pt-BR': 'Ajuda: Ambientes salvos',
+    'en-US': 'Help: Saved rooms',
+  },
+  'help.intakeIntro': {
+    'pt-BR': 'Ajuda: Escopo do levantamento',
+    'en-US': 'Help: Survey scope',
+  },
+  'help.widePhotos': {
+    'pt-BR': 'Ajuda: Fotos amplas do local',
+    'en-US': 'Help: Wide site photos',
+  },
+  'help.captureMode': {
+    'pt-BR': 'Ajuda: Como você quer levantar este ambiente',
+    'en-US': 'Help: How to survey this room',
+  },
+  'help.scope': {
+    'pt-BR': 'Ajuda: O que existe neste cômodo',
+    'en-US': 'Help: What exists in this room',
+  },
+  'help.aiScope': {
+    'pt-BR': 'Ajuda: Assistente IA de escopo',
+    'en-US': 'Help: AI scope assistant',
+  },
+  'help.clarifiedIntake': {
+    'pt-BR': 'Ajuda: Croquis gerados pela IA',
+    'en-US': 'Help: AI-generated sketches',
+  },
+  'help.modules': {
+    'pt-BR': 'Ajuda: Módulos de medição',
+    'en-US': 'Help: Measurement modules',
+  },
+  'help.surveySketch': {
+    'pt-BR': 'Ajuda: Croqui da convenção',
+    'en-US': 'Help: Convention sketch',
+  },
+  'help.guideMode': {
+    'pt-BR': 'Ajuda: Modo de captura do guia',
+    'en-US': 'Help: Guide capture mode',
+  },
+  'help.floorPlan': {
+    'pt-BR': 'Ajuda: Planta 2D à escala',
+    'en-US': 'Help: Scaled 2D floor plan',
+  },
+  'help.planningZones': {
+    'pt-BR': 'Ajuda: Zonas de projeto',
+    'en-US': 'Help: Project zones',
+  },
+  'help.photosReview': {
+    'pt-BR': 'Ajuda: Fotos do ambiente',
+    'en-US': 'Help: Room photos',
+  },
+  'help.missingChecklist': {
+    'pt-BR': 'Ajuda: Checklist do que falta',
+    'en-US': 'Help: Missing items checklist',
+  },
+  'help.audit': {
+    'pt-BR': 'Ajuda: Auditoria do levantamento',
+    'en-US': 'Help: Survey audit',
+  },
+  'help.floorLevel': {
+    'pt-BR': 'Ajuda: Desnível de piso',
+    'en-US': 'Help: Floor levelness',
+  },
+  'help.wallPlumb': {
+    'pt-BR': 'Ajuda: Prumo da parede',
+    'en-US': 'Help: Wall plumb',
+  },
+  'help.ceilingSlope': {
+    'pt-BR': 'Ajuda: Inclinação do teto',
+    'en-US': 'Help: Ceiling slope',
+  },
+  'help.sessionFile': {
+    'pt-BR': 'Ajuda: Arquivo de sessão',
+    'en-US': 'Help: Session file',
+  },
+  'help.illustratedReport': {
+    'pt-BR': 'Ajuda: Relatório ilustrado',
+    'en-US': 'Help: Illustrated report',
+  },
+  'help.exportFormats': {
+    'pt-BR': 'Ajuda: Formatos de export',
+    'en-US': 'Help: Export formats',
+  },
+  'help.projectDefaults': {
+    'pt-BR': 'Ajuda: Padrões do projeto',
+    'en-US': 'Help: Project defaults',
+  },
   'help.description': {
     'pt-BR': 'Ajuda: Descrição básica do ambiente (obrigatória)',
     'en-US': 'Help: Basic room description (required)',

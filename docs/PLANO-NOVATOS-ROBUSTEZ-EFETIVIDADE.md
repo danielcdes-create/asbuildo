@@ -204,18 +204,18 @@ Não é código do app; é proteger as 3 semanas de trabalho que só existem nes
 
 Nenhuma tarefa executável aqui; são recomendações para o dono decidir. Quando decididas, viram tarefas no padrão das fases acima.
 
-| # | Decisão | Recomendação |
+| # | Decisão | Resolução (dono, 2026-08-05) |
 |---|---|---|
-| **D1** | **Essencial mais essencial (E1):** hoje o perfil essential pede 9 pontos de pé-direito. Proposta: essential amostra `ceiling_center` + 2 cantos opostos (`ceiling_corner_1`/`ceiling_corner_3`), sem meios de parede; `generic` e demais mantêm a amostragem completa. Corta o essential de 25 → 19 pontos. | **Sim** — a promessa do perfil é "campo rápido"; quem quer malha completa de teto escolhe genérico. Muda funil/checklist/testes de contagem — tarefa média. |
-| **D2** | **Guiado × Lista livre — unificar ou manter** (decisão aberta desde 2026-07-31, deliberadamente adiada até feedback de campo). | Manter em aberto; a F1.2 (novato nasce no Guiado, veterano na Lista) reduz a pressão de decidir agora. Reavaliar depois de usar F1–F3 em campo. |
-| **D3** | **Tolerância base configurável por perfil de usuário** (além do instrumento da F2.1): novato 10 mm / preciso 5 mm no onboarding. | Só se a F2 não bastar em campo — não fazer agora. |
+| **D1** | **Essencial mais essencial (E1):** o perfil pedia 9 pontos de pé-direito. | ✅ **Feito.** `isStepActive` (`js/domain/profiles.js`) restringe o essencial a `ceiling_center` + `ceiling_corner_1`/`_3` (2 cantos opostos), sem meios de parede; demais perfis intactos. **25 → 19 pontos.** Descrição do perfil atualizada. Travado por `test/profiles.test.js` (4 casos, incl. regressão dos outros perfis e o caso de 3 paredes). |
+| **D2** | **Guiado × Lista livre — unificar ou manter** (aberta desde 2026-07-31). | **Manter os dois, decisão adiada de propósito.** A F1.2 (novato nasce no Guiado, veterano na Lista livre) tirou a pressão: cada público já cai no modo certo sozinho. Reavaliar só com feedback de uso real em campo — unificar agora seria decidir sem dado. |
+| **D3** | **Tolerância base configurável por perfil de usuário** (além do instrumento da F2.1). | **Não fazer agora.** A F2 (tolerância por instrumento + "Aceitar assim mesmo") cobre o caso real; só reabrir se o campo mostrar que não basta. |
 
 ---
 
 ### Fase F6 — Oportunista
 
 - **Leitura por voz — ✅ feito 2026-08-05.** `js/domain/voiceInput.js` (`speechToReading`, puro, delega em `parseUserLinear`) + `onVoiceReadingDom` em `guideHandlers.js` + `#btn-voice-reading` no formulário. Preenche a **primeira leitura vazia**; usa as 3 alternativas do reconhecedor (a 1ª hipótese erra muito em obra); botão some onde a API não existe; nunca inventa número. 10 testes em `test/voice-input-parsing.test.js`; fluxo verificado no browser com reconhecedor sintético. Escrita completa em [PLANO-MELHORIAS-FUTURAS.md §7](./PLANO-MELHORIAS-FUTURAS.md#7-leitura-de-medida-por-voz).
-- **Validação de campo A11Y/mobile — aberto:** executar [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) agora que F1–F3 fixaram o DOM. É o único item de plano ainda pendente aqui.
+- **Validação de campo A11Y/mobile — ✅ feito 2026-08-05.** [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) executado: 2 gates novos no CI (`a11y-mobile-field`, `a11y-landmarks`) + checklist humano em [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md). Os gates acharam 3 gaps reais (sem `<main>`, 22 info-tips sem nome acessível, `#measure-msg` não anunciado), todos corrigidos. **Resta a passada humana** com leitor de tela e aparelho em obra — procedimento pronto, sem código pendente.
 
 ---
 
