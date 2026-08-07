@@ -2770,6 +2770,106 @@ footer {
   margin-bottom: 0;
 }
 
+/* Modo de medição — painel compacto no Escopo (workflow, não conteúdo) */
+.capture-mode-panel {
+  margin-top: 0.9rem;
+  padding: 0.65rem 0.75rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface2);
+}
+
+.capture-mode-panel[data-mode='pro'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.capture-mode-heading-row {
+  margin: 0 0 0.2rem !important;
+}
+
+.capture-mode-heading-row h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.capture-mode-lead {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.capture-mode-toggle {
+  margin: 0.15rem 0 0.35rem;
+}
+
+.capture-mode-summary {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+/* Diálogo Novo cômodo — cards de modo */
+.new-env-mode-fieldset {
+  margin: 0.75rem 0 0.35rem;
+  padding: 0.55rem 0.6rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.new-env-mode-fieldset legend {
+  padding: 0 0.3rem;
+  font-size: 0.88rem;
+  font-weight: 650;
+}
+
+.new-env-mode-hint {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+}
+
+.new-env-mode-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.new-env-mode-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.55rem;
+  row-gap: 0.1rem;
+  align-items: start;
+  margin: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.new-env-mode-card:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-dim, rgba(56, 132, 255, 0.35));
+}
+
+.new-env-mode-card input {
+  grid-row: 1 / span 2;
+  margin-top: 0.2rem;
+}
+
+.new-env-mode-card-title {
+  font-weight: 650;
+  font-size: 0.88rem;
+}
+
+.new-env-mode-card-desc {
+  grid-column: 2;
+  font-size: 0.75rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
 .identity-project-row {
   display: flex;
   gap: 0.45rem;

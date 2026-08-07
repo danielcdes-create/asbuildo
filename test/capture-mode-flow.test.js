@@ -37,7 +37,11 @@ async function closeServer(server) {
  * @param {{ description?: string }} [opts]
  */
 async function fillIntake(page, opts = {}) {
-  await page.fill('#description', opts.description || 'E2E capture mode');
+  const name = opts.description || 'E2E capture mode';
+  // Nome do cômodo (identidade); notas opcionais — hierarquia UX 2026-08-07.
+  const room = page.locator('#room-name');
+  if (await room.count()) await room.fill(name);
+  else await page.fill('#description', name);
   await page.setInputFiles('#photo-input', {
     name: 'room.png',
     mimeType: 'image/png',

@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | **Único plano aberto** — higiene (commit perfis), D-S5 sync LAN sob pedido, opcionais e decisões adiadas |
+| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | **Único plano aberto** — D-S5 sync LAN sob pedido; hierarquia+modo de medição já entregues |
 
 Auditoria que consolidou os planos: **[AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md)**.
 

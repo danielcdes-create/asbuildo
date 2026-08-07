@@ -77,15 +77,27 @@ Não se inventa zero. A auditoria limpa números e face se o storage estiver inc
 
 ### Modo de captura: Guiado, Lista livre ou Profissional
 
-A etapa **2. GUIA FILTRADO** tem **3 modos**, escolhidos no intake (`session.guideViewMode: 'wizard'|'list'|'pro'`):
+A etapa **2. Medir** tem **3 modos** (`session.guideViewMode: 'wizard'|'list'|'pro'`). O modo é **workflow** (como coletar), não identidade da obra/cômodo nem o checklist em si.
 
-- **Guiado**: uma etapa por tela, com barra de progresso (`#step-nav`) e botões **Anterior / Próxima etapa**. Segue a ordem fixa de levantamento (segurança → convenção → cômodo → medidas → fotos). Melhor para quem está seguindo o roteiro do zero, em campo, sem pular passos.
-- **Lista livre**: menu com todas as etapas do escopo atual (`js/ui/freeGuideView.js`), incluindo um card fixo de **Segurança/Preparação** no topo (`.free-guide-prep`, seções que valem revisar antes de qualquer medida). Tocar numa linha abre o formulário daquela etapa direto; **"← Voltar à lista"** retorna ao menu. Melhor para quem já conhece o cômodo e quer pular direto para uma medida específica, ou revisitar uma etapa já preenchida sem re-percorrer as anteriores.
-- **Profissional**: percurso livre, sem quantidade fixa de paredes. O usuário insere elemento por elemento na ordem em que mede — parede (comprimento + ângulo/sentido de giro real até a próxima) ou abertura (porta/janela/nicho/cortina, hospedada numa parede já inserida + posição lateral nela). Ao final, gera planta horizontal E elevação por parede com o formato/ângulos reais coletados — ver `docs/PLANO-MODO-PROFISSIONAL.md` para o desenho completo.
+#### Onde se define (UX 2026-08-07)
 
-**Guiado e Lista livre trocam entre si a qualquer momento, sem perda de dados**, pelo botão segmentado no topo do guia (mesma lista de etapas, filtrada pelo mesmo perfil+módulos+quantidades). **Profissional é um modo à parte**: o percurso livre (N paredes, ângulos reais) não cabe no catálogo fixo dos outros 2 modos, então o segmented-control do guia fica **escondido por completo** (não só desabilitado) quando `guideViewMode==='pro'`. O **seletor do intake**, porém, continua acessível — e sair do Profissional com percurso já inserido **pede confirmação explícita** (`onSetCaptureModeDom` em `js/app/shell/scopeControls.js`): nada é apagado (`session.proSequence` e as medidas sobrevivem, voltar ao Profissional traz tudo de volta), mas todas as paredes da sequência **somem da tela e da revisão** enquanto o levantamento estiver em outro modo — sem o aviso, isso parecia perda total em campo (achado da revisão adversarial 2026-08-05).
+| Momento | UI | Papel |
+|---------|-----|--------|
+| **Criar cômodo** (primário) | Diálogo **Novo cômodo** → “Como você vai medir?” (3 cards) | Compromisso ao nascer o ambiente |
+| **Escopo** (ajuste) | Painel compacto **“Como medir este cômodo”** (`#capture-mode-panel`), **depois** de fotos/notas e **antes** do checklist | O checklist (e o papel do perfil no Pro) dependem do modo |
+| **Medir** | Toggle **Guiado ⟷ Lista livre** no topo do guia; Pro mostra badge e esconde o toggle | Troca operacional sem voltar ao Escopo |
 
-**Default do modo depende de ser o primeiro uso do navegador** (`createSessionWithFirstRunDefaults`, `js/app/sessionHelpers.js`): enquanto o onboarding não foi concluído, sessão nova nasce em **Guiado** — o passo-a-passo ilustrado é o modo desenhado para leigo. Depois disso vale o default de domínio, **Lista livre** (`createSession`, puro e inalterado). Sessões antigas (sem `guideViewMode` salvo) preservam o comportamento anterior (Guiado). Um valor legado/corrompido nunca cai em `'pro'` — só em `'wizard'`.
+Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Como medir › Checklist**.
+
+#### O que cada modo faz
+
+- **Guiado**: uma etapa por tela, barra de progresso e **Anterior / Próxima**. Ordem fixa (segurança → convenção → medidas…). Ideal na 1ª visita.
+- **Lista livre**: menu de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ideal quando já se conhece o cômodo.
+- **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação fiéis — ver `docs/PLANO-MODO-PROFISSIONAL.md`. O checklist do Escopo só cobre o que fica **fora** do percurso.
+
+**Guiado ⟷ Lista livre** trocam a qualquer momento sem perda de dados. **Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
+
+**Default:** primeiro uso do navegador → **Guiado** (`createSessionWithFirstRunDefaults`); depois do onboarding → **Lista livre**. Valor inválido/legado nunca cai em `'pro'` — só em `'wizard'`.
 
 Detalhes de implementação relevantes para manutenção futura:
 

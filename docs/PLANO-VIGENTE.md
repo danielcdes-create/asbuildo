@@ -22,9 +22,9 @@
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
 | Sync multi-dispositivo (D-S5) | **Não implementado** (§2) |
 
-### 0b. Hierarquia UX — ✅ Feito 2026-08-07
+### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
-Redesenho: **Obra › Cômodo › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação encadeados. Detalhe: [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md).
+Redesenho: **Obra › Cômodo › Como medir › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo + painel compacto no Escopo antes do checklist). Detalhe: [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
 
 Gate de regressão (após qualquer mudança):
 

@@ -167,10 +167,10 @@ export const GUIDE_STEPS = [
     section: 'Preparação',
     kind: 'setup',
     title: 'Convenção de levantamento (ordem padrão)',
-    why: 'Sem convenção fixa, “Janela 2” e desníveis ficam ambíguos. Boas práticas de as-built pedem percurso e referência únicos.',
-    how: '1) ORIGEM: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO — Parede 1, Porta 1, Janela 1… 3) VERTICAL: alturas do NPA para cima. 4) HORIZONTAL: faces acabadas. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
+    why: 'Sem convenção fixa, “Janela 2” e desníveis ficam ambíguos. Boas práticas de as-built pedem percurso e referência únicos. O modo de medição (Guiado / Lista livre / Profissional) muda só *como* a tela conduz a coleta — a numeração e a origem continuam as mesmas, exceto no Profissional, onde as paredes vêm do percurso real que você inserir.',
+    how: '1) ORIGEM: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO — Parede 1, Porta 1, Janela 1… (no Modo Profissional: a ordem é a do percurso que você criar, com ângulo real em cada canto). 3) VERTICAL: alturas do NPA para cima. 4) HORIZONTAL: faces acabadas. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
     toolTip:
-      'Fita crepe na origem + setas anti-horárias no croqui. Na coleta: seletor Int (dentro, padrão) vs Ext (fachada). Ferramentas: D9 Pro + trena de 5 m.',
+      'Fita crepe na origem + setas anti-horárias no croqui (Guiado/Lista). No Profissional, marque a origem e ande o perímetro na ordem real. Seletor Int/Ext em cada medida. Ferramentas: D9 Pro + trena de 5 m.',
     unit: null,
     required: false,
   },

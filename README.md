@@ -83,10 +83,11 @@ O launcher Windows (`start-asbuildo.bat`) valida `/api/health` assinado antes de
 
 ## Fluxo em 30 segundos
 
-1. **Fotos amplas** (1–5, anti-horário desde a entrada) + **descrição** (obrigatórios; somente JPEG/PNG/WebP/GIF válidos e limitados).
-2. Escolha **perfil** (**Essencial** = 19 pontos de campo rápido, ou genérico/cozinha/…), **módulos** e **quantidades** — o painel de módulos começa recolhido; o perfil já decide o essencial.
-3. Siga o **guia** (o primeiro uso abre no **Guiado**, com exemplo ilustrado por ponto): 3 leituras por ponto (ou **N/A** se não existir).
-4. **Revisão:** tabela, desníveis, inclinação de teto, auditoria, export e **arquivo de sessão sem mídia por padrão**.
+1. **Obra + cômodo** (nome do cômodo obrigatório) e, ao criar o cômodo, **como medir**: Guiado / Lista livre / Profissional.
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Notas do local são opcionais.
+3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
+4. **Medir:** 3 leituras por ponto (ou **N/A**). No guia, Guiado ⟷ Lista livre trocam sem perder dados; Pro usa percurso livre.
+5. **Revisão:** tabela, desníveis, planta/elevação (Pro), auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
 enviar fotos à xAI. O opt-in automático pode rodar a análise ao adicionar foto,

@@ -1,7 +1,7 @@
 # Plano — Hierarquia Obra › Cômodo › Checklist (2026-08-07)
 
-**Status:** ✅ **implementado e validado** (2026-08-07) — gate 1037 testes verdes.  
-**Origem:** feedback do dono — projeto/ambiente/perfil “sem lógica”; logo cria “projeto”, nome do cômodo = descrição, “Novo projeto” órfão.
+**Status:** ✅ **implementado e validado** (2026-08-07) — hierarquia + ponto do **modo de medição**; gate 1037 testes + lint/audit/typecheck/coverage/pwa.  
+**Origem:** feedback do dono — projeto/ambiente/perfil “sem lógica”; depois: modo (Guiado/Lista/Pro) no lugar errado do fluxo.
 
 ## Diagnóstico (como estava)
 
@@ -35,6 +35,20 @@ Obra (projeto)          ex.: "Casa Silva", "Apt 302 — Bloco B"
 4. Topbar: breadcrumb `Obra › Cômodo`; logo abre a home com aria claro.
 5. Intake: bloco “Onde estou medindo” (obra + cômodo + checklist).
 6. Gate do guia: foto + identidade do cômodo (`roomName` ou legado descrição).
+7. **Modo de medição** (Guiado / Lista / Pro) — ver § abaixo (2026-08-07).
+
+## Modo de medição — onde e por quê (2026-08-07)
+
+O modo **não é** obra, cômodo nem checklist. É *como* a coleta acontece.
+
+| Boas práticas | Aplicação no Asbuildo |
+|---------------|------------------------|
+| Decisão de workflow no início da unidade de trabalho | Diálogo **Novo cômodo** → “Como você vai medir?” (3 cards) |
+| Ajuste perto do que depende dela | Escopo: painel compacto **antes do checklist** (`#capture-mode-panel`) |
+| Troca operacional no contexto de uso | Medir: Guiado ⟷ Lista; Pro = badge |
+| Não enterrar no meio de formulário de conteúdo | Removido o bloco longo solto no meio do Escopo |
+
+Detalhe de produto: [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
 
 ## Fora de escopo
 

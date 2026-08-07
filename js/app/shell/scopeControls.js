@@ -144,6 +144,20 @@ export function createScopeControls(api) {
    * (achado ao desenhar F1 — ver docs/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.a).
    * @param {'wizard'|'list'|'pro'} mode
    */
+  /**
+   * Texto curto sob o seletor compacto de modo (status, não didática longa).
+   * @param {'wizard'|'list'|'pro'} mode
+   */
+  function captureModeSummaryText(mode) {
+    if (mode === 'wizard') {
+      return 'Guiado: passo a passo ilustrado — o checklist abaixo define o que pedir.';
+    }
+    if (mode === 'pro') {
+      return 'Profissional: paredes e ângulos no percurso; o checklist é só o que fica fora dele.';
+    }
+    return 'Lista livre: escolha o que medir na hora; pode adicionar elementos em campo.';
+  }
+
   function applyCaptureModeToIntake(mode) {
     const wizardBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-wizard'));
     const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-list'));
@@ -151,8 +165,15 @@ export function createScopeControls(api) {
     wizardBtn?.setAttribute('aria-pressed', String(mode === 'wizard'));
     listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
     proBtn?.setAttribute('aria-pressed', String(mode === 'pro'));
+    const summary = $('capture-mode-summary');
+    if (summary) summary.textContent = captureModeSummaryText(mode);
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
     if (details) details.open = mode === 'list';
+    // Painel de modo: destaque visual do modo ativo
+    const panel = $('capture-mode-panel');
+    if (panel) {
+      panel.dataset.mode = mode;
+    }
     renderScopeControls();
   }
 

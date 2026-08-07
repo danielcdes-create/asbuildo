@@ -509,66 +509,75 @@
         style="margin: 0.5rem 0"
       ></div>
 
-      <div class="heading-with-info" style="margin-top: 1.25rem">
-        <h3>Como você quer levantar este ambiente?</h3>
-        <button
-          type="button"
-          class="info-tip-btn"
-          aria-expanded="false"
-          aria-controls="info-capture-mode"
-        
-          data-i18n="help.captureMode"
+      <!-- Modo de medição: decisão de WORKFLOW (como coletar), não de conteúdo.
+           Ponto certo no fluxo: depois da identidade/evidência e ANTES do
+           checklist (o que medir depende do modo, esp. Profissional).
+           Escolha principal também no diálogo "Novo cômodo". -->
+      <section id="capture-mode-panel" class="capture-mode-panel" aria-labelledby="capture-mode-heading">
+        <div class="heading-with-info capture-mode-heading-row">
+          <h3 id="capture-mode-heading">Como medir este cômodo</h3>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-capture-mode"
+            data-i18n="help.captureMode"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Como medir este cômodo"
+          >
+            i
+          </button>
+        </div>
+        <p class="help-rule capture-mode-lead">
+          Isto define o <strong>fluxo de coleta</strong> (não o nome do cômodo nem a obra).
+          Escolha ideal ao criar o cômodo; pode ajustar aqui antes de ir a Medir.
+        </p>
+        <div id="info-capture-mode" class="info-tip-panel help-rule hidden" hidden>
+          <strong>Guiado:</strong> passo a passo ilustrado — o checklist abaixo decide o que pedir;
+          ideal na primeira visita. <strong>Lista livre:</strong> menu de todas as medidas;
+          adicione elementos sob demanda em campo; troca com Guiado sem perder dados.
+          <strong>Profissional:</strong> percurso livre (paredes + ângulos reais, sem teto de 6);
+          o checklist só cobre o que fica fora do percurso (MEP, eletros…). Sair do Profissional
+          esconde o percurso da tela (não apaga).
+        </div>
+        <div
+          class="guide-mode-toggle capture-mode-toggle"
+          role="group"
+          data-i18n="aria.guideModeToggle"
           data-i18n-attr="aria-label"
-          aria-label="Ajuda: Como você quer levantar este ambiente"
+          aria-label="Modo de captura"
         >
-          i
-        </button>
-      </div>
-      <div id="info-capture-mode" class="info-tip-panel help-rule hidden" hidden>
-        <strong>Guiado:</strong> o perfil escolhido abaixo já liga os módulos certos; você segue
-        etapa a etapa, sem precisar contar nada agora (dá pra ajustar em “Ajustar módulos e
-        quantidades” se quiser). <strong>Lista livre:</strong> você decide o que medir durante a
-        coleta — um botão <strong>“+ Adicionar elemento”</strong> deixa incluir porta, janela, nicho
-        etc. conforme for olhando o cômodo, sem precisar adivinhar quantidades agora. Guiado e Lista
-        livre podem trocar entre si a qualquer momento, sem perder nada já medido.
-        <strong>Profissional:</strong> percurso livre, sem número fixo de paredes — você insere
-        parede por parede (comprimento + ângulo/sentido de giro até a próxima) e encaixa
-        porta/janela/nicho/cortina na parede certa, na ordem em que for medindo. Ao final, a planta
-        (horizontal e as elevações por parede) é gerada com o formato real, ângulos incluídos. É um
-        modo à parte: uma vez escolhido, não dá pra alternar de volta para Guiado/Lista livre dentro
-        do mesmo levantamento (o percurso livre não cabe no formato de catálogo fixo dos outros 2
-        modos).
-      </div>
-      <div
-        class="guide-mode-toggle"
-        role="group"
-        data-i18n="aria.guideModeToggle"
-        data-i18n-attr="aria-label"
-        aria-label="Modo de captura"
-      >
-        <button
-          type="button"
-          id="btn-capture-mode-wizard"
-          class="guide-mode-btn"
-          aria-pressed="false"
-        >
-          Guiado
-        </button>
-        <button type="button" id="btn-capture-mode-list" class="guide-mode-btn" aria-pressed="true">
-          Lista livre
-        </button>
-        <button type="button" id="btn-capture-mode-pro" class="guide-mode-btn" aria-pressed="false">
-          Profissional
-        </button>
-      </div>
-      <p class="help-rule guide-mode-hint">
-        Primeira vez? Comece no <strong>Guiado</strong> — ele mostra um exemplo ilustrado de cada
-        ponto. Guiado ⟷ Lista livre trocam a qualquer momento, sem perder nada. Profissional é um
-        modo à parte (percurso livre): o percurso só aparece dentro dele — sair não apaga nada, mas
-        esconde as paredes da sequência até você voltar.
-      </p>
+          <button
+            type="button"
+            id="btn-capture-mode-wizard"
+            class="guide-mode-btn"
+            aria-pressed="false"
+          >
+            Guiado
+          </button>
+          <button
+            type="button"
+            id="btn-capture-mode-list"
+            class="guide-mode-btn"
+            aria-pressed="true"
+          >
+            Lista livre
+          </button>
+          <button
+            type="button"
+            id="btn-capture-mode-pro"
+            class="guide-mode-btn"
+            aria-pressed="false"
+          >
+            Profissional
+          </button>
+        </div>
+        <p id="capture-mode-summary" class="help-rule capture-mode-summary" role="status">
+          Lista livre: escolha o que medir na hora, na ordem do campo.
+        </p>
+      </section>
 
-      <div class="heading-with-info" style="margin-top: 1.25rem">
+      <div class="heading-with-info" style="margin-top: 1.1rem">
         <h3 data-i18n="heading.intake.scopeModules">
           Checklist: o que medir neste cômodo
         </h3>
@@ -913,18 +922,13 @@
         </button>
       </div>
       <div id="info-guide-mode" class="info-tip-panel help-rule hidden" hidden>
-        <strong>Primeira vez neste ambiente?</strong> Use <strong>Guiado</strong> — não pula
-        segurança nem a convenção de medição (de onde começar a numerar).
-        <strong>Já conhece o app, ou está corrigindo pontos específicos?</strong> Use
-        <strong>Lista livre</strong> — toque em qualquer medida, na ordem que fizer sentido em campo
-        (isso muda só a ordem de <em>toque</em>; a numeração de Parede/Porta/Janela continua
-        seguindo a convenção anti-horária definida no início). Alternar a qualquer momento não apaga
-        nem converte nada.
-        <strong>Modo Profissional?</strong> Percurso livre: "+ Adicionar parede" pede o comprimento e
-        depois o ângulo real do canto até a próxima; "+ Porta / janela / nicho" hospeda a abertura numa
-        parede já inserida, com a posição lateral nela. A lista abaixo do percurso ("Outras medidas do
-        ambiente") é só o que fica fora dele — segurança, pé-direito padrão, pilar, elétrica/hidráulica
-        solta, acabamentos, extras.
+        Aqui você só troca <strong>Guiado ⟷ Lista livre</strong> (sem perder medidas). A escolha
+        “oficial” do fluxo (incl. <strong>Profissional</strong>) fica no Escopo e no diálogo
+        <em>Novo cômodo</em> — ver “Como medir este cômodo”.
+        <br /><br />
+        <strong>Guiado:</strong> passo a passo (segurança + convenção). <strong>Lista livre:</strong>
+        toque em qualquer medida; a numeração P1…N continua anti-horária. <strong>Profissional:</strong>
+        percurso livre (paredes + ângulos); o toggle some e o badge “Profissional” aparece.
       </div>
       <div id="guide-mode-toggle-wrap">
         <div
@@ -2594,6 +2598,39 @@
           autocomplete="off"
           placeholder="Ex.: Cozinha"
         />
+
+        <fieldset class="new-env-mode-fieldset">
+          <legend>Como você vai medir?</legend>
+          <p class="help-rule new-env-mode-hint">
+            Decisão de fluxo (não de obra/cômodo). Dá pra mudar no Escopo antes de Medir.
+          </p>
+          <div
+            class="new-env-mode-cards"
+            role="radiogroup"
+            data-i18n="aria.guideModeToggle"
+            data-i18n-attr="aria-label"
+            aria-label="Modo de captura"
+          >
+            <label class="new-env-mode-card">
+              <input type="radio" name="new-env-mode" value="wizard" id="new-env-mode-wizard" />
+              <span class="new-env-mode-card-title">Guiado</span>
+              <span class="new-env-mode-card-desc">Passo a passo ilustrado — melhor na 1ª vez.</span>
+            </label>
+            <label class="new-env-mode-card">
+              <input type="radio" name="new-env-mode" value="list" id="new-env-mode-list" checked />
+              <span class="new-env-mode-card-title">Lista livre</span>
+              <span class="new-env-mode-card-desc">Menu de medidas; adicione o que aparecer no campo.</span>
+            </label>
+            <label class="new-env-mode-card">
+              <input type="radio" name="new-env-mode" value="pro" id="new-env-mode-pro" />
+              <span class="new-env-mode-card-title">Profissional</span>
+              <span class="new-env-mode-card-desc"
+                >Paredes + ângulos reais, sem teto de 6 — planta e elevação fiéis.</span
+              >
+            </label>
+          </div>
+        </fieldset>
+
         <p id="new-env-error" class="alert error hidden" role="alert"></p>
         <div class="app-dialog-actions">
           <button type="button" class="secondary" id="btn-new-env-cancel" data-new-env-cancel>

@@ -15,7 +15,8 @@ import {
   listProjects,
   createProjectId,
 } from '../../domain/sessionLibrary.js';
-import { setRoomName } from '../../domain/session.js';
+import { setRoomName, setSurveyProfile } from '../../domain/session.js';
+import { profileIsInertInPro } from '../../domain/guide.js';
 import { exportHumanReport } from '../../domain/export.js';
 import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
 
@@ -391,10 +392,11 @@ export function createLibraryUi(api) {
         opt.textContent = p.name;
         sel.appendChild(opt);
       }
-      if (pendingNewProject && !projects.some((p) => p.id === pendingNewProject.id)) {
+      const pending = pendingNewProject;
+      if (pending && !projects.some((p) => p.id === pending.id)) {
         const opt = document.createElement('option');
-        opt.value = pendingNewProject.id;
-        opt.textContent = pendingNewProject.name;
+        opt.value = pending.id;
+        opt.textContent = pending.name;
         sel.appendChild(opt);
       }
       const want = selId || prev || pendingNewProject?.id || '';
@@ -814,9 +816,15 @@ export function createLibraryUi(api) {
   }
 
   /**
-   * Cria sessão nova com nome de cômodo explícito e obra opcional.
+   * Cria sessão nova com nome de cômodo, obra opcional e modo de medição.
+   * O modo é decisão de *workflow* (como coletar) — definida preferencialmente
+   * na criação do cômodo; o Escopo mantém um seletor compacto para ajustar.
    * @param {string} roomName
-   * @param {{ projectId?: string|null, projectName?: string|null }} [projectOpts]
+   * @param {{
+   *   projectId?: string|null,
+   *   projectName?: string|null,
+   *   guideViewMode?: 'wizard'|'list'|'pro'|null,
+   * }} [projectOpts]
    */
   function createNewEnvironmentWithName(roomName, projectOpts = {}) {
     const trimmed = String(roomName || '').trim();
@@ -835,13 +843,24 @@ export function createLibraryUi(api) {
       ctx.storage.saveSessionToLibrary(session);
     }
     const fresh = createSessionWithFirstRunDefaults();
-    const withName = setRoomName(
+    const modeRaw = projectOpts.guideViewMode;
+    const guideViewMode =
+      modeRaw === 'wizard' || modeRaw === 'list' || modeRaw === 'pro'
+        ? modeRaw
+        : fresh.guideViewMode;
+    let withName = setRoomName(
       {
         ...fresh,
         basicDescription: '',
+        guideViewMode,
       },
       trimmed
     );
+    // Profissional + perfil inerte (ex. essential default): sobe em generic
+    // para o intake não abrir com 0 pontos fora da planta.
+    if (guideViewMode === 'pro' && profileIsInertInPro(withName.surveyScope?.profileId)) {
+      withName = setSurveyProfile(withName, 'generic');
+    }
     store.setState({
       session: withName,
       stepIndex: 0,
@@ -867,6 +886,7 @@ export function createLibraryUi(api) {
     api.resetIllustratedReportState?.();
     closePhotoAnnotator();
     api.renderIntake();
+    api.applyCaptureModeToIntake?.(guideViewMode);
     api.closeHomeView();
     api.updateAppChrome?.();
     maybeSuggestExpertMode();

@@ -21,6 +21,7 @@ import {
   fmtAreaSession,
   measureProgressForSession,
   readSettingsFromForm,
+  createSessionWithFirstRunDefaults,
 } from '../sessionHelpers.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { renderGlossary } from '../../ui/glossary.js';
@@ -187,8 +188,16 @@ function escapeHtml(str) {
  * @property {() => void} openHomeView
  * @property {() => void} closeHomeView
  * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
- * @property {() => void} [openNewEnvironmentDialog]
- * @property {(name: string) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
+ * @property {(opts?: { projectId?: string, projectName?: string, guideViewMode?: 'wizard'|'list'|'pro' }|null) => void} [openNewEnvironmentDialog]
+ * @property {() => void} [openNewProjectDialog]
+ * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null, guideViewMode?: 'wizard'|'list'|'pro'|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
+ * @property {(opts?: { name?: string }|null) => void} [beginNewProjectFlow]
+ * @property {(projectName: string) => { ok: boolean, reason?: string, project?: { id: string, name: string } }} [confirmNewProjectName]
+ * @property {(projectId: string, projectName?: string) => void} [assignActiveRoomToProject]
+ * @property {(selectedId?: string|null) => void} [fillProjectSelects]
+ * @property {() => { id: string|null, name: string }} [activeProjectMeta]
+ * @property {() => { id: string, name: string }|null} [getPendingNewProject]
+ * @property {(p: { id: string, name: string }|null) => void} [setPendingNewProject]
  * @property {() => void} [openHelpDrawer]
  * @property {() => void} [closeHelpDrawer]
  */
@@ -507,7 +516,7 @@ export function createDomShell(ctx) {
   api.closeSettingsPanel = closeSettingsPanel;
 
   /**
-   * @param {{ projectId?: string, projectName?: string }|null} [opts]
+   * @param {{ projectId?: string, projectName?: string, guideViewMode?: 'wizard'|'list'|'pro' }|null} [opts]
    */
   function openNewEnvironmentDialog(opts = null) {
     const dlg = $('new-env-dialog');
@@ -524,6 +533,23 @@ export function createDomShell(ctx) {
     if (opts?.projectId != null) {
       const sel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
       if (sel) sel.value = opts.projectId || '';
+    }
+    // Modo default do diálogo = default de primeiro uso (wizard) ou list
+    const defaultMode =
+      opts?.guideViewMode === 'wizard' ||
+      opts?.guideViewMode === 'list' ||
+      opts?.guideViewMode === 'pro'
+        ? opts.guideViewMode
+        : createSessionWithFirstRunDefaults().guideViewMode === 'wizard'
+          ? 'wizard'
+          : 'list';
+    const modeRadio = /** @type {HTMLInputElement|null} */ (
+      document.querySelector(`input[name="new-env-mode"][value="${defaultMode}"]`)
+    );
+    if (modeRadio) modeRadio.checked = true;
+    else {
+      const listRadio = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
+      if (listRadio) listRadio.checked = true;
     }
     dlg.classList.remove('hidden');
     dlg.removeAttribute('hidden');
@@ -980,9 +1006,11 @@ export function createDomShell(ctx) {
         return;
       }
       closeNewProjectDialog();
+      const proj = r.project;
+      if (!proj) return;
       openNewEnvironmentDialog({
-        projectId: r.project.id,
-        projectName: r.project.name,
+        projectId: proj.id,
+        projectName: proj.name,
       });
     });
     $('new-project-name')?.addEventListener('keydown', (ev) => {
@@ -1021,9 +1049,19 @@ export function createDomShell(ctx) {
         pending && pending.id === projectId
           ? pending.name
           : projSel?.selectedOptions?.[0]?.textContent || '';
+      const modeChecked = /** @type {HTMLInputElement|null} */ (
+        document.querySelector('input[name="new-env-mode"]:checked')
+      );
+      const guideViewMode =
+        modeChecked?.value === 'wizard' ||
+        modeChecked?.value === 'list' ||
+        modeChecked?.value === 'pro'
+          ? modeChecked.value
+          : null;
       const r = api.createNewEnvironmentWithName?.(name, {
         projectId: projectId || null,
         projectName: projectId ? projectName : null,
+        guideViewMode,
       });
       if (r && !r.ok) {
         if (err) {
