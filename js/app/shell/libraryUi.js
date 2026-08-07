@@ -24,6 +24,22 @@ import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPref
 /** @type {{ id: string, name: string }|null} */
 let pendingNewProject = null;
 
+/** Ícones SVG inline (sem dependência de emoji; tema escuro; offline). */
+const ICON = {
+  project:
+    '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Zm2-1.5h12v-9H11.2l-2-2H6.5v11Z"/></svg>',
+  loose:
+    '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4h7l4 4v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 1.5V9h3.5L14 5.5ZM8.5 12h7v1.5h-7V12Zm0 3.5h7V17h-7v-1.5Z"/></svg>',
+  room:
+    '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V9.5L12 4l8 5.5V20h-6.5v-6h-3v6H4Zm2-1.5h2.5V13H15v5.5H18v-8.2l-6-4.1-6 4.1v8.2Z"/></svg>',
+  plus:
+    '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>',
+  photo:
+    '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h4l1.2-1.5A1 1 0 0 1 10 3h4a1 1 0 0 1 .8.5L16 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm8 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0-1.5a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>',
+  chevron:
+    '<svg class="ui-icon ui-icon--xs" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9.5 6.5 15 12l-5.5 5.5-1.4-1.4L12.2 12 8.1 7.9z"/></svg>',
+};
+
 /**
  * @param {import('./domShell.js').ShellApi} api
  */
@@ -165,14 +181,25 @@ export function createLibraryUi(api) {
     const stage = stageLabel(e.stage, loc);
     const openAria = t('library.btn.openAria', loc, { title: e.title });
     const updated = relativeUpdatedAt(e.updatedAt);
+    const pts = e.measureCount;
+    const photoBit = e.hasPhoto
+      ? `<span class="library-card-flag" aria-label="Com foto">${ICON.photo}</span>`
+      : '';
     return `<div class="library-card${active ? ' active' : ''}" data-id="${escapeHtml(e.id)}">
         <div class="library-card-main">
-          <strong class="library-card-title">${escapeHtml(e.title)}</strong>
-          <span class="library-card-profile">${escapeHtml(e.profileId)}</span>
+          <span class="library-card-icon" aria-hidden="true">${ICON.room}</span>
+          <div class="library-card-text">
+            <strong class="library-card-title">${escapeHtml(e.title)}</strong>
+            <span class="library-card-profile">${escapeHtml(e.profileId)}</span>
+          </div>
         </div>
-        <p class="library-card-meta">${e.measureCount} ponto${e.measureCount === 1 ? '' : 's'} preenchido${e.measureCount === 1 ? '' : 's'} · ${escapeHtml(stage)}${
-          e.hasPhoto ? ' · 📷' : ''
-        }${updated ? ` · ${escapeHtml(updated)}` : ''}</p>
+        <p class="library-card-meta">
+          <span class="library-card-pts">${pts} ponto${pts === 1 ? '' : 's'}</span>
+          <span class="library-card-dot" aria-hidden="true">·</span>
+          <span>${escapeHtml(stage)}</span>
+          ${photoBit}
+          ${updated ? `<span class="library-card-dot" aria-hidden="true">·</span><span>${escapeHtml(updated)}</span>` : ''}
+        </p>
         <div class="library-card-actions">
           ${
             active
@@ -445,12 +472,22 @@ export function createLibraryUi(api) {
     renderRecoveryCenter();
     if (entries.length === 0) {
       list.innerHTML = `<div class="library-empty-state">
-        <p class="library-empty-title">Nenhuma obra ainda</p>
-        <p class="help-rule">Crie uma <strong>obra</strong> (ex.: Casa Silva) e o primeiro
-        <strong>cômodo</strong> (ex.: Cozinha). O checklist de medidas fica no Escopo.</p>
+        <div class="library-empty-art" aria-hidden="true">
+          <img src="assets/ui/empty-home.svg" alt="" width="280" height="160" decoding="async" />
+        </div>
+        <p class="library-empty-title">Comece pela obra</p>
+        <p class="help-rule library-empty-copy">
+          Uma <strong>obra</strong> (ex.: Casa Silva) agrupa os <strong>cômodos</strong>
+          (Cozinha, Salinha…). Depois você escolhe <em>como medir</em> e o checklist no Escopo.
+        </p>
+        <ol class="library-empty-steps" aria-label="Passos para começar">
+          <li><span class="library-empty-step-n">1</span> Crie a obra</li>
+          <li><span class="library-empty-step-n">2</span> Adicione o primeiro cômodo</li>
+          <li><span class="library-empty-step-n">3</span> Escolha o modo e meça</li>
+        </ol>
         <div class="home-primary-actions">
-          <button type="button" class="library-start-project">+ Nova obra</button>
-          <button type="button" class="secondary library-start-room">+ Só um cômodo avulso</button>
+          <button type="button" class="library-start-project btn-with-icon">${ICON.plus}<span>Nova obra</span></button>
+          <button type="button" class="secondary library-start-room btn-with-icon">${ICON.room}<span>Cômodo avulso</span></button>
         </div>
       </div>`;
       list.querySelector('.library-start-project')?.addEventListener('click', () =>
@@ -473,18 +510,23 @@ export function createLibraryUi(api) {
         const isNamed = Boolean(g.projectId);
         const name = g.projectName || noProjectLabel;
         const countLabel = `${g.entries.length} cômodo${g.entries.length === 1 ? '' : 's'}`;
+        const icon = isNamed ? ICON.project : ICON.loose;
         const headerActions = isNamed
           ? `<div class="library-project-actions">
-            <button type="button" class="secondary library-add-room-to-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">+ Cômodo</button>
-            <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Renomear obra</button>
-            <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Exportar obra</button>
+            <button type="button" class="secondary library-add-room-to-project btn-with-icon" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">${ICON.plus}<span>Cômodo</span></button>
+            <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Renomear</button>
+            <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Exportar</button>
           </div>`
           : `<div class="library-project-actions">
-            <button type="button" class="secondary library-add-room-loose">+ Cômodo avulso</button>
+            <button type="button" class="secondary library-add-room-loose btn-with-icon">${ICON.plus}<span>Cômodo avulso</span></button>
           </div>`;
         return `<div class="library-project-group${isNamed ? '' : ' library-project-group--loose'}" data-project-id="${escapeHtml(g.projectId || '')}">
         <div class="library-project-header">
-          <p class="library-project-title">${isNamed ? '📁 ' : '📎 '}${escapeHtml(name)}<span class="library-project-meta">${escapeHtml(countLabel)}</span></p>
+          <p class="library-project-title">
+            <span class="library-project-icon" aria-hidden="true">${icon}</span>
+            <span class="library-project-name">${escapeHtml(name)}</span>
+            <span class="library-project-meta">${escapeHtml(countLabel)}</span>
+          </p>
           ${headerActions}
         </div>
         <div class="library-room-grid">

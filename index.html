@@ -323,12 +323,20 @@
         roteiro de medidas de cada cômodo — não é o nome do lugar. Tudo fica neste navegador.
       </div>
       <p id="library-meta" class="help-rule hierarchy-hint" style="margin-top: 0.35rem">
-        <strong>Obra</strong> → <strong>Cômodo</strong> → checklist de medidas
+        <span class="hierarchy-crumb"><span class="hierarchy-crumb-ico" aria-hidden="true">⌂</span> Obra</span>
+        <span class="hierarchy-sep" aria-hidden="true">→</span>
+        <span class="hierarchy-crumb">Cômodo</span>
+        <span class="hierarchy-sep" aria-hidden="true">→</span>
+        <span class="hierarchy-crumb hierarchy-crumb--muted">checklist</span>
       </p>
       <div class="session-file-bar home-primary-actions">
-        <button type="button" id="btn-new-project" class="secondary">+ Nova obra</button>
-        <button type="button" id="btn-new-environment" data-i18n="form.btn.newEnvironment">
-          + Novo cômodo
+        <button type="button" id="btn-new-project" class="secondary btn-with-icon">
+          <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Zm2-1.5h12v-9H11.2l-2-2H6.5v11Z"/></svg>
+          <span>Nova obra</span>
+        </button>
+        <button type="button" id="btn-new-environment" class="btn-with-icon">
+          <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>
+          <span data-i18n="form.btn.newEnvironment">+ Novo cômodo</span>
         </button>
       </div>
       <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
@@ -550,26 +558,29 @@
           <button
             type="button"
             id="btn-capture-mode-wizard"
-            class="guide-mode-btn"
+            class="guide-mode-btn guide-mode-btn--icon"
             aria-pressed="false"
           >
-            Guiado
+            <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4h14v2H5V4Zm0 4h10v2H5V8Zm0 4h14v2H5v-2Zm0 4h10v2H5v-2Z"/></svg>
+            <span>Guiado</span>
           </button>
           <button
             type="button"
             id="btn-capture-mode-list"
-            class="guide-mode-btn"
+            class="guide-mode-btn guide-mode-btn--icon"
             aria-pressed="true"
           >
-            Lista livre
+            <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 6h2v2H4V6Zm4 0h12v2H8V6ZM4 11h2v2H4v-2Zm4 0h12v2H8v-2ZM4 16h2v2H4v-2Zm4 0h12v2H8v-2Z"/></svg>
+            <span>Lista livre</span>
           </button>
           <button
             type="button"
             id="btn-capture-mode-pro"
-            class="guide-mode-btn"
+            class="guide-mode-btn guide-mode-btn--icon"
             aria-pressed="false"
           >
-            Profissional
+            <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 18V8l8-4 8 4v10h-5v-5H9v5H4Zm2-1.5h1.5V12H16v4.5H18V9.2l-6-3-6 3v7.3Z"/></svg>
+            <span>Profissional</span>
           </button>
         </div>
         <p id="capture-mode-summary" class="help-rule capture-mode-summary" role="status">
@@ -2613,16 +2624,25 @@
           >
             <label class="new-env-mode-card">
               <input type="radio" name="new-env-mode" value="wizard" id="new-env-mode-wizard" />
+              <span class="new-env-mode-card-ico" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M5 4h14v2H5V4Zm0 4h10v2H5V8Zm0 4h14v2H5v-2Zm0 4h10v2H5v-2Z"/></svg>
+              </span>
               <span class="new-env-mode-card-title">Guiado</span>
               <span class="new-env-mode-card-desc">Passo a passo ilustrado — melhor na 1ª vez.</span>
             </label>
             <label class="new-env-mode-card">
               <input type="radio" name="new-env-mode" value="list" id="new-env-mode-list" checked />
+              <span class="new-env-mode-card-ico" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 6h2v2H4V6Zm4 0h12v2H8V6ZM4 11h2v2H4v-2Zm4 0h12v2H8v-2ZM4 16h2v2H4v-2Zm4 0h12v2H8v-2Z"/></svg>
+              </span>
               <span class="new-env-mode-card-title">Lista livre</span>
               <span class="new-env-mode-card-desc">Menu de medidas; adicione o que aparecer no campo.</span>
             </label>
             <label class="new-env-mode-card">
               <input type="radio" name="new-env-mode" value="pro" id="new-env-mode-pro" />
+              <span class="new-env-mode-card-ico" aria-hidden="true">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path fill="currentColor" d="M4 18V8l8-4 8 4v10h-5v-5H9v5H4Zm2-1.5h1.5V12H16v4.5H18V9.2l-6-3-6 3v7.3Z"/></svg>
+              </span>
               <span class="new-env-mode-card-title">Profissional</span>
               <span class="new-env-mode-card-desc"
                 >Paredes + ângulos reais, sem teto de 6 — planta e elevação fiéis.</span
