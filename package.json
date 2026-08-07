@@ -13,6 +13,7 @@
     "review": "node scripts/final-review.mjs",
     "serve": "node scripts/dev-server.mjs",
     "gen:illustrations": "node scripts/gen-guide-illustrations.mjs",
+    "gen:guia-campo-pdf": "python scripts/gen-guia-campo-pdf.py",
     "lint": "eslint js scripts test --max-warnings 0",
     "format": "prettier --write \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"*.json\" \"eslint.config.js\"",
     "format:check": "prettier --check \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"*.json\" \"eslint.config.js\"",

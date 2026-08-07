@@ -2,6 +2,7 @@
 
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
+**PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
 **Atualizado:** 2026-08-07 (hierarquia Obra › Cômodo › Como medir › Checklist).
 
 ---

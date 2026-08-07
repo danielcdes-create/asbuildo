@@ -10,7 +10,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 | Documento | Conteúdo |
 | --------- | -------- |
-| **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** | **Guia de obra** (hierarquia, modo, convenção, checklist de visita) |
+| **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (hierarquia, modo, convenção, checklist de visita) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | **Único plano aberto** (D-S5 sob pedido; hierarquia/modo já entregues) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |

@@ -12,7 +12,7 @@ Auditoria que consolidou os planos: **[AUDITORIA-PLANOS-2026-08-07.md](./AUDITOR
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** | **Guia de obra** — hierarquia, modo, convenção, checklist de visita |
+| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** / **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (md + PDF) — hierarquia, modo, convenção, checklist de visita |
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
