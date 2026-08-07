@@ -1,8 +1,8 @@
 # Plano — Revisão de UX/navegação do Modo Profissional
 
-**Status:** ✅ **implementado e validado** (2026-08-05) — MP-UX1…MP-UX6 completas. Gate cheio (`npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:build && npm run pwa:check`) verde: 925/925 testes (72 novos: domínio, controller, export, a11y, Playwright). Fora de escopo (§5) permanece fora.
-**Alvo de execução:** LLM implementador simples (Sonnet). Cada tarefa abaixo é auto-contida: diz o arquivo, o que mudar, como, e o critério de aceite. Executado **em ordem** — as fases dependem da anterior.
-**Contexto:** `docs/PLANO-MODO-PROFISSIONAL.md` (o modo em si, entregue em 2026-08-04) e `docs/DOCUMENTACAO.md` §2 (modos de captura).
+**Status:** ✅ **FECHADO (histórico)** — implementado e validado (2026-08-05). MP-UX1…MP-UX6 completas.  
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
+**Contexto (época):** [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) · [DOCUMENTACAO.md](./DOCUMENTACAO.md) §2.
 
 > **Origem:** o dono do produto reportou que o Modo Profissional — o carro-chefe — "ainda está confuso". Esta auditoria percorreu **um ciclo completo de uso** (intake → 4 paredes → 1 porta → fechar perímetro → revisão) no app real rodando em `http://127.0.0.1:5173`, com viewport de celular (375×812, o formato do Galaxy S23 Ultra usado em campo), medindo posições reais em pixels e conferindo cada achado no código. Os números abaixo são medidos, não estimados.
 

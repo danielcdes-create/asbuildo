@@ -1181,6 +1181,13 @@ const MODULE_EN = {
   beam: 'Exposed beam',
   ac_unit: 'AC unit / split',
   shaft: 'Shaft / exposed pipes',
+  // 2026-08-06 — F4 (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md).
+  appliance_column: 'Built-in oven column',
+  washer: 'Washer / dryer',
+  hood: 'Range hood',
+  railing: 'Railing',
+  stair: 'Under-stair opening',
+  shower_box: 'Shower box',
 };
 
 const QTY_EN = {

@@ -1,6 +1,7 @@
 # D-S5 — Plano: Sync LAN multi-dispositivo
 
-**Status:** planejado (não implementado)  
+**Status:** 📎 **ANEXO TÉCNICO** do plano vigente — não implementado; **não** é roadmap paralelo.  
+**Plano aberto (dono da prioridade):** [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado).  
 **Decisão de produto:** 2026-07-24 — opção **sync LAN** (não sync-por-arquivo puro; não nuvem).  
 **Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 

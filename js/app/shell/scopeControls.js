@@ -30,9 +30,10 @@ import {
   isBuiltinProfileId,
   isCustomProfileId,
   resolveProfileDef,
+  getRelatedProfileSuggestion,
 } from '../../domain/profiles.js';
-import { GUIDE_STEPS } from '../../domain/guide.js';
-import { isProPositionalCatalogId } from '../../domain/proSequence.js';
+import { GUIDE_STEPS, proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
+import { PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -70,8 +71,16 @@ export function createScopeControls(api) {
     };
   }
 
-  /** Preenche `#cfg-profile` com builtins + personalizados. */
-  function fillProfileSelect(selectedId) {
+  /**
+   * Preenche `#cfg-profile` com builtins + personalizados.
+   * @param {string} selectedId
+   * @param {boolean} [isPro] Em modo pro, perfis que rendem 0 pontos fora da
+   *   sequência livre (ex.: "essential") ficam desabilitados com sufixo —
+   *   sem isto o usuário podia escolher um perfil inútil naquele modo sem
+   *   sinal nenhum (achado direto do dono do produto,
+   *   docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.3).
+   */
+  function fillProfileSelect(selectedId, isPro = false) {
     const sel = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
     if (!sel) return;
     const customs = listCustomProfiles();
@@ -84,13 +93,34 @@ export function createScopeControls(api) {
     for (const og of [...sel.querySelectorAll('optgroup')]) {
       if (!og.querySelector('option')) og.remove();
     }
+    const inertSuffix = ' — não se aplica no Profissional';
+    for (const opt of sel.options) {
+      if (!builtinValues.has(opt.value)) continue;
+      // NUNCA cachear o texto base a partir de opt.textContent: quem
+      // mantém o texto traduzido de cada <option> é applyChromeI18n()
+      // (js/domain/i18n.js, via data-i18n) rodando em paralelo a este
+      // render — cachear "congelava" a option no idioma do 1º render e
+      // quebrava a troca de locale ao vivo (achado rodando o gate:
+      // test/i18n-screens.test.js "reflete en-US ao trocar o locale"). Em
+      // vez disso, só descola/recola o sufixo em cima do texto ATUAL
+      // (já no idioma certo, seja ele quem for).
+      const wasSuffixed = opt.dataset.inertSuffixed === '1';
+      let base = opt.textContent || '';
+      if (wasSuffixed && base.endsWith(inertSuffix)) base = base.slice(0, -inertSuffix.length);
+      const inert = isPro && profileIsInertInPro(opt.value);
+      opt.disabled = inert;
+      opt.textContent = inert ? `${base}${inertSuffix}` : base;
+      opt.dataset.inertSuffixed = inert ? '1' : '0';
+    }
     if (customs.length) {
       const group = document.createElement('optgroup');
       group.label = 'Perfis personalizados';
       for (const p of customs) {
         const opt = document.createElement('option');
         opt.value = p.id;
-        opt.textContent = p.label;
+        const inert = isPro && profileIsInertInPro(p.id, { customProfiles: customs });
+        opt.disabled = inert;
+        opt.textContent = inert ? `${p.label}${inertSuffix}` : p.label;
         group.appendChild(opt);
       }
       sel.appendChild(group);
@@ -142,6 +172,31 @@ export function createScopeControls(api) {
           'enquanto você estiver em outro modo.\n\nVoltar para "Profissional" traz tudo de volta.'
       );
       if (!ok) return;
+    }
+    // Entrar em Profissional com um perfil que não acrescenta nada nesse
+    // modo (ex.: "essential" — o default do app) trocava sem aviso pra um
+    // escopo de ~0 pontos fora da planta; troca automática pra "generic" +
+    // toast desfazível (achado direto do dono do produto,
+    // docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.4). A troca acontece ANTES de
+    // onSetGuideViewMode para que o primeiro render em modo pro já leia o
+    // escopo novo.
+    if (mode === 'pro') {
+      const scope = session?.surveyScope;
+      if (scope && profileIsInertInPro(scope.profileId)) {
+        const prevProfileId = scope.profileId;
+        const prevLabel =
+          resolveProfileDef(prevProfileId, listCustomProfiles())?.label || prevProfileId;
+        store.setState({ session: setSurveyProfile(api.getSession(), 'generic') });
+        api.persist();
+        api.toast?.showUndoToast({
+          message: `O perfil "${prevLabel}" não acrescenta nada no Modo Profissional — troquei para "Ambiente genérico".`,
+          onUndo: () => {
+            store.setState({ session: setSurveyProfile(api.getSession(), prevProfileId) });
+            api.persist();
+            renderScopeControls();
+          },
+        });
+      }
     }
     api.guide.onSetGuideViewMode(mode);
     applyCaptureModeToIntake(mode);
@@ -222,7 +277,7 @@ export function createScopeControls(api) {
     const scope = session.surveyScope;
     const loc = locale();
     const isPro = session.guideViewMode === 'pro';
-    fillProfileSelect(scope.profileId || 'generic');
+    fillProfileSelect(scope.profileId || 'generic', isPro);
     const cfgProfileEl = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
     if (cfgProfileEl) cfgProfileEl.value = scope.profileId || 'generic';
     const customs = listCustomProfiles();
@@ -257,37 +312,64 @@ export function createScopeControls(api) {
     // Modo Profissional: explica ANTES do <select>, não só lá embaixo na
     // lista de módulos, por que "Perfil do ambiente" ainda pergunta algo —
     // achado direto do usuário: sem isto, parecia repetir "qual ambiente"
-    // logo depois de já ter escolhido o modo de captura.
+    // logo depois de já ter escolhido o modo de captura. Sempre visível em
+    // pro (não atrás do "i") — é a resposta direta à pergunta do usuário
+    // (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.6).
     const proNote = $('cfg-profile-pro-note');
     if (proNote) {
       proNote.classList.toggle('hidden', !isPro);
       proNote.hidden = !isPro;
     }
+    // Sugestão de perfil relacionado ("smart nudge" — pedido do dono: app
+    // mais esperto à medida que as escolhas são feitas). Puramente
+    // informativo: só troca de fato se o usuário clicar no botão.
+    const relatedBox = $('cfg-profile-related');
+    if (relatedBox) {
+      const suggestion = getRelatedProfileSuggestion(scope.profileId);
+      relatedBox.classList.toggle('hidden', !suggestion);
+      relatedBox.hidden = !suggestion;
+      relatedBox.innerHTML = '';
+      if (suggestion) {
+        const p = document.createElement('span');
+        p.textContent = suggestion.prompt;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'secondary';
+        btn.textContent = suggestion.actionLabel;
+        btn.addEventListener('click', () => {
+          store.setState({ session: setSurveyProfile(getSession(), suggestion.targetId) });
+          api.persist();
+          renderScopeControls();
+        });
+        relatedBox.appendChild(p);
+        relatedBox.appendChild(btn);
+      }
+    }
     const box = $('module-checks');
     if (!box) return;
     box.innerHTML = '';
     // Modo Profissional: paredes/larguras e as 4 aberturas hospedáveis numa
-    // parede (porta/janela/nicho/cortina) são definidas ao percorrer o
-    // ambiente na tela do guia (session.proSequence), não aqui — mostrar os
-    // seletores de quantidade normais seria enganoso (não fazem nada nesse
-    // modo). Os módulos em si continuam com o valor padrão do perfil (não
-    // são desligados) — só a UI de quantidade/checkbox some — porque outros
-    // tipos reaproveitam esses moduleIds (ex.: soleira reusa o módulo
-    // "door"). Pilar/MEP/acabamentos/extras continuam normais: não são
-    // gerenciados pela sequência.
+    // parede (porta/janela/nicho/cortina), prumo de parede e desnível/rebaixo
+    // são definidos ao percorrer o ambiente na tela do guia
+    // (session.proSequence), não aqui — mostrar os seletores de quantidade
+    // normais seria enganoso (não fazem nada nesse modo). Os módulos em si
+    // continuam com o valor padrão do perfil (não são desligados) — só a UI
+    // de quantidade/checkbox some — porque outros tipos reaproveitam esses
+    // moduleIds (ex.: soleira reusa o módulo "door"). Pilar/MEP/bancada/
+    // eletros/acabamentos/extras continuam normais: não são gerenciados pela
+    // sequência (ver PRO_MANAGED_MODULE_IDS em proSequence.js).
     // moduleId da cortina/persiana é 'curtains' (plural) — countKey/componentId
     // é 'curtain' (singular); os dois nomes coexistem no catálogo por razões
     // históricas (ver profiles.js MODULE_DEFS vs elementCatalog.js CURTAIN_SPEC).
-    const PRO_MANAGED_MODULE_IDS = new Set(['door', 'window', 'niche', 'curtains']);
     if (isPro) {
       const note = document.createElement('p');
       note.className = 'help-rule';
       note.textContent =
-        'Paredes e aberturas (porta/janela/nicho/cortina) são definidas ao percorrer o ambiente no Modo Profissional — não aparecem aqui.';
+        'Paredes, aberturas (porta/janela/nicho/cortina), prumo e rebaixo de teto são definidos ao percorrer o ambiente no Modo Profissional — não aparecem aqui. Sancas/molduras continuam abaixo.';
       box.appendChild(note);
     }
     for (const id of MODULE_IDS) {
-      if (isPro && PRO_MANAGED_MODULE_IDS.has(id)) continue;
+      if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) continue;
       const def = MODULE_DEFS[id];
       const row = document.createElement('div');
       row.className = 'module-check';
@@ -326,8 +408,14 @@ export function createScopeControls(api) {
       hintPanel.setAttribute('data-info-kind', 'module');
       hintPanel.textContent = def.hint ? tModuleHint(id, def.hint, loc) : def.hint;
       panels.appendChild(hintPanel);
+      // 'ceiling_drop' (rebaixo) é inerte em pro (vem da sequência), mas seu
+      // countKey irmão 'cornice' (sanca) continua válido — por isso a LINHA
+      // do módulo fica visível (não entra em PRO_MANAGED_MODULE_IDS), só
+      // este seletor específico some (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md
+      // F1.5).
+      const PRO_DEAD_COUNT_KEYS = new Set(['wall', 'width', 'ceiling_drop']);
       const keys = (def.countKeys || (def.countKey ? [def.countKey] : [])).filter(
-        (k) => !(isPro && (k === 'wall' || k === 'width'))
+        (k) => !(isPro && PRO_DEAD_COUNT_KEYS.has(k))
       );
       if (keys.length) {
         const qtyGroup = document.createElement('div');
@@ -381,9 +469,7 @@ export function createScopeControls(api) {
       row.appendChild(panels);
       box.appendChild(row);
     }
-    const catalogForCount = isPro
-      ? GUIDE_STEPS.filter((s) => !isProPositionalCatalogId(s.id))
-      : GUIDE_STEPS;
+    const catalogForCount = isPro ? proExtraCatalog() : GUIDE_STEPS;
     const n = countActiveMeasures(catalogForCount, scope);
     const sum = $('scope-summary');
     if (sum) {

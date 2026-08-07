@@ -180,10 +180,11 @@ describe('auditoria profunda — integração de dados', () => {
       for (const st of active) {
         assert.equal(isStepActive(st.id, scope), true, `${pid} ${st.id}`);
       }
-      // pillars off em living
+      // 2026-08-06 (F2): pilar ligado por padrão em living (comum em
+      // sala/quarto de apartamento) — ver test/audit.test.js.
       if (pid === 'living') {
-        assert.equal(scope.modules.pillar, false);
-        assert.equal(isStepActive('pillar_1_width', scope), false);
+        assert.equal(scope.modules.pillar, true);
+        assert.equal(isStepActive('pillar_1_width', scope), true);
       }
       // floor + plumb on generic
       if (pid === 'generic') {

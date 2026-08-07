@@ -132,17 +132,27 @@ Não é planta cotada — só a convenção de numeração.
 
 ### Perfis
 
+11 perfis builtin (2026-08-06 — docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F2/F3; eram 5 até então). Nenhum módulo fica de fora de todo perfil (trava em `test/profiles-new.test.js`).
+
 | ID | Uso típico |
 |----|------------|
 | `essential` | **Campo rápido (D-P1, default):** paredes, larguras, diagonais, portas, janelas + pé-direito **por amostra** — 19 pontos |
-| `generic` | Qualquer cômodo (enxuto + desníveis + MEP + extras) |
-| `kitchen_service` | Cozinha / área de serviço (completo) |
-| `bathroom` | Banheiro / lavabo |
-| `living` | Sala / quarto / circulação — **inclui cortinas/persianas** por padrão |
+| `generic` | Qualquer cômodo (enxuto + pilar/viga/nicho/vão sob escada + desníveis + MEP + extras) |
+| `kitchen` | Cozinha **isolada** — eletros, bancada, torre quente, coifa; sem lavanderia |
+| `kitchen_service` | Cozinha **integrada** com área de serviço — o `kitchen` acima + máquina de lavar (id mantido por compatibilidade histórica; o rótulo é o que mudou) |
+| `laundry` | Área de serviço / lavanderia **isolada** — caimento do piso (ralo) tratado como prioridade |
+| `bathroom` | Banheiro / lavabo — inclui corrida de armário (gabinete) e box de vidro |
+| `living` | Sala / quarto / circulação — cortinas/persianas, pilar e sanca por padrão |
+| `closet_office` | Closet / home office — corrida de armário e nicho na frente |
+| `balcony` | Varanda / sacada / área gourmet — inclui guarda-corpo |
+| `garage_storage` | Garagem / depósito — estrutura aparente + bancada de trabalho, sem eletros de cozinha |
+| `commercial` | Loja / sala comercial |
 
 API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usuário pode religar módulos nos checkboxes.
 
 **Amostragem de pé-direito por perfil (decisão D1, 2026-08-05).** O `essential` pedia 9 pontos só de teto (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradizia a promessa de "campo rápido" e fazia o novato desistir no meio. Agora ele coleta a malha mínima: **centro + 2 cantos opostos** (`ceiling_corner_1`/`ceiling_corner_3`), que já revela teto caído ou inclinado. Os demais perfis mantêm a malha completa, que escala com a quantidade de paredes. Total do essencial: **25 → 19 pontos**. Regra em `isStepActive` (`js/domain/profiles.js`); travada por `test/profiles.test.js`.
+
+**Perfil × Modo Profissional (2026-08-06).** Em Modo Profissional, paredes/aberturas/prumo/rebaixo vêm da sequência livre — o perfil só decide o que fica **fora** dela (pilar, MEP, bancada, eletros, acabamentos, extras). `essential` (o default) não liga nenhum desses módulos, então rende **0 pontos** nesse modo — achado direto do dono do produto, olhando o intake. `js/domain/guide.js`'s `profileIsInertInPro(profileId)` detecta isso; `js/app/shell/scopeControls.js` desabilita a opção no `<select>` com o motivo no texto e troca automaticamente para `generic` (com toast desfazível) ao entrar em Profissional com um perfil inerte. `PRO_MANAGED_MODULE_IDS` (`js/domain/proSequence.js`) esconde do intake, nesse modo, os módulos cujo controle não faz nada (porta/janela/nicho/cortina/prumo); `ceiling_drop` é caso à parte — só o seletor "Rebaixos" some, "Sancas" continua. Sugestão de perfil relacionado ("smart nudge", `getRelatedProfileSuggestion` em `profiles.js`): ao escolher `kitchen`/`laundry`/`kitchen_service`, um aviso oferece trocar para o perfil isolado/integrado correspondente — nunca troca sozinho, só sugere.
 
 ### Módulos (exemplos)
 
@@ -528,10 +538,10 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `elementCatalog.js` | **Fonte única** dos 13 tipos de elemento (F2): `ELEMENT_TYPE_SPECS` + builders (`buildStepsForType`, `buildMeasureRoles`, `buildCountableKinds`, `buildImageMap`, maps de IA, `defaultFaceForMeasure`). Módulo-folha — não importa de `guide`/`profiles`/`dimensions`/`intExt`/`aiScope` (eles importam dele) |
-| `profiles.js` | Perfis (`essential`/`generic`/`kitchen_service`/`bathroom`/`living`), módulos (`fridge`/`stove` separados), quantidades, `isStepActive`; `COUNTABLE_KINDS` derivado do catálogo + avulsos |
-| `guide.js` | Catálogo de etapas do guia (158 etapas; builders multi-instância via `buildStepsForType`) |
-| `guideImages.js` | Mapa step → ilustração SVG (entradas dos 13 tipos via `buildImageMap`) |
+| `elementCatalog.js` | **Fonte única** dos 26 tipos de elemento (F2, F3.b, F4): `ELEMENT_TYPE_SPECS` + builders (`buildStepsForType`, `buildMeasureRoles`, `buildCountableKinds`, `buildImageMap`, maps de IA, `defaultFaceForMeasure`). Módulo-folha — não importa de `guide`/`profiles`/`dimensions`/`intExt`/`aiScope` (eles importam dele) |
+| `profiles.js` | 11 perfis (essential/generic/kitchen/kitchen_service/laundry/bathroom/living/closet_office/balcony/garage_storage/commercial), módulos (`fridge`/`stove` separados), quantidades, `isStepActive`, `getRelatedProfileSuggestion`; `COUNTABLE_KINDS` derivado do catálogo + avulsos |
+| `guide.js` | Catálogo de etapas do guia (399 etapas; builders multi-instância via `buildStepsForType`); também `proExtraCatalog`/`countProExtraPoints`/`profileIsInertInPro` (gating de perfil × Modo Profissional — é a camada de topo que combina `profiles.js` + `proSequence.js` sem criar ciclo) |
+| `guideImages.js` | Mapa step → ilustração SVG (entradas dos 26 tipos via `buildImageMap`) |
 | `units.js` | SI, conversão, parsing pt-BR (milhar com ponto) |
 | `settings.js` | `ProjectSettings`: unidade, precisão, locale, ordem dimensional |
 
@@ -734,17 +744,18 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)** (seção **Pendências abertas** no topo).
 
-### Pendências abertas (2026-07-24)
+### Pendências abertas (atualizado 2026-08-07)
+
+**Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Auditoria de planos: [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md).
 
 | Item | Prioridade |
 |------|------------|
-| **D-S5** — Backend / sync multi-dispositivo | P3 (único ID aberto) — plano em [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md); **modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`, sem sync/token) já implementado 2026-07-26, ver §7 acima |
-| ~~Split adicional de `domShell.js`~~ | **Feito** — ver [PLANO-SPLIT-DOMSHELL.md](./PLANO-SPLIT-DOMSHELL.md) |
-| Validação leitor de tela / móvel físico | Campo opcional — plano em [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) |
+| **D-S5** — Backend / sync multi-dispositivo | P3 — [PLANO-VIGENTE §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado); design [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`, sem sync/token) já existe (§7) — não é D-S5 |
+| ~~Higiene: commit da entrega de perfis (11 perfis / 26 tipos)~~ | **Feito 2026-08-07** — ver [PLANO-VIGENTE §1](./PLANO-VIGENTE.md) |
+| ~~Split adicional de `domShell.js`~~ | **Feito** — histórico [PLANO-SPLIT-DOMSHELL.md](./PLANO-SPLIT-DOMSHELL.md) |
+| ~~Validação leitor de tela / móvel (gates)~~ | **Feito** — checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
 
-**Fechados em 24/07/2026:** D-P8 (projeto×as-built), DXF, D-E2 (Session tipada), Prettier (D-E3), split `domShell`.  
-**Removido do backlog:** D-G4 (FF/FL ASTM).  
-**P1/P2 históricos:** todos feitos.
+**P1/P2 históricos:** todos feitos. **Removido do backlog:** D-G4 (FF/FL ASTM).
 
 ### Explicitamente fora de escopo (não planejar como bug)
 
@@ -833,8 +844,10 @@ asbuildo/
 │
 ├── docs/
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
+│   ├── PLANO-VIGENTE.md           #   único plano aberto (higiene + D-S5 sob pedido)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (canônico, P1–P3 + "já resolvido")
-│   ├── PLANO-*.md, D-S5-SYNC-LAN.md #  planos de itens ainda abertos
+│   ├── D-S5-SYNC-LAN.md           #   anexo técnico do D-S5 (design; prioridade no PLANO-VIGENTE)
+│   ├── PLANO-*.md (demais)        #   histórico fechado — não reabrir sem achado novo
 │   └── AUDITORIA-*.md             #   registro histórico de cada rodada de auditoria (não editar — são atas)
 │
 ├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
@@ -877,6 +890,7 @@ asbuildo/
 23. **F1 + F2 do plano de planejamento (2026-08-01):** (F1) seletor de modo de captura no intake + "+ Adicionar elemento" sob demanda na Lista livre. (F2) catálogo dirigido por dados — `js/domain/elementCatalog.js` extrai os tipos de elemento; snapshot byte-a-byte. Ver [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md).
 24. **Plano de planejamento completo F1–F6 (2026-08-01) — aprovado para uso:** F3 tipos novos + tetos + perfis customizáveis; F4 zonas de projeto (schema v3); F5 lista de corte + fichas; F6 projetos multi-ambiente na biblioteca. Domain 43 módulos; 754 testes; audit/coverage/review/probe/pwa verdes. UI em pt-BR.
 25. **Modo Profissional (2026-08-04):** 3º modo de captura — percurso livre/sequencial/vetorial, sem quantidade fixa de paredes, com ângulo/sentido de giro real coletado por parede. Substitui o solver de retângulo/L (`floorPlanLayout.js`, só funcionava com exatamente 4 ou 6 paredes) por um motor que anda o polígono com os dados reais coletados (`js/domain/proSequence.js`'s `walkProSequence`), sem teto de paredes. Entrega também a **primeira elevação por parede** do app (`js/domain/proElevationView.js`) — pé-direito, rebaixo de teto, aberturas posicionadas, desaprumo — algo que nenhum dos outros 2 modos tem, porque nunca coletaram pé-direito por parede nem posição de abertura. Independente dos outros 2 modos por decisão de produto (sem troca em runtime — ver §2). Schema v4 (`proSequence`/`proSequenceClosed`); 5 arquivos novos de domínio/UI/controller; 106 testes novos (unit + Playwright E2E), incluindo um fluxo ponta-a-ponta com 6 paredes em ângulo livre + 2 tipos de abertura + revisão mostrando as 2 plantas. Ver [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) para o desenho completo.
+26. **Perfis, modos e catálogo de elementos (2026-08-06):** origem — o dono do produto, olhando o intake em Modo Profissional, perguntou "devo ou não selecionar algo aqui?"; o perfil default (`essential`) rendia 0 pontos fora da sequência livre nesse modo, sem sinal nenhum na UI. **F1 (gating):** `profileIsInertInPro`/`countProExtraPoints`/`proExtraCatalog` (`guide.js` — não em `proSequence.js`, que é módulo-folha e não pode importar `profiles.js`/`guide.js` sem criar ciclo); `<option>` desabilitada + troca automática para `generic` com toast desfazível ao entrar em Profissional com perfil inerte; controles mortos do intake (`wall_plumb` tinha checkbox/seletor que não fazia nada nesse modo) removidos via `PRO_MANAGED_MODULE_IDS`, com `ceiling_drop` tratado à parte (só o seletor "Rebaixos" some, "Sancas" continua). **F2 (perfis existentes):** `beam` deixou de ser módulo órfão (em nenhum perfil); `bathroom` ganhou `cabinet_run` (o gabinete é o item principal do cômodo); `generic`/`living` ganharam pilar/sanca/viga. **F3 (perfis novos, 5 → 11):** `kitchen` (isolada) desmembrado de `kitchen_service` (relabeled "integrada", id mantido — sem sessões salvas a migrar), `laundry`, `closet_office`, `balcony`, `garage_storage`, `commercial`; sugestão de perfil relacionado (`getRelatedProfileSuggestion` — "smart nudge" não-destrutivo, só sugere) liga cozinha isolada ⟷ integrada ⟷ área de serviço isolada. **F4 (catálogo, 20 → 26 tipos):** `appliance_column` (torre quente), `washer`, `hood`, `railing`, `stair`, `shower_box` — mesmo padrão dirigido por dados de `elementCatalog.js`, todos herdam automaticamente contagem/IA/imagem/Int-Ext via os builders existentes (só 2 arquivos precisaram de regra nova por tipo: `intExt.js` para a lista de ids com face, `i18n-guide-en.js`/`i18n.js` para o dicionário mecânico pt→en, que exige toda label de módulo genuinamente diferente do pt-BR). Snapshot `test/fixtures/guide-catalog.snapshot.json` regenerado e diffado byte-a-byte contra os 20 tipos antigos (zero mudança, só adição). 47 testes novos. Ver [PLANO-PERFIS-MODOS-ELEMENTOS.md](./PLANO-PERFIS-MODOS-ELEMENTOS.md).
 
 ---
 

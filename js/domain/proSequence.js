@@ -761,6 +761,21 @@ export const PRO_EXCLUDED_COUNT_KEYS = [
 ];
 
 /**
+ * moduleIds cuja linha inteira no intake (checkbox + seletor de quantidade)
+ * é 100% inerte em modo pro — a sequência livre cobre tudo, então mostrar a
+ * linha enganaria o usuário (achado 2026-08-06: "wall_plumb" tinha checkbox
+ * e seletor "Paredes p/ prumo" no intake em modo pro sem fazer nada — ver
+ * docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.5). NÃO inclui 'ceiling_drop': seu
+ * countKey 'ceiling_drop' é inerte (rebaixo vem da sequência), mas o countKey
+ * irmão 'cornice' (sanca) continua válido em pro — a LINHA fica visível, só
+ * o seletor de quantidade 'ceiling_drop' some (ver PRO_EXCLUDED_COUNT_KEYS
+ * acima e js/app/shell/scopeControls.js). Note o par histórico de nomes:
+ * countKey 'curtain' (singular, acima) ↔ moduleId 'curtains' (plural, aqui).
+ * @type {string[]}
+ */
+export const PRO_MANAGED_MODULE_IDS = ['door', 'window', 'niche', 'curtains', 'wall_plumb'];
+
+/**
  * Um id `pro_*` pertence a um item da sequência (parede ou abertura) — ids
  * assim já aparecem na timeline do Modo Profissional, então NÃO devem se
  * repetir na lista não-posicional reaproveitada (js/ui/freeGuideView.js). O

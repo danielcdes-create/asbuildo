@@ -1771,6 +1771,278 @@
       "required": false
     },
     {
+      "id": "appliance_column_1_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 1 — largura do vão",
+      "why": "Largura do vão onde a coluna (forno + micro-ondas) vai encaixar.",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena ou D9 Pro, face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "appliance_column_1_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 1 — profundidade livre",
+      "why": "Profundidade livre do vão — limita o forno embutido.",
+      "how": "Da face da parede até o fundo do vão (ou até o batente).",
+      "toolTip": "Trena curta: boca → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "appliance_column_1_height",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 1 — altura total do vão",
+      "why": "Altura livre do vão inteiro (NPA ao teto/rebaixo no alinhamento da torre).",
+      "how": "Do NPA até o teto ou rebaixo, no mesmo alinhamento vertical da torre.",
+      "toolTip": "D9 Pro na vertical: NPA → teto/rebaixo. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "appliance_column_1_oven_base_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 1 — altura da base do forno (NPA)",
+      "why": "Ergonomia e posição do nicho do forno dentro da torre.",
+      "how": "Do NPA até onde a base do forno deve ficar.",
+      "toolTip": "Laser ou trena: NPA → altura desejada da base do forno.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "appliance_column_1_outlet_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 1 — altura do ponto elétrico (NPA)",
+      "why": "Tomada dedicada atrás da torre — evita furo errado na marcenaria.",
+      "how": "Do NPA até o centro da tomada atrás da torre.",
+      "toolTip": "Trena: NPA → centro da tomada.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "appliance_column_2_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 2 — largura do vão",
+      "why": "Largura do vão onde a coluna (forno + micro-ondas) vai encaixar.",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena ou D9 Pro, face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "appliance_column_2_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 2 — profundidade livre",
+      "why": "Profundidade livre do vão — limita o forno embutido.",
+      "how": "Da face da parede até o fundo do vão (ou até o batente).",
+      "toolTip": "Trena curta: boca → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "appliance_column_2_height",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 2 — altura total do vão",
+      "why": "Altura livre do vão inteiro (NPA ao teto/rebaixo no alinhamento da torre).",
+      "how": "Do NPA até o teto ou rebaixo, no mesmo alinhamento vertical da torre.",
+      "toolTip": "D9 Pro na vertical: NPA → teto/rebaixo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "appliance_column_2_oven_base_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 2 — altura da base do forno (NPA)",
+      "why": "Ergonomia e posição do nicho do forno dentro da torre.",
+      "how": "Do NPA até onde a base do forno deve ficar.",
+      "toolTip": "Laser ou trena: NPA → altura desejada da base do forno.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "appliance_column_2_outlet_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Torre quente 2 — altura do ponto elétrico (NPA)",
+      "why": "Tomada dedicada atrás da torre — evita furo errado na marcenaria.",
+      "how": "Do NPA até o centro da tomada atrás da torre.",
+      "toolTip": "Trena: NPA → centro da tomada.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "hood_1_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 1 — largura",
+      "why": "Largura da coifa/depurador — junto com o fogão, define os armários superiores ao redor.",
+      "how": "Largura externa do corpo da coifa (ou do vão, se embutida).",
+      "toolTip": "Trena na largura da coifa. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "hood_1_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 1 — profundidade / projeção",
+      "why": "Projeção da coifa a partir da parede — limita o armário logo acima.",
+      "how": "Da parede até a face frontal da coifa.",
+      "toolTip": "Trena: parede → frente da coifa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "hood_1_base_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 1 — altura da base ao NPA",
+      "why": "Altura da coifa acima do fogão — define o armário superior e a distância de segurança.",
+      "how": "Do NPA até a base (parte mais baixa) da coifa.",
+      "toolTip": "Trena vertical: NPA → base da coifa.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "hood_1_duct_note",
+      "section": "D. Eletros",
+      "kind": "note",
+      "title": "Coifa 1 — saída de duto",
+      "why": "Saber se a coifa tem duto para fora (ou é só filtro) evita recorte errado no armário/parede.",
+      "how": "Anote: com duto (direção/diâmetro aproximado) ou sem duto (só filtro/recirculação).",
+      "toolTip": "Sem medição — só observação.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "hood_2_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 2 — largura",
+      "why": "Largura da coifa/depurador — junto com o fogão, define os armários superiores ao redor.",
+      "how": "Largura externa do corpo da coifa (ou do vão, se embutida).",
+      "toolTip": "Trena na largura da coifa. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "hood_2_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 2 — profundidade / projeção",
+      "why": "Projeção da coifa a partir da parede — limita o armário logo acima.",
+      "how": "Da parede até a face frontal da coifa.",
+      "toolTip": "Trena: parede → frente da coifa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "hood_2_base_h",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Coifa 2 — altura da base ao NPA",
+      "why": "Altura da coifa acima do fogão — define o armário superior e a distância de segurança.",
+      "how": "Do NPA até a base (parte mais baixa) da coifa.",
+      "toolTip": "Trena vertical: NPA → base da coifa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "hood_2_duct_note",
+      "section": "D. Eletros",
+      "kind": "note",
+      "title": "Coifa 2 — saída de duto",
+      "why": "Saber se a coifa tem duto para fora (ou é só filtro) evita recorte errado no armário/parede.",
+      "how": "Anote: com duto (direção/diâmetro aproximado) ou sem duto (só filtro/recirculação).",
+      "toolTip": "Sem medição — só observação.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "washer_1_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 1 — largura do vão",
+      "why": "Largura do vão da lavadora/secadora (inclui empilhada, se for o caso).",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "washer_1_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 1 — profundidade (inclui folga de mangueira)",
+      "why": "Erro clássico: medir só o gabinete e esquecer a folga da mangueira atrás — a máquina não encosta na parede.",
+      "how": "Da face da parede até o fundo do vão, já contando a folga da mangueira.",
+      "toolTip": "Trena curta: parede → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "washer_1_height",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 1 — altura livre até a bancada/prateleira",
+      "why": "Altura livre acima da máquina — define se cabe bancada ou prateleira em cima.",
+      "how": "Do piso (NPA) até a bancada/prateleira/teto do vão.",
+      "toolTip": "D9 Pro vertical: NPA → topo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "washer_2_width",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 2 — largura do vão",
+      "why": "Largura do vão da lavadora/secadora (inclui empilhada, se for o caso).",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "washer_2_depth",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 2 — profundidade (inclui folga de mangueira)",
+      "why": "Erro clássico: medir só o gabinete e esquecer a folga da mangueira atrás — a máquina não encosta na parede.",
+      "how": "Da face da parede até o fundo do vão, já contando a folga da mangueira.",
+      "toolTip": "Trena curta: parede → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "washer_2_height",
+      "section": "D. Eletros",
+      "kind": "measure",
+      "title": "Máquina 2 — altura livre até a bancada/prateleira",
+      "why": "Altura livre acima da máquina — define se cabe bancada ou prateleira em cima.",
+      "how": "Do piso (NPA) até a bancada/prateleira/teto do vão.",
+      "toolTip": "D9 Pro vertical: NPA → topo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "outlet_1_height",
       "section": "E. Instalações",
       "kind": "measure",
@@ -3818,6 +4090,366 @@
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
+    },
+    {
+      "id": "railing_1_length",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 1 — comprimento do trecho",
+      "why": "Comprimento do trecho de guarda-corpo — limita bancada/armário na varanda.",
+      "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
+      "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "railing_1_height",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 1 — altura ao NPA",
+      "why": "Altura do topo do guarda-corpo — limita a altura de bancada ou parapeito de marcenaria.",
+      "how": "Do NPA até o topo (corrimão/vidro) do guarda-corpo.",
+      "toolTip": "D9 Pro vertical: NPA → topo. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "railing_1_thickness",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 1 — espessura do vidro/alvenaria",
+      "why": "Espessura do peitoril/vidro — afeta o encaixe de bancada ou requadro.",
+      "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
+      "toolTip": "Paquímetro ou trena curta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_1_notes",
+      "section": "B. Alturas / Estrutura",
+      "kind": "note",
+      "title": "Guarda-corpo 1 — tipo e observações",
+      "why": "Material e estado não cabem só no número.",
+      "how": "Anote: vidro, alvenaria ou metal; fixação; se há reforço estrutural previsto.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "railing_2_length",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 2 — comprimento do trecho",
+      "why": "Comprimento do trecho de guarda-corpo — limita bancada/armário na varanda.",
+      "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
+      "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_2_height",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 2 — altura ao NPA",
+      "why": "Altura do topo do guarda-corpo — limita a altura de bancada ou parapeito de marcenaria.",
+      "how": "Do NPA até o topo (corrimão/vidro) do guarda-corpo.",
+      "toolTip": "D9 Pro vertical: NPA → topo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_2_thickness",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 2 — espessura do vidro/alvenaria",
+      "why": "Espessura do peitoril/vidro — afeta o encaixe de bancada ou requadro.",
+      "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
+      "toolTip": "Paquímetro ou trena curta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_2_notes",
+      "section": "B. Alturas / Estrutura",
+      "kind": "note",
+      "title": "Guarda-corpo 2 — tipo e observações",
+      "why": "Material e estado não cabem só no número.",
+      "how": "Anote: vidro, alvenaria ou metal; fixação; se há reforço estrutural previsto.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "railing_3_length",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 3 — comprimento do trecho",
+      "why": "Comprimento do trecho de guarda-corpo — limita bancada/armário na varanda.",
+      "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
+      "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_3_height",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 3 — altura ao NPA",
+      "why": "Altura do topo do guarda-corpo — limita a altura de bancada ou parapeito de marcenaria.",
+      "how": "Do NPA até o topo (corrimão/vidro) do guarda-corpo.",
+      "toolTip": "D9 Pro vertical: NPA → topo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_3_thickness",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 3 — espessura do vidro/alvenaria",
+      "why": "Espessura do peitoril/vidro — afeta o encaixe de bancada ou requadro.",
+      "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
+      "toolTip": "Paquímetro ou trena curta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_3_notes",
+      "section": "B. Alturas / Estrutura",
+      "kind": "note",
+      "title": "Guarda-corpo 3 — tipo e observações",
+      "why": "Material e estado não cabem só no número.",
+      "how": "Anote: vidro, alvenaria ou metal; fixação; se há reforço estrutural previsto.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "railing_4_length",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 4 — comprimento do trecho",
+      "why": "Comprimento do trecho de guarda-corpo — limita bancada/armário na varanda.",
+      "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
+      "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_4_height",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 4 — altura ao NPA",
+      "why": "Altura do topo do guarda-corpo — limita a altura de bancada ou parapeito de marcenaria.",
+      "how": "Do NPA até o topo (corrimão/vidro) do guarda-corpo.",
+      "toolTip": "D9 Pro vertical: NPA → topo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_4_thickness",
+      "section": "B. Alturas / Estrutura",
+      "kind": "measure",
+      "title": "Guarda-corpo 4 — espessura do vidro/alvenaria",
+      "why": "Espessura do peitoril/vidro — afeta o encaixe de bancada ou requadro.",
+      "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
+      "toolTip": "Paquímetro ou trena curta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "railing_4_notes",
+      "section": "B. Alturas / Estrutura",
+      "kind": "note",
+      "title": "Guarda-corpo 4 — tipo e observações",
+      "why": "Material e estado não cabem só no número.",
+      "how": "Anote: vidro, alvenaria ou metal; fixação; se há reforço estrutural previsto.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "stair_1_width",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 1 — largura",
+      "why": "Largura do vão sob a escada — define o armário planejado que cabe ali.",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "stair_1_depth",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 1 — profundidade",
+      "why": "Profundidade útil do vão sob o degrau de referência.",
+      "how": "Da face da parede/guarda-corpo até o fundo do vão, no degrau de referência.",
+      "toolTip": "Trena: boca → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "stair_1_height_low",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 1 — altura no ponto mais baixo",
+      "why": "O ponto mais baixo do vão é o que limita o armário mais alto que cabe ali.",
+      "how": "Do piso até o fundo do degrau, no ponto mais baixo que ainda é útil.",
+      "toolTip": "D9 Pro vertical no ponto mais baixo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "stair_1_notes",
+      "section": "D. Nichos e marcenaria",
+      "kind": "note",
+      "title": "Vão sob escada 1 — degraus e observações",
+      "why": "Número de degraus e o desenho da escada ajudam a planejar as gavetas/portas do armário.",
+      "how": "Anote: quantos degraus cobre o vão, se a escada é reta ou tem lance, altura de cada degrau se variar.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "stair_2_width",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 2 — largura",
+      "why": "Largura do vão sob a escada — define o armário planejado que cabe ali.",
+      "how": "Face a face interna do vão, no ponto mais estreito.",
+      "toolTip": "Trena face a face interna. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "stair_2_depth",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 2 — profundidade",
+      "why": "Profundidade útil do vão sob o degrau de referência.",
+      "how": "Da face da parede/guarda-corpo até o fundo do vão, no degrau de referência.",
+      "toolTip": "Trena: boca → fundo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "stair_2_height_low",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Vão sob escada 2 — altura no ponto mais baixo",
+      "why": "O ponto mais baixo do vão é o que limita o armário mais alto que cabe ali.",
+      "how": "Do piso até o fundo do degrau, no ponto mais baixo que ainda é útil.",
+      "toolTip": "D9 Pro vertical no ponto mais baixo do vão. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "stair_2_notes",
+      "section": "D. Nichos e marcenaria",
+      "kind": "note",
+      "title": "Vão sob escada 2 — degraus e observações",
+      "why": "Número de degraus e o desenho da escada ajudam a planejar as gavetas/portas do armário.",
+      "how": "Anote: quantos degraus cobre o vão, se a escada é reta ou tem lance, altura de cada degrau se variar.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "shower_box_1_width",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 1 — largura do vão",
+      "why": "Largura do vão do box — restringe o gabinete/porta ao lado.",
+      "how": "Face a face do vão onde o box vai encaixar (parede a parede, ou até a borda da base).",
+      "toolTip": "Trena face a face. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "shower_box_1_depth",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 1 — profundidade do vão",
+      "why": "Profundidade do nicho do box — junto com a largura, fecha a área do banho.",
+      "how": "Da parede de fundo até a linha do box (batente ou face do vidro).",
+      "toolTip": "Trena curta: fundo → linha do box. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "shower_box_1_height",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 1 — altura do vidro (NPA)",
+      "why": "Altura do box — confere com o pé-direito e o requadro de acabamento.",
+      "how": "Do NPA até o topo do vidro/estrutura do box.",
+      "toolTip": "D9 Pro vertical: NPA → topo do box. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "shower_box_1_notes",
+      "section": "D. Box e vidros",
+      "kind": "note",
+      "title": "Box 1 — tipo e observações",
+      "why": "Tipo de abertura e vidro não cabem só no número.",
+      "how": "Anote: correr, articulado ou fixo; vidro incolor ou jateado; novo ou existente.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "shower_box_2_width",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 2 — largura do vão",
+      "why": "Largura do vão do box — restringe o gabinete/porta ao lado.",
+      "how": "Face a face do vão onde o box vai encaixar (parede a parede, ou até a borda da base).",
+      "toolTip": "Trena face a face. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "shower_box_2_depth",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 2 — profundidade do vão",
+      "why": "Profundidade do nicho do box — junto com a largura, fecha a área do banho.",
+      "how": "Da parede de fundo até a linha do box (batente ou face do vidro).",
+      "toolTip": "Trena curta: fundo → linha do box. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "shower_box_2_height",
+      "section": "D. Box e vidros",
+      "kind": "measure",
+      "title": "Box 2 — altura do vidro (NPA)",
+      "why": "Altura do box — confere com o pé-direito e o requadro de acabamento.",
+      "how": "Do NPA até o topo do vidro/estrutura do box.",
+      "toolTip": "D9 Pro vertical: NPA → topo do box. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "shower_box_2_notes",
+      "section": "D. Box e vidros",
+      "kind": "note",
+      "title": "Box 2 — tipo e observações",
+      "why": "Tipo de abertura e vidro não cabem só no número.",
+      "how": "Anote: correr, articulado ou fixo; vidro incolor ou jateado; novo ou existente.",
+      "toolTip": "Texto livre.",
+      "unit": null,
+      "required": false
     },
     {
       "id": "tile_note",
@@ -5921,6 +6553,297 @@
       "label": "Posição Prumada 4",
       "axis": "X",
       "fromNPA": false
+    },
+    "appliance_column_1_width": {
+      "role": "width",
+      "label": "Largura Torre 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "appliance_column"
+    },
+    "appliance_column_1_depth": {
+      "role": "depth",
+      "label": "Profundidade Torre 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "appliance_column"
+    },
+    "appliance_column_1_height": {
+      "role": "height",
+      "label": "Altura Torre 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "appliance_column"
+    },
+    "appliance_column_1_oven_base_h": {
+      "role": "height",
+      "label": "Base forno Torre 1 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "appliance_column_1_outlet_h": {
+      "role": "height",
+      "label": "Tomada Torre 1 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "appliance_column_2_width": {
+      "role": "width",
+      "label": "Largura Torre 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "appliance_column_2_depth": {
+      "role": "depth",
+      "label": "Profundidade Torre 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "appliance_column_2_height": {
+      "role": "height",
+      "label": "Altura Torre 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "appliance_column_2_oven_base_h": {
+      "role": "height",
+      "label": "Base forno Torre 2 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "appliance_column_2_outlet_h": {
+      "role": "height",
+      "label": "Tomada Torre 2 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "washer_1_width": {
+      "role": "width",
+      "label": "Largura Máquina 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "washer"
+    },
+    "washer_1_depth": {
+      "role": "depth",
+      "label": "Profundidade Máquina 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "washer"
+    },
+    "washer_1_height": {
+      "role": "height",
+      "label": "Altura Máquina 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "washer"
+    },
+    "washer_2_width": {
+      "role": "width",
+      "label": "Largura Máquina 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "washer_2_depth": {
+      "role": "depth",
+      "label": "Profundidade Máquina 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "washer_2_height": {
+      "role": "height",
+      "label": "Altura Máquina 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "hood_1_width": {
+      "role": "width",
+      "label": "Largura Coifa 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "hood"
+    },
+    "hood_1_depth": {
+      "role": "depth",
+      "label": "Profundidade Coifa 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "hood_1_base_h": {
+      "role": "height",
+      "label": "Base Coifa 1 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "hood_2_width": {
+      "role": "width",
+      "label": "Largura Coifa 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "hood_2_depth": {
+      "role": "depth",
+      "label": "Profundidade Coifa 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "hood_2_base_h": {
+      "role": "height",
+      "label": "Base Coifa 2 (NPA)",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "railing_1_length": {
+      "role": "length",
+      "label": "Comprimento Guarda-corpo 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "railing"
+    },
+    "railing_1_height": {
+      "role": "height",
+      "label": "Altura Guarda-corpo 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "railing"
+    },
+    "railing_1_thickness": {
+      "role": "depth",
+      "label": "Espessura Guarda-corpo 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "railing_2_length": {
+      "role": "length",
+      "label": "Comprimento Guarda-corpo 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "railing_2_height": {
+      "role": "height",
+      "label": "Altura Guarda-corpo 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "railing_2_thickness": {
+      "role": "depth",
+      "label": "Espessura Guarda-corpo 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "railing_3_length": {
+      "role": "length",
+      "label": "Comprimento Guarda-corpo 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "railing_3_height": {
+      "role": "height",
+      "label": "Altura Guarda-corpo 3",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "railing_3_thickness": {
+      "role": "depth",
+      "label": "Espessura Guarda-corpo 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "railing_4_length": {
+      "role": "length",
+      "label": "Comprimento Guarda-corpo 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "railing_4_height": {
+      "role": "height",
+      "label": "Altura Guarda-corpo 4",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "railing_4_thickness": {
+      "role": "depth",
+      "label": "Espessura Guarda-corpo 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "stair_1_width": {
+      "role": "width",
+      "label": "Largura Vão escada 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "stair"
+    },
+    "stair_1_depth": {
+      "role": "depth",
+      "label": "Profundidade Vão escada 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "stair"
+    },
+    "stair_1_height_low": {
+      "role": "height",
+      "label": "Altura baixa Vão escada 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "stair"
+    },
+    "stair_2_width": {
+      "role": "width",
+      "label": "Largura Vão escada 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "stair_2_depth": {
+      "role": "depth",
+      "label": "Profundidade Vão escada 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "stair_2_height_low": {
+      "role": "height",
+      "label": "Altura baixa Vão escada 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "shower_box_1_width": {
+      "role": "width",
+      "label": "Largura Box 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "shower_box"
+    },
+    "shower_box_1_depth": {
+      "role": "depth",
+      "label": "Profundidade Box 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "shower_box"
+    },
+    "shower_box_1_height": {
+      "role": "height",
+      "label": "Altura Box 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "shower_box"
+    },
+    "shower_box_2_width": {
+      "role": "width",
+      "label": "Largura Box 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "shower_box_2_depth": {
+      "role": "depth",
+      "label": "Profundidade Box 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "shower_box_2_height": {
+      "role": "height",
+      "label": "Altura Box 2",
+      "axis": "Z",
+      "fromNPA": true
     }
   },
   "countableKinds": {
@@ -6067,6 +6990,42 @@
       "idPatternSource": "^shaft_(\\d+)_",
       "label1": "Prumada 1",
       "label2": "Prumada 2"
+    },
+    "appliance_column": {
+      "max": 2,
+      "idPatternSource": "^appliance_column_(\\d+)_",
+      "label1": "Torre quente 1",
+      "label2": "Torre quente 2"
+    },
+    "washer": {
+      "max": 2,
+      "idPatternSource": "^washer_(\\d+)_",
+      "label1": "Máquina 1",
+      "label2": "Máquina 2"
+    },
+    "hood": {
+      "max": 2,
+      "idPatternSource": "^hood_(\\d+)_",
+      "label1": "Coifa 1",
+      "label2": "Coifa 2"
+    },
+    "railing": {
+      "max": 4,
+      "idPatternSource": "^railing_(\\d+)_",
+      "label1": "Guarda-corpo 1",
+      "label2": "Guarda-corpo 2"
+    },
+    "stair": {
+      "max": 2,
+      "idPatternSource": "^stair_(\\d+)_",
+      "label1": "Vão sob escada 1",
+      "label2": "Vão sob escada 2"
+    },
+    "shower_box": {
+      "max": 2,
+      "idPatternSource": "^shower_box_(\\d+)_",
+      "label1": "Box 1",
+      "label2": "Box 2"
     },
     "custom": {
       "max": 10,
@@ -6229,6 +7188,30 @@
     "sink_1_height": "sink_tank",
     "sink_2_outer": "sink_tank",
     "sink_2_height": "sink_tank",
+    "appliance_column_1_width": "appliance_column",
+    "appliance_column_1_depth": "appliance_column",
+    "appliance_column_1_height": "appliance_column",
+    "appliance_column_1_oven_base_h": "appliance_column",
+    "appliance_column_1_outlet_h": "appliance_column",
+    "appliance_column_2_width": "appliance_column",
+    "appliance_column_2_depth": "appliance_column",
+    "appliance_column_2_height": "appliance_column",
+    "appliance_column_2_oven_base_h": "appliance_column",
+    "appliance_column_2_outlet_h": "appliance_column",
+    "hood_1_width": "hood",
+    "hood_1_depth": "hood",
+    "hood_1_base_h": "hood",
+    "hood_1_duct_note": "hood",
+    "hood_2_width": "hood",
+    "hood_2_depth": "hood",
+    "hood_2_base_h": "hood",
+    "hood_2_duct_note": "hood",
+    "washer_1_width": "washer",
+    "washer_1_depth": "washer",
+    "washer_1_height": "washer",
+    "washer_2_width": "washer",
+    "washer_2_depth": "washer",
+    "washer_2_height": "washer",
     "outlet_1_height": "mep",
     "switch_1_height": "mep",
     "panel_1_width": "mep",
@@ -6406,6 +7389,38 @@
     "shaft_4_width": "shaft",
     "shaft_4_depth": "shaft",
     "shaft_4_to_corner": "shaft",
+    "railing_1_length": "railing",
+    "railing_1_height": "railing",
+    "railing_1_thickness": "railing",
+    "railing_1_notes": "railing",
+    "railing_2_length": "railing",
+    "railing_2_height": "railing",
+    "railing_2_thickness": "railing",
+    "railing_2_notes": "railing",
+    "railing_3_length": "railing",
+    "railing_3_height": "railing",
+    "railing_3_thickness": "railing",
+    "railing_3_notes": "railing",
+    "railing_4_length": "railing",
+    "railing_4_height": "railing",
+    "railing_4_thickness": "railing",
+    "railing_4_notes": "railing",
+    "stair_1_width": "stair",
+    "stair_1_depth": "stair",
+    "stair_1_height_low": "stair",
+    "stair_1_notes": "stair",
+    "stair_2_width": "stair",
+    "stair_2_depth": "stair",
+    "stair_2_height_low": "stair",
+    "stair_2_notes": "stair",
+    "shower_box_1_width": "shower_box",
+    "shower_box_1_depth": "shower_box",
+    "shower_box_1_height": "shower_box",
+    "shower_box_1_notes": "shower_box",
+    "shower_box_2_width": "shower_box",
+    "shower_box_2_depth": "shower_box",
+    "shower_box_2_height": "shower_box",
+    "shower_box_2_notes": "shower_box",
     "tile_note": "finishes",
     "esquadro_check": "core",
     "extras_intro": "extras",

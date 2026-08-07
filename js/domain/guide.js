@@ -25,10 +25,13 @@ import { buildStepsForType } from './elementCatalog.js';
 import { getStepImage } from './guideImages.js';
 import {
   filterStepsByScope,
+  countActiveMeasures,
+  createSurveyScope,
   MAX_INSTANCE,
   MAX_WALLS,
   registerCatalogStepModules,
 } from './profiles.js';
+import { isProPositionalCatalogId } from './proSequence.js';
 
 /** Cantos de pé-direito 1..MAX_WALLS (filtro por qtd de paredes no escopo). */
 function buildCeilingCornerSteps() {
@@ -294,6 +297,10 @@ export const GUIDE_STEPS = [
   ...buildStepsForType('fridge'),
   ...buildStepsForType('stove'),
   ...buildStepsForType('sink'),
+  // —— 2026-08-06: torre quente, coifa, máquina de lavar (F4) ——
+  ...buildStepsForType('appliance_column'),
+  ...buildStepsForType('hood'),
+  ...buildStepsForType('washer'),
   ...buildStepsForType('mep'),
 
   // —— Cortinas / persianas / rolo (vãos + laterais + folga) ——
@@ -307,6 +314,10 @@ export const GUIDE_STEPS = [
   ...buildStepsForType('threshold'),
   ...buildStepsForType('ac_unit'),
   ...buildStepsForType('shaft'),
+  // —— 2026-08-06: guarda-corpo, vão sob escada, box de vidro (F4) ——
+  ...buildStepsForType('railing'),
+  ...buildStepsForType('stair'),
+  ...buildStepsForType('shower_box'),
 
   // —— Acabamentos (só visual / material — sem misturar desnível geométrico) ——
   {
@@ -532,6 +543,46 @@ export function getSections() {
     }
   }
   return out;
+}
+
+/**
+ * Catálogo estático menos o que o Modo Profissional já cobre pela sequência
+ * livre (paredes, aberturas, prumo, rebaixo, diagonais, pé-direito
+ * posicional — ver isProPositionalCatalogId em proSequence.js). É o que
+ * sobra do escopo (perfil + módulos) pra contar em modo pro: pilar, MEP,
+ * bancada, eletros, acabamentos, extras — tudo que NÃO nasce de percorrer o
+ * ambiente (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1).
+ *
+ * Fica aqui (não em proSequence.js) porque proSequence.js é módulo-folha —
+ * só importa elementCatalog.js, nunca guide.js/profiles.js, pra evitar
+ * ciclo de import (ver cabeçalho de proSequence.js). guide.js já é a camada
+ * de topo que combina os dois, então é o lugar certo pra essa junção.
+ * @returns {GuideStep[]}
+ */
+export function proExtraCatalog() {
+  return GUIDE_STEPS.filter((s) => !isProPositionalCatalogId(s.id));
+}
+
+/**
+ * Pontos numéricos que um escopo acrescenta FORA da sequência livre, em modo
+ * Profissional. 0 = o perfil não contribui com nada nesse modo (achado que
+ * originou este helper: o perfil default "essential" rende 0 em pro).
+ * @param {import('./profiles.js').SurveyScope|null|undefined} scope
+ * @returns {number}
+ */
+export function countProExtraPoints(scope) {
+  return countActiveMeasures(proExtraCatalog(), scope);
+}
+
+/**
+ * @param {string|null|undefined} profileId
+ * @param {{ customProfiles?: Iterable<unknown>|null }} [opts]
+ * @returns {boolean} true se o perfil render 0 pontos em modo pro — inclui
+ *   perfis personalizados (ex.: um custom core+door+window cai no mesmo
+ *   buraco do essential builtin).
+ */
+export function profileIsInertInPro(profileId, opts = {}) {
+  return countProExtraPoints(createSurveyScope(profileId || 'essential', opts)) === 0;
 }
 
 /**

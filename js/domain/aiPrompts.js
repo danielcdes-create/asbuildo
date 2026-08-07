@@ -66,10 +66,13 @@ Return JSON with this exact shape:
     "switch": { "present": true|false, "count": 0-3, "notes": "" },
     "curtain": { "present": true|false, "count": 0-3, "notes": "" },
     "floor_levelness": { "present": true|false, "count": 1, "notes": "recommend if floor looks uneven" },
-    "wall_plumb": { "present": true|false, "count": 1, "notes": "recommend if tall cabinetry walls" }
+    "wall_plumb": { "present": true|false, "count": 1, "notes": "recommend if tall cabinetry walls" },
+    "appliance_column": { "present": true|false, "count": 0-2, "notes": "built-in oven + microwave tower" },
+    "washer": { "present": true|false, "count": 0-2, "notes": "washer/dryer nook, includes stacked" },
+    "hood": { "present": true|false, "count": 0-2, "notes": "range hood above the stove" }
   },
   "omitModules": ["fridge", "stove"],
-  "suggestedProfileId": "generic|kitchen_service|bathroom|living|null"
+  "suggestedProfileId": "generic|kitchen|kitchen_service|laundry|bathroom|living|closet_office|balcony|garage_storage|commercial|null"
 }
 
 Mapping notes:
@@ -78,5 +81,6 @@ Mapping notes:
 - curtain → curtains module
 - wall+width always needed (core)
 - omitModules: module ids that should be OFF because absent
-- count is how many instances to survey (1..max), not a physical mm measure`;
+- count is how many instances to survey (1..max), not a physical mm measure
+- suggestedProfileId: "kitchen" = isolated kitchen (no laundry visible in the images); "kitchen_service" = kitchen AND laundry appliances (washer, utility sink) in the SAME room; "laundry" = laundry/utility room with no kitchen appliances; only suggest "essential" is never valid here (it is a manual quick-field choice, not an inferred room type)`;
 }

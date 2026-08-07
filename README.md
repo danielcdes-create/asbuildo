@@ -8,14 +8,13 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 ## Documentação
 
-| Documento                                                                              | Conteúdo                                                                                       |
-| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)**                                       | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**                             | Backlog consciente (P1–P3) e o que já foi resolvido                                            |
-| **[docs/PLANO-MELHORIAS-FUTURAS.md](docs/PLANO-MELHORIAS-FUTURAS.md)**                 | Roteiro de **funcionalidades novas** propostas (não é dívida/bug)                              |
-| **[docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md](docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md)** | Plano 2026-08-05 (entregue): primeiro contato enxuto, spread com escape, backup, voz + 9 correções da revisão adversarial |
-| **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)**                       | Checklist humano de leitor de tela / aparelho real (o que os gates não cobrem)                 |
-| **[docs/AUDITORIA-FECHAMENTO-2026-07-23.md](docs/AUDITORIA-FECHAMENTO-2026-07-23.md)** | Fechamento dos 28 achados da auditoria exaustiva                                               |
+| Documento | Conteúdo |
+| --------- | -------- |
+| **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
+| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | **Único plano aberto** (higiene, D-S5 sob pedido, opcionais) |
+| **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
+| **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
+| **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
 
 ---
 
@@ -167,13 +166,14 @@ asbuildo/
 
 ## Dívidas residuais (visão rápida)
 
-Não são bugs do núcleo atual. Backlog completo: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**.
+Não são bugs do núcleo atual. Backlog: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**.  
+**Plano aberto:** **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** (P1–P2 históricos fechados; P3 = D-S5 sync LAN sob pedido).
 
-| Prioridade    | Exemplos                                                                                                  |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| **P1**        | ~~essencial~~ · ~~croqui~~ · ~~checklist~~ · ~~CSV~~ · ~~CI~~ · ~~PWA~~ · ~~auto-IA~~ · split do `app.js` |
-| **P2**        | Cota com muitas fotos, merge de import, fechamento de perímetro, TS/lint                                  |
-| **P3 / fora** | FF/FL industrial, backend cloud, **cotas mm só por visão**, BIM IFC completo                              |
+| Prioridade | Exemplos |
+| ---------- | -------- |
+| **P1 / P2** | ~~fechados~~ (essencial, croqui, checklist, CSV/DXF, CI, PWA, merge, perímetro, lint/TS, …) |
+| **P3 aberto** | D-S5 sync LAN multi-dispositivo (só sob pedido explícito) |
+| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC, Bluetooth trena |
 
 ---
 

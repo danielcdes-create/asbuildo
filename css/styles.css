@@ -1954,6 +1954,14 @@ footer {
   max-height: 320px;
 }
 
+/* Modo Profissional troca o SVG por um parágrafo de nota (ver
+   scopeControls.js) — sem isso ele herda line-height:0 do container acima
+   (truque pra tirar o gap de baseline do svg) e cada linha do texto colapsa
+   pra altura zero, empilhando o texto por cima de si mesmo. */
+.survey-sketch .help-rule {
+  line-height: 1.45;
+}
+
 .guide-survey-sketch-wrap {
   margin-top: 0.75rem;
   margin-bottom: 0.75rem;

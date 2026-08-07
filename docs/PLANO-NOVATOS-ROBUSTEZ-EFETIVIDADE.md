@@ -1,8 +1,8 @@
 # Plano — Fácil para novatos, robusto e efetivo (2026-08-05)
 
-**Status:** ✅ **F0–F4 + F6 (voz) implementadas e validadas (2026-08-05)** — gate cheio verde a cada fase (959 testes ao fim, 34 novos), cada fase commitada individualmente, achados-chave verificados no browser real (viewport 375×812). **Aberto:** F5 (3 decisões de produto, aguardam o dono) e a validação de campo A11Y/mobile ([PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md)).
-**Alvo de execução:** LLM implementador simples (Sonnet). Cada tarefa é auto-contida: arquivo, o que mudar, como, e critério de aceite. Executar **em ordem dentro de cada fase**; as fases são independentes entre si salvo indicação.
-**Contexto:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) · [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md) (já entregue — não reabrir).
+**Status:** ✅ **FECHADO (histórico)** — F0–F4 + F5 (decisões D1–D3) + F6 implementados/decididos (2026-08-05). D1 essencial 19 pontos feito; D2 manter Guiado+Lista (adiado de propósito); D3 não fazer agora. A11Y: gates CI feitos.  
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Auditoria de planos: [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md).  
+**Contexto (época):** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) · [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md).
 
 > **Origem:** o dono do produto pediu um plano para o app ficar **efetivamente fácil de usar por novatos, robusto e efetivo**. Este diagnóstico percorreu a documentação e **um ciclo real de uso no app** rodando em `http://localhost:5173`, viewport 375×812 (formato do Galaxy S23 Ultra usado em campo), com sessão zerada (localStorage limpo) para reproduzir a primeira visita de um novato. Os números abaixo foram **medidos no browser**, não estimados.
 

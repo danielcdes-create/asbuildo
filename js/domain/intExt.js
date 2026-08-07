@@ -107,6 +107,13 @@ export function faceAppliesToMeasure(measureId) {
   if (/^shaft_\d+_(width|depth|to_corner)$/.test(id)) return true;
   if (/^panel_\d+_(width|height)$/.test(id)) return true;
 
+  // F4 (2026-08-06) — mesmo padrão: face Int/Ext nas cotas de vão/planta;
+  // alturas NPA e notas ficam sem face.
+  if (/^appliance_column_\d+_(width|depth)$/.test(id)) return true;
+  if (/^washer_\d+_(width|depth)$/.test(id)) return true;
+  if (/^stair_\d+_(width|depth)$/.test(id)) return true;
+  if (/^shower_box_\d+_(width|depth)$/.test(id)) return true;
+
   return false;
 }
 

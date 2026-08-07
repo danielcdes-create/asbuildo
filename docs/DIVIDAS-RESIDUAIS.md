@@ -4,8 +4,8 @@ Lista **não** trata itens como bugs do núcleo atual.
 Prioridade: **P1** (próximo valor de campo) → **P3** (longo prazo).
 
 Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
-Baseline de maturidade: [AUDITORIA-DEFINITIVA.md](./AUDITORIA-DEFINITIVA.md).  
-Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.md](./PLANO-MELHORIAS-FUTURAS.md).
+**Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
+Auditoria de planos (2026-08-07): [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md).
 
 ---
 
@@ -17,7 +17,7 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 | P1 | ~~**FMT-01** — Prettier enforcement / CI~~ | **Feito** | `format` aplicado; `format:check` no CI smoke+full |
 | P2 | ~~**I18N-RT** — strings/aria runtime~~ | **Feito** | Shell + 33 aria HTML + `aiHandlers` + `privacyAiController` + `messageAfterPhotoPersist` |
 | Campo | Validação leitor de tela / dispositivo móvel físico | **Feito (gates + checklist)** 2026-08-05 | Gates automáticos no CI: `test/a11y-mobile-field.test.js` (390×844 com toque: sem overflow horizontal em nenhum estágio, campos com label + `inputmode="decimal"` + ≥44 px, barra fixa ≥44 px, `role="progressbar"` com valores, Escape fecha info-tip, tabela rolando no próprio container) e `test/a11y-landmarks.test.js` (landmarks, rótulos, 48 info-tips nomeados, regiões `role="status"`, diálogos com saída). Corrigidos 3 gaps reais que os gates acharam: **faltava `<main>`**, **22 info-tips sem nome acessível** e **`#measure-msg` não era anunciado**. A validação humana (NVDA/TalkBack/VoiceOver e aparelho em obra) tem procedimento próprio em [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) — não é dívida aberta sem dono. |
-| P3 | **D-S5** — Backend / sync multi-dispositivo | Aberto (planejado) | Plano: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) — não priorizar até pedido explícito |
+| P3 | **D-S5** — Backend / sync multi-dispositivo | Aberto (planejado) | Dono: [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado); design: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) — não priorizar até pedido explícito |
 | Fora de escopo | mm só por visão/IA · Bluetooth Mileseey · IFC completo · multi-usuário realtime · FF/FL ASTM | Não planejar | Ver tabela abaixo |
 | Corrigido | **MERGE-RECOLETA** — remedir ponto já OK com spread alto era descartado em silêncio | Corrigido 2026-08-05 | Achado ao percorrer a jornada completa de novato no browser (não por teste). `writeSessionToLibrary` mescla todo save com o corpo do storage, e `pickMeasureEntry` preferia a entrada **mais completa**: `ok` (2) vencia `recollect` (1) mesmo sendo mais antiga. Em campo: o usuário remedia uma parede, o app diz "Refaça as 3 leituras" — mas mantém o valor anterior marcado **OK** na revisão e nos exports, sem sinal nenhum. Também impedia a válvula "Aceitar assim mesmo" de aparecer. Corrigido em `pickMeasureEntry`: entre duas **ações reais** do usuário (completude ≥ 1 nos dois lados) decide o `updatedAt` da entrada; completude só decide quando um lado nunca foi tocado (protege contra aba vazia apagar dado real). Mesma correção que N/A já recebera em 2026-07-25, generalizada. 3 testes de regressão em `test/session-merge.test.js`. |
 | Investigado | **R3** — banner "Outra aba atualizou… conflito resolvido" em aba única | Mitigado 2026-08-05 | Não reproduzível em aba única real (3 tentativas com listener de `storage` instalado — zero eventos; as 2 ocorrências originais coincidem com reload sob automação/SW, dois documentos vivos por instante). Causa do texto enganoso corrigida na raiz: `pickMeasureEntry` contava "conflito" para entradas **idênticas** (eco da própria escrita) — agora só difere real conta (`sessionMerge.js`); reconcile no-op (sessão igual à da tela) não mostra banner nenhum (`libraryController.onStorageSync`). Ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE F4.3. |
@@ -70,7 +70,7 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 
 | ID | Item | Comentário |
 |----|------|------------|
-| D-S5 | Backend / sync multi-dispositivo | **Aberto (planejado)** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) |
+| D-S5 | Backend / sync multi-dispositivo | **Aberto (planejado)** — [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado) · design [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) |
 | — | **Cotas em mm só por visão/IA** (sem trena) | **Fora de escopo** |
 | — | BIM IFC completo | Export estruturado basta na fase atual |
 | — | FF/FL ASTM (pisos industriais) | **Removido** — fora do foco marcenaria residencial |
@@ -109,13 +109,14 @@ Funcionalidades **novas** propostas (não é dívida): [PLANO-MELHORIAS-FUTURAS.
 
 ## Ordem sugerida de ataque
 
+Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)**. Resumo:
+
 ```
-1) Rodar o checklist humano: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md)
-   (gates automáticos já entregues; falta a passada com leitor de tela real)
-2) Decidir D2: unificar Guiado × Lista livre — reavaliar depois de campo
-   (ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE §F5)
-3) MERGE-MEDIA (sob pedido)
-—) Não priorizar: D-S5 backend, CRDT, IFC, mm só por visão, FF/FL industrial
+1) ~~Higiene: commit perfis~~ — feito 2026-08-07
+2) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
+3) Sob pedido explícito: D-S5 sync LAN (PLANO-VIGENTE §2)
+—) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, Bluetooth, FF/FL industrial
+—) Decisões adiadas (D2 modos, D3 tolerância por usuário): só com feedback de campo
 ```
 
 ---

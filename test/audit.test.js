@@ -112,10 +112,14 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
     assert.equal(s.measures.setup_photos.notApplicable, false);
   });
 
-  it('perfil living não liga pilar por padrão', () => {
+  // 2026-08-06 (F2 — docs/PLANO-PERFIS-MODOS-ELEMENTOS.md L1): pilar em
+  // sala/quarto de apartamento é comum (estrutura aparente); "living" passou
+  // a ligar o módulo por padrão. Antes disso o teste travava o oposto —
+  // decisão revertida de propósito, não regressão.
+  it('perfil living liga pilar por padrão (L1 — pilar comum em apto)', () => {
     const scope = createSurveyScope('living');
-    assert.equal(scope.modules.pillar, false);
-    assert.equal(isStepActive('pillar_width', scope), false);
+    assert.equal(scope.modules.pillar, true);
+    assert.equal(isStepActive('pillar_width', scope), true);
   });
 
   it('todos os perfis produzem ao menos um measure step', () => {

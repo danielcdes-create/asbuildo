@@ -97,6 +97,14 @@ const MAX_NICHE = 6;
 const MAX_CABINET_RUN = 4;
 /** split/AC. */
 const MAX_AC_UNIT = 3;
+/** torre quente (forno + micro-ondas embutidos). */
+const MAX_APPLIANCE_COLUMN = 2;
+/** máquina de lavar/secar (inclui empilhada). */
+const MAX_WASHER = 2;
+/** coifa / depurador. */
+const MAX_HOOD = 2;
+/** trechos sob escada. */
+const MAX_STAIR = 2;
 
 // ---------------------------------------------------------------------------
 // door
@@ -1754,10 +1762,504 @@ const SHAFT_SPEC = {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// appliance_column (2026-08-06 — torre quente: forno + micro-ondas embutidos)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const APPLIANCE_COLUMN_SPEC = {
+  typeId: 'appliance_column',
+  moduleId: 'appliance_column',
+  aiElementKey: 'appliance_column',
+  defaultSection: 'D. Eletros',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'appliance_column',
+      countKey: 'appliance_column',
+      maxInstances: MAX_APPLIANCE_COLUMN,
+      countLabel: (n) => `Torre quente ${n}`,
+      dims: [
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/fridge_width.svg',
+          title: (n) => `Torre quente ${n} — largura do vão`,
+          why: () => 'Largura do vão onde a coluna (forno + micro-ondas) vai encaixar.',
+          how: () => 'Face a face interna do vão, no ponto mais estreito.',
+          toolTip: () => 'Trena ou D9 Pro, face a face interna. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Torre ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'appliance_column' : undefined),
+        },
+        {
+          dimKey: 'depth',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/fridge_depth.svg',
+          title: (n) => `Torre quente ${n} — profundidade livre`,
+          why: () => 'Profundidade livre do vão — limita o forno embutido.',
+          how: () => 'Da face da parede até o fundo do vão (ou até o batente).',
+          toolTip: () => 'Trena curta: boca → fundo do vão. 3 leituras.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Profundidade Torre ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'appliance_column' : undefined),
+        },
+        {
+          dimKey: 'height',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/fridge_height.svg',
+          title: (n) => `Torre quente ${n} — altura total do vão`,
+          why: () => 'Altura livre do vão inteiro (NPA ao teto/rebaixo no alinhamento da torre).',
+          how: () => 'Do NPA até o teto ou rebaixo, no mesmo alinhamento vertical da torre.',
+          toolTip: () => 'D9 Pro na vertical: NPA → teto/rebaixo. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura Torre ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'appliance_column' : undefined),
+        },
+        {
+          dimKey: 'oven_base_h',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/outlet_height.svg',
+          title: (n) => `Torre quente ${n} — altura da base do forno (NPA)`,
+          why: () => 'Ergonomia e posição do nicho do forno dentro da torre.',
+          how: () => 'Do NPA até onde a base do forno deve ficar.',
+          toolTip: () => 'Laser ou trena: NPA → altura desejada da base do forno.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Base forno Torre ${n} (NPA)`,
+        },
+        {
+          dimKey: 'outlet_h',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/outlet_height.svg',
+          title: (n) => `Torre quente ${n} — altura do ponto elétrico (NPA)`,
+          why: () => 'Tomada dedicada atrás da torre — evita furo errado na marcenaria.',
+          how: () => 'Do NPA até o centro da tomada atrás da torre.',
+          toolTip: () => 'Trena: NPA → centro da tomada.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Tomada Torre ${n} (NPA)`,
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// washer (2026-08-06 — máquina de lavar / secar, inclui empilhada)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const WASHER_SPEC = {
+  typeId: 'washer',
+  moduleId: 'washer',
+  aiElementKey: 'washer',
+  defaultSection: 'D. Eletros',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'washer',
+      countKey: 'washer',
+      maxInstances: MAX_WASHER,
+      countLabel: (n) => `Máquina ${n}`,
+      dims: [
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/fridge_width.svg',
+          title: (n) => `Máquina ${n} — largura do vão`,
+          why: () => 'Largura do vão da lavadora/secadora (inclui empilhada, se for o caso).',
+          how: () => 'Face a face interna do vão, no ponto mais estreito.',
+          toolTip: () => 'Trena face a face interna. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Máquina ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'washer' : undefined),
+        },
+        {
+          dimKey: 'depth',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/fridge_depth.svg',
+          title: (n) => `Máquina ${n} — profundidade (inclui folga de mangueira)`,
+          why: () =>
+            'Erro clássico: medir só o gabinete e esquecer a folga da mangueira atrás — a máquina não encosta na parede.',
+          how: () => 'Da face da parede até o fundo do vão, já contando a folga da mangueira.',
+          toolTip: () => 'Trena curta: parede → fundo do vão. 3 leituras.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Profundidade Máquina ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'washer' : undefined),
+        },
+        {
+          dimKey: 'height',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/fridge_height.svg',
+          title: (n) => `Máquina ${n} — altura livre até a bancada/prateleira`,
+          why: () =>
+            'Altura livre acima da máquina — define se cabe bancada ou prateleira em cima.',
+          how: () => 'Do piso (NPA) até a bancada/prateleira/teto do vão.',
+          toolTip: () => 'D9 Pro vertical: NPA → topo do vão. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura Máquina ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'washer' : undefined),
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// hood (2026-08-06 — coifa / depurador)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const HOOD_SPEC = {
+  typeId: 'hood',
+  moduleId: 'hood',
+  aiElementKey: 'hood',
+  defaultSection: 'D. Eletros',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'hood',
+      countKey: 'hood',
+      maxInstances: MAX_HOOD,
+      countLabel: (n) => `Coifa ${n}`,
+      dims: [
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/stove_width.svg',
+          title: (n) => `Coifa ${n} — largura`,
+          why: () =>
+            'Largura da coifa/depurador — junto com o fogão, define os armários superiores ao redor.',
+          how: () => 'Largura externa do corpo da coifa (ou do vão, se embutida).',
+          toolTip: () => 'Trena na largura da coifa. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Coifa ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'hood' : undefined),
+        },
+        {
+          dimKey: 'depth',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/clearance.svg',
+          title: (n) => `Coifa ${n} — profundidade / projeção`,
+          why: () => 'Projeção da coifa a partir da parede — limita o armário logo acima.',
+          how: () => 'Da parede até a face frontal da coifa.',
+          toolTip: () => 'Trena: parede → frente da coifa.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Profundidade Coifa ${n}`,
+        },
+        {
+          dimKey: 'base_h',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/outlet_height.svg',
+          title: (n) => `Coifa ${n} — altura da base ao NPA`,
+          why: () =>
+            'Altura da coifa acima do fogão — define o armário superior e a distância de segurança.',
+          how: () => 'Do NPA até a base (parte mais baixa) da coifa.',
+          toolTip: () => 'Trena vertical: NPA → base da coifa.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Base Coifa ${n} (NPA)`,
+        },
+        {
+          dimKey: 'duct_note',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Coifa ${n} — saída de duto`,
+          why: () =>
+            'Saber se a coifa tem duto para fora (ou é só filtro) evita recorte errado no armário/parede.',
+          how: () =>
+            'Anote: com duto (direção/diâmetro aproximado) ou sem duto (só filtro/recirculação).',
+          toolTip: () => 'Sem medição — só observação.',
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// railing (2026-08-06 — guarda-corpo de varanda/sacada)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const RAILING_SPEC = {
+  typeId: 'railing',
+  moduleId: 'railing',
+  aiElementKey: 'railing',
+  defaultSection: 'B. Alturas / Estrutura',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'railing',
+      countKey: 'railing',
+      maxInstances: MAX_STANDARD,
+      countLabel: (n) => `Guarda-corpo ${n}`,
+      dims: [
+        {
+          dimKey: 'length',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/wall_length.svg',
+          title: (n) => `Guarda-corpo ${n} — comprimento do trecho`,
+          why: () => 'Comprimento do trecho de guarda-corpo — limita bancada/armário na varanda.',
+          how: () => 'De ponta a ponta do trecho reto (ou por segmento, se houver quina).',
+          toolTip: () => 'Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.',
+          measureRole: 'length',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Comprimento Guarda-corpo ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'railing' : undefined),
+        },
+        {
+          dimKey: 'height',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/ceiling_height.svg',
+          title: (n) => `Guarda-corpo ${n} — altura ao NPA`,
+          why: () =>
+            'Altura do topo do guarda-corpo — limita a altura de bancada ou parapeito de marcenaria.',
+          how: () => 'Do NPA até o topo (corrimão/vidro) do guarda-corpo.',
+          toolTip: () => 'D9 Pro vertical: NPA → topo. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura Guarda-corpo ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'railing' : undefined),
+        },
+        {
+          dimKey: 'thickness',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/clearance.svg',
+          title: (n) => `Guarda-corpo ${n} — espessura do vidro/alvenaria`,
+          why: () => 'Espessura do peitoril/vidro — afeta o encaixe de bancada ou requadro.',
+          how: () => 'Espessura do material no topo (vidro, alvenaria ou peitoril).',
+          toolTip: () => 'Paquímetro ou trena curta.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Espessura Guarda-corpo ${n}`,
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Guarda-corpo ${n} — tipo e observações`,
+          why: () => 'Material e estado não cabem só no número.',
+          how: () =>
+            'Anote: vidro, alvenaria ou metal; fixação; se há reforço estrutural previsto.',
+          toolTip: () => 'Texto livre.',
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// stair (2026-08-06 — vão sob escada)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const STAIR_SPEC = {
+  typeId: 'stair',
+  moduleId: 'stair',
+  aiElementKey: 'stair',
+  defaultSection: 'D. Nichos e marcenaria',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'stair',
+      countKey: 'stair',
+      maxInstances: MAX_STAIR,
+      countLabel: (n) => `Vão sob escada ${n}`,
+      dims: [
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/wall_length.svg',
+          title: (n) => `Vão sob escada ${n} — largura`,
+          why: () => 'Largura do vão sob a escada — define o armário planejado que cabe ali.',
+          how: () => 'Face a face interna do vão, no ponto mais estreito.',
+          toolTip: () => 'Trena face a face interna. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Vão escada ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'stair' : undefined),
+        },
+        {
+          dimKey: 'depth',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/pillar_depth.svg',
+          title: (n) => `Vão sob escada ${n} — profundidade`,
+          why: () => 'Profundidade útil do vão sob o degrau de referência.',
+          how: () => 'Da face da parede/guarda-corpo até o fundo do vão, no degrau de referência.',
+          toolTip: () => 'Trena: boca → fundo do vão. 3 leituras.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Profundidade Vão escada ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'stair' : undefined),
+        },
+        {
+          dimKey: 'height_low',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/ceiling_height.svg',
+          title: (n) => `Vão sob escada ${n} — altura no ponto mais baixo`,
+          why: () => 'O ponto mais baixo do vão é o que limita o armário mais alto que cabe ali.',
+          how: () => 'Do piso até o fundo do degrau, no ponto mais baixo que ainda é útil.',
+          toolTip: () => 'D9 Pro vertical no ponto mais baixo do vão. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura baixa Vão escada ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'stair' : undefined),
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Vão sob escada ${n} — degraus e observações`,
+          why: () =>
+            'Número de degraus e o desenho da escada ajudam a planejar as gavetas/portas do armário.',
+          how: () =>
+            'Anote: quantos degraus cobre o vão, se a escada é reta ou tem lance, altura de cada degrau se variar.',
+          toolTip: () => 'Texto livre.',
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// shower_box (2026-08-06 — box de vidro)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const SHOWER_BOX_SPEC = {
+  typeId: 'shower_box',
+  moduleId: 'shower_box',
+  aiElementKey: 'shower_box',
+  defaultSection: 'D. Box e vidros',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'shower_box',
+      countKey: 'shower_box',
+      maxInstances: REDUCED_MAX,
+      countLabel: (n) => `Box ${n}`,
+      dims: [
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/window_width.svg',
+          title: (n) => `Box ${n} — largura do vão`,
+          why: () => 'Largura do vão do box — restringe o gabinete/porta ao lado.',
+          how: () =>
+            'Face a face do vão onde o box vai encaixar (parede a parede, ou até a borda da base).',
+          toolTip: () => 'Trena face a face. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Box ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'shower_box' : undefined),
+        },
+        {
+          dimKey: 'depth',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/counter_depth.svg',
+          title: (n) => `Box ${n} — profundidade do vão`,
+          why: () => 'Profundidade do nicho do box — junto com a largura, fecha a área do banho.',
+          how: () => 'Da parede de fundo até a linha do box (batente ou face do vidro).',
+          toolTip: () => 'Trena curta: fundo → linha do box. 3 leituras.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Profundidade Box ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'shower_box' : undefined),
+        },
+        {
+          dimKey: 'height',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/ceiling_height.svg',
+          title: (n) => `Box ${n} — altura do vidro (NPA)`,
+          why: () => 'Altura do box — confere com o pé-direito e o requadro de acabamento.',
+          how: () => 'Do NPA até o topo do vidro/estrutura do box.',
+          toolTip: () => 'D9 Pro vertical: NPA → topo do box. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura Box ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'shower_box' : undefined),
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Box ${n} — tipo e observações`,
+          why: () => 'Tipo de abertura e vidro não cabem só no número.',
+          how: () =>
+            'Anote: correr, articulado ou fixo; vidro incolor ou jateado; novo ou existente.',
+          toolTip: () => 'Texto livre.',
+        },
+      ],
+    },
+  ],
+};
+
 /**
  * Ordem canônica (arbitrária, mas fixa — ver brief F2 caveat C3).
  * F3.b acrescenta niche, cabinet_run, beam, cornice, threshold, ac_unit, shaft
- * (panel é componente de mep).
+ * (panel é componente de mep). 2026-08-06 acrescenta appliance_column, washer,
+ * hood, railing, stair, shower_box (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F4).
  * @type {ElementTypeSpec[]}
  */
 const ELEMENT_TYPE_SPECS = [
@@ -1781,6 +2283,12 @@ const ELEMENT_TYPE_SPECS = [
   THRESHOLD_SPEC,
   AC_UNIT_SPEC,
   SHAFT_SPEC,
+  APPLIANCE_COLUMN_SPEC,
+  WASHER_SPEC,
+  HOOD_SPEC,
+  RAILING_SPEC,
+  STAIR_SPEC,
+  SHOWER_BOX_SPEC,
 ];
 
 /** @type {Record<string, ElementTypeSpec>} */

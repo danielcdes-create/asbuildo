@@ -212,6 +212,42 @@ export const QTY_UI = {
     shortHelp: 'Quadro de luz/medidor (largura, altura, base NPA). Módulo MEP.',
     title: 'Quantos quadros de luz/medidores acessíveis no cômodo?',
   },
+  appliance_column: {
+    label: 'Torres quentes',
+    shortHelp: 'Coluna de forno + micro-ondas embutidos (largura, profundidade, altura do vão).',
+    title:
+      'Quantas torres quentes (coluna de forno + micro-ondas embutidos) medir? Cada uma vira Torre quente 1, 2… com largura, profundidade e altura do vão.',
+  },
+  washer: {
+    label: 'Máquinas',
+    shortHelp:
+      'Máquina de lavar/secar (inclui empilhada). Lembre da folga de mangueira na profundidade.',
+    title:
+      'Quantas máquinas (lavar/secar) medir? Cada uma vira Máquina 1, 2… — a profundidade já deve incluir a folga da mangueira atrás.',
+  },
+  hood: {
+    label: 'Coifas',
+    shortHelp: 'Coifa/depurador (largura, profundidade, altura da base ao fogão).',
+    title:
+      'Quantas coifas/depuradores medir? Cada uma vira Coifa 1, 2… com largura, profundidade e altura da base.',
+  },
+  railing: {
+    label: 'Guarda-corpos',
+    shortHelp: 'Trechos de guarda-corpo de varanda/sacada (comprimento, altura, espessura).',
+    title:
+      'Quantos trechos de guarda-corpo medir? Cada um vira Guarda-corpo 1, 2… com comprimento, altura e espessura do vidro/alvenaria.',
+  },
+  stair: {
+    label: 'Vãos sob escada',
+    shortHelp: 'Vãos aproveitáveis sob a escada para armário planejado.',
+    title:
+      'Quantos vãos sob escada medir? Cada um vira Vão sob escada 1, 2… com largura, profundidade e altura no ponto mais baixo.',
+  },
+  shower_box: {
+    label: 'Box de vidro',
+    shortHelp: 'Vãos de box de banheiro (largura, profundidade, altura do vidro).',
+    title: 'Quantos box de vidro medir? Cada um vira Box 1, 2… com largura, profundidade e altura.',
+  },
 };
 
 export const MODULE_DEFS = {
@@ -364,6 +400,48 @@ export const MODULE_DEFS = {
     countable: true,
     countKey: 'custom',
   },
+  appliance_column: {
+    id: 'appliance_column',
+    label: 'Torre quente (forno + micro-ondas)',
+    hint: 'Coluna embutida de forno e micro-ondas. Ligue se houver (ou for prevista) no croqui. O número ao lado = quantas torres (cada uma vira Torre quente 1, 2…).',
+    countable: true,
+    countKey: 'appliance_column',
+  },
+  washer: {
+    id: 'washer',
+    label: 'Máquina de lavar / secar',
+    hint: 'Nicho da máquina (inclui empilhada). A profundidade já deve contar a folga da mangueira atrás — erro comum é medir só o gabinete.',
+    countable: true,
+    countKey: 'washer',
+  },
+  hood: {
+    id: 'hood',
+    label: 'Coifa / depurador',
+    hint: 'Coifa ou depurador acima do fogão. Largura, projeção e altura da base definem o armário superior ao redor.',
+    countable: true,
+    countKey: 'hood',
+  },
+  railing: {
+    id: 'railing',
+    label: 'Guarda-corpo',
+    hint: 'Guarda-corpo de varanda/sacada (vidro, alvenaria ou metal). Comprimento, altura e espessura do topo — limita bancada ou parapeito de marcenaria.',
+    countable: true,
+    countKey: 'railing',
+  },
+  stair: {
+    id: 'stair',
+    label: 'Vão sob escada',
+    hint: 'Vão aproveitável sob a escada para armário planejado. O ponto mais baixo do vão é o que limita a altura útil.',
+    countable: true,
+    countKey: 'stair',
+  },
+  shower_box: {
+    id: 'shower_box',
+    label: 'Box de vidro',
+    hint: 'Vão do box de banheiro (largura, profundidade, altura do vidro) — restringe o gabinete/porta ao lado.',
+    countable: true,
+    countKey: 'shower_box',
+  },
 };
 
 export const MODULE_IDS = Object.keys(MODULE_DEFS);
@@ -403,7 +481,7 @@ export const PROFILES = {
     id: 'generic',
     label: 'Ambiente genérico (qualquer cômodo)',
     description:
-      'Núcleo + portas/janelas + rodapé + desnível de piso/parede + MEP + extras. Quantidades ajustáveis.',
+      'Núcleo + portas/janelas + rodapé + pilar + viga + nicho + vão sob escada + desnível de piso/parede + MEP + extras. Quantidades ajustáveis.',
     modules: [
       'core',
       'door',
@@ -415,13 +493,21 @@ export const PROFILES = {
       'slope',
       'finishes',
       'extras',
+      'pillar',
+      'beam',
+      'niche',
+      'stair',
     ],
   },
-  kitchen_service: {
-    id: 'kitchen_service',
-    label: 'Cozinha / área de serviço',
+  // 2026-08-06: cozinha ISOLADA (sem lavanderia) — ver kitchen_service abaixo
+  // para a variante integrada. Split deliberado (docs/PLANO-PERFIS-MODOS-
+  // ELEMENTOS.md F3): o dono do produto pediu poder escolher separada vs
+  // integrada em vez de um único perfil "cozinha" genérico.
+  kitchen: {
+    id: 'kitchen',
+    label: 'Cozinha (isolada)',
     description:
-      'Completo: eletros, bancada, tanque, pilar, rebaixo, corrida de armário, prumada, desníveis, etc.',
+      'Cozinha isolada: eletros, bancada, pia, torre quente, coifa, pilar, rebaixo, corrida de armário, desníveis, MEP, acabamentos, extras. Sem lavanderia integrada — para isso use o perfil área de serviço.',
     modules: [
       'core',
       'pillar',
@@ -435,7 +521,74 @@ export const PROFILES = {
       'fridge',
       'stove',
       'sink_tank',
+      'appliance_column',
+      'hood',
       'cabinet_run',
+      'shaft',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F2 + F3): relabel de "Cozinha / área de serviço" — deixa
+  // explícito que este é o perfil INTEGRADO (mesmo ambiente físico), em
+  // contraste com "kitchen" (isolada) e "laundry" (área de serviço isolada).
+  // Id mantido (kitchen_service) — sem sessões salvas para migrar, mas
+  // renomear o id só para arrumar a casa não trazia benefício visível ao
+  // usuário (o rótulo é o que ele vê) e tocaria ~10 arquivos à toa
+  // (aiPrompts.js, testes, index.html, etc.).
+  kitchen_service: {
+    id: 'kitchen_service',
+    label: 'Cozinha integrada com área de serviço',
+    description:
+      'Cozinha integrada com área de serviço: eletros completos (geladeira, fogão, coifa, torre quente), bancada, pia, tanque, máquina de lavar, pilar, rebaixo, corrida de armário, nicho, prumada, cortinas, split, desníveis, MEP, extras.',
+    modules: [
+      'core',
+      'pillar',
+      'baseboard',
+      'door',
+      'window',
+      'ceiling_drop',
+      'floor_levelness',
+      'wall_plumb',
+      'counter',
+      'fridge',
+      'stove',
+      'sink_tank',
+      'appliance_column',
+      'hood',
+      'washer',
+      'cabinet_run',
+      'niche',
+      'ac_unit',
+      'curtains',
+      'shaft',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F3): área de serviço/lavanderia como cômodo separado da
+  // cozinha — caimento do piso (ralo) tratado como prioridade, não opcional.
+  laundry: {
+    id: 'laundry',
+    label: 'Área de serviço / lavanderia',
+    description:
+      'Área de serviço isolada: tanque, máquina de lavar/secar, bancada, armário, prumada, MEP. Caimento do piso (ralo) entra como prioridade, não como opcional.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'baseboard',
+      'floor_levelness',
+      'wall_plumb',
+      'sink_tank',
+      'counter',
+      'washer',
+      'cabinet_run',
+      'niche',
       'shaft',
       'mep',
       'slope',
@@ -446,7 +599,8 @@ export const PROFILES = {
   bathroom: {
     id: 'bathroom',
     label: 'Banheiro / lavabo',
-    description: 'Núcleo + aberturas + bancada/cuba + nichos + desníveis + MEP + extras.',
+    description:
+      'Núcleo + aberturas + bancada/cuba + nichos + corrida de armário + rebaixo + box de vidro + desníveis + MEP + extras.',
     modules: [
       'core',
       'door',
@@ -457,6 +611,10 @@ export const PROFILES = {
       'counter',
       'sink_tank',
       'niche',
+      'cabinet_run',
+      'ceiling_drop',
+      'curtains',
+      'shower_box',
       'shaft',
       'mep',
       'slope',
@@ -468,7 +626,7 @@ export const PROFILES = {
     id: 'living',
     label: 'Sala / quarto / circulação',
     description:
-      'Núcleo + portas/janelas + cortinas + nichos + corrida de armário + split + desníveis + MEP + extras.',
+      'Núcleo + portas/janelas + cortinas + nichos + corrida de armário + split + pilar + viga + rebaixo + desníveis + MEP + extras.',
     modules: [
       'core',
       'door',
@@ -480,6 +638,113 @@ export const PROFILES = {
       'niche',
       'cabinet_run',
       'ac_unit',
+      'pillar',
+      'beam',
+      'ceiling_drop',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F3): cômodo majoritariamente marcenaria — corrida de
+  // armário/nicho na frente, cortinas/split como secundários.
+  closet_office: {
+    id: 'closet_office',
+    label: 'Closet / home office',
+    description:
+      'Marcenaria: corrida de armário, nichos, split, viga (limita altura útil) e MEP na altura da bancada.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'curtains',
+      'baseboard',
+      'floor_levelness',
+      'wall_plumb',
+      'cabinet_run',
+      'niche',
+      'beam',
+      'ac_unit',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F3): varanda/sacada/área gourmet — guarda-corpo entra como
+  // módulo próprio (perímetro externo, não é "parede" no sentido do núcleo).
+  balcony: {
+    id: 'balcony',
+    label: 'Varanda / sacada / área gourmet',
+    description:
+      'Varanda/sacada: cortinas, bancada, pia, corrida de armário, guarda-corpo, pilar, viga, MEP, extras.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'curtains',
+      'baseboard',
+      'floor_levelness',
+      'wall_plumb',
+      'counter',
+      'sink_tank',
+      'cabinet_run',
+      'pillar',
+      'beam',
+      'railing',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F3): garagem/depósito — estrutura aparente + bancada de
+  // trabalho, sem eletros de cozinha.
+  garage_storage: {
+    id: 'garage_storage',
+    label: 'Garagem / depósito',
+    description:
+      'Estrutura aparente (pilar, viga), bancada de trabalho, armário, prumada, MEP — sem eletros de cozinha.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'baseboard',
+      'floor_levelness',
+      'wall_plumb',
+      'pillar',
+      'beam',
+      'counter',
+      'cabinet_run',
+      'shaft',
+      'stair',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-08-06 (F3): loja/sala comercial — mesma convenção de levantamento
+  // (app já atende "residencial e comercial", ver docs/DOCUMENTACAO.md §1).
+  commercial: {
+    id: 'commercial',
+    label: 'Loja / sala comercial',
+    description:
+      'Núcleo + aberturas + bancada + corrida de armário + pilar + viga + prumada + rebaixo + MEP + acabamentos + extras. Para loja ou sala comercial.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'baseboard',
+      'floor_levelness',
+      'wall_plumb',
+      'counter',
+      'cabinet_run',
+      'pillar',
+      'beam',
+      'shaft',
+      'ceiling_drop',
       'mep',
       'slope',
       'finishes',
@@ -487,6 +752,45 @@ export const PROFILES = {
     ],
   },
 };
+
+/**
+ * Sugestão de perfil relacionado ("smart nudge" — docs/PLANO-PERFIS-MODOS-
+ * ELEMENTOS.md, pedido do dono: "app mais esperto à medida que as escolhas
+ * são feitas"). Cozinha/lavanderia isoladas x integrada são a mesma decisão
+ * vista por dois lados — o app pergunta em vez de esperar o usuário achar o
+ * perfil certo sozinho. Puramente informativo: nunca troca o perfil sozinho,
+ * só sugere; a troca de fato passa por setSurveyProfile() como qualquer
+ * troca manual.
+ * @type {Record<string, { targetId: string, prompt: string, actionLabel: string }>}
+ */
+export const PROFILE_RELATIONS = {
+  kitchen: {
+    targetId: 'kitchen_service',
+    prompt: 'Esse ambiente também inclui a área de serviço (tanque, máquina de lavar)?',
+    actionLabel: 'Sim, incluir área de serviço',
+  },
+  laundry: {
+    targetId: 'kitchen_service',
+    prompt: 'Essa área de serviço é integrada com a cozinha (mesmo ambiente)?',
+    actionLabel: 'Sim, unir com a cozinha',
+  },
+  kitchen_service: {
+    targetId: 'kitchen',
+    prompt: 'A área de serviço é um cômodo separado (não faz parte deste levantamento)?',
+    actionLabel: 'Sim, tirar os itens de área de serviço daqui',
+  },
+};
+
+/**
+ * @param {string|null|undefined} profileId
+ * @returns {{ targetId: string, targetLabel: string, prompt: string, actionLabel: string }|null}
+ */
+export function getRelatedProfileSuggestion(profileId) {
+  const rel = profileId ? PROFILE_RELATIONS[profileId] : null;
+  const target = rel ? PROFILES[rel.targetId] : null;
+  if (!rel || !target) return null;
+  return { ...rel, targetLabel: target.label };
+}
 
 export function defaultQuantities() {
   /** @type {QuantityMap} */
@@ -507,6 +811,14 @@ export function defaultQuantities() {
   q.ac_unit = 1;
   q.shaft = 1;
   q.panel = 1;
+  // Novos tipos F4 (2026-08-06): mesma convenção — default 1, qty 0 efetivo
+  // quando o módulo estiver off (ver activeInstanceCount).
+  q.appliance_column = 1;
+  q.washer = 1;
+  q.hood = 1;
+  q.railing = 1;
+  q.stair = 1;
+  q.shower_box = 1;
   return q;
 }
 

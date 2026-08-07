@@ -1,7 +1,7 @@
 # Plano — Split adicional de `domShell.js`
 
-**Status:** feito (2026-07-24)  
-**Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
+**Status:** ✅ **FECHADO (histórico)** — feito (2026-07-24).  
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).
 
 ## Objetivo
 

@@ -653,11 +653,16 @@
         Escolha o tipo de cômodo ou o perfil essencial (campo rápido). Isso já marca os módulos.
         Depois você ainda pode ligar/desligar o que quiser.
       </div>
-      <div id="cfg-profile-pro-note" class="info-tip-panel help-rule hidden" hidden>
-        Em <strong>Modo Profissional</strong>, isto liga só os módulos que ficam <em>fora</em> da
-        sequência livre — pilar, elétrica/hidráulica solta, bancada, eletros, acabamentos, extras.
-        Paredes e aberturas (porta/janela/nicho/cortina) você já define percorrendo o ambiente no
-        guia, não aqui.
+      <!-- Sempre visível em Modo Profissional (não atrás do "i") — é a
+           resposta direta a "devo escolher algo aqui?" (achado direto do
+           usuário, docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.6). Perfis que não
+           acrescentam nada em pro (ex.: Essencial) ficam desabilitados no
+           <select> abaixo com um aviso no próprio texto da opção. -->
+      <div id="cfg-profile-pro-note" class="help-rule hidden" hidden>
+        <strong>Sim, escolha aqui.</strong> No Profissional o perfil liga só o que fica
+        <em>fora</em> do percurso: pilar, elétrica/hidráulica, bancada, eletros, acabamentos,
+        extras. Paredes e aberturas você insere andando pelo ambiente no guia. Cômodo simples sem
+        esses itens: "Ambiente genérico" basta.
       </div>
       <select id="cfg-profile">
         <option value="essential" selected data-i18n="profiles.profile.essential.label">
@@ -666,8 +671,14 @@
         <option value="generic" data-i18n="profiles.profile.generic.label">
           Ambiente genérico (qualquer cômodo)
         </option>
+        <option value="kitchen" data-i18n="profiles.profile.kitchen.label">
+          Cozinha (isolada)
+        </option>
         <option value="kitchen_service" data-i18n="profiles.profile.kitchen_service.label">
-          Cozinha / área de serviço
+          Cozinha integrada com área de serviço
+        </option>
+        <option value="laundry" data-i18n="profiles.profile.laundry.label">
+          Área de serviço / lavanderia
         </option>
         <option value="bathroom" data-i18n="profiles.profile.bathroom.label">
           Banheiro / lavabo
@@ -675,7 +686,30 @@
         <option value="living" data-i18n="profiles.profile.living.label">
           Sala / quarto / circulação
         </option>
+        <option value="closet_office" data-i18n="profiles.profile.closet_office.label">
+          Closet / home office
+        </option>
+        <option value="balcony" data-i18n="profiles.profile.balcony.label">
+          Varanda / sacada / área gourmet
+        </option>
+        <option value="garage_storage" data-i18n="profiles.profile.garage_storage.label">
+          Garagem / depósito
+        </option>
+        <option value="commercial" data-i18n="profiles.profile.commercial.label">
+          Loja / sala comercial
+        </option>
       </select>
+      <!-- Sugestão de perfil relacionado ("smart nudge" — pedido do dono: app
+           mais esperto à medida que as escolhas são feitas). Só aparece para
+           perfis com relação declarada (ex.: cozinha isolada ↔ integrada);
+           populado via profiles.js's getRelatedProfileSuggestion em
+           scopeControls.js. Puramente informativo — nunca troca sozinho. -->
+      <div
+        id="cfg-profile-related"
+        class="help-rule hidden"
+        hidden
+        style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem"
+      ></div>
       <div
         class="custom-profile-actions"
         style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem"

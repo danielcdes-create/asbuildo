@@ -250,3 +250,135 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
     }
   });
 });
+
+// F1 (2026-08-06 — docs/PLANO-PERFIS-MODOS-ELEMENTOS.md): gating de perfil ×
+// Modo Profissional na UI real. Origem: o dono do produto, olhando o intake
+// em Profissional, perguntou "devo ou não selecionar algo aqui?" — o perfil
+// default ("essential") rendia 0 pontos fora da sequência livre nesse modo,
+// sem nenhum sinal disso na tela. A parte pura (sem DOM) está em
+// test/mode-profile-gating.test.js.
+describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
+  let browser;
+  let server;
+  let origin;
+
+  before(async () => {
+    browser = await chromium.launch({ headless: true });
+    server = createAsbuildoServer({ sessionToken: 'pro-profile-gating-secret' });
+    origin = await listen(server);
+  });
+
+  after(async () => {
+    await browser?.close();
+    await closeServer(server);
+  });
+
+  it('entrar em Profissional com perfil inerte (essential, default) troca sozinho pra "Ambiente genérico" com toast desfazível', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntake(page);
+      const before = await page.$eval('#cfg-profile', (el) => el.value);
+      assert.equal(before, 'essential');
+
+      await page.click('#btn-capture-mode-pro');
+      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
+      const toastMsg = await page.textContent('#toast-host .app-toast-msg');
+      assert.match(toastMsg || '', /Essencial/);
+      assert.match(toastMsg || '', /Ambiente genérico/);
+
+      const afterValue = await page.$eval('#cfg-profile', (el) => el.value);
+      assert.equal(afterValue, 'generic');
+
+      // A option "essential" continua no <select>, mas desabilitada com o
+      // motivo no próprio texto — não só o valor selecionado mudou.
+      const essentialOpt = await page.$eval('#cfg-profile option[value="essential"]', (el) => ({
+        disabled: el.disabled,
+        text: el.textContent,
+      }));
+      assert.equal(essentialOpt.disabled, true);
+      assert.match(essentialOpt.text || '', /não se aplica no Profissional/);
+
+      // Desfazer no toast restaura o perfil original.
+      await page.click('#toast-host .app-toast-undo');
+      const restored = await page.$eval('#cfg-profile', (el) => el.value);
+      assert.equal(restored, 'essential');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('#cfg-profile-pro-note é sempre visível em Profissional (não precisa clicar em "i") e some fora dele', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntake(page);
+      const hiddenBefore = await page.$eval('#cfg-profile-pro-note', (el) => el.hidden);
+      assert.equal(hiddenBefore, true);
+
+      await page.click('#btn-capture-mode-pro');
+      await page.waitForSelector('#cfg-profile-pro-note:not(.hidden)', { timeout: 5000 });
+      const text = await page.textContent('#cfg-profile-pro-note');
+      assert.match(text || '', /Sim, escolha aqui/);
+
+      // Sem percurso inserido ainda: voltar pro Guiado não pede confirmação.
+      await page.click('#btn-capture-mode-wizard');
+      const hiddenAfter = await page.$eval('#cfg-profile-pro-note', (el) => el.hidden);
+      assert.equal(hiddenAfter, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('em Profissional, "Prumo de parede" some da lista mas "Rebaixamento de teto" continua (só o seletor de rebaixo some, sanca fica)', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntake(page);
+      await page.click('#btn-capture-mode-pro');
+      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
+
+      const wallPlumbRow = await page.$('[data-module-id="wall_plumb"]');
+      assert.equal(wallPlumbRow, null, 'wall_plumb deveria estar escondido em modo pro');
+
+      const ceilingDropRow = await page.$('[data-module-id="ceiling_drop"]');
+      assert.ok(ceilingDropRow, 'ceiling_drop deveria continuar visível em modo pro');
+      const deadQtySelect = await page.$('#qty-ceiling_drop-ceiling_drop');
+      assert.equal(deadQtySelect, null, 'seletor de quantidade "Rebaixos" deveria ter sumido');
+      const corniceQtySelect = await page.$('#qty-ceiling_drop-cornice');
+      assert.ok(corniceQtySelect, 'seletor de quantidade "Sancas" deveria continuar');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('sugestão de perfil relacionado: cozinha isolada → oferece unir com área de serviço, e vice-versa', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntake(page);
+
+      const relatedHiddenDefault = await page.$eval('#cfg-profile-related', (el) => el.hidden);
+      assert.equal(relatedHiddenDefault, true);
+
+      await page.selectOption('#cfg-profile', 'kitchen');
+      await page.waitForSelector('#cfg-profile-related:not(.hidden)', { timeout: 5000 });
+      const promptText = await page.textContent('#cfg-profile-related');
+      assert.match(promptText || '', /área de serviço/i);
+
+      await page.click('#cfg-profile-related button');
+      await page.waitForFunction(
+        () =>
+          /** @type {HTMLSelectElement} */ (document.getElementById('cfg-profile')).value ===
+          'kitchen_service'
+      );
+
+      // Depois de unir, a sugestão vira a reversa (separar de novo).
+      await page.waitForSelector('#cfg-profile-related:not(.hidden)', { timeout: 5000 });
+      const reverseText = await page.textContent('#cfg-profile-related');
+      assert.match(reverseText || '', /cômodo separado/i);
+    } finally {
+      await page.close();
+    }
+  });
+});

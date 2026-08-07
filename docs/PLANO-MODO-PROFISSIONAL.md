@@ -1,8 +1,9 @@
 # Plano — Modo Profissional (3º modo de captura, livre/sequencial/vetorial)
 
-**Status:** ✅ **entregue e validado para uso** (2026-08-04). MP1–MP7 concluídas.
-**Complementa:** [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md) (F1 introduziu o seletor de modo no intake e "+ Adicionar elemento"; este plano acrescenta um 3º modo, não reabre F1–F6).
-**Arquitetura de referência:** [DOCUMENTACAO.md §2](./DOCUMENTACAO.md) ("Modo de captura") e §9 (regra de camadas `domain` puro ← `ui` ← `app`).
+**Status:** ✅ **FECHADO (histórico)** — entregue e validado (2026-08-04). MP1–MP7 concluídas.  
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
+**Complementa (histórico):** [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md).  
+**Arquitetura de referência:** [DOCUMENTACAO.md §2](./DOCUMENTACAO.md) ("Modo de captura") e §9.
 
 > **Origem:** o dono do produto reportou insatisfação com os 2 modos existentes (Guiado/Lista livre) — os dois obrigam declarar quantidades de elementos antes de medir (perfil no Guiado; "+ Adicionar elemento" na Lista livre, mas paredes/larguras ficam de fora desse mecanismo, travadas em `MAX_WALLS=6`). Pedido: um modo genuinamente livre — o usuário insere parede por parede conforme mede (comprimento + ângulo/sentido de giro até a próxima), encaixa porta/janela/nicho/cortina na parede certa, sem número fixo. Ao final, a planta (horizontal e elevação por parede) é gerada com o formato real, ângulos incluídos.
 
