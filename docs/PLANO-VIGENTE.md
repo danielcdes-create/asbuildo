@@ -15,7 +15,7 @@
 |------|--------|
 | Núcleo as-built (3 leituras, mm, Int/Ext, export) | Estável |
 | Modos Guiado / Lista livre / Profissional | Entregues |
-| 11 perfis + 26 tipos de elemento + gating Pro | No código (ver §1 — commit pendente) |
+| 11 perfis + 26 tipos de elemento + gating Pro | Entregue e commitado (§1 ✅) |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
 | Sync multi-dispositivo (D-S5) | **Não implementado** (§2) |
