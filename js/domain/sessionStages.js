@@ -91,7 +91,7 @@ export function setSessionSettings(session, patch) {
 }
 
 /**
- * Descrição básica: texto não vazio (após trim).
+ * Descrição/notas do local: texto não vazio (após trim).
  * @param {import('./session.js').Session} session
  * @returns {boolean}
  */
@@ -101,30 +101,53 @@ export function hasBasicDescription(session) {
 }
 
 /**
- * Gate para **entrar** no guia a partir do intake: foto ampla + descrição.
+ * Nome do cômodo canônico: `roomName` explícito; se vazio, legado usa
+ * `basicDescription` (antes o nome era a descrição).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {string}
+ */
+export function resolveRoomName(session) {
+  const named = typeof session?.roomName === 'string' ? session.roomName.trim() : '';
+  if (named) return named;
+  const desc = typeof session?.basicDescription === 'string' ? session.basicDescription.trim() : '';
+  return desc;
+}
+
+/**
+ * Identidade do cômodo (nome) presente — gate de intake.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {boolean}
+ */
+export function hasRoomIdentity(session) {
+  return resolveRoomName(session).length > 0;
+}
+
+/**
+ * Gate para **entrar** no guia a partir do intake: foto ampla + nome do cômodo
+ * (ou descrição legada que ainda funciona como identidade).
  * @param {import('./session.js').Session} session
  * @returns {boolean}
  */
 export function canAccessMeasureGuide(session) {
-  return hasWidePhoto(session) && hasBasicDescription(session);
+  return hasWidePhoto(session) && hasRoomIdentity(session);
 }
 
 /**
  * Pode permanecer / navegar no guia ou revisão após já ter avançado.
- * Após strip de cota (sem foto), não expulsa o usuário se a descrição
+ * Após strip de cota (sem foto), não expulsa o usuário se a identidade
  * permanece e o estágio já era guided_measure|review.
  * @param {import('./session.js').Session} session
  * @returns {boolean}
  */
 export function canContinueSurvey(session) {
-  if (!hasBasicDescription(session)) return false;
+  if (!hasRoomIdentity(session)) return false;
   if (hasWidePhoto(session)) return true;
   const stage = session?.stage;
   return stage === 'guided_measure' || stage === 'review';
 }
 
 /**
- * Define descrição básica.
+ * Define descrição/notas do local (não é o nome do cômodo).
  * @param {import('./session.js').Session} session
  * @param {string} description
  * @returns {import('./session.js').Session}
@@ -137,16 +160,30 @@ export function setBasicDescription(session, description) {
 }
 
 /**
+ * Define o nome do cômodo (identidade na lista e no topo).
+ * @param {import('./session.js').Session} session
+ * @param {string} roomName
+ * @returns {import('./session.js').Session}
+ */
+export function setRoomName(session, roomName) {
+  return {
+    ...session,
+    roomName: typeof roomName === 'string' ? roomName : '',
+  };
+}
+
+/**
  * Tenta avançar do intake para o guia de medidas.
  * @param {import('./session.js').Session} session
  * @returns {{ ok: true, session: import('./session.js').Session } | { ok: false, session: import('./session.js').Session, reason: string }}
  */
 export function advanceFromIntake(session) {
-  if (!hasWidePhoto(session) && !hasBasicDescription(session)) {
+  if (!hasWidePhoto(session) && !hasRoomIdentity(session)) {
     return {
       ok: false,
       session,
-      reason: 'Envie uma foto ampla do local e preencha a descrição básica antes de continuar.',
+      reason:
+        'Envie uma foto ampla do local e diga o nome do cômodo (ex.: Cozinha, Salinha) antes de continuar.',
     };
   }
   if (!hasWidePhoto(session)) {
@@ -156,11 +193,11 @@ export function advanceFromIntake(session) {
       reason: 'A foto ampla do local é obrigatória antes das orientações de medida.',
     };
   }
-  if (!hasBasicDescription(session)) {
+  if (!hasRoomIdentity(session)) {
     return {
       ok: false,
       session,
-      reason: 'A descrição básica do ambiente é obrigatória antes das orientações de medida.',
+      reason: 'O nome do cômodo é obrigatório (ex.: Cozinha, Banheiro, Salinha).',
     };
   }
   return {

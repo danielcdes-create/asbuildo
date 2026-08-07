@@ -345,6 +345,7 @@ export function createLibraryController(store, deps) {
    */
   function sessionHasContent(s) {
     if (!s?.id) return false;
+    if (String(s.roomName || '').trim()) return true;
     if (String(s.basicDescription || '').trim()) return true;
     if (Object.keys(s.measures || {}).length > 0) return true;
     if (Array.isArray(s.widePhotos) && s.widePhotos.length > 0) return true;

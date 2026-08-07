@@ -45,7 +45,8 @@ describe('rascunho do intake', () => {
     page.on('pageerror', (error) => errors.push(String(error)));
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'RASCUNHO-AUDITORIA');
+      await page.fill('#room-name', 'RASCUNHO-AUDITORIA');
+      await page.fill('#description', 'Notas do rascunho');
       await page.fill('#surveyor', 'Responsável em edição');
       // Precisão mora em ⚙ Ajustes (Fase 1)
       const { openSettings, closeSettings } = await import('./helpers/uiActions.js');
@@ -63,7 +64,8 @@ describe('rascunho do intake', () => {
           })
         );
       });
-      assert.equal(await page.inputValue('#description'), 'RASCUNHO-AUDITORIA');
+      assert.equal(await page.inputValue('#room-name'), 'RASCUNHO-AUDITORIA');
+      assert.equal(await page.inputValue('#description'), 'Notas do rascunho');
       assert.equal(await page.inputValue('#surveyor'), 'Responsável em edição');
       await openSettings(page);
       assert.equal(await page.inputValue('#cfg-precision'), '5');
@@ -79,7 +81,8 @@ describe('rascunho do intake', () => {
         document.querySelector('#intake-session-msg')?.textContent?.includes('salva')
       );
 
-      assert.equal(await page.inputValue('#description'), 'RASCUNHO-AUDITORIA');
+      assert.equal(await page.inputValue('#room-name'), 'RASCUNHO-AUDITORIA');
+      assert.equal(await page.inputValue('#description'), 'Notas do rascunho');
       assert.equal(await page.inputValue('#surveyor'), 'Responsável em edição');
       await openSettings(page);
       assert.equal(await page.inputValue('#cfg-precision'), '5');

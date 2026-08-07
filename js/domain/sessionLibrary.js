@@ -88,12 +88,15 @@ export function sessionStorageKey(id) {
 
 /**
  * Título amigável a partir da sessão.
- * Nunca usa o id de perfil (`essential`, etc.) como nome do cômodo — o nome
- * vem da descrição/nome explícito do ambiente (Fase 1 UI/UX).
+ * Ordem: `roomName` (identidade do cômodo) → descrição legada → "Sem nome".
+ * Nunca usa o id de perfil (`essential`, etc.) como nome do cômodo.
  * @param {import('./session.js').Session} session
  * @param {{ locale?: string|null }} [opts]
  */
 export function deriveSessionTitle(session, opts = {}) {
+  const room = String(session?.roomName || '').trim();
+  if (room) return room.length > 48 ? `${room.slice(0, 45)}…` : room;
+  // Legado: antes o nome do cômodo vivia só em basicDescription.
   const desc = String(session?.basicDescription || '').trim();
   if (desc) return desc.length > 48 ? `${desc.slice(0, 45)}…` : desc;
   const loc = opts.locale || session?.settings?.locale || 'pt-BR';
@@ -526,9 +529,12 @@ function writeSessionToLibrary(session, store, opts = {}) {
   const lib = loadLibrary(local);
   const prev = (lib.entries || []).find((e) => e.id === savedSession.id);
   const entry = entryFromSession(savedSession);
-  // Renomeação na lista é estável: re-save (medida/foto/persist) não sobrescreve
-  // o título custom com basicDescription (deriveSessionTitle).
-  if (opts.preserveExistingTitle !== false && prev?.title && String(prev.title).trim()) {
+  // Se a sessão tem roomName explícito, o título da lista acompanha o nome
+  // do cômodo. Senão, renomeação manual na lista permanece estável.
+  const roomNamed = String(savedSession?.roomName || '').trim();
+  if (roomNamed) {
+    entry.title = roomNamed.length > 48 ? `${roomNamed.slice(0, 45)}…` : roomNamed;
+  } else if (opts.preserveExistingTitle !== false && prev?.title && String(prev.title).trim()) {
     entry.title = String(prev.title).trim();
   }
   // F6: vínculo de projeto vive só no índice — preserve como o título.
@@ -773,7 +779,8 @@ export function renameLibraryEntry(id, title, store) {
   );
   const next = { ...lib, entries };
   saveLibrary(next, local);
-  // opcional: refletir no basicDescription se vazio? não — só título do índice
+  // Título do índice; o body da sessão (roomName) é atualizado pela UI ao renomear
+  // o cômodo ativo (libraryUi → setRoomName + persist).
   return next;
 }
 

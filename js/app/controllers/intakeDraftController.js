@@ -2,7 +2,7 @@
  * Controller testável: rascunho do intake (debounce + dirty fields).
  */
 
-import { setBasicDescription, setSessionSettings } from '../../domain/session.js';
+import { setBasicDescription, setRoomName, setSessionSettings } from '../../domain/session.js';
 import { readSettingsFromForm } from '../sessionHelpers.js';
 
 const INTAKE_PERSIST_DEBOUNCE_MS = 350;
@@ -26,8 +26,12 @@ export function createIntakeDraftController(store, deps) {
   function syncIntakeFormToSession(fieldId = null) {
     const state = store.getState();
     let session = state.session;
+    const roomNameEl = /** @type {HTMLInputElement|null} */ ($('room-name'));
     const description = /** @type {HTMLTextAreaElement|null} */ ($('description'));
     const surveyor = /** @type {HTMLInputElement|null} */ ($('surveyor'));
+    if (roomNameEl) {
+      session = setRoomName(session, roomNameEl.value);
+    }
     if (description) {
       session = setBasicDescription(session, description.value);
     }

@@ -49,7 +49,7 @@ describe('gate foto ampla + descrição', () => {
     assert.equal(r.ok, false);
     const adv = advanceFromIntake(s);
     assert.equal(adv.ok, false);
-    assert.match(adv.reason, /descrição/i);
+    assert.match(adv.reason, /cômodo|descrição|nome/i);
   });
 
   it('bloquear com só descrição (sem foto)', () => {

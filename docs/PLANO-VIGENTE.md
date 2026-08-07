@@ -3,6 +3,7 @@
 **Status:** 🔓 **único plano aberto** (atualizado 2026-08-07)  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md)  
+**Em curso:** [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) (Obra › Cômodo › Checklist)  
 **Manual do produto:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
 > Planos antigos permanecem em `docs/` como **histórico de implementação**. Não reabrir fases marcadas ✅ sem achado novo de campo ou pedido explícito do dono.
@@ -16,9 +17,14 @@
 | Núcleo as-built (3 leituras, mm, Int/Ext, export) | Estável |
 | Modos Guiado / Lista livre / Profissional | Entregues |
 | 11 perfis + 26 tipos de elemento + gating Pro | Entregue e commitado (§1 ✅) |
+| Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
 | Sync multi-dispositivo (D-S5) | **Não implementado** (§2) |
+
+### 0b. Hierarquia UX — ✅ Feito 2026-08-07
+
+Redesenho: **Obra › Cômodo › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação encadeados. Detalhe: [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md).
 
 Gate de regressão (após qualquer mudança):
 

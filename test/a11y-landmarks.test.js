@@ -78,7 +78,7 @@ describe('A11Y — landmarks e rótulos do documento', () => {
   });
 
   it('diálogos declaram role/aria-modal e têm saída (não prendem o usuário)', () => {
-    for (const id of ['onboarding-dialog', 'new-env-dialog']) {
+    for (const id of ['onboarding-dialog', 'new-env-dialog', 'new-project-dialog']) {
       const el = tagById(id);
       if (!el) continue;
       assert.match(el.attrs, /role="dialog"/, `${id} com role=dialog`);

@@ -21,11 +21,22 @@
           class="app-topbar-brand app-topbar-brand-btn"
           data-i18n="chrome.homeOpen"
           data-i18n-attr="aria-label"
-          aria-label="Ver ambientes"
+          aria-label="Projetos e cômodos — abrir lista"
         >
           Asbuildo
         </button>
-        <span id="topbar-env-name" class="app-topbar-env">—</span>
+        <button
+          type="button"
+          id="btn-open-home-context"
+          class="app-topbar-context"
+          data-i18n="chrome.homeOpen"
+          data-i18n-attr="aria-label"
+          aria-label="Projetos e cômodos — abrir lista"
+        >
+          <span id="topbar-project-name" class="app-topbar-project">Avulso</span>
+          <span class="app-topbar-sep" aria-hidden="true">›</span>
+          <span id="topbar-env-name" class="app-topbar-env">—</span>
+        </button>
         <div id="topbar-progress-wrap" class="app-topbar-progress" hidden>
           <div class="app-topbar-progress-track" aria-hidden="true">
             <span id="topbar-progress-bar" class="app-topbar-progress-fill"></span>
@@ -287,35 +298,37 @@
          lockBackground() precisa marcar como inert. -->
     <main id="app-main">
 
-    <!-- HOME (Ambientes) -->
+    <!-- HOME (Obra › Cômodo) -->
     <section id="panel-home" class="card hidden" aria-labelledby="home-heading" hidden>
       <div class="settings-header">
         <button type="button" id="btn-home-back" class="secondary" data-i18n="chrome.homeBack">
-          ← Voltar
+          ← Voltar ao cômodo
         </button>
-        <h2 id="home-heading" data-i18n="heading.home">Ambientes</h2>
+        <h2 id="home-heading" data-i18n="heading.home">Projetos e cômodos</h2>
         <button
           type="button"
           class="info-tip-btn"
           aria-expanded="false"
           aria-controls="info-library"
-        
           data-i18n="help.library"
           data-i18n-attr="aria-label"
-          aria-label="Ajuda: Ambientes salvos"
+          aria-label="Ajuda: Projetos e cômodos"
         >
           i
         </button>
       </div>
       <div id="info-library" class="info-tip-panel help-rule hidden" hidden>
-        Lista de cômodos neste navegador. <strong>Abrir</strong> troca o ambiente ativo sem apagar
-        os outros. O menu <strong>⋯</strong> em cada card tem renomear, mover de projeto e excluir.
-        Use <strong>+ Novo ambiente</strong> para outro cômodo; o atual continua na lista.
+        Hierarquia: <strong>Obra/projeto</strong> (ex. Casa Silva) agrupa
+        <strong>cômodos</strong> (ex. Cozinha). O <strong>checklist/perfil</strong> é só o
+        roteiro de medidas de cada cômodo — não é o nome do lugar. Tudo fica neste navegador.
       </div>
-      <p id="library-meta" class="help-rule" style="margin-top: 0.25rem"></p>
-      <div class="session-file-bar" style="margin: 0.5rem 0 0.75rem">
+      <p id="library-meta" class="help-rule hierarchy-hint" style="margin-top: 0.35rem">
+        <strong>Obra</strong> → <strong>Cômodo</strong> → checklist de medidas
+      </p>
+      <div class="session-file-bar home-primary-actions">
+        <button type="button" id="btn-new-project" class="secondary">+ Nova obra</button>
         <button type="button" id="btn-new-environment" data-i18n="form.btn.newEnvironment">
-          + Novo ambiente
+          + Novo cômodo
         </button>
       </div>
       <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
@@ -340,25 +353,73 @@
         </button>
       </div>
       <div id="info-intake-intro" class="info-tip-panel help-rule hidden" hidden>
-        A <strong>foto</strong> e a <strong>descrição</strong> registram o local (evidência). A IA
-        opcional pode <strong>sugerir</strong> módulos a partir das fotos, mas nunca inventa cotas
-        nem aplica mudanças sem confirmação. Você também pode escolher tudo manualmente.
+        Hierarquia: <strong>obra</strong> (cliente/endereço) › <strong>cômodo</strong> (nome
+        curto) › <strong>checklist</strong> (como medir). Foto + nome do cômodo liberam o guia. A
+        IA opcional só <strong>sugere</strong> módulos — nunca inventa mm nem aplica sozinha. A
+        foto é <strong>otimizada</strong> neste aparelho.
         <br /><br />
-        <strong>Persistência:</strong> cada ambiente fica na <strong>biblioteca</strong> deste
-        navegador (sobrevive a fechar o app). Abas do mesmo site <strong>reconciliam</strong> a
-        lista via storage; o ambiente aberto nesta aba continua carregável pelo id. A foto é
-        <strong>otimizada</strong>; se o espaço encher, o app tenta salvar
-        <strong>sem a foto</strong> (medidas intactas). Backup:
-        <strong>arquivo de sessão (.json)</strong>.
+        Tudo fica neste navegador. Backup: <strong>arquivo de sessão (.json)</strong>.
       </div>
 
-      <!-- Achado #13 da auditoria de fluidez: as duas coisas que realmente
-           liberam o botão de início (fotos + descrição) ficavam depois de 4
-           blocos administrativos (biblioteca/importação/recuperação/
-           privacidade) que não fazem sentido pra quem só quer começar um
-           levantamento novo. Reordenado — mesmos blocos, mesmos ids, só a
-           posição muda. -->
-      <div class="label-with-info" style="margin-top: 0.5rem">
+      <!-- Identidade: Obra › Cômodo (antes misturado com "descrição") -->
+      <fieldset class="identity-block" style="margin-top: 0.65rem">
+        <legend class="identity-legend">Onde estou medindo</legend>
+        <p class="help-rule identity-hint">
+          Obra agrupa cômodos · cômodo = nome na lista · checklist mais abaixo.
+        </p>
+        <div class="label-with-info">
+          <label for="intake-project-select">Obra / projeto</label>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-lbl-project"
+            data-i18n="help.library"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Projetos e cômodos"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-lbl-project" class="info-tip-panel help-rule hidden" hidden>
+          Ex.: Casa Silva, Apt 302. Opcional — cômodos avulsos ficam em “Avulsos”. Use
+          <strong>+ Nova obra</strong> na lista de projetos se preferir criar a obra primeiro.
+        </div>
+        <div class="identity-project-row">
+          <select id="intake-project-select">
+            <option value="">Avulso (sem obra)</option>
+          </select>
+          <button type="button" class="secondary" id="btn-intake-new-project">+ Obra</button>
+        </div>
+        <div class="label-with-info" style="margin-top: 0.55rem">
+          <label for="room-name">Nome do cômodo (obrigatório)</label>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-lbl-room-name"
+            data-i18n="help.description"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Nome do cômodo"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-lbl-room-name" class="info-tip-panel help-rule hidden" hidden>
+          Nome curto que aparece no topo e na lista: Cozinha, Salinha, Suíte master… Não confunda
+          com o checklist (perfil), que define <em>o que medir</em>.
+        </div>
+        <input
+          id="room-name"
+          type="text"
+          maxlength="80"
+          autocomplete="off"
+          placeholder="Ex.: Cozinha, Salinha, Banheiro social"
+          required
+        />
+      </fieldset>
+
+      <div class="label-with-info" style="margin-top: 0.75rem">
         <label for="photo-input" data-i18n="label.photos"
           >Fotos amplas do local (obrigatório · até 5)</label
         >
@@ -412,7 +473,7 @@
 
       <div class="label-with-info">
         <label for="description" data-i18n="label.description"
-          >Descrição básica do ambiente (obrigatória)</label
+          >Notas do local (opcional)</label
         >
         <button
           type="button"
@@ -421,20 +482,19 @@
           aria-controls="info-lbl-description"
           data-i18n="help.description"
           data-i18n-attr="aria-label"
-          aria-label="Ajuda: Descrição básica do ambiente (obrigatória)"
+          aria-label="Ajuda: Notas do local"
         >
           i
         </button>
       </div>
       <div id="info-lbl-description" class="info-tip-panel help-rule hidden" hidden>
-        Obrigatório. Escreva em uma frase o que é o cômodo (ex.: “Cozinha com geladeira, fogão e
-        janela na parede do fundo”). Aparece no relatório e ajuda a achar o ambiente na biblioteca.
-        Se estiver vazio, o pipeline de IA pode preencher com o resumo da análise das fotos — você
-        ainda pode editar.
+        Opcional. Detalhes livres (orientação, obstáculos, observação do cliente). O
+        <strong>nome do cômodo</strong> (campo acima) é o que identifica na lista. A IA pode
+        preencher notas se estiverem vazias — você edita quando quiser.
       </div>
       <textarea
         id="description"
-        placeholder="Ex.: Sala retangular com 1 porta e 2 janelas; ou cozinha com bancada e geladeira…"
+        placeholder="Ex.: janela na parede do fundo; geladeira embutida; cliente pediu armário até o teto…"
         data-i18n="form.placeholder.description"
         data-i18n-attr="placeholder"
       ></textarea>
@@ -510,12 +570,12 @@
 
       <div class="heading-with-info" style="margin-top: 1.25rem">
         <h3 data-i18n="heading.intake.scopeModules">
-          O que existe neste cômodo? (perfil + módulos)
+          Checklist: o que medir neste cômodo
         </h3>
         <button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="info-scope"
           data-i18n="help.scope"
           data-i18n-attr="aria-label"
-          aria-label="Ajuda: O que existe neste cômodo"
+          aria-label="Ajuda: Checklist de medidas"
         >
           i
         </button>
@@ -636,7 +696,7 @@
       </div>
 
       <div class="label-with-info">
-        <label for="cfg-profile">Perfil do ambiente</label>
+        <label for="cfg-profile">Checklist (tipo de roteiro)</label>
         <button
           type="button"
           class="info-tip-btn"
@@ -644,14 +704,14 @@
           aria-controls="info-lbl-cfg-profile"
           data-i18n="help.cfgProfile"
           data-i18n-attr="aria-label"
-          aria-label="Ajuda: Perfil do ambiente"
+          aria-label="Ajuda: Checklist de medidas"
         >
           i
         </button>
       </div>
       <div id="info-lbl-cfg-profile" class="info-tip-panel help-rule hidden" hidden>
-        Escolha o tipo de cômodo ou o perfil essencial (campo rápido). Isso já marca os módulos.
-        Depois você ainda pode ligar/desligar o que quiser.
+        Não é o nome do cômodo — é o <strong>roteiro de medidas</strong> (essencial, cozinha,
+        banheiro…). Marca módulos e quantidades; você ainda pode ajustar abaixo.
       </div>
       <!-- Sempre visível em Modo Profissional (não atrás do "i") — é a
            resposta direta a "devo escolher algo aqui?" (achado direto do
@@ -2412,8 +2472,44 @@
       </section>
     </section>
 
-    <!-- Diálogo: + Novo ambiente (nome obrigatório + chips) -->
+    <!-- Diálogos de criação (fora do main: lockBackground) -->
     </main>
+
+    <div
+      id="new-project-dialog"
+      class="app-dialog hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-project-heading"
+      hidden
+    >
+      <div
+        class="app-dialog-backdrop"
+        data-new-project-cancel
+        tabindex="-1"
+        aria-hidden="true"
+      ></div>
+      <div class="app-dialog-panel">
+        <h3 id="new-project-heading">Nova obra / projeto</h3>
+        <p class="help-rule">
+          Nome da obra ou cliente (ex.: Casa Silva, Apt 302). Em seguida você cria o
+          <strong>primeiro cômodo</strong>.
+        </p>
+        <label for="new-project-name">Nome da obra</label>
+        <input
+          id="new-project-name"
+          type="text"
+          maxlength="80"
+          autocomplete="off"
+          placeholder="Ex.: Casa Silva"
+        />
+        <p id="new-project-error" class="alert error hidden" role="alert"></p>
+        <div class="app-dialog-actions">
+          <button type="button" class="secondary" data-new-project-cancel>Cancelar</button>
+          <button type="button" id="btn-new-project-confirm">Continuar → cômodo</button>
+        </div>
+      </div>
+    </div>
 
     <div
       id="new-env-dialog"
@@ -2425,9 +2521,14 @@
     >
       <div class="app-dialog-backdrop" data-new-env-cancel tabindex="-1" aria-hidden="true"></div>
       <div class="app-dialog-panel">
-        <h3 id="new-env-heading" data-i18n="library.prompt.envName">
-          Nome do ambiente (obrigatório)
-        </h3>
+        <h3 id="new-env-heading" data-i18n="library.prompt.envName">Novo cômodo</h3>
+        <label for="new-env-project">Obra / projeto</label>
+        <select id="new-env-project">
+          <option value="">Avulso (sem obra)</option>
+        </select>
+        <p class="help-rule" style="margin-top: 0.35rem">
+          Nome curto do cômodo (não é o checklist de medidas).
+        </p>
         <div
           id="new-env-chips"
           class="new-env-chips"
@@ -2485,7 +2586,7 @@
             Outro
           </button>
         </div>
-        <label for="new-env-name">Nome</label>
+        <label for="new-env-name">Nome do cômodo</label>
         <input
           id="new-env-name"
           type="text"
@@ -2498,7 +2599,7 @@
           <button type="button" class="secondary" id="btn-new-env-cancel" data-new-env-cancel>
             Cancelar
           </button>
-          <button type="button" id="btn-new-env-confirm">Criar ambiente</button>
+          <button type="button" id="btn-new-env-confirm">Criar cômodo</button>
         </div>
       </div>
     </div>

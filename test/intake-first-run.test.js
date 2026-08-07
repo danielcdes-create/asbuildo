@@ -52,10 +52,12 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
       assert.equal(detailsOpen, false);
-      // Aceite N1: sem o details aberto, o intake não passa de ~3.100 px no
-      // viewport de campo (antes: 5.352 px medidos com tudo aberto).
+      // Aceite N1: sem o details aberto, o intake fica enxuto no viewport de
+      // campo (antes: 5.352 px). O bloco "Onde estou medindo" (obra+cômodo)
+      // adiciona ~150–200 px de propósito — teto 3.400 px ainda é ~1,6× menos
+      // que o intake original.
       const height = await page.evaluate(() => document.body.scrollHeight);
-      assert.ok(height < 3100, `intake de primeiro uso com ${height}px (esperado < 3100)`);
+      assert.ok(height < 3400, `intake de primeiro uso com ${height}px (esperado < 3400)`);
     } finally {
       await page.close();
     }

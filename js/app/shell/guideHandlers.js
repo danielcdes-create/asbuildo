@@ -12,6 +12,7 @@ import {
   goToReview,
   backToGuide,
   setBasicDescription,
+  setRoomName,
   setSurveyProfile,
   setSessionSettings,
   advanceFromIntake,
@@ -1075,9 +1076,13 @@ export function createGuideHandlers(api) {
 
   function onStartGuide() {
     intakeDraft.persistIntakeDraftNow();
-    let session = setBasicDescription(
-      getSession(),
-      /** @type {HTMLInputElement|null} */ ($('description'))?.value || ''
+    let session = getSession();
+    const roomInput = /** @type {HTMLInputElement|null} */ ($('room-name'));
+    const roomVal = roomInput?.value?.trim() || '';
+    if (roomVal) session = setRoomName(session, roomVal);
+    session = setBasicDescription(
+      session,
+      /** @type {HTMLTextAreaElement|null} */ ($('description'))?.value || ''
     );
     session = ensureScope(session);
     const profileId =

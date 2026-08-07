@@ -93,8 +93,21 @@ export function renderIntakeStage(ctx) {
   ctx.ensureSettings();
   ctx.ensureScope();
   const s = session.settings;
+  const named = String(session.roomName || '').trim();
+  const legacyDesc = String(session.basicDescription || '').trim();
+  const roomNameEl = $('room-name');
+  if (roomNameEl) {
+    // Prefer roomName. Só espelha a descrição legada quando ainda não há roomName
+    // (sessões antigas em que o "nome" vivia na descrição) — sem esvaziar as notas.
+    /** @type {HTMLInputElement} */ (roomNameEl).value = named || legacyDesc;
+  }
   const desc = $('description');
-  if (desc) /** @type {HTMLInputElement} */ (desc).value = session.basicDescription || '';
+  if (desc) {
+    // Notas = basicDescription sempre. Se o usuário ainda não tem roomName e a
+    // descrição legada está sendo mostrada no nome do cômodo, as notas ficam
+    // iguais à descrição até ele separar os campos (não apagar no re-render).
+    /** @type {HTMLTextAreaElement} */ (desc).value = session.basicDescription || '';
+  }
   const surveyor = $('surveyor');
   if (surveyor) /** @type {HTMLInputElement} */ (surveyor).value = session.surveyorName || '';
   // Controles de config global moram em Ajustes; ainda preenchemos os ids

@@ -305,6 +305,14 @@ export function createDomShell(ctx) {
     if (envEl) {
       envEl.textContent = title || t('chrome.noActiveEnv', loc);
     }
+    const projEl = $('topbar-project-name');
+    if (projEl) {
+      const meta =
+        typeof api.activeProjectMeta === 'function'
+          ? api.activeProjectMeta()
+          : { id: null, name: 'Avulso' };
+      projEl.textContent = meta?.name || 'Avulso';
+    }
     const progressWrap = $('topbar-progress-wrap');
     const progressBar = $('topbar-progress-bar');
     const progressText = $('topbar-progress-text');
@@ -498,7 +506,10 @@ export function createDomShell(ctx) {
   }
   api.closeSettingsPanel = closeSettingsPanel;
 
-  function openNewEnvironmentDialog() {
+  /**
+   * @param {{ projectId?: string, projectName?: string }|null} [opts]
+   */
+  function openNewEnvironmentDialog(opts = null) {
     const dlg = $('new-env-dialog');
     if (!dlg) return;
     const loc = getSession()?.settings?.locale;
@@ -509,6 +520,11 @@ export function createDomShell(ctx) {
       err.classList.add('hidden');
       err.textContent = '';
     }
+    api.fillProjectSelects?.(opts?.projectId || api.getPendingNewProject?.()?.id || '');
+    if (opts?.projectId != null) {
+      const sel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
+      if (sel) sel.value = opts.projectId || '';
+    }
     dlg.classList.remove('hidden');
     dlg.removeAttribute('hidden');
     applyChromeI18n(dlg, loc);
@@ -518,6 +534,29 @@ export function createDomShell(ctx) {
 
   function closeNewEnvironmentDialog() {
     const dlg = $('new-env-dialog');
+    if (!dlg) return;
+    dlg.classList.add('hidden');
+    dlg.setAttribute('hidden', '');
+  }
+
+  function openNewProjectDialog() {
+    const dlg = $('new-project-dialog');
+    if (!dlg) return;
+    const input = /** @type {HTMLInputElement|null} */ ($('new-project-name'));
+    if (input) input.value = '';
+    const err = $('new-project-error');
+    if (err) {
+      err.classList.add('hidden');
+      err.textContent = '';
+    }
+    dlg.classList.remove('hidden');
+    dlg.removeAttribute('hidden');
+    input?.focus();
+  }
+  api.openNewProjectDialog = openNewProjectDialog;
+
+  function closeNewProjectDialog() {
+    const dlg = $('new-project-dialog');
     if (!dlg) return;
     dlg.classList.add('hidden');
     dlg.setAttribute('hidden', '');
@@ -792,10 +831,22 @@ export function createDomShell(ctx) {
     api.renderClarifiedGalleries();
     api.renderSessionPhotoStrips();
     $('btn-new-environment')?.addEventListener('click', api.onNewSession);
+    $('btn-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
+    $('btn-intake-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
     $('btn-start')?.addEventListener('click', api.onStartGuide);
-    for (const id of ['description', 'surveyor', 'tolerance']) {
+    for (const id of ['room-name', 'description', 'surveyor', 'tolerance']) {
       $(id)?.addEventListener('input', () => intakeDraft.queueIntakeDraftPersist(id));
     }
+    $('room-name')?.addEventListener('change', () => {
+      intakeDraft.persistIntakeDraftNow();
+      api.updateAppChrome?.();
+    });
+    $('intake-project-select')?.addEventListener('change', () => {
+      const sel = /** @type {HTMLSelectElement|null} */ ($('intake-project-select'));
+      const pid = sel?.value || '';
+      const pname = sel?.selectedOptions?.[0]?.textContent || '';
+      api.assignActiveRoomToProject?.(pid, pid ? pname : '');
+    });
     for (const id of ['cfg-unit', 'cfg-precision', 'cfg-object-order', 'cfg-room-order']) {
       $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
     }
@@ -886,6 +937,7 @@ export function createDomShell(ctx) {
     $('btn-open-settings-from-chip')?.addEventListener('click', () => api.openSettingsPanel?.());
     $('btn-settings-back')?.addEventListener('click', () => api.closeSettingsPanel?.());
     $('btn-open-home')?.addEventListener('click', () => api.openHomeView?.());
+    $('btn-open-home-context')?.addEventListener('click', () => api.openHomeView?.());
     $('btn-home-back')?.addEventListener('click', () => api.closeHomeView?.());
     $('expert-mode-suggest-enable')?.addEventListener('click', () => {
       setExpertModeEnabled(true);
@@ -905,9 +957,39 @@ export function createDomShell(ctx) {
     document.querySelectorAll('[data-help-close]').forEach((el) => {
       el.addEventListener('click', () => api.closeHelpDrawer?.());
     });
-    // Diálogo + Novo ambiente
+    // Diálogos Nova obra / Novo cômodo
     document.querySelectorAll('[data-new-env-cancel]').forEach((el) => {
-      el.addEventListener('click', () => closeNewEnvironmentDialog());
+      el.addEventListener('click', () => {
+        api.setPendingNewProject?.(null);
+        closeNewEnvironmentDialog();
+      });
+    });
+    document.querySelectorAll('[data-new-project-cancel]').forEach((el) => {
+      el.addEventListener('click', () => closeNewProjectDialog());
+    });
+    $('btn-new-project-confirm')?.addEventListener('click', () => {
+      const input = /** @type {HTMLInputElement|null} */ ($('new-project-name'));
+      const name = input?.value?.trim() || '';
+      const err = $('new-project-error');
+      const r = api.confirmNewProjectName?.(name);
+      if (!r?.ok) {
+        if (err) {
+          err.textContent = 'Informe o nome da obra (ex.: Casa Silva).';
+          err.classList.remove('hidden');
+        }
+        return;
+      }
+      closeNewProjectDialog();
+      openNewEnvironmentDialog({
+        projectId: r.project.id,
+        projectName: r.project.name,
+      });
+    });
+    $('new-project-name')?.addEventListener('keydown', (ev) => {
+      if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') {
+        ev.preventDefault();
+        $('btn-new-project-confirm')?.click();
+      }
     });
     $('new-env-chips')?.addEventListener('click', (ev) => {
       const btn = /** @type {HTMLElement|null} */ (
@@ -918,8 +1000,7 @@ export function createDomShell(ctx) {
       const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
       if (input) {
         input.value = name;
-        if (!name) input.focus();
-        else input.focus();
+        input.focus();
       }
     });
     $('btn-new-env-confirm')?.addEventListener('click', () => {
@@ -933,7 +1014,17 @@ export function createDomShell(ctx) {
         }
         return;
       }
-      const r = api.createNewEnvironmentWithName?.(name);
+      const projSel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
+      const projectId = projSel?.value || '';
+      const pending = api.getPendingNewProject?.();
+      const projectName =
+        pending && pending.id === projectId
+          ? pending.name
+          : projSel?.selectedOptions?.[0]?.textContent || '';
+      const r = api.createNewEnvironmentWithName?.(name, {
+        projectId: projectId || null,
+        projectName: projectId ? projectName : null,
+      });
       if (r && !r.ok) {
         if (err) {
           err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);

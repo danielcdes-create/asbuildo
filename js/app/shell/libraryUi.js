@@ -14,10 +14,14 @@ import {
   groupEntriesByProject,
   listProjects,
   createProjectId,
-  NO_PROJECT_LABEL,
 } from '../../domain/sessionLibrary.js';
+import { setRoomName } from '../../domain/session.js';
 import { exportHumanReport } from '../../domain/export.js';
 import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
+
+/** Prefill ao encadear "Nova obra" → "Novo cômodo" (efêmero). */
+/** @type {{ id: string, name: string }|null} */
+let pendingNewProject = null;
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -260,29 +264,31 @@ export function createLibraryUi(api) {
   }
 
   /**
-   * Cria um projeto e move o ambiente (ou só cria via move).
-   * Botão de cabeçalho: cria projeto vazio? Melhor: pede nome e move o ativo se houver.
-   * @param {string|null} [entryId]
+   * Fluxo "Nova obra": abre diálogo (ou encadeia se name já veio).
+   * @param {{ name?: string }|null} [opts]
    */
-  function onNewProject(entryId) {
-    const loc = locale();
-    const name = prompt(t('library.prompt.newProject', loc), '');
-    if (name == null) return;
-    const trimmed = String(name).trim();
-    if (!trimmed) return;
-    const pid = ctx.storage.createProjectId ? ctx.storage.createProjectId() : createProjectId();
-    const targetId =
-      entryId || store.getState().library?.activeId || store.getState().library?.entries?.[0]?.id;
-    if (!targetId) {
-      // Sem ambientes: nada a associar; feedback neutro
-      showLibraryMsg('success', t('library.msg.movedProject', loc, { name: trimmed }));
+  function beginNewProjectFlow(opts = null) {
+    pendingNewProject = null;
+    if (opts?.name && String(opts.name).trim()) {
+      pendingNewProject = { id: createProjectId(), name: String(opts.name).trim() };
+      api.openNewEnvironmentDialog?.({
+        projectId: pendingNewProject.id,
+        projectName: pendingNewProject.name,
+      });
       return;
     }
-    store.setState({
-      library: ctx.storage.setLibraryEntryProject(targetId, pid, trimmed),
-    });
-    showLibraryMsg('success', t('library.msg.movedProject', loc, { name: trimmed }));
-    renderLibraryPanel();
+    api.openNewProjectDialog?.();
+  }
+
+  /**
+   * Confirma nome da obra e prepara pending para o próximo cômodo.
+   * @param {string} projectName
+   */
+  function confirmNewProjectName(projectName) {
+    const trimmed = String(projectName || '').trim();
+    if (!trimmed) return { ok: false, reason: 'name_required' };
+    pendingNewProject = { id: createProjectId(), name: trimmed };
+    return { ok: true, project: pendingNewProject };
   }
 
   /**
@@ -362,6 +368,58 @@ export function createLibraryUi(api) {
     }
   }
 
+  /**
+   * Preenche selects de obra (intake + diálogo de novo cômodo).
+   * @param {string|null|undefined} selectedId
+   */
+  function fillProjectSelects(selectedId) {
+    const libraryState = store.getState().library || ctx.storage.loadLibrary();
+    const projects = listProjects(libraryState);
+    const selId = typeof selectedId === 'string' ? selectedId : '';
+    for (const selectId of ['intake-project-select', 'new-env-project']) {
+      const sel = /** @type {HTMLSelectElement|null} */ ($(selectId));
+      if (!sel) continue;
+      const prev = sel.value;
+      sel.innerHTML = '';
+      const optNone = document.createElement('option');
+      optNone.value = '';
+      optNone.textContent = 'Avulso (sem obra)';
+      sel.appendChild(optNone);
+      for (const p of projects) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        sel.appendChild(opt);
+      }
+      if (pendingNewProject && !projects.some((p) => p.id === pendingNewProject.id)) {
+        const opt = document.createElement('option');
+        opt.value = pendingNewProject.id;
+        opt.textContent = pendingNewProject.name;
+        sel.appendChild(opt);
+      }
+      const want = selId || prev || pendingNewProject?.id || '';
+      if (want && [...sel.options].some((o) => o.value === want)) sel.value = want;
+      else sel.value = '';
+    }
+  }
+
+  /**
+   * Obra do cômodo ativo (índice da biblioteca).
+   * @returns {{ id: string|null, name: string }}
+   */
+  function activeProjectMeta() {
+    const libraryState = store.getState().library || ctx.storage.loadLibrary();
+    const activeId = libraryState.activeId || getSession()?.id;
+    const entry = (libraryState.entries || []).find((e) => e.id === activeId);
+    if (entry?.projectId) {
+      return {
+        id: entry.projectId,
+        name: String(entry.projectName || entry.projectId).trim() || 'Obra',
+      };
+    }
+    return { id: null, name: 'Avulso' };
+  }
+
   function renderLibraryPanel() {
     const list = $('library-list');
     const meta = $('library-meta');
@@ -370,54 +428,85 @@ export function createLibraryUi(api) {
     const libraryState = store.getState().library;
     const entries = libraryState.entries || [];
     const loc = locale();
+    const active = entries.find((e) => e.id === libraryState.activeId);
     if (meta) {
-      meta.textContent =
-        entries.length === 0
-          ? t('library.meta.empty', loc)
-          : t('library.meta.count', loc, {
-              count: String(entries.length),
-              title: entries.find((e) => e.id === libraryState.activeId)?.title || '—',
-            });
+      if (entries.length === 0) {
+        // Mantém chave i18n library.meta.empty (gate residual-gallery-i18n).
+        meta.textContent = t('library.meta.empty', loc);
+      } else {
+        meta.innerHTML =
+          `<strong>Obra</strong> → <strong>Cômodo</strong> → checklist · ${entries.length} cômodo(s)` +
+          (active ? ` · ativo: <em>${escapeHtml(active.title || '—')}</em>` : '');
+      }
     }
+    fillProjectSelects(active?.projectId || null);
     renderRecoveryCenter();
     if (entries.length === 0) {
-      list.innerHTML = `<p style="color:var(--muted);font-size:0.88rem;margin:0">${escapeHtml(
-        t('library.emptyList', loc)
-      )}</p>`;
+      list.innerHTML = `<div class="library-empty-state">
+        <p class="library-empty-title">Nenhuma obra ainda</p>
+        <p class="help-rule">Crie uma <strong>obra</strong> (ex.: Casa Silva) e o primeiro
+        <strong>cômodo</strong> (ex.: Cozinha). O checklist de medidas fica no Escopo.</p>
+        <div class="home-primary-actions">
+          <button type="button" class="library-start-project">+ Nova obra</button>
+          <button type="button" class="secondary library-start-room">+ Só um cômodo avulso</button>
+        </div>
+      </div>`;
+      list.querySelector('.library-start-project')?.addEventListener('click', () =>
+        api.openNewProjectDialog?.()
+      );
+      list.querySelector('.library-start-room')?.addEventListener('click', () =>
+        api.openNewEnvironmentDialog?.()
+      );
       return;
     }
-    const noProjectLabel = t('library.project.none', loc) || NO_PROJECT_LABEL;
+    const noProjectLabel = 'Avulsos (sem obra)';
     const groups = groupEntriesByProject(entries, { noProjectLabel });
-    const toolbar = `<div class="library-project-actions" style="margin-bottom:0.35rem">
-      <button type="button" class="secondary library-new-project">${escapeHtml(t('library.btn.newProject', loc))}</button>
-    </div>`;
-    list.innerHTML =
-      toolbar +
-      groups
-        .map((g) => {
-          const isNamed = Boolean(g.projectId);
-          const name = g.projectName || noProjectLabel;
-          const countLabel = t('library.project.count', loc, {
-            count: String(g.entries.length),
-          });
-          const headerActions = isNamed
-            ? `<div class="library-project-actions">
-            <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}" aria-label="${escapeHtml(t('library.btn.renameProjectAria', loc, { name }))}">${escapeHtml(t('library.btn.renameProject', loc))}</button>
-            <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}" aria-label="${escapeHtml(t('library.btn.exportProjectAria', loc, { name }))}">${escapeHtml(t('library.btn.exportProject', loc))}</button>
+    // Obras nomeadas primeiro; avulsos por último
+    const ordered = [
+      ...groups.filter((g) => g.projectId),
+      ...groups.filter((g) => !g.projectId),
+    ];
+    list.innerHTML = ordered
+      .map((g) => {
+        const isNamed = Boolean(g.projectId);
+        const name = g.projectName || noProjectLabel;
+        const countLabel = `${g.entries.length} cômodo${g.entries.length === 1 ? '' : 's'}`;
+        const headerActions = isNamed
+          ? `<div class="library-project-actions">
+            <button type="button" class="secondary library-add-room-to-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">+ Cômodo</button>
+            <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Renomear obra</button>
+            <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Exportar obra</button>
           </div>`
-            : '';
-          return `<div class="library-project-group" data-project-id="${escapeHtml(g.projectId || '')}">
+          : `<div class="library-project-actions">
+            <button type="button" class="secondary library-add-room-loose">+ Cômodo avulso</button>
+          </div>`;
+        return `<div class="library-project-group${isNamed ? '' : ' library-project-group--loose'}" data-project-id="${escapeHtml(g.projectId || '')}">
         <div class="library-project-header">
-          <p class="library-project-title">${escapeHtml(name)}<span class="library-project-meta">${escapeHtml(countLabel)}</span></p>
+          <p class="library-project-title">${isNamed ? '📁 ' : '📎 '}${escapeHtml(name)}<span class="library-project-meta">${escapeHtml(countLabel)}</span></p>
           ${headerActions}
         </div>
-        ${g.entries.map((e) => renderLibraryItemHtml(e, libraryState.activeId, loc)).join('')}
+        <div class="library-room-grid">
+          ${g.entries.map((e) => renderLibraryItemHtml(e, libraryState.activeId, loc)).join('')}
+        </div>
       </div>`;
-        })
-        .join('');
+      })
+      .join('');
 
-    list.querySelectorAll('.library-new-project').forEach((btn) => {
-      btn.addEventListener('click', () => onNewProject(null));
+    list.querySelectorAll('.library-add-room-to-project').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-project-id') || '';
+        const pname = btn.getAttribute('data-project-name') || '';
+        if (pid) {
+          pendingNewProject = { id: pid, name: pname };
+          api.openNewEnvironmentDialog?.({ projectId: pid, projectName: pname });
+        }
+      });
+    });
+    list.querySelectorAll('.library-add-room-loose').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        pendingNewProject = null;
+        api.openNewEnvironmentDialog?.({ projectId: '' });
+      });
     });
     list.querySelectorAll('.library-rename-project').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -453,10 +542,18 @@ export function createLibraryUi(api) {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
         const cur = libraryState.entries.find((e) => e.id === id);
-        const title = prompt(t('library.prompt.rename', locale()), cur?.title || '');
+        const title = prompt('Nome do cômodo:', cur?.title || '');
         if (title == null) return;
-        store.setState({ library: ctx.storage.renameLibraryEntry(id, title) });
+        const trimmed = String(title).trim();
+        if (!trimmed) return;
+        store.setState({ library: ctx.storage.renameLibraryEntry(id, trimmed) });
+        // Se for o cômodo ativo, sincroniza roomName no body
+        if (id === getSession()?.id) {
+          store.setState({ session: setRoomName(getSession(), trimmed) });
+          api.persist();
+        }
         renderLibraryPanel();
+        api.updateAppChrome?.();
       });
     });
     list.querySelectorAll('.library-move-project').forEach((btn) => {
@@ -717,10 +814,11 @@ export function createLibraryUi(api) {
   }
 
   /**
-   * Cria sessão nova com nome explícito (nunca perfil como título).
+   * Cria sessão nova com nome de cômodo explícito e obra opcional.
    * @param {string} roomName
+   * @param {{ projectId?: string|null, projectName?: string|null }} [projectOpts]
    */
-  function createNewEnvironmentWithName(roomName) {
+  function createNewEnvironmentWithName(roomName, projectOpts = {}) {
     const trimmed = String(roomName || '').trim();
     if (!trimmed) {
       showLibraryMsg('error', t('library.msg.envNameRequired', locale()));
@@ -737,22 +835,36 @@ export function createLibraryUi(api) {
       ctx.storage.saveSessionToLibrary(session);
     }
     const fresh = createSessionWithFirstRunDefaults();
-    store.setState({
-      session: {
+    const withName = setRoomName(
+      {
         ...fresh,
-        basicDescription: trimmed,
+        basicDescription: '',
       },
+      trimmed
+    );
+    store.setState({
+      session: withName,
       stepIndex: 0,
       lastStorageError: null,
     });
+    // Grava no índice com o título do cômodo
     api.persist();
+    // Vínculo de obra (índice) — usa pending ou opts do diálogo
+    const pid =
+      (typeof projectOpts.projectId === 'string' && projectOpts.projectId.trim()) ||
+      pendingNewProject?.id ||
+      '';
+    const pname =
+      (typeof projectOpts.projectName === 'string' && projectOpts.projectName.trim()) ||
+      pendingNewProject?.name ||
+      '';
+    if (pid) {
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(withName.id, pid, pname || pid),
+      });
+    }
+    pendingNewProject = null;
     api.resetIllustratedReportState?.();
-    // Fecha o anotador de fotos ao trocar de sessão: diferente do lightbox,
-    // o overlay do anotador não trava o fundo (inert) enquanto aberto — se
-    // ficasse aberto com um onSave pendente e o usuário trocasse de sessão
-    // (o fundo continua clicável), "Salvar marcação" gravaria a foto anotada
-    // na sessão NOVA em vez da sessão de origem (vazamento entre clientes,
-    // achado real da revisão final). Fechar aqui invalida esse onSave.
     closePhotoAnnotator();
     api.renderIntake();
     api.closeHomeView();
@@ -761,9 +873,36 @@ export function createLibraryUi(api) {
     return { ok: true };
   }
 
+  /**
+   * Troca a obra do cômodo ativo a partir do select do intake.
+   * @param {string} projectId
+   * @param {string} [projectName]
+   */
+  function assignActiveRoomToProject(projectId, projectName) {
+    const session = getSession();
+    if (!session?.id) return;
+    const pid = String(projectId || '').trim();
+    if (!pid) {
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(session.id, null, null),
+      });
+    } else {
+      const projects = listProjects(store.getState().library || ctx.storage.loadLibrary());
+      const known = projects.find((p) => p.id === pid);
+      const pname = String(projectName || known?.name || '').trim() || pid;
+      store.setState({
+        library: ctx.storage.setLibraryEntryProject(session.id, pid, pname),
+      });
+    }
+    renderLibraryPanel();
+    api.updateAppChrome?.();
+  }
+
   return {
     renderRecoveryCenter,
     renderLibraryPanel,
+    fillProjectSelects,
+    activeProjectMeta,
     openLibrarySession,
     onRestoreSnapshotAsNew,
     onCompareSnapshot,
@@ -775,5 +914,12 @@ export function createLibraryUi(api) {
     onRestoreLibraryBackup,
     onNewSession,
     createNewEnvironmentWithName,
+    beginNewProjectFlow,
+    confirmNewProjectName,
+    assignActiveRoomToProject,
+    getPendingNewProject: () => pendingNewProject,
+    setPendingNewProject: (p) => {
+      pendingNewProject = p;
+    },
   };
 }
