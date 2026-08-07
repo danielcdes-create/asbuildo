@@ -10,8 +10,9 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 | Documento | Conteúdo |
 | --------- | -------- |
+| **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** | **Guia de obra** (hierarquia, modo, convenção, checklist de visita) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | **Único plano aberto** (higiene, D-S5 sob pedido, opcionais) |
+| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | **Único plano aberto** (D-S5 sob pedido; hierarquia/modo já entregues) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
 | **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
@@ -98,10 +99,14 @@ e limpar todas as chaves/caches Asbuildo.
 **Convenção:** origem na entrada → perímetro **anti-horário** → alturas do **NPA** para cima → face **Int** (dentro) por padrão.
 No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a seta anti-horária.
 
-**Glossário rápido (intake):**
+**Glossário rápido:**
 
 | No app               | Significado                                              |
 | -------------------- | -------------------------------------------------------- |
+| **Obra**             | Pasta do cliente/endereço (agrupa cômodos)               |
+| **Cômodo**           | Nome curto da unidade de medição (`roomName`)            |
+| **Como medir**       | Guiado / Lista livre / Profissional (workflow)           |
+| **Checklist**        | Perfil + módulos — o *que* medir, não o nome do lugar    |
 | **Pares no piso**    | 2 pontos no chão + distância (se o piso “anda”)          |
 | **Paredes p/ prumo** | Trecho de parede para ver se “cai” (não é pano de prato) |
 | **Vãos cortina**     | Cortina/persiana/rolo — **não substitui** o módulo Porta |
@@ -115,7 +120,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | Medidas            | 3 leituras → as-built (média/mediana) + seguro (mín); recoleta se spread alto — **tolerância maior na trena** que no laser, e **"Aceitar assim mesmo"** libera o ponto com ressalva registrada em todos os exports    |
 | Voz (opcional)     | **🎤 Falar leitura** preenche a próxima leitura vazia pela Web Speech API do browser (some onde não há suporte; nunca inventa número)                                                                              |
 | Backup             | **Backup de todos os ambientes** num `.json` (sem fotos por padrão) + restaurar como novos; lembrete na revisão se passar 30 dias                                                                                  |
-| Ambientes          | Biblioteca multi-cômodo no **localStorage**; rename/abrir/apagar                                                                                                                                                   |
+| Obras e cômodos    | Home **Projetos e cômodos** (obra › cômodo); empty state ilustrado; rename/abrir/mover de obra/apagar                                                                                                                |
 | Multi-aba          | Reconcilia via `storage`; **merge de medidas** no mesmo id (união + completude/`updatedAt`); banner dispensável                                                                                                    |
 | Guia               | `currentStepId` na sessão — F5 / reabrir retoma a etapa; checklist da revisão **abre** o ponto                                                                                                                     |
 | Foto               | Otimizada e validada por política única: data URL JPEG/PNG/WebP/GIF, MIME + assinatura mágica + teto; sem SVG/URL remota                                                                                           |

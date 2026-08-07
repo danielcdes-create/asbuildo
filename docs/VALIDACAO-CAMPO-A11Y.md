@@ -18,7 +18,8 @@
 
 Percorra com o leitor ligado e **só o teclado** (sem mouse):
 
-- [ ] `Tab` a partir do topo alcança: abas de estágio → fotos → descrição → seletor de modo → perfil → "Continuar para o guia". Nada é pulado nem fica preso.
+- [ ] `Tab` a partir do topo alcança: abas de estágio → obra/cômodo (identidade) → fotos → notas (opc.) → modo de medição → checklist/perfil → "Continuar para o guia". Nada é pulado nem fica preso.
+- [ ] Logo Asbuildo e breadcrumb **Obra › Cômodo** abrem a Home; empty state e botões “Nova obra” / “Novo cômodo” são anunciados com nomes úteis.
 - [ ] O comando de landmarks (NVDA: `D`) encontra **banner** (topo) e **main** (conteúdo).
 - [ ] Entrando no guia, o leitor anuncia o título da etapa e o progresso ("x de y pontos").
 - [ ] Nos campos de leitura, o leitor lê "Leitura 1/2/3" — não apenas "edição".

@@ -41,27 +41,45 @@ Opcionalmente, no intake, um **pipeline de IA** (Grok Imagine + visão) ajuda a 
 
 ## 2. Fluxo do usuário
 
+### Hierarquia mental (obrigatória para ler o resto)
+
 ```
-1. INTAKE                    2. GUIA FILTRADO           3. REVISÃO / EXPORT
-┌────────────────────┐       ┌──────────────────┐       ┌────────────────────┐
-│ Foto ampla         │       │ Perfil+módulos   │       │ Tabela as-built    │
-│ Descrição          │  →    │ Qtd de elementos │  →    │ Planta 2D à escala │
-│ Biblioteca         │       │ 3 leituras/N/A   │       │ Desnível piso/parede│
-│ Perfil/SI          │       │ Anexos de foto   │       │ Inclinação teto    │
-│ IA escopo (opc.)   │       │ Int/Ext          │       │ Auditoria sessão   │
-└────────────────────┘       └──────────────────┘       │ Arquivo de sessão  │
-                                                         │ Relatório/CAD/JSON │
-                                                         └────────────────────┘
+Obra / projeto     →  Casa Silva, Apt 302
+  └── Cômodo       →  nome curto (Salinha, Cozinha) = session.roomName
+        └── Como medir  →  Guiado | Lista livre | Profissional
+              └── Checklist →  perfil + módulos + quantidades
 ```
 
-### Gate obrigatório
+- **Obra** agrupa cômodos (índice da biblioteca: `projectId` / `projectName`).
+- **Cômodo** é a unidade de medição; o nome **não** é o checklist.
+- **Notas do local** (`basicDescription`) são opcionais; legados que só tinham descrição ainda contam como identidade no gate.
+- **Home** (`#panel-home`, logo Asbuildo ou breadcrumb do topo): **Projetos e cômodos** — não fica embutida no Escopo.
 
-Sem **foto ampla** e **descrição** não se acessa o guia de medidas.  
+Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
 
-A lista de passos vem do **perfil + módulos + quantidades**. Isso pode ser:
+```
+0. HOME                      1. ESCOPO                    2. MEDIR                   3. REVISÃO
+┌──────────────────┐       ┌────────────────────┐       ┌──────────────────┐       ┌────────────────────┐
+│ Obras e cômodos  │       │ Obra + nome cômodo │       │ 3 leituras / N/A │       │ Tabela as-built    │
+│ + Nova obra      │  →    │ Fotos amplas       │  →    │ Guiado/Lista/Pro │       │ Planta / elevação  │
+│ + Novo cômodo    │       │ Notas (opc.)       │       │ Int/Ext, anexos  │       │ Desníveis / teto   │
+│ (modo na criação)│       │ Como medir (ajuste)│       │                  │       │ Auditoria / export │
+└──────────────────┘       │ Checklist (perfil) │       └──────────────────┘       └────────────────────┘
+                           │ IA escopo (opc.)   │
+                           └────────────────────┘
+```
+
+### Gate obrigatório (entrar em Medir)
+
+Sem **≥1 foto ampla** e **identidade do cômodo** não se acessa o guia.
+
+- Identidade = `roomName` **ou**, em sessões legadas, `basicDescription` não vazia (`resolveRoomName` / `hasRoomIdentity` em `sessionStages.js`).
+- Notas do local sozinhas, se o usuário já preencheu **nome do cômodo**, não substituem o nome.
+
+A lista de passos vem do **perfil + módulos + quantidades** (e, no Pro, da sequência livre). Isso pode ser:
 
 1. **Manual** (padrão, sempre disponível), ou  
-2. **Sugerido pela IA de escopo** (opcional). Após o pipeline, o app **auto-preenche** módulos/quantidades no escopo (`applyAnalysisToSession`); o usuário pode ajustar checkboxes e usar **Reaplicar** a qualquer momento.
+2. **Sugerido pela IA de escopo** (opcional). Após o pipeline, o app **preenche sugestão** de módulos/quantidades; aplicar exige clique + confirmação (nunca autoaplica).
 
 A IA **não** preenche leituras em mm.
 
@@ -336,21 +354,23 @@ customizado só é usado quando for HTTPS (sem credenciais/query/fragmento) e
 `custom-https`, sem revelar a URL. Não há fallback runtime para xsearch nem
 caminho pessoal hardcoded.
 
-### Biblioteca de ambientes (localStorage)
+### Biblioteca de obras e cômodos (localStorage)
 
 | Chave | Conteúdo |
 |-------|----------|
-| `asbuildo_library_v1` | Índice: `activeId` + entradas (título, perfil, updatedAt, …) |
-| `asbuildo_sess_{id}` | Corpo **completo** da sessão (foto + anexos + medidas) |
+| `asbuildo_library_v1` | Índice: `activeId` + entradas (título, perfil, `projectId`/`projectName`, updatedAt, …) |
+| `asbuildo_sess_{id}` | Corpo **completo** da sessão (`roomName`, foto + anexos + medidas, …) |
 | `asbuildo_session_v1` | Espelho **enxuto** da ativa (compat legado): **sem** `widePhotoDataUrl` nem anexos de etapa; medidas numéricas intactas (`leanMirrorSession`) |
-| `asbuildo_snapshots_v1` | Até **8** snapshots leves (D-S3) antes de “Novo ambiente” — medidas sem data URLs |
+| `asbuildo_snapshots_v1` | Até **8** snapshots leves (D-S3) antes de “Novo cômodo” — medidas sem data URLs |
 
 **Cota (D-S1):** `storageQuota.js` estima bytes das chaves Asbuildo. Soft ~70% / hard ~90% de 5 MiB típico. Banners no intake e na revisão (`#storage-quota-banner*`) + aviso no `persist` quando soft/hard.
 
-**Operações na UI (intake):**
+**Operações na UI (Home — Projetos e cômodos):**
 
-- Listar / Abrir / Renomear / Apagar  
-- **+ Novo ambiente** (o atual **permanece** na lista; grava snapshot leve D-S3)  
+- Listar por **obra** (grupos) + **avulsos**; empty state ilustrado quando vazio  
+- **+ Nova obra** → em seguida diálogo de **primeiro cômodo** (nome + modo de medição)  
+- **+ Novo cômodo** (obra opcional, nome, modo) — o atual permanece na lista; grava snapshot leve D-S3  
+- Abrir / renomear cômodo / mover de obra / apagar (menu **⋯**)  
 - Importar / Baixar arquivo de sessão `.json`; o padrão seguro omite toda mídia,
   e a opção “com mídia” é separada e confirmada  
 - Importação tem três modos explícitos: **novo ambiente** (ID novo, padrão),
@@ -358,7 +378,7 @@ caminho pessoal hardcoded.
   diff. Corpos sem ID são rejeitados no arquivo; slots locais legados sem ID
   são reparados no próprio slot e auditados.
 
-**Rename:** título custom no índice **sobrevive** a novos saves (medidas/foto).
+**Título na lista:** preferência `session.roomName`; se vazio, legados usam `basicDescription`. Com `roomName` explícito, o título da lista acompanha o nome do cômodo a cada save.
 
 ### Central de privacidade
 
@@ -415,8 +435,8 @@ caminho pessoal hardcoded.
 ### Foto
 
 1. No intake: até **5 fotos amplas** (`widePhotos`, ordem anti-horária desde a entrada); cada uma é **redimensionada** e **JPEG**.  
-2. Gate para **entrar** no guia: `hasWidePhoto` (≥1 JPEG/PNG/WebP/GIF) + descrição.  
-3. **Continuar** mid-guia/revisão: `canContinueSurvey` — após strip de cota **não expulsa** se a descrição permanece (reanexe foto como evidência quando puder).  
+2. Gate para **entrar** no guia: `hasWidePhoto` (≥1 JPEG/PNG/WebP/GIF) + **identidade do cômodo** (`hasRoomIdentity` = `roomName` ou descrição legada).  
+3. **Continuar** mid-guia/revisão: `canContinueSurvey` — após strip de cota **não expulsa** se a identidade do cômodo permanece (reanexe foto como evidência quando puder).  
 4. Se `QuotaExceededError`: remove fotos amplas, croquis Imagine e anexos; **medidas preservadas**.  
 5. Pipeline IA: só fotos amplas do intake (máx. 5, CCW); Imagine **por foto**, análise conjunta; croquis salvos mesmo se a análise falhar.
 
@@ -517,7 +537,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionPhotos.js` | Fotos amplas (intake) + croquis Imagine; gate `hasWidePhoto` (data:image) |
 | `sessionScope.js` | Perfil, módulos, quantidades da sessão (`setSurveyProfile`/`Module`/`Quantity`) |
 | `sessionMeasures.js` | Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (triple measure), N/A, face, anexos de foto, checklist "o que falta" — o maior dos 5, mas ainda uma responsabilidade só (`MeasureEntry`) |
-| `sessionStages.js` | Gates de navegação intake→guia→revisão, settings da sessão, `currentStepId`, auditoria sob demanda (depende de `sessionPhotos.js` para o gate `hasWidePhoto`) |
+| `sessionStages.js` | Gates de navegação Escopo→Medir→Revisão, `roomName`/`resolveRoomName`/`hasRoomIdentity`, settings, `currentStepId`, auditoria sob demanda (depende de `sessionPhotos.js` para `hasWidePhoto`) |
 | `sessionSlopes.js` | Inclinações de teto: pontos coletados, registrar/remover |
 
 #### Sessão — biblioteca, persistência e histórico (6 arquivos)
@@ -855,8 +875,9 @@ asbuildo/
 ├── test/                          # node:test + Playwright E2E — 89 arquivos *.test.js (§11)
 │
 ├── docs/
+│   ├── GUIA-DE-CAMPO.md           #   guia de obra (hierarquia, modo, convenção, visita)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-VIGENTE.md           #   único plano aberto (higiene + D-S5 sob pedido)
+│   ├── PLANO-VIGENTE.md           #   único plano aberto (D-S5 sob pedido)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (canônico, P1–P3 + "já resolvido")
 │   ├── D-S5-SYNC-LAN.md           #   anexo técnico do D-S5 (design; prioridade no PLANO-VIGENTE)
 │   ├── PLANO-*.md (demais)        #   histórico fechado — não reabrir sem achado novo

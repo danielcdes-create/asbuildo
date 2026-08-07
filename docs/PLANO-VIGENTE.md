@@ -3,8 +3,7 @@
 **Status:** 🔓 **único plano aberto** (atualizado 2026-08-07)  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md)  
-**Em curso:** [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) (Obra › Cômodo › Checklist)  
-**Manual do produto:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
+**Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
 > Planos antigos permanecem em `docs/` como **histórico de implementação**. Não reabrir fases marcadas ✅ sem achado novo de campo ou pedido explícito do dono.
 

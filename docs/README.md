@@ -12,9 +12,11 @@ Auditoria que consolidou os planos: **[AUDITORIA-PLANOS-2026-08-07.md](./AUDITOR
 
 | Arquivo | Descrição |
 |---------|-----------|
+| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** | **Guia de obra** — hierarquia, modo, convenção, checklist de visita |
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
+| [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) | Histórico: Obra › Cômodo › Como medir › Checklist (entregue) |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Anexo técnico do D-S5 (design); prioridade em PLANO-VIGENTE §2 |
 
 ## Histórico — planos fechados (não reabrir sem achado novo)

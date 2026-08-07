@@ -1,6 +1,6 @@
 # Plano — Hierarquia Obra › Cômodo › Checklist (2026-08-07)
 
-**Status:** ✅ **implementado e validado** (2026-08-07) — hierarquia + ponto do **modo de medição**; gate 1037 testes + lint/audit/typecheck/coverage/pwa.  
+**Status:** ✅ **implementado e validado** (2026-08-07) — hierarquia + ponto do **modo de medição**; documentação alinhada em [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) e [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).  
 **Origem:** feedback do dono — projeto/ambiente/perfil “sem lógica”; depois: modo (Guiado/Lista/Pro) no lugar errado do fluxo.
 
 ## Diagnóstico (como estava)

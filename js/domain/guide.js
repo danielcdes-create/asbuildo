@@ -155,10 +155,10 @@ export const GUIDE_STEPS = [
     section: 'Preparação',
     kind: 'setup',
     title: 'Fotos gerais e croqui',
-    why: 'Fotos e croqui amarram as medidas aos cantos e aos elementos numerados (Porta 1, Janela 2…).',
-    how: 'Use “+ Anexar foto(s)” abaixo para o croqui no papel e os ângulos do cômodo (até 6). Planta à mão: numere Parede 1, 2, 3… e cada porta/janela/pilar na mesma ordem do percurso. Marque a entrada. Descreva o que falta no campo de anotações.',
+    why: 'Fotos e croqui amarram as medidas aos cantos e aos elementos numerados (Porta 1, Janela 2…). As fotos amplas do Escopo (1–5, anti-horário) são o gate de entrada; aqui você anexa croqui e detalhes.',
+    how: 'Use “+ Anexar foto(s)” abaixo para o croqui no papel e os ângulos do cômodo (até 6). Planta à mão: numere Parede 1, 2, 3… e cada porta/janela/pilar na mesma ordem do percurso (no Profissional: a ordem do percurso que você criou). Marque a entrada. Anote o que falta no campo de anotações da etapa — o nome do cômodo já está no Escopo.',
     toolTip:
-      'Anexe as fotos nesta etapa (botão abaixo). Nas de detalhe, deixe a trena de 5 m ou o D9 Pro no quadro (escala). No croqui, numere paredes/portas na mesma ordem do app.',
+      'Anexe croqui e detalhes aqui. Nas de detalhe, deixe a trena de 5 m ou o D9 Pro no quadro (escala). Numeração = convenção do app (ou percurso Pro).',
     unit: null,
     required: false,
   },
