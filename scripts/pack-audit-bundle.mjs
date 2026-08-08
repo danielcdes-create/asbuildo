@@ -82,7 +82,6 @@ const ARCHITECTURE = [
   'js/domain/designCompare.js',
   'js/domain/settings.js',
   'js/domain/i18n.js',
-  'js/app/ARCH-01-REMAINING.md',
   'test/arch-controllers.test.js',
   'test/session-integration.test.js',
   'test/sessionFile.test.js',

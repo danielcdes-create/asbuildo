@@ -60,7 +60,7 @@ export function describeSnapshotReason(reason) {
  * @param {SessionSnapshot} snap
  * @returns {SnapshotSummary}
  */
-export function summarizeSnapshot(snap) {
+function summarizeSnapshot(snap) {
   const measures = snap?.session?.measures || {};
   const measureCount =
     typeof snap.measureCount === 'number' ? snap.measureCount : Object.keys(measures).length;

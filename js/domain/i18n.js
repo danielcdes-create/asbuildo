@@ -12,8 +12,8 @@ import { guideEnFromPt } from './i18n-guide-en.js';
 
 /** @typedef {'pt-BR'|'en-US'} UiLocale */
 
-/** Chaves ausentes observadas em runtime (testável). */
-export const missingI18nKeys = new Set();
+/** Chaves ausentes observadas em runtime (testável via getMissingI18nKeys). */
+const missingI18nKeys = new Set();
 
 /** @returns {string[]} */
 export function getMissingI18nKeys() {
@@ -32,7 +32,7 @@ export const I18N_MISSING_PREFIX = '[i18n:';
  * @param {string} key
  * @returns {string}
  */
-export function formatMissingI18nKey(key) {
+function formatMissingI18nKey(key) {
   return `${I18N_MISSING_PREFIX}${key}]`;
 }
 

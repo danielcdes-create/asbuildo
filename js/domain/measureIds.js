@@ -202,7 +202,7 @@ export function isCustomMeasureId(id) {
   return typeof id === 'string' && /^custom_\d+$/.test(id);
 }
 
-export const CUSTOM_MEASURE_COUNT = 10;
+const CUSTOM_MEASURE_COUNT = 10;
 
 export function customMeasureIds() {
   return Array.from({ length: CUSTOM_MEASURE_COUNT }, (_, i) => `custom_${i + 1}`);

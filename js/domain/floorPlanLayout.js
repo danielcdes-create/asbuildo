@@ -37,7 +37,7 @@ import { displayMeasureTitle } from './sessionMeasures.js';
  * Vira 90° à esquerda (CCW) em graus.
  * @param {number} deg
  */
-export function turnLeft(deg) {
+function turnLeft(deg) {
   return (deg + 90) % 360;
 }
 
@@ -45,7 +45,7 @@ export function turnLeft(deg) {
  * Vira 90° à direita (CW) em graus.
  * @param {number} deg
  */
-export function turnRight(deg) {
+function turnRight(deg) {
   return (deg + 270) % 360;
 }
 

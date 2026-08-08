@@ -5,6 +5,10 @@ node_modules/
 *.log
 asbuildo-serve.log
 
+# Artefatos locais de preview / scans pontuais
+docs/_pdf_preview/
+docs/_dead-code-scan.json
+
 # Pacotes locais de auditoria (npm run audit:pack)
 dist/audit-bundle*/
 dist/audit-bundle*.zip

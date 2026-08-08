@@ -35,7 +35,7 @@ import { createSessionWithFirstRunDefaults } from './sessionHelpers.js';
  */
 
 /** @returns {AppState} */
-export function createInitialAppState() {
+function createInitialAppState() {
   return {
     // Primeiro uso do navegador (onboarding pendente) nasce no Guiado;
     // depois disso vale o default de domínio ('list') — ver sessionHelpers.

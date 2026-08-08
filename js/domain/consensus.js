@@ -38,7 +38,7 @@
 export const DEFAULT_TOLERANCE_MM = 5;
 
 /** Gap assimétrico que caracteriza outlier em um dos extremos (mm). */
-export const DEFAULT_OUTLIER_GAP_MM = 3;
+const DEFAULT_OUTLIER_GAP_MM = 3;
 
 /**
  * Tolerância efetiva de spread por instrumento. A trena de 5 m nas mãos de um

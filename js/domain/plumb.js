@@ -16,16 +16,16 @@ import { computeSlope, roundDegrees } from './slope.js';
 /** Desaprumo típico de referência: 2 mm por metro (NBR 15961-2 / práticas). */
 export const WALL_PLUMB_LIMIT_MM_PER_M = 2;
 /** Limite absoluto usual por pavimento: 10 mm. */
-export const WALL_PLUMB_LIMIT_ABS_MM = 10;
+const WALL_PLUMB_LIMIT_ABS_MM = 10;
 
 /** Inclinação transversal máx. acessibilidade (NBR 9050): 2 %. */
 export const FLOOR_TRANSVERSE_LIMIT_PERCENT = 2;
 /** Inclinação longitudinal: abaixo de 5 % (senão rampa). */
-export const FLOOR_LONGITUDINAL_LIMIT_PERCENT = 5;
+const FLOOR_LONGITUDINAL_LIMIT_PERCENT = 5;
 /** Desnível abrupto sem tratamento especial: ≤ 5 mm. */
-export const FLOOR_ABRUPT_OK_MM = 5;
+const FLOOR_ABRUPT_OK_MM = 5;
 /** Desnível abrupto com rampa 1:2: até 20 mm. */
-export const FLOOR_ABRUPT_RAMP_MM = 20;
+const FLOOR_ABRUPT_RAMP_MM = 20;
 
 /**
  * @typedef {object} WallPlumbResult

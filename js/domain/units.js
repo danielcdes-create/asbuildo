@@ -14,7 +14,7 @@
 /** @typedef {1|5|10} PrecisionMm — 1 mm | 5 mm | 1 cm */
 
 /** Fatores para converter unidade → mm. */
-export const TO_MM = {
+const TO_MM = {
   mm: 1,
   cm: 10,
   m: 1000,

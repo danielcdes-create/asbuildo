@@ -3,8 +3,8 @@
  */
 
 export const AI_PHOTO_CONSENT_KEY = 'asbuildo_ai_photo_consent_v1';
-export const ASBUILDO_STORAGE_PREFIX = 'asbuildo_';
-export const AI_PHOTO_CONSENT_VERSION = 1;
+const ASBUILDO_STORAGE_PREFIX = 'asbuildo_';
+const AI_PHOTO_CONSENT_VERSION = 1;
 
 /**
  * @param {Storage|null|undefined} store
@@ -75,7 +75,7 @@ export function revokeAiPhotoConsent(store) {
  * Remove somente chaves pertencentes ao Asbuildo.
  * @param {Storage|null|undefined} store
  */
-export function clearAsbuildoStorageKeys(store) {
+function clearAsbuildoStorageKeys(store) {
   if (!store) return 0;
   /** @type {string[]} */
   const keys = [];

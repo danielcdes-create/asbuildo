@@ -4,11 +4,11 @@
  * localStorage, não sessão.
  */
 
-export const EXPERT_MODE_KEY = 'asbuildo_expert_mode_v1';
-export const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
-export const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
-export const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
-export const ONBOARDING_DONE_KEY = 'asbuildo_onboarding_done_v1';
+const EXPERT_MODE_KEY = 'asbuildo_expert_mode_v1';
+const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
+const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
+const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
+const ONBOARDING_DONE_KEY = 'asbuildo_onboarding_done_v1';
 export const LAST_BACKUP_AT_KEY = 'asbuildo_last_backup_at_v1';
 
 /**
@@ -84,7 +84,7 @@ export function setWakeLockPreferred(on, store) {
  * @param {Storage|null|undefined} [store]
  * @returns {boolean}
  */
-export function hasExpertModeSuggestionShown(store) {
+function hasExpertModeSuggestionShown(store) {
   try {
     const s = resolveStore(store);
     return s?.getItem(EXPERT_MODE_SUGGESTED_KEY) === '1';
@@ -258,13 +258,6 @@ export async function releaseWakeLock() {
   } catch {
     wakeLockSentinel = null;
   }
-}
-
-/**
- * @returns {boolean}
- */
-export function isWakeLockActive() {
-  return Boolean(wakeLockSentinel);
 }
 
 /** @type {AudioContext|null} */

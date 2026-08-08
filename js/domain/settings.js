@@ -70,7 +70,7 @@ export const ROOM_DIM_ORDERS = {
   },
 };
 
-export const CONVENTIONS_NOTE_PT =
+const CONVENTIONS_NOTE_PT =
   'Convenções Asbuildo (SI / ABNT / ISO): armazenamento em mm; ' +
   'exibição na unidade do projeto; cotas sempre rotuladas (nunca ordem implícita); ' +
   'separador “×”; eixos X/Y/Z explícitos; alturas a partir do NPA (nível do piso acabado); ' +

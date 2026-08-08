@@ -763,7 +763,7 @@ export const PROFILES = {
  * troca manual.
  * @type {Record<string, { targetId: string, prompt: string, actionLabel: string }>}
  */
-export const PROFILE_RELATIONS = {
+const PROFILE_RELATIONS = {
   kitchen: {
     targetId: 'kitchen_service',
     prompt: 'Esse ambiente também inclui a área de serviço (tanque, máquina de lavar)?',
@@ -792,7 +792,7 @@ export function getRelatedProfileSuggestion(profileId) {
   return { ...rel, targetLabel: target.label };
 }
 
-export function defaultQuantities() {
+function defaultQuantities() {
   /** @type {QuantityMap} */
   const q = {};
   for (const kind of Object.keys(COUNTABLE_KINDS)) {
@@ -879,7 +879,7 @@ export function clampQty(n, max = MAX_INSTANCE) {
 }
 
 /** Prefixo de id dos perfis personalizados (F3.c) — nunca colide com builtin. */
-export const CUSTOM_PROFILE_ID_PREFIX = 'custom:';
+const CUSTOM_PROFILE_ID_PREFIX = 'custom:';
 
 /**
  * @param {string|null|undefined} id

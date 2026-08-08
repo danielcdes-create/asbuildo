@@ -49,7 +49,7 @@ export function listWallLengthsAsBuilt(session) {
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{ id: string, mm: number }[]}
  */
-export function listWidthSpansAsBuilt(session) {
+function listWidthSpansAsBuilt(session) {
   const measures = session?.measures || {};
   /** @type {{ id: string, mm: number }[]} */
   const out = [];

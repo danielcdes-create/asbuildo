@@ -5,7 +5,7 @@
 
 export const LIBRARY_KEY = 'asbuildo_library_v1';
 export const SESSION_PREFIX = 'asbuildo_sess_';
-export const STORAGE_KEY_MIRROR = 'asbuildo_session_v1';
+const STORAGE_KEY_MIRROR = 'asbuildo_session_v1';
 
 /** Soft warn ~80% (§7.8 da UX spec) de 5 MiB típico; hard ~90%. */
 export const STORAGE_SOFT_BYTES = Math.floor(5 * 1024 * 1024 * 0.8);

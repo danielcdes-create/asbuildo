@@ -71,7 +71,7 @@ export function measureCompleteness(e) {
  * @param {MeasureEntry|null|undefined} e
  * @returns {number} ms epoch or 0
  */
-export function measureUpdatedAtMs(e) {
+function measureUpdatedAtMs(e) {
   if (!e || typeof e.updatedAt !== 'string') return 0;
   const t = Date.parse(e.updatedAt);
   return Number.isFinite(t) ? t : 0;

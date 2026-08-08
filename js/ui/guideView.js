@@ -557,7 +557,7 @@ export function renderLiveMeasurePreview($, opts) {
  * @param {(s: string) => string} escapeHtml
  * @param {{ unit?: string, locale?: string }} [workUnit]
  */
-export function renderSuggestLPanel(el, session, stepId, fmt, escapeHtml, workUnit = {}) {
+function renderSuggestLPanel(el, session, stepId, fmt, escapeHtml, workUnit = {}) {
   if (!el) return;
   const isLStep =
     /_L$/.test(stepId) || stepId === 'floor_level_intro' || /floor_level_\d+_L/.test(stepId);
@@ -631,7 +631,7 @@ export function renderSuggestLPanel(el, session, stepId, fmt, escapeHtml, workUn
  * @param {(s: string) => string} escapeHtml
  * @param {string|null|undefined} [locale]
  */
-export function renderFloorPairPreview(el, session, stepId, escapeHtml, locale) {
+function renderFloorPairPreview(el, session, stepId, escapeHtml, locale) {
   if (!el) return;
   const loc = locale || session?.settings?.locale || 'pt-BR';
   const pairN = parseFloorLevelPairN(stepId);

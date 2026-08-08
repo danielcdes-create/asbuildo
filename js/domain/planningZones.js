@@ -97,7 +97,7 @@ function stringIdList(arr) {
  * @param {PlanningZoneKind} kind
  * @returns {ZoneClearances}
  */
-export function normalizeClearances(raw, kind) {
+function normalizeClearances(raw, kind) {
   const base = DEFAULT_CLEARANCES[kind] || DEFAULT_CLEARANCES.generic;
   const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
   /** @type {ZoneClearances} */

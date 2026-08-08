@@ -496,7 +496,7 @@ function withImage(step) {
  * Biblioteca completa (sem filtro de perfil).
  * @returns {GuideStep[]}
  */
-export function getCatalogSteps() {
+function getCatalogSteps() {
   return GUIDE_STEPS.map(withImage);
 }
 

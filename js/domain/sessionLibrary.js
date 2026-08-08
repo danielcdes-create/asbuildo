@@ -252,7 +252,7 @@ export function loadLibrary(store) {
  * @param {SessionLibrary} lib
  * @param {Storage|null} [store]
  */
-export function saveLibrary(lib, store) {
+function saveLibrary(lib, store) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível.' };
   try {
@@ -283,7 +283,7 @@ export function saveLibrary(lib, store) {
  * @param {Storage|null} [sessionStore]
  * @returns {{ migrated: boolean, library: SessionLibrary }}
  */
-export function migrateLegacyToLibrary(store, sessionStore) {
+function migrateLegacyToLibrary(store, sessionStore) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
   if (!local) return { migrated: false, library: lib };
@@ -900,7 +900,7 @@ export function deleteSessionFromLibrary(id, store) {
  * @param {Storage|null} [store]
  * @param {string} [reason]
  */
-export function backupLibraryIndex(lib, store, reason = 'reindex') {
+function backupLibraryIndex(lib, store, reason = 'reindex') {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível.' };
   try {

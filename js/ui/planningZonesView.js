@@ -43,7 +43,7 @@ export function emptyPlanningZoneDraft() {
  * @param {{ id: string, title?: string }[]} measureSteps
  * @returns {{ id: string, title: string, hasValue: boolean }[]}
  */
-export function listCollectableMeasures(session, measureSteps) {
+function listCollectableMeasures(session, measureSteps) {
   const measures = session?.measures || {};
   /** @type {{ id: string, title: string, hasValue: boolean }[]} */
   const out = [];

@@ -201,7 +201,7 @@ export function stripImageMetadataFromDataUrl(dataUrl) {
 /** Lado maior máximo (px). */
 export const PHOTO_MAX_EDGE = 1600;
 /** Qualidade JPEG 0–1. */
-export const PHOTO_JPEG_QUALITY = 0.72;
+const PHOTO_JPEG_QUALITY = 0.72;
 /** Se data URL ainda for maior que isso, tenta qualidade menor. */
 export const PHOTO_MAX_DATA_URL_CHARS = 900_000;
 

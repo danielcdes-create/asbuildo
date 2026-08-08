@@ -274,7 +274,7 @@ export function renderReviewStage(ctx) {
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
  */
-export function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
+function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
   if (!panel) return;
   const qty = session.surveyScope?.quantities?.floor_pair || 1;
   const rows = listFloorLevelResults(session.measures || {}, qty);
@@ -313,7 +313,7 @@ export function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
  */
-export function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
+function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
   if (!panel) return;
   const qty = session.surveyScope?.quantities?.wall_plumb || 1;
   const rows = listWallPlumbResults(session.measures || {}, qty);

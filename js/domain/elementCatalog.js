@@ -2395,7 +2395,7 @@ export function buildDimStepsForInstance(typeId, n, idFor, opts = {}) {
  * (não é a ordem usada em guide.js's GUIDE_STEPS — ver brief F2 resolução 31).
  * @returns {object[]}
  */
-export function buildAllElementSteps() {
+function buildAllElementSteps() {
   const out = [];
   for (const spec of ELEMENT_TYPE_SPECS) {
     out.push(...buildStepsForType(spec.typeId));
