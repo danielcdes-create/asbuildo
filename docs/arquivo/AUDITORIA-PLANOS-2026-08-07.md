@@ -13,7 +13,7 @@
 | **Headers/índices estavam desatualizados** | Vários docs ainda diziam “aberto” / “voz aberta” / “F5 aguarda dono” |
 | **Único trabalho de feature planejado e não implementado** | **D-S5** (sync LAN multi-dispositivo) — P3, só sob pedido explícito |
 | **Risco operacional** | Entrega **Perfis × modos × elementos (2026-08-06)** está no working tree **sem commit** (~2,3k linhas + 4 arquivos untracked) |
-| **Ação desta auditoria** | Consolidar o aberto em [PLANO-VIGENTE.md](./PLANO-VIGENTE.md); marcar o resto como histórico |
+| **Ação desta auditoria** | Consolidar o aberto em [PLANO-VIGENTE.md](../PLANO-VIGENTE.md); marcar o resto como histórico |
 
 ---
 
@@ -29,8 +29,8 @@
 | [PLANO-PERFIS-MODOS-ELEMENTOS.md](./PLANO-PERFIS-MODOS-ELEMENTOS.md) | ✅ implementado | 11 perfis, 26 tipos, gating pro — **no disco, não commitado** | **Histórico** (código pendente de commit) |
 | [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) | ✅ gates | `a11y-mobile-field` + `a11y-landmarks` | **Histórico** |
 | [PLANO-SPLIT-DOMSHELL.md](./PLANO-SPLIT-DOMSHELL.md) | feito | shell split | **Histórico** |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | planejado | **Não implementado** (modo LAN `ASBUILDO_ALLOW_LAN` ≠ sync) | Absorvido no **plano vigente** |
-| [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | checklist | Procedimento humano (não é plano de código) | Checklist, não plano |
+| [D-S5-SYNC-LAN.md](../D-S5-SYNC-LAN.md) | planejado | **Não implementado** (modo LAN `ASBUILDO_ALLOW_LAN` ≠ sync) | Absorvido no **plano vigente** |
+| [VALIDACAO-CAMPO-A11Y.md](../VALIDACAO-CAMPO-A11Y.md) | checklist | Procedimento humano (não é plano de código) | Checklist, não plano |
 
 Auditorias datadas (`AUDITORIA-*.md`) são **registro histórico** — não planos abertos.
 
@@ -61,7 +61,7 @@ Testes: `mode-profile-gating` + `profiles-new` + `element-types-tier1-2` + `prof
 
 ## 4. Dívidas residuais
 
-[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md): **P1 e P2 históricos fechados**. Único item de feature planejado aberto: **D-S5**.  
+[DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md): **P1 e P2 históricos fechados**. Único item de feature planejado aberto: **D-S5**.  
 Fora de escopo reafirmado: mm só por IA, Bluetooth trena, CAD editável, nuvem multi-usuário, IFC, FF/FL industrial.
 
 Decisões adiadas (não são bugs):
@@ -86,7 +86,7 @@ Decisões adiadas (não são bugs):
 
 **Asbuildo 1.0.x** está maduro no núcleo de campo: 3 modos de captura, 11 perfis, 26 tipos de elemento, 3 leituras + escape de spread, backup de biblioteca, PWA, IA de escopo opcional, planta/elevação/pro, lista de corte, zonas de projeto.
 
-**Próximo trabalho de produto** não é reabrir planos fechados — é só o que estiver em [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).
+**Próximo trabalho de produto** não é reabrir planos fechados — é só o que estiver em [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).
 
 ---
 

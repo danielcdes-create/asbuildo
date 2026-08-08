@@ -1,5 +1,5 @@
 /**
- * F4 (docs/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): backup exportável da
+ * F4 (docs/arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): backup exportável da
  * biblioteca inteira + lembrete de backup. Os ambientes vivem só no
  * localStorage de um browser — este é o caminho para um arquivo fora.
  */

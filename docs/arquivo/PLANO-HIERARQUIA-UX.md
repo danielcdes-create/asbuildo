@@ -1,6 +1,6 @@
 # Plano — Hierarquia Obra › Cômodo › Checklist (2026-08-07)
 
-**Status:** ✅ **implementado e validado** (2026-08-07) — hierarquia + ponto do **modo de medição**; documentação alinhada em [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) e [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).  
+**Status:** ✅ **implementado e validado** (2026-08-07) — hierarquia + ponto do **modo de medição**; documentação alinhada em [GUIA-DE-CAMPO.md](../GUIA-DE-CAMPO.md) e [DOCUMENTACAO.md §2](../DOCUMENTACAO.md#2-fluxo-do-usuário).  
 **Origem:** feedback do dono — projeto/ambiente/perfil “sem lógica”; depois: modo (Guiado/Lista/Pro) no lugar errado do fluxo.
 
 ## Diagnóstico (como estava)
@@ -48,7 +48,7 @@ O modo **não é** obra, cômodo nem checklist. É *como* a coleta acontece.
 | Troca operacional no contexto de uso | Medir: Guiado ⟷ Lista; Pro = badge |
 | Não enterrar no meio de formulário de conteúdo | Removido o bloco longo solto no meio do Escopo |
 
-Detalhe de produto: [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
+Detalhe de produto: [DOCUMENTACAO.md §2](../DOCUMENTACAO.md#2-fluxo-do-usuário).
 
 ## Fora de escopo
 

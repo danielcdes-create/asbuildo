@@ -228,7 +228,7 @@ Interpretação: **produto de campo maduro** com views por estágio, geometria a
 
 ### Ordem de ataque **nova** (pós 24/07)
 
-Ver [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) § Pendências abertas / Ordem sugerida — residual real: **D-S5** + manutenção opcional.
+Ver [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md) § Pendências abertas / Ordem sugerida — residual real: **D-S5** + manutenção opcional.
 
 ---
 

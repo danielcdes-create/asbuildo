@@ -1,5 +1,5 @@
 /**
- * F1 (docs/PLANO-EVOLUCAO-PLANEJAMENTO.md): modo de captura escolhido no
+ * F1 (docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md): modo de captura escolhido no
  * intake, ANTES do escopo, e "+ Adicionar elemento" na Lista livre — só se
  * comprovam com um DOM real. Mesmo padrão de test/guide-flow-fluidity.test.js.
  */
@@ -255,7 +255,7 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
   });
 });
 
-// F1 (2026-08-06 — docs/PLANO-PERFIS-MODOS-ELEMENTOS.md): gating de perfil ×
+// F1 (2026-08-06 — docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md): gating de perfil ×
 // Modo Profissional na UI real. Origem: o dono do produto, olhando o intake
 // em Profissional, perguntou "devo ou não selecionar algo aqui?" — o perfil
 // default ("essential") rendia 0 pontos fora da sequência livre nesse modo,

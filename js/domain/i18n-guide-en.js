@@ -239,7 +239,7 @@ export function guideEnFromPt(pt) {
     ['prumadas', 'shafts'],
     ['splits', 'AC units'],
     ['split', 'AC unit'],
-    // 2026-08-06 — F3/F4 (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md): perfis e
+    // 2026-08-06 — F3/F4 (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md): perfis e
     // tipos novos (cozinha isolada/integrada, área de serviço, coifa,
     // máquina de lavar) introduziram estas palavras pela 1ª vez nas
     // descrições de perfil / títulos de etapa — gaps reais achados rodando

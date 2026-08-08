@@ -1,8 +1,8 @@
 # Plano — Validação campo (leitor de tela / móvel)
 
-**Status:** ✅ **FECHADO (histórico)** — gates implementados 2026-08-05. Checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md).  
-**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-**Decisão de produto:** 2026-07-24 · **Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
+**Status:** ✅ **FECHADO (histórico)** — gates implementados 2026-08-05. Checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](../VALIDACAO-CAMPO-A11Y.md).  
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).  
+**Decisão de produto:** 2026-07-24 · **Backlog:** [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md)
 
 > Plano aprovado para fechar a pendência opcional de validação leitor/móvel.  
 > O checklist humano de execução (quando existir) ficará em `VALIDACAO-CAMPO-A11Y.md` — este arquivo é o **plano de implementação**.

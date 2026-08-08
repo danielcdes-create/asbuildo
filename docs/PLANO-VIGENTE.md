@@ -2,10 +2,10 @@
 
 **Status:** 🔓 **único plano aberto** (atualizado 2026-08-07)  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
-**Auditoria de origem:** [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md)  
+**Auditoria de origem:** [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUDITORIA-PLANOS-2026-08-07.md)  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
-> Planos antigos permanecem em `docs/` como **histórico de implementação**. Não reabrir fases marcadas ✅ sem achado novo de campo ou pedido explícito do dono.
+> Planos antigos e auditorias datadas estão em [`docs/arquivo/`](./arquivo/README.md). Não reabrir fases marcadas ✅ sem achado novo de campo ou pedido explícito do dono.
 
 ---
 
@@ -16,14 +16,14 @@
 | Núcleo as-built (3 leituras, mm, Int/Ext, export) | Estável |
 | Modos Guiado / Lista livre / Profissional | Entregues |
 | 11 perfis + 26 tipos de elemento + gating Pro | Entregue e commitado (§1 ✅) |
-| Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) |
+| Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — [PLANO-HIERARQUIA-UX.md](./arquivo/PLANO-HIERARQUIA-UX.md) |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
 | Sync multi-dispositivo (D-S5) | **Não implementado** (§2) |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
-Redesenho: **Obra › Cômodo › Como medir › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo + painel compacto no Escopo antes do checklist). Detalhe: [PLANO-HIERARQUIA-UX.md](./PLANO-HIERARQUIA-UX.md) · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
+Redesenho: **Obra › Cômodo › Como medir › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo + painel compacto no Escopo antes do checklist). Detalhe: [PLANO-HIERARQUIA-UX.md](./arquivo/PLANO-HIERARQUIA-UX.md) · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
 
 Gate de regressão (após qualquer mudança):
 
@@ -35,7 +35,7 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 ## 1. Higiene imediata — commit da entrega de perfis (P0 operacional) — ✅ Feito 2026-08-07
 
-**Não era feature nova** — o plano [histórico: PLANO-PERFIS-MODOS-ELEMENTOS](./PLANO-PERFIS-MODOS-ELEMENTOS.md) já estava implementado e validado, mas o working tree ficou ~2,3k linhas sem commit.
+**Não era feature nova** — o plano [histórico: PLANO-PERFIS-MODOS-ELEMENTOS](./arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md) já estava implementado e validado, mas o working tree ficou ~2,3k linhas sem commit.
 
 **Feito:** gate completo verde (1033 testes, lint, typecheck, audit 0, coverage, pwa, format) + commit em master com a feature, testes e consolidação de docs (`PLANO-VIGENTE`, `AUDITORIA-PLANOS-2026-08-07`).
 
@@ -109,13 +109,13 @@ Se o dono decidir, a decisão vira tarefa **neste** arquivo (não reabrir planos
 
 | Arquivo | Entrega |
 |---------|---------|
-| [PLANO-MELHORIAS-FUTURAS.md](./PLANO-MELHORIAS-FUTURAS.md) | 7 itens (planta, PDF, anotador, revisita, voz, …) |
-| [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md) | F1–F6 planejamento / catálogo / zonas / cut list |
-| [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) + [UX](./PLANO-UX-MODO-PROFISSIONAL.md) | 3º modo + revisão UX |
-| [PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md](./PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md) | Novatos, spread, backup, voz |
-| [PLANO-PERFIS-MODOS-ELEMENTOS.md](./PLANO-PERFIS-MODOS-ELEMENTOS.md) | 11 perfis, 26 tipos, gating |
-| [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) + [SPLIT](./PLANO-SPLIT-DOMSHELL.md) | A11Y gates; split shell |
+| [PLANO-MELHORIAS-FUTURAS.md](./arquivo/PLANO-MELHORIAS-FUTURAS.md) | 7 itens (planta, PDF, anotador, revisita, voz, …) |
+| [PLANO-EVOLUCAO-PLANEJAMENTO.md](./arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md) | F1–F6 planejamento / catálogo / zonas / cut list |
+| [PLANO-MODO-PROFISSIONAL.md](./arquivo/PLANO-MODO-PROFISSIONAL.md) + [UX](./arquivo/PLANO-UX-MODO-PROFISSIONAL.md) | 3º modo + revisão UX |
+| [PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md](./arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md) | Novatos, spread, backup, voz |
+| [PLANO-PERFIS-MODOS-ELEMENTOS.md](./arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md) | 11 perfis, 26 tipos, gating |
+| [PLANO-VALIDACAO-CAMPO-A11Y.md](./arquivo/PLANO-VALIDACAO-CAMPO-A11Y.md) + [SPLIT](./arquivo/PLANO-SPLIT-DOMSHELL.md) | A11Y gates; split shell |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Design detalhado do §2 |
-| [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md) | Esta consolidação |
+| [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUDITORIA-PLANOS-2026-08-07.md) | Esta consolidação |
 
 Voltar ao [índice](./README.md).

@@ -112,7 +112,7 @@ describe('auditoria sessão / export / XSS-safety notes', () => {
     assert.equal(s.measures.setup_photos.notApplicable, false);
   });
 
-  // 2026-08-06 (F2 — docs/PLANO-PERFIS-MODOS-ELEMENTOS.md L1): pilar em
+  // 2026-08-06 (F2 — docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md L1): pilar em
   // sala/quarto de apartamento é comum (estrutura aparente); "living" passou
   // a ligar o módulo por padrão. Antes disso o teste travava o oposto —
   // decisão revertida de propósito, não regressão.

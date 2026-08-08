@@ -500,7 +500,7 @@ export const PROFILES = {
     ],
   },
   // 2026-08-06: cozinha ISOLADA (sem lavanderia) — ver kitchen_service abaixo
-  // para a variante integrada. Split deliberado (docs/PLANO-PERFIS-MODOS-
+  // para a variante integrada. Split deliberado (docs/arquivo/PLANO-PERFIS-MODOS-
   // ELEMENTOS.md F3): o dono do produto pediu poder escolher separada vs
   // integrada em vez de um único perfil "cozinha" genérico.
   kitchen: {
@@ -754,7 +754,7 @@ export const PROFILES = {
 };
 
 /**
- * Sugestão de perfil relacionado ("smart nudge" — docs/PLANO-PERFIS-MODOS-
+ * Sugestão de perfil relacionado ("smart nudge" — docs/arquivo/PLANO-PERFIS-MODOS-
  * ELEMENTOS.md, pedido do dono: "app mais esperto à medida que as escolhas
  * são feitas"). Cozinha/lavanderia isoladas x integrada são a mesma decisão
  * vista por dois lados — o app pergunta em vez de esperar o usuário achar o
@@ -1383,7 +1383,7 @@ export function listAddableElements(scope) {
  * Liga o módulo (se preciso) e soma 1 à quantidade ATIVA de um tipo
  * contável — usado por "+ Adicionar elemento" no Modo Livre: o usuário
  * decide o que medir olhando o cômodo, não adivinhando quantidades no
- * intake antes de entrar (docs/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.b).
+ * intake antes de entrar (docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.b).
  * Não muta `scope` quando no teto ou countKey inválido/estrutural.
  * @param {SurveyScope|null|undefined} scope
  * @param {string} countKey

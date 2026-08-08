@@ -89,7 +89,7 @@ Ciclo anterior fechou **PRIV-EXIF**, **PWA-FLAKE**, **NET-CRED**. Este ciclo con
 
 ## Dívidas conscientes (inalteradas na essência)
 
-Ver [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md):
+Ver [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md):
 
 1. Validação campo a11y (plano) — **P1 sugerido**
 2. **D-S5** sync LAN — P3 / sob pedido

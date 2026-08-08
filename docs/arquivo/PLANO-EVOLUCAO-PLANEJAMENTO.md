@@ -1,9 +1,9 @@
 # Plano — Evolução do Asbuildo para ferramenta de planejamento
 
 **Status:** ✅ **FECHADO (histórico)** — entregue e validado (2026-08-01). F1–F6 concluídas.  
-**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-**Complementa (histórico):** [PLANO-MELHORIAS-FUTURAS.md](./PLANO-MELHORIAS-FUTURAS.md) (itens 1 e 4 absorvidos por F5/F3.c; item 7 voz fechado 2026-08-05) e [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).  
-**Arquitetura de referência:** [DOCUMENTACAO.md §9](./DOCUMENTACAO.md#9-arquitetura-técnica) — a regra de camadas (`domain` puro ← `ui` ← `app`) vale para tudo aqui, sem exceção.
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).  
+**Complementa (histórico):** [PLANO-MELHORIAS-FUTURAS.md](./PLANO-MELHORIAS-FUTURAS.md) (itens 1 e 4 absorvidos por F5/F3.c; item 7 voz fechado 2026-08-05) e [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md).  
+**Arquitetura de referência:** [DOCUMENTACAO.md §9](../DOCUMENTACAO.md#9-arquitetura-técnica) — a regra de camadas (`domain` puro ← `ui` ← `app`) vale para tudo aqui, sem exceção.
 
 > **Origem:** três perguntas do dono do produto — (1) o modo Guiado/Livre não deveria ser escolhido **antes** do setup de componentes? (2) faz sentido limitar os itens/quantidades medíveis, ou deveria caber mais coisa (ex.: nichos numa suíte, para planejar armário)? (3) o app deveria ser uma **ferramenta completa de planejamento** — marcenaria de precisão, cortinas/persianas, rebaixamento de teto, melhorias pós-as-built.
 >

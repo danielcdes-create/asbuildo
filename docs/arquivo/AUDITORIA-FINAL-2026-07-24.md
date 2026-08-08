@@ -52,9 +52,9 @@ Precedente: [AUDITORIA-FECHAMENTO-2026-07-23.md](./AUDITORIA-FECHAMENTO-2026-07-
 
 ## Dívidas conscientes restantes
 
-Ver [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md):
+Ver [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md):
 
-1. **D-S5** — sync LAN ([D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md))
+1. **D-S5** — sync LAN ([D-S5-SYNC-LAN.md](../D-S5-SYNC-LAN.md))
 2. Validação leitor/móvel físico ([PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md))
 
 Fora de escopo: mm só por visão, IFC, multi-user realtime, FF/FL ASTM.

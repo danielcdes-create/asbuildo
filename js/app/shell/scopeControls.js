@@ -78,7 +78,7 @@ export function createScopeControls(api) {
    *   sequência livre (ex.: "essential") ficam desabilitados com sufixo —
    *   sem isto o usuário podia escolher um perfil inútil naquele modo sem
    *   sinal nenhum (achado direto do dono do produto,
-   *   docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.3).
+   *   docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.3).
    */
   function fillProfileSelect(selectedId, isPro = false) {
     const sel = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
@@ -141,7 +141,7 @@ export function createScopeControls(api) {
    * explícita de modo ou repintura inteira do intake — NUNCA a partir de
    * renderScopeControls(), senão marcar um checkbox dentro do `<details>`
    * aberto manualmente no modo Guiado o fecharia de novo a cada mudança
-   * (achado ao desenhar F1 — ver docs/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.a).
+   * (achado ao desenhar F1 — ver docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md F1.a).
    * @param {'wizard'|'list'|'pro'} mode
    */
   /**
@@ -198,7 +198,7 @@ export function createScopeControls(api) {
     // modo (ex.: "essential" — o default do app) trocava sem aviso pra um
     // escopo de ~0 pontos fora da planta; troca automática pra "generic" +
     // toast desfazível (achado direto do dono do produto,
-    // docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.4). A troca acontece ANTES de
+    // docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.4). A troca acontece ANTES de
     // onSetGuideViewMode para que o primeiro render em modo pro já leia o
     // escopo novo.
     if (mode === 'pro') {
@@ -335,7 +335,7 @@ export function createScopeControls(api) {
     // achado direto do usuário: sem isto, parecia repetir "qual ambiente"
     // logo depois de já ter escolhido o modo de captura. Sempre visível em
     // pro (não atrás do "i") — é a resposta direta à pergunta do usuário
-    // (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.6).
+    // (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.6).
     const proNote = $('cfg-profile-pro-note');
     if (proNote) {
       proNote.classList.toggle('hidden', !isPro);
@@ -432,7 +432,7 @@ export function createScopeControls(api) {
       // 'ceiling_drop' (rebaixo) é inerte em pro (vem da sequência), mas seu
       // countKey irmão 'cornice' (sanca) continua válido — por isso a LINHA
       // do módulo fica visível (não entra em PRO_MANAGED_MODULE_IDS), só
-      // este seletor específico some (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md
+      // este seletor específico some (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md
       // F1.5).
       const PRO_DEAD_COUNT_KEYS = new Set(['wall', 'width', 'ceiling_drop']);
       const keys = (def.countKeys || (def.countKey ? [def.countKey] : [])).filter(

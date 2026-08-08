@@ -1,5 +1,5 @@
 /**
- * Catálogo de elementos dirigido por dados (F2 — docs/PLANO-EVOLUCAO-PLANEJAMENTO.md).
+ * Catálogo de elementos dirigido por dados (F2 — docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md).
  *
  * Extrai os 13 tipos de elemento hoje duplicados entre js/domain/guide.js
  * (steps + textos) e js/domain/profiles.js (COUNTABLE_KINDS) — mais os
@@ -10,7 +10,7 @@
  * Módulo FOLHA: não importa nada de js/domain/profiles.js, js/domain/guide.js,
  * js/domain/dimensions.js, js/domain/intExt.js nem js/domain/aiScope.js — são
  * esses 5 arquivos que devem importar DESTE módulo, nunca o contrário (evita
- * ciclo de import). Ver docs/PLANO-EVOLUCAO-PLANEJAMENTO.md seção F2 e o
+ * ciclo de import). Ver docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md seção F2 e o
  * brief de implementação desta extração para o detalhamento completo.
  *
  * IMPORTANTE — preservação byte-a-byte: os textos (title/why/how/toolTip)
@@ -79,7 +79,7 @@
  */
 
 /**
- * Tetos por tipo (F3.a — docs/PLANO-EVOLUCAO-PLANEJAMENTO.md).
+ * Tetos por tipo (F3.a — docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md).
  * Cada componente declara maxInstances; não há teto global único de 3.
  */
 const MAX_DOOR_WINDOW_CURTAIN = 6;
@@ -2259,7 +2259,7 @@ const SHOWER_BOX_SPEC = {
  * Ordem canônica (arbitrária, mas fixa — ver brief F2 caveat C3).
  * F3.b acrescenta niche, cabinet_run, beam, cornice, threshold, ac_unit, shaft
  * (panel é componente de mep). 2026-08-06 acrescenta appliance_column, washer,
- * hood, railing, stair, shower_box (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F4).
+ * hood, railing, stair, shower_box (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F4).
  * @type {ElementTypeSpec[]}
  */
 const ELEMENT_TYPE_SPECS = [

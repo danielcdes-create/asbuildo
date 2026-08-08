@@ -30,10 +30,10 @@ const CONTEXT = [
   'docs/README.md',
   'docs/DOCUMENTACAO.md',
   'docs/DIVIDAS-RESIDUAIS.md',
-  'docs/AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md',
-  'docs/AUDITORIA-FINAL-2026-07-24.md',
+  'docs/arquivo/AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md',
+  'docs/arquivo/AUDITORIA-FINAL-2026-07-24.md',
   'docs/D-S5-SYNC-LAN.md',
-  'docs/PLANO-VALIDACAO-CAMPO-A11Y.md',
+  'docs/arquivo/PLANO-VALIDACAO-CAMPO-A11Y.md',
 ];
 
 /** Superfície de ataque / rede / mídia */

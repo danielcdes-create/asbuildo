@@ -1,9 +1,9 @@
 # Plano — Melhorias futuras (novas funcionalidades)
 
 **Status:** ✅ **FECHADO (histórico)** — os 7 itens estão fechados (2026-07-26 a 2026-08-05).  
-**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-**Backlog de dívida:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).  
-**Arquitetura de referência:** [DOCUMENTACAO.md §9](./DOCUMENTACAO.md#9-arquitetura-técnica).
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).  
+**Backlog de dívida:** [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md).  
+**Arquitetura de referência:** [DOCUMENTACAO.md §9](../DOCUMENTACAO.md#9-arquitetura-técnica).
 
 > Este documento propõe funcionalidades **novas**. Nenhum item aqui corrige bug ou dívida — para isso, ver `DIVIDAS-RESIDUAIS.md`. Itens já **fora de escopo do produto** (mm só por IA/visão, Bluetooth, CAD editável, backend multi-usuário em nuvem, certificação ABNT formal) permanecem fora de escopo aqui também — nenhuma proposta abaixo os reabre.
 

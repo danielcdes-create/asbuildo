@@ -2,7 +2,7 @@
  * Gera o snapshot congelado do catálogo pré-refactor (F2 — elementCatalog.js).
  * Dump da GUIDE_STEPS bruta, MEASURE_ROLES, COUNTABLE_KINDS (serializado) e
  * inferModuleFromId por id — a rede de segurança para a extração
- * byte-a-byte descrita em docs/PLANO-EVOLUCAO-PLANEJAMENTO.md (F2).
+ * byte-a-byte descrita em docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md (F2).
  *
  * Uso único: gerar test/fixtures/guide-catalog.snapshot.json a partir do
  * código ATUAL (antes do refactor). Depois de gerado, o fixture fica

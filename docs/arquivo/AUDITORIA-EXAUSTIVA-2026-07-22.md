@@ -146,7 +146,7 @@ node scripts/exhaustive-probe.mjs
 Auditoria **exaustiva** sem falhas de gate e com probe de domínio 51/51.  
 Estado do código: **maduro e coerente** com a documentação atual (wave 2 + rodapé multi-trecho + descrição IA).  
 
-Próximos polish opcionais apenas: E2E de cliques, i18n, aprofundar types/lint — listados em [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
+Próximos polish opcionais apenas: E2E de cliques, i18n, aprofundar types/lint — listados em [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md).
 
 ---
 

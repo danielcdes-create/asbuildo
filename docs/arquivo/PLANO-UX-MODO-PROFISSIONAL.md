@@ -1,8 +1,8 @@
 # Plano — Revisão de UX/navegação do Modo Profissional
 
 **Status:** ✅ **FECHADO (histórico)** — implementado e validado (2026-08-05). MP-UX1…MP-UX6 completas.  
-**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-**Contexto (época):** [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) · [DOCUMENTACAO.md](./DOCUMENTACAO.md) §2.
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).  
+**Contexto (época):** [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) · [DOCUMENTACAO.md](../DOCUMENTACAO.md) §2.
 
 > **Origem:** o dono do produto reportou que o Modo Profissional — o carro-chefe — "ainda está confuso". Esta auditoria percorreu **um ciclo completo de uso** (intake → 4 paredes → 1 porta → fechar perímetro → revisão) no app real rodando em `http://127.0.0.1:5173`, com viewport de celular (375×812, o formato do Galaxy S23 Ultra usado em campo), medindo posições reais em pixels e conferindo cada achado no código. Os números abaixo são medidos, não estimados.
 
@@ -497,4 +497,4 @@ Baseline conferido em 2026-08-04: os 74 casos de `pro-sequence-geometry`, `pro-s
 | **MP-UX5** | P2-1, P2-3, P2-4, P2-6 | médio | Ângulo na língua de quem mede + leitura da planta |
 | **MP-UX6** | P2-5, P3-2..P3-7 | médio | Entregável e acabamento; depende de 5.1/5.3 para os ângulos e a área |
 
-Voltar ao [índice de documentação](./README.md).
+Voltar ao [índice de documentação](../README.md).

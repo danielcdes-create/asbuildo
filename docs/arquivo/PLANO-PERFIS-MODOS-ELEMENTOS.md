@@ -1,8 +1,8 @@
 # Plano — Perfis, modos e catálogo de elementos (2026-08-06)
 
 **Status:** ✅ **FECHADO (histórico)** — implementado e validado (2026-08-06); **commitado 2026-08-07** (gate 1033 testes + lint/typecheck/audit/coverage/pwa/format). F1–F4 + expansões (§10).  
-**Não é plano aberto de feature.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-**Contexto (época):** [DOCUMENTACAO.md](./DOCUMENTACAO.md) §4 · [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) · [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md).
+**Não é plano aberto de feature.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md).  
+**Contexto (época):** [DOCUMENTACAO.md](../DOCUMENTACAO.md) §4 · [PLANO-MODO-PROFISSIONAL.md](./PLANO-MODO-PROFISSIONAL.md) · [PLANO-EVOLUCAO-PLANEJAMENTO.md](./PLANO-EVOLUCAO-PLANEJAMENTO.md).
 
 > **Origem:** o dono do produto perguntou, olhando o intake em Modo Profissional: *"não tá claro, no Profissional, devo ou não selecionar algo aqui?"* — e pediu revisão de perfis, modos, combinações, sequências e disponibilidades. Na aprovação do plano, autorizou mudar semântica livremente (nenhuma sessão salva no momento), pediu a opção de escolher cozinha separada vs. integrada com área de serviço, pediu o app "mais esperto à medida que as escolhas são feitas", e pediu muitas opções de elemento/ambiente/perfil — "inclua mais coisas se necessário".
 >
@@ -327,7 +327,7 @@ Hoje é um `.info-tip-panel`, que só abre pelo botão "i" — foi por isso que 
 | `living` | `pillar`, `ceiling_drop`, `beam` | L1, L2 — sanca e viga em sala/quarto de apartamento. |
 | `essential` | **nada** | Deliberado: `essential` é "campo rápido" (19 pontos). Ampliá-lo contradiz a decisão D1 de 2026-08-05, que o reduziu de 25→19. |
 
-**Efeito colateral esperado:** o total de pontos de cada perfil sobe. Recomputar e atualizar a tabela §1.1 e a §4 da [DOCUMENTACAO.md](./DOCUMENTACAO.md).
+**Efeito colateral esperado:** o total de pontos de cada perfil sobe. Recomputar e atualizar a tabela §1.1 e a §4 da [DOCUMENTACAO.md](../DOCUMENTACAO.md).
 
 ### F2.2 — Descrições
 
@@ -578,7 +578,7 @@ Dimensões (todas `kind: 'measure'`, `unit: 'mm'`, `defaultFace: 'int'` onde for
 | **F3** | 3 perfis novos | `feat(F3): perfis lavanderia, varanda e closet/home office` |
 | **F4** | 3 tipos de elemento Tier 1 | `feat(F4): torre quente, maquina de lavar e coifa no catalogo` |
 
-Gate cheio verde ao fim de **cada** fase, na ordem da §2. Atualizar [DOCUMENTACAO.md](./DOCUMENTACAO.md) §4 (perfis/módulos) e [docs/README.md](./README.md) ao fechar a F4.
+Gate cheio verde ao fim de **cada** fase, na ordem da §2. Atualizar [DOCUMENTACAO.md](../DOCUMENTACAO.md) §4 (perfis/módulos) e [docs/README.md](../README.md) ao fechar a F4.
 
 ---
 
@@ -608,7 +608,7 @@ O plano original propunha só `laundry`/`balcony`/`closet_office`, com `kitchen_
 
 - **`kitchen`** (cozinha isolada) é **novo**, não estava no plano.
 - **`kitchen_service`** teve o **rótulo** trocado para "Cozinha integrada com área de serviço" e ganhou módulos novos (`appliance_column`, `hood`, `washer`) — o **id foi mantido** deliberadamente (decisão registrada em [profiles.js](../js/domain/profiles.js), comentário acima do perfil): sem sessão salva para migrar, renomear o id só tocaria ~10 arquivos (`aiPrompts.js`, testes, `index.html`, `i18n.js`) sem nenhum ganho visível ao usuário, já que o rótulo (o que ele vê) é o que realmente mudou.
-- Além dos 3 do plano, entraram **`garage_storage`** (garagem/depósito) e **`commercial`** (loja/sala comercial) — o app já se descreve como "residencial e comercial" ([DOCUMENTACAO.md](./DOCUMENTACAO.md) §1) e o dono pediu "muitas opções... inclua mais coisas se necessário".
+- Além dos 3 do plano, entraram **`garage_storage`** (garagem/depósito) e **`commercial`** (loja/sala comercial) — o app já se descreve como "residencial e comercial" ([DOCUMENTACAO.md](../DOCUMENTACAO.md) §1) e o dono pediu "muitas opções... inclua mais coisas se necessário".
 
 Total: **5 → 11 perfis** (o plano previa 5 → 8).
 

@@ -28,7 +28,7 @@ Plano de execução: `fechar_achados_restantes_043c1b35.plan.md`.
 
 ## Dívidas conscientes restantes
 
-Atualizado em **24/07/2026** — ver [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) § Pendências abertas:
+Atualizado em **24/07/2026** — ver [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md) § Pendências abertas:
 
 - **Aberto:** D-S5 (backend/sync) + validação campo (planos em docs/).
 - **Fechados depois deste relatório:** D-P8, DXF, D-E2, Prettier, split `domShell`; D-G4 removido.

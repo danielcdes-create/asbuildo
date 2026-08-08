@@ -551,7 +551,7 @@ export function getSections() {
  * posicional — ver isProPositionalCatalogId em proSequence.js). É o que
  * sobra do escopo (perfil + módulos) pra contar em modo pro: pilar, MEP,
  * bancada, eletros, acabamentos, extras — tudo que NÃO nasce de percorrer o
- * ambiente (docs/PLANO-PERFIS-MODOS-ELEMENTOS.md F1).
+ * ambiente (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F1).
  *
  * Fica aqui (não em proSequence.js) porque proSequence.js é módulo-folha —
  * só importa elementCatalog.js, nunca guide.js/profiles.js, pra evitar

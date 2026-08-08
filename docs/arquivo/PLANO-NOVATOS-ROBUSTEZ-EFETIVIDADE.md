@@ -1,8 +1,8 @@
 # Plano — Fácil para novatos, robusto e efetivo (2026-08-05)
 
 **Status:** ✅ **FECHADO (histórico)** — F0–F4 + F5 (decisões D1–D3) + F6 implementados/decididos (2026-08-05). D1 essencial 19 pontos feito; D2 manter Guiado+Lista (adiado de propósito); D3 não fazer agora. A11Y: gates CI feitos.  
-**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Auditoria de planos: [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md).  
-**Contexto (época):** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) · [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md).
+**Não é plano aberto.** Trabalho futuro: [PLANO-VIGENTE.md](../PLANO-VIGENTE.md). Auditoria de planos: [AUDITORIA-PLANOS-2026-08-07.md](./AUDITORIA-PLANOS-2026-08-07.md).  
+**Contexto (época):** [DOCUMENTACAO.md](../DOCUMENTACAO.md) · [DIVIDAS-RESIDUAIS.md](../DIVIDAS-RESIDUAIS.md) · [PLANO-UX-MODO-PROFISSIONAL.md](./PLANO-UX-MODO-PROFISSIONAL.md).
 
 > **Origem:** o dono do produto pediu um plano para o app ficar **efetivamente fácil de usar por novatos, robusto e efetivo**. Este diagnóstico percorreu a documentação e **um ciclo real de uso no app** rodando em `http://localhost:5173`, viewport 375×812 (formato do Galaxy S23 Ultra usado em campo), com sessão zerada (localStorage limpo) para reproduzir a primeira visita de um novato. Os números abaixo foram **medidos no browser**, não estimados.
 
@@ -215,7 +215,7 @@ Nenhuma tarefa executável aqui; são recomendações para o dono decidir. Quand
 ### Fase F6 — Oportunista
 
 - **Leitura por voz — ✅ feito 2026-08-05.** `js/domain/voiceInput.js` (`speechToReading`, puro, delega em `parseUserLinear`) + `onVoiceReadingDom` em `guideHandlers.js` + `#btn-voice-reading` no formulário. Preenche a **primeira leitura vazia**; usa as 3 alternativas do reconhecedor (a 1ª hipótese erra muito em obra); botão some onde a API não existe; nunca inventa número. 10 testes em `test/voice-input-parsing.test.js`; fluxo verificado no browser com reconhecedor sintético. Escrita completa em [PLANO-MELHORIAS-FUTURAS.md §7](./PLANO-MELHORIAS-FUTURAS.md#7-leitura-de-medida-por-voz).
-- **Validação de campo A11Y/mobile — ✅ feito 2026-08-05.** [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) executado: 2 gates novos no CI (`a11y-mobile-field`, `a11y-landmarks`) + checklist humano em [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md). Os gates acharam 3 gaps reais (sem `<main>`, 22 info-tips sem nome acessível, `#measure-msg` não anunciado), todos corrigidos. **Resta a passada humana** com leitor de tela e aparelho em obra — procedimento pronto, sem código pendente.
+- **Validação de campo A11Y/mobile — ✅ feito 2026-08-05.** [PLANO-VALIDACAO-CAMPO-A11Y.md](./PLANO-VALIDACAO-CAMPO-A11Y.md) executado: 2 gates novos no CI (`a11y-mobile-field`, `a11y-landmarks`) + checklist humano em [VALIDACAO-CAMPO-A11Y.md](../VALIDACAO-CAMPO-A11Y.md). Os gates acharam 3 gaps reais (sem `<main>`, 22 info-tips sem nome acessível, `#measure-msg` não anunciado), todos corrigidos. **Resta a passada humana** com leitor de tela e aparelho em obra — procedimento pronto, sem código pendente.
 
 ---
 
@@ -287,4 +287,4 @@ Testes de regressão para 1, 2, 3, 4, 5 e o erro amigável do arquivo trocado.
 | **F5** | E1, decisões | — | Só com OK do dono |
 | **F6** | E2, E3 | oportunista | Planos já existentes, executar como estão |
 
-Voltar ao [índice de documentação](./README.md).
+Voltar ao [índice de documentação](../README.md).
