@@ -1,5 +1,5 @@
 /**
- * F1 (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md) — gating de perfil × Modo
+ * F1 (PLANO-PERFIS-MODOS-ELEMENTOS.md) — gating de perfil × Modo
  * Profissional. Origem: o dono do produto, olhando o intake em Profissional,
  * perguntou "devo ou não selecionar algo aqui?" — o perfil default
  * ("essential") rendia 0 pontos fora da sequência livre nesse modo, sem

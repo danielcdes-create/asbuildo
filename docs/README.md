@@ -16,9 +16,9 @@
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Anexo técnico do D-S5 (design); prioridade em PLANO-VIGENTE §2 |
 
-## Histórico arquivado
+## Histórico
 
-Planos fechados e auditorias datadas estão em **[arquivo/](./arquivo/)** (não reabrir sem achado novo de campo ou pedido explícito). Índice: [arquivo/README.md](./arquivo/README.md).
+Planos fechados e auditorias datadas **foram removidos do tree** (só recuperáveis via histórico git). Não reabrir sem achado novo de campo ou pedido explícito.
 
 **Pacote para auditoria externa (outro LLM):** `npm run audit:pack` → `dist/audit-bundle-full/` (+ `.zip`). Perfis: `--profile security` | `architecture`.
 

@@ -5,7 +5,7 @@ Prioridade: **P1** (próximo valor de campo) → **P3** (longo prazo).
 
 Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
-Auditoria de planos (2026-08-07): [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUDITORIA-PLANOS-2026-08-07.md).
+Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (relatórios de auditoria removidos do tree).
 
 ---
 
@@ -23,7 +23,7 @@ Auditoria de planos (2026-08-07): [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUD
 | Investigado | **R3** — banner "Outra aba atualizou… conflito resolvido" em aba única | Mitigado 2026-08-05 | Não reproduzível em aba única real (3 tentativas com listener de `storage` instalado — zero eventos; as 2 ocorrências originais coincidem com reload sob automação/SW, dois documentos vivos por instante). Causa do texto enganoso corrigida na raiz: `pickMeasureEntry` contava "conflito" para entradas **idênticas** (eco da própria escrita) — agora só difere real conta (`sessionMerge.js`); reconcile no-op (sessão igual à da tela) não mostra banner nenhum (`libraryController.onStorageSync`). Ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE F4.3. |
 
 **P1 e P2 do backlog histórico: todas feitas** (incluindo D-P8, DXF, D-E2, Prettier/D-E3).  
-**Manutenção:** split `domShell` **feito** — [PLANO-SPLIT-DOMSHELL.md](./arquivo/PLANO-SPLIT-DOMSHELL.md).
+**Manutenção:** split `domShell` **feito**.
 
 ---
 
@@ -61,7 +61,7 @@ Auditoria de planos (2026-08-07): [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUD
 | D-E5 | ~~E2E além do smoke~~ | **Feito (QA-03)** — Playwright obrigatório no CI (Node 22); smoke estrutural em `debt-clearance` |
 | D-C1 | ~~SVGs dedicados desnível/prumo/cortina~~ | **Feito** — `floor_level.svg`, `wall_plumb.svg`, `curtain.svg` + `guideImages` |
 | D-C2 | ~~Glossário NPA/Int/Ext fixo~~ | **Feito** — `js/ui/glossary.js` em intake, guia e revisão |
-| D-C3 | ~~i18n en-US chrome~~ | **Feito (I18N-01)** — catálogos completos pt-BR/en-US + paridade + fallback observável. Lacunas reais fechadas em 2026-07-25 (auditoria exaustiva): checklist de perfil/módulos do intake nunca chamava o catálogo (100% PT-BR mesmo em en-US); maior parte do chrome estático de index.html sem `data-i18n`; rótulos de medida (`MEASURE_ROLES`) 100% PT-BR hardcoded; tradutor pt→en do guia com gaps de case-sensitivity/ordem de frase. Ver `docs/arquivo/AUDITORIA-EXAUSTIVA-2026-07-25.md`. |
+| D-C3 | ~~i18n en-US chrome~~ | **Feito (I18N-01)** — catálogos completos pt-BR/en-US + paridade + fallback observável. Lacunas reais fechadas em 2026-07-25 (auditoria exaustiva): checklist de perfil/módulos do intake nunca chamava o catálogo (100% PT-BR mesmo em en-US); maior parte do chrome estático de index.html sem `data-i18n`; rótulos de medida (`MEASURE_ROLES`) 100% PT-BR hardcoded; tradutor pt→en do guia com gaps de case-sensitivity/ordem de frase. Ver `AUDITORIA-EXAUSTIVA-2026-07-25.md`. |
 | D-AI1 | ~~Contrato estável da API Imagine~~ | **Feito** — pins + schemaVersion |
 
 ---
@@ -88,17 +88,17 @@ Auditoria de planos (2026-08-07): [AUDITORIA-PLANOS-2026-08-07.md](./arquivo/AUD
 - **QA-01/03 + OPS-01/02 (2026-07-23):** gates reais de coverage/lint/E2E; `/api/health` assinado; CI Node 20.19 smoke + Node 22 suite completa  
 - **DATA-04/06 + EXP-01 + A11Y + I18N (2026-07-23):** Central de recuperação, schema versionado, slopes revalidados, lightbox/progress acessíveis, i18n completo  
 - **D-C1/C2:** SVGs dedicados + glossário fixo multi-superfície  
-- **Auditoria final 2026-07-22:** ver [AUDITORIA-FINAL-WAVE2.md](./arquivo/AUDITORIA-FINAL-WAVE2.md)  
+- **Auditoria final 2026-07-22:** ver **AUDITORIA-FINAL-WAVE2.md**  
 - **Rodapé multi-trecho:** quantidade “Trechos rodapé” (1–3); steps `baseboard_N_height|thickness`  
 - **Descrição via IA:** se vazia, preenche com summary (não sobrescreve texto do usuário)  
-- **Auditoria exaustiva 2026-07-22:** [AUDITORIA-EXAUSTIVA-2026-07-22.md](./arquivo/AUDITORIA-EXAUSTIVA-2026-07-22.md)  
+- **Auditoria exaustiva 2026-07-22:** **AUDITORIA-EXAUSTIVA-2026-07-22.md**  
 - **Galeria DOM segura:** `js/ui/photoThumbs.js`  
 - **Residual L1–L5 (2026-07-23):** galeria DOM, E2E cliques, i18n chrome en-US, lint max0 + typecheck  
-- **Fechamento auditoria 23/07/2026:** 28 achados remediated — [AUDITORIA-FECHAMENTO-2026-07-23.md](./arquivo/AUDITORIA-FECHAMENTO-2026-07-23.md)
+- **Fechamento auditoria 23/07/2026:** 28 achados remediated — **AUDITORIA-FECHAMENTO-2026-07-23.md**
 - **Ciclo 24/07/2026:** **D-P8** (projeto×as-built), **DXF** (D-P4), **D-E2** (Session tipada), **Prettier** (D-E3); **D-G4** removido do backlog  
 - **Split domShell (24/07/2026):** orquestrador fino + `scopeControls` / `photoGalleries` / `libraryUi` / `reviewUi` / `guideHandlers` / `aiHandlers`  
-- **Auditoria final 24/07/2026:** APTO COM RESSALVAS — [AUDITORIA-FINAL-2026-07-24.md](./arquivo/AUDITORIA-FINAL-2026-07-24.md); canvas `auditoria-final-2026-07-24`
-- **Ciclo 2 auditoria 24/07/2026:** PRIV-EXIF/PWA-FLAKE/NET-CRED confirmados; novos IMP-SIZE/FMT-01/I18N-RT — [AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md](./arquivo/AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md)
+- **Auditoria final 24/07/2026:** APTO COM RESSALVAS — **AUDITORIA-FINAL-2026-07-24.md**; canvas `auditoria-final-2026-07-24`
+- **Ciclo 2 auditoria 24/07/2026:** PRIV-EXIF/PWA-FLAKE/NET-CRED confirmados; novos IMP-SIZE/FMT-01/I18N-RT — **AUDITORIA-EXAUSTIVA-2026-07-24-CICLO2.md**
 - **D-A1 (26/07/2026):** inversão de dependência domain→ui fechada de verdade — `js/ui/i18n.js` + `js/ui/i18n-guide-en.js` movidos para `js/domain/i18n.js`/`js/domain/i18n-guide-en.js` (catálogo pt-BR/en-US + `t()`/`applyChromeI18n`/`localizeGuideStep` já eram puros, sem dependência real de DOM global — `applyChromeI18n` recebe o elemento raiz por parâmetro). `export.js`/`sessionLibrary.js` agora importam do próprio domain (`./i18n.js`), sem inversão. ~20 arquivos com o import path atualizado (`js/app/shell/*`, `js/app/controllers/*`, `js/ui/glossary.js`, `js/ui/guideView.js`, scripts, testes). `js/domain/` passa de 30 para 32 módulos; `js/ui/` de 12 para 10. Suite completa (565 testes), lint, typecheck, format, `npm run audit`/`review`/`probe`/`coverage`/`pwa:check` seguem limpos.
 - **Mitigações pós-ciclo 1:** strip EXIF + sanitize import; PWA E2E 60s; `credentials: 'same-origin'` no pipeline
 - **"God module" session.js (26/07/2026):** 52 exports/≥8 responsabilidades divididos em `sessionPhotos.js`, `sessionScope.js`, `sessionMeasures.js`, `sessionStages.js`, `sessionSlopes.js`; `session.js` vira núcleo de schema/lifecycle (`migrateSessionSchema`/`createSession`/`hydrateSession`) + fachada de reexport — zero mudança para os ~51 arquivos consumidores. `js/domain/` passa de 32 para 37 módulos. Suite completa (565 testes, sem teste novo — só reorganização), lint, typecheck, format, audit/review/probe/coverage/pwa:check seguem limpos.

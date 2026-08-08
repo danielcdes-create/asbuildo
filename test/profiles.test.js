@@ -77,7 +77,7 @@ describe('perfis e módulos — escopo genérico vs cozinha', () => {
   });
 });
 
-// D1 (docs/arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md §F5, decidido 2026-08-05):
+// D1 (PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md §F5, decidido 2026-08-05):
 // o perfil "Essencial (campo rápido)" pedia 9 pontos só de pé-direito
 // (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradiz a
 // promessa do perfil. Malha mínima: centro + 2 cantos OPOSTOS.

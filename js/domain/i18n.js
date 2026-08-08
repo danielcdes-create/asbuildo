@@ -1181,7 +1181,7 @@ const MODULE_EN = {
   beam: 'Exposed beam',
   ac_unit: 'AC unit / split',
   shaft: 'Shaft / exposed pipes',
-  // 2026-08-06 — F4 (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md).
+  // 2026-08-06 — F4 (PLANO-PERFIS-MODOS-ELEMENTOS.md).
   appliance_column: 'Built-in oven column',
   washer: 'Washer / dryer',
   hood: 'Range hood',

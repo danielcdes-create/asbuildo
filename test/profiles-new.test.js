@@ -1,5 +1,5 @@
 /**
- * F2/F3 (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md) — expansão de perfis:
+ * F2/F3 (PLANO-PERFIS-MODOS-ELEMENTOS.md) — expansão de perfis:
  * 5 → 11, sem módulo órfão, sem regressão nos 5 originais além das
  * adições deliberadas (pilar/sanca/viga/gabinete em generic/living/bathroom,
  * relabel + expansão de kitchen_service). Puro (sem DOM).

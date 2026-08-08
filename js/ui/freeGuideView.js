@@ -118,7 +118,7 @@ export function renderFreeGuideList(ctx) {
 
 /**
  * Rodapé fixo da Lista livre: "+ Adicionar elemento a medir" (F1.b,
- * docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md) — deixa o usuário incluir um tipo de
+ * PLANO-EVOLUCAO-PLANEJAMENTO.md) — deixa o usuário incluir um tipo de
  * elemento durante a coleta, em vez de declarar quantidades no intake antes
  * de ver o cômodo. Paredes/larguras ficam fora de propósito (não vêm em
  * ctx.listAddable() — ver STRUCTURAL_COUNT_KEYS em profiles.js): mudar a

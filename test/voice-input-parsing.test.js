@@ -1,5 +1,5 @@
 /**
- * F6 (docs/arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE) / item 7 do
+ * F6 (PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE) / item 7 do
  * PLANO-MELHORIAS-FUTURAS: leitura de medida por voz. Só a parte
  * determinística é testável em CI — texto reconhecido → mm. O
  * reconhecimento de voz em si (Web Speech API, varia por browser/ruído de

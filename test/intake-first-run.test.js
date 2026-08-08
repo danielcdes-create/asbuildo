@@ -1,5 +1,5 @@
 /**
- * F1 (docs/arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): primeiro contato enxuto —
+ * F1 (PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): primeiro contato enxuto —
  * módulos recolhidos por padrão, primeiro uso nasce no Guiado, e no máximo 1
  * banner de topo por vez. Só se comprova com DOM real (Playwright), mesmo
  * padrão de test/capture-mode-flow.test.js.

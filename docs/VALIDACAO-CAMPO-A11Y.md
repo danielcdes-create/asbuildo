@@ -1,6 +1,6 @@
 # Checklist — validação de campo (leitor de tela / dispositivo real)
 
-**O que este arquivo é:** o procedimento humano que os testes automáticos **não** conseguem cobrir. O plano de implementação é [PLANO-VALIDACAO-CAMPO-A11Y.md](./arquivo/PLANO-VALIDACAO-CAMPO-A11Y.md); os gates automáticos já rodam no CI (ver abaixo).
+**O que este arquivo é:** o procedimento humano que os testes automáticos **não** conseguem cobrir. Os gates automáticos já rodam no CI (ver abaixo); o plano de implementação original foi removido do tree (histórico git).
 
 **O que já é automático** (roda em `npm test`, trava regressão):
 

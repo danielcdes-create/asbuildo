@@ -765,7 +765,7 @@ export const PRO_EXCLUDED_COUNT_KEYS = [
  * é 100% inerte em modo pro — a sequência livre cobre tudo, então mostrar a
  * linha enganaria o usuário (achado 2026-08-06: "wall_plumb" tinha checkbox
  * e seletor "Paredes p/ prumo" no intake em modo pro sem fazer nada — ver
- * docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md F1.5). NÃO inclui 'ceiling_drop': seu
+ * PLANO-PERFIS-MODOS-ELEMENTOS.md F1.5). NÃO inclui 'ceiling_drop': seu
  * countKey 'ceiling_drop' é inerte (rebaixo vem da sequência), mas o countKey
  * irmão 'cornice' (sanca) continua válido em pro — a LINHA fica visível, só
  * o seletor de quantidade 'ceiling_drop' some (ver PRO_EXCLUDED_COUNT_KEYS

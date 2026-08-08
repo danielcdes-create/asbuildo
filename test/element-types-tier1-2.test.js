@@ -1,5 +1,5 @@
 /**
- * F4 (docs/arquivo/PLANO-PERFIS-MODOS-ELEMENTOS.md) — 6 tipos de elemento novos:
+ * F4 (PLANO-PERFIS-MODOS-ELEMENTOS.md) — 6 tipos de elemento novos:
  * appliance_column (torre quente), washer (máquina de lavar/secar), hood
  * (coifa), railing (guarda-corpo), stair (vão sob escada), shower_box (box
  * de vidro). Espelha test/element-types-new.test.js (a leva F3.b). Puro.

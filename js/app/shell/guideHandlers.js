@@ -551,7 +551,7 @@ export function createGuideHandlers(api) {
 
   /**
    * "+ Adicionar elemento" da Lista livre (F1.b,
-   * docs/arquivo/PLANO-EVOLUCAO-PLANEJAMENTO.md): liga o módulo se preciso, soma 1
+   * PLANO-EVOLUCAO-PLANEJAMENTO.md): liga o módulo se preciso, soma 1
    * à quantidade ativa, e pula direto para o formulário da nova instância —
    * o usuário decide o que medir olhando o cômodo, sem voltar ao intake.
    * @param {string} countKey

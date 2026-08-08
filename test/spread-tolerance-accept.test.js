@@ -1,5 +1,5 @@
 /**
- * F2 (docs/arquivo/PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): tolerância de spread
+ * F2 (PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE.md): tolerância de spread
  * ciente do instrumento (trena dispersa mais que laser) + válvula de escape
  * "Aceitar assim mesmo" para o ponto preso em recoleta.
  */
