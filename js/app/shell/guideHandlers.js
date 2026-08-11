@@ -702,9 +702,48 @@ export function createGuideHandlers(api) {
   }
 
   /**
+   * Por que o microfone não vai funcionar NESTA página — checado antes de
+   * chamar a API. Motivo: os portões abaixo devolvem todos o mesmo
+   * `error: 'not-allowed'` no onerror, e a mensagem única mandava o usuário
+   * mexer nas configurações do site em casos onde não havia nada lá para
+   * mexer (achado de campo 2026-08-10: primeiro a Permissions-Policy do
+   * servidor, depois a origem insegura pelo IP da LAN).
+   * @returns {'insecure'|'policy'|null}
+   */
+  function voiceBlockedReason() {
+    if (typeof window === 'undefined') return null;
+    // Web Speech API exige contexto seguro: https:// ou localhost. Pelo IP
+    // da rede local (http://192.168.x.x) o Chrome recusa mesmo com a
+    // permissão já concedida — e sem prompt nenhum.
+    if (window.isSecureContext === false) return 'insecure';
+    const doc = /** @type {any} */ (globalThis).document;
+    const policy = doc?.permissionsPolicy || doc?.featurePolicy;
+    if (
+      policy &&
+      typeof policy.allowsFeature === 'function' &&
+      !policy.allowsFeature('microphone')
+    ) {
+      return 'policy';
+    }
+    return null;
+  }
+
+  /** Texto por motivo — pt-BR literal, sem chave de i18n nova. */
+  const VOICE_BLOCKED_MSG = {
+    insecure:
+      'Voz indisponível nesta URL: o Chrome só libera o microfone em origem segura (https:// ou localhost). Pelo IP da rede local não funciona — abra por localhost (adb reverse) ou sirva por HTTPS.',
+    policy:
+      'Microfone barrado pela política da própria página (Permissions-Policy). Se o servidor acabou de ser atualizado, reinicie-o — o header antigo fica no processo em memória.',
+  };
+
+  /**
    * O botão de voz só existe onde a API existe (Chrome desktop/Android hoje;
    * Safari/Firefox variam) — em vez de oferecer um botão que erra, ele
    * simplesmente não aparece. Chamado no wiring inicial do shell.
+   *
+   * Origem insegura NÃO esconde o botão: ali a API existe e o botão some
+   * sem explicação nenhuma, deixando o usuário procurando o recurso. Melhor
+   * ele clicar e receber o motivo exato (voiceBlockedReason).
    */
   function refreshVoiceReadingAvailability() {
     const btn = $('btn-voice-reading');
@@ -731,6 +770,11 @@ export function createGuideHandlers(api) {
       showVoiceMsg('Reconhecimento de voz indisponível neste navegador.');
       return;
     }
+    const blocked = voiceBlockedReason();
+    if (blocked) {
+      showVoiceMsg(VOICE_BLOCKED_MSG[blocked]);
+      return;
+    }
     let rec;
     try {
       rec = new Ctor();
@@ -747,10 +791,18 @@ export function createGuideHandlers(api) {
     showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
     rec.onerror = (/** @type {any} */ e) => {
       done();
+      if (e?.error !== 'not-allowed') {
+        showVoiceMsg('Não deu para ouvir — tente de novo.');
+        return;
+      }
+      // Só sobra a permissão de verdade se nenhum portão da página explica
+      // o not-allowed. No Android o culpado costuma ser o Chrome não ter
+      // microfone no nível do sistema, não o site.
+      const why = voiceBlockedReason();
       showVoiceMsg(
-        e?.error === 'not-allowed'
-          ? 'Microfone bloqueado — permita o acesso nas configurações do site.'
-          : 'Não deu para ouvir — tente de novo.'
+        why
+          ? VOICE_BLOCKED_MSG[why]
+          : 'Microfone negado: permita o microfone para este site (cadeado na barra de endereço) e confira se o próprio Chrome tem permissão de microfone nas configurações do Android.'
       );
     };
     rec.onresult = (/** @type {any} */ ev) => {
