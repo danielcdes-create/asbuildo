@@ -106,7 +106,11 @@ export const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=(), payment=(), usb=()',
+  // microphone=(self): a leitura por voz (Web Speech API) é bloqueada pelo
+  // Chrome com erro `not-allowed` quando a permissions policy nega o
+  // microfone — mesmo já tendo permissão concedida no site. Igual à câmera,
+  // que as fotos usam: liberado só para a própria origem.
+  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=(self), payment=(), usb=()',
 });
 
 /**
