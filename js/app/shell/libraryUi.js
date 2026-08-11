@@ -30,10 +30,8 @@ const ICON = {
     '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V6.5A1.5 1.5 0 0 1 5.5 5H10l2 2h6.5A1.5 1.5 0 0 1 20 8.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Zm2-1.5h12v-9H11.2l-2-2H6.5v11Z"/></svg>',
   loose:
     '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4h7l4 4v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm7 1.5V9h3.5L14 5.5ZM8.5 12h7v1.5h-7V12Zm0 3.5h7V17h-7v-1.5Z"/></svg>',
-  room:
-    '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V9.5L12 4l8 5.5V20h-6.5v-6h-3v6H4Zm2-1.5h2.5V13H15v5.5H18v-8.2l-6-4.1-6 4.1v8.2Z"/></svg>',
-  plus:
-    '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>',
+  room: '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 20V9.5L12 4l8 5.5V20h-6.5v-6h-3v6H4Zm2-1.5h2.5V13H15v5.5H18v-8.2l-6-4.1-6 4.1v8.2Z"/></svg>',
+  plus: '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>',
   photo:
     '<svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h4l1.2-1.5A1 1 0 0 1 10 3h4a1 1 0 0 1 .8.5L16 5h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm8 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0-1.5a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z"/></svg>',
   chevron:
@@ -490,21 +488,18 @@ export function createLibraryUi(api) {
           <button type="button" class="secondary library-start-room btn-with-icon">${ICON.room}<span>Cômodo avulso</span></button>
         </div>
       </div>`;
-      list.querySelector('.library-start-project')?.addEventListener('click', () =>
-        api.openNewProjectDialog?.()
-      );
-      list.querySelector('.library-start-room')?.addEventListener('click', () =>
-        api.openNewEnvironmentDialog?.()
-      );
+      list
+        .querySelector('.library-start-project')
+        ?.addEventListener('click', () => api.openNewProjectDialog?.());
+      list
+        .querySelector('.library-start-room')
+        ?.addEventListener('click', () => api.openNewEnvironmentDialog?.());
       return;
     }
     const noProjectLabel = 'Avulsos (sem obra)';
     const groups = groupEntriesByProject(entries, { noProjectLabel });
     // Obras nomeadas primeiro; avulsos por último
-    const ordered = [
-      ...groups.filter((g) => g.projectId),
-      ...groups.filter((g) => !g.projectId),
-    ];
+    const ordered = [...groups.filter((g) => g.projectId), ...groups.filter((g) => !g.projectId)];
     list.innerHTML = ordered
       .map((g) => {
         const isNamed = Boolean(g.projectId);
