@@ -329,13 +329,12 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
   }
 
   const maxEdge = opts.maxEdge || PHOTO_MAX_EDGE;
-  let quality = opts.quality ?? PHOTO_JPEG_QUALITY;
+  const maxChars = opts.maxChars ?? PHOTO_MAX_DATA_URL_CHARS;
+  const initialQuality = opts.quality ?? PHOTO_JPEG_QUALITY;
 
   try {
     const { width: w0, height: h0 } = await probeImage(dataUrl);
-    let w = w0;
-    let h = h0;
-    if (w <= 0 || h <= 0) {
+    if (w0 <= 0 || h0 <= 0) {
       const cleaned = stripImageMetadataFromDataUrl(dataUrl);
       return {
         ok: true,
@@ -349,43 +348,62 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
       };
     }
 
-    const scale = Math.min(1, maxEdge / Math.max(w, h));
-    w = Math.max(1, Math.round(w * scale));
-    h = Math.max(1, Math.round(h * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      return compressPhotoDataUrlPure(dataUrl, {
-        maxChars: opts.maxChars,
-      });
-    }
-
     const img = await new Promise((resolve, reject) => {
       const i = new Image();
       i.onload = () => resolve(i);
       i.onerror = () => reject(new Error('Falha ao carregar imagem'));
       i.src = dataUrl;
     });
-    ctx.drawImage(img, 0, 0, w, h);
 
-    let out = canvas.toDataURL('image/jpeg', quality);
-    // Se ainda enorme, baixa qualidade
-    if (out.length > PHOTO_MAX_DATA_URL_CHARS && quality > 0.45) {
-      quality = 0.5;
-      out = canvas.toDataURL('image/jpeg', quality);
+    // Escada de tentativas cada vez mais agressiva (dimensão + qualidade),
+    // não só qualidade: fotos de alto detalhe (textura de madeira, closeups)
+    // resistem à queda de qualidade JPEG sozinha e passavam do alvo de
+    // PHOTO_MAX_DATA_URL_CHARS mesmo após 2 tentativas — payload real então
+    // estourava o limite do corpo da requisição no servidor (5MB) quando
+    // várias fotos amplas eram somadas, causando falha de rede em vez de
+    // erro tratado (achado: pipeline IA via LAN real, 2026-08-08).
+    const steps = [
+      { maxEdge, quality: initialQuality },
+      { maxEdge, quality: 0.5 },
+      { maxEdge, quality: 0.4 },
+      { maxEdge: Math.round(maxEdge * 0.75), quality: 0.5 },
+      { maxEdge: Math.round(maxEdge * 0.55), quality: 0.45 },
+      { maxEdge: Math.round(maxEdge * 0.4), quality: 0.4 },
+      { maxEdge: Math.round(maxEdge * 0.25), quality: 0.4 },
+    ];
+
+    let out = '';
+    let w = w0;
+    let h = h0;
+    for (const step of steps) {
+      const scale = Math.min(1, step.maxEdge / Math.max(w0, h0));
+      w = Math.max(1, Math.round(w0 * scale));
+      h = Math.max(1, Math.round(h0 * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return compressPhotoDataUrlPure(dataUrl, { maxChars: opts.maxChars });
+      }
+      ctx.drawImage(img, 0, 0, w, h);
+      out = canvas.toDataURL('image/jpeg', step.quality);
+      if (out.length <= maxChars) break;
     }
-    if (out.length > PHOTO_MAX_DATA_URL_CHARS && quality > 0.35) {
-      quality = 0.4;
-      out = canvas.toDataURL('image/jpeg', quality);
-    }
+
     const safeOut = inspectImageDataUrl(out);
     if (!safeOut.ok) {
       return compressPhotoDataUrlPure(out, {
         maxChars: opts.maxChars,
       });
+    }
+
+    // Último recurso: mesmo no piso da escada acima o resultado ainda excede
+    // o orçamento (imagem patologicamente incompressível) — cai pro caminho
+    // puro, que troca por um JPEG mínimo em vez de mandar algo fora do
+    // orçamento (garante o limite em vez de só tentar).
+    if (out.length > maxChars) {
+      return compressPhotoDataUrlPure(out, { maxChars: opts.maxChars });
     }
 
     // PRIV-EXIF: nunca devolver o data URL original (pode carregar EXIF/GPS).

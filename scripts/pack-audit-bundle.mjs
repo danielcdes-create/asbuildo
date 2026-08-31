@@ -46,6 +46,9 @@ const SECURITY = [
   'js/domain/mediaPolicy.js',
   'js/domain/photo.js',
   'js/domain/privacy.js',
+  'js/domain/tuyaBle.js',
+  'js/domain/laserReading.js',
+  'js/app/adapters/laserAdapter.js',
   'js/domain/sessionFile.js',
   'js/app/adapters/networkAdapter.js',
   'js/app/adapters/fileAdapter.js',
@@ -60,6 +63,9 @@ const SECURITY = [
   'test/photo.test.js',
   'test/pwa-offline.test.js',
   'test/debt-clearance.test.js',
+  'test/laser-adapter.test.js',
+  'test/laser-reading.test.js',
+  'test/tuya-ble-protocol.test.js',
 ];
 
 /** Núcleo de dados + composição */

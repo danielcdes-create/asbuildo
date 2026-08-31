@@ -79,6 +79,7 @@ function escapeHtml(str) {
  * @property {import('../createAppContext.js').AppContext['proSequence']} proSequence
  * @property {import('../createAppContext.js').AppContext['intakeDraft']} intakeDraft
  * @property {import('../createAppContext.js').AppContext['privacyAi']} privacyAi
+ * @property {import('../createAppContext.js').AppContext['laser']} [laser]
  * @property {import('../createAppContext.js').AppContext['$']} $
  * @property {() => import('../../domain/session.js').Session} getSession
  * @property {ReturnType<typeof import('./banners.js').createBanners>} banners
@@ -144,6 +145,8 @@ function escapeHtml(str) {
  * @property {() => void} [onAcceptSpreadDom]
  * @property {() => void} [onVoiceReadingDom]
  * @property {() => void} [refreshVoiceReadingAvailability]
+ * @property {() => void} [onLaserReadingDom]
+ * @property {() => void} [refreshLaserReadingAvailability]
  * @property {() => void} [onFieldConfirmDom]
  * @property {() => void} onMarkAbsentDom
  * @property {(reason: 'absent'|'inaccessible'|'later') => void} [onNaReasonDom]
@@ -161,6 +164,8 @@ function escapeHtml(str) {
  * @property {() => void} goToReviewDom
  * @property {() => void} backToIntakeDom
  * @property {() => void} backToGuideDom
+ * @property {() => { blocked: boolean }} [autoSaveCurrentMeasureIfNeeded]
+ * @property {() => { blocked: boolean }} [prepareLeaveMeasure]
  * @property {() => void} [onProAddWallDom]
  * @property {() => void} [onProAddOpeningStartDom]
  * @property {() => void} [onProToggleCloseDom]
@@ -206,7 +211,7 @@ function escapeHtml(str) {
  * @param {import('../createAppContext.js').AppContext} ctx
  */
 export function createDomShell(ctx) {
-  const { store, library, guide, proSequence, intakeDraft, privacyAi, $ } = ctx;
+  const { store, library, guide, proSequence, intakeDraft, privacyAi, laser, $ } = ctx;
   const getSession = () => store.getState().session;
   const banners = createBanners($, getSession);
   const pwa = createPwaShell($, banners);
@@ -223,6 +228,7 @@ export function createDomShell(ctx) {
     proSequence,
     intakeDraft,
     privacyAi,
+    laser,
     $,
     getSession,
     banners,
@@ -439,6 +445,7 @@ export function createDomShell(ctx) {
    * Abre a Home (Ambientes) — fora do fluxo de Levantamento (§2 da UX spec).
    */
   function openHomeView() {
+    if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
     homeOpen = true;
     api.renderLibraryPanel();
@@ -483,6 +490,7 @@ export function createDomShell(ctx) {
   api.onStageTabDom = onStageTabDom;
 
   function openSettingsPanel() {
+    if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
     settingsPanelOpen = true;
     const session = ensureSettings(getSession());
@@ -915,6 +923,8 @@ export function createDomShell(ctx) {
     $('btn-accept-spread')?.addEventListener('click', () => api.onAcceptSpreadDom?.());
     $('btn-voice-reading')?.addEventListener('click', () => api.onVoiceReadingDom?.());
     api.refreshVoiceReadingAvailability?.();
+    $('btn-laser-reading')?.addEventListener('click', () => api.onLaserReadingDom?.());
+    api.refreshLaserReadingAvailability?.();
     $('btn-measure-na')?.addEventListener('click', () => api.onMarkAbsentDom());
     $('btn-measure-redo')?.addEventListener('click', () => api.onRedoMeasureDom?.());
     $('btn-clear-na')?.addEventListener('click', () => api.onClearAbsentDom());

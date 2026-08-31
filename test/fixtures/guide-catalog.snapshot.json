@@ -1893,7 +1893,8 @@
       "how": "Largura externa do corpo da coifa (ou do vão, se embutida).",
       "toolTip": "Trena na largura da coifa. 3 leituras.",
       "unit": "mm",
-      "required": true
+      "required": true,
+      "defaultFace": "int"
     },
     {
       "id": "hood_1_depth",
@@ -1904,7 +1905,8 @@
       "how": "Da parede até a face frontal da coifa.",
       "toolTip": "Trena: parede → frente da coifa.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "hood_1_base_h",
@@ -1937,7 +1939,8 @@
       "how": "Largura externa do corpo da coifa (ou do vão, se embutida).",
       "toolTip": "Trena na largura da coifa. 3 leituras.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "hood_2_depth",
@@ -1948,7 +1951,8 @@
       "how": "Da parede até a face frontal da coifa.",
       "toolTip": "Trena: parede → frente da coifa.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "hood_2_base_h",
@@ -4100,7 +4104,8 @@
       "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
       "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
       "unit": "mm",
-      "required": true
+      "required": true,
+      "defaultFace": "int"
     },
     {
       "id": "railing_1_height",
@@ -4122,7 +4127,8 @@
       "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
       "toolTip": "Paquímetro ou trena curta.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_1_notes",
@@ -4144,7 +4150,8 @@
       "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
       "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_2_height",
@@ -4166,7 +4173,8 @@
       "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
       "toolTip": "Paquímetro ou trena curta.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_2_notes",
@@ -4188,7 +4196,8 @@
       "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
       "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_3_height",
@@ -4210,7 +4219,8 @@
       "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
       "toolTip": "Paquímetro ou trena curta.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_3_notes",
@@ -4232,7 +4242,8 @@
       "how": "De ponta a ponta do trecho reto (ou por segmento, se houver quina).",
       "toolTip": "Trena ou D9 Pro ao longo do guarda-corpo. 3 leituras.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_4_height",
@@ -4254,7 +4265,8 @@
       "how": "Espessura do material no topo (vidro, alvenaria ou peitoril).",
       "toolTip": "Paquímetro ou trena curta.",
       "unit": "mm",
-      "required": false
+      "required": false,
+      "defaultFace": "int"
     },
     {
       "id": "railing_4_notes",
@@ -4940,7 +4952,7 @@
       "role": "height",
       "label": "Altura vão Janela 1",
       "axis": "Z",
-      "fromNPA": true,
+      "fromNPA": false,
       "group": "window"
     },
     "window_1_width": {
@@ -4960,7 +4972,7 @@
       "role": "height",
       "label": "Altura vão Janela 2",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "window_2_width": {
       "role": "width",
@@ -4978,7 +4990,7 @@
       "role": "height",
       "label": "Altura vão Janela 3",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "window_3_width": {
       "role": "width",
@@ -4996,7 +5008,7 @@
       "role": "height",
       "label": "Altura vão Janela 4",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "window_4_width": {
       "role": "width",
@@ -5014,7 +5026,7 @@
       "role": "height",
       "label": "Altura vão Janela 5",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "window_5_width": {
       "role": "width",
@@ -5032,7 +5044,7 @@
       "role": "height",
       "label": "Altura vão Janela 6",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "window_6_width": {
       "role": "width",

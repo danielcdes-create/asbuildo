@@ -63,6 +63,8 @@ const browserGlobals = {
   Image: 'readonly',
   File: 'readonly',
   Event: 'readonly',
+  TextEncoder: 'readonly',
+  TextDecoder: 'readonly',
 };
 
 export default [

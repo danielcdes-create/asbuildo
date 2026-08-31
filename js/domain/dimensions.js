@@ -144,6 +144,36 @@ function buildElementGroups() {
     };
     if (n > 1) g[`curtain_${n}`] = g[crId];
   }
+  for (let n = 1; n <= maxOf('hood', 2); n++) {
+    const id = n === 1 ? 'hood' : `hood_${n}`;
+    g[id] = {
+      id,
+      label: `Coifa ${n}`,
+      kind: 'object',
+      module: 'hood',
+      width: `hood_${n}_width`,
+      depth: `hood_${n}_depth`,
+      height: `hood_${n}_base_h`,
+      length: null,
+      frontNote: 'Frente = face frontal da coifa',
+    };
+    if (n > 1) g[`hood_${n}`] = g[id];
+  }
+  for (let n = 1; n <= maxOf('railing', 4); n++) {
+    const id = n === 1 ? 'railing' : `railing_${n}`;
+    g[id] = {
+      id,
+      label: `Guarda-corpo ${n}`,
+      kind: 'object',
+      module: 'railing',
+      width: null,
+      depth: `railing_${n}_thickness`,
+      height: `railing_${n}_height`,
+      length: `railing_${n}_length`,
+      frontNote: 'Trecho em planta (comprimento × espessura)',
+    };
+    if (n > 1) g[`railing_${n}`] = g[id];
+  }
   for (let n = 1; n <= maxOf('baseboard', 4); n++) {
     const id = `baseboard_${n}`;
     g[id] = {

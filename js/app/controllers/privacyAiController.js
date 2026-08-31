@@ -27,6 +27,18 @@ import { formatAiProxyStatusMessage, t } from '../../domain/i18n.js';
 export const AI_AUTO_PREF_KEY = 'asbuildo_ai_auto_pipeline';
 
 /**
+ * Orçamento seguro (bytes) pro corpo de /api/ai/pipeline: abaixo do limite
+ * real do servidor (AI_BODY_MAX_BYTES = 5MB em scripts/dev-server.mjs), com
+ * margem pro overhead do JSON (currentScope etc.). Cada foto ampla já é
+ * comprimida para no máx. ~900KB (ver PHOTO_MAX_DATA_URL_CHARS em
+ * domain/photo.js), então 5 fotos somam no pior caso ~4,3MB — esta checagem
+ * client-side pega qualquer payload que ainda assim passe disso ANTES de
+ * tentar a rede, em vez de deixar a conexão cair no meio do upload (visto
+ * como "Failed to fetch" sem explicação em Wi-Fi real — achado 2026-08-08).
+ */
+export const AI_PIPELINE_MAX_PAYLOAD_BYTES = 4_700_000;
+
+/**
  * @param {import('../store.js').AppStore} store
  * @param {{
  *   network: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
@@ -213,6 +225,10 @@ export function createPrivacyAiController(store, deps) {
     const photos = collectSessionPhotoDataUrls().slice(0, MAX_WIDE_PHOTOS);
     if (!photos.length) {
       return { ok: false, reason: 'no_photos' };
+    }
+    const payloadBytes = photos.reduce((sum, p) => sum + p.length, 0);
+    if (payloadBytes > AI_PIPELINE_MAX_PAYLOAD_BYTES) {
+      return { ok: false, reason: 'too_large', payloadBytes };
     }
     if (state.aiPipelineRunning) return { ok: false, reason: 'running' };
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {

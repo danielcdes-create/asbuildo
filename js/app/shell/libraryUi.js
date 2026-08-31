@@ -623,6 +623,7 @@ export function createLibraryUi(api) {
   }
 
   function openLibrarySession(id) {
+    if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
     const r = library.openLibrarySession(id);
     if (!r.ok) {
@@ -869,6 +870,7 @@ export function createLibraryUi(api) {
       showLibraryMsg('error', t('library.msg.envNameRequired', locale()));
       return { ok: false, reason: 'name_required' };
     }
+    if (api.prepareLeaveMeasure?.().blocked) return { ok: false, reason: 'autosave_blocked' };
     intakeDraft.persistIntakeDraftNow();
     const session = getSession();
     if (session?.id) {

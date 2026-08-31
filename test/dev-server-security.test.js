@@ -9,12 +9,18 @@ import {
   AI_BODY_MAX_BYTES,
   SECURITY_HEADERS,
   createAsbuildoServer,
+  enableTailscaleHttpsProxy,
+  isHttpsRequest,
   isLoopbackHost,
   isPublicStaticPath,
   isLoopbackAddress,
+  isLoopbackHttpHost,
   isPrivateLanAddress,
   isAllowedGeneralPeer,
+  isSameOriginRequest,
+  isTailscaleHost,
   listLanAddresses,
+  sessionCookieValue,
 } from '../scripts/dev-server.mjs';
 import { MAX_SAFE_IMAGE_BYTES } from '../js/domain/mediaPolicy.js';
 
@@ -55,14 +61,14 @@ async function closeServer(server) {
  * @param {string} origin
  * @param {string} path
  * @param {Record<string, string>} headers
- * @returns {Promise<{ status: number }>}
+ * @returns {Promise<{ status: number, headers: http.IncomingHttpHeaders }>}
  */
 function rawGet(origin, path, headers) {
   const url = new URL(path, origin);
   return new Promise((resolve, reject) => {
     const req = http.request(url, { method: 'GET', headers }, (res) => {
       res.resume();
-      res.on('end', () => resolve({ status: res.statusCode }));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
     });
     req.on('error', reject);
     req.end();
@@ -189,6 +195,17 @@ describe('dev-server static allowlist', () => {
       });
       assert.equal(webApkLaunch.status, 200);
 
+      // Achado de campo (Android 16 / Chrome 150, One UI 8.5, 2026-08-09): a
+      // verificação de atualização do WebAPK em segundo plano navega com
+      // Sec-Fetch-Dest: empty em vez de document — precisa passar igual,
+      // senão o app instalado fica preso em "Origem não permitida".
+      const webApkBackgroundRefresh = await rawGet(origin, '/', {
+        'Sec-Fetch-Site': 'cross-site',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Dest': 'empty',
+      });
+      assert.equal(webApkBackgroundRefresh.status, 200);
+
       // Mas uma navegação cross-site de verdade (Origin presente e diferente
       // do host), mesmo marcada como navigate/document, continua rejeitada —
       // a liberação acima é só para o caso sem Origin (o real WebAPK launch).
@@ -211,16 +228,142 @@ describe('dev-server static allowlist', () => {
       await closeServer(server);
     }
   });
+
+  it('Tailscale Serve: Origin https://*.ts.net com Host igual é same-origin', async () => {
+    const server = createAsbuildoServer();
+    const origin = await listenRandomLoopback(server);
+    try {
+      const tsHost = 'danie-pc.tailxyz.ts.net';
+      const ok = await rawGet(origin, '/', {
+        Host: tsHost,
+        Origin: `https://${tsHost}`,
+        'X-Forwarded-Proto': 'https',
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'cors',
+      });
+      assert.equal(ok.status, 200);
+
+      const cookieProbe = await rawGet(origin, '/', {
+        Host: tsHost,
+        Origin: `https://${tsHost}`,
+        'X-Forwarded-Proto': 'https',
+      });
+      assert.equal(cookieProbe.status, 200);
+      const setCookie = String(
+        cookieProbe.headers['set-cookie'] || cookieProbe.headers['Set-Cookie'] || ''
+      );
+      assert.match(setCookie, /Secure/i);
+
+      const httpLocal = await fetch(`${origin}/`);
+      const localCookie = httpLocal.headers.get('set-cookie') || '';
+      assert.match(localCookie, /HttpOnly/i);
+      assert.doesNotMatch(localCookie, /Secure/i);
+    } finally {
+      await closeServer(server);
+    }
+  });
 });
 
 describe('dev-server AI protection', () => {
+  it('aceita Origin https no mesmo Host (Tailscale Serve)', () => {
+    assert.equal(isTailscaleHost('danie-pc.tailxyz.ts.net'), true);
+    assert.equal(isTailscaleHost('danie-pc.tailxyz.ts.net:443'), true);
+    assert.equal(isTailscaleHost('127.0.0.1:5173'), false);
+    assert.equal(
+      isSameOriginRequest({
+        headers: {
+          origin: 'https://danie-pc.tailxyz.ts.net',
+          host: 'danie-pc.tailxyz.ts.net',
+          'sec-fetch-site': 'same-origin',
+          'sec-fetch-mode': 'cors',
+        },
+      }),
+      true
+    );
+    assert.equal(
+      isSameOriginRequest({
+        headers: {
+          origin: 'http://127.0.0.1:5173',
+          host: '127.0.0.1:5173',
+        },
+      }),
+      true
+    );
+    assert.equal(
+      isHttpsRequest({
+        headers: { origin: 'https://danie-pc.tailxyz.ts.net', 'x-forwarded-proto': 'https' },
+      }),
+      true
+    );
+    assert.equal(isHttpsRequest({ headers: { origin: 'http://127.0.0.1:5173' } }), false);
+    assert.match(sessionCookieValue('abc', { secure: true }), /Secure/);
+    assert.doesNotMatch(sessionCookieValue('abc'), /Secure/);
+  });
+
+  it('enableTailscaleHttpsProxy lê a URL *.ts.net do CLI', () => {
+    const spawn = (bin, args) => {
+      if (args.includes('--bg')) {
+        return {
+          status: 0,
+          stdout:
+            'Available within your tailnet:\nhttps://danie-pc.tailxyz.ts.net\n|-- / proxy http://127.0.0.1:5173\n',
+          stderr: '',
+        };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    const r = enableTailscaleHttpsProxy(5173, { bin: 'tailscale', spawn });
+    assert.equal(r.ok, true);
+    assert.equal(r.url, 'https://danie-pc.tailxyz.ts.net');
+    assert.equal(enableTailscaleHttpsProxy(5173, { bin: null }).reason, 'not-installed');
+  });
+
   it('aceita apenas hosts de loopback', () => {
-    assert.equal(isLoopbackHost('127.0.0.1'), true);
     assert.equal(isLoopbackHost('localhost'), true);
     assert.equal(isLoopbackHost('::1'), true);
     assert.equal(isLoopbackHost('[::1]'), true);
     assert.equal(isLoopbackHost('0.0.0.0'), false);
     assert.equal(isLoopbackHost('192.168.0.10'), false);
+  });
+
+  it('isLoopbackHttpHost ignora a porta e recusa *.ts.net', () => {
+    assert.equal(isLoopbackHttpHost('localhost:5173'), true);
+    assert.equal(isLoopbackHttpHost('127.0.0.1:5173'), true);
+    assert.equal(isLoopbackHttpHost('[::1]:5173'), true);
+    assert.equal(isLoopbackHttpHost('danie-pc.tailxyz.ts.net'), false);
+    assert.equal(isLoopbackHttpHost('gbp360.tail1093e7.ts.net'), false);
+    assert.equal(isLoopbackHttpHost('192.168.0.7:5173'), false);
+    assert.equal(isLoopbackHttpHost(''), false);
+  });
+
+  it('Host *.ts.net não entrega local_key mesmo com socket loopback', async () => {
+    const server = createAsbuildoServer();
+    const origin = await listenRandomLoopback(server);
+    try {
+      const response = await rawGet(origin, '/api/tuya-ble/credentials', {
+        Host: 'danie-pc.tailxyz.ts.net',
+      });
+      assert.equal(response.status, 403);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it('loopback serve /api/tuya-ble/credentials (200 se .env existir, senão 404)', async () => {
+    const server = createAsbuildoServer();
+    const origin = await listenRandomLoopback(server);
+    try {
+      const response = await fetch(`${origin}/api/tuya-ble/credentials`);
+      assert.ok(response.status === 200 || response.status === 404);
+      if (response.status === 200) {
+        const body = await response.json();
+        assert.equal(typeof body.uuid, 'string');
+        assert.equal(typeof body.localKey, 'string');
+        assert.ok(body.localKey.length >= 6);
+      }
+    } finally {
+      await closeServer(server);
+    }
   });
 
   it('exige sessão HttpOnly antes de expor o status IA', async () => {
@@ -580,12 +723,14 @@ describe('modo LAN (ASBUILDO_ALLOW_LAN) — achado de auditoria mobile 2026-07-2
     assert.equal(isAllowedGeneralPeer('8.8.8.8', true), false);
   });
 
-  it('listLanAddresses: só IPv4 não-internas (formato usado no log de startup)', () => {
+  it('listLanAddresses: só IPv4 privadas RFC 1918 (não Tailscale 100.x)', () => {
     const addresses = listLanAddresses();
     assert.ok(Array.isArray(addresses));
     for (const addr of addresses) {
       assert.equal(isLoopbackAddress(addr), false, addr);
+      assert.equal(isPrivateLanAddress(addr), true, addr);
       assert.match(addr, /^\d{1,3}(\.\d{1,3}){3}$/, addr);
+      assert.doesNotMatch(addr, /^100\./);
     }
   });
 
@@ -631,6 +776,9 @@ describe('modo LAN (ASBUILDO_ALLOW_LAN) — achado de auditoria mobile 2026-07-2
           200,
           '/api/ai/* deveria ser alcançável via LAN com o modo ligado'
         );
+
+        const tuyaCreds = await fetch(`${origin}/api/tuya-ble/credentials`);
+        assert.equal(tuyaCreds.status, 403, 'local_key da trena não pode sair para peer de LAN');
       } finally {
         await closeServer(server);
       }

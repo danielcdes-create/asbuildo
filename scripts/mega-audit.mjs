@@ -272,6 +272,8 @@ for (const needle of [
   'readAndCompressImageFile',
   'escapeHtml',
   'e?.face',
+  'createLaserAdapter',
+  'isNewLaserMeasure',
 ]) {
   if (!uiShell.includes(needle)) fail(`app/ui missing ${needle}`);
 }
@@ -284,6 +286,10 @@ if (
 }
 if (!html.includes('id="library-list"')) fail('html no library-list');
 if (!html.includes('btn-new-environment')) fail('html no new env btn');
+if (!html.includes('btn-laser-reading')) fail('html no laser button');
+const serverSrc = readFileSync(join(root, 'scripts/dev-server.mjs'), 'utf8');
+if (!serverSrc.includes('/api/tuya-ble/credentials'))
+  fail('dev-server missing tuya credentials route');
 if (!/otimizada|comprimida|redimension/i.test(html + readme)) {
   fail('docs/ui missing photo optimization copy');
 }

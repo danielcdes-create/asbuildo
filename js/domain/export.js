@@ -414,6 +414,18 @@ export function exportInstallSheetsText(session, zones) {
 }
 
 /**
+ * Célula CSV: aspas/quebras + prefixo contra fórmula Excel (`=`, `+`, `-`, `@`).
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function escapeCsvCell(value) {
+  let t = String(value ?? '');
+  if (/^[=+\-@\t]/.test(t)) t = `'${t}`;
+  if (/[",\n\r]/.test(t)) return `"${t.replace(/"/g, '""')}"`;
+  return t;
+}
+
+/**
  * CSV de medidas do escopo (Excel / planilha). Valores canônicos em mm.
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
@@ -422,11 +434,7 @@ export function exportInstallSheetsText(session, zones) {
 export function exportMeasuresCsv(session, steps) {
   const s = settingsOf(session);
   const measureSteps = (steps || []).filter((step) => step.kind === 'measure');
-  const esc = (v) => {
-    const t = String(v ?? '');
-    if (/[",\n\r]/.test(t)) return `"${t.replace(/"/g, '""')}"`;
-    return t;
-  };
+  const esc = escapeCsvCell;
   const header = [
     'id',
     'title',

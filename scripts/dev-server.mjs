@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseDotEnv, getXaiConfig, defaultXaiEnvFileCandidates } from '../js/domain/aiConfig.js';
 import {
@@ -36,6 +37,29 @@ export function readAppVersion(projectRoot = ROOT) {
 }
 
 export const APP_VERSION = readAppVersion(ROOT);
+
+/**
+ * Chaves da trena (tools/tuya-recon/.env). Só o endpoint loopback as lê —
+ * local_key não vai para LAN nem para o log.
+ * @param {string} [projectRoot]
+ */
+export function readTuyaReconCredentials(projectRoot = ROOT) {
+  const envPath = path.join(projectRoot, 'tools', 'tuya-recon', '.env');
+  if (!fs.existsSync(envPath)) return { configured: false };
+  const parsed = parseDotEnv(fs.readFileSync(envPath, 'utf8'));
+  const uuid = String(parsed.TUYA_UUID || '').trim();
+  const localKey = String(parsed.TUYA_LOCAL_KEY || '').trim();
+  const deviceId = String(parsed.TUYA_DEVICE_ID || '').trim();
+  return {
+    uuid,
+    localKey,
+    deviceId,
+    address: String(parsed.TUYA_ADDRESS || '').trim(),
+    category: String(parsed.TUYA_CATEGORY || '').trim(),
+    productId: String(parsed.TUYA_PRODUCT_ID || '').trim(),
+    configured: Boolean(uuid && localKey && deviceId),
+  };
+}
 
 /**
  * Assinatura determinística app+version — prova que a porta é o Asbuildo.
@@ -94,7 +118,12 @@ function computeLanMode() {
 }
 export const LAN_MODE = computeLanMode();
 export const AI_BODY_MAX_BYTES = 5 * 1024 * 1024;
-export const AI_BODY_TIMEOUT_MS = 15_000;
+// 30s (não 15s): até 5 fotos amplas comprimidas podem somar alguns MB: em
+// Wi-Fi real (não loopback), sinal fraco pode deixar o upload mais lento que
+// o corpo inteiro chegar em 15s, e o servidor respondendo/fechando antes do
+// cliente terminar de enviar derruba a conexão (o fetch do celular via
+// "Failed to fetch" em vez de um erro tratado) — achado 2026-08-08.
+export const AI_BODY_TIMEOUT_MS = 30_000;
 export const AI_UPSTREAM_TIMEOUT_MS = 120_000;
 export const AI_MAX_CONCURRENT = 2;
 export const AI_RATE_LIMIT = 30;
@@ -106,11 +135,11 @@ export const SECURITY_HEADERS = Object.freeze({
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  // microphone=(self): a leitura por voz (Web Speech API) é bloqueada pelo
-  // Chrome com erro `not-allowed` quando a permissions policy nega o
-  // microfone — mesmo já tendo permissão concedida no site. Igual à câmera,
-  // que as fotos usam: liberado só para a própria origem.
-  'Permissions-Policy': 'camera=(self), geolocation=(), microphone=(self), payment=(), usb=()',
+  // microphone=(self) / bluetooth=(self): Web Speech e Web Bluetooth são
+  // bloqueados pelo Chrome com `not-allowed` se a Permissions-Policy negar
+  // o recurso — mesmo com permissão do site. Liberado só na própria origem.
+  'Permissions-Policy':
+    'camera=(self), geolocation=(), microphone=(self), bluetooth=(self), payment=(), usb=()',
 });
 
 /**
@@ -123,6 +152,25 @@ export function isLoopbackHost(value) {
     .toLowerCase()
     .replace(/^\[|\]$/g, '');
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
+
+/**
+ * Host HTTP de loopback (`localhost` / `127.0.0.1` / `[::1]`, com ou sem porta).
+ * `Host: *.ts.net` do Tailscale Serve NÃO passa — o socket parece 127.0.0.1
+ * porque o Serve proxya localmente, mas o Host é o da tailnet.
+ * @param {unknown} hostHeader
+ */
+export function isLoopbackHttpHost(hostHeader) {
+  const raw = String(hostHeader || '')
+    .trim()
+    .toLowerCase();
+  if (!raw) return false;
+  try {
+    const url = new URL(`http://${raw}`);
+    return isLoopbackHost(url.hostname);
+  } catch {
+    return isLoopbackHost(raw.split('%')[0].split(':')[0]);
+  }
 }
 
 /**
@@ -177,8 +225,114 @@ export function isAllowedGeneralPeer(address, lanMode) {
 }
 
 /**
- * IPs IPv4 não-loopback das interfaces de rede da máquina — só para exibir
- * no console qual URL digitar no celular quando o modo LAN está ligado.
+ * MagicDNS / certificado do Tailscale Serve (`*.ts.net`).
+ * @param {unknown} host
+ */
+export function isTailscaleHost(host) {
+  const hostname = String(host || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .split(':')[0];
+  return hostname.endsWith('.ts.net');
+}
+
+/**
+ * Pedido chegou como HTTPS no browser (Tailscale Serve termina TLS e manda
+ * X-Forwarded-Proto / Origin https, mesmo o Node escutando HTTP local).
+ * @param {import('http').IncomingMessage} req
+ */
+export function isHttpsRequest(req) {
+  const origin = String(req.headers.origin || '');
+  if (origin.startsWith('https://')) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return proto === 'https';
+}
+
+/**
+ * Binário do Tailscale no PATH ou no instalador padrão do Windows.
+ * @returns {string | null}
+ */
+export function resolveTailscaleBin() {
+  const whichCmd = process.platform === 'win32' ? 'where' : 'which';
+  const found = spawnSync(whichCmd, ['tailscale'], { encoding: 'utf8', windowsHide: true });
+  if (found.status === 0) {
+    const first = String(found.stdout || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find(Boolean);
+    if (first && fs.existsSync(first)) return first;
+  }
+  if (process.platform === 'win32') {
+    const win = path.join(
+      process.env.ProgramFiles || 'C:\\Program Files',
+      'Tailscale',
+      'tailscale.exe'
+    );
+    if (fs.existsSync(win)) return win;
+  }
+  return null;
+}
+
+/**
+ * Expõe o servidor local na tailnet com certificado `*.ts.net` (não é Funnel:
+ * só quem está na sua rede Tailscale). Idempotente com `--bg`.
+ * @param {number} port
+ * @param {{ bin?: string | null, spawn?: typeof spawnSync }} [opts]
+ */
+export function enableTailscaleHttpsProxy(port, opts = {}) {
+  const bin = opts.bin !== undefined ? opts.bin : resolveTailscaleBin();
+  const spawn = opts.spawn || spawnSync;
+  if (!bin) return { ok: false, reason: 'not-installed' };
+  const result = spawn(bin, ['serve', '--bg', String(port)], {
+    encoding: 'utf8',
+    timeout: 20000,
+    windowsHide: true,
+  });
+  const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
+  let url = (combined.match(/https:\/\/[a-z0-9._-]+\.ts\.net(?::\d+)?/i) || [])[0] || '';
+  if (!url) {
+    const status = spawn(bin, ['serve', 'status'], {
+      encoding: 'utf8',
+      timeout: 10000,
+      windowsHide: true,
+    });
+    const st = `${status.stdout || ''}\n${status.stderr || ''}`;
+    url = (st.match(/https:\/\/[a-z0-9._-]+\.ts\.net(?::\d+)?/i) || [])[0] || '';
+  }
+  if (!url) {
+    const jsonStatus = spawn(bin, ['status', '--json'], {
+      encoding: 'utf8',
+      timeout: 10000,
+      windowsHide: true,
+    });
+    try {
+      const parsed = JSON.parse(jsonStatus.stdout || '{}');
+      const dns = String(parsed.Self?.DNSName || '')
+        .replace(/\.$/, '')
+        .trim();
+      if (dns.endsWith('.ts.net')) url = `https://${dns}`;
+    } catch {
+      // status --json indisponível nesta versão
+    }
+  }
+  if (result.status !== 0 && !url) {
+    return {
+      ok: false,
+      reason: 'serve-failed',
+      detail: combined.trim().slice(0, 400),
+    };
+  }
+  return { ok: true, url: url || '', detail: combined.trim().slice(0, 200) };
+}
+
+/**
+ * IPv4 privadas RFC 1918 / link-local nas interfaces da máquina — URLs de
+ * `ASBUILDO_ALLOW_LAN`. Exclui loopback e CGNAT Tailscale (`100.x`), que o
+ * portão LAN recusa (não é RFC 1918). Campo no celular: URL `*.ts.net`.
  * @returns {string[]}
  */
 export function listLanAddresses() {
@@ -187,7 +341,10 @@ export function listLanAddresses() {
   const out = [];
   for (const entries of Object.values(nets)) {
     for (const entry of entries || []) {
-      if (entry.family === 'IPv4' && !entry.internal) out.push(entry.address);
+      if (entry.family !== 'IPv4' && entry.family !== 4) continue;
+      if (entry.internal) continue;
+      if (!isPrivateLanAddress(entry.address)) continue;
+      out.push(entry.address);
     }
   }
   return out;
@@ -509,6 +666,30 @@ async function handleApi(req, res, opts = {}) {
   const cfg = getXaiConfig();
   const url = (req.url || '').split('?')[0];
 
+  if (req.method === 'GET' && url === '/api/tuya-ble/credentials') {
+    if (!isLoopbackAddress(req.socket?.remoteAddress) || !isLoopbackHttpHost(req.headers.host)) {
+      sendJson(res, 403, { ok: false, error: 'Chaves da trena só no próprio PC (localhost).' });
+      return;
+    }
+    const creds = readTuyaReconCredentials();
+    if (!creds?.configured) {
+      sendJson(res, 404, {
+        ok: false,
+        error: 'Sem .env em tools/tuya-recon. Rode _fetch_cloud_keys.py.',
+      });
+      return;
+    }
+    sendJson(res, 200, {
+      uuid: creds.uuid,
+      localKey: creds.localKey,
+      deviceId: creds.deviceId,
+      address: creds.address,
+      category: creds.category,
+      productId: creds.productId,
+    });
+    return;
+  }
+
   if (req.method === 'GET' && url === '/api/ai/status') {
     sendJson(res, 200, {
       configured: cfg.configured,
@@ -643,41 +824,69 @@ async function handleApi(req, res, opts = {}) {
 /**
  * Requisições do navegador devem ser same-origin. A SPA não precisa de CORS.
  *
- * Exceção: navegação de documento no topo (`Sec-Fetch-Mode: navigate` +
- * `Sec-Fetch-Dest: document`) nunca é rejeitada por `cross-site`, mesmo que
- * o header diga isso — é exatamente como o Chrome no Android marca a
- * abertura de um PWA instalado (ícone na tela inicial): o clique vem do
- * WebAPK/launcher, não de uma página web, e o Chrome computa isso como
- * "cross-site" apesar de ser o próprio usuário abrindo o próprio app.
- * Bloquear essa navegação inicial não protege nada — o HTML servido é
- * público por natureza — e todo fetch feito DEPOIS, pela própria página já
- * carregada (`/api/session`, `/api/ai/*`), continua same-origin de verdade
- * e passa pela checagem de igualdade abaixo normalmente. Uma navegação de
- * documento cross-site maliciosa (ex.: form auto-submit de outro site) para
- * `/api/ai/*`/`/api/session` continua barrada de qualquer forma pelo cookie
- * de sessão `SameSite=Strict` (ver sessionCookieValue), que o browser nunca
- * anexa numa navegação disparada por outra origem.
+ * Exceção: navegação no topo (`Sec-Fetch-Mode: navigate`) nunca é rejeitada
+ * por `cross-site`, mesmo que o header diga isso — é exatamente como o
+ * Chrome no Android marca a abertura de um PWA instalado (ícone na tela
+ * inicial): o clique vem do WebAPK/launcher, não de uma página web, e o
+ * Chrome computa isso como "cross-site" apesar de ser o próprio usuário
+ * abrindo o próprio app. Bloquear essa navegação não protege nada — o HTML
+ * servido é público por natureza — e todo fetch feito DEPOIS, pela própria
+ * página já carregada (`/api/session`, `/api/ai/*`), continua same-origin
+ * de verdade e passa pela checagem de igualdade abaixo normalmente.
+ *
+ * Não exige `Sec-Fetch-Dest: document`: achado em campo (Android 16 / Chrome
+ * 150, One UI 8.5, 2026-08-09) — a verificação de atualização do WebAPK em
+ * segundo plano navega com `dest: empty` em vez de `document`, e ficava
+ * bloqueada com "Origem não permitida" mesmo sendo o próprio app instalado.
+ * `Sec-Fetch-Mode: navigate` sozinho já é a garantia que importa: um script
+ * nunca consegue forjar esse modo via fetch()/XHR (o browser rejeita
+ * `{mode: 'navigate'}` na construção do Request), então continua sendo um
+ * sinal exclusivo de navegação real do browser, não de um XHR/fetch
+ * malicioso de outra origem. Uma navegação cross-site maliciosa (ex.:
+ * form auto-submit de outro site) para `/api/ai/*`/`/api/session` continua
+ * barrada de qualquer forma pelo cookie de sessão `SameSite=Strict` (ver
+ * sessionCookieValue), que o browser nunca anexa numa navegação disparada
+ * por outra origem — e um enquadramento via <iframe> continua barrado pelos
+ * headers `X-Frame-Options: DENY` / `frame-ancestors 'none'` (ver
+ * SECURITY_HEADERS), independente deste portão.
  * @param {import('http').IncomingMessage} req
  */
-function isSameOriginRequest(req) {
+export function isSameOriginRequest(req) {
   const origin = String(req.headers.origin || '');
   const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
   const mode = String(req.headers['sec-fetch-mode'] || '').toLowerCase();
-  const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
-  const isTopLevelNavigation = mode === 'navigate' && dest === 'document';
+  const isTopLevelNavigation = mode === 'navigate';
+  if (process.env.ASBUILDO_DEBUG_ORIGIN === '1') {
+    const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+    console.log(
+      `[DEBUG-ORIGIN] ${req.method} ${req.url} origin=${JSON.stringify(origin)} host=${JSON.stringify(req.headers.host)} site=${JSON.stringify(site)} mode=${JSON.stringify(mode)} dest=${JSON.stringify(dest)} ua=${JSON.stringify(req.headers['user-agent'])}`
+    );
+  }
   if (site === 'cross-site' && !isTopLevelNavigation) {
     return false;
   }
   if (!origin) return true;
-  const expected = `http://${String(req.headers.host || '')}`;
-  return origin === expected;
+  // Tailscale Serve termina TLS e o browser manda Origin https://*.ts.net com
+  // Host igual. Comparar só o host (não forçar http://) — o bug antigo
+  // (`http://${host}` === `https://…`) barrava o celular com "Origem não permitida".
+  try {
+    const parsed = new URL(origin);
+    const host = String(req.headers.host || '');
+    if (parsed.host !== host) return false;
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
 }
 
 /**
  * @param {string} token
+ * @param {{ secure?: boolean }} [opts]
  */
-function sessionCookieValue(token) {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800`;
+export function sessionCookieValue(token, opts = {}) {
+  let cookie = `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800`;
+  if (opts.secure) cookie += '; Secure';
+  return cookie;
 }
 
 /**
@@ -715,7 +924,8 @@ function sessionCookieOk(req, expected) {
 export function createAsbuildoServer(opts = {}) {
   const sessionToken =
     String(opts.sessionToken || '').trim() || crypto.randomBytes(32).toString('base64url');
-  const cookie = sessionCookieValue(sessionToken);
+  const cookieFor = (/** @type {import('http').IncomingMessage} */ req) =>
+    sessionCookieValue(sessionToken, { secure: isHttpsRequest(req) });
   const rateLimit = Math.max(1, Number(opts.rateLimit) || AI_RATE_LIMIT);
   const rateWindowMs = Math.max(1, Number(opts.rateWindowMs) || AI_RATE_WINDOW_MS);
   const maxConcurrent = Math.max(1, Number(opts.maxConcurrent) || AI_MAX_CONCURRENT);
@@ -785,7 +995,7 @@ export function createAsbuildoServer(opts = {}) {
         sendJson(res, 405, { ok: false, error: 'Method not allowed' });
         return;
       }
-      sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookie });
+      sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieFor(req) });
       return;
     }
 
@@ -843,7 +1053,7 @@ export function createAsbuildoServer(opts = {}) {
 
     const shouldIssueCookie = url === '/' || url === '/index.html';
     serveStatic(req, res, {
-      sessionCookie: shouldIssueCookie ? cookie : null,
+      sessionCookie: shouldIssueCookie ? cookieFor(req) : null,
     });
   });
 }
@@ -880,8 +1090,11 @@ export function startAsbuildoServer(opts = {}) {
     console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${port}`);
     if (lanMode) {
       const lanAddresses = listLanAddresses();
-      if (lanAddresses.length) {
-        for (const addr of lanAddresses) {
+      const printed = lanAddresses.filter(
+        (addr) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(addr)
+      );
+      if (printed.length) {
+        for (const addr of printed) {
           console.log(`[asbuildo] modo LAN ativo — na rede local: http://${addr}:${port}`);
         }
       } else {
@@ -890,6 +1103,22 @@ export function startAsbuildoServer(opts = {}) {
       console.log(
         '[asbuildo] modo LAN: /api/ai/* e /api/session também liberados para a rede local (uso pessoal, rede própria)'
       );
+    }
+    if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {
+      const ts = enableTailscaleHttpsProxy(port);
+      if (ts.ok && ts.url) {
+        console.log(`[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): ${ts.url}`);
+        console.log(
+          '[asbuildo] Web Bluetooth / PWA: abra essa URL no Chrome do telefone com o app Tailscale ligado. Não use `tailscale funnel`.'
+        );
+      } else if (ts.reason === 'not-installed') {
+        console.log(
+          '[asbuildo] HTTPS no celular: instale o Tailscale no PC. Enquanto isso: adb reverse tcp:5173 tcp:5173 e abra http://localhost:5173 no Chrome do telefone.'
+        );
+      } else {
+        const extra = ts.detail ? `: ${ts.detail}` : '';
+        console.log(`[asbuildo] Tailscale Serve não ligou (${ts.reason}${extra})`);
+      }
     }
     console.log(
       `[asbuildo] xAI configured=${cfg.configured} chat=${cfg.chatModel} image=${cfg.imageModel}`

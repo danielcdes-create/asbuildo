@@ -7,6 +7,7 @@ import { createStorageAdapter } from './adapters/storageAdapter.js';
 import { createNetworkAdapter } from './adapters/networkAdapter.js';
 import { createFileAdapter } from './adapters/fileAdapter.js';
 import { createCustomProfilesAdapter } from './adapters/customProfilesAdapter.js';
+import { createLaserAdapter } from './adapters/laserAdapter.js';
 import { createIntakeDraftController } from './controllers/intakeDraftController.js';
 import { createLibraryController } from './controllers/libraryController.js';
 import { createPrivacyAiController } from './controllers/privacyAiController.js';
@@ -21,6 +22,7 @@ import { ensureScope, ensureSettings } from './sessionHelpers.js';
  *   confirm?: (msg: string) => boolean,
  *   localStorage?: Storage,
  *   fetch?: typeof fetch,
+ *   bluetooth?: { requestDevice: Function } | null,
  * }} [deps]
  */
 export function createAppContext(deps = {}) {
@@ -30,6 +32,11 @@ export function createAppContext(deps = {}) {
   const files = createFileAdapter(deps);
   const customProfiles = createCustomProfilesAdapter({
     local: deps.localStorage,
+  });
+  const laser = createLaserAdapter({
+    bluetooth: deps.bluetooth,
+    fetch: deps.fetch,
+    localStorage: deps.localStorage,
   });
   const $ = deps.$ ?? ((id) => (deps.document ?? document).getElementById(id));
 
@@ -79,6 +86,7 @@ export function createAppContext(deps = {}) {
     proSequence,
     intakeDraft,
     privacyAi,
+    laser,
     $,
     ensureSession,
   };

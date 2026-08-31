@@ -113,6 +113,8 @@ export function faceAppliesToMeasure(measureId) {
   if (/^washer_\d+_(width|depth)$/.test(id)) return true;
   if (/^stair_\d+_(width|depth)$/.test(id)) return true;
   if (/^shower_box_\d+_(width|depth)$/.test(id)) return true;
+  if (/^hood_\d+_(width|depth)$/.test(id)) return true;
+  if (/^railing_\d+_(length|thickness)$/.test(id)) return true;
 
   return false;
 }

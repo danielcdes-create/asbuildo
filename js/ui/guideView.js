@@ -103,6 +103,7 @@ export function updateGuideProgress($, progress) {
  * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
  * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] — Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
  * @property {boolean} [proActiveChain] — Modo Profissional: true quando o campo faz parte de uma fila de criação em andamento (vs. edição avulsa via "Editar" na timeline)
+ * @property {(instrument: string|null|undefined) => number} [spreadToleranceMm]
  */
 
 /**
@@ -369,12 +370,22 @@ export function renderGuideStage(ctx) {
     if (tape) tape.setAttribute('aria-pressed', String(inst === 'tape'));
 
     // Preview ao vivo a partir do que já está no formulário / entry
+    const liveInst =
+      tape?.getAttribute('aria-pressed') === 'true'
+        ? 'tape'
+        : d9?.getAttribute('aria-pressed') === 'true'
+          ? 'd9'
+          : inst;
+    const previewTol =
+      typeof ctx.spreadToleranceMm === 'function'
+        ? ctx.spreadToleranceMm(liveInst)
+        : (session.toleranceMm ?? s.toleranceMm);
     renderLiveMeasurePreview($, {
       r1: existing?.reading1 != null ? ctx.displayReadingInWorkUnit(existing.reading1) : r1?.value,
       r2: existing?.reading2 != null ? ctx.displayReadingInWorkUnit(existing.reading2) : r2?.value,
       r3: existing?.reading3 != null ? ctx.displayReadingInWorkUnit(existing.reading3) : r3?.value,
       settings: s,
-      toleranceMm: session.toleranceMm ?? s.toleranceMm,
+      toleranceMm: previewTol,
       fmt,
       locale: s.locale,
     });
@@ -530,7 +541,10 @@ export function renderLiveMeasurePreview($, opts) {
       typeof opts.fmt === 'function'
         ? opts.fmt(prev.registeredMm)
         : formatLinear(prev.registeredMm, { unit, locale });
-    regEl.textContent = `Valor registrado  ${shown}`;
+    // Recoleta: a média existe, mas ainda não é as-built publicado.
+    regEl.textContent = prev.needsRecollect
+      ? `Valor provisório  ${shown}`
+      : `Valor registrado  ${shown}`;
     if (methodEl) {
       methodEl.textContent =
         prev.method === 'median'

@@ -449,6 +449,7 @@ export {
   removeStepAttachment,
   countSessionAttachments,
   recordTripleMeasure,
+  patchMeasureMeta,
   acceptSpreadMeasure,
   markMeasureAbsent,
   clearMeasureAbsent,

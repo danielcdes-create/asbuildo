@@ -198,7 +198,7 @@ def header_footer(canvas, doc):
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-08-07 · docs/GUIA-DE-CAMPO.md")
+    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-08-31 · docs/GUIA-DE-CAMPO.md")
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -296,8 +296,12 @@ def build():
     for t in [
         "Instale o Asbuildo no celular (PWA) se for usar offline depois.",
         "Confirme bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.",
-        "Se for usar IA de escopo: <b>npm start</b> no PC com <b>XAI_API_KEY</b> no .env "
-        "(LAN só em rede confiável).",
+        "Se for usar IA de escopo: <b>npm start</b> (ou o atalho Asbuildo na área de "
+        "trabalho) no PC com <b>XAI_API_KEY</b> no .env (LAN só em rede confiável).",
+        "Se for preencher pelo <b>📡 Trena</b>: Tailscale no PC e no celular, mesma "
+        "conta. Abra no Chrome a URL <b>https://….ts.net</b> do start "
+        "(neste PC: gbp360.tail1093e7.ts.net) — não o IP 192.168. "
+        "Force-stop o Smart Life; Bluetooth do celular off.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 
@@ -349,6 +353,8 @@ def build():
         "Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.",
         "Spread alto: reconverja <b>ou</b> “Aceitar assim mesmo” (fica ressalva nos exports).",
         "Opcional: falar leitura (onde o browser suportar).",
+        "Opcional: <b>📡 Trena</b> — um toque liga; cada MEASURE preenche o próximo "
+        "r1/r2/r3 e segue nas etapas seguintes. Toque de novo só para pausar.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 

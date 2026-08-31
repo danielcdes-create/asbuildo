@@ -215,10 +215,11 @@ Na UI, cada seletor tem **rótulo leigo** + ajuda no painel **“i”** (`shortH
 |------|---------|------|--------------------|
 | Paredes | **4** | 6 | Perímetro anti-horário |
 | Larguras | 1 | 3 | Vão parede a parede |
-| Portas / janelas / pilares / rebaixos / bancadas | 1 | 3 (ou 2) | Elementos do croqui |
-| Pares no piso | 1 | 3 | 2 pontos no chão + L |
-| Paredes p/ prumo | 1 | 3 | Trechos se a parede “cai” |
-| Vãos cortina | 1 | 3 | Cortina/persiana/rolo |
+| Portas / janelas | 1 | 6 | Elementos do croqui |
+| Pilares / rebaixos / bancadas | 1 | 4 | Elementos do croqui |
+| Pares no piso | 1 | 4 | 2 pontos no chão + L |
+| Paredes p/ prumo | 1 | 4 | Trechos se a parede “cai” |
+| Vãos cortina | 1 | 6 | Cortina/persiana/rolo |
 | Geladeira / fogão / pia | 1 | 2 | Eletros / cubas |
 
 **Pé-direito** escala com paredes: cantos `1…max(4, wallQty)` e meios `ceiling_wall_mid_1…wallQty`.
@@ -241,6 +242,8 @@ Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
 **Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como as-built e **mínimo** como seguro, com a flag `spreadAccepted`. Nada é inventado — o dado observado é aceito com ressalva, que aparece na revisão (`15 mm (aceito)`), no relatório humano (linha `ATENÇÃO: spread … aceito`), no CSV (`spread_accepted`), no JSON (`spread_accepted`) e no PDF ilustrado (`OK (spread aceito)`). Uma recoleta posterior dentro da tolerância limpa a flag.
 
 **Leitura por voz (opcional):** `🎤 Falar leitura` preenche a primeira leitura vazia via Web Speech API (`js/domain/voiceInput.js` → `parseUserLinear`); o botão só aparece onde o browser suporta e nunca preenche nada que não tenha interpretado como número.
+
+**Leitura pela trena D9 Pro (opcional):** um toque em `📡 Trena` liga a escuta BLE; cada MEASURE preenche o próximo `r1/r2/r3` vazio (e a etapa seguinte). Toque de novo pausa. DP 9 (`dis_current`, mm) via Web Bluetooth. Protocolo Tuya BLE no domain (`js/domain/tuyaBle.js` — AES-CBC com padding zero, MD5 puro; WebCrypto PKCS#7 quebraria o frame). O adapter (`js/app/adapters/laserAdapter.js`) é o único lugar que toca `navigator.bluetooth` (`0xA201` no filtro, `0x1910` em `optionalServices`; `subscribeMeasures` para a escuta contínua). Chaves em `localStorage` (`asbuildo_tuya_ble_v1`) ou, no PC, `GET /api/tuya-ble/credentials` (socket **e** `Host` de loopback; lê `tools/tuya-recon/.env`). Peer de LAN HTTP e `Host: *.ts.net` (Tailscale Serve) levam **403**. Confirmado no Chrome do PC (2026-08-30) e no Chrome/WebAPK do celular via Tailscale (2026-08-31). No celular exige contexto seguro: URL `https://….ts.net` do `npm start` (Tailscale Serve), não `http://192.168.x.x`. Laboratório e capturas: [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
 
 API: `finalizeTriple` / `resolveSpreadToleranceMm` em `js/domain/consensus.js`; `acceptSpreadMeasure` em `js/domain/sessionMeasures.js`.
 
@@ -331,7 +334,21 @@ limit. Imagens remotas e `profileHint` fora dos IDs reais de `PROFILES` são
 rejeitados antes do upstream. A chave **não** vai ao browser — o proxy nunca
 expõe `XAI_API_KEY` na resposta, só repassa a chamada. Todas as respostas
 recebem CSP (`self`, ESM/SW, `data:` apenas para imagem), `nosniff`,
-`Referrer-Policy`, bloqueio de frame e `Permissions-Policy`.
+`Referrer-Policy`, bloqueio de frame e `Permissions-Policy`
+(`camera=(self), microphone=(self), bluetooth=(self)`).
+
+**HTTPS no celular (Tailscale Serve, confirmado 2026-08-31):** `npm start`
+tenta `tailscale serve --bg <porta>` e imprime `https://<pc>.ts.net` (neste
+PC: `https://gbp360.tail1093e7.ts.net`). O Node continua em HTTP no loopback;
+o daemon Tailscale termina TLS. O browser do telefone manda
+`Origin: https://….ts.net` — `isSameOriginRequest` compara o **host** (http
+ou https), não força `http://${host}` (isso barrava o celular com "Origem não
+permitida"). Cookie de sessão ganha `Secure` só nesse caso.
+`ASBUILDO_TAILSCALE_SERVE=0` desliga o proxy. **Não usar `tailscale funnel`**
+(público). A tailnet precisa ter o Serve habilitado (página
+`https://login.tailscale.com/f/serve?…` na primeira vez). Sem Tailscale:
+`adb reverse tcp:5173 tcp:5173` → `http://localhost:5173` no Chrome do
+telefone. Testes em `test/dev-server-security.test.js`.
 
 Sem chave ou sem servidor: mensagem clara; perfil/módulos manuais intactos.
 
@@ -692,7 +709,7 @@ Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam 
 
 | Item | Detalhe |
 |------|---------|
-| `npm start` | Serve estático + proxy IA em `:5173`; expõe `GET /api/health` assinado (OPS-01) |
+| `npm start` | Serve estático + proxy IA em `:5173`; expõe `GET /api/health` assinado (OPS-01); tenta Tailscale Serve (`https://<pc>.ts.net`) |
 | `node scripts/check-health.mjs [port]` | Valida health local (usado por `start-asbuildo.bat`) |
 | **CI** | `.github/workflows/ci.yml` — smoke Node **20.19** + suite completa Node **22** |
 | **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*` sempre bypassa o cache) |
@@ -705,7 +722,7 @@ npm start
 # http://localhost:5173
 ```
 
-Windows: `start-asbuildo.bat` (se presente).  
+Windows: `start-asbuildo.bat` (atalho **Asbuildo** na área de trabalho aponta para ele).  
 **Não** use `file://` para desenvolvimento — módulos ES podem ser bloqueados.
 
 ---
@@ -792,7 +809,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 ### Explicitamente fora de escopo (não planejar como bug)
 
 - **Cotas as-built (mm) geradas só por visão/IA** (sem 3 leituras)  
-- Bluetooth da Mileseey  
+- Bluetooth da Mileseey **fora do Chrome / sem HTTPS** (no PWA o botão 📡 Trena já mede no Chrome do PC e no WebAPK do celular via `https://….ts.net`; ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md))
 - PDF/planta em escala certificada  
 - Certificação ABNT formal do software  
 - Multi-usuário realtime / contas em nuvem  
@@ -831,7 +848,7 @@ asbuildo/
 │   │   ├── createAppContext.js    #   monta store + adapters + controllers num objeto único
 │   │   ├── store.js               #   estado mínimo (session/library/stepIndex/flags)
 │   │   ├── sessionHelpers.js      #   glue puro entre domain e controllers (sem DOM)
-│   │   ├── adapters/              #   fronteira de I/O real (3): storage · rede · arquivo
+│   │   ├── adapters/              #   fronteira de I/O: storage · rede · arquivo · perfis · trena BLE
 │   │   ├── controllers/           #   lógica de app testável sem DOM (4): intakeDraft · library · privacyAi · guideMeasures
 │   │   └── shell/                 #   único lugar com DOM de verdade (9): domShell (orquestrador) + 6 Ui/Handlers + banners/pwa
 │   │
@@ -890,7 +907,8 @@ asbuildo/
 ├── .env.example                   # modelo sem segredo p/ criar asbuildo/.env
 ├── .github/workflows/ci.yml       # CI: smoke Node 20.19 + suite completa Node 22
 ├── package.json / package-lock.json
-├── start-asbuildo.bat             # launcher Windows (valida /api/health antes de abrir o browser)
+├── start-asbuildo.bat             # launcher Windows (atalho na área de trabalho; /api/health + Tailscale Serve)
+├── asbuildo.ico                   # ícone do atalho da área de trabalho
 └── README.md                      # ponto de entrada — início rápido + link para este documento
 ```
 

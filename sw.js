@@ -64,8 +64,35 @@ async function navigationResponse(request) {
   }
 }
 
+/**
+ * JS/CSS online = network-first (evita HTML novo + ESM velho enquanto o SW
+ * espera "Atualizar"). Imagens/SVG continuam cache-first.
+ * @param {URL} url
+ */
+function isNetworkFirstStatic(url) {
+  const p = url.pathname;
+  return p.includes('/js/') || p.endsWith('.css') || p.endsWith('.mjs');
+}
+
 async function staticResponse(request) {
   const cache = await caches.open(CACHE);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    url = null;
+  }
+  if (url && isNetworkFirstStatic(url)) {
+    try {
+      const response = await fetch(request);
+      if (response?.ok && response.type === 'basic') {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch {
+      return (await cache.match(request)) || Response.error();
+    }
+  }
   const cached = await cache.match(request);
   if (cached) return cached;
   const response = await fetch(request);

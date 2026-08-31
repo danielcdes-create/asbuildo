@@ -25,10 +25,28 @@ coverage/
 .tmp/
 temp/
 
+# Python (tools/tuya-recon — recon exploratório do D9 Pro)
+.venv/
+__pycache__/
+*.pyc
+# Lib de referência clonada de terceiros — não versionar
+tools/tuya-recon/vendor/
+
 # Secrets — never commit
 .env
 .env.local
 .env.*.local
+# tinytuya grava API Secret + local_keys dos aparelhos nestes arquivos
+tinytuya.json
+devices.json
+tuya-raw.json
+snapshot.json
+tools/tuya-recon/FOUND_KEYS.txt
+# Capturas HCI / dumps de campo (MAC, ATT) — não versionar
+tools/tuya-recon/ty_*.txt
+tools/tuya-recon/ty_*.csv
+tools/tuya-recon/*.json
+!tools/tuya-recon/.env.example
 
 # OS / editor
 Thumbs.db

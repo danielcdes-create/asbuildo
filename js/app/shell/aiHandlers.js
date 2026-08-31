@@ -147,6 +147,21 @@ export function createAiHandlers(api) {
         status.textContent = t('ai.pipeline.noPhotos', loc);
         status.className = 'alert warn';
       }
+      // Achado 2026-08-08: em telas pequenas o assistente de IA fica bem
+      // abaixo dos botões "Tirar foto"/"Escolher da galeria" — clicar
+      // "Analisar" sem foto deixava só este aviso visível, parecendo que
+      // não havia como adicionar foto nenhuma. Rola até os botões em vez de
+      // só avisar.
+      $('btn-photo-camera')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (runBtn) runBtn.disabled = false;
+      return;
+    }
+    if (r.reason === 'too_large') {
+      if (status) {
+        status.textContent =
+          'Fotos grandes demais mesmo comprimidas. Remova uma foto ou tire novamente com menos detalhe (mais longe) e tente de novo.';
+        status.className = 'alert error';
+      }
       if (runBtn) runBtn.disabled = false;
       return;
     }

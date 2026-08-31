@@ -10,6 +10,7 @@ import {
   canContinueSurvey,
   displayMeasureTitle,
   goToReview,
+  patchMeasureMeta,
   backToGuide,
   setBasicDescription,
   setRoomName,
@@ -28,7 +29,8 @@ import {
   getMeasureRole,
 } from '../../domain/dimensions.js';
 import { parseCountableStep, listAddableElements } from '../../domain/profiles.js';
-import { formatWorkUnitInput, unitLegend } from '../../domain/units.js';
+import { formatWorkUnitInput, parseUserLinear, unitLegend } from '../../domain/units.js';
+import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
 import {
   renderGuideStage,
   updateGuideProgress,
@@ -45,6 +47,8 @@ import {
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
 import { naReasonNote } from '../../domain/measureField.js';
 import { speechToReading } from '../../domain/voiceInput.js';
+import { isBluetoothAvailable } from '../adapters/laserAdapter.js';
+import { isLaserMeasureTargetActive } from '../../domain/laserReading.js';
 import {
   ensureSettings,
   ensureScope,
@@ -65,6 +69,7 @@ import {
  */
 export function createGuideHandlers(api) {
   const { $, store, guide, proSequence, intakeDraft, getSession, escapeHtml, fmt, fmtArea } = api;
+  const laser = api.laser ?? api.ctx?.laser;
 
   function locale() {
     return ensureSettings(getSession()).settings.locale;
@@ -189,6 +194,8 @@ export function createGuideHandlers(api) {
       ensureScope: () => ensureScope(getSession()),
       persist: () => api.persist(),
       persistCurrentStepFromIndex: () => guide.persistCurrentStep(),
+      spreadToleranceMm: (instrument) =>
+        resolveSpreadToleranceMm(getSession().toleranceMm, instrument),
       setStageVisibility: () => api.setStageVisibility(),
       renderFinalBox,
       renderStepAttachments: (id) => api.renderStepAttachments(id),
@@ -731,7 +738,7 @@ export function createGuideHandlers(api) {
   /** Texto por motivo — pt-BR literal, sem chave de i18n nova. */
   const VOICE_BLOCKED_MSG = {
     insecure:
-      'Voz indisponível nesta URL: o Chrome só libera o microfone em origem segura (https:// ou localhost). Pelo IP da rede local não funciona — abra por localhost (adb reverse) ou sirva por HTTPS.',
+      'Voz indisponível nesta URL: o Chrome só libera o microfone em origem segura (https:// ou localhost). Pelo IP da rede local não funciona — abra a URL https://…ts.net do `npm start` (Tailscale) ou localhost via adb reverse.',
     policy:
       'Microfone barrado pela política da própria página (Permissions-Policy). Se o servidor acabou de ser atualizado, reinicie-o — o header antigo fica no processo em memória.',
   };
@@ -849,6 +856,175 @@ export function createGuideHandlers(api) {
     }
   }
 
+  const LASER_INSECURE_MSG =
+    'Trena BLE indisponível nesta URL: o Chrome só libera Web Bluetooth em origem segura (https:// ou localhost). Pelo IP da rede local não funciona — abra a URL https://…ts.net do `npm start` (Tailscale) ou localhost via adb reverse.';
+
+  let laserBusy = false;
+  let laserListening = false;
+  /** @type {null | (() => void)} */
+  let laserUnsub = null;
+  /** @type {null | (() => void)} */
+  let laserDisconnectUnsub = null;
+
+  function showLaserMsg(text) {
+    const msg = $('laser-reading-msg');
+    if (!msg) return;
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+  }
+
+  function setLaserListeningUi(on) {
+    laserListening = on;
+    const btn = $('btn-laser-reading');
+    btn?.setAttribute('aria-pressed', String(on));
+    if (btn) btn.textContent = on ? '📡 Trena · ligada' : '📡 Trena';
+  }
+
+  function stopLaserListen() {
+    laserUnsub?.();
+    laserUnsub = null;
+    setLaserListeningUi(false);
+  }
+
+  function isMeasureFormActive() {
+    const form = $('measure-form');
+    const stepView = $('guide-step-view');
+    return isLaserMeasureTargetActive({
+      freeListMenuShowing: isFreeListMenuShowing(),
+      guideStepViewHidden: Boolean(stepView?.classList.contains('hidden')),
+      measureFormHidden: Boolean(form?.classList.contains('hidden')),
+    });
+  }
+
+  /**
+   * @returns {HTMLInputElement | null}
+   */
+  function nextEmptyReadingInput() {
+    for (const id of ['r1', 'r2', 'r3']) {
+      const el = /** @type {HTMLInputElement|null} */ ($(id));
+      if (el && !el.value.trim()) return el;
+    }
+    return null;
+  }
+
+  /**
+   * @param {{ ok: true, mm: number }} reading
+   */
+  function applyLaserReading(reading) {
+    if (!isMeasureFormActive()) {
+      showLaserMsg(
+        `MEASURE ${fmt(reading.mm)} — abra uma etapa de medida para gravar (trena continua ligada).`
+      );
+      return;
+    }
+    const target = nextEmptyReadingInput();
+    if (!target) {
+      showLaserMsg(
+        '3/3 preenchidas. Confirme a etapa; na próxima, aperte MEASURE de novo (trena continua ligada).'
+      );
+      return;
+    }
+    const fieldText = displayReadingInWorkUnit(reading.mm);
+    target.value = fieldText;
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    updateLivePreviewFromForm();
+    onInstrumentChipDom('d9');
+    const filled = ['r1', 'r2', 'r3'].filter((id) => {
+      const el = /** @type {HTMLInputElement|null} */ ($(id));
+      return Boolean(el?.value.trim());
+    }).length;
+    const n = target.id.replace('r', '');
+    if (filled >= 3) {
+      showLaserMsg(
+        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). 3/3 — confirme. A trena continua ligada.`
+      );
+    } else {
+      showLaserMsg(
+        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). Aperte MEASURE de novo (${filled}/3).`
+      );
+    }
+  }
+
+  function refreshLaserReadingAvailability() {
+    const btn = $('btn-laser-reading');
+    if (!btn) return;
+    const explainInsecure = typeof window !== 'undefined' && window.isSecureContext === false;
+    const available = Boolean(laser?.isAvailable?.()) || isBluetoothAvailable() || explainInsecure;
+    btn.classList.toggle('hidden', !available);
+    setLaserListeningUi(laserListening);
+    if (available && laserListening) {
+      btn.classList.remove('hidden');
+    }
+  }
+
+  /**
+   * Liga/desliga escuta contínua: um toque conecta, cada MEASURE preenche
+   * o próximo r1/r2/r3 vazio (também na etapa seguinte). Toque de novo pausa.
+   */
+  async function onLaserReadingDom() {
+    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      showLaserMsg(LASER_INSECURE_MSG);
+      return;
+    }
+    if (!laser?.isAvailable?.()) {
+      showLaserMsg('Web Bluetooth indisponível neste navegador (use Chrome no PC).');
+      return;
+    }
+    if (laserListening) {
+      stopLaserListen();
+      showLaserMsg('Trena em pausa. Toque 📡 Trena para voltar a escutar.');
+      return;
+    }
+    if (laserBusy) {
+      showLaserMsg('Já estou conectando a trena…');
+      return;
+    }
+    laserBusy = true;
+    setLaserListeningUi(true);
+    try {
+      const already = Boolean(laser.isConnected?.());
+      if (!already) {
+        showLaserMsg('Buscando chaves da trena…');
+        const creds = await laser.resolveCredentials();
+        if (!creds) {
+          stopLaserListen();
+          showLaserMsg(
+            'Sem chaves Tuya BLE. Rode tools/tuya-recon/_fetch_cloud_keys.py e reabra o Asbuildo no localhost.'
+          );
+          return;
+        }
+        showLaserMsg('Conectando… aceite o pareamento no Chrome e deixe a trena ligada (LINK).');
+        await laser.connect(creds);
+      }
+      if (typeof laser.onDisconnected === 'function' && !laserDisconnectUnsub) {
+        laserDisconnectUnsub = laser.onDisconnected(() => {
+          laserUnsub = null;
+          setLaserListeningUi(false);
+          showLaserMsg('Trena desconectou. Toque 📡 Trena para religar.');
+        });
+      }
+      if (typeof laser.subscribeMeasures !== 'function') {
+        showLaserMsg('Conectado. Aperte MEASURE na trena.');
+        const reading = await laser.waitForMeasure({ timeoutMs: 90000 });
+        applyLaserReading(reading);
+        stopLaserListen();
+        return;
+      }
+      laserUnsub = laser.subscribeMeasures(applyLaserReading);
+      showLaserMsg('Trena ligada. Aperte MEASURE — as 3 leituras entram sozinhas.');
+    } catch (err) {
+      stopLaserListen();
+      const text = err instanceof Error ? err.message : String(err);
+      if (/User cancelled|cancelled|NotFound/i.test(text)) {
+        showLaserMsg('Pareamento cancelado. Toque de novo e escolha o aparelho TY.');
+      } else {
+        showLaserMsg(text || 'Não foi possível ler a trena.');
+      }
+    } finally {
+      laserBusy = false;
+    }
+  }
+
   /**
    * Confirmar na barra de polegar: salva e avança se OK.
    * No-op no menu da Lista livre (form oculto).
@@ -962,6 +1138,15 @@ export function createGuideHandlers(api) {
     r1?.focus();
   }
 
+  function selectedInstrumentFromDom() {
+    const tape = $('inst-tape');
+    const d9 = $('inst-d9');
+    if (tape?.getAttribute('aria-pressed') === 'true') return 'tape';
+    if (d9?.getAttribute('aria-pressed') === 'true') return 'd9';
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    return getSession().measures?.[step?.id]?.instrument ?? null;
+  }
+
   function updateLivePreviewFromForm() {
     const s = ensureSettings(getSession());
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
@@ -972,7 +1157,7 @@ export function createGuideHandlers(api) {
       r2: r2?.value,
       r3: r3?.value,
       settings: s.settings,
-      toleranceMm: getSession().toleranceMm ?? s.settings.toleranceMm,
+      toleranceMm: resolveSpreadToleranceMm(getSession().toleranceMm, selectedInstrumentFromDom()),
       fmt,
       locale: s.settings.locale,
     });
@@ -1009,6 +1194,7 @@ export function createGuideHandlers(api) {
     const tape = $('inst-tape');
     d9?.setAttribute('aria-pressed', String(instrument === 'd9'));
     tape?.setAttribute('aria-pressed', String(instrument === 'tape'));
+    updateLivePreviewFromForm();
   }
 
   function syncWakeLockForStage() {
@@ -1090,16 +1276,43 @@ export function createGuideHandlers(api) {
     if (entry) {
       const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
       const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
-      const unchanged =
+      const readingsUnchanged =
         (r1?.value ?? '') === displayReadingInWorkUnit(entry.reading1) &&
         (r2?.value ?? '') === displayReadingInWorkUnit(entry.reading2) &&
-        (r3?.value ?? '') === displayReadingInWorkUnit(entry.reading3) &&
-        (designEl?.value ?? '') === displayReadingInWorkUnit(entry.designMm) &&
-        (notesEl?.value ?? '') === (entry.notes ?? '');
-      if (unchanged) return { blocked: false };
+        (r3?.value ?? '') === displayReadingInWorkUnit(entry.reading3);
+      const designUnchanged = (designEl?.value ?? '') === displayReadingInWorkUnit(entry.designMm);
+      const notesUnchanged = (notesEl?.value ?? '') === (entry.notes ?? '');
+      if (readingsUnchanged && designUnchanged && notesUnchanged) return { blocked: false };
+      if (readingsUnchanged) {
+        const designRaw = designEl?.value?.trim() ?? '';
+        let designMm = entry.designMm ?? null;
+        if (designRaw === '') designMm = null;
+        else {
+          const parsed = parseUserLinear(designRaw, ensureSettings(getSession()).settings);
+          if (parsed.ok) designMm = parsed.mm;
+        }
+        store.setState({
+          session: patchMeasureMeta(getSession(), currentStep.id, {
+            notes: notesEl?.value ?? '',
+            designMm,
+          }),
+        });
+        api.persist();
+        return { blocked: false };
+      }
     }
     const saveResult = onSaveMeasureDom();
     return { blocked: saveResult?.reason === 'missing_custom_label' };
+  }
+
+  /**
+   * Home / Ajustes / troca de cômodo: mesmo contrato de Próxima/Anterior.
+   */
+  function prepareLeaveMeasure() {
+    const saved = autoSaveCurrentMeasureIfNeeded();
+    if (saved.blocked) return saved;
+    guide.persistCurrentStep?.();
+    return { blocked: false };
   }
 
   function onNextDom() {
@@ -1209,6 +1422,8 @@ export function createGuideHandlers(api) {
     onAcceptSpreadDom,
     onVoiceReadingDom,
     refreshVoiceReadingAvailability,
+    onLaserReadingDom,
+    refreshLaserReadingAvailability,
     onFieldConfirmDom,
     setFieldActionBarVisible,
     isFreeListMenuShowing,
@@ -1229,6 +1444,8 @@ export function createGuideHandlers(api) {
     goToReviewDom,
     backToIntakeDom,
     backToGuideDom,
+    autoSaveCurrentMeasureIfNeeded,
+    prepareLeaveMeasure,
     // Modo Profissional — expostos pra wiring ÚNICO em domShell.js (barra
     // fixa #pro-action-bar, HTML estático, não é re-renderizada a cada
     // toque como o resto do painel do guia).

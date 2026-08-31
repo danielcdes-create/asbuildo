@@ -64,6 +64,37 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     await closeServer(server);
   });
 
+  it('Home autosave: trio não confirmado sobrevive a F5', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await page.fill('#r1', '1500');
+      await page.fill('#r2', '1501');
+      await page.fill('#r3', '1499');
+      await page.click('#btn-open-home');
+      await page.waitForSelector('#btn-home-back, #library-list', { timeout: 5000 });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const start = page.locator('#btn-start');
+      if (await start.isVisible().catch(() => false)) {
+        await start.click();
+        await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      }
+      const wizard = page.locator('#btn-guide-mode-wizard');
+      if (await wizard.isVisible().catch(() => false)) {
+        await wizard.click();
+      }
+      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      assert.equal(await page.inputValue('#r1'), '1500');
+      assert.equal(await page.inputValue('#r2'), '1501');
+      assert.equal(await page.inputValue('#r3'), '1499');
+    } finally {
+      await page.close();
+    }
+  });
+
   it('"Ir à revisão" salva sozinho uma leitura digitada mas não confirmada (evita perder a última medida)', async () => {
     const page = await browser.newPage();
     try {

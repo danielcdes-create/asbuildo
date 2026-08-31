@@ -16,6 +16,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
 | **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
+| **[tools/tuya-recon/README.md](tools/tuya-recon/README.md)** | Trena D9 Pro por BLE: protocolo, chaves, capturas. **No PWA:** botão 📡 Trena (Chrome PC + WebAPK do celular). HTTPS: Tailscale Serve |
 
 ---
 
@@ -51,14 +52,63 @@ o projeto lê apenas o próprio `.env`; não procura credenciais em outros proje
 O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 `ASBUILDO_ALLOW_CUSTOM_XAI_BASE=1`.
 
-> Não abra via `file://` — módulos ES podem ser bloqueados. Use `npm start` ou `start-asbuildo.bat`.
+> Não abra via `file://` — módulos ES podem ser bloqueados. Use `npm start`,
+> `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (aponta
+> para o `.bat`).
 
 ### Usar no celular (campo)
 
-Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no celular:
+Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no celular —
+**qual escolher depende de querer instalar em tela cheia ou só abrir no navegador:**
 
-- **USB (mais simples, sem mexer em rede):** ative Depuração USB no Android, conecte o cabo, rode `adb reverse tcp:5173 tcp:5173` no PC e abra `http://localhost:5173` no Chrome do celular. Depois de instalar (⋮ → "Adicionar à tela inicial"), funciona **offline** — pode desconectar o cabo.
-- **Wi-Fi (mesma rede local, sem cabo):** defina `ASBUILDO_ALLOW_LAN=1` no `.env` (ou `ASBUILDO_ALLOW_LAN=1 npm start`) e o terminal mostra a URL da rede local (`http://192.168.x.x:5173`) pra abrir no celular. Ative só na sua própria rede confiável — com o modo ligado, `/api/ai/*` e `/api/session` também ficam acessíveis pela rede local (decisão do usuário: uso pessoal, rede própria, sem outros usuários); a chave xAI em si nunca sai do servidor e nunca chega ao browser, só quem pode _chamar_ o proxy muda.
+- **HTTPS via Tailscale Serve (recomendado para campo / Web Bluetooth / PWA):**
+  `npm start` tenta `tailscale serve --bg 5173` e imprime
+  `https://<seu-pc>.ts.net` (neste PC: **https://gbp360.tail1093e7.ts.net**).
+  Abra **essa** URL no Chrome do celular com o app Tailscale ligado (PC e
+  telefone na mesma tailnet; Serve precisa estar habilitado na conta).
+  Certificado válido, sem instalar CA. Web Bluetooth e "Instalar app"
+  (WebAPK tela cheia) funcionam — confirmado no S23 em 2026-08-31.
+  Origem nova = reinstalar o WebAPK. **Não use `tailscale funnel`** (público).
+  Desligar: `ASBUILDO_TAILSCALE_SERVE=0 npm start`.
+- **`localhost` via adb (USB ou sem fio) — fallback sem Tailscale:**
+  instalação completa (WebAPK, ícone próprio, `display: fullscreen`) exige **contexto
+  seguro** (HTTPS ou `localhost`) — o Chrome recusa isso num IP de LAN puro em HTTP
+  (`http://192.168.x.x:5173` abre a página normalmente, mas "Adicionar à tela inicial"
+  vira só um atalho de navegador, sem tela cheia). Pra contornar sem HTTPS:
+  - **USB:** ative Depuração USB no Android, conecte o cabo, rode
+    `adb reverse tcp:5173 tcp:5173` no PC.
+  - **Sem fio (Android 11+, sem cabo):** Config → Opções do desenvolvedor →
+    **Depuração sem fio** → "Parear dispositivo com código de pareamento" → no PC,
+    `adb pair <ip>:<porta-pareamento> <código>` e depois
+    `adb connect <ip>:<porta-principal>` (a porta de cima da tela, não a de
+    pareamento). Depois, mesmo `adb reverse tcp:5173 tcp:5173` de cima.
+  - Nos dois casos, abra `http://localhost:5173` no Chrome do celular e instale
+    (⋮ → "Instalar app"). **O app instalado só abre enquanto o túnel adb estiver
+    ativo.**
+  - Gotchas do modo sem fio: a porta/código mudam a cada sessão e a conexão cai
+    sozinha quando a tela do celular apaga (terminal Android/OneUI); reconecte com
+    `adb connect <ip>:<porta>` — geralmente não precisa parear de novo, o pareamento
+    já fica salvo no celular mesmo que `adb pair` retorne
+    `protocol fault (couldn't read status message)` (erro comum e inofensivo nesse
+    fluxo, ignorável se `adb connect` funcionar depois). Se o app tiver Tailscale ou
+    outra VPN, a tela de Depuração sem fio pode passar a mostrar o IP da VPN
+    (faixa `100.64.0.0/10`) em vez do IP da Wi-Fi — pause a VPN no celular se isso
+    acontecer.
+- **Wi-Fi por IP de LAN (mesma rede local, sem adb) — mais simples, mas só página de
+  navegador, não instala em tela cheia:** defina `ASBUILDO_ALLOW_LAN=1` no `.env` (ou
+  `ASBUILDO_ALLOW_LAN=1 npm start`) e o terminal mostra a URL da rede local
+  (`http://192.168.x.x:5173`) pra abrir no celular. Ative só na sua própria rede
+  confiável — com o modo ligado, `/api/ai/*` e `/api/session` também ficam acessíveis
+  pela rede local (decisão do usuário: uso pessoal, rede própria, sem outros
+  usuários); a chave xAI em si nunca sai do servidor e nunca chega ao browser, só
+  quem pode _chamar_ o proxy muda.
+
+**Achado de campo (Android 16 / Chrome 150, 2026-08-09):** um WebAPK instalado pode
+ser bloqueado com `"Origem não permitida"` ao abrir — a verificação de atualização em
+segundo plano do WebAPK navega com `Sec-Fetch-Site: cross-site` e
+`Sec-Fetch-Dest: empty` (não `document`). Já corrigido em `isSameOriginRequest`
+(`scripts/dev-server.mjs`) e coberto por teste em `test/dev-server-security.test.js`;
+se voltar a acontecer depois de alguma mudança nessa função, é o mesmo padrão.
 
 ### Testes e auditoria
 
@@ -78,7 +128,10 @@ npm run pwa:check
 
 E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI.
 
-O launcher Windows (`start-asbuildo.bat`) valida `/api/health` assinado antes de abrir o browser — porta ocupada por outro processo é rejeitada.
+O launcher Windows (`start-asbuildo.bat`) — e o atalho **Asbuildo** na área de
+trabalho — valida `/api/health` assinado antes de abrir o browser; porta ocupada
+por outro processo é rejeitada. Também liga o Tailscale Serve se o CLI estiver
+instalado.
 
 ---
 
@@ -179,13 +232,18 @@ Não são bugs do núcleo atual. Backlog: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIV
 | ---------- | -------- |
 | **P1 / P2** | ~~fechados~~ (essencial, croqui, checklist, CSV/DXF, CI, PWA, merge, perímetro, lint/TS, …) |
 | **P3 aberto** | D-S5 sync LAN multi-dispositivo (só sob pedido explícito) |
-| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC, Bluetooth trena |
+| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC |
 
 ---
 
 ## Fora de escopo (proposital)
 
-CAD/PDF em escala, Bluetooth da trena, **inventar mm a partir da imagem** (a IA de escopo só sugere módulos), contas na nuvem, certificação ABNT formal do software.
+CAD/PDF em escala, **inventar mm a partir da imagem** (a IA de escopo só sugere módulos), contas na nuvem, certificação ABNT formal do software.
+
+A trena D9 Pro **está no PWA** (botão **📡 Trena**): um toque liga a escuta;
+cada MEASURE preenche o próximo `r1/r2/r3`. Chrome do PC em `localhost`, ou
+celular na URL `https://….ts.net` do `npm start` (Tailscale) — não
+`http://192.168.x.x`. Detalhe: [tools/tuya-recon/README.md](tools/tuya-recon/README.md).
 
 ---
 

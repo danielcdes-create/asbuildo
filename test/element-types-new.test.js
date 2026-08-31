@@ -104,6 +104,21 @@ describe('F3.b — tipos novos no catálogo', () => {
     assert.match(labels, /Nicho/i);
   });
 
+  it('coifa e guarda-corpo têm grupo L×P×A e preenchem listFilledElementGroups', () => {
+    assert.ok(ELEMENT_GROUPS.hood || ELEMENT_GROUPS.hood_1);
+    assert.ok(ELEMENT_GROUPS.railing || ELEMENT_GROUPS.railing_1);
+    let s = createSession({ profileId: 'kitchen' });
+    s = setSurveyModule(s, 'hood', true);
+    s = setSurveyQuantity(s, 'hood', 1);
+    s = recordTripleMeasure(s, 'hood_1_width', 900, 900, 900).session;
+    s = recordTripleMeasure(s, 'hood_1_depth', 500, 500, 500).session;
+    s = recordTripleMeasure(s, 'hood_1_base_h', 1600, 1600, 1600).session;
+    const filled = listFilledElementGroups(s.measures, s.settings, {
+      modules: s.surveyScope?.modules,
+    });
+    assert.match(filled.map((g) => g.label || g.id).join(' '), /Coifa/i);
+  });
+
   it('nenhum id novo colide com alias legado de measureIds', () => {
     const aliasTargets = new Set(Object.values(MEASURE_ID_ALIASES || {}));
     const aliasKeys = Object.keys(MEASURE_ID_ALIASES || {});

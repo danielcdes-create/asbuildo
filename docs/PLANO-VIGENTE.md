@@ -74,7 +74,8 @@ Tablet/celular na **mesma LAN** faz push/pull de ambientes contra o `npm start` 
 ### Fora de escopo (não negociar neste plano)
 
 - Contas em nuvem, multi-usuário realtime, CRDT  
-- Cotas mm só por visão/IA, Bluetooth da trena, CAD editável, IFC  
+- Cotas mm só por visão/IA, CAD editável, IFC  
+  (trena BLE já está no PWA — [tools/tuya-recon](../tools/tuya-recon/README.md); não é D-S5)
 
 ---
 

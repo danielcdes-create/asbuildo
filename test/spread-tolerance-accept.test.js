@@ -130,8 +130,10 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
     s = recordTripleMeasure(s, 'wall_1_length', 3000, 3001, 3000, '', undefined, {
       instrument: 'tape',
     }).session;
+    const kept = s.measures.wall_1_length;
     const { session } = recordTripleMeasure(s, 'wall_1_length', 3000, '', 3000);
-    assert.equal(session.measures.wall_1_length.status, 'recollect');
+    assert.equal(session.measures.wall_1_length.status, 'ok');
+    assert.equal(session.measures.wall_1_length.asBuiltMm, kept.asBuiltMm);
     assert.equal(session.measures.wall_1_length.instrument, 'tape');
   });
 

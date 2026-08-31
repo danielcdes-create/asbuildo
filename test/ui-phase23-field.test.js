@@ -67,6 +67,12 @@ describe('Fase 2 — preview spread + valor pré-confirm (finalizeTriple real)',
     assert.equal(bad.needsRecollect, true);
     assert.equal(bad.withinTolerance, false);
     assert.ok(bad.spreadMm != null && bad.spreadMm > 5);
+
+    const tape = previewLiveTriple('3000', '3008', '3004', settings, 15);
+    assert.equal(tape.ok, true);
+    assert.equal(tape.needsRecollect, false);
+    const laserSame = previewLiveTriple('3000', '3008', '3004', settings, 5);
+    assert.equal(laserSame.needsRecollect, true);
   });
 
   it('renderLiveMeasurePreview atualiza DOM shipped', () => {
@@ -105,6 +111,17 @@ describe('Fase 2 — preview spread + valor pré-confirm (finalizeTriple real)',
     assert.equal(nodes['live-measure-preview'].classList.contains('hidden'), false);
     assert.match(nodes['live-spread'].textContent, /spread/i);
     assert.match(nodes['live-registered'].textContent, /Valor registrado/);
+
+    renderLiveMeasurePreview($, {
+      r1: '1000',
+      r2: '1000',
+      r3: '1020',
+      settings: createProjectSettings({ unit: 'mm' }),
+      toleranceMm: 5,
+      fmt: (mm) => `${mm} mm`,
+    });
+    assert.match(nodes['live-registered'].textContent, /Valor provisório/);
+    assert.doesNotMatch(nodes['live-registered'].textContent, /Valor registrado/);
   });
 });
 

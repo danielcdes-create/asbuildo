@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '0d02b8ce835872fe',
+  version: '314cdd1e90acea30',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -51,6 +51,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app.js",
     "./js/app/adapters/customProfilesAdapter.js",
     "./js/app/adapters/fileAdapter.js",
+    "./js/app/adapters/laserAdapter.js",
     "./js/app/adapters/networkAdapter.js",
     "./js/app/adapters/storageAdapter.js",
     "./js/app/controllers/guideMeasuresController.js",
@@ -88,6 +89,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/i18n-guide-en.js",
     "./js/domain/i18n.js",
     "./js/domain/intExt.js",
+    "./js/domain/laserReading.js",
     "./js/domain/measureField.js",
     "./js/domain/measureIds.js",
     "./js/domain/mediaPolicy.js",
@@ -115,6 +117,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/slope.js",
     "./js/domain/storageQuota.js",
     "./js/domain/surveySketch.js",
+    "./js/domain/tuyaBle.js",
     "./js/domain/units.js",
     "./js/domain/voiceInput.js",
     "./js/ui/freeGuideView.js",

@@ -262,6 +262,47 @@ export function countSessionAttachments(session) {
 }
 
 /**
+ * @param {import('./session.js').MeasureEntry|null|undefined} entry
+ */
+/**
+ * Atualiza notas / cota de projeto sem recalcular consenso.
+ * Autosave de notas não pode desfazer "Aceitar assim mesmo".
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null }} patch
+ * @returns {import('./session.js').Session}
+ */
+export function patchMeasureMeta(session, measureId, patch = {}) {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  if (!prev) return session;
+  /** @type {import('./session.js').MeasureEntry} */
+  const entry = { ...prev, updatedAt: new Date().toISOString() };
+  if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
+    entry.notes = typeof patch.notes === 'string' ? patch.notes : '';
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'designMm')) {
+    entry.designMm = normalizeDesignMm(patch.designMm);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'customLabel')) {
+    const raw = patch.customLabel;
+    entry.customLabel = typeof raw === 'string' ? raw.trim() || null : prev.customLabel || null;
+  }
+  return {
+    ...session,
+    measures: { ...session.measures, [id]: entry },
+  };
+}
+
+export function measureHasRecordedValue(entry) {
+  if (!entry) return false;
+  if (entry.notApplicable) return true;
+  if (entry.asBuiltMm != null && Number.isFinite(Number(entry.asBuiltMm))) return true;
+  if (entry.reading1 != null || entry.reading2 != null || entry.reading3 != null) return true;
+  return false;
+}
+
+/**
  * Registra 3 leituras para um ponto de medida e aplica consenso as-built + seguro.
  * Entradas na unidade do projeto (ou com sufixo mm/cm/m); armazenamento sempre em mm.
  * @param {import('./session.js').Session} session
@@ -302,6 +343,13 @@ export function recordTripleMeasure(
   }
 
   if (parsed.ok === false) {
+    if (measureHasRecordedValue(prev)) {
+      const result = finalizeTriple(null, null, null, tol);
+      result.reason = parsed.reason
+        ? `${parsed.reason} Medida anterior preservada.`
+        : 'Leituras inválidas. Medida anterior preservada.';
+      return { session, result, warnings };
+    }
     const result = finalizeTriple(null, null, null, tol);
     result.reason = parsed.reason;
     /** @type {import('./session.js').MeasureEntry} */

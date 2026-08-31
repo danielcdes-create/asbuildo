@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+import { readFileSync } from 'node:fs';
 import { buildPrecacheManifest } from '../scripts/build-pwa.mjs';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 
@@ -101,6 +102,15 @@ function createTempStaticServer(directory) {
     }
   });
 }
+
+describe('PWA cache policy', () => {
+  it('JS e CSS usam network-first no service worker', () => {
+    const sw = readFileSync(join(root, 'sw.js'), 'utf8');
+    assert.match(sw, /function isNetworkFirstStatic/);
+    assert.match(sw, /p\.includes\(['"]\/js\//);
+    assert.match(sw, /endsWith\(['"]\.css['"]\)/);
+  });
+});
 
 describe('manifesto PWA gerado', () => {
   it('inclui o grafo ESM e todos os assets de campo', async () => {

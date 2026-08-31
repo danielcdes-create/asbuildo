@@ -11,10 +11,13 @@ import { MINIMAL_JPEG_DATA_URL } from '../js/domain/photo.js';
 import { loadSessionById, sessionStorageKey } from '../js/domain/sessionLibrary.js';
 import {
   AI_PHOTO_CONSENT_KEY,
+  TUYA_BLE_CREDS_KEY,
   clearAllAsbuildoData,
   grantAiPhotoConsent,
   hasAiPhotoConsent,
+  loadTuyaBleCredentials,
   revokeAiPhotoConsent,
+  saveTuyaBleCredentials,
 } from '../js/domain/privacy.js';
 
 const PNG =
@@ -191,5 +194,20 @@ describe('consentimento e limpeza de privacidade', () => {
     assert.equal(local.getItem('foreign_key'), 'keep');
     assert.equal(session.getItem('unrelated'), 'keep');
     assert.deepEqual([...cacheNames], ['other-cache']);
+  });
+
+  it('guarda e apaga chaves Tuya BLE com o prefixo asbuildo_', () => {
+    const store = mockStorage();
+    assert.equal(loadTuyaBleCredentials(store), null);
+    assert.equal(
+      saveTuyaBleCredentials(
+        { uuid: 'aa8bd016432767c8', localKey: 'abcdef1234567890', deviceId: '0123456789abcdef' },
+        store
+      ).ok,
+      true
+    );
+    const loaded = loadTuyaBleCredentials(store);
+    assert.equal(loaded?.uuid, 'aa8bd016432767c8');
+    assert.ok(store.getItem(TUYA_BLE_CREDS_KEY));
   });
 });

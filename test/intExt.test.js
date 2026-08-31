@@ -61,6 +61,15 @@ describe('Int / Ext (Lint / Lext)', () => {
     assert.equal(faceAppliesToMeasure('panel_1_height_npa'), false);
     assert.equal(defaultFaceForMeasure('niche_1_width'), 'int');
     assert.equal(defaultFaceForMeasure('cabinet_run_1_width_mid'), 'int');
+
+    assert.equal(faceAppliesToMeasure('hood_1_width'), true);
+    assert.equal(faceAppliesToMeasure('hood_1_depth'), true);
+    assert.equal(faceAppliesToMeasure('hood_1_base_h'), false);
+    assert.equal(faceAppliesToMeasure('railing_1_length'), true);
+    assert.equal(faceAppliesToMeasure('railing_1_thickness'), true);
+    assert.equal(faceAppliesToMeasure('railing_1_height'), false);
+    assert.equal(defaultFaceForMeasure('hood_1_width'), 'int');
+    assert.equal(defaultFaceForMeasure('railing_1_length'), 'int');
   });
 
   it('padrão é Int (Lint/Cint)', () => {

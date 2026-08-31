@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-08-07 (hierarquia Obra › Cômodo › Como medir › Checklist).
+**Atualizado:** 2026-08-31 (trena BLE no celular via Tailscale + escuta contínua).
 
 ---
 
@@ -27,7 +27,8 @@ Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico�
 
 1. Instale o Asbuildo no celular (PWA) se for usar offline depois.  
 2. Confirme bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.  
-3. Se for usar IA de escopo: `npm start` no PC com `XAI_API_KEY` no `.env` (e LAN só em rede confiável).
+3. Se for usar IA de escopo: `npm start` no PC com `XAI_API_KEY` no `.env` (e LAN só em rede confiável).  
+4. Se for preencher medidas pelo **📡 Trena** (D9 Pro via Bluetooth): no PC, `npm start` ou o atalho **Asbuildo** na área de trabalho. No celular, Tailscale na **mesma conta**, abra no **Chrome** a URL `https://….ts.net` que o start imprimir (neste PC: `https://gbp360.tail1093e7.ts.net`) — **não** o `http://192.168.x.x`. Instale o app (WebAPK) por essa URL. Sem Tailscale: cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome. Force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).
 
 ---
 
@@ -68,7 +69,8 @@ Ordem na tela:
 - Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).  
 - Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.  
 - Spread alto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).  
-- Opcional: **🎤 Falar leitura** (onde o browser suportar).
+- Opcional: **🎤 Falar leitura** (onde o browser suportar).  
+- Opcional: **📡 Trena** — um toque liga (chooser **TY**); cada MEASURE preenche o próximo `r1/r2/r3` vazio e segue nas etapas seguintes. Toque de novo só para pausar. Chrome do PC em `localhost`, ou celular na URL HTTPS Tailscale / WebAPK.
 
 ### 3.5 Revisão (aba 3)
 

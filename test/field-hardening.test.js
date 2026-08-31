@@ -34,7 +34,7 @@ import {
   polygonVertices,
   generateSurveySketchSvg,
 } from '../js/domain/surveySketch.js';
-import { exportMeasuresCsv } from '../js/domain/export.js';
+import { exportMeasuresCsv, escapeCsvCell } from '../js/domain/export.js';
 import { getMeasureSteps } from '../js/domain/guide.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -298,6 +298,29 @@ describe('export CSV (D-P4)', () => {
     assert.match(csv, /wall_1_length/);
     assert.match(csv, /3000|as_built/);
     assert.ok(csv.split('\n').length > 3);
+  });
+
+  it('escapeCsvCell prefixa fórmula Excel', () => {
+    assert.equal(escapeCsvCell('=1+1'), "'=1+1");
+    assert.equal(escapeCsvCell('+2+3'), "'+2+3");
+    assert.equal(escapeCsvCell('@SUM(A1)'), "'@SUM(A1)");
+    assert.equal(escapeCsvCell('parede ok'), 'parede ok');
+    const quoted = escapeCsvCell('=cmd,x');
+    assert.match(quoted, /^"'=cmd,x"$/);
+  });
+
+  it('exportMeasuresCsv não emite fórmula crua em notes', () => {
+    let s = createSession();
+    s = setBasicDescription(s, 'CSV room');
+    s = setWidePhoto(s, FAKE_PHOTO);
+    s = recordTripleMeasure(s, 'wall_1_length', 3000, 3000, 3000, '=1+1').session;
+    const steps = getMeasureSteps(s.surveyScope);
+    const csv = exportMeasuresCsv(s, steps);
+    assert.ok(csv.includes("'=1+1"), csv);
+    assert.equal(
+      csv.split(/\r?\n/).some((line) => line.split(',').includes('=1+1')),
+      false
+    );
   });
 });
 

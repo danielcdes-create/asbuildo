@@ -550,6 +550,12 @@ button.secondary {
   border: 1px solid var(--border);
 }
 
+#btn-laser-reading[aria-pressed='true'] {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: #fff;
+}
+
 button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -2992,7 +2998,11 @@ footer {
   border: 1px solid var(--border);
   border-radius: 16px;
   background:
-    radial-gradient(ellipse 80% 60% at 50% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+    radial-gradient(
+      ellipse 80% 60% at 50% 0%,
+      color-mix(in srgb, var(--accent) 12%, transparent),
+      transparent 70%
+    ),
     var(--surface2);
   text-align: center;
 }

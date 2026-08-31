@@ -49,9 +49,15 @@ for (const id of [
   'import-mode-intake',
   'import-mode-review',
   'storage-quota-banner',
+  'btn-laser-reading',
 ]) {
   check(`html#${id}`, html.includes(`id="${id}"`));
 }
+check('createLaserAdapter wired', app.includes('createLaserAdapter'));
+check(
+  'tuya credentials route',
+  readFileSync('scripts/dev-server.mjs', 'utf8').includes('/api/tuya-ble/credentials')
+);
 
 for (const a of ['floor_level.svg', 'wall_plumb.svg', 'curtain.svg', 'baseboard_height.svg']) {
   check(`svg ${a}`, existsSync(join('assets/guide', a)));

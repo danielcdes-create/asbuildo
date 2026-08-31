@@ -99,6 +99,8 @@ for (const [needle, label] of [
   ['renderIntakeStage', 'D-P6 intake view'],
   ['renderGuideStage', 'D-P6 guide view'],
   ['renderReviewStage', 'D-P6 review view'],
+  ['createLaserAdapter', 'laser adapter'],
+  ['isNewLaserMeasure', 'laser debounce'],
 ]) {
   if (!uiShell.includes(needle)) fail(`app/ui missing: ${label} (${needle})`);
   else ok(`app: ${label}`);
@@ -117,6 +119,7 @@ for (const id of [
   'missing-checklist',
   'wide-photo-gallery',
   'photo-lightbox',
+  'btn-laser-reading',
 ]) {
   if (!html.includes(id)) fail(`html missing ${id}`);
   else ok(`html ${id}`);

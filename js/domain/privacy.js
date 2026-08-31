@@ -3,6 +3,8 @@
  */
 
 export const AI_PHOTO_CONSENT_KEY = 'asbuildo_ai_photo_consent_v1';
+/** local_key / uuid / device_id da trena Tuya BLE. Limpo com o resto. */
+export const TUYA_BLE_CREDS_KEY = 'asbuildo_tuya_ble_v1';
 const ASBUILDO_STORAGE_PREFIX = 'asbuildo_';
 const AI_PHOTO_CONSENT_VERSION = 1;
 
@@ -67,6 +69,70 @@ export function revokeAiPhotoConsent(store) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : 'Não foi possível revogar o consentimento.',
+    };
+  }
+}
+
+/**
+ * @typedef {{ uuid: string, localKey: string, deviceId: string, address?: string, category?: string, productId?: string }} TuyaBleCredentials
+ */
+
+/**
+ * @param {unknown} raw
+ * @returns {TuyaBleCredentials | null}
+ */
+export function normalizeTuyaBleCredentials(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = /** @type {Record<string, unknown>} */ (raw);
+  const uuid = String(row.uuid || '').trim();
+  const localKey = String(row.localKey || row.local_key || '').trim();
+  const deviceId = String(row.deviceId || row.device_id || '').trim();
+  if (!uuid || localKey.length < 6 || !deviceId) return null;
+  const address = String(row.address || '').trim();
+  const category = String(row.category || '').trim();
+  const productId = String(row.productId || row.product_id || '').trim();
+  return {
+    uuid,
+    localKey,
+    deviceId,
+    ...(address ? { address } : {}),
+    ...(category ? { category } : {}),
+    ...(productId ? { productId } : {}),
+  };
+}
+
+/**
+ * @param {Storage|null} [store]
+ * @returns {TuyaBleCredentials | null}
+ */
+export function loadTuyaBleCredentials(store) {
+  const local = resolveLocalStore(store);
+  if (!local) return null;
+  try {
+    const raw = local.getItem(TUYA_BLE_CREDS_KEY);
+    if (!raw) return null;
+    return normalizeTuyaBleCredentials(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @param {TuyaBleCredentials} creds
+ * @param {Storage|null} [store]
+ */
+export function saveTuyaBleCredentials(creds, store) {
+  const local = resolveLocalStore(store);
+  const normalized = normalizeTuyaBleCredentials(creds);
+  if (!local || !normalized) return { ok: false, error: 'Credenciais Tuya BLE incompletas.' };
+  try {
+    local.setItem(TUYA_BLE_CREDS_KEY, JSON.stringify(normalized));
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : 'Não foi possível guardar as chaves da trena.',
     };
   }
 }

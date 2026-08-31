@@ -180,6 +180,15 @@ describe('dimensions — L×P×A e labels', () => {
     assert.match(box.legend, /Largura × Profundidade × Altura|L × P × A/i);
   });
 
+  it('altura do vão da janela não leva tag [NPA] (peitoril → verga)', () => {
+    const settings = createProjectSettings();
+    const opening = formatLabeledMeasure('window_1_opening_height', 1200, settings);
+    assert.match(opening, /Altura vão Janela 1/);
+    assert.doesNotMatch(opening, /\[NPA\]/);
+    const sill = formatLabeledMeasure('window_1_sill_height', 1100, settings);
+    assert.match(sill, /\[NPA\]/);
+  });
+
   it('formatLabeledMeasure nunca é só número solto', () => {
     const settings = createProjectSettings();
     const t = formatLabeledMeasure('fridge_1_width', 800, settings);
