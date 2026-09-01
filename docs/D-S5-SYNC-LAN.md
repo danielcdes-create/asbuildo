@@ -1,16 +1,15 @@
 # D-S5 — Plano: Sync LAN multi-dispositivo
 
-**Status:** 📎 **ANEXO TÉCNICO** do plano vigente — não implementado; **não** é roadmap paralelo.  
-**Plano aberto (dono da prioridade):** [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado).  
+**Status:** ✅ **Implementado 2026-08-31** — anexo técnico do plano vigente.  
+**Plano:** [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado) (fechado).  
 **Decisão de produto:** 2026-07-24 — opção **sync LAN** (não sync-por-arquivo puro; não nuvem).  
 **Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
-**Nota (2026-07-26) — não confundir com o "modo LAN" já implementado:** um recurso menor e independente foi implementado em `scripts/dev-server.mjs` (`ASBUILDO_ALLOW_LAN=1`) que resolve só a metade "abrir o app de outro dispositivo" deste plano — sem token, sem sync, sem `.asbuildo-data/`, sem rotas `/api/sync/*`. Ele libera estáticos + `/api/health` pra LAN quando ligado (a sessão vive só no `localStorage` do próprio celular, sem precisar sincronizar nada com o PC). Este documento continua descrevendo o D-S5 completo (push/pull, merge, token, dois dispositivos editando a mesma sessão) — isso **não** está implementado; se for construído, deve reaproveitar o flag `ASBUILDO_ALLOW_LAN`/`isAllowedGeneralPeer` já existente em vez de duplicar a lógica de portão.
+**Nota (2026-07-26) — não confundir com o "modo LAN" já implementado:** um recurso menor e independente foi implementado em `scripts/dev-server.mjs` (`ASBUILDO_ALLOW_LAN=1`) que resolve só a metade "abrir o app de outro dispositivo" deste plano — sem token, sem sync, sem `.asbuildo-data/`, sem rotas `/api/sync/*`. Ele libera estáticos + `/api/health` pra LAN quando ligado (a sessão vive só no `localStorage` do próprio celular, sem precisar sincronizar nada com o PC). O D-S5 completo (push/pull, merge, token, dois dispositivos na mesma sessão) **está implementado** (2026-08-31) e reaproveita `ASBUILDO_ALLOW_LAN`/`isAllowedGeneralPeer` — não há segundo portão de LAN. Token-only (sem `ALLOW_LAN`) abre estáticos + `/api/sync/*` na LAN; o proxy `/api/ai/*` continua loopback nesse caso.
 
 **Atualização (2026-08-01) — `/api/ai/*` e `/api/session` deixaram de ser loopback-only:** o princípio "não negociável" original (seção "Segurança" abaixo, escrito pensando no D-S5 completo com token de sync) previa manter essas duas rotas sempre restritas a loopback, mesmo com o modo LAN ligado, para nunca expor a chave xAI pela rede. O usuário pediu explicitamente para remover essa restrição no modo LAN — uso pessoal, rede própria, sem outros usuários — e ela foi removida (`scripts/dev-server.mjs`, o portão estrito virou `isAllowedGeneralPeer` em vez de `isLoopbackAddress` puro). A chave xAI continua nunca sendo enviada ao browser (o proxy não a expõe em nenhuma resposta); o que mudou é que agora um peer da LAN pode *chamar* o proxy, não que a chave vaze. Isso **não** revoga o princípio para o D-S5 completo abaixo — se/quando o sync com token for implementado, a decisão de exigir token para `/api/sync/*` (e não só para `/api/ai/*`) permanece válida; reavaliar caso a caso.
 
-> Este documento guarda o plano aprovado para implementação futura.  
-> Multi-usuário realtime / CRDT / contas em nuvem permanecem **fora de escopo**.
+> Entrega 2026-08-31. Multi-usuário realtime / CRDT / contas em nuvem permanecem **fora de escopo**.
 
 ---
 
@@ -131,11 +130,11 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; checkbox
 
 ## Checklist de implementação
 
-1. Criar `scripts/sync-store.mjs` + `.asbuildo-data/` no `.gitignore`
-2. Rotas `/api/sync/*` + `HOST`/token LAN; AI continua loopback-only
-3. `sessionSync` + `networkAdapter` + `libraryController` + UI biblioteca
-4. Testes sync-store, security LAN/token, merge pull
-5. Fechar D-S5 em `DIVIDAS-RESIDUAIS.md` / `DOCUMENTACAO.md` + `.env.example`
+1. ~~Criar `scripts/sync-store.mjs` + `.asbuildo-data/` no `.gitignore`~~
+2. ~~Rotas `/api/sync/*` + `HOST`/token LAN; AI continua loopback-only (token-only; ALLOW_LAN não revogado)~~
+3. ~~`sessionSync` + `networkAdapter` + `libraryController` + UI biblioteca (Home)~~
+4. ~~Testes sync-store, security LAN/token, merge pull~~
+5. ~~Fechar D-S5 em `DIVIDAS-RESIDUAIS.md` / `DOCUMENTACAO.md` + `.env.example`~~
 
 ---
 
@@ -149,4 +148,4 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; checkbox
 
 ---
 
-*Quando D-S5 for implementado, marcar feito em DIVIDAS e mover este arquivo para “já resolvido” ou arquivar com nota de data.*
+*Feito 2026-08-31: DIVIDAS / PLANO-VIGENTE / DOCUMENTACAO atualizados. Fotos off por default; cap 8 MB (16 MB com mídia).*

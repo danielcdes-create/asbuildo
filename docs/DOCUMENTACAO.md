@@ -463,6 +463,21 @@ caminho pessoal hardcoded.
 - Contém estado completo (medidas, faces, módulos, foto opcional, slopes, settings, **`currentStepId`**)  
 - **Não** confundir com export CAD/BIM JSON (`asbuildo-cad-bim-v1`)
 
+### Sync LAN (D-S5)
+
+Push/pull de cômodos entre tablet e o `npm start` do PC, na mesma rede. **Não** é nuvem nem CRDT.
+
+| Peça | Detalhe |
+|------|---------|
+| Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet cola o mesmo valor em **Home → Sync na LAN** (`sessionStorage` `asbuildo_sync_token_v1`) |
+| Disco | `.asbuildo-data/` no PC (`library.json` + `sessions/{id}.json`) — gitignored |
+| Rotas | `GET /api/sync/status\|library`, `GET/PUT/DELETE /api/sync/sessions/:id` — Bearer ou `X-Asbuildo-Sync-Token` |
+| Fotos | Push sem mídia por padrão; checkbox opt-in (cap 8 MB / 16 MB) |
+| Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) |
+| LAN | Token sozinho abre estáticos + `/api/sync/*` em `0.0.0.0`. `/api/ai/*` só na LAN se `ASBUILDO_ALLOW_LAN=1` |
+
+Como usar: no PC, `ASBUILDO_SYNC_TOKEN=…` (e opcionalmente `ASBUILDO_ALLOW_LAN=1`) + `npm start`. No tablet, abrir `http://IP:5173` (ou `https://….ts.net`), Home, colar o token, **Enviar ambiente ativo** / **Puxar como novo** / **Puxar e mesclar no ativo**.
+
 ---
 
 ## 7b. Revisão: checklist “o que falta” (D-P3)
@@ -557,7 +572,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionStages.js` | Gates de navegação Escopo→Medir→Revisão, `roomName`/`resolveRoomName`/`hasRoomIdentity`, settings, `currentStepId`, auditoria sob demanda (depende de `sessionPhotos.js` para `hasWidePhoto`) |
 | `sessionSlopes.js` | Inclinações de teto: pontos coletados, registrar/remover |
 
-#### Sessão — biblioteca, persistência e histórico (6 arquivos)
+#### Sessão — biblioteca, persistência e histórico (7 arquivos)
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
@@ -566,6 +581,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionRevisit.js` | Modo revisita: `diffSessionMeasures`/`summarizeRevisitDiff`/`formatRevisitRow` — as-built×as-built de duas visitas (snapshot × sessão ativa), não reaproveita `designCompare.js` (assinatura é para design×as-built de uma entrada só) |
 | `sessionFile.js` | Envelope `.json` de sessão (incl. `sessionSchemaVersion`), storage legado |
 | `sessionMerge.js` | Merge multi-aba de medidas (não CRDT) |
+| `sessionSync.js` | D-S5: token em `sessionStorage` + `applyPulledSession` (novo vs merge) |
 | `storageQuota.js` | Estimativa de cota + soft/hard (D-S1) |
 
 #### Geometria e medição (10 arquivos)
@@ -697,7 +713,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `npm test` | Suite `node:test` — 565+ testes (domínio + integração + E2E Playwright) |
 | `npm run coverage` | Gate c8 em `js/domain` (lines≥85% branches≥65% functions≥80%, **e** floor por arquivo — achado médio #12 da auditoria 2026-07-25) |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
-| `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — hoje 19 arquivos em `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
+| `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
 | `npm run audit` | `scripts/mega-audit.mjs` — auditoria de consistência (catálogo, faces, IDs) |
 | `npm run review` | `scripts/final-review.mjs` — revisão estrutural (wiring, HTML, contagem de módulos) |
 | `npm run probe` | `scripts/exhaustive-probe.mjs` — integridade pós-mudança (domain + wiring + PWA) |
@@ -709,7 +725,7 @@ Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam 
 
 | Item | Detalhe |
 |------|---------|
-| `npm start` | Serve estático + proxy IA em `:5173`; expõe `GET /api/health` assinado (OPS-01); tenta Tailscale Serve (`https://<pc>.ts.net`) |
+| `npm start` | Serve estático + proxy IA em `:5173`; `GET /api/health` assinado (OPS-01); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` |
 | `node scripts/check-health.mjs [port]` | Valida health local (usado por `start-asbuildo.bat`) |
 | **CI** | `.github/workflows/ci.yml` — smoke Node **20.19** + suite completa Node **22** |
 | **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*` sempre bypassa o cache) |
@@ -793,13 +809,13 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)** (seção **Pendências abertas** no topo).
 
-### Pendências abertas (atualizado 2026-08-07)
+### Pendências abertas (atualizado 2026-08-31)
 
 **Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).
 
 | Item | Prioridade |
 |------|------------|
-| **D-S5** — Backend / sync multi-dispositivo | P3 — [PLANO-VIGENTE §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado); design [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`, sem sync/token) já existe (§7) — não é D-S5 |
+| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + `.asbuildo-data/` + Home → Sync na LAN. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
 | ~~Higiene: commit da entrega de perfis (11 perfis / 26 tipos)~~ | **Feito 2026-08-07** — ver [PLANO-VIGENTE §1](./PLANO-VIGENTE.md) |
 | ~~Split adicional de `domShell.js`~~ | **Feito** |
 | ~~Validação leitor de tela / móvel (gates)~~ | **Feito** — checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
@@ -864,7 +880,7 @@ asbuildo/
 │   │
 │   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 49 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
-│       ├── session{Library,History,Revisit,File,Merge}.js, storageQuota.js  # persistência/histórico — 6
+│       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/           # geometria e medição — 10
 │       │   surveySketch/floorPlanLayout/floorPlanView/dimensions/intExt.js
 │       ├── elementCatalog/profiles/guide/guideImages/units/settings.js  # catálogo de campo — 6

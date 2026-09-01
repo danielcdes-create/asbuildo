@@ -1,0 +1,122 @@
+/**
+ * D-S5 S1: CRUD em disco do sync-store (tmp dir).
+ */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  createSyncStore,
+  isSafeSessionId,
+  normalizeSyncToken,
+  SYNC_TOKEN_MIN_LENGTH,
+} from '../scripts/sync-store.mjs';
+import { createSession, recordTripleMeasure, addWidePhoto } from '../js/domain/session.js';
+import { buildSessionFile } from '../js/domain/sessionFile.js';
+
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/** @type {string} */
+let tmpRoot;
+/** @type {ReturnType<typeof createSyncStore>} */
+let store;
+
+before(async () => {
+  tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-sync-'));
+  store = createSyncStore(tmpRoot);
+});
+
+after(async () => {
+  await fs.rm(tmpRoot, { recursive: true, force: true });
+});
+
+describe('sync-store helpers', () => {
+  it('isSafeSessionId aceita ids de sessão reais e recusa traversal', () => {
+    assert.equal(isSafeSessionId('sess_1234567890_abcdefg'), true);
+    assert.equal(isSafeSessionId('abcde'), false);
+    assert.equal(isSafeSessionId('../etc/passwd'), false);
+    assert.equal(isSafeSessionId('sess/../../../x'), false);
+    assert.equal(isSafeSessionId('sess\\win'), false);
+    assert.equal(isSafeSessionId(''), false);
+  });
+
+  it('normalizeSyncToken exige ≥ 16 caracteres', () => {
+    assert.equal(normalizeSyncToken('short'), '');
+    assert.equal(normalizeSyncToken('x'.repeat(SYNC_TOKEN_MIN_LENGTH - 1)), '');
+    assert.equal(normalizeSyncToken(`  ${'t'.repeat(16)}  `), 't'.repeat(16));
+  });
+});
+
+describe('sync-store CRUD', () => {
+  it('put/get/library/delete em disco; includePhoto=false omite data:image', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Cozinha LAN', basicDescription: 'Casa Silva' };
+    session = recordTripleMeasure(session, 'wall_1_length', 3000, 3001, 3000).session;
+    const withPhoto = addWidePhoto(session, { dataUrl: TINY_PNG, fileName: 'foto.png' });
+    assert.equal(withPhoto.ok, true);
+    session = withPhoto.session;
+
+    const put = await store.putSession(buildSessionFile(session, { includePhoto: true }), {
+      libraryMeta: { title: 'Cozinha LAN', projectId: 'proj_silva', projectName: 'Casa Silva' },
+    });
+    assert.equal(put.ok, true);
+    assert.equal(put.id, session.id);
+
+    const library = await store.readLibrary();
+    assert.equal(library.entries.length, 1);
+    assert.equal(library.entries[0].title, 'Cozinha LAN');
+    assert.equal(library.entries[0].projectId, 'proj_silva');
+
+    const withMedia = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(withMedia.ok, true);
+    const withMediaJson = JSON.stringify(withMedia.envelope);
+    assert.match(withMediaJson, /data:image/);
+
+    const stripped = await store.getSession(session.id, { includePhoto: false });
+    assert.equal(stripped.ok, true);
+    assert.doesNotMatch(JSON.stringify(stripped.envelope), /data:image/);
+    assert.equal(stripped.envelope.session.measures.wall_1_length.asBuiltMm, 3000);
+
+    const rawOnDisk = await fs.readFile(
+      path.join(tmpRoot, 'sessions', `${session.id}.json`),
+      'utf8'
+    );
+    assert.match(rawOnDisk, /data:image/);
+
+    const del = await store.deleteSession(session.id);
+    assert.equal(del.ok, true);
+    const after = await store.getSession(session.id);
+    assert.equal(after.ok, false);
+    assert.equal(after.status, 404);
+    const empty = await store.readLibrary();
+    assert.equal(empty.entries.length, 0);
+  });
+
+  it('put rejeita ID inseguro e get 404 de id desconhecido', async () => {
+    const bad = await store.putSession({
+      format: 'asbuildo-session-v1',
+      session: { id: '../escape', roomName: 'x' },
+    });
+    assert.equal(bad.ok, false);
+    const missing = await store.getSession('sess_no_such_id_zzzz');
+    assert.equal(missing.ok, false);
+    assert.equal(missing.status, 404);
+  });
+
+  it('put subsequente preserva projectId anterior se libraryMeta omitido', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Sala' };
+    await store.putSession(buildSessionFile(session), {
+      libraryMeta: { title: 'Sala', projectId: 'proj_keep', projectName: 'Obra Keep' },
+    });
+    session = recordTripleMeasure(session, 'wall_1_length', 4000, 4000, 4000).session;
+    const again = await store.putSession(buildSessionFile(session));
+    assert.equal(again.ok, true);
+    const library = await store.readLibrary();
+    const entry = library.entries.find((e) => e.id === session.id);
+    assert.equal(entry.projectId, 'proj_keep');
+    assert.equal(entry.projectName, 'Obra Keep');
+  });
+});

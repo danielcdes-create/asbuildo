@@ -21,6 +21,7 @@ import { ensureScope, ensureSettings } from './sessionHelpers.js';
  *   document?: Document,
  *   confirm?: (msg: string) => boolean,
  *   localStorage?: Storage,
+ *   sessionStorage?: Storage|null,
  *   fetch?: typeof fetch,
  *   bluetooth?: { requestDevice: Function } | null,
  * }} [deps]
@@ -47,9 +48,11 @@ export function createAppContext(deps = {}) {
   const library = createLibraryController(store, {
     storage,
     files,
+    network,
     ensureSession,
     restoreStepIndex: () => guide.restoreStepIndex(),
     confirm: deps.confirm,
+    sessionStorage: deps.sessionStorage,
   });
 
   const guide = createGuideMeasuresController(store, {

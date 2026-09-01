@@ -957,6 +957,140 @@ export function createLibraryUi(api) {
     api.updateAppChrome?.();
   }
 
+  function showSyncMsg(kind, text) {
+    const msg = $('sync-msg') || $('home-session-msg');
+    if (!msg) return;
+    msg.className = kind === 'success' ? 'alert success' : 'alert error';
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+    msg.removeAttribute('hidden');
+  }
+
+  function includePhotoChecked() {
+    return /** @type {HTMLInputElement|null} */ ($('sync-include-photo'))?.checked === true;
+  }
+
+  function selectedRemoteId() {
+    return String(/** @type {HTMLSelectElement|null} */ ($('sync-remote-id'))?.value || '').trim();
+  }
+
+  /**
+   * @param {{ entries?: Array<{ id: string, title?: string, projectName?: string }> }|null|undefined} libraryPayload
+   */
+  function fillRemoteSelect(libraryPayload) {
+    const sel = /** @type {HTMLSelectElement|null} */ ($('sync-remote-id'));
+    if (!sel) return;
+    const prev = sel.value;
+    const entries = libraryPayload?.entries || [];
+    sel.innerHTML = '';
+    if (entries.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = t('sync.remoteEmpty', locale());
+      sel.appendChild(opt);
+      return;
+    }
+    for (const e of entries) {
+      const opt = document.createElement('option');
+      opt.value = e.id;
+      const title = e.title || e.id;
+      opt.textContent = e.projectName ? `${title} · ${e.projectName}` : title;
+      sel.appendChild(opt);
+    }
+    if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+
+  async function onSyncStatus() {
+    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    const statusEl = $('sync-status');
+    const r = await library.fetchSyncStatus();
+    if (!r.ok) {
+      if (statusEl) statusEl.textContent = r.error || t('sync.msg.fail', locale());
+      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+      return r;
+    }
+    const loc = locale();
+    const statusText = r.syncEnabled
+      ? t('sync.status.on', loc, { count: String(r.entryCount ?? 0) })
+      : t('sync.status.off', loc);
+    if (statusEl) statusEl.textContent = statusText;
+    if (r.syncEnabled) {
+      const listed = await library.fetchSyncLibrary();
+      if (listed.ok) fillRemoteSelect(listed.library);
+    }
+    showSyncMsg('success', r.listenHint || statusText);
+    return r;
+  }
+
+  async function onSyncPush() {
+    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    const r = await library.pushActiveToSync({ includePhoto: includePhotoChecked() });
+    if (!r.ok) {
+      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+      return r;
+    }
+    showSyncMsg('success', t('sync.msg.pushed', locale()));
+    void onSyncStatus();
+    return r;
+  }
+
+  /**
+   * @param {'new'|'merge'} mode
+   */
+  async function onSyncPull(mode) {
+    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    if (mode === 'merge' && !confirm(t('sync.confirm.merge', locale()))) {
+      return { ok: false, cancelled: true };
+    }
+    const r = await library.pullFromSync({
+      mode,
+      remoteId: selectedRemoteId(),
+      includePhoto: includePhotoChecked(),
+    });
+    if (!r.ok) {
+      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+      return r;
+    }
+    api.resetIllustratedReportState?.();
+    closePhotoAnnotator();
+    api.renderIntake();
+    api.setStageVisibility();
+    renderLibraryPanel();
+    showSyncMsg(
+      'success',
+      mode === 'merge' ? t('sync.msg.pulledMerge', locale()) : t('sync.msg.pulledNew', locale())
+    );
+    return r;
+  }
+
+  function bindSyncPanel() {
+    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+    if (!tokenInput || tokenInput.dataset.syncBound === '1') return;
+    tokenInput.dataset.syncBound = '1';
+    const saved = library.loadSyncToken?.() || '';
+    if (saved && !tokenInput.value) tokenInput.value = saved;
+    const persistToken = () => library.saveSyncToken?.(tokenInput.value);
+    tokenInput.addEventListener('change', persistToken);
+    tokenInput.addEventListener('blur', persistToken);
+    $('btn-sync-status')?.addEventListener('click', () => {
+      void onSyncStatus();
+    });
+    $('btn-sync-push')?.addEventListener('click', () => {
+      void onSyncPush();
+    });
+    $('btn-sync-pull-new')?.addEventListener('click', () => {
+      void onSyncPull('new');
+    });
+    $('btn-sync-pull-merge')?.addEventListener('click', () => {
+      void onSyncPull('merge');
+    });
+  }
+
+  bindSyncPanel();
+
   return {
     renderRecoveryCenter,
     renderLibraryPanel,
@@ -980,5 +1114,9 @@ export function createLibraryUi(api) {
     setPendingNewProject: (p) => {
       pendingNewProject = p;
     },
+    onSyncStatus,
+    onSyncPush,
+    onSyncPull,
+    bindSyncPanel,
   };
 }

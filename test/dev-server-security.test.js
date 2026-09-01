@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
@@ -9,6 +9,7 @@ import {
   AI_BODY_MAX_BYTES,
   SECURITY_HEADERS,
   createAsbuildoServer,
+  startAsbuildoServer,
   enableTailscaleHttpsProxy,
   isHttpsRequest,
   isLoopbackHost,
@@ -22,6 +23,12 @@ import {
   listLanAddresses,
   sessionCookieValue,
 } from '../scripts/dev-server.mjs';
+import { createSyncStore } from '../scripts/sync-store.mjs';
+import { createSession, recordTripleMeasure } from '../js/domain/session.js';
+import { buildSessionFile } from '../js/domain/sessionFile.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { MAX_SAFE_IMAGE_BYTES } from '../js/domain/mediaPolicy.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,6 +115,8 @@ describe('dev-server static allowlist', () => {
       '/test/field-hardening.test.js',
       '/docs/README.md',
       '/coverage/tmp/report.json',
+      '/.asbuildo-data/library.json',
+      '/.asbuildo-data/sessions/sess_x.json',
       '/js/../.env',
       '/js\\..\\.env',
     ]) {
@@ -799,6 +808,160 @@ describe('modo LAN (ASBUILDO_ALLOW_LAN) — achado de auditoria mobile 2026-07-2
         const origin = `http://${lanIp}:${address.port}`;
         const response = await fetch(`${origin}/index.html`);
         assert.equal(response.status, 403);
+      } finally {
+        await closeServer(server);
+      }
+    }
+  );
+});
+
+describe('D-S5 /api/sync token + LAN', () => {
+  const TOKEN = 'asbuildo-sync-sec-token';
+  /** @type {string} */
+  let tmpRoot;
+  /** @type {ReturnType<typeof createSyncStore>} */
+  let syncStore;
+
+  before(async () => {
+    tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-sync-sec-'));
+    syncStore = createSyncStore(tmpRoot);
+  });
+
+  after(async () => {
+    await fs.rm(tmpRoot, { recursive: true, force: true });
+  });
+
+  it('HOST 0.0.0.0 sem token e sem ALLOW_LAN lança', () => {
+    assert.throws(
+      () => startAsbuildoServer({ host: '0.0.0.0', lanMode: false, syncToken: '' }),
+      /HOST não permitido/
+    );
+  });
+
+  it('sem token: GET /api/sync/status 200 desligado; library 503; token curto não liga', async () => {
+    const server = createAsbuildoServer({ lanMode: false, syncToken: 'curto', syncStore });
+    const origin = await listenRandomLoopback(server);
+    try {
+      const status = await fetch(`${origin}/api/sync/status`);
+      assert.equal(status.status, 200);
+      const body = await status.json();
+      assert.equal(body.syncEnabled, false);
+
+      const library = await fetch(`${origin}/api/sync/library`);
+      assert.equal(library.status, 503);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it('token errado → 401; Bearer e X-Asbuildo-Sync-Token aceitos', async () => {
+    const server = createAsbuildoServer({ lanMode: false, syncToken: TOKEN, syncStore });
+    const origin = await listenRandomLoopback(server);
+    try {
+      const noTok = await fetch(`${origin}/api/sync/status`);
+      assert.equal(noTok.status, 401);
+
+      const wrong = await fetch(`${origin}/api/sync/status`, {
+        headers: { Authorization: 'Bearer wrong-token-16ch' },
+      });
+      assert.equal(wrong.status, 401);
+
+      const bearer = await fetch(`${origin}/api/sync/status`, {
+        headers: { Authorization: `Bearer ${TOKEN}` },
+      });
+      assert.equal(bearer.status, 200);
+      assert.equal((await bearer.json()).syncEnabled, true);
+
+      const alt = await fetch(`${origin}/api/sync/library`, {
+        headers: { 'X-Asbuildo-Sync-Token': TOKEN },
+      });
+      assert.equal(alt.status, 200);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it('PUT/GET/DELETE sessão autenticado; PUT com ID divergente 400', async () => {
+    const server = createAsbuildoServer({ lanMode: false, syncToken: TOKEN, syncStore });
+    const origin = await listenRandomLoopback(server);
+    const headers = {
+      Authorization: `Bearer ${TOKEN}`,
+      'Content-Type': 'application/json',
+    };
+    try {
+      let session = createSession();
+      session = recordTripleMeasure(session, 'wall_1_length', 2500, 2500, 2500).session;
+      const envelope = buildSessionFile(session, { includePhoto: false });
+
+      const mismatch = await fetch(`${origin}/api/sync/sessions/${session.id}x`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(envelope),
+      });
+      assert.equal(mismatch.status, 400);
+
+      const put = await fetch(`${origin}/api/sync/sessions/${session.id}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(envelope),
+      });
+      assert.equal(put.status, 200);
+
+      const got = await fetch(`${origin}/api/sync/sessions/${session.id}`, { headers });
+      assert.equal(got.status, 200);
+      const body = await got.json();
+      assert.equal(body.session.measures.wall_1_length.asBuiltMm, 2500);
+
+      const del = await fetch(`${origin}/api/sync/sessions/${session.id}`, {
+        method: 'DELETE',
+        headers,
+      });
+      assert.equal(del.status, 200);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  const lanAddresses = listLanAddresses();
+  const lanTest = lanAddresses.length ? it : it.skip;
+
+  lanTest(
+    'token-only (sem ALLOW_LAN): peer LAN alcança estáticos e /api/sync; AI e /api/session 403',
+    async () => {
+      const server = createAsbuildoServer({
+        lanMode: false,
+        syncLanMode: true,
+        syncToken: TOKEN,
+        syncStore,
+      });
+      const lanIp = lanAddresses[0];
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(0, '0.0.0.0', resolve);
+      });
+      try {
+        const address = server.address();
+        const origin = `http://${lanIp}:${address.port}`;
+        const headers = { Authorization: `Bearer ${TOKEN}` };
+
+        const page = await fetch(`${origin}/index.html`);
+        assert.equal(page.status, 200, 'estáticos na LAN com token de sync');
+
+        const health = await fetch(`${origin}/api/health`);
+        assert.equal(health.status, 200);
+
+        const session = await fetch(`${origin}/api/session`);
+        assert.equal(session.status, 403, 'token-only não abre /api/session');
+
+        const ai = await fetch(`${origin}/api/ai/status`);
+        assert.equal(ai.status, 403, 'token-only não abre /api/ai');
+
+        const syncOk = await fetch(`${origin}/api/sync/status`, { headers });
+        assert.equal(syncOk.status, 200);
+        assert.equal((await syncOk.json()).syncEnabled, true);
+
+        const syncNoTok = await fetch(`${origin}/api/sync/library`);
+        assert.equal(syncNoTok.status, 401);
       } finally {
         await closeServer(server);
       }

@@ -19,6 +19,7 @@
     "js/domain/designCompare.js",
     "js/domain/settings.js",
     "js/domain/sessionMerge.js",
+    "js/domain/sessionSync.js",
     "js/domain/i18n.js",
     "js/domain/i18n-guide-en.js",
     "js/ui/photoThumbs.js",

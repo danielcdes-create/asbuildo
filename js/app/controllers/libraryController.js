@@ -6,6 +6,8 @@ import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
 import { summarizeImportDiff } from '../../domain/sessionLibrary.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { sanitizeSessionMedia } from '../../domain/photo.js';
+import { buildSessionFile, parseSessionFile } from '../../domain/sessionFile.js';
+import { applyPulledSession, loadSyncToken, saveSyncToken } from '../../domain/sessionSync.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -15,10 +17,13 @@ import { sanitizeSessionMedia } from '../../domain/photo.js';
  *   ensureSession: (session: import('../../domain/session.js').Session) => import('../../domain/session.js').Session,
  *   restoreStepIndex: () => void,
  *   confirm?: (msg: string) => boolean,
+ *   network?: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
+ *   sessionStorage?: Storage|null,
  * }} deps
  */
 export function createLibraryController(store, deps) {
   const confirmFn = deps.confirm ?? ((msg) => globalThis.confirm(msg));
+  const tokenStore = deps.sessionStorage;
 
   /**
    * @returns {{ ok: boolean, warning?: string, error?: string, photoStripped?: boolean }}
@@ -409,6 +414,156 @@ export function createLibraryController(store, deps) {
     return { ok: true, restored, total: parsed.meta.total, photoStripped };
   }
 
+  /**
+   * @param {Response} res
+   * @returns {Promise<Record<string, any>>}
+   */
+  async function readSyncJson(res) {
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    return body && typeof body === 'object' ? body : {};
+  }
+
+  /**
+   * @returns {Promise<
+   *   | { ok: true, syncEnabled: boolean, entryCount: number, listenHint: string, lanMode: boolean }
+   *   | { ok: false, error: string, status?: number }
+   * >}
+   */
+  async function fetchSyncStatus() {
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    const token = loadSyncToken(tokenStore);
+    try {
+      const res = await deps.network.fetchSyncStatus(token);
+      const body = await readSyncJson(res);
+      if (res.status === 401) {
+        return { ok: false, error: body.error || 'Token de sync inválido.', status: 401 };
+      }
+      if (!res.ok) {
+        return { ok: false, error: body.error || `Sync HTTP ${res.status}`, status: res.status };
+      }
+      return {
+        ok: true,
+        syncEnabled: Boolean(body.syncEnabled),
+        entryCount: Number(body.entryCount) || 0,
+        listenHint: typeof body.listenHint === 'string' ? body.listenHint : '',
+        lanMode: Boolean(body.lanMode),
+      };
+    } catch {
+      return { ok: false, error: 'PC de sync não alcançado. Confira npm start na mesma rede.' };
+    }
+  }
+
+  /**
+   * @returns {Promise<
+   *   | { ok: true, library: { entries?: Array<{ id: string, title?: string, projectName?: string }> } }
+   *   | { ok: false, error: string, status?: number }
+   * >}
+   */
+  async function fetchSyncLibrary() {
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    try {
+      const res = await deps.network.fetchSyncLibrary(token);
+      const body = await readSyncJson(res);
+      if (!res.ok) {
+        return { ok: false, error: body.error || `Sync HTTP ${res.status}`, status: res.status };
+      }
+      return { ok: true, library: body.library || { entries: [] } };
+    } catch {
+      return { ok: false, error: 'PC de sync não alcançado.' };
+    }
+  }
+
+  /**
+   * @param {{ includePhoto?: boolean }} [opts]
+   */
+  async function pushActiveToSync(opts = {}) {
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync (mesmo do .env do PC).' };
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    persist();
+    const session = store.getState().session;
+    if (!session?.id) return { ok: false, error: 'Nenhum cômodo ativo para enviar.' };
+    const includePhoto = opts.includePhoto === true;
+    const lib = deps.storage.loadLibrary();
+    const localEntry = (lib.entries || []).find((e) => e.id === session.id);
+    const envelope = buildSessionFile(session, { includePhoto });
+    envelope.libraryMeta = {
+      title: localEntry?.title,
+      projectId: localEntry?.projectId,
+      projectName: localEntry?.projectName,
+    };
+    try {
+      const res = await deps.network.putSyncSession(session.id, envelope, { token, includePhoto });
+      const body = await readSyncJson(res);
+      if (!res.ok) {
+        return { ok: false, error: body.error || `Falha ao enviar (${res.status}).` };
+      }
+      return { ok: true, id: body.id || session.id };
+    } catch {
+      return { ok: false, error: 'PC de sync não alcançado.' };
+    }
+  }
+
+  /**
+   * @param {{ mode?: 'new'|'merge', remoteId?: string, includePhoto?: boolean }} [opts]
+   */
+  async function pullFromSync(opts = {}) {
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync (mesmo do .env do PC).' };
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    const mode = opts.mode === 'merge' ? 'merge' : 'new';
+    let remoteId = String(opts.remoteId || '').trim();
+    if (!remoteId) {
+      const listed = await fetchSyncLibrary();
+      if (!listed.ok) return listed;
+      const entries = listed.library?.entries || [];
+      if (entries.length === 0) return { ok: false, error: 'Nenhum ambiente no PC para puxar.' };
+      remoteId = entries[0].id;
+    }
+    try {
+      const res = await deps.network.fetchSyncSession(remoteId, {
+        token,
+        includePhoto: opts.includePhoto === true,
+      });
+      const body = await readSyncJson(res);
+      if (!res.ok) {
+        return { ok: false, error: body.error || `Falha ao puxar (${res.status}).` };
+      }
+      const parsed = parseSessionFile(body);
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      const imported = await sanitizeSessionMedia(parsed.session);
+      const { session } = store.getState();
+      if (session?.id) deps.storage.saveSessionToLibrary(session);
+      let saved;
+      if (mode === 'merge') {
+        if (!session?.id) return { ok: false, error: 'Não há cômodo aberto para mesclar.' };
+        const applied = applyPulledSession(session, imported, 'merge');
+        saved = deps.storage.saveSessionToLibrary(applied.session);
+      } else {
+        const applied = applyPulledSession(session, imported, 'new');
+        saved = deps.storage.importSessionAsNew(applied.session);
+      }
+      if (!saved?.ok) {
+        return { ok: false, error: saved?.error || 'Não foi possível gravar o ambiente puxado.' };
+      }
+      store.setState({
+        session: deps.ensureSession(saved.session),
+        library: saved.library,
+      });
+      deps.restoreStepIndex();
+      return { ok: true, mode, id: saved.session.id };
+    } catch {
+      return { ok: false, error: 'PC de sync não alcançado.' };
+    }
+  }
+
   function listRecoverySnapshots() {
     return deps.storage.listSnapshotSummaries();
   }
@@ -434,5 +589,11 @@ export function createLibraryController(store, deps) {
     restoreLibraryBackup,
     listRecoverySnapshots,
     deleteRecoverySnapshot,
+    fetchSyncStatus,
+    fetchSyncLibrary,
+    pushActiveToSync,
+    pullFromSync,
+    loadSyncToken: () => loadSyncToken(tokenStore),
+    saveSyncToken: (token) => saveSyncToken(token, tokenStore),
   };
 }

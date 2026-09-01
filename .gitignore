@@ -32,6 +32,9 @@ __pycache__/
 # Lib de referência clonada de terceiros — não versionar
 tools/tuya-recon/vendor/
 
+# D-S5: sessões no disco do PC servidor (nunca versionar)
+.asbuildo-data/
+
 # Secrets — never commit
 .env
 .env.local

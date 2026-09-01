@@ -24,6 +24,14 @@ import {
 import { mergeAnalysisIntoScope } from '../js/domain/aiScope.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/session.js';
 import { imageValidationMessage, inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
+import {
+  createSyncStore,
+  DEFAULT_SYNC_DIR,
+  SYNC_BODY_MAX_BYTES,
+  SYNC_BODY_MAX_BYTES_MEDIA,
+  isSafeSessionId,
+  normalizeSyncToken,
+} from './sync-store.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -98,11 +106,11 @@ const PORT = Number(process.env.PORT || 5173);
  * outro dispositivo na MESMA rede local (ex.: celular de campo) carregue o
  * app estático — sem token, sem sync, porque nenhum dado de sessão passa
  * pelo servidor (a sessão vive só no localStorage do navegador que abriu).
- * Bem mais estreito que o D-S5 planejado (docs/D-S5-SYNC-LAN.md): não expõe
- * rotas de sync, não guarda nada em disco. `/api/ai/*` e `/api/session`
- * também ficam liberados pra LAN com este modo ligado (decisão explícita do
- * usuário 2026-08-01, uso pessoal/rede própria — ver docs/D-S5-SYNC-LAN.md);
- * a chave xAI em si nunca sai do servidor nem chega ao browser.
+ * Independente do D-S5 (docs/D-S5-SYNC-LAN.md): ALLOW_LAN abre o PWA na
+ * rede; o token `ASBUILDO_SYNC_TOKEN` é que liga push/pull em disco.
+ * `/api/ai/*` e `/api/session` também ficam liberados pra LAN com este modo
+ * ligado (decisão explícita do usuário 2026-08-01, uso pessoal/rede própria);
+ * token-only NÃO abre o proxy IA. A chave xAI nunca sai do servidor.
  *
  * IMPORTANTE: lido de `process.env` diretamente, não via computeLanMode()
  * abaixo — funciona se ASBUILDO_ALLOW_LAN vier de uma env var real do shell
@@ -880,9 +888,133 @@ export function isSameOriginRequest(req) {
 }
 
 /**
- * @param {string} token
- * @param {{ secure?: boolean }} [opts]
+ * @param {import('http').IncomingMessage} req
+ * @param {import('http').ServerResponse} res
+ * @param {{
+ *   syncStore: ReturnType<typeof createSyncStore> | null,
+ *   syncToken: string,
+ *   syncEnabled: boolean,
+ *   lanMode: boolean,
+ *   syncLanMode: boolean,
+ * }} ctx
  */
+async function handleSyncApi(req, res, ctx) {
+  const url = (req.url || '').split('?')[0];
+  const query = new URL(req.url || '/', 'http://asbuildo.local').searchParams;
+  const includePhoto = query.get('includePhoto') === '1' || query.get('includePhoto') === 'true';
+
+  if (url === '/api/sync/status' && req.method === 'GET') {
+    if (!ctx.syncEnabled) {
+      sendJson(res, 200, {
+        ok: true,
+        syncEnabled: false,
+        lanMode: ctx.lanMode,
+        entryCount: 0,
+        listenHint: 'Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env do PC.',
+      });
+      return;
+    }
+    if (!syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
+      sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
+      return;
+    }
+    let entryCount = 0;
+    if (ctx.syncStore) {
+      const library = await ctx.syncStore.readLibrary();
+      entryCount = library.entries.length;
+    }
+    sendJson(res, 200, {
+      ok: true,
+      syncEnabled: true,
+      lanMode: ctx.syncLanMode,
+      entryCount,
+      listenHint: 'Pronto para enviar/puxar ambientes neste PC.',
+    });
+    return;
+  }
+
+  if (!ctx.syncEnabled || !ctx.syncStore) {
+    sendJson(res, 503, {
+      ok: false,
+      error: 'Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.',
+    });
+    return;
+  }
+  if (!syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
+    sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
+    return;
+  }
+
+  if (url === '/api/sync/library' && req.method === 'GET') {
+    const library = await ctx.syncStore.readLibrary();
+    sendJson(res, 200, { ok: true, library });
+    return;
+  }
+
+  const sessionMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)$/);
+  if (!sessionMatch) {
+    sendJson(res, 404, { ok: false, error: 'Rota de sync desconhecida.' });
+    return;
+  }
+  const sessionId = decodeURIComponent(sessionMatch[1]);
+
+  if (req.method === 'GET') {
+    const got = await ctx.syncStore.getSession(sessionId, { includePhoto });
+    if (!got.ok) {
+      sendJson(res, got.status || 404, { ok: false, error: got.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, ...got.envelope });
+    return;
+  }
+
+  if (req.method === 'DELETE') {
+    const del = await ctx.syncStore.deleteSession(sessionId);
+    if (!del.ok) {
+      sendJson(res, del.status || 404, { ok: false, error: del.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, id: del.id });
+    return;
+  }
+
+  if (req.method === 'PUT') {
+    let body;
+    try {
+      body = await readJsonBody(req, {
+        maxBytes: includePhoto ? SYNC_BODY_MAX_BYTES_MEDIA : SYNC_BODY_MAX_BYTES,
+        timeoutMs: AI_BODY_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const status = error instanceof RequestBodyError ? error.status : 400;
+      sendJson(res, status, {
+        ok: false,
+        error: error instanceof Error ? error.message : 'JSON inválido.',
+      });
+      return;
+    }
+    const bodySessionId =
+      body && typeof body === 'object' && body.session && typeof body.session.id === 'string'
+        ? body.session.id
+        : '';
+    if (bodySessionId && bodySessionId !== sessionId) {
+      sendJson(res, 400, { ok: false, error: 'ID da URL e da sessão não batem.' });
+      return;
+    }
+    const put = await ctx.syncStore.putSession(body, {
+      libraryMeta: body && typeof body === 'object' ? body.libraryMeta : undefined,
+    });
+    if (!put.ok) {
+      sendJson(res, put.status || 400, { ok: false, error: put.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, id: put.id, entry: put.entry });
+    return;
+  }
+
+  sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+}
+
 export function sessionCookieValue(token, opts = {}) {
   let cookie = `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800`;
   if (opts.secure) cookie += '; Secure';
@@ -891,8 +1023,33 @@ export function sessionCookieValue(token, opts = {}) {
 
 /**
  * @param {import('http').IncomingMessage} req
+ */
+export function syncTokenFromRequest(req) {
+  const header = String(req.headers['x-asbuildo-sync-token'] || '').trim();
+  if (header) return header;
+  const auth = String(req.headers.authorization || '');
+  const match = auth.match(/^Bearer\s+(\S+)/i);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * @param {string} got
  * @param {string} expected
  */
+export function syncTokenMatches(got, expected) {
+  if (!expected || expected.length < 16) return false;
+  const a = Buffer.from(String(got || ''));
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  try {
+    return crypto.timingSafeEqual(a, b);
+  } catch {
+    return false;
+  }
+}
+
+export { normalizeSyncToken, isSafeSessionId };
+
 function sessionCookieOk(req, expected) {
   const cookies = String(req.headers.cookie || '')
     .split(';')
@@ -919,6 +1076,9 @@ function sessionCookieOk(req, expected) {
  *   now?: () => number,
  *   fetchImpl?: typeof fetch,
  *   lanMode?: boolean,
+ *   syncLanMode?: boolean,
+ *   syncToken?: string,
+ *   syncStore?: ReturnType<typeof createSyncStore>,
  * }} [opts]
  */
 export function createAsbuildoServer(opts = {}) {
@@ -931,6 +1091,10 @@ export function createAsbuildoServer(opts = {}) {
   const maxConcurrent = Math.max(1, Number(opts.maxConcurrent) || AI_MAX_CONCURRENT);
   const now = typeof opts.now === 'function' ? opts.now : Date.now;
   const lanMode = opts.lanMode ?? computeLanMode();
+  const syncToken = normalizeSyncToken(opts.syncToken ?? process.env.ASBUILDO_SYNC_TOKEN);
+  const syncEnabled = Boolean(syncToken);
+  const syncLanMode = opts.syncLanMode ?? (lanMode || syncEnabled);
+  const syncStore = opts.syncStore || null;
   const buckets = new Map();
   let activeAiRequests = 0;
 
@@ -938,8 +1102,8 @@ export function createAsbuildoServer(opts = {}) {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
       res.setHeader(name, value);
     }
-    // Portão geral: loopback sempre, peer de LAN só com o modo ligado.
-    if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
+    // Portão geral: loopback sempre; LAN se ALLOW_LAN ou token de sync.
+    if (!isAllowedGeneralPeer(req.socket.remoteAddress, syncLanMode)) {
       sendJson(res, 403, { ok: false, error: 'Asbuildo aceita somente conexões locais.' });
       return;
     }
@@ -996,6 +1160,17 @@ export function createAsbuildoServer(opts = {}) {
         return;
       }
       sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieFor(req) });
+      return;
+    }
+
+    if (url.startsWith('/api/sync')) {
+      await handleSyncApi(req, res, {
+        syncStore,
+        syncToken,
+        syncEnabled,
+        lanMode,
+        syncLanMode,
+      });
       return;
     }
 
@@ -1062,9 +1237,10 @@ export function createAsbuildoServer(opts = {}) {
  * Inicia o servidor local. Por padrão, só aceita conexões da própria
  * máquina. Com ASBUILDO_ALLOW_LAN=1 (ou opts.lanMode), aceita também
  * dispositivos na mesma rede local — para estáticos/health e, com este modo
- * ligado, também /api/ai/* e /api/session (ver createAsbuildoServer e
- * docs/D-S5-SYNC-LAN.md).
- * @param {{ port?: number, host?: string, lanMode?: boolean }} [opts]
+ * ligado, também /api/ai/* e /api/session. Com ASBUILDO_SYNC_TOKEN (≥ 16),
+ * liga D-S5 (push/pull em .asbuildo-data/) e também abre a LAN para
+ * estáticos + /api/sync/* — sem abrir o proxy IA, salvo ALLOW_LAN.
+ * @param {{ port?: number, host?: string, lanMode?: boolean, syncToken?: string, syncDir?: string }} [opts]
  */
 export function startAsbuildoServer(opts = {}) {
   // Carrega o .env ANTES de calcular port/lanMode/host: são lidos de
@@ -1075,33 +1251,44 @@ export function startAsbuildoServer(opts = {}) {
   const envFilesLoaded = loadEnvFiles();
   const port = Number(opts.port ?? process.env.PORT ?? PORT);
   const lanMode = opts.lanMode ?? computeLanMode();
+  const syncToken = normalizeSyncToken(opts.syncToken ?? process.env.ASBUILDO_SYNC_TOKEN);
+  const syncLanMode = lanMode || Boolean(syncToken);
   const host =
-    String(opts.host || process.env.HOST || (lanMode ? '0.0.0.0' : '127.0.0.1')).trim() ||
+    String(opts.host || process.env.HOST || (syncLanMode ? '0.0.0.0' : '127.0.0.1')).trim() ||
     '127.0.0.1';
-  if (!lanMode && !isLoopbackHost(host)) {
+  if (!syncLanMode && !isLoopbackHost(host)) {
     throw new Error(
       `HOST não permitido: ${host}. O Asbuildo é local-only; use 127.0.0.1, localhost ou ::1 ` +
-        '(ou ative ASBUILDO_ALLOW_LAN=1 para permitir a rede local).'
+        '(ou ative ASBUILDO_ALLOW_LAN=1 / ASBUILDO_SYNC_TOKEN para a rede local).'
     );
   }
-  const server = createAsbuildoServer({ lanMode });
+  const syncDir = String(opts.syncDir || process.env.ASBUILDO_SYNC_DIR || DEFAULT_SYNC_DIR).trim();
+  const syncStore = opts.syncStore || createSyncStore(path.join(ROOT, syncDir));
+  const server = createAsbuildoServer({ lanMode, syncLanMode, syncToken, syncStore });
   server.listen(port, host, () => {
     const cfg = getXaiConfig();
     console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${port}`);
-    if (lanMode) {
+    if (syncLanMode) {
       const lanAddresses = listLanAddresses();
       const printed = lanAddresses.filter(
         (addr) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(addr)
       );
       if (printed.length) {
         for (const addr of printed) {
-          console.log(`[asbuildo] modo LAN ativo — na rede local: http://${addr}:${port}`);
+          console.log(`[asbuildo] na rede local: http://${addr}:${port}`);
         }
       } else {
-        console.log('[asbuildo] modo LAN ativo, mas nenhuma interface de rede local encontrada');
+        console.log('[asbuildo] LAN/sync ligado, mas nenhuma interface de rede local encontrada');
       }
+    }
+    if (lanMode) {
       console.log(
         '[asbuildo] modo LAN: /api/ai/* e /api/session também liberados para a rede local (uso pessoal, rede própria)'
+      );
+    }
+    if (syncToken) {
+      console.log(
+        '[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no tablet (Home → Sync na LAN)'
       );
     }
     if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {

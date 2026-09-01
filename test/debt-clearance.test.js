@@ -229,6 +229,9 @@ describe('shell estrutural da app (sem Playwright)', () => {
     assert.match(html, /id="perimeter-panel"/);
     assert.match(html, /id="recovery-center"/);
     assert.match(html, /id="btn-reindex-library"/);
+    assert.match(html, /id="sync-lan-panel"/);
+    assert.match(html, /id="btn-sync-push"/);
+    assert.match(html, /id="btn-sync-pull-merge"/);
     assert.ok(existsSync(join(root, 'js/app.js')));
     const appSrc = readAppWiringSource(root);
     assert.match(appSrc, /messageAfterPhotoPersist/);

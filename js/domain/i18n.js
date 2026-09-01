@@ -994,6 +994,66 @@ const STATIC_STRINGS = {
     'pt-BR': 'Informe um nome para o ambiente.',
     'en-US': 'Enter a name for the room.',
   },
+  'sync.heading': {
+    'pt-BR': 'Sync na LAN (PC de campo)',
+    'en-US': 'LAN sync (field PC)',
+  },
+  'help.syncLan': { 'pt-BR': 'Ajuda: Sync na LAN', 'en-US': 'Help: LAN sync' },
+  'sync.help': {
+    'pt-BR':
+      'No tablet, abra o mesmo endereço do PC (http://IP:5173 ou https://….ts.net) e cole o token ASBUILDO_SYNC_TOKEN do .env. Enviar/puxar ambientes; fotos só se marcar a opção.',
+    'en-US':
+      'On the tablet, open the same PC address (http://IP:5173 or https://….ts.net) and paste the ASBUILDO_SYNC_TOKEN from .env. Push/pull rooms; photos only if you opt in.',
+  },
+  'sync.helpShort': {
+    'pt-BR': 'Cole o mesmo token do .env do PC. Sem fotos por padrão.',
+    'en-US': 'Paste the same token from the PC .env. No photos by default.',
+  },
+  'sync.tokenLabel': { 'pt-BR': 'Token de sync', 'en-US': 'Sync token' },
+  'sync.statusBtn': { 'pt-BR': 'Conferir status', 'en-US': 'Check status' },
+  'sync.remoteLabel': { 'pt-BR': 'Ambiente no PC', 'en-US': 'Room on the PC' },
+  'sync.remoteEmpty': {
+    'pt-BR': 'Conferir status para listar',
+    'en-US': 'Check status to list rooms',
+  },
+  'sync.includePhoto': {
+    'pt-BR': 'Incluir fotos (até 16 MB)',
+    'en-US': 'Include photos (up to 16 MB)',
+  },
+  'sync.push': { 'pt-BR': 'Enviar ambiente ativo', 'en-US': 'Send active room' },
+  'sync.pullNew': { 'pt-BR': 'Puxar como novo', 'en-US': 'Pull as new' },
+  'sync.pullMerge': {
+    'pt-BR': 'Puxar e mesclar no ativo',
+    'en-US': 'Pull and merge into active',
+  },
+  'sync.status.off': {
+    'pt-BR': 'Sync desligado neste PC. Defina ASBUILDO_SYNC_TOKEN (≥ 16) no .env.',
+    'en-US': 'Sync is off on this PC. Set ASBUILDO_SYNC_TOKEN (≥ 16) in .env.',
+  },
+  'sync.status.on': {
+    'pt-BR': 'Sync ligado — {count} ambiente(s) neste PC.',
+    'en-US': 'Sync on — {count} room(s) on this PC.',
+  },
+  'sync.msg.pushed': {
+    'pt-BR': 'Ambiente ativo enviado ao PC.',
+    'en-US': 'Active room sent to the PC.',
+  },
+  'sync.msg.pulledNew': {
+    'pt-BR': 'Ambiente puxado como novo (ID novo; o aberto foi preservado).',
+    'en-US': 'Room pulled as new (new ID; the open one was kept).',
+  },
+  'sync.msg.pulledMerge': {
+    'pt-BR':
+      'Ambiente do PC mesclado no aberto (medidas unidas; em conflito vence a mais recente).',
+    'en-US': 'PC room merged into the open one (measures united; newest wins on conflict).',
+  },
+  'sync.confirm.merge': {
+    'pt-BR':
+      'Mesclar o ambiente do PC no cômodo aberto?\n\nPontos ausentes no PC são preservados; em conflito vence a entrada mais completa/recente.',
+    'en-US':
+      'Merge the PC room into the open one?\n\nPoints missing on the PC are kept; on conflict the more complete/recent entry wins.',
+  },
+  'sync.msg.fail': { 'pt-BR': 'Falha no sync.', 'en-US': 'Sync failed.' },
   'library.chip.kitchen': { 'pt-BR': 'Cozinha', 'en-US': 'Kitchen' },
   'library.chip.bathroom': { 'pt-BR': 'Banheiro', 'en-US': 'Bathroom' },
   'library.chip.bedroom': { 'pt-BR': 'Quarto', 'en-US': 'Bedroom' },

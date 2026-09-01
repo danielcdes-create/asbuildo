@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** 🔓 **único plano aberto** (atualizado 2026-08-07)  
+**Status:** ✅ **backlog vazio — aguardando pedido de produto** (D-S5 entregue 2026-08-31)  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git)  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -19,7 +19,7 @@
 | Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — **PLANO-HIERARQUIA-UX.md** |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
-| Sync multi-dispositivo (D-S5) | **Não implementado** (§2) |
+| Sync multi-dispositivo (D-S5) | ✅ Entregue 2026-08-31 (§2) |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
@@ -41,41 +41,25 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 ---
 
-## 2. D-S5 — Sync LAN multi-dispositivo (único item de feature planejado)
+## 2. D-S5 — Sync LAN multi-dispositivo — ✅ Feito 2026-08-31
 
-**Prioridade:** P3 — **só implementar com pedido explícito do dono**.  
-**Design técnico completo (anexo):** [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md).
+**Design:** [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md).
 
-### O que NÃO é D-S5 (já existe)
-
-- `ASBUILDO_ALLOW_LAN=1` no dev-server: abre estáticos + APIs na rede local.
-- Isso **não** sincroniza sessões entre dispositivos; cada browser tem seu `localStorage`.
-
-### Objetivo (quando priorizado)
-
-Tablet/celular na **mesma LAN** faz push/pull de ambientes contra o `npm start` do PC, com merge via `mergeSessionBodies` (não CRDT, não nuvem).
+Tablet/celular na **mesma LAN** faz push/pull de ambientes contra o `npm start` do PC. Merge via `mergeSessionBodies` / `mergeImportedSession` (não CRDT, não nuvem).
 
 | Escolha | Detalhe |
 |---------|---------|
-| Auth | Token opt-in `ASBUILDO_SYNC_TOKEN` (≥ 16 chars) |
+| Auth | Token opt-in `ASBUILDO_SYNC_TOKEN` (≥ 16 chars); Bearer ou `X-Asbuildo-Sync-Token` |
 | Disco | `.asbuildo-data/` no PC servidor (gitignore) |
-| Rotas | `/api/sync/status|library|sessions/:id` |
-| Fotos | Default sem mídia no push; opt-in com cap de body |
+| Rotas | `/api/sync/status\|library\|sessions/:id` |
+| Fotos | Default sem mídia; checkbox opt-in (cap 8 MB / 16 MB) |
+| UI | Home → **Sync na LAN** (token em `sessionStorage`) |
 
-### Fases de implementação (quando destravar)
+`ASBUILDO_ALLOW_LAN=1` continua sendo só “abrir o app na rede”. Token-only liga sync + estáticos na LAN **sem** abrir `/api/ai/*`.
 
-| Fase | Entrega | Aceite |
-|------|---------|--------|
-| **S1** | `scripts/sync-store.mjs` + rotas no dev-server + env no `.env.example` | status/library/CRUD session em disco com token |
-| **S2** | Cliente: adapter de sync + UI mínima (status, puxar, empurrar) | roundtrip 2 browsers na LAN |
-| **S3** | Merge de conflito reusando `sessionMerge`; push sem mídia default | teste de conflito medido |
-| **S4** | Docs + testes de segurança (token ausente, peer inválido) | gate cheio verde |
+### Fora de escopo (permanece)
 
-### Fora de escopo (não negociar neste plano)
-
-- Contas em nuvem, multi-usuário realtime, CRDT  
-- Cotas mm só por visão/IA, CAD editável, IFC  
-  (trena BLE já está no PWA — [tools/tuya-recon](../tools/tuya-recon/README.md); não é D-S5)
+- Contas em nuvem, multi-usuário realtime, CRDT, Tailscale Funnel
 
 ---
 
@@ -120,6 +104,6 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Hierarquia UX | Obra › Cômodo › Como medir › Checklist |
 | A11Y campo | Gates CI + checklist humano |
 | Split domShell | Shell modular |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Design detalhado do §2 (ainda no tree) |
+| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Sync LAN multi-dispositivo — entregue 2026-08-31 |
 
 Voltar ao [índice](./README.md).

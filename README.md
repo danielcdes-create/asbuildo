@@ -12,7 +12,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (hierarquia, modo, convenção, checklist de visita) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | **Único plano aberto** (D-S5 sob pedido; hierarquia/modo já entregues) |
+| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Plano vigente (D-S5 sync LAN entregue 2026-08-31) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
 | **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
@@ -102,6 +102,13 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
   pela rede local (decisão do usuário: uso pessoal, rede própria, sem outros
   usuários); a chave xAI em si nunca sai do servidor e nunca chega ao browser, só
   quem pode _chamar_ o proxy muda.
+- **Sync de sessões na LAN (D-S5):** cada browser ainda tem o seu `localStorage`.
+  Para copiar cômodos entre tablet e PC, defina `ASBUILDO_SYNC_TOKEN` (≥ 16
+  caracteres) no `.env` do PC. O servidor grava em `.asbuildo-data/` (gitignored).
+  No tablet: Home → **Sync na LAN**, cole o mesmo token, envie o ambiente ativo
+  ou puxe (como novo / mesclar no aberto). Fotos off por padrão. Sem
+  `ALLOW_LAN`, o token sozinho abre o PWA + `/api/sync/*` na rede; o proxy IA
+  continua só no PC.
 
 **Achado de campo (Android 16 / Chrome 150, 2026-08-09):** um WebAPK instalado pode
 ser bloqueado com `"Origem não permitida"` ao abrir — a verificação de atualização em

@@ -341,6 +341,69 @@
       </div>
       <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
       <div id="home-session-msg" class="alert hidden"></div>
+
+      <section id="sync-lan-panel" class="sync-lan-panel" aria-labelledby="sync-lan-heading">
+        <div class="heading-with-info">
+          <h3 id="sync-lan-heading" data-i18n="sync.heading">Sync na LAN (PC de campo)</h3>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-sync-lan"
+            data-i18n="help.syncLan"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Sync na LAN"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-sync-lan" class="info-tip-panel help-rule hidden" hidden data-i18n="sync.help">
+          No tablet, abra o mesmo endereço do PC (http://IP:5173 ou https://….ts.net) e cole o
+          token ASBUILDO_SYNC_TOKEN do .env. Enviar/puxar ambientes; fotos só se marcar a opção.
+        </div>
+        <p class="help-rule" data-i18n="sync.helpShort">
+          Cole o mesmo token do .env do PC. Sem fotos por padrão.
+        </p>
+        <label for="sync-token" data-i18n="sync.tokenLabel">Token de sync</label>
+        <input
+          id="sync-token"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="200"
+        />
+        <div class="session-file-bar" style="margin: 0.5rem 0">
+          <button type="button" class="secondary" id="btn-sync-status" data-i18n="sync.statusBtn">
+            Conferir status
+          </button>
+        </div>
+        <p id="sync-status" class="help-rule" role="status"></p>
+        <label for="sync-remote-id" data-i18n="sync.remoteLabel">Ambiente no PC</label>
+        <select id="sync-remote-id">
+          <option value="" data-i18n="sync.remoteEmpty">Conferir status para listar</option>
+        </select>
+        <label class="privacy-consent-label" for="sync-include-photo" style="margin-top: 0.5rem">
+          <input type="checkbox" id="sync-include-photo" />
+          <span data-i18n="sync.includePhoto">Incluir fotos (até 16 MB)</span>
+        </label>
+        <div class="session-file-bar" style="margin-top: 0.65rem">
+          <button type="button" id="btn-sync-push" data-i18n="sync.push">
+            Enviar ambiente ativo
+          </button>
+          <button type="button" class="secondary" id="btn-sync-pull-new" data-i18n="sync.pullNew">
+            Puxar como novo
+          </button>
+          <button
+            type="button"
+            class="secondary"
+            id="btn-sync-pull-merge"
+            data-i18n="sync.pullMerge"
+          >
+            Puxar e mesclar no ativo
+          </button>
+        </div>
+        <div id="sync-msg" class="alert hidden" role="status"></div>
+      </section>
     </section>
 
     <!-- ESCOPO (Levantamento · 1 de 3) -->

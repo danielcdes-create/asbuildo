@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | **Único plano aberto** — D-S5 sync LAN sob pedido; hierarquia+modo de medição já entregues |
+| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Plano vigente — D-S5 entregue 2026-08-31; backlog vazio |
 
 ## Referência do produto
 
@@ -14,7 +14,7 @@
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Anexo técnico do D-S5 (design); prioridade em PLANO-VIGENTE §2 |
+| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 sync LAN — design + entrega 2026-08-31 |
 | [tools/tuya-recon/README.md](../tools/tuya-recon/README.md) | Trena D9 Pro BLE: DP 9 = mm. **No PWA** (📡 Trena, Chrome PC + WebAPK celular). HTTPS Tailscale Serve (`npm start`) |
 
 ## Histórico

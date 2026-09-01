@@ -3555,7 +3555,8 @@ footer {
 
 /* DATA-04 Central de recuperação */
 .recovery-center,
-.privacy-center {
+.privacy-center,
+.sync-lan-panel {
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -3563,9 +3564,15 @@ footer {
   margin: 0.75rem 0 1rem;
 }
 .recovery-center h3,
-.privacy-center h3 {
+.privacy-center h3,
+.sync-lan-panel h3 {
   margin: 0 0 0.35rem;
   font-size: 1rem;
+}
+.sync-lan-panel input[type='password'],
+.sync-lan-panel select {
+  width: 100%;
+  max-width: 32rem;
 }
 .recovery-list {
   display: flex;

@@ -120,6 +120,9 @@ function escapeHtml(str) {
  * @property {(includePhoto?: boolean) => void} onDownloadSession
  * @property {() => any} [onDownloadLibraryBackup]
  * @property {(file?: File|null) => Promise<any>} [onRestoreLibraryBackup]
+ * @property {() => Promise<any>} [onSyncStatus]
+ * @property {() => Promise<any>} [onSyncPush]
+ * @property {(mode: 'new'|'merge') => Promise<any>} [onSyncPull]
  * @property {() => void} onSignatureClear
  * @property {() => void} onDownloadIllustratedReport
  * @property {() => void} resetIllustratedReportState

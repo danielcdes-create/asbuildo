@@ -1,0 +1,204 @@
+/**
+ * D-S5 S2/S3: token sessionStorage, merge pull, roundtrip adapter+controller.
+ */
+import { describe, it, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  loadSyncToken,
+  saveSyncToken,
+  applyPulledSession,
+  SYNC_TOKEN_STORAGE_KEY,
+} from '../js/domain/sessionSync.js';
+import {
+  createSession,
+  recordTripleMeasure,
+  setDesignMeasure,
+  setBasicDescription,
+} from '../js/domain/session.js';
+import { createAppStore } from '../js/app/store.js';
+import { createStorageAdapter } from '../js/app/adapters/storageAdapter.js';
+import { createNetworkAdapter } from '../js/app/adapters/networkAdapter.js';
+import { createLibraryController } from '../js/app/controllers/libraryController.js';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { createSyncStore } from '../scripts/sync-store.mjs';
+import { ensureScope, ensureSettings } from '../js/app/sessionHelpers.js';
+
+const TOKEN = 'asbuildo-sync-test-token';
+
+function mockStorage() {
+  /** @type {Record<string, string>} */
+  const map = {};
+  return {
+    getItem: (k) => (k in map ? map[k] : null),
+    setItem: (k, v) => {
+      map[k] = String(v);
+    },
+    removeItem: (k) => {
+      delete map[k];
+    },
+    clear: () => {
+      for (const k of Object.keys(map)) delete map[k];
+    },
+    key: (i) => Object.keys(map)[i] ?? null,
+    get length() {
+      return Object.keys(map).length;
+    },
+  };
+}
+
+describe('sessionSync token helpers', () => {
+  it('grava e lê o token em sessionStorage; vazio remove a chave', () => {
+    const store = mockStorage();
+    assert.equal(loadSyncToken(store), '');
+    assert.equal(saveSyncToken(TOKEN, store).ok, true);
+    assert.equal(store.getItem(SYNC_TOKEN_STORAGE_KEY), TOKEN);
+    assert.equal(loadSyncToken(store), TOKEN);
+    assert.equal(saveSyncToken('', store).ok, true);
+    assert.equal(store.getItem(SYNC_TOKEN_STORAGE_KEY), null);
+  });
+});
+
+describe('applyPulledSession', () => {
+  it('mode new devolve a sessão remota; merge une medidas e preserva designMm', () => {
+    let local = setBasicDescription(createSession(), 'Local');
+    local = recordTripleMeasure(local, 'wall_1_length', 3000, 3000, 3000).session;
+    local = setDesignMeasure(local, 'wall_1_length', 2950);
+
+    let remote = setBasicDescription(createSession(), 'Remoto');
+    remote = recordTripleMeasure(remote, 'door_1_width', 800, 801, 800).session;
+    remote = setDesignMeasure(remote, 'door_1_width', 810);
+
+    const asNew = applyPulledSession(local, remote, 'new');
+    assert.equal(asNew.session.id, remote.id);
+    assert.equal(asNew.merge, null);
+
+    const merged = applyPulledSession(local, remote, 'merge');
+    assert.equal(merged.session.id, local.id);
+    assert.equal(merged.session.measures.wall_1_length.asBuiltMm, 3000);
+    assert.equal(merged.session.measures.wall_1_length.designMm, 2950);
+    assert.equal(merged.session.measures.door_1_width.asBuiltMm, 800);
+    assert.equal(merged.session.measures.door_1_width.designMm, 810);
+  });
+});
+
+describe('libraryController push/pull contra /api/sync', () => {
+  /** @type {string} */
+  let tmpRoot;
+  /** @type {import('node:http').Server} */
+  let server;
+  /** @type {string} */
+  let origin;
+
+  before(async () => {
+    tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-sync-ctl-'));
+    const syncStore = createSyncStore(tmpRoot);
+    server = createAsbuildoServer({
+      lanMode: false,
+      syncToken: TOKEN,
+      syncStore,
+    });
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address();
+    origin = `http://127.0.0.1:${address.port}`;
+  });
+
+  after(async () => {
+    if (server?.listening) {
+      await new Promise((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+    await fs.rm(tmpRoot, { recursive: true, force: true });
+  });
+
+  function makeController() {
+    const local = mockStorage();
+    const tokenStore = mockStorage();
+    saveSyncToken(TOKEN, tokenStore);
+    const storage = createStorageAdapter({ local });
+    const store = createAppStore();
+    const network = createNetworkAdapter({
+      fetch: (url, init) => fetch(new URL(String(url), origin), init),
+    });
+    const library = createLibraryController(store, {
+      storage,
+      files: {
+        downloadSessionFile: () => ({ ok: true }),
+        readTextFile: async () => ({ ok: false }),
+        parseSessionFile: () => ({ ok: false }),
+      },
+      network,
+      sessionStorage: tokenStore,
+      ensureSession: (s) => ensureScope(ensureSettings(s)),
+      restoreStepIndex: () => {},
+      confirm: () => true,
+    });
+    return { library, store, storage, local };
+  }
+
+  it('push sem mídia + pull como novo + pull merge preserva medidas', async () => {
+    const a = makeController();
+    let session = setBasicDescription(createSession(), 'PC A');
+    session = recordTripleMeasure(session, 'wall_1_length', 3100, 3100, 3100).session;
+    session = setDesignMeasure(session, 'wall_1_length', 3000);
+    a.storage.saveSessionToLibrary(session);
+    a.store.setState({ session, library: a.storage.loadLibrary() });
+
+    const pushed = await a.library.pushActiveToSync({ includePhoto: false });
+    assert.equal(pushed.ok, true, pushed.error);
+    assert.equal(pushed.id, session.id);
+
+    const status = await a.library.fetchSyncStatus();
+    assert.equal(status.ok, true);
+    assert.equal(status.syncEnabled, true);
+    assert.equal(status.entryCount, 1);
+
+    const b = makeController();
+    let localB = setBasicDescription(createSession(), 'Tablet B');
+    localB = recordTripleMeasure(localB, 'door_1_width', 900, 900, 900).session;
+    b.storage.saveSessionToLibrary(localB);
+    b.store.setState({ session: localB, library: b.storage.loadLibrary() });
+
+    const asNew = await b.library.pullFromSync({ mode: 'new', remoteId: session.id });
+    assert.equal(asNew.ok, true, asNew.error);
+    assert.notEqual(asNew.id, session.id);
+    assert.equal(b.store.getState().session.measures.wall_1_length.asBuiltMm, 3100);
+    assert.equal(b.store.getState().session.measures.wall_1_length.designMm, 3000);
+
+    const c = makeController();
+    let localC = setBasicDescription(createSession(), 'Tablet C');
+    localC = recordTripleMeasure(localC, 'door_1_width', 900, 900, 900).session;
+    c.storage.saveSessionToLibrary(localC);
+    c.store.setState({ session: localC, library: c.storage.loadLibrary() });
+    const merged = await c.library.pullFromSync({ mode: 'merge', remoteId: session.id });
+    assert.equal(merged.ok, true, merged.error);
+    const after = c.store.getState().session;
+    assert.equal(after.id, localC.id);
+    assert.equal(after.measures.door_1_width.asBuiltMm, 900);
+    assert.equal(after.measures.wall_1_length.asBuiltMm, 3100);
+    assert.equal(after.measures.wall_1_length.designMm, 3000);
+  });
+
+  it('sem token o controller recusa push', async () => {
+    const local = mockStorage();
+    const storage = createStorageAdapter({ local });
+    const store = createAppStore({ session: createSession() });
+    const library = createLibraryController(store, {
+      storage,
+      files: { downloadSessionFile: () => ({ ok: true }) },
+      network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
+      sessionStorage: mockStorage(),
+      ensureSession: (s) => s,
+      restoreStepIndex: () => {},
+    });
+    const r = await library.pushActiveToSync();
+    assert.equal(r.ok, false);
+    assert.match(r.error, /token/i);
+  });
+});

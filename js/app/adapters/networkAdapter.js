@@ -1,5 +1,5 @@
 /**
- * Adaptador de rede (proxy IA / sessão dev-server).
+ * Adaptador de rede (proxy IA / sessão dev-server / D-S5 sync).
  */
 
 /**
@@ -7,6 +7,21 @@
  */
 export function createNetworkAdapter(deps = {}) {
   const fetchFn = deps.fetch ?? globalThis.fetch;
+
+  /**
+   * @param {string} token
+   * @returns {Record<string, string>}
+   */
+  function syncHeaders(token) {
+    const value = String(token || '').trim();
+    /** @type {Record<string, string>} */
+    const headers = { Accept: 'application/json' };
+    if (value) {
+      headers.Authorization = `Bearer ${value}`;
+      headers['X-Asbuildo-Sync-Token'] = value;
+    }
+    return headers;
+  }
 
   return {
     /** @returns {Promise<Response>} */
@@ -27,5 +42,62 @@ export function createNetworkAdapter(deps = {}) {
         credentials: 'same-origin',
         body: JSON.stringify(body),
       }),
+
+    syncHeaders,
+
+    /**
+     * @param {string} token
+     * @returns {Promise<Response>}
+     */
+    fetchSyncStatus: (token) =>
+      fetchFn('/api/sync/status', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(token),
+      }),
+
+    /**
+     * @param {string} token
+     * @returns {Promise<Response>}
+     */
+    fetchSyncLibrary: (token) =>
+      fetchFn('/api/sync/library', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(token),
+      }),
+
+    /**
+     * @param {string} id
+     * @param {{ token: string, includePhoto?: boolean }} opts
+     * @returns {Promise<Response>}
+     */
+    fetchSyncSession: (id, opts) => {
+      const q = opts.includePhoto ? '?includePhoto=1' : '';
+      return fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(opts.token),
+      });
+    },
+
+    /**
+     * @param {string} id
+     * @param {object} body
+     * @param {{ token: string, includePhoto?: boolean }} opts
+     * @returns {Promise<Response>}
+     */
+    putSyncSession: (id, body, opts) => {
+      const q = opts.includePhoto ? '?includePhoto=1' : '';
+      return fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          ...syncHeaders(opts.token),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+    },
   };
 }
