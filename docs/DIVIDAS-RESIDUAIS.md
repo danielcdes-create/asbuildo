@@ -4,12 +4,14 @@ Lista **não** trata itens como bugs do núcleo atual.
 Prioridade: **P1** (próximo valor de campo) → **P3** (longo prazo).
 
 Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
-**Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).  
+**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (backlog vazio — D-S5 feito 2026-08-31).  
 Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (relatórios de auditoria removidos do tree).
 
 ---
 
-## Pendências abertas (2026-07-24 · pós ciclo 2)
+## Pendências abertas (2026-08-31)
+
+Nenhuma dívida de código aberta. P1–P3 históricos (incluindo D-S5) estão feitos. O que resta é opcional (checklist humano A11Y) ou fora de escopo.
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -22,7 +24,7 @@ Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md
 | Corrigido | **MERGE-RECOLETA** — remedir ponto já OK com spread alto era descartado em silêncio | Corrigido 2026-08-05 | Achado ao percorrer a jornada completa de novato no browser (não por teste). `writeSessionToLibrary` mescla todo save com o corpo do storage, e `pickMeasureEntry` preferia a entrada **mais completa**: `ok` (2) vencia `recollect` (1) mesmo sendo mais antiga. Em campo: o usuário remedia uma parede, o app diz "Refaça as 3 leituras" — mas mantém o valor anterior marcado **OK** na revisão e nos exports, sem sinal nenhum. Também impedia a válvula "Aceitar assim mesmo" de aparecer. Corrigido em `pickMeasureEntry`: entre duas **ações reais** do usuário (completude ≥ 1 nos dois lados) decide o `updatedAt` da entrada; completude só decide quando um lado nunca foi tocado (protege contra aba vazia apagar dado real). Mesma correção que N/A já recebera em 2026-07-25, generalizada. 3 testes de regressão em `test/session-merge.test.js`. |
 | Investigado | **R3** — banner "Outra aba atualizou… conflito resolvido" em aba única | Mitigado 2026-08-05 | Não reproduzível em aba única real (3 tentativas com listener de `storage` instalado — zero eventos; as 2 ocorrências originais coincidem com reload sob automação/SW, dois documentos vivos por instante). Causa do texto enganoso corrigida na raiz: `pickMeasureEntry` contava "conflito" para entradas **idênticas** (eco da própria escrita) — agora só difere real conta (`sessionMerge.js`); reconcile no-op (sessão igual à da tela) não mostra banner nenhum (`libraryController.onStorageSync`). Ver PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE F4.3. |
 
-**P1 e P2 do backlog histórico: todas feitas** (incluindo D-P8, DXF, D-E2, Prettier/D-E3).  
+**P1, P2 e P3 do backlog histórico: todas feitas** (incluindo D-P8, DXF, D-E2, Prettier/D-E3, D-S5).  
 **Manutenção:** split `domShell` **feito**.
 
 ---
@@ -106,6 +108,7 @@ Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md
 - **`strictNullChecks` (26/07/2026):** achado descoberto durante a correção do domShell (union discriminada `{ok:true,...}|{ok:false,reason}` não narrowa entre arquivos sem esse flag). Ligado em `jsconfig.json` (base, herdado por `jsconfig.check.json`) para os 18 arquivos com `@ts-check`. Revelou 30 erros reais em 8 arquivos, todos corrigidos pela causa raiz — não com cast genérico: `SlopeResult` (`slope.js`) virou union discriminada de verdade; `isSafeImageDataUrl` (`mediaPolicy.js`) virou type-guard real (`value is string`); `finalizeTriple` (`consensus.js`) e `onReindexLibrary`/`onStorageSync` (`libraryController.js`) ganharam tipos que já refletiam o comportamento real da implementação. Resto: casts/narrowing pontuais onde a invariante é real mas o TS não prova sozinho. Suite completa (565 testes), lint, typecheck (as duas configs), format, audit/review/probe/coverage/pwa:check seguem limpos. Fecha o último achado baixo pendente da auditoria 2026-07-25 — os 43 achados confirmados da rodada estão todos corrigidos.
 - **Modo Livre + auditoria de fluidez (31/07/2026):** segundo modo de navegação do guia (Lista livre, `js/ui/freeGuideView.js`) alternável sem perda de dados com o Guiado clássico — ver [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário). Auditoria de fluidez (4 agentes) → 13 ajustes de UX aplicados (scroll-to-topo, nav redundante escondida, cópia do toggle reescrita, card fixo de segurança na Lista livre, reordenar intake/export, etc.). Revisão adversarial direta (workflow bateu limite de sessão 3x seguidas — revisão manual via Read/Grep provou mais eficaz de novo) encontrou e fechou **4 bugs reais**, o mais sério sendo vazamento de sugestão de IA entre ambientes (`lastAiAnalysis`/`lastAiSuggestedScope`/botão "Aplicar sugestão" não resetavam ao trocar de sessão). Todos os resets de estado entre sessões centralizados em `renderIntake()` (`js/app/shell/domShell.js`). Suite completa + 4 testes E2E novos (`test/guide-flow-fluidity.test.js`, `test/ai-session-switch-leak.test.js`), lint, typecheck seguem limpos. **Decisão em aberto, não travada:** manter os dois modos (Guiado + Lista livre) ou unificar numa única UI — deliberadamente adiada até haver feedback de uso real em campo.
 - **Trena BLE no PWA (30–31/08/2026):** protocolo Tuya no domain; botão 📡 Trena; HTTPS Tailscale Serve confirmado no S23 (`https://gbp360.tail1093e7.ts.net`); escuta contínua (um toque, N MEASURE). Ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
+- **D-S5 sync LAN (31/08/2026):** push/pull de cômodos tablet↔PC (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, Home → Sync na LAN). Token-only não abre `/api/ai/*`. Commit `0b2eb3c`.
 
 ---
 
@@ -115,9 +118,9 @@ Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGEN
 
 ```
 1) ~~Higiene: commit perfis~~ — feito 2026-08-07
-2) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
-3) Sob pedido explícito: D-S5 sync LAN (PLANO-VIGENTE §2)
-—) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial
+2) ~~D-S5 sync LAN~~ — feito 2026-08-31 ([D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md))
+3) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
+—) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial, Funnel
 —) Trena BLE no PWA: Chrome PC + WebAPK celular (Tailscale HTTPS, 2026-08-31)
 —) Decisões adiadas (D2 modos, D3 tolerância por usuário): só com feedback de campo
 ```

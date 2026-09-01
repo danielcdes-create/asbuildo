@@ -83,10 +83,9 @@ Se o dono decidir, a decisão vira tarefa **neste** arquivo (não reabrir planos
 
 ## 5. Como manter este documento
 
-1. **Só existe um plano aberto:** este.  
-2. Ao fechar §1 ou §2, marcar a seção ✅ e enxugar. Se D-S5 for entregue e não houver próximo item, o status do arquivo vira `✅ backlog vazio — aguardando pedido de produto`.  
-3. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
-4. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
+1. **Só existe um plano aberto:** este. Status atual: backlog vazio.  
+2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
+3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 
 ---
 

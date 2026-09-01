@@ -5,6 +5,8 @@
 **Tree auditada:** working tree (HEAD + trena BLE / Tailscale Serve / privacidade **não commitados**)  
 **Método:** gates oficiais + revisão independente (segurança, domínio/math, persistência/UI/PWA, qualidade de testes). Código-fonte **não** foi alterado nesta passagem.
 
+> **Nota posterior (mesmo dia, não faz parte da ata):** os bugs do tree foram corrigidos e a trena/Tailscale entrou em `acf668c`. D-S5 (sync LAN) foi implementado em `0b2eb3c`. Os achados abaixo descrevem o **momento da auditoria** — não reescrever.
+
 ---
 
 ## Veredito

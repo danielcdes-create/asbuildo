@@ -219,27 +219,26 @@ asbuildo/
 ├── js/app.js           # Composition root (21 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # 15 views puras — intake/guia/revisão + lightbox + anotador + recuperação
-├── js/domain/            # 49 módulos de lógica pura (sessão, geometria, catálogo, IA, voz, i18n…)
+├── js/domain/            # 52 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 41 ilustrações SVG do guia
-├── scripts/              # dev-server, gates de auditoria (mega-audit/final-review/probe), build PWA
-├── test/                 # 89 arquivos node:test + Playwright E2E
+├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
+├── test/                 # 101 arquivos node:test + Playwright E2E
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada, com o papel de cada um dos 40 (domain) + 12 (ui) + 20 (app) arquivos:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica). Mapa de arquivos exaustivo: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (52 domain + 15 ui + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 
 ## Dívidas residuais (visão rápida)
 
 Não são bugs do núcleo atual. Backlog: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**.  
-**Plano aberto:** **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** (P1–P2 históricos fechados; P3 = D-S5 sync LAN sob pedido).
+**Plano vigente:** **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** — P1–P3 históricos fechados (D-S5 entregue 2026-08-31); backlog vazio.
 
 | Prioridade | Exemplos |
 | ---------- | -------- |
-| **P1 / P2** | ~~fechados~~ (essencial, croqui, checklist, CSV/DXF, CI, PWA, merge, perímetro, lint/TS, …) |
-| **P3 aberto** | D-S5 sync LAN multi-dispositivo (só sob pedido explícito) |
-| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC |
+| **P1 / P2 / P3** | ~~fechados~~ (essencial, croqui, checklist, CSV/DXF, CI, PWA, merge, perímetro, lint/TS, **sync LAN D-S5**, …) |
+| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC, CRDT, Tailscale Funnel |
 
 ---
 

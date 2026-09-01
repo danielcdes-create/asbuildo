@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-08-31 (trena BLE no celular via Tailscale + escuta contínua).
+**Atualizado:** 2026-08-31 (trena BLE via Tailscale + sync LAN D-S5).
 
 ---
 
@@ -28,7 +28,8 @@ Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico�
 1. Instale o Asbuildo no celular (PWA) se for usar offline depois.  
 2. Confirme bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.  
 3. Se for usar IA de escopo: `npm start` no PC com `XAI_API_KEY` no `.env` (e LAN só em rede confiável).  
-4. Se for preencher medidas pelo **📡 Trena** (D9 Pro via Bluetooth): no PC, `npm start` ou o atalho **Asbuildo** na área de trabalho. No celular, Tailscale na **mesma conta**, abra no **Chrome** a URL `https://….ts.net` que o start imprimir (neste PC: `https://gbp360.tail1093e7.ts.net`) — **não** o `http://192.168.x.x`. Instale o app (WebAPK) por essa URL. Sem Tailscale: cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome. Force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).
+4. Se for preencher medidas pelo **📡 Trena** (D9 Pro via Bluetooth): no PC, `npm start` ou o atalho **Asbuildo** na área de trabalho. No celular, Tailscale na **mesma conta**, abra no **Chrome** a URL `https://….ts.net` que o start imprimir (neste PC: `https://gbp360.tail1093e7.ts.net`) — **não** o `http://192.168.x.x`. Instale o app (WebAPK) por essa URL. Sem Tailscale: cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome. Force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).  
+5. Se tablet e PC forem **editar os mesmos cômodos**: no `.env` do PC, `ASBUILDO_SYNC_TOKEN` (≥ 16 caracteres). No tablet, Home → **Sync na LAN**, cole o mesmo token (ver §3.6). Sem isso, cada aparelho tem a sua biblioteca isolada.
 
 ---
 
@@ -75,6 +76,17 @@ Ordem na tela:
 ### 3.5 Revisão (aba 3)
 
 Tabela, pendências, planta (e elevações no Pro), desníveis, export, relatório ilustrado, backup da biblioteca.
+
+### 3.6 Sync na LAN (dois aparelhos)
+
+Cada navegador guarda a biblioteca no próprio `localStorage`. Para copiar cômodos entre tablet e o PC de campo:
+
+1. PC: `ASBUILDO_SYNC_TOKEN=…` no `.env` (≥ 16) e `npm start`.  
+2. Tablet: abrir o mesmo endereço (`http://IP:5173` ou `https://….ts.net`).  
+3. Home → **Sync na LAN** → colar o token.  
+4. **Enviar ambiente ativo** (fotos só se marcar a opção) ou **Puxar como novo** / **Puxar e mesclar no ativo**.
+
+O PC grava em `.asbuildo-data/` (não vai para o git). Mesclar usa a mesma regra do import de arquivo (união de pontos; em conflito, o mais completo/recente). Isso **não** é nuvem nem tempo real.
 
 ---
 
@@ -129,7 +141,8 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 - [ ] Fotos amplas no Escopo (e anexos nos pontos críticos)  
 - [ ] Sem pontos presos em recoleta sem ressalva  
 - [ ] Planta/elevação (Pro) ou croqui coerente com o percurso  
-- [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)
+- [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)  
+- [ ] Se usou dois aparelhos: **Sync na LAN** enviado/puxado (token do `.env` do PC)
 
 ---
 

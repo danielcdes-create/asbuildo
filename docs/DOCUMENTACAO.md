@@ -2,7 +2,7 @@
 
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
 **Público:** marceneiros, projetistas de cozinha/interiores e auxiliares em campo  
-**Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*`)
+**Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)
 
 ---
 
@@ -22,7 +22,7 @@ Opcionalmente, no intake, um **pipeline de IA** (Grok Imagine + visão) ajuda a 
 | **Cotas em mm só por IA/visão** | As-built numérico = **3 leituras** (ou N/A), não inventado da foto |
 | Topografia / laser scanner | Medidas manuais com trena/laser de obra |
 | ERP / orçamento / CRM | Só coleta e exporta medidas |
-| Backend multi-usuário em nuvem | Sessão no navegador (+ arquivo JSON); proxy local só para xAI |
+| Backend multi-usuário em nuvem | Sessão no navegador (+ arquivo JSON); sync LAN opt-in (D-S5) no PC de campo, sem contas |
 
 ### Valor central
 
@@ -553,9 +553,9 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 43 arquivos e ~15 mil linhas de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 52 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
-### 9.2 Camada `js/domain/` — 49 módulos, agrupados por assunto
+### 9.2 Camada `js/domain/` — 52 módulos, agrupados por assunto
 
 Nenhum arquivo desta pasta importa de `js/app/` ou `js/ui/`. Todos são testáveis isoladamente (ver `test/`).
 
@@ -599,6 +599,14 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `dimensions.js` | Roles de medida (`MEASURE_ROLES` = catálogo + avulsos), L×P×A, rodapé dimensional, `formatLabeledMeasure` (fica de propósito livre do catálogo i18n — recebe label/eixo já traduzidos de fora) |
 | `intExt.js` | Face Int/Ext (Lint/Lext); default de face dos tipos do catálogo via `elementCatalog.defaultFaceForMeasure` |
 
+#### Modo Profissional (3 arquivos)
+
+| Módulo | Responsabilidade |
+|--------|-------------------|
+| `proSequence.js` | Percurso livre: paredes + aberturas + `walkProSequence` (polígono com ângulos reais) |
+| `proPlanView.js` | Planta SVG do percurso Pro |
+| `proElevationView.js` | Elevação por parede (pé-direito, aberturas, desaprumo) |
+
 #### Catálogo de campo — perfis, etapas, unidades (6 arquivos)
 
 | Módulo | Responsabilidade |
@@ -618,7 +626,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `mediaPolicy.js` | Allowlist raster — MIME + magic bytes + teto de bytes por imagem; `isSafeImageDataUrl` (type-guard) |
 | `privacy.js` | Consentimento xAI e limpeza seletiva de storage/caches |
 
-#### Export e auditoria (4 arquivos)
+#### Export, auditoria e planejamento (6 arquivos)
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
@@ -645,25 +653,38 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `i18n.js` | Catálogo pt-BR/en-US completo (chrome, forms, mensagens, perfis, glossário, guia), `t()`, `localizeGuideStep`, `applyChromeI18n`. Movido de `js/ui/` para cá em 2026-07-26 — o catálogo já era puro (`applyChromeI18n` recebe o elemento raiz por parâmetro, nunca lê `document` global), então morar em `js/domain/` fechou a inversão de camada D-A1 sem qualquer mudança de import para quem consome (ver §12) |
 | `i18n-guide-en.js` | Tradutor mecânico pt→en do catálogo do guia (dicionário de frases + regra de capitalização) |
 
+#### Campo, trena e preferências (5 arquivos)
+
+| Módulo | Responsabilidade |
+|--------|-------------------|
+| `tuyaBle.js` | Protocolo Tuya BLE (AES-CBC padding zero, MD5) — sem `navigator.bluetooth` |
+| `laserReading.js` | DP 9 → mm; debounce de MEASURE idêntico |
+| `measureField.js` | Estado do campo de leitura (r1/r2/r3, preview, instrumento) |
+| `fieldPrefs.js` | Modo experiente, wake lock, lembrete de backup |
+| `voiceInput.js` | Texto reconhecido → leitura em mm (`speechToReading`) |
+
 ### 9.3 Camada `js/app/` — composition root
 
 Único lugar que instancia I/O real (storage, fetch, DOM). Estrutura interna, do mais abstrato ao mais concreto:
 
 ```
 js/app.js                     — 21 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
-js/app/createAppContext.js    — monta store + os 3 adapters + os 4 controllers num objeto único (AppContext)
+js/app/createAppContext.js    — monta store + adapters + controllers num objeto único (AppContext)
 js/app/store.js               — estado mínimo: { session, library, stepIndex, flags de IA/UI }; get/set/subscribe
 js/app/sessionHelpers.js      — glue puro (sem DOM) entre domain e os controllers: ensureScope, ensureSettings…
-js/app/adapters/              — a única fronteira de I/O real do projeto (3 arquivos)
+js/app/adapters/              — fronteira de I/O real (5 arquivos)
   ├── storageAdapter.js         localStorage / biblioteca
-  ├── networkAdapter.js         fetch para o proxy IA / sessão do dev-server
-  └── fileAdapter.js            import/export de arquivo de sessão
-js/app/controllers/           — lógica de aplicação testável SEM DOM (4 arquivos) — recebem store+adapters
+  ├── networkAdapter.js         fetch proxy IA / sessão / D-S5 `/api/sync/*`
+  ├── fileAdapter.js            import/export de arquivo de sessão
+  ├── customProfilesAdapter.js  perfis custom em localStorage
+  └── laserAdapter.js           Web Bluetooth (único dono de `navigator.bluetooth`)
+js/app/controllers/           — lógica de aplicação testável SEM DOM (5 arquivos)
   ├── intakeDraftController.js  rascunho do intake (debounce + dirty fields)
-  ├── libraryController.js      biblioteca, import/export, recovery, sync multi-aba
+  ├── libraryController.js      biblioteca, import/export, recovery, D-S5 push/pull
   ├── privacyAiController.js    privacidade + pipeline IA
-  └── guideMeasuresController.js navegação e gravação de medidas no guia
-js/app/shell/                 — única camada que toca o DOM de verdade (9 arquivos)
+  ├── guideMeasuresController.js navegação e gravação de medidas no guia
+  └── proSequenceController.js  fila de criação do Modo Profissional
+js/app/shell/                 — única camada que toca o DOM de verdade (10 arquivos)
   ├── domShell.js                orquestrador fino: monta um objeto `api` incrementalmente
   │                               (Object.assign dos 6 módulos abaixo) e liga todos os listeners em wire()
   ├── scopeControls.js           controles de escopo (perfil/módulos/quantidades/croqui)
@@ -673,7 +694,8 @@ js/app/shell/                 — única camada que toca o DOM de verdade (9 arq
   ├── guideHandlers.js            guia: render de etapa + handlers de gravação/navegação
   ├── aiHandlers.js                pipeline IA: consentimento, disparo, aplicar sugestão
   ├── banners.js                   banners e mensagens de storage
-  └── pwa.js                       registro de service worker / aviso de atualização
+  ├── pwa.js                       registro de service worker / aviso de atualização
+  └── toast.js                     toasts curtos (perfil inerte no Pro, etc.)
 ```
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
@@ -710,7 +732,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 
 | Comando | Função |
 |---------|--------|
-| `npm test` | Suite `node:test` — 565+ testes (domínio + integração + E2E Playwright) |
+| `npm test` | Suite `node:test` — 1129 testes (domínio + integração + E2E Playwright; 101 arquivos) |
 | `npm run coverage` | Gate c8 em `js/domain` (lines≥85% branches≥65% functions≥80%, **e** floor por arquivo — achado médio #12 da auditoria 2026-07-25) |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
 | `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
@@ -741,6 +763,8 @@ npm start
 Windows: `start-asbuildo.bat` (atalho **Asbuildo** na área de trabalho aponta para ele).  
 **Não** use `file://` para desenvolvimento — módulos ES podem ser bloqueados.
 
+Sync LAN (D-S5): `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16). No tablet, Home → **Sync na LAN**. Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [GUIA-DE-CAMPO.md §3.6](./GUIA-DE-CAMPO.md).
+
 ---
 
 ## 10. IDs canônicos e migração
@@ -765,7 +789,7 @@ Padrão multi-instância: `elemento_N_dimensão` (ex.: `window_2_width`).
 ### Suite (`test/`)
 
 - Domínio: consensus, units, slope, plumb, profiles, quantities  
-- Integração: session + library + session file + foto  
+- Integração: session + library + session file + foto + **sync LAN (D-S5)**  
 - Dívida: multi-aba, cota, pé-direito escalado, XSS, E2E smoke  
 - Auditoria: `mega-audit.test.js` spawna o script real  
 
@@ -811,7 +835,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-08-31)
 
-**Plano aberto (único):** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).
+**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (backlog vazio).
 
 | Item | Prioridade |
 |------|------------|
@@ -838,7 +862,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 ## 13. Critérios de sucesso (norte do produto)
 
 1. Completar cozinha típica em campo em tempo razoável (com perfil certo).  
-2. Reabrir qualquer cômodo da semana (biblioteca + arquivo de sessão).  
+2. Reabrir qualquer cômodo da semana (biblioteca + arquivo de sessão + sync LAN no PC de campo).  
 3. Zero ambiguidade Porta/Janela N (convenção + quantidades).  
 4. Relatório e JSON compreensíveis por marceneiro e projetista.  
 5. Suite verde: `npm test` + `npm run audit`.
@@ -847,7 +871,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 49 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 52 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -865,8 +889,8 @@ asbuildo/
 │   │   ├── store.js               #   estado mínimo (session/library/stepIndex/flags)
 │   │   ├── sessionHelpers.js      #   glue puro entre domain e controllers (sem DOM)
 │   │   ├── adapters/              #   fronteira de I/O: storage · rede · arquivo · perfis · trena BLE
-│   │   ├── controllers/           #   lógica de app testável sem DOM (4): intakeDraft · library · privacyAi · guideMeasures
-│   │   └── shell/                 #   único lugar com DOM de verdade (9): domShell (orquestrador) + 6 Ui/Handlers + banners/pwa
+│   │   ├── controllers/           #   lógica de app testável sem DOM (5): intake · library · privacyAi · guide · pro
+│   │   └── shell/                 #   DOM (10): domShell + Ui/Handlers + banners/pwa/toast
 │   │
 │   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 15 arquivos)
 │   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
@@ -878,23 +902,25 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   marcação seta/círculo/texto sobre foto via canvas
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 49 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 52 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
-│       ├── consensus/perimeter/geometryHints/slope/plumb/           # geometria e medição — 10
-│       │   surveySketch/floorPlanLayout/floorPlanView/dimensions/intExt.js
-│       ├── elementCatalog/profiles/guide/guideImages/units/settings.js  # catálogo de campo — 6
-│       ├── photo/mediaPolicy/privacy.js                             # mídia e privacidade — 3
-│       ├── export/audit/measureIds/designCompare.js                 # export e auditoria — 4
-│       ├── ai{Config,Prompts,Scope}.js, xaiClient.js                # IA de escopo — 4
-│       └── i18n.js, i18n-guide-en.js                                # catálogo pt-BR/en-US — 2
+│       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
+│       ├── proSequence/proPlanView/proElevationView.js              # Modo Profissional — 3
+│       ├── elementCatalog/profiles/guide/guideImages/units/settings.js  # catálogo — 6
+│       ├── photo/mediaPolicy/privacy.js                             # mídia — 3
+│       ├── export/audit/measureIds/designCompare/planningZones/cutList.js
+│       ├── ai{Config,Prompts,Scope}.js, xaiClient.js                # IA — 4
+│       ├── tuyaBle/laserReading/measureField/fieldPrefs/voiceInput.js  # campo/trena — 5
+│       └── i18n.js, i18n-guide-en.js                                # i18n — 2
 │
 ├── assets/
 │   ├── guide/*.svg                # 41 ilustrações do guia (geradas por scripts/gen-guide-illustrations.mjs)
 │   └── icon-192.png, icon-512.png # ícones PWA
 │
-├── scripts/                       # Tooling do próprio projeto (audit, build, dev-server) — 10 arquivos
-│   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/health assinado
+├── scripts/                       # Tooling (12 `.mjs` + PDF do guia)
+│   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/sync/* + /api/health
+│   ├── sync-store.mjs             #   D-S5: disco `.asbuildo-data/` (library + sessions)
 │   ├── check-health.mjs           #   valida /api/health (usado por start-asbuildo.bat)
 │   ├── build-pwa.mjs              #   gera sw-precache.js a partir do grafo ESM real
 │   ├── coverage-gate.mjs          #   gate c8 (agregado + floor por arquivo)
@@ -905,16 +931,15 @@ asbuildo/
 │   ├── pack-audit-bundle.mjs      #   empacota arquivos de alto sinal p/ revisor externo
 │   └── copy-xai-env-from-xsearch.mjs # utilitário pontual de setup local
 │
-├── test/                          # node:test + Playwright E2E — 89 arquivos *.test.js (§11)
+├── test/                          # node:test + Playwright E2E — 101 arquivos *.test.js (§11)
 │
 ├── docs/
-│   ├── GUIA-DE-CAMPO.md           #   guia de obra (hierarquia, modo, convenção, visita)
+│   ├── GUIA-DE-CAMPO.md           #   guia de obra (hierarquia, modo, convenção, visita, sync LAN)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-VIGENTE.md           #   único plano aberto (D-S5 sob pedido)
-│   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (canônico, P1–P3 + "já resolvido")
-│   ├── D-S5-SYNC-LAN.md           #   anexo técnico do D-S5 (design; prioridade no PLANO-VIGENTE)
-│   ├── PLANO-*.md (demais)        #   histórico fechado — não reabrir sem achado novo
-│   └── AUDITORIA-*.md             #   registro histórico de cada rodada de auditoria (não editar — são atas)
+│   ├── PLANO-VIGENTE.md           #   plano vigente (backlog vazio; D-S5 feito)
+│   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
+│   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync LAN (2026-08-31)
+│   └── AUDITORIA-COMPLETA-2026-08-31.md  # ata da auditoria (não reescrever achados)
 │
 ├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
 ├── jsconfig.check.json            # estende o base; lista explícita dos arquivos com `// @ts-check` hoje
@@ -958,6 +983,8 @@ asbuildo/
 24. **Plano de planejamento completo F1–F6 (2026-08-01) — aprovado para uso:** F3 tipos novos + tetos + perfis customizáveis; F4 zonas de projeto (schema v3); F5 lista de corte + fichas; F6 projetos multi-ambiente na biblioteca. Domain 43 módulos; 754 testes; audit/coverage/review/probe/pwa verdes. UI em pt-BR.
 25. **Modo Profissional (2026-08-04):** 3º modo de captura — percurso livre/sequencial/vetorial, sem quantidade fixa de paredes, com ângulo/sentido de giro real coletado por parede. Substitui o solver de retângulo/L (`floorPlanLayout.js`, só funcionava com exatamente 4 ou 6 paredes) por um motor que anda o polígono com os dados reais coletados (`js/domain/proSequence.js`'s `walkProSequence`), sem teto de paredes. Entrega também a **primeira elevação por parede** do app (`js/domain/proElevationView.js`) — pé-direito, rebaixo de teto, aberturas posicionadas, desaprumo — algo que nenhum dos outros 2 modos tem, porque nunca coletaram pé-direito por parede nem posição de abertura. Independente dos outros 2 modos por decisão de produto (sem troca em runtime — ver §2). Schema v4 (`proSequence`/`proSequenceClosed`); 5 arquivos novos de domínio/UI/controller; 106 testes novos (unit + Playwright E2E), incluindo um fluxo ponta-a-ponta com 6 paredes em ângulo livre + 2 tipos de abertura + revisão mostrando as 2 plantas. Ver **PLANO-MODO-PROFISSIONAL.md** para o desenho completo.
 26. **Perfis, modos e catálogo de elementos (2026-08-06):** origem — o dono do produto, olhando o intake em Modo Profissional, perguntou "devo ou não selecionar algo aqui?"; o perfil default (`essential`) rendia 0 pontos fora da sequência livre nesse modo, sem sinal nenhum na UI. **F1 (gating):** `profileIsInertInPro`/`countProExtraPoints`/`proExtraCatalog` (`guide.js` — não em `proSequence.js`, que é módulo-folha e não pode importar `profiles.js`/`guide.js` sem criar ciclo); `<option>` desabilitada + troca automática para `generic` com toast desfazível ao entrar em Profissional com perfil inerte; controles mortos do intake (`wall_plumb` tinha checkbox/seletor que não fazia nada nesse modo) removidos via `PRO_MANAGED_MODULE_IDS`, com `ceiling_drop` tratado à parte (só o seletor "Rebaixos" some, "Sancas" continua). **F2 (perfis existentes):** `beam` deixou de ser módulo órfão (em nenhum perfil); `bathroom` ganhou `cabinet_run` (o gabinete é o item principal do cômodo); `generic`/`living` ganharam pilar/sanca/viga. **F3 (perfis novos, 5 → 11):** `kitchen` (isolada) desmembrado de `kitchen_service` (relabeled "integrada", id mantido — sem sessões salvas a migrar), `laundry`, `closet_office`, `balcony`, `garage_storage`, `commercial`; sugestão de perfil relacionado (`getRelatedProfileSuggestion` — "smart nudge" não-destrutivo, só sugere) liga cozinha isolada ⟷ integrada ⟷ área de serviço isolada. **F4 (catálogo, 20 → 26 tipos):** `appliance_column` (torre quente), `washer`, `hood`, `railing`, `stair`, `shower_box` — mesmo padrão dirigido por dados de `elementCatalog.js`, todos herdam automaticamente contagem/IA/imagem/Int-Ext via os builders existentes (só 2 arquivos precisaram de regra nova por tipo: `intExt.js` para a lista de ids com face, `i18n-guide-en.js`/`i18n.js` para o dicionário mecânico pt→en, que exige toda label de módulo genuinamente diferente do pt-BR). Snapshot `test/fixtures/guide-catalog.snapshot.json` regenerado e diffado byte-a-byte contra os 20 tipos antigos (zero mudança, só adição). 47 testes novos. Ver **PLANO-PERFIS-MODOS-ELEMENTOS.md**.
+27. **Trena BLE + Tailscale (30–31/08/2026):** botão **📡 Trena** no PWA (Chrome PC + WebAPK no `https://….ts.net`). Protocolo Tuya no domain; `GET /api/tuya-ble/credentials` só com socket **e** Host de loopback. Ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
+28. **D-S5 sync LAN (31/08/2026):** tablet/PC na mesma rede fazem push/pull de cômodos (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, Home → Sync na LAN). Merge via `mergeImportedSession`. Token-only não abre o proxy IA. Commit `0b2eb3c`. Spec: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md).
 
 ---
 

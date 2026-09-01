@@ -1,15 +1,14 @@
-# D-S5 — Plano: Sync LAN multi-dispositivo
+# D-S5 — Sync LAN multi-dispositivo
 
-**Status:** ✅ **Implementado 2026-08-31** — anexo técnico do plano vigente.  
-**Plano:** [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado) (fechado).  
-**Decisão de produto:** 2026-07-24 — opção **sync LAN** (não sync-por-arquivo puro; não nuvem).  
-**Backlog:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
+**Status:** ✅ **Entregue 2026-08-31** (`0b2eb3c`) — anexo técnico do [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado) (fechado).  
+**Decisão de produto:** 2026-07-24 — sync LAN (não sync-por-arquivo puro; não nuvem).  
+**Como usar no campo:** [GUIA-DE-CAMPO.md §3.6](./GUIA-DE-CAMPO.md) · [DOCUMENTACAO.md §7](./DOCUMENTACAO.md#sync-lan-d-s5).
 
-**Nota (2026-07-26) — não confundir com o "modo LAN" já implementado:** um recurso menor e independente foi implementado em `scripts/dev-server.mjs` (`ASBUILDO_ALLOW_LAN=1`) que resolve só a metade "abrir o app de outro dispositivo" deste plano — sem token, sem sync, sem `.asbuildo-data/`, sem rotas `/api/sync/*`. Ele libera estáticos + `/api/health` pra LAN quando ligado (a sessão vive só no `localStorage` do próprio celular, sem precisar sincronizar nada com o PC). O D-S5 completo (push/pull, merge, token, dois dispositivos na mesma sessão) **está implementado** (2026-08-31) e reaproveita `ASBUILDO_ALLOW_LAN`/`isAllowedGeneralPeer` — não há segundo portão de LAN. Token-only (sem `ALLOW_LAN`) abre estáticos + `/api/sync/*` na LAN; o proxy `/api/ai/*` continua loopback nesse caso.
+**Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health) na rede — cada browser continua com o próprio `localStorage`. D-S5 é o push/pull de cômodos contra o PC (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, `/api/sync/*`). Reusa `isAllowedGeneralPeer` — não há segundo portão de LAN.
 
-**Atualização (2026-08-01) — `/api/ai/*` e `/api/session` deixaram de ser loopback-only:** o princípio "não negociável" original (seção "Segurança" abaixo, escrito pensando no D-S5 completo com token de sync) previa manter essas duas rotas sempre restritas a loopback, mesmo com o modo LAN ligado, para nunca expor a chave xAI pela rede. O usuário pediu explicitamente para remover essa restrição no modo LAN — uso pessoal, rede própria, sem outros usuários — e ela foi removida (`scripts/dev-server.mjs`, o portão estrito virou `isAllowedGeneralPeer` em vez de `isLoopbackAddress` puro). A chave xAI continua nunca sendo enviada ao browser (o proxy não a expõe em nenhuma resposta); o que mudou é que agora um peer da LAN pode *chamar* o proxy, não que a chave vaze. Isso **não** revoga o princípio para o D-S5 completo abaixo — se/quando o sync com token for implementado, a decisão de exigir token para `/api/sync/*` (e não só para `/api/ai/*`) permanece válida; reavaliar caso a caso.
+**`/api/ai/*` na LAN (2026-08-01):** com `ALLOW_LAN=1`, um peer da rede pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session`. `/api/sync/*` sempre exige o token.
 
-> Entrega 2026-08-31. Multi-usuário realtime / CRDT / contas em nuvem permanecem **fora de escopo**.
+> Multi-usuário realtime / CRDT / contas em nuvem / Tailscale Funnel permanecem **fora de escopo**.
 
 ---
 
@@ -41,26 +40,25 @@ flowchart LR
 
 ---
 
-## Segurança (não negociável)
+## Segurança (como shipped)
 
-- Default: `HOST=127.0.0.1` + rejeitar remote não-loopback (como hoje).
-- LAN só se **ambas** as condições:
-  - `ASBUILDO_SYNC_TOKEN` definido, comprimento ≥ 16
-  - `HOST=0.0.0.0` (ou IP da máquina)
-- `/api/ai/*` e emissão de cookie IA: **sempre** exigem peer loopback, mesmo com LAN ligado (não vazar chave xAI).
-- `/api/sync/*`: exige header `Authorization: Bearer <token>` (ou `X-Asbuildo-Sync-Token`).
-- Estáticos + `/api/health` + `/api/sync/*` acessíveis na LAN quando LAN ativo (para o PWA carregar no tablet).
-- Pasta de dados fora do allowlist estático; `.asbuildo-data/` no `.gitignore`.
+- Default: `HOST=127.0.0.1` + rejeitar remote não-loopback.
+- Bind `0.0.0.0` se **`ALLOW_LAN=1` ou** token de sync ≥ 16.
+- `/api/sync/*`: `Authorization: Bearer <token>` ou `X-Asbuildo-Sync-Token` (timing-safe). Sem token no servidor: `GET /api/sync/status` → 200 `{ syncEnabled: false }`; outras rotas → 503. Token errado → 401.
+- Token-only: estáticos + `/api/health` + `/api/sync/*` na LAN; `/api/ai/*` e `/api/session` **403** de non-loopback.
+- `ALLOW_LAN=1`: também `/api/ai/*` e `/api/session` na LAN (decisão 2026-08-01). A chave xAI não sai do servidor.
+- PUT: ID da URL tem de bater com `session.id`; body cap 8 MB (16 MB com `includePhoto=1`).
+- Pasta `.asbuildo-data/` fora do allowlist estático e no `.gitignore`. IDs `^[A-Za-z0-9._-]{6,80}$`.
 
 ---
 
 ## Backend
 
-Arquivos previstos:
+Arquivos:
 
-- Novo: `scripts/sync-store.mjs` (fs puro, testável)
-- Ajustes: `scripts/dev-server.mjs` (`createAsbuildoServer` / `startAsbuildoServer`)
-- Env: `.env.example`
+- `scripts/sync-store.mjs` (fs puro, testável)
+- `scripts/dev-server.mjs` (`createAsbuildoServer` / `startAsbuildoServer`)
+- `.env.example` (`ASBUILDO_SYNC_TOKEN`, `ASBUILDO_SYNC_DIR`)
 
 Layout em disco:
 
@@ -90,9 +88,10 @@ ASBUILDO_SYNC_DIR=.asbuildo-data
 
 Comportamento do servidor:
 
-- Permitir `HOST` não-loopback **somente** com token válido.
-- Substituir o `403` global de non-loopback por: permitir se `lanMode`, **exceto** paths `/api/ai` e `/api/session`.
-- Log claro: `http://<ip>:5173` + aviso de token.
+- `HOST` não-loopback só com `ALLOW_LAN` **ou** token válido; senão lança.
+- Portão geral: `isAllowedGeneralPeer(..., syncLanMode)` (`lanMode || token`).
+- Extra: `/api/ai/*` e `/api/session` ainda exigem `lanMode` (`ALLOW_LAN`).
+- Log: IPs RFC 1918 + `D-S5 sync LAN ligado`.
 
 ---
 
@@ -100,24 +99,24 @@ Comportamento do servidor:
 
 | Camada | Arquivo | Papel |
 |--------|---------|--------|
-| Domain | `js/domain/sessionSync.js` | helpers pull (`importSessionAsNew` vs merge no ativo) |
-| Adapter | `js/app/adapters/networkAdapter.js` | fetch/put/delete sync + token |
+| Domain | `js/domain/sessionSync.js` | token em `sessionStorage` + `applyPulledSession` (novo vs merge) |
+| Adapter | `js/app/adapters/networkAdapter.js` | fetch/put sync + headers Bearer / `X-Asbuildo-Sync-Token` |
 | Controller | `js/app/controllers/libraryController.js` | `pushActiveToSync`, `pullFromSync({ mode })` |
-| UI | `index.html` + `js/app/shell/domShell.js` | painel biblioteca |
+| UI | `index.html` + `js/app/shell/libraryUi.js` | Home → **Sync na LAN** |
 
-UI prevista no painel biblioteca:
+UI na Home (`#sync-lan-panel`):
 
-- campo token (guardado em `sessionStorage` key `asbuildo_sync_token_v1`)
-- status sync (`/api/sync/status`)
+- campo token (`sessionStorage` `asbuildo_sync_token_v1`)
+- **Conferir status** (`/api/sync/status`) + select de ambientes no PC
 - **Enviar ambiente ativo**
 - **Puxar como novo** / **Puxar e mesclar no ativo**
-- ajuda: abrir no tablet `http://IP:5173`, colar o mesmo token
+- checkbox **Incluir fotos** (off por padrão)
 
-Push: `buildSessionFile(session, { includePhoto: false })` por default; checkbox opcional “incluir fotos” com body cap explícito (ex. 8–16 MB).
+Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in com cap 8–16 MB.
 
 ---
 
-## Testes previstos
+## Testes
 
 - `test/sync-store.test.js` — CRUD disco em tmp dir
 - Estender `test/dev-server-security.test.js`:
@@ -143,7 +142,7 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; checkbox
 - Contas / login / nuvem
 - WebSocket / sync realtime
 - CRDT / OT
-- Expor proxy xAI à LAN
+- Expor proxy xAI à LAN **só com o token de sync** (continua exigindo `ALLOW_LAN`)
 - Planta/PDF certificado
 
 ---

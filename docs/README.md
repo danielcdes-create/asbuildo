@@ -1,10 +1,10 @@
 # Documentação Asbuildo
 
-## Plano aberto (só este)
+## Plano vigente
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Plano vigente — D-S5 entregue 2026-08-31; backlog vazio |
+| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — D-S5 entregue 2026-08-31; backlog vazio (aguardando pedido de produto) |
 
 ## Referência do produto
 
@@ -14,12 +14,13 @@
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 sync LAN — design + entrega 2026-08-31 |
+| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 sync LAN — spec shipped 2026-08-31 |
+| [AUDITORIA-COMPLETA-2026-08-31.md](./AUDITORIA-COMPLETA-2026-08-31.md) | Ata da auditoria (achados daquele momento; D-S5/trena depois commitados) |
 | [tools/tuya-recon/README.md](../tools/tuya-recon/README.md) | Trena D9 Pro BLE: DP 9 = mm. **No PWA** (📡 Trena, Chrome PC + WebAPK celular). HTTPS Tailscale Serve (`npm start`) |
 
 ## Histórico
 
-Planos fechados e auditorias datadas **foram removidos do tree** (só recuperáveis via histórico git). Não reabrir sem achado novo de campo ou pedido explícito.
+Planos fechados e a maioria das auditorias datadas **foram removidos do tree** (só recuperáveis via histórico git). A ata [AUDITORIA-COMPLETA-2026-08-31.md](./AUDITORIA-COMPLETA-2026-08-31.md) permanece como registro daquele dia. Não reabrir fases sem achado novo de campo ou pedido explícito.
 
 **Pacote para auditoria externa (outro LLM):** `npm run audit:pack` → `dist/audit-bundle-full/` (+ `.zip`). Perfis: `--profile security` | `architecture`.
 

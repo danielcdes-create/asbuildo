@@ -302,6 +302,9 @@ def build():
         "conta. Abra no Chrome a URL <b>https://….ts.net</b> do start "
         "(neste PC: gbp360.tail1093e7.ts.net) — não o IP 192.168. "
         "Force-stop o Smart Life; Bluetooth do celular off.",
+        "Se tablet e PC forem editar os mesmos cômodos: "
+        "<b>ASBUILDO_SYNC_TOKEN</b> (≥ 16) no .env do PC. No tablet, Home → "
+        "<b>Sync na LAN</b>, cole o mesmo token (ver §3.6).",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 
@@ -365,6 +368,18 @@ def build():
             "relatório ilustrado, backup da biblioteca."
         )
     )
+
+    story.append(p("3.6 Sync na LAN (dois aparelhos)", "H2Doc"))
+    for t in [
+        "Cada navegador guarda a biblioteca no próprio localStorage.",
+        "PC: <b>ASBUILDO_SYNC_TOKEN</b> no .env (≥ 16) e <b>npm start</b>.",
+        "Tablet: abrir o mesmo endereço (http://IP:5173 ou https://….ts.net).",
+        "Home → <b>Sync na LAN</b> → colar o token.",
+        "<b>Enviar ambiente ativo</b> (fotos só se marcar a opção) ou "
+        "<b>Puxar como novo</b> / <b>Puxar e mesclar no ativo</b>.",
+        "Não é nuvem nem tempo real. O PC grava em <b>.asbuildo-data/</b>.",
+    ]:
+        story.append(p(f"• {t}", "BulletDoc"))
 
     story.append(p("4. Qual modo escolher?", "H1Doc"))
     story.append(
@@ -473,6 +488,7 @@ def build():
         "Sem pontos presos em recoleta sem ressalva",
         "Planta/elevação (Pro) ou croqui coerente com o percurso",
         "Export ou <b>backup da biblioteca</b> baixado (não vive só no browser)",
+        "Se usou dois aparelhos: <b>Sync na LAN</b> enviado/puxado (token do .env do PC)",
     ]:
         story.append(p(f"☐  {t}", "CheckItem"))
 
