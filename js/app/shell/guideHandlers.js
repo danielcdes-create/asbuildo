@@ -18,6 +18,7 @@ import {
   setSessionSettings,
   advanceFromIntake,
   addElementInstance,
+  setSurveyModule,
   markMeasureAbsent,
   markMeasureLater,
   setMeasureInstrument,
@@ -28,7 +29,11 @@ import {
   formatTripleStats,
   getMeasureRole,
 } from '../../domain/dimensions.js';
-import { parseCountableStep, listAddableElements } from '../../domain/profiles.js';
+import {
+  parseCountableStep,
+  listAddableElements,
+  moduleIdForCountKey,
+} from '../../domain/profiles.js';
 import { formatWorkUnitInput, parseUserLinear, unitLegend } from '../../domain/units.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
 import {
@@ -332,6 +337,10 @@ export function createGuideHandlers(api) {
     proActionBar?.classList.toggle('hidden', !showProActionBar);
     if (showProActionBar) {
       const wallCount = (session.proSequence || []).filter((it) => it.kind === 'wall').length;
+      const addWallBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-add-wall'));
+      if (addWallBtn) {
+        addWallBtn.textContent = wallCount === 0 ? '+ Primeira parede' : '+ Próxima parede';
+      }
       const addOpeningBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-add-opening'));
       if (addOpeningBtn) addOpeningBtn.disabled = wallCount === 0;
       const toggleCloseBtn = /** @type {HTMLButtonElement|null} */ ($('pro-btn-toggle-close'));
@@ -413,6 +422,8 @@ export function createGuideHandlers(api) {
             (item) => !PRO_EXCLUDED_COUNT_KEYS.includes(item.countKey)
           ),
         onAddElement: onAddElementDom,
+        proMode: true,
+        onDismissCountKey: onDismissExtraDom,
       });
       renderProGuideView({
         $,
@@ -427,6 +438,7 @@ export function createGuideHandlers(api) {
         onOpeningTypeChosen: onProOpeningTypeChosenDom,
         onCancelPendingAction: onProCancelPendingActionDom,
         onHostWallChosen: onProHostWallChosenDom,
+        onOpeningOnWall: onProHostWallChosenDom,
         onTurnChosen: onProTurnChosenDom,
         onEditTurn: onProEditTurnDom,
         onToggleWallDetail: onProToggleWallDetailDom,
@@ -563,6 +575,20 @@ export function createGuideHandlers(api) {
    * o usuário decide o que medir olhando o cômodo, sem voltar ao intake.
    * @param {string} countKey
    */
+  /**
+   * Modo Profissional: "Não tem" num extra opcional (pilar, viga…) desliga
+   * o módulo — some da lista em vez de ficar como 5 pontos obrigatórios
+   * de um elemento que talvez nem exista no cômodo.
+   * @param {string} countKey
+   */
+  function onDismissExtraDom(countKey) {
+    const moduleId = moduleIdForCountKey(countKey);
+    if (!moduleId) return;
+    store.setState({ session: setSurveyModule(getSession(), moduleId, false) });
+    api.persist();
+    renderGuidePanel();
+  }
+
   function onAddElementDom(countKey) {
     const result = addElementInstance(getSession(), countKey);
     if (result.atMax || result.addedInstance == null) return;

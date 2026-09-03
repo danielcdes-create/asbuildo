@@ -32,10 +32,12 @@ function withProWalls(session, lengthsMm) {
 }
 
 describe('generateProFloorPlanSvg', () => {
-  it('sem paredes: placeholder indisponível com o motivo', () => {
+  it('sem paredes: croqui de partida (origem na entrada, não um retângulo vazio)', () => {
     const svg = generateProFloorPlanSvg(walkProSequence(createSession({ profileId: 'essential' })));
     assert.match(svg, /<svg/);
-    assert.match(svg, /nenhuma parede/i);
+    assert.match(svg, /Comece pela Parede 1/);
+    assert.match(svg, /ENTRADA/);
+    assert.match(svg, /anti-horário/i);
   });
 
   it('retângulo 4 paredes: polígono com 4+1 vértices (o ponto final ilustra o fechamento), rótulos P1..P4', () => {
@@ -64,6 +66,15 @@ describe('generateProFloorPlanSvg', () => {
     const pointsMatch = svg.match(/points="([^"]+)"/);
     assert.ok(pointsMatch);
     assert.equal(pointsMatch[1].trim().split(/\s+/).length, 8);
+  });
+
+  it('1 parede medida: desenha o segmento e a prévia fantasma do próximo trecho', () => {
+    const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000]);
+    const svg = generateProFloorPlanSvg(walkProSequence(session));
+    assert.match(svg, /<polygon/);
+    assert.match(svg, /P1/);
+    assert.match(svg, /P2\?/);
+    assert.match(svg, /pfp-ghost-next/);
   });
 
   it('não fechado: mostra callout "Perímetro ainda não fechado"', () => {

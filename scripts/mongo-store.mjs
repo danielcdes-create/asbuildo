@@ -90,9 +90,23 @@ export async function createMongoStore(opts = {}) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
     }
     const rawSession = rawSessionFromSyncBody(body, parsedSession);
+    const prev = await sessions.findOne(
+      { _id: rawSession.id },
+      { projection: { createdAt: 1, projectId: 1, projectName: 1, title: 1 } }
+    );
+    // Mesmo contrato do sync-store em disco: campo omitido em libraryMeta
+    // NÃO apaga obra/título já gravados no Atlas (auto-sync manda só o que
+    // o aparelho tem; um PUT sem meta não pode desvincular o cômodo).
+    const incoming =
+      putOpts.libraryMeta && typeof putOpts.libraryMeta === 'object' ? putOpts.libraryMeta : {};
+    const libraryMeta = {
+      title: incoming.title !== undefined ? incoming.title : prev?.title,
+      projectId: incoming.projectId !== undefined ? incoming.projectId : prev?.projectId,
+      projectName: incoming.projectName !== undefined ? incoming.projectName : prev?.projectName,
+    };
     let split;
     try {
-      split = splitSessionForMongo(rawSession, putOpts.libraryMeta || {});
+      split = splitSessionForMongo(rawSession, libraryMeta);
     } catch (error) {
       return {
         ok: false,
@@ -100,8 +114,8 @@ export async function createMongoStore(opts = {}) {
         status: 400,
       };
     }
-    const prev = await sessions.findOne({ _id: rawSession.id }, { projection: { createdAt: 1 } });
     if (prev?.createdAt) split.sessionDoc.createdAt = prev.createdAt;
+    const prevProjectId = prev?.projectId || null;
     await sessions.replaceOne({ _id: rawSession.id }, split.sessionDoc, { upsert: true });
     for (const row of split.media) {
       await media.replaceOne({ _id: row._id }, row, { upsert: true });
@@ -110,8 +124,12 @@ export async function createMongoStore(opts = {}) {
       sessionId: rawSession.id,
       _id: { $nin: split.referencedMediaIds || [] },
     });
-    if (split.sessionDoc.projectId) {
-      await rebuildOneProject(split.sessionDoc.projectId, split.sessionDoc.projectName);
+    const nextProjectId = split.sessionDoc.projectId || null;
+    if (prevProjectId && prevProjectId !== nextProjectId) {
+      await rebuildOneProject(prevProjectId, '');
+    }
+    if (nextProjectId) {
+      await rebuildOneProject(nextProjectId, split.sessionDoc.projectName);
     }
     return { ok: true, id: rawSession.id, entry: split.entry };
   }

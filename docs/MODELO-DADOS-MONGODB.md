@@ -58,7 +58,7 @@ Um-para-poucos cômodos (casa: dezenas, teto 200 no validador). Resumo embutido 
 }
 ```
 
-`body` guarda medidas (3 leituras, N/A, designMm), escopo, Pro, slopes, zonas, settings, `currentStepId`. **Não** guarda JPEG.
+`body` guarda medidas (3 leituras, N/A, designMm), escopo (`surveyScope.modules` inclusive desligados em campo — “Não tem pilar”), **Modo Profissional** (`proSequence`, `proSequenceClosed`, `guideViewMode`), slopes, zonas, settings, `currentStepId`. **Não** guarda JPEG. Roundtrip split/join reconstitui paredes, cantos esquerda/direita e aberturas hospedadas.
 
 Índices: `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }`.
 
@@ -114,3 +114,5 @@ npm start               # ou atalho Asbuildo (janela visível)
 Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 4 evolui no domain).
 
 Código: `scripts/mongo-documents.mjs` (split/join + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5), `scripts/ensure-mongo.mjs` (DDL). Cliente: `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).
+
+`putSession` no Atlas tem o **mesmo contrato** do store em disco: se `libraryMeta.projectId` / `title` / `projectName` vierem omitidos, o documento anterior **não é desvinculado da obra**. Trocar de obra reconstrói o `projects` antigo (some se ficou vazio) e o novo.

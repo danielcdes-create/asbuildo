@@ -58,7 +58,7 @@ flowchart LR
 Arquivos:
 
 - `scripts/sync-store.mjs` (fs puro, testável; fallback sem `MONGO_URI`)
-- `scripts/mongo-store.mjs` + `mongo-documents.mjs` (Atlas, db `asbuildo`)
+- `scripts/mongo-store.mjs` + `mongo-documents.mjs` (Atlas, db `asbuildo`; `putSession` preserva `projectId` se `libraryMeta` omitir — paridade com o store em disco; troca de obra reconstrói os dois `projects`)
 - `scripts/dev-server.mjs` (`createAsbuildoServer` / `startAsbuildoServer`)
 - `.env.example` (`ASBUILDO_SYNC_TOKEN`, `ASBUILDO_SYNC_DIR`, `MONGO_URI`, `MONGO_DB`)
 
@@ -130,7 +130,7 @@ Push: `buildSessionFile(session, { includePhoto, keepPhotoMeta: !includePhoto })
   - com token: peer LAN pode `/api/sync/*` e estáticos; `/api/ai/*` ainda 403 de non-loopback
   - token errado → 401
 - `test/session-sync.test.js` — push/pull merge; `syncOnlineNow` puxa ausentes com o mesmo id
-- `test/mongo-documents.test.js` / `test/mongo-store.test.js` — split foto fora do body; CRUD in-memory; `keepPhotoMeta` não apaga mídia; exclusão no meta prune no Atlas
+- `test/mongo-documents.test.js` / `test/mongo-store.test.js` — split foto fora do body; CRUD in-memory; `keepPhotoMeta` não apaga mídia; exclusão no meta prune no Atlas; roundtrip Pro (`proSequence` + canto direita); `putSession` sem `libraryMeta` preserva `projectId`; troca de obra reconstrói os dois `projects`
 
 ---
 

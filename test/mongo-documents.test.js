@@ -3,7 +3,19 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, recordTripleMeasure, addWidePhoto } from '../js/domain/session.js';
+import {
+  createSession,
+  recordTripleMeasure,
+  addWidePhoto,
+  setGuideViewMode,
+  setSurveyModule,
+} from '../js/domain/session.js';
+import {
+  addProWall,
+  addProOpening,
+  setProWallTurn,
+  closeProSequence,
+} from '../js/domain/proSequence.js';
 import {
   isSafeMongoId,
   joinSessionFromMongo,
@@ -126,5 +138,54 @@ describe('mongo-documents', () => {
     assert.equal(lib.activeId, null);
     assert.equal(lib.entries[0].id, 'sess_bbbbbb');
     assert.equal(lib.entries[0].hasPhoto, true);
+  });
+
+  it('roundtrip Pro: paredes, canto à direita, abertura e perímetro fechado sobrevivem split/join', () => {
+    let session = createSession({ profileId: 'generic' });
+    session = setGuideViewMode(session, 'pro');
+    const w1 = addProWall(session);
+    session = recordTripleMeasure(w1.session, w1.item.lengthMeasureId, 4000, 4000, 4000).session;
+    session = setProWallTurn(session, w1.item.id, 90, 'right');
+    const w2 = addProWall(session);
+    session = recordTripleMeasure(w2.session, w2.item.lengthMeasureId, 3000, 3000, 3000).session;
+    const opening = addProOpening(session, 'door', w1.item.id);
+    assert.equal(opening.ok, true);
+    session = recordTripleMeasure(
+      opening.session,
+      opening.item.offsetMeasureId,
+      500,
+      500,
+      500
+    ).session;
+    session = closeProSequence(session);
+
+    const { sessionDoc, media } = splitSessionForMongo(session, { title: 'Suíte Pro' });
+    assert.equal(sessionDoc.guideViewMode, 'pro');
+    assert.equal(sessionDoc.schemaVersion, 4);
+    assert.equal(sessionDoc.body.proSequence.length, 3);
+    assert.equal(sessionDoc.body.proSequenceClosed, true);
+
+    const joined = joinSessionFromMongo(sessionDoc, media);
+    assert.equal(joined.guideViewMode, 'pro');
+    assert.equal(joined.proSequenceClosed, true);
+    assert.equal(joined.proSequence.length, 3);
+    const wall = joined.proSequence.find((it) => it.kind === 'wall' && it.order === 1);
+    assert.equal(wall.turnDirection, 'right');
+    assert.equal(wall.turnDeg, 90);
+    const door = joined.proSequence.find((it) => it.kind === 'opening');
+    assert.equal(door.typeId, 'door');
+    assert.equal(door.hostWallId, w1.item.id);
+    assert.equal(joined.measures[w1.item.lengthMeasureId].asBuiltMm, 4000);
+  });
+
+  it('roundtrip: módulo pilar desligado (Não tem) sobrevive à hidratação Mongo', () => {
+    let session = createSession({ profileId: 'generic' });
+    session = setGuideViewMode(session, 'pro');
+    session = setSurveyModule(session, 'pillar', false);
+    assert.equal(session.surveyScope.modules.pillar, false);
+    const { sessionDoc, media } = splitSessionForMongo(session, { title: 'Sem pilar' });
+    assert.equal(sessionDoc.body.surveyScope.modules.pillar, false);
+    const joined = joinSessionFromMongo(sessionDoc, media);
+    assert.equal(joined.surveyScope.modules.pillar, false);
   });
 });

@@ -6,7 +6,25 @@
  */
 
 import { buildFullMeasureChecklist } from '../domain/session.js';
-import { QTY_UI } from '../domain/profiles.js';
+import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
+
+/** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
+ *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
+const PRO_PRESENCE_COUNT_KEYS = new Set([
+  'pillar',
+  'beam',
+  'stair',
+  'shaft',
+  'fridge',
+  'stove',
+  'washer',
+  'hood',
+  'railing',
+  'shower_box',
+  'ac_unit',
+  'appliance_column',
+  'baseboard',
+]);
 
 const KIND_LABEL = {
   missing: 'Pendente',
@@ -37,6 +55,8 @@ const PREP_SECTIONS = new Set(['Segurança', 'Preparação']);
  * @property {(stepId: string) => void} onOpenStep
  * @property {() => { countKey: string, moduleId: string|null, current: number, max: number, atMax: boolean }[]} [listAddable]
  * @property {(countKey: string) => void} [onAddElement]
+ * @property {boolean} [proMode]
+ * @property {(countKey: string) => void} [onDismissCountKey]
  */
 
 /**
@@ -52,8 +72,9 @@ export function renderFreeGuideList(ctx) {
   const { sections } = buildFullMeasureChecklist(session, ctx.measureSteps());
   const empty = !sections.length && !prepSteps.length;
 
+  const openAttr = ctx.proMode ? '' : ' open';
   const prepHtml = prepSteps.length
-    ? `<details class="free-guide-section free-guide-prep" open>
+    ? `<details class="free-guide-section free-guide-prep"${openAttr}>
         <summary>Preparação e segurança</summary>
         <ul class="free-guide-list-items">${prepSteps
           .map(
@@ -83,7 +104,7 @@ export function renderFreeGuideList(ctx) {
       </li>`;
         })
         .join('');
-      return `<details class="free-guide-section" open>
+      return `<details class="free-guide-section"${openAttr}>
         <summary>${escapeHtml(sec.section || 'Outros')} <span class="free-guide-section-count">(${doneInSection}/${sec.items.length})</span></summary>
         <ul class="free-guide-list-items">${rows}</ul>
       </details>`;
@@ -91,7 +112,17 @@ export function renderFreeGuideList(ctx) {
     .join('');
 
   const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
-  host.innerHTML = emptyHtml + prepHtml + sectionsHtml + renderAddElementPanel(ctx, escapeHtml);
+  const presenceHtml = ctx.proMode ? renderPresencePanel(sections, escapeHtml) : '';
+  const proLead = ctx.proMode
+    ? '<p class="help-rule pro-extras-lead">Pilar, viga, rodapé e eletros só se existirem neste cômodo — não são o percurso. Percorra as paredes primeiro; a planta cresce em cima.</p>'
+    : '';
+  host.innerHTML =
+    emptyHtml +
+    proLead +
+    presenceHtml +
+    prepHtml +
+    sectionsHtml +
+    renderAddElementPanel(ctx, escapeHtml);
 
   host.querySelectorAll('.free-guide-row').forEach((el) => {
     const go = () => onOpenStep(el.getAttribute('data-step-id') || '');
@@ -114,6 +145,60 @@ export function renderFreeGuideList(ctx) {
       });
     });
   }
+
+  host.querySelectorAll('[data-presence-yes]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const stepId = el.getAttribute('data-presence-yes') || '';
+      if (stepId) onOpenStep(stepId);
+    });
+  });
+  if (typeof ctx.onDismissCountKey === 'function') {
+    const onDismiss = ctx.onDismissCountKey;
+    host.querySelectorAll('[data-presence-no]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const countKey = el.getAttribute('data-presence-no') || '';
+        if (countKey) onDismiss(countKey);
+      });
+    });
+  }
+}
+
+/**
+ * @param {ReturnType<typeof buildFullMeasureChecklist>['sections']} sections
+ * @param {(s: string) => string} escapeHtml
+ */
+function renderPresencePanel(sections, escapeHtml) {
+  /** @type {Map<string, string>} */
+  const firstPendingByKind = new Map();
+  const progressed = new Set();
+  for (const sec of sections) {
+    for (const it of sec.items) {
+      const parsed = parseCountableStep(it.id);
+      if (!parsed || !PRO_PRESENCE_COUNT_KEYS.has(parsed.kind)) continue;
+      if (it.kind === 'ok' || it.kind === 'absent') {
+        progressed.add(parsed.kind);
+        continue;
+      }
+      if (!firstPendingByKind.has(parsed.kind)) firstPendingByKind.set(parsed.kind, it.id);
+    }
+  }
+  const kinds = [...firstPendingByKind.keys()].filter((k) => !progressed.has(k));
+  if (!kinds.length) return '';
+  const rows = kinds
+    .map((kind) => {
+      const label = QTY_UI[kind]?.label || kind;
+      const firstId = firstPendingByKind.get(kind) || '';
+      return `<div class="pro-presence-row">
+        <span class="pro-presence-q">Tem ${escapeHtml(String(label).toLowerCase())} neste cômodo?</span>
+        <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}">Sim, medir</button>
+        <button type="button" class="pro-presence-no" data-presence-no="${escapeHtml(kind)}">Não tem</button>
+      </div>`;
+    })
+    .join('');
+  return `<div class="pro-presence" role="group" aria-label="O que existe neste cômodo">
+    <p class="pro-presence-lead">Só meça o que você está vendo. Sem pilar? Toque Não tem — o app para de pedir.</p>
+    ${rows}
+  </div>`;
 }
 
 /**

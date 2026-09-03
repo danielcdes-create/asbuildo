@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** ✅ **backlog vazio — aguardando pedido de produto** (D-S5 + Atlas + auto-sync 2026-09-02)  
+**Status:** ✅ **coleta Pro + paridade Atlas 2026-09-03** (percurso esquerda/direita, planta/elevação ao vivo, extras só se existirem; `mongo-store` alinhado ao disco). Backlog de produto vazio de novo.  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git)  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -21,6 +21,8 @@
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
 | Sync multi-dispositivo (D-S5) | ✅ Entregue 2026-08-31; Atlas + auto-sync 2026-09-02 (§2) |
 | Anotar / Excluir fotos | ✅ Qualquer modo; anotação = foto nova em `media`; exclusão prune no Atlas (2026-09-02) |
+| Coleta Pro (planta ao vivo) | ✅ 2026-09-03 — coach parede→abertura→esquerda/direita; croqui de partida; elevação no guia; extras “Tem X?” |
+| Atlas = disco (projectId) | ✅ 2026-09-03 — `mongo-store.putSession` não desvincula obra se `libraryMeta` omitir |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
@@ -106,5 +108,6 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Split domShell | Shell modular |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Sync (Atlas) — entregue 2026-08-31; auto-sync 2026-09-02 |
 | Fotos anotadas no Atlas | Anotar/Excluir em qualquer modo; `media` + `keepPhotoMeta` — 2026-09-02 |
+| Coleta Pro intuitiva | Percurso esquerda/direita + planta/elevação ao vivo + extras “Tem X?” — 2026-09-03 |
 
 Voltar ao [índice](./README.md).

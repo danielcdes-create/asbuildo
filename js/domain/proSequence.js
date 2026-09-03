@@ -411,6 +411,8 @@ export function reopenProSequence(session) {
  *   boundsMm: ProBounds,
  *   perimeterMm: number,
  *   areaMm2: number|null,
+ *   endPos: ProPoint,
+ *   nextHeading: number,
  * }} ProWalkResult
  */
 
@@ -679,6 +681,8 @@ export function walkProSequence(session) {
     boundsMm,
     perimeterMm,
     areaMm2,
+    endPos: pos,
+    nextHeading: heading,
   };
 }
 

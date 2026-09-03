@@ -80,6 +80,13 @@ async function addWallDefault(page, mm) {
   await page.waitForSelector('#pro-guide-view .pro-timeline');
 }
 
+/** Depois de medir uma abertura o coach da parede volta — segue sem regravar o canto. */
+async function continueAfterOpening(page) {
+  await page.waitForSelector('.pro-turn-continue');
+  await page.click('.pro-turn-continue');
+  await page.waitForSelector('#pro-guide-view .pro-timeline');
+}
+
 describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
   let browser;
   let server;
@@ -152,7 +159,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /altura/i);
       await fillAndConfirm(page, 2100); // height
-      await page.waitForSelector('#pro-guide-view .pro-timeline');
+      await continueAfterOpening(page);
 
       const openingRow = await page.textContent('.pro-item-opening');
       assert.match(openingRow, /Porta 1/);
@@ -429,7 +436,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await fillAndConfirm(page, 1200); // opening_height
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 1000); // width
-      await page.waitForSelector('#pro-guide-view .pro-timeline');
+      await continueAfterOpening(page);
 
       // Nicho na Parede 4.
       await page.click('#pro-btn-add-opening');
@@ -446,13 +453,10 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await fillAndConfirm(page, 900); // depth
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 800); // floor_height
-      await page.waitForSelector('#pro-guide-view .pro-timeline');
+      await continueAfterOpening(page);
 
-      // Pé-direito padrão do ambiente, pela lista não-posicional reaproveitada.
-      const ceilingRow = page.locator('.free-guide-row', {
-        hasText: 'Pé-direito padrão do ambiente',
-      });
-      await ceilingRow.click();
+      // Pé-direito padrão: chip no builder (a lista de extras nasce colapsada).
+      await page.click('#pro-guide-view [data-edit-id="pro_ceiling_height_default"]');
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 2700);
       await page.waitForSelector('#pro-guide-view:not(.hidden), #free-guide-list:not(.hidden)');
@@ -489,6 +493,49 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const perimeterText = await page.textContent('#perimeter-panel');
       assert.match(perimeterText, /Modo Profissional/);
       assert.match(perimeterText, /fechado/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('vazio: croqui de partida + coach da Parede 1; extras perguntam se tem pilar em vez de exigir', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      const preview = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
+      assert.match(preview, /Comece pela Parede 1/);
+      assert.match(preview, /ENTRADA/);
+      const coach = await page.textContent('.pro-coach');
+      assert.match(coach, /Parede 1/);
+      const presence = await page.textContent('.pro-presence');
+      assert.match(presence, /pilar/i);
+      await page.click('.pro-presence-no[data-presence-no="pillar"]');
+      await page.waitForFunction(
+        () => !document.querySelector('.pro-presence-no[data-presence-no="pillar"]')
+      );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('depois da parede: coach pergunta esquerda/direita e abertura nesta parede', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await page.click('#pro-btn-add-wall');
+      await fillAndConfirm(page, 4000);
+      await page.waitForSelector('.pro-turn-picker');
+      const body = await page.textContent('.pro-turn-picker');
+      assert.match(body, /À esquerda/);
+      assert.match(body, /À direita/);
+      assert.match(body, /Porta nesta parede/);
+      await page.click('[data-turn-dir="right"]');
+      await page.waitForSelector('#pro-guide-view .pro-timeline');
+      const turnText = await page.textContent('.pro-item-turn');
+      assert.match(turnText, /direita/);
+      const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
+      assert.match(svg, /<polygon/);
+      assert.match(svg, /P1/);
     } finally {
       await page.close();
     }

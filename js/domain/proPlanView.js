@@ -53,6 +53,42 @@ const PALETTES = {
 };
 
 /**
+ * Croqui de partida (zero paredes medidas): origem na entrada + sentido
+ * anti-horário. Substitui o placeholder "Nenhuma parede com leitura" — o
+ * usuário precisa ver ONDE começar, não um retângulo vazio.
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @returns {string}
+ */
+export function generateProStarterSketchSvg(opts = {}) {
+  const W = opts.width || 380;
+  const H = opts.height || 300;
+  const pal = PALETTES[opts.theme || 'dark'];
+  const ox = Math.round(W * 0.22);
+  const oy = Math.round(H * 0.58);
+  const ex = Math.round(W * 0.78);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
+  <style>
+    .pfp-bg { fill: ${pal.bg}; }
+    .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
+    .pfp-hint { fill: ${pal.footerText}; font: 11px "Segoe UI", system-ui, sans-serif; }
+    .pfp-entry { fill: ${pal.entry}; }
+    .pfp-ghost { stroke: ${pal.label}; stroke-width: 2.5; stroke-dasharray: 7 5; fill: none; stroke-linecap: round; }
+    .pfp-arrow { fill: ${pal.label}; }
+  </style>
+  <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
+  <text class="pfp-title" x="${W / 2}" y="22" text-anchor="middle">Comece pela Parede 1</text>
+  <circle class="pfp-entry" cx="${ox}" cy="${oy}" r="6"/>
+  <text fill="${pal.entry}" x="${ox}" y="${oy + 22}" text-anchor="middle" font-size="11" font-weight="700" font-family="Segoe UI, system-ui, sans-serif">ENTRADA</text>
+  <line class="pfp-ghost" x1="${ox}" y1="${oy}" x2="${ex}" y2="${oy}"/>
+  <polygon class="pfp-arrow" points="${ex},${oy} ${ex - 12},${oy - 6} ${ex - 12},${oy + 6}"/>
+  <text class="pfp-title" x="${Math.round((ox + ex) / 2)}" y="${oy - 14}" text-anchor="middle" font-size="13">P1 →</text>
+  <path class="pfp-ghost" d="M ${ox + 36} ${oy - 8} A 26 26 0 0 0 ${ox + 62} ${oy - 34}"/>
+  <text class="pfp-hint" x="${W / 2}" y="${H - 36}" text-anchor="middle">Batente interno da porta de entrada.</text>
+  <text class="pfp-hint" x="${W / 2}" y="${H - 18}" text-anchor="middle">Percurso anti-horário · o próximo trecho costuma virar à esquerda.</text>
+</svg>`;
+}
+
+/**
  * @param {import('./proSequence.js').ProWalkResult} walkResult
  * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
  * @returns {string}
@@ -63,7 +99,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   const pal = PALETTES[opts.theme || 'dark'];
 
   if (!walkResult.ok) {
-    return unavailableSvg(walkResult.reason || 'Planta indisponível.', opts);
+    return generateProStarterSketchSvg(opts);
   }
   if (walkResult.selfIntersections.length) {
     const names = walkResult.selfIntersections.map((s) => `${s.aId} × ${s.bId}`).join(', ');
@@ -99,7 +135,38 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   const footerH = footerLines.length ? 30 * footerLines.length + 10 : 0;
   const pad = 20;
 
-  const t = fitTransform(walkResult.boundsMm, W, H - titleH - footerH, pad);
+  const lastSeg = walkResult.wallSegments[walkResult.wallSegments.length - 1];
+  const ghostLenMm = lastSeg ? Math.max(600, lastSeg.mm * 0.28) : 0;
+  const endPos = walkResult.endPos;
+  const showGhost = Boolean(
+    lastSeg && !walkResult.closed && endPos && Number.isFinite(walkResult.nextHeading)
+  );
+  /** @type {{ x: number, y: number } | null} */
+  let ghostTo = null;
+  if (showGhost && endPos) {
+    const { dx, dy } = headingVector(walkResult.nextHeading);
+    ghostTo = {
+      x: endPos.x + dx * ghostLenMm,
+      y: endPos.y + dy * ghostLenMm,
+    };
+  }
+  const boundsForFit =
+    ghostTo && endPos
+      ? {
+          minX: Math.min(walkResult.boundsMm.minX, endPos.x, ghostTo.x),
+          minY: Math.min(walkResult.boundsMm.minY, endPos.y, ghostTo.y),
+          maxX: Math.max(walkResult.boundsMm.maxX, endPos.x, ghostTo.x),
+          maxY: Math.max(walkResult.boundsMm.maxY, endPos.y, ghostTo.y),
+          width: 0,
+          height: 0,
+        }
+      : walkResult.boundsMm;
+  if (ghostTo) {
+    boundsForFit.width = boundsForFit.maxX - boundsForFit.minX;
+    boundsForFit.height = boundsForFit.maxY - boundsForFit.minY;
+  }
+
+  const t = fitTransform(boundsForFit, W, H - titleH - footerH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const pts = walkResult.points.map((p) => toSvg(p, shiftedT));
   const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -182,6 +249,15 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     gapMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="pfp-gap"/>`;
   }
 
+  let ghostMark = '';
+  if (showGhost && ghostTo && endPos && lastSeg) {
+    const a = toSvg(endPos, shiftedT);
+    const b = toSvg(ghostTo, shiftedT);
+    const nextN = lastSeg.order + 1;
+    ghostMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="pfp-ghost-next"/>
+  <text x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="pfp-ghost-label">P${nextN}?</text>`;
+  }
+
   const footerColor = walkResult.hasInteriorGap ? pal.warn : pal.footerText;
   const footer = footerLines.length
     ? `<foreignObject x="10" y="${H - footerH}" width="${W - 20}" height="${footerH}">
@@ -202,11 +278,14 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .pfp-entry-dot { fill: ${pal.entry}; }
     .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
     .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
+    .pfp-ghost-next { stroke: ${pal.label}; stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.7; }
+    .pfp-ghost-label { fill: ${pal.label}; font: 600 11px "Segoe UI", system-ui, sans-serif; opacity: 0.85; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
   <polygon class="pfp-room" points="${poly}"/>
   ${gapMark}
+  ${ghostMark}
   ${openingMarks.join('\n  ')}
   ${entryMark}
   ${labels.join('\n  ')}

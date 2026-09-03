@@ -92,7 +92,7 @@ Ordem na tela:
 
 - **Guiado:** passo a passo (segurança → convenção → pontos).  
 - **Lista livre:** toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.  
-- **Profissional:** “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.  
+- **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).  
 - Toque uma foto (original, croqui Imagine ou anexo da etapa) para **Anotar** ou **Excluir** — igual nos três modos.  
 - Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).  
 - Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.  

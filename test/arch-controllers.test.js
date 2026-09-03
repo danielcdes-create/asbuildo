@@ -436,7 +436,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     ]);
   });
 
-  it('onProStepConfirmed encadeia a fila de uma porta até esvaziar, depois volta pra timeline (sem picker de ângulo — só paredes ganham isso)', () => {
+  it('onProStepConfirmed encadeia a fila de uma porta até esvaziar, depois volta ao coach da parede-anfitriã (mais abertura ou canto)', () => {
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
     const { proSeq, opened } = makeProSequenceController(store);
     proSeq.onAddWall();
@@ -458,9 +458,9 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
 
     r = proSeq.onProStepConfirmed('pro_door_1_height');
     assert.equal(r.done, true);
-    assert.equal(r.nextAction, undefined);
+    assert.equal(r.nextAction, 'turn');
     assert.equal(store.getState().proActiveCreationQueue, null);
-    assert.equal(store.getState().proPendingAction, null);
+    assert.deepEqual(store.getState().proPendingAction, { kind: 'turn', wallItemId: wallId });
     assert.equal(store.getState().guideListSubview, 'menu');
   });
 

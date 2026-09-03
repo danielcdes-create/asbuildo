@@ -107,6 +107,22 @@ export function createProSequenceController(store, deps) {
       });
       return { done: true, nextAction: 'turn' };
     }
+    // Depois de medir uma abertura, volta ao coach da parede-anfitriã
+    // (mais uma abertura neste trecho, ou o canto esquerda/direita).
+    const openingItem = (state.session.proSequence || []).find(
+      (it) =>
+        it.kind === 'opening' &&
+        (it.offsetMeasureId === confirmedStepId ||
+          Object.values(it.dimMeasureIds).includes(confirmedStepId))
+    );
+    if (openingItem) {
+      store.setState({
+        proActiveCreationQueue: null,
+        proPendingAction: { kind: 'turn', wallItemId: openingItem.hostWallId },
+        guideListSubview: 'menu',
+      });
+      return { done: true, nextAction: 'turn' };
+    }
     store.setState({
       proActiveCreationQueue: null,
       proPendingAction: null,

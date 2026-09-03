@@ -209,4 +209,41 @@ describe('mongo-store CRUD', () => {
     assert.equal(one.envelope.session.widePhotos.length, 1);
     assert.equal(one.envelope.session.widePhotos[0].id, ids[0]);
   });
+
+  it('put subsequente preserva projectId anterior se libraryMeta omitido (paridade com sync-store)', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Sala Atlas' };
+    const first = await store.putSession(buildSessionFile(session), {
+      libraryMeta: { title: 'Sala Atlas', projectId: 'proj_keep', projectName: 'Obra Keep' },
+    });
+    assert.equal(first.ok, true, first.error);
+    session = recordTripleMeasure(session, 'wall_1_length', 4000, 4000, 4000).session;
+    const again = await store.putSession(buildSessionFile(session));
+    assert.equal(again.ok, true, again.error);
+    const library = await store.readLibrary();
+    const entry = library.entries.find((e) => e.id === session.id);
+    assert.equal(entry.projectId, 'proj_keep');
+    assert.equal(entry.projectName, 'Obra Keep');
+    const projects = await store.db.collection('projects').find({}).toArray();
+    assert.equal(projects.length, 1);
+    assert.equal(projects[0]._id, 'proj_keep');
+    assert.equal(projects[0].roomCount, 1);
+  });
+
+  it('trocar de obra reconstrói o projeto antigo e o novo', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Mudou de obra' };
+    await store.putSession(buildSessionFile(session), {
+      libraryMeta: { title: 'A', projectId: 'proj_old_room', projectName: 'Obra Velha' },
+    });
+    const moved = await store.putSession(buildSessionFile(session), {
+      libraryMeta: { title: 'A', projectId: 'proj_new_room', projectName: 'Obra Nova' },
+    });
+    assert.equal(moved.ok, true, moved.error);
+    const oldDoc = await store.db.collection('projects').findOne({ _id: 'proj_old_room' });
+    const newDoc = await store.db.collection('projects').findOne({ _id: 'proj_new_room' });
+    assert.equal(oldDoc, null);
+    assert.equal(newDoc.roomCount, 1);
+    assert.equal(newDoc.name, 'Obra Nova');
+  });
 });

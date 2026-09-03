@@ -17,6 +17,7 @@
  */
 
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
+import { generateProWallElevationSvg } from '../domain/proElevationView.js';
 import {
   interiorAngleFromTurn,
   turnFromInteriorAngle,
@@ -56,6 +57,7 @@ function currentSvgTheme() {
  * @property {(typeId: string) => void} onOpeningTypeChosen
  * @property {() => void} onCancelPendingAction
  * @property {(typeId: string, hostWallId: string) => void} onHostWallChosen
+ * @property {(typeId: string, hostWallId: string) => void} [onOpeningOnWall]
  * @property {(wallItemId: string, turnDeg: number, turnDirection: 'left'|'right') => void} onTurnChosen
  * @property {(wallItemId: string) => void} onEditTurn
  * @property {(wallItemId: string, detail: 'height'|'ceilingDrop'|'plumb', enabled: boolean) => void} onToggleWallDetail
@@ -85,8 +87,41 @@ function fmtOrPending(mm, fmt) {
  */
 function cornerText(turnDeg, turnDirection) {
   if (turnDeg === 0) return 'segue reto (sem canto)';
+  const dir = turnDirection === 'right' ? 'à direita' : 'à esquerda';
   const interiorDeg = Math.round(interiorAngleFromTurn(turnDeg, turnDirection));
-  return interiorDeg > 180 ? `canto ${interiorDeg}° (reentrante)` : `canto ${interiorDeg}°`;
+  if (turnDeg === 90) return `vira ${dir} (90°)`;
+  return interiorDeg > 180
+    ? `vira ${dir} · canto ${interiorDeg}° (reentrante)`
+    : `vira ${dir} · canto ${interiorDeg}°`;
+}
+
+/**
+ * @param {ProGuideViewCtx} ctx
+ * @param {number} [width]
+ * @param {number} [height]
+ */
+function planSvg(ctx, width = 340, height = 260) {
+  return generateProFloorPlanSvg(ctx.walk, {
+    width,
+    height,
+    theme: currentSvgTheme(),
+  });
+}
+
+/**
+ * Elevação da última parede com comprimento — aparece junto da planta
+ * assim que houver pé-direito (padrão ou próprio).
+ * @param {ProGuideViewCtx} ctx
+ * @param {import('../domain/proSequence.js').ProWallItem|null} [wall]
+ */
+function elevationHtml(ctx, wall) {
+  if (!wall) return '';
+  const svg = generateProWallElevationSvg(ctx.session, wall, ctx.walk, {
+    width: 340,
+    height: 200,
+    theme: currentSvgTheme(),
+  });
+  return `<div class="pro-elevation-preview" aria-label="Elevação da Parede ${wall.order}">${svg}</div>`;
 }
 
 /**
@@ -203,11 +238,7 @@ function renderHostWallPicker(ctx, typeId) {
   // Prévia da planta acima da lista — pra casar "Parede 3" com o traço
   // certo no desenho, em vez de decorar números de cabeça (achado P3-7 da
   // auditoria de UX).
-  const planPreview = generateProFloorPlanSvg(ctx.walk, {
-    width: 320,
-    height: 200,
-    theme: currentSvgTheme(),
-  });
+  const planPreview = planSvg(ctx, 320, 200);
   return `<div class="pro-picker" role="group" aria-labelledby="pro-picker-heading">
     <h4 id="pro-picker-heading">${escapeHtml(label)} — em qual parede?</h4>
     <div class="pro-plan-preview">${planPreview}</div>
@@ -243,16 +274,36 @@ function cornerPreviewSvg(interiorDeg) {
  * @param {string} wallItemId
  */
 function renderTurnPicker(ctx, wallItemId) {
-  const wall = (ctx.session.proSequence || []).find(
-    (it) => it.kind === 'wall' && it.id === wallItemId
-  );
+  const sequence = ctx.session.proSequence || [];
+  const wall = sequence.find((it) => it.kind === 'wall' && it.id === wallItemId);
   const order = wall?.order ?? '?';
+  const openingsHere = sequence.filter(
+    (it) => it.kind === 'opening' && it.hostWallId === wallItemId
+  );
+  const openingChips = OPENING_TYPES.map(
+    (typeId) =>
+      `<button type="button" class="pro-picker-chip" data-opening-on-wall="${typeId}">${OPENING_TYPE_LABEL[typeId]} nesta parede</button>`
+  ).join('');
+  const alreadyHtml = openingsHere.length
+    ? `<p class="help-rule">Já nesta parede: ${openingsHere
+        .map((o) => `${OPENING_TYPE_LABEL[o.typeId] || o.typeId} ${o.order}`)
+        .join(', ')}.</p>`
+    : '';
+  const wallForElev = /** @type {import('../domain/proSequence.js').ProWallItem|undefined} */ (
+    wall
+  );
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
-    <h4 id="pro-picker-heading">Parede ${order} — qual o ângulo deste canto?</h4>
-    <div class="pro-picker-chips">
-      <button type="button" class="pro-picker-chip pro-turn-default" data-interior-deg="90">Canto reto (90°)</button>
-      <button type="button" class="pro-picker-chip" data-interior-deg="270">Canto reentrante (270°)</button>
-      <button type="button" class="pro-picker-chip" data-interior-deg="180">Segue reto (sem canto)</button>
+    <h4 id="pro-picker-heading">Parede ${order} medida. O que vem agora?</h4>
+    <div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div>
+    ${wallForElev ? elevationHtml(ctx, wallForElev) : ''}
+    <h5 class="pro-picker-sub">Nesta parede, tem porta / janela / nicho / cortina?</h5>
+    ${alreadyHtml}
+    <div class="pro-picker-chips">${openingChips}</div>
+    <h5 class="pro-picker-sub">No fim desta parede, o próximo trecho encontra outro:</h5>
+    <div class="pro-picker-chips pro-turn-dir-chips">
+      <button type="button" class="pro-picker-chip pro-turn-default" data-turn-deg="90" data-turn-dir="left">À esquerda (90°)</button>
+      <button type="button" class="pro-picker-chip" data-turn-deg="90" data-turn-dir="right">À direita (90°)</button>
+      <button type="button" class="pro-picker-chip" data-interior-deg="180">Segue reto</button>
       <button type="button" class="pro-picker-chip" data-turn-other>Outro ângulo…</button>
     </div>
     <div id="pro-turn-custom" class="pro-turn-custom hidden">
@@ -264,7 +315,8 @@ function renderTurnPicker(ctx, wallItemId) {
       </div>
       <p id="pro-turn-180-warning" class="help-rule hidden">Perto de 180° = parede praticamente reta. Se você quis dizer "canto reto", o valor é 90°.</p>
     </div>
-    <p class="help-rule">Ângulo medido por dentro do ambiente, no canto. Reto = 90°. Quina que "entra" no ambiente = mais de 180°.</p>
+    <p class="help-rule">Percorra o ambiente no sentido anti-horário (como no croqui). Na maioria dos cômodos, o próximo trecho vira à esquerda. “À esquerda/direita” é olhando no sentido em que você está medindo.</p>
+    <button type="button" class="pro-picker-chip pro-turn-continue">Pronto — seguir o percurso</button>
     <button type="button" class="secondary pro-picker-cancel">Cancelar</button>
   </div>`;
 }
@@ -326,17 +378,51 @@ function defaultCeilingHeightHtml(ctx) {
 }
 
 /**
+ * Faixa "próximo passo" — o percurso precisa mandar, não a lista de extras.
+ * @param {ProGuideViewCtx} ctx
+ */
+function coachHtml(ctx) {
+  const sequence = ctx.session.proSequence || [];
+  const walls = sequence.filter((it) => it.kind === 'wall');
+  const wallCount = walls.length;
+  const closed = Boolean(ctx.session.proSequenceClosed);
+  if (wallCount === 0) {
+    return `<div class="pro-coach" role="status">
+      <p class="pro-coach-title">Próximo passo</p>
+      <p class="pro-coach-body">Meça a <strong>Parede 1</strong> a partir do batente interno da porta de entrada, no sentido anti-horário. Porta, janela e o canto (esquerda ou direita) vêm em seguida — pilar, viga e eletros só se existirem, depois das paredes.</p>
+      <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede 1</button>
+    </div>`;
+  }
+  if (closed) {
+    return `<div class="pro-coach" role="status">
+      <p class="pro-coach-title">Perímetro fechado</p>
+      <p class="pro-coach-body">A planta já mostra o cômodo. Agora só o que existir de verdade: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas.</p>
+    </div>`;
+  }
+  const nextN = wallCount + 1;
+  const closeHint =
+    wallCount >= 3
+      ? ' Se já deu a volta até a entrada, feche o perímetro.'
+      : ' Faltam paredes para fechar o perímetro (mínimo 3).';
+  return `<div class="pro-coach" role="status">
+    <p class="pro-coach-title">Próximo passo</p>
+    <p class="pro-coach-body">Meça a <strong>Parede ${nextN}</strong> — o trecho depois do último canto.${closeHint}</p>
+    <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede ${nextN}</button>
+  </div>`;
+}
+
+/**
  * @param {ProGuideViewCtx} ctx
  */
 function renderMain(ctx) {
   const { session } = ctx;
   const sequence = session.proSequence || [];
-  const wallsById = new Map(
-    /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
-      sequence.filter((it) => it.kind === 'wall')
-    ).map((w) => [w.id, w])
+  const walls = /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
+    sequence.filter((it) => it.kind === 'wall')
   );
+  const wallsById = new Map(walls.map((w) => [w.id, w]));
   const lastId = sequence.length ? sequence[sequence.length - 1].id : null;
+  const lastWall = walls.length ? walls[walls.length - 1] : null;
   const rows = sequence
     .map((item) =>
       item.kind === 'wall'
@@ -346,18 +432,20 @@ function renderMain(ctx) {
     .join('');
   const emptyHtml = sequence.length
     ? ''
-    : '<p class="help-rule">Nenhum elemento ainda. Comece pela primeira parede — a mesma origem/sentido do resto do app: batente interno da porta de entrada.</p>';
-  const wallCount = sequence.filter((it) => it.kind === 'wall').length;
+    : '<p class="help-rule">Nenhum trecho ainda. A planta acima mostra a origem: batente interno da porta de entrada, anti-horário.</p>';
+  const wallCount = walls.length;
   const openingHint =
     wallCount === 0
-      ? '<p class="help-rule">Insira ao menos 1 parede antes de adicionar porta/janela/nicho/cortina.</p>'
+      ? '<p class="help-rule">Depois da primeira parede o app pergunta se tem porta/janela neste trecho e se o próximo vira à esquerda ou à direita.</p>'
       : '';
   const closeHint =
     wallCount < 3
       ? '<p class="help-rule">Insira ao menos 3 paredes antes de fechar o perímetro.</p>'
       : '';
 
-  return `<div id="pro-plan-preview" class="pro-plan-preview">${generateProFloorPlanSvg(ctx.walk, { width: 340, height: 300, theme: currentSvgTheme() })}</div>
+  return `${coachHtml(ctx)}
+  <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
+  ${lastWall ? elevationHtml(ctx, lastWall) : ''}
   ${countLineHtml(ctx)}
   ${defaultCeilingHeightHtml(ctx)}
   ${openingHint}
@@ -421,10 +509,36 @@ function wire(ctx, host) {
   host
     .querySelector('.pro-picker-cancel')
     ?.addEventListener('click', () => ctx.onCancelPendingAction());
+  host
+    .querySelector('.pro-turn-continue')
+    ?.addEventListener('click', () => ctx.onCancelPendingAction());
+  host.querySelectorAll('[data-pro-coach-add-wall]').forEach((el) => {
+    el.addEventListener('click', () => ctx.onAddWall());
+  });
+  host.querySelectorAll('[data-opening-on-wall]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const typeId = el.getAttribute('data-opening-on-wall');
+      const p = ctx.pendingAction;
+      if (typeId && p && p.kind === 'turn' && typeof ctx.onOpeningOnWall === 'function') {
+        ctx.onOpeningOnWall(typeId, p.wallItemId);
+      }
+    });
+  });
   host.querySelectorAll('[data-type]').forEach((el) => {
     el.addEventListener('click', () => {
       const typeId = el.getAttribute('data-type');
       if (typeId) ctx.onOpeningTypeChosen(typeId);
+    });
+  });
+  host.querySelectorAll('[data-turn-deg][data-turn-dir]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const p = ctx.pendingAction;
+      if (!p || p.kind !== 'turn') return;
+      const turnDeg = Number(el.getAttribute('data-turn-deg'));
+      const turnDirection = /** @type {'left'|'right'} */ (el.getAttribute('data-turn-dir'));
+      if (!Number.isFinite(turnDeg) || (turnDirection !== 'left' && turnDirection !== 'right'))
+        return;
+      ctx.onTurnChosen(p.wallItemId, turnDeg, turnDirection);
     });
   });
   host.querySelectorAll('[data-host-wall-id]').forEach((el) => {

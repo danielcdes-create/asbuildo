@@ -122,6 +122,16 @@ describe('walkProSequence — dados parciais/ausentes', () => {
     assert.equal(r.ok, false);
     assert.match(r.reason, /nenhuma parede/i);
     assert.equal(r.wallSegments.length, 0);
+    assert.deepEqual(r.endPos, { x: 0, y: 0 });
+    assert.equal(r.nextHeading, 0);
+  });
+
+  it('1 parede 90° esquerda: endPos no fim do segmento e nextHeading aponta para o próximo trecho', () => {
+    const { session: s } = withProWalls(createSession({ profileId: 'essential' }), [{ mm: 4000 }]);
+    const r = walkProSequence(s);
+    assert.equal(r.ok, true);
+    assert.deepEqual(r.endPos, { x: 4000, y: 0 });
+    assert.equal(r.nextHeading, 90);
   });
 
   it('uma parede sem leitura ainda: aparece na contagem de faltantes, resto continua desenhável', () => {
