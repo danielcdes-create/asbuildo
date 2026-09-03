@@ -40,6 +40,24 @@ async function closeServer(server) {
   });
 }
 
+/** “i” de ajuda tem de ser círculo — min-height de fileiras de botão não pode ovalizar. */
+async function assertInfoTipsCircular(page, onde) {
+  const ovais = await page.evaluate(() =>
+    [...document.querySelectorAll('button.info-tip-btn')]
+      .filter((el) => {
+        if (el.closest('.hidden, [hidden]')) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        return Math.abs(r.width - r.height) > 2;
+      })
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${el.getAttribute('aria-controls') || '?'} ${Math.round(r.width)}×${Math.round(r.height)}`;
+      })
+  );
+  assert.deepEqual(ovais, [], `${onde}: botões i ovais: ${ovais.join('; ')}`);
+}
+
 /** Nenhum scroll horizontal: em campo, o polegar rola só na vertical. */
 async function assertNoHorizontalOverflow(page, onde) {
   const over = await page.evaluate(() => {
@@ -83,6 +101,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await assertNoHorizontalOverflow(page, 'intake');
+      await assertInfoTipsCircular(page, 'intake');
 
       await page.fill('#description', 'A11Y campo');
       await page.setInputFiles('#photo-input', {
@@ -96,10 +115,17 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
       await assertNoHorizontalOverflow(page, 'guia');
+      await assertInfoTipsCircular(page, 'guia');
 
       await page.click('#btn-to-review');
       await page.waitForSelector('#panel-review:not(.hidden)', { timeout: 10000 });
       await assertNoHorizontalOverflow(page, 'revisão');
+      await assertInfoTipsCircular(page, 'revisão');
+
+      await page.click('#btn-open-settings');
+      await page.waitForSelector('#panel-settings:not(.hidden)', { timeout: 10000 });
+      await assertNoHorizontalOverflow(page, 'ajustes');
+      await assertInfoTipsCircular(page, 'ajustes');
     } finally {
       await page.close();
     }
@@ -154,6 +180,36 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       for (const b of barra) {
         assert.ok(b.h >= 44, `${b.id} com ${b.h}px (mínimo 44)`);
       }
+
+      // S23/PWA: N/A e Refazer alinhados; o “i” da row não vira oval
+      // (min-height 48px da row não pode vencer o círculo).
+      const naRow = await page.evaluate(() => {
+        const box = (el) => {
+          const b = el.getBoundingClientRect();
+          return {
+            w: Math.round(b.width),
+            h: Math.round(b.height),
+            top: Math.round(b.top),
+          };
+        };
+        const na = document.getElementById('btn-measure-na');
+        const redo = document.getElementById('btn-measure-redo');
+        const tip = document.querySelector('.measure-na-row .info-tip-btn');
+        return {
+          na: na ? box(na) : null,
+          redo: redo ? box(redo) : null,
+          tip: tip ? box(tip) : null,
+        };
+      });
+      assert.ok(naRow.na && naRow.redo && naRow.tip, 'row N/A + Refazer + i visível');
+      assert.ok(
+        Math.abs(naRow.na.top - naRow.redo.top) <= 2,
+        `N/A e Refazer desalinhados (top ${naRow.na.top} vs ${naRow.redo.top})`
+      );
+      assert.ok(
+        Math.abs(naRow.tip.w - naRow.tip.h) <= 2,
+        `i da row N/A oval ${naRow.tip.w}×${naRow.tip.h}`
+      );
     } finally {
       await page.close();
     }

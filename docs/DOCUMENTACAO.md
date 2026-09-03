@@ -463,20 +463,21 @@ caminho pessoal hardcoded.
 - Contém estado completo (medidas, faces, módulos, foto opcional, slopes, settings, **`currentStepId`**)  
 - **Não** confundir com export CAD/BIM JSON (`asbuildo-cad-bim-v1`)
 
-### Sync LAN (D-S5)
+### Sync (Atlas, D-S5)
 
-Push/pull de cômodos entre tablet e o `npm start` do PC, na mesma rede. **Não** é nuvem nem CRDT.
+O PWA trabalha offline no `localStorage`. Com o PC no atalho (Tailscale HTTPS), **sincroniza sozinho** com o Atlas. O browser nunca fala com o Mongo. **Não** é CRDT nem Funnel.
 
 | Peça | Detalhe |
 |------|---------|
-| Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet cola o mesmo valor em **Home → Sync na LAN** (`sessionStorage` `asbuildo_sync_token_v1`) |
-| Disco | `.asbuildo-data/` no PC (`library.json` + `sessions/{id}.json`) — gitignored |
+| Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet/celular cola **uma vez** em **Home → Sync (Atlas)** (`localStorage` `asbuildo_sync_token_v1`; migra `sessionStorage` legado) |
+| Disco / Atlas | Sem `MONGO_URI`: `.asbuildo-data/` no PC. Com URI: database **`asbuildo`** no Atlas (coleções `projects` / `sessions` / `media` / `snapshots`). Fotos fora do body (limite 16 MB). [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) |
 | Rotas | `GET /api/sync/status\|library`, `GET/PUT/DELETE /api/sync/sessions/:id` — Bearer ou `X-Asbuildo-Sync-Token` |
-| Fotos | Push sem mídia por padrão; checkbox opt-in (cap 8 MB / 16 MB) |
-| Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) |
+| Fotos | Push sem mídia por padrão (também no automático); checkbox opt-in (cap 8 MB / 16 MB) |
+| Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano |
+| Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) — só no botão Puxar e mesclar |
 | LAN | Token sozinho abre estáticos + `/api/sync/*` em `0.0.0.0`. `/api/ai/*` só na LAN se `ASBUILDO_ALLOW_LAN=1` |
 
-Como usar: no PC, `ASBUILDO_SYNC_TOKEN=…` (e opcionalmente `ASBUILDO_ALLOW_LAN=1`) + `npm start`. No tablet, abrir `http://IP:5173` (ou `https://….ts.net`), Home, colar o token, **Enviar ambiente ativo** / **Puxar como novo** / **Puxar e mesclar no ativo**.
+Ritual de campo: [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md) — uma vez na oficina (atalho **Asbuildo** no PC, WebAPK na URL Tailscale, token colado uma vez no tablet **e** no celular). Toda visita: kit + atalho + ícone. Com o PC no ar, o PWA **sincroniza sozinho** com o Atlas (sobe ao gravar, baixa o que falta na Home). Botões Enviar/Puxar continuam para forçar. `ASBUILDO_ALLOW_LAN=1` continua opcional (abre também `/api/ai/*` na LAN).
 
 ---
 
@@ -581,7 +582,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionRevisit.js` | Modo revisita: `diffSessionMeasures`/`summarizeRevisitDiff`/`formatRevisitRow` — as-built×as-built de duas visitas (snapshot × sessão ativa), não reaproveita `designCompare.js` (assinatura é para design×as-built de uma entrada só) |
 | `sessionFile.js` | Envelope `.json` de sessão (incl. `sessionSchemaVersion`), storage legado |
 | `sessionMerge.js` | Merge multi-aba de medidas (não CRDT) |
-| `sessionSync.js` | D-S5: token em `sessionStorage` + `applyPulledSession` (novo vs merge) |
+| `sessionSync.js` | D-S5: token em `localStorage` (migra `sessionStorage` legado) + `applyPulledSession` (novo vs merge) |
 | `storageQuota.js` | Estimativa de cota + soft/hard (D-S1) |
 
 #### Geometria e medição (10 arquivos)
@@ -747,7 +748,8 @@ Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam 
 
 | Item | Detalhe |
 |------|---------|
-| `npm start` | Serve estático + proxy IA em `:5173`; `GET /api/health` assinado (OPS-01); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` |
+| `npm start` | Serve estático + proxy IA em `:5173`; `GET /api/health` assinado (OPS-01); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` (MongoDB `asbuildo` se `MONGO_URI`, senão `.asbuildo-data/`) |
+| `npm run mongo:ensure` | Cria db `asbuildo` + coleções/índices/validadores no Atlas |
 | `node scripts/check-health.mjs [port]` | Valida health local (usado por `start-asbuildo.bat`) |
 | **CI** | `.github/workflows/ci.yml` — smoke Node **20.19** + suite completa Node **22** |
 | **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*` sempre bypassa o cache) |
@@ -760,10 +762,10 @@ npm start
 # http://localhost:5173
 ```
 
-Windows: `start-asbuildo.bat` (atalho **Asbuildo** na área de trabalho aponta para ele).  
+Windows: `start-asbuildo.bat` (atalho **Asbuildo** — janela **visível** com logs; não feche).  
 **Não** use `file://` para desenvolvimento — módulos ES podem ser bloqueados.
 
-Sync LAN (D-S5): `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16). No tablet, Home → **Sync na LAN**. Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [GUIA-DE-CAMPO.md §3.6](./GUIA-DE-CAMPO.md).
+Sync (D-S5): `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16). Token colado **uma vez** (Home → **Sync (Atlas)**). Com o PC no ar o PWA sobe/baixa sozinho. Persistência: `MONGO_URI` + `npm run mongo:ensure` (db `asbuildo`) ou pasta `.asbuildo-data/`. Ritual: [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md). Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 
 ---
 
@@ -839,7 +841,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 | Item | Prioridade |
 |------|------------|
-| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + `.asbuildo-data/` + Home → Sync na LAN. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
+| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31**; Atlas + auto-sync 2026-09-02 — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + Mongo `asbuildo` + Home → **Sync (Atlas)**. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
 | ~~Higiene: commit da entrega de perfis (11 perfis / 26 tipos)~~ | **Feito 2026-08-07** — ver [PLANO-VIGENTE §1](./PLANO-VIGENTE.md) |
 | ~~Split adicional de `domShell.js`~~ | **Feito** |
 | ~~Validação leitor de tela / móvel (gates)~~ | **Feito** — checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
@@ -921,6 +923,10 @@ asbuildo/
 ├── scripts/                       # Tooling (12 `.mjs` + PDF do guia)
 │   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/sync/* + /api/health
 │   ├── sync-store.mjs             #   D-S5: disco `.asbuildo-data/` (library + sessions)
+│   ├── mongo-documents.mjs        #   split/join sessão ↔ docs Atlas (fotos em `media`)
+│   ├── mongo-store.mjs            #   D-S5 em MongoDB (db `asbuildo`)
+│   ├── mongo-client.mjs           #   MongoClient único (pool pequeno, servidor de campo)
+│   ├── ensure-mongo.mjs           #   cria db/coleções/índices/validadores
 │   ├── check-health.mjs           #   valida /api/health (usado por start-asbuildo.bat)
 │   ├── build-pwa.mjs              #   gera sw-precache.js a partir do grafo ESM real
 │   ├── coverage-gate.mjs          #   gate c8 (agregado + floor por arquivo)
@@ -934,11 +940,12 @@ asbuildo/
 ├── test/                          # node:test + Playwright E2E — 101 arquivos *.test.js (§11)
 │
 ├── docs/
-│   ├── GUIA-DE-CAMPO.md           #   guia de obra (hierarquia, modo, convenção, visita, sync LAN)
+│   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, hierarquia, modo, sync Atlas)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
 │   ├── PLANO-VIGENTE.md           #   plano vigente (backlog vazio; D-S5 feito)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
 │   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync LAN (2026-08-31)
+│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` no Atlas (projects/sessions/media/snapshots)
 │   └── AUDITORIA-COMPLETA-2026-08-31.md  # ata da auditoria (não reescrever achados)
 │
 ├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
@@ -948,7 +955,7 @@ asbuildo/
 ├── .env.example                   # modelo sem segredo p/ criar asbuildo/.env
 ├── .github/workflows/ci.yml       # CI: smoke Node 20.19 + suite completa Node 22
 ├── package.json / package-lock.json
-├── start-asbuildo.bat             # launcher Windows (atalho na área de trabalho; /api/health + Tailscale Serve)
+├── start-asbuildo.bat             # launcher Windows (janela visível: logs + health + Tailscale Serve)
 ├── asbuildo.ico                   # ícone do atalho da área de trabalho
 └── README.md                      # ponto de entrada — início rápido + link para este documento
 ```
@@ -985,6 +992,9 @@ asbuildo/
 26. **Perfis, modos e catálogo de elementos (2026-08-06):** origem — o dono do produto, olhando o intake em Modo Profissional, perguntou "devo ou não selecionar algo aqui?"; o perfil default (`essential`) rendia 0 pontos fora da sequência livre nesse modo, sem sinal nenhum na UI. **F1 (gating):** `profileIsInertInPro`/`countProExtraPoints`/`proExtraCatalog` (`guide.js` — não em `proSequence.js`, que é módulo-folha e não pode importar `profiles.js`/`guide.js` sem criar ciclo); `<option>` desabilitada + troca automática para `generic` com toast desfazível ao entrar em Profissional com perfil inerte; controles mortos do intake (`wall_plumb` tinha checkbox/seletor que não fazia nada nesse modo) removidos via `PRO_MANAGED_MODULE_IDS`, com `ceiling_drop` tratado à parte (só o seletor "Rebaixos" some, "Sancas" continua). **F2 (perfis existentes):** `beam` deixou de ser módulo órfão (em nenhum perfil); `bathroom` ganhou `cabinet_run` (o gabinete é o item principal do cômodo); `generic`/`living` ganharam pilar/sanca/viga. **F3 (perfis novos, 5 → 11):** `kitchen` (isolada) desmembrado de `kitchen_service` (relabeled "integrada", id mantido — sem sessões salvas a migrar), `laundry`, `closet_office`, `balcony`, `garage_storage`, `commercial`; sugestão de perfil relacionado (`getRelatedProfileSuggestion` — "smart nudge" não-destrutivo, só sugere) liga cozinha isolada ⟷ integrada ⟷ área de serviço isolada. **F4 (catálogo, 20 → 26 tipos):** `appliance_column` (torre quente), `washer`, `hood`, `railing`, `stair`, `shower_box` — mesmo padrão dirigido por dados de `elementCatalog.js`, todos herdam automaticamente contagem/IA/imagem/Int-Ext via os builders existentes (só 2 arquivos precisaram de regra nova por tipo: `intExt.js` para a lista de ids com face, `i18n-guide-en.js`/`i18n.js` para o dicionário mecânico pt→en, que exige toda label de módulo genuinamente diferente do pt-BR). Snapshot `test/fixtures/guide-catalog.snapshot.json` regenerado e diffado byte-a-byte contra os 20 tipos antigos (zero mudança, só adição). 47 testes novos. Ver **PLANO-PERFIS-MODOS-ELEMENTOS.md**.
 27. **Trena BLE + Tailscale (30–31/08/2026):** botão **📡 Trena** no PWA (Chrome PC + WebAPK no `https://….ts.net`). Protocolo Tuya no domain; `GET /api/tuya-ble/credentials` só com socket **e** Host de loopback. Ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
 28. **D-S5 sync LAN (31/08/2026):** tablet/PC na mesma rede fazem push/pull de cômodos (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, Home → Sync na LAN). Merge via `mergeImportedSession`. Token-only não abre o proxy IA. Commit `0b2eb3c`. Spec: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md).
+29. **Ritual de campo (02/09/2026):** token de sync em `localStorage` (migra `sessionStorage` legado); Home pré-preenche e confere status em silêncio. GUIA-DE-CAMPO §2 passou a ser um único ritual (atalho Asbuildo no PC + WebAPK na URL Tailscale + token colado uma vez no tablet/celular). Vale igual na versão mobile.
+30. **MongoDB `asbuildo` (02/09/2026):** persistência D-S5 no Atlas (mesmo cluster do Cruzeiro, database próprio). Coleções `projects` / `sessions` / `media` / `snapshots`; fotos fora do body. Spec: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
+31. **Sync online automático + atalho visível (02/09/2026):** `syncOnlineNow` sobe ao gravar e baixa cômodos ausentes na Home / ao voltar online. UI **Sync (Atlas)**. `start-asbuildo.bat` deixa a janela aberta com os logs (não mais tela preta minimizada).
 
 ---
 

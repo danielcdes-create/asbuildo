@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-08-31 (trena BLE via Tailscale + sync LAN D-S5).
+**Atualizado:** 2026-09-02 (ritual: atalho visível + WebAPK + token uma vez + sync automático no Atlas).
 
 ---
 
@@ -23,13 +23,39 @@ Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico�
 
 ---
 
-## 2. Antes de sair de casa
+## 2. Ritual de campo (PC, tablet e celular)
 
-1. Instale o Asbuildo no celular (PWA) se for usar offline depois.  
-2. Confirme bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.  
-3. Se for usar IA de escopo: `npm start` no PC com `XAI_API_KEY` no `.env` (e LAN só em rede confiável).  
-4. Se for preencher medidas pelo **📡 Trena** (D9 Pro via Bluetooth): no PC, `npm start` ou o atalho **Asbuildo** na área de trabalho. No celular, Tailscale na **mesma conta**, abra no **Chrome** a URL `https://….ts.net` que o start imprimir (neste PC: `https://gbp360.tail1093e7.ts.net`) — **não** o `http://192.168.x.x`. Instale o app (WebAPK) por essa URL. Sem Tailscale: cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome. Force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).  
-5. Se tablet e PC forem **editar os mesmos cômodos**: no `.env` do PC, `ASBUILDO_SYNC_TOKEN` (≥ 16 caracteres). No tablet, Home → **Sync na LAN**, cole o mesmo token (ver §3.6). Sem isso, cada aparelho tem a sua biblioteca isolada.
+Cada passo extra na obra é um ponto de falha. O setup é **uma vez na oficina**. Na visita só o kit + os atalhos. Vale igual no tablet da oficina e no celular (WebAPK).
+
+### 2.1 Uma vez na oficina
+
+**PC**
+
+1. Atalho **Asbuildo** na área de trabalho (`start-asbuildo.bat`) — a janela **fica aberta** com os logs (Tailscale, Mongo, token). Não feche.  
+2. No `.env`: `ASBUILDO_SYNC_TOKEN` (≥ 16) e `MONGO_URI` (database `asbuildo`). Se for usar IA: `XAI_API_KEY`.  
+3. Tailscale na **mesma conta** do tablet/celular.
+
+**Tablet e celular (mesmo ritual)**
+
+1. Tailscale na mesma conta, ligado.  
+2. Chrome → `https://gbp360.tail1093e7.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).  
+3. Instalar o app (WebAPK). Origem nova = reinstalar.  
+4. Abrir o **ícone Asbuildo**, Home → **Sync (Atlas)**, colar o token **uma vez**. Fica gravado neste aparelho. Cole de novo só se limpar os dados do site.
+
+Fallback sem Tailscale (laboratório, não é obra): cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome.
+
+### 2.2 Toda visita
+
+1. Kit: bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.  
+2. PC: atalho **Asbuildo** (janela visível: Mongo + Tailscale + “D-S5 sync LAN ligado”). Não feche.  
+3. Tablet/celular: ícone **Asbuildo**. Token já no campo; o app sincroniza **sozinho** com o Atlas.  
+4. Se for usar **📡 Trena**: force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).
+
+Não reinstale o PWA, não cole o token, não digite URL.
+
+### 2.3 Na obra, dois aparelhos
+
+Com o PC no atalho e o WebAPK aberto o sync é **automático** (sobe ao gravar, baixa o que falta na Home). Botões **Enviar** / **Puxar** só para forçar — ver §3.6. Sem o token no `.env` do PC, cada aparelho fica isolado.
 
 ---
 
@@ -77,16 +103,15 @@ Ordem na tela:
 
 Tabela, pendências, planta (e elevações no Pro), desníveis, export, relatório ilustrado, backup da biblioteca.
 
-### 3.6 Sync na LAN (dois aparelhos)
+### 3.6 Sync (Atlas)
 
-Cada navegador guarda a biblioteca no próprio `localStorage`. Para copiar cômodos entre tablet e o PC de campo:
+Cada aparelho trabalha no próprio `localStorage` (funciona **sem rede**). Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home (ou ao voltar online). O token já foi colado **uma vez** na oficina (§2.1).
 
-1. PC: `ASBUILDO_SYNC_TOKEN=…` no `.env` (≥ 16) e `npm start`.  
-2. Tablet: abrir o mesmo endereço (`http://IP:5173` ou `https://….ts.net`).  
-3. Home → **Sync na LAN** → colar o token.  
-4. **Enviar ambiente ativo** (fotos só se marcar a opção) ou **Puxar como novo** / **Puxar e mesclar no ativo**.
+1. PC no atalho **Asbuildo** (janela aberta; `.env` com `ASBUILDO_SYNC_TOKEN` + `MONGO_URI`).  
+2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.  
+3. Botões **Enviar** / **Puxar** só se quiser forçar (fotos: marque a opção).
 
-O PC grava em `.asbuildo-data/` (não vai para o git). Mesclar usa a mesma regra do import de arquivo (união de pontos; em conflito, o mais completo/recente). Isso **não** é nuvem nem tempo real.
+O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
 
 ---
 
@@ -142,7 +167,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 - [ ] Sem pontos presos em recoleta sem ressalva  
 - [ ] Planta/elevação (Pro) ou croqui coerente com o percurso  
 - [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)  
-- [ ] Se usou dois aparelhos: **Sync na LAN** enviado/puxado (token do `.env` do PC)
+- [ ] Se usou dois aparelhos: Home mostra **Online — … no Atlas** (token já no aparelho; PC no atalho)
 
 ---
 

@@ -120,7 +120,7 @@ function escapeHtml(str) {
  * @property {(includePhoto?: boolean) => void} onDownloadSession
  * @property {() => any} [onDownloadLibraryBackup]
  * @property {(file?: File|null) => Promise<any>} [onRestoreLibraryBackup]
- * @property {() => Promise<any>} [onSyncStatus]
+ * @property {(opts?: { quiet?: boolean }) => Promise<any>} [onSyncStatus]
  * @property {() => Promise<any>} [onSyncPush]
  * @property {(mode: 'new'|'merge') => Promise<any>} [onSyncPull]
  * @property {() => void} onSignatureClear
@@ -453,6 +453,7 @@ export function createDomShell(ctx) {
     homeOpen = true;
     api.renderLibraryPanel();
     setStageVisibility();
+    void api.onSyncStatus?.({ quiet: true });
   }
   api.openHomeView = openHomeView;
 
@@ -812,6 +813,13 @@ export function createDomShell(ctx) {
         // IA enfileirada offline (§7.7 da UX spec) roda sozinha 1× ao
         // voltar a rede — sem precisar que o usuário clique de novo.
         if (store.getState().aiPipelineQueued) void api.onAiPipeline?.();
+        void library.syncOnlineNow?.({ includePhoto: false }).then((r) => {
+          if (r?.ok && r.pulled > 0) api.renderLibraryPanel?.();
+        });
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        void library.syncOnlineNow?.({ includePhoto: false });
       });
       window.addEventListener('offline', () => syncOfflineBanner());
     } catch {

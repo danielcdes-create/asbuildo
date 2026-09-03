@@ -9,6 +9,7 @@ import {
 import { addStepAttachment, createSession, hydrateSession } from '../js/domain/session.js';
 import { MINIMAL_JPEG_DATA_URL } from '../js/domain/photo.js';
 import { loadSessionById, sessionStorageKey } from '../js/domain/sessionLibrary.js';
+import { SYNC_TOKEN_STORAGE_KEY } from '../js/domain/sessionSync.js';
 import {
   AI_PHOTO_CONSENT_KEY,
   TUYA_BLE_CREDS_KEY,
@@ -194,6 +195,21 @@ describe('consentimento e limpeza de privacidade', () => {
     assert.equal(local.getItem('foreign_key'), 'keep');
     assert.equal(session.getItem('unrelated'), 'keep');
     assert.deepEqual([...cacheNames], ['other-cache']);
+  });
+
+  it('limpeza de dados apaga o token de sync persistido no aparelho', async () => {
+    const local = mockStorage({
+      [SYNC_TOKEN_STORAGE_KEY]: 'asbuildo-sync-test-token',
+      foreign_key: 'keep',
+    });
+    const result = await clearAllAsbuildoData({
+      local,
+      session: mockStorage(),
+      cacheStorage: { keys: async () => [], delete: async () => false },
+    });
+    assert.equal(result.localKeysRemoved, 1);
+    assert.equal(local.getItem(SYNC_TOKEN_STORAGE_KEY), null);
+    assert.equal(local.getItem('foreign_key'), 'keep');
   });
 
   it('guarda e apaga chaves Tuya BLE com o prefixo asbuildo_', () => {

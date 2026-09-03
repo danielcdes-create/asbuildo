@@ -4,17 +4,18 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — D-S5 entregue 2026-08-31; backlog vazio (aguardando pedido de produto) |
+| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — D-S5 + Atlas + auto-sync; backlog vazio |
 
 ## Referência do produto
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** / **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (md + PDF) — hierarquia, modo, convenção, checklist de visita |
+| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** / **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (md + PDF) — ritual de campo (§2), hierarquia, modo, convenção, checklist de visita |
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 sync LAN — spec shipped 2026-08-31 |
+| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
+| [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
 | [AUDITORIA-COMPLETA-2026-08-31.md](./AUDITORIA-COMPLETA-2026-08-31.md) | Ata da auditoria (achados daquele momento; D-S5/trena depois commitados) |
 | [tools/tuya-recon/README.md](../tools/tuya-recon/README.md) | Trena D9 Pro BLE: DP 9 = mm. **No PWA** (📡 Trena, Chrome PC + WebAPK celular). HTTPS Tailscale Serve (`npm start`) |
 

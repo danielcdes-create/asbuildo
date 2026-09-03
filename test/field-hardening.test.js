@@ -370,6 +370,16 @@ describe('UI wiring + CI (static)', () => {
     assert.doesNotMatch(srv, /ASBUILDO_AI_TOKEN|X-Asbuildo-Token/);
   });
 
+  it('GUIA-DE-CAMPO §2 é ritual único (oficina vs visita), não kit de 5 passos', () => {
+    const guia = readFileSync(join(root, 'docs/GUIA-DE-CAMPO.md'), 'utf8');
+    assert.match(guia, /## 2\. Ritual de campo/);
+    assert.match(guia, /Uma vez na oficina/);
+    assert.match(guia, /Toda visita/);
+    assert.match(guia, /WebAPK/);
+    assert.match(guia, /atalho \*\*Asbuildo\*\*/);
+    assert.doesNotMatch(guia, /cole o mesmo token \(ver §3\.6\)/);
+  });
+
   it('GitHub Actions CI roda test + audit (D-E1)', () => {
     const wfDir = join(root, '.github/workflows');
     assert.ok(existsSync(wfDir), 'workflows dir');

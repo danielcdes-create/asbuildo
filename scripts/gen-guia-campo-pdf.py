@@ -198,7 +198,7 @@ def header_footer(canvas, doc):
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-08-31 · docs/GUIA-DE-CAMPO.md")
+    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-02 · docs/GUIA-DE-CAMPO.md")
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -292,21 +292,65 @@ def build():
         )
     )
 
-    story.append(p("2. Antes de sair de casa", "H1Doc"))
+    story.append(p("2. Ritual de campo (PC, tablet e celular)", "H1Doc"))
+    story.append(
+        p(
+            "Cada passo extra na obra é um ponto de falha. O setup é "
+            "<b>uma vez na oficina</b>. Na visita só o kit + os atalhos. "
+            "Vale igual no tablet e no celular (WebAPK)."
+        )
+    )
+    story.append(p("2.1 Uma vez na oficina", "H2Doc"))
+    story.append(p("<b>PC</b>", "BodyDoc"))
     for t in [
-        "Instale o Asbuildo no celular (PWA) se for usar offline depois.",
-        "Confirme bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.",
-        "Se for usar IA de escopo: <b>npm start</b> (ou o atalho Asbuildo na área de "
-        "trabalho) no PC com <b>XAI_API_KEY</b> no .env (LAN só em rede confiável).",
-        "Se for preencher pelo <b>📡 Trena</b>: Tailscale no PC e no celular, mesma "
-        "conta. Abra no Chrome a URL <b>https://….ts.net</b> do start "
-        "(neste PC: gbp360.tail1093e7.ts.net) — não o IP 192.168. "
-        "Force-stop o Smart Life; Bluetooth do celular off.",
-        "Se tablet e PC forem editar os mesmos cômodos: "
-        "<b>ASBUILDO_SYNC_TOKEN</b> (≥ 16) no .env do PC. No tablet, Home → "
-        "<b>Sync na LAN</b>, cole o mesmo token (ver §3.6).",
+        "Atalho <b>Asbuildo</b> na área de trabalho (<b>start-asbuildo.bat</b>) — "
+        "a janela <b>fica aberta</b> com os logs. Não feche.",
+        "No .env: <b>ASBUILDO_SYNC_TOKEN</b> (≥ 16) e <b>MONGO_URI</b> (db asbuildo). "
+        "Se for usar IA: <b>XAI_API_KEY</b>.",
+        "Tailscale na <b>mesma conta</b> do tablet/celular.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
+    story.append(p("<b>Tablet e celular (mesmo ritual)</b>", "BodyDoc"))
+    for t in [
+        "Tailscale na mesma conta, ligado.",
+        "Chrome → <b>https://gbp360.tail1093e7.ts.net</b> (a URL que o atalho "
+        "imprime — <b>não</b> http://192.168.x.x).",
+        "Instalar o app (WebAPK). Origem nova = reinstalar.",
+        "Abrir o <b>ícone Asbuildo</b>, Home → <b>Sync (Atlas)</b>, colar o token "
+        "<b>uma vez</b>. Fica gravado neste aparelho. Cole de novo só se limpar "
+        "os dados do site.",
+    ]:
+        story.append(p(f"• {t}", "BulletDoc"))
+    story.append(
+        p(
+            "Fallback sem Tailscale (laboratório, não é obra): cabo + "
+            "<b>adb reverse tcp:5173 tcp:5173</b> e http://localhost:5173 no Chrome.",
+            "BulletDoc",
+        )
+    )
+    story.append(p("2.2 Toda visita", "H2Doc"))
+    for t in [
+        "Kit: bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.",
+        "PC: atalho <b>Asbuildo</b> (janela visível: Mongo + Tailscale + D-S5). "
+        "Não feche.",
+        "Tablet/celular: ícone <b>Asbuildo</b>. Token já no campo; "
+        "o app sincroniza <b>sozinho</b> com o Atlas.",
+        "Se for usar <b>📡 Trena</b>: force-stop o Smart Life e desligue o "
+        "Bluetooth do celular (a trena só aceita uma conexão).",
+    ]:
+        story.append(p(f"• {t}", "BulletDoc"))
+    story.append(
+        callout(
+            "Não reinstale o PWA, não cole o token, não digite URL."
+        )
+    )
+    story.append(p("2.3 Na obra, dois aparelhos", "H2Doc"))
+    story.append(
+        p(
+            "Com o PC no atalho e o WebAPK aberto o sync é <b>automático</b>. "
+            "Botões Enviar / Puxar só para forçar. Ver §3.6."
+        )
+    )
 
     story.append(p("3. Fluxo na obra (ordem recomendada)", "H1Doc"))
 
@@ -369,15 +413,19 @@ def build():
         )
     )
 
-    story.append(p("3.6 Sync na LAN (dois aparelhos)", "H2Doc"))
+    story.append(p("3.6 Sync (Atlas)", "H2Doc"))
     for t in [
-        "Cada navegador guarda a biblioteca no próprio localStorage.",
-        "PC: <b>ASBUILDO_SYNC_TOKEN</b> no .env (≥ 16) e <b>npm start</b>.",
-        "Tablet: abrir o mesmo endereço (http://IP:5173 ou https://….ts.net).",
-        "Home → <b>Sync na LAN</b> → colar o token.",
-        "<b>Enviar ambiente ativo</b> (fotos só se marcar a opção) ou "
-        "<b>Puxar como novo</b> / <b>Puxar e mesclar no ativo</b>.",
-        "Não é nuvem nem tempo real. O PC grava em <b>.asbuildo-data/</b>.",
+        "Cada aparelho trabalha no localStorage (funciona sem rede). "
+        "Com o PC no atalho, o app <b>sincroniza sozinho com o Atlas</b>: "
+        "sobe ao gravar e baixa o que falta na Home.",
+        "PC no atalho <b>Asbuildo</b> (.env com <b>ASBUILDO_SYNC_TOKEN</b> "
+        "+ <b>MONGO_URI</b>). Janela visível, não fechar.",
+        "Tablet/celular: ícone <b>Asbuildo</b>. Token já preenchido; "
+        "status <b>Online — … no Atlas</b>.",
+        "Botões <b>Enviar</b> / <b>Puxar</b> só se quiser forçar "
+        "(fotos: marque a opção).",
+        "O browser não fala com o Mongo — só o Node no PC. "
+        "Limpar dados do site apaga o token.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 
@@ -488,7 +536,8 @@ def build():
         "Sem pontos presos em recoleta sem ressalva",
         "Planta/elevação (Pro) ou croqui coerente com o percurso",
         "Export ou <b>backup da biblioteca</b> baixado (não vive só no browser)",
-        "Se usou dois aparelhos: <b>Sync na LAN</b> enviado/puxado (token do .env do PC)",
+        "Se usou dois aparelhos: Home mostra <b>Online — … no Atlas</b> "
+        "(token já no aparelho; PC no atalho)",
     ]:
         story.append(p(f"☐  {t}", "CheckItem"))
 

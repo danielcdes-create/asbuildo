@@ -1,5 +1,6 @@
 /**
- * D-S5 S2/S3: token sessionStorage, merge pull, roundtrip adapter+controller.
+ * D-S5 S2/S3: token localStorage (migra sessionStorage legado), merge pull,
+ * roundtrip adapter+controller.
  */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +23,7 @@ import { createAppStore } from '../js/app/store.js';
 import { createStorageAdapter } from '../js/app/adapters/storageAdapter.js';
 import { createNetworkAdapter } from '../js/app/adapters/networkAdapter.js';
 import { createLibraryController } from '../js/app/controllers/libraryController.js';
+import { createAppContext } from '../js/app/createAppContext.js';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 import { createSyncStore } from '../scripts/sync-store.mjs';
 import { ensureScope, ensureSettings } from '../js/app/sessionHelpers.js';
@@ -50,7 +52,7 @@ function mockStorage() {
 }
 
 describe('sessionSync token helpers', () => {
-  it('grava e lê o token em sessionStorage; vazio remove a chave', () => {
+  it('grava e lê o token no storage persistente; vazio remove a chave', () => {
     const store = mockStorage();
     assert.equal(loadSyncToken(store), '');
     assert.equal(saveSyncToken(TOKEN, store).ok, true);
@@ -58,6 +60,35 @@ describe('sessionSync token helpers', () => {
     assert.equal(loadSyncToken(store), TOKEN);
     assert.equal(saveSyncToken('', store).ok, true);
     assert.equal(store.getItem(SYNC_TOKEN_STORAGE_KEY), null);
+  });
+
+  it('migra token legado de sessionStorage para localStorage (WebAPK da oficina)', () => {
+    const local = mockStorage();
+    const session = mockStorage();
+    session.setItem(SYNC_TOKEN_STORAGE_KEY, TOKEN);
+    const prevL = globalThis.localStorage;
+    const prevS = globalThis.sessionStorage;
+    Object.defineProperty(globalThis, 'localStorage', { value: local, configurable: true });
+    Object.defineProperty(globalThis, 'sessionStorage', { value: session, configurable: true });
+    try {
+      assert.equal(loadSyncToken(), TOKEN);
+      assert.equal(local.getItem(SYNC_TOKEN_STORAGE_KEY), TOKEN);
+      assert.equal(session.getItem(SYNC_TOKEN_STORAGE_KEY), null);
+    } finally {
+      if (prevL === undefined) delete globalThis.localStorage;
+      else Object.defineProperty(globalThis, 'localStorage', { value: prevL, configurable: true });
+      if (prevS === undefined) delete globalThis.sessionStorage;
+      else
+        Object.defineProperty(globalThis, 'sessionStorage', { value: prevS, configurable: true });
+    }
+  });
+
+  it('createAppContext grava o token no localStorage injetado (PC e WebAPK)', () => {
+    const local = mockStorage();
+    const ctx = createAppContext({ localStorage: local });
+    assert.equal(ctx.library.saveSyncToken(TOKEN).ok, true);
+    assert.equal(local.getItem(SYNC_TOKEN_STORAGE_KEY), TOKEN);
+    assert.equal(ctx.library.loadSyncToken(), TOKEN);
   });
 });
 
@@ -138,6 +169,7 @@ describe('libraryController push/pull contra /api/sync', () => {
       ensureSession: (s) => ensureScope(ensureSettings(s)),
       restoreStepIndex: () => {},
       confirm: () => true,
+      onlineSyncDelayMs: -1,
     });
     return { library, store, storage, local };
   }
@@ -200,5 +232,29 @@ describe('libraryController push/pull contra /api/sync', () => {
     const r = await library.pushActiveToSync();
     assert.equal(r.ok, false);
     assert.match(r.error, /token/i);
+  });
+
+  it('syncOnlineNow envia o ativo e puxa cômodos ausentes com o mesmo id', async () => {
+    const a = makeController();
+    let session = setBasicDescription(createSession(), 'Obra Atlas');
+    session = recordTripleMeasure(session, 'wall_1_length', 2800, 2800, 2800).session;
+    a.storage.saveSessionToLibrary(session);
+    a.store.setState({ session, library: a.storage.loadLibrary() });
+    const pushed = await a.library.syncOnlineNow();
+    assert.equal(pushed.ok, true, pushed.error);
+    assert.ok(pushed.pushed >= 1);
+
+    const b = makeController();
+    const empty = createSession();
+    b.storage.saveSessionToLibrary(empty);
+    b.store.setState({ session: empty, library: b.storage.loadLibrary() });
+    const pulled = await b.library.syncOnlineNow();
+    assert.equal(pulled.ok, true, pulled.error);
+    assert.ok(pulled.pulled >= 1);
+    const lib = b.storage.loadLibrary();
+    assert.ok(lib.entries.some((e) => e.id === session.id));
+    const remote = b.storage.loadSessionById(session.id);
+    assert.equal(remote.measures.wall_1_length.asBuiltMm, 2800);
+    assert.equal(b.store.getState().session.id, empty.id);
   });
 });

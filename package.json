@@ -22,6 +22,7 @@
     "probe": "node scripts/exhaustive-probe.mjs",
     "pwa:build": "node scripts/build-pwa.mjs",
     "pwa:check": "node scripts/build-pwa.mjs --check",
+    "mongo:ensure": "node scripts/ensure-mongo.mjs",
     "browser:install": "playwright install chromium",
     "browser:install:ci": "playwright install --with-deps chromium"
   },
@@ -29,6 +30,9 @@
     "node": ">=20.19"
   },
   "private": true,
+  "dependencies": {
+    "mongodb": "^6.21.0"
+  },
   "devDependencies": {
     "@types/node": "20.19.0",
     "c8": "10.1.3",

@@ -16,6 +16,11 @@ describe('prepareLeaveMeasure no caminho Home / Ajustes / cômodo', () => {
     assert.match(shell, /function openSettingsPanel\(\) \{\s*if \(api\.prepareLeaveMeasure/);
   });
 
+  it('openHomeView confere sync em silêncio (token já no aparelho, PC e WebAPK)', () => {
+    const shell = readFileSync(join(root, 'js/app/shell/domShell.js'), 'utf8');
+    assert.match(shell, /void api\.onSyncStatus\?\.\(\{\s*quiet:\s*true\s*\}\)/);
+  });
+
   it('abrir/criar cômodo chama prepareLeaveMeasure', () => {
     const ui = readFileSync(join(root, 'js/app/shell/libraryUi.js'), 'utf8');
     assert.match(ui, /function openLibrarySession\(id\) \{\s*if \(api\.prepareLeaveMeasure/);

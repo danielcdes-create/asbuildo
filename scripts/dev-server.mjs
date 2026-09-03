@@ -1263,63 +1263,96 @@ export function startAsbuildoServer(opts = {}) {
     );
   }
   const syncDir = String(opts.syncDir || process.env.ASBUILDO_SYNC_DIR || DEFAULT_SYNC_DIR).trim();
-  const syncStore = opts.syncStore || createSyncStore(path.join(ROOT, syncDir));
-  const server = createAsbuildoServer({ lanMode, syncLanMode, syncToken, syncStore });
-  server.listen(port, host, () => {
-    const cfg = getXaiConfig();
-    console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${port}`);
-    if (syncLanMode) {
-      const lanAddresses = listLanAddresses();
-      const printed = lanAddresses.filter(
-        (addr) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(addr)
-      );
-      if (printed.length) {
-        for (const addr of printed) {
-          console.log(`[asbuildo] na rede local: http://${addr}:${port}`);
+
+  /**
+   * @param {ReturnType<typeof createSyncStore> | Awaited<ReturnType<typeof import('./mongo-store.mjs').createMongoStore>>} store
+   */
+  function listenWith(store) {
+    const server = createAsbuildoServer({ lanMode, syncLanMode, syncToken, syncStore: store });
+    server.listen(port, host, () => {
+      const cfg = getXaiConfig();
+      console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${port}`);
+      if (syncLanMode) {
+        const lanAddresses = listLanAddresses();
+        const printed = lanAddresses.filter(
+          (addr) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(addr)
+        );
+        if (printed.length) {
+          for (const addr of printed) {
+            console.log(`[asbuildo] na rede local: http://${addr}:${port}`);
+          }
+        } else {
+          console.log('[asbuildo] LAN/sync ligado, mas nenhuma interface de rede local encontrada');
         }
-      } else {
-        console.log('[asbuildo] LAN/sync ligado, mas nenhuma interface de rede local encontrada');
       }
-    }
-    if (lanMode) {
-      console.log(
-        '[asbuildo] modo LAN: /api/ai/* e /api/session também liberados para a rede local (uso pessoal, rede própria)'
-      );
-    }
-    if (syncToken) {
-      console.log(
-        '[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no tablet (Home → Sync na LAN)'
-      );
-    }
-    if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {
-      const ts = enableTailscaleHttpsProxy(port);
-      if (ts.ok && ts.url) {
-        console.log(`[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): ${ts.url}`);
+      if (lanMode) {
         console.log(
-          '[asbuildo] Web Bluetooth / PWA: abra essa URL no Chrome do telefone com o app Tailscale ligado. Não use `tailscale funnel`.'
+          '[asbuildo] modo LAN: /api/ai/* e /api/session também liberados para a rede local (uso pessoal, rede própria)'
         );
-      } else if (ts.reason === 'not-installed') {
+      }
+      if (syncToken) {
         console.log(
-          '[asbuildo] HTTPS no celular: instale o Tailscale no PC. Enquanto isso: adb reverse tcp:5173 tcp:5173 e abra http://localhost:5173 no Chrome do telefone.'
+          '[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no tablet (Home → Sync na LAN)'
+        );
+      }
+      if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {
+        const ts = enableTailscaleHttpsProxy(port);
+        if (ts.ok && ts.url) {
+          console.log(`[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): ${ts.url}`);
+          console.log(
+            '[asbuildo] Web Bluetooth / PWA: abra essa URL no Chrome do telefone com o app Tailscale ligado. Não use `tailscale funnel`.'
+          );
+        } else if (ts.reason === 'not-installed') {
+          console.log(
+            '[asbuildo] HTTPS no celular: instale o Tailscale no PC. Enquanto isso: adb reverse tcp:5173 tcp:5173 e abra http://localhost:5173 no Chrome do telefone.'
+          );
+        } else {
+          const extra = ts.detail ? `: ${ts.detail}` : '';
+          console.log(`[asbuildo] Tailscale Serve não ligou (${ts.reason}${extra})`);
+        }
+      }
+      console.log(
+        `[asbuildo] xAI configured=${cfg.configured} chat=${cfg.chatModel} image=${cfg.imageModel}`
+      );
+      if (cfg.configured) {
+        console.log(
+          `[asbuildo] fonte de chave: ${envFilesLoaded.length ? envFilesLoaded.join(' | ') : 'process.env'}`
         );
       } else {
-        const extra = ts.detail ? `: ${ts.detail}` : '';
-        console.log(`[asbuildo] Tailscale Serve não ligou (${ts.reason}${extra})`);
+        console.log('[asbuildo] XAI_API_KEY ausente — crie asbuildo/.env (veja .env.example)');
       }
+      if (cfg.configWarning) console.warn(`[asbuildo] ${cfg.configWarning}`);
+      if (store && store.kind === 'mongo') {
+        console.log(
+          '[asbuildo] persistência D-S5: MongoDB (db=asbuildo) — localStorage continua cache do aparelho'
+        );
+      } else {
+        console.log(
+          '[asbuildo] persistência D-S5: pasta .asbuildo-data/ (defina MONGO_URI para Atlas)'
+        );
+      }
+    });
+    return server;
+  }
+
+  if (opts.syncStore) return listenWith(opts.syncStore);
+  const mongoUri = String(process.env.MONGO_URI || '').trim();
+  if (!mongoUri) return listenWith(createSyncStore(path.join(ROOT, syncDir)));
+
+  return (async () => {
+    try {
+      const { createMongoStore } = await import('./mongo-store.mjs');
+      const mongoStore = await createMongoStore({
+        uri: mongoUri,
+        dbName: process.env.MONGO_DB || 'asbuildo',
+      });
+      return listenWith(mongoStore);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      console.log(`[asbuildo] MongoDB indisponível (${detail}); usando .asbuildo-data/`);
+      return listenWith(createSyncStore(path.join(ROOT, syncDir)));
     }
-    console.log(
-      `[asbuildo] xAI configured=${cfg.configured} chat=${cfg.chatModel} image=${cfg.imageModel}`
-    );
-    if (cfg.configured) {
-      console.log(
-        `[asbuildo] fonte de chave: ${envFilesLoaded.length ? envFilesLoaded.join(' | ') : 'process.env'}`
-      );
-    } else {
-      console.log('[asbuildo] XAI_API_KEY ausente — crie asbuildo/.env (veja .env.example)');
-    }
-    if (cfg.configWarning) console.warn(`[asbuildo] ${cfg.configWarning}`);
-  });
-  return server;
+  })();
 }
 
 const isMain =

@@ -33,7 +33,8 @@ Anote: data · leitor + versão · navegador · resultado por item.
 
 ## 2. Android — TalkBack + Chrome
 
-- [ ] Instalado como PWA (⋮ → "Adicionar à tela inicial") e abrindo em tela cheia.
+- [ ] Instalado como PWA (⋮ → "Instalar app" na URL Tailscale `https://….ts.net`) e abrindo em tela cheia.
+- [ ] Home → **Sync (Atlas)**: token colado uma vez permanece ao fechar o WebAPK; com o PC no atalho o status vira **Online**.
 - [ ] Explorar por toque anuncia os controles com nomes úteis (nada como "botão sem rótulo").
 - [ ] Teclado numérico aparece direto nos campos de leitura (não o alfabético).
 - [ ] Gesto de rolagem não gera rolagem lateral em nenhuma tela.

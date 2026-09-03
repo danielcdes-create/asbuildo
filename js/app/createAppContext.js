@@ -52,7 +52,7 @@ export function createAppContext(deps = {}) {
     ensureSession,
     restoreStepIndex: () => guide.restoreStepIndex(),
     confirm: deps.confirm,
-    sessionStorage: deps.sessionStorage,
+    sessionStorage: deps.sessionStorage !== undefined ? deps.sessionStorage : deps.localStorage,
   });
 
   const guide = createGuideMeasuresController(store, {

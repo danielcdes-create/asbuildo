@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** ✅ **backlog vazio — aguardando pedido de produto** (D-S5 entregue 2026-08-31)  
+**Status:** ✅ **backlog vazio — aguardando pedido de produto** (D-S5 + Atlas + auto-sync 2026-09-02)  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git)  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -19,7 +19,7 @@
 | Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — **PLANO-HIERARQUIA-UX.md** |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
-| Sync multi-dispositivo (D-S5) | ✅ Entregue 2026-08-31 (§2) |
+| Sync multi-dispositivo (D-S5) | ✅ Entregue 2026-08-31; Atlas + auto-sync 2026-09-02 (§2) |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
@@ -45,15 +45,15 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 **Design:** [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md).
 
-Tablet/celular na **mesma LAN** faz push/pull de ambientes contra o `npm start` do PC. Merge via `mergeSessionBodies` / `mergeImportedSession` (não CRDT, não nuvem).
+WebAPK (Tailscale HTTPS) sincroniza cômodos com o `npm start` do PC, que grava no Atlas (`asbuildo`). `localStorage` = caderno offline; online o app sobe/baixa sozinho. Merge via `mergeSessionBodies` / `mergeImportedSession` (não CRDT, não Funnel).
 
 | Escolha | Detalhe |
 |---------|---------|
 | Auth | Token opt-in `ASBUILDO_SYNC_TOKEN` (≥ 16 chars); Bearer ou `X-Asbuildo-Sync-Token` |
-| Disco | `.asbuildo-data/` no PC servidor (gitignore) |
+| Disco / Atlas | MongoDB `asbuildo` se `MONGO_URI`; senão `.asbuildo-data/` |
 | Rotas | `/api/sync/status\|library\|sessions/:id` |
 | Fotos | Default sem mídia; checkbox opt-in (cap 8 MB / 16 MB) |
-| UI | Home → **Sync na LAN** (token em `sessionStorage`) |
+| UI | Home → **Sync (Atlas)**; token em `localStorage` (uma vez); `syncOnlineNow` automático |
 
 `ASBUILDO_ALLOW_LAN=1` continua sendo só “abrir o app na rede”. Token-only liga sync + estáticos na LAN **sem** abrir `/api/ai/*`.
 
@@ -103,6 +103,6 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Hierarquia UX | Obra › Cômodo › Como medir › Checklist |
 | A11Y campo | Gates CI + checklist humano |
 | Split domShell | Shell modular |
-| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Sync LAN multi-dispositivo — entregue 2026-08-31 |
+| [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Sync (Atlas) — entregue 2026-08-31; auto-sync 2026-09-02 |
 
 Voltar ao [índice](./README.md).

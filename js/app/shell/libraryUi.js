@@ -1000,14 +1000,24 @@ export function createLibraryUi(api) {
     if (prev && [...sel.options].some((o) => o.value === prev)) sel.value = prev;
   }
 
-  async function onSyncStatus() {
+  /**
+   * @param {{ quiet?: boolean }} [opts]
+   */
+  async function onSyncStatus(opts = {}) {
+    const quiet = opts.quiet === true;
     const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    if (tokenInput) {
+      if (!tokenInput.value) {
+        const saved = library.loadSyncToken?.() || '';
+        if (saved) tokenInput.value = saved;
+      }
+      library.saveSyncToken?.(tokenInput.value);
+    }
     const statusEl = $('sync-status');
     const r = await library.fetchSyncStatus();
     if (!r.ok) {
       if (statusEl) statusEl.textContent = r.error || t('sync.msg.fail', locale());
-      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+      if (!quiet) showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
       return r;
     }
     const loc = locale();
@@ -1018,8 +1028,23 @@ export function createLibraryUi(api) {
     if (r.syncEnabled) {
       const listed = await library.fetchSyncLibrary();
       if (listed.ok) fillRemoteSelect(listed.library);
+      if (quiet && library.syncOnlineNow) {
+        const online = await library.syncOnlineNow({ includePhoto: false });
+        if (online?.ok && online.syncEnabled) {
+          if (online.pulled > 0) renderLibraryPanel();
+          if (statusEl) {
+            statusEl.textContent = t('sync.status.online', loc, {
+              count: String(online.entryCount ?? r.entryCount ?? 0),
+              pushed: String(online.pushed ?? 0),
+              pulled: String(online.pulled ?? 0),
+            });
+          }
+          const listedAfter = await library.fetchSyncLibrary();
+          if (listedAfter.ok) fillRemoteSelect(listedAfter.library);
+        }
+      }
     }
-    showSyncMsg('success', r.listenHint || statusText);
+    if (!quiet) showSyncMsg('success', r.listenHint || statusText);
     return r;
   }
 
@@ -1078,6 +1103,7 @@ export function createLibraryUi(api) {
     $('btn-sync-status')?.addEventListener('click', () => {
       void onSyncStatus();
     });
+    if (saved) void onSyncStatus({ quiet: true });
     $('btn-sync-push')?.addEventListener('click', () => {
       void onSyncPush();
     });

@@ -10,9 +10,10 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 | Documento | Conteúdo |
 | --------- | -------- |
-| **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (hierarquia, modo, convenção, checklist de visita) |
+| **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Plano vigente (D-S5 sync LAN entregue 2026-08-31) |
+| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Plano vigente (D-S5 + Atlas; backlog vazio) |
+| **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
 | **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
@@ -53,10 +54,12 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 `ASBUILDO_ALLOW_CUSTOM_XAI_BASE=1`.
 
 > Não abra via `file://` — módulos ES podem ser bloqueados. Use `npm start`,
-> `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (aponta
-> para o `.bat`).
+> `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
+> **visível** com os logs; não feche enquanto o celular sincroniza).
 
 ### Usar no celular (campo)
+
+**Ritual de obra (PC, tablet e celular):** uma vez na oficina — atalho **Asbuildo** no PC, WebAPK na URL Tailscale, token de sync colado uma vez. Toda visita: kit + atalho + ícone. Detalhe: [docs/GUIA-DE-CAMPO.md §2](docs/GUIA-DE-CAMPO.md).
 
 Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no celular —
 **qual escolher depende de querer instalar em tela cheia ou só abrir no navegador:**
@@ -102,13 +105,15 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
   pela rede local (decisão do usuário: uso pessoal, rede própria, sem outros
   usuários); a chave xAI em si nunca sai do servidor e nunca chega ao browser, só
   quem pode _chamar_ o proxy muda.
-- **Sync de sessões na LAN (D-S5):** cada browser ainda tem o seu `localStorage`.
-  Para copiar cômodos entre tablet e PC, defina `ASBUILDO_SYNC_TOKEN` (≥ 16
-  caracteres) no `.env` do PC. O servidor grava em `.asbuildo-data/` (gitignored).
-  No tablet: Home → **Sync na LAN**, cole o mesmo token, envie o ambiente ativo
-  ou puxe (como novo / mesclar no aberto). Fotos off por padrão. Sem
-  `ALLOW_LAN`, o token sozinho abre o PWA + `/api/sync/*` na rede; o proxy IA
-  continua só no PC.
+- **Sync (Atlas, D-S5):** cada aparelho trabalha no `localStorage` (offline).
+  Com o PC no atalho + Tailscale, o WebAPK **sincroniza sozinho** com o Atlas
+  (sobe ao gravar, baixa o que falta na Home). `ASBUILDO_SYNC_TOKEN` (≥ 16) e
+  `MONGO_URI` no `.env` do PC (`npm run mongo:ensure`; db **`asbuildo`**, não o
+  do Cruzeiro). Token colado **uma vez** (Home → **Sync (Atlas)**). Botões
+  Enviar/Puxar só para forçar; fotos off por padrão. Sem URI, fallback
+  `.asbuildo-data/`. Sem `ALLOW_LAN`, o token sozinho abre o PWA + `/api/sync/*`;
+  o proxy IA continua só no PC. Ritual: [docs/GUIA-DE-CAMPO.md §2](docs/GUIA-DE-CAMPO.md).
+  Modelo: [docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md).
 
 **Achado de campo (Android 16 / Chrome 150, 2026-08-09):** um WebAPK instalado pode
 ser bloqueado com `"Origem não permitida"` ao abrir — a verificação de atualização em
@@ -136,8 +141,9 @@ npm run pwa:check
 E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI.
 
 O launcher Windows (`start-asbuildo.bat`) — e o atalho **Asbuildo** na área de
-trabalho — valida `/api/health` assinado antes de abrir o browser; porta ocupada
-por outro processo é rejeitada. Também liga o Tailscale Serve se o CLI estiver
+trabalho — sobe o `dev-server` **nesta janela** (logs visíveis: Tailscale, Mongo,
+token). Não feche enquanto o celular sincroniza. Porta ocupada por outro
+processo é rejeitada (`/api/health`). Tailscale Serve liga se o CLI estiver
 instalado.
 
 ---

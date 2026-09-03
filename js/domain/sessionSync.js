@@ -1,6 +1,7 @@
 // @ts-check
 /**
- * Helpers D-S5: token no sessionStorage + apply pull (novo vs merge).
+ * Helpers D-S5: token persistido neste aparelho (localStorage) + apply pull.
+ * sessionStorage só entra como legado (uma migração).
  */
 
 import { mergeImportedSession } from './sessionLibrary.js';
@@ -8,11 +9,34 @@ import { mergeImportedSession } from './sessionLibrary.js';
 export const SYNC_TOKEN_STORAGE_KEY = 'asbuildo_sync_token_v1';
 
 /**
+ * @returns {Storage|null}
+ */
+function defaultPersistentStore() {
+  if (typeof localStorage !== 'undefined') return localStorage;
+  if (typeof sessionStorage !== 'undefined') return sessionStorage;
+  return null;
+}
+
+/**
  * @param {Storage|null|undefined} store
+ * @returns {Storage|null}
  */
 function resolveStore(store) {
   if (store !== undefined) return store;
-  return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+  return defaultPersistentStore();
+}
+
+/**
+ * @param {Storage|null} store
+ * @returns {string}
+ */
+function readKey(store) {
+  if (!store) return '';
+  try {
+    return String(store.getItem(SYNC_TOKEN_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
 }
 
 /**
@@ -20,13 +44,22 @@ function resolveStore(store) {
  * @returns {string}
  */
 export function loadSyncToken(store) {
-  const local = resolveStore(store);
-  if (!local) return '';
+  const primary = resolveStore(store);
+  const fromPrimary = readKey(primary);
+  if (fromPrimary) return fromPrimary;
+  // Ritual de oficina: token colado uma vez no WebAPK. Migra o valor
+  // antigo de sessionStorage (some ao fechar a aba) para localStorage.
+  if (store !== undefined) return '';
+  if (typeof sessionStorage === 'undefined' || primary === sessionStorage) return '';
+  const legacy = readKey(sessionStorage);
+  if (!legacy) return '';
+  saveSyncToken(legacy, primary);
   try {
-    return String(local.getItem(SYNC_TOKEN_STORAGE_KEY) || '').trim();
+    sessionStorage.removeItem(SYNC_TOKEN_STORAGE_KEY);
   } catch {
-    return '';
+    /* ignore */
   }
+  return legacy;
 }
 
 /**
@@ -35,7 +68,7 @@ export function loadSyncToken(store) {
  */
 export function saveSyncToken(token, store) {
   const local = resolveStore(store);
-  if (!local) return { ok: false, error: 'sessionStorage indisponível.' };
+  if (!local) return { ok: false, error: 'Armazenamento indisponível.' };
   const value = String(token || '').trim();
   try {
     if (value) local.setItem(SYNC_TOKEN_STORAGE_KEY, value);

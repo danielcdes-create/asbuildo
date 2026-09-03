@@ -1,0 +1,166 @@
+/**
+ * Store D-S5 em MongoDB (database `asbuildo`). Mesma interface de sync-store.
+ */
+import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
+import { hydrateSession } from '../js/domain/session.js';
+import { isSafeSessionId } from './sync-store.mjs';
+import {
+  COLLECTIONS,
+  isSafeMongoId,
+  joinSessionFromMongo,
+  libraryFromSessionDocs,
+  projectDocFromSessions,
+  splitSessionForMongo,
+} from './mongo-documents.mjs';
+import { getAsbuildoDb } from './mongo-client.mjs';
+
+/**
+ * @param {{ uri?: string, dbName?: string, db?: import('mongodb').Db, client?: import('mongodb').MongoClient }} [opts]
+ */
+export async function createMongoStore(opts = {}) {
+  const db = opts.db || (await getAsbuildoDb(opts));
+  const sessions = db.collection(COLLECTIONS.sessions);
+  const media = db.collection(COLLECTIONS.media);
+  const projects = db.collection(COLLECTIONS.projects);
+
+  async function readLibrary() {
+    const docs = await sessions
+      .find({}, { projection: { body: 0 } })
+      .sort({ updatedAt: -1 })
+      .toArray();
+    return libraryFromSessionDocs(docs, null);
+  }
+
+  /**
+   * Atualiza título/projeto das entradas; não apaga sessões ausentes da lista.
+   * @param {{ activeId?: string|null, entries?: object[] }} library
+   */
+  async function writeLibrary(library) {
+    const entries = Array.isArray(library?.entries) ? library.entries : [];
+    for (const entry of entries) {
+      if (!isSafeMongoId(entry?.id)) continue;
+      const projectIdRaw = String(entry.projectId || '').trim();
+      const projectId = isSafeMongoId(projectIdRaw) ? projectIdRaw : null;
+      await sessions.updateOne(
+        { _id: entry.id },
+        {
+          $set: {
+            title: String(entry.title || '').trim(),
+            projectId,
+            projectName: projectId ? String(entry.projectName || '').trim() : '',
+          },
+        }
+      );
+    }
+    await rebuildProjects();
+    return readLibrary();
+  }
+
+  /**
+   * @param {string} id
+   * @param {{ includePhoto?: boolean }} [opts]
+   */
+  async function getSession(id, getOpts = {}) {
+    if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    const sessionDoc = await sessions.findOne({ _id: id });
+    if (!sessionDoc)
+      return { ok: false, error: 'Ambiente não encontrado no MongoDB.', status: 404 };
+    /** @type {object[]} */
+    let mediaDocs = [];
+    if (getOpts.includePhoto === true) {
+      mediaDocs = await media.find({ sessionId: id }).toArray();
+    }
+    const session = joinSessionFromMongo(sessionDoc, mediaDocs);
+    if (!session) return { ok: false, error: 'Documento de sessão ilegível.', status: 500 };
+    return {
+      ok: true,
+      envelope: buildSessionFile(session, { includePhoto: getOpts.includePhoto === true }),
+    };
+  }
+
+  /**
+   * @param {unknown} body
+   * @param {{ libraryMeta?: { title?: string, projectId?: string, projectName?: string } }} [putOpts]
+   */
+  async function putSession(body, putOpts = {}) {
+    const parsed = parseSessionFile(body);
+    if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 };
+    const session = hydrateSession(parsed.session);
+    if (!isSafeSessionId(session.id)) {
+      return { ok: false, error: 'ID de sessão inválido.', status: 400 };
+    }
+    let split;
+    try {
+      split = splitSessionForMongo(session, putOpts.libraryMeta || {});
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof Error ? error.message : 'Falha ao montar documento.',
+        status: 400,
+      };
+    }
+    const prev = await sessions.findOne({ _id: session.id }, { projection: { createdAt: 1 } });
+    if (prev?.createdAt) split.sessionDoc.createdAt = prev.createdAt;
+    await sessions.replaceOne({ _id: session.id }, split.sessionDoc, { upsert: true });
+    await media.deleteMany({ sessionId: session.id });
+    if (split.media.length) await media.insertMany(split.media, { ordered: false });
+    if (split.sessionDoc.projectId) {
+      await rebuildOneProject(split.sessionDoc.projectId, split.sessionDoc.projectName);
+    }
+    return { ok: true, id: session.id, entry: split.entry };
+  }
+
+  async function deleteSession(id) {
+    if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    const existing = await sessions.findOne({ _id: id }, { projection: { projectId: 1 } });
+    if (!existing) return { ok: false, error: 'Ambiente não encontrado no MongoDB.', status: 404 };
+    await media.deleteMany({ sessionId: id });
+    await sessions.deleteOne({ _id: id });
+    if (existing.projectId) await rebuildOneProject(existing.projectId, '');
+    return { ok: true, id };
+  }
+
+  async function rebuildOneProject(projectId, projectName) {
+    if (!isSafeMongoId(projectId)) return;
+    const docs = await sessions.find({ projectId }).toArray();
+    if (docs.length === 0) {
+      await projects.deleteOne({ _id: projectId });
+      return;
+    }
+    const name =
+      String(projectName || '').trim() || docs.find((d) => d.projectName)?.projectName || projectId;
+    await projects.replaceOne({ _id: projectId }, projectDocFromSessions(projectId, name, docs), {
+      upsert: true,
+    });
+  }
+
+  async function rebuildProjects() {
+    const docs = await sessions.find({ projectId: { $type: 'string' } }).toArray();
+    const byProject = new Map();
+    for (const d of docs) {
+      if (!d.projectId) continue;
+      if (!byProject.has(d.projectId)) byProject.set(d.projectId, []);
+      byProject.get(d.projectId).push(d);
+    }
+    const seen = new Set(byProject.keys());
+    for (const [projectId, list] of byProject) {
+      const name = list.find((d) => d.projectName)?.projectName || projectId;
+      await projects.replaceOne({ _id: projectId }, projectDocFromSessions(projectId, name, list), {
+        upsert: true,
+      });
+    }
+    const stale = await projects.find({ _id: { $nin: [...seen] } }).toArray();
+    for (const p of stale) await projects.deleteOne({ _id: p._id });
+  }
+
+  return {
+    kind: 'mongo',
+    db,
+    ensureLayout: async () => {},
+    readLibrary,
+    writeLibrary,
+    getSession,
+    putSession,
+    deleteSession,
+  };
+}

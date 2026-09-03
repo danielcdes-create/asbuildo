@@ -19,16 +19,26 @@ import { applyPulledSession, loadSyncToken, saveSyncToken } from '../../domain/s
  *   confirm?: (msg: string) => boolean,
  *   network?: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
  *   sessionStorage?: Storage|null,
+ *   onlineSyncDelayMs?: number,
+ *   setTimeout?: typeof setTimeout,
+ *   clearTimeout?: typeof clearTimeout,
  * }} deps
  */
 export function createLibraryController(store, deps) {
   const confirmFn = deps.confirm ?? ((msg) => globalThis.confirm(msg));
   const tokenStore = deps.sessionStorage;
+  const scheduleTimeout = deps.setTimeout ?? globalThis.setTimeout;
+  const cancelTimeout = deps.clearTimeout ?? globalThis.clearTimeout;
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let onlineSyncTimer = null;
+  /** @type {Promise<any>|null} */
+  let onlineSyncInflight = null;
 
   /**
+   * @param {{ online?: boolean }} [opts]
    * @returns {{ ok: boolean, warning?: string, error?: string, photoStripped?: boolean }}
    */
-  function persist() {
+  function persist(opts = {}) {
     const { session } = store.getState();
     const r = deps.storage.saveSessionToLibrary(session);
     if (!r.ok) {
@@ -45,6 +55,7 @@ export function createLibraryController(store, deps) {
       ...(r.session ? { session: deps.ensureSession(r.session) } : {}),
     };
     store.setState(patch);
+    if (opts.online !== false) scheduleOnlineSync();
     return {
       ok: true,
       warning: r.warning,
@@ -454,7 +465,10 @@ export function createLibraryController(store, deps) {
         lanMode: Boolean(body.lanMode),
       };
     } catch {
-      return { ok: false, error: 'PC de sync não alcançado. Confira npm start na mesma rede.' };
+      return {
+        ok: false,
+        error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
+      };
     }
   }
 
@@ -476,7 +490,7 @@ export function createLibraryController(store, deps) {
       }
       return { ok: true, library: body.library || { entries: [] } };
     } catch {
-      return { ok: false, error: 'PC de sync não alcançado.' };
+      return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
   }
 
@@ -487,7 +501,7 @@ export function createLibraryController(store, deps) {
     const token = loadSyncToken(tokenStore);
     if (!token) return { ok: false, error: 'Cole o token de sync (mesmo do .env do PC).' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
-    persist();
+    persist({ online: false });
     const session = store.getState().session;
     if (!session?.id) return { ok: false, error: 'Nenhum cômodo ativo para enviar.' };
     const includePhoto = opts.includePhoto === true;
@@ -507,7 +521,7 @@ export function createLibraryController(store, deps) {
       }
       return { ok: true, id: body.id || session.id };
     } catch {
-      return { ok: false, error: 'PC de sync não alcançado.' };
+      return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
   }
 
@@ -560,8 +574,145 @@ export function createLibraryController(store, deps) {
       deps.restoreStepIndex();
       return { ok: true, mode, id: saved.session.id };
     } catch {
-      return { ok: false, error: 'PC de sync não alcançado.' };
+      return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
+  }
+
+  /**
+   * Envia o cômodo ativo (e os outros da biblioteca) e baixa os que só existem no Atlas.
+   * Fotos ficam de fora no automático — o checkbox da Home cobre o envio com mídia.
+   * @param {{ includePhoto?: boolean }} [opts]
+   */
+  async function syncOnlineNow(opts = {}) {
+    if (onlineSyncInflight) return onlineSyncInflight;
+    onlineSyncInflight = (async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, offline: true };
+      }
+      const token = loadSyncToken(tokenStore);
+      if (!token) return { ok: false, error: 'Cole o token de sync.' };
+      const status = await fetchSyncStatus();
+      if (!status.ok) return status;
+      if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
+      const pushed = await pushLibraryToSync({ includePhoto: opts.includePhoto === true });
+      if (!pushed.ok) return pushed;
+      const pulled = await pullMissingFromSync({ includePhoto: opts.includePhoto === true });
+      if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
+      const latest = await fetchSyncStatus();
+      return {
+        ok: true,
+        syncEnabled: true,
+        pushed: pushed.pushed,
+        pulled: pulled.pulled,
+        entryCount: latest.ok ? latest.entryCount : status.entryCount,
+      };
+    })().finally(() => {
+      onlineSyncInflight = null;
+    });
+    return onlineSyncInflight;
+  }
+
+  function scheduleOnlineSync() {
+    const delay = deps.onlineSyncDelayMs;
+    const ms = delay === undefined ? 1500 : delay;
+    if (ms < 0) return;
+    if (!loadSyncToken(tokenStore)) return;
+    if (onlineSyncTimer) cancelTimeout(onlineSyncTimer);
+    onlineSyncTimer = scheduleTimeout(() => {
+      onlineSyncTimer = null;
+      void syncOnlineNow({ includePhoto: false });
+    }, ms);
+  }
+
+  /**
+   * @param {{ includePhoto?: boolean }} [opts]
+   */
+  async function pushLibraryToSync(opts = {}) {
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    persist({ online: false });
+    const includePhoto = opts.includePhoto === true;
+    const lib = deps.storage.loadLibrary();
+    const activeId = store.getState().session?.id;
+    const ids = [];
+    if (activeId) ids.push(activeId);
+    for (const entry of lib.entries || []) {
+      if (entry?.id && entry.id !== activeId) ids.push(entry.id);
+    }
+    let pushed = 0;
+    for (const id of ids) {
+      const session =
+        id === store.getState().session?.id
+          ? store.getState().session
+          : deps.storage.loadSessionById(id);
+      if (!session?.id) continue;
+      const localEntry = (lib.entries || []).find((e) => e.id === session.id);
+      const envelope = buildSessionFile(session, { includePhoto });
+      envelope.libraryMeta = {
+        title: localEntry?.title,
+        projectId: localEntry?.projectId,
+        projectName: localEntry?.projectName,
+      };
+      try {
+        const res = await deps.network.putSyncSession(session.id, envelope, {
+          token,
+          includePhoto,
+        });
+        if (res.ok) pushed += 1;
+      } catch {
+        return {
+          ok: false,
+          error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
+          pushed,
+        };
+      }
+    }
+    return { ok: true, pushed };
+  }
+
+  /**
+   * @param {{ includePhoto?: boolean }} [opts]
+   */
+  async function pullMissingFromSync(opts = {}) {
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    const listed = await fetchSyncLibrary();
+    if (!listed.ok) return listed;
+    const lib = deps.storage.loadLibrary();
+    const have = new Set((lib.entries || []).map((e) => e.id));
+    const missing = (listed.library?.entries || []).filter((e) => e?.id && !have.has(e.id));
+    let pulled = 0;
+    for (const entry of missing) {
+      try {
+        const res = await deps.network.fetchSyncSession(entry.id, {
+          token,
+          includePhoto: opts.includePhoto === true,
+        });
+        const body = await readSyncJson(res);
+        if (!res.ok) continue;
+        const parsed = parseSessionFile(body);
+        if (!parsed.ok) continue;
+        const imported = await sanitizeSessionMedia(parsed.session);
+        const saved = deps.storage.saveSessionToLibrary(imported);
+        if (!saved?.ok) continue;
+        if (entry.title) deps.storage.renameLibraryEntry(imported.id, entry.title);
+        if (entry.projectId) {
+          deps.storage.setLibraryEntryProject(
+            imported.id,
+            entry.projectId,
+            entry.projectName || ''
+          );
+        }
+        pulled += 1;
+      } catch {
+        /* um ambiente falhou: segue os outros */
+      }
+    }
+    if (pulled > 0) {
+      store.setState({ library: deps.storage.loadLibrary() });
+    }
+    return { ok: true, pulled };
   }
 
   function listRecoverySnapshots() {
@@ -593,6 +744,9 @@ export function createLibraryController(store, deps) {
     fetchSyncLibrary,
     pushActiveToSync,
     pullFromSync,
+    syncOnlineNow,
+    scheduleOnlineSync,
+    pullMissingFromSync,
     loadSyncToken: () => loadSyncToken(tokenStore),
     saveSyncToken: (token) => saveSyncToken(token, tokenStore),
   };

@@ -995,19 +995,19 @@ const STATIC_STRINGS = {
     'en-US': 'Enter a name for the room.',
   },
   'sync.heading': {
-    'pt-BR': 'Sync na LAN (PC de campo)',
-    'en-US': 'LAN sync (field PC)',
+    'pt-BR': 'Sync (Atlas)',
+    'en-US': 'Sync (Atlas)',
   },
-  'help.syncLan': { 'pt-BR': 'Ajuda: Sync na LAN', 'en-US': 'Help: LAN sync' },
+  'help.syncLan': { 'pt-BR': 'Ajuda: Sync', 'en-US': 'Help: Sync' },
   'sync.help': {
     'pt-BR':
-      'No tablet, abra o mesmo endereço do PC (http://IP:5173 ou https://….ts.net) e cole o token ASBUILDO_SYNC_TOKEN do .env. Enviar/puxar ambientes; fotos só se marcar a opção.',
+      'Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho com o Atlas: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home. Sem rede, fica neste aparelho e sobe quando voltar online.',
     'en-US':
-      'On the tablet, open the same PC address (http://IP:5173 or https://….ts.net) and paste the ASBUILDO_SYNC_TOKEN from .env. Push/pull rooms; photos only if you opt in.',
+      'Paste the token ONCE. With the PC Asbuildo shortcut running (Tailscale), the app syncs to Atlas on its own: it uploads the room on save and downloads missing rooms on Home. Offline it stays on this device and uploads when back online.',
   },
   'sync.helpShort': {
-    'pt-BR': 'Cole o mesmo token do .env do PC. Sem fotos por padrão.',
-    'en-US': 'Paste the same token from the PC .env. No photos by default.',
+    'pt-BR': 'Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.',
+    'en-US': 'Online: saved to Atlas. Offline: this device only, uploads later.',
   },
   'sync.tokenLabel': { 'pt-BR': 'Token de sync', 'en-US': 'Sync token' },
   'sync.statusBtn': { 'pt-BR': 'Conferir status', 'en-US': 'Check status' },
@@ -1031,8 +1031,12 @@ const STATIC_STRINGS = {
     'en-US': 'Sync is off on this PC. Set ASBUILDO_SYNC_TOKEN (≥ 16) in .env.',
   },
   'sync.status.on': {
-    'pt-BR': 'Sync ligado — {count} ambiente(s) neste PC.',
-    'en-US': 'Sync on — {count} room(s) on this PC.',
+    'pt-BR': 'Sync ligado — {count} ambiente(s) no Atlas.',
+    'en-US': 'Sync on — {count} room(s) on Atlas.',
+  },
+  'sync.status.online': {
+    'pt-BR': 'Online — {count} no Atlas (enviados {pushed}, novos {pulled}).',
+    'en-US': 'Online — {count} on Atlas (sent {pushed}, new {pulled}).',
   },
   'sync.msg.pushed': {
     'pt-BR': 'Ambiente ativo enviado ao PC.',

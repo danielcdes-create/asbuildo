@@ -1,10 +1,10 @@
 # D-S5 — Sync LAN multi-dispositivo
 
-**Status:** ✅ **Entregue 2026-08-31** (`0b2eb3c`) — anexo técnico do [PLANO-VIGENTE.md §2](./PLANO-VIGENTE.md#2-d-s5--sync-lan-multi-dispositivo-único-item-de-feature-planejado) (fechado).  
-**Decisão de produto:** 2026-07-24 — sync LAN (não sync-por-arquivo puro; não nuvem).  
-**Como usar no campo:** [GUIA-DE-CAMPO.md §3.6](./GUIA-DE-CAMPO.md) · [DOCUMENTACAO.md §7](./DOCUMENTACAO.md#sync-lan-d-s5).
+**Status:** ✅ **Entregue 2026-08-31** (`0b2eb3c`); persistência Atlas + sync automático 2026-09-02.  
+**Decisão de produto:** 2026-07-24 — sync via o `npm start` do PC (não sync-por-arquivo puro; não Funnel).  
+**Como usar no campo:** [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md) (ritual único) · [§3.6](./GUIA-DE-CAMPO.md) · [DOCUMENTACAO.md §7](./DOCUMENTACAO.md#sync-atlas-d-s5) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 
-**Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health) na rede — cada browser continua com o próprio `localStorage`. D-S5 é o push/pull de cômodos contra o PC (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, `/api/sync/*`). Reusa `isAllowedGeneralPeer` — não há segundo portão de LAN.
+**Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health + IA) na rede. D-S5 é o push/pull de cômodos contra o PC (`ASBUILDO_SYNC_TOKEN`, MongoDB `asbuildo` ou `.asbuildo-data/`, `/api/sync/*`). O PWA sincroniza **sozinho** quando alcança o Tailscale HTTPS. Reusa `isAllowedGeneralPeer` — não há segundo portão de LAN.
 
 **`/api/ai/*` na LAN (2026-08-01):** com `ALLOW_LAN=1`, um peer da rede pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session`. `/api/sync/*` sempre exige o token.
 
@@ -14,15 +14,16 @@
 
 ## Objetivo
 
-Permitir que tablet/celular (ou segundo PC) na **mesma rede local** puxe e empurre ambientes de levantamento contra o `npm start` do PC de campo, com merge determinístico via `sessionMerge` já existente.
+Permitir que tablet/celular (WebAPK na URL Tailscale) sincronize cômodos com o `npm start` do PC, que grava no **Atlas** (`asbuildo`). `localStorage` é o caderno offline; online o app sobe ao gravar e baixa o que falta na Home. Merge manual via `sessionMerge`.
 
 ```mermaid
 flowchart LR
-  Phone[Tablet_ou_PC_B] -->|Bearer_token| DevServer
-  PC[PC_A_browser] -->|Bearer_token| DevServer
-  DevServer --> Disk[".asbuildo-data/"]
-  Phone -->|mergeSessionBodies| LocalA[localStorage_phone]
-  PC -->|mergeSessionBodies| LocalB[localStorage_PC]
+  Phone[WebAPK_tablet_celular] -->|Bearer_token_Tailscale_HTTPS| DevServer
+  PC[PC_browser] -->|Bearer_token| DevServer
+  DevServer --> Atlas["MongoDB db asbuildo"]
+  DevServer -.-> Disk[".asbuildo-data/ fallback"]
+  Phone -->|localStorage| LocalA[caderno_offline]
+  PC -->|localStorage| LocalB[caderno_offline]
 ```
 
 ---
@@ -31,8 +32,8 @@ flowchart LR
 
 | Escolha | Detalhe |
 |---------|---------|
-| Transporte | HTTP same-origin no PWA apontando ao host LAN |
-| Persistência remota | Pasta em disco no PC servidor (não banco) |
+| Transporte | HTTP same-origin no PWA (origem Tailscale HTTPS / localhost) |
+| Persistência remota | MongoDB `asbuildo` se `MONGO_URI`; senão pasta `.asbuildo-data/` |
 | Auth | Token longo opt-in (`ASBUILDO_SYNC_TOKEN`) |
 | Bind | Default loopback; `HOST=0.0.0.0` só com token ≥ 16 chars |
 | Conflitos | Reusar `mergeSessionBodies` / `mergeImportedSession` (não CRDT) |
@@ -56,17 +57,20 @@ flowchart LR
 
 Arquivos:
 
-- `scripts/sync-store.mjs` (fs puro, testável)
+- `scripts/sync-store.mjs` (fs puro, testável; fallback sem `MONGO_URI`)
+- `scripts/mongo-store.mjs` + `mongo-documents.mjs` (Atlas, db `asbuildo`)
 - `scripts/dev-server.mjs` (`createAsbuildoServer` / `startAsbuildoServer`)
-- `.env.example` (`ASBUILDO_SYNC_TOKEN`, `ASBUILDO_SYNC_DIR`)
+- `.env.example` (`ASBUILDO_SYNC_TOKEN`, `ASBUILDO_SYNC_DIR`, `MONGO_URI`, `MONGO_DB`)
 
-Layout em disco:
+Layout em disco (sem Mongo):
 
 ```
 .asbuildo-data/
   library.json
   sessions/{id}.json   # envelope asbuildo-session-v1
 ```
+
+Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshots`). Modelo: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 
 ### Rotas
 
@@ -82,6 +86,8 @@ Layout em disco:
 
 ```env
 ASBUILDO_SYNC_TOKEN=
+MONGO_URI=
+MONGO_DB=asbuildo
 HOST=127.0.0.1
 ASBUILDO_SYNC_DIR=.asbuildo-data
 ```
@@ -99,20 +105,19 @@ Comportamento do servidor:
 
 | Camada | Arquivo | Papel |
 |--------|---------|--------|
-| Domain | `js/domain/sessionSync.js` | token em `sessionStorage` + `applyPulledSession` (novo vs merge) |
+| Domain | `js/domain/sessionSync.js` | token em `localStorage` (migra `sessionStorage` legado) + `applyPulledSession` (novo vs merge) |
 | Adapter | `js/app/adapters/networkAdapter.js` | fetch/put sync + headers Bearer / `X-Asbuildo-Sync-Token` |
-| Controller | `js/app/controllers/libraryController.js` | `pushActiveToSync`, `pullFromSync({ mode })` |
-| UI | `index.html` + `js/app/shell/libraryUi.js` | Home → **Sync na LAN** |
+| Controller | `js/app/controllers/libraryController.js` | `pushActiveToSync`, `pullFromSync`, **`syncOnlineNow`** (auto) |
+| UI | `index.html` + `js/app/shell/libraryUi.js` | Home → **Sync (Atlas)** |
 
 UI na Home (`#sync-lan-panel`):
 
-- campo token (`sessionStorage` `asbuildo_sync_token_v1`)
-- **Conferir status** (`/api/sync/status`) + select de ambientes no PC
-- **Enviar ambiente ativo**
-- **Puxar como novo** / **Puxar e mesclar no ativo**
-- checkbox **Incluir fotos** (off por padrão)
+- campo token (`localStorage` `asbuildo_sync_token_v1`; cola **uma vez** no WebAPK — tablet e celular; Home pré-preenche)
+- **sync automático:** ao gravar (debounce 1,5 s, sem foto), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano
+- **Conferir status** + select de ambientes no PC
+- **Enviar** / **Puxar como novo** / **Puxar e mesclar** — forçar; checkbox **Incluir fotos** (off no automático)
 
-Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in com cap 8–16 MB.
+Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in com cap 8–16 MB. Launcher: `start-asbuildo.bat` deixa a janela **visível** (não minimizar).
 
 ---
 
@@ -123,7 +128,8 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in c
   - sem token: `HOST=0.0.0.0` falha; sync 503/401
   - com token: peer LAN pode `/api/sync/*` e estáticos; `/api/ai/*` ainda 403 de non-loopback
   - token errado → 401
-- `test/session-sync.test.js` — push/pull merge preserva measures / `designMm`
+- `test/session-sync.test.js` — push/pull merge; `syncOnlineNow` puxa ausentes com o mesmo id
+- `test/mongo-documents.test.js` / `test/mongo-store.test.js` — split foto fora do body; CRUD in-memory
 
 ---
 
@@ -147,4 +153,4 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in c
 
 ---
 
-*Feito 2026-08-31: DIVIDAS / PLANO-VIGENTE / DOCUMENTACAO atualizados. Fotos off por default; cap 8 MB (16 MB com mídia).*
+*Feito 2026-08-31: rotas + disco. 2026-09-02: Atlas `asbuildo`, token em `localStorage`, sync automático, atalho com logs visíveis. Fotos off por default; cap 8 MB (16 MB com mídia).*

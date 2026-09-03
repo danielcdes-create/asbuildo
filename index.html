@@ -344,7 +344,7 @@
 
       <section id="sync-lan-panel" class="sync-lan-panel" aria-labelledby="sync-lan-heading">
         <div class="heading-with-info">
-          <h3 id="sync-lan-heading" data-i18n="sync.heading">Sync na LAN (PC de campo)</h3>
+          <h3 id="sync-lan-heading" data-i18n="sync.heading">Sync (Atlas)</h3>
           <button
             type="button"
             class="info-tip-btn"
@@ -352,17 +352,17 @@
             aria-controls="info-sync-lan"
             data-i18n="help.syncLan"
             data-i18n-attr="aria-label"
-            aria-label="Ajuda: Sync na LAN"
+            aria-label="Ajuda: Sync"
           >
             i
           </button>
         </div>
         <div id="info-sync-lan" class="info-tip-panel help-rule hidden" hidden data-i18n="sync.help">
-          No tablet, abra o mesmo endereço do PC (http://IP:5173 ou https://….ts.net) e cole o
-          token ASBUILDO_SYNC_TOKEN do .env. Enviar/puxar ambientes; fotos só se marcar a opção.
+          Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho
+          com o Atlas. Sem rede, fica neste aparelho e sobe quando voltar online.
         </div>
         <p class="help-rule" data-i18n="sync.helpShort">
-          Cole o mesmo token do .env do PC. Sem fotos por padrão.
+          Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.
         </p>
         <label for="sync-token" data-i18n="sync.tokenLabel">Token de sync</label>
         <input

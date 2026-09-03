@@ -47,7 +47,7 @@ PC:
 1. Force-stop Smart Life e desligue o Bluetooth do celular.
 2. Trena ligada, **LINK**, colada no PC.
 3. `npm start` (ou o atalho **Asbuildo** na área de trabalho /
-   `start-asbuildo.bat`) → Chrome em **`http://localhost:5173`**
+   `start-asbuildo.bat` — janela visível, não feche) → Chrome em **`http://localhost:5173`**
    (não o IP `192.168.x.x`).
 4. No guia, etapa de medida → **📡 Trena** uma vez (chooser **TY**) →
    MEASURE, MEASURE, MEASURE. A escuta fica ligada nas etapas seguintes.

@@ -75,3 +75,60 @@ describe('libraryUi.onReindexLibrary', () => {
     assert.equal(calls.renderIntake, 0); // mas não segue para o reload em caso de erro
   });
 });
+
+describe('libraryUi sync ritual (token no aparelho)', () => {
+  const TOKEN = 'asbuildo-sync-test-token';
+
+  function fakeSyncDom() {
+    const tokenEl = { value: '', dataset: {}, addEventListener() {} };
+    const statusEl = { textContent: '' };
+    const msg = {
+      className: 'alert hidden',
+      textContent: '',
+      classList: { add() {}, remove() {} },
+      removeAttribute() {},
+    };
+    const buttons = {};
+    const $ = (id) => {
+      if (id === 'sync-token') return tokenEl;
+      if (id === 'sync-status') return statusEl;
+      if (id === 'sync-msg' || id === 'home-session-msg') return msg;
+      if (String(id).startsWith('btn-sync-')) {
+        buttons[id] ??= { addEventListener() {} };
+        return buttons[id];
+      }
+      return null;
+    };
+    return { $, tokenEl, statusEl, msg };
+  }
+
+  it('pré-preenche o token gravado e confere status em silêncio', async () => {
+    const { $, tokenEl, statusEl, msg } = fakeSyncDom();
+    let saved = '';
+    const { api } = makeApi({
+      $,
+      library: {
+        loadSyncToken: () => TOKEN,
+        saveSyncToken: (value) => {
+          saved = String(value || '');
+          return { ok: true };
+        },
+        fetchSyncStatus: async () => ({
+          ok: true,
+          syncEnabled: false,
+          entryCount: 0,
+          listenHint: 'hint-loud',
+        }),
+        fetchSyncLibrary: async () => ({ ok: false }),
+      },
+    });
+    const ui = createLibraryUi(api);
+    assert.equal(tokenEl.value, TOKEN);
+    assert.equal(saved, TOKEN);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.match(statusEl.textContent, /Sync desligado/);
+    assert.equal(msg.textContent, '');
+    await ui.onSyncStatus();
+    assert.equal(msg.textContent, 'hint-loud');
+  });
+});
