@@ -385,6 +385,7 @@ export function createAiHandlers(api) {
     }
     api.renderIntake();
     const save = api.persist();
+    if (added > 0) void api.library?.pushActiveToSync?.({ includePhoto: true });
     if (save.photoStripped || !listWidePhotos(getSession()).length) api.renderIntake();
     const ui = messageAfterPhotoPersist(save, {
       hasPhoto: listWidePhotos(getSession()).length > 0,

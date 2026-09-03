@@ -12,6 +12,7 @@
  *   next: HTMLButtonElement|null,
  *   closeBtn: HTMLButtonElement|null,
  *   annotateBtn: HTMLButtonElement|null,
+ *   deleteBtn: HTMLButtonElement|null,
  * }}
  */
 export function getLightboxElements(doc = document) {
@@ -25,6 +26,7 @@ export function getLightboxElements(doc = document) {
     annotateBtn: /** @type {HTMLButtonElement|null} */ (
       doc.getElementById('photo-lightbox-annotate')
     ),
+    deleteBtn: /** @type {HTMLButtonElement|null} */ (doc.getElementById('photo-lightbox-delete')),
   };
 }
 
@@ -49,9 +51,17 @@ export function listLightboxFocusables(root) {
  * @param {{ src: string, caption: string }} item
  * @param {number} index
  * @param {number} total
- * @param {boolean} [annotatable] Whether the Annotate action should be shown for this slide.
+ * @param {boolean} [annotatable]
+ * @param {boolean} [deletable]
  */
-export function renderLightboxSlide(els, item, index, total, annotatable = false) {
+export function renderLightboxSlide(
+  els,
+  item,
+  index,
+  total,
+  annotatable = false,
+  deletable = false
+) {
   if (!els.img || !item) return;
   els.img.src = item.src;
   els.img.alt = item.caption || 'Foto ampliada';
@@ -66,5 +76,12 @@ export function renderLightboxSlide(els, item, index, total, annotatable = false
     btn.setAttribute('aria-hidden', multi ? 'false' : 'true');
     btn.disabled = !multi;
   }
-  if (els.annotateBtn) els.annotateBtn.hidden = !annotatable;
+  if (els.annotateBtn) {
+    els.annotateBtn.hidden = !annotatable;
+    els.annotateBtn.setAttribute('aria-hidden', annotatable ? 'false' : 'true');
+  }
+  if (els.deleteBtn) {
+    els.deleteBtn.hidden = !deletable;
+    els.deleteBtn.setAttribute('aria-hidden', deletable ? 'false' : 'true');
+  }
 }

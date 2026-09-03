@@ -507,7 +507,10 @@ export function createLibraryController(store, deps) {
     const includePhoto = opts.includePhoto === true;
     const lib = deps.storage.loadLibrary();
     const localEntry = (lib.entries || []).find((e) => e.id === session.id);
-    const envelope = buildSessionFile(session, { includePhoto });
+    const envelope = buildSessionFile(session, {
+      includePhoto,
+      keepPhotoMeta: !includePhoto,
+    });
     envelope.libraryMeta = {
       title: localEntry?.title,
       projectId: localEntry?.projectId,
@@ -596,7 +599,7 @@ export function createLibraryController(store, deps) {
       if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
       const pushed = await pushLibraryToSync({ includePhoto: opts.includePhoto === true });
       if (!pushed.ok) return pushed;
-      const pulled = await pullMissingFromSync({ includePhoto: opts.includePhoto === true });
+      const pulled = await pullMissingFromSync({ includePhoto: true });
       if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
       const latest = await fetchSyncStatus();
       return {
@@ -648,7 +651,10 @@ export function createLibraryController(store, deps) {
           : deps.storage.loadSessionById(id);
       if (!session?.id) continue;
       const localEntry = (lib.entries || []).find((e) => e.id === session.id);
-      const envelope = buildSessionFile(session, { includePhoto });
+      const envelope = buildSessionFile(session, {
+        includePhoto,
+        keepPhotoMeta: !includePhoto,
+      });
       envelope.libraryMeta = {
         title: localEntry?.title,
         projectId: localEntry?.projectId,

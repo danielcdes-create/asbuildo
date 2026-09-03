@@ -16,6 +16,8 @@ import {
   listWidePhotoDataUrls,
   listClarifiedPhotos,
   setClarifiedPhotosFromPipeline,
+  addClarifiedPhoto,
+  removeClarifiedPhoto,
   hasWidePhoto,
   hydrateSession,
   MAX_WIDE_PHOTOS,
@@ -211,5 +213,42 @@ describe('UI wiring multi-foto', () => {
     assert.match(app, /setClarifiedPhotosFromPipeline/);
     assert.match(app, /renderSessionPhotoStrips/);
     assert.match(css, /\.photo-lightbox\b/);
+  });
+
+  it('croqui Imagine pode ser acrescentado, anotado como novo e excluído', () => {
+    let s = createSession();
+    s = setClarifiedPhotosFromPipeline(s, [
+      { dataUrl: FAKE('c0'), sourceIndex: 0 },
+      { dataUrl: FAKE('c1'), sourceIndex: 1 },
+    ]);
+    assert.equal(listClarifiedPhotos(s).length, 2);
+    const added = addClarifiedPhoto(s, {
+      dataUrl: FAKE('c2'),
+      fileName: 'croqui-imagine-2.jpg (anotado)',
+    });
+    assert.equal(added.ok, true);
+    s = added.session;
+    assert.equal(listClarifiedPhotos(s).length, 3);
+    const id0 = listClarifiedPhotos(s)[0].id;
+    s = removeClarifiedPhoto(s, id0);
+    assert.equal(listClarifiedPhotos(s).length, 2);
+    assert.equal(
+      listClarifiedPhotos(s).some((p) => p.fileName.includes('anotado')),
+      true
+    );
+  });
+
+  it('guia/pro: lightbox de originais e croquis liga Anotar e Excluir', () => {
+    const galleries = readFileSync(join(root, 'js/app/shell/photoGalleries.js'), 'utf8');
+    const html = readFileSync(join(root, 'index.html'), 'utf8');
+    const css = readFileSync(join(root, 'css/styles.css'), 'utf8');
+    assert.match(galleries, /lightboxHandlersForKind\('wide'\)/);
+    assert.match(galleries, /lightboxHandlersForKind\('clarified'\)/);
+    assert.match(galleries, /onAnnotateClarifiedPhoto/);
+    assert.match(galleries, /removeClarifiedPhoto/);
+    assert.match(galleries, /persistAndSyncPhotos/);
+    assert.match(galleries, /pushActiveToSync\?\.\(\{\s*includePhoto:\s*true\s*\}\)/);
+    assert.match(html, /id="photo-lightbox-delete"/);
+    assert.match(css, /\.photo-lightbox \[hidden\]/);
   });
 });

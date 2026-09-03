@@ -113,6 +113,8 @@ Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › C
 - **Lista livre**: menu de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ideal quando já se conhece o cômodo.
 - **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação fiéis. O checklist do Escopo só cobre o que fica **fora** do percurso.
 
+**Anotar e Excluir fotos** (originais, croquis Imagine e anexos de etapa) vale em **qualquer modo** — Escopo, Guiado, Lista livre e Profissional. A marcação vira uma foto nova; **Excluir** tira do aparelho e da coleção `media` no Atlas.
+
 **Guiado ⟷ Lista livre** trocam a qualquer momento sem perda de dados. **Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
 
 **Default:** primeiro uso do navegador → **Guiado** (`createSessionWithFirstRunDefaults`); depois do onboarding → **Lista livre**. Valor inválido/legado nunca cai em `'pro'` — só em `'wizard'`.
@@ -277,6 +279,7 @@ Perfil **living** liga o módulo por padrão.
 ### Anexos de foto por etapa
 
 No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena), comprimidas.  
+Toque a foto → **Anotar** (vira anexo novo) ou **Excluir** (some do aparelho e do Atlas).  
 Útil na etapa **Fotos gerais e croqui**. Em cota cheia, o app pode remover fotos/anexos e **preservar medidas**.
 Toda mídia persistida usa a mesma política pura (`mediaPolicy.js`): somente data URL
 base64 JPEG/PNG/WebP/GIF, com MIME igual à assinatura mágica e até 750 000 bytes.
@@ -455,7 +458,8 @@ caminho pessoal hardcoded.
 2. Gate para **entrar** no guia: `hasWidePhoto` (≥1 JPEG/PNG/WebP/GIF) + **identidade do cômodo** (`hasRoomIdentity` = `roomName` ou descrição legada).  
 3. **Continuar** mid-guia/revisão: `canContinueSurvey` — após strip de cota **não expulsa** se a identidade do cômodo permanece (reanexe foto como evidência quando puder).  
 4. Se `QuotaExceededError`: remove fotos amplas, croquis Imagine e anexos; **medidas preservadas**.  
-5. Pipeline IA: só fotos amplas do intake (máx. 5, CCW); Imagine **por foto**, análise conjunta; croquis salvos mesmo se a análise falhar.
+5. Pipeline IA: só fotos amplas do intake (máx. 5, CCW); Imagine **por foto**, análise conjunta; croquis salvos mesmo se a análise falhar.  
+6. **Anotar / Excluir** no lightbox — originais, croquis Imagine e anexos de etapa, em **qualquer modo** (Escopo, Guiado, Lista, Pro). A marcação (seta/círculo/texto) vira foto nova; o original permanece. Com o PC no atalho, `persistAndSyncPhotos` sobe o JPEG para `media`; **Excluir** prune o documento no Atlas. Sync automático de medidas manda só ids (`keepPhotoMeta`) para não apagar mídia restante.
 
 ### Arquivo de sessão
 
@@ -472,8 +476,8 @@ O PWA trabalha offline no `localStorage`. Com o PC no atalho (Tailscale HTTPS), 
 | Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet/celular cola **uma vez** em **Home → Sync (Atlas)** (`localStorage` `asbuildo_sync_token_v1`; migra `sessionStorage` legado) |
 | Disco / Atlas | Sem `MONGO_URI`: `.asbuildo-data/` no PC. Com URI: database **`asbuildo`** no Atlas (coleções `projects` / `sessions` / `media` / `snapshots`). Fotos fora do body (limite 16 MB). [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) |
 | Rotas | `GET /api/sync/status\|library`, `GET/PUT/DELETE /api/sync/sessions/:id` — Bearer ou `X-Asbuildo-Sync-Token` |
-| Fotos | Push sem mídia por padrão (também no automático); checkbox opt-in (cap 8 MB / 16 MB) |
-| Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano |
+| Fotos | Push automático de medidas sem bytes (`keepPhotoMeta` — ids ficam, JPEG não). Anotar/excluir (qualquer modo) sobe ou apaga a mídia na hora. Checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
+| Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano. Anotar/excluir foto sobe ou apaga no Atlas (`includePhoto: true`). |
 | Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) — só no botão Puxar e mesclar |
 | LAN | Token sozinho abre estáticos + `/api/sync/*` em `0.0.0.0`. `/api/ai/*` só na LAN se `ASBUILDO_ALLOW_LAN=1` |
 
@@ -689,7 +693,7 @@ js/app/shell/                 — única camada que toca o DOM de verdade (10 ar
   ├── domShell.js                orquestrador fino: monta um objeto `api` incrementalmente
   │                               (Object.assign dos 6 módulos abaixo) e liga todos os listeners em wire()
   ├── scopeControls.js           controles de escopo (perfil/módulos/quantidades/croqui)
-  ├── photoGalleries.js          galerias de foto (wide/clarified/anexos de etapa) + anotar via lightbox
+  ├── photoGalleries.js          galerias (wide/clarified/anexos) + Anotar/Excluir (qualquer modo) + persistAndSyncPhotos
   ├── libraryUi.js                biblioteca, recuperação (+ modo revisita: comparar snapshot × atual), import/export, multi-aba (DOM)
   ├── reviewUi.js                 revisão: checklist, auditoria, export (+ relatório PDF ilustrado, assinatura), inclinações
   ├── guideHandlers.js            guia: render de etapa + handlers de gravação/navegação
@@ -714,11 +718,11 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `reviewPanels.js` | Painéis auxiliares da revisão: cota de storage + perímetro |
 | `glossary.js` | Glossário fixo NPA/Int/Ext (D-C2), reutilizado em guia e revisão |
 | `infoTips.js` | Ajuda clicável "i" (painéis, sem `title=` nativo) |
-| `lightboxController.js` | Lightbox acessível de fotos (A11Y): foco inicial, trap, Escape, setas |
-| `lightboxView.js` | DOM do lightbox (separado do controller de acessibilidade) |
+| `lightboxController.js` | Lightbox acessível (A11Y): foco, trap, Escape, setas; **Anotar** e **Excluir** (`onAnnotate` / `onRemove`); `#photo-annotator` fora do `inert` |
+| `lightboxView.js` | DOM do lightbox (Anotar / Excluir / nav); `[hidden]` vence `button { display }` no Android |
 | `photoThumbs.js` | Miniaturas de foto seguras — nunca concatena `dataUrl` em string HTML, só via `img.src =` |
 | `signaturePad.js` | Captura de assinatura informal via `<canvas>`/pointer events (`createSignaturePad`) — efêmera, nunca persiste na sessão |
-| `photoAnnotator.js` | Editor de marcação em `<canvas>` (seta/círculo/texto) acessível pelo lightbox — `openPhotoAnnotator`/`closePhotoAnnotator`/`wirePhotoAnnotator`; `computeArrowHeadPoints` é a única função pura testável do arquivo |
+| `photoAnnotator.js` | Editor de marcação em `<canvas>` (seta/círculo/texto) — resultado é foto nova, nunca sobrescreve; `openPhotoAnnotator`/`closePhotoAnnotator`/`wirePhotoAnnotator`; `computeArrowHeadPoints` é a única função pura testável |
 | `freeGuideView.js` | Lista do Modo Livre (`renderFreeGuideList`): todas as medidas ativas por seção + card fixo de Segurança/Preparação + rodapé "+ Adicionar elemento" (F1.b) |
 
 ### 9.5 Estágios e fluxo de eventos
@@ -791,7 +795,7 @@ Padrão multi-instância: `elemento_N_dimensão` (ex.: `window_2_width`).
 ### Suite (`test/`)
 
 - Domínio: consensus, units, slope, plumb, profiles, quantities  
-- Integração: session + library + session file + foto + **sync LAN (D-S5)**  
+- Integração: session + library + session file + foto (Anotar/Excluir em qualquer modo) + **sync Atlas (D-S5)** (`keepPhotoMeta`, prune `media`)  
 - Dívida: multi-aba, cota, pé-direito escalado, XSS, E2E smoke  
 - Auditoria: `mega-audit.test.js` spawna o script real  
 
@@ -811,7 +815,7 @@ E2E **obrigatório** no CI (Node 22 + Playwright):
 |---------|--------|
 | `security-privacy-e2e.test.js` | Consentimento IA, diff sem autoaplicar, limpeza de privacidade |
 | `recovery-e2e.test.js` | Snapshot após Novo ambiente + restaurar como novo |
-| `a11y-lightbox-e2e.test.js` | Lightbox: foco, setas, Escape (só teclado) |
+| `a11y-lightbox-e2e.test.js` | Lightbox: foco, setas, Escape (só teclado); Anotar/Excluir no DOM |
 | `a11y-guide-progress.test.js` | Progressbar acessível + info-tips |
 | `a11y-mobile-field.test.js` | **Campo/móvel (390×844 com toque):** intake→guia→revisão sem overflow horizontal; leituras com label + `inputmode="decimal"` + ≥44 px; barra fixa ≥44 px; `role="progressbar"` com valores; Escape fecha info-tip; tabela da revisão rola no próprio container |
 | `i18n-screens.test.js` | Intake/guia/revisão em pt-BR e en-US |
@@ -819,7 +823,7 @@ E2E **obrigatório** no CI (Node 22 + Playwright):
 | `guide-flow-fluidity.test.js` | Não perder dado ao navegar; aceite de spread sobrevive à navegação |
 | `pro-guide-flow.test.js` | Modo Profissional ponta a ponta (percurso, planta, elevações) |
 
-Smoke **estrutural** (sem browser): `test/debt-clearance.test.js` — shell HTML, wiring ARCH-01, XSS guards; `test/a11y-landmarks.test.js` — landmarks, rótulos, info-tips nomeados, regiões anunciadas, diálogos com saída.
+Smoke **estrutural** (sem browser): `test/debt-clearance.test.js` — shell HTML, wiring ARCH-01, XSS guards; `test/a11y-landmarks.test.js` — landmarks, rótulos, info-tips nomeados, regiões anunciadas, diálogos com saída. Atlas: `test/mongo-documents.test.js` / `test/mongo-store.test.js` (`keepPhotoMeta`, prune); `test/wide-photos.test.js` (Anotar/Excluir em guia/pro).
 
 Controle de gates: `test/coverage-gate.test.js`, `test/lint-gate.test.js`, `test/health-endpoint.test.js`.
 
@@ -835,13 +839,13 @@ npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run au
 
 A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)** (seção **Pendências abertas** no topo).
 
-### Pendências abertas (atualizado 2026-08-31)
+### Pendências abertas (atualizado 2026-09-02)
 
 **Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (backlog vazio).
 
 | Item | Prioridade |
 |------|------------|
-| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31**; Atlas + auto-sync 2026-09-02 — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + Mongo `asbuildo` + Home → **Sync (Atlas)**. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
+| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31**; Atlas + auto-sync 2026-09-02 — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + Mongo `asbuildo` + Home → **Sync (Atlas)**. Anotar/Excluir (qualquer modo) persiste/prune `media`. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
 | ~~Higiene: commit da entrega de perfis (11 perfis / 26 tipos)~~ | **Feito 2026-08-07** — ver [PLANO-VIGENTE §1](./PLANO-VIGENTE.md) |
 | ~~Split adicional de `domShell.js`~~ | **Feito** |
 | ~~Validação leitor de tela / móvel (gates)~~ | **Feito** — checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
@@ -923,7 +927,7 @@ asbuildo/
 ├── scripts/                       # Tooling (12 `.mjs` + PDF do guia)
 │   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/sync/* + /api/health
 │   ├── sync-store.mjs             #   D-S5: disco `.asbuildo-data/` (library + sessions)
-│   ├── mongo-documents.mjs        #   split/join sessão ↔ docs Atlas (fotos em `media`)
+│   ├── mongo-documents.mjs        #   split/join sessão ↔ docs Atlas (fotos/anotações em `media`; keepPhotoMeta)
 │   ├── mongo-store.mjs            #   D-S5 em MongoDB (db `asbuildo`)
 │   ├── mongo-client.mjs           #   MongoClient único (pool pequeno, servidor de campo)
 │   ├── ensure-mongo.mjs           #   cria db/coleções/índices/validadores
@@ -940,12 +944,12 @@ asbuildo/
 ├── test/                          # node:test + Playwright E2E — 101 arquivos *.test.js (§11)
 │
 ├── docs/
-│   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, hierarquia, modo, sync Atlas)
+│   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-VIGENTE.md           #   plano vigente (backlog vazio; D-S5 feito)
+│   ├── PLANO-VIGENTE.md           #   plano vigente (backlog vazio; D-S5 + anotações Atlas)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
-│   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync LAN (2026-08-31)
-│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` no Atlas (projects/sessions/media/snapshots)
+│   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync (Atlas, keepPhotoMeta, Anotar/Excluir)
+│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` (projects/sessions/media/snapshots; anotações)
 │   └── AUDITORIA-COMPLETA-2026-08-31.md  # ata da auditoria (não reescrever achados)
 │
 ├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
@@ -995,6 +999,7 @@ asbuildo/
 29. **Ritual de campo (02/09/2026):** token de sync em `localStorage` (migra `sessionStorage` legado); Home pré-preenche e confere status em silêncio. GUIA-DE-CAMPO §2 passou a ser um único ritual (atalho Asbuildo no PC + WebAPK na URL Tailscale + token colado uma vez no tablet/celular). Vale igual na versão mobile.
 30. **MongoDB `asbuildo` (02/09/2026):** persistência D-S5 no Atlas (mesmo cluster do Cruzeiro, database próprio). Coleções `projects` / `sessions` / `media` / `snapshots`; fotos fora do body. Spec: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 31. **Sync online automático + atalho visível (02/09/2026):** `syncOnlineNow` sobe ao gravar e baixa cômodos ausentes na Home / ao voltar online. UI **Sync (Atlas)**. `start-asbuildo.bat` deixa a janela aberta com os logs (não mais tela preta minimizada).
+32. **Anotar / Excluir em qualquer modo + Atlas (02/09/2026):** o lightbox (originais, croquis Imagine, anexos de etapa) liga **Anotar** e **Excluir** no Escopo, Guiado, Lista livre e Profissional — o modo não muda as fotos. A marcação vira foto nova; exclusão prune `media`. Sync de medidas usa `keepPhotoMeta`; o store lê o envelope cru (`rawSessionFromSyncBody`) para o hydrate não apagar JPEG restante. `persistAndSyncPhotos` sobe bytes na hora.
 
 ---
 

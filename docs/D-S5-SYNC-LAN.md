@@ -37,7 +37,7 @@ flowchart LR
 | Auth | Token longo opt-in (`ASBUILDO_SYNC_TOKEN`) |
 | Bind | Default loopback; `HOST=0.0.0.0` só com token ≥ 16 chars |
 | Conflitos | Reusar `mergeSessionBodies` / `mergeImportedSession` (não CRDT) |
-| Fotos | Push sem mídia por default; opção com fotos + body cap |
+| Fotos | Push de medidas sem JPEG (`keepPhotoMeta`: ids ficam). Anotar/excluir sobe ou apaga `media` na hora. Checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
 
 ---
 
@@ -113,11 +113,12 @@ Comportamento do servidor:
 UI na Home (`#sync-lan-panel`):
 
 - campo token (`localStorage` `asbuildo_sync_token_v1`; cola **uma vez** no WebAPK — tablet e celular; Home pré-preenche)
-- **sync automático:** ao gravar (debounce 1,5 s, sem foto), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano
+- **sync automático:** ao gravar (debounce 1,5 s, medidas sem JPEG — `keepPhotoMeta` preserva ids em `media`), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano
+- **Anotar / Excluir** (qualquer modo): `persistAndSyncPhotos` → `includePhoto: true`; exclusão prune na coleção `media`
 - **Conferir status** + select de ambientes no PC
-- **Enviar** / **Puxar como novo** / **Puxar e mesclar** — forçar; checkbox **Incluir fotos** (off no automático)
+- **Enviar** / **Puxar como novo** / **Puxar e mesclar** — forçar; checkbox **Incluir fotos** (off no automático de medidas)
 
-Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in com cap 8–16 MB. Launcher: `start-asbuildo.bat` deixa a janela **visível** (não minimizar).
+Push: `buildSessionFile(session, { includePhoto, keepPhotoMeta: !includePhoto })`. Sem bytes, o store **não** apaga JPEGs ainda referenciados. Cap 8–16 MB com mídia. Launcher: `start-asbuildo.bat` deixa a janela **visível** (não minimizar).
 
 ---
 
@@ -129,7 +130,7 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in c
   - com token: peer LAN pode `/api/sync/*` e estáticos; `/api/ai/*` ainda 403 de non-loopback
   - token errado → 401
 - `test/session-sync.test.js` — push/pull merge; `syncOnlineNow` puxa ausentes com o mesmo id
-- `test/mongo-documents.test.js` / `test/mongo-store.test.js` — split foto fora do body; CRUD in-memory
+- `test/mongo-documents.test.js` / `test/mongo-store.test.js` — split foto fora do body; CRUD in-memory; `keepPhotoMeta` não apaga mídia; exclusão no meta prune no Atlas
 
 ---
 
@@ -153,4 +154,4 @@ Push: `buildSessionFile(session, { includePhoto: false })` por default; opt-in c
 
 ---
 
-*Feito 2026-08-31: rotas + disco. 2026-09-02: Atlas `asbuildo`, token em `localStorage`, sync automático, atalho com logs visíveis. Fotos off por default; cap 8 MB (16 MB com mídia).*
+*Feito 2026-08-31: rotas + disco. 2026-09-02: Atlas `asbuildo`, token em `localStorage`, sync automático, atalho com logs visíveis. Anotar/excluir (qualquer modo) sobe ou apaga `media`; sync de medidas usa `keepPhotoMeta` (não limpa JPEG restante). Cap 8 MB (16 MB com mídia).*

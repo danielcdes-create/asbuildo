@@ -2,7 +2,6 @@
  * Store D-S5 em MongoDB (database `asbuildo`). Mesma interface de sync-store.
  */
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
-import { hydrateSession } from '../js/domain/session.js';
 import { isSafeSessionId } from './sync-store.mjs';
 import {
   COLLECTIONS,
@@ -10,6 +9,7 @@ import {
   joinSessionFromMongo,
   libraryFromSessionDocs,
   projectDocFromSessions,
+  rawSessionFromSyncBody,
   splitSessionForMongo,
 } from './mongo-documents.mjs';
 import { getAsbuildoDb } from './mongo-client.mjs';
@@ -85,13 +85,14 @@ export async function createMongoStore(opts = {}) {
   async function putSession(body, putOpts = {}) {
     const parsed = parseSessionFile(body);
     if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 };
-    const session = hydrateSession(parsed.session);
-    if (!isSafeSessionId(session.id)) {
+    const parsedSession = parsed.session;
+    if (!isSafeSessionId(parsedSession.id)) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
     }
+    const rawSession = rawSessionFromSyncBody(body, parsedSession);
     let split;
     try {
-      split = splitSessionForMongo(session, putOpts.libraryMeta || {});
+      split = splitSessionForMongo(rawSession, putOpts.libraryMeta || {});
     } catch (error) {
       return {
         ok: false,
@@ -99,15 +100,20 @@ export async function createMongoStore(opts = {}) {
         status: 400,
       };
     }
-    const prev = await sessions.findOne({ _id: session.id }, { projection: { createdAt: 1 } });
+    const prev = await sessions.findOne({ _id: rawSession.id }, { projection: { createdAt: 1 } });
     if (prev?.createdAt) split.sessionDoc.createdAt = prev.createdAt;
-    await sessions.replaceOne({ _id: session.id }, split.sessionDoc, { upsert: true });
-    await media.deleteMany({ sessionId: session.id });
-    if (split.media.length) await media.insertMany(split.media, { ordered: false });
+    await sessions.replaceOne({ _id: rawSession.id }, split.sessionDoc, { upsert: true });
+    for (const row of split.media) {
+      await media.replaceOne({ _id: row._id }, row, { upsert: true });
+    }
+    await media.deleteMany({
+      sessionId: rawSession.id,
+      _id: { $nin: split.referencedMediaIds || [] },
+    });
     if (split.sessionDoc.projectId) {
       await rebuildOneProject(split.sessionDoc.projectId, split.sessionDoc.projectName);
     }
-    return { ok: true, id: session.id, entry: split.entry };
+    return { ok: true, id: rawSession.id, entry: split.entry };
   }
 
   async function deleteSession(id) {

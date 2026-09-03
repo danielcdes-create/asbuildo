@@ -198,7 +198,7 @@ def header_footer(canvas, doc):
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-02 · docs/GUIA-DE-CAMPO.md")
+    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-02 · Anotar/Excluir · docs/GUIA-DE-CAMPO.md")
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -380,7 +380,9 @@ def build():
         [
             "<b>Onde estou medindo</b> — obra + nome do cômodo (pode ajustar).",
             "<b>Fotos amplas</b> (1–5, anti-horário desde a entrada) — "
-            "<b>obrigatório</b> para Medir.",
+            "<b>obrigatório</b> para Medir. Toque a foto → <b>Anotar</b> "
+            "(vira foto nova, vai ao Atlas) ou <b>Excluir</b> (some do aparelho "
+            "e do Mongo). Vale no Escopo e em Guiado / Lista / Profissional.",
             "<b>Notas do local</b> — opcional.",
             "<b>Como medir este cômodo</b> — painel compacto (ajuste se mudou de ideia).",
             "<b>Checklist</b> — perfil/módulos/quantidades "
@@ -396,6 +398,8 @@ def build():
         "<b>Guiado:</b> passo a passo (segurança → convenção → pontos).",
         "<b>Lista livre:</b> toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.",
         "<b>Profissional:</b> “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.",
+        "Toque uma foto (original, croqui Imagine ou anexo da etapa) para "
+        "<b>Anotar</b> ou <b>Excluir</b> — igual nos três modos.",
         "Em cada ponto numérico: <b>3 leituras</b> (ou <b>N/A</b> se não existir).",
         "Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.",
         "Spread alto: reconverja <b>ou</b> “Aceitar assim mesmo” (fica ressalva nos exports).",

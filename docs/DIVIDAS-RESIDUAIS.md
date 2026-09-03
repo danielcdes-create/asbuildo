@@ -112,6 +112,7 @@ Nenhuma dívida de código aberta. P1–P3 históricos (incluindo D-S5) estão f
 - **Ritual de campo (02/09/2026):** token de sync em `localStorage` (WebAPK tablet/celular); GUIA-DE-CAMPO §2 = atalho PC + ícone + token já no aparelho.
 - **MongoDB `asbuildo` (02/09/2026):** mesmo cluster Atlas do Cruzeiro, database próprio (`projects`/`sessions`/`media`/`snapshots`). D-S5 grava no Atlas quando `MONGO_URI` está no `.env`. [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 - **Sync online automático + atalho visível (02/09/2026):** `syncOnlineNow` (gravar / Home / voltar online); UI **Sync (Atlas)**; `start-asbuildo.bat` com logs na janela (não minimizado).
+- **Anotar / Excluir em qualquer modo + Atlas (02/09/2026):** lightbox (`#photo-lightbox-annotate` / `#photo-lightbox-delete`) no Escopo, Guiado, Lista livre, Profissional e anexos de etapa. A marcação vira foto nova (`addWidePhoto` / `addClarifiedPhoto` / `addStepAttachment`); **Excluir** remove do aparelho e prune `media` no Mongo. Sync de medidas usa `keepPhotoMeta` (ids sem JPEG) para não apagar mídia restante. `persistAndSyncPhotos` sobe bytes na hora.
 
 ---
 

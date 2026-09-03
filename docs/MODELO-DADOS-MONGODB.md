@@ -14,7 +14,8 @@ O PWA é **offline-first com sync online**: cada aparelho trabalha no `localStor
 |------------|--------|-----------|
 | Home (lista obras/cômodos) | `sessions.find({}, { body: 0 }).sort({ updatedAt: -1 })` | índice no próprio documento de sessão + resumo em `projects.rooms` |
 | Abrir cômodo | `sessions.findOne({ _id })` + opcional `media.find({ sessionId })` | corpo sem foto; bytes à parte |
-| Salvar (push D-S5) | `replaceOne` sessão + `deleteMany`/`insertMany` mídia + upsert projeto | uma sessão = um documento |
+| Salvar (push D-S5) | `replaceOne` sessão + upsert das fotos com bytes + `deleteMany` dos ids que saíram (`referencedMediaIds`) | uma sessão = um documento; sync sem JPEG **não** limpa `media` restante |
+| Anotar / Excluir | mesma query de salvar, com `includePhoto: true` | anotação = documento novo em `media`; exclusão tira o `_id` da sessão e o prune apaga o JPEG |
 | Puxar sem foto | só `sessions` | padrão D-S5 |
 | Recuperação | `snapshots.find({ sessionId }).sort({ savedAt: -1 })` | já era lean (sem foto) |
 
@@ -61,9 +62,9 @@ Um-para-poucos cômodos (casa: dezenas, teto 200 no validador). Resumo embutido 
 
 Índices: `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }`.
 
-### `media` — Fotos (outlier)
+### `media` — Fotos e anotações (outlier)
 
-Um documento por foto/anexo. Cap de produto: 5 amplas × ≤ 750 KB.
+Um documento por foto, croqui Imagine **ou anotação**. A marcação (seta/círculo/texto) **não** é overlay: vira uma foto nova (`kind` wide / clarified / attachment, `fileName` com “(anotada)”). Cap de produto: 5 amplas × ≤ 750 KB. **Excluir** no lightbox (qualquer modo) tira o id da sessão e o `putSession` faz `deleteMany({ sessionId, _id: { $nin: referencedMediaIds } })`. Sync automático de medidas manda só ids (`keepPhotoMeta`); `hydrateSession` descartaria esses stubs — o store usa o envelope cru (`rawSessionFromSyncBody`) para não apagar JPEG ainda referenciado.
 
 ```
 {
@@ -112,4 +113,4 @@ npm start               # ou atalho Asbuildo (janela visível)
 
 Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 4 evolui no domain).
 
-Código: `scripts/mongo-documents.mjs` (split/join), `scripts/mongo-store.mjs` (interface D-S5), `scripts/ensure-mongo.mjs` (DDL).
+Código: `scripts/mongo-documents.mjs` (split/join + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5), `scripts/ensure-mongo.mjs` (DDL). Cliente: `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).

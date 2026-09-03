@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-02 (ritual: atalho visível + WebAPK + token uma vez + sync automático no Atlas).
+**Atualizado:** 2026-09-02 (ritual + Anotar/Excluir em qualquer modo, persistido no Atlas).
 
 ---
 
@@ -82,7 +82,7 @@ Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 Ordem na tela:
 
 1. **Onde estou medindo** — obra + nome do cômodo (pode ajustar).  
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir.  
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Toque a foto → **Anotar** (vira foto nova, vai ao Atlas) ou **Excluir** (some do aparelho e do Mongo). Vale no Escopo e em Guiado / Lista / Profissional.  
 3. **Notas do local** — opcional.  
 4. **Como medir este cômodo** — painel compacto (ajuste se mudou de ideia).  
 5. **Checklist** — perfil/módulos/quantidades (no Profissional, só o que fica fora do percurso).  
@@ -93,6 +93,7 @@ Ordem na tela:
 - **Guiado:** passo a passo (segurança → convenção → pontos).  
 - **Lista livre:** toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.  
 - **Profissional:** “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.  
+- Toque uma foto (original, croqui Imagine ou anexo da etapa) para **Anotar** ou **Excluir** — igual nos três modos.  
 - Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).  
 - Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.  
 - Spread alto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).  
@@ -157,13 +158,15 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **As-built** | Valor de registro (média ou mediana se outlier) |
 | **Seguro** | Mínimo das 3 leituras (móvel precisa caber) |
 | **Spread** | Máx − mín; se alto → recoleta ou “Aceitar assim mesmo” |
+| **Anotar** | Toque a foto → seta/círculo/texto; vira foto nova (Atlas) |
+| **Excluir** | Some do aparelho e do Mongo — originais, croquis e anexos |
 
 ---
 
 ## 7. Checklist de 2 minutos (fim da visita)
 
 - [ ] Todos os cômodos da obra criados e nomeados  
-- [ ] Fotos amplas no Escopo (e anexos nos pontos críticos)  
+- [ ] Fotos amplas no Escopo (e anexos nos pontos críticos); Anotar/Excluir se precisar  
 - [ ] Sem pontos presos em recoleta sem ressalva  
 - [ ] Planta/elevação (Pro) ou croqui coerente com o percurso  
 - [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)  

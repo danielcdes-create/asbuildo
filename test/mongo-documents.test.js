@@ -8,6 +8,7 @@ import {
   isSafeMongoId,
   joinSessionFromMongo,
   libraryFromSessionDocs,
+  rawSessionFromSyncBody,
   splitSessionForMongo,
 } from '../scripts/mongo-documents.mjs';
 
@@ -46,7 +47,7 @@ describe('mongo-documents', () => {
       },
     };
 
-    const { sessionDoc, media, entry } = splitSessionForMongo(session, {
+    const { sessionDoc, media, entry, referencedMediaIds } = splitSessionForMongo(session, {
       title: 'Cozinha Mongo',
       projectId: 'proj_silva_casa',
       projectName: 'Casa Silva',
@@ -63,6 +64,37 @@ describe('mongo-documents', () => {
     assert.equal(joined.measures.wall_1_length.asBuiltMm, 3000);
     assert.match(joined.widePhotos[0].dataUrl, /^data:image\/png/);
     assert.match(joined.measures.wall_1_length.attachments[0].dataUrl, /^data:image\/png/);
+    assert.ok(referencedMediaIds.length >= 2);
+  });
+
+  it('rawSessionFromSyncBody preserva stubs keepPhotoMeta que o hydrate descartaria', () => {
+    const stubs = {
+      id: 'sess_1234567890_abcdefg',
+      widePhotos: [{ id: 'wide_1', dataUrl: '', fileName: 'a.png (anotada)' }],
+    };
+    const hydrated = { id: 'sess_1234567890_abcdefg', widePhotos: [] };
+    const raw = rawSessionFromSyncBody(
+      { format: 'asbuildo-session-v1', session: stubs },
+      /** @type {any} */ (hydrated)
+    );
+    assert.equal(raw.widePhotos.length, 1);
+    assert.equal(raw.widePhotos[0].id, 'wide_1');
+    const split = splitSessionForMongo(raw, { title: 'stubs' });
+    assert.equal(split.media.length, 0);
+    assert.equal(split.referencedMediaIds.length, 1);
+  });
+
+  it('keepPhotoMeta: ids ficam no body mesmo sem dataUrl', () => {
+    let session = createSession();
+    session = addWidePhoto(session, { dataUrl: TINY_PNG, fileName: 'foto.png' }).session;
+    const stubs = session.widePhotos.map((p) => ({ ...p, dataUrl: '' }));
+    const split = splitSessionForMongo(
+      { ...session, widePhotos: stubs },
+      { title: session.roomName }
+    );
+    assert.equal(split.media.length, 0);
+    assert.equal(split.referencedMediaIds.length, 1);
+    assert.equal(split.sessionDoc.body.widePhotos[0].id, session.widePhotos[0].id);
   });
 
   it('libraryFromSessionDocs ordena por updatedAt e omite activeId órfão', () => {

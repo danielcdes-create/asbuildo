@@ -191,17 +191,30 @@
         >
           ×
         </button>
-        <button
-          type="button"
-          class="photo-lightbox-annotate"
-          id="photo-lightbox-annotate"
-          hidden
-          data-i18n="aria.annotatePhoto"
-          data-i18n-attr="aria-label"
-          aria-label="Anotar esta foto (seta, círculo, texto)"
-        >
-          ✎ Anotar
-        </button>
+        <div class="photo-lightbox-actions">
+          <button
+            type="button"
+            class="photo-lightbox-annotate"
+            id="photo-lightbox-annotate"
+            hidden
+            data-i18n="aria.annotatePhoto"
+            data-i18n-attr="aria-label"
+            aria-label="Anotar esta foto (seta, círculo, texto)"
+          >
+            ✎ Anotar
+          </button>
+          <button
+            type="button"
+            class="secondary photo-lightbox-delete"
+            id="photo-lightbox-delete"
+            hidden
+            data-i18n="aria.deletePhoto"
+            data-i18n-attr="aria-label"
+            aria-label="Excluir esta foto"
+          >
+            Excluir
+          </button>
+        </div>
         <button
           type="button"
           class="photo-lightbox-nav photo-lightbox-prev"

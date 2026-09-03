@@ -14,29 +14,37 @@ export { SESSION_SCHEMA_VERSION };
 /**
  * Monta o payload do arquivo de sessão (o que o usuário baixa/envia).
  * @param {import('./session.js').Session} session
- * @param {{ includePhoto?: boolean }} [opts]
+ * @param {{ includePhoto?: boolean, keepPhotoMeta?: boolean }} [opts]
  * @returns {object}
  */
 export function buildSessionFile(session, opts = {}) {
   // Privacidade por padrão: mídia só entra mediante escolha explícita.
   const includePhoto = opts.includePhoto === true;
+  const keepPhotoMeta = opts.keepPhotoMeta === true;
   /** @type {import('./session.js').Session} */
   let body = session;
   if (!includePhoto && session) {
+    const stripBytes = (p) =>
+      p && typeof p === 'object' ? { ...p, dataUrl: '' } : p;
     /** @type {Record<string, import('./session.js').MeasureEntry>} */
     const measures = {};
     for (const [k, m] of Object.entries(session.measures || {})) {
       if (!m || typeof m !== 'object') continue;
-      measures[k] = { ...m, attachments: [] };
+      measures[k] = {
+        ...m,
+        attachments: keepPhotoMeta ? (m.attachments || []).map(stripBytes) : [],
+      };
     }
     body = {
       ...session,
-      widePhotoDataUrl: null,
-      widePhotoName: session.widePhotoName
-        ? `${session.widePhotoName} (foto omitida no arquivo)`
-        : '(foto omitida no arquivo)',
-      widePhotos: [],
-      clarifiedPhotos: [],
+      widePhotoDataUrl: keepPhotoMeta ? (session.widePhotoDataUrl ? '' : null) : null,
+      widePhotoName: keepPhotoMeta
+        ? session.widePhotoName
+        : session.widePhotoName
+          ? `${session.widePhotoName} (foto omitida no arquivo)`
+          : '(foto omitida no arquivo)',
+      widePhotos: keepPhotoMeta ? (session.widePhotos || []).map(stripBytes) : [],
+      clarifiedPhotos: keepPhotoMeta ? (session.clarifiedPhotos || []).map(stripBytes) : [],
       measures,
     };
   }

@@ -14,8 +14,10 @@ let lightboxItems = [];
 let lightboxIndex = 0;
 /** @type {HTMLElement|null} */
 let openerElement = null;
-/** @type {((index: number, item: { src: string, caption: string }) => void)|null} */
+/** @type {((index: number, item: { src: string, caption: string, id?: string }) => void)|null} */
 let onAnnotate = null;
+/** @type {((index: number, item: { src: string, caption: string, id?: string }) => void)|null} */
+let onRemove = null;
 /** @type {Array<{ el: Element, inert: boolean, ariaHidden: string|null, tabIndex: string|null }>} */
 let backgroundState = [];
 /** @type {((ev: KeyboardEvent) => void)|null} */
@@ -27,8 +29,9 @@ let keyHandler = null;
 function lockBackground(doc) {
   backgroundState = [];
   const box = doc.getElementById('photo-lightbox');
+  const skip = new Set(['photo-lightbox', 'photo-annotator']);
   for (const child of doc.body.children) {
-    if (child === box || !(child instanceof HTMLElement)) continue;
+    if (!(child instanceof HTMLElement) || skip.has(child.id) || child === box) continue;
     const entry = {
       el: child,
       inert: child.inert,
@@ -79,7 +82,14 @@ function refreshLightboxView() {
   const els = getLightboxElements(doc);
   const it = lightboxItems[lightboxIndex];
   if (!els.box || !it) return;
-  renderLightboxSlide(els, it, lightboxIndex, lightboxItems.length, Boolean(onAnnotate));
+  renderLightboxSlide(
+    els,
+    it,
+    lightboxIndex,
+    lightboxItems.length,
+    Boolean(onAnnotate),
+    Boolean(onRemove)
+  );
 }
 
 function lightboxStep(delta) {
@@ -92,7 +102,10 @@ function lightboxStep(delta) {
  * @param {{ src: string, caption: string }[]} items
  * @param {number} [startIndex]
  * @param {HTMLElement|null} [opener]
- * @param {{ onAnnotate?: (index: number, item: { src: string, caption: string }) => void }} [opts]
+ * @param {{
+ *   onAnnotate?: (index: number, item: { src: string, caption: string, id?: string }) => void,
+ *   onRemove?: (index: number, item: { src: string, caption: string, id?: string }) => void,
+ * }} [opts]
  */
 export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {}) {
   const list = (items || []).filter((it) => isSafeImageDataUrl(it?.src));
@@ -104,6 +117,7 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
       ? opener
       : /** @type {HTMLElement|null} */ (document.activeElement);
   onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
+  onRemove = typeof opts?.onRemove === 'function' ? opts.onRemove : null;
 
   const els = getLightboxElements();
   if (!els.box) return;
@@ -129,6 +143,7 @@ export function closePhotoLightbox() {
   lightboxItems = [];
   lightboxIndex = 0;
   onAnnotate = null;
+  onRemove = null;
   unlockBackground();
   try {
     document.body.style.overflow = '';
@@ -165,16 +180,27 @@ export function wirePhotoLightbox(root = document) {
     // Fecha o lightbox ANTES de chamar onAnnotate: lockBackground() marca
     // #photo-annotator (irmão de #photo-lightbox no body) como inert
     // enquanto o lightbox está aberto, deixando o anotador aberto porém
-    // travado para clique/teclado (achado bloqueante da revisão adversarial
-    // ao implementar esta função) — fechando primeiro, unlockBackground()
-    // libera o overlay do anotador antes dele aparecer. Também evita que
-    // Escape feche os dois overlays de uma vez (o lightbox já estará
-    // hidden quando o handler de Escape do anotador rodar).
+    // travado para clique/teclado — fechando primeiro, unlockBackground()
+    // libera o overlay do anotador antes dele aparecer.
     const cb = onAnnotate;
     const idx = lightboxIndex;
     const item = lightboxItems[idx];
     closePhotoLightbox();
     cb?.(idx, item);
+  });
+  getLightboxElements(root).deleteBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    const cb = onRemove;
+    const idx = lightboxIndex;
+    const item = lightboxItems[idx];
+    if (!cb || !item) return;
+    const ok =
+      typeof globalThis.confirm === 'function'
+        ? globalThis.confirm('Excluir esta foto? Não dá para desfazer.')
+        : true;
+    if (!ok) return;
+    closePhotoLightbox();
+    cb(idx, item);
   });
 
   keyHandler = (ev) => {

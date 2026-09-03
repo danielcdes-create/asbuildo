@@ -8,6 +8,8 @@ import {
   listClarifiedPhotos,
   addWidePhoto,
   removeWidePhoto,
+  addClarifiedPhoto,
+  removeClarifiedPhoto,
   removeStepAttachment,
   normalizeAttachments,
   addStepAttachment,
@@ -38,6 +40,8 @@ export function createPhotoGalleries(api) {
     return listWidePhotos(getSession()).map((p, i) => ({
       src: p.dataUrl,
       caption: `Original ${i + 1} · ${p.fileName} · anti-horário`,
+      id: p.id,
+      kind: 'wide',
     }));
   }
 
@@ -45,7 +49,40 @@ export function createPhotoGalleries(api) {
     return listClarifiedPhotos(getSession()).map((p, i) => ({
       src: p.dataUrl,
       caption: `Croqui Imagine ${i + 1} · ${p.fileName}`,
+      id: p.id,
+      kind: 'clarified',
     }));
+  }
+
+  function refreshPhotoSurfaces() {
+    renderWidePhotoGallery();
+    renderClarifiedGalleries();
+    renderSessionPhotoStrips();
+    void api.refreshAiStatus?.();
+  }
+
+  function persistAndSyncPhotos() {
+    api.persist();
+    void api.library?.pushActiveToSync?.({ includePhoto: true });
+  }
+
+  function lightboxHandlersForKind(kind) {
+    return {
+      onAnnotate: (index) => {
+        if (kind === 'wide') onAnnotateWidePhoto(index);
+        else onAnnotateClarifiedPhoto(index);
+      },
+      onRemove: (_index, item) => {
+        if (!item?.id) return;
+        if (kind === 'wide') {
+          store.setState({ session: removeWidePhoto(getSession(), item.id) });
+        } else {
+          store.setState({ session: removeClarifiedPhoto(getSession(), item.id) });
+        }
+        persistAndSyncPhotos();
+        refreshPhotoSurfaces();
+      },
+    };
   }
 
   function renderWidePhotoGallery() {
@@ -62,14 +99,11 @@ export function createPhotoGalleries(api) {
       ariaPrefix: 'Abrir foto',
       emptyHtml:
         '<p class="step-photo-empty">Nenhuma foto ainda. Adicione 1 a 5 fotos no sentido <strong>anti-horário desde a entrada</strong>.</p>',
-      onOpen: (idx, el) =>
-        openPhotoLightbox(items, idx, el, { onAnnotate: (index) => onAnnotateWidePhoto(index) }),
+      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide')),
       onRemove: (id) => {
         store.setState({ session: removeWidePhoto(getSession(), id) });
-        api.persist();
-        renderWidePhotoGallery();
-        renderSessionPhotoStrips();
-        void api.refreshAiStatus();
+        persistAndSyncPhotos();
+        refreshPhotoSurfaces();
         const msg = $('intake-session-msg');
         if (msg) {
           msg.className = 'alert success';
@@ -115,12 +149,56 @@ export function createPhotoGalleries(api) {
       return;
     }
     store.setState({ session: res.session });
-    api.persist();
-    renderWidePhotoGallery();
-    renderSessionPhotoStrips();
+    persistAndSyncPhotos();
+    refreshPhotoSurfaces();
     if (msg) {
       msg.className = 'alert success';
       msg.textContent = 'Foto anotada salva como nova foto.';
+      msg.classList.remove('hidden');
+    }
+  }
+
+  function onAnnotateClarifiedPhoto(index) {
+    const photo = listClarifiedPhotos(getSession())[index];
+    if (!photo) return;
+    openPhotoAnnotator(photo.dataUrl, {
+      onSave: (annotatedDataUrl) => {
+        void onClarifiedPhotoAnnotated(photo, annotatedDataUrl);
+      },
+      onCancel: () => {},
+    });
+  }
+
+  async function onClarifiedPhotoAnnotated(sourcePhoto, annotatedDataUrl) {
+    const compressed = await compressPhotoDataUrl(annotatedDataUrl);
+    const msg = $('intake-session-msg') || $('measure-msg');
+    if (!compressed.ok) {
+      if (msg) {
+        msg.className = 'alert error';
+        msg.textContent = compressed.warning || 'Não foi possível salvar a marcação.';
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
+    const res = addClarifiedPhoto(getSession(), {
+      dataUrl: compressed.dataUrl,
+      fileName: `${sourcePhoto.fileName || 'croqui'} (anotado)`,
+      sourceIndex: sourcePhoto.sourceIndex,
+    });
+    if (!res.ok) {
+      if (msg) {
+        msg.className = 'alert error';
+        msg.textContent = res.reason || 'Não foi possível salvar a marcação.';
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
+    store.setState({ session: res.session });
+    persistAndSyncPhotos();
+    refreshPhotoSurfaces();
+    if (msg) {
+      msg.className = 'alert success';
+      msg.textContent = 'Croqui anotado salvo como nova foto.';
       msg.classList.remove('hidden');
     }
   }
@@ -133,14 +211,19 @@ export function createPhotoGalleries(api) {
     if (countEl) countEl.textContent = list.length ? `${list.length} croqui(s)` : '';
     const items = buildClarifiedLightboxItems();
     fillPhotoGallery(gallery, list, {
-      removable: false,
+      removable: true,
       className: 'wide-photo-thumb ai-clarified-thumb',
       ariaPrefix: 'Abrir croqui Imagine',
       emptyHtml:
         opts.emptyHtml !== undefined
           ? opts.emptyHtml
           : '<p class="session-photos-empty">Ainda sem croqui Imagine. Rode “Analisar fotos…” no início.</p>',
-      onOpen: (idx, el) => openPhotoLightbox(items, idx, el),
+      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('clarified')),
+      onRemove: (id) => {
+        store.setState({ session: removeClarifiedPhoto(getSession(), id) });
+        persistAndSyncPhotos();
+        refreshPhotoSurfaces();
+      },
     });
   }
 
@@ -163,11 +246,16 @@ export function createPhotoGalleries(api) {
     const list = listWidePhotos(getSession());
     const items = buildWideLightboxItems();
     fillPhotoGallery(gallery, list, {
-      removable: false,
+      removable: true,
       className: 'wide-photo-thumb',
       ariaPrefix: 'Abrir original',
       emptyHtml: '<p class="session-photos-empty">Sem fotos originais.</p>',
-      onOpen: (idx, el) => openPhotoLightbox(items, idx, el),
+      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide')),
+      onRemove: (id) => {
+        store.setState({ session: removeWidePhoto(getSession(), id) });
+        persistAndSyncPhotos();
+        refreshPhotoSurfaces();
+      },
     });
   }
 
@@ -208,6 +296,8 @@ export function createPhotoGalleries(api) {
     const items = list.map((p, i) => ({
       src: p.dataUrl,
       caption: `Anexo ${i + 1} da etapa · ${p.fileName}`,
+      id: p.id,
+      kind: 'attachment',
     }));
     fillPhotoGallery(gallery, list, {
       removable: true,
@@ -218,10 +308,16 @@ export function createPhotoGalleries(api) {
       onOpen: (idx, el) =>
         openPhotoLightbox(items, idx, el, {
           onAnnotate: (index) => onAnnotateStepAttachment(stepId, index),
+          onRemove: (_index, item) => {
+            if (!item?.id) return;
+            store.setState({ session: removeStepAttachment(getSession(), stepId, item.id) });
+            persistAndSyncPhotos();
+            renderStepAttachments(stepId);
+          },
         }),
       onRemove: (id) => {
         store.setState({ session: removeStepAttachment(getSession(), stepId, id) });
-        api.persist();
+        persistAndSyncPhotos();
         renderStepAttachments(stepId);
       },
     });
@@ -263,7 +359,7 @@ export function createPhotoGalleries(api) {
       return;
     }
     store.setState({ session: res.session });
-    api.persist();
+    persistAndSyncPhotos();
     renderStepAttachments(stepId);
     if (msg) {
       msg.className = 'alert success';
@@ -293,7 +389,7 @@ export function createPhotoGalleries(api) {
       store.setState({ session: res.session });
       added += 1;
     }
-    api.persist();
+    persistAndSyncPhotos();
     if (msg && added > 0) {
       msg.className = 'alert success';
       msg.textContent = `${added} foto(s) anexada(s) a “${step.title}”.`;

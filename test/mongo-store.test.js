@@ -9,14 +9,18 @@ import { createMongoStore } from '../scripts/mongo-store.mjs';
 
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+/** Outro 1×1 (pixel distinto) — addWidePhoto recusa dataUrl duplicada. */
+const TINY_PNG_B =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 function matchFilter(filter, doc) {
   if (!filter || Object.keys(filter).length === 0) return true;
+  if (filter.sessionId !== undefined && doc.sessionId !== filter.sessionId) return false;
   if (filter._id && typeof filter._id === 'object' && filter._id.$nin) {
-    return !filter._id.$nin.includes(doc._id);
+    if (filter._id.$nin.includes(doc._id)) return false;
+  } else if (filter._id !== undefined) {
+    if (doc._id !== filter._id) return false;
   }
-  if (filter._id !== undefined) return doc._id === filter._id;
-  if (filter.sessionId !== undefined) return doc.sessionId === filter.sessionId;
   if (
     filter.projectId &&
     typeof filter.projectId === 'object' &&
@@ -164,5 +168,45 @@ describe('mongo-store CRUD', () => {
     assert.equal(missing.status, 404);
     const empty = await store.readLibrary();
     assert.equal(empty.entries.length, 0);
+  });
+
+  it('put sem bytes (keepPhotoMeta) não apaga mídia; exclusão no meta remove do Atlas', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Anotacao Atlas' };
+    const a = addWidePhoto(session, { dataUrl: TINY_PNG, fileName: 'a.png' });
+    assert.equal(a.ok, true);
+    session = a.session;
+    const b = addWidePhoto(session, { dataUrl: TINY_PNG_B, fileName: 'b.png (anotada)' });
+    assert.equal(b.ok, true);
+    session = b.session;
+    const ids = session.widePhotos.map((p) => p.id);
+    assert.equal(ids.length, 2);
+
+    const first = await store.putSession(buildSessionFile(session, { includePhoto: true }));
+    assert.equal(first.ok, true, first.error);
+    const full = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(full.envelope.session.widePhotos.length, 2);
+    assert.equal(
+      full.envelope.session.widePhotos.some((p) => /anotada/.test(p.fileName)),
+      true
+    );
+
+    const metaOnly = buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true });
+    assert.doesNotMatch(JSON.stringify(metaOnly.session.widePhotos), /data:image/);
+    assert.equal(metaOnly.session.widePhotos.length, 2);
+    const kept = await store.putSession(metaOnly);
+    assert.equal(kept.ok, true, kept.error);
+    const still = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(still.envelope.session.widePhotos.length, 2);
+    assert.match(still.envelope.session.widePhotos[0].dataUrl, /^data:image/);
+
+    session = { ...session, widePhotos: session.widePhotos.filter((p) => p.id === ids[0]) };
+    const afterDelete = await store.putSession(
+      buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true })
+    );
+    assert.equal(afterDelete.ok, true, afterDelete.error);
+    const one = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(one.envelope.session.widePhotos.length, 1);
+    assert.equal(one.envelope.session.widePhotos[0].id, ids[0]);
   });
 });

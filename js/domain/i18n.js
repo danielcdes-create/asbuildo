@@ -619,6 +619,10 @@ const STATIC_STRINGS = {
     'pt-BR': 'Anotar esta foto (seta, círculo, texto)',
     'en-US': 'Annotate this photo (arrow, circle, text)',
   },
+  'aria.deletePhoto': {
+    'pt-BR': 'Excluir esta foto',
+    'en-US': 'Delete this photo',
+  },
   'aria.annotatorClose': {
     'pt-BR': 'Fechar editor de marcação',
     'en-US': 'Close markup editor',

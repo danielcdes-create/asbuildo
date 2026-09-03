@@ -427,6 +427,8 @@ export {
   normalizeClarifiedPhotos,
   listClarifiedPhotos,
   setClarifiedPhotosFromPipeline,
+  addClarifiedPhoto,
+  removeClarifiedPhoto,
 } from './sessionPhotos.js';
 
 // --- Escopo: perfil, módulos, quantidades — sessionScope.js ---

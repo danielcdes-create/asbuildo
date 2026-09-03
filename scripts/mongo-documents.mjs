@@ -54,6 +54,27 @@ function asIso(value) {
 }
 
 /**
+ * Sessão crua do envelope D-S5, antes do hydrate.
+ * `keepPhotoMeta` manda ids com `dataUrl` vazio; `hydrateSession` descarta
+ * esses stubs e um prune pelos ids hidratados apagaria a coleção `media`.
+ * @param {unknown} body
+ * @param {import('../js/domain/session.js').Session} parsedSession
+ */
+export function rawSessionFromSyncBody(body, parsedSession) {
+  if (body && typeof body === 'object' && /** @type {{ session?: unknown }} */ (body).session) {
+    const envelope = /** @type {{ session: Record<string, unknown> }} */ (body).session;
+    if (envelope && typeof envelope === 'object') {
+      const sid =
+        typeof envelope.id === 'string' && envelope.id.trim()
+          ? envelope.id.trim()
+          : parsedSession.id;
+      return { ...envelope, id: sid };
+    }
+  }
+  return parsedSession;
+}
+
+/**
  * @param {import('../js/domain/session.js').Session} session
  * @param {{ title?: string, projectId?: string, projectName?: string }} [meta]
  */
@@ -64,16 +85,23 @@ export function splitSessionForMongo(session, meta = {}) {
   }
   /** @type {object[]} */
   const media = [];
+  /** @type {string[]} */
+  const referencedMediaIds = [];
+  const raw = session && typeof session === 'object' ? session : {};
+  const rawMeasures =
+    raw.measures && typeof raw.measures === 'object' ? raw.measures : hydrated.measures;
   const measures = {};
-  for (const [stepId, entry] of Object.entries(hydrated.measures || {})) {
+  for (const [stepId, entry] of Object.entries(rawMeasures || {})) {
     if (!entry || typeof entry !== 'object') continue;
     const attachments = [];
     for (const att of entry.attachments || []) {
       if (!att || typeof att !== 'object') continue;
+      const attId = String(att.id || `${stepId}_${attachments.length + 1}`);
+      const mediaKey = `${hydrated.id}::att::${attId}`.slice(0, 80);
+      referencedMediaIds.push(mediaKey);
       if (isSafeImageDataUrl(att.dataUrl)) {
-        const attId = String(att.id || `${stepId}_${media.length + 1}`);
         media.push({
-          _id: `${hydrated.id}::att::${attId}`.slice(0, 80),
+          _id: mediaKey,
           sessionId: hydrated.id,
           kind: MEDIA_KIND.attachment,
           stepId,
@@ -85,18 +113,21 @@ export function splitSessionForMongo(session, meta = {}) {
           sourceIndex: null,
         });
       }
-      attachments.push({ ...att, dataUrl: '' });
+      attachments.push({ ...att, id: attId, dataUrl: '' });
     }
     measures[stepId] = { ...entry, attachments };
   }
 
+  const sourceWide = Array.isArray(raw.widePhotos) ? raw.widePhotos : hydrated.widePhotos || [];
   const widePhotos = [];
-  for (const photo of hydrated.widePhotos || []) {
+  for (const photo of sourceWide) {
     if (!photo || typeof photo !== 'object') continue;
     const id = String(photo.id || `wide_${widePhotos.length + 1}`);
+    const mediaKey = `${hydrated.id}::wide::${id}`.slice(0, 80);
+    referencedMediaIds.push(mediaKey);
     if (isSafeImageDataUrl(photo.dataUrl)) {
       media.push({
-        _id: `${hydrated.id}::wide::${id}`.slice(0, 80),
+        _id: mediaKey,
         sessionId: hydrated.id,
         kind: MEDIA_KIND.wide,
         stepId: null,
@@ -111,13 +142,18 @@ export function splitSessionForMongo(session, meta = {}) {
     widePhotos.push({ ...photo, id, dataUrl: '' });
   }
 
+  const sourceClarified = Array.isArray(raw.clarifiedPhotos)
+    ? raw.clarifiedPhotos
+    : hydrated.clarifiedPhotos || [];
   const clarifiedPhotos = [];
-  for (const photo of hydrated.clarifiedPhotos || []) {
+  for (const photo of sourceClarified) {
     if (!photo || typeof photo !== 'object') continue;
     const id = String(photo.id || `clarified_${clarifiedPhotos.length + 1}`);
+    const mediaKey = `${hydrated.id}::clarified::${id}`.slice(0, 80);
+    referencedMediaIds.push(mediaKey);
     if (isSafeImageDataUrl(photo.dataUrl)) {
       media.push({
-        _id: `${hydrated.id}::clarified::${id}`.slice(0, 80),
+        _id: mediaKey,
         sessionId: hydrated.id,
         kind: MEDIA_KIND.clarified,
         stepId: null,
@@ -134,8 +170,10 @@ export function splitSessionForMongo(session, meta = {}) {
 
   let widePhotoDataUrl = null;
   if (widePhotos.length === 0 && isSafeImageDataUrl(hydrated.widePhotoDataUrl)) {
+    const mediaKey = `${hydrated.id}::legacyWide`.slice(0, 80);
+    referencedMediaIds.push(mediaKey);
     media.push({
-      _id: `${hydrated.id}::legacyWide`.slice(0, 80),
+      _id: mediaKey,
       sessionId: hydrated.id,
       kind: MEDIA_KIND.legacyWide,
       stepId: null,
@@ -172,13 +210,21 @@ export function splitSessionForMongo(session, meta = {}) {
     stage: hydrated.stage || 'intake',
     schemaVersion: Number(hydrated.sessionSchemaVersion) || 4,
     measureCount: countFilledMeasures(hydrated.measures),
-    hasPhoto: media.some((m) => m.kind === MEDIA_KIND.wide || m.kind === MEDIA_KIND.legacyWide),
+    hasPhoto:
+      widePhotos.length > 0 ||
+      Boolean(widePhotoDataUrl) ||
+      media.some((m) => m.kind === MEDIA_KIND.wide || m.kind === MEDIA_KIND.legacyWide),
     guideViewMode: hydrated.guideViewMode || 'list',
     body,
     updatedAt: now,
     createdAt: asDate(hydrated.createdAt),
   };
-  return { sessionDoc: doc, media, entry: libraryEntryFromSessionDoc(doc) };
+  return {
+    sessionDoc: doc,
+    media,
+    referencedMediaIds,
+    entry: libraryEntryFromSessionDoc(doc),
+  };
 }
 
 /**

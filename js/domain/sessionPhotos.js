@@ -248,3 +248,43 @@ export function setClarifiedPhotosFromPipeline(session, clarified) {
   }
   return { ...session, clarifiedPhotos: list };
 }
+
+/**
+ * Acrescenta um croqui Imagine (anotação salva como nova foto).
+ * @param {import('./session.js').Session} session
+ * @param {{ dataUrl: string, fileName?: string, sourceIndex?: number }} photo
+ * @returns {{ ok: true, session: import('./session.js').Session }|{ ok: false, reason: string }}
+ */
+export function addClarifiedPhoto(session, photo) {
+  if (!isSafeImageDataUrl(photo?.dataUrl)) {
+    return { ok: false, reason: 'Croqui inválido.' };
+  }
+  const list = normalizeClarifiedPhotos(session);
+  if (list.length >= MAX_WIDE_PHOTOS) {
+    return { ok: false, reason: `Máximo de ${MAX_WIDE_PHOTOS} croquis.` };
+  }
+  const next = [
+    ...list,
+    {
+      id: `clar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      dataUrl: photo.dataUrl,
+      sourceIndex: Number.isFinite(Number(photo.sourceIndex))
+        ? Number(photo.sourceIndex)
+        : list.length,
+      fileName: photo.fileName || `croqui-imagine-${list.length + 1}.jpg`,
+      addedAt: new Date().toISOString(),
+    },
+  ];
+  return { ok: true, session: { ...session, clarifiedPhotos: next } };
+}
+
+/**
+ * Remove um croqui Imagine por id.
+ * @param {import('./session.js').Session} session
+ * @param {string} photoId
+ * @returns {import('./session.js').Session}
+ */
+export function removeClarifiedPhoto(session, photoId) {
+  const list = normalizeClarifiedPhotos(session).filter((p) => p.id !== photoId);
+  return { ...session, clarifiedPhotos: list };
+}
