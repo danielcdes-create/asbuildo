@@ -22,6 +22,8 @@ describe('module UI — bloco único + quantidades + info-tip', () => {
     assert.match(app, /makeInfoTipBtn/);
     // painel de hint no bloco de painéis (info-tip)
     assert.match(app, /panels\.appendChild\(hintPanel\)/);
+    assert.match(app, /qty-hint-/);
+    assert.match(app, /tQtyTitle/);
   });
 
   it('CSS: divisória só entre módulos; qty-group sem border-top', () => {

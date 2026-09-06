@@ -163,7 +163,7 @@ describe('medidas extras (custom)', () => {
     assert.equal(title, 'Vão do nicho sob a escada');
     const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
     assert.match(text, /Vão do nicho sob a escada/);
-    assert.match(text, /custom_1/);
+    assert.doesNotMatch(text, /\[custom_1\]/);
   });
 });
 

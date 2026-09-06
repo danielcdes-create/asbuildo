@@ -15,6 +15,9 @@ export const LASER_DP = Object.freeze({
   LASER: 10,
 });
 
+/** Spec Tuya `unit_switch` no D9 Pro: 0x76 = mm (captura 2026-08-30). */
+export const LASER_UNIT_MM_ENUM = 0x76;
+
 /** Spec Tuya `dis_current`: min=0 max=200000 scale=3 unit=m. */
 export const DIS_CURRENT_MIN_MM = 0;
 export const DIS_CURRENT_MAX_MM = 200000;
@@ -83,12 +86,30 @@ export function summarizeLaserDatapoints(points) {
 }
 
 /**
+ * Recusa DP 8 que não seja o enum conhecido de mm. Sem DP 8 no lote,
+ * assume mm (MEASURE costuma mandar só DP 9).
+ * @param {number | null | undefined} unitRaw
+ * @returns {LaserMmResult | { ok: true, assumed?: boolean }}
+ */
+export function laserUnitIsKnownMm(unitRaw) {
+  if (unitRaw == null) return { ok: true, assumed: true };
+  if (unitRaw === LASER_UNIT_MM_ENUM) return { ok: true, assumed: false };
+  return {
+    ok: false,
+    reason: `Trena não está em mm (DP 8 = ${unitRaw}). Volte o aparelho para milímetros — o app não converte ft/inch.`,
+  };
+}
+
+/**
  * Se o lote tiver um DP 9 medido (≠ 0), devolve os mm para preencher o campo.
+ * Recusa DP 8 desconhecido (C8) — não converte ft/inch no chute.
  * @param {LaserDatapoint[] | Iterable<LaserDatapoint>} points
  * @returns {LaserMmResult}
  */
 export function measureReadingFromDatapoints(points) {
-  const { distanceMm } = summarizeLaserDatapoints(points);
+  const { distanceMm, unitRaw } = summarizeLaserDatapoints(points);
+  const unit = laserUnitIsKnownMm(unitRaw);
+  if (!unit.ok) return unit;
   if (distanceMm == null) {
     return { ok: false, reason: 'Lote sem DP 9 (dis_current).' };
   }

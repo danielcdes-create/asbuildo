@@ -213,7 +213,7 @@ export function settingsTooltip(settings) {
     settings.heightsFromNPA
       ? 'Alturas partem do chão pronto (NPA).'
       : 'Alturas: referência customizada.',
-    `Se as 3 leituras do mesmo ponto diferirem mais que ${settings.toleranceMm} mm, pede recoleta.`,
+    `Repetição no mesmo ponto: spread > ${settings.toleranceMm} mm pede recoleta. Pé-direito/parede/vão: 3 pontos distintos — variação da obra não é erro.`,
     `Alerta projeto×as-built se |Δ| > ${settings.designToleranceMm} mm.`,
     `Export CAD/BIM em ${settings.exportUnit}.`,
     `Chapa: ${settings.materialThicknessMm} mm · fita de borda: ${settings.edgeBandMm} mm · folga global: ${settings.clearanceMm} mm.`,

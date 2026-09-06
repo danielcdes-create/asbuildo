@@ -42,6 +42,11 @@ export function normalizeWidePhotos(session) {
           typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
             ? /** @type {{ addedAt: string }} */ (a).addedAt
             : new Date().toISOString(),
+        stepId:
+          typeof (/** @type {{ stepId?: unknown }} */ (a).stepId) === 'string' &&
+          /** @type {{ stepId: string }} */ (a).stepId.trim()
+            ? /** @type {{ stepId: string }} */ (a).stepId.trim()
+            : null,
       });
       if (out.length >= MAX_WIDE_PHOTOS) break;
     }
@@ -139,6 +144,22 @@ export function addWidePhoto(session, photo) {
  */
 export function removeWidePhoto(session, photoId) {
   const list = normalizeWidePhotos(session).filter((p) => p.id !== photoId);
+  return withWidePhotos(session, list);
+}
+
+/**
+ * Amarra (ou desamarra) uma foto ampla a um ponto do guia.
+ * @param {import('./session.js').Session} session
+ * @param {string} photoId
+ * @param {string|null} stepId
+ * @returns {import('./session.js').Session}
+ */
+export function bindWidePhotoToStep(session, photoId, stepId) {
+  const list = normalizeWidePhotos(session).map((p) =>
+    p.id === photoId
+      ? { ...p, stepId: typeof stepId === 'string' && stepId.trim() ? stepId.trim() : null }
+      : p
+  );
   return withWidePhotos(session, list);
 }
 

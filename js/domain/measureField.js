@@ -5,6 +5,7 @@
  */
 
 import { finalizeTriple, DEFAULT_TOLERANCE_MM } from './consensus.js';
+import { SAMPLE_SPATIAL } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
@@ -26,13 +27,15 @@ import { normalizeDesignMm } from './designCompare.js';
  * @param {string|number|null|undefined} r3
  * @param {Partial<import('./settings.js').ProjectSettings>|null|undefined} settingsLike
  * @param {number} [toleranceMm]
+ * @param {{ sampleMode?: 'repeat'|'spatial' }} [previewOpts]
  */
-export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm) {
+export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm, previewOpts = {}) {
   const settings = createProjectSettings(settingsLike || {});
   const tol =
     typeof toleranceMm === 'number' && Number.isFinite(toleranceMm) && toleranceMm >= 0
       ? toleranceMm
       : (settings.toleranceMm ?? DEFAULT_TOLERANCE_MM);
+  const sampleMode = previewOpts?.sampleMode === SAMPLE_SPATIAL ? SAMPLE_SPATIAL : 'repeat';
   const opts = {
     unit: settings.unit,
     locale: settings.locale,
@@ -99,15 +102,16 @@ export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm) {
       toleranceMm: tol,
       registeredMm: null,
       method: null,
-      needsRecollect: !within,
+      needsRecollect: sampleMode === SAMPLE_SPATIAL ? false : !within,
       ok: false,
-      suspectIndex,
+      suspectIndex: sampleMode === SAMPLE_SPATIAL ? null : suspectIndex,
       triple: null,
+      sampleMode,
     };
   }
 
   // 3 leituras: path canônico
-  const triple = finalizeTriple(parsed[0], parsed[1], parsed[2], tol);
+  const triple = finalizeTriple(parsed[0], parsed[1], parsed[2], tol, undefined, { sampleMode });
   /** @type {number|null} */
   let suspectIndex = null;
   if (triple.suspectSpread && triple.readingsMm?.length === 3) {
@@ -139,6 +143,8 @@ export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm) {
     ok: Boolean(triple.ok),
     suspectIndex,
     triple,
+    sampleMode,
+    variationExpected: Boolean(triple.variationExpected),
   };
 }
 
@@ -206,6 +212,7 @@ export function markMeasureLater(session, measureId, notes = '') {
     safeMm: null,
     finalMm: null,
     designMm: normalizeDesignMm(prev?.designMm),
+    designFace: prev?.designFace === 'int' || prev?.designFace === 'ext' ? prev.designFace : null,
     spreadMm: null,
     usedMedianForOutlier: false,
     needsRecollect: false,
@@ -248,6 +255,7 @@ export function setMeasureInstrument(session, measureId, instrument) {
       safeMm: null,
       finalMm: null,
       designMm: null,
+      designFace: null,
       spreadMm: null,
       usedMedianForOutlier: false,
       needsRecollect: false,

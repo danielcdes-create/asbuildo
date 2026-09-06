@@ -23,7 +23,7 @@ Princípio: **dado que é lido junto fica junto**; foto é outlier (estoura 16 M
 
 ---
 
-## Coleções (4)
+## Coleções (5)
 
 Não há coleção `library` — o índice da Home sai de `sessions` (anti-padrão “coleção desnecessária”). `activeId` é do aparelho, não do Atlas.
 
@@ -81,20 +81,39 @@ Um documento por foto, croqui Imagine **ou anotação**. A marcação (seta/cír
 
 ### `snapshots` — Central de recuperação
 
-Mesmo contrato de `sessionHistory` (corpo lean, sem foto). Pronto para o próximo passo; o D-S5 hoje não grava snapshot.
+Mesmo contrato de `sessionHistory` (corpo lean, sem foto). O `syncOnlineNow` **sobe** os snapshots locais (`PUT /api/sync/snapshots/:id`) e **baixa** os que só existem no Atlas; união por `id`, teto 8 no aparelho / 32 no store. Apagar na Central manda `DELETE`. Sem o PC no atalho, o histórico continua só no `localStorage`.
 
 Índice: `{ sessionId: 1, savedAt: -1 }`.
 
+### `catalog` — Perfis personalizados
+
+Um documento `_id: "custom_profiles"`. Lista de `CustomProfileDef` (id `custom:…`, módulos, quantidades, `updatedAt`). União por id no PUT (PC e celular somam perfis; o `updatedAt` mais recente vence no mesmo id). Não é o catálogo builtin.
+
+```
+{
+  _id: "custom_profiles",
+  items: [{ id, label, description, modules, quantities, updatedAt }],
+  updatedAt
+}
+```
+
 ---
 
-## O que não vai para o Mongo
+## O que o Atlas guarda vs o que fica no aparelho
 
-| Dado | Por quê |
-|------|---------|
-| Token D-S5 (`asbuildo_sync_token_v1`) | Segredo do aparelho; cola uma vez no WebAPK |
-| Chaves Tuya BLE | Loopback-only no PC |
-| Consentimento IA | Privacidade local |
-| `activeId` da biblioteca | Qual cômodo está aberto neste browser |
+| Superfície | Atlas / `.asbuildo-data/` | Aparelho (`localStorage`) |
+|------------|---------------------------|---------------------------|
+| Obras + cômodos (medidas, Pro, settings, escopo) | `projects` + `sessions.body` | caderno offline; sobe no `syncOnlineNow`. **Excluir** no aparelho manda `DELETE` no Atlas e grava lápide (`asbuildo_sync_deleted_v1`) para o pull não devolver o cômodo |
+| Fotos / anotações / croquis | `media` | JPEG local; sync com `keepPhotoMeta` ou `includePhoto` |
+| Snapshots da Central de recuperação | `snapshots` | `asbuildo_snapshots_v1` (máx. 8) |
+| Perfis personalizados | `catalog` | `asbuildo_custom_profiles_v1` |
+| Token D-S5 | — | `asbuildo_sync_token_v1` (segredo do aparelho) |
+| Chaves Tuya BLE | — | `asbuildo_tuya_ble_v1` (PC: GET loopback) |
+| Consentimento IA / voz | — | opt-in local |
+| Prefs de campo (experiente, wake lock, onboarding) | — | só neste browser |
+| `activeId` da biblioteca | — | qual cômodo está aberto aqui |
+
+O browser **nunca** fala com o Mongo. Sem `MONGO_URI`, o Node grava o mesmo contrato em `.asbuildo-data/` (`sessions/`, `snapshots/`, `catalog.json`).
 
 ---
 
@@ -113,6 +132,6 @@ npm start               # ou atalho Asbuildo (janela visível)
 
 Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 4 evolui no domain).
 
-Código: `scripts/mongo-documents.mjs` (split/join + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5), `scripts/ensure-mongo.mjs` (DDL). Cliente: `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).
+Código: `scripts/mongo-documents.mjs` (split/join + snapshots + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5, inclusive `listSnapshots` / `putCatalog`), `scripts/ensure-mongo.mjs` (DDL). Cliente: `libraryController.syncOnlineNow` (cômodos + snapshots + catálogo) e `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).
 
 `putSession` no Atlas tem o **mesmo contrato** do store em disco: se `libraryMeta.projectId` / `title` / `projectName` vierem omitidos, o documento anterior **não é desvinculado da obra**. Trocar de obra reconstrói o `projects` antigo (some se ficou vazio) e o novo.

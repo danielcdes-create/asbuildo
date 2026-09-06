@@ -51,7 +51,7 @@ export const COUNTABLE_KINDS = {
 
 /**
  * Rótulos e tooltips dos seletores de quantidade (UI leiga).
- * shortHelp = texto sempre visível ao lado do seletor (não só hover).
+ * shortHelp = resumo curto; title = texto do painel “i” (nunca visível na linha).
  * @type {Record<string, { label: string, title: string, shortHelp?: string }>}
  */
 export const QTY_UI = {
@@ -785,6 +785,30 @@ const PROFILE_RELATIONS = {
  * @param {string|null|undefined} profileId
  * @returns {{ targetId: string, targetLabel: string, prompt: string, actionLabel: string }|null}
  */
+/**
+ * Se o usuário ligou pilar, sugere viga e sanca/rebaixo (C3).
+ * @param {SurveyScope|null|undefined} scope
+ * @returns {{ moduleId: string, prompt: string, actionLabel: string }|null}
+ */
+export function getRelatedModuleSuggestion(scope) {
+  const mods = scope?.modules && typeof scope.modules === 'object' ? scope.modules : {};
+  if (mods.pillar && !mods.beam) {
+    return {
+      moduleId: 'beam',
+      prompt: 'Há peito de viga neste cômodo? Pilar sozinho não cobre interferência superior.',
+      actionLabel: 'Ligar módulo Viga',
+    };
+  }
+  if (mods.pillar && !mods.ceiling_drop) {
+    return {
+      moduleId: 'ceiling_drop',
+      prompt: 'Há sanca ou rebaixo de teto junto ao pilar?',
+      actionLabel: 'Ligar rebaixo / sanca',
+    };
+  }
+  return null;
+}
+
 export function getRelatedProfileSuggestion(profileId) {
   const rel = profileId ? PROFILE_RELATIONS[profileId] : null;
   const target = rel ? PROFILES[rel.targetId] : null;
@@ -1000,6 +1024,33 @@ export function normalizeCustomProfile(raw) {
   const out = { id, label, description, modules, updatedAt };
   if (quantities) out.quantities = quantities;
   return out;
+}
+
+/**
+ * União por id (D-S5): PC e celular somam perfis custom. Mesmo id → updatedAt mais recente.
+ * @param {unknown} baseList
+ * @param {unknown} otherList
+ * @returns {CustomProfileDef[]}
+ */
+export function unionCustomProfiles(baseList, otherList) {
+  /** @type {Map<string, CustomProfileDef>} */
+  const byId = new Map();
+  /** @param {unknown} item */
+  function consider(item) {
+    const n = normalizeCustomProfile(item);
+    if (!n) return;
+    const prev = byId.get(n.id);
+    if (!prev) {
+      byId.set(n.id, n);
+      return;
+    }
+    const pt = Date.parse(prev.updatedAt || '') || 0;
+    const nt = Date.parse(n.updatedAt || '') || 0;
+    if (nt >= pt) byId.set(n.id, n);
+  }
+  for (const item of Array.isArray(baseList) ? baseList : []) consider(item);
+  for (const item of Array.isArray(otherList) ? otherList : []) consider(item);
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /**
@@ -1294,6 +1345,13 @@ export function isStepActive(stepId, scope) {
   // aliases legados A/B = paredes 1 e 2
   if (stepId === 'ceiling_wall_mid_A') return !essential && wallQuantity(scope) >= 1;
   if (stepId === 'ceiling_wall_mid_B') return !essential && wallQuantity(scope) >= 2;
+
+  // Diagonais de vão (porta/janela/corrida): prova de esquadro opcional.
+  // Não substituem diagonal_1/diagonal_2 do ambiente. No essencial ficam
+  // de fora para o "campo rápido" continuar em 22 pontos.
+  if (/^(door|window|cabinet_run)_\d+_diagonal_[12]$/.test(String(stepId))) {
+    if (essential) return false;
+  }
 
   const inst = parseCountableStep(stepId);
   if (!inst) return true;

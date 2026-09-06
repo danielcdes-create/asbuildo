@@ -189,6 +189,23 @@ export function measureProgressForSession(session) {
 }
 
 /**
+ * Próxima / anterior medida coletável na lista ativa da sessão (pula notas
+ * e setup — `measureStepsForSession` já devolve só kind==='measure').
+ * @param {import('../domain/session.js').Session} session
+ * @param {string} currentId
+ * @param {1|-1} direction
+ * @returns {string|null}
+ */
+export function adjacentCollectableMeasureId(session, currentId, direction) {
+  const dir = direction === -1 ? -1 : 1;
+  const steps = measureStepsForSession(session);
+  const idx = steps.findIndex((s) => s.id === currentId);
+  if (idx < 0) return null;
+  const next = steps[idx + dir];
+  return next ? next.id : null;
+}
+
+/**
  * Lê configurações do formulário de intake (injectável para testes).
  * @param {(id: string) => HTMLElement|null} $
  * @returns {Partial<import('../domain/settings.js').ProjectSettings>}

@@ -159,6 +159,15 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /altura/i);
       await fillAndConfirm(page, 2100); // height
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /espessura/i);
+      await fillAndConfirm(page, 150); // thickness
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /diagonal 1/i);
+      await fillAndConfirm(page, 2247); // opening diagonal 1
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /diagonal 2/i);
+      await fillAndConfirm(page, 2247); // opening diagonal 2
       await continueAfterOpening(page);
 
       const openingRow = await page.textContent('.pro-item-opening');
@@ -189,6 +198,39 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.deepEqual(titles, ['Parede 1']);
       undoButtons = await page.$$('.pro-item-undo');
       assert.equal(undoButtons.length, 1); // agora só Parede 1 tem o botão
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('"Avançar à sequência" abre a próxima coleta sem voltar ao menu', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+
+      await page.click('#pro-guide-view [data-edit-id="pro_ceiling_height_default"]');
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /Pé-direito padrão/);
+
+      const advance = page.locator('#btn-advance-sequence');
+      await assert.equal(await advance.isVisible(), true);
+      await assert.equal(await advance.isDisabled(), false);
+      await advance.click();
+
+      await page.waitForFunction(
+        () =>
+          document.getElementById('step-title')?.textContent &&
+          !/Pé-direito padrão/.test(document.getElementById('step-title').textContent)
+      );
+      const stillInForm = await page.evaluate(
+        () => document.getElementById('guide-step-view')?.classList.contains('hidden') === false
+      );
+      assert.equal(stillInForm, true);
+      const menuHidden = await page.evaluate(() =>
+        document.getElementById('pro-guide-view')?.classList.contains('hidden')
+      );
+      assert.equal(menuHidden, true);
     } finally {
       await page.close();
     }
@@ -436,6 +478,12 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await fillAndConfirm(page, 1200); // opening_height
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 1000); // width
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 150); // thickness
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1562); // window diagonal 1
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1562); // window diagonal 2
       await continueAfterOpening(page);
 
       // Nicho na Parede 4.
@@ -459,7 +507,10 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.click('#pro-guide-view [data-edit-id="pro_ceiling_height_default"]');
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 2700);
-      await page.waitForSelector('#pro-guide-view:not(.hidden), #free-guide-list:not(.hidden)');
+      // Confirmar agora avança à próxima coleta; volta à timeline para fechar o perímetro.
+      const backVisible = await page.locator('#btn-back-to-list').isVisible();
+      if (backVisible) await page.click('#btn-back-to-list');
+      await page.waitForSelector('#pro-guide-view:not(.hidden)');
 
       await page.click('#pro-btn-toggle-close');
       await page.waitForFunction(() =>
@@ -509,10 +560,47 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(coach, /Parede 1/);
       const presence = await page.textContent('.pro-presence');
       assert.match(presence, /pilar/i);
+      const row = page.locator('.pro-presence-row').first();
+      const yesBox = await row.locator('.pro-presence-yes').boundingBox();
+      const noBox = await row.locator('.pro-presence-no').boundingBox();
+      assert.ok(yesBox && noBox, 'Sim e Não precisam estar visíveis');
+      assert.ok(
+        Math.abs(yesBox.y - noBox.y) < 8,
+        `Sim/Não devem ficar na mesma linha (y ${yesBox.y} vs ${noBox.y})`
+      );
+      const questions = await page.$$eval('.pro-presence-q', (els) =>
+        els.map((el) => el.textContent.trim().toLowerCase())
+      );
+      assert.equal(new Set(questions).size, questions.length, `perguntas duplicadas: ${questions}`);
       await page.click('.pro-presence-no[data-presence-no="pillar"]');
       await page.waitForFunction(
         () => !document.querySelector('.pro-presence-no[data-presence-no="pillar"]')
       );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('cozinha em U: Ambiente aberto termina o percurso sem exigir fechar o polígono', async () => {
+    const page = await browser.newPage();
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+      await addWallDefault(page, 3000);
+      await addWallDefault(page, 4000);
+      const finishBtn = page.locator('#pro-btn-finish-open');
+      assert.equal(await finishBtn.isDisabled(), false);
+      await finishBtn.click();
+      await page.waitForFunction(() =>
+        document.getElementById('pro-btn-toggle-close')?.textContent?.includes('Continuar')
+      );
+      const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
+      assert.match(svg, /Ambiente aberto/i);
+      assert.match(svg, /pfp-open-span/);
+      const coach = await page.textContent('.pro-coach');
+      assert.match(coach, /Ambiente aberto/);
+      const count = await page.textContent('.pro-count-line');
+      assert.match(count, /3 parede/);
     } finally {
       await page.close();
     }
@@ -529,6 +617,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(body, /À esquerda/);
       assert.match(body, /À direita/);
       assert.match(body, /Porta nesta parede/);
+      assert.match(body, /ambiente aberto/i);
       await page.click('[data-turn-dir="right"]');
       await page.waitForSelector('#pro-guide-view .pro-timeline');
       const turnText = await page.textContent('.pro-item-turn');

@@ -85,8 +85,7 @@ A IA **não** preenche leituras em mm.
 
 ### Ajuda na UI (info-tip “i”)
 
-Textos de ajuda curta ficam em painéis **clicáveis “i”** (sem `title=` nativo do browser).  
-Módulos do intake usam o mesmo padrão: um painel aberto por vez na linha do módulo.
+Toda dica de uso (Home, Escopo, Medir, Revisão, Ajustes e diálogos) fica no botão **“i”** ao lado do rótulo — um painel que abre/fecha no clique, sem `title=` nativo do browser. Status (`role="status"`), empty states, alertas e o conteúdo da etapa (ex. “Como medir”) continuam visíveis. Módulos e **quantidades** do intake usam o mesmo padrão: um painel aberto por vez na linha. O drawer **?** e o glossário em Ajustes concentram o vocabulário (NPA, Int/Ext).
 
 ### N/A (ausente)
 
@@ -111,7 +110,9 @@ Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › C
 
 - **Guiado**: uma etapa por tela, barra de progresso e **Anterior / Próxima**. Ordem fixa (segurança → convenção → medidas…). Ideal na 1ª visita.
 - **Lista livre**: menu de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ideal quando já se conhece o cômodo.
-- **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
+- **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O cômodo **não precisa fechar**: **Ambiente aberto** (U, L, integrado) trata o vão até a entrada como integração, não como parede. O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
+
+Nos três modos, avançar (Confirmar / Próxima / abrir da lista / + parede) **leva ao campo de coleta** da medida nova — não ao topo com as fotos. Ver `pinCollectField` em §2 (detalhes de implementação) e [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md).
 
 **Anotar e Excluir fotos** (originais, croquis Imagine e anexos de etapa) vale em **qualquer modo** — Escopo, Guiado, Lista livre e Profissional. A marcação vira uma foto nova; **Excluir** tira do aparelho e da coleção `media` no Atlas.
 
@@ -121,7 +122,8 @@ Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › C
 
 Detalhes de implementação relevantes para manutenção futura:
 
-- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..5`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só dispara com as 3 leituras preenchidas** — com 2 de 3 o consenso falha e a entrada é remontada do zero, o que **destruía** a medida boa já gravada (leituras, as-built, seguro e instrumento) quando o usuário apagava um campo por engano e navegava. O save **explícito** continua avisando normalmente nos dois casos.
+- Troca de medida (Próxima / Confirmar / abrir da lista / + parede no Pro) **pinça a viewport no campo de coleta** (`pinCollectField` em `guideHandlers.js`) — não volta ao topo (fotos). A primeira leitura vazia (r1/r2/r3) recebe foco na hora. No menu Pro, o CTA “Medir Parede N” é o alvo. Fotos e ilustração compactam enquanto `#panel-guide.is-collecting`.
+- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só dispara com as 3 leituras preenchidas** — com 2 de 3 o consenso falha e a entrada é remontada do zero, o que **destruía** a medida boa já gravada (leituras, as-built, seguro e instrumento) quando o usuário apagava um campo por engano e navegava. O save **explícito** continua avisando normalmente nos dois casos.
 - Trocar de ambiente (abrir outro da biblioteca, restaurar snapshot, importar arquivo, criar novo, "← Voltar ao início") sempre passa por `renderIntake()` (`js/app/shell/domShell.js`), o **ponto único** que reresete estado específico da sessão anterior: subview da Lista livre/Profissional (volta para `'menu'`), escolha em andamento no Modo Profissional (`proPendingAction`/`proActiveCreationQueue`), sugestão de IA pendente (`lastAiAnalysis`/`lastAiSuggestedScope` e o botão "Aplicar sugestão"), entre outros já cobertos antes (anotador de fotos, assinatura/relatório ilustrado). Qualquer novo estado "pendente de uma etapa/sessão" que for adicionado ao guia deve ser resetado neste mesmo ponto — é a lição recorrente dos vazamentos entre sessões já encontrados e corrigidos aqui.
 - **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
 
@@ -140,7 +142,7 @@ Documentada na etapa do guia **“Convenção de levantamento (ordem padrão)”
 | 5 | **Int / Ext:** padrão = **Int** (Lint/Cint/Aint = dentro); Ext só se o projeto pedir fora/fachada |
 | 6 | **Piso:** grade cantos + 1,0–1,5 m (módulo Desnível de piso) |
 | 7 | **Prumo:** quinas e meio do pano (módulo Desnível de parede) |
-| 8 | **3 leituras** por ponto (média/mediana, mín, máx) |
+| 8 | **3 leituras** por ponto: **espaciais** (pé-direito, parede, vão) em 3 estações distintas; **repetição** (tomada, offset, espessura) no mesmo lugar. Média/mediana + mín controlante |
 
 ### Croqui SVG numerado (D-P2)
 
@@ -168,7 +170,7 @@ Não é planta cotada — só a convenção de numeração.
 
 | ID | Uso típico |
 |----|------------|
-| `essential` | **Campo rápido (D-P1, default):** paredes, larguras, diagonais, portas, janelas + pé-direito **por amostra** — 19 pontos |
+| `essential` | **Campo rápido (D-P1, default):** paredes, larguras, diagonais **do ambiente**, portas, janelas (vão completo) + pé-direito **por amostra** — 22 pontos. Diagonais de vão (porta/janela/corrida) são opcionais e ficam de fora deste perfil. |
 | `generic` | Qualquer cômodo (enxuto + pilar/viga/nicho/vão sob escada + desníveis + MEP + extras) |
 | `kitchen` | Cozinha **isolada** — eletros, bancada, torre quente, coifa; sem lavanderia |
 | `kitchen_service` | Cozinha **integrada** com área de serviço — o `kitchen` acima + máquina de lavar (id mantido por compatibilidade histórica; o rótulo é o que mudou) |
@@ -182,7 +184,7 @@ Não é planta cotada — só a convenção de numeração.
 
 API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usuário pode religar módulos nos checkboxes.
 
-**Amostragem de pé-direito por perfil (decisão D1, 2026-08-05).** O `essential` pedia 9 pontos só de teto (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradizia a promessa de "campo rápido" e fazia o novato desistir no meio. Agora ele coleta a malha mínima: **centro + 2 cantos opostos** (`ceiling_corner_1`/`ceiling_corner_3`), que já revela teto caído ou inclinado. Os demais perfis mantêm a malha completa, que escala com a quantidade de paredes. Total do essencial: **25 → 19 pontos**. Regra em `isStepActive` (`js/domain/profiles.js`); travada por `test/profiles.test.js`.
+**Amostragem de pé-direito por perfil (decisão D1, 2026-08-05).** O `essential` pedia 9 pontos só de teto (4 cantos + centro + 4 meios de parede) — sobre-amostragem que contradizia a promessa de "campo rápido" e fazia o novato desistir no meio. Agora ele coleta a malha mínima: **centro + 2 cantos opostos** (`ceiling_corner_1`/`ceiling_corner_3`), que já revela teto caído ou inclinado. Os demais perfis mantêm a malha completa, que escala com a quantidade de paredes. Total do essencial: **25 → 19 → 22 pontos** (vão de porta/janela ganhou espessura e posição da janela). Diagonais de vão (`door_N_diagonal_1/2`, `window_N_diagonal_1/2`, `cabinet_run_N_diagonal_1/2`) **não** entram no essencial — `isStepActive` as exclui para o campo rápido continuar em 22. Regra em `js/domain/profiles.js`; travada por `test/profiles.test.js` e `test/opening-square-proof.test.js`.
 
 **Perfil × Modo Profissional (2026-08-06).** Em Modo Profissional, paredes/aberturas/prumo/rebaixo vêm da sequência livre — o perfil só decide o que fica **fora** dela (pilar, MEP, bancada, eletros, acabamentos, extras). `essential` (o default) não liga nenhum desses módulos, então rende **0 pontos** nesse modo — achado direto do dono do produto, olhando o intake. `js/domain/guide.js`'s `profileIsInertInPro(profileId)` detecta isso; `js/app/shell/scopeControls.js` desabilita a opção no `<select>` com o motivo no texto e troca automaticamente para `generic` (com toast desfazível) ao entrar em Profissional com um perfil inerte. `PRO_MANAGED_MODULE_IDS` (`js/domain/proSequence.js`) esconde do intake, nesse modo, os módulos cujo controle não faz nada (porta/janela/nicho/cortina/prumo); `ceiling_drop` é caso à parte — só o seletor "Rebaixos" some, "Sancas" continua. Sugestão de perfil relacionado ("smart nudge", `getRelatedProfileSuggestion` em `profiles.js`): ao escolher `kitchen`/`laundry`/`kitchen_service`, um aviso oferece trocar para o perfil isolado/integrado correspondente — nunca troca sozinho, só sugere.
 
@@ -199,11 +201,13 @@ API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usu
 - **Geladeira** e **Fogão/cooktop** — módulos **separados** (`fridge` / `stove`; não mais um único “kitchen_appliances”)  
 - **Rodapé** — trechos 1…N (quantidade no intake); cada trecho = altura + espessura; derivados de marcenaria na revisão; legado `baseboard_height` migra para trecho 1
 
-#### Porta vs cortina (não confundir)
+#### Porta / janela / corrida vs cortina (não confundir)
 
 | Módulo | O que mede |
 |--------|------------|
-| **Porta** | Vão de marcenaria: largura, altura, distância ao canto |
+| **Porta** | Vão de marcenaria: largura, altura, distância ao canto, espessura; **diagonais 1 e 2 do vão** (opcional, prova de esquadro — não substitui as diagonais do ambiente) |
+| **Janela** | Peitoril, altura/largura do vão, posição, espessura; mesmas diagonais de vão opcionais |
+| **Corrida de armário** | Larguras topo/meio/base, alturas, profundidade livre; mesmas diagonais de vão opcionais |
 | **Cortinas / persianas** | Pacote do tecido/persiana: vão, laterais (stack/painel), folga (ex. prateleira 5 cm), altura do trilho |
 
 Uma **porta de vidro sala→varanda** pode usar **os dois** em paralelo. Cortinas **não substitui** Porta.
@@ -211,7 +215,7 @@ Uma **porta de vidro sala→varanda** pode usar **os dois** em paralelo. Cortina
 ### Quantidades (1…N)
 
 Cada tipo contável vira **instâncias numeradas** no guia (ex.: `Janela 1`, `Janela 2`).  
-Na UI, cada seletor tem **rótulo leigo** + ajuda no painel **“i”** (`shortHelp` / `help` no domínio; sem `title=` nativo).
+Na UI, cada seletor tem **rótulo leigo** + ajuda no painel **“i”** (`title` / `shortHelp` no domínio; sem texto solto na linha e sem `title=` nativo).
 
 | Tipo | Default | Máx. | Rótulo UI (resumo) |
 |------|---------|------|--------------------|
@@ -232,18 +236,27 @@ Na UI, cada seletor tem **rótulo leigo** + ajuda no painel **“i”** (`shortH
 
 **Armazenamento canônico:** milímetros (mm).
 
+Dois modos de amostragem (`js/domain/sampleStrategy.js`):
+
+| Modo | Onde | O que as 3 entradas são | Spread alto |
+|------|------|-------------------------|-------------|
+| **Espacial** | Pé-direito, comprimento de parede, vão de porta/janela, larguras, bancada | **3 pontos distintos** da corrida (não o mesmo lugar 3 vezes) | Variação **esperada** (laje, piso, prumo). Recoleta só se um ponto ficar **isolado** e absurdo (viga, furo, lugar errado) |
+| **Repetição** | Tomada, offset até canto, espessura, **diagonal de vão**, prumo Δx | 3 leituras do **mesmo ponto** (pega erro de mira) | `(máx − mín) > tolerância efetiva` → **recoleta** |
+
 1. Sempre registra as **3 leituras** e o intervalo **mín–máx**.  
 2. **As-built** = média aritmética; se houver **outlier claro**, usa a **mediana**.  
-3. **Seguro / encaixe** = **mínimo** das 3 (controlante para o móvel caber).  
-4. Se `(máx − mín) > tolerância efetiva`: marca **recoleta**; o intervalo **não é apagado**.
+3. **Seguro / encaixe** = **mínimo** das 3 (controlante para o móvel caber — piso–teto e corrida de módulos).  
+4. Repeat: se `(máx − mín) > tolerância efetiva`: marca **recoleta**; o intervalo **não é apagado**. Spatial: o spread vira dado de obra.
 
 Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
+
+**Qualidade do móvel planejado:** o armário precisa caber no ponto mais apertado. Por isso o pé-direito linear pede 3 estações (extremos da corrida + meio), não 3 disparos no mesmo lugar.
 
 **Tolerância efetiva depende do instrumento** (`resolveSpreadToleranceMm`): o chip **Trena 5 m** usa `max(base × 3, 15 mm)`; **D9 Pro** (ou sem instrumento declarado) usa a base do projeto (padrão **5 mm**). Uma trena de mão numa parede de 3 m dispersa mais que o laser — cobrar dela a tolerância do laser prendia o ponto em "recoleta" para sempre.
 
 **Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como as-built e **mínimo** como seguro, com a flag `spreadAccepted`. Nada é inventado — o dado observado é aceito com ressalva, que aparece na revisão (`15 mm (aceito)`), no relatório humano (linha `ATENÇÃO: spread … aceito`), no CSV (`spread_accepted`), no JSON (`spread_accepted`) e no PDF ilustrado (`OK (spread aceito)`). Uma recoleta posterior dentro da tolerância limpa a flag.
 
-**Leitura por voz (opcional):** `🎤 Falar leitura` preenche a primeira leitura vazia via Web Speech API (`js/domain/voiceInput.js` → `parseUserLinear`); o botão só aparece onde o browser suporta e nunca preenche nada que não tenha interpretado como número.
+**Leitura por voz (opcional):** `🎤 Falar leitura` reconhece o número e **pede confirmação** antes de preencher r1/r2/r3 (`fillNextEmptyReading`). Chrome envia o áudio à nuvem Google — o app exige opt-in (`asbuildo_voice_cloud_consent_v1`). Chrome de campo (voz, 📡 Trena, badge Pro) é **pt-BR** mesmo com locale en-US.
 
 **Leitura pela trena D9 Pro (opcional):** um toque em `📡 Trena` liga a escuta BLE; cada MEASURE preenche o próximo `r1/r2/r3` vazio (e a etapa seguinte). Toque de novo pausa. DP 9 (`dis_current`, mm) via Web Bluetooth. Protocolo Tuya BLE no domain (`js/domain/tuyaBle.js` — AES-CBC com padding zero, MD5 puro; WebCrypto PKCS#7 quebraria o frame). O adapter (`js/app/adapters/laserAdapter.js`) é o único lugar que toca `navigator.bluetooth` (`0xA201` no filtro, `0x1910` em `optionalServices`; `subscribeMeasures` para a escuta contínua). Chaves em `localStorage` (`asbuildo_tuya_ble_v1`) ou, no PC, `GET /api/tuya-ble/credentials` (socket **e** `Host` de loopback; lê `tools/tuya-recon/.env`). Peer de LAN HTTP e `Host: *.ts.net` (Tailscale Serve) levam **403**. Confirmado no Chrome do PC (2026-08-30) e no Chrome/WebAPK do celular via Tailscale (2026-08-31). No celular exige contexto seguro: URL `https://….ts.net` do `npm start` (Tailscale Serve), não `http://192.168.x.x`. Laboratório e capturas: [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
 
@@ -381,7 +394,7 @@ caminho pessoal hardcoded.
 | `asbuildo_library_v1` | Índice: `activeId` + entradas (título, perfil, `projectId`/`projectName`, updatedAt, …) |
 | `asbuildo_sess_{id}` | Corpo **completo** da sessão (`roomName`, foto + anexos + medidas, …) |
 | `asbuildo_session_v1` | Espelho **enxuto** da ativa (compat legado): **sem** `widePhotoDataUrl` nem anexos de etapa; medidas numéricas intactas (`leanMirrorSession`) |
-| `asbuildo_snapshots_v1` | Até **8** snapshots leves (D-S3) antes de “Novo cômodo” — medidas sem data URLs |
+| `asbuildo_snapshots_v1` | Até **8** snapshots leves (D-S3) antes de “Novo cômodo” — medidas sem data URLs; o sync também grava em `snapshots` no Atlas |
 
 **Cota (D-S1):** `storageQuota.js` estima bytes das chaves Asbuildo. Soft ~70% / hard ~90% de 5 MiB típico. Banners no intake e na revisão (`#storage-quota-banner*`) + aviso no `persist` quando soft/hard.
 
@@ -475,9 +488,9 @@ O PWA trabalha offline no `localStorage`. Com o PC no atalho (Tailscale HTTPS), 
 |------|---------|
 | Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet/celular cola **uma vez** em **Home → Sync (Atlas)** (`localStorage` `asbuildo_sync_token_v1`; migra `sessionStorage` legado) |
 | Disco / Atlas | Sem `MONGO_URI`: `.asbuildo-data/` no PC. Com URI: database **`asbuildo`** no Atlas (coleções `projects` / `sessions` / `media` / `snapshots`). Fotos fora do body (limite 16 MB). [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) |
-| Rotas | `GET /api/sync/status\|library`, `GET/PUT/DELETE /api/sync/sessions/:id` — Bearer ou `X-Asbuildo-Sync-Token` |
+| Rotas | `GET /api/sync/status\|library\|snapshots\|catalog`, `GET/PUT/DELETE /api/sync/sessions/:id`, `PUT/DELETE /api/sync/snapshots/:id`, `PUT /api/sync/catalog` — Bearer ou `X-Asbuildo-Sync-Token` |
 | Fotos | Push automático de medidas sem bytes (`keepPhotoMeta` — ids ficam, JPEG não). Anotar/excluir (qualquer modo) sobe ou apaga a mídia na hora. Checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
-| Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano. Anotar/excluir foto sobe ou apaga no Atlas (`includePhoto: true`). |
+| Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano. Sobe/baixa cômodos, snapshots da Central e perfis custom. **Excluir cômodo** no aparelho apaga também no Atlas (`DELETE`); lápide local impede o pull de ressuscitar. Anotar/excluir foto sobe ou apaga no Atlas (`includePhoto: true`). |
 | Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) — só no botão Puxar e mesclar |
 | LAN | Token sozinho abre estáticos + `/api/sync/*` em `0.0.0.0`. `/api/ai/*` só na LAN se `ASBUILDO_ALLOW_LAN=1` |
 
@@ -841,7 +854,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-09-02)
 
-**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (backlog vazio).
+**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
 
 | Item | Prioridade |
 |------|------------|
@@ -946,10 +959,10 @@ asbuildo/
 ├── docs/
 │   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-VIGENTE.md           #   plano vigente (backlog vazio; D-S5 + anotações Atlas)
+│   ├── PLANO-VIGENTE.md           #   plano vigente (§5 coleta/UX feito 2026-09-05; D-S5 + Atlas feitos)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
 │   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync (Atlas, keepPhotoMeta, Anotar/Excluir)
-│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` (projects/sessions/media/snapshots; anotações)
+│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` (projects/sessions/media/snapshots/catalog)
 │   └── AUDITORIA-COMPLETA-2026-08-31.md  # ata da auditoria (não reescrever achados)
 │
 ├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
@@ -1002,6 +1015,8 @@ asbuildo/
 32. **Anotar / Excluir em qualquer modo + Atlas (02/09/2026):** o lightbox (originais, croquis Imagine, anexos de etapa) liga **Anotar** e **Excluir** no Escopo, Guiado, Lista livre e Profissional — o modo não muda as fotos. A marcação vira foto nova; exclusão prune `media`. Sync de medidas usa `keepPhotoMeta`; o store lê o envelope cru (`rawSessionFromSyncBody`) para o hydrate não apagar JPEG restante. `persistAndSyncPhotos` sobe bytes na hora.
 33. **Coleta Pro intuitiva (03/09/2026):** depois de cada parede o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**; planta com croqui de partida + fantasma do próximo trecho; elevação no guia; extras “Tem X? / Não tem”.
 34. **MongoDB paridade com disco (03/09/2026):** `mongo-store.putSession` preserva `projectId`/título/obra se `libraryMeta` omitir (o store em disco já fazia); troca de obra reconstrói os dois `projects`. Roundtrip Atlas verificado: `proSequence` (canto direita) e módulo pilar desligado sobrevivem split/join.
+35. **Continuidade da coleta (03/09/2026):** troca de medida (Guiado / Lista livre / Pro) pinça a viewport no campo de coleta (`pinCollectField`); fotos/ilustração compactam (`#panel-guide.is-collecting`). Campo de obra: [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md). Detalhe: §2 acima.
+36. **Diagonal por vão (05/09/2026):** prova de esquadro da abertura (`diagonal_1`/`diagonal_2` em porta, janela e corrida de armário). Opcional; não substitui as diagonais do ambiente; essencial continua em 22 pontos. Auditoria `opening_diagonal_spread` se \|D1−D2\| > 15 mm (ambiente continua 30 mm / `diagonal_spread`). Painel na revisão, JSON `opening_square_proofs`, relatório humano e pacote documental. Pro inclui as duas diagonais na fila da abertura (N/A se não for medir). Testes: `test/opening-square-proof.test.js`.
 
 ---
 

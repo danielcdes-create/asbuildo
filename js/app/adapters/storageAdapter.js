@@ -26,6 +26,8 @@ import { estimateAsbuildoStorage, evaluateStoragePressure } from '../../domain/s
 import {
   pushSessionSnapshot,
   listSnapshotSummaries,
+  listSessionSnapshots,
+  replaceSessionSnapshots,
   deleteSessionSnapshot,
   restoreSnapshotAsNewEnvironment,
 } from '../../domain/sessionHistory.js';
@@ -65,6 +67,8 @@ export function createStorageAdapter(deps = {}) {
     pushSessionSnapshot: (session, opts = {}) =>
       pushSessionSnapshot(session, { store: local, ...opts }),
     listSnapshotSummaries: (store) => listSnapshotSummaries(store ?? local),
+    listSessionSnapshots: (store) => listSessionSnapshots(store ?? local),
+    replaceSessionSnapshots: (items, store) => replaceSessionSnapshots(items, store ?? local),
     deleteSessionSnapshot: (id, store) => deleteSessionSnapshot(id, store ?? local),
     restoreSnapshotAsNewEnvironment: (snapshotId, currentSession, importFn, store) =>
       restoreSnapshotAsNewEnvironment(snapshotId, currentSession, importFn, store ?? local),

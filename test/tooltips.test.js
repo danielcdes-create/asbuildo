@@ -104,4 +104,56 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
     assert.match(app, /library-open.*aria-label|aria-label="Abrir ambiente/);
     assert.doesNotMatch(app, /library-open[^>]*title=/);
   });
+
+  it('hints do Escopo que tinham “i” + texto já aberto ficam só no painel', () => {
+    assert.match(html, /id="capture-mode-summary"[^>]*\bhidden\b/);
+    assert.match(html, /id="ai-scope-status"[^>]*\bhidden\b/);
+    assert.match(html, /id="info-lbl-cfg-profile"[\s\S]*?id="profile-desc"/);
+    assert.match(html, /id="info-scope"[\s\S]*?id="scope-summary"/);
+    assert.match(html, /id="info-survey-sketch"[\s\S]*?Modo Profissional/);
+    assert.match(html, /id="info-readings"[\s\S]*?id="unit-legend-guide"/);
+    assert.match(html, /id="info-review-table"[\s\S]*?id="unit-legend-review"/);
+    assert.match(
+      html,
+      /id="reading-tools"[\s\S]*?id="btn-voice-reading"[\s\S]*?id="btn-clear-last-reading"[\s\S]*?id="btn-laser-reading"/
+    );
+  });
+
+  it('instruções estáticas de ajuda no HTML ficam em info-tip-panel (não help-rule solto)', () => {
+    const allowIds = new Set([
+      'library-meta',
+      'sync-status',
+      'cfg-profile-related',
+      'voice-reading-msg',
+      'laser-reading-msg',
+      'live-method',
+      'review-pendencies-summary',
+      'missing-checklist-summary',
+      'privacy-status',
+      'wake-lock-status',
+      'storage-meter-text',
+      'suggest-l-slope',
+      'glossary-intake',
+      'glossary-guide',
+      'glossary-settings',
+      'glossary-help',
+      'help-drawer-intro',
+    ]);
+    const stripped = html.replace(/<!--[\s\S]*?-->/g, '');
+    const tags = [
+      ...stripped.matchAll(/<([a-z][a-z0-9]*)([^>]*class="[^"]*\bhelp-rule\b[^"]*"[^>]*)>/gi),
+    ];
+    const leftover = [];
+    for (const m of tags) {
+      const attrs = m[2];
+      if (/\binfo-tip-panel\b/.test(attrs)) continue;
+      if (/\bhidden\b/.test(attrs) || /\bclass="[^"]*\bhidden\b/.test(attrs)) continue;
+      if (/role="status"/.test(attrs)) continue;
+      const idm = attrs.match(/\bid="([^"]+)"/);
+      const id = idm ? idm[1] : '';
+      if (id && allowIds.has(id)) continue;
+      leftover.push(id || attrs.trim().slice(0, 80));
+    }
+    assert.deepEqual(leftover, [], `help-rule visível sem ser “i”: ${leftover.join(' | ')}`);
+  });
 });

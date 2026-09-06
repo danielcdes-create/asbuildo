@@ -12,6 +12,7 @@ import {
   tModuleHint,
   tModuleFixedLabel,
   tQtyLabel,
+  tQtyTitle,
   tProfileDesc,
 } from '../../domain/i18n.js';
 // Direto do domain (não via sessionHelpers.js) — achado baixo da auditoria
@@ -31,6 +32,7 @@ import {
   isCustomProfileId,
   resolveProfileDef,
   getRelatedProfileSuggestion,
+  getRelatedModuleSuggestion,
 } from '../../domain/profiles.js';
 import { GUIDE_STEPS, proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
 import { PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
@@ -166,7 +168,11 @@ export function createScopeControls(api) {
     listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
     proBtn?.setAttribute('aria-pressed', String(mode === 'pro'));
     const summary = $('capture-mode-summary');
-    if (summary) summary.textContent = captureModeSummaryText(mode);
+    if (summary) {
+      summary.textContent = captureModeSummaryText(mode);
+      summary.hidden = true;
+      summary.classList.add('hidden');
+    }
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
     if (details) details.open = mode === 'list';
     // Painel de modo: destaque visual do modo ativo
@@ -316,9 +322,8 @@ export function createScopeControls(api) {
         : tProfileDesc(scope.profileId || 'generic', profile.description, loc);
       // A descrição do perfil promete "paredes, larguras... portas e
       // janelas" no checklist — em modo pro nada disso vem daqui (achado
-      // P1-5 da auditoria de UX: contradizia o aviso de #cfg-profile-pro-note
-      // logo acima, lido primeiro, mas a descrição do perfil vem DEPOIS na
-      // tela e reafirmava o contrário sem ressalva).
+      // P1-5 da auditoria de UX). A ressalva vai neste texto, não num hint
+      // solto: o “i” de #info-lbl-cfg-profile explica o papel do perfil.
       desc.textContent = isPro
         ? `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`
         : base;
@@ -330,17 +335,8 @@ export function createScopeControls(api) {
       delBtn.classList.toggle('hidden', !showDel);
       delBtn.disabled = !showDel;
     }
-    // Modo Profissional: explica ANTES do <select>, não só lá embaixo na
-    // lista de módulos, por que "Perfil do ambiente" ainda pergunta algo —
-    // achado direto do usuário: sem isto, parecia repetir "qual ambiente"
-    // logo depois de já ter escolhido o modo de captura. Sempre visível em
-    // pro (não atrás do "i") — é a resposta direta à pergunta do usuário
-    // (PLANO-PERFIS-MODOS-ELEMENTOS.md F1.6).
-    const proNote = $('cfg-profile-pro-note');
-    if (proNote) {
-      proNote.classList.toggle('hidden', !isPro);
-      proNote.hidden = !isPro;
-    }
+    // Texto de "Sim, escolha aqui" no Profissional mora no “i” de
+    // #info-lbl-cfg-profile (mesmo padrão de ajuda do resto do app).
     // Sugestão de perfil relacionado ("smart nudge" — pedido do dono: app
     // mais esperto à medida que as escolhas são feitas). Puramente
     // informativo: só troca de fato se o usuário clicar no botão.
@@ -382,13 +378,6 @@ export function createScopeControls(api) {
     // moduleId da cortina/persiana é 'curtains' (plural) — countKey/componentId
     // é 'curtain' (singular); os dois nomes coexistem no catálogo por razões
     // históricas (ver profiles.js MODULE_DEFS vs elementCatalog.js CURTAIN_SPEC).
-    if (isPro) {
-      const note = document.createElement('p');
-      note.className = 'help-rule';
-      note.textContent =
-        'Paredes, aberturas (porta/janela/nicho/cortina), prumo e rebaixo de teto são definidos ao percorrer o ambiente no Modo Profissional — não aparecem aqui. Sancas/molduras continuam abaixo.';
-      box.appendChild(note);
-    }
     for (const id of MODULE_IDS) {
       if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) continue;
       const def = MODULE_DEFS[id];
@@ -407,6 +396,20 @@ export function createScopeControls(api) {
       cb.addEventListener('change', () => {
         store.setState({ session: setSurveyModule(getSession(), id, cb.checked) });
         api.persist();
+        const suggestion = getRelatedModuleSuggestion(getSession().surveyScope);
+        if (cb.checked && id === 'pillar' && suggestion) {
+          const moduleId = suggestion.moduleId;
+          store.setState({ session: setSurveyModule(getSession(), moduleId, true) });
+          api.persist();
+          api.toast?.showUndoToast({
+            message: `${suggestion.prompt} Liguei ${suggestion.actionLabel.replace(/^Ligar\s+/i, '')}.`,
+            onUndo: () => {
+              store.setState({ session: setSurveyModule(getSession(), moduleId, false) });
+              api.persist();
+              renderScopeControls();
+            },
+          });
+        }
         renderScopeControls();
       });
       const hintId = `mod-hint-${id}`;
@@ -476,7 +479,23 @@ export function createScopeControls(api) {
           });
           qtyWrap.appendChild(qtyLab);
           qtyWrap.appendChild(qtySel);
-          qtyBlock.appendChild(qtyWrap);
+          const qtyHintId = `qty-hint-${id}-${countKey}`;
+          const qtyHead = document.createElement('div');
+          qtyHead.className = 'module-qty-head';
+          qtyHead.appendChild(qtyWrap);
+          qtyHead.appendChild(makeInfoTipBtn(qtyHintId, t('aria.about', loc, { label: qtyLabel })));
+          const qtyPanel = document.createElement('div');
+          qtyPanel.id = qtyHintId;
+          qtyPanel.className = 'info-tip-panel help-rule hidden';
+          qtyPanel.hidden = true;
+          qtyPanel.setAttribute('data-info-kind', 'qty');
+          qtyPanel.textContent = tQtyTitle(
+            countKey,
+            QTY_UI[countKey]?.title || QTY_UI[countKey]?.shortHelp || '',
+            loc
+          );
+          panels.appendChild(qtyPanel);
+          qtyBlock.appendChild(qtyHead);
           qtyGroup.appendChild(qtyBlock);
         }
         top.appendChild(qtyGroup);
@@ -523,14 +542,7 @@ export function createScopeControls(api) {
       // A convenção em si (origem na entrada, sentido anti-horário) continua
       // valendo — só a ilustração numérica muda pra uma explicação em texto.
       const sketchEl = $('survey-sketch');
-      if (sketchEl) {
-        sketchEl.innerHTML = '';
-        const note = document.createElement('p');
-        note.className = 'help-rule';
-        note.textContent =
-          'Mesma convenção dos outros modos: origem no vão de entrada, percurso em qualquer sentido que você escolher, ângulo real de cada canto. Sem croqui de contagem fixa aqui — o formato final vem da sequência que você monta no guia.';
-        sketchEl.appendChild(note);
-      }
+      if (sketchEl) sketchEl.innerHTML = '';
     } else {
       renderSurveySketch('survey-sketch', scope, 'intake');
     }

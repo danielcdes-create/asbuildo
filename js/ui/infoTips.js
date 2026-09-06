@@ -94,3 +94,18 @@ export function makeInfoTipBtn(
   btn.textContent = 'i';
   return btn;
 }
+
+/**
+ * Markup do padrão “i” + painel (views geradas em string). O botão vai no
+ * `.heading-with-info`; o painel é irmão, fechado até o clique.
+ * @param {string} panelId
+ * @param {string} ariaLabel
+ * @param {string} bodyHtml
+ * @returns {{ btn: string, panel: string }}
+ */
+export function infoTipPair(panelId, ariaLabel, bodyHtml) {
+  return {
+    btn: `<button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="${panelId}" aria-label="${ariaLabel}">i</button>`,
+    panel: `<div id="${panelId}" class="info-tip-panel help-rule hidden" hidden>${bodyHtml}</div>`,
+  };
+}

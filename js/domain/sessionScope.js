@@ -46,7 +46,7 @@ export function setSurveyModule(session, moduleId, enabled) {
 }
 
 /**
- * Quantidade de portas / janelas / rebaixos (1–3).
+ * Quantidade de um tipo contável (teto no catálogo: porta/janela 6, pilar 4…).
  * @param {import('./session.js').Session} session
  * @param {string} kind
  * @param {number} qty

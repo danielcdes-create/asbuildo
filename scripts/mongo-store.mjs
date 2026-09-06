@@ -4,14 +4,19 @@
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
 import { isSafeSessionId } from './sync-store.mjs';
 import {
+  CATALOG_DOC_ID,
   COLLECTIONS,
+  MAX_STORE_SNAPSHOTS,
   isSafeMongoId,
   joinSessionFromMongo,
   libraryFromSessionDocs,
   projectDocFromSessions,
   rawSessionFromSyncBody,
+  snapshotFromMongoDoc,
+  snapshotToMongoDoc,
   splitSessionForMongo,
 } from './mongo-documents.mjs';
+import { unionCustomProfiles } from '../js/domain/profiles.js';
 import { getAsbuildoDb } from './mongo-client.mjs';
 
 /**
@@ -22,6 +27,8 @@ export async function createMongoStore(opts = {}) {
   const sessions = db.collection(COLLECTIONS.sessions);
   const media = db.collection(COLLECTIONS.media);
   const projects = db.collection(COLLECTIONS.projects);
+  const snapshots = db.collection(COLLECTIONS.snapshots);
+  const catalog = db.collection(COLLECTIONS.catalog);
 
   async function readLibrary() {
     const docs = await sessions
@@ -177,6 +184,55 @@ export async function createMongoStore(opts = {}) {
     for (const p of stale) await projects.deleteOne({ _id: p._id });
   }
 
+  async function listSnapshots() {
+    const docs = await snapshots.find({}).sort({ savedAt: -1 }).toArray();
+    return docs
+      .map((d) => snapshotFromMongoDoc(d))
+      .filter(Boolean)
+      .slice(0, MAX_STORE_SNAPSHOTS);
+  }
+
+  /**
+   * @param {unknown} snap
+   */
+  async function putSnapshot(snap) {
+    const doc = snapshotToMongoDoc(snap);
+    if (!doc) return { ok: false, error: 'Snapshot inválido.', status: 400 };
+    await snapshots.replaceOne({ _id: doc._id }, doc, { upsert: true });
+    return { ok: true, id: doc._id };
+  }
+
+  /**
+   * @param {string} id
+   */
+  async function deleteSnapshot(id) {
+    if (!isSafeMongoId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    const r = await snapshots.deleteOne({ _id: id });
+    if (!r.deletedCount) return { ok: false, error: 'Snapshot não encontrado.', status: 404 };
+    return { ok: true, id };
+  }
+
+  async function getCatalog() {
+    const doc = await catalog.findOne({ _id: CATALOG_DOC_ID });
+    const items = Array.isArray(doc?.items) ? doc.items : [];
+    return { items: unionCustomProfiles([], items) };
+  }
+
+  /**
+   * @param {{ items?: unknown }} body
+   */
+  async function putCatalog(body) {
+    const incoming = Array.isArray(body?.items) ? body.items : [];
+    const current = await getCatalog();
+    const items = unionCustomProfiles(current.items, incoming);
+    await catalog.replaceOne(
+      { _id: CATALOG_DOC_ID },
+      { _id: CATALOG_DOC_ID, items, updatedAt: new Date() },
+      { upsert: true }
+    );
+    return { ok: true, items };
+  }
+
   return {
     kind: 'mongo',
     db,
@@ -186,5 +242,10 @@ export async function createMongoStore(opts = {}) {
     getSession,
     putSession,
     deleteSession,
+    listSnapshots,
+    putSnapshot,
+    deleteSnapshot,
+    getCatalog,
+    putCatalog,
   };
 }

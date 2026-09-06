@@ -14,6 +14,7 @@ import {
   inferModuleFromId,
   STEP_MODULES,
   parseCountableStep,
+  COUNTABLE_KINDS,
 } from './profiles.js';
 import { createProjectSettings } from './settings.js';
 import { faceAppliesToMeasure, defaultFaceForMeasure, normalizeFace } from './intExt.js';
@@ -24,6 +25,7 @@ import { roundToPrecision } from './units.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZones.js';
+import { hasWidePhoto } from './sessionPhotos.js';
 
 /**
  * @typedef {{
@@ -34,6 +36,86 @@ import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZo
  *   detail?: string,
  * }} AuditFinding
  */
+
+/** Limite de |D1 − D2| no vão (mais apertado que as diagonais do ambiente, 30 mm). */
+export const OPENING_DIAGONAL_SPREAD_MM = 15;
+
+const OPENING_DIAGONAL_RE = /^(?:pro_)?(door|window|cabinet_run)_(\d+)_diagonal_([12])$/;
+
+/**
+ * @typedef {{
+ *   type: string,
+ *   n: string,
+ *   id: string,
+ *   title: string,
+ *   source: 'catalog'|'pro',
+ *   d1Mm: number|null,
+ *   d2Mm: number|null,
+ *   spreadMm: number|null,
+ *   squareOk: boolean|null,
+ *   thresholdMm: number,
+ *   d1Id: string,
+ *   d2Id: string,
+ * }} OpeningSquareProof
+ */
+
+/**
+ * Provas de esquadro por vão (porta/janela/corrida), catálogo e Modo Pro.
+ * Não inclui as diagonais do ambiente (`diagonal_1` / `diagonal_2`).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {OpeningSquareProof[]}
+ */
+export function listOpeningSquareProofs(session) {
+  const measures =
+    session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  /** @type {Map<string, OpeningSquareProof>} */
+  const byKey = new Map();
+  for (const [id, entry] of Object.entries(measures)) {
+    const m = id.match(OPENING_DIAGONAL_RE);
+    if (!m || !entry || typeof entry !== 'object') continue;
+    const type = m[1];
+    const n = m[2];
+    const which = m[3];
+    const source = id.startsWith('pro_') ? 'pro' : 'catalog';
+    const key = `${source}:${type}_${n}`;
+    const prev = byKey.get(key) || {
+      type,
+      n,
+      id: `${type}_${n}`,
+      title: titleForOpeningSquare(type, n),
+      source,
+      d1Mm: null,
+      d2Mm: null,
+      spreadMm: null,
+      squareOk: null,
+      thresholdMm: OPENING_DIAGONAL_SPREAD_MM,
+      d1Id: source === 'pro' ? `pro_${type}_${n}_diagonal_1` : `${type}_${n}_diagonal_1`,
+      d2Id: source === 'pro' ? `pro_${type}_${n}_diagonal_2` : `${type}_${n}_diagonal_2`,
+    };
+    const val = Number.isFinite(entry.asBuiltMm) ? entry.asBuiltMm : null;
+    if (which === '1') prev.d1Mm = val;
+    else prev.d2Mm = val;
+    byKey.set(key, prev);
+  }
+  const out = [];
+  for (const row of byKey.values()) {
+    if (row.d1Mm != null && row.d2Mm != null) {
+      row.spreadMm = Math.abs(row.d1Mm - row.d2Mm);
+      row.squareOk = row.spreadMm <= OPENING_DIAGONAL_SPREAD_MM;
+    }
+    out.push(row);
+  }
+  return out.sort((a, b) => a.id.localeCompare(b.id) || a.source.localeCompare(b.source));
+}
+
+/**
+ * @param {string} type
+ * @param {string} n
+ */
+function titleForOpeningSquare(type, n) {
+  const labels = { door: 'Porta', window: 'Janela', cabinet_run: 'Corrida de armário' };
+  return `${labels[type] || type} ${n}`;
+}
 
 /**
  * @typedef {{
@@ -217,6 +299,16 @@ export function auditAndRepairSession(session, opts = {}) {
       } else {
         e = { ...e, notApplicable: true, status: 'absent', needsRecollect: false };
       }
+    } else if (e.measureLater || e.status === 'later') {
+      // "Medir depois" pode guardar r1 leftover da tentativa anterior —
+      // não promover a recoleta (hydrate autoFix destruía o status later).
+      e = {
+        ...e,
+        status: 'later',
+        measureLater: true,
+        notApplicable: false,
+        needsRecollect: false,
+      };
     } else if (e.needsRecollect || (e.asBuiltMm == null && e.reading1 != null)) {
       e = { ...e, status: 'recollect', notApplicable: false };
     } else if (e.asBuiltMm != null) {
@@ -406,51 +498,49 @@ export function auditAndRepairSession(session, opts = {}) {
     }
   }
 
-  // Pares de piso incompletos (aviso)
-  for (let n = 1; n <= 3; n++) {
-    const h1 = measures[`floor_level_${n}_h1`];
-    const h2 = measures[`floor_level_${n}_h2`];
-    const L = measures[`floor_level_${n}_L`];
-    const any = h1 || h2 || L;
-    const ok = h1?.asBuiltMm != null && h2?.asBuiltMm != null && L?.asBuiltMm != null;
-    if (any && !ok) {
+  // Pares de piso incompletos (aviso) — teto = catálogo (máx. 4), não 3 hardcoded.
+  for (const row of listFloorLevelResults(measures)) {
+    const any = row.h1Mm != null || row.h2Mm != null || row.lengthMm != null;
+    if (any && !row.complete) {
       findings.push({
         code: 'floor_pair_incomplete',
         severity: 'warn',
-        message: `Par piso ${n}: colete h1, h2 e L para calcular i% (NBR 9050).`,
+        message: `Par piso ${row.n}: colete h1, h2 e L para calcular i% (NBR 9050).`,
       });
-    } else if (ok) {
-      const r = computeFloorLevelness(h1.asBuiltMm, h2.asBuiltMm, L.asBuiltMm);
-      if (r.ok && (r.exceedsTransverse || r.exceedsLongitudinal)) {
-        findings.push({
-          code: 'floor_out_of_limit',
-          severity: 'warn',
-          message: `Par piso ${n}: i=${r.percent}% — confira limites NBR 9050.`,
-          detail: r.abruptClass || undefined,
-        });
-      }
+    } else if (
+      row.complete &&
+      row.result?.ok &&
+      (row.result.exceedsTransverse || row.result.exceedsLongitudinal)
+    ) {
+      findings.push({
+        code: 'floor_out_of_limit',
+        severity: 'warn',
+        message: `Par piso ${row.n}: i=${row.result.percent}% — confira limites NBR 9050.`,
+        detail: row.result.abruptClass || undefined,
+      });
     }
   }
 
-  // Desaprumo incompleto
-  for (let n = 1; n <= 3; n++) {
-    const dx = measures[`wall_plumb_${n}_delta_x`];
-    const H = measures[`wall_plumb_${n}_height`];
-    if ((dx || H) && (dx?.asBuiltMm == null || H?.asBuiltMm == null)) {
+  // Desaprumo incompleto (catálogo 1..N + Pro `pro_wall_N_plumb_*`)
+  for (const row of listWallPlumbResults(measures)) {
+    const label = row.source === 'pro' ? `Parede ${row.n}` : String(row.n);
+    const any = row.deltaXMm != null || row.heightMm != null;
+    if (any && !row.complete) {
       findings.push({
         code: 'plumb_incomplete',
         severity: 'warn',
-        message: `Desaprumo ${n}: colete Δx e H para mm/m.`,
+        message: `Desaprumo ${label}: colete Δx e H para mm/m.`,
       });
-    } else if (dx?.asBuiltMm != null && H?.asBuiltMm != null) {
-      const r = computeWallPlumb(dx.asBuiltMm, H.asBuiltMm);
-      if (r.ok && (r.exceedsMmPerM || r.exceedsAbs)) {
-        findings.push({
-          code: 'plumb_out_of_limit',
-          severity: 'warn',
-          message: `Desaprumo ${n}: ${r.mmPerM} mm/m — acima da ref. ~2 mm/m.`,
-        });
-      }
+    } else if (
+      row.complete &&
+      row.result?.ok &&
+      (row.result.exceedsMmPerM || row.result.exceedsAbs)
+    ) {
+      findings.push({
+        code: 'plumb_out_of_limit',
+        severity: 'warn',
+        message: `Desaprumo ${label}: ${row.result.mmPerM} mm/m — acima da ref. ~2 mm/m.`,
+      });
     }
   }
 
@@ -481,7 +571,7 @@ export function auditAndRepairSession(session, opts = {}) {
     }
   }
 
-  // Diagonais vs paredes (soft check)
+  // Diagonais vs paredes (soft check) — ambiente, não vão
   const d1 = measures.diagonal_1?.asBuiltMm;
   const d2 = measures.diagonal_2?.asBuiltMm;
   if (d1 != null && d2 != null && Math.abs(d1 - d2) > 30) {
@@ -489,6 +579,16 @@ export function auditAndRepairSession(session, opts = {}) {
       code: 'diagonal_spread',
       severity: 'warn',
       message: `Diagonais diferem ${Math.abs(d1 - d2)} mm — possível fora de esquadro (anote na revisão).`,
+    });
+  }
+
+  for (const row of listOpeningSquareProofs(s)) {
+    if (row.d1Mm == null || row.d2Mm == null || row.spreadMm == null) continue;
+    if (row.spreadMm <= OPENING_DIAGONAL_SPREAD_MM) continue;
+    findings.push({
+      code: 'opening_diagonal_spread',
+      severity: 'warn',
+      message: `${row.title}: diagonais do vão diferem ${row.spreadMm} mm (limite ${OPENING_DIAGONAL_SPREAD_MM} mm) — possível fora de esquadro.`,
     });
   }
 
@@ -519,17 +619,28 @@ export function auditAndRepairSession(session, opts = {}) {
     });
   }
 
-  // Stage gate
-  if (
-    (s.stage === 'guided_measure' || s.stage === 'review') &&
-    (!s.widePhotoDataUrl || !String(s.basicDescription || '').trim())
-  ) {
-    findings.push({
-      code: 'gate_incomplete',
-      severity: 'error',
-      message:
-        'Foto ou descrição faltando com guia/revisão abertos — volte ao intake se necessário.',
-    });
+  // Stage gate — mesma identidade que canAccessMeasureGuide / canContinueSurvey
+  // (roomName, ou descrição legada). Notas do local vazias NÃO são erro.
+  // Foto ampla ausente após strip de cota é aviso (continuar é permitido).
+  if (s.stage === 'guided_measure' || s.stage === 'review') {
+    const named = typeof s.roomName === 'string' ? s.roomName.trim() : '';
+    const desc = typeof s.basicDescription === 'string' ? s.basicDescription.trim() : '';
+    const hasIdentity = named.length > 0 || desc.length > 0;
+    if (!hasIdentity) {
+      findings.push({
+        code: 'gate_incomplete',
+        severity: 'error',
+        message:
+          'Identidade do cômodo faltando com guia/revisão abertos — volte ao Escopo e nomeie o cômodo.',
+      });
+    } else if (!hasWidePhoto(s)) {
+      findings.push({
+        code: 'gate_photo_missing',
+        severity: 'warn',
+        message:
+          'Foto ampla ausente (evidência). Medidas preservadas — reanexe no Escopo quando puder.',
+      });
+    }
   }
 
   if (fixedCount === 0 && findings.filter((f) => f.severity !== 'info').length === 0) {
@@ -546,12 +657,16 @@ export function auditAndRepairSession(session, opts = {}) {
 /**
  * Calcula desníveis de piso a partir das medidas da sessão.
  * @param {Record<string, {asBuiltMm?: number|null, notes?: string}>} measures
- * @param {number} [maxPairs]
+ * @param {number} [maxPairs] default = teto do catálogo (floor_pair.max)
  */
-export function listFloorLevelResults(measures, maxPairs = 3) {
+export function listFloorLevelResults(measures, maxPairs) {
+  const cap =
+    typeof maxPairs === 'number' && Number.isFinite(maxPairs) && maxPairs > 0
+      ? maxPairs
+      : COUNTABLE_KINDS.floor_pair?.max || 4;
   /** @type {object[]} */
   const out = [];
-  for (let n = 1; n <= maxPairs; n++) {
+  for (let n = 1; n <= cap; n++) {
     const h1 = measures[`floor_level_${n}_h1`]?.asBuiltMm;
     const h2 = measures[`floor_level_${n}_h2`]?.asBuiltMm;
     const L = measures[`floor_level_${n}_L`]?.asBuiltMm;
@@ -582,18 +697,24 @@ export function listFloorLevelResults(measures, maxPairs = 3) {
 
 /**
  * Calcula desaprumos a partir das medidas.
+ * Inclui ids de catálogo `wall_plumb_N_*` e ids Pro `pro_wall_N_plumb_*`.
  * @param {Record<string, {asBuiltMm?: number|null, notes?: string}>} measures
- * @param {number} [max]
+ * @param {number} [max] teto das instâncias de catálogo (default = wall_plumb.max)
  */
-export function listWallPlumbResults(measures, max = 3) {
+export function listWallPlumbResults(measures, max) {
+  const cap =
+    typeof max === 'number' && Number.isFinite(max) && max > 0
+      ? max
+      : COUNTABLE_KINDS.wall_plumb?.max || 4;
   /** @type {object[]} */
   const out = [];
-  for (let n = 1; n <= max; n++) {
+  for (let n = 1; n <= cap; n++) {
     const dx = measures[`wall_plumb_${n}_delta_x`]?.asBuiltMm;
     const H = measures[`wall_plumb_${n}_height`]?.asBuiltMm;
     if (dx == null || H == null) {
       out.push({
         n,
+        source: 'catalog',
         complete: false,
         deltaXMm: dx ?? null,
         heightMm: H ?? null,
@@ -604,10 +725,41 @@ export function listWallPlumbResults(measures, max = 3) {
     const result = computeWallPlumb(dx, H);
     out.push({
       n,
+      source: 'catalog',
       complete: true,
       deltaXMm: dx,
       heightMm: H,
       notes: measures[`wall_plumb_${n}_delta_x`]?.notes || '',
+      result,
+    });
+  }
+  const proOrders = new Set();
+  for (const id of Object.keys(measures || {})) {
+    const m = String(id).match(/^pro_wall_(\d+)_plumb_(delta_x|height)$/);
+    if (m) proOrders.add(Number(m[1]));
+  }
+  for (const n of [...proOrders].sort((a, b) => a - b)) {
+    const dx = measures[`pro_wall_${n}_plumb_delta_x`]?.asBuiltMm;
+    const H = measures[`pro_wall_${n}_plumb_height`]?.asBuiltMm;
+    if (dx == null || H == null) {
+      out.push({
+        n,
+        source: 'pro',
+        complete: false,
+        deltaXMm: dx ?? null,
+        heightMm: H ?? null,
+        result: null,
+      });
+      continue;
+    }
+    const result = computeWallPlumb(dx, H);
+    out.push({
+      n,
+      source: 'pro',
+      complete: true,
+      deltaXMm: dx,
+      heightMm: H,
+      notes: measures[`pro_wall_${n}_plumb_delta_x`]?.notes || '',
       result,
     });
   }

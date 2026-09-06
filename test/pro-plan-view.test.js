@@ -11,6 +11,7 @@ import {
   addProOpening,
   setProWallTurn,
   closeProSequence,
+  finishProSequenceOpen,
   walkProSequence,
 } from '../js/domain/proSequence.js';
 import { generateProFloorPlanSvg } from '../js/domain/proPlanView.js';
@@ -68,6 +69,18 @@ describe('generateProFloorPlanSvg', () => {
     assert.equal(pointsMatch[1].trim().split(/\s+/).length, 8);
   });
 
+  it('ambiente aberto em U: vão tracejado, sem fantasma da próxima parede', () => {
+    let { session } = withProWalls(createSession({ profileId: 'essential' }), [4000, 3000, 4000]);
+    session = finishProSequenceOpen(session);
+    const svg = generateProFloorPlanSvg(walkProSequence(session));
+    assert.match(svg, /Ambiente aberto/i);
+    assert.match(svg, /pfp-open-span/);
+    assert.match(svg, />vão</);
+    assert.doesNotMatch(svg, /class="pfp-ghost-next"/);
+    assert.doesNotMatch(svg, /P\d\?/);
+    assert.doesNotMatch(svg, /ainda não fechado/i);
+  });
+
   it('1 parede medida: desenha o segmento e a prévia fantasma do próximo trecho', () => {
     const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000]);
     const svg = generateProFloorPlanSvg(walkProSequence(session));
@@ -77,13 +90,15 @@ describe('generateProFloorPlanSvg', () => {
     assert.match(svg, /pfp-ghost-next/);
   });
 
-  it('não fechado: mostra callout "Perímetro ainda não fechado"', () => {
+  it('em andamento: não insiste em fechar o perímetro', () => {
     const { session } = withProWalls(
       createSession({ profileId: 'essential' }),
       [4000, 3000, 4000, 3000]
     );
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    assert.match(svg, /ainda não fechado/i);
+    assert.doesNotMatch(svg, /ainda não fechado/i);
+    assert.doesNotMatch(svg, /Ambiente aberto/i);
+    assert.match(svg, /P2\?|pfp-ghost-next/);
   });
 
   it('fechado com gap grande: mostra o desvio em mm, linha tracejada de gap', () => {
@@ -106,6 +121,7 @@ describe('generateProFloorPlanSvg', () => {
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.doesNotMatch(svg, /desvio de/i);
     assert.doesNotMatch(svg, /ainda não fechado/i);
+    assert.doesNotMatch(svg, /Ambiente aberto/i);
   });
 
   it('auto-interseção: aviso explícito no lugar do polígono', () => {

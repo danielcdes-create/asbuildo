@@ -3,7 +3,11 @@
  * Fábrica do shell DOM — orquestra módulos (ARCH-01 / split).
  */
 
-import { setSurveyProfile, setSessionSettings } from '../../domain/session.js';
+import {
+  setSurveyProfile,
+  setSessionSettings,
+  reviewTabTargetFromStage,
+} from '../../domain/session.js';
 import { renderStorageQuotaBanner } from '../../ui/reviewPanels.js';
 import {
   renderIntakeStage,
@@ -144,9 +148,13 @@ function escapeHtml(str) {
  * @property {(countKey: string) => void} onAddElementDom
  * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
+ * @property {() => void} [onAdvanceSequenceDom]
  * @property {() => void} onSaveMeasureDom
  * @property {() => void} [onAcceptSpreadDom]
  * @property {() => void} [onVoiceReadingDom]
+ * @property {() => void} [onVoiceConfirmDom]
+ * @property {() => void} [onVoiceCancelDom]
+ * @property {() => void} [onClearLastReadingDom]
  * @property {() => void} [refreshVoiceReadingAvailability]
  * @property {() => void} [onLaserReadingDom]
  * @property {() => void} [refreshLaserReadingAvailability]
@@ -160,6 +168,9 @@ function escapeHtml(str) {
  * @property {(ev: KeyboardEvent, id: 'r1'|'r2'|'r3') => void} [onReadingKeydown]
  * @property {() => void} onSaveNoteDom
  * @property {() => void} [queueNoteAutosave]
+ * @property {() => void} [onTradeExtraChangeDom]
+ * @property {() => void} [onSurveyPackDom]
+ * @property {() => void} [onSurveyRevisionDom]
  * @property {() => void} onNextDom
  * @property {() => void} onPrevDom
  * @property {() => void} [syncWakeLockForStage]
@@ -172,6 +183,7 @@ function escapeHtml(str) {
  * @property {() => void} [onProAddWallDom]
  * @property {() => void} [onProAddOpeningStartDom]
  * @property {() => void} [onProToggleCloseDom]
+ * @property {() => void} [onProFinishOpenDom]
  * @property {() => void} renderPrivacyCenter
  * @property {() => Promise<void>} refreshAiStatus
  * @property {() => boolean} isAiAutoPipelineEnabled
@@ -488,6 +500,10 @@ export function createDomShell(ctx) {
       return;
     }
     if (target === 'review') {
+      if (reviewTabTargetFromStage(stage) === 'guided_measure') {
+        api.onStartGuide?.();
+        return;
+      }
       api.goToReviewDom?.();
     }
   }
@@ -765,7 +781,11 @@ export function createDomShell(ctx) {
     // anotador de fotos. aiProxyAvailable fica de fora do reset (é fato do
     // ambiente/servidor, não da sessão) — refreshAiStatus() já recarrega a
     // contagem de fotos certa pro ambiente atual.
-    store.setState({ lastAiAnalysis: null, lastAiSuggestedScope: null });
+    store.setState({
+      lastAiAnalysis: null,
+      lastAiSuggestedScope: null,
+      aiPipelineQueued: false,
+    });
     // F4: rascunho do formulário de zonas não pode vazar entre ambientes.
     api.resetPlanningZoneDraft?.();
     api.setApplySuggestionReady?.(/** @type {HTMLButtonElement|null} */ ($('btn-ai-apply')), false);
@@ -879,8 +899,26 @@ export function createDomShell(ctx) {
     $('btn-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
     $('btn-intake-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
     $('btn-start')?.addEventListener('click', api.onStartGuide);
-    for (const id of ['room-name', 'description', 'surveyor', 'tolerance']) {
+    for (const id of [
+      'room-name',
+      'description',
+      'surveyor',
+      'tolerance',
+      'finished-floor-thickness',
+    ]) {
       $(id)?.addEventListener('input', () => intakeDraft.queueIntakeDraftPersist(id));
+    }
+    for (const id of ['survey-type', 'work-floor', 'finished-floor-status']) {
+      $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
+    }
+    for (const id of [
+      'pending-finish-floor_finish',
+      'pending-finish-stone',
+      'pending-finish-electrical',
+      'pending-finish-tile',
+      'pending-finish-paint',
+    ]) {
+      $(id)?.addEventListener('change', () => intakeDraft.queueIntakeDraftPersist(id));
     }
     $('room-name')?.addEventListener('change', () => {
       intakeDraft.persistIntakeDraftNow();
@@ -931,8 +969,12 @@ export function createDomShell(ctx) {
     $('pro-btn-add-wall')?.addEventListener('click', () => api.onProAddWallDom?.());
     $('pro-btn-add-opening')?.addEventListener('click', () => api.onProAddOpeningStartDom?.());
     $('pro-btn-toggle-close')?.addEventListener('click', () => api.onProToggleCloseDom?.());
+    $('pro-btn-finish-open')?.addEventListener('click', () => api.onProFinishOpenDom?.());
     $('btn-accept-spread')?.addEventListener('click', () => api.onAcceptSpreadDom?.());
     $('btn-voice-reading')?.addEventListener('click', () => api.onVoiceReadingDom?.());
+    $('btn-voice-confirm')?.addEventListener('click', () => api.onVoiceConfirmDom?.());
+    $('btn-voice-cancel')?.addEventListener('click', () => api.onVoiceCancelDom?.());
+    $('btn-clear-last-reading')?.addEventListener('click', () => api.onClearLastReadingDom?.());
     api.refreshVoiceReadingAvailability?.();
     $('btn-laser-reading')?.addEventListener('click', () => api.onLaserReadingDom?.());
     api.refreshLaserReadingAvailability?.();
@@ -971,6 +1013,10 @@ export function createDomShell(ctx) {
     });
     // Autosave de anotações (sem botão "Salvar anotação")
     $('free-notes')?.addEventListener('input', () => api.queueNoteAutosave?.());
+    for (const id of ['datum-origin-note', 'datum-level-label', 'datum-level-mm']) {
+      $(id)?.addEventListener('input', () => api.queueNoteAutosave?.());
+    }
+    $('measure-trade-extras')?.addEventListener('change', () => api.onTradeExtraChangeDom?.());
     $('btn-add-step-photo')?.addEventListener('click', () => $('step-photo-input')?.click());
     $('btn-step-photo-camera')?.addEventListener('click', () => $('step-photo-input')?.click());
     $('btn-step-photo-gallery')?.addEventListener('click', () =>
@@ -1158,6 +1204,7 @@ export function createDomShell(ctx) {
     $('btn-capture-mode-list')?.addEventListener('click', () => api.onSetCaptureModeDom('list'));
     $('btn-capture-mode-pro')?.addEventListener('click', () => api.onSetCaptureModeDom('pro'));
     $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());
+    $('btn-advance-sequence')?.addEventListener('click', () => api.onAdvanceSequenceDom?.());
     $('btn-back-guide')?.addEventListener('click', () => api.backToGuideDom());
     $('btn-new')?.addEventListener('click', api.onNewSession);
     $('btn-download-session')?.addEventListener('click', () => api.onDownloadSession(false));
@@ -1214,6 +1261,8 @@ export function createDomShell(ctx) {
       const t = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
       if (t) t.value = api.buildExportText();
     });
+    $('btn-survey-pack')?.addEventListener('click', () => api.onSurveyPackDom?.());
+    $('btn-survey-revision')?.addEventListener('click', () => api.onSurveyRevisionDom?.());
     $('export-mode')?.addEventListener('change', () => {
       const t = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
       if (t) t.value = api.buildExportText();

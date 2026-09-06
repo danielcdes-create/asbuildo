@@ -1,8 +1,8 @@
 # Plano vigente — Asbuildo
 
-**Status:** ✅ **coleta Pro + paridade Atlas 2026-09-03** (percurso esquerda/direita, planta/elevação ao vivo, extras só se existirem; `mongo-store` alinhado ao disco). Backlog de produto vazio de novo.  
+**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** P1–P3 históricos e D-S5/Atlas continuam fechados.  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
-**Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git)  
+**Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
 > Planos fechados e auditorias datadas foram **apagados do tree** (recuperáveis só via `git log` / commits anteriores). Não reabrir fases ✅ sem achado novo de campo ou pedido explícito do dono.
@@ -23,6 +23,9 @@
 | Anotar / Excluir fotos | ✅ Qualquer modo; anotação = foto nova em `media`; exclusão prune no Atlas (2026-09-02) |
 | Coleta Pro (planta ao vivo) | ✅ 2026-09-03 — coach parede→abertura→esquerda/direita; croqui de partida; elevação no guia; extras “Tem X?” |
 | Atlas = disco (projectId) | ✅ 2026-09-03 — `mongo-store.putSession` não desvincula obra se `libraryMeta` omitir |
+| Continuidade da coleta | ✅ 2026-09-03 — Próxima/Confirmar/lista/Pro caem no campo r1, não no topo |
+| Convergência auditoria 2026-09-04 | ✅ later/hydrate, teto catálogo 4, gate roomName, prumo Pro no export, cortina sem [NPA] no vão, coverage falha se teste falhou, autosave no apagar cômodo |
+| Diagonal por vão (prova de esquadro) | ✅ 2026-09-05 — `door`/`window`/`cabinet_run` `diagonal_1`+`diagonal_2`; audit 15 mm; essencial permanece 22 |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
@@ -54,7 +57,7 @@ WebAPK (Tailscale HTTPS) sincroniza cômodos com o `npm start` do PC, que grava 
 |---------|---------|
 | Auth | Token opt-in `ASBUILDO_SYNC_TOKEN` (≥ 16 chars); Bearer ou `X-Asbuildo-Sync-Token` |
 | Disco / Atlas | MongoDB `asbuildo` se `MONGO_URI`; senão `.asbuildo-data/` |
-| Rotas | `/api/sync/status\|library\|sessions/:id` |
+| Rotas | `/api/sync/status\|library\|sessions/:id\|snapshots\|catalog` |
 | Fotos | Medidas sem JPEG (`keepPhotoMeta`); Anotar/Excluir (qualquer modo) sobe ou apaga `media`; checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
 | UI | Home → **Sync (Atlas)**; token em `localStorage` (uma vez); `syncOnlineNow` automático |
 
@@ -84,15 +87,67 @@ Se o dono decidir, a decisão vira tarefa **neste** arquivo (não reabrir planos
 
 ---
 
-## 5. Como manter este documento
+## 5. Qualidade da coleta e UX — ✅ Feito 2026-09-05
 
-1. **Só existe um plano aberto:** este. Status atual: backlog vazio.  
+Não reabrir P1–P3. Itens abaixo **não** eram números as-built errados no núcleo (3 leituras, consenso, Int/Ext, mm). Entregues em 2026-09-05; nenhum C/U adiado. Testes: `test/plano-s5.test.js` + `test/voice-mic-gating.test.js` + `test/dev-server-security.test.js`.
+
+### 5.1 Coleta de medidas
+
+| ID | Item | Status | Evidência |
+|----|------|--------|-----------|
+| **C1** | Confirmar mm da voz antes de gravar r1/r2/r3 | ✅ | `pendingVoiceHit` + Confirmar; `fillNextEmptyReading` |
+| **C2** | Fechamento de perímetro **no guia**, não só na revisão | ✅ | `#guide-perimeter-hint` + `formatGuidePerimeterHint` |
+| **C3** | Planta de 6 paredes em L é melhor ajuste | ✅ | `L_SHAPE_MAX_FIT_ERROR_MM`; residual alto recusa e sugere Pro |
+| **C4** | Desfazer a última leitura do trio | ✅ | “Limpar última” → `clearLastFilledReading` (só o formulário) |
+| **C5** | Merge multi-aba da sequência Pro | ✅ | `unionProSequence` por `id`; tombstone no Desfazer |
+| **C6** | Aba Revisar a partir do Escopo | ✅ | `reviewTabTargetFromStage('intake')` → guia |
+| **C7** | JSON CAD emitir pontos pendentes | ✅ | `exportCadBimJson` stubs `status: 'pending'` |
+| **C8** | DP 8 (`unit_switch`) da D9 Pro | ✅ | `laserUnitIsKnownMm`; recusa enum ≠ `0x76` |
+
+### 5.2 Experiência do usuário
+
+| ID | Item | Status | Evidência |
+|----|------|--------|-----------|
+| **U1** | PWA: HTML network-first × JS cache-first | ✅ | `isNetworkFirstStatic` cobre `/js/`, `.css`, `.mjs` |
+| **U2** | Chrome de campo em PT com locale en-US | ✅ | Documentado pt-BR-only (GUIA-DE-CAMPO + DOCUMENTACAO) |
+| **U3** | Privacidade da leitura por voz | ✅ | Opt-in `asbuildo_voice_cloud_consent_v1` |
+| **U4** | Relatório humano sem `[wall_1_length]` | ✅ | Título localizado; id só em CSV/JSON |
+| **U5** | Ilustração da coifa reusa `stove_width.svg` | ✅ | `assets/guide/hood_width.svg` |
+| **U6** | Δ projeto×as-built ignora face | ✅ | `designFace` persistido; Int vs Ext → `comparable: false` |
+| **U7** | `GET /api/tuya-ble/credentials` via Tailscale Serve | ✅ | `isLoopbackAddress` **e** `isLoopbackHttpHost`; paste JSON no celular |
+
+### 5.3 Fora desta lista (não fazer)
+
+- CRDT, Tailscale Funnel, cotas em mm só por visão, BIM IFC, contas na nuvem, FF/FL industrial  
+- Reabrir P1–P3 fechados (D-S5, CSV/DXF, PWA, merge, perímetro L, coverage domain-only **como está documentado**)  
+- Passada humana NVDA/TalkBack (`VALIDACAO-CAMPO-A11Y.md` continua opcional)
+
+### 5.4 Diagonal por vão — ✅ Feito 2026-09-05
+
+Item opcional da revisão de ofício (onda 2): prova de esquadro **da abertura**, sem substituir as diagonais do ambiente.
+
+| Peça | Onde |
+|------|------|
+| Dims `diagonal_1` / `diagonal_2` | `elementCatalog.js` — porta, janela, corrida de armário; `required: false`; SVG `assets/guide/diagonal.svg` |
+| Essencial = 22 | `isStepActive` exclui as ids `door/window/cabinet_run_N_diagonal_1/2` |
+| Auditoria | `opening_diagonal_spread` se \|D1−D2\| > **15 mm** (ambiente: 30 mm / `diagonal_spread`) |
+| Revisão | `#opening-square-panel` |
+| Export | `opening_square_proofs` no JSON CAD; seção no relatório humano e no pacote |
+| Pro | entra na fila da abertura (N/A se não for medir) |
+
+Testes: `test/opening-square-proof.test.js`.
+
+---
+
+## 6. Como manter este documento
+
+1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; diagonal por vão §5.4 2026-09-05.  
 2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
 3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 
 ---
 
-## 6. Histórico de planos (somente leitura)
+## 7. Histórico de planos (somente leitura)
 
 Documentos de planos fechados e auditorias datadas **não estão mais no tree** — só no histórico git (último estado completo: commit de arquivamento em `docs/arquivo/`, depois hard-delete). Resumo do que já foi entregue:
 
@@ -109,5 +164,7 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | Sync (Atlas) — entregue 2026-08-31; auto-sync 2026-09-02 |
 | Fotos anotadas no Atlas | Anotar/Excluir em qualquer modo; `media` + `keepPhotoMeta` — 2026-09-02 |
 | Coleta Pro intuitiva | Percurso esquerda/direita + planta/elevação ao vivo + extras “Tem X?” — 2026-09-03 |
+| Continuidade da coleta | Pinça r1 ao avançar (Guiado / Lista / Pro) — 2026-09-03 |
+| Qualidade da coleta + UX (§5) | C1–C8 / U1–U7 — 2026-09-05 |
 
 Voltar ao [índice](./README.md).

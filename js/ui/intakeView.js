@@ -7,6 +7,11 @@ import { settingsTooltip, formatStandardsChip } from '../domain/settings.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { formatRoomBox } from '../domain/geometryHints.js';
 import { t } from '../domain/i18n.js';
+import {
+  applySurveyDocument,
+  PENDING_FINISH_IDS,
+  shouldSuggestProForWalls,
+} from '../domain/surveyDocument.js';
 
 /**
  * Preenche controles de Ajustes (ids estáveis cfg-* / tolerance) a partir da sessão.
@@ -110,6 +115,19 @@ export function renderIntakeStage(ctx) {
   }
   const surveyor = $('surveyor');
   if (surveyor) /** @type {HTMLInputElement} */ (surveyor).value = session.surveyorName || '';
+  fillSurveyDocumentForm($, session);
+  const proHint = $('pro-wall-hint');
+  if (proHint) {
+    if (shouldSuggestProForWalls(session)) {
+      proHint.classList.remove('hidden');
+      proHint.className = 'alert warn';
+      proHint.textContent =
+        'Este cômodo não é um retângulo de 4 paredes. No Profissional os ângulos reais (L, U, recuo) ficam no documento — o Guiado assume 90°.';
+    } else {
+      proHint.classList.add('hidden');
+      proHint.textContent = '';
+    }
+  }
   // Controles de config global moram em Ajustes; ainda preenchemos os ids
   // (mesmo DOM) para o formulário de Ajustes e o chip refletirem a sessão.
   fillSettingsFormFromSession($, session);
@@ -168,6 +186,29 @@ export function renderRoomBoxPanel(el, session, settings, fmt) {
 /**
  * @param {string} s
  */
+/**
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ */
+export function fillSurveyDocumentForm($, session) {
+  const doc = applySurveyDocument(session);
+  const typeEl = /** @type {HTMLSelectElement|null} */ ($('survey-type'));
+  if (typeEl) typeEl.value = doc.surveyType || '';
+  const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));
+  if (floorEl) floorEl.value = doc.workCondition.floor || '';
+  const statusEl = /** @type {HTMLSelectElement|null} */ ($('finished-floor-status'));
+  if (statusEl) statusEl.value = doc.finishedFloorStatus || '';
+  const thickEl = /** @type {HTMLInputElement|null} */ ($('finished-floor-thickness'));
+  if (thickEl)
+    thickEl.value =
+      doc.finishedFloorThicknessMm != null ? String(doc.finishedFloorThicknessMm) : '';
+  const pending = new Set(doc.workCondition.pendingFinishes);
+  for (const id of PENDING_FINISH_IDS) {
+    const cb = /** @type {HTMLInputElement|null} */ ($(`pending-finish-${id}`));
+    if (cb) cb.checked = pending.has(id);
+  }
+}
+
 function escapeHtml(s) {
   return String(s)
     .replace(/&/g, '&amp;')

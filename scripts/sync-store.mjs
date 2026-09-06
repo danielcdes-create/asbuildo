@@ -6,6 +6,8 @@ import path from 'node:path';
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
 import { hydrateSession } from '../js/domain/session.js';
 import { entryFromSession } from '../js/domain/sessionLibrary.js';
+import { unionCustomProfiles } from '../js/domain/profiles.js';
+import { MAX_STORE_SNAPSHOTS } from './mongo-documents.mjs';
 
 export const DEFAULT_SYNC_DIR = '.asbuildo-data';
 export const SYNC_TOKEN_MIN_LENGTH = 16;
@@ -33,10 +35,13 @@ export function normalizeSyncToken(value) {
 export function createSyncStore(rootDir) {
   const root = path.resolve(rootDir);
   const sessionsDir = path.join(root, 'sessions');
+  const snapshotsDir = path.join(root, 'snapshots');
   const libraryPath = path.join(root, 'library.json');
+  const catalogPath = path.join(root, 'catalog.json');
 
   async function ensureLayout() {
     await fs.mkdir(sessionsDir, { recursive: true });
+    await fs.mkdir(snapshotsDir, { recursive: true });
     try {
       await fs.access(libraryPath);
     } catch {
@@ -134,6 +139,88 @@ export function createSyncStore(rootDir) {
     return { ok: true, id };
   }
 
+  function snapshotPath(id) {
+    if (!isSafeSessionId(id)) throw new Error('ID de snapshot inválido.');
+    return path.join(snapshotsDir, `${id}.json`);
+  }
+
+  async function listSnapshots() {
+    await ensureLayout();
+    /** @type {object[]} */
+    const items = [];
+    let names = [];
+    try {
+      names = await fs.readdir(snapshotsDir);
+    } catch {
+      return [];
+    }
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue;
+      try {
+        const raw = JSON.parse(await fs.readFile(path.join(snapshotsDir, name), 'utf8'));
+        if (raw && typeof raw === 'object' && raw.id && raw.session) items.push(raw);
+      } catch {
+        /* arquivo lixo: ignora */
+      }
+    }
+    return items
+      .sort((a, b) => (Date.parse(b.savedAt || '') || 0) - (Date.parse(a.savedAt || '') || 0))
+      .slice(0, MAX_STORE_SNAPSHOTS);
+  }
+
+  /**
+   * @param {unknown} snap
+   */
+  async function putSnapshot(snap) {
+    if (!snap || typeof snap !== 'object')
+      return { ok: false, error: 'Snapshot inválido.', status: 400 };
+    const row = /** @type {Record<string, unknown>} */ (snap);
+    const id = typeof row.id === 'string' ? row.id : '';
+    if (!isSafeSessionId(id) || !row.session || typeof row.session !== 'object') {
+      return { ok: false, error: 'Snapshot inválido.', status: 400 };
+    }
+    await ensureLayout();
+    await fs.writeFile(snapshotPath(id), JSON.stringify(row, null, 2), 'utf8');
+    return { ok: true, id };
+  }
+
+  /**
+   * @param {string} id
+   */
+  async function deleteSnapshot(id) {
+    if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    await ensureLayout();
+    try {
+      await fs.unlink(snapshotPath(id));
+    } catch {
+      return { ok: false, error: 'Snapshot não encontrado.', status: 404 };
+    }
+    return { ok: true, id };
+  }
+
+  async function getCatalog() {
+    await ensureLayout();
+    try {
+      const raw = JSON.parse(await fs.readFile(catalogPath, 'utf8'));
+      const items = Array.isArray(raw?.items) ? raw.items : [];
+      return { items: unionCustomProfiles([], items) };
+    } catch {
+      return { items: [] };
+    }
+  }
+
+  /**
+   * @param {{ items?: unknown }} body
+   */
+  async function putCatalog(body) {
+    await ensureLayout();
+    const incoming = Array.isArray(body?.items) ? body.items : [];
+    const current = await getCatalog();
+    const items = unionCustomProfiles(current.items, incoming);
+    await fs.writeFile(catalogPath, JSON.stringify({ items }, null, 2), 'utf8');
+    return { ok: true, items };
+  }
+
   return {
     root,
     ensureLayout,
@@ -142,5 +229,10 @@ export function createSyncStore(rootDir) {
     getSession,
     putSession,
     deleteSession,
+    listSnapshots,
+    putSnapshot,
+    deleteSnapshot,
+    getCatalog,
+    putCatalog,
   };
 }

@@ -157,6 +157,9 @@ export function renderReviewStage(ctx) {
       if (e?.notApplicable || e?.status === 'absent') {
         status = 'N/A (ausente)';
         stats = e.notes ? e.notes.slice(0, 40) : 'sem elemento';
+      } else if (e?.measureLater || e?.status === 'later') {
+        status = 'Medir depois';
+        stats = e.notes ? e.notes.slice(0, 40) : 'pendência de campo';
       } else if (e?.needsRecollect) {
         status = 'Recoleta';
         stats = e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
@@ -257,7 +260,7 @@ export function renderReviewStage(ctx) {
     'hidden',
     !session.surveyScope?.modules?.floor_levelness
   );
-  $('wall-plumb-section')?.classList.toggle('hidden', !session.surveyScope?.modules?.wall_plumb);
+  $('wall-plumb-section')?.classList.toggle('hidden', !wallPlumbSectionShouldShow(session));
   renderFloorLevelPanelDom($('floor-level-panel'), session, fmt, escapeHtml);
   renderWallPlumbPanelDom($('wall-plumb-panel'), session, fmt, escapeHtml);
   ctx.renderSlopeUi();
@@ -308,6 +311,19 @@ function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
 }
 
 /**
+ * Seção visível se o módulo está ligado **ou** há desaprumo Pro completo
+ * (`pro_wall_N_plumb_*` — o módulo wall_plumb fica off no Pro).
+ * @param {import('../domain/session.js').Session} session
+ */
+function wallPlumbSectionShouldShow(session) {
+  if (session.surveyScope?.modules?.wall_plumb) return true;
+  const qty = session.surveyScope?.quantities?.wall_plumb || 1;
+  return listWallPlumbResults(session.measures || {}, qty).some(
+    (r) => r.complete && r.source === 'pro'
+  );
+}
+
+/**
  * @param {HTMLElement|null} panel
  * @param {import('../domain/session.js').Session} session
  * @param {(mm: number) => string} fmt
@@ -317,8 +333,10 @@ function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
   if (!panel) return;
   const qty = session.surveyScope?.quantities?.wall_plumb || 1;
   const rows = listWallPlumbResults(session.measures || {}, qty);
-  const complete = rows.filter((r) => r.complete);
-  if (!session.surveyScope?.modules?.wall_plumb) {
+  const complete = rows.filter(
+    (r) => r.complete && (session.surveyScope?.modules?.wall_plumb || r.source === 'pro')
+  );
+  if (!session.surveyScope?.modules?.wall_plumb && !complete.some((r) => r.source === 'pro')) {
     panel.innerHTML =
       '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de parede (desaprumo) desligado neste levantamento.</p>';
     return;
@@ -332,12 +350,13 @@ function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
     .map((row) => {
       const r = row.result;
       const flag = r?.exceedsMmPerM || r?.exceedsAbs;
+      const wallLabel = row.source === 'pro' ? `Parede ${row.n}` : `Pano ${row.n}`;
       const report = formatWallPlumbReport(r, {
-        wallLabel: `Pano ${row.n}`,
+        wallLabel,
         directionNote: row.notes || undefined,
       });
       return `<div class="plumb-card${flag ? ' flag' : ''}">
-        <div class="plumb-title">Desaprumo ${row.n}</div>
+        <div class="plumb-title">Desaprumo ${wallLabel}</div>
         <div class="plumb-meta">Δx=${fmt(row.deltaXMm)} · H=${fmt(row.heightMm)} · <strong>${r.mmPerM} mm/m</strong></div>
         <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
       </div>`;

@@ -27,6 +27,13 @@ import {
 } from '../domain/measureField.js';
 import { isExpertModeEnabled } from '../domain/fieldPrefs.js';
 import { formatLinear } from '../domain/units.js';
+import {
+  SAMPLE_SPATIAL,
+  spatialFamilyForMeasureId,
+  spatialHowKey,
+  spatialPointHintKeys,
+} from '../domain/sampleStrategy.js';
+import { applySurveyDocument, listWallHostOptions } from '../domain/surveyDocument.js';
 
 /** @type {string|null} */
 let lastProgressAnnouncement = null;
@@ -190,9 +197,25 @@ export function renderGuideStage(ctx) {
 
   // Como sempre visível; Por quê / Ferramenta atrás de “Entender melhor”
   // (modo experiente esconde a didática inteira via body.expert-mode).
+  const spatialFamily = step.kind === 'measure' ? spatialFamilyForMeasureId(step.id) : null;
   const how = $('step-how');
-  if (how)
-    how.innerHTML = `<strong>${escapeHtml(t('guide.howPrefix', s.locale))}</strong> ${escapeHtml(step.how)}`;
+  if (how) {
+    const howBody = spatialFamily
+      ? t(`guide.spatial.${spatialHowKey(spatialFamily)}`, s.locale)
+      : step.how;
+    how.innerHTML = `<strong>${escapeHtml(t('guide.howPrefix', s.locale))}</strong> ${escapeHtml(howBody)}`;
+  }
+  const spatialHint = $('spatial-sample-hint');
+  if (spatialHint) {
+    if (spatialFamily) {
+      spatialHint.textContent = t('guide.spatial.banner', s.locale);
+      spatialHint.classList.remove('hidden');
+    } else {
+      spatialHint.textContent = '';
+      spatialHint.classList.add('hidden');
+    }
+  }
+  $('measure-form')?.classList.toggle('is-spatial', Boolean(spatialFamily));
   const why = $('step-why');
   if (why)
     why.innerHTML = `<strong>${escapeHtml(t('guide.whyPrefix', s.locale))}</strong> ${escapeHtml(step.why)}`;
@@ -325,13 +348,39 @@ export function renderGuideStage(ctx) {
     if (mrl) mrl.textContent = roleText;
     // Unidade mostrada 1× (não repetida nos 3 campos — achado §4.d da UX spec).
     const rul = $('readings-unit-label');
-    if (rul) rul.textContent = `${role.label} — 3 leituras em ${unit}`;
+    if (rul) {
+      rul.textContent = spatialFamily
+        ? t('guide.spatial.unitLabel', s.locale, { label: role.label, unit })
+        : `${role.label} — 3 leituras em ${unit}`;
+    }
     const lr1 = $('label-r1');
-    if (lr1) lr1.textContent = 'Leitura 1';
     const lr2 = $('label-r2');
-    if (lr2) lr2.textContent = 'Leitura 2';
     const lr3 = $('label-r3');
-    if (lr3) lr3.textContent = 'Leitura 3';
+    if (spatialFamily === 'wall-length' || spatialFamily === 'opening-width') {
+      if (lr1) lr1.textContent = t('guide.spatial.posBottom', s.locale);
+      if (lr2) lr2.textContent = t('guide.spatial.posMid', s.locale);
+      if (lr3) lr3.textContent = t('guide.spatial.posTop', s.locale);
+    } else if (spatialFamily) {
+      if (lr1) lr1.textContent = t('guide.spatial.point1', s.locale);
+      if (lr2) lr2.textContent = t('guide.spatial.point2', s.locale);
+      if (lr3) lr3.textContent = t('guide.spatial.point3', s.locale);
+    } else {
+      if (lr1) lr1.textContent = 'Leitura 1';
+      if (lr2) lr2.textContent = 'Leitura 2';
+      if (lr3) lr3.textContent = 'Leitura 3';
+    }
+    const hintKeys = spatialFamily ? spatialPointHintKeys(spatialFamily) : null;
+    ['hint-r1', 'hint-r2', 'hint-r3'].forEach((id, i) => {
+      const el = $(id);
+      if (!el) return;
+      if (hintKeys) {
+        el.textContent = t(`guide.spatial.${hintKeys[i]}`, s.locale);
+        el.removeAttribute('hidden');
+      } else {
+        el.textContent = '';
+        el.setAttribute('hidden', '');
+      }
+    });
 
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
@@ -388,6 +437,7 @@ export function renderGuideStage(ctx) {
       toleranceMm: previewTol,
       fmt,
       locale: s.locale,
+      sampleMode: spatialFamily ? SAMPLE_SPATIAL : 'repeat',
     });
 
     // D-G2: sugerir L a partir de parede (passos L de piso ou id *_L)
@@ -398,10 +448,17 @@ export function renderGuideStage(ctx) {
 
     // D-G5: preview i% do par de piso
     renderFloorPairPreview($('floor-pair-preview'), session, step.id, escapeHtml, s.locale);
+    renderMeasureTradeExtras($, session, step, existing);
   } else {
     $('face-wrap')?.classList.add('hidden');
     const fn = /** @type {HTMLTextAreaElement|null} */ ($('free-notes'));
     if (fn) fn.value = existing?.notes ?? '';
+    renderSetupDatumFields($, session, step);
+    const extras = $('measure-trade-extras');
+    if (extras) {
+      extras.classList.add('hidden');
+      extras.innerHTML = '';
+    }
     $('final-box')?.classList.add('hidden');
     $('btn-clear-na')?.classList.add('hidden');
     $('live-measure-preview')?.classList.add('hidden');
@@ -501,9 +558,105 @@ export function renderGuideStage(ctx) {
 }
 
 /**
+ * Campos de ofício no card da medida (parede anfitriã, swing, prumo, plano).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string }} step
+ * @param {import('../domain/session.js').MeasureEntry|undefined} existing
+ */
+function escapeAttr(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderMeasureTradeExtras($, session, step, existing) {
+  const host = $('measure-trade-extras');
+  if (!host) return;
+  const id = step?.id || '';
+  const walls = listWallHostOptions(session);
+  /** @type {string[]} */
+  const bits = [];
+  if (/^(door|window|pillar|beam|shaft|ac_unit)_\d+_/.test(id) && walls.length) {
+    const cur = existing?.hostWallId || '';
+    bits.push(
+      `<label for="host-wall-id">Parede anfitriã</label><select id="host-wall-id"><option value="">Não definida</option>${walls
+        .map(
+          (w) =>
+            `<option value="${escapeAttr(w.id)}"${w.id === cur ? ' selected' : ''}>${escapeAttr(w.label)}</option>`
+        )
+        .join('')}</select>`
+    );
+  }
+  if (/^door_\d+_width$/.test(id)) {
+    const cur = existing?.swing || '';
+    bits.push(`<label for="door-swing">Sentido de abertura</label>
+      <select id="door-swing">
+        <option value="">Não definido</option>
+        <option value="in"${cur === 'in' ? ' selected' : ''}>Abre para dentro</option>
+        <option value="out"${cur === 'out' ? ' selected' : ''}>Abre para fora</option>
+        <option value="sliding"${cur === 'sliding' ? ' selected' : ''}>De correr</option>
+        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
+      </select>`);
+  }
+  if (/^wall_plumb_\d+_delta_x$/.test(id) || /^pro_wall_\d+_plumb_delta$/.test(id)) {
+    const cur = existing?.plumbDirection || '';
+    bits.push(`<label for="plumb-direction">A parede cai para</label>
+      <select id="plumb-direction">
+        <option value="">Não definido</option>
+        <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo</option>
+        <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo</option>
+        <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
+      </select>`);
+  }
+  if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
+    const cur = existing?.planeKind || '';
+    bits.push(`<label for="plane-kind">Tipo de plano</label>
+      <select id="plane-kind">
+        <option value="">Não definido</option>
+        <option value="masonry"${cur === 'masonry' ? ' selected' : ''}>Alvenaria</option>
+        <option value="drywall"${cur === 'drywall' ? ' selected' : ''}>Drywall</option>
+        <option value="shaft"${cur === 'shaft' ? ' selected' : ''}>Shaft / prumada</option>
+        <option value="other"${cur === 'other' ? ' selected' : ''}>Outro</option>
+      </select>`);
+  }
+  if (!bits.length) {
+    host.classList.add('hidden');
+    host.innerHTML = '';
+    return;
+  }
+  host.classList.remove('hidden');
+  host.innerHTML = bits.join('');
+}
+
+/**
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string }} step
+ */
+function renderSetupDatumFields($, session, step) {
+  const wrap = $('setup-datum-fields');
+  if (!wrap) return;
+  if (step?.id !== 'setup_datum') {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const doc = applySurveyDocument(session);
+  const origin = /** @type {HTMLInputElement|null} */ ($('datum-origin-note'));
+  const label = /** @type {HTMLInputElement|null} */ ($('datum-level-label'));
+  const mm = /** @type {HTMLInputElement|null} */ ($('datum-level-mm'));
+  if (origin) origin.value = doc.datum.originNote || '';
+  if (label) label.value = doc.datum.levelMarkLabel || '';
+  if (mm) mm.value = doc.datum.levelMarkMm != null ? String(doc.datum.levelMarkMm) : '';
+}
+
+/**
  * Atualiza painel de spread/valor registrado a partir das leituras do form.
  * @param {(id: string) => HTMLElement|null} $
- * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null }} opts
+ * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, sampleMode?: 'repeat'|'spatial' }} opts
  */
 export function renderLiveMeasurePreview($, opts) {
   const wrap = $('live-measure-preview');
@@ -511,7 +664,10 @@ export function renderLiveMeasurePreview($, opts) {
   const regEl = $('live-registered');
   const methodEl = $('live-method');
   if (!wrap || !spreadEl || !regEl) return;
-  const prev = previewLiveTriple(opts.r1, opts.r2, opts.r3, opts.settings, opts.toleranceMm);
+  const sampleMode = opts.sampleMode === SAMPLE_SPATIAL ? SAMPLE_SPATIAL : 'repeat';
+  const prev = previewLiveTriple(opts.r1, opts.r2, opts.r3, opts.settings, opts.toleranceMm, {
+    sampleMode,
+  });
   // limpa destaque de outlier
   ['r1', 'r2', 'r3'].forEach((id) => {
     $(id)?.classList.remove('reading-suspect');
@@ -525,8 +681,27 @@ export function renderLiveMeasurePreview($, opts) {
   if (prev.spreadMm != null) {
     const ok = prev.withinTolerance === true;
     const warn = prev.withinTolerance === false;
-    spreadEl.className = `live-spread${ok ? ' ok' : warn ? ' warn' : ''}`;
-    if (warn) {
+    spreadEl.className = `live-spread${
+      sampleMode === SAMPLE_SPATIAL
+        ? prev.needsRecollect
+          ? ' warn'
+          : ' ok'
+        : ok
+          ? ' ok'
+          : warn
+            ? ' warn'
+            : ''
+    }`;
+    if (sampleMode === SAMPLE_SPATIAL) {
+      const loc = opts.locale || opts.settings?.locale || 'pt-BR';
+      if (prev.needsRecollect) {
+        spreadEl.textContent = t('guide.spatial.spreadOutlier', loc, {
+          spread: String(prev.spreadMm),
+        });
+      } else {
+        spreadEl.textContent = t('guide.spatial.spreadOk', loc, { spread: String(prev.spreadMm) });
+      }
+    } else if (warn) {
       spreadEl.textContent = `spread ${prev.spreadMm} mm — recolete (tol. ${tol} mm)`;
     } else {
       spreadEl.textContent = `spread ${prev.spreadMm} mm  ✓ dentro da tolerância (${tol})`;

@@ -36,4 +36,17 @@ describe('prepareLeaveMeasure no caminho Home / Ajustes / cômodo', () => {
     assert.match(handlers, /autoSaveCurrentMeasureIfNeeded,/);
     assert.match(handlers, /prepareLeaveMeasure,/);
   });
+
+  it('apagar cômodo autosave o trio antes de trocar a sessão', () => {
+    const ui = readFileSync(join(root, 'js/app/shell/libraryUi.js'), 'utf8');
+    assert.match(
+      ui,
+      /if \(api\.prepareLeaveMeasure\?\.\(\)\.blocked\) return;\s*intakeDraft\.persistIntakeDraftNow\(\);\s*library\.deleteLibraryEntry\(id\)/
+    );
+  });
+
+  it('renderIntake zera a fila de IA offline (não gasta fotos do cômodo novo)', () => {
+    const shell = readFileSync(join(root, 'js/app/shell/domShell.js'), 'utf8');
+    assert.match(shell, /aiPipelineQueued:\s*false/);
+  });
 });

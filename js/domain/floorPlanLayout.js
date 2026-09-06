@@ -26,6 +26,18 @@
 
 import { listWallSlots } from './perimeter.js';
 import { displayMeasureTitle } from './sessionMeasures.js';
+import { wallNumberFromHostId } from './surveyDocument.js';
+
+/** Mesma banda do fechamento de perímetro (C3). */
+export const L_SHAPE_MAX_FIT_ERROR_MM = 10;
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ */
+function lShapeMaxFitErrorMm(session) {
+  const fromSession = Number(session?.toleranceMm);
+  return Math.max(L_SHAPE_MAX_FIT_ERROR_MM, Number.isFinite(fromSession) ? fromSession : 5);
+}
 
 /**
  * @typedef {{ x: number, y: number }} PlanPoint
@@ -151,7 +163,7 @@ function buildWallSegments(wallsInOrder, points) {
 /**
  * Planta à escala do ambiente, a partir do as-built já coletado.
  * @param {import('./session.js').Session|null|undefined} session
- * @returns {{ ok: false, reason: string, wallCount: number }
+ * @returns {{ ok: false, reason: string, wallCount: number, fitErrorMm?: number, nudgePro?: boolean }
  *   | {
  *       ok: true,
  *       shape: 'rectangle'|'l-shape',
@@ -218,6 +230,16 @@ export function buildFloorPlanLayout(session) {
         wallCount,
       };
     }
+    const maxFit = lShapeMaxFitErrorMm(session);
+    if (fit.fitErrorMm > maxFit) {
+      return {
+        ok: false,
+        reason: `O "L" residual é ${fit.fitErrorMm} mm (limite ${maxFit} mm). Use o Modo Profissional para ângulos reais.`,
+        wallCount,
+        fitErrorMm: fit.fitErrorMm,
+        nudgePro: true,
+      };
+    }
     const points = walkPolygon(fit.lengths, 2);
     const wallsInOrder = fit.lengths.map((mm, i) => {
       const originalIndex = (fit.rotation + i) % 6;
@@ -274,11 +296,47 @@ export function listUnpositionedOpenings(session, measureSteps) {
     const entry = measures[step.id];
     if (!entry || entry.notApplicable || entry.status === 'absent') continue;
     if (entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
+    if (wallNumberFromHostId(entry.hostWallId)) continue;
     out.push({
       id: step.id,
       title: displayMeasureTitle(step, entry),
       mm: entry.asBuiltMm,
       notes: entry.notes || '',
+    });
+  }
+  return out;
+}
+
+/**
+ * Vãos com parede anfitriã — podem ser marcados na planta.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {{ id: string, title?: string, kind?: string }[]} measureSteps
+ * @returns {{ id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[]}
+ */
+export function listPositionedOpenings(session, measureSteps) {
+  const measures = session?.measures || {};
+  const steps = Array.isArray(measureSteps) ? measureSteps : [];
+  /** @type {{ id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[]} */
+  const out = [];
+  for (const step of steps) {
+    const m = /^(door|window|pillar)_(\d+)_width$/.exec(step?.id || '');
+    if (!m) continue;
+    const entry = measures[step.id];
+    if (!entry || entry.notApplicable || entry.status === 'absent') continue;
+    if (entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
+    const wallN = wallNumberFromHostId(entry.hostWallId);
+    if (!wallN) continue;
+    const n = m[2];
+    const kind = m[1];
+    const offsetId = kind === 'pillar' ? `pillar_${n}_to_wall_a` : `${kind}_${n}_to_corner`;
+    const offset = measures[offsetId]?.asBuiltMm;
+    out.push({
+      id: step.id,
+      title: displayMeasureTitle(step, entry),
+      mm: entry.asBuiltMm,
+      wallN,
+      offsetMm: Number.isFinite(offset) ? offset : null,
+      kind,
     });
   }
   return out;

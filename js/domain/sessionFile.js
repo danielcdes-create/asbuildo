@@ -24,8 +24,7 @@ export function buildSessionFile(session, opts = {}) {
   /** @type {import('./session.js').Session} */
   let body = session;
   if (!includePhoto && session) {
-    const stripBytes = (p) =>
-      p && typeof p === 'object' ? { ...p, dataUrl: '' } : p;
+    const stripBytes = (p) => (p && typeof p === 'object' ? { ...p, dataUrl: '' } : p);
     /** @type {Record<string, import('./session.js').MeasureEntry>} */
     const measures = {};
     for (const [k, m] of Object.entries(session.measures || {})) {

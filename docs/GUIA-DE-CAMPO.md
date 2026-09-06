@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-02 (ritual + Anotar/Excluir em qualquer modo, persistido no Atlas).
+**Atualizado:** 2026-09-05 (diagonal por vão: prova de esquadro da porta/janela/corrida).
 
 ---
 
@@ -90,23 +90,26 @@ Ordem na tela:
 
 ### 3.4 Medir (aba 2)
 
-- **Guiado:** passo a passo (segurança → convenção → pontos).  
-- **Lista livre:** toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.  
-- **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).  
+- **Guiado:** passo a passo (segurança → convenção → pontos). **Confirmar e avançar** (ou Próxima) já cai no campo da próxima medida — não volta às fotos.  
+- **Lista livre:** toque o ponto que quiser; o trio r1/r2/r3 já aparece na tela. “+ Adicionar elemento” se faltar algo.  
+- **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; o comprimento abre no campo. Depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. Se o cômodo **não fecha** (cozinha em U integrada à sala, L, vão para outro ambiente), toque **Ambiente aberto** — o vão até a entrada não é parede. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).  
+- Nos três modos a tela **segue o campo de coleta** (Leitura 1 vazia). Fotos e ilustração compactam enquanto você mede; role para cima se quiser conferir a foto.  
 - Toque uma foto (original, croqui Imagine ou anexo da etapa) para **Anotar** ou **Excluir** — igual nos três modos.  
 - Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).  
-- Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.  
-- Spread alto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).  
-- Opcional: **🎤 Falar leitura** (onde o browser suportar).  
-- Opcional: **📡 Trena** — um toque liga (chooser **TY**); cada MEASURE preenche o próximo `r1/r2/r3` vazio e segue nas etapas seguintes. Toque de novo só para pausar. Chrome do PC em `localhost`, ou celular na URL HTTPS Tailscale / WebAPK.
+- **Pé-direito, comprimento de parede, vãos:** as 3 leituras são **3 pontos distintos** (extremos da corrida + meio, ou 3 alturas na mesma parede). Não dispare 3 vezes no mesmo lugar. A variação da obra é dado — o móvel precisa caber no **mínimo**. Recoleta só se um valor estiver absurdo (viga, furo).  
+- Tomada, offset, espessura, **diagonal do vão**: 3 leituras **no mesmo ponto** (pega erro de mira). Diagonais 1 e 2 da porta/janela/corrida são **opcionais** — prova de esquadro do vão, não substituem as diagonais do ambiente. No Essencial o app não pede; nos outros perfis e no Profissional, N/A se não for medir.  
+- Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread (só no modo repetição).  
+- Spread alto no mesmo ponto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).  
+- Opcional: **🎤 Falar leitura** (Chrome). Confirme o mm na tela antes de gravar. O áudio vai à nuvem Google — o app pede consentimento. Chrome de campo (voz / trena / Pro) é pt-BR.  
+- Opcional: **📡 Trena** — um toque liga (chooser **TY**); cada MEASURE preenche o próximo `r1/r2/r3` vazio. No **PC** (`localhost`) as chaves vêm de GET; no **celular** (Tailscale) cole o JSON `{uuid, localKey, deviceId}` uma vez. Toque de novo só para pausar.
 
 ### 3.5 Revisão (aba 3)
 
-Tabela, pendências, planta (e elevações no Pro), desníveis, export, relatório ilustrado, backup da biblioteca.
+Tabela, pendências, planta (e elevações no Pro), **esquadro dos vãos**, desníveis, export, relatório ilustrado, backup da biblioteca. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
 
 ### 3.6 Sync (Atlas)
 
-Cada aparelho trabalha no próprio `localStorage` (funciona **sem rede**). Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home (ou ao voltar online). O token já foi colado **uma vez** na oficina (§2.1).
+Cada aparelho trabalha no próprio `localStorage` (funciona **sem rede**). Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home (ou ao voltar online). Também sobe/baixa snapshots da Central e perfis personalizados. O token já foi colado **uma vez** na oficina (§2.1). Token, chaves da trena e consentimentos **não** vão ao Mongo.
 
 1. PC no atalho **Asbuildo** (janela aberta; `.env` com `ASBUILDO_SYNC_TOKEN` + `MONGO_URI`).  
 2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.  
@@ -122,7 +125,7 @@ O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômod
 |------|------------|----------------|
 | **Guiado** | 1ª vez no app / no cômodo; quer roteiro ilustrado | Já sabe o que falta e quer pular |
 | **Lista livre** | Já conhece o cômodo; quer ordem livre de toque | Precisa de ângulos reais de parede |
-| **Profissional** | Polígono fora do retângulo/L; quer planta com ângulos reais | Só quer checklist rápido de 19 pontos |
+| **Profissional** | Polígono fora do retângulo; ambiente aberto (U / integrado); quer planta com ângulos reais | Só quer checklist rápido de 22 pontos |
 
 - Guiado ⟷ Lista livre: troca a qualquer momento **sem perder medidas**.  
 - Sair do **Profissional** com percurso já inserido: o app **confirma**; nada é apagado, mas o percurso some da tela até você voltar ao Pro.
@@ -140,7 +143,7 @@ Vale em **Guiado e Lista livre**. No **Profissional**, a ordem das paredes é a 
 3. **Vertical:** alturas do **NPA** (piso acabado) para cima.  
 4. **Horizontal:** faces acabadas.  
 5. **Int / Ext:** padrão **Int** (dentro); Ext só se o projeto pedir fachada.  
-6. **3 leituras** por ponto (ou N/A — não invente zero).
+6. **3 leituras** por ponto (ou N/A — não invente zero). Pé-direito/parede/vão: 3 **pontos distintos**. Tomada/offset: o mesmo lugar.
 
 No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostra P1…N e a seta anti-horária.
 
@@ -155,9 +158,10 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **Par no piso** | 2 pontos no chão + distância L (se o piso “anda”) |
 | **Parede p/ prumo** | Trecho se a parede “cai” (Δx, H) — não é pano de prato |
 | **Vãos cortina** | Cortina/persiana/rolo — **não** substitui o módulo Porta |
+| **Esquadro do vão** | Diagonais 1 e 2 da porta/janela/corrida; aviso se \|D1−D2\| > 15 mm. **Não** substitui as diagonais do ambiente |
 | **As-built** | Valor de registro (média ou mediana se outlier) |
 | **Seguro** | Mínimo das 3 leituras (móvel precisa caber) |
-| **Spread** | Máx − mín; se alto → recoleta ou “Aceitar assim mesmo” |
+| **Spread** | Máx − mín. No mesmo ponto: se alto → recoleta ou “Aceitar assim mesmo”. Em 3 pontos distintos (pé-direito, parede): variação da obra; o mínimo é o que o móvel precisa caber |
 | **Anotar** | Toque a foto → seta/círculo/texto; vira foto nova (Atlas) |
 | **Excluir** | Some do aparelho e do Mongo — originais, croquis e anexos |
 
@@ -168,6 +172,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 - [ ] Todos os cômodos da obra criados e nomeados  
 - [ ] Fotos amplas no Escopo (e anexos nos pontos críticos); Anotar/Excluir se precisar  
 - [ ] Sem pontos presos em recoleta sem ressalva  
+- [ ] Se o esquadro da folha/módulo importa: diagonais 1 e 2 do vão (ou N/A)  
 - [ ] Planta/elevação (Pro) ou croqui coerente com o percurso  
 - [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)  
 - [ ] Se usou dois aparelhos: Home mostra **Online — … no Atlas** (token já no aparelho; PC no atalho)
@@ -178,7 +183,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 
 - Logo **Asbuildo** / breadcrumb → Home  
 - **?** → drawer de ajuda / glossário  
-- **i** ao lado dos rótulos → painéis de ajuda (sem tooltip nativo)  
-- Ajustes (**⚙**) → unidade, precisão, modo sol, privacidade, recuperação  
+- **i** ao lado dos rótulos, em **todas** as telas → a dica só aparece se você tocar; não há parágrafo de ajuda solto  
+- Ajustes (**⚙**) → unidade, precisão, modo sol, privacidade, recuperação, glossário  
 
 Voltar ao [índice](./README.md) · [DOCUMENTACAO.md](./DOCUMENTACAO.md).

@@ -69,6 +69,10 @@ describe('modo essencial (D-P1)', () => {
     // openings
     assert.equal(isStepActive('door_1_width', scope), true);
     assert.equal(isStepActive('window_1_width', scope), true);
+    assert.equal(isStepActive('door_1_diagonal_1', scope), false);
+    assert.equal(isStepActive('door_1_diagonal_2', scope), false);
+    assert.equal(isStepActive('window_1_diagonal_1', scope), false);
+    assert.equal(isStepActive('window_1_diagonal_2', scope), false);
 
     // representative non-essential per omitted group
     assert.equal(isStepActive('floor_level_1_h1', scope), false);

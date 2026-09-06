@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — D-S5 + Atlas + auto-sync; backlog vazio |
+| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — §5 coleta/UX feito 2026-09-05 (P1–P3 históricos fechados) |
 
 ## Referência do produto
 

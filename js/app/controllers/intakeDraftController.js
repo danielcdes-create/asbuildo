@@ -4,6 +4,7 @@
 
 import { setBasicDescription, setRoomName, setSessionSettings } from '../../domain/session.js';
 import { readSettingsFromForm } from '../sessionHelpers.js';
+import { patchSurveyDocument, PENDING_FINISH_IDS } from '../../domain/surveyDocument.js';
 
 const INTAKE_PERSIST_DEBOUNCE_MS = 350;
 
@@ -38,6 +39,25 @@ export function createIntakeDraftController(store, deps) {
     if (surveyor) {
       session = { ...session, surveyorName: surveyor.value };
     }
+    const typeEl = /** @type {HTMLSelectElement|null} */ ($('survey-type'));
+    const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));
+    const statusEl = /** @type {HTMLSelectElement|null} */ ($('finished-floor-status'));
+    const thickEl = /** @type {HTMLInputElement|null} */ ($('finished-floor-thickness'));
+    const pending = [];
+    for (const id of PENDING_FINISH_IDS) {
+      const cb = /** @type {HTMLInputElement|null} */ ($(`pending-finish-${id}`));
+      if (cb && cb.checked) pending.push(id);
+    }
+    session = patchSurveyDocument(session, {
+      surveyType: typeEl?.value || '',
+      workCondition: {
+        floor: floorEl?.value || '',
+        pendingFinishes: pending,
+        notes: session.workCondition?.notes || '',
+      },
+      finishedFloorStatus: statusEl?.value || '',
+      finishedFloorThicknessMm: thickEl?.value ?? '',
+    });
     session = setSessionSettings(session, readSettingsFromForm($));
     const intakeDirtyFields = new Set(state.intakeDirtyFields);
     if (fieldId) intakeDirtyFields.add(fieldId);

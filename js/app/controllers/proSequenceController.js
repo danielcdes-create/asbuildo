@@ -12,6 +12,7 @@ import {
   setProWallTurn,
   toggleProWallDetail,
   closeProSequence,
+  finishProSequenceOpen,
   reopenProSequence,
   walkProSequence,
   PRO_OPENING_TYPE_IDS,
@@ -87,8 +88,9 @@ export function createProSequenceController(store, deps) {
     const state = store.getState();
     const queue = state.proActiveCreationQueue;
     if (!Array.isArray(queue) || queue[0] !== confirmedStepId) {
-      store.setState({ guideListSubview: 'menu', proActiveCreationQueue: null });
-      return { done: true };
+      // Edição avulsa / extras (pé-direito padrão): quem chamou avança à
+      // próxima coleta — não devolve ao menu da timeline.
+      return { done: true, nextAction: 'advance' };
     }
     const rest = queue.slice(1);
     if (rest.length) {
@@ -126,9 +128,8 @@ export function createProSequenceController(store, deps) {
     store.setState({
       proActiveCreationQueue: null,
       proPendingAction: null,
-      guideListSubview: 'menu',
     });
-    return { done: true };
+    return { done: true, nextAction: 'advance' };
   }
 
   /**
@@ -184,6 +185,11 @@ export function createProSequenceController(store, deps) {
     deps.persist();
   }
 
+  function onFinishOpen() {
+    store.setState({ session: finishProSequenceOpen(getSession()), proPendingAction: null });
+    deps.persist();
+  }
+
   function onReopenSequence() {
     store.setState({ session: reopenProSequence(getSession()) });
     deps.persist();
@@ -204,6 +210,7 @@ export function createProSequenceController(store, deps) {
     onToggleWallDetail,
     onUndoLast,
     onCloseSequence,
+    onFinishOpen,
     onReopenSequence,
     walk,
   };

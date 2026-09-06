@@ -110,6 +110,12 @@ describe('Modo Profissional — a11y do picker e do chip de modo (achados P0-2/P
     assert.match(guideHandlers, /modeBadge\.classList\.toggle\('hidden', mode !== 'pro'\)/);
   });
 
+  it('troca de medida pinça o campo de coleta (pinCollectField), sem setTimeout pra foco', () => {
+    assert.match(guideHandlers, /function pinCollectField/);
+    assert.match(guideHandlers, /scrollIntoView/);
+    assert.doesNotMatch(guideHandlers, /setTimeout\(\s*\(\)\s*=>\s*\{[^}]*r1el\.focus\(\)/s);
+  });
+
   it('renderProGuideView rola o picker pra viewport e foca o primeiro botão, sem depender de setTimeout', () => {
     assert.match(proGuideView, /host\.scrollIntoView\(/);
     assert.match(proGuideView, /focusTarget\?\.focus\(\)/);

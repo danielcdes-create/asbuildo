@@ -4,14 +4,14 @@ Lista **não** trata itens como bugs do núcleo atual.
 Prioridade: **P1** (próximo valor de campo) → **P3** (longo prazo).
 
 Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
-**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (backlog vazio — D-S5 + Atlas 2026-09-02).  
+**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 e D-S5 fechados).  
 Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (relatórios de auditoria removidos do tree).
 
 ---
 
-## Pendências abertas (2026-08-31)
+## Pendências abertas (2026-09-04)
 
-Nenhuma dívida de código aberta. P1–P3 históricos (incluindo D-S5) estão feitos. O que resta é opcional (checklist humano A11Y) ou fora de escopo.
+P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** (prova de esquadro de porta/janela/corrida) **feito 2026-09-05** — não reabrir. Opcional: checklist humano A11Y. Decisões adiadas D2/D3 só com pedido do dono.
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -110,7 +110,7 @@ Nenhuma dívida de código aberta. P1–P3 históricos (incluindo D-S5) estão f
 - **Trena BLE no PWA (30–31/08/2026):** protocolo Tuya no domain; botão 📡 Trena; HTTPS Tailscale Serve confirmado no S23 (`https://gbp360.tail1093e7.ts.net`); escuta contínua (um toque, N MEASURE). Ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
 - **D-S5 sync LAN (31/08/2026):** push/pull de cômodos tablet↔PC (`ASBUILDO_SYNC_TOKEN`, `.asbuildo-data/`, Home → Sync na LAN). Token-only não abre `/api/ai/*`. Commit `0b2eb3c`.
 - **Ritual de campo (02/09/2026):** token de sync em `localStorage` (WebAPK tablet/celular); GUIA-DE-CAMPO §2 = atalho PC + ícone + token já no aparelho.
-- **MongoDB `asbuildo` (02/09/2026):** mesmo cluster Atlas do Cruzeiro, database próprio (`projects`/`sessions`/`media`/`snapshots`). D-S5 grava no Atlas quando `MONGO_URI` está no `.env`. [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
+- **MongoDB `asbuildo` (02/09/2026):** mesmo cluster Atlas do Cruzeiro, database próprio (`projects`/`sessions`/`media`/`snapshots`/`catalog`). D-S5 grava no Atlas quando `MONGO_URI` está no `.env`. Snapshots da Central e perfis custom sobem no `syncOnlineNow` (2026-09-05). Token, Trena, consentimentos e prefs de campo ficam no aparelho. [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 - **Sync online automático + atalho visível (02/09/2026):** `syncOnlineNow` (gravar / Home / voltar online); UI **Sync (Atlas)**; `start-asbuildo.bat` com logs na janela (não minimizado).
 - **Anotar / Excluir em qualquer modo + Atlas (02/09/2026):** lightbox (`#photo-lightbox-annotate` / `#photo-lightbox-delete`) no Escopo, Guiado, Lista livre, Profissional e anexos de etapa. A marcação vira foto nova (`addWidePhoto` / `addClarifiedPhoto` / `addStepAttachment`); **Excluir** remove do aparelho e prune `media` no Mongo. Sync de medidas usa `keepPhotoMeta` (ids sem JPEG) para não apagar mídia restante. `persistAndSyncPhotos` sobe bytes na hora.
 
@@ -123,7 +123,8 @@ Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGEN
 ```
 1) ~~Higiene: commit perfis~~ — feito 2026-08-07
 2) ~~D-S5 sync LAN~~ — feito 2026-08-31 ([D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md))
-3) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
+3) ~~Qualidade da coleta + UX — PLANO-VIGENTE §5 (C1–C8, U1–U7)~~ — **feito 2026-09-05**
+4) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
 —) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial, Funnel
 —) Trena BLE no PWA: Chrome PC + WebAPK celular (Tailscale HTTPS, 2026-08-31)
 —) Decisões adiadas (D2 modos, D3 tolerância por usuário): só com feedback de campo

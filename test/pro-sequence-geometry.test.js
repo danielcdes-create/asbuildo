@@ -12,6 +12,7 @@ import {
   addProOpening,
   setProWallTurn,
   closeProSequence,
+  finishProSequenceOpen,
   walkProSequence,
   detectSelfIntersections,
   turnFromInteriorAngle,
@@ -73,6 +74,33 @@ describe('walkProSequence — retângulo simples (4 paredes, 90° à esquerda)',
     assert.equal(r.closed, false);
     assert.equal(r.closeGapMm, null);
     assert.equal(r.ok, true); // ainda desenhável — só não é "fechamento confirmado"
+  });
+});
+
+describe('walkProSequence — ambiente aberto (U / integrado)', () => {
+  it('3 paredes em U: finishProSequenceOpen marca open, vão = lado que faltaria, área pelo vão virtual', () => {
+    let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [
+      { mm: 4000 },
+      { mm: 3000 },
+      { mm: 4000 },
+    ]);
+    s = finishProSequenceOpen(s);
+    const r = walkProSequence(s);
+    assert.equal(r.open, true);
+    assert.equal(r.closed, false);
+    assert.equal(r.closeGapMm, null);
+    assert.ok(r.openGapMm != null && Math.abs(r.openGapMm - 3000) < 1);
+    assert.ok(r.areaMm2 != null && Math.abs(r.areaMm2 - 12_000_000) < 1);
+  });
+
+  it('finishProSequenceOpen e closeProSequence são mutuamente exclusivos', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = finishProSequenceOpen(s);
+    assert.equal(s.proSequenceOpen, true);
+    assert.equal(s.proSequenceClosed, false);
+    s = closeProSequence(s);
+    assert.equal(s.proSequenceClosed, true);
+    assert.equal(s.proSequenceOpen, false);
   });
 });
 

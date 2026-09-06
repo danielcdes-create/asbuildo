@@ -198,7 +198,7 @@ def header_footer(canvas, doc):
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-02 · Anotar/Excluir · docs/GUIA-DE-CAMPO.md")
+    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-05 · Esquadro do vão · docs/GUIA-DE-CAMPO.md")
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -401,6 +401,9 @@ def build():
         "Toque uma foto (original, croqui Imagine ou anexo da etapa) para "
         "<b>Anotar</b> ou <b>Excluir</b> — igual nos três modos.",
         "Em cada ponto numérico: <b>3 leituras</b> (ou <b>N/A</b> se não existir).",
+        "Diagonais 1 e 2 da porta/janela/corrida: <b>opcional</b>, prova de esquadro "
+        "do vão (aviso se |D1 − D2| &gt; 15 mm). Não substituem as diagonais do ambiente. "
+        "No Essencial o app não pede; N/A se não for medir.",
         "Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.",
         "Spread alto: reconverja <b>ou</b> “Aceitar assim mesmo” (fica ressalva nos exports).",
         "Opcional: falar leitura (onde o browser suportar).",
@@ -412,8 +415,8 @@ def build():
     story.append(p("3.5 Revisão (aba 3)", "H2Doc"))
     story.append(
         p(
-            "Tabela, pendências, planta (e elevações no Pro), desníveis, export, "
-            "relatório ilustrado, backup da biblioteca."
+            "Tabela, pendências, planta (e elevações no Pro), <b>esquadro dos vãos</b>, "
+            "desníveis, export, relatório ilustrado, backup da biblioteca."
         )
     )
 
@@ -451,7 +454,7 @@ def build():
                 [
                     "<b>Profissional</b>",
                     "Polígono fora do retângulo/L; quer planta com ângulos reais",
-                    "Só quer checklist rápido de 19 pontos",
+                    "Só quer checklist rápido de 22 pontos",
                 ],
             ],
             [32 * mm, 70 * mm, 63 * mm],
@@ -521,6 +524,11 @@ def build():
                 [
                     "<b>Vãos cortina</b>",
                     "Cortina/persiana/rolo — <b>não</b> substitui o módulo Porta",
+                ],
+                [
+                    "<b>Esquadro do vão</b>",
+                    "Diagonais 1 e 2 da porta/janela/corrida; aviso se |D1−D2| &gt; 15 mm. "
+                    "<b>Não</b> substitui as diagonais do ambiente",
                 ],
                 ["<b>As-built</b>", "Valor de registro (média ou mediana se outlier)"],
                 ["<b>Seguro</b>", "Mínimo das 3 leituras (móvel precisa caber)"],

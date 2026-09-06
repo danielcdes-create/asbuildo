@@ -84,7 +84,7 @@ export function escapeXml(v) {
  * dá para desenhar ainda).
  * @param {ReturnType<typeof import('./floorPlanLayout.js').buildFloorPlanLayout>} layout
  * @param {{ id: string, title: string, mm: number, notes: string }[]} [openings]
- * @param {{ width?: number, height?: number, idPrefix?: string }} [opts]
+ * @param {{ width?: number, height?: number, idPrefix?: string, positioned?: { id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[] }} [opts]
  * @returns {string}
  */
 export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
@@ -156,11 +156,47 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
     .fp-label { fill: #3d9cf0; font: 700 14px "Segoe UI", system-ui, sans-serif; }
     .fp-entry { fill: #3ecf8e; }
     .fp-title { fill: #e8eef6; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    .fp-open { stroke: #1a2332; stroke-width: 1; }
+    .fp-open-lab { fill: #e8eef6; font: 600 10px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
   <polygon class="fp-room" points="${poly}"/>
   ${labels.join('\n  ')}
+  ${openingMarks(layout, opts.positioned || [], shiftedT).join('\n  ')}
   ${footer}
 </svg>`;
+}
+
+/**
+ * @param {{ walls?: { n: number, mm: number, from: {x:number,y:number}, to: {x:number,y:number} }[] }} layout
+ * @param {{ wallN: number, offsetMm: number|null, kind: string }[]} positioned
+ * @param {{ scale: number, offsetX: number, padTop: number }} t
+ */
+function openingMarks(layout, positioned, t) {
+  /** @type {string[]} */
+  const marks = [];
+  const walls = Array.isArray(layout?.walls) ? layout.walls : [];
+  for (const o of positioned) {
+    const wall = walls.find((w) => w.n === o.wallN);
+    if (!wall) continue;
+    const len = wall.mm || 1;
+    const ratio =
+      o.offsetMm != null && Number.isFinite(o.offsetMm)
+        ? Math.min(0.92, Math.max(0.08, o.offsetMm / len))
+        : 0.5;
+    const x = wall.from.x + (wall.to.x - wall.from.x) * ratio;
+    const y = wall.from.y + (wall.to.y - wall.from.y) * ratio;
+    const p = toSvg({ x, y }, t);
+    const fill = o.kind === 'door' ? '#e8c547' : o.kind === 'window' ? '#3d9cf0' : '#c084fc';
+    const short =
+      o.kind === 'door' ? 'Pt' : o.kind === 'window' ? 'Jn' : o.kind === 'pillar' ? 'Pl' : '·';
+    marks.push(
+      `<circle class="fp-open" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5.5" fill="${fill}"/>`
+    );
+    marks.push(
+      `<text class="fp-open-lab" x="${p.x.toFixed(1)}" y="${(p.y - 9).toFixed(1)}" text-anchor="middle">${escapeXml(short)}</text>`
+    );
+  }
+  return marks;
 }

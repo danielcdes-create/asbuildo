@@ -80,7 +80,8 @@ describe('buildIllustratedReportHtml — medidas aparecem no relatório', () => 
     s = recordTripleMeasure(s, 'door_1_width', 800, 800, 800).session;
     const steps = getMeasureSteps(s.surveyScope);
     const html = buildIllustratedReportHtml(s, steps);
-    assert.ok(html.includes('door_1_width'));
+    assert.ok(html.includes('Porta') || html.includes('porta') || html.includes('Largura'));
+    assert.doesNotMatch(html, /\[door_1_width\]/);
     assert.ok(html.includes('800 mm'));
     assert.ok(html.includes('>OK<')); // status da linha
   });
@@ -91,7 +92,8 @@ describe('buildIllustratedReportHtml — medidas aparecem no relatório', () => 
     s = markMeasureAbsent(s, 'window_1_width');
     const steps = getMeasureSteps(s.surveyScope);
     const html = buildIllustratedReportHtml(s, steps);
-    assert.ok(html.includes('window_1_width'));
+    assert.ok(html.includes('Janela') || html.includes('janela') || html.includes('Largura'));
+    assert.doesNotMatch(html, /\[window_1_width\]/);
     assert.ok(html.includes('Ausente/N/A'));
   });
 
@@ -338,7 +340,7 @@ describe('exportHumanReport — Modo Profissional (seção "Percurso")', () => {
     assert.match(text, /Parede 1: 4\.000 mm\s+→ canto 90°/);
     assert.match(text, /Porta 1 na Parede 1, a 500 mm do início/);
     assert.match(text, /Perímetro: 14\.000 mm \(14,00 m\) · Área:/);
-    assert.match(text, /Fechamento: perímetro ainda não fechado no guia\./);
+    assert.match(text, /Fechamento: percurso em andamento no guia\./);
   });
 });
 

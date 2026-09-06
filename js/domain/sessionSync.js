@@ -7,6 +7,9 @@
 import { mergeImportedSession } from './sessionLibrary.js';
 
 export const SYNC_TOKEN_STORAGE_KEY = 'asbuildo_sync_token_v1';
+/** Cômodos apagados neste aparelho — o pull do Atlas não pode ressuscitá-los. */
+export const SYNC_DELETED_SESSIONS_KEY = 'asbuildo_sync_deleted_v1';
+const MAX_DELETED_SESSION_IDS = 200;
 
 /**
  * @returns {Storage|null}
@@ -80,6 +83,68 @@ export function saveSyncToken(token, store) {
       error: error instanceof Error ? error.message : 'Não foi possível gravar o token.',
     };
   }
+}
+
+/**
+ * @param {Storage|null|undefined} [store]
+ * @returns {string[]}
+ */
+export function loadDeletedSessionIds(store) {
+  const local = resolveStore(store);
+  if (!local) return [];
+  try {
+    const raw = local.getItem(SYNC_DELETED_SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id) => typeof id === 'string' && id).slice(0, MAX_DELETED_SESSION_IDS);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * @param {string[]} ids
+ * @param {Storage|null|undefined} [store]
+ */
+function writeDeletedSessionIds(ids, store) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false };
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id))].slice(
+    0,
+    MAX_DELETED_SESSION_IDS
+  );
+  try {
+    if (unique.length) local.setItem(SYNC_DELETED_SESSIONS_KEY, JSON.stringify(unique));
+    else local.removeItem(SYNC_DELETED_SESSIONS_KEY);
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * @param {string} id
+ * @param {Storage|null|undefined} [store]
+ */
+export function markSessionDeleted(id, store) {
+  const sid = String(id || '').trim();
+  if (!sid) return { ok: false };
+  const next = [sid, ...loadDeletedSessionIds(store).filter((x) => x !== sid)];
+  return writeDeletedSessionIds(next, store);
+}
+
+/**
+ * @param {string} id
+ * @param {Storage|null|undefined} [store]
+ */
+export function unmarkSessionDeleted(id, store) {
+  const sid = String(id || '').trim();
+  if (!sid) return { ok: false };
+  return writeDeletedSessionIds(
+    loadDeletedSessionIds(store).filter((x) => x !== sid),
+    store
+  );
 }
 
 /**

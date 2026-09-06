@@ -33,8 +33,10 @@
  *   safeMm: number|null,
  *   finalMm: number|null,
  *   designMm: number|null,
+ *   designFace: import('./intExt.js').MeasureFace,
  *   spreadMm: number|null,
  *   usedMedianForOutlier: boolean,
+ *   sampleMode?: 'repeat'|'spatial',
  *   needsRecollect: boolean,
  *   spreadAccepted?: boolean,
  *   notApplicable: boolean,
@@ -46,6 +48,11 @@
  *   instrument?: string|null,
  *   attachments: StepAttachment[],
  *   updatedAt?: string|null,
+ *   minPosition?: import('./surveyDocument.js').ReadingPosition|null,
+ *   plumbDirection?: import('./surveyDocument.js').PlumbDirection|null,
+ *   hostWallId?: string|null,
+ *   swing?: import('./surveyDocument.js').DoorSwing|null,
+ *   planeKind?: import('./surveyDocument.js').PlaneKind|null,
  * }} MeasureEntry
  * @typedef {{
  *   id: string,
@@ -76,14 +83,25 @@
  *   currentStepId: string|null,
  *   guideViewMode: 'wizard'|'list'|'pro',
  *   proSequence: import('./proSequence.js').ProSequenceItem[],
+ *   proSequenceRemovedIds: string[],
  *   proSequenceClosed: boolean,
+ *   proSequenceOpen: boolean,
  *   sessionSchemaVersion?: number,
+ *   surveyType?: import('./surveyDocument.js').SurveyType|'',
+ *   workCondition?: import('./surveyDocument.js').WorkCondition,
+ *   datum?: import('./surveyDocument.js').SurveyDatum,
+ *   finishedFloorThicknessMm?: number|null,
+ *   finishedFloorStatus?: import('./surveyDocument.js').FinishedFloorStatus|'',
+ *   surveyRevision?: number,
+ *   completenessStatus?: import('./surveyDocument.js').CompletenessStatus,
+ *   surveyedAt?: string|null,
  * }} Session
  * @typedef {{
  *   id: string,
  *   dataUrl: string,
  *   fileName: string,
  *   addedAt: string,
+ *   stepId?: string|null,
  * }} WidePhoto
  * @typedef {{
  *   id: string,
@@ -139,12 +157,13 @@ import { createSurveyScope, normalizeSurveyScope } from './profiles.js';
 import { auditAndRepairSession } from './audit.js';
 import { normalizeDesignMm } from './designCompare.js';
 import { withWidePhotos, normalizeWidePhotos, normalizeClarifiedPhotos } from './sessionPhotos.js';
+import { applySurveyDocument, emptySurveyDocument } from './surveyDocument.js';
 
 export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
 
 /** Versão de schema do corpo vivo (localStorage / arquivo). */
-export const SESSION_SCHEMA_VERSION = 4;
+export const SESSION_SCHEMA_VERSION = 5;
 
 /**
  * Migra sessão legada (sem campo ou versão antiga) até a versão atual.
@@ -247,6 +266,7 @@ export function migrateSessionSchema(raw) {
       ...session,
       proSequence: Array.isArray(session.proSequence) ? session.proSequence : [],
       proSequenceClosed: Boolean(session.proSequenceClosed),
+      proSequenceOpen: Boolean(session.proSequenceOpen) && !Boolean(session.proSequenceClosed),
       sessionSchemaVersion: 4,
     };
     version = 4;
@@ -254,6 +274,21 @@ export function migrateSessionSchema(raw) {
       code: 'schema_migrated_v4',
       severity: 'info',
       message: 'Sessão migrada para sessionSchemaVersion=4 (proSequence / Modo Profissional).',
+      fixed: true,
+    });
+  }
+  if (version < 5) {
+    const doc = applySurveyDocument(session);
+    session = {
+      ...session,
+      ...doc,
+      sessionSchemaVersion: 5,
+    };
+    version = 5;
+    findings.push({
+      code: 'schema_migrated_v5',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=5 (documento de levantamento).',
       fixed: true,
     });
   }
@@ -298,7 +333,9 @@ export function createSession(opts = {}) {
     slopes: [],
     planningZones: [],
     proSequence: [],
+    proSequenceRemovedIds: [],
     proSequenceClosed: false,
+    proSequenceOpen: false,
     settings,
     toleranceMm: settings.toleranceMm,
     surveyorName: opts.surveyorName || '',
@@ -311,6 +348,7 @@ export function createSession(opts = {}) {
     // hydrateSession, preservando o comportamento de antes desta feature.
     guideViewMode: 'list',
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
+    ...emptySurveyDocument(),
   };
 }
 
@@ -356,7 +394,11 @@ export function hydrateSession(raw, opts = {}) {
     slopes: Array.isArray(source.slopes) ? source.slopes : [],
     planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
     proSequence: Array.isArray(source.proSequence) ? source.proSequence : [],
+    proSequenceRemovedIds: Array.isArray(source.proSequenceRemovedIds)
+      ? source.proSequenceRemovedIds.filter((id) => typeof id === 'string' && id)
+      : [],
     proSequenceClosed: Boolean(source.proSequenceClosed),
+    proSequenceOpen: Boolean(source.proSequenceOpen) && !Boolean(source.proSequenceClosed),
     unitWarnings: Array.isArray(source.unitWarnings) ? source.unitWarnings : [],
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
     auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],
@@ -372,6 +414,7 @@ export function hydrateSession(raw, opts = {}) {
     widePhotoName: typeof source.widePhotoName === 'string' ? source.widePhotoName : null,
     clarifiedPhotos: Array.isArray(source.clarifiedPhotos) ? source.clarifiedPhotos : [],
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
+    ...applySurveyDocument(source),
   };
   // EXP-01: revalida slopes antes da auditoria geral.
   const slopeNorm = normalizeSessionSlopes(partial.slopes);
@@ -422,6 +465,7 @@ export {
   listWidePhotoDataUrls,
   addWidePhoto,
   removeWidePhoto,
+  bindWidePhotoToStep,
   setWidePhoto,
   hasWidePhoto,
   normalizeClarifiedPhotos,
@@ -489,6 +533,7 @@ export {
   advanceFromIntake,
   getMeasureStepsIfAllowed,
   goToReview,
+  reviewTabTargetFromStage,
   backToGuide,
 } from './sessionStages.js';
 

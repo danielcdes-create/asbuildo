@@ -40,6 +40,7 @@ function el(id) {
     },
     _classes: classes,
     _attrs: attrs,
+    dispatchEvent() {},
   };
 }
 
@@ -75,6 +76,8 @@ describe('voz: motivo do bloqueio do microfone', () => {
     nodes = {
       'voice-reading-msg': el('voice-reading-msg'),
       'btn-voice-reading': el('btn-voice-reading'),
+      'btn-voice-confirm': el('btn-voice-confirm'),
+      'btn-voice-cancel': el('btn-voice-cancel'),
       r1: el('r1'),
       r2: el('r2'),
       r3: el('r3'),
@@ -82,6 +85,7 @@ describe('voz: motivo do bloqueio do microfone', () => {
     globalThis.window = /** @type {any} */ ({
       isSecureContext: true,
       SpeechRecognition: FakeRecognition,
+      confirm: () => true,
     });
     globalThis.document = /** @type {any} */ ({});
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
@@ -152,5 +156,46 @@ describe('voz: motivo do bloqueio do microfone', () => {
     handlers.onVoiceReadingDom();
     started[0].onerror({ error: 'no-speech' });
     assert.match(msg(), /tente de novo/i);
+  });
+
+  it('U3: recusar o opt-in de nuvem não abre o microfone', () => {
+    globalThis.window.confirm = () => false;
+    globalThis.document.featurePolicy = { allowsFeature: () => true };
+    handlers.onVoiceReadingDom();
+    assert.equal(started.length, 0);
+    assert.match(msg(), /não sai do aparelho/i);
+  });
+
+  it('C1: onresult mostra o mm e só Confirmar preenche r1', () => {
+    globalThis.document.featurePolicy = { allowsFeature: () => true };
+    handlers.onVoiceReadingDom();
+    started[0].onresult({ results: [[{ transcript: '2650' }]] });
+    assert.equal(nodes.r1.value, '');
+    assert.equal(nodes.r2.value, '');
+    assert.match(msg(), /Confirme/i);
+    handlers.onVoiceConfirmDom();
+    assert.equal(nodes.r1.value, '2650');
+    assert.equal(nodes.r2.value, '');
+  });
+
+  it('C1: Cancelar descarta o pending e não grava', () => {
+    globalThis.document.featurePolicy = { allowsFeature: () => true };
+    handlers.onVoiceReadingDom();
+    started[0].onresult({ results: [[{ transcript: '2650' }]] });
+    handlers.onVoiceCancelDom();
+    assert.equal(nodes.r1.value, '');
+    assert.match(msg(), /nada foi gravado/i);
+    handlers.onVoiceConfirmDom();
+    assert.equal(nodes.r1.value, '');
+  });
+
+  it('C4: Limpar última apaga só r3 do formulário', () => {
+    nodes.r1.value = '1000';
+    nodes.r2.value = '1001';
+    nodes.r3.value = '1002';
+    handlers.onClearLastReadingDom();
+    assert.equal(nodes.r1.value, '1000');
+    assert.equal(nodes.r2.value, '1001');
+    assert.equal(nodes.r3.value, '');
   });
 });

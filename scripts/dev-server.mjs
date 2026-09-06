@@ -951,6 +951,89 @@ async function handleSyncApi(req, res, ctx) {
     return;
   }
 
+  if (url === '/api/sync/snapshots' && req.method === 'GET') {
+    if (typeof ctx.syncStore.listSnapshots !== 'function') {
+      sendJson(res, 200, { ok: true, items: [] });
+      return;
+    }
+    const items = await ctx.syncStore.listSnapshots();
+    sendJson(res, 200, { ok: true, items });
+    return;
+  }
+
+  const snapMatch = url.match(/^\/api\/sync\/snapshots\/([^/]+)$/);
+  if (snapMatch) {
+    const snapId = decodeURIComponent(snapMatch[1]);
+    if (req.method === 'DELETE') {
+      const del = await ctx.syncStore.deleteSnapshot(snapId);
+      if (!del.ok) {
+        sendJson(res, del.status || 404, { ok: false, error: del.error });
+        return;
+      }
+      sendJson(res, 200, { ok: true, id: del.id });
+      return;
+    }
+    if (req.method === 'PUT') {
+      let body;
+      try {
+        body = await readJsonBody(req, {
+          maxBytes: SYNC_BODY_MAX_BYTES,
+          timeoutMs: AI_BODY_TIMEOUT_MS,
+        });
+      } catch (error) {
+        const status = error instanceof RequestBodyError ? error.status : 400;
+        sendJson(res, status, {
+          ok: false,
+          error: error instanceof Error ? error.message : 'JSON inválido.',
+        });
+        return;
+      }
+      const put = await ctx.syncStore.putSnapshot(body);
+      if (!put.ok) {
+        sendJson(res, put.status || 400, { ok: false, error: put.error });
+        return;
+      }
+      sendJson(res, 200, { ok: true, id: put.id });
+      return;
+    }
+    sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+    return;
+  }
+
+  if (url === '/api/sync/catalog' && req.method === 'GET') {
+    if (typeof ctx.syncStore.getCatalog !== 'function') {
+      sendJson(res, 200, { ok: true, items: [] });
+      return;
+    }
+    const catalog = await ctx.syncStore.getCatalog();
+    sendJson(res, 200, { ok: true, items: catalog.items || [] });
+    return;
+  }
+
+  if (url === '/api/sync/catalog' && req.method === 'PUT') {
+    let body;
+    try {
+      body = await readJsonBody(req, {
+        maxBytes: SYNC_BODY_MAX_BYTES,
+        timeoutMs: AI_BODY_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const status = error instanceof RequestBodyError ? error.status : 400;
+      sendJson(res, status, {
+        ok: false,
+        error: error instanceof Error ? error.message : 'JSON inválido.',
+      });
+      return;
+    }
+    const put = await ctx.syncStore.putCatalog(body && typeof body === 'object' ? body : {});
+    if (!put.ok) {
+      sendJson(res, put.status || 400, { ok: false, error: put.error });
+      return;
+    }
+    sendJson(res, 200, { ok: true, items: put.items });
+    return;
+  }
+
   const sessionMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)$/);
   if (!sessionMatch) {
     sendJson(res, 404, { ok: false, error: 'Rota de sync desconhecida.' });

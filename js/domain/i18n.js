@@ -76,6 +76,46 @@ const STATIC_STRINGS = {
     'pt-BR': 'Tabela de medidas (as-built + seguro)',
     'en-US': 'Measurement table (as-built + safe)',
   },
+  'heading.intake.surveyDocument': {
+    'pt-BR': 'Documento do levantamento',
+    'en-US': 'Survey document',
+  },
+  'heading.review.tradeCompleteness': {
+    'pt-BR': 'O que falta para planejar (ofício)',
+    'en-US': 'What’s missing for planning (trade)',
+  },
+  'heading.review.interferences': { 'pt-BR': 'Interferências', 'en-US': 'Interferences' },
+  'heading.review.openingSquare': { 'pt-BR': 'Esquadro dos vãos', 'en-US': 'Opening square-proof' },
+  'help.openingSquare': {
+    'pt-BR': 'Ajuda: Esquadro dos vãos',
+    'en-US': 'Help: Opening square-proof',
+  },
+  'table.openingSquare.opening': { 'pt-BR': 'Vão', 'en-US': 'Opening' },
+  'table.openingSquare.d1': { 'pt-BR': 'Diagonal 1', 'en-US': 'Diagonal 1' },
+  'table.openingSquare.d2': { 'pt-BR': 'Diagonal 2', 'en-US': 'Diagonal 2' },
+  'table.openingSquare.spread': { 'pt-BR': 'Δ', 'en-US': 'Δ' },
+  'table.openingSquare.square': { 'pt-BR': 'Esquadro', 'en-US': 'Square' },
+  'openingSquare.empty': {
+    'pt-BR':
+      'Nenhuma prova de esquadro de vão ainda (opcional no guia: diagonal 1 e 2 da porta/janela/corrida).',
+    'en-US':
+      'No opening square-proof yet (optional in the guide: door/window/cabinet-run diagonals 1 and 2).',
+  },
+  'openingSquare.ok': { 'pt-BR': 'OK', 'en-US': 'OK' },
+  'openingSquare.warn': { 'pt-BR': 'fora', 'en-US': 'out' },
+  'openingSquare.partial': { 'pt-BR': 'incompleto', 'en-US': 'incomplete' },
+  'help.surveyDocument': {
+    'pt-BR': 'Ajuda: Documento do levantamento',
+    'en-US': 'Help: Survey document',
+  },
+  'help.tradeCompleteness': {
+    'pt-BR': 'Ajuda: Completude de ofício',
+    'en-US': 'Help: Trade completeness',
+  },
+  'table.interference.type': { 'pt-BR': 'Tipo', 'en-US': 'Type' },
+  'table.interference.wall': { 'pt-BR': 'Parede', 'en-US': 'Wall' },
+  'table.interference.asBuilt': { 'pt-BR': 'As-built', 'en-US': 'As-built' },
+  'table.interference.photos': { 'pt-BR': 'Fotos', 'en-US': 'Photos' },
   'heading.review.elements': {
     'pt-BR': 'Elementos (L × P × A)',
     'en-US': 'Elements (W × D × H)',
@@ -871,6 +911,41 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Formato',
     'en-US': 'Help: Format',
   },
+  'help.reviewTable': {
+    'pt-BR': 'Ajuda: Tabela de medidas',
+    'en-US': 'Help: Measures table',
+  },
+  'help.annotator': { 'pt-BR': 'Ajuda: Marcar na foto', 'en-US': 'Help: Annotate photo' },
+  'help.signature': {
+    'pt-BR': 'Ajuda: Assinatura informal',
+    'en-US': 'Help: Informal signature',
+  },
+  'help.privacy': {
+    'pt-BR': 'Ajuda: Central de privacidade',
+    'en-US': 'Help: Privacy center',
+  },
+  'help.importMode': {
+    'pt-BR': 'Ajuda: Modo da importação',
+    'en-US': 'Help: Import mode',
+  },
+  'help.recovery': {
+    'pt-BR': 'Ajuda: Central de recuperação',
+    'en-US': 'Help: Recovery center',
+  },
+  'help.newProject': { 'pt-BR': 'Ajuda: Nova obra', 'en-US': 'Help: New project' },
+  'help.newEnv': { 'pt-BR': 'Ajuda: Novo cômodo', 'en-US': 'Help: New room' },
+  'help.newEnvMode': {
+    'pt-BR': 'Ajuda: Como você vai medir?',
+    'en-US': 'Help: How will you measure?',
+  },
+  'help.onboarding': {
+    'pt-BR': 'Ajuda: Preferências iniciais',
+    'en-US': 'Help: Initial preferences',
+  },
+  'help.proOther': {
+    'pt-BR': 'Ajuda: outras medidas',
+    'en-US': 'Help: other measurements',
+  },
   'privacy.heading': { 'pt-BR': 'Central de privacidade', 'en-US': 'Privacy center' },
   'privacy.consent': {
     'pt-BR': 'Autorizo o envio das fotos selecionadas à xAI para gerar análises de escopo.',
@@ -939,6 +1014,116 @@ const STATIC_STRINGS = {
   },
   'guide.whyPrefix': { 'pt-BR': 'Por quê:', 'en-US': 'Why:' },
   'guide.howPrefix': { 'pt-BR': 'Como:', 'en-US': 'How:' },
+  'guide.spatial.banner': {
+    'pt-BR':
+      'Móveis planejados cabem no ponto mais apertado. Meça 3 pontos distintos — a variação da obra é dado, não erro. Só recolete se um valor estiver claramente absurdo (viga, furo, lugar errado).',
+    'en-US':
+      'Built-in furniture has to fit the tightest point. Take 3 distinct stations — job-site variation is data, not a mistake. Re-measure only if one reading is clearly absurd (beam, hole, wrong spot).',
+  },
+  'guide.spatial.howCeiling': {
+    'pt-BR':
+      'Do NPA (piso acabado) até o teto acabado em 3 pontos distintos da corrida de armários: um extremo, o meio da área de trabalho, o outro extremo. Não meça o mesmo lugar 3 vezes. Laje, contrapiso e forro variam — o as-built é a média; o valor seguro (mínimo) é o que o piso–teto precisa caber.',
+    'en-US':
+      'From FFL (finished floor) to the finished ceiling at 3 distinct stations along the cabinet run: one end, the middle of the work area, the other end. Do not repeat the same spot. Slab, screed and ceiling vary — as-built is the mean; the safe value (minimum) is what floor-to-ceiling units must fit.',
+  },
+  'guide.spatial.howWallLength': {
+    'pt-BR':
+      'Face a face acabada (Cint) em 3 alturas da mesma parede: junto ao NPA/rodapé, na altura da bancada (~90 cm) e na altura dos aéreos (~140–150 cm). Parede fora de prumo e “barriga” são variação real. O comprimento seguro (mínimo) é o que a corrida de módulos precisa caber.',
+    'en-US':
+      'Finished face to face (Cint) at 3 heights on the same wall: at FFL/baseboard, at counter height (~90 cm) and at wall-unit height (~140–150 cm). Out-of-plumb and bow are real variation. The safe length (minimum) is what the cabinet run must fit.',
+  },
+  'guide.spatial.howOpeningWidth': {
+    'pt-BR':
+      'Largura livre (Lint) em 3 alturas do vão: embaixo, no meio e em cima. Batentes raramente são paralelos. O mínimo é o que a porta/módulo precisa passar.',
+    'en-US':
+      'Clear width (Lint) at 3 heights of the opening: bottom, middle and top. Jambs are rarely parallel. The minimum is what the door/module must pass through.',
+  },
+  'guide.spatial.howOpeningHeight': {
+    'pt-BR':
+      'Altura livre em 3 estações ao longo do vão (um lado, meio, outro lado). O mínimo controla o encaixe do módulo/folha.',
+    'en-US':
+      'Clear height at 3 stations along the opening (one side, middle, other side). The minimum controls the fit of the module/leaf.',
+  },
+  'guide.spatial.howSpan': {
+    'pt-BR':
+      '3 estações ao longo do vão: perto de uma extremidade, no meio, na outra. O mínimo é o controlante para o móvel.',
+    'en-US':
+      '3 stations along the span: near one end, the middle, the other end. The minimum is the controlling value for the furniture.',
+  },
+  'guide.spatial.unitLabel': {
+    'pt-BR': '{label} — 3 pontos distintos em {unit}',
+    'en-US': '{label} — 3 distinct stations in {unit}',
+  },
+  'guide.spatial.point1': { 'pt-BR': 'Ponto 1', 'en-US': 'Station 1' },
+  'guide.spatial.point2': { 'pt-BR': 'Ponto 2', 'en-US': 'Station 2' },
+  'guide.spatial.point3': { 'pt-BR': 'Ponto 3', 'en-US': 'Station 3' },
+  'guide.spatial.posBottom': {
+    'pt-BR': 'Base (NPA / rodapé)',
+    'en-US': 'Bottom (FFL / baseboard)',
+  },
+  'guide.spatial.posMid': { 'pt-BR': 'Meio (bancada)', 'en-US': 'Mid (counter height)' },
+  'guide.spatial.posTop': { 'pt-BR': 'Alto (aéreos)', 'en-US': 'Top (wall units)' },
+  'guide.spatial.hintCeiling1': {
+    'pt-BR': 'extremo da corrida',
+    'en-US': 'end of the run',
+  },
+  'guide.spatial.hintCeiling2': {
+    'pt-BR': 'meio da área de trabalho',
+    'en-US': 'middle of the work area',
+  },
+  'guide.spatial.hintCeiling3': {
+    'pt-BR': 'outro extremo',
+    'en-US': 'other end',
+  },
+  'guide.spatial.hintWall1': {
+    'pt-BR': 'junto ao NPA / rodapé',
+    'en-US': 'at FFL / baseboard',
+  },
+  'guide.spatial.hintWall2': {
+    'pt-BR': 'altura da bancada',
+    'en-US': 'counter height',
+  },
+  'guide.spatial.hintWall3': {
+    'pt-BR': 'altura dos aéreos',
+    'en-US': 'wall-unit height',
+  },
+  'guide.spatial.hintOpenW1': { 'pt-BR': 'embaixo do vão', 'en-US': 'bottom of opening' },
+  'guide.spatial.hintOpenW2': { 'pt-BR': 'meio do vão', 'en-US': 'middle of opening' },
+  'guide.spatial.hintOpenW3': { 'pt-BR': 'em cima do vão', 'en-US': 'top of opening' },
+  'guide.spatial.hintOpenH1': { 'pt-BR': 'um lado do vão', 'en-US': 'one side of opening' },
+  'guide.spatial.hintOpenH2': { 'pt-BR': 'meio', 'en-US': 'middle' },
+  'guide.spatial.hintOpenH3': { 'pt-BR': 'outro lado', 'en-US': 'other side' },
+  'guide.spatial.hintSpan1': { 'pt-BR': 'um extremo', 'en-US': 'one end' },
+  'guide.spatial.hintSpan2': { 'pt-BR': 'meio', 'en-US': 'middle' },
+  'guide.spatial.hintSpan3': { 'pt-BR': 'outro extremo', 'en-US': 'other end' },
+  'guide.spatial.spreadOk': {
+    'pt-BR': 'variação {spread} mm entre pontos · esperada em obra',
+    'en-US': '{spread} mm variation between stations · expected on site',
+  },
+  'guide.spatial.spreadOutlier': {
+    'pt-BR': 'ponto isolado (spread {spread} mm) — confira se não apontou para viga/vão',
+    'en-US': 'isolated station (spread {spread} mm) — check you did not hit a beam/void',
+  },
+  'guide.spatial.safeHint': {
+    'pt-BR': 'seguro (móvel) = mínimo {safe}',
+    'en-US': 'safe (furniture) = minimum {safe}',
+  },
+  'guide.nav.advanceSequence': {
+    'pt-BR': 'Avançar à sequência ▶',
+    'en-US': 'Next in sequence ▶',
+  },
+  'guide.nav.advanceList': {
+    'pt-BR': 'Próxima da lista ▶',
+    'en-US': 'Next in list ▶',
+  },
+  'guide.final.spatialNote': {
+    'pt-BR': 'Variação entre 3 pontos: {spread} mm — o móvel precisa caber no mínimo.',
+    'en-US': 'Variation across 3 stations: {spread} mm — furniture must fit the minimum.',
+  },
+  'guide.final.recollectSpatial': {
+    'pt-BR': 'Um ponto ficou isolado. Confira a mira; se a variação for real da obra, aceite.',
+    'en-US': 'One station is isolated. Check your aim; if the variation is real, accept it.',
+  },
   'guide.toolPrefix': { 'pt-BR': 'Ferramenta:', 'en-US': 'Tool:' },
   'guide.sectionAria': { 'pt-BR': 'Seção: {section}', 'en-US': 'Section: {section}' },
   'guide.stepCounter': {
@@ -1005,9 +1190,9 @@ const STATIC_STRINGS = {
   'help.syncLan': { 'pt-BR': 'Ajuda: Sync', 'en-US': 'Help: Sync' },
   'sync.help': {
     'pt-BR':
-      'Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho com o Atlas: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home. Sem rede, fica neste aparelho e sobe quando voltar online.',
+      'Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho com o Atlas: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home. Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.',
     'en-US':
-      'Paste the token ONCE. With the PC Asbuildo shortcut running (Tailscale), the app syncs to Atlas on its own: it uploads the room on save and downloads missing rooms on Home. Offline it stays on this device and uploads when back online.',
+      'Paste the token ONCE. With the PC Asbuildo shortcut running (Tailscale), the app syncs to Atlas on its own: it uploads the room on save and downloads missing rooms on Home. Online: saved to Atlas. Offline: this device only, uploads later.',
   },
   'sync.helpShort': {
     'pt-BR': 'Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.',
@@ -1185,6 +1370,22 @@ const STATIC_STRINGS = {
     'pt-BR': '--- Elementos (L × P × A / C × L × A) ---',
     'en-US': '--- Elements (L × W × H / L × W × H) ---',
   },
+  'report.section.openingSquare': {
+    'pt-BR': '--- Esquadro dos vãos (diagonais da abertura) ---',
+    'en-US': '--- Opening square-proof (opening diagonals) ---',
+  },
+  'report.openingSquare.none': {
+    'pt-BR': '(nenhuma prova de esquadro de vão — opcional no guia)',
+    'en-US': '(no opening square-proof — optional in the guide)',
+  },
+  'report.openingSquare.partial': {
+    'pt-BR': 'incompleto (falta uma diagonal)',
+    'en-US': 'incomplete (one diagonal missing)',
+  },
+  'report.openingSquare.out': {
+    'pt-BR': 'fora de esquadro',
+    'en-US': 'out of square',
+  },
   'report.noMeasures': {
     'pt-BR': '(nenhuma medida no escopo ativo — confira perfil/módulos)',
     'en-US': '(no measures in active scope — check profile/modules)',
@@ -1199,6 +1400,10 @@ const STATIC_STRINGS = {
     'en-US': 'ABSENT / N/A (element does not exist in this segment)',
   },
   'report.recollect': { 'pt-BR': 'RECOLETA NECESSÁRIA', 'en-US': 'RE-MEASURE REQUIRED' },
+  'report.later': {
+    'pt-BR': 'MEDIR DEPOIS (pendência de campo)',
+    'en-US': 'MEASURE LATER (field pending)',
+  },
   'report.interval': { 'pt-BR': 'intervalo', 'en-US': 'range' },
   'report.faceInt': { 'pt-BR': ' · face Int (Lint/Cint)', 'en-US': ' · face Int (Lint/Cint)' },
   'report.faceExt': { 'pt-BR': ' · face Ext (Lext/Cext)', 'en-US': ' · face Ext (Lext/Cext)' },
@@ -1566,6 +1771,17 @@ export function tModuleFixedLabel(moduleId, fallback, locale) {
 
 export function tQtyLabel(qtyKey, locale) {
   return t(`profiles.qty.${qtyKey}.label`, locale) || qtyKey;
+}
+
+/**
+ * Texto longo do “i” ao lado do seletor de quantidade (não fica visível na linha).
+ * @param {string} qtyKey
+ * @param {string} fallback
+ * @param {string} [locale]
+ */
+export function tQtyTitle(qtyKey, fallback, locale) {
+  const val = t(`profiles.qty.${qtyKey}.title`, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback : val;
 }
 
 /**

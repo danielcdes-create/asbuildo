@@ -240,3 +240,20 @@ export function analyzePerimeterClosure(session, opts = {}) {
     summaryLine,
   };
 }
+
+/**
+ * Card do guia (C2): o mesmo `analyzePerimeterClosure` da revisão.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{ show: boolean, ok: boolean, text: string, alerts: { severity: string, message: string }[] }}
+ */
+export function formatGuidePerimeterHint(session) {
+  const report = analyzePerimeterClosure(session);
+  if (!report.wallCount) return { show: false, ok: true, text: '', alerts: [] };
+  const warn = report.alerts.filter((a) => a.severity === 'warn');
+  return {
+    show: true,
+    ok: Boolean(report.ok && warn.length === 0),
+    text: report.summaryLine,
+    alerts: report.alerts,
+  };
+}

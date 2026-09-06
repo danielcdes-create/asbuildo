@@ -43,15 +43,15 @@ describe('F1.1/F1.2 — profileIsInertInPro / countProExtraPoints', () => {
     const expected = {
       essential: 0,
       generic: 27,
-      kitchen: 49,
-      kitchen_service: 56,
-      laundry: 32,
-      bathroom: 34,
-      living: 36,
-      closet_office: 28,
-      balcony: 38,
-      garage_storage: 39,
-      commercial: 38,
+      kitchen: 51,
+      kitchen_service: 58,
+      laundry: 34,
+      bathroom: 36,
+      living: 38,
+      closet_office: 30,
+      balcony: 40,
+      garage_storage: 41,
+      commercial: 40,
     };
     for (const [id, n] of Object.entries(expected)) {
       assert.equal(countProExtraPoints(createSurveyScope(id)), n, id);

@@ -51,6 +51,7 @@ export function describeSnapshotReason(reason) {
     before_restore: 'Antes de restaurar um snapshot (desfazer)',
     manual: 'Snapshot manual',
     before_clear: 'Antes de limpar dados',
+    survey_revision: 'Versão do levantamento',
     test: 'Teste',
   };
   return map[reason] || reason || 'Snapshot';
@@ -115,6 +116,46 @@ function saveAll(items, store) {
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'quota' };
   }
+}
+
+/**
+ * União por id (D-S5): duas abas/aparelhos não perdem snapshot. Empate → savedAt mais recente.
+ * @param {unknown} baseList
+ * @param {unknown} otherList
+ * @returns {SessionSnapshot[]}
+ */
+export function mergeSnapshotLists(baseList, otherList) {
+  /** @type {Map<string, SessionSnapshot>} */
+  const byId = new Map();
+  /** @param {unknown} item */
+  function consider(item) {
+    if (!item || typeof item !== 'object') return;
+    const row = /** @type {SessionSnapshot} */ (item);
+    if (typeof row.id !== 'string' || !row.id) return;
+    if (!row.session || typeof row.session !== 'object') return;
+    const prev = byId.get(row.id);
+    if (!prev) {
+      byId.set(row.id, row);
+      return;
+    }
+    const pt = Date.parse(prev.savedAt || '') || 0;
+    const nt = Date.parse(row.savedAt || '') || 0;
+    if (nt >= pt) byId.set(row.id, row);
+  }
+  for (const item of Array.isArray(baseList) ? baseList : []) consider(item);
+  for (const item of Array.isArray(otherList) ? otherList : []) consider(item);
+  return [...byId.values()]
+    .sort((a, b) => (Date.parse(b.savedAt || '') || 0) - (Date.parse(a.savedAt || '') || 0))
+    .slice(0, MAX_SNAPSHOTS);
+}
+
+/**
+ * Substitui o histórico local (após merge com o Atlas).
+ * @param {unknown} items
+ * @param {Storage|null|undefined} store
+ */
+export function replaceSessionSnapshots(items, store) {
+  return saveAll(mergeSnapshotLists(items, []), store);
 }
 
 /**

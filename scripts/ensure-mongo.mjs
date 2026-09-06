@@ -85,6 +85,8 @@ const VALIDATORS = {
         measureCount: { bsonType: ['int', 'long', 'double'] },
         hasPhoto: { bsonType: 'bool' },
         guideViewMode: { enum: ['wizard', 'list', 'pro'] },
+        surveyType: { enum: ['preliminary', 'check', 'final', '', null] },
+        surveyRevision: { bsonType: ['int', 'long', 'double'] },
         body: { bsonType: 'object' },
         updatedAt: { bsonType: 'date' },
         createdAt: { bsonType: 'date' },
@@ -106,6 +108,7 @@ const VALIDATORS = {
         dataUrl: { bsonType: 'string' },
         addedAt: { bsonType: 'date' },
         sourceIndex: { bsonType: ['int', 'long', 'double', 'null'] },
+        stepId: { bsonType: ['string', 'null'] },
       },
     },
   },
@@ -125,6 +128,17 @@ const VALIDATORS = {
       },
     },
   },
+  [COLLECTIONS.catalog]: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['_id', 'items', 'updatedAt'],
+      properties: {
+        _id: { bsonType: 'string', pattern: sessionIdPattern },
+        items: { bsonType: 'array' },
+        updatedAt: { bsonType: 'date' },
+      },
+    },
+  },
 };
 
 const INDEXES = {
@@ -137,6 +151,7 @@ const INDEXES = {
   [COLLECTIONS.snapshots]: [
     { key: { sessionId: 1, savedAt: -1 }, name: 'snapshots_session_saved' },
   ],
+  [COLLECTIONS.catalog]: [],
 };
 
 /**

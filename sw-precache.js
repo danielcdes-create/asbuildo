@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '7dd9df5adff6c871',
+  version: 'e95f3184ae61c237',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -23,6 +23,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/guide/fridge_height.svg",
     "./assets/guide/fridge_width.svg",
     "./assets/guide/generic_note.svg",
+    "./assets/guide/hood_width.svg",
     "./assets/guide/outlet_height.svg",
     "./assets/guide/pillar_depth.svg",
     "./assets/guide/pillar_to_wall.svg",
@@ -102,6 +103,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/profiles.js",
     "./js/domain/proPlanView.js",
     "./js/domain/proSequence.js",
+    "./js/domain/sampleStrategy.js",
     "./js/domain/session.js",
     "./js/domain/sessionFile.js",
     "./js/domain/sessionHistory.js",
@@ -117,6 +119,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/settings.js",
     "./js/domain/slope.js",
     "./js/domain/storageQuota.js",
+    "./js/domain/surveyDocument.js",
     "./js/domain/surveySketch.js",
     "./js/domain/tuyaBle.js",
     "./js/domain/units.js",

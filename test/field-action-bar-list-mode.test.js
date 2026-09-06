@@ -131,6 +131,7 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       'btn-prev': el('btn-prev'),
       'btn-next': el('btn-next'),
       'btn-back-to-list': el('btn-back-to-list'),
+      'btn-advance-sequence': el('btn-advance-sequence'),
       'btn-to-review': el('btn-to-review'),
       'progress-label': el('progress-label'),
       'progress-bar': el('progress-bar', { style: { width: '' } }),
@@ -165,6 +166,12 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       'label-r1': el('label-r1'),
       'label-r2': el('label-r2'),
       'label-r3': el('label-r3'),
+      'hint-r1': el('hint-r1'),
+      'hint-r2': el('hint-r2'),
+      'hint-r3': el('hint-r3'),
+      'spatial-sample-hint': el('spatial-sample-hint'),
+      'readings-unit-label': el('readings-unit-label'),
+      'panel-guide': el('panel-guide'),
       'custom-label-wrap': el('custom-label-wrap'),
       'face-wrap': el('face-wrap'),
       'btn-clear-na': el('btn-clear-na'),
@@ -285,5 +292,45 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       false,
       'wizard + measure → barra visível'
     );
+  });
+
+  it('Lista livre e Guiado: parede espacial mostra Ponto 1–3, banner e avançar', () => {
+    const { api, store, nodes } = setupHandlers();
+    const opened = api.guide.openGuideAtStepId('wall_1_length');
+    assert.equal(opened.ok, true);
+    api.renderGuidePanel();
+
+    assert.match(nodes['label-r1'].textContent, /Base \(NPA|Ponto 1/);
+    assert.match(nodes['label-r2'].textContent, /Meio \(bancada\)|Ponto 2/);
+    assert.match(nodes['label-r3'].textContent, /Alto \(aéreos\)|Ponto 3/);
+    assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
+    assert.match(nodes['spatial-sample-hint'].textContent, /móveis planejados|apertado/i);
+    assert.match(nodes['step-how'].innerHTML, /3 alturas|pontos distintos|NPA/i);
+    assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), false);
+    assert.match(nodes['btn-advance-sequence'].textContent, /Próxima da lista/);
+
+    store.setState({
+      session: setGuideViewMode(store.getState().session, 'wizard'),
+    });
+    api.guide.openGuideAtStepId('wall_1_length');
+    api.renderGuidePanel();
+    assert.match(nodes['label-r1'].textContent, /Base \(NPA|Ponto 1/);
+    assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
+    // Guiado já tem Anterior/Próxima — o par Voltar/Avançar da lista some.
+    assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), true);
+  });
+
+  it('Lista livre: Confirmar avança à próxima coleta (não volta ao menu)', () => {
+    const { api, store, nodes } = setupHandlers();
+    api.guide.openGuideAtStepId('wall_1_length');
+    api.renderGuidePanel();
+    nodes.r1.value = '3000';
+    nodes.r2.value = '3000';
+    nodes.r3.value = '3000';
+    api.onFieldConfirmDom();
+    assert.equal(store.getState().guideListSubview, 'form');
+    const nextId = store.getState().session.currentStepId;
+    assert.ok(nextId);
+    assert.notEqual(nextId, 'wall_1_length');
   });
 });

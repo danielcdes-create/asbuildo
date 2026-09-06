@@ -49,6 +49,7 @@ export function createAppContext(deps = {}) {
     storage,
     files,
     network,
+    customProfiles,
     ensureSession,
     restoreStepIndex: () => guide.restoreStepIndex(),
     confirm: deps.confirm,

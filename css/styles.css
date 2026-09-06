@@ -529,6 +529,38 @@ input[type='file'].sr-only {
   color: var(--muted);
 }
 
+.reading-point-hint {
+  display: block;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  color: var(--accent);
+  margin: 0.1rem 0 0.25rem;
+  font-weight: 600;
+}
+
+.reading-point-hint[hidden] {
+  display: none;
+}
+
+.spatial-sample-hint {
+  margin: 0.55rem 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface2));
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
+.spatial-sample-hint.hidden {
+  display: none;
+}
+
+#measure-form.is-spatial #readings-unit-label {
+  color: var(--accent);
+}
+
 button,
 .btn {
   display: inline-flex;
@@ -557,6 +589,27 @@ button.secondary {
   background: var(--accent-dim);
   border-color: var(--accent);
   color: #fff;
+}
+
+.reading-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0.4rem;
+  margin-top: 0.65rem;
+}
+
+.reading-tools > button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  min-height: 44px;
+  padding: 0.4rem 0.35rem;
+  font-size: 0.82rem;
+}
+
+.reading-tools > button.hidden {
+  display: none !important;
 }
 
 button:disabled {
@@ -633,9 +686,8 @@ button.danger {
   display: none;
 }
 
-/* Navegação do guia: avançar / revisão / sair.
-   No celular (S23 tela cheia) cada ação visível ocupa a largura toda, mesma
-   altura — evita o “Voltar à sequência” largo e “Ir à revisão” miúdo. */
+/* Navegação do guia: par Voltar/Avançar na mesma linha; revisão e saída
+   abaixo, com peso visual menor. */
 .guide-nav {
   margin-top: 1.1rem;
   padding-top: 0.9rem;
@@ -658,16 +710,30 @@ button.danger {
 .guide-nav button {
   margin: 0;
   min-height: 48px;
-  flex: 1 1 100%;
-  width: 100%;
   box-sizing: border-box;
 }
 
-@media (min-width: 520px) {
-  .guide-nav-main button:not(.hidden) {
-    flex: 1 1 0;
-    width: auto;
-  }
+.guide-nav-main button:not(.hidden) {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+}
+
+#btn-advance-sequence {
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid transparent;
+  font-weight: 700;
+}
+
+#btn-advance-sequence:hover {
+  filter: brightness(1.06);
+}
+
+#btn-advance-sequence:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
 }
 
 /* "Ir à revisão" é destino (aba Revisar), não "próximo passo" — visualmente
@@ -876,6 +942,87 @@ button.danger {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+}
+
+/* Coleta em andamento: miniaturas compactas na horizontal (originais + croquis
+   Imagine visíveis sem roubar a viewport do campo r1). */
+#panel-guide.is-collecting .session-photos-strip {
+  margin: 0.35rem 0;
+  padding: 0.4rem 0.65rem;
+}
+
+#panel-guide.is-collecting .session-photos-strip-head {
+  margin-bottom: 0.35rem;
+  cursor: pointer;
+}
+
+#panel-guide.is-collecting .session-photos-strip-body {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 0.55rem;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+#panel-guide.is-collecting .session-photos-group {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 0 0 auto;
+}
+
+#panel-guide.is-collecting .session-photos-label {
+  margin: 0;
+  font-size: 0.62rem;
+  white-space: nowrap;
+}
+
+#panel-guide.is-collecting .wide-photo-gallery,
+#panel-guide.is-collecting .ai-clarified-gallery {
+  margin: 0;
+  flex-wrap: nowrap;
+  gap: 0.3rem;
+}
+
+#panel-guide.is-collecting .wide-photo-gallery.compact .wide-photo-thumb,
+#panel-guide.is-collecting .ai-clarified-gallery.compact .wide-photo-thumb {
+  width: 3.15rem;
+  height: 3.15rem;
+}
+
+#panel-guide.is-collecting .session-photos-empty,
+#panel-guide.is-collecting .session-photos-empty-action {
+  display: none;
+}
+
+#panel-guide.is-collecting .session-photos-strip.is-expanded .session-photos-strip-body {
+  flex-wrap: wrap;
+}
+
+#panel-guide.is-collecting .session-photos-strip.is-expanded .wide-photo-gallery.compact .wide-photo-thumb,
+#panel-guide.is-collecting .session-photos-strip.is-expanded .ai-clarified-gallery.compact .wide-photo-thumb {
+  width: 4.25rem;
+  height: 4.25rem;
+}
+
+#panel-guide.is-collecting .step-image-wrap {
+  max-height: 7.5rem;
+  overflow: hidden;
+  margin: 0.35rem 0;
+}
+
+#panel-guide.is-collecting .step-image {
+  max-height: 7.5rem;
+  width: auto;
+  object-fit: contain;
+}
+
+#measure-form,
+#step-title,
+.pro-coach {
+  scroll-margin-top: 4.5rem;
 }
 
 .session-photos-group .session-photos-label {
@@ -1315,6 +1462,10 @@ button.danger {
   margin: 0;
 }
 
+.pro-action-bar .pro-action-btn.hidden {
+  display: none !important;
+}
+
 .pro-other-measures-heading {
   margin: 1.25rem 0 0.5rem;
 }
@@ -1331,8 +1482,12 @@ button.danger {
   margin: 0 0 0.75rem;
 }
 
+.pro-coach .heading-with-info {
+  margin: 0 0 0.45rem;
+}
+
 .pro-coach-title {
-  margin: 0 0 0.25rem;
+  margin: 0;
   font-weight: 800;
   font-size: 0.95rem;
 }
@@ -1379,28 +1534,43 @@ button.danger {
   margin: 0 0 0.75rem;
 }
 
-.pro-presence-lead {
-  margin: 0 0 0.55rem;
-  font-size: 0.88rem;
-  color: var(--muted);
+.pro-presence > .heading-with-info {
+  margin: 0 0 0.35rem;
+}
+
+.pro-guide-view > .heading-with-info {
+  margin: 0.75rem 0 0.35rem;
+}
+
+.pro-presence-heading {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.92rem;
 }
 
 .pro-presence-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.4rem;
-  margin: 0.35rem 0;
+  margin: 0.65rem 0 0.2rem;
 }
 
 .pro-presence-q {
-  flex: 1 1 160px;
+  margin: 0;
   font-weight: 600;
   font-size: 0.9rem;
 }
 
+.pro-presence-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
 .pro-presence-yes,
 .pro-presence-no {
+  width: 100%;
   min-height: 44px;
   padding: 0.35rem 0.7rem;
   font-weight: 700;
@@ -1417,10 +1587,6 @@ button.danger {
 
 .pro-presence-no {
   color: var(--muted);
-}
-
-.pro-extras-lead {
-  margin: 0 0 0.6rem;
 }
 
 /* Espaço sob a barra no guia */
@@ -1445,8 +1611,7 @@ button.danger {
 }
 
 body.expert-mode .btn-step-understand,
-body.expert-mode .step-didactic-extra,
-body.expert-mode .guide-mode-hint {
+body.expert-mode .step-didactic-extra {
   display: none !important;
 }
 
@@ -1673,6 +1838,8 @@ th {
 .heading-with-info h2,
 .heading-with-info h3,
 .heading-with-info h4,
+.heading-with-info p,
+.heading-with-info .pro-section-heading,
 .label-with-info label,
 .label-with-info strong {
   margin: 0;
@@ -1758,6 +1925,10 @@ button.info-tip-btn {
   background: var(--surface2, rgba(255, 255, 255, 0.03));
   border-radius: 0 8px 8px 0;
   line-height: 1.45;
+}
+
+.heading-with-info > .info-tip-panel {
+  flex: 1 1 100%;
 }
 
 .info-tip-panel.hidden {
@@ -2148,19 +2319,15 @@ footer {
   overflow: hidden;
 }
 
+.survey-sketch:empty {
+  display: none;
+}
+
 .survey-sketch svg {
   display: block;
   width: 100%;
   height: auto;
   max-height: 320px;
-}
-
-/* Modo Profissional troca o SVG por um parágrafo de nota (ver
-   scopeControls.js) — sem isso ele herda line-height:0 do container acima
-   (truque pra tirar o gap de baseline do svg) e cada linha do texto colapsa
-   pra altura zero, empilhando o texto por cima de si mesmo. */
-.survey-sketch .help-rule {
-  line-height: 1.45;
 }
 
 .guide-survey-sketch-wrap {
@@ -2254,10 +2421,6 @@ footer {
   background: var(--accent);
   color: #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-.guide-mode-hint {
-  margin: 0 0 0.75rem;
 }
 
 /* Modo Livre: lista de todas as medidas do escopo, agrupada por seção —
@@ -3022,6 +3185,10 @@ footer {
   margin: 0.15rem 0 0.35rem;
 }
 
+.capture-mode-summary.hidden {
+  display: none !important;
+}
+
 .capture-mode-summary {
   margin: 0;
   font-size: 0.8rem;
@@ -3774,4 +3941,74 @@ footer {
   margin: 0;
   padding: 0.55rem 0.7rem;
   font-size: 0.8rem;
+}
+
+.survey-document-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.survey-document-panel label,
+.setup-datum-fields label,
+.measure-trade-extras label,
+.photo-lightbox-bind label {
+  display: block;
+  margin: 0.55rem 0 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.survey-document-panel select,
+.survey-document-panel input,
+.setup-datum-fields input,
+.measure-trade-extras select,
+.photo-lightbox-bind select {
+  width: 100%;
+  min-height: 44px;
+}
+.pending-finishes {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+  margin: 0.6rem 0;
+}
+.pending-finishes legend {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.pending-finishes label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.25rem 0;
+  min-height: 44px;
+}
+.measure-trade-extras,
+.setup-datum-fields {
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2);
+}
+.measure-trade-extras.hidden,
+.setup-datum-fields.hidden,
+.photo-lightbox-bind.hidden {
+  display: none;
+}
+.photo-lightbox-bind {
+  margin: 0.5rem 0.75rem 0.75rem;
+}
+.trade-completeness {
+  margin-top: 1rem;
+}
+.interference-panel {
+  margin-top: 1.1rem;
+}
+.opening-square-panel {
+  margin-top: 1.1rem;
+}
+.free-guide-required summary {
+  color: var(--warn);
 }

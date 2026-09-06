@@ -106,6 +106,59 @@ const MAX_HOOD = 2;
 /** trechos sob escada. */
 const MAX_STAIR = 2;
 
+/**
+ * Diagonais do vão (prova de esquadro). Opcionais — não substituem
+ * `diagonal_1` / `diagonal_2` do ambiente (etapas fixas em guide.js).
+ * @param {string} kindLabel
+ * @param {{ sectionOverride?: string }} [opts]
+ * @returns {ElementDimSpec[]}
+ */
+function openingDiagonalDims(kindLabel, opts = {}) {
+  /** @type {Partial<ElementDimSpec>} */
+  const extra = {};
+  if (opts.sectionOverride) extra.sectionOverride = opts.sectionOverride;
+  return [
+    {
+      dimKey: 'diagonal_1',
+      kind: 'measure',
+      required: () => false,
+      defaultFace: 'int',
+      image: 'assets/guide/diagonal.svg',
+      ...extra,
+      title: (n) => `${kindLabel} ${n} — diagonal 1 do vão (Dint)`,
+      why: (n) =>
+        `Prova de esquadro da ${kindLabel} ${n}: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.`,
+      how: () =>
+        'Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.',
+      toolTip: () =>
+        'Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.',
+      measureRole: 'diagonal',
+      measureAxis: null,
+      measureFromNPA: false,
+      measureLabel: (n) => `Diagonal 1 ${kindLabel} ${n}`,
+    },
+    {
+      dimKey: 'diagonal_2',
+      kind: 'measure',
+      required: () => false,
+      defaultFace: 'int',
+      image: 'assets/guide/diagonal.svg',
+      ...extra,
+      title: (n) => `${kindLabel} ${n} — diagonal 2 do vão (Dint)`,
+      why: (n) =>
+        `Compara com a diagonal 1 da ${kindLabel} ${n}. Diferença grande = vão fora de esquadro (folha/módulo não fecha).`,
+      how: () =>
+        'Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.',
+      toolTip: () =>
+        'Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.',
+      measureRole: 'diagonal',
+      measureAxis: null,
+      measureFromNPA: false,
+      measureLabel: (n) => `Diagonal 2 ${kindLabel} ${n}`,
+    },
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // door
 // ---------------------------------------------------------------------------
@@ -177,6 +230,25 @@ const DOOR_SPEC = {
           measureFromNPA: false,
           measureLabel: (n) => `Posição Porta ${n}`,
         },
+        {
+          dimKey: 'thickness',
+          kind: 'measure',
+          required: () => false,
+          defaultFace: 'int',
+          image: 'assets/guide/clearance.svg',
+          title: (n) => `Porta ${n} — espessura da alvenaria / revel`,
+          why: (n) =>
+            `Espessura do vão da Porta ${n} (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.`,
+          how: () =>
+            'Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.',
+          toolTip: () =>
+            'Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Espessura vão Porta ${n}`,
+        },
+        ...openingDiagonalDims('Porta'),
       ],
     },
   ],
@@ -256,6 +328,42 @@ const WINDOW_SPEC = {
           measureLabel: (n) => `Largura Janela ${n}`,
           measureRoleGroup: (n) => (n === 1 ? 'window' : undefined),
         },
+        {
+          dimKey: 'to_corner',
+          kind: 'measure',
+          sectionOverride: 'C. Aberturas',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/door_to_corner.svg',
+          title: (n) => `Janela ${n} — distância até canto (Int)`,
+          why: (n) => `Posiciona a Janela ${n} no croqui e na corrida de marcenaria.`,
+          how: () =>
+            'Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.',
+          toolTip: () =>
+            'Trena: vão da janela → canto. No card, escolha em qual parede está a janela.',
+          measureRole: 'length',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Posição Janela ${n}`,
+        },
+        {
+          dimKey: 'thickness',
+          kind: 'measure',
+          sectionOverride: 'C. Aberturas',
+          required: () => false,
+          defaultFace: 'int',
+          image: 'assets/guide/clearance.svg',
+          title: (n) => `Janela ${n} — espessura da alvenaria / peitoril`,
+          why: () =>
+            'Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.',
+          how: () => 'Da face interna à face externa do vão (ou profundidade do peitoril).',
+          toolTip: () => 'Trena na profundidade do vão / peitoril.',
+          measureRole: 'depth',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Espessura vão Janela ${n}`,
+        },
+        ...openingDiagonalDims('Janela', { sectionOverride: 'C. Aberturas' }),
       ],
     },
   ],
@@ -1113,7 +1221,7 @@ const CURTAIN_SPEC = {
             'D9 Pro vertical no vão (piso ou peitoril → verga). Porta de varanda costuma ser NPA → verga. 3 leituras.',
           measureRole: 'height',
           measureAxis: 'Z',
-          measureFromNPA: true,
+          measureFromNPA: false,
           measureLabel: (n) => `Altura vão cortina ${n}`,
         },
         {
@@ -1420,6 +1528,7 @@ const CABINET_RUN_SPEC = {
           measureFromNPA: false,
           measureLabel: (n) => `Profundidade livre corrida ${n}`,
         },
+        ...openingDiagonalDims('Corrida'),
       ],
     },
   ],
@@ -1954,7 +2063,7 @@ const HOOD_SPEC = {
           dimKey: 'width',
           kind: 'measure',
           required: (n) => n === 1,
-          image: 'assets/guide/stove_width.svg',
+          image: 'assets/guide/hood_width.svg',
           title: (n) => `Coifa ${n} — largura`,
           why: () =>
             'Largura da coifa/depurador — junto com o fogão, define os armários superiores ao redor.',

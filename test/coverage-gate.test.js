@@ -144,4 +144,23 @@ Lines        : 90.00% ( 100/111 )
     });
     assert.equal(result.ok, true);
   });
+
+  it('evaluateCoverageReport: testes falharam (exit≠0) mesmo com % alto → falha', () => {
+    const report = `${SAMPLE_REPORT}
+=============================== Coverage summary ===============================
+Statements   : 90.00% ( 100/111 )
+Branches     : 90.00% ( 100/111 )
+Functions    : 90.00% ( 100/111 )
+Lines        : 90.00% ( 100/111 )
+================================================================================
+`;
+    const result = evaluateCoverageReport(report, 1, DEFAULT_THRESHOLDS, {
+      lines: 0,
+      branches: 0,
+      functions: 0,
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, /^c8-exit:1$/);
+    assert.equal(result.testsExitCode, 1);
+  });
 });

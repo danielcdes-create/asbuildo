@@ -37,6 +37,7 @@ flowchart LR
 | Auth | Token longo opt-in (`ASBUILDO_SYNC_TOKEN`) |
 | Bind | Default loopback; `HOST=0.0.0.0` só com token ≥ 16 chars |
 | Conflitos | Reusar `mergeSessionBodies` / `mergeImportedSession` (não CRDT) |
+| Exclusão | `DELETE /api/sync/sessions/:id` + lápide local `asbuildo_sync_deleted_v1` — o pull **não** ressuscita cômodo apagado neste aparelho |
 | Fotos | Push de medidas sem JPEG (`keepPhotoMeta`: ids ficam). Anotar/excluir sobe ou apaga `media` na hora. Checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
 
 ---
@@ -70,7 +71,7 @@ Layout em disco (sem Mongo):
   sessions/{id}.json   # envelope asbuildo-session-v1
 ```
 
-Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshots`). Modelo: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
+Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshots`, `catalog`). Modelo: [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md). Sem URI: `.asbuildo-data/sessions/`, `snapshots/`, `catalog.json`.
 
 ### Rotas
 
@@ -78,6 +79,11 @@ Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshot
 |--------|------|--------|
 | GET | `/api/sync/status` | `{ ok, syncEnabled, lanMode, entryCount, listenHint }` |
 | GET | `/api/sync/library` | índice remoto |
+| GET | `/api/sync/snapshots` | lista de snapshots lean (Central de recuperação) |
+| PUT | `/api/sync/snapshots/:id` | upsert de um snapshot |
+| DELETE | `/api/sync/snapshots/:id` | apaga no store |
+| GET | `/api/sync/catalog` | perfis personalizados |
+| PUT | `/api/sync/catalog` | união por id (`updatedAt` vence no empate) |
 | GET | `/api/sync/sessions/:id` | corpo (query `includePhoto=0` default) |
 | PUT | `/api/sync/sessions/:id` | upsert (body = session file JSON) |
 | DELETE | `/api/sync/sessions/:id` | remove do store |

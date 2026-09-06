@@ -6,12 +6,21 @@
  */
 
 import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
+import { sampleModeForMeasureId } from './sampleStrategy.js';
 import { createProjectSettings } from './settings.js';
 import { parseTripleToMm, roundToPrecision } from './units.js';
 import { isCustomMeasureId, resolveCanonicalMeasureId } from './measureIds.js';
 import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './intExt.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
-import { normalizeDesignMm } from './designCompare.js';
+import { normalizeDesignMm, normalizeDesignFace, nextDesignFace } from './designCompare.js';
+import {
+  minPositionFromReadings,
+  normalizeDoorSwing,
+  normalizeHostWallId,
+  normalizePlaneKind,
+  normalizePlumbDirection,
+  normalizeReadingPosition,
+} from './surveyDocument.js';
 
 /** Máximo de fotos anexas por etapa (localStorage). */
 export const MAX_STEP_ATTACHMENTS = 6;
@@ -91,6 +100,9 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     safeMm: extra.safeMm ?? null,
     finalMm: extra.finalMm ?? null,
     designMm,
+    designFace:
+      normalizeDesignFace(extra.designFace) ||
+      (designMm != null ? nextDesignFace(id, extra, designMm) : null),
     spreadMm: extra.spreadMm ?? null,
     usedMedianForOutlier: Boolean(extra.usedMedianForOutlier),
     needsRecollect: Boolean(extra.needsRecollect),
@@ -104,6 +116,11 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     instrument: extra.instrument ?? null,
     attachments,
     updatedAt: extra.updatedAt ?? null,
+    minPosition: normalizeReadingPosition(extra.minPosition),
+    plumbDirection: normalizePlumbDirection(extra.plumbDirection),
+    hostWallId: normalizeHostWallId(extra.hostWallId),
+    swing: normalizeDoorSwing(extra.swing),
+    planeKind: normalizePlaneKind(extra.planeKind),
   };
   return entry;
 }
@@ -118,11 +135,13 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
 export function setDesignMeasure(session, measureId, designMm) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || emptyMeasureEntry(id);
+  const mm = normalizeDesignMm(designMm);
   /** @type {import('./session.js').MeasureEntry} */
   const entry = {
     ...prev,
     id,
-    designMm: normalizeDesignMm(designMm),
+    designMm: mm,
+    designFace: nextDesignFace(id, prev, mm),
     updatedAt: new Date().toISOString(),
   };
   return {
@@ -269,24 +288,36 @@ export function countSessionAttachments(session) {
  * Autosave de notas não pode desfazer "Aceitar assim mesmo".
  * @param {import('./session.js').Session} session
  * @param {string} measureId
- * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null }} patch
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} patch
  * @returns {import('./session.js').Session}
  */
 export function patchMeasureMeta(session, measureId, patch = {}) {
   const id = resolveCanonicalMeasureId(measureId);
-  const prev = session.measures[id] || session.measures[measureId];
-  if (!prev) return session;
+  const prev = session.measures[id] || session.measures[measureId] || emptyMeasureEntry(id);
   /** @type {import('./session.js').MeasureEntry} */
-  const entry = { ...prev, updatedAt: new Date().toISOString() };
+  const entry = { ...prev, id, updatedAt: new Date().toISOString() };
   if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
     entry.notes = typeof patch.notes === 'string' ? patch.notes : '';
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'designMm')) {
     entry.designMm = normalizeDesignMm(patch.designMm);
+    entry.designFace = nextDesignFace(id, prev, entry.designMm);
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'customLabel')) {
     const raw = patch.customLabel;
     entry.customLabel = typeof raw === 'string' ? raw.trim() || null : prev.customLabel || null;
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'hostWallId')) {
+    entry.hostWallId = normalizeHostWallId(patch.hostWallId);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'swing')) {
+    entry.swing = normalizeDoorSwing(patch.swing);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'plumbDirection')) {
+    entry.plumbDirection = normalizePlumbDirection(patch.plumbDirection);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'planeKind')) {
+    entry.planeKind = normalizePlaneKind(patch.planeKind);
   }
   return {
     ...session,
@@ -312,7 +343,7 @@ export function measureHasRecordedValue(entry) {
  * @param {number|string} r3
  * @param {string} [notes]
  * @param {string} [customLabel]
- * @param {{ face?: import('./intExt.js').MeasureFace, instrument?: string|null }} [opts]
+ * @param {{ face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} [opts]
  * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(
@@ -366,6 +397,7 @@ export function recordTripleMeasure(
       safeMm: null,
       finalMm: null,
       designMm: normalizeDesignMm(prev?.designMm),
+      designFace: normalizeDesignFace(prev?.designFace),
       spreadMm: null,
       usedMedianForOutlier: false,
       needsRecollect: true,
@@ -380,6 +412,11 @@ export function recordTripleMeasure(
       instrument: opts.instrument != null ? opts.instrument : (prev?.instrument ?? null),
       attachments: normalizeAttachments(prev?.attachments),
       updatedAt: new Date().toISOString(),
+      minPosition: normalizeReadingPosition(prev?.minPosition),
+      plumbDirection: normalizePlumbDirection(opts.plumbDirection ?? prev?.plumbDirection),
+      hostWallId: normalizeHostWallId(opts.hostWallId ?? prev?.hostWallId),
+      swing: normalizeDoorSwing(opts.swing ?? prev?.swing),
+      planeKind: normalizePlaneKind(opts.planeKind ?? prev?.planeKind),
     };
     return {
       session: {
@@ -396,7 +433,8 @@ export function recordTripleMeasure(
   // cotas publicadas (asBuilt + safe) depois de média/mediana/outlier.
   // Invariante: quando ambos existem, safeMm ≤ asBuiltMm (mesmo após precisionMm).
   const [p1, p2, p3] = parsed.mm;
-  const result = finalizeTriple(p1, p2, p3, tol);
+  const sampleMode = sampleModeForMeasureId(id);
+  const result = finalizeTriple(p1, p2, p3, tol, undefined, { sampleMode });
   const precision = settings.precisionMm;
   /** @type {number|null} */
   let canonicalMm = null;
@@ -427,8 +465,10 @@ export function recordTripleMeasure(
     safeMm: safePublished,
     finalMm: canonicalMm,
     designMm: normalizeDesignMm(prev?.designMm),
+    designFace: normalizeDesignFace(prev?.designFace),
     spreadMm: result.spreadMm,
     usedMedianForOutlier: Boolean(result.usedMedianForOutlier),
+    sampleMode,
     needsRecollect: result.needsRecollect,
     spreadAccepted: false,
     notApplicable: false,
@@ -440,6 +480,11 @@ export function recordTripleMeasure(
     instrument,
     attachments: normalizeAttachments(prev?.attachments),
     updatedAt: new Date().toISOString(),
+    minPosition: minPositionFromReadings(id, p1, p2, p3, result.minMm),
+    plumbDirection: normalizePlumbDirection(opts.plumbDirection ?? prev?.plumbDirection),
+    hostWallId: normalizeHostWallId(opts.hostWallId ?? prev?.hostWallId),
+    swing: normalizeDoorSwing(opts.swing ?? prev?.swing),
+    planeKind: normalizePlaneKind(opts.planeKind ?? prev?.planeKind),
   };
 
   return {
@@ -447,6 +492,7 @@ export function recordTripleMeasure(
       ...session,
       measures: { ...session.measures, [id]: entry },
       unitWarnings: warnings,
+      surveyedAt: session.surveyedAt || new Date().toISOString(),
     },
     result,
     warnings,
@@ -525,6 +571,7 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     safeMm: null,
     finalMm: null,
     designMm: normalizeDesignMm(prev?.designMm),
+    designFace: normalizeDesignFace(prev?.designFace),
     spreadMm: null,
     usedMedianForOutlier: false,
     needsRecollect: false,

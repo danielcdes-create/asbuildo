@@ -119,7 +119,8 @@ describe('auditoria profunda — integração de dados', () => {
     const human = exportHumanReport(s, steps);
     assert.match(human, /Int|Lint|face/i);
     assert.match(human, /ANTI-HORÁR|anti-horár/i);
-    assert.match(human, /wall_1_length/);
+    assert.match(human, /Parede|comprimento/i);
+    assert.doesNotMatch(human, /\[wall_1_length\]/);
     assert.match(human, /AUSENTE|N\/A/);
     assert.doesNotMatch(human, /fridge_1_width/);
 

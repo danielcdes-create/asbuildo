@@ -21,6 +21,7 @@ import {
   setProWallTurn,
   toggleProWallDetail,
   closeProSequence,
+  finishProSequenceOpen,
   reopenProSequence,
 } from '../js/domain/proSequence.js';
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
@@ -76,10 +77,12 @@ describe('DATA-06 schema versionado', () => {
     assert.ok(first.findings.some((f) => f.code === 'schema_migrated_v2'));
     assert.ok(first.findings.some((f) => f.code === 'schema_migrated_v3'));
     assert.ok(first.findings.some((f) => f.code === 'schema_migrated_v4'));
+    assert.ok(first.findings.some((f) => f.code === 'schema_migrated_v5'));
     assert.ok(Array.isArray(first.session.planningZones));
     assert.ok(Array.isArray(first.session.proSequence));
     assert.equal(first.session.proSequence.length, 0);
     assert.equal(first.session.proSequenceClosed, false);
+    assert.equal(first.session.proSequenceOpen, false);
     const second = migrateSessionSchema(first.session);
     assert.equal(second.from, SESSION_SCHEMA_VERSION);
     assert.equal(second.to, SESSION_SCHEMA_VERSION);
@@ -87,9 +90,10 @@ describe('DATA-06 schema versionado', () => {
     assert.ok(!second.findings.some((f) => f.code === 'schema_migrated_v2'));
     assert.ok(!second.findings.some((f) => f.code === 'schema_migrated_v3'));
     assert.ok(!second.findings.some((f) => f.code === 'schema_migrated_v4'));
+    assert.ok(!second.findings.some((f) => f.code === 'schema_migrated_v5'));
   });
 
-  it('migrateSessionSchema v3→v4 preserva proSequence já populado', () => {
+  it('migrateSessionSchema v3→atual preserva proSequence já populado', () => {
     const raw = {
       id: 'sess_v3',
       sessionSchemaVersion: 3,
@@ -99,7 +103,7 @@ describe('DATA-06 schema versionado', () => {
       proSequence: [{ kind: 'wall', id: 'prow_1', order: 1, lengthMeasureId: 'pro_wall_1_length' }],
     };
     const migrated = migrateSessionSchema(raw);
-    assert.equal(migrated.to, 4);
+    assert.equal(migrated.to, SESSION_SCHEMA_VERSION);
     assert.equal(migrated.session.proSequence.length, 1);
     assert.equal(migrated.session.proSequence[0].id, 'prow_1');
   });
@@ -548,6 +552,16 @@ describe('Modo Profissional — proSequence CRUD (session.js:proSequence)', () =
     s = closeProSequence(s);
     assert.equal(s.proSequenceClosed, true);
     s = reopenProSequence(s);
+    assert.equal(s.proSequenceClosed, false);
+  });
+
+  it('finishProSequenceOpen marca ambiente aberto e reopen zera os dois', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = finishProSequenceOpen(s);
+    assert.equal(s.proSequenceOpen, true);
+    assert.equal(s.proSequenceClosed, false);
+    s = reopenProSequence(s);
+    assert.equal(s.proSequenceOpen, false);
     assert.equal(s.proSequenceClosed, false);
   });
 

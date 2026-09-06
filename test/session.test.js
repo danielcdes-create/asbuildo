@@ -126,14 +126,14 @@ describe('recordTripleMeasure na sessão', () => {
     assert.equal(ok.session.measures.wall_1_length.maxMm, 2001);
     assert.equal(ok.session.measures.wall_1_length.needsRecollect, false);
 
-    const bad = recordTripleMeasure(ok.session, 'wall_2_length', 1000, 1020, 1010);
+    const bad = recordTripleMeasure(ok.session, 'outlet_1_height', 1000, 1020, 1010);
     assert.equal(bad.result.ok, false);
-    assert.equal(bad.session.measures.wall_2_length.finalMm, null);
-    assert.equal(bad.session.measures.wall_2_length.asBuiltMm, null);
-    assert.equal(bad.session.measures.wall_2_length.needsRecollect, true);
+    assert.equal(bad.session.measures.outlet_1_height.finalMm, null);
+    assert.equal(bad.session.measures.outlet_1_height.asBuiltMm, null);
+    assert.equal(bad.session.measures.outlet_1_height.needsRecollect, true);
     // variação observada não é apagada
-    assert.equal(bad.session.measures.wall_2_length.minMm, 1000);
-    assert.equal(bad.session.measures.wall_2_length.maxMm, 1020);
+    assert.equal(bad.session.measures.outlet_1_height.minMm, 1000);
+    assert.equal(bad.session.measures.outlet_1_height.maxMm, 1020);
   });
 
   it('exportSummaryText lista as-built, seguro e recoletas', () => {
@@ -143,7 +143,8 @@ describe('recordTripleMeasure na sessão', () => {
     s = recordTripleMeasure(s, 'wall_1_length', 3000, 3000, 3000).session;
     s = goToReview(s);
     const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
-    assert.match(text, /wall_1_length/);
+    assert.match(text, /Parede|comprimento/i);
+    assert.doesNotMatch(text, /\[wall_1_length\]/);
     assert.match(text, /as-built|3000|3\.000/);
     assert.match(text, /mín|seguro/i);
     assert.match(text, /ASBUILDO/);
@@ -167,7 +168,8 @@ describe('recordTripleMeasure na sessão', () => {
     assert.match(e.notes, /sem rodapé/i);
 
     const text = exportSummaryText(s, getMeasureSteps());
-    assert.match(text, /baseboard_1_height|baseboard_height/);
+    assert.match(text, /Rodapé|altura/i);
+    assert.doesNotMatch(text, /\[baseboard_1_height\]|\[baseboard_height\]/);
     assert.match(text, /AUSENTE|N\/A/i);
 
     s = clearMeasureAbsent(s, 'baseboard_height');

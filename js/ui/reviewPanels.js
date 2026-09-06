@@ -8,7 +8,11 @@ import {
   formatStorageBytes,
 } from '../domain/storageQuota.js';
 import { analyzePerimeterClosure } from '../domain/perimeter.js';
-import { buildFloorPlanLayout, listUnpositionedOpenings } from '../domain/floorPlanLayout.js';
+import {
+  buildFloorPlanLayout,
+  listUnpositionedOpenings,
+  listPositionedOpenings,
+} from '../domain/floorPlanLayout.js';
 import { generateFloorPlanSvg } from '../domain/floorPlanView.js';
 import { walkProSequence, resolveWallHeightMm } from '../domain/proSequence.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
@@ -111,9 +115,18 @@ export function renderPerimeterPanel(el, session) {
 function renderProPerimeterPanel(el, session, proWalls) {
   const walk = walkProSequence(session);
   el.classList.remove('hidden');
+  if (walk.open) {
+    el.className = 'alert success';
+    const gap =
+      walk.openGapMm != null
+        ? `vão de integração ${Math.round(walk.openGapMm)} mm`
+        : 'vão de integração';
+    el.innerHTML = `<strong>Percurso (Modo Profissional):</strong> ${proWalls.length} parede(s), ambiente aberto — ${escapeHtml(gap)}.`;
+    return;
+  }
   if (!walk.closed) {
     el.className = 'alert warn';
-    el.innerHTML = `<strong>Perímetro (Modo Profissional):</strong> ${proWalls.length} parede(s), ainda não fechado no guia.`;
+    el.innerHTML = `<strong>Percurso (Modo Profissional):</strong> ${proWalls.length} parede(s), em andamento no guia.`;
     return;
   }
   const gapOk = walk.closeGapMm != null && walk.closeGapMm <= walk.toleranceMm;
@@ -144,7 +157,8 @@ export function renderFloorPlanPanel(el, session, measureSteps) {
   }
   const layout = buildFloorPlanLayout(session);
   const openings = listUnpositionedOpenings(session, measureSteps);
-  el.innerHTML = generateFloorPlanSvg(layout, openings);
+  const positioned = listPositionedOpenings(session, measureSteps);
+  el.innerHTML = generateFloorPlanSvg(layout, openings, { positioned });
 }
 
 /**

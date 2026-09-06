@@ -407,7 +407,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.deepEqual(store.getState().proActiveCreationQueue, ['pro_wall_1_length']);
   });
 
-  it('onHostWallChosen (porta) monta a fila offset→width→height, na ordem do catálogo', () => {
+  it('onHostWallChosen (porta) monta a fila offset→width→height→thickness→diagonais, na ordem do catálogo', () => {
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
     const { proSeq } = makeProSequenceController(store);
     proSeq.onAddWall();
@@ -418,6 +418,9 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
       'pro_door_1_offset',
       'pro_door_1_width',
       'pro_door_1_height',
+      'pro_door_1_thickness',
+      'pro_door_1_diagonal_1',
+      'pro_door_1_diagonal_2',
     ]);
   });
 
@@ -450,6 +453,9 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.deepEqual(store.getState().proActiveCreationQueue, [
       'pro_door_1_width',
       'pro_door_1_height',
+      'pro_door_1_thickness',
+      'pro_door_1_diagonal_1',
+      'pro_door_1_diagonal_2',
     ]);
 
     r = proSeq.onProStepConfirmed('pro_door_1_width');
@@ -457,6 +463,29 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.deepEqual(opened, ['pro_door_1_width', 'pro_door_1_height']);
 
     r = proSeq.onProStepConfirmed('pro_door_1_height');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, ['pro_door_1_width', 'pro_door_1_height', 'pro_door_1_thickness']);
+
+    r = proSeq.onProStepConfirmed('pro_door_1_thickness');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, [
+      'pro_door_1_width',
+      'pro_door_1_height',
+      'pro_door_1_thickness',
+      'pro_door_1_diagonal_1',
+    ]);
+
+    r = proSeq.onProStepConfirmed('pro_door_1_diagonal_1');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, [
+      'pro_door_1_width',
+      'pro_door_1_height',
+      'pro_door_1_thickness',
+      'pro_door_1_diagonal_1',
+      'pro_door_1_diagonal_2',
+    ]);
+
+    r = proSeq.onProStepConfirmed('pro_door_1_diagonal_2');
     assert.equal(r.done, true);
     assert.equal(r.nextAction, 'turn');
     assert.equal(store.getState().proActiveCreationQueue, null);
@@ -476,16 +505,18 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.equal(store.getState().proActiveCreationQueue, null);
   });
 
-  it('onProStepConfirmed com id que não é a cabeça da fila (edição direta via "Editar"): volta pra timeline sem mexer na fila de outro item', () => {
+  it('onProStepConfirmed com id que não é a cabeça da fila (edição direta via "Editar"): sinaliza advance sem voltar à timeline', () => {
     const store = createAppStore({
       session: createSession({ profileId: 'essential' }),
       proActiveCreationQueue: null,
+      guideListSubview: 'form',
     });
     const { proSeq, opened } = makeProSequenceController(store);
     const r = proSeq.onProStepConfirmed('pro_wall_3_length');
     assert.equal(r.done, true);
+    assert.equal(r.nextAction, 'advance');
     assert.deepEqual(opened, []);
-    assert.equal(store.getState().guideListSubview, 'menu');
+    assert.equal(store.getState().guideListSubview, 'form');
   });
 
   it('onTurnChosen grava o ângulo/sentido e limpa proPendingAction', () => {

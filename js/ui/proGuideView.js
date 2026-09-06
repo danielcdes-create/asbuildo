@@ -8,7 +8,7 @@
  * genuinamente novo: escolher o quê/onde/quanto virar, e visualizar o
  * resultado.
  *
- * Os 3 botões de ação (+ Adicionar parede / + elemento / Fechar perímetro)
+ * Os botões de ação (+ parede / + elemento / Fechar / Ambiente aberto)
  * NÃO são renderizados aqui — vivem em #pro-action-bar (index.html), uma
  * barra fixa no rodapé (mesmo padrão de #field-action-bar) sincronizada por
  * js/app/shell/guideHandlers.js's renderGuidePanel(). Isso resolve o achado
@@ -23,6 +23,7 @@ import {
   turnFromInteriorAngle,
   PRO_GLOBAL_CEILING_HEIGHT_ID,
 } from '../domain/proSequence.js';
+import { infoTipPair } from './infoTips.js';
 
 const OPENING_TYPE_LABEL = {
   door: 'Porta',
@@ -64,6 +65,7 @@ function currentSvgTheme() {
  * @property {() => void} onUndoLast
  * @property {() => void} onCloseSequence
  * @property {() => void} onReopenSequence
+ * @property {() => void} [onFinishOpen]
  * @property {(measureId: string) => void} onEditField
  */
 
@@ -292,8 +294,17 @@ function renderTurnPicker(ctx, wallItemId) {
   const wallForElev = /** @type {import('../domain/proSequence.js').ProWallItem|undefined} */ (
     wall
   );
+  const turnTip = infoTipPair(
+    'info-pro-turn',
+    'Ajuda: esquerda, direita e ambiente aberto',
+    'Percorra no sentido anti-horário (como no croqui). “À esquerda/direita” é olhando no sentido em que você está medindo. Se o cômodo não fecha (U, L, cozinha integrada à sala), toque <strong>Acaba aqui — ambiente aberto</strong> — o vão até a entrada não é parede.'
+  );
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
-    <h4 id="pro-picker-heading">Parede ${order} medida. O que vem agora?</h4>
+    <div class="heading-with-info">
+      <h4 id="pro-picker-heading">Parede ${order} medida. O que vem agora?</h4>
+      ${turnTip.btn}
+    </div>
+    ${turnTip.panel}
     <div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div>
     ${wallForElev ? elevationHtml(ctx, wallForElev) : ''}
     <h5 class="pro-picker-sub">Nesta parede, tem porta / janela / nicho / cortina?</h5>
@@ -315,7 +326,7 @@ function renderTurnPicker(ctx, wallItemId) {
       </div>
       <p id="pro-turn-180-warning" class="help-rule hidden">Perto de 180° = parede praticamente reta. Se você quis dizer "canto reto", o valor é 90°.</p>
     </div>
-    <p class="help-rule">Percorra o ambiente no sentido anti-horário (como no croqui). Na maioria dos cômodos, o próximo trecho vira à esquerda. “À esquerda/direita” é olhando no sentido em que você está medindo.</p>
+    <button type="button" class="pro-picker-chip" data-finish-open>Acaba aqui — ambiente aberto (U / integrado)</button>
     <button type="button" class="pro-picker-chip pro-turn-continue">Pronto — seguir o percurso</button>
     <button type="button" class="secondary pro-picker-cancel">Cancelar</button>
   </div>`;
@@ -349,7 +360,11 @@ function countLineHtml(ctx) {
   if (walk.wallSegments.length) bits.push(`perímetro ${fmt(walk.perimeterMm)}`);
   if (walk.areaMm2 != null) bits.push(`área ${fmtArea(walk.areaMm2 / 1e6)}`);
   let closureHtml = '';
-  if (session.proSequenceClosed) {
+  if (session.proSequenceOpen) {
+    const gap =
+      walk.openGapMm != null ? `vão ${fmt(walk.openGapMm)}` : 'vão ainda sem leitura completa';
+    closureHtml = `<p class="alert success">Ambiente aberto — ${escapeHtml(gap)}. O vão até a entrada não é parede.</p>`;
+  } else if (session.proSequenceClosed) {
     const gapOk = walk.closeGapMm != null && walk.closeGapMm <= walk.toleranceMm;
     if (walk.closeGapMm == null) {
       closureHtml = `<p class="alert warn">Perímetro fechado, mas ainda faltam paredes com leitura pra calcular o desvio.</p>`;
@@ -359,7 +374,7 @@ function countLineHtml(ctx) {
       closureHtml = `<p class="alert warn">Perímetro fechado, mas o desvio é de ${Math.round(walk.closeGapMm)} mm (tolerância ${Math.round(walk.toleranceMm)} mm). Reveja os comprimentos ou os cantos antes de exportar.</p>`;
     }
   }
-  return `<p class="pro-count-line help-rule">${escapeHtml(bits.join(' · '))}</p>${closureHtml}`;
+  return `<p class="pro-count-line">${escapeHtml(bits.join(' · '))}</p>${closureHtml}`;
 }
 
 /**
@@ -386,27 +401,62 @@ function coachHtml(ctx) {
   const walls = sequence.filter((it) => it.kind === 'wall');
   const wallCount = walls.length;
   const closed = Boolean(ctx.session.proSequenceClosed);
+  const open = Boolean(ctx.session.proSequenceOpen);
   if (wallCount === 0) {
+    const tip = infoTipPair(
+      'info-pro-coach',
+      'Ajuda: por onde começar o percurso',
+      'Meça a Parede 1 a partir do batente interno da porta de entrada, no sentido anti-horário. Depois de cada trecho o app pergunta se tem porta/janela e se o próximo vira à esquerda ou à direita. O cômodo pode <strong>fechar</strong> (volta à entrada) ou ficar <strong>aberto</strong> (U, L, integrado com outro ambiente) — o vão não é parede. Pilar, viga e eletros só se existirem, depois das paredes.'
+    );
     return `<div class="pro-coach" role="status">
-      <p class="pro-coach-title">Próximo passo</p>
-      <p class="pro-coach-body">Meça a <strong>Parede 1</strong> a partir do batente interno da porta de entrada, no sentido anti-horário. Porta, janela e o canto (esquerda ou direita) vêm em seguida — pilar, viga e eletros só se existirem, depois das paredes.</p>
+      <div class="heading-with-info">
+        <p class="pro-coach-title">Próximo passo</p>
+        ${tip.btn}
+      </div>
+      ${tip.panel}
       <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede 1</button>
     </div>`;
   }
-  if (closed) {
+  if (open) {
+    const tip = infoTipPair(
+      'info-pro-coach',
+      'Ajuda: ambiente aberto',
+      'O percurso terminou sem fechar. O vão tracejado na planta é a integração com o outro ambiente (sala, corredor…). Ainda pode medir o que existir: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas. “Continuar percurso” reabre se faltar parede.'
+    );
     return `<div class="pro-coach" role="status">
-      <p class="pro-coach-title">Perímetro fechado</p>
-      <p class="pro-coach-body">A planta já mostra o cômodo. Agora só o que existir de verdade: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas.</p>
+      <div class="heading-with-info">
+        <p class="pro-coach-title">Ambiente aberto</p>
+        ${tip.btn}
+      </div>
+      ${tip.panel}
+    </div>`;
+  }
+  if (closed) {
+    const tip = infoTipPair(
+      'info-pro-coach',
+      'Ajuda: perímetro fechado',
+      'A planta já mostra o cômodo fechado. Agora só o que existir de verdade: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas.'
+    );
+    return `<div class="pro-coach" role="status">
+      <div class="heading-with-info">
+        <p class="pro-coach-title">Perímetro fechado</p>
+        ${tip.btn}
+      </div>
+      ${tip.panel}
     </div>`;
   }
   const nextN = wallCount + 1;
-  const closeHint =
-    wallCount >= 3
-      ? ' Se já deu a volta até a entrada, feche o perímetro.'
-      : ' Faltam paredes para fechar o perímetro (mínimo 3).';
+  const tip = infoTipPair(
+    'info-pro-coach',
+    'Ajuda: próxima parede ou terminar',
+    'Meça o trecho depois do último canto. Se o cômodo volta à entrada, feche o perímetro (mínimo 3 paredes). Se é aberto — U, L, cozinha integrada à sala — termine como <strong>ambiente aberto</strong> (mínimo 2 paredes); o vão até a entrada não é parede.'
+  );
   return `<div class="pro-coach" role="status">
-    <p class="pro-coach-title">Próximo passo</p>
-    <p class="pro-coach-body">Meça a <strong>Parede ${nextN}</strong> — o trecho depois do último canto.${closeHint}</p>
+    <div class="heading-with-info">
+      <p class="pro-coach-title">Próximo passo</p>
+      ${tip.btn}
+    </div>
+    ${tip.panel}
     <button type="button" class="pro-coach-cta" data-pro-coach-add-wall>+ Medir Parede ${nextN}</button>
   </div>`;
 }
@@ -430,29 +480,23 @@ function renderMain(ctx) {
         : renderOpeningRow(ctx, item, wallsById.get(item.hostWallId), item.id === lastId)
     )
     .join('');
-  const emptyHtml = sequence.length
-    ? ''
-    : '<p class="help-rule">Nenhum trecho ainda. A planta acima mostra a origem: batente interno da porta de entrada, anti-horário.</p>';
-  const wallCount = walls.length;
-  const openingHint =
-    wallCount === 0
-      ? '<p class="help-rule">Depois da primeira parede o app pergunta se tem porta/janela neste trecho e se o próximo vira à esquerda ou à direita.</p>'
-      : '';
-  const closeHint =
-    wallCount < 3
-      ? '<p class="help-rule">Insira ao menos 3 paredes antes de fechar o perímetro.</p>'
-      : '';
+  const pathTip = infoTipPair(
+    'info-pro-path',
+    'Ajuda: percurso e ambiente aberto',
+    'Origem no batente interno da porta de entrada, sentido anti-horário. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
+  );
 
   return `${coachHtml(ctx)}
   <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
   ${lastWall ? elevationHtml(ctx, lastWall) : ''}
   ${countLineHtml(ctx)}
   ${defaultCeilingHeightHtml(ctx)}
-  ${openingHint}
-  ${closeHint}
-  <h3 class="pro-section-heading">Percurso</h3>
-  <ul class="pro-timeline">${rows}</ul>
-  ${emptyHtml}`;
+  <div class="heading-with-info">
+    <h3 class="pro-section-heading">Percurso</h3>
+    ${pathTip.btn}
+  </div>
+  ${pathTip.panel}
+  <ul class="pro-timeline">${rows}</ul>`;
 }
 
 /**
@@ -514,6 +558,11 @@ function wire(ctx, host) {
     ?.addEventListener('click', () => ctx.onCancelPendingAction());
   host.querySelectorAll('[data-pro-coach-add-wall]').forEach((el) => {
     el.addEventListener('click', () => ctx.onAddWall());
+  });
+  host.querySelectorAll('[data-finish-open]').forEach((el) => {
+    el.addEventListener('click', () => {
+      if (typeof ctx.onFinishOpen === 'function') ctx.onFinishOpen();
+    });
   });
   host.querySelectorAll('[data-opening-on-wall]').forEach((el) => {
     el.addEventListener('click', () => {

@@ -95,8 +95,8 @@ describe('D1 — amostragem mínima de pé-direito no perfil essencial', () => {
     ]);
   });
 
-  it('essencial cai de 25 para 19 pontos de medida', () => {
-    assert.equal(getMeasureSteps(createSurveyScope('essential')).length, 19);
+  it('essencial inclui núcleo + porta/janela com vão completo (22 pontos)', () => {
+    assert.equal(getMeasureSteps(createSurveyScope('essential')).length, 22);
   });
 
   it('os demais perfis mantêm a malha completa (regressão)', () => {

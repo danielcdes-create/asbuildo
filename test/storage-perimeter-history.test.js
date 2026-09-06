@@ -21,6 +21,7 @@ import {
   pushSessionSnapshot,
   listSessionSnapshots,
   restoreSessionSnapshot,
+  mergeSnapshotLists,
   SNAPSHOTS_KEY,
   MAX_SNAPSHOTS,
 } from '../js/domain/sessionHistory.js';
@@ -257,6 +258,25 @@ describe('D-S3 sessionHistory', () => {
     const restored = restoreSessionSnapshot(r.snapshot.id, store);
     assert.ok(restored);
     assert.equal(restored.measures.wall_1_length.asBuiltMm, 3500);
+  });
+
+  it('mergeSnapshotLists une por id e não perde o snapshot do outro lado', () => {
+    const a = {
+      id: 'snap_aaaaaa_11111',
+      savedAt: '2026-09-05T10:00:00.000Z',
+      sessionId: 'sess_a',
+      session: { id: 'sess_a' },
+    };
+    const b = {
+      id: 'snap_bbbbbb_22222',
+      savedAt: '2026-09-05T11:00:00.000Z',
+      sessionId: 'sess_b',
+      session: { id: 'sess_b' },
+    };
+    const u = mergeSnapshotLists([a], [b]);
+    assert.equal(u.length, 2);
+    assert.ok(u.some((s) => s.id === a.id));
+    assert.ok(u.some((s) => s.id === b.id));
   });
 
   it('measureCount igual entre Biblioteca (entryFromSession) e Central de recuperação (pushSessionSnapshot) — achado baixo auditoria 2026-07-25', () => {

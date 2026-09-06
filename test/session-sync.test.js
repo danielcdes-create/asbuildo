@@ -11,6 +11,9 @@ import {
   loadSyncToken,
   saveSyncToken,
   applyPulledSession,
+  markSessionDeleted,
+  loadDeletedSessionIds,
+  unmarkSessionDeleted,
   SYNC_TOKEN_STORAGE_KEY,
 } from '../js/domain/sessionSync.js';
 import {
@@ -27,6 +30,8 @@ import { createAppContext } from '../js/app/createAppContext.js';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 import { createSyncStore } from '../scripts/sync-store.mjs';
 import { ensureScope, ensureSettings } from '../js/app/sessionHelpers.js';
+import { pushSessionSnapshot } from '../js/domain/sessionHistory.js';
+import { createCustomProfilesAdapter } from '../js/app/adapters/customProfilesAdapter.js';
 
 const TOKEN = 'asbuildo-sync-test-token';
 
@@ -52,6 +57,18 @@ function mockStorage() {
 }
 
 describe('sessionSync token helpers', () => {
+  it('lápides de cômodo apagado persistem e o pull não deve reusar o id', () => {
+    const store = mockStorage();
+    assert.deepEqual(loadDeletedSessionIds(store), []);
+    assert.equal(markSessionDeleted('sess_dead_1', store).ok, true);
+    assert.deepEqual(loadDeletedSessionIds(store), ['sess_dead_1']);
+    markSessionDeleted('sess_dead_2', store);
+    assert.ok(loadDeletedSessionIds(store).includes('sess_dead_1'));
+    assert.ok(loadDeletedSessionIds(store).includes('sess_dead_2'));
+    unmarkSessionDeleted('sess_dead_1', store);
+    assert.deepEqual(loadDeletedSessionIds(store), ['sess_dead_2']);
+  });
+
   it('grava e lê o token no storage persistente; vazio remove a chave', () => {
     const store = mockStorage();
     assert.equal(loadSyncToken(store), '');
@@ -157,6 +174,7 @@ describe('libraryController push/pull contra /api/sync', () => {
     const network = createNetworkAdapter({
       fetch: (url, init) => fetch(new URL(String(url), origin), init),
     });
+    const customProfiles = createCustomProfilesAdapter({ local });
     const library = createLibraryController(store, {
       storage,
       files: {
@@ -165,13 +183,14 @@ describe('libraryController push/pull contra /api/sync', () => {
         parseSessionFile: () => ({ ok: false }),
       },
       network,
+      customProfiles,
       sessionStorage: tokenStore,
       ensureSession: (s) => ensureScope(ensureSettings(s)),
       restoreStepIndex: () => {},
       confirm: () => true,
       onlineSyncDelayMs: -1,
     });
-    return { library, store, storage, local };
+    return { library, store, storage, local, customProfiles };
   }
 
   it('push sem mídia + pull como novo + pull merge preserva medidas', async () => {
@@ -256,5 +275,66 @@ describe('libraryController push/pull contra /api/sync', () => {
     const remote = b.storage.loadSessionById(session.id);
     assert.equal(remote.measures.wall_1_length.asBuiltMm, 2800);
     assert.equal(b.store.getState().session.id, empty.id);
+  });
+
+  it('excluir cômodo apaga no store remoto e o syncOnlineNow não ressuscita', async () => {
+    const a = makeController();
+    let session = setBasicDescription(createSession(), 'Vai sumir');
+    session = recordTripleMeasure(session, 'wall_1_length', 1111, 1111, 1111).session;
+    a.storage.saveSessionToLibrary(session);
+    a.store.setState({ session, library: a.storage.loadLibrary() });
+    const pushed = await a.library.syncOnlineNow();
+    assert.equal(pushed.ok, true, pushed.error);
+
+    const listed = await a.library.fetchSyncLibrary();
+    assert.ok(listed.library.entries.some((e) => e.id === session.id));
+
+    a.library.deleteLibraryEntry(session.id);
+    assert.equal(
+      a.storage.loadLibrary().entries.some((e) => e.id === session.id),
+      false
+    );
+
+    const afterDelete = await a.library.syncOnlineNow();
+    assert.equal(afterDelete.ok, true, afterDelete.error);
+    assert.equal(
+      a.storage.loadLibrary().entries.some((e) => e.id === session.id),
+      false,
+      'pull não pode devolver o cômodo apagado'
+    );
+    const remoteLib = await a.library.fetchSyncLibrary();
+    assert.equal(
+      remoteLib.library.entries.some((e) => e.id === session.id),
+      false,
+      'Atlas/disco deve ter DELETE do cômodo'
+    );
+  });
+
+  it('syncOnlineNow sobe snapshot de recuperação e perfil custom', async () => {
+    const a = makeController();
+    let session = setBasicDescription(createSession(), 'Snap sync');
+    session = recordTripleMeasure(session, 'wall_1_length', 2500, 2500, 2500).session;
+    a.storage.saveSessionToLibrary(session);
+    a.store.setState({ session, library: a.storage.loadLibrary() });
+    const snap = pushSessionSnapshot(session, { reason: 'manual', store: a.local });
+    assert.equal(snap.ok, true);
+    a.customProfiles.save({
+      id: 'sync_office',
+      label: 'Escritório sync',
+      modules: ['core', 'door'],
+    });
+    const pushed = await a.library.syncOnlineNow();
+    assert.equal(pushed.ok, true, pushed.error);
+
+    const b = makeController();
+    const empty = createSession();
+    b.storage.saveSessionToLibrary(empty);
+    b.store.setState({ session: empty, library: b.storage.loadLibrary() });
+    const pulled = await b.library.syncOnlineNow();
+    assert.equal(pulled.ok, true, pulled.error);
+    const snaps = b.storage.listSessionSnapshots();
+    assert.ok(snaps.some((s) => s.id === snap.snapshot.id));
+    const profiles = b.customProfiles.list();
+    assert.ok(profiles.some((p) => p.id === 'custom:sync_office'));
   });
 });

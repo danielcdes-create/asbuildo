@@ -146,7 +146,7 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       // Pilar/MEP continuam disponíveis normalmente (não gerenciados pela sequência).
       const pillarRow = await page.$('[data-module-id="pillar"]');
       assert.ok(pillarRow);
-      const noteText = await page.textContent('#module-checks');
+      const noteText = await page.textContent('#info-modules');
       assert.match(noteText || '', /Modo Profissional/);
     } finally {
       await page.close();
@@ -312,23 +312,20 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
     }
   });
 
-  it('#cfg-profile-pro-note é sempre visível em Profissional (não precisa clicar em "i") e some fora dele', async () => {
+  it('ajuda do checklist em Profissional mora no “i” (#info-lbl-cfg-profile), não num hint solto', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
-      const hiddenBefore = await page.$eval('#cfg-profile-pro-note', (el) => el.hidden);
-      assert.equal(hiddenBefore, true);
+      assert.equal(await page.$('#cfg-profile-pro-note'), null);
 
       await page.click('#btn-capture-mode-pro');
-      await page.waitForSelector('#cfg-profile-pro-note:not(.hidden)', { timeout: 5000 });
-      const text = await page.textContent('#cfg-profile-pro-note');
-      assert.match(text || '', /Sim, escolha aqui/);
-
-      // Sem percurso inserido ainda: voltar pro Guiado não pede confirmação.
-      await page.click('#btn-capture-mode-wizard');
-      const hiddenAfter = await page.$eval('#cfg-profile-pro-note', (el) => el.hidden);
-      assert.equal(hiddenAfter, true);
+      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
+      await page.click('[aria-controls="info-lbl-cfg-profile"]');
+      await page.waitForSelector('#info-lbl-cfg-profile:not(.hidden)', { timeout: 5000 });
+      const text = await page.textContent('#info-lbl-cfg-profile');
+      assert.match(text || '', /Modo Profissional/i);
+      assert.match(text || '', /escolha aqui/i);
     } finally {
       await page.close();
     }

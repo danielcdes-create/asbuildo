@@ -99,7 +99,8 @@ export function faceAppliesToMeasure(measureId) {
   // F3.b — tipos novos: face Int/Ext nas cotas de vão/planta (alinha com
   // defaultFace do elementCatalog; alturas NPA e drops sem face).
   if (/^niche_\d+_(width|height|depth)$/.test(id)) return true;
-  if (/^cabinet_run_\d+_(width_top|width_mid|width_bottom|depth_clear)$/.test(id)) return true;
+  if (/^cabinet_run_\d+_(width_top|width_mid|width_bottom|depth_clear|diagonal_[12])$/.test(id))
+    return true;
   if (/^beam_\d+_(width|to_wall)$/.test(id)) return true;
   if (/^cornice_\d+_projection$/.test(id)) return true;
   if (/^threshold_\d+_(width|depth)$/.test(id)) return true;

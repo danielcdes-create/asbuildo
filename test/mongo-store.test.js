@@ -38,8 +38,10 @@ function memoryDb() {
     media: new Map(),
     projects: new Map(),
     snapshots: new Map(),
+    catalog: new Map(),
   };
   function collection(name) {
+    if (!maps[name]) maps[name] = new Map();
     const map = maps[name];
     return {
       find(filter = {}, opts = {}) {
@@ -245,5 +247,58 @@ describe('mongo-store CRUD', () => {
     assert.equal(oldDoc, null);
     assert.equal(newDoc.roomCount, 1);
     assert.equal(newDoc.name, 'Obra Nova');
+  });
+
+  it('snapshots e catálogo de perfis custom persistem no store', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Snap Atlas' };
+    session = recordTripleMeasure(session, 'wall_1_length', 2000, 2000, 2000).session;
+    const snap = {
+      id: 'snap_1234567890_abcde',
+      savedAt: new Date().toISOString(),
+      title: 'Snap Atlas',
+      sessionId: session.id,
+      reason: 'manual',
+      description: 'Snapshot manual',
+      measureCount: 1,
+      session: { ...session, widePhotos: [], widePhotoDataUrl: null },
+    };
+    const putSnap = await store.putSnapshot(snap);
+    assert.equal(putSnap.ok, true, putSnap.error);
+    const listed = await store.listSnapshots();
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].id, snap.id);
+    assert.equal(listed[0].session.measures.wall_1_length.asBuiltMm, 2000);
+
+    const cat = await store.putCatalog({
+      items: [
+        {
+          id: 'custom:atlas_kitchen',
+          label: 'Cozinha Atlas',
+          modules: ['core', 'door'],
+          updatedAt: '2026-09-05T12:00:00.000Z',
+        },
+      ],
+    });
+    assert.equal(cat.ok, true);
+    assert.equal(
+      cat.items.some((p) => p.id === 'custom:atlas_kitchen'),
+      true
+    );
+    const again = await store.putCatalog({
+      items: [
+        {
+          id: 'custom:atlas_bath',
+          label: 'Banho Atlas',
+          modules: ['core'],
+          updatedAt: '2026-09-05T13:00:00.000Z',
+        },
+      ],
+    });
+    assert.ok(again.items.some((p) => p.id === 'custom:atlas_kitchen'));
+    assert.ok(again.items.some((p) => p.id === 'custom:atlas_bath'));
+    const del = await store.deleteSnapshot(snap.id);
+    assert.equal(del.ok, true);
+    assert.equal((await store.listSnapshots()).length, 0);
   });
 });

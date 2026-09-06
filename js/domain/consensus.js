@@ -7,11 +7,14 @@
  *    mediana só se houver outlier claro (erro de leitura / reflexo).
  * 3. Valor controlante “seguro” (encaixe/clearance) = mínimo das 3.
  * 4. Nunca descartar a variação — ela faz parte do as-built confiável.
- * 5. Se o spread for absurdamente alto (acima da tolerância de recoleta),
- *    sinaliza recoleta (possível erro), mas ainda expõe min/máx/média provisórios.
+ * 5. Repeat (mesmo ponto): spread > tolerância → recoleta (possível erro).
+ *    Spatial (3 pontos distintos): variação é dado de obra; recoleta só se
+ *    um ponto ficar isolado E o spread for grande demais para geometria.
  *
  * Unidades: milímetros (mm).
  */
+
+import { SAMPLE_SPATIAL, spatialNeedsRecollect } from './sampleStrategy.js';
 
 /**
  * @typedef {object} TripleStats
@@ -27,11 +30,13 @@
  * @property {number} finalMm     - alias de asBuiltMm (compat / progresso)
  * @property {number} toleranceMm
  * @property {number} outlierGapMm
+ * @property {'repeat'|'spatial'} [sampleMode]
+ * @property {boolean} [variationExpected]
  */
 
 /**
- * @typedef {{ ok: true, needsRecollect: false, suspectSpread: boolean, reason?: string } & TripleStats
- *          | { ok: false, needsRecollect: true, suspectSpread: boolean, reason: string, finalMm: null, asBuiltMm: null, safeMm: null, minMm: number|null, maxMm: number|null, meanMm: number|null, medianMm: number|null, spreadMm: number, readingsMm: number[], usedMedianForOutlier: boolean, toleranceMm: number, outlierGapMm: number }} TripleResult
+ * @typedef {{ ok: true, needsRecollect: false, suspectSpread: boolean, reason?: string, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean } & TripleStats
+ *          | { ok: false, needsRecollect: true, suspectSpread: boolean, reason: string, finalMm: null, asBuiltMm: null, safeMm: null, minMm: number|null, maxMm: number|null, meanMm: number|null, medianMm: number|null, spreadMm: number, readingsMm: number[], usedMedianForOutlier: boolean, toleranceMm: number, outlierGapMm: number, sampleMode?: 'repeat'|'spatial', variationExpected?: boolean }} TripleResult
  */
 
 /** Spread acima deste valor → alerta de recoleta (possível erro de leitura). */
@@ -152,8 +157,9 @@ export function computeTripleStats(a, b, c, opts = {}) {
  * @param {number|string|null|undefined} a
  * @param {number|string|null|undefined} b
  * @param {number|string|null|undefined} c
- * @param {number} [toleranceMm=DEFAULT_TOLERANCE_MM] - spread acima → recoleta
+ * @param {number} [toleranceMm=DEFAULT_TOLERANCE_MM] - spread acima → recoleta (repeat)
  * @param {number} [outlierGapMm=DEFAULT_OUTLIER_GAP_MM]
+ * @param {{ sampleMode?: 'repeat'|'spatial' }} [opts]
  * @returns {TripleResult}
  */
 export function finalizeTriple(
@@ -161,7 +167,8 @@ export function finalizeTriple(
   b,
   c,
   toleranceMm = DEFAULT_TOLERANCE_MM,
-  outlierGapMm = DEFAULT_OUTLIER_GAP_MM
+  outlierGapMm = DEFAULT_OUTLIER_GAP_MM,
+  opts = {}
 ) {
   const tol =
     typeof toleranceMm === 'number' && Number.isFinite(toleranceMm) && toleranceMm >= 0
@@ -171,6 +178,8 @@ export function finalizeTriple(
     typeof outlierGapMm === 'number' && Number.isFinite(outlierGapMm) && outlierGapMm >= 0
       ? outlierGapMm
       : DEFAULT_OUTLIER_GAP_MM;
+
+  const sampleMode = opts?.sampleMode === SAMPLE_SPATIAL ? SAMPLE_SPATIAL : 'repeat';
 
   const ra = parseReadingMm(a);
   const rb = parseReadingMm(b);
@@ -193,6 +202,8 @@ export function finalizeTriple(
       usedMedianForOutlier: false,
       needsRecollect: true,
       suspectSpread: false,
+      sampleMode,
+      variationExpected: sampleMode === SAMPLE_SPATIAL,
       reason: 'Três leituras numéricas válidas (≥ 0 mm) são obrigatórias.',
     };
   }
@@ -200,12 +211,49 @@ export function finalizeTriple(
   const stats = computeTripleStats(ra, rb, rc, { outlierGapMm: gap });
   const suspectSpread = stats.spreadMm > tol;
 
-  // Spread excessivo: possível erro — exige recoleta, mas não apaga a variação observada.
+  if (sampleMode === SAMPLE_SPATIAL) {
+    const recollect = spatialNeedsRecollect(stats, tol);
+    if (recollect) {
+      return {
+        ok: false,
+        needsRecollect: true,
+        suspectSpread: true,
+        sampleMode,
+        variationExpected: true,
+        reason: `Um dos 3 pontos ficou isolado (spread ${stats.spreadMm} mm). Confira se não apontou para viga, furo ou o lugar errado. Se a variação for real da obra, aceite. Intervalo: ${stats.minMm}–${stats.maxMm} mm.`,
+        ...stats,
+        finalMm: null,
+        asBuiltMm: null,
+        safeMm: stats.safeMm,
+        toleranceMm: tol,
+        outlierGapMm: gap,
+      };
+    }
+    const variationNote =
+      stats.spreadMm > 0
+        ? `Variação de ${stats.spreadMm} mm entre pontos distintos — esperada em obra. As-built ${stats.asBuiltMm} mm (média); seguro para o móvel ${stats.safeMm} mm (mínimo da corrida).`
+        : undefined;
+    return {
+      ok: true,
+      needsRecollect: false,
+      suspectSpread: false,
+      sampleMode,
+      variationExpected: true,
+      reason: variationNote,
+      ...stats,
+      toleranceMm: tol,
+      outlierGapMm: gap,
+    };
+  }
+
+  // Repeat (mesmo ponto): spread excessivo = possível erro de leitura.
   if (suspectSpread) {
     return {
       ok: false,
       needsRecollect: true,
       suspectSpread: true,
+      sampleMode,
+      variationExpected: false,
       reason: `Spread ${stats.spreadMm} mm excede a tolerância de ${tol} mm (possível erro de leitura). Refaça as 3 leituras. Intervalo observado: ${stats.minMm}–${stats.maxMm} mm.`,
       ...stats,
       finalMm: null,
@@ -220,6 +268,8 @@ export function finalizeTriple(
     ok: true,
     needsRecollect: false,
     suspectSpread: false,
+    sampleMode,
+    variationExpected: false,
     ...stats,
     toleranceMm: tol,
     outlierGapMm: gap,

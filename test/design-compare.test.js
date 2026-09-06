@@ -54,6 +54,23 @@ describe('D-P8 design vs as-built', () => {
     assert.equal(delta.deltaMm, 0);
   });
 
+  it('setDesignMeasure carimba designFace; trio Ext não emite Δ', () => {
+    let s = createSession({
+      settings: { unit: 'mm', toleranceMm: 20, designToleranceMm: 5 },
+    });
+    s = setDesignMeasure(s, STEP.id, 800);
+    assert.equal(s.measures[STEP.id].designFace, 'int');
+    const { session } = recordTripleMeasure(s, STEP.id, 810, 810, 810, '', undefined, {
+      face: 'ext',
+    });
+    const entry = session.measures[STEP.id];
+    assert.equal(entry.face, 'ext');
+    assert.equal(entry.designFace, 'int');
+    const delta = computeDesignDelta(entry, 5);
+    assert.equal(delta.comparable, false);
+    assert.equal(delta.deltaMm, null);
+  });
+
   it('markMeasureAbsent preserva designMm', () => {
     let s = createSession();
     s = setDesignMeasure(s, STEP.id, 1200);

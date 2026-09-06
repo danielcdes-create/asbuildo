@@ -189,6 +189,14 @@ describe('dimensions — L×P×A e labels', () => {
     assert.match(sill, /\[NPA\]/);
   });
 
+  it('altura do vão da cortina não leva tag [NPA] (vão, não NPA→verga)', () => {
+    const settings = createProjectSettings();
+    const opening = formatLabeledMeasure('curtain_1_opening_height', 2100, settings);
+    assert.doesNotMatch(opening, /\[NPA\]/);
+    const drop = formatLabeledMeasure('curtain_1_drop_height', 2500, settings);
+    assert.match(drop, /\[NPA\]/);
+  });
+
   it('formatLabeledMeasure nunca é só número solto', () => {
     const settings = createProjectSettings();
     const t = formatLabeledMeasure('fridge_1_width', 800, settings);

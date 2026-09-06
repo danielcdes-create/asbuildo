@@ -27,17 +27,17 @@ describe('recordTripleMeasure — preserva ponto OK em save incompleto', () => {
 
   it('patchMeasureMeta muda notas sem limpar spreadAccepted', () => {
     let s = createSession({ profileId: 'essential' });
-    s = recordTripleMeasure(s, 'wall_1_length', 3195, 3200, 3230).session;
-    const accepted = acceptSpreadMeasure(s, 'wall_1_length');
+    s = recordTripleMeasure(s, 'outlet_1_height', 1095, 1100, 1130).session;
+    const accepted = acceptSpreadMeasure(s, 'outlet_1_height');
     assert.equal(accepted.ok, true);
-    assert.equal(accepted.session.measures.wall_1_length.spreadAccepted, true);
-    const patched = patchMeasureMeta(accepted.session, 'wall_1_length', {
+    assert.equal(accepted.session.measures.outlet_1_height.spreadAccepted, true);
+    const patched = patchMeasureMeta(accepted.session, 'outlet_1_height', {
       notes: 'parede da pia',
     });
-    const e = patched.measures.wall_1_length;
+    const e = patched.measures.outlet_1_height;
     assert.equal(e.spreadAccepted, true);
     assert.equal(e.status, 'ok');
-    assert.equal(e.asBuiltMm, accepted.session.measures.wall_1_length.asBuiltMm);
+    assert.equal(e.asBuiltMm, accepted.session.measures.outlet_1_height.asBuiltMm);
     assert.equal(e.notes, 'parede da pia');
   });
 

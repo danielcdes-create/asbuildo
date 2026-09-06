@@ -241,6 +241,17 @@ export function evaluateCoverageReport(report, exitStatus, thresholds, perFileTh
   const functionsPct = functionsMatch ? Number(functionsMatch[1]) : NaN;
   const unknownSummary = /Unknown%|\(\s*0\/0\s*\)/.test(report);
 
+  if (exitStatus != null && exitStatus !== 0) {
+    return {
+      ok: false,
+      reason: `c8-exit:${exitStatus}`,
+      report,
+      thresholds,
+      perFileThresholds,
+      testsExitCode: exitStatus,
+    };
+  }
+
   if (
     unknownSummary ||
     !Number.isFinite(linesPct) ||
@@ -254,9 +265,7 @@ export function evaluateCoverageReport(report, exitStatus, thresholds, perFileTh
       ok: false,
       reason: unknownSummary
         ? 'empty-coverage'
-        : exitStatus !== 0
-          ? `c8-exit:${exitStatus}`
-          : `below-threshold:lines=${linesPct} branches=${branchesPct} functions=${functionsPct}`,
+        : `below-threshold:lines=${linesPct} branches=${branchesPct} functions=${functionsPct}`,
       report,
       thresholds,
       perFileThresholds,

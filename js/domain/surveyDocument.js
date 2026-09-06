@@ -1,0 +1,600 @@
+// @ts-check
+/**
+ * Documento de levantamento (tipo, estado da obra, datum, versão, completude
+ * de ofício, interferências). Folha: não importa session.js.
+ */
+
+import { spatialFamilyForMeasureId } from './sampleStrategy.js';
+
+/** @typedef {'preliminary'|'check'|'final'} SurveyType */
+/** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
+/** @typedef {'existing'|'pending'} FinishedFloorStatus */
+/** @typedef {'draft'|'field_complete'|'planning_ready'} CompletenessStatus */
+/** @typedef {'bottom'|'mid'|'top'} ReadingPosition */
+/** @typedef {'in'|'out'|'unknown'} PlumbDirection */
+/** @typedef {'in'|'out'|'sliding'|'unknown'} DoorSwing */
+/** @typedef {'masonry'|'drywall'|'shaft'|'other'} PlaneKind */
+
+export const SURVEY_TYPES = /** @type {const} */ (['preliminary', 'check', 'final']);
+export const WORK_FLOOR_STATES = /** @type {const} */ (['subfloor', 'finished', 'mixed']);
+export const FINISHED_FLOOR_STATUSES = /** @type {const} */ (['existing', 'pending']);
+export const PENDING_FINISH_IDS = /** @type {const} */ ([
+  'floor_finish',
+  'stone',
+  'electrical',
+  'tile',
+  'paint',
+]);
+export const COMPLETENESS_STATUSES = /** @type {const} */ ([
+  'draft',
+  'field_complete',
+  'planning_ready',
+]);
+export const READING_POSITIONS = /** @type {const} */ (['bottom', 'mid', 'top']);
+export const PLUMB_DIRECTIONS = /** @type {const} */ (['in', 'out', 'unknown']);
+export const DOOR_SWINGS = /** @type {const} */ (['in', 'out', 'sliding', 'unknown']);
+export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft', 'other']);
+
+/**
+ * @typedef {{
+ *   floor: WorkFloorState|'';
+ *   pendingFinishes: string[];
+ *   notes: string;
+ * }} WorkCondition
+ * @typedef {{
+ *   originNote: string;
+ *   originPhotoId: string|null;
+ *   levelMarkMm: number|null;
+ *   levelMarkLabel: string;
+ * }} SurveyDatum
+ * @typedef {{
+ *   id: string;
+ *   title: string;
+ *   ok: boolean;
+ *   stepId: string|null;
+ * }} TradeCompletenessItem
+ * @typedef {{
+ *   items: TradeCompletenessItem[];
+ *   complete: boolean;
+ *   planningReady: boolean;
+ *   status: CompletenessStatus;
+ *   summaryLine: string;
+ * }} TradeCompleteness
+ * @typedef {{
+ *   type: string;
+ *   id: string;
+ *   title: string;
+ *   hostWallId: string|null;
+ *   asBuiltMm: number|null;
+ *   safeMm: number|null;
+ *   notes: string;
+ *   photoCount: number;
+ * }} InterferenceRow
+ */
+
+/**
+ * @param {unknown} raw
+ * @returns {SurveyType|''}
+ */
+export function normalizeSurveyType(raw) {
+  return SURVEY_TYPES.includes(/** @type {SurveyType} */ (raw))
+    ? /** @type {SurveyType} */ (raw)
+    : '';
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {WorkFloorState|''}
+ */
+export function normalizeWorkFloor(raw) {
+  return WORK_FLOOR_STATES.includes(/** @type {WorkFloorState} */ (raw))
+    ? /** @type {WorkFloorState} */ (raw)
+    : '';
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {FinishedFloorStatus|''}
+ */
+export function normalizeFinishedFloorStatus(raw) {
+  return FINISHED_FLOOR_STATUSES.includes(/** @type {FinishedFloorStatus} */ (raw))
+    ? /** @type {FinishedFloorStatus} */ (raw)
+    : '';
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {WorkCondition}
+ */
+export function normalizeWorkCondition(raw) {
+  const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
+  const allowed = new Set(/** @type {string[]} */ ([...PENDING_FINISH_IDS]));
+  const pending = Array.isArray(src.pendingFinishes)
+    ? src.pendingFinishes.filter((id) => typeof id === 'string' && allowed.has(id))
+    : [];
+  return {
+    floor: normalizeWorkFloor(src.floor),
+    pendingFinishes: /** @type {string[]} */ ([...new Set(pending)]),
+    notes: typeof src.notes === 'string' ? src.notes : '',
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {SurveyDatum}
+ */
+export function normalizeDatum(raw) {
+  const src = raw && typeof raw === 'object' ? /** @type {Record<string, unknown>} */ (raw) : {};
+  const mm =
+    typeof src.levelMarkMm === 'number' && Number.isFinite(src.levelMarkMm)
+      ? src.levelMarkMm
+      : null;
+  return {
+    originNote: typeof src.originNote === 'string' ? src.originNote : '',
+    originPhotoId:
+      typeof src.originPhotoId === 'string' && src.originPhotoId.trim()
+        ? src.originPhotoId.trim()
+        : null,
+    levelMarkMm: mm,
+    levelMarkLabel: typeof src.levelMarkLabel === 'string' ? src.levelMarkLabel : '',
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {number|null}
+ */
+export function normalizeFinishedFloorThicknessMm(raw) {
+  if (raw == null || raw === '') return null;
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return n;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {number}
+ */
+export function normalizeSurveyRevision(raw) {
+  const n = typeof raw === 'number' && Number.isFinite(raw) ? Math.floor(raw) : 1;
+  return n >= 1 ? n : 1;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {CompletenessStatus}
+ */
+export function normalizeCompletenessStatus(raw) {
+  return COMPLETENESS_STATUSES.includes(/** @type {CompletenessStatus} */ (raw))
+    ? /** @type {CompletenessStatus} */ (raw)
+    : 'draft';
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {ReadingPosition|null}
+ */
+export function normalizeReadingPosition(raw) {
+  return READING_POSITIONS.includes(/** @type {ReadingPosition} */ (raw))
+    ? /** @type {ReadingPosition} */ (raw)
+    : null;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {PlumbDirection|null}
+ */
+export function normalizePlumbDirection(raw) {
+  return PLUMB_DIRECTIONS.includes(/** @type {PlumbDirection} */ (raw))
+    ? /** @type {PlumbDirection} */ (raw)
+    : null;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {DoorSwing|null}
+ */
+export function normalizeDoorSwing(raw) {
+  return DOOR_SWINGS.includes(/** @type {DoorSwing} */ (raw))
+    ? /** @type {DoorSwing} */ (raw)
+    : null;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {PlaneKind|null}
+ */
+export function normalizePlaneKind(raw) {
+  return PLANE_KINDS.includes(/** @type {PlaneKind} */ (raw))
+    ? /** @type {PlaneKind} */ (raw)
+    : null;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+export function normalizeHostWallId(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim();
+  return id ? id : null;
+}
+
+/**
+ * Defaults for createSession / migrate v5.
+ * @returns {{
+ *   surveyType: SurveyType|'';
+ *   workCondition: WorkCondition;
+ *   datum: SurveyDatum;
+ *   finishedFloorThicknessMm: number|null;
+ *   finishedFloorStatus: FinishedFloorStatus|'';
+ *   surveyRevision: number;
+ *   completenessStatus: CompletenessStatus;
+ *   surveyedAt: string|null;
+ * }}
+ */
+export function emptySurveyDocument() {
+  return {
+    surveyType: '',
+    workCondition: { floor: '', pendingFinishes: [], notes: '' },
+    datum: { originNote: '', originPhotoId: null, levelMarkMm: null, levelMarkLabel: '' },
+    finishedFloorThicknessMm: null,
+    finishedFloorStatus: '',
+    surveyRevision: 1,
+    completenessStatus: 'draft',
+    surveyedAt: null,
+  };
+}
+
+/**
+ * @param {Record<string, unknown>|object} session
+ */
+export function applySurveyDocument(session) {
+  const src = session && typeof session === 'object' ? session : {};
+  const empty = emptySurveyDocument();
+  return {
+    surveyType: normalizeSurveyType(/** @type {{ surveyType?: unknown }} */ (src).surveyType),
+    workCondition: normalizeWorkCondition(
+      /** @type {{ workCondition?: unknown }} */ (src).workCondition
+    ),
+    datum: normalizeDatum(/** @type {{ datum?: unknown }} */ (src).datum),
+    finishedFloorThicknessMm: normalizeFinishedFloorThicknessMm(
+      /** @type {{ finishedFloorThicknessMm?: unknown }} */ (src).finishedFloorThicknessMm
+    ),
+    finishedFloorStatus: normalizeFinishedFloorStatus(
+      /** @type {{ finishedFloorStatus?: unknown }} */ (src).finishedFloorStatus
+    ),
+    surveyRevision: normalizeSurveyRevision(
+      /** @type {{ surveyRevision?: unknown }} */ (src).surveyRevision
+    ),
+    completenessStatus: normalizeCompletenessStatus(
+      /** @type {{ completenessStatus?: unknown }} */ (src).completenessStatus
+    ),
+    surveyedAt:
+      typeof (/** @type {{ surveyedAt?: unknown }} */ (src).surveyedAt) === 'string'
+        ? /** @type {{ surveyedAt: string }} */ (src).surveyedAt
+        : empty.surveyedAt,
+  };
+}
+
+/**
+ * Famílias em que r1/r2/r3 são Base / Meio / Alto.
+ * @param {string|null|undefined} measureId
+ */
+export function usesNamedHeightStations(measureId) {
+  const family = spatialFamilyForMeasureId(measureId);
+  return family === 'wall-length' || family === 'opening-width';
+}
+
+/**
+ * @param {string|null|undefined} measureId
+ * @param {0|1|2} index
+ * @returns {ReadingPosition|null}
+ */
+export function readingPositionForIndex(measureId, index) {
+  if (!usesNamedHeightStations(measureId)) return null;
+  return READING_POSITIONS[index] || null;
+}
+
+/**
+ * @param {string} measureId
+ * @param {number|null} p1
+ * @param {number|null} p2
+ * @param {number|null} p3
+ * @param {number|null} minMm
+ * @returns {ReadingPosition|null}
+ */
+export function minPositionFromReadings(measureId, p1, p2, p3, minMm) {
+  if (!usesNamedHeightStations(measureId) || minMm == null || !Number.isFinite(minMm)) return null;
+  if (p1 === minMm) return 'bottom';
+  if (p2 === minMm) return 'mid';
+  if (p3 === minMm) return 'top';
+  return null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{ id: string, label: string }[]}
+ */
+export function listWallHostOptions(session) {
+  /** @type {{ id: string, label: string }[]} */
+  const out = [];
+  if (session?.guideViewMode === 'pro' && Array.isArray(session.proSequence)) {
+    for (const item of session.proSequence) {
+      if (item && item.kind === 'wall') {
+        out.push({ id: item.id, label: `Parede ${item.order}` });
+      }
+    }
+    return out;
+  }
+  const qty = Number(session?.surveyScope?.quantities?.wall) || 4;
+  const n = Math.max(1, Math.min(6, Math.floor(qty)));
+  for (let i = 1; i <= n; i++) out.push({ id: `wall_${i}`, label: `Parede ${i}` });
+  return out;
+}
+
+/**
+ * @param {string|null|undefined} hostWallId
+ * @returns {number|null}
+ */
+export function wallNumberFromHostId(hostWallId) {
+  if (typeof hostWallId !== 'string' || !hostWallId) return null;
+  const m = hostWallId.match(/^wall_(\d+)(?:_length)?$/);
+  if (m) return Number(m[1]);
+  const p = hostWallId.match(/^prow_(\d+)$/);
+  if (p) return Number(p[1]);
+  return null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ */
+export function shouldSuggestProForWalls(session) {
+  if (!session || session.guideViewMode === 'pro') return false;
+  const qty = Number(session.surveyScope?.quantities?.wall);
+  return Number.isFinite(qty) && qty !== 4;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {Partial<{ surveyType: unknown, workCondition: unknown, datum: unknown, finishedFloorThicknessMm: unknown, finishedFloorStatus: unknown }>} patch
+ */
+export function patchSurveyDocument(session, patch) {
+  const current = applySurveyDocument(session);
+  const next = { ...current };
+  if (Object.prototype.hasOwnProperty.call(patch, 'surveyType')) {
+    next.surveyType = normalizeSurveyType(patch.surveyType);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'workCondition')) {
+    next.workCondition = normalizeWorkCondition({
+      ...current.workCondition,
+      ...(patch.workCondition && typeof patch.workCondition === 'object'
+        ? patch.workCondition
+        : {}),
+    });
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'datum')) {
+    next.datum = normalizeDatum({
+      ...current.datum,
+      ...(patch.datum && typeof patch.datum === 'object' ? patch.datum : {}),
+    });
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'finishedFloorThicknessMm')) {
+    next.finishedFloorThicknessMm = normalizeFinishedFloorThicknessMm(
+      patch.finishedFloorThicknessMm
+    );
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'finishedFloorStatus')) {
+    next.finishedFloorStatus = normalizeFinishedFloorStatus(patch.finishedFloorStatus);
+  }
+  return { ...session, ...next };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ */
+export function incrementSurveyRevision(session) {
+  const current = applySurveyDocument(session);
+  return {
+    ...session,
+    surveyRevision: current.surveyRevision + 1,
+    surveyedAt: new Date().toISOString(),
+  };
+}
+
+const INTERFERENCE_WIDTH_RE = /^(pillar|beam|shaft|ac_unit|panel)_(\d+)_(width|drop|height_npa)$/;
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {InterferenceRow[]}
+ */
+export function listInterferences(session) {
+  const measures =
+    session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  /** @type {Map<string, InterferenceRow>} */
+  const byKey = new Map();
+  for (const [id, entry] of Object.entries(measures)) {
+    const m = id.match(/^(pillar|beam|shaft|ac_unit|panel)_(\d+)_/);
+    if (!m || !entry || typeof entry !== 'object') continue;
+    const type = m[1];
+    const n = m[2];
+    const key = `${type}_${n}`;
+    const prev = byKey.get(key) || {
+      type,
+      id: key,
+      title: titleForInterference(type, n),
+      hostWallId: null,
+      asBuiltMm: null,
+      safeMm: null,
+      notes: '',
+      photoCount: 0,
+    };
+    if (entry.hostWallId && !prev.hostWallId) prev.hostWallId = String(entry.hostWallId);
+    if (INTERFERENCE_WIDTH_RE.test(id) && Number.isFinite(entry.asBuiltMm)) {
+      prev.asBuiltMm = entry.asBuiltMm;
+      prev.safeMm = entry.safeMm ?? prev.safeMm;
+    }
+    if (entry.notes) prev.notes = prev.notes ? `${prev.notes} ${entry.notes}` : entry.notes;
+    prev.photoCount += Array.isArray(entry.attachments) ? entry.attachments.length : 0;
+    byKey.set(key, prev);
+  }
+  return [...byKey.values()].filter(
+    (row) => row.asBuiltMm != null || row.notes || row.hostWallId || row.photoCount
+  );
+}
+
+/**
+ * @param {string} type
+ * @param {string} n
+ */
+function titleForInterference(type, n) {
+  const labels = {
+    pillar: 'Pilar',
+    beam: 'Viga',
+    shaft: 'Prumada',
+    ac_unit: 'Split/AC',
+    panel: 'Quadro elétrico',
+  };
+  return `${labels[type] || type} ${n}`;
+}
+
+/**
+ * Alvos para amarrar foto ampla.
+ * @param {{ id: string, title?: string, kind?: string }[]} steps
+ * @returns {{ id: string, title: string }[]}
+ */
+export function listBindablePhotoTargets(steps) {
+  const list = Array.isArray(steps) ? steps : [];
+  return list
+    .filter(
+      (s) =>
+        s && s.id && (s.kind === 'measure' || s.id === 'setup_datum' || s.id === 'setup_photos')
+    )
+    .map((s) => ({ id: s.id, title: s.title || s.id }));
+}
+
+/**
+ * Conferência de ofício — distinta do checklist de etapas do perfil.
+ * @param {import('./session.js').Session} session
+ * @param {{ id: string, kind?: string }[]} [_measureSteps]
+ * @returns {TradeCompleteness}
+ */
+export function buildTradeCompleteness(session, _measureSteps = []) {
+  const doc = applySurveyDocument(session);
+  const measures = session?.measures || {};
+  const photos = Array.isArray(session?.widePhotos) ? session.widePhotos : [];
+  const boundPhoto = photos.some((p) => p && typeof p.stepId === 'string' && p.stepId);
+  const hasDatum = Boolean(
+    doc.datum.originNote.trim() || doc.datum.levelMarkMm != null || doc.datum.originPhotoId
+  );
+  const hasDiag =
+    Number.isFinite(measures.diagonal_1?.asBuiltMm) &&
+    Number.isFinite(measures.diagonal_2?.asBuiltMm);
+  const proClosed = Boolean(session?.proSequenceClosed || session?.proSequenceOpen);
+  const wallHosts = Object.values(measures).some(
+    (e) => e && typeof e.hostWallId === 'string' && e.hostWallId
+  );
+  const surveyor = typeof session?.surveyorName === 'string' && session.surveyorName.trim();
+
+  /** @type {TradeCompletenessItem[]} */
+  const items = [
+    {
+      id: 'surveyType',
+      title: 'Tipo de medição (preliminar / conferência / final)',
+      ok: Boolean(doc.surveyType),
+      stepId: null,
+    },
+    {
+      id: 'workFloor',
+      title: 'Estado do piso (contrapiso / acabado / misto)',
+      ok: Boolean(doc.workCondition.floor),
+      stepId: null,
+    },
+    {
+      id: 'datum',
+      title: 'Origem e datum de nível registrados',
+      ok: hasDatum,
+      stepId: 'setup_datum',
+    },
+    {
+      id: 'boundPhoto',
+      title: 'Pelo menos uma foto ampla amarrada a um ponto',
+      ok: boundPhoto,
+      stepId: 'setup_photos',
+    },
+    {
+      id: 'squareProof',
+      title: 'Prova de esquadro (diagonais) ou percurso Pro',
+      ok: hasDiag || proClosed,
+      stepId: hasDiag ? 'diagonal_1' : null,
+    },
+    {
+      id: 'hostWall',
+      title: 'Vão ou interferência com parede anfitriã',
+      ok: wallHosts || session?.guideViewMode === 'pro',
+      stepId: null,
+    },
+    {
+      id: 'surveyor',
+      title: 'Responsável do levantamento',
+      ok: Boolean(surveyor),
+      stepId: null,
+    },
+  ];
+
+  const missing = items.filter((it) => !it.ok);
+  const planningReady = missing.length === 0;
+  const fieldComplete = planningReady || (doc.surveyType && doc.workCondition.floor && hasDatum);
+  /** @type {CompletenessStatus} */
+  const status = planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft';
+  const summaryLine = planningReady
+    ? `Pronto para planejar · levantamento v${doc.surveyRevision}${doc.surveyType ? ` · ${doc.surveyType}` : ''}.`
+    : `Faltam ${missing.length} de ${items.length} para o documento de ofício.`;
+
+  return {
+    items,
+    complete: planningReady,
+    planningReady,
+    status,
+    summaryLine,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {string}
+ */
+export function formatSurveyDocumentHeader(session) {
+  const doc = applySurveyDocument(session);
+  const typeLabel =
+    doc.surveyType === 'preliminary'
+      ? 'preliminar'
+      : doc.surveyType === 'check'
+        ? 'conferência'
+        : doc.surveyType === 'final'
+          ? 'final'
+          : 'tipo não definido';
+  const floorLabel =
+    doc.workCondition.floor === 'subfloor'
+      ? 'contrapiso'
+      : doc.workCondition.floor === 'finished'
+        ? 'piso acabado'
+        : doc.workCondition.floor === 'mixed'
+          ? 'piso misto'
+          : 'piso não definido';
+  const pending = doc.workCondition.pendingFinishes.length
+    ? doc.workCondition.pendingFinishes.join(', ')
+    : 'nenhum';
+  const datum =
+    doc.datum.levelMarkMm != null
+      ? `${doc.datum.levelMarkLabel || 'marca'} = ${doc.datum.levelMarkMm} mm`
+      : doc.datum.originNote.trim() || 'datum não registrado';
+  const thick =
+    doc.finishedFloorThicknessMm != null ? `${doc.finishedFloorThicknessMm} mm` : 'não informada';
+  return [
+    `Levantamento v${doc.surveyRevision} · ${typeLabel}`,
+    `Piso: ${floorLabel} · acabados pendentes: ${pending}`,
+    `Datum: ${datum}`,
+    `Espessura de piso previsto: ${thick} (${doc.finishedFloorStatus || 'status não definido'})`,
+  ].join('\n');
+}

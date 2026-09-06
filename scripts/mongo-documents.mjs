@@ -17,7 +17,11 @@ export const COLLECTIONS = Object.freeze({
   sessions: 'sessions',
   media: 'media',
   snapshots: 'snapshots',
+  catalog: 'catalog',
 });
+
+export const CATALOG_DOC_ID = 'custom_profiles';
+export const MAX_STORE_SNAPSHOTS = 32;
 
 export const MEDIA_KIND = Object.freeze({
   wide: 'wide',
@@ -137,9 +141,16 @@ export function splitSessionForMongo(session, meta = {}) {
         dataUrl: photo.dataUrl,
         addedAt: asDate(photo.addedAt),
         sourceIndex: null,
+        stepId:
+          typeof photo.stepId === 'string' && photo.stepId.trim() ? photo.stepId.trim() : null,
       });
     }
-    widePhotos.push({ ...photo, id, dataUrl: '' });
+    widePhotos.push({
+      ...photo,
+      id,
+      dataUrl: '',
+      stepId: typeof photo.stepId === 'string' && photo.stepId.trim() ? photo.stepId.trim() : null,
+    });
   }
 
   const sourceClarified = Array.isArray(raw.clarifiedPhotos)
@@ -208,7 +219,7 @@ export function splitSessionForMongo(session, meta = {}) {
     roomType: String(hydrated.roomType || '').trim(),
     profileId: String(hydrated.surveyScope?.profileId || hydrated.roomType || 'generic'),
     stage: hydrated.stage || 'intake',
-    schemaVersion: Number(hydrated.sessionSchemaVersion) || 4,
+    schemaVersion: Number(hydrated.sessionSchemaVersion) || 5,
     measureCount: countFilledMeasures(hydrated.measures),
     hasPhoto:
       widePhotos.length > 0 ||
@@ -252,7 +263,12 @@ export function joinSessionFromMongo(sessionDoc, mediaDocs = []) {
       byKind.wide.get(photo?.id) ||
       [...byKind.wide.values()].find((m) => m.fileName === photo?.fileName);
     return hit
-      ? { ...photo, dataUrl: hit.dataUrl, fileName: hit.fileName || photo.fileName }
+      ? {
+          ...photo,
+          dataUrl: hit.dataUrl,
+          fileName: hit.fileName || photo.fileName,
+          stepId: photo.stepId || hit.stepId || null,
+        }
       : photo;
   });
   const clarifiedPhotos = (body.clarifiedPhotos || []).map((photo) => {
@@ -385,4 +401,46 @@ function stripMediaSuffix(id) {
   const raw = String(id || '');
   const parts = raw.split('::');
   return parts.length >= 3 ? parts.slice(2).join('::') : raw;
+}
+
+/**
+ * @param {unknown} snap
+ */
+export function snapshotToMongoDoc(snap) {
+  if (!snap || typeof snap !== 'object') return null;
+  const row = /** @type {Record<string, unknown>} */ (snap);
+  const id = typeof row.id === 'string' ? row.id.trim() : '';
+  const sessionId = typeof row.sessionId === 'string' ? row.sessionId.trim() : '';
+  if (!isSafeMongoId(id) || !isSafeMongoId(sessionId)) return null;
+  if (!row.session || typeof row.session !== 'object') return null;
+  return {
+    _id: id,
+    sessionId,
+    savedAt: asDate(row.savedAt),
+    title: String(row.title || '').slice(0, 120),
+    reason: String(row.reason || 'manual').slice(0, 80),
+    description: String(row.description || '').slice(0, 200),
+    measureCount: Number(row.measureCount) || 0,
+    session: row.session,
+  };
+}
+
+/**
+ * @param {unknown} doc
+ */
+export function snapshotFromMongoDoc(doc) {
+  if (!doc || typeof doc !== 'object') return null;
+  const row = /** @type {Record<string, unknown>} */ (doc);
+  const id = typeof row._id === 'string' ? row._id : '';
+  if (!id || !row.session || typeof row.session !== 'object') return null;
+  return {
+    id,
+    sessionId: String(row.sessionId || ''),
+    savedAt: asIso(row.savedAt),
+    title: String(row.title || ''),
+    reason: String(row.reason || 'manual'),
+    description: String(row.description || ''),
+    measureCount: Number(row.measureCount) || 0,
+    session: row.session,
+  };
 }

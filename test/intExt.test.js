@@ -47,6 +47,7 @@ describe('Int / Ext (Lint / Lext)', () => {
     assert.equal(faceAppliesToMeasure('niche_1_floor_height'), false);
     assert.equal(faceAppliesToMeasure('cabinet_run_1_width_top'), true);
     assert.equal(faceAppliesToMeasure('cabinet_run_1_depth_clear'), true);
+    assert.equal(faceAppliesToMeasure('cabinet_run_1_diagonal_1'), true);
     assert.equal(faceAppliesToMeasure('cabinet_run_1_height_left'), false);
     assert.equal(faceAppliesToMeasure('beam_1_width'), true);
     assert.equal(faceAppliesToMeasure('beam_1_drop'), false);

@@ -8,6 +8,7 @@ import {
   normalizeCustomProfile,
   ensureCustomProfileId,
   isBuiltinProfileId,
+  unionCustomProfiles,
 } from '../../domain/profiles.js';
 
 export const CUSTOM_PROFILES_KEY = 'asbuildo_custom_profiles_v1';
@@ -123,5 +124,17 @@ export function createCustomProfilesAdapter(deps = {}) {
     return writeAll(next, store);
   }
 
-  return { list, get, save, remove, key: CUSTOM_PROFILES_KEY };
+  /**
+   * União com lista remota (D-S5) e grava o resultado.
+   * @param {unknown} incoming
+   * @param {Storage|null|undefined} [store]
+   * @returns {import('../../domain/profiles.js').CustomProfileDef[]}
+   */
+  function mergeFromRemote(incoming, store) {
+    const merged = unionCustomProfiles(list(store), incoming);
+    writeAll(merged, store);
+    return merged;
+  }
+
+  return { list, get, save, remove, mergeFromRemote, key: CUSTOM_PROFILES_KEY };
 }

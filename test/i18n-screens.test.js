@@ -189,7 +189,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
         document.querySelector('#panel-intake')?.classList.add('hidden');
         document.querySelector('#panel-review')?.classList.remove('hidden');
       });
-      const theadTexts = await page.$$eval('table thead th', (ths) =>
+      const theadTexts = await page.$$eval('#review-measures-table thead th', (ths) =>
         ths.map((th) => th.textContent || '')
       );
       assert.deepEqual(theadTexts, [

@@ -54,15 +54,44 @@ export function createAiHandlers(api) {
     }
   }
 
+  /**
+   * Status da IA: erros/progresso ficam visíveis; o “IA pronta + pipeline”
+   * mora no “i” (#info-ai-scope), não na tela.
+   * @param {string} [text]
+   * @param {'idle'|'status'|'alert'|'error'|'success'} [kind]
+   */
+  function setAiScopeStatus(text, kind = 'status') {
+    const el = $('ai-scope-status');
+    if (!el) return;
+    const msg = String(text || '').trim();
+    if (!msg || kind === 'idle') {
+      el.textContent = '';
+      el.className = 'help-rule hidden';
+      el.hidden = true;
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = msg;
+    el.hidden = false;
+    el.classList.remove('hidden');
+    el.className =
+      kind === 'error'
+        ? 'alert error'
+        : kind === 'success'
+          ? 'alert success'
+          : kind === 'alert'
+            ? 'alert warn'
+            : 'help-rule';
+    el.setAttribute('role', 'status');
+  }
+
   async function refreshAiStatus() {
     const r = await privacyAi.refreshAiStatus();
-    const el = $('ai-scope-status');
-    if (el && r.message) {
-      el.textContent = r.message;
-      // Bloqueio de rede (modo LAN) merece destaque visual: texto sutil
-      // (.help-rule) passou despercebido no uso real pelo celular.
-      el.className = r.lanBlocked ? 'alert warn' : 'help-rule';
+    if (r.lanBlocked || r.aiProxyAvailable === false) {
+      setAiScopeStatus(r.message, 'alert');
+      return;
     }
+    setAiScopeStatus('', 'idle');
   }
 
   function isAiAutoPipelineEnabled() {
@@ -86,10 +115,9 @@ export function createAiHandlers(api) {
   }
 
   function applyAiSuggestedScope(opts = {}) {
-    const status = $('ai-scope-status');
     const loc = locale();
     if (opts.confirmed !== true) {
-      if (status) status.textContent = t('ai.apply.needConfirm', loc);
+      setAiScopeStatus(t('ai.apply.needConfirm', loc), 'status');
       return { ok: false };
     }
     let scopeOverride;
@@ -105,7 +133,7 @@ export function createAiHandlers(api) {
     }
     const applied = privacyAi.applyAiSuggestedScope({ confirmed: true, scopeOverride });
     if (!applied.ok) {
-      if (status) status.textContent = t('ai.apply.none', loc);
+      setAiScopeStatus(t('ai.apply.none', loc), 'status');
       return applied;
     }
     const descEl = /** @type {HTMLTextAreaElement|null} */ ($('description'));
@@ -134,7 +162,6 @@ export function createAiHandlers(api) {
   }
 
   async function onAiPipeline() {
-    const status = $('ai-scope-status');
     const summary = $('ai-scope-summary');
     const applyBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-apply'));
     const runBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-pipeline'));
@@ -143,10 +170,7 @@ export function createAiHandlers(api) {
     const r = await privacyAi.onAiPipeline();
     renderPrivacyCenter();
     if (r.reason === 'no_photos') {
-      if (status) {
-        status.textContent = t('ai.pipeline.noPhotos', loc);
-        status.className = 'alert warn';
-      }
+      setAiScopeStatus(t('ai.pipeline.noPhotos', loc), 'alert');
       // Achado 2026-08-08: em telas pequenas o assistente de IA fica bem
       // abaixo dos botões "Tirar foto"/"Escolher da galeria" — clicar
       // "Analisar" sem foto deixava só este aviso visível, parecendo que
@@ -157,27 +181,20 @@ export function createAiHandlers(api) {
       return;
     }
     if (r.reason === 'too_large') {
-      if (status) {
-        status.textContent =
-          'Fotos grandes demais mesmo comprimidas. Remova uma foto ou tire novamente com menos detalhe (mais longe) e tente de novo.';
-        status.className = 'alert error';
-      }
+      setAiScopeStatus(
+        'Fotos grandes demais mesmo comprimidas. Remova uma foto ou tire novamente com menos detalhe (mais longe) e tente de novo.',
+        'error'
+      );
       if (runBtn) runBtn.disabled = false;
       return;
     }
     if (r.reason === 'consent') {
-      if (status) {
-        status.textContent = t('ai.pipeline.consent', loc);
-        status.className = 'alert warn';
-      }
+      setAiScopeStatus(t('ai.pipeline.consent', loc), 'alert');
       if (runBtn) runBtn.disabled = false;
       return;
     }
     if (r.reason === 'offline') {
-      if (status) {
-        status.textContent = t('ai.pipeline.queuedOffline', loc);
-        status.className = 'alert warn';
-      }
+      setAiScopeStatus(t('ai.pipeline.queuedOffline', loc), 'alert');
       if (runBtn) runBtn.disabled = false;
       return;
     }
@@ -188,20 +205,10 @@ export function createAiHandlers(api) {
         summary.textContent = r.summaryLines.join('\n');
         summary.classList.remove('hidden');
       }
-      if (status && r.statusMessage) {
-        status.textContent = r.statusMessage;
-        // Sucesso também merece destaque visual (verde), não só falha —
-        // do contrário fica parecido demais com um estado neutro/nada
-        // aconteceu, mesma confusão relatada pelo usuário.
-        status.className = 'alert success';
-      }
+      if (r.statusMessage) setAiScopeStatus(r.statusMessage, 'success');
       setApplySuggestionReady(applyBtn, Boolean(r.canApply));
-    } else if (status) {
-      // Falha real do clique (ex.: bloqueio loopback-only em modo LAN) —
-      // texto sutil (.help-rule) passou despercebido no uso real pelo
-      // celular ("nada ocorreu"), daí o destaque visual de alerta aqui.
-      status.textContent = r.error || t('ai.pipeline.fail', loc);
-      status.className = 'alert error';
+    } else {
+      setAiScopeStatus(r.error || t('ai.pipeline.fail', loc), 'error');
       // A tentativa falhou depois que o controller já limpou a sugestão
       // pendente anterior (se havia) — o botão "Aplicar" não pode ficar
       // com aparência de pronto para uma sugestão que não existe mais.
@@ -260,11 +267,10 @@ export function createAiHandlers(api) {
   }
 
   function onAiApplyScope() {
-    const status = $('ai-scope-status');
     const loc = locale();
     const msg = privacyAi.buildApplyScopeConfirmMessage();
     if (!msg) {
-      if (status) status.textContent = t('ai.apply.nonePending', loc);
+      setAiScopeStatus(t('ai.apply.nonePending', loc), 'status');
       return;
     }
     const panel = $('ai-diff-panel');
@@ -295,17 +301,15 @@ export function createAiHandlers(api) {
         : `<p class="help-rule">${escapeHtml(t('ai.apply.none', loc))}</p>`);
     panel.classList.remove('hidden');
     panel.removeAttribute('hidden');
-    if (status) status.textContent = '';
+    setAiScopeStatus('', 'idle');
   }
 
   function onAiDiffCancel() {
     hideAiDiffPanel();
-    const status = $('ai-scope-status');
-    if (status) status.textContent = t('ai.apply.kept', locale());
+    setAiScopeStatus(t('ai.apply.kept', locale()), 'status');
   }
 
   function onAiDiffApply() {
-    const status = $('ai-scope-status');
     const summary = $('ai-scope-summary');
     const loc = locale();
     const list = $('ai-diff-list');
@@ -317,18 +321,19 @@ export function createAiHandlers(api) {
     );
     hideAiDiffPanel();
     if (!selected.size) {
-      if (status) status.textContent = t('ai.apply.kept', loc);
+      setAiScopeStatus(t('ai.apply.kept', loc), 'status');
       return;
     }
     const applied = applyAiSuggestedScope({ confirmed: true, selected });
     if (!applied.ok) return;
     const diff = applied.diff;
     const diffText = (diff?.lines || []).join(' · ');
-    if (status) {
-      status.textContent = t('ai.apply.done', loc, {
+    setAiScopeStatus(
+      t('ai.apply.done', loc, {
         diff: diffText ? `${diffText} ` : '',
-      });
-    }
+      }),
+      'success'
+    );
     if (summary) {
       summary.textContent = [t('ai.apply.summaryHeader', loc), ...(diff?.lines || [])].join('\n');
       summary.classList.remove('hidden');

@@ -3,10 +3,13 @@
  */
 
 export const AI_PHOTO_CONSENT_KEY = 'asbuildo_ai_photo_consent_v1';
+/** Web Speech (Chrome) manda áudio à nuvem Google — opt-in explícito (U3). */
+export const VOICE_CLOUD_CONSENT_KEY = 'asbuildo_voice_cloud_consent_v1';
 /** local_key / uuid / device_id da trena Tuya BLE. Limpo com o resto. */
 export const TUYA_BLE_CREDS_KEY = 'asbuildo_tuya_ble_v1';
 const ASBUILDO_STORAGE_PREFIX = 'asbuildo_';
 const AI_PHOTO_CONSENT_VERSION = 1;
+const VOICE_CLOUD_CONSENT_VERSION = 1;
 
 /**
  * @param {Storage|null|undefined} store
@@ -71,6 +74,79 @@ export function revokeAiPhotoConsent(store) {
       error: error instanceof Error ? error.message : 'Não foi possível revogar o consentimento.',
     };
   }
+}
+
+/**
+ * @param {Storage|null} [store]
+ */
+export function hasVoiceCloudConsent(store) {
+  const local = resolveLocalStore(store);
+  if (!local) return false;
+  try {
+    const raw = local.getItem(VOICE_CLOUD_CONSENT_KEY);
+    if (!raw) return false;
+    const value = JSON.parse(raw);
+    return value?.granted === true && value?.version === VOICE_CLOUD_CONSENT_VERSION;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {Storage|null} [store]
+ * @param {Date} [now]
+ */
+export function grantVoiceCloudConsent(store, now = new Date()) {
+  const local = resolveLocalStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível.' };
+  try {
+    local.setItem(
+      VOICE_CLOUD_CONSENT_KEY,
+      JSON.stringify({
+        granted: true,
+        version: VOICE_CLOUD_CONSENT_VERSION,
+        grantedAt: now.toISOString(),
+      })
+    );
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Não foi possível salvar o consentimento.',
+    };
+  }
+}
+
+/**
+ * @param {Storage|null} [store]
+ */
+export function revokeVoiceCloudConsent(store) {
+  const local = resolveLocalStore(store);
+  try {
+    local?.removeItem(VOICE_CLOUD_CONSENT_KEY);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Não foi possível revogar o consentimento.',
+    };
+  }
+}
+
+/**
+ * JSON colado no celular (origem Tailscale não recebe GET loopback).
+ * @param {unknown} raw
+ * @returns {TuyaBleCredentials | null}
+ */
+export function parseTuyaBleCredentialsPaste(raw) {
+  if (typeof raw === 'string') {
+    try {
+      return normalizeTuyaBleCredentials(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+  return normalizeTuyaBleCredentials(raw);
 }
 
 /**

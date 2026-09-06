@@ -83,8 +83,7 @@ export function generateProStarterSketchSvg(opts = {}) {
   <polygon class="pfp-arrow" points="${ex},${oy} ${ex - 12},${oy - 6} ${ex - 12},${oy + 6}"/>
   <text class="pfp-title" x="${Math.round((ox + ex) / 2)}" y="${oy - 14}" text-anchor="middle" font-size="13">P1 →</text>
   <path class="pfp-ghost" d="M ${ox + 36} ${oy - 8} A 26 26 0 0 0 ${ox + 62} ${oy - 34}"/>
-  <text class="pfp-hint" x="${W / 2}" y="${H - 36}" text-anchor="middle">Batente interno da porta de entrada.</text>
-  <text class="pfp-hint" x="${W / 2}" y="${H - 18}" text-anchor="middle">Percurso anti-horário · o próximo trecho costuma virar à esquerda.</text>
+  <text class="pfp-hint" x="${ox + 80}" y="${oy - 38}">anti-horário</text>
 </svg>`;
 }
 
@@ -125,9 +124,17 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
       `${walkResult.missingWallCount} parede(s) ainda sem leitura — prévia parcial.`
     );
   }
-  if (!walkResult.closed) {
-    footerLines.push('Perímetro ainda não fechado.');
-  } else if (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm) {
+  if (walkResult.open) {
+    footerLines.push(
+      walkResult.openGapMm != null
+        ? `Ambiente aberto · vão ${fmtMm(walkResult.openGapMm)}`
+        : 'Ambiente aberto (U / integrado).'
+    );
+  } else if (
+    walkResult.closed &&
+    walkResult.closeGapMm != null &&
+    walkResult.closeGapMm > walkResult.toleranceMm
+  ) {
     footerLines.push(
       `Fechamento não bate: desvio de ${fmtMm(walkResult.closeGapMm)} (tolerância ${fmtMm(walkResult.toleranceMm)}).`
     );
@@ -139,7 +146,11 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   const ghostLenMm = lastSeg ? Math.max(600, lastSeg.mm * 0.28) : 0;
   const endPos = walkResult.endPos;
   const showGhost = Boolean(
-    lastSeg && !walkResult.closed && endPos && Number.isFinite(walkResult.nextHeading)
+    lastSeg &&
+    !walkResult.closed &&
+    !walkResult.open &&
+    endPos &&
+    Number.isFinite(walkResult.nextHeading)
   );
   /** @type {{ x: number, y: number } | null} */
   let ghostTo = null;
@@ -234,19 +245,27 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
       return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="3" stroke-linecap="round"><title>${escapeXml(label)} — largura ainda não medida</title></line>`;
     });
 
-  // Gap de fechamento: linha tracejada do fim ao início — nunca fecha
-  // silenciosamente, só ilustra o desvio real.
+  // Vão: ambiente aberto (integração) ou desvio de fechamento. Nunca fecha
+  // o polígono em silêncio.
   let gapMark = '';
-  if (
-    walkResult.wallSegments.length &&
-    (!walkResult.closed ||
-      (walkResult.closeGapMm != null && walkResult.closeGapMm > walkResult.toleranceMm))
-  ) {
+  const showOpenSpan = Boolean(walkResult.open && walkResult.wallSegments.length);
+  const showCloseGap = Boolean(
+    walkResult.closed &&
+    walkResult.closeGapMm != null &&
+    walkResult.closeGapMm > walkResult.toleranceMm
+  );
+  if (walkResult.wallSegments.length && (showOpenSpan || showCloseGap)) {
     const last = walkResult.wallSegments[walkResult.wallSegments.length - 1];
     const first = walkResult.wallSegments[0];
     const a = toSvg(last.to, shiftedT);
     const b = toSvg(first.from, shiftedT);
-    gapMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="pfp-gap"/>`;
+    const gapClass = showOpenSpan ? 'pfp-open-span' : 'pfp-gap';
+    const midX = (a.x + b.x) / 2;
+    const midY = (a.y + b.y) / 2;
+    const gapLabel = showOpenSpan
+      ? `<text x="${midX.toFixed(1)}" y="${(midY - 8).toFixed(1)}" text-anchor="middle" class="pfp-open-label">vão</text>`
+      : '';
+    gapMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="${gapClass}"/>${gapLabel}`;
   }
 
   let ghostMark = '';
@@ -278,6 +297,8 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .pfp-entry-dot { fill: ${pal.entry}; }
     .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
     .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
+    .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
+    .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
     .pfp-ghost-next { stroke: ${pal.label}; stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.7; }
     .pfp-ghost-label { fill: ${pal.label}; font: 600 11px "Segoe UI", system-ui, sans-serif; opacity: 0.85; }
   </style>

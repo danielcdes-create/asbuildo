@@ -6,7 +6,9 @@
  */
 
 import { buildFullMeasureChecklist } from '../domain/session.js';
+import { buildTradeCompleteness } from '../domain/surveyDocument.js';
 import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
+import { infoTipPair } from './infoTips.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
  *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
@@ -70,6 +72,10 @@ export function renderFreeGuideList(ctx) {
   const allSteps = typeof ctx.steps === 'function' ? ctx.steps() : [];
   const prepSteps = allSteps.filter((s) => PREP_SECTIONS.has(s.section));
   const { sections } = buildFullMeasureChecklist(session, ctx.measureSteps());
+  const trade = buildTradeCompleteness(session, ctx.measureSteps());
+  const requiredIds = new Set(
+    trade.items.filter((it) => !it.ok && it.stepId).map((it) => it.stepId)
+  );
   const empty = !sections.length && !prepSteps.length;
 
   const openAttr = ctx.proMode ? '' : ' open';
@@ -84,6 +90,22 @@ export function renderFreeGuideList(ctx) {
         <span class="free-guide-row-title">${escapeHtml(s.title)}</span>
       </li>`
           )
+          .join('')}</ul>
+      </details>`
+    : '';
+
+  const requiredItems = trade.items.filter((it) => !it.ok);
+  const requiredHtml = requiredItems.length
+    ? `<details class="free-guide-section free-guide-required" open>
+        <summary>Obrigatório para planejar (${requiredItems.length})</summary>
+        <ul class="free-guide-list-items">${requiredItems
+          .map((it) => {
+            const sid = it.stepId || requiredIds.values().next().value || '';
+            return `<li class="free-guide-row" data-step-id="${escapeHtml(it.stepId || sid)}" role="button" tabindex="0">
+        <span class="tag tag-missing">Falta</span>
+        <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
+      </li>`;
+          })
           .join('')}</ul>
       </details>`
     : '';
@@ -113,13 +135,10 @@ export function renderFreeGuideList(ctx) {
 
   const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
   const presenceHtml = ctx.proMode ? renderPresencePanel(sections, escapeHtml) : '';
-  const proLead = ctx.proMode
-    ? '<p class="help-rule pro-extras-lead">Pilar, viga, rodapé e eletros só se existirem neste cômodo — não são o percurso. Percorra as paredes primeiro; a planta cresce em cima.</p>'
-    : '';
   host.innerHTML =
     emptyHtml +
-    proLead +
     presenceHtml +
+    requiredHtml +
     prepHtml +
     sectionsHtml +
     renderAddElementPanel(ctx, escapeHtml);
@@ -184,19 +203,37 @@ function renderPresencePanel(sections, escapeHtml) {
   }
   const kinds = [...firstPendingByKind.keys()].filter((k) => !progressed.has(k));
   if (!kinds.length) return '';
+  const seenQuestions = new Set();
   const rows = kinds
     .map((kind) => {
       const label = QTY_UI[kind]?.label || kind;
+      const question = `Tem ${String(label).toLowerCase()} neste cômodo?`;
+      const qKey = question.toLowerCase();
+      if (seenQuestions.has(qKey)) return '';
+      seenQuestions.add(qKey);
       const firstId = firstPendingByKind.get(kind) || '';
       return `<div class="pro-presence-row">
-        <span class="pro-presence-q">Tem ${escapeHtml(String(label).toLowerCase())} neste cômodo?</span>
-        <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}">Sim, medir</button>
-        <button type="button" class="pro-presence-no" data-presence-no="${escapeHtml(kind)}">Não tem</button>
+        <p class="pro-presence-q">${escapeHtml(question)}</p>
+        <div class="pro-presence-actions">
+          <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}">Sim, medir</button>
+          <button type="button" class="pro-presence-no" data-presence-no="${escapeHtml(kind)}">Não tem</button>
+        </div>
       </div>`;
     })
+    .filter(Boolean)
     .join('');
+  if (!rows) return '';
+  const tip = infoTipPair(
+    'info-pro-presence',
+    'Ajuda: o que existe neste cômodo',
+    'Só meça o que você está vendo. Sem pilar, viga ou rodapé? Toque <strong>Não tem</strong> — o app para de pedir. Isso não faz parte do percurso das paredes.'
+  );
   return `<div class="pro-presence" role="group" aria-label="O que existe neste cômodo">
-    <p class="pro-presence-lead">Só meça o que você está vendo. Sem pilar? Toque Não tem — o app para de pedir.</p>
+    <div class="heading-with-info">
+      <p class="pro-presence-heading">O que existe neste cômodo?</p>
+      ${tip.btn}
+    </div>
+    ${tip.panel}
     ${rows}
   </div>`;
 }

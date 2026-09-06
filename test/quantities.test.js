@@ -52,7 +52,7 @@ describe('quantidades de portas / janelas / rebaixos / paredes / desníveis', ()
       setQuantity(createSurveyScope('generic'), 'door', 2)
     );
     assert.ok(two > one);
-    assert.equal(two - one, 3); // width, height, to_corner
+    assert.equal(two - one, 6); // width, height, to_corner, thickness, diagonal_1, diagonal_2
   });
 
   it('módulo rebaixamento gera steps e respeita quantidade', () => {

@@ -32,13 +32,13 @@ describe('resolveSpreadToleranceMm — tolerância por instrumento', () => {
 });
 
 describe('recordTripleMeasure — instrumento afeta a tolerância de spread', () => {
-  const READINGS = [3200, 3210, 3195]; // spread 15 mm — parede de 3,2 m na trena
+  const READINGS = [1100, 1110, 1095]; // spread 15 mm — altura de tomada na trena
 
   it('trena: spread 15 dentro da tolerância efetiva (15) → OK', () => {
     const s = createSession();
     const { session, result } = recordTripleMeasure(
       s,
-      'wall_1_length',
+      'outlet_1_height',
       ...READINGS,
       '',
       undefined,
@@ -47,7 +47,7 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
       }
     );
     assert.equal(result.ok, true);
-    const e = session.measures.wall_1_length;
+    const e = session.measures.outlet_1_height;
     assert.equal(e.status, 'ok');
     assert.equal(e.instrument, 'tape');
     assert.ok(e.asBuiltMm != null);
@@ -57,7 +57,7 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
     const s = createSession();
     const { session, result } = recordTripleMeasure(
       s,
-      'wall_1_length',
+      'outlet_1_height',
       ...READINGS,
       '',
       undefined,
@@ -66,23 +66,23 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
       }
     );
     assert.equal(result.ok, false);
-    assert.equal(session.measures.wall_1_length.status, 'recollect');
+    assert.equal(session.measures.outlet_1_height.status, 'recollect');
   });
 
   it('sem instrumento: comportamento atual preservado (base)', () => {
     const s = createSession();
-    const { result } = recordTripleMeasure(s, 'wall_1_length', ...READINGS);
+    const { result } = recordTripleMeasure(s, 'outlet_1_height', ...READINGS);
     assert.equal(result.ok, false);
   });
 
   it('instrumento herdado do registro anterior (prev) também conta', () => {
     let s = createSession();
     // 1º save marca o instrumento (leituras boas para não travar)
-    s = recordTripleMeasure(s, 'wall_1_length', 3200, 3201, 3200, '', undefined, {
+    s = recordTripleMeasure(s, 'outlet_1_height', 1100, 1101, 1100, '', undefined, {
       instrument: 'tape',
     }).session;
     // 2º save sem opts.instrument: herda 'tape' → tolerância 15
-    const { result } = recordTripleMeasure(s, 'wall_1_length', 3200, 3210, 3195);
+    const { result } = recordTripleMeasure(s, 'outlet_1_height', 1100, 1110, 1095);
     assert.equal(result.ok, true);
   });
 });
@@ -90,36 +90,36 @@ describe('recordTripleMeasure — instrumento afeta a tolerância de spread', ()
 describe('acceptSpreadMeasure — válvula de escape do spread', () => {
   function recollectSession() {
     const s = createSession();
-    return recordTripleMeasure(s, 'wall_1_length', 3200, 3230, 3195).session; // spread 35
+    return recordTripleMeasure(s, 'outlet_1_height', 1100, 1130, 1095).session; // spread 35
   }
 
   it('aceita: mediana vira as-built, mínimo vira seguro, flag registrada', () => {
     const s = recollectSession();
-    const r = acceptSpreadMeasure(s, 'wall_1_length');
+    const r = acceptSpreadMeasure(s, 'outlet_1_height');
     assert.equal(r.ok, true);
-    const e = r.session.measures.wall_1_length;
+    const e = r.session.measures.outlet_1_height;
     assert.equal(e.status, 'ok');
     assert.equal(e.needsRecollect, false);
     assert.equal(e.spreadAccepted, true);
-    assert.equal(e.asBuiltMm, 3200); // mediana de 3195/3200/3230
-    assert.equal(e.safeMm, 3195); // mínimo
-    assert.equal(e.finalMm, 3200);
+    assert.equal(e.asBuiltMm, 1100); // mediana de 1095/1100/1130
+    assert.equal(e.safeMm, 1095); // mínimo
+    assert.equal(e.finalMm, 1100);
   });
 
   it('recoleta posterior com spread ok limpa a flag', () => {
     const s = recollectSession();
-    const accepted = acceptSpreadMeasure(s, 'wall_1_length');
+    const accepted = acceptSpreadMeasure(s, 'outlet_1_height');
     assert.equal(accepted.ok, true);
-    const { session } = recordTripleMeasure(accepted.session, 'wall_1_length', 3200, 3201, 3199);
-    const e = session.measures.wall_1_length;
+    const { session } = recordTripleMeasure(accepted.session, 'outlet_1_height', 1100, 1101, 1099);
+    const e = session.measures.outlet_1_height;
     assert.equal(e.spreadAccepted, false);
     assert.equal(e.status, 'ok');
   });
 
   it('ponto que não está em recoleta → not_recollect, sessão intacta', () => {
     const s = createSession();
-    const ok = recordTripleMeasure(s, 'wall_1_length', 3200, 3201, 3200).session;
-    const r = acceptSpreadMeasure(ok, 'wall_1_length');
+    const ok = recordTripleMeasure(s, 'outlet_1_height', 1100, 1101, 1100).session;
+    const r = acceptSpreadMeasure(ok, 'outlet_1_height');
     assert.equal(r.ok, false);
     assert.equal(r.reason, 'not_recollect');
     assert.equal(r.session, ok);
@@ -127,34 +127,34 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
 
   it('leitura inválida não apaga o instrumento do ponto (tolerância sobrevive à recoleta)', () => {
     let s = createSession();
-    s = recordTripleMeasure(s, 'wall_1_length', 3000, 3001, 3000, '', undefined, {
+    s = recordTripleMeasure(s, 'outlet_1_height', 1100, 1101, 1100, '', undefined, {
       instrument: 'tape',
     }).session;
-    const kept = s.measures.wall_1_length;
-    const { session } = recordTripleMeasure(s, 'wall_1_length', 3000, '', 3000);
-    assert.equal(session.measures.wall_1_length.status, 'ok');
-    assert.equal(session.measures.wall_1_length.asBuiltMm, kept.asBuiltMm);
-    assert.equal(session.measures.wall_1_length.instrument, 'tape');
+    const kept = s.measures.outlet_1_height;
+    const { session } = recordTripleMeasure(s, 'outlet_1_height', 1100, '', 1100);
+    assert.equal(session.measures.outlet_1_height.status, 'ok');
+    assert.equal(session.measures.outlet_1_height.asBuiltMm, kept.asBuiltMm);
+    assert.equal(session.measures.outlet_1_height.instrument, 'tape');
   });
 
   it('recoleta sem leituras válidas (parse falhou) → no_readings', () => {
     const s = createSession();
-    const bad = recordTripleMeasure(s, 'wall_1_length', 'abc', '', null).session;
-    assert.equal(bad.measures.wall_1_length.status, 'recollect');
-    const r = acceptSpreadMeasure(bad, 'wall_1_length');
+    const bad = recordTripleMeasure(s, 'outlet_1_height', 'abc', '', null).session;
+    assert.equal(bad.measures.outlet_1_height.status, 'recollect');
+    const r = acceptSpreadMeasure(bad, 'outlet_1_height');
     assert.equal(r.ok, false);
     assert.equal(r.reason, 'no_readings');
   });
 
   it('exports carregam a ressalva: CSV com spread_accepted=1 e relatório com ATENÇÃO', () => {
     const s = recollectSession();
-    const r = acceptSpreadMeasure(s, 'wall_1_length');
+    const r = acceptSpreadMeasure(s, 'outlet_1_height');
     assert.equal(r.ok, true);
-    const steps = [{ id: 'wall_1_length', title: 'Parede 1 — comprimento', kind: 'measure' }];
+    const steps = [{ id: 'outlet_1_height', title: 'Tomada 1 — altura', kind: 'measure' }];
     const csv = exportMeasuresCsv(r.session, steps);
     assert.match(csv, /spread_accepted/);
-    const row = csv.split('\n').find((l) => l.startsWith('wall_1_length'));
-    assert.ok(row, 'linha do wall_1_length no CSV');
+    const row = csv.split('\n').find((l) => l.startsWith('outlet_1_height'));
+    assert.ok(row, 'linha do outlet_1_height no CSV');
     assert.match(row, /,1$/);
     const report = exportHumanReport(r.session, steps);
     assert.match(report, /ATENÇÃO: spread de 35 mm aceito/);

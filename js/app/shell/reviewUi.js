@@ -11,6 +11,7 @@ import {
   removeSlope,
   displayMeasureTitle,
 } from '../../domain/session.js';
+import { listOpeningSquareProofs } from '../../domain/audit.js';
 import {
   exportCadBimText,
   exportCadBimJson,
@@ -20,13 +21,20 @@ import {
   exportCutListText,
   exportInstallSheetsText,
   buildIllustratedReportHtml,
+  buildSurveyPackText,
 } from '../../domain/export.js';
+import {
+  buildTradeCompleteness,
+  incrementSurveyRevision,
+  listInterferences,
+} from '../../domain/surveyDocument.js';
+import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
 import { createSignaturePad } from '../../ui/signaturePad.js';
 import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
 import { renderReviewStage } from '../../ui/reviewView.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
-import { applyChromeI18n } from '../../domain/i18n.js';
+import { applyChromeI18n, t } from '../../domain/i18n.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
 
@@ -86,6 +94,97 @@ export function createReviewUi(api) {
         }
       });
     });
+  }
+
+  function renderTradeCompleteness() {
+    const summary = $('trade-completeness-summary');
+    const list = $('trade-completeness-list');
+    const wrap = $('trade-completeness');
+    if (!summary || !list) return;
+    const trade = buildTradeCompleteness(getSession(), measureStepsForSession(getSession()));
+    summary.textContent = trade.summaryLine;
+    wrap?.classList.toggle('complete', trade.planningReady);
+    list.innerHTML = trade.items
+      .map((it) => {
+        const tag = it.ok ? 'ok' : 'missing';
+        const label = it.ok ? 'OK' : 'Falta';
+        const go = it.stepId
+          ? ` class="checklist-go" data-step-id="${escapeHtml(it.stepId)}" role="button" tabindex="0"`
+          : '';
+        return `<li${go}><span class="tag tag-${tag}">${label}</span> <span class="checklist-go-title">${escapeHtml(it.title)}</span></li>`;
+      })
+      .join('');
+    list.querySelectorAll('.checklist-go').forEach((el) => {
+      el.addEventListener('click', () => openGuideAtStepId(el.getAttribute('data-step-id') || ''));
+    });
+    const warn = $('surveyor-warning');
+    if (warn) {
+      const name = String(getSession().surveyorName || '').trim();
+      if (!name) {
+        warn.className = 'alert warn';
+        warn.classList.remove('hidden');
+        warn.textContent =
+          'Responsável vazio — preencha “Seu nome” no Escopo para conferência entre visitas.';
+      } else {
+        warn.classList.add('hidden');
+        warn.textContent = '';
+      }
+    }
+  }
+
+  function renderInterferences() {
+    const tbody = $('interference-tbody');
+    const empty = $('interference-empty');
+    if (!tbody) return;
+    const rows = listInterferences(getSession());
+    tbody.innerHTML = rows
+      .map(
+        (row) =>
+          `<tr><td>${escapeHtml(row.title)}</td><td>${escapeHtml(row.hostWallId || '—')}</td><td>${row.asBuiltMm != null ? escapeHtml(fmt(row.asBuiltMm)) : '—'}</td><td>${row.photoCount}</td></tr>`
+      )
+      .join('');
+    if (empty) empty.classList.toggle('hidden', rows.length > 0);
+  }
+
+  function renderOpeningSquareProofs() {
+    const tbody = $('opening-square-tbody');
+    const empty = $('opening-square-empty');
+    if (!tbody) return;
+    const session = getSession();
+    const loc = session?.settings?.locale;
+    const rows = listOpeningSquareProofs(session);
+    tbody.innerHTML = rows
+      .map((row) => {
+        let verdict = t('openingSquare.partial', loc);
+        if (row.squareOk === true) verdict = t('openingSquare.ok', loc);
+        else if (row.squareOk === false) verdict = t('openingSquare.warn', loc);
+        return `<tr><td>${escapeHtml(row.title)}</td><td>${row.d1Mm != null ? escapeHtml(fmt(row.d1Mm)) : '—'}</td><td>${row.d2Mm != null ? escapeHtml(fmt(row.d2Mm)) : '—'}</td><td>${row.spreadMm != null ? escapeHtml(fmt(row.spreadMm)) : '—'}</td><td>${escapeHtml(verdict)}</td></tr>`;
+      })
+      .join('');
+    if (empty) empty.classList.toggle('hidden', rows.length > 0);
+  }
+
+  function onSurveyRevisionDom() {
+    const session = getSession();
+    pushSessionSnapshot(session, {
+      reason: 'survey_revision',
+      description: `Antes da versão ${Number(session.surveyRevision || 1) + 1}`,
+    });
+    store.setState({ session: incrementSurveyRevision(session) });
+    api.persist();
+    renderTradeCompleteness();
+    api.updateAppChrome?.();
+  }
+
+  function onSurveyPackDom() {
+    const session = api.syncEnsure();
+    const text = buildSurveyPackText(session, measureStepsForSession(session));
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `asbuildo-levantamento-${session.roomName || session.id}-v${session.surveyRevision || 1}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
   function buildExportText() {
@@ -366,6 +465,9 @@ export function createReviewUi(api) {
     store.setState({ session: out.session });
     applyChromeI18n(document, out.session?.settings?.locale);
     renderBackupReminder();
+    renderTradeCompleteness();
+    renderInterferences();
+    renderOpeningSquareProofs();
   }
 
   /**
@@ -454,5 +556,7 @@ export function createReviewUi(api) {
     renderReview,
     onAddSlope,
     onSuggestExtremes,
+    onSurveyRevisionDom,
+    onSurveyPackDom,
   };
 }

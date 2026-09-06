@@ -65,6 +65,7 @@ export const PRO_OPENING_TYPE_IDS = ['door', 'window', 'niche', 'curtain'];
  */
 const POSITION_DIM_KEYS_BY_TYPE = {
   door: ['to_corner'],
+  window: ['to_corner'],
 };
 
 function positionDimKeysFor(typeId) {
@@ -77,6 +78,16 @@ function positionDimKeysFor(typeId) {
  */
 function sequenceOf(session) {
   return Array.isArray(session?.proSequence) ? session.proSequence : [];
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string} id
+ * @returns {string[]}
+ */
+function withoutRemovedId(session, id) {
+  const ids = Array.isArray(session?.proSequenceRemovedIds) ? session.proSequenceRemovedIds : [];
+  return ids.filter((x) => x !== id);
 }
 
 /** @param {ProSequenceItem[]} sequence */
@@ -123,7 +134,16 @@ export function addProWall(session) {
     ceilingDrop: null,
     plumb: null,
   };
-  return { session: { ...session, proSequence: [...sequence, item] }, item };
+  return {
+    session: {
+      ...session,
+      proSequence: [...sequence, item],
+      proSequenceRemovedIds: withoutRemovedId(session, item.id),
+      proSequenceClosed: false,
+      proSequenceOpen: false,
+    },
+    item,
+  };
 }
 
 /**
@@ -173,22 +193,17 @@ export function addProOpening(session, typeId, hostWallId) {
     offsetMeasureId: `pro_${typeId}_${order}_offset`,
     dimMeasureIds,
   };
-  return { ok: true, session: { ...session, proSequence: [...sequence, item] }, item };
+  return {
+    ok: true,
+    session: {
+      ...session,
+      proSequence: [...sequence, item],
+      proSequenceRemovedIds: withoutRemovedId(session, item.id),
+    },
+    item,
+  };
 }
 
-/**
- * Desfaz só o ÚLTIMO item da sequência — inserção é sempre por append, então
- * não há cascata de renumeração a resolver (mesmo raciocínio de
- * profiles.js's STRUCTURAL_COUNT_KEYS: mudar contagem no meio da coleta
- * reabriria a numeração inteira). Não precisa checar aberturas órfãs: uma
- * abertura só existe hospedada numa parede já inserida (addProOpening
- * recusa host inexistente), então ela sempre aparece DEPOIS da sua
- * parede-anfitriã na sequência — a parede nunca pode virar "o último item"
- * enquanto ainda tiver uma abertura viva referenciando ela.
- * @param {import('./session.js').Session} session
- * @returns {{ ok: true, session: import('./session.js').Session, removed: ProSequenceItem }
- *   | { ok: false, session: import('./session.js').Session, reason: string }}
- */
 /**
  * Todos os measureIds que pertencem a um item da sequência — usado por
  * undoLastProItem pra não deixar leitura/nota/anexo órfã (o próximo item
@@ -197,7 +212,7 @@ export function addProOpening(session, typeId, hostWallId) {
  * @param {ProSequenceItem} item
  * @returns {string[]}
  */
-function measureIdsOfItem(item) {
+export function measureIdsOfItem(item) {
   if (item.kind === 'wall') {
     return [
       item.lengthMeasureId,
@@ -241,15 +256,19 @@ export function undoLastProItem(session) {
   const measures = Object.fromEntries(
     Object.entries(session.measures || {}).filter(([id]) => !staleIds.has(id))
   );
+  const removedIds = Array.isArray(session.proSequenceRemovedIds)
+    ? session.proSequenceRemovedIds
+    : [];
   const nextSession = {
     ...session,
     proSequence: sequence.slice(0, -1),
+    proSequenceRemovedIds: removedIds.includes(last.id) ? removedIds : [...removedIds, last.id],
     measures,
     currentStepId:
       session.currentStepId != null && staleIds.has(session.currentStepId)
         ? null
         : session.currentStepId,
-    ...(last.kind === 'wall' ? { proSequenceClosed: false } : null),
+    ...(last.kind === 'wall' ? { proSequenceClosed: false, proSequenceOpen: false } : null),
   };
   return { ok: true, session: nextSession, removed: last };
 }
@@ -360,14 +379,24 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
 }
 
 /**
- * Marca o perímetro como fechado — o usuário terminou de percorrer o
- * ambiente. Não recalcula nem corrige nada; só habilita a leitura de
- * fechamento em walkProSequence (MP2).
+ * Marca o perímetro como fechado — o cômodo volta à entrada. Não
+ * recalcula nem corrige nada; só habilita a leitura de fechamento em
+ * walkProSequence (MP2). Mutuamente exclusivo com ambiente aberto.
  * @param {import('./session.js').Session} session
  * @returns {import('./session.js').Session}
  */
 export function closeProSequence(session) {
-  return { ...session, proSequenceClosed: true };
+  return { ...session, proSequenceClosed: true, proSequenceOpen: false };
+}
+
+/**
+ * Termina o percurso como ambiente aberto (U, L, cozinha integrada à sala):
+ * as paredes medidas existem; o vão entre o fim e a entrada NÃO é parede.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').Session}
+ */
+export function finishProSequenceOpen(session) {
+  return { ...session, proSequenceOpen: true, proSequenceClosed: false };
 }
 
 /**
@@ -375,7 +404,7 @@ export function closeProSequence(session) {
  * @returns {import('./session.js').Session}
  */
 export function reopenProSequence(session) {
-  return { ...session, proSequenceClosed: false };
+  return { ...session, proSequenceClosed: false, proSequenceOpen: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -404,6 +433,8 @@ export function reopenProSequence(session) {
  *   points: ProPoint[],
  *   closeGapMm: number|null,
  *   closed: boolean,
+ *   open: boolean,
+ *   openGapMm: number|null,
  *   toleranceMm: number,
  *   missingWallCount: number,
  *   hasInteriorGap: boolean,
@@ -584,24 +615,24 @@ export function walkProSequence(session) {
   }
 
   const closed = Boolean(session?.proSequenceClosed);
+  const open = Boolean(session?.proSequenceOpen) && !closed;
   const toleranceMm = Math.max(15, perimeterMm * 0.004);
   const closeGapMm =
     closed && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
+  const openGapMm =
+    open && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
   const selfIntersections = detectSelfIntersections(wallSegments);
 
   const points = wallSegments.map((s) => s.from);
   if (wallSegments.length) points.push(wallSegments[wallSegments.length - 1].to);
 
-  // Área só tem significado físico com o perímetro genuinamente fechado
-  // (sem parede faltando, dentro da tolerância de fechamento) e sem
-  // auto-interseção — nunca calcula pra polígono aberto ou "borboleta".
+  // Área: polígono fechado (dentro da tolerância) OU ambiente aberto cuja
+  // aresta virtual é o vão de integração (U / L / integrado). Borboleta não.
   const areaMm2 =
-    closed &&
     missingWallCount === 0 &&
-    wallSegments.length >= 3 &&
-    closeGapMm != null &&
-    closeGapMm <= toleranceMm &&
-    selfIntersections.length === 0
+    selfIntersections.length === 0 &&
+    ((closed && wallSegments.length >= 3 && closeGapMm != null && closeGapMm <= toleranceMm) ||
+      (open && wallSegments.length >= 2))
       ? shoelaceAreaMm2(points)
       : null;
 
@@ -674,6 +705,8 @@ export function walkProSequence(session) {
     points,
     closeGapMm,
     closed,
+    open,
+    openGapMm,
     toleranceMm,
     missingWallCount,
     hasInteriorGap,
@@ -803,8 +836,9 @@ function wallLengthStep(wall) {
     kind: 'measure',
     title: `Parede ${wall.order} — comprimento`,
     why: `Segmento ${wall.order} do percurso livre (Modo Profissional). O ângulo/sentido de giro até a próxima parede é definido separadamente, na timeline.`,
-    how: 'Trena de 5 m ou D9 Pro, face a face acabada (Cint) — mesma convenção de percurso do resto do app.',
-    toolTip: 'Laser/trena na mesma altura, 3 leituras no mesmo eixo.',
+    how: 'Face a face acabada (Cint) em 3 alturas da mesma parede: NPA/rodapé, bancada (~90 cm) e aéreos (~140–150 cm). Parede fora de prumo e barriga são variação real — o mínimo é o que a corrida precisa caber.',
+    toolTip:
+      'Não meça o mesmo lugar 3 vezes. Três alturas no mesmo pano. Só recolete se um valor estiver absurdo.',
     unit: 'mm',
     required: true,
   };
@@ -821,8 +855,9 @@ function wallHeightStep(wall) {
     kind: 'measure',
     title: `Parede ${wall.order} — pé-direito próprio`,
     why: `Pé-direito específico desta parede, diferente do padrão do ambiente (pé-direito padrão).`,
-    how: 'Do NPA (piso acabado) até o teto acabado, nesta parede.',
-    toolTip: 'D9 Pro vertical ou trena. 3 leituras.',
+    how: 'Do NPA até o teto acabado em 3 pontos desta parede (extremos da corrida + meio). Não meça o mesmo lugar 3 vezes. O mínimo é o controlante para piso–teto.',
+    toolTip:
+      'D9 Pro vertical. Variação entre pontos é normal. Só recolete se um valor estiver absurdo (viga, furo).',
     unit: 'mm',
     required: false,
   };
@@ -1008,9 +1043,10 @@ function proGlobalSteps() {
       section: 'B. Alturas',
       kind: 'measure',
       title: 'Pé-direito padrão do ambiente',
-      why: 'Usado em toda parede que não tiver um pé-direito próprio marcado — evita medir altura em toda parede quando o teto é uniforme.',
-      how: 'Do NPA (piso acabado) até o teto acabado, num ponto representativo do ambiente.',
-      toolTip: 'D9 Pro vertical ou trena. 3 leituras.',
+      why: 'Usado em toda parede que não tiver um pé-direito próprio marcado — evita medir altura em toda parede quando o teto é uniforme. O mínimo dos 3 pontos é o que o piso–teto precisa caber.',
+      how: 'Do NPA (piso acabado) até o teto acabado em 3 pontos distintos da corrida de armários: um extremo, o meio da área de trabalho, o outro extremo. Não meça o mesmo lugar 3 vezes.',
+      toolTip:
+        'D9 Pro vertical. Ponto 1 e 3 nos extremos da corrida; ponto 2 no meio. Variação entre pontos é normal (laje/piso). Só recolete se um valor estiver absurdo (viga, furo).',
       unit: 'mm',
       required: true,
     },

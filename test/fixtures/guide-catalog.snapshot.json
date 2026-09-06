@@ -1095,6 +1095,54 @@
       "defaultFace": "int"
     },
     {
+      "id": "window_1_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 1 — distância até canto (Int)",
+      "why": "Posiciona a Janela 1 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_1_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 1 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_1_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 1 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 1: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_1_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 1 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 1. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "window_2_sill_height",
       "section": "B. Alturas / C. Aberturas",
       "kind": "measure",
@@ -1126,6 +1174,54 @@
       "why": "Largura do vão da Janela 2 para marcenaria sob/ao lado (Lint).",
       "how": "Largura do vão pelo lado INTERNO (Lint). Lext = contorno externo/fachada. Anote nº de folhas se deslizante.",
       "toolTip": "D9 Pro horizontal no vão interno (face a face). Se o alumínio ofuscar o laser, use a trena de 5 m. Anote se for deslizante (nº de folhas).",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_2_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 2 — distância até canto (Int)",
+      "why": "Posiciona a Janela 2 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_2_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 2 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_2_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 2 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 2: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_2_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 2 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 2. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -1167,6 +1263,54 @@
       "defaultFace": "int"
     },
     {
+      "id": "window_3_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 3 — distância até canto (Int)",
+      "why": "Posiciona a Janela 3 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_3_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 3 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_3_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 3 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 3: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_3_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 3 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 3. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "window_4_sill_height",
       "section": "B. Alturas / C. Aberturas",
       "kind": "measure",
@@ -1198,6 +1342,54 @@
       "why": "Largura do vão da Janela 4 para marcenaria sob/ao lado (Lint).",
       "how": "Largura do vão pelo lado INTERNO (Lint). Lext = contorno externo/fachada. Anote nº de folhas se deslizante.",
       "toolTip": "D9 Pro horizontal no vão interno (face a face). Se o alumínio ofuscar o laser, use a trena de 5 m. Anote se for deslizante (nº de folhas).",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_4_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 4 — distância até canto (Int)",
+      "why": "Posiciona a Janela 4 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_4_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 4 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_4_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 4 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 4: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_4_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 4 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 4. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -1239,6 +1431,54 @@
       "defaultFace": "int"
     },
     {
+      "id": "window_5_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 5 — distância até canto (Int)",
+      "why": "Posiciona a Janela 5 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_5_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 5 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_5_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 5 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 5: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_5_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 5 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 5. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "window_6_sill_height",
       "section": "B. Alturas / C. Aberturas",
       "kind": "measure",
@@ -1270,6 +1510,54 @@
       "why": "Largura do vão da Janela 6 para marcenaria sob/ao lado (Lint).",
       "how": "Largura do vão pelo lado INTERNO (Lint). Lext = contorno externo/fachada. Anote nº de folhas se deslizante.",
       "toolTip": "D9 Pro horizontal no vão interno (face a face). Se o alumínio ofuscar o laser, use a trena de 5 m. Anote se for deslizante (nº de folhas).",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_6_to_corner",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 6 — distância até canto (Int)",
+      "why": "Posiciona a Janela 6 no croqui e na corrida de marcenaria.",
+      "how": "Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.",
+      "toolTip": "Trena: vão da janela → canto. No card, escolha em qual parede está a janela.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_6_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 6 — espessura da alvenaria / peitoril",
+      "why": "Espessura do vão — revel, peitoril e profundidade útil da marcenaria sob a janela.",
+      "how": "Da face interna à face externa do vão (ou profundidade do peitoril).",
+      "toolTip": "Trena na profundidade do vão / peitoril.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_6_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 6 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Janela 6: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "window_6_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Janela 6 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Janela 6. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -1311,6 +1599,42 @@
       "defaultFace": "int"
     },
     {
+      "id": "door_1_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 1 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 1 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_1_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 1 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 1: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_1_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 1 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 1. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "door_2_width",
       "section": "C. Aberturas",
       "kind": "measure",
@@ -1342,6 +1666,42 @@
       "why": "Posiciona a Porta 2 no croqui e nos módulos laterais (cota interna).",
       "how": "Da face do batente (lado Int do ambiente) até o canto de parede ou pilar. Anote esquerdo/direito no croqui.",
       "toolTip": "Trena de 5 m ou D9 Pro: batente (face Int) → canto/pilar. Anote no croqui se é à esquerda ou à direita da porta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_2_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 2 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 2 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_2_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 2 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 2: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_2_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 2 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 2. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -1383,6 +1743,42 @@
       "defaultFace": "int"
     },
     {
+      "id": "door_3_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 3 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 3 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_3_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 3 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 3: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_3_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 3 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 3. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "door_4_width",
       "section": "C. Aberturas",
       "kind": "measure",
@@ -1414,6 +1810,42 @@
       "why": "Posiciona a Porta 4 no croqui e nos módulos laterais (cota interna).",
       "how": "Da face do batente (lado Int do ambiente) até o canto de parede ou pilar. Anote esquerdo/direito no croqui.",
       "toolTip": "Trena de 5 m ou D9 Pro: batente (face Int) → canto/pilar. Anote no croqui se é à esquerda ou à direita da porta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_4_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 4 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 4 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_4_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 4 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 4: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_4_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 4 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 4. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -1455,6 +1887,42 @@
       "defaultFace": "int"
     },
     {
+      "id": "door_5_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 5 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 5 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_5_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 5 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 5: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_5_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 5 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 5. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "door_6_width",
       "section": "C. Aberturas",
       "kind": "measure",
@@ -1486,6 +1954,42 @@
       "why": "Posiciona a Porta 6 no croqui e nos módulos laterais (cota interna).",
       "how": "Da face do batente (lado Int do ambiente) até o canto de parede ou pilar. Anote esquerdo/direito no croqui.",
       "toolTip": "Trena de 5 m ou D9 Pro: batente (face Int) → canto/pilar. Anote no croqui se é à esquerda ou à direita da porta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_6_thickness",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 6 — espessura da alvenaria / revel",
+      "why": "Espessura do vão da Porta 6 (alvenaria ou batente) — define o revel da folha e da marcenaria de arremate.",
+      "how": "Da face interna à face externa do vão (profundidade da parede no vão). 3 leituras no mesmo eixo.",
+      "toolTip": "Trena na profundidade do vão (Int → Ext). Anote se mediu só o batente ou a alvenaria bruta.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_6_diagonal_1",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 6 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Porta 6: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "door_6_diagonal_2",
+      "section": "C. Aberturas",
+      "kind": "measure",
+      "title": "Porta 6 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Porta 6. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -3232,6 +3736,30 @@
       "defaultFace": "int"
     },
     {
+      "id": "cabinet_run_1_diagonal_1",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 1 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Corrida 1: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_1_diagonal_2",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 1 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Corrida 1. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "cabinet_run_2_width_top",
       "section": "D. Nichos e marcenaria",
       "kind": "measure",
@@ -3297,6 +3825,30 @@
       "why": "Profundidade útil até o primeiro obstáculo (porta abrindo, circulação, prumada).",
       "how": "Da parede de fundo até o limite livre à frente (circulação ou obstáculo).",
       "toolTip": "Trena: parede de fundo → limite livre. Notas: o que limita.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_2_diagonal_1",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 2 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Corrida 2: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_2_diagonal_2",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 2 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Corrida 2. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -3372,6 +3924,30 @@
       "defaultFace": "int"
     },
     {
+      "id": "cabinet_run_3_diagonal_1",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 3 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Corrida 3: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_3_diagonal_2",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 3 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Corrida 3. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
       "id": "cabinet_run_4_width_top",
       "section": "D. Nichos e marcenaria",
       "kind": "measure",
@@ -3437,6 +4013,30 @@
       "why": "Profundidade útil até o primeiro obstáculo (porta abrindo, circulação, prumada).",
       "how": "Da parede de fundo até o limite livre à frente (circulação ou obstáculo).",
       "toolTip": "Trena: parede de fundo → limite livre. Notas: o que limita.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_4_diagonal_1",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 4 — diagonal 1 do vão (Dint)",
+      "why": "Prova de esquadro da Corrida 4: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.",
+      "how": "Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.",
+      "toolTip": "Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "cabinet_run_4_diagonal_2",
+      "section": "D. Nichos e marcenaria",
+      "kind": "measure",
+      "title": "Corrida 4 — diagonal 2 do vão (Dint)",
+      "why": "Compara com a diagonal 1 da Corrida 4. Diferença grande = vão fora de esquadro (folha/módulo não fecha).",
+      "how": "Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.",
+      "toolTip": "Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.",
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
@@ -4852,6 +5452,24 @@
       "axis": "X",
       "fromNPA": false
     },
+    "door_1_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_1_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 1",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_1_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 1",
+      "axis": null,
+      "fromNPA": false
+    },
     "door_2_width": {
       "role": "width",
       "label": "Largura Porta 2",
@@ -4868,6 +5486,24 @@
       "role": "length",
       "label": "Posição Porta 2",
       "axis": "X",
+      "fromNPA": false
+    },
+    "door_2_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_2_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 2",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_2_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 2",
+      "axis": null,
       "fromNPA": false
     },
     "door_3_width": {
@@ -4888,6 +5524,24 @@
       "axis": "X",
       "fromNPA": false
     },
+    "door_3_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_3_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 3",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_3_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 3",
+      "axis": null,
+      "fromNPA": false
+    },
     "door_4_width": {
       "role": "width",
       "label": "Largura Porta 4",
@@ -4904,6 +5558,24 @@
       "role": "length",
       "label": "Posição Porta 4",
       "axis": "X",
+      "fromNPA": false
+    },
+    "door_4_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_4_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 4",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_4_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 4",
+      "axis": null,
       "fromNPA": false
     },
     "door_5_width": {
@@ -4924,6 +5596,24 @@
       "axis": "X",
       "fromNPA": false
     },
+    "door_5_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 5",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_5_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 5",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_5_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 5",
+      "axis": null,
+      "fromNPA": false
+    },
     "door_6_width": {
       "role": "width",
       "label": "Largura Porta 6",
@@ -4940,6 +5630,24 @@
       "role": "length",
       "label": "Posição Porta 6",
       "axis": "X",
+      "fromNPA": false
+    },
+    "door_6_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Porta 6",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "door_6_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Porta 6",
+      "axis": null,
+      "fromNPA": false
+    },
+    "door_6_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Porta 6",
+      "axis": null,
       "fromNPA": false
     },
     "window_1_sill_height": {
@@ -4962,6 +5670,30 @@
       "fromNPA": false,
       "group": "window"
     },
+    "window_1_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 1",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_1_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_1_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 1",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_1_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 1",
+      "axis": null,
+      "fromNPA": false
+    },
     "window_2_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 2",
@@ -4978,6 +5710,30 @@
       "role": "width",
       "label": "Largura Janela 2",
       "axis": "X",
+      "fromNPA": false
+    },
+    "window_2_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_2_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_2_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 2",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_2_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 2",
+      "axis": null,
       "fromNPA": false
     },
     "window_3_sill_height": {
@@ -4998,6 +5754,30 @@
       "axis": "X",
       "fromNPA": false
     },
+    "window_3_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_3_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_3_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 3",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_3_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 3",
+      "axis": null,
+      "fromNPA": false
+    },
     "window_4_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 4",
@@ -5014,6 +5794,30 @@
       "role": "width",
       "label": "Largura Janela 4",
       "axis": "X",
+      "fromNPA": false
+    },
+    "window_4_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_4_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_4_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 4",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_4_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 4",
+      "axis": null,
       "fromNPA": false
     },
     "window_5_sill_height": {
@@ -5034,6 +5838,30 @@
       "axis": "X",
       "fromNPA": false
     },
+    "window_5_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 5",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_5_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 5",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_5_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 5",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_5_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 5",
+      "axis": null,
+      "fromNPA": false
+    },
     "window_6_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 6",
@@ -5050,6 +5878,30 @@
       "role": "width",
       "label": "Largura Janela 6",
       "axis": "X",
+      "fromNPA": false
+    },
+    "window_6_to_corner": {
+      "role": "length",
+      "label": "Posição Janela 6",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "window_6_thickness": {
+      "role": "depth",
+      "label": "Espessura vão Janela 6",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "window_6_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Janela 6",
+      "axis": null,
+      "fromNPA": false
+    },
+    "window_6_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Janela 6",
+      "axis": null,
       "fromNPA": false
     },
     "pillar_1_width": {
@@ -5697,7 +6549,7 @@
       "role": "height",
       "label": "Altura vão cortina 1",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_1_drop_height": {
       "role": "height",
@@ -5739,7 +6591,7 @@
       "role": "height",
       "label": "Altura vão cortina 2",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_2_drop_height": {
       "role": "height",
@@ -5781,7 +6633,7 @@
       "role": "height",
       "label": "Altura vão cortina 3",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_3_drop_height": {
       "role": "height",
@@ -5823,7 +6675,7 @@
       "role": "height",
       "label": "Altura vão cortina 4",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_4_drop_height": {
       "role": "height",
@@ -5865,7 +6717,7 @@
       "role": "height",
       "label": "Altura vão cortina 5",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_5_drop_height": {
       "role": "height",
@@ -5907,7 +6759,7 @@
       "role": "height",
       "label": "Altura vão cortina 6",
       "axis": "Z",
-      "fromNPA": true
+      "fromNPA": false
     },
     "curtain_6_drop_height": {
       "role": "height",
@@ -6122,6 +6974,18 @@
       "axis": "Y",
       "fromNPA": false
     },
+    "cabinet_run_1_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Corrida 1",
+      "axis": null,
+      "fromNPA": false
+    },
+    "cabinet_run_1_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Corrida 1",
+      "axis": null,
+      "fromNPA": false
+    },
     "cabinet_run_2_width_top": {
       "role": "width",
       "label": "Largura topo corrida 2",
@@ -6156,6 +7020,18 @@
       "role": "depth",
       "label": "Profundidade livre corrida 2",
       "axis": "Y",
+      "fromNPA": false
+    },
+    "cabinet_run_2_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Corrida 2",
+      "axis": null,
+      "fromNPA": false
+    },
+    "cabinet_run_2_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Corrida 2",
+      "axis": null,
       "fromNPA": false
     },
     "cabinet_run_3_width_top": {
@@ -6194,6 +7070,18 @@
       "axis": "Y",
       "fromNPA": false
     },
+    "cabinet_run_3_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Corrida 3",
+      "axis": null,
+      "fromNPA": false
+    },
+    "cabinet_run_3_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Corrida 3",
+      "axis": null,
+      "fromNPA": false
+    },
     "cabinet_run_4_width_top": {
       "role": "width",
       "label": "Largura topo corrida 4",
@@ -6228,6 +7116,18 @@
       "role": "depth",
       "label": "Profundidade livre corrida 4",
       "axis": "Y",
+      "fromNPA": false
+    },
+    "cabinet_run_4_diagonal_1": {
+      "role": "diagonal",
+      "label": "Diagonal 1 Corrida 4",
+      "axis": null,
+      "fromNPA": false
+    },
+    "cabinet_run_4_diagonal_2": {
+      "role": "diagonal",
+      "label": "Diagonal 2 Corrida 4",
+      "axis": null,
       "fromNPA": false
     },
     "beam_1_width": {
@@ -7143,39 +8043,81 @@
     "window_1_sill_height": "window",
     "window_1_opening_height": "window",
     "window_1_width": "window",
+    "window_1_to_corner": "window",
+    "window_1_thickness": "window",
+    "window_1_diagonal_1": "window",
+    "window_1_diagonal_2": "window",
     "window_2_sill_height": "window",
     "window_2_opening_height": "window",
     "window_2_width": "window",
+    "window_2_to_corner": "window",
+    "window_2_thickness": "window",
+    "window_2_diagonal_1": "window",
+    "window_2_diagonal_2": "window",
     "window_3_sill_height": "window",
     "window_3_opening_height": "window",
     "window_3_width": "window",
+    "window_3_to_corner": "window",
+    "window_3_thickness": "window",
+    "window_3_diagonal_1": "window",
+    "window_3_diagonal_2": "window",
     "window_4_sill_height": "window",
     "window_4_opening_height": "window",
     "window_4_width": "window",
+    "window_4_to_corner": "window",
+    "window_4_thickness": "window",
+    "window_4_diagonal_1": "window",
+    "window_4_diagonal_2": "window",
     "window_5_sill_height": "window",
     "window_5_opening_height": "window",
     "window_5_width": "window",
+    "window_5_to_corner": "window",
+    "window_5_thickness": "window",
+    "window_5_diagonal_1": "window",
+    "window_5_diagonal_2": "window",
     "window_6_sill_height": "window",
     "window_6_opening_height": "window",
     "window_6_width": "window",
+    "window_6_to_corner": "window",
+    "window_6_thickness": "window",
+    "window_6_diagonal_1": "window",
+    "window_6_diagonal_2": "window",
     "door_1_width": "door",
     "door_1_height": "door",
     "door_1_to_corner": "door",
+    "door_1_thickness": "door",
+    "door_1_diagonal_1": "door",
+    "door_1_diagonal_2": "door",
     "door_2_width": "door",
     "door_2_height": "door",
     "door_2_to_corner": "door",
+    "door_2_thickness": "door",
+    "door_2_diagonal_1": "door",
+    "door_2_diagonal_2": "door",
     "door_3_width": "door",
     "door_3_height": "door",
     "door_3_to_corner": "door",
+    "door_3_thickness": "door",
+    "door_3_diagonal_1": "door",
+    "door_3_diagonal_2": "door",
     "door_4_width": "door",
     "door_4_height": "door",
     "door_4_to_corner": "door",
+    "door_4_thickness": "door",
+    "door_4_diagonal_1": "door",
+    "door_4_diagonal_2": "door",
     "door_5_width": "door",
     "door_5_height": "door",
     "door_5_to_corner": "door",
+    "door_5_thickness": "door",
+    "door_5_diagonal_1": "door",
+    "door_5_diagonal_2": "door",
     "door_6_width": "door",
     "door_6_height": "door",
     "door_6_to_corner": "door",
+    "door_6_thickness": "door",
+    "door_6_diagonal_1": "door",
+    "door_6_diagonal_2": "door",
     "counter_1_length": "counter",
     "counter_1_depth": "counter",
     "counter_1_height": "counter",
@@ -7327,24 +8269,32 @@
     "cabinet_run_1_height_left": "cabinet_run",
     "cabinet_run_1_height_right": "cabinet_run",
     "cabinet_run_1_depth_clear": "cabinet_run",
+    "cabinet_run_1_diagonal_1": "cabinet_run",
+    "cabinet_run_1_diagonal_2": "cabinet_run",
     "cabinet_run_2_width_top": "cabinet_run",
     "cabinet_run_2_width_mid": "cabinet_run",
     "cabinet_run_2_width_bottom": "cabinet_run",
     "cabinet_run_2_height_left": "cabinet_run",
     "cabinet_run_2_height_right": "cabinet_run",
     "cabinet_run_2_depth_clear": "cabinet_run",
+    "cabinet_run_2_diagonal_1": "cabinet_run",
+    "cabinet_run_2_diagonal_2": "cabinet_run",
     "cabinet_run_3_width_top": "cabinet_run",
     "cabinet_run_3_width_mid": "cabinet_run",
     "cabinet_run_3_width_bottom": "cabinet_run",
     "cabinet_run_3_height_left": "cabinet_run",
     "cabinet_run_3_height_right": "cabinet_run",
     "cabinet_run_3_depth_clear": "cabinet_run",
+    "cabinet_run_3_diagonal_1": "cabinet_run",
+    "cabinet_run_3_diagonal_2": "cabinet_run",
     "cabinet_run_4_width_top": "cabinet_run",
     "cabinet_run_4_width_mid": "cabinet_run",
     "cabinet_run_4_width_bottom": "cabinet_run",
     "cabinet_run_4_height_left": "cabinet_run",
     "cabinet_run_4_height_right": "cabinet_run",
     "cabinet_run_4_depth_clear": "cabinet_run",
+    "cabinet_run_4_diagonal_1": "cabinet_run",
+    "cabinet_run_4_diagonal_2": "cabinet_run",
     "beam_1_width": "beam",
     "beam_1_drop": "beam",
     "beam_1_to_wall": "beam",

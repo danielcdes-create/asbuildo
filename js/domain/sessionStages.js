@@ -236,6 +236,15 @@ export function goToReview(session) {
 }
 
 /**
+ * Aba Revisar a partir do Escopo não pula segurança/convenção (C6).
+ * @param {'intake'|'guided_measure'|'review'|string|null|undefined} stage
+ * @returns {'guided_measure'|'review'}
+ */
+export function reviewTabTargetFromStage(stage) {
+  return stage === 'intake' ? 'guided_measure' : 'review';
+}
+
+/**
  * Volta ao guia de medidas a partir da revisão.
  * @param {import('./session.js').Session} session
  * @returns {import('./session.js').Session}

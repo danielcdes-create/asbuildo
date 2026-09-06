@@ -9,6 +9,7 @@ import {
   normalizeSurveyScope,
   mergeCustomProfile,
   normalizeCustomProfile,
+  unionCustomProfiles,
   isBuiltinProfileId,
   isCustomProfileId,
   resolveProfileDef,
@@ -57,6 +58,32 @@ describe('custom profiles — domain', () => {
     assert.equal(ensureCustomProfileId('essential'), 'custom:essential');
     assert.ok(ensureCustomProfileId('meu-perfil').startsWith('custom:'));
     assert.equal(ensureCustomProfileId('custom:abc'), 'custom:abc');
+  });
+
+  it('unionCustomProfiles une ids distintos e vence o updatedAt mais recente', () => {
+    const a = normalizeCustomProfile({
+      id: 'escritorio',
+      label: 'Escritório A',
+      modules: ['core'],
+      updatedAt: '2026-09-01T00:00:00.000Z',
+    });
+    const b = normalizeCustomProfile({
+      id: 'escritorio',
+      label: 'Escritório B',
+      modules: ['core', 'door'],
+      updatedAt: '2026-09-05T00:00:00.000Z',
+    });
+    const c = normalizeCustomProfile({
+      id: 'atelier',
+      label: 'Ateliê',
+      modules: ['core'],
+      updatedAt: '2026-09-03T00:00:00.000Z',
+    });
+    const u = unionCustomProfiles([a], [b, c]);
+    assert.equal(u.length, 2);
+    const office = u.find((p) => p.id === 'custom:escritorio');
+    assert.equal(office.label, 'Escritório B');
+    assert.ok(u.some((p) => p.id === 'custom:atelier'));
   });
 
   it('normalizeCustomProfile filtra módulos e força core', () => {

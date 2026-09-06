@@ -99,5 +99,84 @@ export function createNetworkAdapter(deps = {}) {
         body: JSON.stringify(body),
       });
     },
+
+    /**
+     * @param {string} id
+     * @param {{ token: string }} opts
+     * @returns {Promise<Response>}
+     */
+    deleteSyncSession: (id, opts) =>
+      fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: syncHeaders(opts.token),
+      }),
+
+    /**
+     * @param {string} token
+     * @returns {Promise<Response>}
+     */
+    fetchSyncSnapshots: (token) =>
+      fetchFn('/api/sync/snapshots', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(token),
+      }),
+
+    /**
+     * @param {string} id
+     * @param {object} body
+     * @param {{ token: string }} opts
+     * @returns {Promise<Response>}
+     */
+    putSyncSnapshot: (id, body, opts) =>
+      fetchFn(`/api/sync/snapshots/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          ...syncHeaders(opts.token),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
+
+    /**
+     * @param {string} id
+     * @param {{ token: string }} opts
+     * @returns {Promise<Response>}
+     */
+    deleteSyncSnapshot: (id, opts) =>
+      fetchFn(`/api/sync/snapshots/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: syncHeaders(opts.token),
+      }),
+
+    /**
+     * @param {string} token
+     * @returns {Promise<Response>}
+     */
+    fetchSyncCatalog: (token) =>
+      fetchFn('/api/sync/catalog', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(token),
+      }),
+
+    /**
+     * @param {object} body
+     * @param {{ token: string }} opts
+     * @returns {Promise<Response>}
+     */
+    putSyncCatalog: (body, opts) =>
+      fetchFn('/api/sync/catalog', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          ...syncHeaders(opts.token),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
   };
 }

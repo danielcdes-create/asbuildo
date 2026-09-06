@@ -281,9 +281,7 @@ export function createLibraryUi(api) {
       (p) => p.name.toLowerCase() === choice.toLowerCase() || p.id === choice
     );
     if (byName) {
-      store.setState({
-        library: ctx.storage.setLibraryEntryProject(entryId, byName.id, byName.name),
-      });
+      library.setEntryProject(entryId, byName.id, byName.name);
       showLibraryMsg('success', t('library.msg.movedProject', loc, { name: byName.name }));
       renderLibraryPanel();
     }
@@ -328,9 +326,9 @@ export function createLibraryUi(api) {
     if (name == null) return;
     const trimmed = String(name).trim();
     if (!trimmed) return;
-    const library = ctx.storage.renameLibraryProject(projectId, trimmed);
-    store.setState({ library });
-    const count = (library.entries || []).filter((e) => e.projectId === projectId).length;
+    const renamed = library.renameProject(projectId, trimmed);
+    store.setState({ library: renamed.library });
+    const count = (renamed.library.entries || []).filter((e) => e.projectId === projectId).length;
     showLibraryMsg(
       'success',
       t('library.msg.projectRenamed', loc, { name: trimmed, count: String(count) })
@@ -461,9 +459,8 @@ export function createLibraryUi(api) {
         // Mantém chave i18n library.meta.empty (gate residual-gallery-i18n).
         meta.textContent = t('library.meta.empty', loc);
       } else {
-        meta.innerHTML =
-          `<strong>Obra</strong> → <strong>Cômodo</strong> → checklist · ${entries.length} cômodo(s)` +
-          (active ? ` · ativo: <em>${escapeHtml(active.title || '—')}</em>` : '');
+        meta.textContent =
+          `${entries.length} cômodo(s)` + (active ? ` · ativo: ${active.title || '—'}` : '');
       }
     }
     fillProjectSelects(active?.projectId || null);
@@ -474,10 +471,6 @@ export function createLibraryUi(api) {
           <img src="assets/ui/empty-home.svg" alt="" width="280" height="160" decoding="async" />
         </div>
         <p class="library-empty-title">Comece pela obra</p>
-        <p class="help-rule library-empty-copy">
-          Uma <strong>obra</strong> (ex.: Casa Silva) agrupa os <strong>cômodos</strong>
-          (Cozinha, Salinha…). Depois você escolhe <em>como medir</em> e o checklist no Escopo.
-        </p>
         <ol class="library-empty-steps" aria-label="Passos para começar">
           <li><span class="library-empty-step-n">1</span> Crie a obra</li>
           <li><span class="library-empty-step-n">2</span> Adicione o primeiro cômodo</li>
@@ -590,6 +583,8 @@ export function createLibraryUi(api) {
         if (id === getSession()?.id) {
           store.setState({ session: setRoomName(getSession(), trimmed) });
           api.persist();
+        } else {
+          library.scheduleOnlineSync?.();
         }
         renderLibraryPanel();
         api.updateAppChrome?.();
@@ -614,6 +609,8 @@ export function createLibraryUi(api) {
         ) {
           return;
         }
+        if (api.prepareLeaveMeasure?.().blocked) return;
+        intakeDraft.persistIntakeDraftNow();
         library.deleteLibraryEntry(id);
         api.renderIntake();
         api.setStageVisibility();

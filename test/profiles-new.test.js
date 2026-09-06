@@ -53,7 +53,7 @@ describe('F2/F3 — 11 perfis, cobertura de módulo, sem regressão', () => {
 
   it('essential permanece exatamente ESSENTIAL_MODULES (D1 intocado)', () => {
     assert.deepEqual([...PROFILES.essential.modules].sort(), [...ESSENTIAL_MODULES].sort());
-    assert.equal(getMeasureSteps(createSurveyScope('essential')).length, 19);
+    assert.equal(getMeasureSteps(createSurveyScope('essential')).length, 22);
   });
 
   it('cada perfil builtin produz pelo menos 5 medidas (regressão pré-existente)', () => {

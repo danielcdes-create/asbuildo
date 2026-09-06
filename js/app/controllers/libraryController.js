@@ -7,7 +7,15 @@ import { summarizeImportDiff } from '../../domain/sessionLibrary.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { sanitizeSessionMedia } from '../../domain/photo.js';
 import { buildSessionFile, parseSessionFile } from '../../domain/sessionFile.js';
-import { applyPulledSession, loadSyncToken, saveSyncToken } from '../../domain/sessionSync.js';
+import {
+  applyPulledSession,
+  loadSyncToken,
+  saveSyncToken,
+  loadDeletedSessionIds,
+  markSessionDeleted,
+  unmarkSessionDeleted,
+} from '../../domain/sessionSync.js';
+import { mergeSnapshotLists } from '../../domain/sessionHistory.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -19,6 +27,7 @@ import { applyPulledSession, loadSyncToken, saveSyncToken } from '../../domain/s
  *   confirm?: (msg: string) => boolean,
  *   network?: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
  *   sessionStorage?: Storage|null,
+ *   customProfiles?: ReturnType<import('../adapters/customProfilesAdapter.js').createCustomProfilesAdapter>,
  *   onlineSyncDelayMs?: number,
  *   setTimeout?: typeof setTimeout,
  *   clearTimeout?: typeof clearTimeout,
@@ -214,6 +223,10 @@ export function createLibraryController(store, deps) {
   function deleteLibraryEntry(id) {
     const r = deps.storage.deleteSessionFromLibrary(id);
     store.setState({ library: r.library });
+    if (r.ok !== false) {
+      markSessionDeleted(id, tokenStore);
+      void flushDeletedSession(id);
+    }
     if (r.library.activeId) {
       const s = deps.storage.loadSessionById(r.library.activeId);
       if (s) {
@@ -235,6 +248,7 @@ export function createLibraryController(store, deps) {
   function setEntryProject(id, projectId, projectName) {
     const library = deps.storage.setLibraryEntryProject(id, projectId, projectName);
     store.setState({ library });
+    scheduleOnlineSync();
     return { ok: true, library };
   }
 
@@ -246,6 +260,7 @@ export function createLibraryController(store, deps) {
   function renameProject(projectId, projectName) {
     const library = deps.storage.renameLibraryProject(projectId, projectName);
     store.setState({ library });
+    scheduleOnlineSync();
     return { ok: true, library };
   }
 
@@ -597,10 +612,13 @@ export function createLibraryController(store, deps) {
       const status = await fetchSyncStatus();
       if (!status.ok) return status;
       if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
+      await flushDeletedSessions();
       const pushed = await pushLibraryToSync({ includePhoto: opts.includePhoto === true });
       if (!pushed.ok) return pushed;
       const pulled = await pullMissingFromSync({ includePhoto: true });
       if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
+      await syncSnapshots(token);
+      await syncCatalog(token);
       const latest = await fetchSyncStatus();
       return {
         ok: true,
@@ -613,6 +631,31 @@ export function createLibraryController(store, deps) {
       onlineSyncInflight = null;
     });
     return onlineSyncInflight;
+  }
+
+  /**
+   * @param {string} id
+   */
+  async function flushDeletedSession(id) {
+    const token = loadSyncToken(tokenStore);
+    if (!token || !deps.network?.deleteSyncSession) return { ok: false };
+    try {
+      const res = await deps.network.deleteSyncSession(id, { token });
+      if (res.ok || res.status === 404) {
+        unmarkSessionDeleted(id, tokenStore);
+        return { ok: true };
+      }
+      return { ok: false, status: res.status };
+    } catch {
+      return { ok: false };
+    }
+  }
+
+  async function flushDeletedSessions() {
+    const ids = loadDeletedSessionIds(tokenStore);
+    for (const id of ids) {
+      await flushDeletedSession(id);
+    }
   }
 
   function scheduleOnlineSync() {
@@ -636,6 +679,7 @@ export function createLibraryController(store, deps) {
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     persist({ online: false });
     const includePhoto = opts.includePhoto === true;
+    const deleted = new Set(loadDeletedSessionIds(tokenStore));
     const lib = deps.storage.loadLibrary();
     const activeId = store.getState().session?.id;
     const ids = [];
@@ -645,6 +689,7 @@ export function createLibraryController(store, deps) {
     }
     let pushed = 0;
     for (const id of ids) {
+      if (deleted.has(id)) continue;
       const session =
         id === store.getState().session?.id
           ? store.getState().session
@@ -665,7 +710,10 @@ export function createLibraryController(store, deps) {
           token,
           includePhoto,
         });
-        if (res.ok) pushed += 1;
+        if (res.ok) {
+          pushed += 1;
+          unmarkSessionDeleted(session.id, tokenStore);
+        }
       } catch {
         return {
           ok: false,
@@ -687,7 +735,10 @@ export function createLibraryController(store, deps) {
     if (!listed.ok) return listed;
     const lib = deps.storage.loadLibrary();
     const have = new Set((lib.entries || []).map((e) => e.id));
-    const missing = (listed.library?.entries || []).filter((e) => e?.id && !have.has(e.id));
+    const deleted = new Set(loadDeletedSessionIds(tokenStore));
+    const missing = (listed.library?.entries || []).filter(
+      (e) => e?.id && !have.has(e.id) && !deleted.has(e.id)
+    );
     let pulled = 0;
     for (const entry of missing) {
       try {
@@ -726,7 +777,55 @@ export function createLibraryController(store, deps) {
   }
 
   function deleteRecoverySnapshot(id) {
-    return deps.storage.deleteSessionSnapshot(id);
+    const r = deps.storage.deleteSessionSnapshot(id);
+    const token = loadSyncToken(tokenStore);
+    if (r?.ok && token && deps.network?.deleteSyncSnapshot) {
+      void deps.network.deleteSyncSnapshot(id, { token }).catch(() => {});
+    }
+    return r;
+  }
+
+  /**
+   * @param {string} token
+   */
+  async function syncSnapshots(token) {
+    if (!deps.network?.fetchSyncSnapshots || !deps.network?.putSyncSnapshot) return;
+    if (typeof deps.storage.listSessionSnapshots !== 'function') return;
+    const local = deps.storage.listSessionSnapshots();
+    for (const snap of local) {
+      try {
+        await deps.network.putSyncSnapshot(snap.id, snap, { token });
+      } catch {
+        return;
+      }
+    }
+    try {
+      const res = await deps.network.fetchSyncSnapshots(token);
+      const body = await readSyncJson(res);
+      if (!res.ok || !Array.isArray(body?.items)) return;
+      const merged = mergeSnapshotLists(local, body.items);
+      deps.storage.replaceSessionSnapshots(merged);
+    } catch {
+      /* snapshots são recuperação; falha não bloqueia o sync de cômodos */
+    }
+  }
+
+  /**
+   * @param {string} token
+   */
+  async function syncCatalog(token) {
+    const profiles = deps.customProfiles;
+    if (!profiles || !deps.network?.fetchSyncCatalog || !deps.network?.putSyncCatalog) return;
+    try {
+      const listed = await deps.network.fetchSyncCatalog(token);
+      const body = await readSyncJson(listed);
+      if (listed.ok && Array.isArray(body?.items)) {
+        profiles.mergeFromRemote(body.items);
+      }
+      await deps.network.putSyncCatalog({ items: profiles.list() }, { token });
+    } catch {
+      /* catálogo custom é auxiliar; cômodos já sincronizaram */
+    }
   }
 
   return {

@@ -8,6 +8,7 @@
     "noImplicitAny": false
   },
   "include": [
+    "js/domain/surveyDocument.js",
     "js/domain/session.js",
     "js/domain/sessionPhotos.js",
     "js/domain/sessionScope.js",

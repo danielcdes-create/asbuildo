@@ -26,6 +26,95 @@ import { normalizeSurveyScope } from './profiles.js';
 import { hydrateSession } from './session.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
+import { measureIdsOfItem } from './proSequence.js';
+
+/**
+ * União por id (C5): duas abas que acrescentam paredes diferentes não
+ * perdem um trecho. Mesmo id → preferOnTie (writer).
+ * @param {unknown} baseSeq
+ * @param {unknown} otherSeq
+ * @param {'base'|'other'} [preferOnTie]
+ * @param {unknown} [baseRemoved]
+ * @param {unknown} [otherRemoved]
+ * @returns {import('./proSequence.js').ProSequenceItem[]}
+ */
+export function unionProSequence(
+  baseSeq,
+  otherSeq,
+  preferOnTie = 'other',
+  baseRemoved = [],
+  otherRemoved = []
+) {
+  const base = Array.isArray(baseSeq) ? baseSeq : [];
+  const other = Array.isArray(otherSeq) ? otherSeq : [];
+  /** @type {Map<string, import('./proSequence.js').ProSequenceItem>} */
+  const byId = new Map();
+  const primary = preferOnTie === 'base' ? base : other;
+  const secondary = preferOnTie === 'base' ? other : base;
+  for (const item of secondary) {
+    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id) {
+      byId.set(item.id, /** @type {import('./proSequence.js').ProSequenceItem} */ (item));
+    }
+  }
+  for (const item of primary) {
+    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id) {
+      byId.set(item.id, /** @type {import('./proSequence.js').ProSequenceItem} */ (item));
+    }
+  }
+  const writerIds = new Set();
+  for (const item of primary) {
+    if (item && typeof item === 'object' && typeof item.id === 'string' && item.id) {
+      writerIds.add(item.id);
+    }
+  }
+  const rawRemoved = preferOnTie === 'base' ? baseRemoved : otherRemoved;
+  const writerRemoved = new Set(
+    (Array.isArray(rawRemoved) ? rawRemoved : []).filter((id) => typeof id === 'string')
+  );
+  for (const id of writerIds) writerRemoved.delete(id);
+  const seen = new Set();
+  /** @type {import('./proSequence.js').ProSequenceItem[]} */
+  const out = [];
+  for (const item of [...base, ...other]) {
+    const id = item && typeof item === 'object' ? item.id : null;
+    if (typeof id !== 'string' || !id || seen.has(id) || writerRemoved.has(id)) continue;
+    const kept = byId.get(id);
+    if (!kept) continue;
+    seen.add(id);
+    out.push(kept);
+  }
+  return out;
+}
+
+/**
+ * Tombstones do writer vencem; reinserir o mesmo id limpa a lápide.
+ * @param {unknown} baseRemoved
+ * @param {unknown} otherRemoved
+ * @param {unknown} writerSeq
+ * @returns {string[]}
+ */
+export function unionProSequenceRemovedIds(baseRemoved, otherRemoved, writerSeq) {
+  const writerIds = new Set(
+    (Array.isArray(writerSeq) ? writerSeq : [])
+      .map((item) =>
+        item && typeof item === 'object' && 'id' in item && typeof item.id === 'string'
+          ? item.id
+          : null
+      )
+      .filter((id) => typeof id === 'string' && id)
+  );
+  const out = [];
+  const seen = new Set();
+  for (const id of [
+    ...(Array.isArray(baseRemoved) ? baseRemoved : []),
+    ...(Array.isArray(otherRemoved) ? otherRemoved : []),
+  ]) {
+    if (typeof id !== 'string' || !id || seen.has(id) || writerIds.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
 
 /**
  * @typedef {import('./session.js').Session} Session
@@ -264,6 +353,35 @@ export function mergeSessionBodies(base, other, opts = {}) {
 
   const bMeas = base.measures && typeof base.measures === 'object' ? base.measures : {};
   const oMeas = other.measures && typeof other.measures === 'object' ? other.measures : {};
+  const writerSeq = preferOnTie === 'base' ? base.proSequence : other.proSequence;
+  const mergedProSequence = unionProSequence(
+    base.proSequence,
+    other.proSequence,
+    preferOnTie,
+    base.proSequenceRemovedIds,
+    other.proSequenceRemovedIds
+  );
+  const mergedRemovedIds = unionProSequenceRemovedIds(
+    base.proSequenceRemovedIds,
+    other.proSequenceRemovedIds,
+    writerSeq
+  );
+  const writerSeqIds = new Set(
+    (Array.isArray(writerSeq) ? writerSeq : [])
+      .map((item) => (item && typeof item === 'object' ? item.id : null))
+      .filter((id) => typeof id === 'string' && id)
+  );
+  const tombstonedMeasureIds = new Set();
+  for (const item of [...(base.proSequence || []), ...(other.proSequence || [])]) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string') continue;
+    if (!mergedRemovedIds.includes(item.id) || writerSeqIds.has(item.id)) continue;
+    for (const mid of measureIdsOfItem(
+      /** @type {import('./proSequence.js').ProSequenceItem} */ (item)
+    )) {
+      tombstonedMeasureIds.add(mid);
+    }
+  }
+  const writerMeas = preferOnTie === 'base' ? bMeas : oMeas;
   const allIds = new Set([...Object.keys(bMeas), ...Object.keys(oMeas)]);
 
   /** @type {Record<string, MeasureEntry>} */
@@ -278,6 +396,7 @@ export function mergeSessionBodies(base, other, opts = {}) {
   const keptFromOther = [];
 
   for (const id of allIds) {
+    if (tombstonedMeasureIds.has(id) && !writerMeas[id]) continue;
     const pick = pickMeasureEntry(bMeas[id], oMeas[id], preferOnTie);
     if (!pick.entry) continue;
     measures[id] = pick.entry;
@@ -360,10 +479,40 @@ export function mergeSessionBodies(base, other, opts = {}) {
     surveyorName,
     basicDescription,
     currentStepId,
+    proSequence: mergedProSequence,
+    proSequenceRemovedIds: mergedRemovedIds,
+    proSequenceClosed:
+      preferOnTie === 'base'
+        ? Boolean(base.proSequenceClosed)
+        : Boolean(other.proSequenceClosed ?? base.proSequenceClosed),
+    proSequenceOpen:
+      preferOnTie === 'base'
+        ? Boolean(base.proSequenceOpen)
+        : Boolean(other.proSequenceOpen ?? base.proSequenceOpen),
     widePhotos,
     widePhotoDataUrl: firstWide?.dataUrl || null,
     widePhotoName: firstWide?.fileName || null,
     clarifiedPhotos,
+    surveyType:
+      typeof primaryFields.surveyType === 'string'
+        ? primaryFields.surveyType
+        : secondaryFields.surveyType,
+    workCondition: primaryFields.workCondition || secondaryFields.workCondition,
+    datum: primaryFields.datum || secondaryFields.datum,
+    finishedFloorThicknessMm:
+      primaryFields.finishedFloorThicknessMm != null
+        ? primaryFields.finishedFloorThicknessMm
+        : secondaryFields.finishedFloorThicknessMm,
+    finishedFloorStatus:
+      typeof primaryFields.finishedFloorStatus === 'string'
+        ? primaryFields.finishedFloorStatus
+        : secondaryFields.finishedFloorStatus,
+    surveyRevision:
+      typeof primaryFields.surveyRevision === 'number'
+        ? primaryFields.surveyRevision
+        : secondaryFields.surveyRevision,
+    completenessStatus: primaryFields.completenessStatus || secondaryFields.completenessStatus,
+    surveyedAt: primaryFields.surveyedAt || secondaryFields.surveyedAt,
     unitWarnings: [...new Set([...(base.unitWarnings || []), ...(other.unitWarnings || [])])],
   };
 

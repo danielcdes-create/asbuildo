@@ -22,10 +22,24 @@ import {
   MAX_INSTANCE,
   COUNTABLE_KINDS,
 } from './profiles.js';
-import { listFloorLevelResults, listWallPlumbResults } from './audit.js';
+import {
+  listFloorLevelResults,
+  listWallPlumbResults,
+  listOpeningSquareProofs,
+  OPENING_DIAGONAL_SPREAD_MM,
+} from './audit.js';
 import { computeDesignDelta } from './designCompare.js';
 import { t, localizeGuideStep } from './i18n.js';
-import { buildFloorPlanLayout, listUnpositionedOpenings } from './floorPlanLayout.js';
+import {
+  buildFloorPlanLayout,
+  listUnpositionedOpenings,
+  listPositionedOpenings,
+} from './floorPlanLayout.js';
+import {
+  buildTradeCompleteness,
+  formatSurveyDocumentHeader,
+  listInterferences,
+} from './surveyDocument.js';
 import { generateFloorPlanSvg } from './floorPlanView.js';
 import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequence.js';
 import { generateProFloorPlanSvg } from './proPlanView.js';
@@ -57,6 +71,21 @@ function settingsOf(session) {
     return createProjectSettings(session.settings);
   }
   return createProjectSettings({ toleranceMm: session?.toleranceMm });
+}
+
+/**
+ * Status canônico de export (CSV / JSON). Later vem antes de asBuiltMm
+ * nulo — senão o ponto “medir depois” vira recoleta.
+ * @param {import('./session.js').MeasureEntry|null|undefined} m
+ * @returns {'pending'|'absent'|'later'|'recollect'|'ok'}
+ */
+function measureStatusKind(m) {
+  if (!m) return 'pending';
+  if (m.notApplicable || m.status === 'absent') return 'absent';
+  if (m.measureLater || m.status === 'later') return 'later';
+  if (m.needsRecollect) return 'recollect';
+  if (m.asBuiltMm != null) return 'ok';
+  return 'pending';
 }
 
 /**
@@ -124,9 +153,19 @@ function proSequenceReportLines(session, s) {
     walk.perimeterMm / 1000
   ).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m)`;
   const areaText =
-    walk.areaMm2 != null ? formatArea(walk.areaMm2 / 1e6, s.locale) : '(perímetro não fechado)';
+    walk.areaMm2 != null
+      ? formatArea(walk.areaMm2 / 1e6, s.locale)
+      : walk.open
+        ? '(ambiente aberto — área pendente)'
+        : '(percurso em andamento)';
   lines.push(`Perímetro: ${perimeterText} · Área: ${areaText}`);
-  if (walk.closed) {
+  if (walk.open) {
+    const gap =
+      walk.openGapMm != null
+        ? `vão de integração ${Math.round(walk.openGapMm)} mm`
+        : 'vão de integração';
+    lines.push(`Fechamento: ambiente aberto — ${gap}.`);
+  } else if (walk.closed) {
     const gapOk = walk.closeGapMm != null && walk.closeGapMm <= walk.toleranceMm;
     const gapText =
       walk.closeGapMm == null
@@ -136,7 +175,7 @@ function proSequenceReportLines(session, s) {
           }`;
     lines.push(`Fechamento: ${gapText}`);
   } else {
-    lines.push('Fechamento: perímetro ainda não fechado no guia.');
+    lines.push('Fechamento: percurso em andamento no guia.');
   }
   return lines;
 }
@@ -184,6 +223,7 @@ export function exportHumanReport(session, steps) {
     `${t('report.session', loc)}: ${session.id}`,
     `${t('report.date', loc)}: ${session.createdAt}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
+    formatSurveyDocumentHeader(session),
     `${t('report.description', loc)}: ${session.basicDescription}`,
     `${t('report.profile', loc)}: ${scope.profileId}`,
     `${t('report.modulesActive', loc)}: ${modList}`,
@@ -214,11 +254,16 @@ export function exportHumanReport(session, steps) {
     const title =
       m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
     if (!m) {
-      lines.push(`- [${step.id}] ${title}: ${t('report.notCollected', loc)}`);
+      lines.push(`- ${title}: ${t('report.notCollected', loc)}`);
       continue;
     }
     if (m.notApplicable || m.status === 'absent') {
-      lines.push(`- [${step.id}] ${title}: ${t('report.absent', loc)}`);
+      lines.push(`- ${title}: ${t('report.absent', loc)}`);
+      if (m.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
+      continue;
+    }
+    if (m.measureLater || m.status === 'later') {
+      lines.push(`- ${title}: ${t('report.later', loc)}`);
       if (m.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
       continue;
     }
@@ -227,7 +272,7 @@ export function exportHumanReport(session, steps) {
         m.minMm != null
           ? ` ${t('report.interval', loc)} ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
-      lines.push(`- [${step.id}] ${title}: ${t('report.recollect', loc)}${band}`);
+      lines.push(`- ${title}: ${t('report.recollect', loc)}${band}`);
     } else {
       const faceTag =
         m.face === 'int'
@@ -235,7 +280,7 @@ export function exportHumanReport(session, steps) {
           : m.face === 'ext'
             ? t('report.faceExt', loc)
             : '';
-      lines.push(`- [${step.id}] ${title}${faceTag}`);
+      lines.push(`- ${title}${faceTag}`);
       if (m.customLabel) {
         lines.push(
           `  ${t('report.value', loc)}: ${formatLinear(m.asBuiltMm, s)} ${t('report.customValue', loc)}`
@@ -273,6 +318,23 @@ export function exportHumanReport(session, steps) {
       if (Array.isArray(g.derivedLines) && g.derivedLines.length) {
         for (const dl of g.derivedLines) lines.push(`  → ${dl}`);
       }
+    }
+  }
+
+  lines.push('', t('report.section.openingSquare', loc), '');
+  const openingProofs = listOpeningSquareProofs(session);
+  if (!openingProofs.length) {
+    lines.push(t('report.openingSquare.none', loc));
+  } else {
+    for (const row of openingProofs) {
+      const d1 = row.d1Mm != null ? formatLinear(row.d1Mm, s) : '—';
+      const d2 = row.d2Mm != null ? formatLinear(row.d2Mm, s) : '—';
+      let verdict = t('report.openingSquare.partial', loc);
+      if (row.squareOk === true) verdict = 'OK';
+      else if (row.squareOk === false) {
+        verdict = `${t('report.openingSquare.out', loc)} (Δ ${formatLinear(row.spreadMm ?? 0, s)}; limite ${formatLinear(OPENING_DIAGONAL_SPREAD_MM, s)})`;
+      }
+      lines.push(`- ${row.title}: D1 ${d1} · D2 ${d2} · ${verdict}`);
     }
   }
 
@@ -343,18 +405,19 @@ export function exportHumanReport(session, steps) {
   }
 
   lines.push('', '--- Desnível de parede / desaprumo (Δx/H · NBR 15961-2) ---', '');
-  if (!scope.modules.wall_plumb) {
-    lines.push('(módulo Desnível de parede desligado neste escopo)');
-  } else {
+  {
     const plumbQty = clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE);
     const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter((r) => r.complete);
-    if (plumbs.length === 0) {
+    const hasProPlumb = plumbs.some((r) => r.source === 'pro');
+    if (!scope.modules.wall_plumb && !hasProPlumb) {
+      lines.push('(módulo Desnível de parede desligado neste escopo)');
+    } else if (plumbs.length === 0) {
       lines.push('(nenhum desaprumo completo — colete Δx e H no módulo Desnível de parede)');
     } else {
       for (const row of plumbs) {
         lines.push(
           formatWallPlumbReport(row.result, {
-            wallLabel: `Pano ${row.n}`,
+            wallLabel: row.source === 'pro' ? `Parede ${row.n}` : `Pano ${row.n}`,
             directionNote: row.notes || undefined,
           }),
           ''
@@ -460,13 +523,7 @@ export function exportMeasuresCsv(session, steps) {
   for (const step of measureSteps) {
     const e = session.measures?.[step.id];
     const delta = computeDesignDelta(e, designTol);
-    const status = e?.notApplicable
-      ? 'absent'
-      : e?.needsRecollect
-        ? 'recollect'
-        : e?.asBuiltMm != null
-          ? 'ok'
-          : 'pending';
+    const status = measureStatusKind(e);
     const title =
       e && typeof e.customLabel === 'string' && e.customLabel.trim()
         ? e.customLabel.trim()
@@ -497,6 +554,8 @@ export function exportMeasuresCsv(session, steps) {
   lines.push('');
   lines.push(`# session_id=${session.id}`);
   lines.push(`# profile=${normalizeSurveyScope(session.surveyScope).profileId}`);
+  lines.push(`# survey_type=${session.surveyType || ''}`);
+  lines.push(`# survey_revision=${session.surveyRevision ?? 1}`);
   lines.push(`# ${unitLegend(s)}`);
   return lines.join('\n');
 }
@@ -554,6 +613,25 @@ export function exportCadBimText(session, steps) {
           '',
           unit,
           'N/A absent',
+        ].join(' | ')
+      );
+      continue;
+    }
+    if (m.measureLater || m.status === 'later') {
+      lines.push(
+        [
+          step.id,
+          label,
+          role.role,
+          role.axis || '',
+          face,
+          '',
+          m.minMm != null ? fmtEvidence(m.minMm) : '',
+          m.maxMm != null ? fmtEvidence(m.maxMm) : '',
+          m.meanMm != null ? fmtEvidence(m.meanMm) : '',
+          m.safeMm != null ? fmtEvidence(m.safeMm) : '',
+          unit,
+          notes ? `${notes}; LATER` : 'LATER',
         ].join(' | ')
       );
       continue;
@@ -626,16 +704,17 @@ export function exportCadBimText(session, steps) {
     }
   }
   lines.push('', '# wall_plumb_panels');
-  if (scopeCad.modules.wall_plumb) {
-    for (const row of listWallPlumbResults(
-      session.measures || {},
-      clampQty(qCad.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE)
-    ).filter((r) => r.complete && r.result?.ok)) {
-      const r = row.result;
-      lines.push(
-        `# plumb_${row.n}: delta_x_mm=${r.deltaXMm}; H_mm=${r.heightMm}; mm_per_m=${r.mmPerM}; i_percent=${r.percent}`
-      );
-    }
+  for (const row of listWallPlumbResults(
+    session.measures || {},
+    clampQty(qCad.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE)
+  ).filter(
+    (r) => r.complete && r.result?.ok && (scopeCad.modules.wall_plumb || r.source === 'pro')
+  )) {
+    const r = row.result;
+    const tag = row.source === 'pro' ? `pro_wall_${row.n}` : `plumb_${row.n}`;
+    lines.push(
+      `# ${tag}: delta_x_mm=${r.deltaXMm}; H_mm=${r.heightMm}; mm_per_m=${r.mmPerM}; i_percent=${r.percent}`
+    );
   }
 
   return lines.join('\n');
@@ -653,7 +732,16 @@ export function exportCadBimJson(session, steps) {
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;
     const m = session.measures?.[step.id];
-    if (!m) continue;
+    if (!m) {
+      measures[step.id] = {
+        title: step.title,
+        catalog_title: step.title,
+        status: 'pending',
+        as_built_mm: null,
+        unit_storage: 'mm',
+      };
+      continue;
+    }
     const role = getMeasureRole(step.id);
     const title =
       m.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
@@ -681,7 +769,7 @@ export function exportCadBimJson(session, steps) {
       needs_recollect: m.needsRecollect,
       spread_accepted: Boolean(m.spreadAccepted),
       not_applicable: Boolean(m.notApplicable),
-      status: m.status || (m.notApplicable ? 'absent' : m.asBuiltMm != null ? 'ok' : 'pending'),
+      status: measureStatusKind(m),
       notes: m.notes || '',
       display: m.notApplicable
         ? 'AUSENTE / N/A'
@@ -715,25 +803,24 @@ export function exportCadBimJson(session, steps) {
           exceeds_longitudinal: row.result.exceedsLongitudinal,
         }))
     : [];
-  const wallPlumbs = scope.modules.wall_plumb
-    ? listWallPlumbResults(
-        session.measures || {},
-        clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE)
-      )
-        .filter((r) => r.complete && r.result?.ok)
-        .map((row) => ({
-          n: row.n,
-          delta_x_mm: row.deltaXMm,
-          height_mm: row.heightMm,
-          mm_per_m: row.result.mmPerM,
-          percent: row.result.percent,
-          ratio: row.result.ratioLabel,
-          degrees: row.result.degrees,
-          exceeds_mm_per_m: row.result.exceedsMmPerM,
-          exceeds_abs: row.result.exceedsAbs,
-          notes: row.notes || '',
-        }))
-    : [];
+  const wallPlumbs = listWallPlumbResults(
+    session.measures || {},
+    clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE)
+  )
+    .filter((r) => r.complete && r.result?.ok && (scope.modules.wall_plumb || r.source === 'pro'))
+    .map((row) => ({
+      n: row.n,
+      source: row.source || 'catalog',
+      delta_x_mm: row.deltaXMm,
+      height_mm: row.heightMm,
+      mm_per_m: row.result.mmPerM,
+      percent: row.result.percent,
+      ratio: row.result.ratioLabel,
+      degrees: row.result.degrees,
+      exceeds_mm_per_m: row.result.exceedsMmPerM,
+      exceeds_abs: row.result.exceedsAbs,
+      notes: row.notes || '',
+    }));
 
   return {
     format: 'asbuildo-cad-bim-v1',
@@ -785,6 +872,20 @@ export function exportCadBimJson(session, steps) {
     }),
     survey_scope: scope,
     design_tolerance_mm: s.designToleranceMm ?? 5,
+    opening_square_proofs: listOpeningSquareProofs(session).map((row) => ({
+      type: row.type,
+      n: Number(row.n),
+      id: row.id,
+      title: row.title,
+      source: row.source,
+      d1_mm: row.d1Mm,
+      d2_mm: row.d2Mm,
+      spread_mm: row.spreadMm,
+      square_ok: row.squareOk,
+      threshold_mm: row.thresholdMm,
+      d1_id: row.d1Id,
+      d2_id: row.d2Id,
+    })),
     pro_sequence: proSequenceForJson(session),
   };
 }
@@ -1055,6 +1156,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       <li><strong>Sessão:</strong> ${escapeHtml(session.id)}</li>
       <li><strong>Data:</strong> ${escapeHtml(session.createdAt)}</li>
       <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
+      <li><strong>Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
       <li><strong>Perfil:</strong> ${escapeHtml(scope.profileId)}</li>
     </ul>
   `;
@@ -1076,6 +1178,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       statusLabel = 'Pendente';
     } else if (m.notApplicable || m.status === 'absent') {
       statusLabel = 'Ausente/N/A';
+    } else if (m.measureLater || m.status === 'later') {
+      statusLabel = 'Medir depois';
     } else if (m.needsRecollect || m.asBuiltMm == null) {
       statusLabel = 'Recoleta';
       if (m.minMm != null) {
@@ -1092,7 +1196,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         if (delta.exceedsTolerance) rowClass = ' class="warn"';
       }
     }
-    return `<tr${rowClass}><td>[${escapeHtml(step.id)}] ${escapeHtml(itemTitle)}</td><td>${projetoCell}</td><td>${asBuiltCell}</td><td>${deltaCell}</td><td>${safeCell}</td><td>${escapeHtml(statusLabel)}</td></tr>`;
+    return `<tr${rowClass}><td>${escapeHtml(itemTitle)}</td><td>${projetoCell}</td><td>${asBuiltCell}</td><td>${deltaCell}</td><td>${safeCell}</td><td>${escapeHtml(statusLabel)}</td></tr>`;
   });
   const measuresHtml = `
     <div class="section">
@@ -1187,6 +1291,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       const svg = generateFloorPlanSvg(layout, listUnpositionedOpenings(session, measureSteps), {
         width: 520,
         height: 440,
+        positioned: listPositionedOpenings(session, measureSteps),
       });
       floorPlanHtml = `
     <div class="section">
@@ -1265,16 +1370,18 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 
   // --- Desnível de parede / desaprumo (NBR 15961-2) ---
   let wallPlumbHtml = '';
-  if (scope.modules.wall_plumb) {
+  {
     const q = scope.quantities || {};
     const plumbQty = clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE);
-    const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter((r) => r.complete);
+    const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter(
+      (r) => r.complete && (scope.modules.wall_plumb || r.source === 'pro')
+    );
     if (plumbs.length > 0) {
       const blocks = plumbs
         .map((row) =>
           escapeHtml(
             formatWallPlumbReport(row.result, {
-              wallLabel: `Pano ${row.n}`,
+              wallLabel: row.source === 'pro' ? `Parede ${row.n}` : `Pano ${row.n}`,
               directionNote: row.notes || undefined,
             })
           )
@@ -1460,4 +1567,66 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},250);});</script>
 </body>
 </html>`;
+}
+
+/**
+ * Pacote documental único (relatório + CSV + fotos amarradas + ofício).
+ * Um arquivo de texto — sem dependência de zip.
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ * @returns {string}
+ */
+export function buildSurveyPackText(session, steps) {
+  const trade = buildTradeCompleteness(session, steps);
+  const interferences = listInterferences(session);
+  const openingProofs = listOpeningSquareProofs(session);
+  const photos = Array.isArray(session.widePhotos) ? session.widePhotos : [];
+  const photoLines = photos.length
+    ? photos.map(
+        (p) => `- ${p.id} · ${p.fileName || 'foto'} · ponto=${p.stepId || '(sem amarração)'}`
+      )
+    : ['- (nenhuma foto ampla)'];
+  const interLines = interferences.length
+    ? interferences.map(
+        (row) =>
+          `- ${row.title} · parede=${row.hostWallId || 'não amarrada'} · as-built=${row.asBuiltMm ?? '—'} mm · fotos=${row.photoCount}`
+      )
+    : ['- (nenhuma interferência registrada)'];
+  const squareLines = openingProofs.length
+    ? openingProofs.map((row) => {
+        const verdict =
+          row.squareOk === true
+            ? 'OK'
+            : row.squareOk === false
+              ? `fora Δ=${row.spreadMm} mm`
+              : 'incompleto';
+        return `- ${row.title} · D1=${row.d1Mm ?? '—'} · D2=${row.d2Mm ?? '—'} · ${verdict}`;
+      })
+    : ['- (nenhuma prova de esquadro de vão)'];
+  const tradeLines = trade.items.map((it) => `- [${it.ok ? 'ok' : 'falta'}] ${it.title}`);
+  return [
+    'ASBUILDO — PACOTE DO LEVANTAMENTO',
+    formatSurveyDocumentHeader(session),
+    `Responsável: ${session.surveyorName || 'Não informado'}`,
+    `Cômodo: ${session.roomName || session.basicDescription || session.id}`,
+    `Completude de ofício: ${trade.summaryLine}`,
+    '',
+    '— Conferência de ofício —',
+    ...tradeLines,
+    '',
+    '— Interferências —',
+    ...interLines,
+    '',
+    '— Esquadro dos vãos —',
+    ...squareLines,
+    '',
+    '— Fotos amplas —',
+    ...photoLines,
+    '',
+    '— Relatório —',
+    exportHumanReport(session, steps),
+    '',
+    '— CSV —',
+    exportMeasuresCsv(session, steps),
+  ].join('\n');
 }

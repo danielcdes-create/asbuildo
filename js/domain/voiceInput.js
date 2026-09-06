@@ -80,3 +80,36 @@ function hasLeftoverQuantity(rest) {
   if (!rest) return false;
   return /\d/.test(rest) || NUMBER_WORDS.test(rest);
 }
+
+/**
+ * Preenche a primeira leitura vazia só depois da confirmação (C1).
+ * @param {{ r1?: string, r2?: string, r3?: string }} readings
+ * @param {string} fieldText
+ * @returns {{ ok: true, r1: string, r2: string, r3: string, filled: 'r1'|'r2'|'r3' }
+ *          | { ok: false, reason: string, r1: string, r2: string, r3: string }}
+ */
+export function fillNextEmptyReading(readings, fieldText) {
+  const r1 = String(readings?.r1 ?? '');
+  const r2 = String(readings?.r2 ?? '');
+  const r3 = String(readings?.r3 ?? '');
+  const text = String(fieldText ?? '').trim();
+  if (!text) return { ok: false, reason: 'empty', r1, r2, r3 };
+  if (!r1.trim()) return { ok: true, r1: text, r2, r3, filled: 'r1' };
+  if (!r2.trim()) return { ok: true, r1, r2: text, r3, filled: 'r2' };
+  if (!r3.trim()) return { ok: true, r1, r2, r3: text, filled: 'r3' };
+  return { ok: false, reason: 'full', r1, r2, r3 };
+}
+
+/**
+ * Apaga só a última leitura preenchida do trio (C4). Não toca as-built gravado.
+ * @param {{ r1?: string, r2?: string, r3?: string }} readings
+ */
+export function clearLastFilledReading(readings) {
+  const r1 = String(readings?.r1 ?? '');
+  const r2 = String(readings?.r2 ?? '');
+  const r3 = String(readings?.r3 ?? '');
+  if (r3.trim()) return { ok: true, r1, r2, r3: '', cleared: /** @type {const} */ ('r3') };
+  if (r2.trim()) return { ok: true, r1, r2: '', r3, cleared: /** @type {const} */ ('r2') };
+  if (r1.trim()) return { ok: true, r1: '', r2, r3, cleared: /** @type {const} */ ('r1') };
+  return { ok: false, reason: 'empty', r1, r2, r3 };
+}

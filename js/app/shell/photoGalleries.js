@@ -8,6 +8,7 @@ import {
   listClarifiedPhotos,
   addWidePhoto,
   removeWidePhoto,
+  bindWidePhotoToStep,
   addClarifiedPhoto,
   removeClarifiedPhoto,
   removeStepAttachment,
@@ -21,6 +22,7 @@ import { fillPhotoGallery } from '../../ui/photoThumbs.js';
 import { openPhotoLightbox } from '../../ui/lightboxController.js';
 import { openPhotoAnnotator } from '../../ui/photoAnnotator.js';
 import { stepsForSession } from '../sessionHelpers.js';
+import { listBindablePhotoTargets } from '../../domain/surveyDocument.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api — bag mutável do shell (métodos resolvidos em tempo de chamada)
@@ -31,9 +33,19 @@ export function createPhotoGalleries(api) {
   document.addEventListener('click', (ev) => {
     const t = /** @type {HTMLElement} */ (ev.target);
     const btn = t?.closest?.('[data-action="run-ai-pipeline"]');
-    if (!btn) return;
-    ev.preventDefault();
-    void api.onAiPipeline?.();
+    if (btn) {
+      ev.preventDefault();
+      void api.onAiPipeline?.();
+      return;
+    }
+    const stripHead = t?.closest?.('#session-photos-strip-guide .session-photos-strip-head');
+    if (stripHead && !t.closest?.('.info-tip-btn, .info-tip-panel')) {
+      const strip = stripHead.closest('.session-photos-strip');
+      const panel = $('panel-guide');
+      if (panel?.classList.contains('is-collecting') && strip) {
+        strip.classList.toggle('is-expanded');
+      }
+    }
   });
 
   function buildWideLightboxItems() {
@@ -64,6 +76,37 @@ export function createPhotoGalleries(api) {
   function persistAndSyncPhotos() {
     api.persist();
     void api.library?.pushActiveToSync?.({ includePhoto: true });
+  }
+
+  /**
+   * @param {number} photoIndex
+   */
+  function syncPhotoBindSelect(photoIndex) {
+    const wrap = $('photo-lightbox-bind-wrap');
+    const sel = /** @type {HTMLSelectElement|null} */ ($('photo-lightbox-bind'));
+    if (!wrap || !sel) return;
+    const photos = listWidePhotos(getSession());
+    const photo = photos[photoIndex];
+    if (!photo) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    const targets = listBindablePhotoTargets(stepsForSession(getSession()));
+    const current = photo.stepId || '';
+    sel.innerHTML = `<option value="">Cômodo (sem ponto)</option>${targets
+      .slice(0, 80)
+      .map(
+        (t) =>
+          `<option value="${String(t.id).replace(/"/g, '&quot;')}"${t.id === current ? ' selected' : ''}>${String(t.title).replace(/</g, '&lt;')}</option>`
+      )
+      .join('')}`;
+    sel.onchange = () => {
+      store.setState({
+        session: bindWidePhotoToStep(getSession(), photo.id, sel.value || null),
+      });
+      persistAndSyncPhotos();
+    };
   }
 
   function lightboxHandlersForKind(kind) {
@@ -97,9 +140,11 @@ export function createPhotoGalleries(api) {
       removable: true,
       className: 'wide-photo-thumb',
       ariaPrefix: 'Abrir foto',
-      emptyHtml:
-        '<p class="step-photo-empty">Nenhuma foto ainda. Adicione 1 a 5 fotos no sentido <strong>anti-horário desde a entrada</strong>.</p>',
-      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide')),
+      emptyHtml: '<p class="step-photo-empty">Nenhuma foto ainda.</p>',
+      onOpen: (idx, el) => {
+        openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide'));
+        syncPhotoBindSelect(idx);
+      },
       onRemove: (id) => {
         store.setState({ session: removeWidePhoto(getSession(), id) });
         persistAndSyncPhotos();
@@ -218,7 +263,10 @@ export function createPhotoGalleries(api) {
         opts.emptyHtml !== undefined
           ? opts.emptyHtml
           : '<p class="session-photos-empty">Ainda sem croqui Imagine. Rode “Analisar fotos…” no início.</p>',
-      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('clarified')),
+      onOpen: (idx, el) => {
+        $('photo-lightbox-bind-wrap')?.classList.add('hidden');
+        openPhotoLightbox(items, idx, el, lightboxHandlersForKind('clarified'));
+      },
       onRemove: (id) => {
         store.setState({ session: removeClarifiedPhoto(getSession(), id) });
         persistAndSyncPhotos();
@@ -250,7 +298,10 @@ export function createPhotoGalleries(api) {
       className: 'wide-photo-thumb',
       ariaPrefix: 'Abrir original',
       emptyHtml: '<p class="session-photos-empty">Sem fotos originais.</p>',
-      onOpen: (idx, el) => openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide')),
+      onOpen: (idx, el) => {
+        openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide'));
+        syncPhotoBindSelect(idx);
+      },
       onRemove: (id) => {
         store.setState({ session: removeWidePhoto(getSession(), id) });
         persistAndSyncPhotos();
@@ -303,8 +354,7 @@ export function createPhotoGalleries(api) {
       removable: true,
       className: 'step-photo-thumb',
       ariaPrefix: 'Foto da etapa',
-      emptyHtml:
-        '<p class="step-photo-empty">Nenhuma foto nesta etapa ainda. Use “+ Anexar foto(s)” para croqui ou ângulos.</p>',
+      emptyHtml: '<p class="step-photo-empty">Nenhuma foto nesta etapa.</p>',
       onOpen: (idx, el) =>
         openPhotoLightbox(items, idx, el, {
           onAnnotate: (index) => onAnnotateStepAttachment(stepId, index),

@@ -232,11 +232,13 @@ for (const d of Object.values(MODULE_DEFS)) {
   const steps = getMeasureSteps(s3.surveyScope);
   const human = exportHumanReport(s3, steps);
   if (/fridge_1_width/.test(human)) fail('export lists fridge on generic');
-  if (!/wall_1_length/.test(human)) fail('export missing wall');
+  if (!/Parede 1|comprimento/i.test(human)) fail('export missing wall');
+  if (/\[wall_1_length\]/.test(human)) fail('human report leaked raw id');
   if (!/ANTI-HORÁR|anti-horár|Int|Lint|convenção|Convenção/i.test(human)) {
     warn('export missing convention/face language');
   }
   const json = exportCadBimJson(s3, steps);
+  if (!json.measures?.wall_1_length) fail('json missing wall');
   if (!json.survey_scope) fail('json no survey_scope');
   if (!Array.isArray(json.floor_level_pairs)) fail('json no floor_level_pairs');
   if (!Array.isArray(json.wall_plumbs)) fail('json no wall_plumbs');

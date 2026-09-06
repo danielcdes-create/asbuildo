@@ -212,12 +212,11 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page, { description: 'Aceite de spread' });
-      // O guia de primeiro uso nasce no Guiado, cujas primeiras etapas são
-      // de preparação/notas — avança até a primeira etapa de medida.
-      let guard = 0;
-      while (guard++ < 20 && !(await page.isVisible('#r1'))) {
-        await page.click('#btn-next');
-      }
+      // Repeat (mesmo ponto): offset da porta — paredes/pé-direito agora são
+      // amostragem espacial e NÃO pedem recoleta por variação de 40 mm.
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[aria-label*="distância até canto"]');
+      await page.waitForSelector('#r1');
       assert.equal(await page.isVisible('#r1'), true, 'chegou a uma etapa de medida');
       // Laser + leituras dispersas → recoleta com a válvula de escape.
       await page.click('#inst-d9');
@@ -286,6 +285,118 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       );
       assert.equal(freeListHidden, false);
       assert.equal(stepViewHidden, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Guiado: Confirmar e avançar deixa Leitura 1 da próxima medida na viewport', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await page.fill('#r1', '3000');
+      await page.fill('#r2', '3000');
+      await page.fill('#r3', '3000');
+      await page.click('#btn-field-confirm');
+      await page.waitForFunction(
+        () => /Parede 2/.test(document.getElementById('step-title')?.textContent || ''),
+        null,
+        { timeout: 8000 }
+      );
+      const box = await page.locator('#r1').boundingBox();
+      assert.ok(box, 'r1 visível');
+      assert.ok(
+        box.y >= 0 && box.y + box.height <= 844,
+        `r1 fora da viewport após avançar: y=${box.y} h=${box.height}`
+      );
+      const collecting = await page.evaluate(() =>
+        document.getElementById('panel-guide')?.classList.contains('is-collecting')
+      );
+      assert.equal(collecting, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Lista livre: abrir uma medida já foca o campo de coleta na viewport', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.addInitScript(() => {
+        localStorage.setItem('asbuildo_onboarding_done_v1', '1');
+      });
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('.free-guide-row[data-step-id="wall_1_length"]');
+      await page.waitForSelector('#guide-step-view:not(.hidden)');
+      const box = await page.locator('#r1').boundingBox();
+      assert.ok(box, 'r1 visível');
+      assert.ok(
+        box.y >= 0 && box.y + box.height <= 844,
+        `r1 fora da viewport ao abrir da lista: y=${box.y} h=${box.height}`
+      );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Guiado: parede espacial mostra 3 pontos, banner e croquis/originais visíveis', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await page.waitForSelector('#r1');
+      assert.match(await page.textContent('#label-r1'), /Base \(NPA|Ponto 1/);
+      assert.match(await page.textContent('#label-r2'), /Meio \(bancada\)|Ponto 2/);
+      assert.match(await page.textContent('#label-r3'), /Alto \(aéreos\)|Ponto 3/);
+      const hint = page.locator('#spatial-sample-hint');
+      assert.equal(await hint.isVisible(), true);
+      assert.match(await hint.textContent(), /móveis planejados|apertado/i);
+      assert.match(await page.textContent('#step-how'), /3 alturas|pontos distintos/i);
+      const stripDisplay = await page.evaluate(() => {
+        const body = document.querySelector(
+          '#session-photos-strip-guide .session-photos-strip-body'
+        );
+        return body ? globalThis.getComputedStyle(body).display : 'missing';
+      });
+      assert.notEqual(stripDisplay, 'none');
+      assert.notEqual(stripDisplay, 'missing');
+      const thumbs = await page.locator('#guide-wide-gallery .wide-photo-thumb').count();
+      assert.ok(thumbs >= 1, 'original da intake visível no guia');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Lista livre: 3 pontos + Próxima da lista abre a próxima coleta', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await page.addInitScript(() => {
+        localStorage.setItem('asbuildo_onboarding_done_v1', '1');
+      });
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('.free-guide-row[data-step-id="wall_1_length"]');
+      await page.waitForSelector('#guide-step-view:not(.hidden)');
+      assert.match(await page.textContent('#label-r1'), /Base \(NPA|Ponto 1/);
+      assert.equal(await page.locator('#spatial-sample-hint').isVisible(), true);
+      const advance = page.locator('#btn-advance-sequence');
+      assert.equal(await advance.isVisible(), true);
+      assert.match(await advance.textContent(), /Próxima da lista/);
+      await advance.click();
+      await page.waitForFunction(
+        () =>
+          document.getElementById('step-title')?.textContent &&
+          !/Parede 1/.test(document.getElementById('step-title').textContent)
+      );
+      const stillForm = await page.evaluate(
+        () => document.getElementById('guide-step-view')?.classList.contains('hidden') === false
+      );
+      assert.equal(stillForm, true);
     } finally {
       await page.close();
     }
