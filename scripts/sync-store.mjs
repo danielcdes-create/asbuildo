@@ -3,11 +3,16 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
+import {
+  buildSessionFile,
+  mergeStoredSessionMedia,
+  parseSessionFile,
+  shouldPruneStoredMedia,
+} from '../js/domain/sessionFile.js';
 import { hydrateSession } from '../js/domain/session.js';
 import { entryFromSession } from '../js/domain/sessionLibrary.js';
 import { unionCustomProfiles } from '../js/domain/profiles.js';
-import { MAX_STORE_SNAPSHOTS } from './mongo-documents.mjs';
+import { MAX_STORE_SNAPSHOTS, rawSessionFromSyncBody } from './mongo-documents.mjs';
 
 export const DEFAULT_SYNC_DIR = '.asbuildo-data';
 export const SYNC_TOKEN_MIN_LENGTH = 16;
@@ -96,16 +101,29 @@ export function createSyncStore(rootDir) {
 
   /**
    * @param {unknown} body
-   * @param {{ libraryMeta?: { title?: string, projectId?: string, projectName?: string } }} [opts]
+   * @param {{ libraryMeta?: { title?: string, projectId?: string, projectName?: string }, pruneMedia?: boolean }} [opts]
    */
   async function putSession(body, opts = {}) {
     const parsed = parseSessionFile(body);
     if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 };
-    const session = parsed.session;
-    if (!isSafeSessionId(session.id)) {
+    const parsedSession = parsed.session;
+    if (!isSafeSessionId(parsedSession.id)) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
     }
     await ensureLayout();
+    const rawSession = rawSessionFromSyncBody(body, parsedSession);
+    /** @type {import('../js/domain/session.js').Session|null} */
+    let previous = null;
+    try {
+      const existing = await fs.readFile(sessionPath(parsedSession.id), 'utf8');
+      const prevParsed = parseSessionFile(existing);
+      if (prevParsed.ok) previous = prevParsed.session;
+    } catch {
+      /* primeiro PUT deste id */
+    }
+    const prune = shouldPruneStoredMedia(rawSession, opts);
+    const mergedRaw = mergeStoredSessionMedia(rawSession, previous, { prune });
+    const session = hydrateSession(mergedRaw);
     const envelope = buildSessionFile(session, { includePhoto: true });
     await fs.writeFile(sessionPath(session.id), JSON.stringify(envelope, null, 2), 'utf8');
     const library = await readLibrary();

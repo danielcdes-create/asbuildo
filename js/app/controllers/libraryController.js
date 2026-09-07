@@ -751,7 +751,8 @@ export function createLibraryController(store, deps) {
         const parsed = parseSessionFile(body);
         if (!parsed.ok) continue;
         const imported = await sanitizeSessionMedia(parsed.session);
-        const saved = deps.storage.saveSessionToLibrary(imported);
+        const upsert = deps.storage.upsertSessionInLibrary || deps.storage.saveSessionToLibrary;
+        const saved = upsert(imported);
         if (!saved?.ok) continue;
         if (entry.title) deps.storage.renameLibraryEntry(imported.id, entry.title);
         if (entry.projectId) {

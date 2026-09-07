@@ -275,6 +275,7 @@ describe('libraryController push/pull contra /api/sync', () => {
     const remote = b.storage.loadSessionById(session.id);
     assert.equal(remote.measures.wall_1_length.asBuiltMm, 2800);
     assert.equal(b.store.getState().session.id, empty.id);
+    assert.equal(lib.activeId, empty.id);
   });
 
   it('excluir cômodo apaga no store remoto e o syncOnlineNow não ressuscita', async () => {

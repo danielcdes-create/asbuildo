@@ -519,14 +519,18 @@ function writeSessionToLibrary(session, store, opts = {}) {
   if (!wrote.ok) return { ok: false, error: wrote.error };
 
   const savedSession = wrote.session;
-  // Espelho legado enxuto (sem foto/anexos) — alivia cota; corpo completo no bodyKey
-  const mirrorPayload = leanMirrorSession(savedSession);
-  const mirror = writeSessionBody(local, STORAGE_KEY, mirrorPayload);
-  if (!mirror.ok && !wrote.photoStripped) {
-    // espelho falhou; corpo principal ok — não rebaixa a sessão ativa
+  const lib = loadLibrary(local);
+  const promoteActive = opts.promoteActive !== false;
+  const nextActiveId = promoteActive ? savedSession.id : lib.activeId || null;
+  // Espelho legado = cômodo ativo. Pull de ausentes não pode sobrescrever.
+  if (nextActiveId === savedSession.id) {
+    const mirrorPayload = leanMirrorSession(savedSession);
+    const mirror = writeSessionBody(local, STORAGE_KEY, mirrorPayload);
+    if (!mirror.ok && !wrote.photoStripped) {
+      // espelho falhou; corpo principal ok — não rebaixa a sessão ativa
+    }
   }
 
-  const lib = loadLibrary(local);
   const prev = (lib.entries || []).find((e) => e.id === savedSession.id);
   const entry = entryFromSession(savedSession);
   // Se a sessão tem roomName explícito, o título da lista acompanha o nome
@@ -548,7 +552,7 @@ function writeSessionToLibrary(session, store, opts = {}) {
   }
   const others = (lib.entries || []).filter((e) => e.id !== savedSession.id);
   const next = {
-    activeId: savedSession.id,
+    activeId: nextActiveId,
     entries: [entry, ...others].sort((a, b) =>
       String(b.updatedAt).localeCompare(String(a.updatedAt))
     ),
@@ -574,6 +578,20 @@ export function saveSessionToLibrary(session, store) {
   return writeSessionToLibrary(session, store, {
     mergeExisting: true,
     preserveExistingTitle: true,
+    promoteActive: true,
+  });
+}
+
+/**
+ * Grava/atualiza o cômodo no índice sem torná-lo o ativo (pull de ausentes).
+ * @param {import('./session.js').Session} session
+ * @param {Storage|null} [store]
+ */
+export function upsertSessionInLibrary(session, store) {
+  return writeSessionToLibrary(session, store, {
+    mergeExisting: true,
+    preserveExistingTitle: true,
+    promoteActive: false,
   });
 }
 

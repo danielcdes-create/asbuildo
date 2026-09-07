@@ -94,6 +94,44 @@ describe('sync-store CRUD', () => {
     assert.equal(empty.entries.length, 0);
   });
 
+  it('put sem bytes (keepPhotoMeta) não apaga JPEG; exclusão no meta remove', async () => {
+    let session = createSession();
+    session = { ...session, roomName: 'Anotacao disco' };
+    const a = addWidePhoto(session, { dataUrl: TINY_PNG, fileName: 'a.png' });
+    assert.equal(a.ok, true);
+    session = a.session;
+    const ids = session.widePhotos.map((p) => p.id);
+    assert.equal(ids.length, 1);
+
+    const first = await store.putSession(buildSessionFile(session, { includePhoto: true }));
+    assert.equal(first.ok, true, first.error);
+
+    const metaOnly = buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true });
+    assert.doesNotMatch(JSON.stringify(metaOnly.session.widePhotos), /data:image/);
+    const kept = await store.putSession(metaOnly);
+    assert.equal(kept.ok, true, kept.error);
+    const still = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(still.envelope.session.widePhotos.length, 1);
+    assert.match(still.envelope.session.widePhotos[0].dataUrl, /^data:image/);
+
+    const quotaEmpty = buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true });
+    quotaEmpty.session.widePhotos = [];
+    quotaEmpty.session.clarifiedPhotos = [];
+    const quotaPut = await store.putSession(quotaEmpty);
+    assert.equal(quotaPut.ok, true, quotaPut.error);
+    const afterQuota = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(afterQuota.envelope.session.widePhotos.length, 1);
+
+    session = { ...session, widePhotos: [] };
+    const afterDelete = await store.putSession(
+      buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true }),
+      { pruneMedia: true }
+    );
+    assert.equal(afterDelete.ok, true, afterDelete.error);
+    const gone = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(gone.envelope.session.widePhotos.length, 0);
+  });
+
   it('put rejeita ID inseguro e get 404 de id desconhecido', async () => {
     const bad = await store.putSession({
       format: 'asbuildo-session-v1',

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   bootstrapLibrary,
   saveSessionToLibrary,
+  upsertSessionInLibrary,
   loadSessionById,
   loadLibrary,
   deleteSessionFromLibrary,
@@ -89,6 +90,26 @@ describe('biblioteca multi-sessão', () => {
     assert.ok(loaded);
     assert.equal(loaded.measures.wall_1_length.asBuiltMm, 4000);
     assert.equal(loadLibrary(store).activeId, a.id);
+  });
+
+  it('upsertSessionInLibrary grava o cômodo sem promover activeId nem o espelho', () => {
+    const store = mockStorage();
+    let open = createSession({ profileId: 'generic' });
+    open = setBasicDescription(open, 'Aberto');
+    saveSessionToLibrary(open, store);
+    assert.equal(loadLibrary(store).activeId, open.id);
+
+    let missing = createSession({ profileId: 'generic' });
+    missing = setBasicDescription(missing, 'Puxado');
+    missing = recordTripleMeasure(missing, 'wall_1_length', 2100, 2100, 2100).session;
+    const up = upsertSessionInLibrary(missing, store);
+    assert.equal(up.ok, true);
+    const lib = loadLibrary(store);
+    assert.equal(lib.activeId, open.id);
+    assert.ok(lib.entries.some((e) => e.id === missing.id));
+    assert.equal(loadSessionById(missing.id, store).measures.wall_1_length.asBuiltMm, 2100);
+    const mirror = JSON.parse(store.getItem(STORAGE_KEY));
+    assert.equal(mirror.id, open.id);
   });
 
   it('migra STORAGE_KEY legado para biblioteca', () => {

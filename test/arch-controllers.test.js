@@ -186,6 +186,60 @@ describe('ARCH-01 controllers', () => {
     }
   });
 
+  it('privacyAi onAiPipeline não grava croquis no cômodo se a sessão mudou durante o fetch', async () => {
+    const previousLocalStorage = globalThis.localStorage;
+    globalThis.localStorage = mockStorage();
+    try {
+      const SAFE_PNG_DATA_URL =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let session = createSession({ profileId: 'essential' });
+      session = setWidePhoto(session, SAFE_PNG_DATA_URL);
+      const store = createAppStore({ session, aiPipelineRunning: false });
+      const other = createSession({ profileId: 'generic' });
+      const network = createNetworkAdapter({
+        fetch: async (url) => {
+          if (String(url).includes('/api/ai/pipeline')) {
+            store.setState({
+              session: other,
+              lastAiAnalysis: null,
+              lastAiSuggestedScope: null,
+            });
+            return new Response(
+              JSON.stringify({
+                ok: true,
+                clarified: [{ sourceIndex: 0, dataUrl: SAFE_PNG_DATA_URL, url: null }],
+                analysis: { summary: 'não deve vazar', confidence: 0.9 },
+                suggestedScope: { profileId: 'essential' },
+              }),
+              { status: 200, headers: { 'Content-Type': 'application/json' } }
+            );
+          }
+          return new Response('{}');
+        },
+      });
+      let persistCalls = 0;
+      const privacy = createPrivacyAiController(store, {
+        network,
+        persist: () => {
+          persistCalls += 1;
+          return { ok: true };
+        },
+        confirm: () => true,
+      });
+      const result = await privacy.onAiPipeline();
+      assert.equal(result.ok, false);
+      assert.equal(result.reason, 'session_switched');
+      assert.equal(store.getState().session.id, other.id);
+      assert.equal((store.getState().session.clarifiedPhotos || []).length, 0);
+      assert.equal(store.getState().lastAiAnalysis, null);
+      assert.equal(store.getState().lastAiSuggestedScope, null);
+      assert.equal(persistCalls, 0);
+      assert.equal(store.getState().aiPipelineRunning, false);
+    } finally {
+      globalThis.localStorage = previousLocalStorage;
+    }
+  });
+
   it('privacyAi refreshAiStatus: 403 (modo LAN, /api/ai/status loopback-only) vira mensagem lanBlocked específica, não a genérica de servidor não alcançado', async () => {
     // Achado do uso real no celular: um peer LAN recebe 403 do gate
     // loopback-only de scripts/dev-server.mjs para /api/ai/*. Antes, isso

@@ -6,12 +6,16 @@ import {
   parseSessionFile,
   sessionFileName,
   SESSION_FILE_FORMAT,
+  sessionListsMediaMeta,
+  shouldPruneStoredMedia,
+  mergeStoredSessionMedia,
 } from '../js/domain/sessionFile.js';
 import {
   createSession,
   recordTripleMeasure,
   setBasicDescription,
   setWidePhoto,
+  addWidePhoto,
 } from '../js/domain/session.js';
 
 const FAKE =
@@ -93,5 +97,25 @@ describe('arquivo de sessão JSON', () => {
     assert.match(name, /^asbuildo-sessao_/);
     assert.match(name, /\.json$/);
     assert.doesNotMatch(name, /[\\/:*?"<>|]/);
+  });
+
+  it('keepPhotoMeta: stubs restauram bytes; lista vazia sem prune não apaga', () => {
+    let s = createSession();
+    s = addWidePhoto(s, { dataUrl: FAKE, fileName: 'a.png' }).session;
+    const id = s.widePhotos[0].id;
+    const stubs = buildSessionFile(s, { includePhoto: false, keepPhotoMeta: true }).session;
+    assert.equal(sessionListsMediaMeta(stubs), true);
+    assert.equal(shouldPruneStoredMedia(stubs), true);
+    const restored = mergeStoredSessionMedia(stubs, s, { prune: true });
+    assert.equal(restored.widePhotos[0].id, id);
+    assert.equal(restored.widePhotos[0].dataUrl, FAKE);
+
+    const empty = { ...stubs, widePhotos: [], clarifiedPhotos: [], measures: s.measures };
+    assert.equal(sessionListsMediaMeta(empty), false);
+    assert.equal(shouldPruneStoredMedia(empty), false);
+    assert.equal(shouldPruneStoredMedia(empty, { pruneMedia: true }), true);
+    const kept = mergeStoredSessionMedia(empty, s, { prune: false });
+    assert.equal(kept.widePhotos.length, 1);
+    assert.equal(kept.widePhotos[0].dataUrl, FAKE);
   });
 });

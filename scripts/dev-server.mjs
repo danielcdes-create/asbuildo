@@ -1086,6 +1086,7 @@ async function handleSyncApi(req, res, ctx) {
     }
     const put = await ctx.syncStore.putSession(body, {
       libraryMeta: body && typeof body === 'object' ? body.libraryMeta : undefined,
+      pruneMedia: includePhoto,
     });
     if (!put.ok) {
       sendJson(res, put.status || 400, { ok: false, error: put.error });

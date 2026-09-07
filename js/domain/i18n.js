@@ -335,6 +335,10 @@ const STATIC_STRINGS = {
     'pt-BR': 'Falha no pipeline IA. Continue com perfil/módulos manuais.',
     'en-US': 'AI pipeline failed. Continue with manual profile/modules.',
   },
+  'ai.pipeline.sessionSwitched': {
+    'pt-BR': 'Análise ignorada: o cômodo mudou enquanto a IA rodava.',
+    'en-US': 'Analysis ignored: the room changed while AI was running.',
+  },
   'photo.persist.fail': {
     'pt-BR': 'Falha ao gravar a foto no navegador.',
     'en-US': 'Failed to save the photo in the browser.',

@@ -16,6 +16,7 @@ import {
   snapshotToMongoDoc,
   splitSessionForMongo,
 } from './mongo-documents.mjs';
+import { mergeStoredSessionMedia, shouldPruneStoredMedia } from '../js/domain/sessionFile.js';
 import { unionCustomProfiles } from '../js/domain/profiles.js';
 import { getAsbuildoDb } from './mongo-client.mjs';
 
@@ -87,7 +88,7 @@ export async function createMongoStore(opts = {}) {
 
   /**
    * @param {unknown} body
-   * @param {{ libraryMeta?: { title?: string, projectId?: string, projectName?: string } }} [putOpts]
+   * @param {{ libraryMeta?: { title?: string, projectId?: string, projectName?: string }, pruneMedia?: boolean }} [putOpts]
    */
   async function putSession(body, putOpts = {}) {
     const parsed = parseSessionFile(body);
@@ -97,10 +98,7 @@ export async function createMongoStore(opts = {}) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
     }
     const rawSession = rawSessionFromSyncBody(body, parsedSession);
-    const prev = await sessions.findOne(
-      { _id: rawSession.id },
-      { projection: { createdAt: 1, projectId: 1, projectName: 1, title: 1 } }
-    );
+    const prev = await sessions.findOne({ _id: rawSession.id });
     // Mesmo contrato do sync-store em disco: campo omitido em libraryMeta
     // NÃO apaga obra/título já gravados no Atlas (auto-sync manda só o que
     // o aparelho tem; um PUT sem meta não pode desvincular o cômodo).
@@ -111,9 +109,14 @@ export async function createMongoStore(opts = {}) {
       projectId: incoming.projectId !== undefined ? incoming.projectId : prev?.projectId,
       projectName: incoming.projectName !== undefined ? incoming.projectName : prev?.projectName,
     };
+    const prune = shouldPruneStoredMedia(rawSession, putOpts);
+    const forSplit =
+      !prune && prev?.body
+        ? mergeStoredSessionMedia(rawSession, prev.body, { prune: false })
+        : rawSession;
     let split;
     try {
-      split = splitSessionForMongo(rawSession, libraryMeta);
+      split = splitSessionForMongo(forSplit, libraryMeta);
     } catch (error) {
       return {
         ok: false,
@@ -127,10 +130,13 @@ export async function createMongoStore(opts = {}) {
     for (const row of split.media) {
       await media.replaceOne({ _id: row._id }, row, { upsert: true });
     }
-    await media.deleteMany({
-      sessionId: rawSession.id,
-      _id: { $nin: split.referencedMediaIds || [] },
-    });
+    const referenced = split.referencedMediaIds || [];
+    if (prune) {
+      await media.deleteMany({
+        sessionId: rawSession.id,
+        _id: { $nin: referenced },
+      });
+    }
     const nextProjectId = split.sessionDoc.projectId || null;
     if (prevProjectId && prevProjectId !== nextProjectId) {
       await rebuildOneProject(prevProjectId, '');

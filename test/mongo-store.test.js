@@ -210,6 +210,20 @@ describe('mongo-store CRUD', () => {
     const one = await store.getSession(session.id, { includePhoto: true });
     assert.equal(one.envelope.session.widePhotos.length, 1);
     assert.equal(one.envelope.session.widePhotos[0].id, ids[0]);
+
+    const quotaEmpty = buildSessionFile(session, { includePhoto: false, keepPhotoMeta: true });
+    quotaEmpty.session.widePhotos = [];
+    quotaEmpty.session.clarifiedPhotos = [];
+    const quotaPut = await store.putSession(quotaEmpty);
+    assert.equal(quotaPut.ok, true, quotaPut.error);
+    const afterQuota = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(afterQuota.envelope.session.widePhotos.length, 1);
+    assert.equal(afterQuota.envelope.session.widePhotos[0].id, ids[0]);
+
+    const wipe = await store.putSession(quotaEmpty, { pruneMedia: true });
+    assert.equal(wipe.ok, true, wipe.error);
+    const emptyMedia = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(emptyMedia.envelope.session.widePhotos.length, 0);
   });
 
   it('put subsequente preserva projectId anterior se libraryMeta omitido (paridade com sync-store)', async () => {

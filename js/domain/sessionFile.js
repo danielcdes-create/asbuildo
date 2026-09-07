@@ -4,6 +4,7 @@
  */
 
 import { hydrateSession, SESSION_SCHEMA_VERSION } from './session.js';
+import { isSafeImageDataUrl } from './mediaPolicy.js';
 
 export const SESSION_FILE_FORMAT = 'asbuildo-session-v1';
 export const STORAGE_KEY = 'asbuildo_session_v1';
@@ -59,6 +60,139 @@ export function buildSessionFile(session, opts = {}) {
       ...body,
       sessionSchemaVersion: body?.sessionSchemaVersion ?? SESSION_SCHEMA_VERSION,
     },
+  };
+}
+
+/**
+ * Envelope keepPhotoMeta (ids com dataUrl vazio) ou anexos com id.
+ * Lista vazia = bytes omitidos / cota — não é exclusão.
+ * @param {object|null|undefined} session
+ */
+export function sessionListsMediaMeta(session) {
+  if (!session || typeof session !== 'object') return false;
+  const photos = [...(session.widePhotos || []), ...(session.clarifiedPhotos || [])];
+  if (photos.some((p) => p && typeof p === 'object' && p.id)) return true;
+  const measures = session.measures && typeof session.measures === 'object' ? session.measures : {};
+  for (const entry of Object.values(measures)) {
+    if ((entry?.attachments || []).some((a) => a && typeof a === 'object' && a.id)) return true;
+  }
+  return false;
+}
+
+/**
+ * PUT com bytes (`includePhoto`) ou stubs keepPhotoMeta: pode podar.
+ * PUT sem ids (cota / auto-sync vazio): não podar.
+ * @param {object|null|undefined} rawSession
+ * @param {{ pruneMedia?: boolean }} [opts]
+ */
+export function shouldPruneStoredMedia(rawSession, opts = {}) {
+  return opts.pruneMedia === true || sessionListsMediaMeta(rawSession);
+}
+
+/**
+ * @param {object|null|undefined} incoming
+ * @param {Map<string, object>} prevById
+ */
+function restorePhotoBytes(incoming, prevById) {
+  if (!incoming || typeof incoming !== 'object') return null;
+  const id = typeof incoming.id === 'string' ? incoming.id : '';
+  const dataUrl = isSafeImageDataUrl(incoming.dataUrl)
+    ? incoming.dataUrl
+    : (id && prevById.get(id)?.dataUrl) || null;
+  if (!isSafeImageDataUrl(dataUrl)) return null;
+  return { ...incoming, dataUrl };
+}
+
+/**
+ * @param {unknown} incomingList
+ * @param {unknown} previousList
+ */
+function mergePhotoList(incomingList, previousList) {
+  /** @type {Map<string, object>} */
+  const prevById = new Map();
+  if (Array.isArray(previousList)) {
+    for (const p of previousList) {
+      if (p && typeof p === 'object' && typeof p.id === 'string' && p.id) prevById.set(p.id, p);
+    }
+  }
+  /** @type {object[]} */
+  const out = [];
+  if (!Array.isArray(incomingList)) return out;
+  for (const p of incomingList) {
+    const restored = restorePhotoBytes(p, prevById);
+    if (restored) out.push(restored);
+  }
+  return out;
+}
+
+/**
+ * @param {object|null|undefined} incomingMeasures
+ * @param {object|null|undefined} previousMeasures
+ * @param {boolean} prune
+ */
+function mergeMeasureAttachments(incomingMeasures, previousMeasures, prune) {
+  const inc = incomingMeasures && typeof incomingMeasures === 'object' ? incomingMeasures : {};
+  const prev = previousMeasures && typeof previousMeasures === 'object' ? previousMeasures : {};
+  /** @type {Record<string, object>} */
+  const out = { ...inc };
+  for (const [stepId, entry] of Object.entries(inc)) {
+    if (!entry || typeof entry !== 'object') continue;
+    if (!prune) {
+      const prevAtt = prev[stepId]?.attachments;
+      if (Array.isArray(prevAtt) && prevAtt.length) {
+        out[stepId] = { ...entry, attachments: prevAtt };
+      }
+      continue;
+    }
+    const prevAtt = Array.isArray(prev[stepId]?.attachments) ? prev[stepId].attachments : [];
+    /** @type {Map<string, object>} */
+    const prevById = new Map();
+    for (const a of prevAtt) {
+      if (a && typeof a === 'object' && typeof a.id === 'string' && a.id) prevById.set(a.id, a);
+    }
+    const incomingAtt = Array.isArray(entry.attachments) ? entry.attachments : [];
+    const attachments = [];
+    for (const a of incomingAtt) {
+      const restored = restorePhotoBytes(a, prevById);
+      if (restored) attachments.push(restored);
+    }
+    out[stepId] = { ...entry, attachments };
+  }
+  return out;
+}
+
+/**
+ * Restaura JPEG já gravado em stubs keepPhotoMeta; sem prune, lista vazia
+ * não apaga mídia (cota / auto-sync).
+ * @param {object|null|undefined} incoming
+ * @param {object|null|undefined} previous
+ * @param {{ prune?: boolean }} [opts]
+ */
+export function mergeStoredSessionMedia(incoming, previous, opts = {}) {
+  const src = incoming && typeof incoming === 'object' ? incoming : {};
+  const prev = previous && typeof previous === 'object' ? previous : null;
+  const prune = opts.prune === true;
+  if (!prune && prev) {
+    return {
+      ...src,
+      widePhotos: Array.isArray(prev.widePhotos) ? prev.widePhotos : src.widePhotos,
+      clarifiedPhotos: Array.isArray(prev.clarifiedPhotos)
+        ? prev.clarifiedPhotos
+        : src.clarifiedPhotos,
+      widePhotoDataUrl: prev.widePhotoDataUrl ?? src.widePhotoDataUrl,
+      widePhotoName: prev.widePhotoName ?? src.widePhotoName,
+      measures: mergeMeasureAttachments(src.measures, prev.measures, false),
+    };
+  }
+  if (!prev) return src;
+  const wideMerged = mergePhotoList(src.widePhotos, prev.widePhotos);
+  return {
+    ...src,
+    widePhotos: wideMerged,
+    clarifiedPhotos: mergePhotoList(src.clarifiedPhotos, prev.clarifiedPhotos),
+    measures: mergeMeasureAttachments(src.measures, prev.measures, true),
+    widePhotoDataUrl: wideMerged[0]?.dataUrl || null,
+    widePhotoName: wideMerged[0]?.fileName || src.widePhotoName || null,
   };
 }
 

@@ -239,6 +239,7 @@ export function createPrivacyAiController(store, deps) {
     const consent = ensureAiPhotoConsent();
     if (!consent.ok) return { ok: false, reason: 'consent', consent };
 
+    const originSessionId = state.session?.id;
     store.setState({
       aiPipelineRunning: true,
       lastAiAnalysis: null,
@@ -258,6 +259,14 @@ export function createPrivacyAiController(store, deps) {
         throw new Error(t('ai.status.lanBlocked', locale()));
       }
       const data = await res.json().catch(() => ({}));
+      const live = store.getState();
+      if (originSessionId && live.session?.id !== originSessionId) {
+        return {
+          ok: false,
+          reason: 'session_switched',
+          error: t('ai.pipeline.sessionSwitched', locale()),
+        };
+      }
 
       const clarifiedList = Array.isArray(data.clarified) ? data.clarified : [];
       if (clarifiedList.length) {
@@ -265,7 +274,7 @@ export function createPrivacyAiController(store, deps) {
         // acima) — do contrário, edições feitas pelo usuário enquanto o
         // pipeline estava em voo seriam descartadas por este merge baseado
         // em sessão obsoleta (achado #3 da auditoria 2026-07-25).
-        const session = setClarifiedPhotosFromPipeline(store.getState().session, clarifiedList);
+        const session = setClarifiedPhotosFromPipeline(live.session, clarifiedList);
         store.setState({ session });
         deps.persist();
       }

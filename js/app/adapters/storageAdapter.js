@@ -5,6 +5,7 @@
 import {
   bootstrapLibrary,
   saveSessionToLibrary,
+  upsertSessionInLibrary,
   loadLibrary,
   loadSessionById,
   setActiveSessionId,
@@ -39,6 +40,7 @@ export function createStorageAdapter(deps = {}) {
   return {
     bootstrapLibrary: (opts = {}) => bootstrapLibrary({ local, session: sessionStorage, ...opts }),
     saveSessionToLibrary: (session, store) => saveSessionToLibrary(session, store ?? local),
+    upsertSessionInLibrary: (session, store) => upsertSessionInLibrary(session, store ?? local),
     loadLibrary: (store) => loadLibrary(store ?? local),
     loadSessionById: (id, store) => loadSessionById(id, store ?? local),
     setActiveSessionId: (id, store) => setActiveSessionId(id, store ?? local),
