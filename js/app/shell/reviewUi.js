@@ -33,6 +33,7 @@ import { createSignaturePad } from '../../ui/signaturePad.js';
 import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
 import { renderReviewStage } from '../../ui/reviewView.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
+import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
@@ -238,6 +239,19 @@ export function createReviewUi(api) {
     }
   }
 
+  function renderSpatialLayout() {
+    renderSpatialLayoutPanel($('spatial-layout-panel'), {
+      session: getSession(),
+      escapeHtml,
+      onSession: (next) => {
+        store.setState({ session: next });
+        api.persist();
+        renderSpatialLayout();
+        renderPlanningZones();
+      },
+    });
+  }
+
   function renderPlanningZones() {
     const session = getSession();
     renderPlanningZonesPanel($('planning-zones-panel'), {
@@ -312,6 +326,12 @@ export function createReviewUi(api) {
           plumbRef: z.plumbRef,
           floorPairRef: z.floorPairRef,
           obstacleIds: [...(z.obstacleIds || [])],
+          hostFaceId: z.hostFaceId || null,
+          hostOpeningId: z.hostOpeningId || null,
+          hostFaceIds: [...(z.hostFaceIds || [])],
+          hostOpeningIds: [...(z.hostOpeningIds || [])],
+          hostPanelId: z.hostPanelId || null,
+          hostSegmentId: z.hostSegmentId || null,
           notes: z.notes || '',
         };
         renderPlanningZones();
@@ -464,6 +484,7 @@ export function createReviewUi(api) {
     });
     store.setState({ session: out.session });
     applyChromeI18n(document, out.session?.settings?.locale);
+    renderSpatialLayout();
     renderBackupReminder();
     renderTradeCompleteness();
     renderInterferences();
@@ -553,6 +574,7 @@ export function createReviewUi(api) {
     renderAuditPanel,
     renderSlopeUi,
     renderPlanningZones,
+    renderSpatialLayout,
     renderReview,
     onAddSlope,
     onSuggestExtremes,

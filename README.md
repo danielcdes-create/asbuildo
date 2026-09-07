@@ -1,6 +1,6 @@
 # Asbuildo
 
-Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** (cozinha, banheiro, sala ou ambiente genérico).
+Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** e **design de interiores** (cozinha, banheiro, sala, rebaixo/gesso, cortinas/persianas, mesas, tapetes).
 
 **Ferramentas de campo:** [Mileseey D9 Pro](https://www.mileseey.com/) + trena de 5 m.
 
@@ -225,15 +225,15 @@ asbuildo/
 ├── index.html          # HTML único da SPA
 ├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
-├── js/ui/                # 15 views puras — intake/guia/revisão + lightbox + anotador + recuperação
-├── js/domain/            # 54 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
+├── js/domain/            # 55 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
 ├── test/                 # 108 arquivos node:test + Playwright E2E
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (54 domain + 15 ui + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (55 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

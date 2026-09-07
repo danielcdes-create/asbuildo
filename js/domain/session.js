@@ -75,6 +75,8 @@
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
  *   planningZones: import('./planningZones.js').PlanningZone[],
+ *   spatialSectors: import('./spatialLayout.js').SpatialSector[],
+ *   ceilingPanels: import('./spatialLayout.js').CeilingPanel[],
  *   settings: import('./settings.js').ProjectSettings,
  *   toleranceMm: number,
  *   surveyorName: string,
@@ -151,6 +153,11 @@
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones } from './planningZones.js';
 import { normalizeProSequence } from './proSequence.js';
+import {
+  normalizeCeilingPanels,
+  normalizeSpatialSectors,
+  normalizeWallSegments,
+} from './spatialLayout.js';
 import { createProjectSettings } from './settings.js';
 import { exportHumanReport } from './export.js';
 import { createSurveyScope, normalizeSurveyScope } from './profiles.js';
@@ -163,7 +170,7 @@ export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
 
 /** Versão de schema do corpo vivo (localStorage / arquivo). */
-export const SESSION_SCHEMA_VERSION = 5;
+export const SESSION_SCHEMA_VERSION = 6;
 
 /**
  * Migra sessão legada (sem campo ou versão antiga) até a versão atual.
@@ -292,6 +299,21 @@ export function migrateSessionSchema(raw) {
       fixed: true,
     });
   }
+  if (version < 6) {
+    session = {
+      ...session,
+      spatialSectors: Array.isArray(session.spatialSectors) ? session.spatialSectors : [],
+      ceilingPanels: Array.isArray(session.ceilingPanels) ? session.ceilingPanels : [],
+      sessionSchemaVersion: 6,
+    };
+    version = 6;
+    findings.push({
+      code: 'schema_migrated_v6',
+      severity: 'info',
+      message: 'Sessão migrada para sessionSchemaVersion=6 (setor, trecho, pano de forro).',
+      fixed: true,
+    });
+  }
   if (version !== SESSION_SCHEMA_VERSION) {
     session = { ...session, sessionSchemaVersion: SESSION_SCHEMA_VERSION };
     findings.push({
@@ -332,6 +354,8 @@ export function createSession(opts = {}) {
     measures: {},
     slopes: [],
     planningZones: [],
+    spatialSectors: [],
+    ceilingPanels: [],
     proSequence: [],
     proSequenceRemovedIds: [],
     proSequenceClosed: false,
@@ -393,6 +417,8 @@ export function hydrateSession(raw, opts = {}) {
     measures,
     slopes: Array.isArray(source.slopes) ? source.slopes : [],
     planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
+    spatialSectors: Array.isArray(source.spatialSectors) ? source.spatialSectors : [],
+    ceilingPanels: Array.isArray(source.ceilingPanels) ? source.ceilingPanels : [],
     proSequence: Array.isArray(source.proSequence) ? source.proSequence : [],
     proSequenceRemovedIds: Array.isArray(source.proSequenceRemovedIds)
       ? source.proSequenceRemovedIds.filter((id) => typeof id === 'string' && id)
@@ -419,11 +445,17 @@ export function hydrateSession(raw, opts = {}) {
   // EXP-01: revalida slopes antes da auditoria geral.
   const slopeNorm = normalizeSessionSlopes(partial.slopes);
   const zonesNorm = normalizePlanningZones(partial.planningZones);
+  const seqNorm = normalizeProSequence(partial.proSequence).map((it) => {
+    if (it.kind !== 'wall') return it;
+    return { ...it, segments: normalizeWallSegments(it.segments, it.order) };
+  });
   partial = {
     ...partial,
     slopes: /** @type {SlopeEntry[]} */ (slopeNorm.slopes),
     planningZones: zonesNorm,
-    proSequence: normalizeProSequence(partial.proSequence),
+    spatialSectors: normalizeSpatialSectors(partial.spatialSectors),
+    ceilingPanels: normalizeCeilingPanels(partial.ceilingPanels),
+    proSequence: seqNorm,
   };
   // Auto-correção na restauração (inclui mídia legada insegura).
   const audited = auditAndRepairSession(partial, { autoFix: true });

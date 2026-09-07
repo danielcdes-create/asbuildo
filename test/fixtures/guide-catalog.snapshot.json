@@ -964,9 +964,9 @@
       "section": "B. Alturas / Rebaixamento",
       "kind": "setup",
       "title": "Rebaixamento de teto — o que medir",
-      "why": "Forro rebaixado muda o pé-direito útil e a marcenaria piso–teto / aéreos.",
-      "how": "No intake você disse quantos trechos de rebaixo existem. Cada “Rebaixo N” deve ser identificado no croqui (ex.: Rebaixo 1 = sobre a ilha; Rebaixo 2 = corredor). Meça só os trechos que marcou. Sem rebaixo? Desligue o módulo ou use N/A.",
-      "toolTip": "Primeiro desenhe no croqui o contorno de cada rebaixo. Ferramenta: D9 Pro na vertical; trena de 5 m se o gesso escuro “engolir” o laser.",
+      "why": "Forro/gesso rebaixado muda o pé-direito útil, a marcenaria piso–teto / aéreos e o projeto de teto (sanca, iluminação, trilho).",
+      "how": "No intake você disse quantos trechos de rebaixo existem. Cada “Rebaixo N” deve ser identificado no croqui (ex.: Rebaixo 1 = sobre a mesa; Rebaixo 2 = corredor). Meça o pé-direito sob o forro, a queda (degrau) e o tamanho em planta (comprimento × largura). Sem rebaixo? Desligue o módulo ou use N/A.",
+      "toolTip": "Primeiro desenhe no croqui o contorno de cada rebaixo. Ferramenta: D9 Pro na vertical; trena de 5 m se o gesso escuro “engolir” o laser. Comprimento e largura em planta: trena no piso projetando o contorno do forro.",
       "unit": null,
       "required": false
     },
@@ -993,6 +993,41 @@
       "required": false
     },
     {
+      "id": "ceiling_drop_1_plan_length",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — comprimento em planta",
+      "why": "Tamanho do Rebaixo 1 no sentido longo (ex.: ao longo da mesa ou do corredor) — necessário para o projeto de gesso, não só a queda.",
+      "how": "No piso, meça o comprimento do contorno do forro rebaixado (marque com fita se o gesso não coincidir com uma parede). 3 leituras.",
+      "toolTip": "Trena no piso, projetando o contorno do rebaixo. Se o forro for irregular, meça o maior trecho contínuo e anote nas notas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_1_plan_width",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — largura em planta",
+      "why": "Largura do trecho de forro (perpendicular ao comprimento) — fecha o retângulo do gesso em planta.",
+      "how": "No piso, meça a largura do contorno do forro rebaixado (parede a borda do rebaixo, ou borda a borda). 3 leituras.",
+      "toolTip": "Trena no piso, perpendicular ao comprimento. Rebaixo só numa faixa (ex. sobre a mesa): largura = essa faixa, não o cômodo inteiro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_1_notes",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "note",
+      "title": "Rebaixo 1 — tipo e observações",
+      "why": "Formato, iluminação e interferências não cabem só no número.",
+      "how": "Anote: gesso liso ou sanca; spots/fita LED; se o trilho de cortina entra no rebaixo; se o rebaixo é ilha (solto) ou encosta na parede.",
+      "toolTip": "Texto livre: “rebaixo sobre a mesa, 4 spots, trilho no forro alto”.",
+      "unit": null,
+      "required": false
+    },
+    {
       "id": "ceiling_drop_2_height_useful",
       "section": "B. Alturas / Rebaixamento",
       "kind": "measure",
@@ -1012,6 +1047,41 @@
       "how": "Diferença entre o teto alto (ou laje) e a face inferior do rebaixo — meça o “degrau” vertical do rebaixo, ou meça os dois pés-direitos e anote a diferença. 3 leituras do mesmo vão vertical.",
       "toolTip": "Se acessível: D9 Pro do forro rebaixado até o teto alto (degrau). Senão: meça os dois pés-direitos e anote a diferença nas notas.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_2_plan_length",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — comprimento em planta",
+      "why": "Tamanho do Rebaixo 2 no sentido longo (ex.: ao longo da mesa ou do corredor) — necessário para o projeto de gesso, não só a queda.",
+      "how": "No piso, meça o comprimento do contorno do forro rebaixado (marque com fita se o gesso não coincidir com uma parede). 3 leituras.",
+      "toolTip": "Trena no piso, projetando o contorno do rebaixo. Se o forro for irregular, meça o maior trecho contínuo e anote nas notas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_2_plan_width",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — largura em planta",
+      "why": "Largura do trecho de forro (perpendicular ao comprimento) — fecha o retângulo do gesso em planta.",
+      "how": "No piso, meça a largura do contorno do forro rebaixado (parede a borda do rebaixo, ou borda a borda). 3 leituras.",
+      "toolTip": "Trena no piso, perpendicular ao comprimento. Rebaixo só numa faixa (ex. sobre a mesa): largura = essa faixa, não o cômodo inteiro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_2_notes",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "note",
+      "title": "Rebaixo 2 — tipo e observações",
+      "why": "Formato, iluminação e interferências não cabem só no número.",
+      "how": "Anote: gesso liso ou sanca; spots/fita LED; se o trilho de cortina entra no rebaixo; se o rebaixo é ilha (solto) ou encosta na parede.",
+      "toolTip": "Texto livre: “rebaixo sobre a mesa, 4 spots, trilho no forro alto”.",
+      "unit": null,
       "required": false
     },
     {
@@ -1037,6 +1107,41 @@
       "required": false
     },
     {
+      "id": "ceiling_drop_3_plan_length",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — comprimento em planta",
+      "why": "Tamanho do Rebaixo 3 no sentido longo (ex.: ao longo da mesa ou do corredor) — necessário para o projeto de gesso, não só a queda.",
+      "how": "No piso, meça o comprimento do contorno do forro rebaixado (marque com fita se o gesso não coincidir com uma parede). 3 leituras.",
+      "toolTip": "Trena no piso, projetando o contorno do rebaixo. Se o forro for irregular, meça o maior trecho contínuo e anote nas notas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_3_plan_width",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — largura em planta",
+      "why": "Largura do trecho de forro (perpendicular ao comprimento) — fecha o retângulo do gesso em planta.",
+      "how": "No piso, meça a largura do contorno do forro rebaixado (parede a borda do rebaixo, ou borda a borda). 3 leituras.",
+      "toolTip": "Trena no piso, perpendicular ao comprimento. Rebaixo só numa faixa (ex. sobre a mesa): largura = essa faixa, não o cômodo inteiro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_3_notes",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "note",
+      "title": "Rebaixo 3 — tipo e observações",
+      "why": "Formato, iluminação e interferências não cabem só no número.",
+      "how": "Anote: gesso liso ou sanca; spots/fita LED; se o trilho de cortina entra no rebaixo; se o rebaixo é ilha (solto) ou encosta na parede.",
+      "toolTip": "Texto livre: “rebaixo sobre a mesa, 4 spots, trilho no forro alto”.",
+      "unit": null,
+      "required": false
+    },
+    {
       "id": "ceiling_drop_4_height_useful",
       "section": "B. Alturas / Rebaixamento",
       "kind": "measure",
@@ -1056,6 +1161,41 @@
       "how": "Diferença entre o teto alto (ou laje) e a face inferior do rebaixo — meça o “degrau” vertical do rebaixo, ou meça os dois pés-direitos e anote a diferença. 3 leituras do mesmo vão vertical.",
       "toolTip": "Se acessível: D9 Pro do forro rebaixado até o teto alto (degrau). Senão: meça os dois pés-direitos e anote a diferença nas notas.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_4_plan_length",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — comprimento em planta",
+      "why": "Tamanho do Rebaixo 4 no sentido longo (ex.: ao longo da mesa ou do corredor) — necessário para o projeto de gesso, não só a queda.",
+      "how": "No piso, meça o comprimento do contorno do forro rebaixado (marque com fita se o gesso não coincidir com uma parede). 3 leituras.",
+      "toolTip": "Trena no piso, projetando o contorno do rebaixo. Se o forro for irregular, meça o maior trecho contínuo e anote nas notas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_4_plan_width",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — largura em planta",
+      "why": "Largura do trecho de forro (perpendicular ao comprimento) — fecha o retângulo do gesso em planta.",
+      "how": "No piso, meça a largura do contorno do forro rebaixado (parede a borda do rebaixo, ou borda a borda). 3 leituras.",
+      "toolTip": "Trena no piso, perpendicular ao comprimento. Rebaixo só numa faixa (ex. sobre a mesa): largura = essa faixa, não o cômodo inteiro.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_4_notes",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "note",
+      "title": "Rebaixo 4 — tipo e observações",
+      "why": "Formato, iluminação e interferências não cabem só no número.",
+      "how": "Anote: gesso liso ou sanca; spots/fita LED; se o trilho de cortina entra no rebaixo; se o rebaixo é ilha (solto) ou encosta na parede.",
+      "toolTip": "Texto livre: “rebaixo sobre a mesa, 4 spots, trilho no forro alto”.",
+      "unit": null,
       "required": false
     },
     {
@@ -5064,6 +5204,466 @@
       "required": false
     },
     {
+      "id": "table_1_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 1 — comprimento do tampo",
+      "why": "Comprimento do tampo (eixo maior) — define lugares, passagem e tapete sob a mesa.",
+      "how": "Borda a borda no sentido longo do tampo (não inclua cadeiras). Mesa redonda: diâmetro neste ponto e anote “redonda” nas notas. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido longo. Redonda: diâmetro. 3 leituras no mesmo par de bordas.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_1_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 1 — largura do tampo",
+      "why": "Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.",
+      "how": "Borda a borda no sentido curto. Mesa redonda: N/A (já mediu o diâmetro no comprimento) e anote. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido curto. Redonda: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_1_height",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 1 — altura do tampo (NPA)",
+      "why": "Altura do tampo ao piso acabado — jantar ~750 mm; centro/lateral costuma ser mais baixo.",
+      "how": "Do NPA até a face superior do tampo (não até o pé). 3 leituras.",
+      "toolTip": "D9 Pro ou trena vertical: NPA → topo do tampo. 3 leituras.",
+      "unit": "mm",
+      "required": true
+    },
+    {
+      "id": "table_1_clearance",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 1 — circulação ao redor",
+      "why": "Vão livre da borda do tampo até a parede ou móvel mais próximo — passagem de cadeira (cerca de 900 mm é o alvo típico).",
+      "how": "Da borda do tampo até o obstáculo mais apertado (parede, aparador, sofá). Se os quatro lados diferem, meça o menor e anote os outros nas notas. 3 leituras.",
+      "toolTip": "Trena: borda do tampo → parede/móvel no trecho mais estreito. Anote se um lado é passagem e o outro encosta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_1_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Mesa 1 — tipo e observações",
+      "why": "Uso, forma e se a peça já existe não cabem só no número.",
+      "how": "Anote: jantar / centro / lateral / escritório; retangular, redonda ou oval; existente ou a comprar; quantos lugares.",
+      "toolTip": "Texto livre: “jantar 8 lugares, retangular, existente”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "table_2_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 2 — comprimento do tampo",
+      "why": "Comprimento do tampo (eixo maior) — define lugares, passagem e tapete sob a mesa.",
+      "how": "Borda a borda no sentido longo do tampo (não inclua cadeiras). Mesa redonda: diâmetro neste ponto e anote “redonda” nas notas. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido longo. Redonda: diâmetro. 3 leituras no mesmo par de bordas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_2_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 2 — largura do tampo",
+      "why": "Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.",
+      "how": "Borda a borda no sentido curto. Mesa redonda: N/A (já mediu o diâmetro no comprimento) e anote. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido curto. Redonda: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_2_height",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 2 — altura do tampo (NPA)",
+      "why": "Altura do tampo ao piso acabado — jantar ~750 mm; centro/lateral costuma ser mais baixo.",
+      "how": "Do NPA até a face superior do tampo (não até o pé). 3 leituras.",
+      "toolTip": "D9 Pro ou trena vertical: NPA → topo do tampo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_2_clearance",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 2 — circulação ao redor",
+      "why": "Vão livre da borda do tampo até a parede ou móvel mais próximo — passagem de cadeira (cerca de 900 mm é o alvo típico).",
+      "how": "Da borda do tampo até o obstáculo mais apertado (parede, aparador, sofá). Se os quatro lados diferem, meça o menor e anote os outros nas notas. 3 leituras.",
+      "toolTip": "Trena: borda do tampo → parede/móvel no trecho mais estreito. Anote se um lado é passagem e o outro encosta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_2_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Mesa 2 — tipo e observações",
+      "why": "Uso, forma e se a peça já existe não cabem só no número.",
+      "how": "Anote: jantar / centro / lateral / escritório; retangular, redonda ou oval; existente ou a comprar; quantos lugares.",
+      "toolTip": "Texto livre: “jantar 8 lugares, retangular, existente”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "table_3_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 3 — comprimento do tampo",
+      "why": "Comprimento do tampo (eixo maior) — define lugares, passagem e tapete sob a mesa.",
+      "how": "Borda a borda no sentido longo do tampo (não inclua cadeiras). Mesa redonda: diâmetro neste ponto e anote “redonda” nas notas. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido longo. Redonda: diâmetro. 3 leituras no mesmo par de bordas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_3_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 3 — largura do tampo",
+      "why": "Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.",
+      "how": "Borda a borda no sentido curto. Mesa redonda: N/A (já mediu o diâmetro no comprimento) e anote. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido curto. Redonda: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_3_height",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 3 — altura do tampo (NPA)",
+      "why": "Altura do tampo ao piso acabado — jantar ~750 mm; centro/lateral costuma ser mais baixo.",
+      "how": "Do NPA até a face superior do tampo (não até o pé). 3 leituras.",
+      "toolTip": "D9 Pro ou trena vertical: NPA → topo do tampo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_3_clearance",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 3 — circulação ao redor",
+      "why": "Vão livre da borda do tampo até a parede ou móvel mais próximo — passagem de cadeira (cerca de 900 mm é o alvo típico).",
+      "how": "Da borda do tampo até o obstáculo mais apertado (parede, aparador, sofá). Se os quatro lados diferem, meça o menor e anote os outros nas notas. 3 leituras.",
+      "toolTip": "Trena: borda do tampo → parede/móvel no trecho mais estreito. Anote se um lado é passagem e o outro encosta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_3_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Mesa 3 — tipo e observações",
+      "why": "Uso, forma e se a peça já existe não cabem só no número.",
+      "how": "Anote: jantar / centro / lateral / escritório; retangular, redonda ou oval; existente ou a comprar; quantos lugares.",
+      "toolTip": "Texto livre: “jantar 8 lugares, retangular, existente”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "table_4_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 4 — comprimento do tampo",
+      "why": "Comprimento do tampo (eixo maior) — define lugares, passagem e tapete sob a mesa.",
+      "how": "Borda a borda no sentido longo do tampo (não inclua cadeiras). Mesa redonda: diâmetro neste ponto e anote “redonda” nas notas. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido longo. Redonda: diâmetro. 3 leituras no mesmo par de bordas.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_4_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 4 — largura do tampo",
+      "why": "Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.",
+      "how": "Borda a borda no sentido curto. Mesa redonda: N/A (já mediu o diâmetro no comprimento) e anote. 3 leituras.",
+      "toolTip": "Trena no tampo, sentido curto. Redonda: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "table_4_height",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 4 — altura do tampo (NPA)",
+      "why": "Altura do tampo ao piso acabado — jantar ~750 mm; centro/lateral costuma ser mais baixo.",
+      "how": "Do NPA até a face superior do tampo (não até o pé). 3 leituras.",
+      "toolTip": "D9 Pro ou trena vertical: NPA → topo do tampo. 3 leituras.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_4_clearance",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Mesa 4 — circulação ao redor",
+      "why": "Vão livre da borda do tampo até a parede ou móvel mais próximo — passagem de cadeira (cerca de 900 mm é o alvo típico).",
+      "how": "Da borda do tampo até o obstáculo mais apertado (parede, aparador, sofá). Se os quatro lados diferem, meça o menor e anote os outros nas notas. 3 leituras.",
+      "toolTip": "Trena: borda do tampo → parede/móvel no trecho mais estreito. Anote se um lado é passagem e o outro encosta.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "table_4_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Mesa 4 — tipo e observações",
+      "why": "Uso, forma e se a peça já existe não cabem só no número.",
+      "how": "Anote: jantar / centro / lateral / escritório; retangular, redonda ou oval; existente ou a comprar; quantos lugares.",
+      "toolTip": "Texto livre: “jantar 8 lugares, retangular, existente”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "rug_1_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 1 — comprimento",
+      "why": "Eixo maior do tapete (ou do vão que ele deve cobrir).",
+      "how": "No piso, meça o comprimento desejado (ou o tapete existente, borda a borda no sentido longo). 3 leituras.",
+      "toolTip": "Trena no piso. Existente: borda a borda. A comprar: marque com fita o retângulo e meça. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_1_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 1 — largura",
+      "why": "Eixo menor — com o comprimento fecha o retângulo no piso.",
+      "how": "No piso, meça a largura (perpendicular ao comprimento). Redondo: N/A e anote o diâmetro no comprimento. 3 leituras.",
+      "toolTip": "Trena no piso, sentido curto. Redondo: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": true,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_1_thickness",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 1 — espessura",
+      "why": "Altura do tapete (pelo) — porta de vai-e-vem e rodízio de cadeira podem bater se for alto.",
+      "how": "Da face do piso acabado até o topo do tapete no ponto mais alto do pelo. Sem peça no local: N/A e anote o tipo (flatweave, felpudo). 3 leituras.",
+      "toolTip": "Trena curta ou paquímetro: piso → topo do pelo. Só precisa se a porta raspa ou se houver cadeira com rodízio.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "rug_1_wall_offset",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 1 — distância à parede de referência",
+      "why": "Posição em planta: quanto o tapete afasta da parede de referência (entrada, sofá, mesa).",
+      "how": "Da face da parede de referência até a borda mais próxima do tapete (ou da fita que marca o retângulo). Anote qual parede. Sem posição definida: N/A. 3 leituras.",
+      "toolTip": "Trena no piso: parede → borda do tapete. Marque no croqui a parede de referência.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_1_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Tapete 1 — tipo e observações",
+      "why": "Uso e forma não cabem só no número.",
+      "how": "Anote: sala / jantar / quarto; retangular ou redondo; existente ou a comprar; se fica sob a mesa/sofá.",
+      "toolTip": "Texto livre: “jantar, sob a mesa + 60 cm cada lado, a comprar”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "rug_2_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 2 — comprimento",
+      "why": "Eixo maior do tapete (ou do vão que ele deve cobrir).",
+      "how": "No piso, meça o comprimento desejado (ou o tapete existente, borda a borda no sentido longo). 3 leituras.",
+      "toolTip": "Trena no piso. Existente: borda a borda. A comprar: marque com fita o retângulo e meça. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_2_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 2 — largura",
+      "why": "Eixo menor — com o comprimento fecha o retângulo no piso.",
+      "how": "No piso, meça a largura (perpendicular ao comprimento). Redondo: N/A e anote o diâmetro no comprimento. 3 leituras.",
+      "toolTip": "Trena no piso, sentido curto. Redondo: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_2_thickness",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 2 — espessura",
+      "why": "Altura do tapete (pelo) — porta de vai-e-vem e rodízio de cadeira podem bater se for alto.",
+      "how": "Da face do piso acabado até o topo do tapete no ponto mais alto do pelo. Sem peça no local: N/A e anote o tipo (flatweave, felpudo). 3 leituras.",
+      "toolTip": "Trena curta ou paquímetro: piso → topo do pelo. Só precisa se a porta raspa ou se houver cadeira com rodízio.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "rug_2_wall_offset",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 2 — distância à parede de referência",
+      "why": "Posição em planta: quanto o tapete afasta da parede de referência (entrada, sofá, mesa).",
+      "how": "Da face da parede de referência até a borda mais próxima do tapete (ou da fita que marca o retângulo). Anote qual parede. Sem posição definida: N/A. 3 leituras.",
+      "toolTip": "Trena no piso: parede → borda do tapete. Marque no croqui a parede de referência.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_2_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Tapete 2 — tipo e observações",
+      "why": "Uso e forma não cabem só no número.",
+      "how": "Anote: sala / jantar / quarto; retangular ou redondo; existente ou a comprar; se fica sob a mesa/sofá.",
+      "toolTip": "Texto livre: “jantar, sob a mesa + 60 cm cada lado, a comprar”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "rug_3_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 3 — comprimento",
+      "why": "Eixo maior do tapete (ou do vão que ele deve cobrir).",
+      "how": "No piso, meça o comprimento desejado (ou o tapete existente, borda a borda no sentido longo). 3 leituras.",
+      "toolTip": "Trena no piso. Existente: borda a borda. A comprar: marque com fita o retângulo e meça. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_3_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 3 — largura",
+      "why": "Eixo menor — com o comprimento fecha o retângulo no piso.",
+      "how": "No piso, meça a largura (perpendicular ao comprimento). Redondo: N/A e anote o diâmetro no comprimento. 3 leituras.",
+      "toolTip": "Trena no piso, sentido curto. Redondo: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_3_thickness",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 3 — espessura",
+      "why": "Altura do tapete (pelo) — porta de vai-e-vem e rodízio de cadeira podem bater se for alto.",
+      "how": "Da face do piso acabado até o topo do tapete no ponto mais alto do pelo. Sem peça no local: N/A e anote o tipo (flatweave, felpudo). 3 leituras.",
+      "toolTip": "Trena curta ou paquímetro: piso → topo do pelo. Só precisa se a porta raspa ou se houver cadeira com rodízio.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "rug_3_wall_offset",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 3 — distância à parede de referência",
+      "why": "Posição em planta: quanto o tapete afasta da parede de referência (entrada, sofá, mesa).",
+      "how": "Da face da parede de referência até a borda mais próxima do tapete (ou da fita que marca o retângulo). Anote qual parede. Sem posição definida: N/A. 3 leituras.",
+      "toolTip": "Trena no piso: parede → borda do tapete. Marque no croqui a parede de referência.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_3_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Tapete 3 — tipo e observações",
+      "why": "Uso e forma não cabem só no número.",
+      "how": "Anote: sala / jantar / quarto; retangular ou redondo; existente ou a comprar; se fica sob a mesa/sofá.",
+      "toolTip": "Texto livre: “jantar, sob a mesa + 60 cm cada lado, a comprar”.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "rug_4_length",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 4 — comprimento",
+      "why": "Eixo maior do tapete (ou do vão que ele deve cobrir).",
+      "how": "No piso, meça o comprimento desejado (ou o tapete existente, borda a borda no sentido longo). 3 leituras.",
+      "toolTip": "Trena no piso. Existente: borda a borda. A comprar: marque com fita o retângulo e meça. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_4_width",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 4 — largura",
+      "why": "Eixo menor — com o comprimento fecha o retângulo no piso.",
+      "how": "No piso, meça a largura (perpendicular ao comprimento). Redondo: N/A e anote o diâmetro no comprimento. 3 leituras.",
+      "toolTip": "Trena no piso, sentido curto. Redondo: N/A. 3 leituras.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_4_thickness",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 4 — espessura",
+      "why": "Altura do tapete (pelo) — porta de vai-e-vem e rodízio de cadeira podem bater se for alto.",
+      "how": "Da face do piso acabado até o topo do tapete no ponto mais alto do pelo. Sem peça no local: N/A e anote o tipo (flatweave, felpudo). 3 leituras.",
+      "toolTip": "Trena curta ou paquímetro: piso → topo do pelo. Só precisa se a porta raspa ou se houver cadeira com rodízio.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "rug_4_wall_offset",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "measure",
+      "title": "Tapete 4 — distância à parede de referência",
+      "why": "Posição em planta: quanto o tapete afasta da parede de referência (entrada, sofá, mesa).",
+      "how": "Da face da parede de referência até a borda mais próxima do tapete (ou da fita que marca o retângulo). Anote qual parede. Sem posição definida: N/A. 3 leituras.",
+      "toolTip": "Trena no piso: parede → borda do tapete. Marque no croqui a parede de referência.",
+      "unit": "mm",
+      "required": false,
+      "defaultFace": "int"
+    },
+    {
+      "id": "rug_4_notes",
+      "section": "E. Interiores (móveis soltos)",
+      "kind": "note",
+      "title": "Tapete 4 — tipo e observações",
+      "why": "Uso e forma não cabem só no número.",
+      "how": "Anote: sala / jantar / quarto; retangular ou redondo; existente ou a comprar; se fica sob a mesa/sofá.",
+      "toolTip": "Texto livre: “jantar, sob a mesa + 60 cm cada lado, a comprar”.",
+      "unit": null,
+      "required": false
+    },
+    {
       "id": "tile_note",
       "section": "F. Acabamentos",
       "kind": "note",
@@ -5202,7 +5802,7 @@
       "title": "Medida extra 10",
       "why": "Décimo slot livre — teto do módulo extras (F3.a).",
       "how": "Nomeie e meça 3 vezes. Se ainda faltar algo, anote no croqui/foto e use as notas da revisão — ou adicione um tipo de elemento no intake.",
-      "toolTip": "Último slot: nomeie e meça 3 vezes. Preferir tipos dedicados (nicho, corrida, split) quando couber.",
+      "toolTip": "Último slot: nomeie e meça 3 vezes. Preferir tipos dedicados (nicho, corrida, split, mesa, tapete) quando couber.",
       "unit": "mm",
       "required": false
     }
@@ -6038,6 +6638,18 @@
       "axis": "Z",
       "fromNPA": false
     },
+    "ceiling_drop_1_plan_length": {
+      "role": "length",
+      "label": "Comp. em planta Rebaixo 1",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "ceiling_drop_1_plan_width": {
+      "role": "width",
+      "label": "Larg. em planta Rebaixo 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
     "ceiling_drop_2_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 2",
@@ -6048,6 +6660,18 @@
       "role": "height",
       "label": "Prof. Rebaixo 2",
       "axis": "Z",
+      "fromNPA": false
+    },
+    "ceiling_drop_2_plan_length": {
+      "role": "length",
+      "label": "Comp. em planta Rebaixo 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "ceiling_drop_2_plan_width": {
+      "role": "width",
+      "label": "Larg. em planta Rebaixo 2",
+      "axis": "Y",
       "fromNPA": false
     },
     "ceiling_drop_3_height_useful": {
@@ -6062,6 +6686,18 @@
       "axis": "Z",
       "fromNPA": false
     },
+    "ceiling_drop_3_plan_length": {
+      "role": "length",
+      "label": "Comp. em planta Rebaixo 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "ceiling_drop_3_plan_width": {
+      "role": "width",
+      "label": "Larg. em planta Rebaixo 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
     "ceiling_drop_4_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 4",
@@ -6072,6 +6708,18 @@
       "role": "height",
       "label": "Prof. Rebaixo 4",
       "axis": "Z",
+      "fromNPA": false
+    },
+    "ceiling_drop_4_plan_length": {
+      "role": "length",
+      "label": "Comp. em planta Rebaixo 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "ceiling_drop_4_plan_width": {
+      "role": "width",
+      "label": "Larg. em planta Rebaixo 4",
+      "axis": "Y",
       "fromNPA": false
     },
     "counter_1_length": {
@@ -7756,6 +8404,203 @@
       "label": "Altura Box 2",
       "axis": "Z",
       "fromNPA": true
+    },
+    "table_1_length": {
+      "role": "length",
+      "label": "Comprimento Mesa 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "table"
+    },
+    "table_1_width": {
+      "role": "width",
+      "label": "Largura Mesa 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "table"
+    },
+    "table_1_height": {
+      "role": "height",
+      "label": "Altura Mesa 1",
+      "axis": "Z",
+      "fromNPA": true,
+      "group": "table"
+    },
+    "table_1_clearance": {
+      "role": "length",
+      "label": "Circulação Mesa 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_2_length": {
+      "role": "length",
+      "label": "Comprimento Mesa 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "table_2_width": {
+      "role": "width",
+      "label": "Largura Mesa 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_2_height": {
+      "role": "height",
+      "label": "Altura Mesa 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "table_2_clearance": {
+      "role": "length",
+      "label": "Circulação Mesa 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_3_length": {
+      "role": "length",
+      "label": "Comprimento Mesa 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "table_3_width": {
+      "role": "width",
+      "label": "Largura Mesa 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_3_height": {
+      "role": "height",
+      "label": "Altura Mesa 3",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "table_3_clearance": {
+      "role": "length",
+      "label": "Circulação Mesa 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_4_length": {
+      "role": "length",
+      "label": "Comprimento Mesa 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "table_4_width": {
+      "role": "width",
+      "label": "Largura Mesa 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "table_4_height": {
+      "role": "height",
+      "label": "Altura Mesa 4",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "table_4_clearance": {
+      "role": "length",
+      "label": "Circulação Mesa 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_1_length": {
+      "role": "length",
+      "label": "Comprimento Tapete 1",
+      "axis": "X",
+      "fromNPA": false,
+      "group": "rug"
+    },
+    "rug_1_width": {
+      "role": "width",
+      "label": "Largura Tapete 1",
+      "axis": "Y",
+      "fromNPA": false,
+      "group": "rug"
+    },
+    "rug_1_thickness": {
+      "role": "height",
+      "label": "Espessura Tapete 1",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "rug_1_wall_offset": {
+      "role": "length",
+      "label": "Offset Tapete 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_2_length": {
+      "role": "length",
+      "label": "Comprimento Tapete 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "rug_2_width": {
+      "role": "width",
+      "label": "Largura Tapete 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_2_thickness": {
+      "role": "height",
+      "label": "Espessura Tapete 2",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "rug_2_wall_offset": {
+      "role": "length",
+      "label": "Offset Tapete 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_3_length": {
+      "role": "length",
+      "label": "Comprimento Tapete 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "rug_3_width": {
+      "role": "width",
+      "label": "Largura Tapete 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_3_thickness": {
+      "role": "height",
+      "label": "Espessura Tapete 3",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "rug_3_wall_offset": {
+      "role": "length",
+      "label": "Offset Tapete 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_4_length": {
+      "role": "length",
+      "label": "Comprimento Tapete 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "rug_4_width": {
+      "role": "width",
+      "label": "Largura Tapete 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "rug_4_thickness": {
+      "role": "height",
+      "label": "Espessura Tapete 4",
+      "axis": "Z",
+      "fromNPA": true
+    },
+    "rug_4_wall_offset": {
+      "role": "length",
+      "label": "Offset Tapete 4",
+      "axis": "Y",
+      "fromNPA": false
     }
   },
   "countableKinds": {
@@ -7939,6 +8784,18 @@
       "label1": "Box 1",
       "label2": "Box 2"
     },
+    "table": {
+      "max": 4,
+      "idPatternSource": "^table_(\\d+)_",
+      "label1": "Mesa 1",
+      "label2": "Mesa 2"
+    },
+    "rug": {
+      "max": 4,
+      "idPatternSource": "^rug_(\\d+)_",
+      "label1": "Tapete 1",
+      "label2": "Tapete 2"
+    },
     "custom": {
       "max": 10,
       "idPatternSource": "^custom_(\\d+)$",
@@ -8034,12 +8891,24 @@
     "ceiling_drop_intro": "ceiling_drop",
     "ceiling_drop_1_height_useful": "ceiling_drop",
     "ceiling_drop_1_drop_depth": "ceiling_drop",
+    "ceiling_drop_1_plan_length": "ceiling_drop",
+    "ceiling_drop_1_plan_width": "ceiling_drop",
+    "ceiling_drop_1_notes": "ceiling_drop",
     "ceiling_drop_2_height_useful": "ceiling_drop",
     "ceiling_drop_2_drop_depth": "ceiling_drop",
+    "ceiling_drop_2_plan_length": "ceiling_drop",
+    "ceiling_drop_2_plan_width": "ceiling_drop",
+    "ceiling_drop_2_notes": "ceiling_drop",
     "ceiling_drop_3_height_useful": "ceiling_drop",
     "ceiling_drop_3_drop_depth": "ceiling_drop",
+    "ceiling_drop_3_plan_length": "ceiling_drop",
+    "ceiling_drop_3_plan_width": "ceiling_drop",
+    "ceiling_drop_3_notes": "ceiling_drop",
     "ceiling_drop_4_height_useful": "ceiling_drop",
     "ceiling_drop_4_drop_depth": "ceiling_drop",
+    "ceiling_drop_4_plan_length": "ceiling_drop",
+    "ceiling_drop_4_plan_width": "ceiling_drop",
+    "ceiling_drop_4_notes": "ceiling_drop",
     "window_1_sill_height": "window",
     "window_1_opening_height": "window",
     "window_1_width": "window",
@@ -8383,6 +9252,46 @@
     "shower_box_2_depth": "shower_box",
     "shower_box_2_height": "shower_box",
     "shower_box_2_notes": "shower_box",
+    "table_1_length": "table",
+    "table_1_width": "table",
+    "table_1_height": "table",
+    "table_1_clearance": "table",
+    "table_1_notes": "table",
+    "table_2_length": "table",
+    "table_2_width": "table",
+    "table_2_height": "table",
+    "table_2_clearance": "table",
+    "table_2_notes": "table",
+    "table_3_length": "table",
+    "table_3_width": "table",
+    "table_3_height": "table",
+    "table_3_clearance": "table",
+    "table_3_notes": "table",
+    "table_4_length": "table",
+    "table_4_width": "table",
+    "table_4_height": "table",
+    "table_4_clearance": "table",
+    "table_4_notes": "table",
+    "rug_1_length": "rug",
+    "rug_1_width": "rug",
+    "rug_1_thickness": "rug",
+    "rug_1_wall_offset": "rug",
+    "rug_1_notes": "rug",
+    "rug_2_length": "rug",
+    "rug_2_width": "rug",
+    "rug_2_thickness": "rug",
+    "rug_2_wall_offset": "rug",
+    "rug_2_notes": "rug",
+    "rug_3_length": "rug",
+    "rug_3_width": "rug",
+    "rug_3_thickness": "rug",
+    "rug_3_wall_offset": "rug",
+    "rug_3_notes": "rug",
+    "rug_4_length": "rug",
+    "rug_4_width": "rug",
+    "rug_4_thickness": "rug",
+    "rug_4_wall_offset": "rug",
+    "rug_4_notes": "rug",
     "tile_note": "finishes",
     "esquadro_check": "core",
     "extras_intro": "extras",

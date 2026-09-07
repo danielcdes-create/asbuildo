@@ -1,7 +1,7 @@
 # Asbuildo — Documentação completa
 
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
-**Público:** marceneiros, projetistas de cozinha/interiores e auxiliares em campo  
+**Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)
 
 ---
@@ -10,7 +10,7 @@
 
 ### O que é
 
-O **Asbuildo** é um guia web **offline-first** (núcleo de medidas no navegador) que conduz um **leigo** no levantamento **as-built** de ambientes residenciais e comerciais (cozinha, banheiro, sala, genérico), com rigor útil para **marcenaria de precisão**.
+O **Asbuildo** é um guia web **offline-first** (núcleo de medidas no navegador) que conduz um **leigo** no levantamento **as-built** de ambientes residenciais e comerciais (cozinha, banheiro, sala, genérico), com rigor útil para **marcenaria de precisão** e para **design de interiores** (rebaixo/gesso, cortinas/persianas, mesas, tapetes).
 
 Opcionalmente, no intake, um **pipeline de IA** (Grok Imagine + visão) ajuda a **definir o escopo** (o que existe no cômodo / o que medir), sem substituir a trena.
 
@@ -125,7 +125,24 @@ Detalhes de implementação relevantes para manutenção futura:
 - Troca de medida (Próxima / Confirmar / abrir da lista / + parede no Pro) **pinça a viewport no campo de coleta** (`pinCollectField` em `guideHandlers.js`) — não volta ao topo (fotos). A primeira leitura vazia (r1/r2/r3) recebe foco na hora. No menu Pro, o CTA “Medir Parede N” é o alvo. Fotos e ilustração compactam enquanto `#panel-guide.is-collecting`.
 - Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só dispara com as 3 leituras preenchidas** — com 2 de 3 o consenso falha e a entrada é remontada do zero, o que **destruía** a medida boa já gravada (leituras, as-built, seguro e instrumento) quando o usuário apagava um campo por engano e navegava. O save **explícito** continua avisando normalmente nos dois casos.
 - Trocar de ambiente (abrir outro da biblioteca, restaurar snapshot, importar arquivo, criar novo, "← Voltar ao início") sempre passa por `renderIntake()` (`js/app/shell/domShell.js`), o **ponto único** que reresete estado específico da sessão anterior: subview da Lista livre/Profissional (volta para `'menu'`), escolha em andamento no Modo Profissional (`proPendingAction`/`proActiveCreationQueue`), sugestão de IA pendente (`lastAiAnalysis`/`lastAiSuggestedScope` e o botão "Aplicar sugestão"), entre outros já cobertos antes (anotador de fotos, assinatura/relatório ilustrado). Qualquer novo estado "pendente de uma etapa/sessão" que for adicionado ao guia deve ser resetado neste mesmo ponto — é a lição recorrente dos vazamentos entre sessões já encontrados e corrigidos aqui.
-- **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
+- **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence` + `stepsFromSpatialLayout`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
+
+#### Envelope no Profissional (NT-IA-002)
+
+A árvore do produto **não muda**: Obra (opcional) › Espaço/cômodo › Checklist › Pontos. O que muda é a **unidade de persistência** no Profissional:
+
+| Onde | O quê |
+|------|--------|
+| Espaço | Padrão `pro_ceiling_height_default`; “Cozinha + Área de Serviço” é **um** cômodo |
+| Face (`prow_N`) | Altura e rebaixo **opt-in**; altura livre = altura − queda |
+| Abertura (`proo_*`) | Peitoril, verga, vão — nunca `window_N_*` do Essencial |
+| Intervenção (zona de projeto) | Consome face e/ou vão por âncora; sem âncora exigida não vai ao exporto |
+| Setor espacial (opt-in) | Recorte Cozinha / Área de Serviço **no mesmo espaço** — não é outro cômodo; nomes com “+” **não** viram setor sozinhos |
+| Trecho (opt-in) | Fatia no meio da parede quando altura/forro muda |
+| Pano de forro (opt-in) | Retângulo de gesso em planta, ancorado em uma ou mais faces |
+| Multi-âncora | `hostFaceIds[]` / `hostOpeningIds[]` — L, trilho em dois vãos, pano entre duas paredes |
+
+**Herança sem mentira:** face sem opt-in herda o padrão do setor (se houver) e depois o do espaço; opt-in ligado e leitura vazia → **incompleto** (não copia o 2620 mm). O Essencial permanece 22 medidas, sem setor/trecho/disciplina. Schema **v6** (`spatialSectors`, `ceilingPanels`, `segments` na parede). Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
 
 ---
 
@@ -166,7 +183,7 @@ Não é planta cotada — só a convenção de numeração.
 
 ### Perfis
 
-11 perfis builtin (2026-08-06 — PLANO-PERFIS-MODOS-ELEMENTOS.md F2/F3; eram 5 até então). Nenhum módulo fica de fora de todo perfil (trava em `test/profiles-new.test.js`).
+13 perfis builtin (11 de 2026-08-06 + `gypsum` / `window_treatments` em 2026-09-07). Nenhum módulo fica de fora de todo perfil (trava em `test/profiles-new.test.js`).
 
 | ID | Uso típico |
 |----|------------|
@@ -176,11 +193,13 @@ Não é planta cotada — só a convenção de numeração.
 | `kitchen_service` | Cozinha **integrada** com área de serviço — o `kitchen` acima + máquina de lavar (id mantido por compatibilidade histórica; o rótulo é o que mudou) |
 | `laundry` | Área de serviço / lavanderia **isolada** — caimento do piso (ralo) tratado como prioridade |
 | `bathroom` | Banheiro / lavabo — inclui corrida de armário (gabinete) e box de vidro |
-| `living` | Sala / quarto / circulação — cortinas/persianas, pilar e sanca por padrão |
+| `living` | Sala / quarto / circulação — cortinas/persianas, mesas, tapetes, pilar e sanca por padrão |
 | `closet_office` | Closet / home office — corrida de armário e nicho na frente |
-| `balcony` | Varanda / sacada / área gourmet — inclui guarda-corpo |
+| `balcony` | Varanda / sacada / área gourmet — inclui guarda-corpo e mesa |
 | `garage_storage` | Garagem / depósito — estrutura aparente + bancada de trabalho, sem eletros de cozinha |
-| `commercial` | Loja / sala comercial |
+| `commercial` | Loja / sala comercial — inclui mesas e tapetes |
+| `gypsum` | **Rebaixo / forro de gesso** — projeto de teto (queda + tamanho em planta, sancas, vigas, trilho) |
+| `window_treatments` | **Cortinas / persianas (projeto)** — vão, laterais, folga, trilho; sem corrida de armário |
 
 API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usuário pode religar módulos nos checkboxes.
 
@@ -197,7 +216,8 @@ API: `createEssentialScope()` ≡ `createSurveyScope('essential')`. Depois o usu
 - **Prumo da parede** (desaprumo; práticas NBR 15961-2) — trecho de parede se “cai” (Δx, H)  
 - **Inclinação do teto** (avançado, revisão)  
 - **Acabamentos** — só material/visual (sem misturar geometria)  
-- **Bancada, pia, MEP, extras**  
+- **Bancada, pia, MEP, extras**
+- **Mesas** (jantar / centro / lateral) e **tapetes** — móveis soltos de interiores  
 - **Geladeira** e **Fogão/cooktop** — módulos **separados** (`fridge` / `stove`; não mais um único “kitchen_appliances”)  
 - **Rodapé** — trechos 1…N (quantidade no intake); cada trecho = altura + espessura; derivados de marcenaria na revisão; legado `baseboard_height` migra para trecho 1
 
@@ -571,9 +591,9 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 54 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 55 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
-### 9.2 Camada `js/domain/` — 54 módulos, agrupados por assunto
+### 9.2 Camada `js/domain/` — 55 módulos, agrupados por assunto
 
 Nenhum arquivo desta pasta importa de `js/app/` ou `js/ui/`. Todos são testáveis isoladamente (ver `test/`).
 
@@ -583,7 +603,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION`, `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
+| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION` (**6**), `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
 | `sessionPhotos.js` | Fotos amplas (intake) + croquis Imagine; gate `hasWidePhoto` (data:image) |
 | `sessionScope.js` | Perfil, módulos, quantidades da sessão (`setSurveyProfile`/`Module`/`Quantity`) |
 | `sessionMeasures.js` | Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (triple measure), N/A, face, anexos de foto, checklist "o que falta" — o maior dos 5, mas ainda uma responsabilidade só (`MeasureEntry`) |
@@ -619,11 +639,12 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `intExt.js` | Face Int/Ext (Lint/Lext); IDs Pro (`pro_*`) usam a mesma regra; default via `elementCatalog.defaultFaceForMeasure` |
 | `sampleStrategy.js` | Amostragem `repeat` vs `spatial` (3 pontos distintos vs 3 no mesmo ponto) |
 
-#### Modo Profissional (3 arquivos)
+#### Modo Profissional (4 arquivos)
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `proSequence.js` | Percurso livre: paredes + aberturas + `walkProSequence` (polígono com ângulos reais) |
+| `proSequence.js` | Percurso livre: paredes + aberturas + `walkProSequence`; `resolveFaceHeight` / `resolveFaceDrop` / `resolveFaceFreeHeight` (NT-IA-002) |
+| `spatialLayout.js` | Setor espacial, trecho de parede, pano de forro, multi-face (`resolveHostFreeHeight` / `resolveMultiFaceFreeHeight`) |
 | `proPlanView.js` | Planta SVG do percurso Pro |
 | `proElevationView.js` | Elevação por parede (pé-direito, aberturas, desaprumo) |
 
@@ -631,10 +652,10 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `elementCatalog.js` | **Fonte única** dos 26 tipos de elemento (F2, F3.b, F4): `ELEMENT_TYPE_SPECS` + builders (`buildStepsForType`, `buildMeasureRoles`, `buildCountableKinds`, `buildImageMap`, maps de IA, `defaultFaceForMeasure`). Módulo-folha — não importa de `guide`/`profiles`/`dimensions`/`intExt`/`aiScope` (eles importam dele) |
-| `profiles.js` | 11 perfis (essential/generic/kitchen/kitchen_service/laundry/bathroom/living/closet_office/balcony/garage_storage/commercial), módulos (`fridge`/`stove` separados), quantidades, `isStepActive`, `getRelatedProfileSuggestion`; `COUNTABLE_KINDS` derivado do catálogo + avulsos |
-| `guide.js` | Catálogo de etapas do guia (449 etapas; builders multi-instância via `buildStepsForType`); também `proExtraCatalog`/`countProExtraPoints`/`profileIsInertInPro` (gating de perfil × Modo Profissional — é a camada de topo que combina `profiles.js` + `proSequence.js` sem criar ciclo) |
-| `guideImages.js` | Mapa step → ilustração SVG (entradas dos 26 tipos via `buildImageMap`) |
+| `elementCatalog.js` | **Fonte única** dos 28 tipos de elemento (F2, F3.b, F4 + interiores): `ELEMENT_TYPE_SPECS` + builders (`buildStepsForType`, `buildMeasureRoles`, `buildCountableKinds`, `buildImageMap`, maps de IA, `defaultFaceForMeasure`). Módulo-folha — não importa de `guide`/`profiles`/`dimensions`/`intExt`/`aiScope` (eles importam dele) |
+| `profiles.js` | 13 perfis (os 11 de F2/F3 + `gypsum` / `window_treatments`), módulos (`fridge`/`stove` separados; `table`/`rug`), quantidades, `isStepActive`, `getRelatedProfileSuggestion`; `COUNTABLE_KINDS` derivado do catálogo + avulsos |
+| `guide.js` | Catálogo de etapas do guia (builders multi-instância via `buildStepsForType`); também `proExtraCatalog`/`countProExtraPoints`/`profileIsInertInPro` (gating de perfil × Modo Profissional — é a camada de topo que combina `profiles.js` + `proSequence.js` sem criar ciclo) |
+| `guideImages.js` | Mapa step → ilustração SVG (entradas dos 28 tipos via `buildImageMap`) |
 | `units.js` | SI, conversão, parsing pt-BR (milhar com ponto) |
 | `settings.js` | `ProjectSettings`: unidade, precisão, locale, ordem dimensional |
 
@@ -654,7 +675,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `audit.js` | Auto-reparo de sessão: IDs legados, faces, N/A, settings, slopes inválidos |
 | `measureIds.js` | Aliases legados → IDs canônicos (ver §10) |
 | `designCompare.js` | Delta projeto × as-built (D-P8); `designToleranceMm` (default 5 mm) |
-| `planningZones.js` | Zonas de projeto (F4): `computeZoneFit`, clearances, avisos, merge multi-aba |
+| `planningZones.js` | Zonas de projeto = unidade de intervenção: âncora em face/vão/pano (`hostFaceIds` / `hostOpeningIds` / `hostPanelId`), `computeZoneFit`, exporto só se executável |
 | `cutList.js` | Lista de corte + fichas de instalação a partir de zonas (F5); material sempre para cima |
 
 #### Pipeline de IA de escopo (4 arquivos)
@@ -892,7 +913,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 54 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 55 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -913,7 +934,7 @@ asbuildo/
 │   │   ├── controllers/           #   lógica de app testável sem DOM (5): intake · library · privacyAi · guide · pro
 │   │   └── shell/                 #   DOM (10): domShell + Ui/Handlers + banners/pwa/toast
 │   │
-│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 15 arquivos)
+│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4)
 │   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
 │   │   ├── recoveryView.js · reviewPanels.js · glossary.js
 │   │   ├── infoTips.js            #   ajuda clicável "i"
@@ -923,11 +944,11 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   marcação seta/círculo/texto sobre foto via canvas
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 54 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 55 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
-│       ├── proSequence/proPlanView/proElevationView.js              # Modo Profissional — 3
+│       ├── proSequence/spatialLayout/proPlanView/proElevationView.js  # Modo Profissional — 4
 │       ├── elementCatalog/profiles/guide/guideImages/units/settings.js  # catálogo — 6
 │       ├── photo/mediaPolicy/privacy.js                             # mídia — 3
 │       ├── export/audit/measureIds/designCompare/planningZones/cutList.js
@@ -1019,6 +1040,8 @@ asbuildo/
 34. **MongoDB paridade com disco (03/09/2026):** `mongo-store.putSession` preserva `projectId`/título/obra se `libraryMeta` omitir (o store em disco já fazia); troca de obra reconstrói os dois `projects`. Roundtrip Atlas verificado: `proSequence` (canto direita) e módulo pilar desligado sobrevivem split/join.
 35. **Continuidade da coleta (03/09/2026):** troca de medida (Guiado / Lista livre / Pro) pinça a viewport no campo de coleta (`pinCollectField`); fotos/ilustração compactam (`#panel-guide.is-collecting`). Campo de obra: [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md). Detalhe: §2 acima.
 36. **Diagonal por vão (05/09/2026):** prova de esquadro da abertura (`diagonal_1`/`diagonal_2` em porta, janela e corrida de armário). Opcional; não substitui as diagonais do ambiente; essencial continua em 22 pontos. Auditoria `opening_diagonal_spread` se \|D1−D2\| > 15 mm (ambiente continua 30 mm / `diagonal_spread`). Painel na revisão, JSON `opening_square_proofs`, relatório humano e pacote documental. Pro inclui as duas diagonais na fila da abertura (N/A se não for medir). Testes: `test/opening-square-proof.test.js`.
+37. **Interiores além da marcenaria (07/09/2026):** perfis `gypsum` (rebaixo/forro) e `window_treatments` (cortinas/persianas como trabalho principal); tipos `table` e `rug`; rebaixo ganha `plan_length`/`plan_width` em planta. Sala / genérico / comercial ligam mesa+tapete; varanda liga mesa. Essencial permanece 22. Domain 55 módulos. Testes: `test/element-types-interior.test.js`, `test/profiles-new.test.js`.
+38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).
 
 ---
 

@@ -374,9 +374,11 @@
         </div>
         <div id="info-library" class="info-tip-panel help-rule hidden" hidden>
           Hierarquia: <strong>Obra/projeto</strong> (ex. Casa Silva) agrupa
-          <strong>cômodos</strong> (ex. Cozinha). O <strong>checklist/perfil</strong> é só o roteiro
-          de medidas de cada cômodo — não é o nome do lugar. Tudo fica neste navegador. Uma obra
-          vazia: crie a obra, o primeiro cômodo, depois o modo e o checklist no Escopo.
+          <strong>cômodos</strong> (ex. Cozinha + Área de Serviço — um só lugar). O
+          <strong>checklist/perfil</strong> é só o roteiro de medidas — não é o nome do lugar. O
+          que varia (pé-direito, forro, peitoril) mora na parede ou no vão; armário, rebaixo e
+          persiana ancoram nesse envelope. Tudo fica neste navegador. Uma obra vazia: crie a obra,
+          o primeiro cômodo, depois o modo e o checklist no Escopo.
         </div>
         <p id="library-meta" class="help-rule" role="status" style="margin-top: 0.35rem"></p>
         <div class="session-file-bar home-primary-actions">
@@ -939,7 +941,9 @@
         </div>
         <div id="info-lbl-cfg-profile" class="info-tip-panel help-rule hidden" hidden>
           Não é o nome do cômodo — é o <strong>roteiro de medidas</strong> (essencial, cozinha,
-          banheiro…). Marca módulos e quantidades; você ainda pode ajustar abaixo. <br /><br />
+          banheiro, gesso, cortinas…). Marca módulos e quantidades; você ainda pode ajustar abaixo.
+          Pé-direito e forro que mudam no mesmo lugar vivem na parede, não neste perfil.
+          <br /><br />
           <strong>Modo Profissional:</strong> sim, escolha aqui. O perfil liga só o que fica
           <em>fora</em> do percurso: pilar, elétrica/hidráulica, bancada, eletros, acabamentos,
           extras. Paredes e aberturas você insere andando pelo ambiente no guia. Cômodo simples sem
@@ -980,6 +984,12 @@
           </option>
           <option value="commercial" data-i18n="profiles.profile.commercial.label">
             Loja / sala comercial
+          </option>
+          <option value="gypsum" data-i18n="profiles.profile.gypsum.label">
+            Rebaixo / forro de gesso
+          </option>
+          <option value="window_treatments" data-i18n="profiles.profile.window_treatments.label">
+            Cortinas / persianas (projeto)
           </option>
         </select>
         <!-- Sugestão de perfil relacionado ("smart nudge" — pedido do dono: app
@@ -1870,8 +1880,28 @@
         <div id="info-planning-zones" class="info-tip-panel help-rule hidden" hidden>
           Amarre medidas já coletadas a uma intervenção (armário, cortina, rebaixo). O app calcula
           vão controlante (mínimo seguro), calço de piso, desconto de prumo e avisos — sem coletar
-          dado novo aqui.
+          dado novo aqui. Âncora em uma ou mais paredes/vãos ou num pano de forro — não cria outro
+          cômodo.
         </div>
+        <div class="label-with-info" style="margin-top: 0.75rem">
+          <strong>Setor, trecho e forro</strong>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-spatial-layout"
+            data-i18n="help.spatialLayout"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Setor, trecho e forro"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
+          Opt-in no Profissional: setor (Cozinha / Área de Serviço), trecho no meio da parede e pano
+          de gesso em planta. O Essencial não pede isto. Nomes com “+” não viram setor sozinhos.
+        </div>
+        <div id="spatial-layout-panel" class="card" style="margin-bottom: 1rem"></div>
         <div id="planning-zones-panel" class="card" style="margin-bottom: 1rem"></div>
 
         <div id="session-photos-strip-review" class="session-photos-strip hidden">

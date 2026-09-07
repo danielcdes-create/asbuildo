@@ -14,7 +14,13 @@ import {
   listPositionedOpenings,
 } from '../domain/floorPlanLayout.js';
 import { generateFloorPlanSvg } from '../domain/floorPlanView.js';
-import { walkProSequence, resolveWallHeightMm } from '../domain/proSequence.js';
+import {
+  walkProSequence,
+  resolveWallHeightMm,
+  resolveFaceHeight,
+  resolveFaceFreeHeight,
+  formatEnvelopeOrigin,
+} from '../domain/proSequence.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
 import { generateProWallElevationSvg } from '../domain/proElevationView.js';
 
@@ -181,12 +187,23 @@ export function renderProElevationsPanel(el, session) {
   const heading = '<h3>Elevações por parede (Modo Profissional)</h3>';
   const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
   const withoutHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) == null);
+  const originLines = proWalls
+    .map((w) => {
+      const h = resolveFaceHeight(session, w);
+      const free = resolveFaceFreeHeight(session, w);
+      const origin = formatEnvelopeOrigin(h.origin);
+      const heightTxt = h.valueMm != null ? `${h.valueMm} mm` : '—';
+      const freeTxt = free.valueMm != null ? `; altura livre ${free.valueMm} mm` : '';
+      return `Parede ${w.order}: ${heightTxt} (${origin})${freeTxt}`;
+    })
+    .join(' · ');
+  const originBlock = `<p class="help-rule" data-envelope-origin="1">${originLines}</p>`;
   if (!withHeight.length) {
     // Achado P3-2 da auditoria de UX: sem NENHUM pé-direito resolvido (nem
     // próprio, nem o padrão do ambiente), cada parede gerava sua PRÓPRIA
     // caixa de erro idêntica — 4 paredes = 4 caixas repetindo a mesma
     // frase. Um aviso só, com o caminho de correção.
-    el.innerHTML = `${heading}<p class="alert warn">Elevações indisponíveis: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.</p>`;
+    el.innerHTML = `${heading}${originBlock}<p class="alert warn">Elevações indisponíveis: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.</p>`;
     return;
   }
   const theme = currentSvgTheme();
@@ -201,5 +218,5 @@ export function renderProElevationsPanel(el, session) {
         .map((w) => `Parede ${w.order}`)
         .join(', ')} (falta pé-direito — nem próprio, nem o padrão do ambiente).</p>`
     : '';
-  el.innerHTML = `${heading}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
+  el.innerHTML = `${heading}${originBlock}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
 }

@@ -318,6 +318,9 @@ export const GUIDE_STEPS = [
   ...buildStepsForType('railing'),
   ...buildStepsForType('stair'),
   ...buildStepsForType('shower_box'),
+  // —— 2026-09-07: interiores (mesa solta, tapete) ——
+  ...buildStepsForType('table'),
+  ...buildStepsForType('rug'),
 
   // —— Acabamentos (só visual / material — sem misturar desnível geométrico) ——
   {
@@ -474,7 +477,7 @@ export const GUIDE_STEPS = [
     why: 'Décimo slot livre — teto do módulo extras (F3.a).',
     how: 'Nomeie e meça 3 vezes. Se ainda faltar algo, anote no croqui/foto e use as notas da revisão — ou adicione um tipo de elemento no intake.',
     toolTip:
-      'Último slot: nomeie e meça 3 vezes. Preferir tipos dedicados (nicho, corrida, split) quando couber.',
+      'Último slot: nomeie e meça 3 vezes. Preferir tipos dedicados (nicho, corrida, split, mesa, tapete) quando couber.',
     unit: 'mm',
     required: false,
   },

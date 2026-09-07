@@ -26,6 +26,7 @@ import { normalizeSurveyScope } from './profiles.js';
 import { hydrateSession } from './session.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
+import { unionCeilingPanels, unionSpatialSectors } from './spatialLayout.js';
 import { measureIdsOfItem } from './proSequence.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 
@@ -487,6 +488,8 @@ export function mergeSessionBodies(base, other, opts = {}) {
     measures,
     slopes: unionSlopes(base.slopes, other.slopes),
     planningZones: unionPlanningZones(base.planningZones, other.planningZones),
+    spatialSectors: unionSpatialSectors(base.spatialSectors, other.spatialSectors),
+    ceilingPanels: unionCeilingPanels(base.ceilingPanels, other.ceilingPanels),
     surveyScope,
     roomType: surveyScope.profileId,
     settings,

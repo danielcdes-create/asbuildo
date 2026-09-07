@@ -763,6 +763,10 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Zonas de projeto',
     'en-US': 'Help: Project zones',
   },
+  'help.spatialLayout': {
+    'pt-BR': 'Ajuda: Setor, trecho e forro',
+    'en-US': 'Help: Sector, wall segment and ceiling panel',
+  },
   'help.photosReview': {
     'pt-BR': 'Ajuda: Fotos do ambiente',
     'en-US': 'Help: Room photos',
@@ -1455,6 +1459,8 @@ const PROFILE_EN = {
   kitchen_service: { label: 'Kitchen / utility area' },
   bathroom: { label: 'Bathroom / powder room' },
   living: { label: 'Living / bedroom / circulation' },
+  gypsum: { label: 'Ceiling drop / plaster' },
+  window_treatments: { label: 'Curtains / blinds (project)' },
 };
 
 const MODULE_EN = {
@@ -1487,6 +1493,8 @@ const MODULE_EN = {
   railing: 'Railing',
   stair: 'Under-stair opening',
   shower_box: 'Shower box',
+  table: 'Tables (dining / coffee / side)',
+  rug: 'Rugs',
 };
 
 const QTY_EN = {
@@ -1515,6 +1523,8 @@ const QTY_EN = {
   ac_unit: 'AC units',
   shaft: 'Shafts',
   panel: 'Electrical panels',
+  table: 'Tables',
+  rug: 'Rugs',
 };
 
 const COUNTABLE_EN = {
@@ -1543,6 +1553,8 @@ const COUNTABLE_EN = {
   ac_unit: (n) => `AC unit ${n}`,
   shaft: (n) => `Shaft ${n}`,
   panel: (n) => `Electrical panel ${n}`,
+  table: (n) => `Table ${n}`,
+  rug: (n) => `Rug ${n}`,
 };
 
 /**

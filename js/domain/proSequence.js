@@ -27,6 +27,8 @@
  *   heightMeasureId: string|null,
  *   ceilingDrop: null | { startMeasureId: string, endMeasureId: string, depthMeasureId: string },
  *   plumb: null | { deltaMeasureId: string, heightMeasureId: string },
+ *   sectorId?: string|null,
+ *   segments?: import('./spatialLayout.js').WallSegment[],
  * }} ProWallItem
  *
  * @typedef {{
@@ -133,6 +135,8 @@ export function addProWall(session) {
     heightMeasureId: null,
     ceilingDrop: null,
     plumb: null,
+    sectorId: null,
+    segments: [],
   };
   return {
     session: {
@@ -214,7 +218,8 @@ export function addProOpening(session, typeId, hostWallId) {
  */
 export function measureIdsOfItem(item) {
   if (item.kind === 'wall') {
-    return [
+    /** @type {(string|null|undefined)[]} */
+    const ids = [
       item.lengthMeasureId,
       item.heightMeasureId,
       item.ceilingDrop?.startMeasureId,
@@ -222,7 +227,21 @@ export function measureIdsOfItem(item) {
       item.ceilingDrop?.depthMeasureId,
       item.plumb?.deltaMeasureId,
       item.plumb?.heightMeasureId,
-    ].filter((id) => typeof id === 'string');
+    ];
+    if (Array.isArray(item.segments)) {
+      for (const seg of item.segments) {
+        if (!seg) continue;
+        ids.push(
+          seg.startOffsetMeasureId,
+          seg.lengthMeasureId,
+          seg.heightMeasureId,
+          seg.ceilingDrop?.startMeasureId,
+          seg.ceilingDrop?.endMeasureId,
+          seg.ceilingDrop?.depthMeasureId
+        );
+      }
+    }
+    return ids.filter((id) => typeof id === 'string');
   }
   return [item.offsetMeasureId, ...Object.values(item.dimMeasureIds)];
 }
@@ -1083,17 +1102,140 @@ export function stepsFromProSequence(session) {
 }
 
 /**
- * Resolve o pé-direito efetivo de uma parede: override próprio se marcado,
- * senão o padrão global do ambiente. Reaproveitado tanto pela view de
- * elevação (MP6) quanto por qualquer resumo futuro.
+ * Origem de uma cota de envelope (NT-IA-001): medida local na face,
+ * herdada do padrão do espaço, ou incompleta (variação declarada sem
+ * leitura). Não inventa mm.
+ * @typedef {'local'|'inherited'|'incomplete'} EnvelopeOrigin
+ * @typedef {{
+ *   valueMm: number|null,
+ *   origin: EnvelopeOrigin,
+ *   measureId: string|null,
+ * }} EnvelopeResolution
+ */
+
+/**
+ * Pé-direito da face. Se a parede tem `heightMeasureId` (variação
+ * declarada), só vale a leitura local — ausente ⇒ incompleto, nunca o
+ * padrão do espaço em silêncio. Sem variação declarada, herda
+ * `pro_ceiling_height_default`.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {ProWallItem|null|undefined} wall
+ * @returns {EnvelopeResolution}
+ */
+export function resolveFaceHeight(session, wall) {
+  if (wall && typeof wall.heightMeasureId === 'string' && wall.heightMeasureId) {
+    const local = resolveMm(session, wall.heightMeasureId);
+    if (local != null) {
+      return { valueMm: local, origin: 'local', measureId: wall.heightMeasureId };
+    }
+    return { valueMm: null, origin: 'incomplete', measureId: wall.heightMeasureId };
+  }
+  const inherited = resolveMm(session, PRO_GLOBAL_CEILING_HEIGHT_ID);
+  if (inherited != null) {
+    return {
+      valueMm: inherited,
+      origin: 'inherited',
+      measureId: PRO_GLOBAL_CEILING_HEIGHT_ID,
+    };
+  }
+  return { valueMm: null, origin: 'incomplete', measureId: PRO_GLOBAL_CEILING_HEIGHT_ID };
+}
+
+/**
+ * Queda de forro na face. `ceilingDrop` ligado = variação declarada: sem
+ * profundidade medida ⇒ incompleto (não usa `ceiling_drop_N_*` do cômodo).
+ * Sem rebaixo local, origem inherited e valor null (teto contínuo).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {ProWallItem|null|undefined} wall
+ * @returns {EnvelopeResolution}
+ */
+export function resolveFaceDrop(session, wall) {
+  const drop = wall?.ceilingDrop;
+  if (!drop || typeof drop.depthMeasureId !== 'string' || !drop.depthMeasureId) {
+    return { valueMm: null, origin: 'inherited', measureId: null };
+  }
+  const local = resolveMm(session, drop.depthMeasureId);
+  if (local != null) {
+    return { valueMm: local, origin: 'local', measureId: drop.depthMeasureId };
+  }
+  return { valueMm: null, origin: 'incomplete', measureId: drop.depthMeasureId };
+}
+
+/**
+ * Resolve o pé-direito efetivo de uma parede para desenho/resumo.
+ * Respeita variação declarada: se a face pediu altura própria e ela está
+ * vazia, devolve null em vez de copiar o padrão do espaço.
  * @param {import('./session.js').Session} session
  * @param {ProWallItem} wall
  * @returns {number|null}
  */
 export function resolveWallHeightMm(session, wall) {
-  const own = resolveMm(session, wall.heightMeasureId);
-  if (own != null) return own;
-  return resolveMm(session, PRO_GLOBAL_CEILING_HEIGHT_ID);
+  return resolveFaceHeight(session, wall).valueMm;
+}
+
+/**
+ * Altura livre da face (NT-IA-002 §3.1):
+ * altura da face − queda da face.
+ * Altura da face = própria se declarada; senão o padrão do espaço.
+ * Se altura ou queda estiver declarada e vazia ⇒ incompleto (A3: não
+ * devolver o padrão cru para a intervenção).
+ *
+ * @typedef {EnvelopeResolution & { heightMm: number|null, dropMm: number }} FaceFreeHeight
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {ProWallItem|null|undefined} wall
+ * @returns {FaceFreeHeight}
+ */
+export function resolveFaceFreeHeight(session, wall) {
+  const height = resolveFaceHeight(session, wall);
+  const drop = resolveFaceDrop(session, wall);
+  if (height.origin === 'incomplete') {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: height.measureId,
+      heightMm: null,
+      dropMm: drop.origin === 'local' && drop.valueMm != null ? drop.valueMm : 0,
+    };
+  }
+  if (drop.origin === 'incomplete') {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: drop.measureId,
+      heightMm: height.valueMm,
+      dropMm: 0,
+    };
+  }
+  const heightMm = height.valueMm;
+  const dropMm = drop.valueMm ?? 0;
+  if (heightMm == null) {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: height.measureId,
+      heightMm: null,
+      dropMm,
+    };
+  }
+  const origin = height.origin === 'local' || drop.origin === 'local' ? 'local' : 'inherited';
+  return {
+    valueMm: heightMm - dropMm,
+    origin,
+    measureId: height.measureId,
+    heightMm,
+    dropMm,
+  };
+}
+
+/**
+ * Rótulo de origem da cota (NT-IA-002 §3.2) para a UI de revisão.
+ * @param {EnvelopeOrigin} origin
+ * @returns {string}
+ */
+export function formatEnvelopeOrigin(origin) {
+  if (origin === 'local') return 'medida da face';
+  if (origin === 'incomplete') return 'incompleto';
+  return 'padrão do espaço';
 }
 
 /**
@@ -1155,6 +1297,11 @@ export function normalizeProSequence(raw) {
             'heightMeasureId',
           ])
         ),
+        sectorId:
+          typeof rec.sectorId === 'string' && rec.sectorId.trim() ? rec.sectorId.trim() : null,
+        segments: Array.isArray(rec.segments)
+          ? /** @type {import('./spatialLayout.js').WallSegment[]} */ (rec.segments)
+          : [],
       });
     } else if (
       rec.kind === 'opening' &&

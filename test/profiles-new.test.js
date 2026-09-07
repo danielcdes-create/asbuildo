@@ -24,8 +24,10 @@ const NEW_PROFILE_IDS = [
   'commercial',
 ];
 
-describe('F2/F3 — 11 perfis, cobertura de módulo, sem regressão', () => {
-  it('exatamente 11 perfis builtin', () => {
+const INTERIOR_PROFILE_IDS = ['gypsum', 'window_treatments'];
+
+describe('F2/F3 — 13 perfis, cobertura de módulo, sem regressão', () => {
+  it('exatamente 13 perfis builtin', () => {
     assert.deepEqual(
       Object.keys(PROFILES).sort(),
       [
@@ -36,10 +38,12 @@ describe('F2/F3 — 11 perfis, cobertura de módulo, sem regressão', () => {
         'essential',
         'garage_storage',
         'generic',
+        'gypsum',
         'kitchen',
         'kitchen_service',
         'laundry',
         'living',
+        'window_treatments',
       ].sort()
     );
   });
@@ -140,5 +144,45 @@ describe('F2/F3 — 11 perfis, cobertura de módulo, sem regressão', () => {
       seen.add(s.id);
     }
     assert.deepEqual(dup, []);
+  });
+
+  it('gypsum liga ceiling_drop e não liga cabinet_run/table (projeto de teto)', () => {
+    const scope = createSurveyScope('gypsum');
+    assert.equal(scope.modules.ceiling_drop, true);
+    assert.equal(scope.modules.beam, true);
+    assert.equal(scope.modules.curtains, true);
+    assert.equal(scope.modules.cabinet_run, false);
+    assert.equal(scope.modules.table, false);
+    assert.equal(scope.modules.rug, false);
+  });
+
+  it('window_treatments liga curtains e não liga cabinet_run (projeto de cortina)', () => {
+    const scope = createSurveyScope('window_treatments');
+    assert.equal(scope.modules.curtains, true);
+    assert.equal(scope.modules.door, true);
+    assert.equal(scope.modules.window, true);
+    assert.equal(scope.modules.cabinet_run, false);
+    assert.equal(scope.modules.fridge, false);
+  });
+
+  it('living/generic/commercial ligam mesa e tapete; balcony liga mesa', () => {
+    assert.equal(createSurveyScope('living').modules.table, true);
+    assert.equal(createSurveyScope('living').modules.rug, true);
+    assert.equal(createSurveyScope('generic').modules.table, true);
+    assert.equal(createSurveyScope('generic').modules.rug, true);
+    assert.equal(createSurveyScope('commercial').modules.table, true);
+    assert.equal(createSurveyScope('commercial').modules.rug, true);
+    assert.equal(createSurveyScope('balcony').modules.table, true);
+    assert.equal(createSurveyScope('balcony').modules.rug, false);
+  });
+
+  it('aiPrompts: enum suggestedProfileId aceita os perfis de interiores', () => {
+    const prompt = buildAnalysisUserPrompt({ imageCount: 1 });
+    const enumLine = prompt.match(/"suggestedProfileId":\s*"([^"]+)"/);
+    assert.ok(enumLine);
+    const ids = enumLine[1].split('|');
+    for (const id of INTERIOR_PROFILE_IDS) {
+      assert.ok(ids.includes(id), `enum não inclui ${id}: ${enumLine[1]}`);
+    }
   });
 });

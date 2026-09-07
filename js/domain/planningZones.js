@@ -9,6 +9,15 @@
 import { roundMm } from './consensus.js';
 import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
 import { isStepActive } from './profiles.js';
+import { resolveFaceDrop, resolveFaceHeight } from './proSequence.js';
+import {
+  normalizeCeilingPanels,
+  normalizeWallSegments,
+  resolveCeilingPanelDrop,
+  resolveCeilingPanelFreeHeight,
+  resolveHostFreeHeight,
+  resolveMultiFaceFreeHeight,
+} from './spatialLayout.js';
 
 /**
  * @typedef {'cabinet'|'curtain'|'ceiling'|'generic'} PlanningZoneKind
@@ -31,6 +40,13 @@ import { isStepActive } from './profiles.js';
  * @property {string|null} plumbRef
  * @property {string|null} floorPairRef
  * @property {string[]} obstacleIds
+ * @property {string|null} [hostFaceId]  parede Pro (`prow_N`) — envelope da intervenção
+ * @property {string|null} [hostOpeningId]  abertura Pro (`proo_*`) hospedada na face
+ * @property {string[]} [hostFaceIds]
+ * @property {string[]} [hostOpeningIds]
+ * @property {string|null} [hostSegmentId]
+ * @property {string|null} [hostPanelId]
+ * @property {string|null} [sectorId]
  * @property {ZoneClearances} clearances
  * @property {string} notes
  * @property {string|null} [updatedAt]
@@ -49,6 +65,18 @@ import { isStepActive } from './profiles.js';
  * @property {number|null} floorShimMm
  * @property {{ widthMm: number|null, heightMm: number|null, depthMm: number|null, trackWidthMm?: number|null, dropMm?: number|null, finalCeilingHeightMm?: number|null, usableCabinetHeightMm?: number|null }} recommended
  * @property {ZoneWarning[]} warnings
+ * @property {{
+ *   hostFaceId: string|null,
+ *   hostOpeningId: string|null,
+ *   sillId: string|null,
+ *   lintelId: string|null,
+ *   dropId: string|null,
+ *   envelopeWidthIds: string[],
+ *   envelopeHeightIds: string[],
+ *   freeHeightMm: number|null,
+ *   heightOrigin: 'local'|'inherited'|'incomplete'|null,
+ * } | null} [host]
+ * @property {boolean} [executable]
  */
 
 /** Folgas padrão por tipo (mm). Tudo configurável via zone.clearances / opts. */
@@ -90,6 +118,294 @@ function stringIdList(arr) {
     out.push(id);
   }
   return out;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function optionalId(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim();
+  return id || null;
+}
+
+/**
+ * @param {string[]} ids
+ * @returns {string[]}
+ */
+function uniqueIds(ids) {
+  const seen = new Set();
+  /** @type {string[]} */
+  const out = [];
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * @param {Partial<PlanningZone>|PlanningZone|null|undefined} zone
+ * @returns {string[]}
+ */
+export function listZoneHostFaceIds(zone) {
+  if (!zone || typeof zone !== 'object') return [];
+  return uniqueIds(
+    [optionalId(zone.hostFaceId), ...stringIdList(zone.hostFaceIds)].filter(
+      /** @type {(id: string|null) => id is string} */ ((id) => Boolean(id))
+    )
+  );
+}
+
+/**
+ * @param {Partial<PlanningZone>|PlanningZone|null|undefined} zone
+ * @returns {string[]}
+ */
+export function listZoneHostOpeningIds(zone) {
+  if (!zone || typeof zone !== 'object') return [];
+  return uniqueIds(
+    [optionalId(zone.hostOpeningId), ...stringIdList(zone.hostOpeningIds)].filter(
+      /** @type {(id: string|null) => id is string} */ ((id) => Boolean(id))
+    )
+  );
+}
+
+/**
+ * Ancora uma intervenção (zona) numa face e/ou abertura do envelope.
+ * Não cria cômodo: a zona consome as cotas do hospedeiro.
+ * @param {Partial<PlanningZone>|PlanningZone} zone
+ * @param {{
+ *   hostFaceId?: string|null,
+ *   hostOpeningId?: string|null,
+ *   hostFaceIds?: string[],
+ *   hostOpeningIds?: string[],
+ *   hostSegmentId?: string|null,
+ *   hostPanelId?: string|null,
+ *   sectorId?: string|null,
+ * }} [host]
+ * @returns {PlanningZone}
+ */
+export function bindInterventionToHost(zone, host = {}) {
+  const faceIds = uniqueIds(
+    [
+      ...(host.hostFaceIds || []),
+      host.hostFaceId,
+      ...(zone.hostFaceIds || []),
+      zone.hostFaceId,
+    ].filter(/** @type {(id: unknown) => id is string} */ ((id) => typeof id === 'string' && id))
+  );
+  const openingIds = uniqueIds(
+    [
+      ...(host.hostOpeningIds || []),
+      host.hostOpeningId,
+      ...(zone.hostOpeningIds || []),
+      zone.hostOpeningId,
+    ].filter(/** @type {(id: unknown) => id is string} */ ((id) => typeof id === 'string' && id))
+  );
+  return createPlanningZone({
+    ...zone,
+    hostFaceId: faceIds[0] || null,
+    hostOpeningId: openingIds[0] || null,
+    hostFaceIds: faceIds,
+    hostOpeningIds: openingIds,
+    hostSegmentId: host.hostSegmentId ?? zone.hostSegmentId ?? null,
+    hostPanelId: host.hostPanelId ?? zone.hostPanelId ?? null,
+    sectorId: host.sectorId ?? zone.sectorId ?? null,
+  });
+}
+
+/**
+ * Sessão com envelope Pro (paredes na sequência ou modo pro).
+ * Essencial/Lista sem percurso não exige âncora (NT-IA-002 §6).
+ * @param {SessionLike|null|undefined} session
+ * @returns {boolean}
+ */
+export function sessionHasProEnvelope(session) {
+  if (session && session.guideViewMode === 'pro') return true;
+  const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
+  return seq.some((it) => it && it.kind === 'wall');
+}
+
+/**
+ * No Profissional, armário/gesso exigem face; persiana/cortina exigem vão.
+ * @param {SessionLike|null|undefined} session
+ * @param {Partial<PlanningZone>|null|undefined} zone
+ * @returns {boolean}
+ */
+export function interventionMissingRequiredAnchor(session, zone) {
+  if (!sessionHasProEnvelope(session) || !zone || typeof zone !== 'object') return false;
+  const kind = zone.kind;
+  if (kind === 'cabinet' || kind === 'ceiling') {
+    const faces = listZoneHostFaceIds(zone);
+    const panel = optionalId(zone.hostPanelId);
+    if (!faces.length && !panel) return true;
+  }
+  if (kind === 'curtain') {
+    if (!listZoneHostOpeningIds(zone).length) return true;
+  }
+  return false;
+}
+
+/**
+ * Intervenção completa o bastante para exporto de execução (NT-IA-002 §3.3).
+ * @param {SessionLike|null|undefined} session
+ * @param {Partial<PlanningZone>|null|undefined} zone
+ * @returns {boolean}
+ */
+export function isInterventionExecutable(session, zone) {
+  if (!zone || typeof zone !== 'object') return false;
+  if (interventionMissingRequiredAnchor(session, zone)) return false;
+  const fit = computeZoneFit(session, zone);
+  const blocking = new Set([
+    'host_missing',
+    'host_anchor_required',
+    'host_height_incomplete',
+    'host_drop_incomplete',
+    'host_free_height_incomplete',
+  ]);
+  return !fit.warnings.some((w) => blocking.has(w.code));
+}
+
+/**
+ * Zonas que podem ir ao exporto de execução (NT-IA-002 §3.3).
+ * @param {SessionLike|null|undefined} session
+ * @param {unknown} [zones]
+ * @returns {PlanningZone[]}
+ */
+export function executablePlanningZones(session, zones) {
+  return normalizePlanningZones(zones).filter((z) => isInterventionExecutable(session, z));
+}
+
+/**
+ * @param {SessionLike|null|undefined} session
+ * @returns {{ walls: any[], openings: any[] }}
+ */
+function proEnvelope(session) {
+  const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
+  /** @type {any[]} */
+  const walls = [];
+  /** @type {any[]} */
+  const openings = [];
+  for (const it of seq) {
+    if (!it || typeof it !== 'object') continue;
+    if (it.kind === 'wall') walls.push(it);
+    else if (it.kind === 'opening') openings.push(it);
+  }
+  return { walls, openings };
+}
+
+/**
+ * Ids de medida do envelope hospedeiro — peitoril/padieira/vão/altura/queda
+ * da face ou abertura Pro, nunca `window_N_*` / `ceiling_drop_N_*` do cômodo.
+ * @param {SessionLike|null|undefined} session
+ * @param {Partial<PlanningZone>|null|undefined} zone
+ * @returns {{
+ *   widthIds: string[],
+ *   heightIds: string[],
+ *   depthIds: string[],
+ *   sillId: string|null,
+ *   lintelId: string|null,
+ *   dropId: string|null,
+ *   hostWall: any,
+ *   hostOpening: any,
+ * }}
+ */
+export function envelopeMeasureIdsForZone(session, zone) {
+  const empty = {
+    widthIds: /** @type {string[]} */ ([]),
+    heightIds: /** @type {string[]} */ ([]),
+    depthIds: /** @type {string[]} */ ([]),
+    sillId: /** @type {string|null} */ (null),
+    lintelId: /** @type {string|null} */ (null),
+    dropId: /** @type {string|null} */ (null),
+    hostWall: /** @type {any} */ (null),
+    hostOpening: /** @type {any} */ (null),
+  };
+  if (!zone || typeof zone !== 'object') return empty;
+  const { walls, openings } = proEnvelope(session);
+  const faceIds = listZoneHostFaceIds(zone);
+  const openingIds = listZoneHostOpeningIds(zone);
+  const hostOpenings = openingIds.map((id) => openings.find((o) => o.id === id)).filter(Boolean);
+  const hostOpening = hostOpenings[0] || null;
+  const wallIdsFromOpenings = hostOpenings
+    .map((o) => (o && typeof o.hostWallId === 'string' ? o.hostWallId : null))
+    .filter(Boolean);
+  const allFaceIds = uniqueIds([...faceIds, ...wallIdsFromOpenings]);
+  const hostWalls = allFaceIds.map((id) => walls.find((w) => w.id === id)).filter(Boolean);
+  const hostWall = hostWalls[0] || null;
+
+  /** @type {string[]} */
+  const widthIds = [];
+  /** @type {string[]} */
+  const heightIds = [];
+  /** @type {string[]} */
+  const depthIds = [];
+  /** @type {string|null} */
+  let sillId = null;
+  /** @type {string|null} */
+  let lintelId = null;
+  /** @type {string|null} */
+  let dropId = null;
+
+  for (const op of hostOpenings) {
+    const dims =
+      op.dimMeasureIds && typeof op.dimMeasureIds === 'object'
+        ? /** @type {Record<string, string>} */ (op.dimMeasureIds)
+        : {};
+    const widthFromOpening = dims.width || dims.opening_width || null;
+    const heightFromOpening = dims.height || dims.opening_height || dims.drop_height || null;
+    if (widthFromOpening) widthIds.push(widthFromOpening);
+    if (heightFromOpening) heightIds.push(heightFromOpening);
+    if (!sillId && dims.sill_height) sillId = dims.sill_height;
+    if (!lintelId && (dims.opening_height || dims.height)) {
+      lintelId = dims.opening_height || dims.height;
+    }
+    const depthFromOpening = dims.thickness || dims.depth_clearance || null;
+    if (depthFromOpening) depthIds.push(depthFromOpening);
+  }
+  if (!hostOpenings.length) {
+    for (const w of hostWalls) {
+      if (typeof w.lengthMeasureId === 'string') widthIds.push(w.lengthMeasureId);
+    }
+  }
+  const panelId = optionalId(zone.hostPanelId);
+  const panel = panelId
+    ? normalizeCeilingPanels(session?.ceilingPanels).find((p) => p.id === panelId) || null
+    : null;
+  if (panel) {
+    widthIds.push(panel.planLengthMeasureId, panel.planWidthMeasureId);
+    if (panel.dropMeasureId) dropId = panel.dropMeasureId;
+  }
+
+  if (hostWall && !panel) {
+    const dropRes = resolveFaceDrop(
+      /** @type {import('./session.js').Session} */ (session),
+      /** @type {import('./proSequence.js').ProWallItem} */ (hostWall)
+    );
+    dropId = dropRes.measureId;
+    if (!hostOpening) {
+      const heightRes = resolveFaceHeight(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hostWall)
+      );
+      if (heightRes.origin !== 'incomplete' && heightRes.measureId) {
+        if (!heightIds.includes(heightRes.measureId)) heightIds.push(heightRes.measureId);
+      }
+    }
+  }
+
+  return {
+    widthIds: uniqueIds(widthIds),
+    heightIds: uniqueIds(heightIds),
+    depthIds: uniqueIds(depthIds),
+    sillId,
+    lintelId,
+    dropId,
+    hostWall,
+    hostOpening,
+  };
 }
 
 /**
@@ -148,6 +464,23 @@ export function createPlanningZone(opts = {}) {
         ? opts.floorPairRef.trim()
         : null,
     obstacleIds: stringIdList(opts.obstacleIds),
+    hostFaceId: optionalId(opts.hostFaceId),
+    hostOpeningId: optionalId(opts.hostOpeningId),
+    hostFaceIds: (() => {
+      const listed = stringIdList(opts.hostFaceIds);
+      if (listed.length) return listed;
+      const primary = optionalId(opts.hostFaceId);
+      return primary ? [primary] : [];
+    })(),
+    hostOpeningIds: (() => {
+      const listed = stringIdList(opts.hostOpeningIds);
+      if (listed.length) return listed;
+      const primary = optionalId(opts.hostOpeningId);
+      return primary ? [primary] : [];
+    })(),
+    hostSegmentId: optionalId(opts.hostSegmentId),
+    hostPanelId: optionalId(opts.hostPanelId),
+    sectorId: optionalId(opts.sectorId),
     clearances: normalizeClearances(opts.clearances, kind),
     notes: typeof opts.notes === 'string' ? opts.notes : '',
     updatedAt:
@@ -202,7 +535,14 @@ export function unionPlanningZones(a, b) {
 }
 
 /**
- * @typedef {{ measures?: Record<string, any>, surveyScope?: any, planningZones?: any }} SessionLike
+ * @typedef {{
+ *   measures?: Record<string, any>,
+ *   surveyScope?: any,
+ *   planningZones?: any,
+ *   proSequence?: any,
+ *   guideViewMode?: string,
+ *   ceilingPanels?: any,
+ * }} SessionLike
  */
 
 /**
@@ -332,20 +672,129 @@ export function computeZoneFit(session, zone, opts = {}) {
     }
   }
 
-  const widthIds = stringIdList(zone?.widthIds);
-  const heightIds = stringIdList(zone?.heightIds);
-  const depthIds = stringIdList(zone?.depthIds);
+  const hosted = envelopeMeasureIdsForZone(session, zone);
+  if (interventionMissingRequiredAnchor(session, zone)) {
+    warnings.push({
+      code: 'host_anchor_required',
+      severity: 'warn',
+      message:
+        kind === 'curtain'
+          ? 'Persiana/cortina no Profissional exige vão-anfitrião (hostOpeningId) — sem âncora a intervenção fica incompleta.'
+          : 'Armário/rebaixo no Profissional exige parede-anfitriã (hostFaceId) — sem âncora a intervenção fica incompleta.',
+    });
+  }
+  if (
+    zone &&
+    (listZoneHostFaceIds(zone).length ||
+      listZoneHostOpeningIds(zone).length ||
+      optionalId(zone.hostPanelId))
+  ) {
+    if (!hosted.hostWall && !hosted.hostOpening && !optionalId(zone.hostPanelId)) {
+      warnings.push({
+        code: 'host_missing',
+        severity: 'warn',
+        message:
+          'Intervenção ancorada num hospedeiro que não está na sequência — a face/vão precisa existir no envelope.',
+      });
+    }
+    if (hosted.hostWall && !hosted.hostOpening) {
+      const heightRes = resolveFaceHeight(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hosted.hostWall)
+      );
+      if (heightRes.origin === 'incomplete') {
+        warnings.push({
+          code: 'host_height_incomplete',
+          severity: 'warn',
+          message:
+            'Pé-direito desta face está incompleto (variação declarada sem medida local) — não usar o padrão do espaço.',
+        });
+      }
+      const dropRes = resolveFaceDrop(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hosted.hostWall)
+      );
+      if (dropRes.origin === 'incomplete') {
+        warnings.push({
+          code: 'host_drop_incomplete',
+          severity: 'warn',
+          message: 'Rebaixo desta face está incompleto (variação declarada sem medida local).',
+        });
+      }
+    }
+  }
+  const widthIds = uniqueIds([...hosted.widthIds, ...stringIdList(zone?.widthIds)]);
+  const heightIds = uniqueIds([...hosted.heightIds, ...stringIdList(zone?.heightIds)]);
+  const depthIds = uniqueIds([...hosted.depthIds, ...stringIdList(zone?.depthIds)]);
 
   const widthVals = collectSafeValues(session, widthIds);
   const heightVals = collectSafeValues(session, heightIds);
   const depthVals = collectSafeValues(session, depthIds);
 
   /** @type {number|null} */
-  const controllingWidthMm = widthVals.length ? Math.min(...widthVals) : null;
+  let controllingWidthMm = widthVals.length ? Math.min(...widthVals) : null;
+  if (kind === 'curtain' && listZoneHostOpeningIds(zone).length > 1 && widthVals.length) {
+    controllingWidthMm = widthVals.reduce((a, b) => a + b, 0);
+  }
   /** @type {number|null} */
-  const controllingHeightMm = heightVals.length ? Math.min(...heightVals) : null;
+  let controllingHeightMm = heightVals.length ? Math.min(...heightVals) : null;
   /** @type {number|null} */
   const controllingDepthMm = depthVals.length ? Math.min(...depthVals) : null;
+
+  /** @type {import('./proSequence.js').FaceFreeHeight|null} */
+  let freeHeight = null;
+  const { walls } = proEnvelope(session);
+  const hostWalls = listZoneHostFaceIds(zone)
+    .map((id) => walls.find((w) => w.id === id))
+    .filter(Boolean);
+  const panelId = optionalId(zone?.hostPanelId);
+  const panel = panelId
+    ? normalizeCeilingPanels(session?.ceilingPanels).find((p) => p.id === panelId) || null
+    : null;
+  if (panel && (kind === 'ceiling' || kind === 'cabinet' || kind === 'generic')) {
+    const panelWalls = panel.hostFaceIds
+      .map((id) => walls.find((w) => w.id === id))
+      .filter(Boolean);
+    freeHeight = resolveCeilingPanelFreeHeight(
+      /** @type {import('./session.js').Session} */ (session),
+      panel,
+      /** @type {import('./proSequence.js').ProWallItem[]} */ (panelWalls)
+    );
+  } else if (hostWalls.length && (kind === 'cabinet' || kind === 'generic' || kind === 'ceiling')) {
+    const segmentId = optionalId(zone?.hostSegmentId);
+    if (segmentId && hostWalls[0]) {
+      const segs = normalizeWallSegments(hostWalls[0].segments, hostWalls[0].order);
+      const seg = segs.find((s) => s.id === segmentId) || null;
+      freeHeight = resolveHostFreeHeight(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0]),
+        seg
+      );
+    } else if (hostWalls.length > 1) {
+      freeHeight = resolveMultiFaceFreeHeight(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem[]} */ (hostWalls)
+      );
+    } else {
+      freeHeight = resolveHostFreeHeight(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0])
+      );
+    }
+  }
+  if (freeHeight && (kind === 'cabinet' || kind === 'generic')) {
+    if (freeHeight.origin === 'incomplete') {
+      controllingHeightMm = null;
+      warnings.push({
+        code: 'host_free_height_incomplete',
+        severity: 'warn',
+        message:
+          'Altura livre desta face está incompleta (variação declarada sem medida local) — não usar o padrão do espaço.',
+      });
+    } else if (freeHeight.valueMm != null) {
+      controllingHeightMm = freeHeight.valueMm;
+    }
+  }
 
   if (widthIds.length > 0 && widthVals.length === 0) {
     warnings.push({
@@ -448,6 +897,14 @@ export function computeZoneFit(session, zone, opts = {}) {
         if (R != null) rightOverhang = R;
       }
     }
+    const hostDims =
+      hosted.hostOpening && hosted.hostOpening.dimMeasureIds
+        ? /** @type {Record<string, string>} */ (hosted.hostOpening.dimMeasureIds)
+        : {};
+    const hostLeft = measureSafeMm(measures[hostDims.side_left]);
+    const hostRight = measureSafeMm(measures[hostDims.side_right]);
+    if (hostLeft != null) leftOverhang = hostLeft;
+    if (hostRight != null) rightOverhang = hostRight;
     // Também aceita sides já listados em widthIds? Prefer explicit side measures
     if (controllingWidthMm != null) {
       recommended.trackWidthMm = roundMm(controllingWidthMm + leftOverhang + rightOverhang);
@@ -476,18 +933,41 @@ export function computeZoneFit(session, zone, opts = {}) {
   }
 
   if (kind === 'ceiling') {
-    // finalCeilingHeight = min(pés-direitos) − queda do rebaixo
-    const drop =
-      typeof baseClear.dropMm === 'number' && baseClear.dropMm > 0
-        ? baseClear.dropMm
-        : heightVals.length >= 2
-          ? roundMm(Math.max(...heightVals) - Math.min(...heightVals))
-          : 0;
+    /** @type {number} */
+    let dropMm = 0;
+    if (freeHeight && freeHeight.dropMm > 0) dropMm = freeHeight.dropMm;
+    if (panel) {
+      const dropRes = resolveCeilingPanelDrop(
+        /** @type {import('./session.js').Session} */ (session),
+        panel
+      );
+      if (dropRes.origin === 'local' && dropRes.valueMm != null) {
+        dropMm = dropRes.valueMm;
+      }
+    } else if (hosted.hostWall) {
+      const dropRes = resolveFaceDrop(
+        /** @type {import('./session.js').Session} */ (session),
+        /** @type {import('./proSequence.js').ProWallItem} */ (hosted.hostWall)
+      );
+      if (dropRes.origin === 'local' && dropRes.valueMm != null) {
+        dropMm = dropRes.valueMm;
+      }
+    }
+    if (dropMm <= 0 && typeof baseClear.dropMm === 'number' && baseClear.dropMm > 0) {
+      dropMm = baseClear.dropMm;
+    } else if (dropMm <= 0 && heightVals.length >= 2) {
+      dropMm = roundMm(Math.max(...heightVals) - Math.min(...heightVals));
+    }
+    if (controllingHeightMm == null && freeHeight && freeHeight.valueMm != null) {
+      controllingHeightMm = freeHeight.valueMm;
+      dropMm = 0;
+    }
     if (controllingHeightMm != null) {
-      // controllingHeight já é o min; se heightIds são pés-direitos, queda pode vir de clearances.dropMm
-      const finalH = roundMm(controllingHeightMm - (baseClear.dropMm ?? 0));
+      const finalH = roundMm(controllingHeightMm - dropMm);
       recommended.finalCeilingHeightMm = finalH;
       recommended.heightMm = finalH;
+      recommended.dropMm =
+        dropMm > 0 ? dropMm : freeHeight && freeHeight.dropMm > 0 ? freeHeight.dropMm : undefined;
       const minFinal = baseClear.minFinalHeightMm ?? 2400;
       if (finalH < minFinal) {
         warnings.push({
@@ -496,12 +976,12 @@ export function computeZoneFit(session, zone, opts = {}) {
           message: `Pé-direito final ${finalH} mm abaixo do limite de atenção (${minFinal} mm) — valor configurável, não é veredito normativo.`,
         });
       }
-      // Altura útil sob sanca para armário alto ≈ final − top clearance
       recommended.usableCabinetHeightMm = roundMm(finalH - top);
-    } else if (drop > 0 && heightVals.length) {
-      const finalH = roundMm(Math.min(...heightVals) - drop);
+    } else if (dropMm > 0 && heightVals.length) {
+      const finalH = roundMm(Math.min(...heightVals) - dropMm);
       recommended.finalCeilingHeightMm = finalH;
       recommended.heightMm = finalH;
+      recommended.dropMm = dropMm;
     }
   }
 
@@ -574,6 +1054,33 @@ export function computeZoneFit(session, zone, opts = {}) {
     floorShimMm,
     recommended,
     warnings,
+    host:
+      hosted.hostWall || hosted.hostOpening
+        ? {
+            hostFaceId:
+              hosted.hostWall && typeof hosted.hostWall.id === 'string' ? hosted.hostWall.id : null,
+            hostOpeningId:
+              hosted.hostOpening && typeof hosted.hostOpening.id === 'string'
+                ? hosted.hostOpening.id
+                : null,
+            sillId: hosted.sillId,
+            lintelId: hosted.lintelId,
+            dropId: hosted.dropId,
+            envelopeWidthIds: hosted.widthIds,
+            envelopeHeightIds: hosted.heightIds,
+            freeHeightMm: freeHeight ? freeHeight.valueMm : null,
+            heightOrigin: freeHeight ? freeHeight.origin : null,
+          }
+        : null,
+    executable: !warnings.some((w) =>
+      [
+        'host_missing',
+        'host_anchor_required',
+        'host_height_incomplete',
+        'host_drop_incomplete',
+        'host_free_height_incomplete',
+      ].includes(w.code)
+    ),
   };
 }
 
@@ -602,6 +1109,26 @@ export function formatZoneReport(zone, fit, fmt) {
     `  Altura controlante: ${fit.controllingHeightMm != null ? fmt(fit.controllingHeightMm) : '—'}`,
     `  Profundidade controlante: ${fit.controllingDepthMm != null ? fmt(fit.controllingDepthMm) : '—'}`,
   ];
+  if (fit.host) {
+    const bits = [];
+    if (fit.host.hostFaceId) bits.push(`face ${fit.host.hostFaceId}`);
+    if (fit.host.hostOpeningId) bits.push(`vão ${fit.host.hostOpeningId}`);
+    if (fit.host.sillId) bits.push(`peitoril ${fit.host.sillId}`);
+    if (fit.host.lintelId) bits.push(`verga ${fit.host.lintelId}`);
+    if (fit.host.dropId) bits.push(`rebaixo ${fit.host.dropId}`);
+    if (bits.length) lines.push(`  Envelope: ${bits.join(' · ')}`);
+    if (fit.host.freeHeightMm != null) {
+      const originLabel =
+        fit.host.heightOrigin === 'local'
+          ? 'medida da face'
+          : fit.host.heightOrigin === 'incomplete'
+            ? 'incompleto'
+            : 'padrão do espaço';
+      lines.push(`  Altura livre da face: ${fmt(fit.host.freeHeightMm)} (${originLabel})`);
+    } else if (fit.host.heightOrigin === 'incomplete') {
+      lines.push('  Altura livre da face: incompleto (variação declarada sem medida local)');
+    }
+  }
   if (fit.widthSpreadMm != null) {
     lines.push(`  Variação de largura (spread): ${fmt(fit.widthSpreadMm)}`);
   }

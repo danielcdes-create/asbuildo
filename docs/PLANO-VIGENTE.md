@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions 5–30) **fechada 2026-09-06.** P1–P3 históricos e D-S5/Atlas continuam fechados.  
+**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados.  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -15,7 +15,7 @@
 |------|--------|
 | Núcleo as-built (3 leituras, mm, Int/Ext, export) | Estável |
 | Modos Guiado / Lista livre / Profissional | Entregues |
-| 11 perfis + 26 tipos de elemento + gating Pro | Entregue e commitado (§1 ✅) |
+| 13 perfis + 28 tipos de elemento + gating Pro | Entregue (§1 ✅; interiores 2026-09-07) |
 | Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — **PLANO-HIERARQUIA-UX.md** |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
 | A11Y: gates CI + checklist humano | Gates feitos; passada humana opcional |
@@ -141,7 +141,7 @@ Testes: `test/opening-square-proof.test.js`.
 
 ## 6. Como manter este documento
 
-1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06.  
+1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06; interiores §8 fechado 2026-09-07.  
 2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
 3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 
@@ -158,6 +158,7 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Modo Profissional + UX | 3º modo de captura |
 | Novatos / robustez | Intake enxuto, spread, backup, voz |
 | Perfis / elementos | 11 perfis, 26 tipos, gating Pro |
+| Interiores (gesso, cortinas-projeto, mesa, tapete) | 13 perfis, 28 tipos — 2026-09-07 |
 | Hierarquia UX | Obra › Cômodo › Como medir › Checklist |
 | A11Y campo | Gates CI + checklist humano |
 | Split domShell | Shell modular |
@@ -167,5 +168,43 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Continuidade da coleta | Pinça r1 ao avançar (Guiado / Lista / Pro) — 2026-09-03 |
 | Qualidade da coleta + UX (§5) | C1–C8 / U1–U7 — 2026-09-05 |
 | Ata 2026-09-06 (sync/IA/UX/docs) | Bugs 1–4 + suggestions 5–30 — 2026-09-06 |
+
+---
+
+## 8. Expansão interiores — ✅ Feito 2026-09-07
+
+Pedido do dono: o app também serve **designers e arquitetos de interiores**, não só marcenaria.
+
+| Peça | Onde |
+|------|------|
+| Perfil `gypsum` | Rebaixo / forro de gesso — teto como trabalho principal |
+| Perfil `window_treatments` | Cortinas / persianas (projeto) |
+| Tipo `table` | Mesa solta (jantar / centro / lateral): L × P × A + circulação |
+| Tipo `rug` | Tapete no piso: L × P; espessura e offset opcionais |
+| Rebaixo em planta | `ceiling_drop_N_plan_length` / `plan_width` + nota |
+| Sala / genérico / comercial | ligam mesa + tapete; varanda liga mesa |
+
+Não reabre P1–P3. As-built continua 3 leituras / N/A. IA não inventa mm.
+
+---
+
+## 9. Hierarquia espacial (NT-IA-002) — ✅ Feito 2026-09-07
+
+Pedido do dono: encerrar o tema (espaço ≠ face ≠ intervenção) e, em seguida, **adotar** setor, trecho, multi-âncora e pano de forro — todos **opt-in no Profissional**.
+
+| Peça | Onde |
+|------|------|
+| Árvore do produto | Inalterada: Obra › Espaço › Checklist › Pontos |
+| Altura / rebaixo na face | `pro_wall_N_height`, `pro_wall_N_ceiling_drop_*`; livre = altura − queda |
+| Herança | Sem opt-in → padrão do setor (se houver) e depois do espaço; opt-in vazio → incompleto |
+| Intervenção | `hostFaceId(s)` / `hostOpeningId(s)` / `hostPanelId`; sem âncora exigida não exporta |
+| Setor espacial | `session.spatialSectors` — Cozinha / Área de Serviço **no mesmo cômodo**; “+” no nome **não** vira setor |
+| Trecho | `wall.segments[]` — variação no meio da face |
+| Pano de forro | `session.ceilingPanels` — retângulo em planta, 1+ faces |
+| Multi-âncora | Armário em P1+P4 = min das alturas livres; trilho em 2 vãos = soma das larguras |
+| Essencial | 22 medidas; sem setor/trecho/disciplina |
+| Schema | v6 |
+
+Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
 
 Voltar ao [índice](./README.md).

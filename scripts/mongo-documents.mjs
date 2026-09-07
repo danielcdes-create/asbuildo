@@ -3,7 +3,7 @@
  * Fotos saem do corpo (limite 16 MB); Home lê sessions sem body.
  */
 import { createHash } from 'node:crypto';
-import { hydrateSession } from '../js/domain/session.js';
+import { hydrateSession, SESSION_SCHEMA_VERSION } from '../js/domain/session.js';
 import {
   countFilledMeasures,
   deriveSessionTitle,
@@ -233,7 +233,7 @@ export function splitSessionForMongo(session, meta = {}) {
     roomType: String(hydrated.roomType || '').trim(),
     profileId: String(hydrated.surveyScope?.profileId || hydrated.roomType || 'generic'),
     stage: hydrated.stage || 'intake',
-    schemaVersion: Number(hydrated.sessionSchemaVersion) || 5,
+    schemaVersion: Number(hydrated.sessionSchemaVersion) || SESSION_SCHEMA_VERSION,
     measureCount: countFilledMeasures(hydrated.measures),
     hasPhoto:
       widePhotos.length > 0 ||

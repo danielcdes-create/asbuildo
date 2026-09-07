@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
+  <rect width="100%" height="100%" rx="16" fill="#1a2332"/>
+  <text x="320" y="36" fill="#e8eef6" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Tapete — retângulo no piso</text>
+  <rect x="80" y="70" width="480" height="220" fill="none" stroke="#8b9cb3" stroke-width="3"/>
+  <text x="120" y="92" fill="#8b9cb3" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="600">parede</text>
+  <rect x="180" y="120" width="280" height="140" rx="4" fill="#2a3a28" stroke="#3ecf8e" stroke-width="3"/>
+  <line x1="180" y1="280" x2="460" y2="280" stroke="#3d9cf0" stroke-width="2.5"/>
+  <polygon points="180,280 190,275 190,285" fill="#3d9cf0"/>
+  <polygon points="460,280 450,275 450,285" fill="#3d9cf0"/>
+  <text x="320" y="310" fill="#3d9cf0" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">comprimento</text>
+  <line x1="500" y1="120" x2="500" y2="260" stroke="#3ecf8e" stroke-width="2.5"/>
+  <polygon points="500,120 495,130 505,130" fill="#3ecf8e"/>
+  <polygon points="500,260 495,250 505,250" fill="#3ecf8e"/>
+  <text x="555" y="195" fill="#3ecf8e" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">largura</text>
+  <line x1="80" y1="190" x2="180" y2="190" stroke="#e8b84a" stroke-width="2"/>
+  <text x="130" y="180" fill="#e8b84a" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">offset</text>
+</svg>

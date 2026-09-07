@@ -16,6 +16,12 @@ import { computeZoneFit, formatZoneReport, DEFAULT_CLEARANCES } from '../domain/
  * @property {string|null} plumbRef
  * @property {string|null} floorPairRef
  * @property {string[]} obstacleIds
+ * @property {string|null} [hostFaceId]
+ * @property {string|null} [hostOpeningId]
+ * @property {string[]} [hostFaceIds]
+ * @property {string[]} [hostOpeningIds]
+ * @property {string|null} [hostPanelId]
+ * @property {string|null} [hostSegmentId]
  * @property {string} notes
  */
 
@@ -33,6 +39,12 @@ export function emptyPlanningZoneDraft() {
     plumbRef: null,
     floorPairRef: null,
     obstacleIds: [],
+    hostFaceId: null,
+    hostOpeningId: null,
+    hostFaceIds: [],
+    hostOpeningIds: [],
+    hostPanelId: null,
+    hostSegmentId: null,
     notes: '',
   };
 }
@@ -116,7 +128,7 @@ export function renderPlanningZonesPanel(panel, ctx) {
 
   const listHtml =
     zones.length === 0
-      ? '<p style="color:var(--muted);font-size:0.9rem">Nenhuma zona de projeto ainda. Crie uma para amarrar medidas a uma intervenção (armário, cortina, rebaixo…).</p>'
+      ? '<p style="color:var(--muted);font-size:0.9rem">Nenhuma intervenção ainda. O ambiente é o lugar; armário, rebaixo ou persiana ancoram numa parede ou vão já medido — não criam outro cômodo.</p>'
       : zones
           .map((z) => {
             const fit = computeZoneFit(session, z);
@@ -169,6 +181,8 @@ export function renderPlanningZonesPanel(panel, ctx) {
 
   const plumbOpts = buildRefOptions(session, 'plumb');
   const floorOpts = buildRefOptions(session, 'floor');
+  const hostFaceOpts = listHostFaces(session);
+  const hostOpeningOpts = listHostOpenings(session);
 
   const formTitle = draft.editingId ? 'Editar zona' : 'Nova zona de projeto';
   const formHtml = `
@@ -186,6 +200,45 @@ export function renderPlanningZonesPanel(panel, ctx) {
         </select>
         <label for="zone-label" style="font-size:0.9rem">Rótulo</label>
         <input type="text" id="zone-label" maxlength="120" placeholder="Ex.: Armário da suíte" value="${escapeHtml(draft.label)}" style="min-height:44px;font-size:1rem" />
+        <fieldset id="zone-ms-host-face" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0">
+          <legend style="font-size:0.9rem">Paredes-anfitriãs (multi-âncora)</legend>
+          ${
+            hostFaceOpts.length
+              ? hostFaceOpts
+                  .map((o) => {
+                    const selected =
+                      (draft.hostFaceIds || []).includes(o.value) || draft.hostFaceId === o.value;
+                    return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px"><input type="checkbox" value="${escapeHtml(o.value)}"${selected ? ' checked' : ''} /> ${escapeHtml(o.label)}</label>`;
+                  })
+                  .join('')
+              : '<p style="color:var(--muted);font-size:0.85rem">Nenhuma parede Pro ainda.</p>'
+          }
+        </fieldset>
+        <fieldset id="zone-ms-host-opening" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0">
+          <legend style="font-size:0.9rem">Vãos-anfitriões (multi-âncora)</legend>
+          ${
+            hostOpeningOpts.length
+              ? hostOpeningOpts
+                  .map((o) => {
+                    const selected =
+                      (draft.hostOpeningIds || []).includes(o.value) ||
+                      draft.hostOpeningId === o.value;
+                    return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px"><input type="checkbox" value="${escapeHtml(o.value)}"${selected ? ' checked' : ''} /> ${escapeHtml(o.label)}</label>`;
+                  })
+                  .join('')
+              : '<p style="color:var(--muted);font-size:0.85rem">Nenhum vão Pro ainda.</p>'
+          }
+        </fieldset>
+        <label for="zone-host-panel" style="font-size:0.9rem">Pano de forro</label>
+        <select id="zone-host-panel" style="min-height:44px">
+          <option value="">(nenhum)</option>
+          ${(session.ceilingPanels || [])
+            .map(
+              (p) =>
+                `<option value="${escapeHtml(p.id)}"${draft.hostPanelId === p.id ? ' selected' : ''}>${escapeHtml(p.label || p.id)}</option>`
+            )
+            .join('')}
+        </select>
         ${multiSelect('width', draft.widthIds, 'Medidas de largura')}
         ${multiSelect('height', draft.heightIds, 'Medidas de altura')}
         ${multiSelect('depth', draft.depthIds, 'Medidas de profundidade')}
@@ -265,6 +318,12 @@ export function renderPlanningZonesPanel(panel, ctx) {
         /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-plumb'))?.value || null,
       floorPairRef:
         /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-floor'))?.value || null,
+      hostFaceIds: readMulti('host-face'),
+      hostOpeningIds: readMulti('host-opening'),
+      hostFaceId: readMulti('host-face')[0] || null,
+      hostOpeningId: readMulti('host-opening')[0] || null,
+      hostPanelId:
+        /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-host-panel'))?.value || null,
       notes: /** @type {HTMLTextAreaElement} */ (panel.querySelector('#zone-notes'))?.value || '',
     });
   });
@@ -279,6 +338,10 @@ export function renderPlanningZonesPanel(panel, ctx) {
       /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-floor'))?.value || '';
     const notes =
       /** @type {HTMLTextAreaElement} */ (panel.querySelector('#zone-notes'))?.value || '';
+    const hostFaceIds = readMulti('host-face');
+    const hostOpeningIds = readMulti('host-opening');
+    const hostPanelVal =
+      /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-host-panel'))?.value || '';
     onSave({
       id: draft.editingId || undefined,
       kind,
@@ -289,6 +352,11 @@ export function renderPlanningZonesPanel(panel, ctx) {
       obstacleIds: readMulti('obstacle'),
       plumbRef: plumbVal || null,
       floorPairRef: floorVal || null,
+      hostFaceIds,
+      hostOpeningIds,
+      hostFaceId: hostFaceIds[0] || null,
+      hostOpeningId: hostOpeningIds[0] || null,
+      hostPanelId: hostPanelVal || null,
       notes,
     });
   });
@@ -299,6 +367,40 @@ export function renderPlanningZonesPanel(panel, ctx) {
 /**
  * @param {string|undefined} kind
  */
+/**
+ * @param {import('../domain/session.js').Session} session
+ * @returns {{ value: string, label: string }[]}
+ */
+function listHostFaces(session) {
+  const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
+  /** @type {{ value: string, label: string }[]} */
+  const out = [];
+  for (const it of seq) {
+    if (it && it.kind === 'wall' && typeof it.id === 'string') {
+      out.push({ value: it.id, label: `Parede ${it.order}` });
+    }
+  }
+  return out;
+}
+
+/**
+ * @param {import('../domain/session.js').Session} session
+ * @returns {{ value: string, label: string }[]}
+ */
+function listHostOpenings(session) {
+  const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
+  const labels = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina/persiana' };
+  /** @type {{ value: string, label: string }[]} */
+  const out = [];
+  for (const it of seq) {
+    if (it && it.kind === 'opening' && typeof it.id === 'string') {
+      const kind = labels[/** @type {keyof typeof labels} */ (it.typeId)] || it.typeId;
+      out.push({ value: it.id, label: `${kind} ${it.order}` });
+    }
+  }
+  return out;
+}
+
 function kindLabel(kind) {
   const map = {
     cabinet: 'Armário',

@@ -8,18 +8,18 @@ import { PROFILES } from './profiles.js';
 /** Prompt de edição de imagem (Grok Imagine) — intent do usuário em campo. */
 export const LINE_DRAWING_PROMPT = `Transform the uploaded photograph into a pure black-and-white architectural line drawing of professional as-built survey quality. Use only clean, precise thin black outlines on a pure white background. Strictly preserve the exact original camera perspective, vanishing points, proportions, spatial relationships, and all geometric details without any distortion, artistic interpretation, or alteration.
 
-Accurately outline every permanent architectural and fixed element: tile grids on walls and floor, plumbing fixtures and exposed pipes, sinks, countertops, faucets, window frames and glazing divisions, door frames, ceiling details, wall outlets, and structural edges.
+Accurately outline every permanent architectural and fixed element: tile grids on walls and floor, plumbing fixtures and exposed pipes, sinks, countertops, faucets, window frames and glazing divisions, door frames, ceiling details (drops, soffits, cornices, beams), curtain/blind tracks, wall outlets, and structural edges.
 
-Do not invent furniture that is not permanent. Do not add text, dimensions, arrows, or numbers. Output a clean survey sketch only.`;
+If a dining/coffee table, loose furniture, or a rug is VISIBLE in the photo, outline it too. Do not invent furniture, rugs, or ceiling drops that are not in the image. Do not add text, dimensions, arrows, or numbers. Output a clean survey sketch only.`;
 
 /**
  * Prompt de análise (visão) → JSON de elementos necessários para o escopo.
  */
 export function buildAnalysisSystemPrompt() {
-  return `You are an as-built survey assistant for residential cabinetry (marcenaria).
+  return `You are an as-built survey assistant for residential cabinetry (marcenaria) and interior design (plaster ceilings, curtains/blinds, loose furniture, rugs).
 You receive one or more architectural line-drawing style images of the SAME room, taken in ANTI-CLOCKWISE (counter-clockwise) order starting from the room entrance (photo 1 near the entry, then leftward around the perimeter).
 
-Your job: identify which FIXED architectural / built-in elements are present so the surveyor knows what to measure. Use ALL views together for a deeper inventory (elements may appear only on one wall/view).
+Your job: identify which FIXED architectural / built-in elements — and visible interior pieces (tables, rugs, curtain tracks, ceiling drops) — are present so the surveyor knows what to measure. Use ALL views together for a deeper inventory (elements may appear only on one wall/view).
 
 Rules:
 - Do NOT invent numeric dimensions (mm/cm). Never guess sizes.
@@ -69,18 +69,22 @@ Return JSON with this exact shape:
     "wall_plumb": { "present": true|false, "count": 1, "notes": "recommend if tall cabinetry walls" },
     "appliance_column": { "present": true|false, "count": 0-2, "notes": "built-in oven + microwave tower" },
     "washer": { "present": true|false, "count": 0-2, "notes": "washer/dryer nook, includes stacked" },
-    "hood": { "present": true|false, "count": 0-2, "notes": "range hood above the stove" }
+    "hood": { "present": true|false, "count": 0-2, "notes": "range hood above the stove" },
+    "table": { "present": true|false, "count": 0-4, "notes": "dining / coffee / side table" },
+    "rug": { "present": true|false, "count": 0-4, "notes": "floor rug" }
   },
   "omitModules": ["fridge", "stove"],
-  "suggestedProfileId": "generic|kitchen|kitchen_service|laundry|bathroom|living|closet_office|balcony|garage_storage|commercial|null"
+  "suggestedProfileId": "generic|kitchen|kitchen_service|laundry|bathroom|living|closet_office|balcony|garage_storage|commercial|gypsum|window_treatments|null"
 }
 
 Mapping notes:
 - fridge and stove are separate modules (present true/false independently)
 - sink → sink_tank module
 - curtain → curtains module
+- table → table module (loose furniture, not a built-in counter)
+- rug → rug module
 - wall+width always needed (core)
 - omitModules: module ids that should be OFF because absent
 - count is how many instances to survey (1..max), not a physical mm measure
-- suggestedProfileId: "kitchen" = isolated kitchen (no laundry visible in the images); "kitchen_service" = kitchen AND laundry appliances (washer, utility sink) in the SAME room; "laundry" = laundry/utility room with no kitchen appliances; only suggest "essential" is never valid here (it is a manual quick-field choice, not an inferred room type)`;
+- suggestedProfileId: "kitchen" = isolated kitchen (no laundry visible in the images); "kitchen_service" = kitchen AND laundry appliances (washer, utility sink) in the SAME room; "laundry" = laundry/utility room with no kitchen appliances; "gypsum" = the job is a plaster/soffit ceiling (drops, cornices), not cabinetry; "window_treatments" = the job is curtains/blinds, not cabinetry; "living" = living/bedroom with furniture/rugs/curtains; only suggest "essential" is never valid here (it is a manual quick-field choice, not an inferred room type)`;
 }

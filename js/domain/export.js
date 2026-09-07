@@ -45,7 +45,7 @@ import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequ
 import { generateProFloorPlanSvg } from './proPlanView.js';
 import { generateProWallElevationSvg } from './proElevationView.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
-import { normalizePlanningZones, computeZoneFit, formatZoneReport } from './planningZones.js';
+import { computeZoneFit, formatZoneReport, executablePlanningZones } from './planningZones.js';
 import { buildCutList, formatCutListText, formatInstallSheetText } from './cutList.js';
 import { listReviewPendencies } from './measureField.js';
 
@@ -428,7 +428,7 @@ export function exportHumanReport(session, steps) {
 
   // F4 — Zonas de projeto
   lines.push('', '--- Zonas de projeto ---', '');
-  const zones = normalizePlanningZones(session.planningZones);
+  const zones = executablePlanningZones(session, session.planningZones);
   if (zones.length === 0) {
     lines.push('(nenhuma)');
   } else {
@@ -452,8 +452,7 @@ export function exportHumanReport(session, steps) {
 export function exportCutListText(session, zones, opts = {}) {
   const s = settingsOf(session);
   const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-  const zoneList =
-    zones != null ? normalizePlanningZones(zones) : normalizePlanningZones(session.planningZones);
+  const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
   const cutList = buildCutList(session, zoneList, {
     materialThicknessMm: opts.materialThicknessMm ?? s.materialThicknessMm,
     edgeBandMm: opts.edgeBandMm ?? s.edgeBandMm,
@@ -471,8 +470,7 @@ export function exportCutListText(session, zones, opts = {}) {
 export function exportInstallSheetsText(session, zones) {
   const s = settingsOf(session);
   const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-  const zoneList =
-    zones != null ? normalizePlanningZones(zones) : normalizePlanningZones(session.planningZones);
+  const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
   return formatInstallSheetText(session, zoneList, fmtMm);
 }
 
@@ -844,7 +842,7 @@ export function exportCadBimJson(session, steps) {
     slopes: normalizeSessionSlopes(session.slopes).slopes,
     floor_level_pairs: floorPairs,
     wall_plumbs: wallPlumbs,
-    planning_zones: normalizePlanningZones(session.planningZones).map((z) => {
+    planning_zones: executablePlanningZones(session, session.planningZones).map((z) => {
       const fit = computeZoneFit(session, z);
       return {
         id: z.id,
@@ -1402,7 +1400,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   // --- Zonas de projeto (F4) ---
   let planningZonesHtml = '';
   {
-    const zones = normalizePlanningZones(session.planningZones);
+    const zones = executablePlanningZones(session, session.planningZones);
     if (zones.length > 0) {
       const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
       const blocks = zones
@@ -1423,7 +1421,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   let cutListHtml = '';
   if (includeCutList) {
     const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-    const cutList = buildCutList(session, normalizePlanningZones(session.planningZones), {
+    const cutList = buildCutList(session, executablePlanningZones(session, session.planningZones), {
       materialThicknessMm: s.materialThicknessMm,
       edgeBandMm: s.edgeBandMm,
       clearanceMm: s.clearanceMm,
@@ -1441,7 +1439,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
     const installText = formatInstallSheetText(
       session,
-      normalizePlanningZones(session.planningZones),
+      executablePlanningZones(session, session.planningZones),
       fmtMm
     );
     installSheetsHtml = `

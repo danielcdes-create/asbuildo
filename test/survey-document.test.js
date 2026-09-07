@@ -1,5 +1,5 @@
 /**
- * Documento de levantamento (schema v5 + ofício).
+ * Documento de levantamento (schema v6 + ofício).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,11 +26,11 @@ import { listPositionedOpenings as layoutPositioned } from '../js/domain/floorPl
 import { buildSurveyPackText } from '../js/domain/export.js';
 import { GUIDE_STEPS } from '../js/domain/guide.js';
 
-describe('survey document v5', () => {
-  it('createSession nasce com documento vazio e schema 5', () => {
+describe('survey document v6', () => {
+  it('createSession nasce com documento vazio e schema 6', () => {
     const s = createSession();
     assert.equal(s.sessionSchemaVersion, SESSION_SCHEMA_VERSION);
-    assert.equal(SESSION_SCHEMA_VERSION, 5);
+    assert.equal(SESSION_SCHEMA_VERSION, 6);
     const doc = applySurveyDocument(s);
     assert.equal(doc.surveyType, '');
     assert.equal(doc.surveyRevision, 1);
@@ -38,7 +38,7 @@ describe('survey document v5', () => {
     assert.equal(doc.datum.levelMarkMm, null);
   });
 
-  it('hydrate migra v4 para v5 sem perder medidas', () => {
+  it('hydrate migra v4 para v6 sem perder medidas', () => {
     const raw = {
       sessionSchemaVersion: 4,
       roomName: 'Cozinha',
@@ -57,7 +57,9 @@ describe('survey document v5', () => {
       },
     };
     const s = hydrateSession(raw);
-    assert.equal(s.sessionSchemaVersion, 5);
+    assert.equal(s.sessionSchemaVersion, SESSION_SCHEMA_VERSION);
+    assert.deepEqual(s.spatialSectors, []);
+    assert.deepEqual(s.ceilingPanels, []);
     assert.equal(s.measures.wall_1_length.asBuiltMm, 3000);
     assert.equal(s.surveyRevision, 1);
   });

@@ -166,7 +166,7 @@ export const QTY_UI = {
   custom: {
     label: 'Extras',
     shortHelp:
-      'Slots livres (1–10) para uma dimensão avulsa. Nichos, armários e split têm módulos próprios — use extras só para o que ainda não tem tipo.',
+      'Slots livres (1–10) para uma dimensão avulsa. Nichos, armários, split, mesas e tapetes têm módulos próprios — use extras só para o que ainda não tem tipo.',
     title:
       'Quantas medidas extras livres? Cada slot vira “Medida extra 1…N” (nome livre + 3 leituras). Máximo 10. Prefira Nicho, Corrida de armário ou Split quando couber. Sem extras: desligue o módulo.',
   },
@@ -248,6 +248,19 @@ export const QTY_UI = {
     shortHelp: 'Vãos de box de banheiro (largura, profundidade, altura do vidro).',
     title: 'Quantos box de vidro medir? Cada um vira Box 1, 2… com largura, profundidade e altura.',
   },
+  table: {
+    label: 'Mesas',
+    shortHelp:
+      'Mesas soltas (jantar, centro, lateral): comprimento × largura × altura + circulação ao redor.',
+    title:
+      'Quantas mesas medir? Cada uma vira Mesa 1, 2… com comprimento e largura do tampo, altura ao NPA e, se importar, o vão de circulação até a parede/móvel. Nas notas: jantar / centro / lateral.',
+  },
+  rug: {
+    label: 'Tapetes',
+    shortHelp: 'Tapetes no piso (comprimento × largura; espessura e posição opcionais).',
+    title:
+      'Quantos tapetes medir? Cada um vira Tapete 1, 2… com comprimento e largura no piso. Espessura (porta/rodízio) e distância à parede de referência são opcionais.',
+  },
 };
 
 export const MODULE_DEFS = {
@@ -288,7 +301,7 @@ export const MODULE_DEFS = {
   ceiling_drop: {
     id: 'ceiling_drop',
     label: 'Rebaixamento de teto',
-    hint: 'Forro/gesso rebaixado em trechos e sancas/molduras. Quantidade de rebaixos + seletor de sancas.',
+    hint: 'Forro/gesso rebaixado em trechos e sancas/molduras. Cada rebaixo pede queda, pé-direito sob o forro e tamanho em planta (comprimento × largura). Quantidade de rebaixos + seletor de sancas.',
     countKeys: ['ceiling_drop', 'cornice'],
   },
   floor_levelness: {
@@ -396,7 +409,7 @@ export const MODULE_DEFS = {
   extras: {
     id: 'extras',
     label: 'Medidas extras (livres)',
-    hint: 'Até 10 slots de uma dimensão avulsa com nome livre. Nichos, soleiras, split e corridas de armário têm módulos próprios — use extras só para o que ainda não tem tipo.',
+    hint: 'Até 10 slots de uma dimensão avulsa com nome livre. Nichos, soleiras, split, corridas de armário, mesas e tapetes têm módulos próprios — use extras só para o que ainda não tem tipo.',
     countable: true,
     countKey: 'custom',
   },
@@ -442,6 +455,20 @@ export const MODULE_DEFS = {
     countable: true,
     countKey: 'shower_box',
   },
+  table: {
+    id: 'table',
+    label: 'Mesas (jantar / centro / lateral)',
+    hint: 'Móvel solto: comprimento × largura do tampo, altura ao NPA e circulação até a parede ou outro móvel. Nas notas diga se é jantar, centro, lateral ou escritório. Não é bancada embutida — essa continua no módulo Bancada.',
+    countable: true,
+    countKey: 'table',
+  },
+  rug: {
+    id: 'rug',
+    label: 'Tapetes',
+    hint: 'Tapete no piso: comprimento × largura (o retângulo). Espessura só se a porta raspar ou houver cadeira com rodízio; distância à parede se a posição importar no projeto.',
+    countable: true,
+    countKey: 'rug',
+  },
 };
 
 export const MODULE_IDS = Object.keys(MODULE_DEFS);
@@ -481,7 +508,7 @@ export const PROFILES = {
     id: 'generic',
     label: 'Ambiente genérico (qualquer cômodo)',
     description:
-      'Núcleo + portas/janelas + rodapé + pilar + viga + nicho + vão sob escada + desnível de piso/parede + MEP + extras. Quantidades ajustáveis.',
+      'Núcleo + portas/janelas + rodapé + pilar + viga + nicho + vão sob escada + mesas + tapetes + desnível de piso/parede + MEP + extras. Quantidades ajustáveis.',
     modules: [
       'core',
       'door',
@@ -497,6 +524,8 @@ export const PROFILES = {
       'beam',
       'niche',
       'stair',
+      'table',
+      'rug',
     ],
   },
   // 2026-08-06: cozinha ISOLADA (sem lavanderia) — ver kitchen_service abaixo
@@ -626,7 +655,7 @@ export const PROFILES = {
     id: 'living',
     label: 'Sala / quarto / circulação',
     description:
-      'Núcleo + portas/janelas + cortinas + nichos + corrida de armário + split + pilar + viga + rebaixo + desníveis + MEP + extras.',
+      'Núcleo + portas/janelas + cortinas + mesas + tapetes + nichos + corrida de armário + split + pilar + viga + rebaixo + desníveis + MEP + extras.',
     modules: [
       'core',
       'door',
@@ -641,6 +670,8 @@ export const PROFILES = {
       'pillar',
       'beam',
       'ceiling_drop',
+      'table',
+      'rug',
       'mep',
       'slope',
       'finishes',
@@ -678,7 +709,7 @@ export const PROFILES = {
     id: 'balcony',
     label: 'Varanda / sacada / área gourmet',
     description:
-      'Varanda/sacada: cortinas, bancada, pia, corrida de armário, guarda-corpo, pilar, viga, MEP, extras.',
+      'Varanda/sacada: cortinas, bancada, pia, mesa, corrida de armário, guarda-corpo, pilar, viga, MEP, extras.',
     modules: [
       'core',
       'door',
@@ -693,6 +724,7 @@ export const PROFILES = {
       'pillar',
       'beam',
       'railing',
+      'table',
       'mep',
       'slope',
       'finishes',
@@ -731,7 +763,7 @@ export const PROFILES = {
     id: 'commercial',
     label: 'Loja / sala comercial',
     description:
-      'Núcleo + aberturas + bancada + corrida de armário + pilar + viga + prumada + rebaixo + MEP + acabamentos + extras. Para loja ou sala comercial.',
+      'Núcleo + aberturas + bancada + corrida de armário + mesas + tapetes + pilar + viga + prumada + rebaixo + MEP + acabamentos + extras. Para loja ou sala comercial.',
     modules: [
       'core',
       'door',
@@ -741,12 +773,53 @@ export const PROFILES = {
       'wall_plumb',
       'counter',
       'cabinet_run',
+      'table',
+      'rug',
       'pillar',
       'beam',
       'shaft',
       'ceiling_drop',
       'mep',
       'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-09-07 — interiores: projeto de teto (gesso) como trabalho principal,
+  // não só módulo extra numa cozinha/sala.
+  gypsum: {
+    id: 'gypsum',
+    label: 'Rebaixo / forro de gesso',
+    description:
+      'Projeto de teto: rebaixos (queda + tamanho em planta), sancas, vigas, cortinas (trilho no forro), split, MEP e extras. Perfil para o forro, não para marcenaria.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'ceiling_drop',
+      'beam',
+      'curtains',
+      'ac_unit',
+      'mep',
+      'slope',
+      'finishes',
+      'extras',
+    ],
+  },
+  // 2026-09-07 — interiores: projeto de cortina/persiana como trabalho principal.
+  window_treatments: {
+    id: 'window_treatments',
+    label: 'Cortinas / persianas (projeto)',
+    description:
+      'Projeto de cortinas/persianas: vão, laterais, folga, trilho; portas/janelas; viga e rebaixo que interferem no trilho. Sem corrida de armário.',
+    modules: [
+      'core',
+      'door',
+      'window',
+      'curtains',
+      'beam',
+      'ceiling_drop',
+      'ac_unit',
       'finishes',
       'extras',
     ],
@@ -778,6 +851,16 @@ const PROFILE_RELATIONS = {
     targetId: 'kitchen',
     prompt: 'A área de serviço é um cômodo separado (não faz parte deste levantamento)?',
     actionLabel: 'Sim, tirar os itens de área de serviço daqui',
+  },
+  gypsum: {
+    targetId: 'living',
+    prompt: 'Além do forro, vai medir o cômodo (mesas, tapete, cortinas da sala)?',
+    actionLabel: 'Sim, usar perfil Sala',
+  },
+  window_treatments: {
+    targetId: 'living',
+    prompt: 'Além das cortinas, vai medir o cômodo (mesas, tapete, rebaixo)?',
+    actionLabel: 'Sim, usar perfil Sala',
   },
 };
 

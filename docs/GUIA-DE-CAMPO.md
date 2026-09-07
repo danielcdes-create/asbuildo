@@ -1,9 +1,9 @@
 # Guia de campo — Asbuildo
 
-**Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
+**Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-06 (sync last-write no mesmo cômodo; IA pelo Tailscale usa o token de sync).
+**Atualizado:** 2026-09-07 (envelope Pro: face, setor, trecho, pano de forro; interiores).
 
 ---
 
@@ -16,10 +16,12 @@
 | **Obra / projeto** | Pasta do cliente ou endereço | Casa Silva, Apt 302 |
 | **Cômodo** | Unidade que você está medindo agora | Cozinha, Salinha, Banheiro social |
 | **Como medir** | Fluxo de coleta (workflow) | Guiado · Lista livre · Profissional |
-| **Checklist** | Roteiro de pontos (perfil + módulos) | Essencial, Cozinha isolada, Genérico… |
+| **Checklist** | Roteiro de pontos (perfil + módulos) | Essencial, Cozinha isolada, Rebaixo/gesso, Cortinas… |
 | **Notas do local** | Texto livre opcional | “Janela na parede do fundo” |
 
 Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico” é *como medir*, não o nome da sala.
+
+No **Profissional**, “Cozinha + Área de Serviço” é **um** cômodo. Pé-direito e rebaixo que mudam ficam **na parede** (ou no trecho / pano de forro). Armário, persiana e gesso **ancoram** nessa parede ou vão — não crie outro cômodo para cada um. Setor (Cozinha / Área de Serviço) é opcional e **não** nasce sozinho do nome com “+”. O modo **Essencial** não pede isso.
 
 ---
 

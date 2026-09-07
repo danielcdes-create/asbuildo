@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'bff2b081a5cc6edf',
+  version: '77aa62f3ca56a23a',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -29,6 +29,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/guide/pillar_to_wall.svg",
     "./assets/guide/pillar_width.svg",
     "./assets/guide/room_width.svg",
+    "./assets/guide/rug.svg",
     "./assets/guide/safety_pets_ladder.svg",
     "./assets/guide/safety_shoes.svg",
     "./assets/guide/setup_datum.svg",
@@ -36,6 +37,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/guide/sink_outer.svg",
     "./assets/guide/stove_width.svg",
     "./assets/guide/switch_height.svg",
+    "./assets/guide/table.svg",
     "./assets/guide/tank_height.svg",
     "./assets/guide/tile_note.svg",
     "./assets/guide/wall_length.svg",
@@ -118,6 +120,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/sessionSync.js",
     "./js/domain/settings.js",
     "./js/domain/slope.js",
+    "./js/domain/spatialLayout.js",
     "./js/domain/storageQuota.js",
     "./js/domain/surveyDocument.js",
     "./js/domain/surveySketch.js",
@@ -139,6 +142,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/ui/reviewPanels.js",
     "./js/ui/reviewView.js",
     "./js/ui/signaturePad.js",
+    "./js/ui/spatialLayoutView.js",
     "./manifest.webmanifest",
   ]),
 });

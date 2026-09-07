@@ -21,6 +21,7 @@ import { faceAppliesToMeasure, defaultFaceForMeasure, normalizeFace } from './in
 import { computeFloorLevelness, computeWallPlumb } from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
 import { stepsFromProSequence } from './proSequence.js';
+import { stepsFromSpatialLayout } from './spatialLayout.js';
 import { roundToPrecision } from './units.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeSessionSlopes } from './slope.js';
@@ -551,7 +552,9 @@ export function auditAndRepairSession(session, opts = {}) {
   // falso-positivo em todo hydrate/auditoria.
   const catalog =
     opts.catalogSteps ||
-    (s.guideViewMode === 'pro' ? [...GUIDE_STEPS, ...stepsFromProSequence(s)] : GUIDE_STEPS);
+    (s.guideViewMode === 'pro'
+      ? [...GUIDE_STEPS, ...stepsFromProSequence(s), ...stepsFromSpatialLayout(s)]
+      : GUIDE_STEPS);
   for (const id of Object.keys(measures)) {
     const step = catalog.find((st) => st.id === id);
     if (!step && !isCustomMeasureId(id)) {

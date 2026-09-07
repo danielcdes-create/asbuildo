@@ -1,0 +1,725 @@
+// @ts-check
+/**
+ * NT-IA-002 itens adiados, agora pedido explícito: setor espacial, trecho de
+ * parede, multi-âncora e pano de forro. Opt-in — o Essencial não exige nada
+ * disto. Não cria cômodo; não parte nomes com "+".
+ */
+import {
+  PRO_GLOBAL_CEILING_HEIGHT_ID,
+  resolveFaceDrop,
+  resolveFaceFreeHeight,
+  resolveFaceHeight,
+  resolveMm,
+} from './proSequence.js';
+
+/**
+ * @typedef {object} SpatialSector
+ * @property {string} id
+ * @property {string} label
+ * @property {string|null} defaultHeightMeasureId
+ *
+ * @typedef {object} WallSegment
+ * @property {string} id
+ * @property {number} order
+ * @property {string} startOffsetMeasureId
+ * @property {string} lengthMeasureId
+ * @property {string|null} heightMeasureId
+ * @property {null|{ startMeasureId: string, endMeasureId: string, depthMeasureId: string }} ceilingDrop
+ *
+ * @typedef {object} CeilingPanel
+ * @property {string} id
+ * @property {string} label
+ * @property {string[]} hostFaceIds
+ * @property {string|null} sectorId
+ * @property {string} planLengthMeasureId
+ * @property {string} planWidthMeasureId
+ * @property {string|null} dropMeasureId
+ * @property {string|null} heightMeasureId
+ */
+
+/**
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function optionalId(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = raw.trim();
+  return id || null;
+}
+
+/**
+ * @param {unknown} arr
+ * @returns {string[]}
+ */
+function stringIdList(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const x of arr) {
+    if (typeof x !== 'string') continue;
+    const id = x.trim();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
+/**
+ * @param {Partial<SpatialSector>} [opts]
+ * @returns {SpatialSector}
+ */
+export function createSpatialSector(opts = {}) {
+  const id =
+    typeof opts.id === 'string' && opts.id.trim()
+      ? opts.id.trim()
+      : `sec_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const n = id.replace(/^sec_/, '') || '1';
+  return {
+    id,
+    label: typeof opts.label === 'string' ? opts.label.trim() : '',
+    defaultHeightMeasureId:
+      optionalId(opts.defaultHeightMeasureId) || `pro_sector_${n}_ceiling_height`,
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {SpatialSector[]}
+ */
+export function normalizeSpatialSectors(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const s = createSpatialSector(/** @type {Partial<SpatialSector>} */ (item));
+    if (seen.has(s.id)) continue;
+    seen.add(s.id);
+    out.push(s);
+  }
+  return out;
+}
+
+/**
+ * @param {SpatialSector[]|null|undefined} a
+ * @param {SpatialSector[]|null|undefined} b
+ * @returns {SpatialSector[]}
+ */
+export function unionSpatialSectors(a, b) {
+  const map = new Map();
+  for (const s of [...(a || []), ...(b || [])]) {
+    if (!s || !s.id) continue;
+    map.set(s.id, s);
+  }
+  return [...map.values()];
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} [label]
+ * @returns {{ session: import('./session.js').Session, sector: SpatialSector }}
+ */
+export function addSpatialSector(session, label = '') {
+  const existing = normalizeSpatialSectors(session.spatialSectors);
+  const order = existing.length + 1;
+  const sector = createSpatialSector({
+    id: `sec_${order}`,
+    label,
+    defaultHeightMeasureId: `pro_sector_${order}_ceiling_height`,
+  });
+  return {
+    session: { ...session, spatialSectors: [...existing, sector] },
+    sector,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} wallId
+ * @param {string|null} sectorId
+ * @returns {import('./session.js').Session}
+ */
+export function assignWallSector(session, wallId, sectorId) {
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  return {
+    ...session,
+    proSequence: seq.map((it) =>
+      it && it.kind === 'wall' && it.id === wallId ? { ...it, sectorId: optionalId(sectorId) } : it
+    ),
+  };
+}
+
+/**
+ * @param {Partial<WallSegment> & { wallOrder: number, order: number }} opts
+ * @returns {WallSegment}
+ */
+export function createWallSegment(opts) {
+  const order = Number.isFinite(opts.order) ? opts.order : 1;
+  const wallOrder = Number.isFinite(opts.wallOrder) ? opts.wallOrder : 1;
+  const prefix = `pro_wall_${wallOrder}_seg_${order}`;
+  return {
+    id: typeof opts.id === 'string' && opts.id.trim() ? opts.id.trim() : `${prefix}`,
+    order,
+    startOffsetMeasureId:
+      typeof opts.startOffsetMeasureId === 'string' ? opts.startOffsetMeasureId : `${prefix}_start`,
+    lengthMeasureId:
+      typeof opts.lengthMeasureId === 'string' ? opts.lengthMeasureId : `${prefix}_length`,
+    heightMeasureId: optionalId(opts.heightMeasureId),
+    ceilingDrop:
+      opts.ceilingDrop && typeof opts.ceilingDrop === 'object'
+        ? {
+            startMeasureId: opts.ceilingDrop.startMeasureId || `${prefix}_ceiling_drop_start`,
+            endMeasureId: opts.ceilingDrop.endMeasureId || `${prefix}_ceiling_drop_end`,
+            depthMeasureId: opts.ceilingDrop.depthMeasureId || `${prefix}_ceiling_drop_depth`,
+          }
+        : null,
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @param {number} wallOrder
+ * @returns {WallSegment[]}
+ */
+export function normalizeWallSegments(raw, wallOrder) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  let n = 1;
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = /** @type {Record<string, unknown>} */ (item);
+    const seg = createWallSegment({
+      ...rec,
+      wallOrder,
+      order: Number.isFinite(rec.order) ? /** @type {number} */ (rec.order) : n,
+    });
+    if (seen.has(seg.id)) continue;
+    seen.add(seg.id);
+    out.push(seg);
+    n += 1;
+  }
+  return out;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} wallId
+ * @returns {{ session: import('./session.js').Session, segment: WallSegment } | { session: import('./session.js').Session, segment: null }}
+ */
+export function addProWallSegment(session, wallId) {
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  const wall = seq.find((it) => it && it.kind === 'wall' && it.id === wallId);
+  if (!wall || wall.kind !== 'wall') return { session, segment: null };
+  const existing = normalizeWallSegments(wall.segments, wall.order);
+  const order = existing.length + 1;
+  const segment = createWallSegment({ wallOrder: wall.order, order });
+  return {
+    session: {
+      ...session,
+      proSequence: seq.map((it) =>
+        it && it.id === wallId ? { ...it, segments: [...existing, segment] } : it
+      ),
+    },
+    segment,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} wallId
+ * @param {string} segmentId
+ * @param {'height'|'ceilingDrop'} detail
+ * @param {boolean} enabled
+ * @returns {import('./session.js').Session}
+ */
+export function toggleProWallSegmentDetail(session, wallId, segmentId, detail, enabled) {
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  return {
+    ...session,
+    proSequence: seq.map((it) => {
+      if (!it || it.kind !== 'wall' || it.id !== wallId) return it;
+      const segments = normalizeWallSegments(it.segments, it.order).map((seg) => {
+        if (seg.id !== segmentId) return seg;
+        if (detail === 'height') {
+          return {
+            ...seg,
+            heightMeasureId: enabled ? `pro_wall_${it.order}_seg_${seg.order}_height` : null,
+          };
+        }
+        if (detail === 'ceilingDrop') {
+          const prefix = `pro_wall_${it.order}_seg_${seg.order}`;
+          return {
+            ...seg,
+            ceilingDrop: enabled
+              ? {
+                  startMeasureId: `${prefix}_ceiling_drop_start`,
+                  endMeasureId: `${prefix}_ceiling_drop_end`,
+                  depthMeasureId: `${prefix}_ceiling_drop_depth`,
+                }
+              : null,
+          };
+        }
+        return seg;
+      });
+      return { ...it, segments };
+    }),
+  };
+}
+
+/**
+ * @param {Partial<CeilingPanel>} [opts]
+ * @returns {CeilingPanel}
+ */
+export function createCeilingPanel(opts = {}) {
+  const id =
+    typeof opts.id === 'string' && opts.id.trim()
+      ? opts.id.trim()
+      : `pan_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const n = id.replace(/^pan_/, '') || '1';
+  return {
+    id,
+    label: typeof opts.label === 'string' ? opts.label.trim() : '',
+    hostFaceIds: stringIdList(opts.hostFaceIds),
+    sectorId: optionalId(opts.sectorId),
+    planLengthMeasureId:
+      typeof opts.planLengthMeasureId === 'string'
+        ? opts.planLengthMeasureId
+        : `pro_ceiling_panel_${n}_length`,
+    planWidthMeasureId:
+      typeof opts.planWidthMeasureId === 'string'
+        ? opts.planWidthMeasureId
+        : `pro_ceiling_panel_${n}_width`,
+    dropMeasureId: optionalId(opts.dropMeasureId),
+    heightMeasureId: optionalId(opts.heightMeasureId),
+  };
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {CeilingPanel[]}
+ */
+export function normalizeCeilingPanels(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const p = createCeilingPanel(/** @type {Partial<CeilingPanel>} */ (item));
+    if (seen.has(p.id)) continue;
+    seen.add(p.id);
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * @param {CeilingPanel[]|null|undefined} a
+ * @param {CeilingPanel[]|null|undefined} b
+ * @returns {CeilingPanel[]}
+ */
+export function unionCeilingPanels(a, b) {
+  const map = new Map();
+  for (const p of [...(a || []), ...(b || [])]) {
+    if (!p || !p.id) continue;
+    map.set(p.id, p);
+  }
+  return [...map.values()];
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {{ label?: string, hostFaceIds?: string[] }} [opts]
+ * @returns {{ session: import('./session.js').Session, panel: CeilingPanel }}
+ */
+export function addCeilingPanel(session, opts = {}) {
+  const existing = normalizeCeilingPanels(session.ceilingPanels);
+  const order = existing.length + 1;
+  const panel = createCeilingPanel({
+    id: `pan_${order}`,
+    label: opts.label || `Pano de forro ${order}`,
+    hostFaceIds: opts.hostFaceIds || [],
+    planLengthMeasureId: `pro_ceiling_panel_${order}_length`,
+    planWidthMeasureId: `pro_ceiling_panel_${order}_width`,
+  });
+  return {
+    session: { ...session, ceilingPanels: [...existing, panel] },
+    panel,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} panelId
+ * @param {'drop'|'height'} detail
+ * @param {boolean} enabled
+ * @returns {import('./session.js').Session}
+ */
+export function toggleCeilingPanelDetail(session, panelId, detail, enabled) {
+  const panels = normalizeCeilingPanels(session.ceilingPanels).map((p) => {
+    if (p.id !== panelId) return p;
+    const n = p.id.replace(/^pan_/, '') || '1';
+    if (detail === 'drop') {
+      return { ...p, dropMeasureId: enabled ? `pro_ceiling_panel_${n}_drop` : null };
+    }
+    if (detail === 'height') {
+      return { ...p, heightMeasureId: enabled ? `pro_ceiling_panel_${n}_height` : null };
+    }
+    return p;
+  });
+  return { ...session, ceilingPanels: panels };
+}
+
+/**
+ * Não parte "Cozinha + Área de Serviço" em setores. Só cria se o usuário pedir.
+ * @param {string} roomName
+ * @returns {string[]}
+ */
+export function sectorsFromRoomName(roomName) {
+  void roomName;
+  return [];
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string|null|undefined} sectorId
+ * @returns {SpatialSector|null}
+ */
+export function findSector(session, sectorId) {
+  const id = optionalId(sectorId);
+  if (!id) return null;
+  return normalizeSpatialSectors(session?.spatialSectors).find((s) => s.id === id) || null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
+ * @param {WallSegment|null|undefined} [segment]
+ * @returns {import('./proSequence.js').EnvelopeResolution}
+ */
+export function resolveHostHeight(session, wall, segment) {
+  if (segment && typeof segment.heightMeasureId === 'string' && segment.heightMeasureId) {
+    const local = resolveMm(session, segment.heightMeasureId);
+    if (local != null) {
+      return { valueMm: local, origin: 'local', measureId: segment.heightMeasureId };
+    }
+    return { valueMm: null, origin: 'incomplete', measureId: segment.heightMeasureId };
+  }
+  if (wall && typeof wall.heightMeasureId === 'string' && wall.heightMeasureId) {
+    return resolveFaceHeight(session, wall);
+  }
+  const sector = findSector(session, wall && /** @type {{ sectorId?: string }} */ (wall).sectorId);
+  if (sector && sector.defaultHeightMeasureId) {
+    const inherited = resolveMm(session, sector.defaultHeightMeasureId);
+    if (inherited != null) {
+      return {
+        valueMm: inherited,
+        origin: 'inherited',
+        measureId: sector.defaultHeightMeasureId,
+      };
+    }
+  }
+  return resolveFaceHeight(session, wall);
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
+ * @param {WallSegment|null|undefined} [segment]
+ * @returns {import('./proSequence.js').EnvelopeResolution}
+ */
+export function resolveHostDrop(session, wall, segment) {
+  if (segment && segment.ceilingDrop && segment.ceilingDrop.depthMeasureId) {
+    const local = resolveMm(session, segment.ceilingDrop.depthMeasureId);
+    if (local != null) {
+      return { valueMm: local, origin: 'local', measureId: segment.ceilingDrop.depthMeasureId };
+    }
+    return { valueMm: null, origin: 'incomplete', measureId: segment.ceilingDrop.depthMeasureId };
+  }
+  return resolveFaceDrop(session, wall);
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
+ * @param {WallSegment|null|undefined} [segment]
+ * @returns {import('./proSequence.js').FaceFreeHeight}
+ */
+export function resolveHostFreeHeight(session, wall, segment) {
+  const height = resolveHostHeight(session, wall, segment);
+  const drop = resolveHostDrop(session, wall, segment);
+  if (height.origin === 'incomplete') {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: height.measureId,
+      heightMm: null,
+      dropMm: drop.origin === 'local' && drop.valueMm != null ? drop.valueMm : 0,
+    };
+  }
+  if (drop.origin === 'incomplete') {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: drop.measureId,
+      heightMm: height.valueMm,
+      dropMm: 0,
+    };
+  }
+  const heightMm = height.valueMm;
+  const dropMm = drop.valueMm ?? 0;
+  if (heightMm == null) {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: height.measureId,
+      heightMm: null,
+      dropMm,
+    };
+  }
+  const origin = height.origin === 'local' || drop.origin === 'local' ? 'local' : 'inherited';
+  return {
+    valueMm: heightMm - dropMm,
+    origin,
+    measureId: height.measureId,
+    heightMm,
+    dropMm,
+  };
+}
+
+/**
+ * Min das alturas livres de várias faces. Qualquer declaração vazia ⇒ incompleto.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {import('./proSequence.js').ProWallItem[]} walls
+ * @returns {import('./proSequence.js').FaceFreeHeight}
+ */
+export function resolveMultiFaceFreeHeight(session, walls) {
+  if (!walls.length) {
+    return {
+      valueMm: null,
+      origin: 'incomplete',
+      measureId: PRO_GLOBAL_CEILING_HEIGHT_ID,
+      heightMm: null,
+      dropMm: 0,
+    };
+  }
+  /** @type {number[]} */
+  const values = [];
+  let anyLocal = false;
+  for (const wall of walls) {
+    const free = resolveHostFreeHeight(session, wall);
+    if (free.origin === 'incomplete') return free;
+    if (free.valueMm == null) continue;
+    values.push(free.valueMm);
+    if (free.origin === 'local') anyLocal = true;
+  }
+  if (!values.length) {
+    return resolveFaceFreeHeight(session, walls[0]);
+  }
+  return {
+    valueMm: Math.min(...values),
+    origin: anyLocal ? 'local' : 'inherited',
+    measureId: walls[0].heightMeasureId || PRO_GLOBAL_CEILING_HEIGHT_ID,
+    heightMm: Math.min(...values),
+    dropMm: 0,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {CeilingPanel|null|undefined} panel
+ * @returns {import('./proSequence.js').EnvelopeResolution}
+ */
+export function resolveCeilingPanelDrop(session, panel) {
+  if (!panel) return { valueMm: null, origin: 'inherited', measureId: null };
+  if (panel.dropMeasureId) {
+    const local = resolveMm(session, panel.dropMeasureId);
+    if (local != null) return { valueMm: local, origin: 'local', measureId: panel.dropMeasureId };
+    return { valueMm: null, origin: 'incomplete', measureId: panel.dropMeasureId };
+  }
+  return { valueMm: null, origin: 'inherited', measureId: null };
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {CeilingPanel|null|undefined} panel
+ * @param {import('./proSequence.js').ProWallItem[]} hostWalls
+ * @returns {import('./proSequence.js').FaceFreeHeight}
+ */
+export function resolveCeilingPanelFreeHeight(session, panel, hostWalls) {
+  if (panel && panel.heightMeasureId) {
+    const local = resolveMm(session, panel.heightMeasureId);
+    const drop = resolveCeilingPanelDrop(session, panel);
+    if (local == null) {
+      return {
+        valueMm: null,
+        origin: 'incomplete',
+        measureId: panel.heightMeasureId,
+        heightMm: null,
+        dropMm: drop.valueMm ?? 0,
+      };
+    }
+    if (drop.origin === 'incomplete') {
+      return {
+        valueMm: null,
+        origin: 'incomplete',
+        measureId: drop.measureId,
+        heightMm: local,
+        dropMm: 0,
+      };
+    }
+    const dropMm = drop.valueMm ?? 0;
+    return {
+      valueMm: local - dropMm,
+      origin: 'local',
+      measureId: panel.heightMeasureId,
+      heightMm: local,
+      dropMm,
+    };
+  }
+  const drop = resolveCeilingPanelDrop(session, panel);
+  const multi = resolveMultiFaceFreeHeight(session, hostWalls);
+  if (multi.origin === 'incomplete') return multi;
+  if (drop.origin === 'incomplete') {
+    return { ...multi, valueMm: null, origin: 'incomplete', measureId: drop.measureId };
+  }
+  const dropMm = drop.valueMm ?? 0;
+  if (multi.valueMm == null) return { ...multi, dropMm };
+  return {
+    ...multi,
+    valueMm: multi.valueMm - dropMm,
+    origin: drop.origin === 'local' ? 'local' : multi.origin,
+    dropMm,
+  };
+}
+
+/**
+ * Etapas de coleta para setores, trechos e panos — só ids `pro_*`.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./guide.js').GuideStep[]}
+ */
+export function stepsFromSpatialLayout(session) {
+  /** @type {import('./guide.js').GuideStep[]} */
+  const out = [];
+  for (const sector of normalizeSpatialSectors(session.spatialSectors)) {
+    if (!sector.defaultHeightMeasureId) continue;
+    out.push({
+      id: sector.defaultHeightMeasureId,
+      section: 'B. Alturas',
+      kind: 'measure',
+      title: `Pé-direito padrão — setor ${sector.label || sector.id}`,
+      why: 'Default do setor (Cozinha vs Área de Serviço). Faces sem opt-in herdam daqui antes do padrão do espaço.',
+      how: 'Do NPA ao teto no setor. 3 leituras. Sem preenchimento, herda o padrão do ambiente.',
+      toolTip: 'D9 Pro vertical. Opcional — só se o setor tiver teto típico diferente do espaço.',
+      unit: 'mm',
+      required: false,
+    });
+  }
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  for (const it of seq) {
+    if (!it || it.kind !== 'wall') continue;
+    const segs = normalizeWallSegments(it.segments, it.order);
+    for (const seg of segs) {
+      out.push({
+        id: seg.startOffsetMeasureId,
+        section: 'A. Planta baixa',
+        kind: 'measure',
+        title: `Parede ${it.order} trecho ${seg.order} — início`,
+        why: 'Onde o trecho começa, a partir do início da parede.',
+        how: 'Do início da parede até o começo deste trecho. 3 leituras. Zero se o trecho começa na origem.',
+        toolTip: 'Trena ao longo da parede.',
+        unit: 'mm',
+        required: false,
+      });
+      out.push({
+        id: seg.lengthMeasureId,
+        section: 'A. Planta baixa',
+        kind: 'measure',
+        title: `Parede ${it.order} trecho ${seg.order} — comprimento`,
+        why: 'Comprimento deste trecho (variação de altura/forro no meio da face).',
+        how: 'Ao longo da parede, só neste trecho. 3 leituras.',
+        toolTip: 'Trena no trecho. 3 leituras.',
+        unit: 'mm',
+        required: true,
+      });
+      if (seg.heightMeasureId) {
+        out.push({
+          id: seg.heightMeasureId,
+          section: 'B. Alturas',
+          kind: 'measure',
+          title: `Parede ${it.order} trecho ${seg.order} — pé-direito`,
+          why: 'Altura própria deste trecho, distinta do resto da face.',
+          how: 'Do NPA ao teto no trecho. 3 leituras.',
+          toolTip: 'D9 Pro vertical no trecho.',
+          unit: 'mm',
+          required: false,
+        });
+      }
+      if (seg.ceilingDrop) {
+        out.push({
+          id: seg.ceilingDrop.depthMeasureId,
+          section: 'B. Alturas / Rebaixamento',
+          kind: 'measure',
+          title: `Parede ${it.order} trecho ${seg.order} — queda do rebaixo`,
+          why: 'Queda de forro só neste trecho.',
+          how: 'Degrau vertical do rebaixo. 3 leituras.',
+          toolTip: 'D9 Pro no degrau, ou diferença dos dois pés-direitos.',
+          unit: 'mm',
+          required: false,
+        });
+      }
+    }
+  }
+  for (const panel of normalizeCeilingPanels(session.ceilingPanels)) {
+    out.push({
+      id: panel.planLengthMeasureId,
+      section: 'B. Alturas / Rebaixamento',
+      kind: 'measure',
+      title: `${panel.label || 'Pano de forro'} — comprimento em planta`,
+      why: 'Tamanho do pano de gesso no eixo longo.',
+      how: 'No piso, projetando o contorno do forro. 3 leituras.',
+      toolTip: 'Trena no piso. 3 leituras.',
+      unit: 'mm',
+      required: true,
+    });
+    out.push({
+      id: panel.planWidthMeasureId,
+      section: 'B. Alturas / Rebaixamento',
+      kind: 'measure',
+      title: `${panel.label || 'Pano de forro'} — largura em planta`,
+      why: 'Tamanho do pano no eixo curto — fecha o retângulo do forro.',
+      how: 'Perpendicular ao comprimento. 3 leituras.',
+      toolTip: 'Trena no piso. 3 leituras.',
+      unit: 'mm',
+      required: true,
+    });
+    if (panel.dropMeasureId) {
+      out.push({
+        id: panel.dropMeasureId,
+        section: 'B. Alturas / Rebaixamento',
+        kind: 'measure',
+        title: `${panel.label || 'Pano de forro'} — queda`,
+        why: 'Queda deste pano, não da parede inteira.',
+        how: 'Degrau do rebaixo. 3 leituras.',
+        toolTip: 'D9 Pro no degrau.',
+        unit: 'mm',
+        required: false,
+      });
+    }
+    if (panel.heightMeasureId) {
+      out.push({
+        id: panel.heightMeasureId,
+        section: 'B. Alturas / Rebaixamento',
+        kind: 'measure',
+        title: `${panel.label || 'Pano de forro'} — pé-direito sob o pano`,
+        why: 'Altura livre sob este pano.',
+        how: 'Do NPA à face inferior do forro. 3 leituras.',
+        toolTip: 'D9 Pro vertical sob o pano.',
+        unit: 'mm',
+        required: false,
+      });
+    }
+  }
+  return out;
+}

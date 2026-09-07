@@ -174,6 +174,36 @@ function buildElementGroups() {
     };
     if (n > 1) g[`railing_${n}`] = g[id];
   }
+  for (let n = 1; n <= maxOf('table', 4); n++) {
+    const id = n === 1 ? 'table' : `table_${n}`;
+    g[id] = {
+      id,
+      label: `Mesa ${n}`,
+      kind: 'object',
+      module: 'table',
+      width: `table_${n}_width`,
+      depth: `table_${n}_clearance`,
+      height: `table_${n}_height`,
+      length: `table_${n}_length`,
+      frontNote: 'Tampo em planta (comprimento × largura); altura ao NPA',
+    };
+    if (n > 1) g[`table_${n}`] = g[id];
+  }
+  for (let n = 1; n <= maxOf('rug', 4); n++) {
+    const id = n === 1 ? 'rug' : `rug_${n}`;
+    g[id] = {
+      id,
+      label: `Tapete ${n}`,
+      kind: 'object',
+      module: 'rug',
+      width: `rug_${n}_width`,
+      depth: `rug_${n}_thickness`,
+      height: null,
+      length: `rug_${n}_length`,
+      frontNote: 'Retângulo no piso (comprimento × largura)',
+    };
+    if (n > 1) g[`rug_${n}`] = g[id];
+  }
   for (let n = 1; n <= maxOf('baseboard', 4); n++) {
     const id = `baseboard_${n}`;
     g[id] = {

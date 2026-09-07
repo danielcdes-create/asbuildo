@@ -1,7 +1,7 @@
 /**
  * Catálogo de elementos dirigido por dados (F2 — PLANO-EVOLUCAO-PLANEJAMENTO.md).
  *
- * Extrai os 26 tipos de elemento hoje duplicados entre js/domain/guide.js
+ * Extrai os 28 tipos de elemento hoje duplicados entre js/domain/guide.js
  * (steps + textos) e js/domain/profiles.js (COUNTABLE_KINDS) — mais os
  * papéis dimensionais espalhados em js/domain/dimensions.js (MEASURE_ROLES)
  * e as chaves de IA em js/domain/aiScope.js (ELEMENT_TO_MODULE/QTY) — em uma
@@ -491,10 +491,10 @@ const CEILING_DROP_SPEC = {
         section: 'B. Alturas / Rebaixamento',
         kind: 'setup',
         title: 'Rebaixamento de teto — o que medir',
-        why: 'Forro rebaixado muda o pé-direito útil e a marcenaria piso–teto / aéreos.',
-        how: 'No intake você disse quantos trechos de rebaixo existem. Cada “Rebaixo N” deve ser identificado no croqui (ex.: Rebaixo 1 = sobre a ilha; Rebaixo 2 = corredor). Meça só os trechos que marcou. Sem rebaixo? Desligue o módulo ou use N/A.',
+        why: 'Forro/gesso rebaixado muda o pé-direito útil, a marcenaria piso–teto / aéreos e o projeto de teto (sanca, iluminação, trilho).',
+        how: 'No intake você disse quantos trechos de rebaixo existem. Cada “Rebaixo N” deve ser identificado no croqui (ex.: Rebaixo 1 = sobre a mesa; Rebaixo 2 = corredor). Meça o pé-direito sob o forro, a queda (degrau) e o tamanho em planta (comprimento × largura). Sem rebaixo? Desligue o módulo ou use N/A.',
         toolTip:
-          'Primeiro desenhe no croqui o contorno de cada rebaixo. Ferramenta: D9 Pro na vertical; trena de 5 m se o gesso escuro “engolir” o laser.',
+          'Primeiro desenhe no croqui o contorno de cada rebaixo. Ferramenta: D9 Pro na vertical; trena de 5 m se o gesso escuro “engolir” o laser. Comprimento e largura em planta: trena no piso projetando o contorno do forro.',
         unit: null,
         required: false,
       },
@@ -538,6 +538,53 @@ const CEILING_DROP_SPEC = {
           measureAxis: 'Z',
           measureFromNPA: false,
           measureLabel: (n) => `Prof. Rebaixo ${n}`,
+        },
+        {
+          dimKey: 'plan_length',
+          kind: 'measure',
+          required: () => false,
+          defaultFace: 'int',
+          image: 'assets/guide/ceiling_plan.svg',
+          title: (n) => `Rebaixo ${n} — comprimento em planta`,
+          why: (n) =>
+            `Tamanho do Rebaixo ${n} no sentido longo (ex.: ao longo da mesa ou do corredor) — necessário para o projeto de gesso, não só a queda.`,
+          how: () =>
+            'No piso, meça o comprimento do contorno do forro rebaixado (marque com fita se o gesso não coincidir com uma parede). 3 leituras.',
+          toolTip: () =>
+            'Trena no piso, projetando o contorno do rebaixo. Se o forro for irregular, meça o maior trecho contínuo e anote nas notas.',
+          measureRole: 'length',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Comp. em planta Rebaixo ${n}`,
+        },
+        {
+          dimKey: 'plan_width',
+          kind: 'measure',
+          required: () => false,
+          defaultFace: 'int',
+          image: 'assets/guide/ceiling_plan.svg',
+          title: (n) => `Rebaixo ${n} — largura em planta`,
+          why: () =>
+            'Largura do trecho de forro (perpendicular ao comprimento) — fecha o retângulo do gesso em planta.',
+          how: () =>
+            'No piso, meça a largura do contorno do forro rebaixado (parede a borda do rebaixo, ou borda a borda). 3 leituras.',
+          toolTip: () =>
+            'Trena no piso, perpendicular ao comprimento. Rebaixo só numa faixa (ex. sobre a mesa): largura = essa faixa, não o cômodo inteiro.',
+          measureRole: 'width',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Larg. em planta Rebaixo ${n}`,
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Rebaixo ${n} — tipo e observações`,
+          why: () => 'Formato, iluminação e interferências não cabem só no número.',
+          how: () =>
+            'Anote: gesso liso ou sanca; spots/fita LED; se o trilho de cortina entra no rebaixo; se o rebaixo é ilha (solto) ou encosta na parede.',
+          toolTip: () => 'Texto livre: “rebaixo sobre a mesa, 4 spots, trilho no forro alto”.',
         },
       ],
     },
@@ -2368,11 +2415,219 @@ const SHOWER_BOX_SPEC = {
   ],
 };
 
+// ---------------------------------------------------------------------------
+// table (2026-09-07 — interiores: mesa de jantar / centro / lateral)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const TABLE_SPEC = {
+  typeId: 'table',
+  moduleId: 'table',
+  aiElementKey: 'table',
+  defaultSection: 'E. Interiores (móveis soltos)',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'table',
+      countKey: 'table',
+      maxInstances: MAX_STANDARD,
+      countLabel: (n) => `Mesa ${n}`,
+      dims: [
+        {
+          dimKey: 'length',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/table.svg',
+          title: (n) => `Mesa ${n} — comprimento do tampo`,
+          why: () =>
+            'Comprimento do tampo (eixo maior) — define lugares, passagem e tapete sob a mesa.',
+          how: () =>
+            'Borda a borda no sentido longo do tampo (não inclua cadeiras). Mesa redonda: diâmetro neste ponto e anote “redonda” nas notas. 3 leituras.',
+          toolTip: () =>
+            'Trena no tampo, sentido longo. Redonda: diâmetro. 3 leituras no mesmo par de bordas.',
+          measureRole: 'length',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Comprimento Mesa ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'table' : undefined),
+        },
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/table.svg',
+          title: (n) => `Mesa ${n} — largura do tampo`,
+          why: () => 'Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.',
+          how: () =>
+            'Borda a borda no sentido curto. Mesa redonda: N/A (já mediu o diâmetro no comprimento) e anote. 3 leituras.',
+          toolTip: () => 'Trena no tampo, sentido curto. Redonda: N/A. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Mesa ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'table' : undefined),
+        },
+        {
+          dimKey: 'height',
+          kind: 'measure',
+          required: (n) => n === 1,
+          image: 'assets/guide/table.svg',
+          title: (n) => `Mesa ${n} — altura do tampo (NPA)`,
+          why: () =>
+            'Altura do tampo ao piso acabado — jantar ~750 mm; centro/lateral costuma ser mais baixo.',
+          how: () => 'Do NPA até a face superior do tampo (não até o pé). 3 leituras.',
+          toolTip: () => 'D9 Pro ou trena vertical: NPA → topo do tampo. 3 leituras.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Altura Mesa ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'table' : undefined),
+        },
+        {
+          dimKey: 'clearance',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/clearance.svg',
+          title: (n) => `Mesa ${n} — circulação ao redor`,
+          why: () =>
+            'Vão livre da borda do tampo até a parede ou móvel mais próximo — passagem de cadeira (cerca de 900 mm é o alvo típico).',
+          how: () =>
+            'Da borda do tampo até o obstáculo mais apertado (parede, aparador, sofá). Se os quatro lados diferem, meça o menor e anote os outros nas notas. 3 leituras.',
+          toolTip: () =>
+            'Trena: borda do tampo → parede/móvel no trecho mais estreito. Anote se um lado é passagem e o outro encosta.',
+          measureRole: 'length',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Circulação Mesa ${n}`,
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Mesa ${n} — tipo e observações`,
+          why: () => 'Uso, forma e se a peça já existe não cabem só no número.',
+          how: () =>
+            'Anote: jantar / centro / lateral / escritório; retangular, redonda ou oval; existente ou a comprar; quantos lugares.',
+          toolTip: () => 'Texto livre: “jantar 8 lugares, retangular, existente”.',
+        },
+      ],
+    },
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// rug (2026-09-07 — interiores: tapete no piso)
+// ---------------------------------------------------------------------------
+
+/** @type {ElementTypeSpec} */
+const RUG_SPEC = {
+  typeId: 'rug',
+  moduleId: 'rug',
+  aiElementKey: 'rug',
+  defaultSection: 'E. Interiores (móveis soltos)',
+  fixedSteps: [],
+  components: [
+    {
+      componentId: 'rug',
+      countKey: 'rug',
+      maxInstances: MAX_STANDARD,
+      countLabel: (n) => `Tapete ${n}`,
+      dims: [
+        {
+          dimKey: 'length',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/rug.svg',
+          title: (n) => `Tapete ${n} — comprimento`,
+          why: () => 'Eixo maior do tapete (ou do vão que ele deve cobrir).',
+          how: () =>
+            'No piso, meça o comprimento desejado (ou o tapete existente, borda a borda no sentido longo). 3 leituras.',
+          toolTip: () =>
+            'Trena no piso. Existente: borda a borda. A comprar: marque com fita o retângulo e meça. 3 leituras.',
+          measureRole: 'length',
+          measureAxis: 'X',
+          measureFromNPA: false,
+          measureLabel: (n) => `Comprimento Tapete ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'rug' : undefined),
+        },
+        {
+          dimKey: 'width',
+          kind: 'measure',
+          required: (n) => n === 1,
+          defaultFace: 'int',
+          image: 'assets/guide/rug.svg',
+          title: (n) => `Tapete ${n} — largura`,
+          why: () => 'Eixo menor — com o comprimento fecha o retângulo no piso.',
+          how: () =>
+            'No piso, meça a largura (perpendicular ao comprimento). Redondo: N/A e anote o diâmetro no comprimento. 3 leituras.',
+          toolTip: () => 'Trena no piso, sentido curto. Redondo: N/A. 3 leituras.',
+          measureRole: 'width',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Largura Tapete ${n}`,
+          measureRoleGroup: (n) => (n === 1 ? 'rug' : undefined),
+        },
+        {
+          dimKey: 'thickness',
+          kind: 'measure',
+          required: () => false,
+          image: 'assets/guide/rug.svg',
+          title: (n) => `Tapete ${n} — espessura`,
+          why: () =>
+            'Altura do tapete (pelo) — porta de vai-e-vem e rodízio de cadeira podem bater se for alto.',
+          how: () =>
+            'Da face do piso acabado até o topo do tapete no ponto mais alto do pelo. Sem peça no local: N/A e anote o tipo (flatweave, felpudo). 3 leituras.',
+          toolTip: () =>
+            'Trena curta ou paquímetro: piso → topo do pelo. Só precisa se a porta raspa ou se houver cadeira com rodízio.',
+          measureRole: 'height',
+          measureAxis: 'Z',
+          measureFromNPA: true,
+          measureLabel: (n) => `Espessura Tapete ${n}`,
+        },
+        {
+          dimKey: 'wall_offset',
+          kind: 'measure',
+          required: () => false,
+          defaultFace: 'int',
+          image: 'assets/guide/rug.svg',
+          title: (n) => `Tapete ${n} — distância à parede de referência`,
+          why: () =>
+            'Posição em planta: quanto o tapete afasta da parede de referência (entrada, sofá, mesa).',
+          how: () =>
+            'Da face da parede de referência até a borda mais próxima do tapete (ou da fita que marca o retângulo). Anote qual parede. Sem posição definida: N/A. 3 leituras.',
+          toolTip: () =>
+            'Trena no piso: parede → borda do tapete. Marque no croqui a parede de referência.',
+          measureRole: 'length',
+          measureAxis: 'Y',
+          measureFromNPA: false,
+          measureLabel: (n) => `Offset Tapete ${n}`,
+        },
+        {
+          dimKey: 'notes',
+          kind: 'note',
+          required: () => false,
+          image: 'assets/guide/generic_note.svg',
+          title: (n) => `Tapete ${n} — tipo e observações`,
+          why: () => 'Uso e forma não cabem só no número.',
+          how: () =>
+            'Anote: sala / jantar / quarto; retangular ou redondo; existente ou a comprar; se fica sob a mesa/sofá.',
+          toolTip: () => 'Texto livre: “jantar, sob a mesa + 60 cm cada lado, a comprar”.',
+        },
+      ],
+    },
+  ],
+};
+
 /**
  * Ordem canônica (arbitrária, mas fixa — ver brief F2 caveat C3).
  * F3.b acrescenta niche, cabinet_run, beam, cornice, threshold, ac_unit, shaft
  * (panel é componente de mep). 2026-08-06 acrescenta appliance_column, washer,
  * hood, railing, stair, shower_box (PLANO-PERFIS-MODOS-ELEMENTOS.md F4).
+ * 2026-09-07 acrescenta table e rug (interiores).
  * @type {ElementTypeSpec[]}
  */
 const ELEMENT_TYPE_SPECS = [
@@ -2402,6 +2657,8 @@ const ELEMENT_TYPE_SPECS = [
   RAILING_SPEC,
   STAIR_SPEC,
   SHOWER_BOX_SPEC,
+  TABLE_SPEC,
+  RUG_SPEC,
 ];
 
 /** @type {Record<string, ElementTypeSpec>} */

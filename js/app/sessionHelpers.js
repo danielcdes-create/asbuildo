@@ -9,6 +9,7 @@ import { normalizeSurveyScope } from '../domain/profiles.js';
 import { clampCurrentStepId, createSession, setCurrentStepId } from '../domain/session.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
+import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
 import { hasOnboardingCompleted } from '../domain/fieldPrefs.js';
 
 /**
@@ -83,7 +84,7 @@ function resolveStepsForSession(session, opts = {}) {
     : getAllSteps(scoped.surveyScope);
   if (scoped.guideViewMode !== 'pro') return base;
   const kept = base.filter((s) => !isProPositionalCatalogId(s.id));
-  const proSteps = stepsFromProSequence(scoped);
+  const proSteps = [...stepsFromProSequence(scoped), ...stepsFromSpatialLayout(scoped)];
   return [...kept, ...(opts.measureOnly ? proSteps.filter((s) => s.kind === 'measure') : proSteps)];
 }
 

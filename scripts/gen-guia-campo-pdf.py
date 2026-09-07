@@ -198,7 +198,7 @@ def header_footer(canvas, doc):
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
     canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-05 · Esquadro do vão · docs/GUIA-DE-CAMPO.md")
+    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-07 · Envelope Pro · docs/GUIA-DE-CAMPO.md")
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -214,7 +214,7 @@ def build():
             [
                 Paragraph(
                     "Para quem está na obra com celular + trena<br/>"
-                    "Mileseey D9 Pro · trena de 5 m",
+                    "Mileseey D9 Pro · trena de 5 m · marcenaria, gesso, cortinas",
                     styles["CoverSub"],
                 )
             ],
@@ -278,7 +278,7 @@ def build():
                 [
                     "<b>Checklist</b>",
                     "Roteiro de pontos (perfil + módulos)",
-                    "Essencial, Cozinha isolada, Genérico…",
+                    "Essencial, Cozinha isolada, Rebaixo/gesso, Cortinas…",
                 ],
                 ["<b>Notas do local</b>", "Texto livre opcional", "“Janela na parede do fundo”"],
             ],
@@ -289,6 +289,16 @@ def build():
     story.append(
         callout(
             "“Ambiente genérico” é <i>como medir / checklist</i>, <b>não</b> o nome da sala."
+        )
+    )
+    story.append(Spacer(1, 3 * mm))
+    story.append(
+        p(
+            "No <b>Profissional</b>, “Cozinha + Área de Serviço” é <b>um</b> cômodo. "
+            "Pé-direito e rebaixo que mudam ficam <b>na parede</b> (ou no trecho / pano de forro). "
+            "Armário, persiana e gesso <b>ancoram</b> nessa parede ou vão — não crie outro cômodo "
+            "para cada um. Setor (Cozinha / Área de Serviço) é opcional e <b>não</b> nasce sozinho "
+            "do nome com “+”. O modo <b>Essencial</b> não pede isso."
         )
     )
 
