@@ -77,13 +77,37 @@
         data-i18n-attr="aria-label"
         aria-label="Etapas do levantamento"
       >
-        <button type="button" class="badge" id="badge-intake" role="tab" data-i18n="badge.intake">
+        <button
+          type="button"
+          class="badge"
+          id="badge-intake"
+          role="tab"
+          aria-controls="panel-intake"
+          aria-selected="true"
+          data-i18n="badge.intake"
+        >
           1 · Escopo
         </button>
-        <button type="button" class="badge" id="badge-guide" role="tab" data-i18n="badge.guide">
+        <button
+          type="button"
+          class="badge"
+          id="badge-guide"
+          role="tab"
+          aria-controls="panel-guide"
+          aria-selected="false"
+          data-i18n="badge.guide"
+        >
           2 · Medir
         </button>
-        <button type="button" class="badge" id="badge-review" role="tab" data-i18n="badge.review">
+        <button
+          type="button"
+          class="badge"
+          id="badge-review"
+          role="tab"
+          aria-controls="panel-review"
+          aria-selected="false"
+          data-i18n="badge.review"
+        >
           3 · Revisar
         </button>
       </div>
@@ -1738,7 +1762,12 @@
           >
             ‹
           </button>
-          <button type="button" class="field-bar-primary" id="btn-field-confirm">
+          <button
+            type="button"
+            class="field-bar-primary"
+            id="btn-field-confirm"
+            data-i18n="guide.confirmAdvance"
+          >
             Confirmar e avançar
           </button>
           <button
@@ -2727,6 +2756,14 @@
               data-i18n="privacy.revoke"
             >
               Revogar consentimento da IA
+            </button>
+            <button
+              type="button"
+              class="secondary"
+              id="btn-revoke-voice-consent"
+              data-i18n="privacy.revokeVoice"
+            >
+              Revogar consentimento da voz
             </button>
             <button
               type="button"

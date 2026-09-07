@@ -96,7 +96,7 @@ function escapeHtml(str) {
  * @property {() => void} refreshStorageQuotaBanners
  * @property {() => void} [renderStorageMeter]
  * @property {() => void} [syncOfflineBanner]
- * @property {() => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object }} persist
+ * @property {(opts?: { online?: boolean }) => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object, skipped?: boolean }} persist
  * @property {() => Array<{ src: string, caption: string }>} buildWideLightboxItems
  * @property {() => Array<{ src: string, caption: string }>} buildClarifiedLightboxItems
  * @property {() => void} renderWidePhotoGallery
@@ -363,9 +363,9 @@ export function createDomShell(ctx) {
     api.setSaveStatus?.(saveStatus);
   };
 
-  api.persist = () => {
+  api.persist = (opts) => {
     api.setSaveStatus?.('saving');
-    const r = library.persist();
+    const r = library.persist(opts);
     if (!r.ok) {
       banners.showStorageError(r.error, 'error');
       api.refreshStorageQuotaBanners();
@@ -435,9 +435,15 @@ export function createDomShell(ctx) {
     $('panel-guide')?.classList.toggle('hidden', !showSurvey || stage !== 'guided_measure');
     $('panel-review')?.classList.toggle('hidden', !showSurvey || stage !== 'review');
     $('app-stage-tabs')?.classList.toggle('hidden', !showSurvey);
-    $('badge-intake')?.classList.toggle('active', showSurvey && stage === 'intake');
-    $('badge-guide')?.classList.toggle('active', showSurvey && stage === 'guided_measure');
-    $('badge-review')?.classList.toggle('active', showSurvey && stage === 'review');
+    const intakeOn = showSurvey && stage === 'intake';
+    const guideOn = showSurvey && stage === 'guided_measure';
+    const reviewOn = showSurvey && stage === 'review';
+    $('badge-intake')?.classList.toggle('active', intakeOn);
+    $('badge-guide')?.classList.toggle('active', guideOn);
+    $('badge-review')?.classList.toggle('active', reviewOn);
+    $('badge-intake')?.setAttribute('aria-selected', intakeOn ? 'true' : 'false');
+    $('badge-guide')?.setAttribute('aria-selected', guideOn ? 'true' : 'false');
+    $('badge-review')?.setAttribute('aria-selected', reviewOn ? 'true' : 'false');
     if (showSurvey && stage === 'guided_measure') {
       // renderGuidePanel decide barra de polegar (oculta no menu Lista livre)
       api.renderGuidePanel();
@@ -452,7 +458,7 @@ export function createDomShell(ctx) {
     if (showSurvey && stage === 'review') api.renderReview();
     api.syncWakeLockForStage?.();
     api.updateAppChrome?.();
-    scrollToTop();
+    if (!guideOn) scrollToTop();
   }
   api.setStageVisibility = setStageVisibility;
 
@@ -886,6 +892,10 @@ export function createDomShell(ctx) {
     });
     $('btn-revoke-ai-consent')?.addEventListener('click', () => {
       privacyAi.revokeAiPhotoConsent();
+      api.renderPrivacyCenter();
+    });
+    $('btn-revoke-voice-consent')?.addEventListener('click', () => {
+      privacyAi.revokeVoiceCloudConsent();
       api.renderPrivacyCenter();
     });
     $('btn-clear-all-data')?.addEventListener('click', () => void api.onClearAllLocalData());

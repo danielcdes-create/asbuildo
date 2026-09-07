@@ -18,6 +18,7 @@ import {
 } from '../js/domain/proSequence.js';
 import {
   isSafeMongoId,
+  mediaDocId,
   joinSessionFromMongo,
   libraryFromSessionDocs,
   rawSessionFromSyncBody,
@@ -28,6 +29,15 @@ const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 describe('mongo-documents', () => {
+  it('mediaDocId não trunca session id longo até colidir', () => {
+    const sid = `sess_${'a'.repeat(70)}`;
+    const a = mediaDocId(sid, 'wide', 'wide_1');
+    const b = mediaDocId(sid, 'wide', 'wide_2');
+    assert.ok(a.length <= 80);
+    assert.ok(b.length <= 80);
+    assert.notEqual(a, b);
+  });
+
   it('isSafeMongoId recusa traversal e aceita id de sessão', () => {
     assert.equal(isSafeMongoId('sess_1234567890_abcdefg'), true);
     assert.equal(isSafeMongoId('../etc/passwd'), false);

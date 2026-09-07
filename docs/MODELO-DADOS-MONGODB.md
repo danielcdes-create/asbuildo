@@ -51,7 +51,7 @@ Um-para-poucos cômodos (casa: dezenas, teto 200 no validador). Resumo embutido 
   projectId, projectName,          // denormalizado (extended reference)
   title, roomName, roomType, profileId,
   stage: "intake"|"guided_measure"|"review",
-  schemaVersion: 4,
+  schemaVersion: 5,
   measureCount, hasPhoto, guideViewMode,
   body: { /* Session hidratada, dataUrl de foto = "" */ },
   createdAt, updatedAt
@@ -130,7 +130,9 @@ npm start               # ou atalho Asbuildo (janela visível)
 # se MONGO_URI ok, D-S5 grava no Atlas; senão .asbuildo-data/
 ```
 
-Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 4 evolui no domain).
+Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 5 evolui no domain).
+
+`putSession` no mesmo cômodo é **last-write** do body (não CRDT). Medidas de ids distintos só se unem no aparelho (multi-aba / “Puxar e mesclar”). Dois aparelhos gravando o mesmo id: o último PUT vence o documento. Lista vazia de fotos no auto-sync (`keepPhotoMeta` sem ids) **não** poda `media`; exclusão real vai com `includePhoto=1` ou stubs com ids.
 
 Código: `scripts/mongo-documents.mjs` (split/join + snapshots + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5, inclusive `listSnapshots` / `putCatalog`), `scripts/ensure-mongo.mjs` (DDL). Cliente: `libraryController.syncOnlineNow` (cômodos + snapshots + catálogo) e `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).
 

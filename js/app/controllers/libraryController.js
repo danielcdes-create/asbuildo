@@ -49,6 +49,11 @@ export function createLibraryController(store, deps) {
    */
   function persist(opts = {}) {
     const { session } = store.getState();
+    const lib = deps.storage.loadLibrary();
+    const alreadyIndexed = Boolean((lib.entries || []).some((e) => e.id === session?.id));
+    if (!sessionHasContent(session) && !alreadyIndexed) {
+      return { ok: true, skipped: true };
+    }
     const r = deps.storage.saveSessionToLibrary(session);
     if (!r.ok) {
       store.setState({ lastStorageError: r.error ?? null });
@@ -111,15 +116,8 @@ export function createLibraryController(store, deps) {
       // eco de escrita própria via segundo contexto do mesmo origin): sem
       // banner. Anunciar "Outra aba atualizou este ambiente" aqui só assusta
       // (achado R3 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE).
-      try {
-        if (
-          !rec.merge?.hadMeasureMerge &&
-          JSON.stringify(session) === JSON.stringify(state.session)
-        ) {
-          return { kind: 'library_only' };
-        }
-      } catch {
-        /* sessão não serializável não deve travar o reconcile */
+      if (!rec.merge?.hadMeasureMerge) {
+        return { kind: 'library_only' };
       }
       store.setState({ session });
       deps.restoreStepIndex();
@@ -528,8 +526,8 @@ export function createLibraryController(store, deps) {
     });
     envelope.libraryMeta = {
       title: localEntry?.title,
-      projectId: localEntry?.projectId,
-      projectName: localEntry?.projectName,
+      projectId: localEntry?.projectId || '',
+      projectName: localEntry?.projectName || '',
     };
     try {
       const res = await deps.network.putSyncSession(session.id, envelope, { token, includePhoto });
@@ -702,8 +700,8 @@ export function createLibraryController(store, deps) {
       });
       envelope.libraryMeta = {
         title: localEntry?.title,
-        projectId: localEntry?.projectId,
-        projectName: localEntry?.projectName,
+        projectId: localEntry?.projectId || '',
+        projectName: localEntry?.projectName || '',
       };
       try {
         const res = await deps.network.putSyncSession(session.id, envelope, {

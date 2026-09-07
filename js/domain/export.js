@@ -1169,7 +1169,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
     const delta = computeDesignDelta(m, designTol);
     const projetoCell = delta.designMm != null ? escapeHtml(formatLinear(delta.designMm, s)) : '—';
-    const safeCell = m?.safeMm != null ? escapeHtml(formatLinear(m.safeMm, s)) : '—';
+    const unpublished =
+      m?.needsRecollect || m?.status === 'recollect' || m?.measureLater || m?.status === 'later';
+    const safeCell =
+      !unpublished && m?.safeMm != null ? escapeHtml(formatLinear(m.safeMm, s)) : '—';
     let asBuiltCell = '—';
     let deltaCell = '—';
     let statusLabel = 'Pendente';

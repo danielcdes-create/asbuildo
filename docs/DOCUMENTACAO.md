@@ -434,7 +434,7 @@ caminho pessoal hardcoded.
   Também roda automaticamente em todo boot (`bootstrapLibrary`), mas só grava
   backup/índice quando há algo real para corrigir — um boot sem órfãos/reparos
   não sobrescreve o backup nem regrava o storage (fix 2026-07-25).
-- Corpos vivos usam `sessionSchemaVersion` (hoje `3`) com migração idempotente no hydrate.
+- Corpos vivos usam `sessionSchemaVersion` (hoje `5`) com migração idempotente no hydrate (`surveyType` / `workCondition` / `datum` / `completenessStatus`).
 - **Backup de todos os ambientes (fora do browser).** Snapshots e backup de índice
   moram no mesmo `localStorage` — limpar os dados do site apaga tudo junto.
   **"Baixar backup (todos os ambientes)"** gera um único `.json`
@@ -551,7 +551,7 @@ Refs. citadas no app: SI/Inmetro; ABNT NBR 6492:2021; NBR 17068 / ISO 129; NBR 9
 O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por grep, sem exceção hoje** (zero import na direção proibida):
 
 ```
-        index.html  →  js/app.js   (composition root, 21 linhas)
+        index.html  →  js/app.js   (composition root, ~44 linhas)
                              │
                              ├──▶ js/app/store.js               (estado)
                              ├──▶ js/app/adapters/*              (storage / rede / arquivo)
@@ -571,13 +571,13 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 52 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 54 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
-### 9.2 Camada `js/domain/` — 52 módulos, agrupados por assunto
+### 9.2 Camada `js/domain/` — 54 módulos, agrupados por assunto
 
 Nenhum arquivo desta pasta importa de `js/app/` ou `js/ui/`. Todos são testáveis isoladamente (ver `test/`).
 
-#### Sessão — ciclo de vida (6 arquivos)
+#### Sessão — ciclo de vida (7 arquivos)
 
 Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 módulos coesos por responsabilidade. `session.js` virou o núcleo + uma fachada de reexport: **todo o resto do código continua importando de `./session.js` sem saber que a implementação está espalhada** (mesmo padrão que o arquivo já usava para reexportar `isSafeImageDataUrl`/`computeDesignDelta` de outros módulos).
 
@@ -589,6 +589,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionMeasures.js` | Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (triple measure), N/A, face, anexos de foto, checklist "o que falta" — o maior dos 5, mas ainda uma responsabilidade só (`MeasureEntry`) |
 | `sessionStages.js` | Gates de navegação Escopo→Medir→Revisão, `roomName`/`resolveRoomName`/`hasRoomIdentity`, settings, `currentStepId`, auditoria sob demanda (depende de `sessionPhotos.js` para `hasWidePhoto`) |
 | `sessionSlopes.js` | Inclinações de teto: pontos coletados, registrar/remover |
+| `surveyDocument.js` | Tipo de levantamento, estado da obra, datum, completude de ofício, interferências |
 
 #### Sessão — biblioteca, persistência e histórico (7 arquivos)
 
@@ -602,7 +603,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `sessionSync.js` | D-S5: token em `localStorage` (migra `sessionStorage` legado) + `applyPulledSession` (novo vs merge) |
 | `storageQuota.js` | Estimativa de cota + soft/hard (D-S1) |
 
-#### Geometria e medição (10 arquivos)
+#### Geometria e medição (11 arquivos)
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
@@ -615,7 +616,8 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `floorPlanLayout.js` | Planta 2D **à escala**: retângulo exato (4 paredes) ou "L" por melhor ajuste (6 paredes); reusa `perimeter.listWallSlots` |
 | `floorPlanView.js` | Renderiza `floorPlanLayout.js` como SVG (mesmo padrão de `surveySketch.js` — string pura, sem DOM) |
 | `dimensions.js` | Roles de medida (`MEASURE_ROLES` = catálogo + avulsos), L×P×A, rodapé dimensional, `formatLabeledMeasure` (fica de propósito livre do catálogo i18n — recebe label/eixo já traduzidos de fora) |
-| `intExt.js` | Face Int/Ext (Lint/Lext); default de face dos tipos do catálogo via `elementCatalog.defaultFaceForMeasure` |
+| `intExt.js` | Face Int/Ext (Lint/Lext); IDs Pro (`pro_*`) usam a mesma regra; default via `elementCatalog.defaultFaceForMeasure` |
+| `sampleStrategy.js` | Amostragem `repeat` vs `spatial` (3 pontos distintos vs 3 no mesmo ponto) |
 
 #### Modo Profissional (3 arquivos)
 
@@ -631,7 +633,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 |--------|-------------------|
 | `elementCatalog.js` | **Fonte única** dos 26 tipos de elemento (F2, F3.b, F4): `ELEMENT_TYPE_SPECS` + builders (`buildStepsForType`, `buildMeasureRoles`, `buildCountableKinds`, `buildImageMap`, maps de IA, `defaultFaceForMeasure`). Módulo-folha — não importa de `guide`/`profiles`/`dimensions`/`intExt`/`aiScope` (eles importam dele) |
 | `profiles.js` | 11 perfis (essential/generic/kitchen/kitchen_service/laundry/bathroom/living/closet_office/balcony/garage_storage/commercial), módulos (`fridge`/`stove` separados), quantidades, `isStepActive`, `getRelatedProfileSuggestion`; `COUNTABLE_KINDS` derivado do catálogo + avulsos |
-| `guide.js` | Catálogo de etapas do guia (399 etapas; builders multi-instância via `buildStepsForType`); também `proExtraCatalog`/`countProExtraPoints`/`profileIsInertInPro` (gating de perfil × Modo Profissional — é a camada de topo que combina `profiles.js` + `proSequence.js` sem criar ciclo) |
+| `guide.js` | Catálogo de etapas do guia (449 etapas; builders multi-instância via `buildStepsForType`); também `proExtraCatalog`/`countProExtraPoints`/`profileIsInertInPro` (gating de perfil × Modo Profissional — é a camada de topo que combina `profiles.js` + `proSequence.js` sem criar ciclo) |
 | `guideImages.js` | Mapa step → ilustração SVG (entradas dos 26 tipos via `buildImageMap`) |
 | `units.js` | SI, conversão, parsing pt-BR (milhar com ponto) |
 | `settings.js` | `ProjectSettings`: unidade, precisão, locale, ordem dimensional |
@@ -686,7 +688,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 Único lugar que instancia I/O real (storage, fetch, DOM). Estrutura interna, do mais abstrato ao mais concreto:
 
 ```
-js/app.js                     — 21 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
+js/app.js                     — ~44 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
 js/app/createAppContext.js    — monta store + adapters + controllers num objeto único (AppContext)
 js/app/store.js               — estado mínimo: { session, library, stepIndex, flags de IA/UI }; get/set/subscribe
 js/app/sessionHelpers.js      — glue puro (sem DOM) entre domain e os controllers: ensureScope, ensureSettings…
@@ -750,7 +752,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 
 | Comando | Função |
 |---------|--------|
-| `npm test` | Suite `node:test` — 1129 testes (domínio + integração + E2E Playwright; 101 arquivos) |
+| `npm test` | Suite `node:test` — ~1245 testes (domínio + integração + E2E Playwright; 108 arquivos) |
 | `npm run coverage` | Gate c8 em `js/domain` (lines≥85% branches≥65% functions≥80%, **e** floor por arquivo — achado médio #12 da auditoria 2026-07-25) |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
 | `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
@@ -840,10 +842,10 @@ Smoke **estrutural** (sem browser): `test/debt-clearance.test.js` — shell HTML
 
 Controle de gates: `test/coverage-gate.test.js`, `test/lint-gate.test.js`, `test/health-endpoint.test.js`.
 
-**Ordem do gate (importa):** `pwa:build` **antes** de `npm test` — `test/pwa-offline.test.js` recarrega o app offline a partir do `sw-precache.js` do disco, e um módulo novo em `js/` quebra esse teste com "falha de módulo" até o manifesto ser regenerado. `format:check` fecha o gate (é exigido nos dois jobs do CI).
+**Ordem do gate:** o CI roda `pwa:check` **antes** de `npm test` (o manifesto commitado tem que bater com o grafo). Local, o mesmo — assim um `sw-precache.js` velho falha igual. Se entrou arquivo novo em `js/`, rode `pwa:build` e **commite** o manifesto regenerado.
 
 ```bash
-npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:check && npm run format:check
+npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check
 ```
 
 ---
@@ -890,7 +892,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 52 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 54 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -901,7 +903,7 @@ asbuildo/
 ├── sw-precache.js                 # [gerado] npm run pwa:build — lista de assets por hash
 │
 ├── js/
-│   ├── app.js                     # Composition root — 21 linhas, cria AppContext + DomShell, chama wire()
+│   ├── app.js                     # Composition root — ~44 linhas, cria AppContext + DomShell, chama wire()
 │   │
 │   ├── app/                       # Camada app — único lugar que toca storage/fetch/DOM real (§9.3)
 │   │   ├── createAppContext.js    #   monta store + adapters + controllers num objeto único
@@ -921,7 +923,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   marcação seta/círculo/texto sobre foto via canvas
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 52 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 54 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
@@ -934,7 +936,7 @@ asbuildo/
 │       └── i18n.js, i18n-guide-en.js                                # i18n — 2
 │
 ├── assets/
-│   ├── guide/*.svg                # 41 ilustrações do guia (geradas por scripts/gen-guide-illustrations.mjs)
+│   ├── guide/*.svg                # 42 ilustrações do guia (geradas por scripts/gen-guide-illustrations.mjs)
 │   └── icon-192.png, icon-512.png # ícones PWA
 │
 ├── scripts/                       # Tooling (12 `.mjs` + PDF do guia)

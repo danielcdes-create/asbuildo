@@ -165,6 +165,24 @@ describe('computeZoneFit — regras de cálculo', () => {
     assert.notEqual(fit.controllingWidthMm, 2405); // não é média nem asBuilt
   });
 
+  it('safeMm de recolecta não controla a zona', () => {
+    const session = sessionWithMeasures({
+      wall_1_length: mkMeasure('wall_1_length', 2400),
+      wall_2_length: mkMeasure('wall_2_length', 2550, {
+        asBuiltMm: null,
+        safeMm: 2550,
+        needsRecollect: true,
+        status: 'recollect',
+      }),
+    });
+    const z = createPlanningZone({
+      kind: 'cabinet',
+      widthIds: ['wall_1_length', 'wall_2_length'],
+    });
+    const fit = computeZoneFit(session, z);
+    assert.equal(fit.controllingWidthMm, 2400);
+  });
+
   it('spread acima do limiar gera aviso de arremate', () => {
     const session = sessionWithMeasures({
       a: mkMeasure('a', 2000),

@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "start": "node scripts/dev-server.mjs",
-    "start:static": "serve -l tcp://127.0.0.1:5173 .",
     "env:from-xsearch": "node scripts/copy-xai-env-from-xsearch.mjs",
     "test": "node --test test/**/*.test.js",
     "audit": "node scripts/mega-audit.mjs",

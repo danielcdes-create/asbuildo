@@ -177,6 +177,22 @@ describe('mergeSessionBodies — medidas multi-aba', () => {
     assert.ok(m.mergedMeasureIds.includes('door_1_width'));
   });
 
+  it('pull sem bytes de foto preserva JPEG local', () => {
+    const local = baseSess('Local');
+    let remote = {
+      ...baseSess('Remoto'),
+      id: local.id,
+      widePhotos: [],
+      clarifiedPhotos: [],
+      widePhotoDataUrl: null,
+    };
+    remote = recordTripleMeasure(remote, 'wall_1_length', 1111, 1111, 1111).session;
+    const m = mergeSessionBodies(local, remote, { preferOnTie: 'other' });
+    assert.equal(m.session.measures.wall_1_length.asBuiltMm, 1111);
+    assert.equal(m.session.widePhotos.length, 1);
+    assert.match(m.session.widePhotos[0].dataUrl, /^data:image/);
+  });
+
   it('mesmo id: complete vence partial/pending', () => {
     let a = baseSess('A');
     a = {

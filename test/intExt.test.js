@@ -29,6 +29,12 @@ describe('Int / Ext (Lint / Lext)', () => {
     assert.equal(faceAppliesToMeasure('fridge_1_width'), true);
     assert.equal(faceAppliesToMeasure('counter_1_length'), true);
 
+    assert.equal(faceAppliesToMeasure('pro_wall_1_length'), true);
+    assert.equal(faceAppliesToMeasure('pro_door_1_width'), true);
+    assert.equal(faceAppliesToMeasure('pro_door_1_diagonal_1'), true);
+    assert.equal(defaultFaceForMeasure('pro_wall_1_length'), FACE_INT);
+    assert.equal(faceAppliesToMeasure('pro_ceiling_height_default'), false);
+
     assert.equal(faceAppliesToMeasure('ceiling_corner_1'), false);
     assert.equal(faceAppliesToMeasure('wall_plumb_1_delta_x'), false);
     assert.equal(faceAppliesToMeasure('floor_level_1_h1'), false);
@@ -98,6 +104,12 @@ describe('Int / Ext (Lint / Lext)', () => {
 
     const lab = formatLabeledMeasure('door_1_width', 800, createProjectSettings(), { face: 'int' });
     assert.match(lab, /Lint/);
+
+    let p = createSession();
+    p = recordTripleMeasure(p, 'pro_wall_1_length', 3000, 3000, 3000, '', undefined, {
+      face: 'ext',
+    }).session;
+    assert.equal(p.measures.pro_wall_1_length.face, 'ext');
   });
 
   it('pé-direito não grava face', () => {

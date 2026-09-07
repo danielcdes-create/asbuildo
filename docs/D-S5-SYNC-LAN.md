@@ -6,7 +6,7 @@
 
 **Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health + IA) na rede. D-S5 é o push/pull de cômodos contra o PC (`ASBUILDO_SYNC_TOKEN`, MongoDB `asbuildo` ou `.asbuildo-data/`, `/api/sync/*`). O PWA sincroniza **sozinho** quando alcança o Tailscale HTTPS. Reusa `isAllowedGeneralPeer` — não há segundo portão de LAN.
 
-**`/api/ai/*` na LAN (2026-08-01):** com `ALLOW_LAN=1`, um peer da rede pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session`. `/api/sync/*` sempre exige o token.
+**`/api/ai/*` na LAN (2026-08-01):** com `ALLOW_LAN=1`, um peer da rede pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session` por IP de LAN. **Tailscale Serve** chega como socket loopback + `Host: *.ts.net`: `/api/ai/*` e `/api/session` exigem o **mesmo token de sync** (o WebAPK já o tem). `/api/sync/*` sempre exige o token.
 
 > Multi-usuário realtime / CRDT / contas em nuvem / Tailscale Funnel permanecem **fora de escopo**.
 

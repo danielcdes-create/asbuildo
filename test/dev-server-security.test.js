@@ -271,6 +271,37 @@ describe('dev-server static allowlist', () => {
       await closeServer(server);
     }
   });
+
+  it('Serve (Host *.ts.net): /api/ai exige token de sync', async () => {
+    const token = 'asbuildo-sync-serve-ai-token';
+    const server = createAsbuildoServer({ lanMode: false, syncToken: token });
+    const origin = await listenRandomLoopback(server);
+    try {
+      const tsHost = 'danie-pc.tailxyz.ts.net';
+      const denied = await rawGet(origin, '/api/ai/status', {
+        Host: tsHost,
+        Origin: `https://${tsHost}`,
+        'X-Forwarded-Proto': 'https',
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'cors',
+      });
+      assert.equal(denied.status, 403);
+
+      const cookie = await openLocalSession(origin);
+      const allowed = await rawGet(origin, '/api/ai/status', {
+        Host: tsHost,
+        Origin: `https://${tsHost}`,
+        'X-Forwarded-Proto': 'https',
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Mode': 'cors',
+        Cookie: cookie,
+        Authorization: `Bearer ${token}`,
+      });
+      assert.equal(allowed.status, 200);
+    } finally {
+      await closeServer(server);
+    }
+  });
 });
 
 describe('dev-server AI protection', () => {
@@ -715,6 +746,7 @@ describe('modo LAN (ASBUILDO_ALLOW_LAN) — achado de auditoria mobile 2026-07-2
       '11.0.0.1',
       '193.168.0.1', // parece com 192.168.x mas não é
       '2001:4860:4860::8888', // IPv6 público (Google DNS)
+      'fd7a:115c:a1e0::1', // Tailscale IPv6 (ULA, mas não LAN)
       '127.0.0.1', // loopback não é "LAN" para este helper
       '',
       'not-an-ip',
@@ -970,22 +1002,8 @@ describe('D-S5 /api/sync token + LAN', () => {
 });
 
 describe('package.json start:static', () => {
-  it('escuta só em loopback, não em todas as interfaces (achado #5 auditoria 2026-07-25)', () => {
-    // `serve -l 5173 .` (porta nua) escuta em 0.0.0.0 por padrão, servindo o
-    // repo inteiro (incl. asbuildo/.env com a XAI_API_KEY) para qualquer
-    // dispositivo na mesma rede local. Precisa fixar o host em 127.0.0.1.
+  it('foi removido — servia o repo (.env) sem allowlist', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    const script = String(pkg.scripts?.['start:static'] || '');
-    assert.ok(script.includes('serve'), 'start:static deveria usar o serve');
-    assert.match(
-      script,
-      /127\.0\.0\.1|localhost/,
-      'start:static deve fixar o listen em loopback, não em porta nua (0.0.0.0)'
-    );
-    assert.doesNotMatch(
-      script,
-      /-l\s+\d+(\s|$)/,
-      'não deve usar "-l <porta nua>" (bind implícito em 0.0.0.0)'
-    );
+    assert.equal(pkg.scripts?.['start:static'], undefined);
   });
 });

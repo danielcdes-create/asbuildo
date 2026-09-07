@@ -2,6 +2,7 @@
  * Mapeamento sessão Asbuildo ↔ documentos MongoDB.
  * Fotos saem do corpo (limite 16 MB); Home lê sessions sem body.
  */
+import { createHash } from 'node:crypto';
 import { hydrateSession } from '../js/domain/session.js';
 import {
   countFilledMeasures,
@@ -37,6 +38,19 @@ const SAFE_ID = /^[A-Za-z0-9._-]{6,80}$/;
  */
 export function isSafeMongoId(id) {
   return typeof id === 'string' && SAFE_ID.test(id);
+}
+
+/**
+ * `_id` de mídia cabe em 80 chars. Session id no teto + sufixo truncava e colidia.
+ * @param {string} sessionId
+ * @param {string} kind
+ * @param {string} localId
+ */
+export function mediaDocId(sessionId, kind, localId) {
+  const raw = `${sessionId}::${kind}::${localId}`;
+  if (raw.length <= 80) return raw;
+  const h = createHash('sha256').update(raw).digest('hex').slice(0, 12);
+  return `${String(sessionId).slice(0, 48)}::${kind}::${h}`.slice(0, 80);
 }
 
 /**
@@ -101,7 +115,7 @@ export function splitSessionForMongo(session, meta = {}) {
     for (const att of entry.attachments || []) {
       if (!att || typeof att !== 'object') continue;
       const attId = String(att.id || `${stepId}_${attachments.length + 1}`);
-      const mediaKey = `${hydrated.id}::att::${attId}`.slice(0, 80);
+      const mediaKey = mediaDocId(hydrated.id, 'att', attId);
       referencedMediaIds.push(mediaKey);
       if (isSafeImageDataUrl(att.dataUrl)) {
         media.push({
@@ -127,7 +141,7 @@ export function splitSessionForMongo(session, meta = {}) {
   for (const photo of sourceWide) {
     if (!photo || typeof photo !== 'object') continue;
     const id = String(photo.id || `wide_${widePhotos.length + 1}`);
-    const mediaKey = `${hydrated.id}::wide::${id}`.slice(0, 80);
+    const mediaKey = mediaDocId(hydrated.id, 'wide', id);
     referencedMediaIds.push(mediaKey);
     if (isSafeImageDataUrl(photo.dataUrl)) {
       media.push({
@@ -160,7 +174,7 @@ export function splitSessionForMongo(session, meta = {}) {
   for (const photo of sourceClarified) {
     if (!photo || typeof photo !== 'object') continue;
     const id = String(photo.id || `clarified_${clarifiedPhotos.length + 1}`);
-    const mediaKey = `${hydrated.id}::clarified::${id}`.slice(0, 80);
+    const mediaKey = mediaDocId(hydrated.id, 'clarified', id);
     referencedMediaIds.push(mediaKey);
     if (isSafeImageDataUrl(photo.dataUrl)) {
       media.push({
@@ -181,7 +195,7 @@ export function splitSessionForMongo(session, meta = {}) {
 
   let widePhotoDataUrl = null;
   if (widePhotos.length === 0 && isSafeImageDataUrl(hydrated.widePhotoDataUrl)) {
-    const mediaKey = `${hydrated.id}::legacyWide`.slice(0, 80);
+    const mediaKey = mediaDocId(hydrated.id, 'legacyWide', 'legacy');
     referencedMediaIds.push(mediaKey);
     media.push({
       _id: mediaKey,

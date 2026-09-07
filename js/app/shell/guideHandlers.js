@@ -186,6 +186,8 @@ export function createGuideHandlers(api) {
   }
 
   function renderGuideStep() {
+    pendingVoiceHit = null;
+    showVoiceConfirmUi(false);
     const session = getSession();
     // Modo Profissional nunca teve "ponto N de M" com sentido (a lista não
     // é sequencial nem tem tamanho fixo) — computado ANTES de renderGuideStage
@@ -1004,6 +1006,7 @@ export function createGuideHandlers(api) {
     btn?.setAttribute('aria-pressed', 'true');
     const done = () => btn?.setAttribute('aria-pressed', 'false');
     showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
+    rec.onend = () => done();
     rec.onerror = (/** @type {any} */ e) => {
       done();
       if (e?.error !== 'not-allowed') {
@@ -1594,6 +1597,15 @@ export function createGuideHandlers(api) {
    * Home / Ajustes / troca de cômodo: mesmo contrato de Próxima/Anterior.
    */
   function prepareLeaveMeasure() {
+    if (noteAutosaveTimer) {
+      clearTimeout(noteAutosaveTimer);
+      noteAutosaveTimer = null;
+      const step = stepsForSession(getSession())[store.getState().stepIndex];
+      if (step && step.kind !== 'measure') {
+        onSaveNoteDom();
+        persistDatumFields(step);
+      }
+    }
     const saved = autoSaveCurrentMeasureIfNeeded();
     if (saved.blocked) return saved;
     guide.persistCurrentStep?.();

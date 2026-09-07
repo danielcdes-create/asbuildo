@@ -74,7 +74,7 @@ export function createPhotoGalleries(api) {
   }
 
   function persistAndSyncPhotos() {
-    api.persist();
+    api.persist({ online: false });
     void api.library?.pushActiveToSync?.({ includePhoto: true });
   }
 

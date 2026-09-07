@@ -956,6 +956,28 @@ const STATIC_STRINGS = {
     'en-US': 'I authorize sending selected photos to xAI to generate scope analyses.',
   },
   'privacy.revoke': { 'pt-BR': 'Revogar consentimento da IA', 'en-US': 'Revoke AI consent' },
+  'privacy.revokeVoice': {
+    'pt-BR': 'Revogar consentimento da voz',
+    'en-US': 'Revoke voice consent',
+  },
+  'guide.reading1': { 'pt-BR': 'Leitura 1', 'en-US': 'Reading 1' },
+  'guide.reading2': { 'pt-BR': 'Leitura 2', 'en-US': 'Reading 2' },
+  'guide.reading3': { 'pt-BR': 'Leitura 3', 'en-US': 'Reading 3' },
+  'guide.threeReadings': {
+    'pt-BR': '{label} — 3 leituras em {unit}',
+    'en-US': '{label} — 3 readings in {unit}',
+  },
+  'guide.role.axis': { 'pt-BR': 'eixo', 'en-US': 'axis' },
+  'guide.role.face': { 'pt-BR': 'face', 'en-US': 'face' },
+  'guide.role.npa': {
+    'pt-BR': 'referência: NPA (nível do piso acabado)',
+    'en-US': 'datum: FFL (finished floor level)',
+  },
+  'guide.role.axes': {
+    'pt-BR': 'eixos: X={x}, Y={y}, Z={z}',
+    'en-US': 'axes: X={x}, Y={y}, Z={z}',
+  },
+  'guide.confirmAdvance': { 'pt-BR': 'Confirmar e avançar', 'en-US': 'Confirm and continue' },
   'privacy.clearAll': {
     'pt-BR': 'Limpar todos os dados locais…',
     'en-US': 'Clear all local data…',

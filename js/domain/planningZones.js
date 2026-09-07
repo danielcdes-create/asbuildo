@@ -213,6 +213,9 @@ export function unionPlanningZones(a, b) {
 function measureSafeMm(m) {
   if (!m || typeof m !== 'object') return null;
   if (m.notApplicable || m.status === 'absent') return null;
+  if (m.needsRecollect || m.status === 'recollect' || m.measureLater || m.status === 'later') {
+    return null;
+  }
   if (typeof m.safeMm === 'number' && Number.isFinite(m.safeMm) && m.safeMm >= 0) {
     return m.safeMm;
   }

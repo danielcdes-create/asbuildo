@@ -58,8 +58,17 @@ export const FACE_DEFS = {
  * @param {string} measureId
  * @returns {boolean}
  */
-export function faceAppliesToMeasure(measureId) {
+/**
+ * IDs Pro (`pro_wall_1_length`) usam a mesma regra de face que o catálogo.
+ * @param {string} measureId
+ */
+export function catalogFaceMeasureId(measureId) {
   const id = String(measureId || '');
+  return id.startsWith('pro_') ? id.slice(4) : id;
+}
+
+export function faceAppliesToMeasure(measureId) {
+  const id = catalogFaceMeasureId(measureId);
   if (!id) return false;
 
   // Explicitamente sem face
@@ -148,11 +157,14 @@ export function defaultFaceForMeasure(measureId, stepMeta = {}) {
     return stepMeta.defaultFace;
   }
   if (!faceAppliesToMeasure(measureId)) return null;
-  const catalogFace = catalogDefaultFaceForMeasure(measureId);
+  const catalogId = catalogFaceMeasureId(measureId);
+  const catalogFace =
+    catalogDefaultFaceForMeasure(measureId) || catalogDefaultFaceForMeasure(catalogId);
   if (catalogFace === FACE_INT || catalogFace === FACE_EXT) {
     return catalogFace;
   }
-  if (/_ext$|external|fachada/i.test(measureId)) return FACE_EXT;
+  if (/_ext$|external|fachada/i.test(measureId) || /_ext$|external|fachada/i.test(catalogId))
+    return FACE_EXT;
   return FACE_INT;
 }
 

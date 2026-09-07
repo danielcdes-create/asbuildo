@@ -20,9 +20,11 @@ import {
   grantAiPhotoConsent,
   hasAiPhotoConsent,
   revokeAiPhotoConsent,
+  revokeVoiceCloudConsent,
 } from '../../domain/privacy.js';
 import { isSafeImageDataUrl } from '../../domain/mediaPolicy.js';
 import { formatAiProxyStatusMessage, t } from '../../domain/i18n.js';
+import { loadSyncToken } from '../../domain/sessionSync.js';
 
 export const AI_AUTO_PREF_KEY = 'asbuildo_ai_auto_pipeline';
 
@@ -56,6 +58,10 @@ export function createPrivacyAiController(store, deps) {
 
   function locale() {
     return store.getState().session?.settings?.locale;
+  }
+
+  function syncToken() {
+    return loadSyncToken(ls);
   }
 
   function collectSessionPhotoDataUrls() {
@@ -162,9 +168,9 @@ export function createPrivacyAiController(store, deps) {
       };
     }
     try {
-      let res = await deps.network.fetchAiStatus();
+      let res = await deps.network.fetchAiStatus({ token: syncToken() });
       if (res.status === 401) {
-        const sessionResponse = await deps.network.fetchDevSession();
+        const sessionResponse = await deps.network.fetchDevSession({ token: syncToken() });
         if (sessionResponse.ok) {
           res = await deps.network.fetchAiStatus();
         }
@@ -247,12 +253,15 @@ export function createPrivacyAiController(store, deps) {
     });
 
     try {
-      const res = await deps.network.fetchAiPipeline({
-        images: photos,
-        profileHint: state.session.surveyScope?.profileId || 'generic',
-        currentScope: state.session.surveyScope,
-        applyProfile: false,
-      });
+      const res = await deps.network.fetchAiPipeline(
+        {
+          images: photos,
+          profileHint: state.session.surveyScope?.profileId || 'generic',
+          currentScope: state.session.surveyScope,
+          applyProfile: false,
+        },
+        { token: syncToken() }
+      );
       if (res.status === 403) {
         // Mesmo achado do refreshAiStatus: peer não autorizado (LAN mode
         // desligado no servidor, ou peer fora da rede privada).
@@ -377,6 +386,7 @@ export function createPrivacyAiController(store, deps) {
     hasAiPhotoConsent,
     grantAiPhotoConsent,
     revokeAiPhotoConsent,
+    revokeVoiceCloudConsent,
     diffSurveyScopes,
     mergeAnalysisIntoScope,
     applyAnalysisToSession,

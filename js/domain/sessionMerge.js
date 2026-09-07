@@ -27,6 +27,7 @@ import { hydrateSession } from './session.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
 import { measureIdsOfItem } from './proSequence.js';
+import { isSafeImageDataUrl } from './mediaPolicy.js';
 
 /**
  * União por id (C5): duas abas que acrescentam paredes diferentes não
@@ -250,6 +251,10 @@ function measureEntriesEquivalent(a, b) {
   }
 }
 
+function photoListHasBytes(list) {
+  return (list || []).some((p) => isSafeImageDataUrl(p?.dataUrl));
+}
+
 /**
  * Lista de fotos do lado autoritativo (writer no save).
  * Não unir base+other — remoção intencional deve persistir.
@@ -435,8 +440,18 @@ export function mergeSessionBodies(base, other, opts = {}) {
     },
   };
 
-  // Fotos: lado preferOnTie (writer no save) — remoção não pode voltar do storage
-  const photoSrc = preferOnTie === 'base' ? base : other;
+  // Fotos: writer vence; pull sem bytes (keepPhotoMeta) não apaga JPEG local.
+  const otherHasBytes =
+    photoListHasBytes(other.widePhotos) ||
+    photoListHasBytes(other.clarifiedPhotos) ||
+    isSafeImageDataUrl(other.widePhotoDataUrl);
+  const baseHasBytes =
+    photoListHasBytes(base.widePhotos) ||
+    photoListHasBytes(base.clarifiedPhotos) ||
+    isSafeImageDataUrl(base.widePhotoDataUrl);
+  let photoSrc = preferOnTie === 'base' ? base : other;
+  if (preferOnTie === 'other' && !otherHasBytes && baseHasBytes) photoSrc = base;
+  else if (preferOnTie === 'base' && !baseHasBytes && otherHasBytes) photoSrc = other;
   const widePhotos = pickPhotoList(photoSrc.widePhotos, 5);
   const clarifiedPhotos = pickPhotoList(photoSrc.clarifiedPhotos, 5);
   const firstWide = widePhotos[0];

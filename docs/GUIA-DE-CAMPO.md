@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m).  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-05 (diagonal por vão: prova de esquadro da porta/janela/corrida).
+**Atualizado:** 2026-09-06 (sync last-write no mesmo cômodo; IA pelo Tailscale usa o token de sync).
 
 ---
 
@@ -115,7 +115,9 @@ Cada aparelho trabalha no próprio `localStorage` (funciona **sem rede**). Com o
 2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.  
 3. Botões **Enviar** / **Puxar** só se quiser forçar (fotos: marque a opção).
 
-O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
+O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Dois aparelhos no **mesmo** cômodo: o último a gravar vence o corpo inteiro (não é união automática). Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
+
+Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já colado em Sync. Sem token, o proxy xAI responde 403. No PC (`localhost`) a IA continua só com o cookie da sessão.
 
 ---
 

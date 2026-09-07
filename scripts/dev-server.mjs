@@ -24,6 +24,7 @@ import {
 import { mergeAnalysisIntoScope } from '../js/domain/aiScope.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/session.js';
 import { imageValidationMessage, inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
+import { stripImageMetadataFromDataUrl } from '../js/domain/photo.js';
 import {
   createSyncStore,
   DEFAULT_SYNC_DIR,
@@ -213,6 +214,9 @@ export function isPrivateLanAddress(value) {
   if (/^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(address)) return true;
   if (/^169\.254\.\d{1,3}\.\d{1,3}$/.test(address)) return true; // link-local
   if (/^fe80:/.test(address)) return true; // IPv6 link-local
+  // Tailscale IPv6 (fd7a:115c:a1e0::/48) é ULA, mas não é LAN doméstica —
+  // o mesmo recorte do CGNAT 100.64/10 em IPv4.
+  if (/^fd7a:115c:/.test(address)) return false;
   if (/^f[cd][0-9a-f]{2}:/.test(address)) return true; // IPv6 ULA fc00::/7
   return false;
 }
@@ -257,7 +261,8 @@ export function isHttpsRequest(req) {
     .split(',')[0]
     .trim()
     .toLowerCase();
-  return proto === 'https';
+  if (proto === 'https') return true;
+  return isTailscaleHost(req.headers.host);
 }
 
 /**
@@ -487,7 +492,7 @@ function requireSafeRequestImages(raw) {
     if (!inspected.ok) {
       throw new RequestBodyError(imageValidationMessage(inspected), 400, 'INVALID_IMAGE');
     }
-    return inspected.dataUrl;
+    return stripImageMetadataFromDataUrl(inspected.dataUrl).dataUrl;
   });
 }
 
@@ -675,7 +680,16 @@ async function handleApi(req, res, opts = {}) {
   const url = (req.url || '').split('?')[0];
 
   if (req.method === 'GET' && url === '/api/tuya-ble/credentials') {
-    if (!isLoopbackAddress(req.socket?.remoteAddress) || !isLoopbackHttpHost(req.headers.host)) {
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '')
+      .split(',')[0]
+      .trim();
+    const forwardedFor = String(req.headers['x-forwarded-for'] || '').trim();
+    if (
+      !isLoopbackAddress(req.socket?.remoteAddress) ||
+      !isLoopbackHttpHost(req.headers.host) ||
+      forwardedFor ||
+      (forwardedHost && !isLoopbackHttpHost(forwardedHost))
+    ) {
       sendJson(res, 403, { ok: false, error: 'Chaves da trena só no próprio PC (localhost).' });
       return;
     }
@@ -1203,19 +1217,26 @@ export function createAsbuildoServer(opts = {}) {
       return;
     }
 
-    // /api/session e /api/ai/*: liberados para peers de LAN quando o modo
-    // LAN está ligado (decisão do usuário — rede própria/confiável, uso
-    // pessoal). Fora do modo LAN, o portão geral acima já restringe a
-    // loopback. Ver docs/D-S5-SYNC-LAN.md.
-    if (
-      (url === '/api/session' || url.startsWith('/api/ai')) &&
-      !isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)
-    ) {
-      sendJson(res, 403, {
-        ok: false,
-        error: 'Recurso disponível somente na própria máquina.',
-      });
-      return;
+    // /api/session e /api/ai/*: LAN HTTP só com ALLOW_LAN. Tailscale Serve
+    // chega como socket loopback + Host *.ts.net — exige o token de sync
+    // (o WebAPK já o tem). Ver docs/D-S5-SYNC-LAN.md.
+    if (url === '/api/session' || url.startsWith('/api/ai')) {
+      if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
+        sendJson(res, 403, {
+          ok: false,
+          error: 'Recurso disponível somente na própria máquina.',
+        });
+        return;
+      }
+      if (!lanMode && !isLoopbackHttpHost(req.headers.host)) {
+        if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
+          sendJson(res, 403, {
+            ok: false,
+            error: 'IA pelo Tailscale exige o token de sync (Home → Sync).',
+          });
+          return;
+        }
+      }
     }
 
     if (url === '/api/health') {

@@ -42,6 +42,9 @@ describe('A11Y — landmarks e rótulos do documento', () => {
     assert.match(html, /role="tablist"/, 'tablist dos estágios');
     const tabs = html.match(/role="tab"/g) || [];
     assert.ok(tabs.length >= 3, `esperado ao menos 3 tabs, achei ${tabs.length}`);
+    assert.match(html, /id="badge-intake"[^>]*aria-controls="panel-intake"/);
+    assert.match(html, /id="badge-guide"[^>]*aria-controls="panel-guide"/);
+    assert.match(html, /id="badge-review"[^>]*aria-controls="panel-review"/);
   });
 
   it('todo input de texto/número do formulário de medida tem label[for] ou aria-label', () => {

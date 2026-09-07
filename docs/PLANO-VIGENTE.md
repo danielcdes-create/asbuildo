@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** P1–P3 históricos e D-S5/Atlas continuam fechados.  
+**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions 5–30) **fechada 2026-09-06.** P1–P3 históricos e D-S5/Atlas continuam fechados.  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -34,7 +34,7 @@ Redesenho: **Obra › Cômodo › Como medir › Checklist**. Topbar breadcrumb,
 Gate de regressão (após qualquer mudança):
 
 ```bash
-npm run pwa:build && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run pwa:check && npm run format:check
+npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check
 ```
 
 ---
@@ -141,7 +141,7 @@ Testes: `test/opening-square-proof.test.js`.
 
 ## 6. Como manter este documento
 
-1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; diagonal por vão §5.4 2026-09-05.  
+1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06.  
 2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
 3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 
@@ -166,5 +166,6 @@ Documentos de planos fechados e auditorias datadas **não estão mais no tree** 
 | Coleta Pro intuitiva | Percurso esquerda/direita + planta/elevação ao vivo + extras “Tem X?” — 2026-09-03 |
 | Continuidade da coleta | Pinça r1 ao avançar (Guiado / Lista / Pro) — 2026-09-03 |
 | Qualidade da coleta + UX (§5) | C1–C8 / U1–U7 — 2026-09-05 |
+| Ata 2026-09-06 (sync/IA/UX/docs) | Bugs 1–4 + suggestions 5–30 — 2026-09-06 |
 
 Voltar ao [índice](./README.md).

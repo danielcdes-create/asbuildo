@@ -52,7 +52,16 @@ async function navigationResponse(request) {
   try {
     const response = await fetch(request);
     if (response?.ok && response.type === 'basic') {
-      await cache.put(INDEX_URL, response.clone());
+      let isHtml = false;
+      try {
+        const u = new URL(request.url);
+        const type = response.headers.get('content-type') || '';
+        isHtml =
+          type.includes('text/html') || u.pathname === '/' || u.pathname.endsWith('/index.html');
+      } catch {
+        isHtml = false;
+      }
+      if (isHtml) await cache.put(INDEX_URL, response.clone());
     }
     return response;
   } catch {

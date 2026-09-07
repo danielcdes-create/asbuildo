@@ -108,7 +108,6 @@ const VALIDATORS = {
         dataUrl: { bsonType: 'string' },
         addedAt: { bsonType: 'date' },
         sourceIndex: { bsonType: ['int', 'long', 'double', 'null'] },
-        stepId: { bsonType: ['string', 'null'] },
       },
     },
   },

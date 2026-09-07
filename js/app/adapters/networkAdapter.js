@@ -25,20 +25,39 @@ export function createNetworkAdapter(deps = {}) {
 
   return {
     /** @returns {Promise<Response>} */
-    fetchAiStatus: () => fetchFn('/api/ai/status', { credentials: 'same-origin' }),
+    /**
+     * @param {{ token?: string }} [opts]
+     * @returns {Promise<Response>}
+     */
+    fetchAiStatus: (opts = {}) =>
+      fetchFn('/api/ai/status', {
+        credentials: 'same-origin',
+        headers: syncHeaders(opts.token),
+      }),
 
-    /** @returns {Promise<Response>} */
-    fetchDevSession: () =>
-      fetchFn('/api/session', { credentials: 'same-origin', cache: 'no-store' }),
+    /**
+     * @param {{ token?: string }} [opts]
+     * @returns {Promise<Response>}
+     */
+    fetchDevSession: (opts = {}) =>
+      fetchFn('/api/session', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(opts.token),
+      }),
 
     /**
      * @param {object} body
+     * @param {{ token?: string }} [opts]
      * @returns {Promise<Response>}
      */
-    fetchAiPipeline: (body) =>
+    fetchAiPipeline: (body, opts = {}) =>
       fetchFn('/api/ai/pipeline', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          ...syncHeaders(opts.token),
+          'Content-Type': 'application/json',
+        },
         credentials: 'same-origin',
         body: JSON.stringify(body),
       }),

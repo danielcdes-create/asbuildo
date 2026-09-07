@@ -135,7 +135,7 @@ npm run review
 npm run probe
 npm run coverage         # c8 obrigatório: lines≥85% branches≥65% functions≥80% em js/domain
 npm run lint             # eslint em js/, scripts/ e test/ (max-warnings 0)
-npm run typecheck        # jsconfig + checkJs em módulos residuais
+npm run typecheck        # jsconfig (domain/ui) + jsconfig.check (@ts-check residuais)
 npm run pwa:check
 ```
 
@@ -223,17 +223,17 @@ storage/fetch)    sem storage)       roda igual em Node)
 ```
 asbuildo/
 ├── index.html          # HTML único da SPA
-├── js/app.js           # Composition root (21 linhas)
+├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # 15 views puras — intake/guia/revisão + lightbox + anotador + recuperação
-├── js/domain/            # 52 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
-├── assets/guide/         # 41 ilustrações SVG do guia
+├── js/domain/            # 54 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
-├── test/                 # 101 arquivos node:test + Playwright E2E
+├── test/                 # 108 arquivos node:test + Playwright E2E
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (52 domain + 15 ui + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (54 domain + 15 ui + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

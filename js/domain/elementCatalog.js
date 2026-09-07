@@ -1,7 +1,7 @@
 /**
  * Catálogo de elementos dirigido por dados (F2 — PLANO-EVOLUCAO-PLANEJAMENTO.md).
  *
- * Extrai os 13 tipos de elemento hoje duplicados entre js/domain/guide.js
+ * Extrai os 26 tipos de elemento hoje duplicados entre js/domain/guide.js
  * (steps + textos) e js/domain/profiles.js (COUNTABLE_KINDS) — mais os
  * papéis dimensionais espalhados em js/domain/dimensions.js (MEASURE_ROLES)
  * e as chaves de IA em js/domain/aiScope.js (ELEMENT_TO_MODULE/QTY) — em uma

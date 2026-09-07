@@ -337,13 +337,13 @@ export function renderGuideStage(ctx) {
       faceWrap?.classList.add('hidden');
     }
 
-    let roleText = `${role.label}${role.axis ? ` · eixo ${role.axis}` : ''}`;
-    if (role.fromNPA && s.heightsFromNPA) roleText += ' · referência: NPA (nível do piso acabado)';
+    let roleText = `${role.label}${role.axis ? ` · ${t('guide.role.axis', s.locale)} ${role.axis}` : ''}`;
+    if (role.fromNPA && s.heightsFromNPA) roleText += ` · ${t('guide.role.npa', s.locale)}`;
     if (appliesFace) {
       const f = existing?.face === 'ext' ? 'ext' : 'int';
-      roleText += ` · face ${faceSymbol(f, { role: role.role }) || f}`;
+      roleText += ` · ${t('guide.role.face', s.locale)} ${faceSymbol(f, { role: role.role }) || f}`;
     }
-    roleText += ` · eixos: X=${s.axisXLabel}, Y=${s.axisYLabel}, Z=${s.axisZLabel}`;
+    roleText += ` · ${t('guide.role.axes', s.locale, { x: s.axisXLabel, y: s.axisYLabel, z: s.axisZLabel })}`;
     const mrl = $('measure-role-label');
     if (mrl) mrl.textContent = roleText;
     // Unidade mostrada 1× (não repetida nos 3 campos — achado §4.d da UX spec).
@@ -351,7 +351,7 @@ export function renderGuideStage(ctx) {
     if (rul) {
       rul.textContent = spatialFamily
         ? t('guide.spatial.unitLabel', s.locale, { label: role.label, unit })
-        : `${role.label} — 3 leituras em ${unit}`;
+        : t('guide.threeReadings', s.locale, { label: role.label, unit });
     }
     const lr1 = $('label-r1');
     const lr2 = $('label-r2');
@@ -365,9 +365,9 @@ export function renderGuideStage(ctx) {
       if (lr2) lr2.textContent = t('guide.spatial.point2', s.locale);
       if (lr3) lr3.textContent = t('guide.spatial.point3', s.locale);
     } else {
-      if (lr1) lr1.textContent = 'Leitura 1';
-      if (lr2) lr2.textContent = 'Leitura 2';
-      if (lr3) lr3.textContent = 'Leitura 3';
+      if (lr1) lr1.textContent = t('guide.reading1', s.locale);
+      if (lr2) lr2.textContent = t('guide.reading2', s.locale);
+      if (lr3) lr3.textContent = t('guide.reading3', s.locale);
     }
     const hintKeys = spatialFamily ? spatialPointHintKeys(spatialFamily) : null;
     ['hint-r1', 'hint-r2', 'hint-r3'].forEach((id, i) => {
