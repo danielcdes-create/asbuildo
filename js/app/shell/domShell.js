@@ -148,6 +148,7 @@ function escapeHtml(str) {
  * @property {(countKey: string) => void} onAddElementDom
  * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
+ * @property {() => void} [onRemoveWallExtraDom]
  * @property {() => void} [onAdvanceSequenceDom]
  * @property {() => void} onSaveMeasureDom
  * @property {() => void} [onAcceptSpreadDom]
@@ -1214,6 +1215,9 @@ export function createDomShell(ctx) {
     $('btn-capture-mode-list')?.addEventListener('click', () => api.onSetCaptureModeDom('list'));
     $('btn-capture-mode-pro')?.addEventListener('click', () => api.onSetCaptureModeDom('pro'));
     $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());
+    $('btn-remove-wall-extra')?.addEventListener('click', () => {
+      if (typeof api.onRemoveWallExtraDom === 'function') api.onRemoveWallExtraDom();
+    });
     $('btn-advance-sequence')?.addEventListener('click', () => api.onAdvanceSequenceDom?.());
     $('btn-back-guide')?.addEventListener('click', () => api.backToGuideDom());
     $('btn-new')?.addEventListener('click', api.onNewSession);

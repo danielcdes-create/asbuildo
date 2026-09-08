@@ -5,6 +5,7 @@
  */
 
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
+import { hasWidePhoto } from './sessionPhotos.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -474,6 +475,24 @@ export function listBindablePhotoTargets(steps) {
 }
 
 /**
+ * Foto ampla amarrada a um ponto: `widePhotos[].stepId` **ou** anexo de etapa
+ * (gesto visível em “Fotos desta etapa” / Fotos gerais e croqui).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {boolean}
+ */
+export function sessionHasBoundPhoto(session) {
+  const photos = Array.isArray(session?.widePhotos) ? session.widePhotos : [];
+  if (photos.some((p) => p && typeof p.stepId === 'string' && p.stepId.trim())) return true;
+  const measures =
+    session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  for (const entry of Object.values(measures)) {
+    const atts = entry && Array.isArray(entry.attachments) ? entry.attachments : [];
+    if (atts.some((a) => a && typeof a === 'object')) return true;
+  }
+  return false;
+}
+
+/**
  * Conferência de ofício — distinta do checklist de etapas do perfil.
  * @param {import('./session.js').Session} session
  * @param {{ id: string, kind?: string }[]} [_measureSteps]
@@ -482,8 +501,7 @@ export function listBindablePhotoTargets(steps) {
 export function buildTradeCompleteness(session, _measureSteps = []) {
   const doc = applySurveyDocument(session);
   const measures = session?.measures || {};
-  const photos = Array.isArray(session?.widePhotos) ? session.widePhotos : [];
-  const boundPhoto = photos.some((p) => p && typeof p.stepId === 'string' && p.stepId);
+  const boundPhoto = hasWidePhoto(session) || sessionHasBoundPhoto(session);
   const hasDatum = Boolean(
     doc.datum.originNote.trim() || doc.datum.levelMarkMm != null || doc.datum.originPhotoId
   );
@@ -518,7 +536,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     },
     {
       id: 'boundPhoto',
-      title: 'Pelo menos uma foto ampla amarrada a um ponto',
+      title: 'Foto do ambiente anexada',
       ok: boundPhoto,
       stepId: 'setup_photos',
     },

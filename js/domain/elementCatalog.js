@@ -1604,7 +1604,7 @@ const BEAM_SPEC = {
           kind: 'measure',
           required: () => false,
           defaultFace: 'int',
-          image: 'assets/guide/pillar_width.svg',
+          image: 'assets/guide/beam_width.svg',
           title: (n) => `Viga ${n} — largura (seção)`,
           why: () => 'Largura da viga aparente em planta.',
           how: () => 'Largura da face inferior da viga (ou seção visível).',
@@ -1618,7 +1618,7 @@ const BEAM_SPEC = {
           dimKey: 'drop',
           kind: 'measure',
           required: (n) => n === 1,
-          image: 'assets/guide/ceiling_height.svg',
+          image: 'assets/guide/beam_drop.svg',
           title: (n) => `Viga ${n} — queda do teto (drop)`,
           why: () =>
             'Quanto a viga desce do teto — define altura útil de armário alto e caminho de trilho.',
@@ -1634,7 +1634,7 @@ const BEAM_SPEC = {
           kind: 'measure',
           required: () => false,
           defaultFace: 'int',
-          image: 'assets/guide/pillar_to_wall.svg',
+          image: 'assets/guide/beam_to_wall.svg',
           title: (n) => `Viga ${n} — distância à parede de referência`,
           why: () => 'Posiciona a viga no croqui e na zona de armário/cortina.',
           how: () =>

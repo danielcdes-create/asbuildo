@@ -49,16 +49,20 @@ export function spatialFamilyForMeasureId(measureId) {
     return 'wall-length';
   }
 
+  if (/^pro_(door|window|niche|curtain|sink|counter)_\d+_(offset|end_offset)$/.test(id)) {
+    return 'wall-length';
+  }
+
   if (
     /^(door|window|niche|curtain)_\d+_width$/.test(id) ||
-    /^pro_(door|window|niche|curtain)_\d+_width$/.test(id)
+    /^pro_(door|window|niche|curtain|sink|counter)_\d+_width$/.test(id)
   ) {
     return 'opening-width';
   }
 
   if (
     /^(door|window|niche)_\d+_(height|opening_height)$/.test(id) ||
-    /^pro_(door|window|niche|curtain)_\d+_height$/.test(id) ||
+    /^pro_(door|window|niche|curtain|sink|counter)_\d+_height$/.test(id) ||
     /^curtain_\d+_drop$/.test(id)
   ) {
     return 'opening-height';

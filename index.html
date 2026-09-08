@@ -375,10 +375,10 @@
         <div id="info-library" class="info-tip-panel help-rule hidden" hidden>
           Hierarquia: <strong>Obra/projeto</strong> (ex. Casa Silva) agrupa
           <strong>cômodos</strong> (ex. Cozinha + Área de Serviço — um só lugar). O
-          <strong>checklist/perfil</strong> é só o roteiro de medidas — não é o nome do lugar. O
-          que varia (pé-direito, forro, peitoril) mora na parede ou no vão; armário, rebaixo e
-          persiana ancoram nesse envelope. Tudo fica neste navegador. Uma obra vazia: crie a obra,
-          o primeiro cômodo, depois o modo e o checklist no Escopo.
+          <strong>checklist/perfil</strong> é só o roteiro de medidas — não é o nome do lugar. O que
+          varia (pé-direito, forro, peitoril) mora na parede ou no vão; armário, rebaixo e persiana
+          ancoram nesse envelope. Tudo fica neste navegador. Uma obra vazia: crie a obra, o primeiro
+          cômodo, depois o modo e o checklist no Escopo.
         </div>
         <p id="library-meta" class="help-rule" role="status" style="margin-top: 0.35rem"></p>
         <div class="session-file-bar home-primary-actions">
@@ -661,11 +661,34 @@
           </select>
           <fieldset class="pending-finishes">
             <legend>Ainda vai mudar / instalar</legend>
-            <label><input type="checkbox" id="pending-finish-floor_finish" data-pending-finish="floor_finish" /> Revestimento de piso</label>
-            <label><input type="checkbox" id="pending-finish-stone" data-pending-finish="stone" /> Pedra / bancada de pedra</label>
-            <label><input type="checkbox" id="pending-finish-electrical" data-pending-finish="electrical" /> Elétrica / pontos fora do projeto</label>
-            <label><input type="checkbox" id="pending-finish-tile" data-pending-finish="tile" /> Azulejo / revestimento de parede</label>
-            <label><input type="checkbox" id="pending-finish-paint" data-pending-finish="paint" /> Pintura</label>
+            <label for="pending-finish-floor_finish"
+              ><input
+                type="checkbox"
+                id="pending-finish-floor_finish"
+                data-pending-finish="floor_finish"
+              />
+              <span class="pending-finish-text">Revestimento de piso</span></label
+            >
+            <label for="pending-finish-stone"
+              ><input type="checkbox" id="pending-finish-stone" data-pending-finish="stone" />
+              <span class="pending-finish-text">Pedra / bancada de pedra</span></label
+            >
+            <label for="pending-finish-electrical"
+              ><input
+                type="checkbox"
+                id="pending-finish-electrical"
+                data-pending-finish="electrical"
+              />
+              <span class="pending-finish-text">Elétrica / pontos fora do projeto</span></label
+            >
+            <label for="pending-finish-tile"
+              ><input type="checkbox" id="pending-finish-tile" data-pending-finish="tile" />
+              <span class="pending-finish-text">Azulejo / revestimento de parede</span></label
+            >
+            <label for="pending-finish-paint"
+              ><input type="checkbox" id="pending-finish-paint" data-pending-finish="paint" />
+              <span class="pending-finish-text">Pintura</span></label
+            >
           </fieldset>
           <label for="finished-floor-status">Piso previsto vs existente</label>
           <select id="finished-floor-status">
@@ -1256,8 +1279,9 @@
             i
           </button>
           <div id="info-pro-other" class="info-tip-panel help-rule hidden" hidden>
-            Pilar, viga, rodapé e eletros só se existirem neste cômodo — não são o percurso.
-            Percorra as paredes primeiro. Sem o elemento? Toque <strong>Não tem</strong>.
+            Percorra as paredes primeiro. Pé-direito (3 pontos) e rebaixo de gesso ligam
+            <strong>na parede</strong>. Pilar, viga estrutural (concreto/aço, não forro) e rodapé só
+            se existirem — sem o extra, toque <strong>Não tem</strong>.
           </div>
         </div>
 
@@ -1289,7 +1313,20 @@
           ></div>
           <p class="badge" id="step-section">Seção</p>
           <p id="step-counter" style="color: var(--muted); font-size: 0.85rem; margin: 0"></p>
-          <h3 id="step-title">Título</h3>
+          <div class="heading-with-info">
+            <h3 id="step-title">Título</h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              id="btn-step-info"
+              aria-expanded="false"
+              aria-controls="info-step-didactic"
+              aria-label="Como medir esta etapa"
+            >
+              i
+            </button>
+          </div>
+          <p id="pro-next-field" class="pro-next-field" hidden></p>
           <figure id="step-image-wrap" class="step-image-wrap">
             <img id="step-image" class="step-image" alt="Ilustração de exemplo de como medir" />
             <figcaption id="step-image-caption" class="step-image-caption">
@@ -1310,20 +1347,22 @@
               aria-label="Croqui esquemático da convenção de levantamento"
             ></div>
           </div>
-          <p id="step-how" class="step-how-primary"></p>
-          <div id="spatial-sample-hint" class="spatial-sample-hint hidden" role="status"></div>
-          <button
-            type="button"
-            id="btn-step-understand"
-            class="secondary btn-step-understand"
-            aria-expanded="false"
-            aria-controls="step-didactic-extra"
-          >
-            ⓘ Entender melhor
-          </button>
-          <div id="step-didactic-extra" class="step-didactic-extra hidden" hidden>
-            <p id="step-why"></p>
-            <p id="step-tool"></p>
+          <div id="info-step-didactic" class="info-tip-panel help-rule hidden" hidden>
+            <p id="step-how" class="step-how-primary"></p>
+            <div id="spatial-sample-hint" class="spatial-sample-hint hidden" role="status"></div>
+            <button
+              type="button"
+              id="btn-step-understand"
+              class="secondary btn-step-understand"
+              aria-expanded="false"
+              aria-controls="step-didactic-extra"
+            >
+              ⓘ Entender melhor
+            </button>
+            <div id="step-didactic-extra" class="step-didactic-extra hidden" hidden>
+              <p id="step-why"></p>
+              <p id="step-tool"></p>
+            </div>
           </div>
           <div id="suggest-l-panel" class="alert hidden" role="status"></div>
           <div id="floor-pair-preview" class="alert hidden" role="status"></div>
@@ -1732,6 +1771,9 @@
             <button type="button" class="secondary hidden" id="btn-back-to-list">
               ◀ Voltar à lista
             </button>
+            <button type="button" class="secondary hidden" id="btn-remove-wall-extra">
+              Remover extra desta parede
+            </button>
             <button type="button" class="hidden" id="btn-advance-sequence">
               Avançar à sequência ▶
             </button>
@@ -1994,7 +2036,9 @@
         </div>
         <div id="interference-panel" class="interference-panel">
           <h3 data-i18n="heading.review.interferences">Interferências</h3>
-          <p id="interference-empty" class="help-rule hidden">Nenhuma interferência cotada ainda.</p>
+          <p id="interference-empty" class="help-rule hidden">
+            Nenhuma interferência cotada ainda.
+          </p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -2492,7 +2536,9 @@
         <textarea id="export-text" rows="14" readonly></textarea>
         <button type="button" id="btn-copy-export">Copiar exportação</button>
         <button type="button" class="secondary" id="btn-refresh-export">Atualizar texto</button>
-        <button type="button" class="secondary" id="btn-survey-pack">Baixar pacote do levantamento</button>
+        <button type="button" class="secondary" id="btn-survey-pack">
+          Baixar pacote do levantamento
+        </button>
         <span id="copy-msg" style="color: var(--ok); font-size: 0.85rem"></span>
 
         <div>
@@ -3210,7 +3256,7 @@
               </span>
               <span class="new-env-mode-card-title">Profissional</span>
               <span class="new-env-mode-card-desc"
-                >Paredes + ângulos reais, sem teto de 6 — planta e elevação fiéis.</span
+                >Meça parede por parede e acompanhe a planta, os elementos e as pendências.</span
               >
             </label>
           </div>

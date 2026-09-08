@@ -9,7 +9,7 @@ import { SAMPLE_SPATIAL } from './sampleStrategy.js';
 import { parseUserLinear } from './units.js';
 import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
-import { normalizeAttachments } from './sessionMeasures.js';
+import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
 import { normalizeDesignMm } from './designCompare.js';
 
 /** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'} PointMapState */
@@ -306,8 +306,8 @@ export function listReviewPendencies(session, measureSteps) {
     }
     if (e?.notApplicable || e?.status === 'absent') continue;
     if (e?.asBuiltMm != null) continue;
-    // pendente / obrigatório vazio
-    if (m.required !== false) {
+    // pendente / obrigatório vazio — extras sem opt-in não são dívida
+    if (m.required !== false && isSurveyDebtStep(session, m.id)) {
       out.push({ id: m.id, kind: 'missing', title, section });
     }
   }

@@ -12,9 +12,18 @@ import {
   buildFullMeasureChecklist,
   classifyMeasureForChecklist,
   isMeasureResolved,
+  isSurveyDebtStep,
+  OPTIONAL_UNTIL_OPTIN_KINDS,
+  optIntoSurveyKind,
+  hydrateSession,
 } from '../js/domain/session.js';
-import { createEssentialScope, createSurveyScope } from '../js/domain/profiles.js';
+import {
+  createEssentialScope,
+  createSurveyScope,
+  parseCountableStep,
+} from '../js/domain/profiles.js';
 import { getMeasureSteps } from '../js/domain/guide.js';
+import { measureProgressForSession } from '../js/app/sessionHelpers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -212,6 +221,81 @@ describe('checklist o que falta (D-P3)', () => {
       const full = buildFullMeasureChecklist(s, steps);
       const total = full.sections.reduce((n, sec) => n + sec.items.length, 0);
       assert.equal(total, steps.length);
+    });
+  });
+
+  describe('extras opcionais até opt-in', () => {
+    const OPTIONAL_KINDS = ['table', 'rug', 'floor_pair', 'outlet', 'switch', 'panel', 'custom'];
+
+    function idsOfKinds(steps, kinds) {
+      return steps
+        .filter((st) => {
+          const parsed = parseCountableStep(st.id);
+          return parsed && kinds.includes(parsed.kind);
+        })
+        .map((st) => st.id);
+    }
+
+    it('mesa, tapete, desnível e MEP não saem como PENDENTE nem no denominador', () => {
+      const s = createSession({ profileId: 'living' });
+      const steps = getMeasureSteps(s.surveyScope);
+      const extraIds = idsOfKinds(steps, OPTIONAL_KINDS);
+      assert.ok(extraIds.some((id) => parseCountableStep(id)?.kind === 'table'));
+      assert.ok(extraIds.some((id) => parseCountableStep(id)?.kind === 'rug'));
+      assert.ok(extraIds.some((id) => parseCountableStep(id)?.kind === 'floor_pair'));
+      assert.ok(extraIds.some((id) => parseCountableStep(id)?.kind === 'outlet'));
+
+      const full = buildFullMeasureChecklist(s, steps);
+      const listed = new Set(full.sections.flatMap((sec) => sec.items.map((it) => it.id)));
+      for (const id of extraIds) {
+        assert.equal(isSurveyDebtStep(s, id), false, id);
+        assert.equal(listed.has(id), false, `${id} não deveria aparecer no checklist`);
+      }
+      const missing = buildMissingChecklist(s, steps);
+      for (const id of extraIds) {
+        assert.equal(
+          missing.missing.some((it) => it.id === id),
+          false,
+          `${id} não é missing`
+        );
+      }
+      const progress = measureProgressForSession(s);
+      const debtTotal = steps.filter((st) => isSurveyDebtStep(s, st.id)).length;
+      assert.equal(progress.total, debtTotal);
+      assert.ok(progress.total < steps.length);
+      assert.ok(OPTIONAL_UNTIL_OPTIN_KINDS.has('table'));
+    });
+
+    it('Sim, medir / + Adicionar (optIntoSurveyKind) já conta sem trio', () => {
+      let s = createSession({ profileId: 'living' });
+      const steps = getMeasureSteps(s.surveyScope);
+      const tableIds = idsOfKinds(steps, ['table']);
+      const before = measureProgressForSession(s);
+      s = optIntoSurveyKind(s, 'table');
+      const full = buildFullMeasureChecklist(s, steps);
+      const listed = new Set(full.sections.flatMap((sec) => sec.items.map((it) => it.id)));
+      for (const id of tableIds) assert.equal(listed.has(id), true, id);
+      const progress = measureProgressForSession(s);
+      assert.equal(progress.total, before.total + tableIds.length);
+      const restored = hydrateSession(JSON.parse(JSON.stringify(s)));
+      assert.equal(isSurveyDebtStep(restored, tableIds[0]), true);
+    });
+
+    it('depois de gravar o trio, o tipo passa a contar', () => {
+      let s = createSession({ profileId: 'living' });
+      const steps = getMeasureSteps(s.surveyScope);
+      const tableIds = idsOfKinds(steps, ['table']);
+      assert.ok(tableIds.length >= 2);
+      const before = measureProgressForSession(s);
+      s = recordTripleMeasure(s, tableIds[0], 1200, 1200, 1200).session;
+      const full = buildFullMeasureChecklist(s, steps);
+      const listed = new Set(full.sections.flatMap((sec) => sec.items.map((it) => it.id)));
+      for (const id of tableIds) assert.equal(listed.has(id), true, id);
+      const progress = measureProgressForSession(s);
+      assert.equal(progress.total, before.total + tableIds.length);
+      assert.equal(progress.measured, 1);
+      const missing = buildMissingChecklist(s, steps);
+      assert.ok(missing.missing.some((it) => tableIds.includes(it.id) && it.id !== tableIds[0]));
     });
   });
 });

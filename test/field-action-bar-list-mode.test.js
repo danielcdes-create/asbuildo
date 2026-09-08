@@ -142,6 +142,8 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       'step-section': el('step-section'),
       'step-title': el('step-title'),
       'step-counter': el('step-counter'),
+      'btn-step-info': el('btn-step-info'),
+      'info-step-didactic': el('info-step-didactic'),
       'step-how': el('step-how'),
       'step-why': el('step-why'),
       'step-tool': el('step-tool'),
@@ -303,9 +305,12 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     assert.match(nodes['label-r1'].textContent, /Base \(NPA|Ponto 1/);
     assert.match(nodes['label-r2'].textContent, /Meio \(bancada\)|Ponto 2/);
     assert.match(nodes['label-r3'].textContent, /Alto \(aéreos\)|Ponto 3/);
-    assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
+    assert.equal(nodes['info-step-didactic'].classList.contains('hidden'), true);
     assert.match(nodes['spatial-sample-hint'].textContent, /móveis planejados|apertado/i);
     assert.match(nodes['step-how'].innerHTML, /3 alturas|pontos distintos|NPA/i);
+    nodes['info-step-didactic'].classList.remove('hidden');
+    nodes['info-step-didactic'].removeAttribute('hidden');
+    assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
     assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), false);
     assert.match(nodes['btn-advance-sequence'].textContent, /Próxima da lista/);
 
@@ -315,7 +320,8 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     api.guide.openGuideAtStepId('wall_1_length');
     api.renderGuidePanel();
     assert.match(nodes['label-r1'].textContent, /Base \(NPA|Ponto 1/);
-    assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
+    assert.equal(nodes['info-step-didactic'].classList.contains('hidden'), true);
+    assert.match(nodes['step-how'].innerHTML, /3 alturas|pontos distintos|NPA/i);
     // Guiado já tem Anterior/Próxima — o par Voltar/Avançar da lista some.
     assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), true);
   });

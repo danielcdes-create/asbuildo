@@ -150,9 +150,12 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('.pro-picker-row');
       await page.click('[data-host-wall-id="prow_1"]');
       await page.waitForSelector('#step-title');
-      assert.match(await page.textContent('#step-title'), /posição na Parede 1/);
+      assert.match(await page.textContent('#step-title'), /início da Parede 1/);
 
       await fillAndConfirm(page, 500); // offset
+      await page.waitForSelector('#step-title');
+      assert.match(await page.textContent('#step-title'), /outro canto/i);
+      await fillAndConfirm(page, 2700); // end offset
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /largura/i);
       await fillAndConfirm(page, 800); // width
@@ -174,6 +177,10 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(openingRow, /Porta 1/);
       assert.match(openingRow, /na Parede 1, a 500 mm do início/);
       assert.match(openingRow, /800 mm.*2\.100 mm/);
+      const nested = await page.$('.pro-item-wall .pro-item-opening');
+      assert.ok(nested, 'abertura deve ficar dentro da parede anfitriã');
+      const sibling = await page.$('.pro-timeline > li > .pro-item-opening');
+      assert.equal(sibling, null, 'abertura não compete com Parede N no topo do percurso');
     } finally {
       await page.close();
     }
@@ -429,8 +436,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         rect.top < rect.vh && rect.bottom > 0,
         `picker fora da viewport: ${JSON.stringify(rect)}`
       );
-      const focused = await page.evaluate(() =>
-        document.activeElement?.classList.contains('pro-turn-default')
+      const focused = await page.evaluate(
+        () => document.activeElement?.id === 'pro-picker-heading'
       );
       assert.equal(focused, true);
     } finally {
@@ -473,6 +480,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.click('[data-host-wall-id="prow_1"]');
       await fillAndConfirm(page, 300); // offset
       await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1200); // end offset
+      await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 1000); // sill_height
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 1200); // opening_height
@@ -493,6 +502,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('.pro-picker-row');
       await page.click('[data-host-wall-id="prow_4"]');
       await fillAndConfirm(page, 200); // offset
+      await page.waitForSelector('#step-title');
+      await fillAndConfirm(page, 1700); // end offset
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 600); // width
       await page.waitForSelector('#step-title');
@@ -519,7 +530,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
 
       const wallCountText = await page.textContent('.pro-count-line');
       assert.match(wallCountText, /6 parede\(s\)/);
-      assert.match(wallCountText, /2 abertura\(s\)/);
+      assert.match(wallCountText, /2 elemento\(s\)/);
 
       // Vai pra revisão — os 2 painéis novos (planta + elevações) precisam
       // aparecer, sem depender do relatório baixável (esse já é coberto a
@@ -549,7 +560,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
     }
   });
 
-  it('vazio: croqui de partida + coach da Parede 1; extras perguntam se tem pilar em vez de exigir', async () => {
+  it('vazio: croqui de partida + coach da Parede 1; extras só depois da primeira parede', async () => {
     const page = await browser.newPage();
     try {
       await startProGuide(page, origin);
@@ -558,8 +569,20 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(preview, /ENTRADA/);
       const coach = await page.textContent('.pro-coach');
       assert.match(coach, /Parede 1/);
+      assert.equal(await page.$('.pro-presence-row'), null);
+      const wait = await page.textContent('.pro-presence-wait');
+      assert.match(wait, /primeira parede/i);
+      assert.match(wait, /rebaixo/i);
+      const extrasMenu = await page.textContent('#free-guide-list');
+      assert.doesNotMatch(extrasMenu, /Obrigatório para planejar/);
+      assert.doesNotMatch(extrasMenu, /Adicionar elemento/);
+      assert.equal(await page.$('.free-guide-section'), null);
+
+      await addWallDefault(page, 3200);
+      await page.waitForSelector('.pro-presence-row');
       const presence = await page.textContent('.pro-presence');
       assert.match(presence, /pilar/i);
+      assert.match(presence, /gesso/i);
       const row = page.locator('.pro-presence-row').first();
       const yesBox = await row.locator('.pro-presence-yes').boundingBox();
       const noBox = await row.locator('.pro-presence-no').boundingBox();
@@ -572,6 +595,9 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         els.map((el) => el.textContent.trim().toLowerCase())
       );
       assert.equal(new Set(questions).size, questions.length, `perguntas duplicadas: ${questions}`);
+      const beamQ = questions.find((q) => q.includes('viga'));
+      assert.ok(beamQ, 'pergunta de viga presente');
+      assert.match(beamQ, /gesso/);
       await page.click('.pro-presence-no[data-presence-no="pillar"]');
       await page.waitForFunction(
         () => !document.querySelector('.pro-presence-no[data-presence-no="pillar"]')

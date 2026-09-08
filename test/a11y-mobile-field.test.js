@@ -296,4 +296,89 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       await page.close();
     }
   });
+
+  it('checkboxes “Ainda vai mudar” ficam à esquerda do texto, não em coluna solta', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => {
+        const panel = document.getElementById('survey-document-panel');
+        if (panel) panel.open = true;
+      });
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll('.pending-finishes label')].map((lab) => {
+          const cb = lab.querySelector('input[type="checkbox"]');
+          const text = lab.querySelector('.pending-finish-text');
+          const cbBox = cb.getBoundingClientRect();
+          const txBox = text.getBoundingClientRect();
+          return {
+            id: cb.id,
+            cbW: Math.round(cbBox.width),
+            cbX: Math.round(cbBox.left),
+            textX: Math.round(txBox.left),
+            sameRow: Math.abs(cbBox.top - txBox.top) < 24,
+          };
+        })
+      );
+      assert.equal(rows.length, 5);
+      for (const r of rows) {
+        assert.ok(r.cbW <= 28, `${r.id} checkbox largo demais (${r.cbW}px)`);
+        assert.ok(r.textX > r.cbX + 16, `${r.id}: texto não está à direita da caixa`);
+        assert.ok(r.sameRow, `${r.id}: caixa e texto em linhas diferentes`);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('ilustração da etapa usa a largura do card (não fica espremida à esquerda)', async () => {
+    const page = await browser.newPage(MOBILE);
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.fill('#description', 'A11Y ilustração');
+      await page.setInputFiles('#photo-input', {
+        name: 'room.png',
+        mimeType: 'image/png',
+        buffer: PNG,
+      });
+      await page.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      let guard = 0;
+      while (guard++ < 24) {
+        const visible = await page.evaluate(() => {
+          const img = document.getElementById('step-image');
+          const wrap = document.getElementById('step-image-wrap');
+          if (!img || !wrap) return false;
+          const r = img.getBoundingClientRect();
+          return r.width > 40 && r.height > 40 && wrap.offsetParent !== null;
+        });
+        if (visible) break;
+        if (await page.isVisible('#btn-next')) await page.click('#btn-next');
+        else break;
+      }
+      const geo = await page.evaluate(() => {
+        const wrap = document.getElementById('step-image-wrap');
+        const img = document.getElementById('step-image');
+        const wr = wrap.getBoundingClientRect();
+        const ir = img.getBoundingClientRect();
+        return {
+          wrapW: wr.width,
+          imgW: ir.width,
+          imgH: ir.height,
+          collecting: document.getElementById('panel-guide')?.classList.contains('is-collecting'),
+        };
+      });
+      assert.ok(geo.imgW > 200, `ilustração estreita demais (${Math.round(geo.imgW)}px)`);
+      assert.ok(
+        geo.imgW / geo.wrapW >= 0.85,
+        `ilustração ${Math.round(geo.imgW)}px vs card ${Math.round(geo.wrapW)}px`
+      );
+      assert.ok(geo.imgH >= 100, `ilustração baixa demais (${Math.round(geo.imgH)}px)`);
+    } finally {
+      await page.close();
+    }
+  });
 });

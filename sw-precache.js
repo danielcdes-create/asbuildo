@@ -1,10 +1,13 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '77aa62f3ca56a23a',
+  version: 'a565ce120d7e03cd',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
     "./assets/guide/baseboard_thickness.svg",
+    "./assets/guide/beam_drop.svg",
+    "./assets/guide/beam_to_wall.svg",
+    "./assets/guide/beam_width.svg",
     "./assets/guide/ceiling_height.svg",
     "./assets/guide/ceiling_plan.svg",
     "./assets/guide/ceiling_slope.svg",
@@ -24,6 +27,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/guide/fridge_width.svg",
     "./assets/guide/generic_note.svg",
     "./assets/guide/hood_width.svg",
+    "./assets/guide/opening_end_offset.svg",
     "./assets/guide/outlet_height.svg",
     "./assets/guide/pillar_depth.svg",
     "./assets/guide/pillar_to_wall.svg",
@@ -101,6 +105,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/planningZones.js",
     "./js/domain/plumb.js",
     "./js/domain/privacy.js",
+    "./js/domain/proElevationModel.js",
     "./js/domain/proElevationView.js",
     "./js/domain/profiles.js",
     "./js/domain/proPlanView.js",

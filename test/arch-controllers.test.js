@@ -470,6 +470,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.equal(r.ok, true);
     assert.deepEqual(store.getState().proActiveCreationQueue, [
       'pro_door_1_offset',
+      'pro_door_1_end_offset',
       'pro_door_1_width',
       'pro_door_1_height',
       'pro_door_1_thickness',
@@ -486,6 +487,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     proSeq.onHostWallChosen('niche', wallId);
     assert.deepEqual(store.getState().proActiveCreationQueue, [
       'pro_niche_1_offset',
+      'pro_niche_1_end_offset',
       'pro_niche_1_width',
       'pro_niche_1_height',
       'pro_niche_1_depth',
@@ -503,8 +505,9 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
 
     let r = proSeq.onProStepConfirmed('pro_door_1_offset');
     assert.equal(r.done, false);
-    assert.deepEqual(opened, ['pro_door_1_width']);
+    assert.deepEqual(opened, ['pro_door_1_end_offset']);
     assert.deepEqual(store.getState().proActiveCreationQueue, [
+      'pro_door_1_end_offset',
       'pro_door_1_width',
       'pro_door_1_height',
       'pro_door_1_thickness',
@@ -512,17 +515,27 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
       'pro_door_1_diagonal_2',
     ]);
 
+    r = proSeq.onProStepConfirmed('pro_door_1_end_offset');
+    assert.equal(r.done, false);
+    assert.deepEqual(opened, ['pro_door_1_end_offset', 'pro_door_1_width']);
+
     r = proSeq.onProStepConfirmed('pro_door_1_width');
     assert.equal(r.done, false);
-    assert.deepEqual(opened, ['pro_door_1_width', 'pro_door_1_height']);
+    assert.deepEqual(opened, ['pro_door_1_end_offset', 'pro_door_1_width', 'pro_door_1_height']);
 
     r = proSeq.onProStepConfirmed('pro_door_1_height');
     assert.equal(r.done, false);
-    assert.deepEqual(opened, ['pro_door_1_width', 'pro_door_1_height', 'pro_door_1_thickness']);
+    assert.deepEqual(opened, [
+      'pro_door_1_end_offset',
+      'pro_door_1_width',
+      'pro_door_1_height',
+      'pro_door_1_thickness',
+    ]);
 
     r = proSeq.onProStepConfirmed('pro_door_1_thickness');
     assert.equal(r.done, false);
     assert.deepEqual(opened, [
+      'pro_door_1_end_offset',
       'pro_door_1_width',
       'pro_door_1_height',
       'pro_door_1_thickness',
@@ -532,6 +545,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     r = proSeq.onProStepConfirmed('pro_door_1_diagonal_1');
     assert.equal(r.done, false);
     assert.deepEqual(opened, [
+      'pro_door_1_end_offset',
       'pro_door_1_width',
       'pro_door_1_height',
       'pro_door_1_thickness',

@@ -17,11 +17,15 @@
  */
 
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
+import { buildProElevationModel } from '../domain/proElevationModel.js';
 import { generateProWallElevationSvg } from '../domain/proElevationView.js';
 import {
   interiorAngleFromTurn,
   turnFromInteriorAngle,
   PRO_GLOBAL_CEILING_HEIGHT_ID,
+  wallDetailMeasureIds,
+  stepsFromProSequence,
+  pendingOpeningMeasureIds,
 } from '../domain/proSequence.js';
 import { infoTipPair } from './infoTips.js';
 
@@ -30,8 +34,10 @@ const OPENING_TYPE_LABEL = {
   window: 'Janela',
   niche: 'Nicho',
   curtain: 'Cortina/persiana',
+  sink: 'Pia/tanque',
+  counter: 'Bancada',
 };
-const OPENING_TYPES = ['door', 'window', 'niche', 'curtain'];
+const OPENING_TYPES = ['door', 'window', 'niche', 'curtain', 'sink', 'counter'];
 
 /**
  * Mesma lógica de reviewPanels.js's currentSvgTheme() — 'sun' espelha o
@@ -61,12 +67,17 @@ function currentSvgTheme() {
  * @property {(typeId: string, hostWallId: string) => void} [onOpeningOnWall]
  * @property {(wallItemId: string, turnDeg: number, turnDirection: 'left'|'right') => void} onTurnChosen
  * @property {(wallItemId: string) => void} onEditTurn
- * @property {(wallItemId: string, detail: 'height'|'ceilingDrop'|'plumb', enabled: boolean) => void} onToggleWallDetail
+ * @property {(wallItemId: string, detail: 'height'|'ceilingDrop'|'plumb'|'baseboard', enabled: boolean) => void} onToggleWallDetail
+ * @property {(openingId: string) => void} [onRemoveOpening]
  * @property {() => void} onUndoLast
  * @property {() => void} onCloseSequence
  * @property {() => void} onReopenSequence
  * @property {() => void} [onFinishOpen]
  * @property {(measureId: string) => void} onEditField
+ * @property {() => void} [onReview]
+ * @property {(itemId: string) => void} [onResumeElement]
+ * @property {(openingId: string) => void} [onMeasureWindowTopGap]
+ * @property {import('../domain/guide.js').GuideStep[]} [steps]
  */
 
 /**
@@ -118,26 +129,148 @@ function planSvg(ctx, width = 340, height = 260) {
  */
 function elevationHtml(ctx, wall) {
   if (!wall) return '';
+  const model = buildProElevationModel(ctx.session, wall);
+  const pending = model.items.filter(
+    (item) => pendingOpeningMeasureIds(ctx.session, item.id).length
+  ).length;
+  const conflicts = model.items.filter((item) => item.issues.length).length;
+  const dropNeedsCheck = model.notices.some((notice) => /falta medir|incompatíveis/.test(notice));
   const svg = generateProWallElevationSvg(ctx.session, wall, ctx.walk, {
     width: 340,
-    height: 200,
+    height: 220,
     theme: currentSvgTheme(),
+    includeLegend: false,
+    interactive: true,
   });
-  return `<div class="pro-elevation-preview" aria-label="Elevação da Parede ${wall.order}">${svg}</div>`;
+  const rows = model.items
+    .map(
+      (item, index) =>
+        '<li><strong>' +
+        (index + 1) +
+        '. ' +
+        ctx.escapeHtml(item.label) +
+        '</strong><p>' +
+        ctx.escapeHtml(
+          item.missing.length ? 'Falta medir: ' + item.missing.join(', ') : item.details.join(' · ')
+        ) +
+        '</p>' +
+        item.issues
+          .map((issue) => '<p class="alert warn">' + ctx.escapeHtml(issue) + '</p>')
+          .join('') +
+        '<button type="button" class="pro-chip-edit" data-resume-element="' +
+        ctx.escapeHtml(item.id) +
+        '">' +
+        (pendingOpeningMeasureIds(ctx.session, item.id).length
+          ? 'Continuar coleta'
+          : 'Editar posição') +
+        '</button></li>'
+    )
+    .join('');
+  const notices = model.notices.map((notice) => '<p>' + ctx.escapeHtml(notice) + '</p>').join('');
+  return (
+    '<div class="pro-elevation-preview" aria-label="Elevação da Parede ' +
+    wall.order +
+    '"><div class="pro-elevation-heading">Parede ' +
+    wall.order +
+    ' · vista de frente</div>' +
+    svg +
+    (model.items.length
+      ? '<p class="pro-elevation-help">Toque no número de um elemento para abrir sua coleta.</p>'
+      : '') +
+    (pending
+      ? '<div class="pro-elevation-pending"><strong>Elementos com medidas pendentes</strong><div>' +
+        model.items
+          .filter((item) => pendingOpeningMeasureIds(ctx.session, item.id).length)
+          .map(
+            (item) =>
+              '<button type="button" class="pro-chip-edit" data-resume-element="' +
+              ctx.escapeHtml(item.id) +
+              '">Continuar ' +
+              ctx.escapeHtml(item.label) +
+              '</button>'
+          )
+          .join('') +
+        '</div></div>'
+      : '') +
+    '<details class="pro-elevation-data"><summary>Cotas e conferência' +
+    (pending || conflicts
+      ? ' · ' + pending + ' incompleto(s), ' + conflicts + ' conflito(s)'
+      : '') +
+    (dropNeedsCheck ? ' · conferir rebaixo' : '') +
+    '</summary>' +
+    notices +
+    '<ol>' +
+    rows +
+    '</ol></details></div>'
+  );
 }
 
 /**
  * @param {ProGuideViewCtx} ctx
  * @param {import('../domain/proSequence.js').ProWallItem} wall
  */
-function wallDetailRow(ctx, wall, detail, label, measureIdForDisplay) {
+function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisplay, hint) {
   const { escapeHtml } = ctx;
   const enabled = detail === 'height' ? Boolean(wall.heightMeasureId) : Boolean(wall[detail]);
   if (!enabled) {
-    return `<button type="button" class="pro-chip-add" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}">+ ${escapeHtml(label)}</button>`;
+    return `<button type="button" class="pro-chip-add" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}" title="${escapeHtml(hint)}">+ ${escapeHtml(addLabel)}</button>`;
   }
-  const mm = measureIdForDisplay ? ctx.session.measures[measureIdForDisplay]?.asBuiltMm : null;
-  return `<button type="button" class="pro-chip-edit" data-edit-id="${escapeHtml(measureIdForDisplay || '')}">${escapeHtml(label)}: ${escapeHtml(fmtOrPending(mm ?? null, ctx.fmt))}</button>`;
+  const ids = wallDetailMeasureIds(wall, detail);
+  const fields = measureFieldsHtml(ctx, ids);
+  const missing = ids.filter((id) => ctx.session.measures[id]?.status !== 'ok').length;
+  return `<details class="pro-detail-card" data-detail-card="${detail}" ${missing ? 'open' : ''}>
+    <summary>${escapeHtml(editLabel)} · ${missing ? missing + ' medida(s) pendente(s)' : 'medidas registradas'} <span>Ver / editar</span></summary>
+    <div class="pro-chip-group">
+    ${fields}
+    <button type="button" class="pro-chip-remove" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}" data-wall-detail-off="1" aria-label="Remover ${escapeHtml(editLabel)}">Remover</button>
+  </div></details>`;
+}
+
+/**
+ * Mesmos chips de extra na timeline e no picker da parede — inserir e remover
+ * no hospedeiro, não noutro menu.
+ * @param {ProGuideViewCtx} ctx
+ * @param {import('../domain/proSequence.js').ProWallItem} wall
+ */
+function wallExtrasHtml(ctx, wall) {
+  return [
+    wallDetailRow(
+      ctx,
+      wall,
+      'height',
+      'Pé-direito desta parede',
+      'Pé-direito',
+      wall.heightMeasureId,
+      'Altura piso → teto só desta face, se for diferente do padrão do ambiente.'
+    ),
+    wallDetailRow(
+      ctx,
+      wall,
+      'ceilingDrop',
+      'Rebaixo (forro que desce)',
+      'Rebaixo',
+      wall.ceilingDrop?.depthMeasureId,
+      'Degrau do forro/gesso nesta parede — não é o pé-direito.'
+    ),
+    wallDetailRow(
+      ctx,
+      wall,
+      'baseboard',
+      'Rodapé',
+      'Rodapé',
+      wall.baseboard?.heightMeasureId,
+      'Só se esta parede tiver rodapé. Paredes sem rodapé: não ligue.'
+    ),
+    wallDetailRow(
+      ctx,
+      wall,
+      'plumb',
+      'Prumo',
+      'Prumo',
+      wall.plumb?.deltaMeasureId,
+      'Se esta parede “cai”. Dá para remover se ligou por engano.'
+    ),
+  ].join('');
 }
 
 /**
@@ -145,15 +278,20 @@ function wallDetailRow(ctx, wall, detail, label, measureIdForDisplay) {
  * @param {import('../domain/proSequence.js').ProWallItem} wall
  * @param {boolean} isLast
  */
-function renderWallRow(ctx, wall, isLast) {
+function renderWallRow(ctx, wall, isLast, openings = []) {
   const { escapeHtml, session, fmt } = ctx;
   const lengthMm = session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null;
   const turnText = cornerText(wall.turnDeg, wall.turnDirection);
-  const extras = [
-    wallDetailRow(ctx, wall, 'height', 'Pé-direito próprio', wall.heightMeasureId),
-    wallDetailRow(ctx, wall, 'ceilingDrop', 'Rebaixo de teto', wall.ceilingDrop?.depthMeasureId),
-    wallDetailRow(ctx, wall, 'plumb', 'Prumo', wall.plumb?.deltaMeasureId),
-  ].join('');
+  const extras = wallExtrasHtml(ctx, wall);
+  const openingAdds = OPENING_TYPES.map(
+    (typeId) =>
+      `<button type="button" class="pro-chip-add" data-opening-on-wall="${typeId}" data-wall-id="${escapeHtml(wall.id)}">+ ${escapeHtml(OPENING_TYPE_LABEL[typeId])}</button>`
+  ).join('');
+  const nestedOpenings = openings.length
+    ? `<ul class="pro-wall-openings">${openings
+        .map((opening) => renderOpeningRow(ctx, opening, wall, false))
+        .join('')}</ul>`
+    : '';
   return `<li>
     <details class="pro-item pro-item-wall" data-item-id="${escapeHtml(wall.id)}" ${isLast ? 'open' : ''}>
       <summary class="pro-item-summary">
@@ -162,7 +300,10 @@ function renderWallRow(ctx, wall, isLast) {
         <span class="pro-item-turn">${escapeHtml(turnText)}</span>
       </summary>
       <div class="pro-item-body">
-        <div class="pro-item-extras">${extras}</div>
+        ${elevationHtml(ctx, wall)}
+        <p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p>
+        <div class="pro-item-extras">${extras}${openingAdds}</div>
+        ${nestedOpenings}
         <div class="pro-item-actions">
           <button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(wall.lengthMeasureId)}">Editar comprimento</button>
           <button type="button" class="pro-item-edit-turn" data-turn-wall-id="${escapeHtml(wall.id)}">Editar canto</button>
@@ -182,6 +323,9 @@ function renderWallRow(ctx, wall, isLast) {
 function renderOpeningRow(ctx, opening, hostWall, isLast) {
   const { escapeHtml, session, fmt } = ctx;
   const offsetMm = session.measures[opening.offsetMeasureId]?.asBuiltMm ?? null;
+  const endOffsetMm = opening.endOffsetMeasureId
+    ? (session.measures[opening.endOffsetMeasureId]?.asBuiltMm ?? null)
+    : null;
   const label = OPENING_TYPE_LABEL[opening.typeId] || opening.typeId;
   const hostLabel = hostWall ? `Parede ${hostWall.order}` : 'parede-anfitriã';
   const dimsText = Object.values(opening.dimMeasureIds)
@@ -189,17 +333,25 @@ function renderOpeningRow(ctx, opening, hostWall, isLast) {
     .filter((mm) => mm != null)
     .map((mm) => fmt(mm))
     .join(' × ');
+  const endBit = endOffsetMm != null ? ` · ${escapeHtml(fmt(endOffsetMm))} até o outro canto` : '';
   return `<li>
     <details class="pro-item pro-item-opening" data-item-id="${escapeHtml(opening.id)}" ${isLast ? 'open' : ''}>
       <summary class="pro-item-summary">
         <span class="pro-item-title">${escapeHtml(label)} ${opening.order}</span>
-        <span class="pro-item-value">na ${escapeHtml(hostLabel)}, a ${escapeHtml(fmtOrPending(offsetMm, fmt))} do início</span>
+        <span class="pro-item-value">na ${escapeHtml(hostLabel)}, a ${escapeHtml(fmtOrPending(offsetMm, fmt))} do início${endBit}</span>
         ${dimsText ? `<span class="pro-item-value">${escapeHtml(dimsText)}</span>` : ''}
       </summary>
       <div class="pro-item-body">
+        ${measureFieldsHtml(ctx, Object.values(opening.dimMeasureIds))}
+        ${opening.typeId === 'window' && !opening.dimMeasureIds.top_gap ? '<button type="button" class="pro-chip-add" data-window-top-gap="' + escapeHtml(opening.id) + '">Conferir topo da janela até teto / gesso</button>' : ''}
         <div class="pro-item-actions">
-          <button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.offsetMeasureId)}">Editar</button>
-          ${isLast ? '<button type="button" class="pro-item-undo">Desfazer</button>' : ''}
+          <button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.offsetMeasureId)}">Editar início</button>
+          ${
+            opening.endOffsetMeasureId
+              ? `<button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.endOffsetMeasureId)}">Editar outro canto</button>`
+              : ''
+          }
+          <button type="button" class="pro-item-remove-opening" data-remove-opening="${escapeHtml(opening.id)}">Remover desta parede</button>
         </div>
       </div>
     </details>
@@ -212,7 +364,7 @@ function renderOpeningTypePicker() {
       `<button type="button" class="pro-picker-chip" data-type="${typeId}">${OPENING_TYPE_LABEL[typeId]}</button>`
   ).join('');
   return `<div class="pro-picker" role="group" aria-labelledby="pro-picker-heading">
-    <h4 id="pro-picker-heading">Que tipo de elemento?</h4>
+    <h4 id="pro-picker-heading" tabindex="-1">Que tipo de elemento?</h4>
     <div class="pro-picker-chips">${chips}</div>
     <button type="button" class="secondary pro-picker-cancel">Cancelar</button>
   </div>`;
@@ -276,6 +428,7 @@ function cornerPreviewSvg(interiorDeg) {
  * @param {string} wallItemId
  */
 function renderTurnPicker(ctx, wallItemId) {
+  const { escapeHtml } = ctx;
   const sequence = ctx.session.proSequence || [];
   const wall = sequence.find((it) => it.kind === 'wall' && it.id === wallItemId);
   const order = wall?.order ?? '?';
@@ -284,16 +437,12 @@ function renderTurnPicker(ctx, wallItemId) {
   );
   const openingChips = OPENING_TYPES.map(
     (typeId) =>
-      `<button type="button" class="pro-picker-chip" data-opening-on-wall="${typeId}">${OPENING_TYPE_LABEL[typeId]} nesta parede</button>`
+      `<button type="button" class="pro-picker-chip" data-opening-on-wall="${typeId}" data-wall-id="${escapeHtml(wallItemId)}">${OPENING_TYPE_LABEL[typeId]} nesta parede</button>`
   ).join('');
-  const alreadyHtml = openingsHere.length
-    ? `<p class="help-rule">Já nesta parede: ${openingsHere
-        .map((o) => `${OPENING_TYPE_LABEL[o.typeId] || o.typeId} ${o.order}`)
-        .join(', ')}.</p>`
-    : '';
   const wallForElev = /** @type {import('../domain/proSequence.js').ProWallItem|undefined} */ (
-    wall
+    wall && wall.kind === 'wall' ? wall : undefined
   );
+  const extras = wallForElev ? wallExtrasHtml(ctx, wallForElev) : '';
   const turnTip = infoTipPair(
     'info-pro-turn',
     'Ajuda: esquerda, direita e ambiente aberto',
@@ -301,15 +450,18 @@ function renderTurnPicker(ctx, wallItemId) {
   );
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
     <div class="heading-with-info">
-      <h4 id="pro-picker-heading">Parede ${order} medida. O que vem agora?</h4>
+      <h4 id="pro-picker-heading" tabindex="-1">Parede ${order} medida. O que vem agora?</h4>
       ${turnTip.btn}
     </div>
     ${turnTip.panel}
-    <div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div>
+    <details class="pro-location"><summary>Ver localização na planta</summary><div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div></details>
     ${wallForElev ? elevationHtml(ctx, wallForElev) : ''}
-    <h5 class="pro-picker-sub">Nesta parede, tem porta / janela / nicho / cortina?</h5>
-    ${alreadyHtml}
-    <div class="pro-picker-chips">${openingChips}</div>
+    <p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p>
+    <h5 class="pro-picker-sub">Nesta parede, ligue só o que existir:</h5>
+    <div class="pro-item-extras">${extras}</div>
+    <h5 class="pro-picker-sub">Adicionar elemento nesta parede</h5>
+    <ul class="pro-wall-openings">${openingsHere.map((o) => renderOpeningRow(ctx, o, wallForElev, false)).join('')}</ul>
+    <div class="pro-picker-chips pro-element-grid">${openingChips}</div>
     <h5 class="pro-picker-sub">No fim desta parede, o próximo trecho encontra outro:</h5>
     <div class="pro-picker-chips pro-turn-dir-chips">
       <button type="button" class="pro-picker-chip pro-turn-default" data-turn-deg="90" data-turn-dir="left">À esquerda (90°)</button>
@@ -327,8 +479,7 @@ function renderTurnPicker(ctx, wallItemId) {
       <p id="pro-turn-180-warning" class="help-rule hidden">Perto de 180° = parede praticamente reta. Se você quis dizer "canto reto", o valor é 90°.</p>
     </div>
     <button type="button" class="pro-picker-chip" data-finish-open>Acaba aqui — ambiente aberto (U / integrado)</button>
-    <button type="button" class="pro-picker-chip pro-turn-continue">Pronto — seguir o percurso</button>
-    <button type="button" class="secondary pro-picker-cancel">Cancelar</button>
+    <button type="button" class="pro-picker-chip pro-turn-continue">Voltar ao resumo do ambiente</button>
   </div>`;
 }
 
@@ -356,7 +507,7 @@ function countLineHtml(ctx) {
   const sequence = session.proSequence || [];
   const wallCount = sequence.filter((it) => it.kind === 'wall').length;
   const openingCount = sequence.filter((it) => it.kind === 'opening').length;
-  const bits = [`${wallCount} parede(s)`, `${openingCount} abertura(s)`];
+  const bits = [`${wallCount} parede(s)`, `${openingCount} elemento(s)`];
   if (walk.wallSegments.length) bits.push(`perímetro ${fmt(walk.perimeterMm)}`);
   if (walk.areaMm2 != null) bits.push(`área ${fmtArea(walk.areaMm2 / 1e6)}`);
   let closureHtml = '';
@@ -387,7 +538,7 @@ function defaultCeilingHeightHtml(ctx) {
   const { session, fmt, escapeHtml } = ctx;
   const mm = session.measures[PRO_GLOBAL_CEILING_HEIGHT_ID]?.asBuiltMm ?? null;
   if (mm == null) {
-    return `<p class="alert warn">Pé-direito padrão do ambiente: pendente — sem ele nenhuma elevação de parede é gerada na revisão. <button type="button" class="pro-chip-edit" data-edit-id="${PRO_GLOBAL_CEILING_HEIGHT_ID}">Medir agora</button></p>`;
+    return `<p class="alert warn">Altura de referência: ainda não medida. Meça do piso ao teto; paredes com altura própria usam sua própria medida. <button type="button" class="pro-chip-edit" data-edit-id="${PRO_GLOBAL_CEILING_HEIGHT_ID}">Medir agora</button></p>`;
   }
   return `<p class="help-rule">Pé-direito padrão: ${escapeHtml(fmt(mm))} <button type="button" class="pro-chip-edit" data-edit-id="${PRO_GLOBAL_CEILING_HEIGHT_ID}">Editar</button></p>`;
 }
@@ -406,7 +557,7 @@ function coachHtml(ctx) {
     const tip = infoTipPair(
       'info-pro-coach',
       'Ajuda: por onde começar o percurso',
-      'Meça a Parede 1 a partir do batente interno da porta de entrada, no sentido anti-horário. Depois de cada trecho o app pergunta se tem porta/janela e se o próximo vira à esquerda ou à direita. O cômodo pode <strong>fechar</strong> (volta à entrada) ou ficar <strong>aberto</strong> (U, L, integrado com outro ambiente) — o vão não é parede. Pilar, viga e eletros só se existirem, depois das paredes.'
+      'Meça a Parede 1 a partir do batente interno da porta de entrada, no sentido anti-horário. Depois de cada trecho o app pergunta se tem porta/janela e se o próximo vira à esquerda ou à direita. Pé-direito, rebaixo, rodapé, prumo, porta e janela ligam <strong>nesta parede</strong> e dão para remover. Forro que desce junto da janela não é viga. Pilar e viga estrutural só se existirem no cômodo.'
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
@@ -421,7 +572,7 @@ function coachHtml(ctx) {
     const tip = infoTipPair(
       'info-pro-coach',
       'Ajuda: ambiente aberto',
-      'O percurso terminou sem fechar. O vão tracejado na planta é a integração com o outro ambiente (sala, corredor…). Ainda pode medir o que existir: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas. “Continuar percurso” reabre se faltar parede.'
+      'O percurso terminou sem fechar. O vão tracejado na planta é a integração com o outro ambiente (sala, corredor…). Pé-direito e rebaixo de gesso ficam na parede. Ainda pode medir rodapé, pilar, MEP. Sem o extra? Toque “Não tem” em Outras medidas. “Continuar percurso” reabre se faltar parede.'
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
@@ -435,7 +586,7 @@ function coachHtml(ctx) {
     const tip = infoTipPair(
       'info-pro-coach',
       'Ajuda: perímetro fechado',
-      'A planta já mostra o cômodo fechado. Agora só o que existir de verdade: rodapé, pilar, MEP. Sem pilar? Toque “Não tem” em Outras medidas.'
+      'A planta já mostra o cômodo fechado. Pé-direito e rebaixo de gesso ficam na parede. Agora só o extra que existir: rodapé, pilar, viga estrutural, MEP. Sem o extra? Toque “Não tem” em Outras medidas.'
     );
     return `<div class="pro-coach" role="status">
       <div class="heading-with-info">
@@ -470,15 +621,17 @@ function renderMain(ctx) {
   const walls = /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
     sequence.filter((it) => it.kind === 'wall')
   );
-  const wallsById = new Map(walls.map((w) => [w.id, w]));
   const lastId = sequence.length ? sequence[sequence.length - 1].id : null;
-  const lastWall = walls.length ? walls[walls.length - 1] : null;
-  const rows = sequence
-    .map((item) =>
-      item.kind === 'wall'
-        ? renderWallRow(ctx, item, item.id === lastId)
-        : renderOpeningRow(ctx, item, wallsById.get(item.hostWallId), item.id === lastId)
-    )
+  const hostedIds = new Set();
+  const rows = walls
+    .map((wall) => {
+      const hosted = /** @type {import('../domain/proSequence.js').ProOpeningItem[]} */ (
+        sequence.filter((it) => it.kind === 'opening' && it.hostWallId === wall.id)
+      );
+      hosted.forEach((o) => hostedIds.add(o.id));
+      const isLast = wall.id === lastId || hosted.some((o) => o.id === lastId);
+      return renderWallRow(ctx, wall, isLast, hosted);
+    })
     .join('');
   const pathTip = infoTipPair(
     'info-pro-path',
@@ -486,9 +639,8 @@ function renderMain(ctx) {
     'Origem no batente interno da porta de entrada, sentido anti-horário. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
   );
 
-  return `${coachHtml(ctx)}
+  return `${journeyHtml(ctx)}${coachHtml(ctx)}
   <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
-  ${lastWall ? elevationHtml(ctx, lastWall) : ''}
   ${countLineHtml(ctx)}
   ${defaultCeilingHeightHtml(ctx)}
   <div class="heading-with-info">
@@ -496,7 +648,7 @@ function renderMain(ctx) {
     ${pathTip.btn}
   </div>
   ${pathTip.panel}
-  <ul class="pro-timeline">${rows}</ul>`;
+  <ul class="pro-timeline">${rows}</ul>${handoffHtml(ctx)}`;
 }
 
 /**
@@ -512,11 +664,13 @@ export function renderProGuideView(ctx) {
     // Achado P0-2 da auditoria de UX: sem isto, confirmar um campo abria o
     // picker fora da viewport (a tela ficava parada na faixa de fotos, e o
     // usuário achava que nada tinha acontecido).
+    const topInset = ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0;
+    host.style?.setProperty('--pro-scroll-offset', `${Math.ceil(topInset) + 12}px`);
     host.scrollIntoView({ block: 'start' });
     const focusTarget =
-      /** @type {HTMLElement|null} */ (host.querySelector('.pro-turn-default')) ||
+      /** @type {HTMLElement|null} */ (host.querySelector('#pro-picker-heading')) ||
       /** @type {HTMLElement|null} */ (host.querySelector('.pro-picker-chip, .pro-picker-row'));
-    focusTarget?.focus();
+    focusTarget?.focus({ preventScroll: true });
   }
 }
 
@@ -525,6 +679,23 @@ export function renderProGuideView(ctx) {
  * @param {HTMLElement} host
  */
 function wire(ctx, host) {
+  host.querySelectorAll('[data-elevation-element], [data-resume-element]').forEach((el) => {
+    const open = () => {
+      const id =
+        el.getAttribute('data-elevation-element') || el.getAttribute('data-resume-element');
+      if (id) ctx.onResumeElement?.(id);
+    };
+    el.addEventListener('click', open);
+    if (el.hasAttribute('data-elevation-element'))
+      el.addEventListener('keydown', (event) => {
+        const keyEvent = /** @type {KeyboardEvent} */ (event);
+        if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+          keyEvent.preventDefault();
+          open();
+        }
+      });
+  });
+  host.querySelector('[data-pro-review]')?.addEventListener('click', () => ctx.onReview?.());
   host.querySelectorAll('[data-edit-id]').forEach((el) => {
     el.addEventListener('click', () => {
       const id = el.getAttribute('data-edit-id');
@@ -533,11 +704,24 @@ function wire(ctx, host) {
   });
   host.querySelectorAll('[data-wall-detail]').forEach((el) => {
     el.addEventListener('click', () => {
-      const detail = /** @type {'height'|'ceilingDrop'|'plumb'} */ (
+      const detail = /** @type {'height'|'ceilingDrop'|'plumb'|'baseboard'} */ (
         el.getAttribute('data-wall-detail')
       );
       const wallId = el.getAttribute('data-wall-id');
-      if (detail && wallId) ctx.onToggleWallDetail(wallId, detail, true);
+      const off = el.getAttribute('data-wall-detail-off') === '1';
+      if (detail && wallId) ctx.onToggleWallDetail(wallId, detail, !off);
+    });
+  });
+  host.querySelectorAll('[data-window-top-gap]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-window-top-gap');
+      if (id) ctx.onMeasureWindowTopGap?.(id);
+    });
+  });
+  host.querySelectorAll('[data-remove-opening]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-remove-opening');
+      if (id && typeof ctx.onRemoveOpening === 'function') ctx.onRemoveOpening(id);
     });
   });
   host.querySelectorAll('[data-turn-wall-id]').forEach((el) => {
@@ -567,9 +751,11 @@ function wire(ctx, host) {
   host.querySelectorAll('[data-opening-on-wall]').forEach((el) => {
     el.addEventListener('click', () => {
       const typeId = el.getAttribute('data-opening-on-wall');
+      const fromChip = el.getAttribute('data-wall-id');
       const p = ctx.pendingAction;
-      if (typeId && p && p.kind === 'turn' && typeof ctx.onOpeningOnWall === 'function') {
-        ctx.onOpeningOnWall(typeId, p.wallItemId);
+      const wallId = fromChip || (p && p.kind === 'turn' ? p.wallItemId : '');
+      if (typeId && wallId && typeof ctx.onOpeningOnWall === 'function') {
+        ctx.onOpeningOnWall(typeId, wallId);
       }
     });
   });
@@ -632,4 +818,119 @@ function wire(ctx, host) {
     const { turnDeg, turnDirection } = turnFromInteriorAngle(interiorDeg);
     ctx.onTurnChosen(p.wallItemId, turnDeg, turnDirection);
   });
+}
+
+/** Todas as cotas ficam editáveis no contexto do elemento.
+ * @param {ProGuideViewCtx} ctx
+ * @param {string[]} ids
+ */
+function measureFieldsHtml(ctx, ids) {
+  const steps = ctx.steps || stepsFromProSequence(ctx.session);
+  return (
+    '<div class="pro-measure-fields">' +
+    ids
+      .map((id) => {
+        const step = steps.find((item) => item.id === id);
+        const entry = ctx.session.measures[id];
+        const label = step?.title || id;
+        const value =
+          entry?.status === 'recollect'
+            ? 'Conferir leitura'
+            : fmtOrPending(entry?.asBuiltMm, ctx.fmt);
+        return (
+          '<button type="button" class="pro-chip-edit" data-edit-id="' +
+          ctx.escapeHtml(id) +
+          '"><span>' +
+          ctx.escapeHtml(label) +
+          '</span><strong>' +
+          ctx.escapeHtml(value) +
+          '</strong></button>'
+        );
+      })
+      .join('') +
+    '</div>'
+  );
+}
+
+/** @param {ProGuideViewCtx} ctx */
+function journeyHtml(ctx) {
+  const finished = ctx.session.proSequenceClosed || ctx.session.proSequenceOpen;
+  return (
+    '<nav class="pro-journey" aria-label="Etapas do levantamento"><span>1 · Referência do ambiente</span><span' +
+    (!finished ? ' aria-current="step"' : '') +
+    '>2 · Paredes e elementos</span><span' +
+    (finished ? ' aria-current="step"' : '') +
+    '>3 · Conferir e preparar entrega</span></nav>'
+  );
+}
+
+/** @param {ProGuideViewCtx} ctx */
+function handoffHtml(ctx) {
+  const steps = (ctx.steps || stepsFromProSequence(ctx.session)).filter(
+    (step) => step.kind === 'measure'
+  );
+  const pending = steps.filter((step) => {
+    const entry = ctx.session.measures[step.id];
+    if (entry?.status === 'absent' || entry?.notApplicable) return false;
+    return entry?.status !== 'ok' || !Number.isFinite(entry?.asBuiltMm);
+  });
+  const applicable = steps.filter((step) => {
+    const entry = ctx.session.measures[step.id];
+    return entry?.status !== 'absent' && !entry?.notApplicable;
+  });
+  const completed = applicable.length - pending.length;
+  const recheck = pending.filter((step) => ctx.session.measures[step.id]?.status === 'recollect');
+  const next = recheck[0] || pending[0];
+  const finished = ctx.session.proSequenceClosed || ctx.session.proSequenceOpen;
+  const list = pending
+    .map(
+      (step) =>
+        '<li><button type="button" class="pro-chip-edit" data-edit-id="' +
+        ctx.escapeHtml(step.id) +
+        '">' +
+        ctx.escapeHtml(step.title) +
+        ' — ' +
+        (ctx.session.measures[step.id]?.status === 'recollect' ? 'conferir leitura' : 'medir') +
+        '</button></li>'
+    )
+    .join('');
+  return (
+    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><h3 id="pro-handoff-heading">Conferir antes de entregar</h3><p>' +
+    (finished ? 'Percurso encerrado.' : 'Ainda falta encerrar o percurso como fechado ou aberto.') +
+    ' ' +
+    pending.length +
+    ' medida(s) para conferir.</p>' +
+    (applicable.length
+      ? '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
+        completed +
+        ' de ' +
+        applicable.length +
+        ' medidas cadastradas confirmadas</label><progress id="pro-measure-progress" value="' +
+        completed +
+        '" max="' +
+        applicable.length +
+        '"></progress><p>' +
+        (pending.length - recheck.length) +
+        ' por medir · ' +
+        recheck.length +
+        ' para conferir novamente</p></div>'
+      : '') +
+    (next
+      ? '<button type="button" class="pro-resume-next" data-edit-id="' +
+        ctx.escapeHtml(next.id) +
+        '">' +
+        (recheck.length ? 'Conferir leitura: ' : 'Continuar coleta: ') +
+        ctx.escapeHtml(next.title) +
+        '</button>'
+      : '') +
+    '<p>O progresso considera as medidas cadastradas. Confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.</p>' +
+    (pending.length
+      ? '<details><summary>Ver medidas pendentes (' +
+        pending.length +
+        ')</summary><ul class="pro-pending-list">' +
+        list +
+        '</ul></details>'
+      : '<p>As medidas cadastradas estão preenchidas. Confira se todos os elementos existentes foram incluídos.</p>') +
+    '<button type="button" data-pro-review>Revisar desenhos e preparar as-built</button></section>'
+  );
 }

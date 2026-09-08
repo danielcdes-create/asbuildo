@@ -9,6 +9,9 @@ import {
   normalizeCeilingPanels,
   normalizeSpatialSectors,
   normalizeWallSegments,
+  removeCeilingPanel,
+  removeProWallSegment,
+  removeSpatialSector,
   toggleCeilingPanelDetail,
   toggleProWallSegmentDetail,
 } from '../domain/spatialLayout.js';
@@ -38,7 +41,8 @@ export function renderSpatialLayoutPanel(panel, ctx) {
     ? sectors
         .map(
           (s) =>
-            `<li><strong>${escapeHtml(s.label || s.id)}</strong> <span style="color:var(--muted);font-size:0.8rem">${escapeHtml(s.id)}</span></li>`
+            `<li><strong>${escapeHtml(s.label || s.id)}</strong> <span style="color:var(--muted);font-size:0.8rem">${escapeHtml(s.id)}</span>
+            <button type="button" class="secondary del-sector" data-sec="${escapeHtml(s.id)}" style="min-height:44px;margin-left:0.35rem">Remover</button></li>`
         )
         .join('')
     : '<li style="color:var(--muted)">Nenhum setor — o espaço composto continua um só cômodo.</li>';
@@ -52,8 +56,9 @@ export function renderSpatialLayoutPanel(panel, ctx) {
           const dOn = Boolean(seg.ceilingDrop);
           return `<div style="margin:0.25rem 0 0 1rem;font-size:0.85rem">
             Trecho ${seg.order}
-            <button type="button" class="secondary seg-h" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${hOn ? '1' : '0'}" style="min-height:44px;margin-left:0.35rem">${hOn ? 'Altura ligada' : 'Altura'}</button>
-            <button type="button" class="secondary seg-d" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${dOn ? '1' : '0'}" style="min-height:44px">${dOn ? 'Rebaixo ligado' : 'Rebaixo'}</button>
+            <button type="button" class="secondary seg-h" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${hOn ? '1' : '0'}" style="min-height:44px;margin-left:0.35rem">${hOn ? 'Remover altura' : '+ Altura'}</button>
+            <button type="button" class="secondary seg-d" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${dOn ? '1' : '0'}" style="min-height:44px">${dOn ? 'Remover rebaixo' : '+ Rebaixo'}</button>
+            <button type="button" class="secondary del-seg" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" style="min-height:44px">Remover trecho</button>
           </div>`;
         })
         .join('');
@@ -86,8 +91,9 @@ export function renderSpatialLayoutPanel(panel, ctx) {
             <strong>${escapeHtml(p.label || p.id)}</strong>
             <span style="color:var(--muted);font-size:0.85rem"> · faces ${escapeHtml(faces)}</span>
             <div style="margin-top:0.35rem">
-              <button type="button" class="secondary pan-d" data-pan="${escapeHtml(p.id)}" data-on="${p.dropMeasureId ? '1' : '0'}" style="min-height:44px">${p.dropMeasureId ? 'Queda ligada' : 'Queda'}</button>
-              <button type="button" class="secondary pan-h" data-pan="${escapeHtml(p.id)}" data-on="${p.heightMeasureId ? '1' : '0'}" style="min-height:44px">${p.heightMeasureId ? 'Altura ligada' : 'Altura sob o pano'}</button>
+              <button type="button" class="secondary pan-d" data-pan="${escapeHtml(p.id)}" data-on="${p.dropMeasureId ? '1' : '0'}" style="min-height:44px">${p.dropMeasureId ? 'Remover queda' : '+ Queda'}</button>
+              <button type="button" class="secondary pan-h" data-pan="${escapeHtml(p.id)}" data-on="${p.heightMeasureId ? '1' : '0'}" style="min-height:44px">${p.heightMeasureId ? 'Remover altura sob o pano' : '+ Altura sob o pano'}</button>
+              <button type="button" class="secondary del-pan" data-pan="${escapeHtml(p.id)}" style="min-height:44px">Remover pano</button>
             </div>
           </div>`;
         })
@@ -129,6 +135,11 @@ export function renderSpatialLayoutPanel(panel, ctx) {
     </div>
   `;
 
+  panel.querySelectorAll('.del-sector').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onSession(removeSpatialSector(session, btn.getAttribute('data-sec') || ''));
+    });
+  });
   panel.querySelector('#spatial-add-sector')?.addEventListener('click', () => {
     const label =
       /** @type {HTMLInputElement|null} */ (panel.querySelector('#spatial-sector-label'))?.value ||
@@ -141,6 +152,17 @@ export function renderSpatialLayoutPanel(panel, ctx) {
       const wallId = sel.getAttribute('data-wall') || '';
       const val = /** @type {HTMLSelectElement} */ (sel).value || null;
       onSession(assignWallSector(session, wallId, val));
+    });
+  });
+  panel.querySelectorAll('.del-seg').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onSession(
+        removeProWallSegment(
+          session,
+          btn.getAttribute('data-wall') || '',
+          btn.getAttribute('data-seg') || ''
+        )
+      );
     });
   });
   panel.querySelectorAll('.add-seg').forEach((btn) => {
@@ -176,6 +198,11 @@ export function renderSpatialLayoutPanel(panel, ctx) {
           !on
         )
       );
+    });
+  });
+  panel.querySelectorAll('.del-pan').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      onSession(removeCeilingPanel(session, btn.getAttribute('data-pan') || ''));
     });
   });
   panel.querySelector('#spatial-add-panel')?.addEventListener('click', () => {

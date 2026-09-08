@@ -13,12 +13,19 @@
  */
 
 import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
+import { buildProElevationModel } from './proElevationModel.js';
 import { resolveWallHeightMm, resolveMm } from './proSequence.js';
 
 /** @type {Record<string, string>} */
-const TYPE_COLOR = { door: '#3ecf8e', window: '#3d9cf0', niche: '#f0b93d', curtain: '#c98af0' };
+const TYPE_COLOR = {
+  door: '#3ecf8e',
+  window: '#3d9cf0',
+  niche: '#f0b93d',
+  curtain: '#c98af0',
+  sink: '#48b9b1',
+  counter: '#e6ad61',
+};
 /** @type {Record<string, string>} */
-const TYPE_LABEL = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina' };
 
 /** Amplificação visual do desaprumo — sem isso, um Δx real (poucos mm) é invisível na escala da parede inteira. */
 const PLUMB_AMPLIFY = 8;
@@ -50,39 +57,10 @@ const PALETTES = {
 };
 
 /**
- * Extensão vertical (y0..y1, mm a partir do piso) de uma abertura hospedada,
- * por tipo — cada tipo usa as dims que já coleta hoje, sem inventar nenhuma
- * nova. Pilar fica de fora de propósito: é solto no ambiente, não no plano
- * de uma parede (só aparece na planta horizontal).
- * @param {string} typeId
- * @param {Record<string, number|null>} dims
- * @returns {{ y0: number, y1: number } | null}
- */
-function verticalExtentFor(typeId, dims) {
-  if (typeId === 'door') {
-    if (dims.height == null) return null;
-    return { y0: 0, y1: dims.height };
-  }
-  if (typeId === 'window') {
-    if (dims.sill_height == null || dims.opening_height == null) return null;
-    return { y0: dims.sill_height, y1: dims.sill_height + dims.opening_height };
-  }
-  if (typeId === 'niche') {
-    if (dims.floor_height == null || dims.height == null) return null;
-    return { y0: dims.floor_height, y1: dims.floor_height + dims.height };
-  }
-  if (typeId === 'curtain') {
-    if (dims.track_height == null || dims.drop_height == null) return null;
-    return { y0: dims.track_height - dims.drop_height, y1: dims.track_height };
-  }
-  return null;
-}
-
-/**
  * @param {import('./session.js').Session} session
  * @param {import('./proSequence.js').ProWallItem} wallItem
  * @param {import('./proSequence.js').ProWalkResult} walkResult
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', includeLegend?: boolean, interactive?: boolean }} [opts]
  * @returns {string}
  */
 export function generateProWallElevationSvg(session, wallItem, walkResult, opts = {}) {
@@ -103,29 +81,21 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   }
   const lengthMm = seg.mm;
 
-  /** @type {{ startMm: number, endMm: number, depthMm: number } | null} */
-  let drop = null;
-  if (wallItem.ceilingDrop) {
-    const startMm = resolveMm(session, wallItem.ceilingDrop.startMeasureId);
-    const endMm = resolveMm(session, wallItem.ceilingDrop.endMeasureId);
-    const depthMm = resolveMm(session, wallItem.ceilingDrop.depthMeasureId);
-    if (startMm != null && endMm != null && depthMm != null && endMm > startMm && depthMm > 0) {
-      drop = {
-        startMm: Math.max(0, startMm),
-        endMm: Math.min(lengthMm, endMm),
-        depthMm: Math.min(depthMm, heightMm - 1),
-      };
-    }
-  }
-
+  const model = buildProElevationModel(session, wallItem);
+  const drop = model.drop
+    ? { startMm: model.drop.start, endMm: model.drop.end, depthMm: model.drop.depth }
+    : null;
+  const drawn = model.items.filter((item) => item.drawable);
   const bounds = {
-    minX: 0,
-    minY: 0,
-    maxX: lengthMm,
-    maxY: heightMm,
-    width: lengthMm,
-    height: heightMm,
+    minX: Math.min(0, ...drawn.map((i) => i.x0 ?? 0)),
+    minY: Math.min(0, ...drawn.map((i) => i.y0 ?? 0)),
+    maxX: Math.max(lengthMm, ...drawn.map((i) => i.x1 ?? 0)),
+    maxY: Math.max(heightMm, ...drawn.map((i) => i.y1 ?? 0)),
+    width: 0,
+    height: 0,
   };
+  bounds.width = bounds.maxX - bounds.minX;
+  bounds.height = bounds.maxY - bounds.minY;
   const titleH = 26;
   const pad = 20;
   const t = fitTransform(bounds, W, H - titleH, pad);
@@ -151,25 +121,89 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
 
-  const openingRects = walkResult.openings
-    .filter((o) => o.hostWallId === wallItem.id && o.offsetMm != null)
+  // Draw only measured extents; older rodapés without positions remain in the table.
+  let baseboardMark = '';
+  const b = wallItem.baseboard;
+  if (b?.startMeasureId && b.endMeasureId) {
+    const start = resolveMm(session, b.startMeasureId);
+    const end = resolveMm(session, b.endMeasureId);
+    const height = resolveMm(session, b.heightMeasureId);
+    if (
+      start != null &&
+      end != null &&
+      height != null &&
+      start >= 0 &&
+      end > start &&
+      end <= lengthMm &&
+      height > 0 &&
+      height <= heightMm
+    ) {
+      // Door openings interrupt the measured run at floor level.
+      let runs = [[start, end]];
+      for (const opening of walkResult.openings.filter(
+        (o) => o.hostWallId === wallItem.id && o.typeId === 'door'
+      )) {
+        const left = opening.offsetMm;
+        const width = opening.dimsMm.width;
+        if (left == null || width == null) continue;
+        const right = left + width;
+        runs = runs.flatMap(([a, z]) =>
+          right <= a || left >= z
+            ? [[a, z]]
+            : [
+                [a, Math.max(a, left)],
+                [Math.min(z, right), z],
+              ].filter(([x, y]) => y > x)
+        );
+      }
+      baseboardMark = runs
+        .map(([a, z]) => {
+          const top = P(a, height);
+          return `<rect class="pev-baseboard" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((z - a) * shiftedT.scale).toFixed(1)}" height="${(height * shiftedT.scale).toFixed(1)}" fill="none" stroke="${pal.wallStroke}"><title>Rodapé: início ${escapeXml(fmtMm(a))}, fim ${escapeXml(fmtMm(z))}, altura ${escapeXml(fmtMm(height))}</title></rect>`;
+        })
+        .join('');
+    }
+  }
+
+  const openingRects = model.items
+    .filter((o) => o.drawable)
     .map((o) => {
-      const ext = verticalExtentFor(o.typeId, o.dimsMm);
-      const widthMm = o.dimsMm.width ?? o.dimsMm.opening_width;
-      if (!ext || widthMm == null || o.offsetMm == null) return '';
-      const x0 = Math.max(0, o.offsetMm);
-      const x1 = Math.min(lengthMm, o.offsetMm + widthMm);
-      const y0 = Math.max(0, ext.y0);
-      const y1 = Math.min(heightMm, ext.y1);
-      if (x1 <= x0 || y1 <= y0) return '';
-      const topLeft = P(x0, y1);
-      const w = (x1 - x0) * shiftedT.scale;
-      const h = (y1 - y0) * shiftedT.scale;
-      const color = TYPE_COLOR[o.typeId] || pal.wallStroke;
-      const label = TYPE_LABEL[o.typeId] || o.typeId;
-      return `<rect x="${topLeft.x.toFixed(1)}" y="${topLeft.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color}"><title>${escapeXml(label)} — ${escapeXml(fmtMm(widthMm))} × ${escapeXml(fmtMm(y1 - y0))}</title></rect>`;
-    })
-    .filter(Boolean);
+      if (o.x0 == null || o.x1 == null || o.y0 == null || o.y1 == null) return '';
+      const top = P(o.x0, o.y1);
+      const color = o.issues.length ? pal.plumb : TYPE_COLOR[o.typeId] || pal.wallStroke;
+      const w = (o.x1 - o.x0) * shiftedT.scale;
+      const h = (o.y1 - o.y0) * shiftedT.scale;
+      return `<g data-elevation-element="${escapeXml(o.id)}" ${opts.interactive ? `tabindex="0" role="button" aria-label="Abrir coleta de ${escapeXml(o.label)}"` : ''}><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" class="pev-opening" style="stroke:${color};${o.issues.length ? 'stroke-dasharray:5 3;' : ''}"><title>${escapeXml(o.label)} — ${escapeXml(o.details.join('; '))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">${model.items.indexOf(o) + 1}${o.issues.length ? ' !' : ''}</text></g>`;
+    });
+  let dropMark = '';
+  if (drop) {
+    const top = P(drop.startMm, heightMm);
+    dropMark = `<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((drop.endMm - drop.startMm) * shiftedT.scale).toFixed(1)}" height="${(drop.depthMm * shiftedT.scale).toFixed(1)}" class="pev-drop"/><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">Gesso</text>`;
+  }
+  const lines = (
+    opts.includeLegend === false
+      ? []
+      : [
+          ...model.notices,
+          ...model.items.flatMap((o, index) => [
+            index +
+              1 +
+              '. ' +
+              o.label +
+              (o.missing.length
+                ? ' — falta medir: ' + o.missing.join(', ')
+                : ' — ' + o.details.join('; ')),
+            ...o.issues.map((issue) => 'Conferir ' + o.label + ': ' + issue),
+          ]),
+        ]
+  ).flatMap((line) => wrapLegendLine(line, Math.max(28, Math.floor((W - 24) / 8))));
+  const totalH = H + (lines.length ? 12 + lines.length * 20 : 0);
+  const legend = lines
+    .map(
+      (line, index) =>
+        `<text x="12" y="${H + 16 + index * 20}" class="pev-legend">${escapeXml(line)}</text>`
+    )
+    .join('');
 
   // Prumo: linha de referência anotada e amplificada — nunca inclina o
   // contorno de fato (mantém "visualização gerada", não análise estrutural).
@@ -185,8 +219,11 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     }
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalH}" width="100%" height="auto" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
   <style>
+    .pev-element-label { fill: ${pal.title}; font: 600 11px "Segoe UI", system-ui, sans-serif; paint-order: stroke; stroke: ${pal.bg}; stroke-width: 3px; }
+    .pev-legend { fill: ${pal.title}; font: 14px "Segoe UI", system-ui, sans-serif; }
+    .pev-drop { fill: ${pal.opening}; stroke: ${pal.wallStroke}; stroke-width: 1.5; stroke-dasharray: 4 2; }
     .pev-bg { fill: ${pal.bg}; }
     .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
     .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
@@ -194,10 +231,24 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     .pev-plumb { stroke: ${pal.plumb}; stroke-width: 2; stroke-dasharray: 3 3; }
     .pev-plumb-label { fill: ${pal.plumbLabel}; font: 600 10px "Segoe UI", system-ui, sans-serif; text-anchor: end; }
   </style>
-  <rect class="pev-bg" width="${W}" height="${H}" rx="10"/>
+  <rect class="pev-bg" width="${W}" height="${totalH}" rx="10"/>
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${wallItem.order} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
   <polygon class="pev-wall" points="${outline}"/>
+  ${dropMark}
+  ${baseboardMark}
   ${openingRects.join('\n  ')}
   ${plumbMark}
+  ${legend}
 </svg>`;
+}
+
+/** @param {string} text @param {number} max */
+function wrapLegendLine(text, max) {
+  const lines = [''];
+  for (const word of text.split(' ')) {
+    const last = lines.length - 1;
+    if (lines[last] && lines[last].length + word.length + 1 > max) lines.push(word);
+    else lines[last] += (lines[last] ? ' ' : '') + word;
+  }
+  return lines;
 }

@@ -27,6 +27,7 @@
  *   heightMeasureId: string|null,
  *   ceilingDrop: null | { startMeasureId: string, endMeasureId: string, depthMeasureId: string },
  *   plumb: null | { deltaMeasureId: string, heightMeasureId: string },
+ *   baseboard: null | { heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string },
  *   sectorId?: string|null,
  *   segments?: import('./spatialLayout.js').WallSegment[],
  * }} ProWallItem
@@ -34,10 +35,11 @@
  * @typedef {{
  *   kind: 'opening',
  *   id: string,
- *   typeId: 'door'|'window'|'niche'|'curtain',
+ *   typeId: 'door'|'window'|'niche'|'curtain'|'sink'|'counter',
  *   order: number,
  *   hostWallId: string,
  *   offsetMeasureId: string,
+ *   endOffsetMeasureId: string,
  *   dimMeasureIds: Record<string, string>,
  * }} ProOpeningItem
  *
@@ -55,7 +57,7 @@ import { headingVector } from './floorPlanLayout.js';
  * parede-anfitriã — é tratado como elemento solto (só planta, sem elevação).
  * @type {string[]}
  */
-export const PRO_OPENING_TYPE_IDS = ['door', 'window', 'niche', 'curtain'];
+export const PRO_OPENING_TYPE_IDS = ['door', 'window', 'niche', 'curtain', 'sink', 'counter'];
 
 /**
  * Dims do catálogo que representam a posição antiga (ex.: "distância até
@@ -135,6 +137,7 @@ export function addProWall(session) {
     heightMeasureId: null,
     ceilingDrop: null,
     plumb: null,
+    baseboard: null,
     sectorId: null,
     segments: [],
   };
@@ -187,6 +190,8 @@ export function addProOpening(session, typeId, hostWallId) {
   /** @type {Record<string, string>} */
   const dimMeasureIds = {};
   for (const entry of dimEntries) dimMeasureIds[entry.dimKey] = entry.step.id;
+  if (typeId === 'sink') dimMeasureIds.body_height = `pro_sink_${order}_body_height`;
+  if (typeId === 'counter') dimMeasureIds.slab_thickness = `pro_counter_${order}_slab_thickness`;
   /** @type {ProOpeningItem} */
   const item = {
     kind: 'opening',
@@ -195,6 +200,7 @@ export function addProOpening(session, typeId, hostWallId) {
     order,
     hostWallId,
     offsetMeasureId: `pro_${typeId}_${order}_offset`,
+    endOffsetMeasureId: `pro_${typeId}_${order}_end_offset`,
     dimMeasureIds,
   };
   return {
@@ -227,6 +233,10 @@ export function measureIdsOfItem(item) {
       item.ceilingDrop?.depthMeasureId,
       item.plumb?.deltaMeasureId,
       item.plumb?.heightMeasureId,
+      item.baseboard?.startMeasureId,
+      item.baseboard?.endMeasureId,
+      item.baseboard?.heightMeasureId,
+      item.baseboard?.thicknessMeasureId,
     ];
     if (Array.isArray(item.segments)) {
       for (const seg of item.segments) {
@@ -243,7 +253,23 @@ export function measureIdsOfItem(item) {
     }
     return ids.filter((id) => typeof id === 'string');
   }
-  return [item.offsetMeasureId, ...Object.values(item.dimMeasureIds)];
+  return openingMeasureQueue(item);
+}
+
+/**
+ * Fila de coleta de uma abertura: início da parede → borda; outra borda →
+ * outro canto; depois as dims do vão (largura, peitoril…). Sem o trecho
+ * final a planta não fecha (início + vão + resto = comprimento da parede).
+ * @param {ProOpeningItem} item
+ * @returns {string[]}
+ */
+export function openingMeasureQueue(item) {
+  const ids = [item.offsetMeasureId];
+  if (item.endOffsetMeasureId) ids.push(item.endOffsetMeasureId);
+  for (const id of Object.values(item.dimMeasureIds || {})) {
+    if (typeof id === 'string' && id) ids.push(id);
+  }
+  return ids;
 }
 
 /**
@@ -356,44 +382,158 @@ export function setProWallTurn(session, wallItemId, turnDeg, turnDirection) {
  * no primeiro save do formulário reaproveitado, como qualquer outro step.
  * @param {import('./session.js').Session} session
  * @param {string} wallItemId
- * @param {'height'|'ceilingDrop'|'plumb'} detail
+ * @param {'height'|'ceilingDrop'|'plumb'|'baseboard'} detail
  * @param {boolean} enabled
  * @returns {import('./session.js').Session}
  */
 export function toggleProWallDetail(session, wallItemId, detail, enabled) {
   const sequence = sequenceOf(session);
+  const wall = /** @type {ProWallItem|undefined} */ (
+    sequence.find((it) => it.kind === 'wall' && it.id === wallItemId)
+  );
+  const stale = wall && !enabled ? wallDetailMeasureIds(wall, detail) : [];
+  const nextSeq = sequence.map((it) => {
+    if (it.kind !== 'wall' || it.id !== wallItemId) return it;
+    if (detail === 'height') {
+      return { ...it, heightMeasureId: enabled ? `pro_wall_${it.order}_height` : null };
+    }
+    if (detail === 'ceilingDrop') {
+      return {
+        ...it,
+        ceilingDrop: enabled
+          ? {
+              startMeasureId: `pro_wall_${it.order}_ceiling_drop_start`,
+              endMeasureId: `pro_wall_${it.order}_ceiling_drop_end`,
+              depthMeasureId: `pro_wall_${it.order}_ceiling_drop_depth`,
+            }
+          : null,
+      };
+    }
+    if (detail === 'plumb') {
+      return {
+        ...it,
+        plumb: enabled
+          ? {
+              deltaMeasureId: `pro_wall_${it.order}_plumb_delta_x`,
+              heightMeasureId: `pro_wall_${it.order}_plumb_height`,
+            }
+          : null,
+      };
+    }
+    if (detail === 'baseboard') {
+      return {
+        ...it,
+        baseboard: enabled
+          ? {
+              startMeasureId: `pro_wall_${it.order}_baseboard_start`,
+              endMeasureId: `pro_wall_${it.order}_baseboard_end`,
+              heightMeasureId: `pro_wall_${it.order}_baseboard_height`,
+              thicknessMeasureId: `pro_wall_${it.order}_baseboard_thickness`,
+            }
+          : null,
+      };
+    }
+    return it;
+  });
+  const next = { ...session, proSequence: nextSeq };
+  return stale.length ? stripMeasureIds(next, stale) : next;
+}
+
+/**
+ * Identifica extra opt-in da parede a partir do measureId (pra “Remover”
+ * no formulário, não só no chip da timeline).
+ * @param {string|null|undefined} stepId
+ * @returns {{ order: number, detail: 'height'|'ceilingDrop'|'plumb'|'baseboard' }|null}
+ */
+export function wallDetailFromMeasureId(stepId) {
+  const id = String(stepId || '');
+  const m = id.match(/^pro_wall_(\d+)_(.+)$/);
+  if (!m) return null;
+  const order = Number(m[1]);
+  const rest = m[2];
+  if (rest === 'height') return { order, detail: 'height' };
+  if (rest.startsWith('ceiling_drop_')) return { order, detail: 'ceilingDrop' };
+  if (rest.startsWith('plumb_')) return { order, detail: 'plumb' };
+  if (rest.startsWith('baseboard_')) return { order, detail: 'baseboard' };
+  return null;
+}
+
+/**
+ * @param {ProWallItem} wall
+ * @param {'height'|'ceilingDrop'|'plumb'|'baseboard'} detail
+ * @returns {string[]}
+ */
+export function wallDetailMeasureIds(wall, detail) {
+  if (detail === 'height') return wall.heightMeasureId ? [wall.heightMeasureId] : [];
+  if (detail === 'ceilingDrop' && wall.ceilingDrop) {
+    return [
+      wall.ceilingDrop.startMeasureId,
+      wall.ceilingDrop.endMeasureId,
+      wall.ceilingDrop.depthMeasureId,
+    ];
+  }
+  if (detail === 'plumb' && wall.plumb) {
+    return [wall.plumb.deltaMeasureId, wall.plumb.heightMeasureId];
+  }
+  if (detail === 'baseboard' && wall.baseboard) {
+    return [
+      wall.baseboard.startMeasureId,
+      wall.baseboard.endMeasureId,
+      wall.baseboard.heightMeasureId,
+      wall.baseboard.thicknessMeasureId,
+    ].filter((id) => typeof id === 'string');
+  }
+  return [];
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string[]} ids
+ */
+function stripMeasureIds(session, ids) {
+  const stale = new Set(ids.filter((id) => typeof id === 'string' && id));
+  if (!stale.size) return session;
+  const measures = Object.fromEntries(
+    Object.entries(session.measures || {}).filter(([id]) => !stale.has(id))
+  );
   return {
     ...session,
-    proSequence: sequence.map((it) => {
-      if (it.kind !== 'wall' || it.id !== wallItemId) return it;
-      if (detail === 'height') {
-        return { ...it, heightMeasureId: enabled ? `pro_wall_${it.order}_height` : null };
-      }
-      if (detail === 'ceilingDrop') {
-        return {
-          ...it,
-          ceilingDrop: enabled
-            ? {
-                startMeasureId: `pro_wall_${it.order}_ceiling_drop_start`,
-                endMeasureId: `pro_wall_${it.order}_ceiling_drop_end`,
-                depthMeasureId: `pro_wall_${it.order}_ceiling_drop_depth`,
-              }
-            : null,
-        };
-      }
-      if (detail === 'plumb') {
-        return {
-          ...it,
-          plumb: enabled
-            ? {
-                deltaMeasureId: `pro_wall_${it.order}_plumb_delta_x`,
-                heightMeasureId: `pro_wall_${it.order}_plumb_height`,
-              }
-            : null,
-        };
-      }
-      return it;
-    }),
+    measures,
+    currentStepId:
+      session.currentStepId != null && stale.has(session.currentStepId)
+        ? null
+        : session.currentStepId,
+  };
+}
+
+/**
+ * Remove uma abertura (janela/porta/nicho/cortina) de qualquer posição da
+ * sequência — não só a última. Paredes continuam só via desfazer o último
+ * item (renumerar o perímetro no meio da coleta reabre o croqui).
+ * @param {import('./session.js').Session} session
+ * @param {string} itemId
+ * @returns {{ ok: true, session: import('./session.js').Session, removed: ProOpeningItem }
+ *   | { ok: false, session: import('./session.js').Session, reason: string }}
+ */
+export function removeProOpening(session, itemId) {
+  const sequence = sequenceOf(session);
+  const item = sequence.find((it) => it.id === itemId);
+  if (!item || item.kind !== 'opening') {
+    return { ok: false, session, reason: 'Abertura não encontrada.' };
+  }
+  const staleIds = measureIdsOfItem(item);
+  const stripped = stripMeasureIds(session, staleIds);
+  const removedIds = Array.isArray(session.proSequenceRemovedIds)
+    ? session.proSequenceRemovedIds
+    : [];
+  return {
+    ok: true,
+    session: {
+      ...stripped,
+      proSequence: sequence.filter((it) => it.id !== itemId),
+      proSequenceRemovedIds: removedIds.includes(item.id) ? removedIds : [...removedIds, item.id],
+    },
+    removed: item,
   };
 }
 
@@ -465,6 +605,96 @@ export function reopenProSequence(session) {
  *   nextHeading: number,
  * }} ProWalkResult
  */
+
+/** Limite de |início + vão + trecho final − comprimento da parede|. */
+export const OPENING_WALL_RUN_MM = 15;
+
+/**
+ * Rodapés opt-in por parede (não usa quantidade de cômodo).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{ n: number, heightMm: number|null, projectionMm: number|null, startMm: number|null, endMm: number|null }[]}
+ */
+export function listProWallBaseboards(session) {
+  /** @type {{ n: number, heightMm: number|null, projectionMm: number|null, startMm: number|null, endMm: number|null }[]} */
+  const out = [];
+  for (const it of sequenceOf(session)) {
+    if (it.kind !== 'wall' || !it.baseboard) continue;
+    out.push({
+      n: it.order,
+      startMm: it.baseboard.startMeasureId ? resolveMm(session, it.baseboard.startMeasureId) : null,
+      endMm: it.baseboard.endMeasureId ? resolveMm(session, it.baseboard.endMeasureId) : null,
+      heightMm: resolveMm(session, it.baseboard.heightMeasureId),
+      projectionMm: resolveMm(session, it.baseboard.thicknessMeasureId),
+    });
+  }
+  return out;
+}
+
+/**
+ * Fecha a planta da abertura na parede-anfitriã: início + vão + trecho
+ * depois. Não inventa o trecho que falta — só avisa quando as 3 cotas e a
+ * parede estão medidas.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{
+ *   label: string,
+ *   hostLabel: string,
+ *   offsetMm: number,
+ *   widthMm: number,
+ *   endOffsetMm: number,
+ *   wallMm: number,
+ *   sumMm: number,
+ *   deltaMm: number,
+ *   ok: boolean,
+ * }[]}
+ */
+export function listOpeningWallRuns(session) {
+  const sequence = sequenceOf(session);
+  /** @type {Map<string, ProWallItem>} */
+  const wallsById = new Map(
+    /** @type {ProWallItem[]} */ (sequence.filter((it) => it.kind === 'wall')).map((w) => [w.id, w])
+  );
+  /** @type {{
+   *   label: string,
+   *   hostLabel: string,
+   *   offsetMm: number,
+   *   widthMm: number,
+   *   endOffsetMm: number,
+   *   wallMm: number,
+   *   sumMm: number,
+   *   deltaMm: number,
+   *   ok: boolean,
+   * }[]} */
+  const out = [];
+  for (const item of sequence) {
+    if (item.kind !== 'opening') continue;
+    const wall = wallsById.get(item.hostWallId);
+    const widthId =
+      item.dimMeasureIds?.width ||
+      item.dimMeasureIds?.opening_width ||
+      item.dimMeasureIds?.outer ||
+      item.dimMeasureIds?.length;
+    const offsetMm = resolveMm(session, item.offsetMeasureId);
+    const endOffsetMm = resolveMm(session, item.endOffsetMeasureId);
+    const widthMm = resolveMm(session, widthId);
+    const wallMm = wall ? resolveMm(session, wall.lengthMeasureId) : null;
+    if (offsetMm == null || endOffsetMm == null || widthMm == null || wallMm == null) continue;
+    const sumMm = offsetMm + widthMm + endOffsetMm;
+    const deltaMm = Math.round(sumMm - wallMm);
+    const label = OPENING_LABEL[item.typeId] || item.typeId;
+    out.push({
+      label: `${label} ${item.order}`,
+      hostLabel: wall ? `Parede ${wall.order}` : 'parede-anfitriã',
+      offsetMm,
+      widthMm,
+      endOffsetMm,
+      wallMm,
+      sumMm,
+      deltaMm,
+      ok: Math.abs(deltaMm) <= OPENING_WALL_RUN_MM,
+    });
+  }
+  return out;
+}
 
 /**
  * Leitura as-built de um measureId, respeitando N/A e "precisa recoletar" —
@@ -751,6 +981,8 @@ export const OPENING_LABEL = {
   window: 'Janela',
   niche: 'Nicho',
   curtain: 'Cortina/persiana',
+  sink: 'Pia/tanque',
+  counter: 'Bancada',
 };
 
 /**
@@ -786,6 +1018,7 @@ const PRO_EXCLUDED_CATALOG_ID_PATTERNS = [
   /^curtain_\d+_/,
   /^ceiling_drop_\d+_/,
   /^wall_plumb_\d+_/,
+  /^baseboard_/,
   /^threshold_\d+_/,
   /^ceiling_center$/,
   /^diagonal_\d+$/,
@@ -814,6 +1047,7 @@ export const PRO_EXCLUDED_COUNT_KEYS = [
   'curtain',
   'wall_plumb',
   'ceiling_drop',
+  'baseboard',
 ];
 
 /**
@@ -829,7 +1063,14 @@ export const PRO_EXCLUDED_COUNT_KEYS = [
  * countKey 'curtain' (singular, acima) ↔ moduleId 'curtains' (plural, aqui).
  * @type {string[]}
  */
-export const PRO_MANAGED_MODULE_IDS = ['door', 'window', 'niche', 'curtains', 'wall_plumb'];
+export const PRO_MANAGED_MODULE_IDS = [
+  'door',
+  'window',
+  'niche',
+  'curtains',
+  'wall_plumb',
+  'baseboard',
+];
 
 /**
  * Um id `pro_*` pertence a um item da sequência (parede ou abertura) — ids
@@ -841,7 +1082,7 @@ export const PRO_MANAGED_MODULE_IDS = ['door', 'window', 'niche', 'curtains', 'w
  * @returns {boolean}
  */
 export function isProSequenceItemStepId(id) {
-  return /^pro_wall_\d+_/.test(id) || /^pro_(door|window|niche|curtain)_\d+_/.test(id);
+  return /^pro_wall_\d+_/.test(id) || /^pro_(door|window|niche|curtain|sink|counter)_\d+_/.test(id);
 }
 
 /**
@@ -872,9 +1113,9 @@ function wallHeightStep(wall) {
     id: /** @type {string} */ (wall.heightMeasureId),
     section: 'B. Alturas',
     kind: 'measure',
-    title: `Parede ${wall.order} — pé-direito próprio`,
-    why: `Pé-direito específico desta parede, diferente do padrão do ambiente (pé-direito padrão).`,
-    how: 'Do NPA até o teto acabado em 3 pontos desta parede (extremos da corrida + meio). Não meça o mesmo lugar 3 vezes. O mínimo é o controlante para piso–teto.',
+    title: `Parede ${wall.order} — pé-direito desta parede (piso → teto)`,
+    why: `Altura livre desta face, do NPA até o teto. Use quando esta parede for diferente do pé-direito padrão do ambiente. Não é rebaixo: rebaixo é o degrau do forro que desce.`,
+    how: 'Do NPA até o teto acabado em 3 pontos desta parede (extremos + meio). Não meça o mesmo lugar 3 vezes. O mínimo é o controlante para piso–teto.',
     toolTip:
       'D9 Pro vertical. Variação entre pontos é normal. Só recolete se um valor estiver absurdo (viga, furo).',
     unit: 'mm',
@@ -895,7 +1136,7 @@ function ceilingDropSteps(wall) {
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: início`,
-      why: 'Onde o rebaixo (sanca/forro) começa, medido a partir do início desta parede.',
+      why: 'Forro/gesso que DESCE nesta parede (degrau), não o pé-direito. Onde o rebaixo começa, a partir do início desta parede.',
       how: 'Do início da parede (mesmo ponto de referência usado no comprimento) até o início do rebaixo.',
       toolTip: 'Trena ao longo da parede. 3 leituras.',
       unit: 'mm',
@@ -916,12 +1157,60 @@ function ceilingDropSteps(wall) {
       id: cd.depthMeasureId,
       section: 'B. Alturas',
       kind: 'measure',
-      title: `Parede ${wall.order} — rebaixo de teto: profundidade`,
-      why: 'Quanto o forro/sanca desce em relação ao pé-direito normal desta parede.',
+      title: `Parede ${wall.order} — rebaixo de teto: profundidade (queda)`,
+      why: 'Quanto o forro desce em relação ao teto alto desta parede. Pé-direito é a altura total; esta cota é só o degrau.',
       how: 'Do teto original até a face inferior do rebaixo.',
       toolTip: 'D9 Pro vertical ou trena. 3 leituras.',
       unit: 'mm',
       required: false,
+    },
+  ];
+}
+
+/**
+ * @param {ProWallItem} wall
+ * @returns {import('./guide.js').GuideStep[]}
+ */
+function baseboardSteps(wall) {
+  const b = wall.baseboard;
+  if (!b) return [];
+  const positions = [b.startMeasureId, b.endMeasureId].filter((id) => typeof id === 'string');
+  return [
+    ...positions.map((id, index) => ({
+      id,
+      section: 'B. Alturas / Rodapé',
+      kind: /** @type {const} */ ('measure'),
+      title: `Parede ${wall.order} — rodapé: ${index === 0 ? 'início' : 'fim'} do trecho`,
+      why: 'Localiza o rodapé nesta parede, inclusive quando ocupa apenas parte dela.',
+      how: 'Meça desde o início da parede até esta extremidade do rodapé. Use a mesma origem para início e fim. Se começa no canto de origem, registre 0.',
+      toolTip:
+        'Trena ao longo da parede. Fim deve ser maior que início e não ultrapassar o comprimento da parede.',
+      unit: /** @type {const} */ ('mm'),
+      required: false,
+    })),
+    {
+      id: b.heightMeasureId,
+      section: 'B. Alturas / Rodapé',
+      kind: 'measure',
+      title: `Parede ${wall.order} — rodapé: altura`,
+      why: 'Só nesta parede. Sem rodapé aqui? Remova o extra na timeline — não digite zero.',
+      how: 'Do NPA até o topo do rodapé nesta parede. 3 leituras.',
+      toolTip: 'Trena ou régua: NPA → topo. Sem rodapé nesta parede? Remover na timeline.',
+      unit: 'mm',
+      required: false,
+      image: 'assets/guide/baseboard_height.svg',
+    },
+    {
+      id: b.thicknessMeasureId,
+      section: 'B. Alturas / Rodapé',
+      kind: 'measure',
+      title: `Parede ${wall.order} — rodapé: projeção`,
+      why: 'Quanto o rodapé desta parede sai da face — reduz profundidade do móvel.',
+      how: 'Da face da parede acabada até a face mais saliente do rodapé. 3 leituras.',
+      toolTip: 'Trena: parede → face saliente. Ausente? Remover na timeline.',
+      unit: 'mm',
+      required: false,
+      image: 'assets/guide/baseboard_thickness.svg',
     },
   ];
 }
@@ -972,21 +1261,44 @@ function openingSteps(op, hostWall) {
     id: op.offsetMeasureId,
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: `${label} ${op.order} — posição na ${hostLabel}`,
-    why: `Distância do início da ${hostLabel} até a borda mais próxima de ${label} ${op.order} — é o que posiciona o elemento na planta gerada.`,
-    how: `Do início da ${hostLabel} (mesmo ponto de referência usado para medi-la) até a borda de ${label} ${op.order}, ao longo da parede.`,
+    title: `${label} ${op.order} — do início da ${hostLabel} até esta borda`,
+    why: `Distância do início da ${hostLabel} até a borda mais próxima de ${label} ${op.order}. A outra borda até o outro canto é o próximo ponto — os dois trechos + o vão fecham a parede.`,
+    how: `Do início da ${hostLabel} (mesmo ponto de referência usado para medi-la) até a borda de ${label} ${op.order} mais perto desse início, ao longo da parede.`,
     toolTip: 'Trena de 5 m ou D9 Pro, ao longo da parede. 3 leituras.',
     unit: 'mm',
     required: true,
+    image: 'assets/guide/door_to_corner.svg',
+  };
+  /** @type {import('./guide.js').GuideStep} */
+  const endOffsetStep = {
+    id: op.endOffsetMeasureId,
+    section: 'A. Planta baixa',
+    kind: 'measure',
+    title: `${label} ${op.order} — da outra borda até o outro canto da ${hostLabel}`,
+    why: `Trecho que faltava: da borda oposta de ${label} ${op.order} até o canto seguinte da ${hostLabel}. Início + vão + este trecho = comprimento da parede. Não invente — meça.`,
+    how: `Da outra extremidade de ${label} ${op.order} (a mais longe do início da ${hostLabel}) até o canto seguinte, ao longo da mesma parede.`,
+    toolTip: 'Trena ao longo da parede: batente/vão → canto oposto. 3 leituras.',
+    unit: 'mm',
+    required: true,
+    image: 'assets/guide/opening_end_offset.svg',
   };
   const dimSteps = /** @type {import('./guide.js').GuideStep[]} */ (
     /** @type {unknown} */ (
       buildDimStepsForInstance(op.typeId, op.order, (dimKey) => op.dimMeasureIds[dimKey], {
         excludeDimKeys: positionDimKeysFor(op.typeId),
-      }).map((entry) => entry.step)
+      })
+        .map((entry) => entry.step)
+        .filter((st) => typeof st.id === 'string' && st.id)
     )
   );
-  return [offsetStep, ...dimSteps];
+  if (op.typeId === 'window') {
+    const sill = dimSteps.find((step) => step.id === op.dimMeasureIds.sill_height);
+    if (sill) sill.title = `Janela ${op.order} — piso até a base do vão (topo do peitoril)`;
+  }
+  dimSteps.push(...hostedExtraSteps(op));
+  return op.endOffsetMeasureId
+    ? [offsetStep, endOffsetStep, ...dimSteps]
+    : [offsetStep, ...dimSteps];
 }
 
 /** Pé-direito padrão do ambiente — sempre ativo em modo pro, não ligado a nenhuma parede específica (fallback de resolveWallHeightMm). */
@@ -1042,12 +1354,32 @@ export function proFieldPositionForStep(session, stepId) {
           };
         }
       }
+      if (item.baseboard) {
+        const order = wallDetailMeasureIds(item, 'baseboard');
+        const idx = order.indexOf(stepId);
+        if (idx >= 0) {
+          return {
+            itemLabel: `Parede ${item.order} — rodapé`,
+            index: idx + 1,
+            total: order.length,
+          };
+        }
+      }
     } else {
-      const order = [item.offsetMeasureId, ...Object.values(item.dimMeasureIds)];
+      const order = openingMeasureQueue(item);
       const idx = order.indexOf(stepId);
       if (idx >= 0) {
         const label = OPENING_LABEL[item.typeId] || item.typeId;
-        return { itemLabel: `${label} ${item.order}`, index: idx + 1, total: order.length };
+        const host = sequence.find(
+          (candidate) => candidate.kind === 'wall' && candidate.id === item.hostWallId
+        );
+        return {
+          itemLabel: host
+            ? `Parede ${host.order} — ${label} ${item.order}`
+            : `${label} ${item.order}`,
+          index: idx + 1,
+          total: order.length,
+        };
       }
     }
   }
@@ -1094,6 +1426,7 @@ export function stepsFromProSequence(session) {
       if (item.heightMeasureId) out.push(wallHeightStep(item));
       if (item.ceilingDrop) out.push(...ceilingDropSteps(item));
       if (item.plumb) out.push(...plumbSteps(item));
+      if (item.baseboard) out.push(...baseboardSteps(item));
     } else if (item.kind === 'opening') {
       out.push(...openingSteps(item, wallsById.get(item.hostWallId)));
     }
@@ -1297,6 +1630,7 @@ export function normalizeProSequence(raw) {
             'heightMeasureId',
           ])
         ),
+        baseboard: /** @type {ProWallItem['baseboard']} */ (normalizeBaseboardGroup(rec.baseboard)),
         sectorId:
           typeof rec.sectorId === 'string' && rec.sectorId.trim() ? rec.sectorId.trim() : null,
         segments: Array.isArray(rec.segments)
@@ -1322,6 +1656,10 @@ export function normalizeProSequence(raw) {
           typeof rec.offsetMeasureId === 'string'
             ? rec.offsetMeasureId
             : `pro_${typeId}_${order}_offset`,
+        endOffsetMeasureId:
+          typeof rec.endOffsetMeasureId === 'string'
+            ? rec.endOffsetMeasureId
+            : `pro_${typeId}_${order}_end_offset`,
         dimMeasureIds:
           rec.dimMeasureIds && typeof rec.dimMeasureIds === 'object'
             ? { .../** @type {Record<string,string>} */ (rec.dimMeasureIds) }
@@ -1330,4 +1668,99 @@ export function normalizeProSequence(raw) {
     }
   }
   return out;
+}
+
+/** @param {unknown} raw */
+function normalizeBaseboardGroup(raw) {
+  const rec = /** @type {Record<string, unknown>|null} */ (raw);
+  const base = normalizeSubMeasureGroup(rec, ['heightMeasureId', 'thicknessMeasureId']);
+  if (!base) return null;
+  for (const key of ['startMeasureId', 'endMeasureId']) {
+    if (typeof rec?.[key] === 'string' && rec[key].trim()) base[key] = rec[key].trim();
+  }
+  return base;
+}
+
+/** Additional dimensions specific to the positioned professional elements.
+ * @param {ProOpeningItem} op
+ * @returns {import('./guide.js').GuideStep[]}
+ */
+function hostedExtraSteps(op) {
+  const definitions = [
+    {
+      key: 'body_height',
+      title: 'altura do corpo da cuba',
+      how: 'Da borda superior da pia até a parte inferior do corpo da cuba. Não inclua sifão ou tubulação. Esta medida define o contorno frontal; profundidade interna é outra medida.',
+    },
+    {
+      key: 'slab_thickness',
+      title: 'espessura do tampo',
+      how: 'Da face superior até a face inferior do tampo. Não inclua armário, saia ou rodabanca.',
+    },
+    {
+      key: 'top_gap',
+      title: 'topo do vão até o teto / gesso — conferência',
+      how: 'Do topo do vão da janela até o teto acabado acima dele. Havendo rebaixo sobre o vão, meça até a face inferior do gesso na parte mais baixa. Use o mesmo piso de referência do peitoril. Esta leitura confere a distância calculada e não a substitui.',
+    },
+  ];
+  return definitions
+    .filter((d) => op.dimMeasureIds[d.key])
+    .map((d) => ({
+      id: op.dimMeasureIds[d.key],
+      kind: 'measure',
+      section: 'B. Elevação da parede',
+      title: `${OPENING_LABEL[op.typeId]} ${op.order} — ${d.title}`,
+      why: 'Posiciona o elemento na elevação e permite conferir a coleta.',
+      how: d.how,
+      toolTip: 'Trena ou laser; registre a medida real em milímetros.',
+      unit: 'mm',
+      required: false,
+    }));
+}
+
+/** Enable a separate, measured check without adding work to every window.
+ * @param {import('./session.js').Session} session
+ * @param {string} openingId
+ */
+export function enableWindowTopGap(session, openingId) {
+  const item = sequenceOf(session).find(
+    (it) => it.kind === 'opening' && it.id === openingId && it.typeId === 'window'
+  );
+  if (!item || item.kind !== 'opening') return { session, measureId: null };
+  const measureId = item.dimMeasureIds.top_gap || `pro_window_${item.order}_top_gap`;
+  return {
+    session: {
+      ...session,
+      proSequence: sequenceOf(session).map((it) =>
+        it.id === item.id
+          ? { ...item, dimMeasureIds: { ...item.dimMeasureIds, top_gap: measureId } }
+          : it
+      ),
+    },
+    measureId,
+  };
+}
+
+/** Remaining numeric fields in an element; notes and explicit N/A do not block resuming.
+ * @param {import('./session.js').Session} session
+ * @param {string} itemId
+ * @returns {string[]}
+ */
+export function pendingOpeningMeasureIds(session, itemId) {
+  const item = sequenceOf(session).find((it) => it.kind === 'opening' && it.id === itemId);
+  if (!item || item.kind !== 'opening') return [];
+  const measureIds = new Set(
+    stepsFromProSequence(session)
+      .filter((step) => step.kind === 'measure')
+      .map((step) => step.id)
+  );
+  return openingMeasureQueue(item).filter((id) => {
+    const entry = session.measures[id];
+    return (
+      measureIds.has(id) &&
+      !entry?.notApplicable &&
+      entry?.status !== 'absent' &&
+      resolveMm(session, id) == null
+    );
+  });
 }

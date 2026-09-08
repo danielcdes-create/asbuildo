@@ -21,6 +21,101 @@ import {
   normalizePlumbDirection,
   normalizeReadingPosition,
 } from './surveyDocument.js';
+import { parseCountableStep } from './profiles.js';
+
+/**
+ * Tipos disponíveis no perfil mas **não** dívida até opt-in (Sim, medir /
+ * + Adicionar / gravar trio ou N/A). Mesa, tapete, desnível, MEP, extras e
+ * o envelope de presença Pro (pilar, viga, eletros…).
+ * @type {Set<string>}
+ */
+export const OPTIONAL_UNTIL_OPTIN_KINDS = new Set([
+  'table',
+  'rug',
+  'floor_pair',
+  'outlet',
+  'switch',
+  'panel',
+  'custom',
+  'pillar',
+  'beam',
+  'stair',
+  'shaft',
+  'fridge',
+  'stove',
+  'washer',
+  'hood',
+  'railing',
+  'shower_box',
+  'ac_unit',
+  'appliance_column',
+]);
+
+/**
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function normalizeOptedSurveyKinds(raw) {
+  if (!Array.isArray(raw)) return [];
+  /** @type {string[]} */
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const kind = item.trim();
+    if (!kind || seen.has(kind)) continue;
+    seen.add(kind);
+    out.push(kind);
+  }
+  return out;
+}
+
+/**
+ * Opt-in explícito (Sim, medir / + Adicionar) — o tipo passa a contar
+ * mesmo antes do trio.
+ * @param {import('./session.js').Session} session
+ * @param {string} kind
+ * @returns {import('./session.js').Session}
+ */
+export function optIntoSurveyKind(session, kind) {
+  if (!kind || typeof kind !== 'string') return session;
+  const key = kind.trim();
+  if (!key) return session;
+  const prev = normalizeOptedSurveyKinds(session?.optedSurveyKinds);
+  if (prev.includes(key)) return session;
+  return { ...session, optedSurveyKinds: [...prev, key] };
+}
+
+/**
+ * O usuário já pediu para medir este tipo (Sim / + Adicionar / trio / N/A).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export function hasOptedIntoSurveyKind(session, kind) {
+  if (!kind) return false;
+  if (normalizeOptedSurveyKinds(session?.optedSurveyKinds).includes(kind)) return true;
+  const measures =
+    session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  for (const [id, entry] of Object.entries(measures)) {
+    const parsed = parseCountableStep(id);
+    if (!parsed || parsed.kind !== kind) continue;
+    if (classifyMeasureForChecklist(entry) !== 'missing') return true;
+  }
+  return false;
+}
+
+/**
+ * Ponto conta como obrigatório/pendente. Extras sem opt-in ficam de fora.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string} stepId
+ * @returns {boolean}
+ */
+export function isSurveyDebtStep(session, stepId) {
+  const parsed = parseCountableStep(stepId);
+  if (!parsed || !OPTIONAL_UNTIL_OPTIN_KINDS.has(parsed.kind)) return true;
+  return hasOptedIntoSurveyKind(session, parsed.kind);
+}
 
 /** Máximo de fotos anexas por etapa (localStorage). */
 export const MAX_STEP_ATTACHMENTS = 6;
@@ -666,6 +761,7 @@ export function buildMissingChecklist(session, measureSteps) {
   for (const step of steps) {
     if (!step?.id) continue;
     if (step.kind && step.kind !== 'measure') continue;
+    if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
     const kind = classifyMeasureForChecklist(entry);
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
@@ -683,7 +779,9 @@ export function buildMissingChecklist(session, measureSteps) {
   }
 
   const actionItems = [...recollect, ...partial, ...missing];
-  const total = steps.filter((s) => !s.kind || s.kind === 'measure').length;
+  const total = steps.filter(
+    (s) => s?.id && (!s.kind || s.kind === 'measure') && isSurveyDebtStep(session, s.id)
+  ).length;
   const complete = actionItems.length === 0 && total > 0;
   let summaryLine;
   if (total === 0) {
@@ -725,6 +823,7 @@ export function buildFullMeasureChecklist(session, measureSteps) {
   for (const step of steps) {
     if (!step?.id) continue;
     if (step.kind && step.kind !== 'measure') continue;
+    if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
     const kind = classifyMeasureForChecklist(entry);
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;

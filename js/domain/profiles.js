@@ -184,8 +184,10 @@ export const QTY_UI = {
   },
   beam: {
     label: 'Vigas aparentes',
-    shortHelp: 'Vigas que descem do teto (largura, queda, posição).',
-    title: 'Quantas vigas aparentes relevantes para marcenaria/cortina?',
+    shortHelp:
+      'Viga de concreto/aço com seção visível. Forro/gesso que desce = Rebaixo na parede, não viga.',
+    title:
+      'Quantas vigas estruturais (concreto/aço) relevantes para marcenaria/cortina? Forro de gesso não conta — use Rebaixo de teto na parede.',
   },
   cornice: {
     label: 'Sancas / molduras',
@@ -369,7 +371,7 @@ export const MODULE_DEFS = {
   beam: {
     id: 'beam',
     label: 'Viga aparente',
-    hint: 'Vigas que descem do teto (largura, queda e posição). Definem altura útil de armário alto e caminho de trilho.',
+    hint: 'Viga de concreto/aço com seção visível (largura, queda e posição). Forro/gesso que desce = módulo Rebaixo na parede, não viga.',
     countable: true,
     countKey: 'beam',
   },

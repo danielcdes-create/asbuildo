@@ -7,10 +7,16 @@
 
 import {
   addProWall,
+  enableWindowTopGap,
   addProOpening,
+  openingMeasureQueue,
+  pendingOpeningMeasureIds,
   undoLastProItem,
   setProWallTurn,
   toggleProWallDetail,
+  wallDetailFromMeasureId,
+  wallDetailMeasureIds,
+  removeProOpening,
   closeProSequence,
   finishProSequenceOpen,
   reopenProSequence,
@@ -44,6 +50,14 @@ export function createProSequenceController(store, deps) {
   }
 
   /** Abre o seletor de tipo (porta/janela/nicho/cortina) na timeline. */
+  function onMeasureWindowTopGap(openingId) {
+    const result = enableWindowTopGap(getSession(), openingId);
+    if (!result.measureId) return { ok: false };
+    store.setState({ session: result.session });
+    deps.persist();
+    return onEditField(result.measureId);
+  }
+
   function onAddOpeningStart() {
     store.setState({ proPendingAction: { kind: 'openingType' } });
   }
@@ -67,7 +81,7 @@ export function createProSequenceController(store, deps) {
   function onHostWallChosen(typeId, hostWallId) {
     const r = addProOpening(getSession(), typeId, hostWallId);
     if (!r.ok) return r;
-    const queue = [r.item.offsetMeasureId, ...Object.values(r.item.dimMeasureIds)];
+    const queue = openingMeasureQueue(r.item);
     store.setState({ session: r.session, proActiveCreationQueue: queue, proPendingAction: null });
     deps.persist();
     deps.openGuideAtStepId(queue[0]);
@@ -115,6 +129,7 @@ export function createProSequenceController(store, deps) {
       (it) =>
         it.kind === 'opening' &&
         (it.offsetMeasureId === confirmedStepId ||
+          it.endOffsetMeasureId === confirmedStepId ||
           Object.values(it.dimMeasureIds).includes(confirmedStepId))
     );
     if (openingItem) {
@@ -125,11 +140,46 @@ export function createProSequenceController(store, deps) {
       });
       return { done: true, nextAction: 'turn' };
     }
+    const extra = wallDetailFromMeasureId(confirmedStepId);
+    const extraWall = extra
+      ? (state.session.proSequence || []).find(
+          (it) => it.kind === 'wall' && it.order === extra.order
+        )
+      : null;
+    if (extraWall) {
+      store.setState({
+        proActiveCreationQueue: null,
+        proPendingAction: { kind: 'turn', wallItemId: extraWall.id },
+        guideListSubview: 'menu',
+      });
+      return { done: true, nextAction: 'turn' };
+    }
     store.setState({
       proActiveCreationQueue: null,
       proPendingAction: null,
+      guideListSubview: 'menu',
     });
-    return { done: true, nextAction: 'advance' };
+    return { done: true, nextAction: 'menu' };
+  }
+
+  /** Editar uma cota mantém o retorno na parede à qual ela pertence.
+   * @param {string} measureId
+   */
+  function onResumeElement(itemId) {
+    const session = getSession();
+    const item = (session.proSequence || []).find(
+      (it) => it.kind === 'opening' && it.id === itemId
+    );
+    if (!item || item.kind !== 'opening') return { ok: false };
+    const pending = pendingOpeningMeasureIds(session, itemId);
+    if (!pending.length) return onEditField(item.offsetMeasureId);
+    store.setState({ proActiveCreationQueue: pending, proPendingAction: null });
+    return deps.openGuideAtStepId(pending[0]);
+  }
+
+  function onEditField(measureId) {
+    store.setState({ proActiveCreationQueue: [measureId], proPendingAction: null });
+    return deps.openGuideAtStepId(measureId);
   }
 
   /**
@@ -147,29 +197,58 @@ export function createProSequenceController(store, deps) {
    * Liga/desliga um sub-detalhe opcional de parede; ao ligar, abre direto o
    * formulário do(s) campo(s) recém-criado(s) (mesmo padrão de onAddWall).
    * @param {string} wallItemId
-   * @param {'height'|'ceilingDrop'|'plumb'} detail
+   * @param {'height'|'ceilingDrop'|'plumb'|'baseboard'} detail
    * @param {boolean} enabled
    */
   function onToggleWallDetail(wallItemId, detail, enabled) {
     const session = toggleProWallDetail(getSession(), wallItemId, detail, enabled);
+    if (!enabled) {
+      const pending = store.getState().proPendingAction;
+      const stayOnWall =
+        pending && pending.kind === 'turn' && pending.wallItemId === wallItemId ? pending : null;
+      store.setState({
+        session,
+        proActiveCreationQueue: null,
+        proPendingAction: stayOnWall,
+        guideListSubview: 'menu',
+      });
+      deps.persist();
+      return { ok: true };
+    }
     store.setState({ session });
     deps.persist();
-    if (!enabled) return { ok: true };
     const wall = session.proSequence.find((it) => it.kind === 'wall' && it.id === wallItemId);
-    if (!wall) return { ok: false };
-    const ids =
-      detail === 'height'
-        ? [wall.heightMeasureId]
-        : detail === 'ceilingDrop'
-          ? [
-              wall.ceilingDrop.startMeasureId,
-              wall.ceilingDrop.endMeasureId,
-              wall.ceilingDrop.depthMeasureId,
-            ]
-          : [wall.plumb.deltaMeasureId, wall.plumb.heightMeasureId];
+    if (!wall || wall.kind !== 'wall') return { ok: false };
+    const ids = wallDetailMeasureIds(wall, detail);
+    if (!ids.length) return { ok: false };
     store.setState({ proActiveCreationQueue: ids });
     deps.openGuideAtStepId(ids[0]);
     return { ok: true };
+  }
+
+  /**
+   * @param {string} openingId
+   */
+  function onRemoveOpening(openingId) {
+    const opening = (getSession().proSequence || []).find(
+      (it) => it.kind === 'opening' && it.id === openingId
+    );
+    const hostWallId = opening && opening.kind === 'opening' ? opening.hostWallId : null;
+    const r = removeProOpening(getSession(), openingId);
+    if (!r.ok) return r;
+    const pending = store.getState().proPendingAction;
+    const stayOnWall =
+      pending && pending.kind === 'turn' && hostWallId && pending.wallItemId === hostWallId
+        ? pending
+        : null;
+    store.setState({
+      session: r.session,
+      proActiveCreationQueue: null,
+      proPendingAction: stayOnWall,
+      guideListSubview: 'menu',
+    });
+    deps.persist();
+    return r;
   }
 
   function onUndoLast() {
@@ -202,12 +281,16 @@ export function createProSequenceController(store, deps) {
   return {
     onAddWall,
     onAddOpeningStart,
+    onMeasureWindowTopGap,
     onOpeningTypeChosen,
     onCancelPendingAction,
     onHostWallChosen,
     onProStepConfirmed,
+    onEditField,
+    onResumeElement,
     onTurnChosen,
     onToggleWallDetail,
+    onRemoveOpening,
     onUndoLast,
     onCloseSequence,
     onFinishOpen,

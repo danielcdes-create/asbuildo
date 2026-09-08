@@ -6,7 +6,12 @@ import { createProjectSettings } from '../domain/settings.js';
 import { getAllSteps, getMeasureSteps } from '../domain/guide.js';
 import { formatLinear, formatArea } from '../domain/units.js';
 import { normalizeSurveyScope } from '../domain/profiles.js';
-import { clampCurrentStepId, createSession, setCurrentStepId } from '../domain/session.js';
+import {
+  clampCurrentStepId,
+  createSession,
+  setCurrentStepId,
+  isSurveyDebtStep,
+} from '../domain/session.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
 import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
@@ -172,7 +177,10 @@ export function measureProgressForSession(session) {
   let measured = 0;
   let na = 0;
   let recollect = 0;
+  let total = 0;
   for (const m of ms) {
+    if (!isSurveyDebtStep(session, m.id)) continue;
+    total += 1;
     const e = session.measures[m.id];
     if (!e) continue;
     if (e.measureLater || e.status === 'later') continue;
@@ -186,7 +194,7 @@ export function measureProgressForSession(session) {
     }
     if (e.asBuiltMm != null) measured++;
   }
-  return { done: measured + na, total: ms.length, measured, na, recollect };
+  return { done: measured + na, total, measured, na, recollect };
 }
 
 /**

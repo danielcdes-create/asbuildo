@@ -5,28 +5,82 @@
  * (openGuideAtStepId) — abre o formulário de sempre, nada muda no domínio.
  */
 
-import { buildFullMeasureChecklist } from '../domain/session.js';
+import {
+  buildFullMeasureChecklist,
+  OPTIONAL_UNTIL_OPTIN_KINDS,
+  hasOptedIntoSurveyKind,
+} from '../domain/session.js';
 import { buildTradeCompleteness } from '../domain/surveyDocument.js';
 import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
 import { infoTipPair } from './infoTips.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
  *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
-const PRO_PRESENCE_COUNT_KEYS = new Set([
-  'pillar',
-  'beam',
-  'stair',
-  'shaft',
-  'fridge',
-  'stove',
-  'washer',
-  'hood',
-  'railing',
-  'shower_box',
-  'ac_unit',
-  'appliance_column',
-  'baseboard',
-]);
+export const PRO_PRESENCE_COUNT_KEYS = new Set(
+  [...OPTIONAL_UNTIL_OPTIN_KINDS].filter((k) => k !== 'custom' && k !== 'switch' && k !== 'panel')
+);
+
+/** Pergunta de presença — viga ≠ forro/gesso (achado de campo 2026-09-07). */
+const PRESENCE_QUESTION = {
+  pillar: 'Tem pilar/coluna estrutural neste cômodo?',
+  beam: 'Tem viga estrutural (concreto/aço — não forro de gesso)?',
+  stair: 'Tem vão sob escada para armário neste cômodo?',
+  shaft: 'Tem prumada/tubulação aparente neste cômodo?',
+  fridge: 'Tem nicho de geladeira neste cômodo?',
+  stove: 'Tem vão de fogão/cooktop neste cômodo?',
+  washer: 'Tem máquina de lavar/secar neste cômodo?',
+  hood: 'Tem coifa/depurador neste cômodo?',
+  railing: 'Tem guarda-corpo neste cômodo?',
+  shower_box: 'Tem box de vidro neste cômodo?',
+  ac_unit: 'Tem split/evaporadora neste cômodo?',
+  appliance_column: 'Tem torre quente neste cômodo?',
+  table: 'Tem mesa (jantar / centro / lateral) neste cômodo?',
+  rug: 'Tem tapete neste cômodo?',
+  floor_pair: 'Tem desnível de piso para medir neste cômodo?',
+  outlet: 'Tem tomadas, interruptores ou quadro neste cômodo?',
+  switch: 'Tem interruptor para registrar a altura neste cômodo?',
+  panel: 'Tem quadro elétrico neste cômodo?',
+};
+
+/**
+ * @param {import('../domain/session.js').Session|null|undefined} session
+ * @returns {boolean}
+ */
+export function sessionHasProWall(session) {
+  const seq = session?.proSequence;
+  return Array.isArray(seq) && seq.some((it) => it && it.kind === 'wall');
+}
+
+/**
+ * @param {string} kind
+ * @returns {string}
+ */
+export function presenceQuestionFor(kind) {
+  if (PRESENCE_QUESTION[kind]) return PRESENCE_QUESTION[kind];
+  const label = QTY_UI[kind]?.label || kind;
+  return `Tem ${String(label).toLowerCase()} neste cômodo?`;
+}
+
+/**
+ * "Sim, medir" numa viga abre a queda (o que a pessoa viu no teto), não a
+ * largura de seção — que reusava o desenho de pilar e parecia outro objeto.
+ * @param {string} kind
+ * @param {ReturnType<typeof buildFullMeasureChecklist>['sections']} sections
+ * @param {string} fallbackId
+ * @returns {string}
+ */
+export function preferredPresenceStepId(kind, sections, fallbackId) {
+  if (kind === 'beam') {
+    for (const sec of sections) {
+      for (const it of sec.items) {
+        if (/^beam_\d+_drop$/.test(it.id) && it.kind !== 'ok' && it.kind !== 'absent') {
+          return it.id;
+        }
+      }
+    }
+  }
+  return fallbackId;
+}
 
 const KIND_LABEL = {
   missing: 'Pendente',
@@ -59,6 +113,7 @@ const PREP_SECTIONS = new Set(['Segurança', 'Preparação']);
  * @property {(countKey: string) => void} [onAddElement]
  * @property {boolean} [proMode]
  * @property {(countKey: string) => void} [onDismissCountKey]
+ * @property {(kind: string, stepId: string) => void} [onPresenceYes]
  */
 
 /**
@@ -134,14 +189,16 @@ export function renderFreeGuideList(ctx) {
     .join('');
 
   const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
-  const presenceHtml = ctx.proMode ? renderPresencePanel(sections, escapeHtml) : '';
+  const presenceHtml = ctx.proMode
+    ? renderPresencePanel(sections, escapeHtml, session, ctx.measureSteps())
+    : '';
+  const extrasReady = !ctx.proMode || sessionHasProWall(session);
   host.innerHTML =
     emptyHtml +
     presenceHtml +
-    requiredHtml +
-    prepHtml +
-    sectionsHtml +
-    renderAddElementPanel(ctx, escapeHtml);
+    (extrasReady
+      ? requiredHtml + prepHtml + sectionsHtml + renderAddElementPanel(ctx, escapeHtml)
+      : '');
 
   host.querySelectorAll('.free-guide-row').forEach((el) => {
     const go = () => onOpenStep(el.getAttribute('data-step-id') || '');
@@ -168,7 +225,12 @@ export function renderFreeGuideList(ctx) {
   host.querySelectorAll('[data-presence-yes]').forEach((el) => {
     el.addEventListener('click', () => {
       const stepId = el.getAttribute('data-presence-yes') || '';
-      if (stepId) onOpenStep(stepId);
+      const kind = el.getAttribute('data-presence-kind') || '';
+      if (typeof ctx.onPresenceYes === 'function' && kind) {
+        ctx.onPresenceYes(kind, stepId);
+      } else if (stepId) {
+        onOpenStep(stepId);
+      }
     });
   });
   if (typeof ctx.onDismissCountKey === 'function') {
@@ -185,37 +247,42 @@ export function renderFreeGuideList(ctx) {
 /**
  * @param {ReturnType<typeof buildFullMeasureChecklist>['sections']} sections
  * @param {(s: string) => string} escapeHtml
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, kind?: string }[]} [measureSteps]
  */
-function renderPresencePanel(sections, escapeHtml) {
+function renderPresencePanel(sections, escapeHtml, session, measureSteps = []) {
+  if (!sessionHasProWall(session)) {
+    return `<p class="pro-presence-wait" role="status">Pilar, viga e rodapé só depois da primeira parede. Pé-direito (3 pontos) e rebaixo de gesso ligam <strong>na parede</strong> — não aqui.</p>`;
+  }
   /** @type {Map<string, string>} */
   const firstPendingByKind = new Map();
   const progressed = new Set();
-  for (const sec of sections) {
-    for (const it of sec.items) {
-      const parsed = parseCountableStep(it.id);
-      if (!parsed || !PRO_PRESENCE_COUNT_KEYS.has(parsed.kind)) continue;
-      if (it.kind === 'ok' || it.kind === 'absent') {
-        progressed.add(parsed.kind);
-        continue;
-      }
-      if (!firstPendingByKind.has(parsed.kind)) firstPendingByKind.set(parsed.kind, it.id);
+  const source = measureSteps.length
+    ? measureSteps.map((s) => ({ id: s.id, kind: 'missing' }))
+    : sections.flatMap((sec) => sec.items);
+  for (const it of source) {
+    const parsed = parseCountableStep(it.id);
+    if (!parsed || !PRO_PRESENCE_COUNT_KEYS.has(parsed.kind)) continue;
+    if (hasOptedIntoSurveyKind(session, parsed.kind)) {
+      progressed.add(parsed.kind);
+      continue;
     }
+    if (!firstPendingByKind.has(parsed.kind)) firstPendingByKind.set(parsed.kind, it.id);
   }
   const kinds = [...firstPendingByKind.keys()].filter((k) => !progressed.has(k));
   if (!kinds.length) return '';
   const seenQuestions = new Set();
   const rows = kinds
     .map((kind) => {
-      const label = QTY_UI[kind]?.label || kind;
-      const question = `Tem ${String(label).toLowerCase()} neste cômodo?`;
+      const question = presenceQuestionFor(kind);
       const qKey = question.toLowerCase();
       if (seenQuestions.has(qKey)) return '';
       seenQuestions.add(qKey);
-      const firstId = firstPendingByKind.get(kind) || '';
+      const firstId = preferredPresenceStepId(kind, sections, firstPendingByKind.get(kind) || '');
       return `<div class="pro-presence-row">
         <p class="pro-presence-q">${escapeHtml(question)}</p>
         <div class="pro-presence-actions">
-          <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}">Sim, medir</button>
+          <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}" data-presence-kind="${escapeHtml(kind)}">Sim, medir</button>
           <button type="button" class="pro-presence-no" data-presence-no="${escapeHtml(kind)}">Não tem</button>
         </div>
       </div>`;
@@ -226,7 +293,7 @@ function renderPresencePanel(sections, escapeHtml) {
   const tip = infoTipPair(
     'info-pro-presence',
     'Ajuda: o que existe neste cômodo',
-    'Só meça o que você está vendo. Sem pilar, viga ou rodapé? Toque <strong>Não tem</strong> — o app para de pedir. Isso não faz parte do percurso das paredes.'
+    'Forro/gesso que desce é <strong>rebaixo na parede</strong>. Rodapé, prumo, porta e janela também ligam na parede e dão para remover. Viga = concreto/aço com seção visível. Sem o extra de cômodo? Toque <strong>Não tem</strong>.'
   );
   return `<div class="pro-presence" role="group" aria-label="O que existe neste cômodo">
     <div class="heading-with-info">
@@ -234,6 +301,7 @@ function renderPresencePanel(sections, escapeHtml) {
       ${tip.btn}
     </div>
     ${tip.panel}
+    <p class="pro-presence-hint">Pé-direito em 3 pontos e rebaixo de gesso: chips da parede. Esta lista é só extra (pilar, viga estrutural, rodapé…).</p>
     ${rows}
   </div>`;
 }

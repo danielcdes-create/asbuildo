@@ -1001,22 +1001,33 @@ button.danger {
   flex-wrap: wrap;
 }
 
-#panel-guide.is-collecting .session-photos-strip.is-expanded .wide-photo-gallery.compact .wide-photo-thumb,
-#panel-guide.is-collecting .session-photos-strip.is-expanded .ai-clarified-gallery.compact .wide-photo-thumb {
+#panel-guide.is-collecting
+  .session-photos-strip.is-expanded
+  .wide-photo-gallery.compact
+  .wide-photo-thumb,
+#panel-guide.is-collecting
+  .session-photos-strip.is-expanded
+  .ai-clarified-gallery.compact
+  .wide-photo-thumb {
   width: 4.25rem;
   height: 4.25rem;
 }
 
 #panel-guide.is-collecting .step-image-wrap {
-  max-height: 7.5rem;
+  max-height: none;
   overflow: hidden;
   margin: 0.35rem 0;
 }
 
 #panel-guide.is-collecting .step-image {
-  max-height: 7.5rem;
-  width: auto;
+  width: 100%;
+  max-height: none;
   object-fit: contain;
+  object-position: center;
+}
+
+#panel-guide.is-collecting .step-image-caption {
+  display: none;
 }
 
 #measure-form,
@@ -1546,6 +1557,14 @@ button.danger {
   margin: 0;
   font-weight: 700;
   font-size: 0.92rem;
+}
+
+.pro-presence-wait,
+.pro-presence-hint {
+  margin: 0.35rem 0 0.55rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
 }
 
 .pro-presence-row {
@@ -2312,7 +2331,7 @@ footer {
 }
 
 .survey-sketch {
-  max-width: 360px;
+  max-width: none;
   margin: 0 auto;
   line-height: 0;
   border-radius: 10px;
@@ -2327,7 +2346,7 @@ footer {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 320px;
+  max-height: none;
 }
 
 .guide-survey-sketch-wrap {
@@ -2666,11 +2685,38 @@ footer {
   margin-top: 0.3rem;
 }
 
+.pro-wall-extras-hint {
+  margin: 0.35rem 0 0.2rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 .pro-item-extras {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.4rem;
+}
+
+.pro-wall-openings {
+  list-style: none;
+  margin: 0.55rem 0 0.15rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pro-item-wall .pro-item-opening {
+  background: var(--surface2);
+  border-style: dashed;
+}
+
+.pro-chip-group {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0.2rem;
 }
 
 .pro-chip-add,
@@ -2689,6 +2735,18 @@ footer {
   border-style: solid;
   color: var(--accent);
   border-color: var(--accent-dim);
+}
+
+.pro-chip-remove,
+.pro-item-remove-opening {
+  min-height: 44px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
 }
 
 .pro-item-actions {
@@ -3035,8 +3093,9 @@ footer {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 280px;
+  max-height: none;
   object-fit: contain;
+  object-position: center;
   background: #1a2332;
 }
 
@@ -3960,8 +4019,8 @@ footer {
   color: var(--muted);
 }
 .survey-document-panel select,
-.survey-document-panel input,
-.setup-datum-fields input,
+.survey-document-panel input:not([type='checkbox']):not([type='radio']),
+.setup-datum-fields input:not([type='checkbox']):not([type='radio']),
 .measure-trade-extras select,
 .photo-lightbox-bind select {
   width: 100%;
@@ -3972,6 +4031,9 @@ footer {
   border-radius: var(--radius);
   padding: 0.5rem 0.75rem;
   margin: 0.6rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
 }
 .pending-finishes legend {
   font-size: 0.85rem;
@@ -3979,10 +4041,29 @@ footer {
 }
 .pending-finishes label {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  margin: 0.25rem 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.65rem;
+  margin: 0;
   min-height: 44px;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+.pending-finishes input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  flex: 0 0 auto;
+  margin: 0.55rem 0 0;
+  accent-color: var(--accent);
+}
+.pending-finishes .pending-finish-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.55rem 0;
+  line-height: 1.35;
 }
 .measure-trade-extras,
 .setup-datum-fields {
@@ -4012,3 +4093,64 @@ footer {
 .free-guide-required summary {
   color: var(--warn);
 }
+
+/* Professional collection: readable context, editable dimensions and handoff. */
+.pro-journey { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
+.pro-journey span { padding: .5rem .75rem; border: 1px solid var(--border); border-radius: .6rem; }
+.pro-journey [aria-current] { font-weight: 700; border-color: var(--accent); }
+.pro-measure-fields { display: grid; gap: .5rem; width: 100%; min-width: 0; }
+.pro-measure-fields button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; text-align: left; min-height: 44px; white-space: normal; overflow-wrap: anywhere; }
+.pro-item-extras > .pro-chip-group { display: flex; flex-wrap: wrap; width: 100%; }
+.pro-handoff { margin-block: 1.5rem; padding: 1rem; border: 1px solid var(--border); border-radius: .8rem; }
+.pro-handoff > button { margin-top: 1rem; min-height: 48px; white-space: normal; }
+.pro-pending-list { display: grid; gap: .5rem; padding-left: 1rem; }
+.pro-pending-list button { min-height: 44px; text-align: left; white-space: normal; }
+.pro-handoff summary { min-height: 44px; cursor: pointer; }
+
+/* While working on a wall, keep unrelated room tasks in the room summary. */
+.pro-wall-context #free-guide-list,
+.pro-wall-context #pro-other-measures-heading,
+.pro-wall-context #session-photos-strip-guide { display: none; }
+
+.pro-detail-card { width: 100%; border: 1px solid var(--border); border-radius: .6rem; padding: .5rem; }
+.pro-detail-card summary { cursor: pointer; min-height: 44px; padding: .4rem; }
+.pro-detail-card summary span { display: block; font-size: .85em; color: var(--accent); margin-top: .3rem; }
+.pro-detail-card .pro-chip-group { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Wall workspace: compact drawing, accessible details and touch targets. */
+.pro-elevation-heading { padding: .65rem .75rem 0; line-height: 1.4; font-weight: 700; }
+.pro-elevation-help { margin: .25rem .75rem; line-height: 1.45; font-size: .85rem; }
+.pro-elevation-data { padding: .5rem .75rem; line-height: 1.5; }
+.pro-elevation-data summary, .pro-location summary { min-height: 44px; padding: .6rem 0; cursor: pointer; }
+.pro-elevation-data ol { list-style: none; padding: 0; }
+.pro-elevation-data li { padding: .75rem 0; border-top: 1px solid var(--border); }
+.pro-elevation-data p { overflow-wrap: anywhere; }
+.pro-location { margin-bottom: .5rem; }
+.pro-element-grid, .pro-turn-dir-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pro-element-grid .pro-picker-chip, .pro-turn-dir-chips .pro-picker-chip { width: 100%; min-width: 0; margin: 0; min-height: 48px; white-space: normal; }
+.pro-elevation-preview [data-elevation-element] { cursor: pointer; }
+.pro-elevation-preview [data-elevation-element]:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+#pro-guide-view, #pro-guide-view .pro-elevation-preview { scroll-margin-top: var(--pro-scroll-offset, 11rem); }
+
+/* Preserve the drawing aspect ratio while filling its available frame. */
+.pro-plan-preview > svg,
+.pro-elevation-preview > svg,
+.pro-elevation-card > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  margin-inline: auto;
+}
+
+.pro-collection-progress { margin-block: 1rem; }
+.pro-collection-progress label { display: block; font-weight: 600; }
+.pro-collection-progress progress { display: block; width: 100%; height: 0.7rem; margin-block: 0.5rem; accent-color: var(--accent); }
+.pro-collection-progress p { margin: 0; }
+.pro-resume-next { width: 100%; min-height: 48px; white-space: normal; text-align: left; }
+.pro-elevation-pending { padding: 0.75rem; line-height: 1.5; border-top: 1px solid var(--border); }
+.pro-elevation-pending > div { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.pro-elevation-pending button { min-height: 44px; white-space: normal; }
+
+.pro-next-field { margin: 0.5rem 0; padding: 0.65rem 0.8rem; border-left: 3px solid var(--accent); background: var(--bg); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }

@@ -53,5 +53,18 @@ for (let n = 1; n <= 3; n++) {
 }
 
 export function getStepImage(stepId) {
-  return GUIDE_STEP_IMAGES[stepId] || null;
+  if (GUIDE_STEP_IMAGES[stepId]) return GUIDE_STEP_IMAGES[stepId];
+  if (/^pro_wall_\d+_baseboard_height$/.test(stepId)) {
+    return 'assets/guide/baseboard_height.svg';
+  }
+  if (/^pro_wall_\d+_baseboard_thickness$/.test(stepId)) {
+    return 'assets/guide/baseboard_thickness.svg';
+  }
+  if (/^pro_(door|window|niche|curtain|sink|counter)_\d+_end_offset$/.test(stepId)) {
+    return 'assets/guide/opening_end_offset.svg';
+  }
+  if (/^pro_(door|window|niche|curtain|sink|counter)_\d+_offset$/.test(stepId)) {
+    return 'assets/guide/door_to_corner.svg';
+  }
+  return null;
 }

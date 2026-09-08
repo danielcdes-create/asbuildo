@@ -354,9 +354,12 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       assert.match(await page.textContent('#label-r2'), /Meio \(bancada\)|Ponto 2/);
       assert.match(await page.textContent('#label-r3'), /Alto \(aéreos\)|Ponto 3/);
       const hint = page.locator('#spatial-sample-hint');
-      assert.equal(await hint.isVisible(), true);
+      assert.equal(await page.locator('#info-step-didactic').isVisible(), false);
       assert.match(await hint.textContent(), /móveis planejados|apertado/i);
       assert.match(await page.textContent('#step-how'), /3 alturas|pontos distintos/i);
+      await page.click('#btn-step-info');
+      assert.equal(await page.locator('#info-step-didactic').isVisible(), true);
+      assert.equal(await hint.isVisible(), true);
       const stripDisplay = await page.evaluate(() => {
         const body = document.querySelector(
           '#session-photos-strip-guide .session-photos-strip-body'
@@ -383,6 +386,9 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.click('.free-guide-row[data-step-id="wall_1_length"]');
       await page.waitForSelector('#guide-step-view:not(.hidden)');
       assert.match(await page.textContent('#label-r1'), /Base \(NPA|Ponto 1/);
+      assert.equal(await page.locator('#info-step-didactic').isVisible(), false);
+      assert.match(await page.textContent('#step-how'), /3 alturas|pontos distintos/i);
+      await page.click('#btn-step-info');
       assert.equal(await page.locator('#spatial-sample-hint').isVisible(), true);
       const advance = page.locator('#btn-advance-sequence');
       assert.equal(await advance.isVisible(), true);

@@ -19,6 +19,7 @@ import {
   advanceFromIntake,
   addElementInstance,
   setSurveyModule,
+  optIntoSurveyKind,
   markMeasureAbsent,
   markMeasureLater,
   setMeasureInstrument,
@@ -50,6 +51,7 @@ import {
   isProSequenceItemStepId,
   PRO_EXCLUDED_COUNT_KEYS,
   proFieldPositionForStep,
+  wallDetailFromMeasureId,
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
 import { naReasonNote } from '../../domain/measureField.js';
@@ -220,6 +222,10 @@ export function createGuideHandlers(api) {
         (session.guideViewMode === 'list' && store.getState().guideListSubview === 'form') || isPro,
       proFieldPosition,
       proActiveChain,
+      proNextFieldTitle:
+        proActiveChain && proQueue.length > 1
+          ? stepsForSession(session).find((step) => step.id === proQueue[1])?.title || null
+          : null,
       steps: () => stepsForSession(getSession()),
       measureSteps: () => measureStepsForSession(getSession()),
       measureProgress: () => measureProgressForSession(getSession()),
@@ -422,6 +428,7 @@ export function createGuideHandlers(api) {
     // (achado P0-1 da auditoria de UX: os 3 botões viviam dentro do fluxo
     // normal, a até 4 telas de rolagem com a timeline cheia).
     const pendingAction = store.getState().proPendingAction;
+    $('panel-guide')?.classList.toggle('pro-wall-context', showPro && Boolean(pendingAction));
     const showProActionBar = showPro && !pendingAction;
     const proActionBar = $('pro-action-bar');
     proActionBar?.classList.toggle('hidden', !showProActionBar);
@@ -483,6 +490,9 @@ export function createGuideHandlers(api) {
     const backBtn = $('btn-back-to-list');
     backBtn?.classList.toggle('hidden', !(inListForm || inProForm));
     if (backBtn) backBtn.textContent = inProForm ? '◀ Voltar à sequência' : '◀ Voltar à lista';
+    const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
+    const wallExtra = currentForExtra ? wallDetailFromMeasureId(currentForExtra.id) : null;
+    $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inProForm && wallExtra));
     const advanceBtn = /** @type {HTMLButtonElement|null} */ ($('btn-advance-sequence'));
     advanceBtn?.classList.toggle('hidden', !(inListForm || inProForm));
     if (advanceBtn && (inListForm || inProForm)) {
@@ -514,6 +524,7 @@ export function createGuideHandlers(api) {
         onOpenStep: onOpenStepFromList,
         listAddable: () => listAddableElements(ensureScope(getSession()).surveyScope),
         onAddElement: onAddElementDom,
+        onPresenceYes: onPresenceYesDom,
       });
     } else if (showPro) {
       setFieldActionBarVisible(false);
@@ -533,6 +544,7 @@ export function createGuideHandlers(api) {
         onAddElement: onAddElementDom,
         proMode: true,
         onDismissCountKey: onDismissExtraDom,
+        onPresenceYes: onPresenceYesDom,
       });
       renderProGuideView({
         $,
@@ -551,11 +563,25 @@ export function createGuideHandlers(api) {
         onTurnChosen: onProTurnChosenDom,
         onEditTurn: onProEditTurnDom,
         onToggleWallDetail: onProToggleWallDetailDom,
+        onRemoveOpening: onProRemoveOpeningDom,
         onUndoLast: onProUndoLastDom,
         onCloseSequence: onProCloseSequenceDom,
         onReopenSequence: onProReopenSequenceDom,
         onFinishOpen: onProFinishOpenDom,
-        onEditField: onOpenStepFromList,
+        onEditField: (id) => {
+          proSequence.onEditField(id);
+          renderGuidePanel();
+        },
+        onReview: goToReviewDom,
+        onResumeElement: (id) => {
+          proSequence.onResumeElement(id);
+          renderGuidePanel();
+        },
+        onMeasureWindowTopGap: (id) => {
+          proSequence.onMeasureWindowTopGap(id);
+          renderGuidePanel();
+        },
+        steps: stepsForSession(session),
       });
     } else {
       renderGuideStep();
@@ -622,11 +648,17 @@ export function createGuideHandlers(api) {
 
   /**
    * @param {string} wallItemId
-   * @param {'height'|'ceilingDrop'|'plumb'} detail
+   * @param {'height'|'ceilingDrop'|'plumb'|'baseboard'} detail
    * @param {boolean} enabled
    */
   function onProToggleWallDetailDom(wallItemId, detail, enabled) {
     proSequence.onToggleWallDetail(wallItemId, detail, enabled);
+    renderGuidePanel();
+  }
+
+  /** @param {string} openingId */
+  function onProRemoveOpeningDom(openingId) {
+    proSequence.onRemoveOpening(openingId);
     renderGuidePanel();
   }
 
@@ -702,7 +734,15 @@ export function createGuideHandlers(api) {
     renderGuidePanel();
   }
 
+  function onPresenceYesDom(kind, stepId) {
+    store.setState({ session: optIntoSurveyKind(getSession(), kind) });
+    api.persist();
+    if (stepId) onOpenStepFromList(stepId);
+    else renderGuidePanel();
+  }
+
   function onAddElementDom(countKey) {
+    store.setState({ session: optIntoSurveyKind(getSession(), countKey) });
     const result = addElementInstance(getSession(), countKey);
     if (result.atMax || result.addedInstance == null) return;
     store.setState({ session: result.session });
@@ -725,6 +765,19 @@ export function createGuideHandlers(api) {
     // silêncio ao trocar a tela de baixo do usuário.
     if (autoSaveCurrentMeasureIfNeeded().blocked) return;
     guide.onSetGuideViewMode(mode);
+    renderGuidePanel();
+  }
+
+  function onRemoveWallExtraDom() {
+    const session = getSession();
+    const current = stepsForSession(session)[store.getState().stepIndex];
+    const extra = current ? wallDetailFromMeasureId(current.id) : null;
+    if (!extra) return;
+    const wall = (session.proSequence || []).find(
+      (it) => it.kind === 'wall' && it.order === extra.order
+    );
+    if (!wall) return;
+    proSequence.onToggleWallDetail(wall.id, extra.detail, false);
     renderGuidePanel();
   }
 
@@ -1260,7 +1313,11 @@ export function createGuideHandlers(api) {
       // no controller. Fora disso, avança à próxima coleta — não devolve
       // ao menu da sequência (era preciso "Voltar" só para abrir o próximo).
       const confirmed = proSequence.onProStepConfirmed(step.id);
-      if (confirmed?.nextAction === 'turn' || confirmed?.done === false) {
+      if (
+        confirmed?.nextAction === 'turn' ||
+        confirmed?.nextAction === 'menu' ||
+        confirmed?.done === false
+      ) {
         renderGuidePanel();
         return;
       }
@@ -1713,6 +1770,7 @@ export function createGuideHandlers(api) {
     onAddElementDom,
     onSetGuideModeDom,
     onBackToListDom,
+    onRemoveWallExtraDom,
     onAdvanceSequenceDom,
     onSaveMeasureDom,
     onAcceptSpreadDom,

@@ -19,6 +19,9 @@ import {
   sectorsFromRoomName,
   toggleCeilingPanelDetail,
   toggleProWallSegmentDetail,
+  removeProWallSegment,
+  removeCeilingPanel,
+  removeSpatialSector,
   resolveHostHeight,
   resolveMultiFaceFreeHeight,
   resolveCeilingPanelFreeHeight,
@@ -103,6 +106,19 @@ describe('trecho de parede', () => {
     const face = resolveHostHeight(s, wall, null);
     assert.equal(face.valueMm, 2620);
     assert.equal(face.origin, 'inherited');
+  });
+
+  it('remover trecho apaga o extra e as medidas', () => {
+    let s = createSession({ profileId: 'generic' });
+    s = { ...s, guideViewMode: 'pro' };
+    const { session: withW, wallIds } = withWalls(s, 1);
+    const added = addProWallSegment(withW, wallIds[0]);
+    s = toggleProWallSegmentDetail(added.session, wallIds[0], added.segment.id, 'height', true);
+    const hid = s.proSequence[0].segments[0].heightMeasureId;
+    s = recordTripleMeasure(s, hid, 2400, 2400, 2400).session;
+    s = removeProWallSegment(s, wallIds[0], added.segment.id);
+    assert.equal(s.proSequence[0].segments.length, 0);
+    assert.equal(s.measures[hid], undefined);
   });
 });
 
@@ -193,5 +209,25 @@ describe('planta de forro', () => {
     assert.equal(fit.recommended.dropMm, 80);
     assert.equal(s.ceilingPanels.length, 1);
     assert.equal(s.proSequence.filter((it) => it.kind === 'wall').length, 2);
+  });
+
+  it('remover pano e setor apaga o extra e solta as paredes', () => {
+    let s = createSession({ profileId: 'generic' });
+    s = { ...s, guideViewMode: 'pro' };
+    const { session: withW, wallIds } = withWalls(s, 1);
+    s = withW;
+    const sec = addSpatialSector(s, 'Cozinha');
+    s = assignWallSector(sec.session, wallIds[0], sec.sector.id);
+    const pan = addCeilingPanel(s, { label: 'Pano', hostFaceIds: [wallIds[0]] });
+    s = pan.session;
+    s = toggleCeilingPanelDetail(s, pan.panel.id, 'drop', true);
+    const dropId = s.ceilingPanels[0].dropMeasureId;
+    s = recordTripleMeasure(s, dropId, 80, 80, 80).session;
+    s = removeCeilingPanel(s, pan.panel.id);
+    assert.equal(s.ceilingPanels.length, 0);
+    assert.equal(s.measures[dropId], undefined);
+    s = removeSpatialSector(s, sec.sector.id);
+    assert.equal(s.spatialSectors.length, 0);
+    assert.equal(s.proSequence[0].sectorId, null);
   });
 });

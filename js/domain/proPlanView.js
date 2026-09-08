@@ -17,9 +17,23 @@ import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPl
 import { headingVector } from './floorPlanLayout.js';
 
 /** @type {Record<string, string>} */
-const TYPE_COLOR = { door: '#3ecf8e', window: '#3d9cf0', niche: '#f0b93d', curtain: '#c98af0' };
+const TYPE_COLOR = {
+  door: '#3ecf8e',
+  window: '#3d9cf0',
+  niche: '#f0b93d',
+  curtain: '#c98af0',
+  sink: '#48b9b1',
+  counter: '#e6ad61',
+};
 /** @type {Record<string, string>} */
-const TYPE_LABEL = { door: 'Porta', window: 'Janela', niche: 'Nicho', curtain: 'Cortina' };
+const TYPE_LABEL = {
+  door: 'Porta',
+  window: 'Janela',
+  niche: 'Nicho',
+  curtain: 'Cortina',
+  sink: 'Pia/tanque',
+  counter: 'Bancada',
+};
 
 /**
  * Paletas do SVG — 'dark' é a original; 'sun' espelha os tokens de
@@ -219,14 +233,15 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .filter((o) => o.point)
     .map((o) => {
       const point = /** @type {{x:number,y:number}} */ (o.point);
-      const widthMm = o.dimsMm.width ?? o.dimsMm.opening_width ?? null;
+      const widthMm =
+        o.dimsMm.width ?? o.dimsMm.opening_width ?? o.dimsMm.outer ?? o.dimsMm.length ?? null;
       const color = TYPE_COLOR[o.typeId] || pal.roomStroke;
       const label = TYPE_LABEL[o.typeId] || o.typeId;
       if (widthMm != null && widthMm > 0) {
         const { dx, dy } = headingVector(o.wallHeading);
-        const halfMm = widthMm / 2;
-        const mmA = { x: point.x - dx * halfMm, y: point.y - dy * halfMm };
-        const mmB = { x: point.x + dx * halfMm, y: point.y + dy * halfMm };
+        const extentMm = widthMm;
+        const mmA = { x: point.x, y: point.y };
+        const mmB = { x: point.x + dx * extentMm, y: point.y + dy * extentMm };
         const a = toSvg(mmA, shiftedT);
         const b = toSvg(mmB, shiftedT);
         return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${color}" stroke-width="5" stroke-linecap="round"><title>${escapeXml(label)} — ${escapeXml(fmtMm(widthMm))}</title></line>`;

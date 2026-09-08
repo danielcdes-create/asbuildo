@@ -28,6 +28,7 @@ import {
   listOpeningSquareProofs,
   OPENING_DIAGONAL_SPREAD_MM,
 } from './audit.js';
+import { listProWallBaseboards } from './proSequence.js';
 import { computeDesignDelta } from './designCompare.js';
 import { t, localizeGuideStep } from './i18n.js';
 import {
@@ -712,6 +713,13 @@ export function exportCadBimText(session, steps) {
     const tag = row.source === 'pro' ? `pro_wall_${row.n}` : `plumb_${row.n}`;
     lines.push(
       `# ${tag}: delta_x_mm=${r.deltaXMm}; H_mm=${r.heightMm}; mm_per_m=${r.mmPerM}; i_percent=${r.percent}`
+    );
+  }
+
+  lines.push('', '# wall_baseboards_pro');
+  for (const row of listProWallBaseboards(session)) {
+    lines.push(
+      `# pro_wall_${row.n}: height_mm=${row.heightMm ?? ''}; projection_mm=${row.projectionMm ?? ''}; start_mm=${row.startMm ?? ''}; end_mm=${row.endMm ?? ''}`
     );
   }
 

@@ -84,6 +84,7 @@
  *   auditLog: import('./audit.js').AuditFinding[],
  *   currentStepId: string|null,
  *   guideViewMode: 'wizard'|'list'|'pro',
+ *   optedSurveyKinds?: string[],
  *   proSequence: import('./proSequence.js').ProSequenceItem[],
  *   proSequenceRemovedIds: string[],
  *   proSequenceClosed: boolean,
@@ -165,6 +166,7 @@ import { auditAndRepairSession } from './audit.js';
 import { normalizeDesignMm } from './designCompare.js';
 import { withWidePhotos, normalizeWidePhotos, normalizeClarifiedPhotos } from './sessionPhotos.js';
 import { applySurveyDocument, emptySurveyDocument } from './surveyDocument.js';
+import { normalizeOptedSurveyKinds } from './sessionMeasures.js';
 
 export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
@@ -371,6 +373,7 @@ export function createSession(opts = {}) {
     // do storage sem este campo (dados legados) usam 'wizard' em
     // hydrateSession, preservando o comportamento de antes desta feature.
     guideViewMode: 'list',
+    optedSurveyKinds: [],
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
     ...emptySurveyDocument(),
   };
@@ -435,6 +438,7 @@ export function hydrateSession(raw, opts = {}) {
     // era exatamente 'pro' (nunca é o fallback de um valor desconhecido).
     guideViewMode:
       source.guideViewMode === 'list' ? 'list' : source.guideViewMode === 'pro' ? 'pro' : 'wizard',
+    optedSurveyKinds: normalizeOptedSurveyKinds(source.optedSurveyKinds),
     widePhotos: Array.isArray(source.widePhotos) ? source.widePhotos : [],
     widePhotoDataUrl: typeof source.widePhotoDataUrl === 'string' ? source.widePhotoDataUrl : null,
     widePhotoName: typeof source.widePhotoName === 'string' ? source.widePhotoName : null,
@@ -535,6 +539,11 @@ export {
   classifyMeasureForChecklist,
   buildMissingChecklist,
   buildFullMeasureChecklist,
+  OPTIONAL_UNTIL_OPTIN_KINDS,
+  hasOptedIntoSurveyKind,
+  isSurveyDebtStep,
+  optIntoSurveyKind,
+  normalizeOptedSurveyKinds,
 } from './sessionMeasures.js';
 
 export {

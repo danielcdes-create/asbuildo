@@ -109,6 +109,7 @@ export function updateGuideProgress($, progress) {
  * @property {() => void} [renderGuideStep] — re-render após navegação por atalho (preferível a globalThis)
  * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
  * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] — Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
+ * @property {string|null} [proNextFieldTitle] — próxima medida na fila ativa
  * @property {boolean} [proActiveChain] — Modo Profissional: true quando o campo faz parte de uma fila de criação em andamento (vs. edição avulsa via "Editar" na timeline)
  * @property {(instrument: string|null|undefined) => number} [spreadToleranceMm]
  */
@@ -195,8 +196,7 @@ export function renderGuideStage(ctx) {
     if (gsk) gsk.innerHTML = '';
   }
 
-  // Como sempre visível; Por quê / Ferramenta atrás de “Entender melhor”
-  // (modo experiente esconde a didática inteira via body.expert-mode).
+  // Como / faixa espacial / Por quê: existem, mas só no “i” da etapa.
   const spatialFamily = step.kind === 'measure' ? spatialFamilyForMeasureId(step.id) : null;
   const how = $('step-how');
   if (how) {
@@ -215,6 +215,13 @@ export function renderGuideStage(ctx) {
       spatialHint.classList.add('hidden');
     }
   }
+  const stepInfoPanel = $('info-step-didactic');
+  const stepInfoBtn = $('btn-step-info');
+  if (stepInfoPanel) {
+    stepInfoPanel.classList.add('hidden');
+    stepInfoPanel.setAttribute('hidden', '');
+  }
+  if (stepInfoBtn) stepInfoBtn.setAttribute('aria-expanded', 'false');
   $('measure-form')?.classList.toggle('is-spatial', Boolean(spatialFamily));
   const why = $('step-why');
   if (why)
@@ -278,6 +285,13 @@ export function renderGuideStage(ctx) {
       'aria-label',
       `${stepLabel}: ${ctx.displayMeasureTitle(step, existingForTitle)}`
     );
+  }
+
+  const nextField = $('pro-next-field');
+  if (nextField) {
+    const showNext = Boolean(ctx.proFieldPosition && ctx.proActiveChain && ctx.proNextFieldTitle);
+    nextField.hidden = !showNext;
+    nextField.textContent = showNext ? 'Após confirmar esta medida: ' + ctx.proNextFieldTitle : '';
   }
 
   const isMeasure = step.kind === 'measure';

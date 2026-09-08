@@ -205,6 +205,64 @@ export function normalizeWallSegments(raw, wallOrder) {
 
 /**
  * @param {import('./session.js').Session} session
+ * @param {string[]} ids
+ */
+function stripMeasureIds(session, ids) {
+  const stale = new Set((ids || []).filter((id) => typeof id === 'string' && id));
+  if (!stale.size) return session;
+  const measures = Object.fromEntries(
+    Object.entries(session.measures || {}).filter(([id]) => !stale.has(id))
+  );
+  return {
+    ...session,
+    measures,
+    currentStepId:
+      session.currentStepId != null && stale.has(session.currentStepId)
+        ? null
+        : session.currentStepId,
+  };
+}
+
+/**
+ * @param {WallSegment} seg
+ * @returns {string[]}
+ */
+function segmentMeasureIds(seg) {
+  /** @type {string[]} */
+  const ids = [];
+  for (const id of [
+    seg.startOffsetMeasureId,
+    seg.lengthMeasureId,
+    seg.heightMeasureId,
+    seg.ceilingDrop?.startMeasureId,
+    seg.ceilingDrop?.endMeasureId,
+    seg.ceilingDrop?.depthMeasureId,
+  ]) {
+    if (typeof id === 'string' && id) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * @param {CeilingPanel} panel
+ * @returns {string[]}
+ */
+function panelMeasureIds(panel) {
+  /** @type {string[]} */
+  const ids = [];
+  for (const id of [
+    panel.planLengthMeasureId,
+    panel.planWidthMeasureId,
+    panel.dropMeasureId,
+    panel.heightMeasureId,
+  ]) {
+    if (typeof id === 'string' && id) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * @param {import('./session.js').Session} session
  * @param {string} wallId
  * @returns {{ session: import('./session.js').Session, segment: WallSegment } | { session: import('./session.js').Session, segment: null }}
  */
@@ -236,22 +294,39 @@ export function addProWallSegment(session, wallId) {
  */
 export function toggleProWallSegmentDetail(session, wallId, segmentId, detail, enabled) {
   const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
-  return {
+  const wall = seq.find((it) => it && it.kind === 'wall' && it.id === wallId);
+  const seg =
+    wall && wall.kind === 'wall'
+      ? normalizeWallSegments(wall.segments, wall.order).find((s) => s.id === segmentId)
+      : null;
+  /** @type {string[]} */
+  const stale = [];
+  if (!enabled && seg) {
+    if (detail === 'height' && seg.heightMeasureId) stale.push(seg.heightMeasureId);
+    if (detail === 'ceilingDrop' && seg.ceilingDrop) {
+      stale.push(
+        seg.ceilingDrop.startMeasureId,
+        seg.ceilingDrop.endMeasureId,
+        seg.ceilingDrop.depthMeasureId
+      );
+    }
+  }
+  const next = {
     ...session,
     proSequence: seq.map((it) => {
       if (!it || it.kind !== 'wall' || it.id !== wallId) return it;
-      const segments = normalizeWallSegments(it.segments, it.order).map((seg) => {
-        if (seg.id !== segmentId) return seg;
+      const segments = normalizeWallSegments(it.segments, it.order).map((s) => {
+        if (s.id !== segmentId) return s;
         if (detail === 'height') {
           return {
-            ...seg,
-            heightMeasureId: enabled ? `pro_wall_${it.order}_seg_${seg.order}_height` : null,
+            ...s,
+            heightMeasureId: enabled ? `pro_wall_${it.order}_seg_${s.order}_height` : null,
           };
         }
         if (detail === 'ceilingDrop') {
-          const prefix = `pro_wall_${it.order}_seg_${seg.order}`;
+          const prefix = `pro_wall_${it.order}_seg_${s.order}`;
           return {
-            ...seg,
+            ...s,
             ceilingDrop: enabled
               ? {
                   startMeasureId: `${prefix}_ceiling_drop_start`,
@@ -261,11 +336,39 @@ export function toggleProWallSegmentDetail(session, wallId, segmentId, detail, e
               : null,
           };
         }
-        return seg;
+        return s;
       });
       return { ...it, segments };
     }),
   };
+  return stale.length ? stripMeasureIds(next, stale) : next;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} wallId
+ * @param {string} segmentId
+ * @returns {import('./session.js').Session}
+ */
+export function removeProWallSegment(session, wallId, segmentId) {
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  const wall = seq.find((it) => it && it.kind === 'wall' && it.id === wallId);
+  const seg =
+    wall && wall.kind === 'wall'
+      ? normalizeWallSegments(wall.segments, wall.order).find((s) => s.id === segmentId)
+      : null;
+  const stale = seg ? segmentMeasureIds(seg) : [];
+  const next = {
+    ...session,
+    proSequence: seq.map((it) => {
+      if (!it || it.kind !== 'wall' || it.id !== wallId) return it;
+      return {
+        ...it,
+        segments: normalizeWallSegments(it.segments, it.order).filter((s) => s.id !== segmentId),
+      };
+    }),
+  };
+  return stripMeasureIds(next, stale);
 }
 
 /**
@@ -357,6 +460,13 @@ export function addCeilingPanel(session, opts = {}) {
  * @returns {import('./session.js').Session}
  */
 export function toggleCeilingPanelDetail(session, panelId, detail, enabled) {
+  const current = normalizeCeilingPanels(session.ceilingPanels).find((p) => p.id === panelId);
+  /** @type {string[]} */
+  const stale = [];
+  if (!enabled && current) {
+    if (detail === 'drop' && current.dropMeasureId) stale.push(current.dropMeasureId);
+    if (detail === 'height' && current.heightMeasureId) stale.push(current.heightMeasureId);
+  }
   const panels = normalizeCeilingPanels(session.ceilingPanels).map((p) => {
     if (p.id !== panelId) return p;
     const n = p.id.replace(/^pan_/, '') || '1';
@@ -368,7 +478,41 @@ export function toggleCeilingPanelDetail(session, panelId, detail, enabled) {
     }
     return p;
   });
-  return { ...session, ceilingPanels: panels };
+  const next = { ...session, ceilingPanels: panels };
+  return stale.length ? stripMeasureIds(next, stale) : next;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} panelId
+ * @returns {import('./session.js').Session}
+ */
+export function removeCeilingPanel(session, panelId) {
+  const panels = normalizeCeilingPanels(session.ceilingPanels);
+  const panel = panels.find((p) => p.id === panelId);
+  const next = { ...session, ceilingPanels: panels.filter((p) => p.id !== panelId) };
+  return panel ? stripMeasureIds(next, panelMeasureIds(panel)) : next;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} sectorId
+ * @returns {import('./session.js').Session}
+ */
+export function removeSpatialSector(session, sectorId) {
+  const sectors = normalizeSpatialSectors(session.spatialSectors);
+  const sector = sectors.find((s) => s.id === sectorId);
+  const seq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  const next = {
+    ...session,
+    spatialSectors: sectors.filter((s) => s.id !== sectorId),
+    proSequence: seq.map((it) =>
+      it && it.kind === 'wall' && it.sectorId === sectorId ? { ...it, sectorId: null } : it
+    ),
+  };
+  return sector && sector.defaultHeightMeasureId
+    ? stripMeasureIds(next, [sector.defaultHeightMeasureId])
+    : next;
 }
 
 /**

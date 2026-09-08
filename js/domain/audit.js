@@ -20,7 +20,8 @@ import { createProjectSettings } from './settings.js';
 import { faceAppliesToMeasure, defaultFaceForMeasure, normalizeFace } from './intExt.js';
 import { computeFloorLevelness, computeWallPlumb } from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
-import { stepsFromProSequence } from './proSequence.js';
+import { buildProElevationModel } from './proElevationModel.js';
+import { stepsFromProSequence, listOpeningWallRuns } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
 import { roundToPrecision } from './units.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
@@ -592,6 +593,49 @@ export function auditAndRepairSession(session, opts = {}) {
       code: 'opening_diagonal_spread',
       severity: 'warn',
       message: `${row.title}: diagonais do vão diferem ${row.spreadMm} mm (limite ${OPENING_DIAGONAL_SPREAD_MM} mm) — possível fora de esquadro.`,
+    });
+  }
+
+  for (const wall of s.proSequence || []) {
+    if (wall.kind !== 'wall' || !wall.baseboard?.startMeasureId || !wall.baseboard.endMeasureId)
+      continue;
+    const start = s.measures[wall.baseboard.startMeasureId]?.asBuiltMm;
+    const end = s.measures[wall.baseboard.endMeasureId]?.asBuiltMm;
+    const length = s.measures[wall.lengthMeasureId]?.asBuiltMm;
+    if (
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      (start < 0 || end <= start || (Number.isFinite(length) && end > length))
+    ) {
+      findings.push({
+        code: 'PRO_BASEBOARD_EXTENT',
+        severity: 'warn',
+        message: `Parede ${wall.order}: confira início e fim do rodapé; o trecho deve estar dentro da parede e o fim deve ser maior que o início.`,
+      });
+    }
+  }
+  for (const wall of (s.proSequence || []).filter((it) => it.kind === 'wall')) {
+    const model = buildProElevationModel(s, wall);
+    for (const item of model.items)
+      for (const issue of item.issues)
+        findings.push({
+          code: 'pro_elevation_conflict',
+          severity: 'warn',
+          message: `Parede ${wall.order} — ${item.label}: ${issue}.`,
+        });
+    for (const notice of model.notices.filter((text) => text.includes('incompatíveis')))
+      findings.push({
+        code: 'pro_elevation_drop',
+        severity: 'warn',
+        message: `Parede ${wall.order} — ${notice}`,
+      });
+  }
+  for (const row of listOpeningWallRuns(s)) {
+    if (row.ok) continue;
+    findings.push({
+      code: 'opening_wall_run',
+      severity: 'warn',
+      message: `${row.label} na ${row.hostLabel}: início (${row.offsetMm} mm) + vão (${row.widthMm} mm) + trecho final (${row.endOffsetMm} mm) = ${row.sumMm} mm, parede ${row.wallMm} mm (Δ ${row.deltaMm} mm). Confira as 3 cotas — o app não inventa o resto.`,
     });
   }
 

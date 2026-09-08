@@ -397,6 +397,7 @@ describe('Modo Profissional — proSequence CRUD (session.js:proSequence)', () =
     assert.equal(r.ok, true);
     assert.equal(r.item.hostWallId, 'prow_1');
     assert.equal(r.item.offsetMeasureId, 'pro_door_1_offset');
+    assert.equal(r.item.endOffsetMeasureId, 'pro_door_1_end_offset');
     assert.ok(r.item.dimMeasureIds.width);
     assert.ok(r.item.dimMeasureIds.height);
     assert.equal(r.item.dimMeasureIds.to_corner, undefined);
@@ -543,8 +544,12 @@ describe('Modo Profissional — proSequence CRUD (session.js:proSequence)', () =
     assert.ok(s.proSequence[0].ceilingDrop.depthMeasureId);
     s = toggleProWallDetail(s, 'prow_1', 'plumb', true);
     assert.ok(s.proSequence[0].plumb.deltaMeasureId);
+    s = toggleProWallDetail(s, 'prow_1', 'baseboard', true);
+    assert.ok(s.proSequence[0].baseboard.heightMeasureId);
     s = toggleProWallDetail(s, 'prow_1', 'height', false);
     assert.equal(s.proSequence[0].heightMeasureId, null);
+    s = toggleProWallDetail(s, 'prow_1', 'plumb', false);
+    assert.equal(s.proSequence[0].plumb, null);
   });
 
   it('closeProSequence/reopenProSequence alternam proSequenceClosed', () => {

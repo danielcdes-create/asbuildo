@@ -417,6 +417,7 @@ const PRO_WALL_HEIGHT_RE = /^pro_wall_(\d+)_height$/;
 const PRO_WALL_DROP_RE = /^pro_wall_(\d+)_ceiling_drop_(start|end|depth)$/;
 const PRO_WALL_PLUMB_RE = /^pro_wall_(\d+)_plumb_(delta_x|height)$/;
 const PRO_OPENING_OFFSET_RE = /^pro_([a-z]+)_(\d+)_offset$/;
+const PRO_OPENING_END_OFFSET_RE = /^pro_([a-z]+)_(\d+)_end_offset$/;
 const PRO_OPENING_DIM_RE = /^pro_([a-z]+)_(\d+)_(.+)$/;
 
 /**
@@ -445,6 +446,17 @@ function proMeasureRoleFallback(id) {
     };
   }
 
+  m = id.match(/^pro_wall_(\d+)_baseboard_(height|thickness)$/);
+  if (m) {
+    const isH = m[2] === 'height';
+    return {
+      role: isH ? 'height' : 'depth',
+      label: isH ? `Rodapé Parede ${m[1]} — altura` : `Rodapé Parede ${m[1]} — projeção`,
+      axis: isH ? 'Z' : 'Y',
+      fromNPA: isH,
+    };
+  }
+
   m = id.match(PRO_WALL_PLUMB_RE);
   if (m) {
     const isDelta = m[2] === 'delta_x';
@@ -458,6 +470,16 @@ function proMeasureRoleFallback(id) {
 
   if (id === 'pro_ceiling_height_default') {
     return { role: 'height', label: 'Pé-direito padrão do ambiente', axis: 'Z', fromNPA: true };
+  }
+
+  m = id.match(PRO_OPENING_END_OFFSET_RE);
+  if (m && PRO_OPENING_TYPE_LABELS[m[1]]) {
+    return {
+      role: 'length',
+      label: `${PRO_OPENING_TYPE_LABELS[m[1]]} ${m[2]} — trecho até o outro canto`,
+      axis: 'X',
+      fromNPA: false,
+    };
   }
 
   m = id.match(PRO_OPENING_OFFSET_RE);

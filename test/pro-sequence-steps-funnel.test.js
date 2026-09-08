@@ -47,6 +47,7 @@ describe('stepsForSession — Modo Profissional', () => {
     assert.ok(!steps.some((st) => /^curtain_\d+_/.test(st.id)));
     assert.ok(!steps.some((st) => /^ceiling_corner_\d+$/.test(st.id)));
     assert.ok(!steps.some((st) => /^ceiling_wall_mid_/.test(st.id)));
+    assert.ok(!steps.some((st) => /^baseboard_/.test(st.id)));
   });
 
   it('mantém pilar (não gerenciado pela sequência) vindo do catálogo normal', () => {
@@ -137,6 +138,7 @@ describe('stepsForSession — Modo Profissional', () => {
     s = door.session;
     const steps = stepsForSession(s);
     assert.ok(steps.some((st) => st.id === door.item.offsetMeasureId));
+    assert.ok(steps.some((st) => st.id === door.item.endOffsetMeasureId));
     assert.ok(steps.some((st) => st.id === door.item.dimMeasureIds.width));
     assert.ok(steps.some((st) => st.id === door.item.dimMeasureIds.height));
     assert.ok(!steps.some((st) => st.id === door.item.dimMeasureIds.to_corner));
@@ -198,7 +200,7 @@ describe('isProSequenceItemStepId / PRO_EXCLUDED_COUNT_KEYS — filtro da lista 
   it('PRO_EXCLUDED_COUNT_KEYS cobre exatamente os tipos que o funil já exclui de stepsForSession', () => {
     assert.deepEqual(
       [...PRO_EXCLUDED_COUNT_KEYS].sort(),
-      ['ceiling_drop', 'curtain', 'door', 'niche', 'wall_plumb', 'window'].sort()
+      ['baseboard', 'ceiling_drop', 'curtain', 'door', 'niche', 'wall_plumb', 'window'].sort()
     );
   });
 });

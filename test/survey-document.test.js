@@ -9,12 +9,14 @@ import {
   SESSION_SCHEMA_VERSION,
   recordTripleMeasure,
   bindWidePhotoToStep,
+  addStepAttachment,
   addWidePhoto,
   patchMeasureMeta,
 } from '../js/domain/session.js';
 import {
   applySurveyDocument,
   buildTradeCompleteness,
+  sessionHasBoundPhoto,
   incrementSurveyRevision,
   listInterferences,
   minPositionFromReadings,
@@ -129,6 +131,71 @@ describe('survey document v6', () => {
     trade = buildTradeCompleteness(s, GUIDE_STEPS);
     assert.equal(trade.planningReady, true);
     assert.equal(trade.status, 'planning_ready');
+  });
+
+  it('foto ampla dispensa vinculo e aceita anexos de etapa', () => {
+    const jpeg = `data:image/jpeg;base64,${Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
+      0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+    ]).toString('base64')}`;
+
+    let none = createSession();
+    const added = addWidePhoto(none, { dataUrl: jpeg, fileName: 'ampla.jpg' });
+    assert.equal(added.ok, true);
+    none = added.session;
+    assert.equal(sessionHasBoundPhoto(none), false);
+    assert.equal(
+      buildTradeCompleteness(none, GUIDE_STEPS).items.find((it) => it.id === 'boundPhoto')?.ok,
+      true
+    );
+
+    for (const session of [
+      hydrateSession(JSON.parse(JSON.stringify(none))),
+      { ...createSession(), widePhotoDataUrl: jpeg },
+    ]) {
+      assert.equal(
+        buildTradeCompleteness(session).items.find((item) => item.id === 'boundPhoto')?.ok,
+        true
+      );
+    }
+    assert.equal(
+      buildTradeCompleteness(createSession()).items.find((item) => item.id === 'boundPhoto')?.ok,
+      false
+    );
+
+    let attached = createSession();
+    const att = addStepAttachment(attached, 'setup_photos', {
+      dataUrl: jpeg,
+      fileName: 'croqui.jpg',
+    });
+    assert.equal(att.ok, true);
+    attached = att.session;
+    assert.equal(sessionHasBoundPhoto(attached), true);
+    assert.equal(
+      buildTradeCompleteness(attached, GUIDE_STEPS).items.find((it) => it.id === 'boundPhoto')?.ok,
+      true
+    );
+
+    let bound = createSession();
+    const wide = addWidePhoto(bound, { dataUrl: jpeg, fileName: 'p1.jpg' });
+    assert.equal(wide.ok, true);
+    bound = wide.session;
+    const pid = bound.widePhotos[0]?.id;
+    assert.ok(pid);
+    bound = bindWidePhotoToStep(bound, pid, 'wall_1_length');
+    assert.equal(sessionHasBoundPhoto(bound), true);
+    assert.equal(
+      buildTradeCompleteness(bound, GUIDE_STEPS).items.find((it) => it.id === 'boundPhoto')?.ok,
+      true
+    );
+
+    const onPoint = createSession();
+    const pointAtt = addStepAttachment(onPoint, 'wall_1_length', {
+      dataUrl: jpeg,
+      fileName: 'detalhe.jpg',
+    });
+    assert.equal(pointAtt.ok, true);
+    assert.equal(sessionHasBoundPhoto(pointAtt.session), true);
   });
 
   it('listInterferences agrega pilar/viga/AC', () => {
