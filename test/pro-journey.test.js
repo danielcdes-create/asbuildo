@@ -44,6 +44,7 @@ it('rodapé parcial mantém posições no reload, nas etapas, no SVG e no CSV', 
   assert.ok(steps.some((step) => step.id === wall.baseboard.endMeasureId));
   const svg = generateProWallElevationSvg(session, wall, walkProSequence(session));
   assert.match(svg, /class="pev-baseboard"/);
+  assert.match(svg, /fill="#3ecf8e"/);
   assert.match(svg, /3\.500/);
   assert.match(exportMeasuresCsv(session, steps), /pro_wall_1_baseboard_end,[^\n]*,3500,/);
 });
@@ -58,15 +59,18 @@ it('rodapé legado não ganha posições inventadas', () => {
     /class="pev-baseboard"/
   );
 });
-it('rodapé fora da parede é sinalizado na revisão e não desenhado', () => {
+it('rodapé fora da parede é sinalizado na revisão e desenha a parte que cabe', () => {
   let session = fixture();
   session = recordTripleMeasure(session, 'pro_wall_1_baseboard_end', 5000, 5000, 5000).session;
   const audit = auditAndRepairSession(session);
   assert.ok(audit.findings.some((f) => f.code === 'PRO_BASEBOARD_EXTENT'));
-  assert.doesNotMatch(
-    generateProWallElevationSvg(session, session.proSequence[0], walkProSequence(session)),
-    /class="pev-baseboard"/
+  const svg = generateProWallElevationSvg(
+    session,
+    session.proSequence[0],
+    walkProSequence(session)
   );
+  assert.match(svg, /class="pev-baseboard" data-baseboard-clipped="true"/);
+  assert.match(svg, /desenhado até 4\.000 mm \(ultrapassa a parede\)/);
 });
 it('editar janela ou rodapé retorna à parede, referência retorna ao resumo', () => {
   let session = fixture();
@@ -119,6 +123,10 @@ it('cartão oferece todas as cotas da janela e conferência oferece revisão', (
   for (const id of Object.values(opening.item.dimMeasureIds)) {
     assert.ok(host.innerHTML.includes('data-edit-id="' + id + '"'));
   }
+  for (const id of wallDetailMeasureIds(original.proSequence[0], 'baseboard')) {
+    assert.ok(host.innerHTML.includes('data-edit-id="' + id + '"'));
+  }
+  assert.match(host.innerHTML, /Cotas desta parede/);
   assert.match(host.innerHTML, /data-pro-review/);
   assert.match(host.innerHTML, /class="pro-resume-next" data-edit-id=/);
   assert.match(host.innerHTML, /id="pro-measure-progress"/);

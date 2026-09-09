@@ -14,7 +14,11 @@ import {
   stepsFromProSequence,
   enableWindowTopGap,
   removeProOpening,
+  wallDetailMeasureIds,
+  measureIdsOfItem,
+  proFieldPositionForStep,
 } from '../js/domain/proSequence.js';
+import { getMeasureRole } from '../js/domain/dimensions.js';
 import { buildProElevationModel } from '../js/domain/proElevationModel.js';
 import { generateProWallElevationSvg } from '../js/domain/proElevationView.js';
 import { auditAndRepairSession } from '../js/domain/audit.js';
@@ -125,4 +129,68 @@ it('rebaixo inválido é avisado e não ajustado silenciosamente', () => {
   const model = buildProElevationModel(s, s.proSequence[0]);
   assert.equal(model.drop, null);
   assert.ok(model.notices.some((n) => n.includes('incompatíveis')));
+});
+
+it('rebaixo distingue queda e profundidade, mantém as 4 etapas no reload e apaga todas ao remover', () => {
+  let s = toggleProWallDetail(fixture(), 'prow_1', 'ceilingDrop', true);
+  const ids = wallDetailMeasureIds(s.proSequence[0], 'ceilingDrop');
+  assert.equal(ids.length, 4);
+  assert.equal(getMeasureRole(ids[2]).fromNPA, false);
+  assert.match(getMeasureRole(ids[2]).label, /queda/);
+  assert.equal(getMeasureRole(ids[3]).axis, 'Z');
+  assert.match(getMeasureRole(ids[3]).label, /parede → borda/);
+  s = measured(s, Object.fromEntries(ids.map((id, i) => [id, [0, 5000, 200, 600][i]])));
+  s = hydrateSession(JSON.parse(JSON.stringify(s)));
+  const wall = s.proSequence[0];
+  const model = buildProElevationModel(s, wall);
+  assert.deepEqual(model.drop, {
+    start: 0,
+    end: 5000,
+    depth: 200,
+    projection: 600,
+    bottom: 2600,
+    top: 2800,
+    y: null,
+    positioned: false,
+  });
+  assert.equal(model.height - model.drop.depth, 2600);
+  assert.deepEqual(wallDetailMeasureIds(wall, 'ceilingDrop'), ids);
+  assert.ok(measureIdsOfItem(wall).includes(ids[3]));
+  assert.equal(proFieldPositionForStep(s, ids[3]).total, 4);
+  assert.equal(proFieldPositionForStep(s, ids[3]).index, 4);
+  const steps = stepsFromProSequence(s);
+  assert.match(steps.find((step) => step.id === ids[2]).how, /VERTICAL.*teto alto/);
+  assert.match(steps.find((step) => step.id === ids[3]).how, /HORIZONTAL.*parede/);
+  for (const theme of ['dark', 'sun']) {
+    const svg = generateProWallElevationSvg(s, wall, walkProSequence(s), { theme });
+    assert.match(svg, /class="pev-drop"/);
+    assert.match(svg, /piso à face inferior 2.600 mm/);
+    assert.match(svg, theme === 'sun' ? /fill: #7c3aad/ : /fill: #c98af0/);
+    assert.match(
+      svg.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '),
+      /profundidade horizontal 600 mm/
+    );
+  }
+  s = toggleProWallDetail(s, wall.id, 'ceilingDrop', false);
+  for (const id of ids) assert.equal(s.measures[id], undefined);
+  assert.equal(s.proSequence[0].ceilingDrop, null);
+});
+
+it('rebaixo legado mantém a queda vertical e passa a pedir profundidade sem inventar medida', () => {
+  let s = toggleProWallDetail(fixture(), 'prow_1', 'ceilingDrop', true);
+  delete s.proSequence[0].ceilingDrop.projectionMeasureId;
+  s = measured(s, {
+    pro_wall_1_ceiling_drop_start: 0,
+    pro_wall_1_ceiling_drop_end: 5000,
+    pro_wall_1_ceiling_drop_depth: 200,
+  });
+  s = hydrateSession(JSON.parse(JSON.stringify(s)));
+  const wall = s.proSequence[0];
+  assert.equal(wall.ceilingDrop.projectionMeasureId, 'pro_wall_1_ceiling_drop_projection');
+  assert.equal(s.measures[wall.ceilingDrop.projectionMeasureId], undefined);
+  const model = buildProElevationModel(s, wall);
+  assert.equal(model.drop.depth, 200);
+  assert.equal(model.drop.projection, null);
+  assert.ok(model.notices.some((text) => /falta medir profundidade horizontal/.test(text)));
+  assert.match(generateProWallElevationSvg(s, wall, walkProSequence(s)), /class="pev-drop"/);
 });

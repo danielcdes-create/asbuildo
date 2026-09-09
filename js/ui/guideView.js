@@ -3,6 +3,8 @@
  * Lógica de navegação/persist no app; preenchimento do passo + D-G2/G5 aqui.
  */
 
+import { findPositionMeasure } from '../domain/proSequence.js';
+import { positionReferenceHtml } from './wallPositionView.js';
 import { getMeasureRole } from '../domain/dimensions.js';
 import { isCustomMeasureId } from '../domain/measureIds.js';
 import {
@@ -110,6 +112,7 @@ export function updateGuideProgress($, progress) {
  * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
  * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] — Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
  * @property {string|null} [proNextFieldTitle] — próxima medida na fila ativa
+ * @property {(measureId:string, reference:string, anchor:'min'|'center'|'max') => void} [onPositionReferenceChange]
  * @property {boolean} [proActiveChain] — Modo Profissional: true quando o campo faz parte de uma fila de criação em andamento (vs. edição avulsa via "Editar" na timeline)
  * @property {(instrument: string|null|undefined) => number} [spreadToleranceMm]
  */
@@ -168,6 +171,38 @@ export function renderGuideStage(ctx) {
   const existingForTitle = session.measures[step.id];
   const titleEl = $('step-title');
   if (titleEl) titleEl.textContent = ctx.displayMeasureTitle(step, existingForTitle);
+  const dropReference = $('pro-drop-reference');
+  if (dropReference) {
+    const position = findPositionMeasure(session, step.id);
+    const isDrop = /^pro_wall_\d+_ceiling_drop_/.test(step.id) || Boolean(position);
+    dropReference.classList.toggle('hidden', !isDrop);
+    if (isDrop)
+      dropReference.style?.setProperty(
+        'scroll-margin-top',
+        (ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0) + 12 + 'px'
+      );
+    dropReference.innerHTML = isDrop
+      ? `<strong>${ctx.proFieldPosition ? `Rebaixo · etapa ${ctx.proFieldPosition.index} de ${ctx.proFieldPosition.total}` : 'Como medir este trecho de gesso'}</strong><p>${escapeHtml(step.how)}</p>`
+      : '';
+    if (position) {
+      dropReference.innerHTML = positionReferenceHtml(position, escapeHtml);
+      dropReference.querySelectorAll('select').forEach((select) =>
+        select.addEventListener('change', () => {
+          const reference = /** @type {HTMLSelectElement} */ (
+            dropReference.querySelector('#position-reference')
+          ).value;
+          const anchor = /** @type {'min'|'center'|'max'} */ (
+            /** @type {HTMLSelectElement} */ (dropReference.querySelector('#position-anchor')).value
+          );
+          const focusedId = select.id;
+          ctx.onPositionReferenceChange?.(step.id, reference, anchor);
+          /** @type {HTMLElement|null} */ (
+            ctx.$('pro-drop-reference')?.querySelector('#' + focusedId)
+          )?.focus({ preventScroll: true });
+        })
+      );
+    }
+  }
 
   const imgWrap = $('step-image-wrap');
   const img = /** @type {HTMLImageElement|null} */ ($('step-image'));
@@ -408,6 +443,11 @@ export function renderGuideStage(ctx) {
     }
     const mn = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
     if (mn) mn.value = existing?.notes ?? '';
+    // O resultado publicado pertence estritamente à cota que está aberta.
+    // A marca permite ao shell descartar um card atrasado de uma renderização
+    // anterior em vez de exibir, por exemplo, um pé-direito dentro do rodapé.
+    const finalBox = $('final-box');
+    if (finalBox) finalBox.dataset.measureId = step.id;
     ctx.renderFinalBox(existing);
 
     const clearNa = $('btn-clear-na');

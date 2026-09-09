@@ -103,6 +103,45 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
     await closeServer(server);
   });
 
+  it('atalhos no celular levam ao trecho e abrem uma parede anterior com foco visível', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 4000);
+      await page.click('#pro-btn-add-wall');
+      await fillAndConfirm(page, 3000);
+      await page.screenshot({ path: 'ux-pro-wall-shortcuts-mobile.png', fullPage: false });
+      for (const id of ['pro-wall-details', 'pro-wall-elements', 'pro-wall-next']) {
+        await page.locator(`[data-pro-jump="${id}"]`).focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement?.id), id);
+        const target = await page.locator(`#${id}`).boundingBox();
+        const topbar = await page.locator('#app-topbar').boundingBox();
+        assert.ok(target.y >= topbar.y + topbar.height, 'destino abaixo do cabeçalho fixo');
+        assert.ok(target.y < 844, 'destino visível no celular');
+      }
+      await page.click('[data-pro-summary]');
+      await page.selectOption('#pro-wall-select', 'pro-wall-1');
+      assert.equal(await page.locator('#pro-wall-1').evaluate((el) => el.open), true);
+      assert.equal(
+        await page.locator('#pro-wall-1 > summary').evaluate((el) => el === document.activeElement),
+        true
+      );
+      await page.locator('#pro-wall-1 .pro-item-edit').click();
+      await fillAndConfirm(page, 4100);
+      await page.click('[data-pro-summary]');
+      assert.equal(await page.locator('#pro-wall-1 .pro-item-value').textContent(), '4.100 mm');
+      assert.equal(await page.locator('.pro-item-wall').count(), 2);
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      );
+      await page.selectOption('#pro-wall-select', 'pro-wall-1');
+      await page.screenshot({ path: 'ux-pro-navigation-mobile.png', fullPage: false });
+    } finally {
+      await page.close();
+    }
+  });
+
   it('insere 4 paredes com ângulos variados: timeline correta, planta gerada', async () => {
     const page = await browser.newPage();
     try {
@@ -570,38 +609,19 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const coach = await page.textContent('.pro-coach');
       assert.match(coach, /Parede 1/);
       assert.equal(await page.$('.pro-presence-row'), null);
-      const wait = await page.textContent('.pro-presence-wait');
-      assert.match(wait, /primeira parede/i);
-      assert.match(wait, /rebaixo/i);
+      assert.equal(await page.locator('[data-wall-detail]').count(), 0);
       const extrasMenu = await page.textContent('#free-guide-list');
       assert.doesNotMatch(extrasMenu, /Obrigatório para planejar/);
       assert.doesNotMatch(extrasMenu, /Adicionar elemento/);
       assert.equal(await page.$('.free-guide-section'), null);
 
       await addWallDefault(page, 3200);
-      await page.waitForSelector('.pro-presence-row');
-      const presence = await page.textContent('.pro-presence');
-      assert.match(presence, /pilar/i);
-      assert.match(presence, /gesso/i);
-      const row = page.locator('.pro-presence-row').first();
-      const yesBox = await row.locator('.pro-presence-yes').boundingBox();
-      const noBox = await row.locator('.pro-presence-no').boundingBox();
-      assert.ok(yesBox && noBox, 'Sim e Não precisam estar visíveis');
-      assert.ok(
-        Math.abs(yesBox.y - noBox.y) < 8,
-        `Sim/Não devem ficar na mesma linha (y ${yesBox.y} vs ${noBox.y})`
-      );
-      const questions = await page.$$eval('.pro-presence-q', (els) =>
-        els.map((el) => el.textContent.trim().toLowerCase())
-      );
-      assert.equal(new Set(questions).size, questions.length, `perguntas duplicadas: ${questions}`);
-      const beamQ = questions.find((q) => q.includes('viga'));
-      assert.ok(beamQ, 'pergunta de viga presente');
-      assert.match(beamQ, /gesso/);
-      await page.click('.pro-presence-no[data-presence-no="pillar"]');
-      await page.waitForFunction(
-        () => !document.querySelector('.pro-presence-no[data-presence-no="pillar"]')
-      );
+      const wall = page.locator('.pro-item-wall');
+      assert.equal(await wall.locator('[data-wall-detail]').count(), 4);
+      assert.match(await wall.textContent(), /Rebaixo/);
+      assert.match(await wall.textContent(), /Rodapé/);
+      await wall.locator('[data-wall-detail="ceilingDrop"]').click();
+      assert.match(await page.textContent('#step-title'), /rebaixo/i);
     } finally {
       await page.close();
     }

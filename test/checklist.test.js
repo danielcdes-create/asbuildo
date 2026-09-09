@@ -47,12 +47,15 @@ describe('checklist o que falta (D-P3)', () => {
     let s = createSession({ profileId: 'essential' });
     const steps = getMeasureSteps(s.surveyScope);
     assert.ok(steps.length >= 5);
+    s = optIntoSurveyKind(s, 'door');
+    s = optIntoSurveyKind(s, 'window');
+    const debtSteps = steps.filter((step) => isSurveyDebtStep(s, step.id));
 
     // all missing initially
     let cl = buildMissingChecklist(s, steps);
-    assert.equal(cl.total, steps.length);
-    assert.equal(cl.actionItems.length, steps.length);
-    assert.equal(cl.missing.length, steps.length);
+    assert.equal(cl.total, debtSteps.length);
+    assert.equal(cl.actionItems.length, debtSteps.length);
+    assert.equal(cl.missing.length, debtSteps.length);
     assert.equal(cl.complete, false);
     assert.match(cl.summaryLine, /Faltam|pendentes/i);
 
@@ -170,6 +173,8 @@ describe('checklist o que falta (D-P3)', () => {
     it('inclui TODOS os pontos (não só os pendentes), agrupados por seção', () => {
       let s = createSession({ profileId: 'essential' });
       const steps = getMeasureSteps(s.surveyScope);
+      s = optIntoSurveyKind(s, 'door');
+      s = optIntoSurveyKind(s, 'window');
       const door = steps.find((x) => x.id === 'door_1_width') || steps[0];
       const win = steps.find((x) => x.id === 'window_1_width') || steps[1];
 
@@ -180,7 +185,7 @@ describe('checklist o que falta (D-P3)', () => {
       const allIds = full.sections.flatMap((sec) => sec.items.map((it) => it.id));
       // buildMissingChecklist só listaria os pendentes; aqui TODOS os steps
       // de medida do escopo aparecem, inclusive door (ok) e window (absent).
-      assert.equal(allIds.length, steps.length);
+      assert.equal(allIds.length, steps.filter((step) => isSurveyDebtStep(s, step.id)).length);
       assert.ok(allIds.includes(door.id));
       assert.ok(allIds.includes(win.id));
 
@@ -220,7 +225,7 @@ describe('checklist o que falta (D-P3)', () => {
       const steps = getMeasureSteps(s.surveyScope); // já filtrado a kind==='measure' via getMeasureSteps
       const full = buildFullMeasureChecklist(s, steps);
       const total = full.sections.reduce((n, sec) => n + sec.items.length, 0);
-      assert.equal(total, steps.length);
+      assert.equal(total, steps.filter((step) => isSurveyDebtStep(s, step.id)).length);
     });
   });
 

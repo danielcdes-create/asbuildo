@@ -24,6 +24,7 @@ import {
   markMeasureLater,
   setMeasureInstrument,
   clearMeasureAbsent,
+  hasOptedIntoSurveyKind,
 } from '../../domain/session.js';
 import { patchSurveyDocument } from '../../domain/surveyDocument.js';
 import {
@@ -115,7 +116,8 @@ export function createGuideHandlers(api) {
       'hidden',
       !(entry && entry.status === 'recollect' && entry.medianMm != null && entry.minMm != null)
     );
-    if (!entry) {
+    const expectedMeasureId = box.dataset.measureId || '';
+    if (!entry || (expectedMeasureId && entry.id !== expectedMeasureId)) {
       box.classList.add('hidden');
       return;
     }
@@ -244,6 +246,10 @@ export function createGuideHandlers(api) {
       setCurrentStepId,
       canContinueSurvey,
       displayMeasureTitle,
+      onPositionReferenceChange: (id, reference, anchor) => {
+        proSequence.onPositionReferenceChange(id, reference, anchor);
+        renderGuideStep();
+      },
       renderGuideStep,
     });
     store.setState({ session: out.session, stepIndex: out.stepIndex });
@@ -260,7 +266,6 @@ export function createGuideHandlers(api) {
     if (out.session.guideViewMode !== 'list') {
       $('btn-to-review')?.classList.remove('hidden');
     }
-    pinCollectField();
     const hint = $('guide-perimeter-hint');
     if (hint) {
       const card = formatGuidePerimeterHint(getSession());
@@ -268,6 +273,7 @@ export function createGuideHandlers(api) {
       hint.className = `alert${card.ok ? ' success' : ' warn'}${card.show ? '' : ' hidden'}`;
       hint.textContent = card.show ? card.text : '';
     }
+    pinCollectField();
   }
 
   /**
@@ -335,11 +341,16 @@ export function createGuideHandlers(api) {
           break;
         }
       }
-      const pin = empty || $('r1') || form;
+      const dropReference =
+        /^pro_wall_\d+_ceiling_drop_/.test(step.id) || /_position_[xyz]$/.test(step.id)
+          ? $('pro-drop-reference')
+          : null;
+      const pin = dropReference || empty || $('r1') || form;
       if (pin && typeof pin.scrollIntoView === 'function') {
-        pin.scrollIntoView({ block: 'center', behavior: 'auto' });
+        pin.scrollIntoView({ block: dropReference ? 'start' : 'center', behavior: 'auto' });
       }
-      if (empty && typeof empty.focus === 'function') empty.focus();
+      if (empty && typeof empty.focus === 'function')
+        empty.focus({ preventScroll: Boolean(dropReference) });
       return;
     }
     if (title && typeof title.scrollIntoView === 'function') {
@@ -418,6 +429,7 @@ export function createGuideHandlers(api) {
     // é posicional (paredes/aberturas hospedadas), já filtrado fora da
     // lista reaproveitada (isProSequenceItemStepId).
     $('pro-other-measures-heading')?.classList.toggle('hidden', !showPro);
+    $('free-guide-prerequisites')?.classList.toggle('hidden', !(showList || showPro));
     $('free-guide-list')?.classList.toggle('hidden', !(showList || showPro));
     $('pro-guide-view')?.classList.toggle('hidden', !showPro);
     $('guide-step-view')?.classList.toggle('hidden', showList || showPro);
@@ -573,6 +585,14 @@ export function createGuideHandlers(api) {
           renderGuidePanel();
         },
         onReview: goToReviewDom,
+        onMeasureElementSize: (id) => {
+          proSequence.onMeasureElementSize(id);
+          renderGuidePanel();
+        },
+        onStartPosition: (id, detail) => {
+          proSequence.onStartPosition(id, detail);
+          renderGuidePanel();
+        },
         onResumeElement: (id) => {
           proSequence.onResumeElement(id);
           renderGuidePanel();
@@ -742,8 +762,27 @@ export function createGuideHandlers(api) {
   }
 
   function onAddElementDom(countKey) {
-    store.setState({ session: optIntoSurveyKind(getSession(), countKey) });
-    const result = addElementInstance(getSession(), countKey);
+    const before = getSession();
+    // Perfis podem disponibilizar uma primeira instância (ex.: uma mesa),
+    // mas disponibilizar não é o mesmo que o usuário ter pedido a medição.
+    // No primeiro toque, abra essa instância. Só os toques seguintes somam
+    // uma nova, evitando que "adicionar mesa" abra Mesa 2.
+    if (!hasOptedIntoSurveyKind(before, countKey)) {
+      const session = optIntoSurveyKind(before, countKey);
+      store.setState({ session });
+      const stepId = firstStepIdForAddedInstance(session, countKey, 1);
+      if (stepId) {
+        const r = guide.openGuideAtStepId(stepId);
+        if (r.ok) {
+          renderGuidePanel();
+          return;
+        }
+      }
+      api.persist();
+      renderGuidePanel();
+      return;
+    }
+    const result = addElementInstance(before, countKey);
     if (result.atMax || result.addedInstance == null) return;
     store.setState({ session: result.session });
     const stepId = firstStepIdForAddedInstance(result.session, countKey, result.addedInstance);

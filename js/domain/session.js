@@ -165,6 +165,7 @@ import { createSurveyScope, normalizeSurveyScope } from './profiles.js';
 import { auditAndRepairSession } from './audit.js';
 import { normalizeDesignMm } from './designCompare.js';
 import { withWidePhotos, normalizeWidePhotos, normalizeClarifiedPhotos } from './sessionPhotos.js';
+import { migrateWallPositionAxes } from './wallPosition.js';
 import { applySurveyDocument, emptySurveyDocument } from './surveyDocument.js';
 import { normalizeOptedSurveyKinds } from './sessionMeasures.js';
 
@@ -391,7 +392,7 @@ export function hydrateSession(raw, opts = {}) {
   const base = createSession();
   if (!raw || typeof raw !== 'object') return base;
   const migrated = migrateSessionSchema(raw);
-  const source = migrated.session;
+  const source = migrateWallPositionAxes(migrated.session);
   const settings = createProjectSettings({
     ...(source.settings || {}),
     toleranceMm:

@@ -81,13 +81,13 @@ describe('generateProFloorPlanSvg', () => {
     assert.doesNotMatch(svg, /ainda não fechado/i);
   });
 
-  it('1 parede medida: desenha o segmento e a prévia fantasma do próximo trecho', () => {
+  it('1 parede medida: desenha somente o trecho confirmado', () => {
     const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000]);
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(svg, /<polygon/);
     assert.match(svg, /P1/);
-    assert.match(svg, /P2\?/);
-    assert.match(svg, /pfp-ghost-next/);
+    assert.doesNotMatch(svg, /P2\?/);
+    assert.doesNotMatch(svg, /pfp-ghost-next/);
   });
 
   it('em andamento: não insiste em fechar o perímetro', () => {
@@ -98,7 +98,7 @@ describe('generateProFloorPlanSvg', () => {
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.doesNotMatch(svg, /ainda não fechado/i);
     assert.doesNotMatch(svg, /Ambiente aberto/i);
-    assert.match(svg, /P2\?|pfp-ghost-next/);
+    assert.doesNotMatch(svg, /P\d\?|pfp-ghost-next/);
   });
 
   it('fechado com gap grande: mostra o desvio em mm, linha tracejada de gap', () => {

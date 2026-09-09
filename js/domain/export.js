@@ -989,7 +989,8 @@ export function exportDxfR12(session, steps) {
     'TITLE',
     `ASBUILDO DXF cotas mm · ${session.id || ''} · ${session.basicDescription || ''}`.trim()
   );
-  row = 1;
+  pushText(0, -250, 100, 'TITLE', `Eixos: X=${s.axisXLabel}; Y=${s.axisYLabel}; Z=${s.axisZLabel}`);
+  row = 2;
 
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;

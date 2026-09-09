@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'a565ce120d7e03cd',
+  version: '9f98297663a11d4c',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -82,6 +82,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/aiScope.js",
     "./js/domain/audit.js",
     "./js/domain/consensus.js",
+    "./js/domain/coordinateAxes.js",
     "./js/domain/cutList.js",
     "./js/domain/designCompare.js",
     "./js/domain/dimensions.js",
@@ -132,6 +133,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/tuyaBle.js",
     "./js/domain/units.js",
     "./js/domain/voiceInput.js",
+    "./js/domain/wallPosition.js",
     "./js/ui/freeGuideView.js",
     "./js/ui/glossary.js",
     "./js/ui/guideView.js",
@@ -148,6 +150,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/ui/reviewView.js",
     "./js/ui/signaturePad.js",
     "./js/ui/spatialLayoutView.js",
+    "./js/ui/wallPositionView.js",
     "./manifest.webmanifest",
   ]),
 });

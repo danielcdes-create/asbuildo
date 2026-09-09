@@ -116,12 +116,12 @@ describe('Elevação — janela, gesso, pia e bancada no celular', () => {
       await fillAndConfirm(page, 2800);
       assert.equal(
         Number(await page.locator('#pro-measure-progress').getAttribute('value')),
-        confirmedBefore + 1
+        confirmedBefore
       );
       await page.click('[data-pro-coach-add-wall]');
       await fillAndConfirm(page, 5000);
       await page.click('[data-wall-detail="ceilingDrop"]');
-      for (const value of [500, 2500, 200]) await fillAndConfirm(page, value);
+      for (const value of [500, 2500, 200, 600]) await fillAndConfirm(page, value);
       for (const [type, values] of [
         ['window', [1000, 2800, 1000, 1200, 1200, 150, 1697, 1697]],
         ['sink', [1200, 3200, 600, 900, 200]],

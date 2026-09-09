@@ -39,8 +39,7 @@ export function spatialFamilyForMeasureId(measureId) {
     id === 'ceiling_near_pillar' ||
     /^ceiling_corner_\d+$/.test(id) ||
     /^ceiling_wall_mid_\d+$/.test(id) ||
-    /^pro_wall_\d+_height$/.test(id) ||
-    /^pro_wall_\d+_ceiling_drop_(start|end)$/.test(id)
+    /^pro_wall_\d+_height$/.test(id)
   ) {
     return 'ceiling';
   }
@@ -68,11 +67,7 @@ export function spatialFamilyForMeasureId(measureId) {
     return 'opening-height';
   }
 
-  if (
-    /^width_\d+$/.test(id) ||
-    /^counter_\d+_(length|depth|height)$/.test(id) ||
-    /^pro_wall_\d+_ceiling_drop_depth$/.test(id)
-  ) {
+  if (/^width_\d+$/.test(id) || /^counter_\d+_(length|depth|height)$/.test(id)) {
     return 'span';
   }
 

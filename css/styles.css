@@ -2448,6 +2448,13 @@ footer {
   margin: 0.5rem 0 1rem;
 }
 
+/* Preparação e pendências de planejamento vêm antes do bloco de medidas
+   opcionais. Assim o título "Outras medidas" descreve apenas o que vem
+   abaixo dele, e não requisitos do ambiente. */
+.free-guide-prerequisites {
+  margin: 0.5rem 0 1rem;
+}
+
 .free-guide-section {
   margin: 0 0 0.6rem;
   border: 1px solid var(--border);
@@ -2631,6 +2638,68 @@ footer {
   margin: 0 0 0.6rem;
 }
 
+.pro-section-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.pro-section-nav button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  white-space: normal;
+}
+.pro-summary-back {
+  min-height: 44px;
+}
+.pro-nav-target,
+.pro-item-wall {
+  scroll-margin-top: var(--pro-scroll-offset, 88px);
+}
+.pro-wall-navigation {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.pro-drop-reference,
+.pro-drop-summary {
+  line-height: 1.45;
+  padding: 12px;
+  margin: 12px 0;
+  border: 1px solid var(--border);
+  border-left: 4px solid #c98af0;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.pro-drop-reference {
+  scroll-margin-top: calc(var(--app-topbar-height, 180px) + 12px);
+}
+.pro-drop-reference p,
+.pro-drop-summary p {
+  margin: 6px 0;
+}
+.pro-drop-dimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.pro-drop-dimensions div { min-width: 0; }
+.pro-drop-dimensions dt { color: var(--muted); font-size: 0.85rem; }
+.pro-drop-dimensions dd { margin: 3px 0 0; font-weight: 600; }
+.pro-drop-cut { max-width: 340px; width: 100%; display: block; color: var(--text); }
+.pro-wall-navigation label {
+  font-weight: 600;
+}
+.pro-wall-navigation select {
+  width: 100%;
+  min-height: 48px;
+}
 .pro-timeline {
   list-style: none;
   margin: 0 0 0.75rem;
@@ -4109,6 +4178,7 @@ footer {
 
 /* While working on a wall, keep unrelated room tasks in the room summary. */
 .pro-wall-context #free-guide-list,
+.pro-wall-context #free-guide-prerequisites,
 .pro-wall-context #pro-other-measures-heading,
 .pro-wall-context #session-photos-strip-guide { display: none; }
 
@@ -4154,3 +4224,20 @@ footer {
 .pro-elevation-pending button { min-height: 44px; white-space: normal; }
 
 .pro-next-field { margin: 0.5rem 0; padding: 0.65rem 0.8rem; border-left: 3px solid var(--accent); background: var(--bg); color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Referências locais da parede e pontos técnicos */
+.pro-position-start, .pro-position-card, .pro-technical-elements { width: 100%; min-width: 0; line-height: 1.45; margin: 12px 0; }
+.pro-position-card { padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.pro-position-card > summary, .pro-technical-elements > summary { min-height: 44px; cursor: pointer; font-weight: 600; padding: 8px 0; }
+.pro-position-start p, .pro-position-convention, .pro-position-side p { font-size: .85rem; color: var(--muted); margin: 6px 0; }
+.pro-position-axes { display: grid; gap: 10px; }
+.pro-position-axis { padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.pro-position-axis p { margin: 5px 0; font-size: .85rem; }
+.pro-position-distances { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.pro-position-distances dt { font-size: .85rem; color: var(--muted); }
+.pro-position-distances dd { margin: 4px 0 0; font-weight: 600; }
+.pro-position-side svg { display: block; width: 100%; max-width: 340px; color: var(--text); }
+.pro-position-reference-fields { display: grid; gap: 8px; margin: 8px 0; }
+.pro-position-reference-fields label { display: grid; gap: 4px; font-size: .85rem; }
+.pro-position-reference-fields select { width: 100%; min-width: 0; min-height: 44px; }
+.pro-position-card button { min-height: 44px; }

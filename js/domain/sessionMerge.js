@@ -27,6 +27,7 @@ import { hydrateSession } from './session.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
 import { unionCeilingPanels, unionSpatialSectors } from './spatialLayout.js';
+import { POSITION_AXIS_ORDER, migrateWallPositionAxes } from './wallPosition.js';
 import { measureIdsOfItem } from './proSequence.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 
@@ -289,6 +290,21 @@ function unionSlopes(a, b) {
   return [...map.values()];
 }
 
+/** Position readings are valid only for the reference and anchor that were measured.
+ * @param {import('./proSequence.js').ProSequenceItem[]|undefined} sequence */
+function positionReferences(sequence) {
+  const refs = new Map();
+  for (const item of sequence || []) {
+    const subjects = item.kind === 'opening' ? [item] : [item.ceilingDrop, item.baseboard];
+    for (const subject of subjects)
+      for (const axis of POSITION_AXIS_ORDER) {
+        const config = subject?.position3d?.[axis];
+        if (config) refs.set(config.measureId, config.reference + ':' + config.anchor);
+      }
+  }
+  return refs;
+}
+
 /**
  * Mescla dois corpos de sessão com o **mesmo** id.
  * @param {Session|null|undefined} base  cópia local / storage pré-existente
@@ -302,6 +318,8 @@ function unionSlopes(a, b) {
  * @returns {SessionMergeResult}
  */
 export function mergeSessionBodies(base, other, opts = {}) {
+  if (base) base = migrateWallPositionAxes(base);
+  if (other) other = migrateWallPositionAxes(other);
   const preferOnTie = opts.preferOnTie === 'base' ? 'base' : 'other';
   // currentStepId / stage: save usa 'other' (writer); reconcile usa 'base' (aba aberta)
   const preferStep =
@@ -401,9 +419,15 @@ export function mergeSessionBodies(base, other, opts = {}) {
   /** @type {string[]} */
   const keptFromOther = [];
 
+  const mergedPositionRefs = positionReferences(mergedProSequence);
+  const basePositionRefs = positionReferences(base.proSequence);
+  const otherPositionRefs = positionReferences(other.proSequence);
   for (const id of allIds) {
     if (tombstonedMeasureIds.has(id) && !writerMeas[id]) continue;
-    const pick = pickMeasureEntry(bMeas[id], oMeas[id], preferOnTie);
+    const expected = mergedPositionRefs.get(id);
+    const baseEntry = expected && basePositionRefs.get(id) !== expected ? undefined : bMeas[id];
+    const otherEntry = expected && otherPositionRefs.get(id) !== expected ? undefined : oMeas[id];
+    const pick = pickMeasureEntry(baseEntry, otherEntry, preferOnTie);
     if (!pick.entry) continue;
     measures[id] = pick.entry;
     mergedMeasureIds.push(id);

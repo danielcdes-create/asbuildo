@@ -123,6 +123,10 @@ export function renderFreeGuideList(ctx) {
   const { $, session, escapeHtml, fmt, onOpenStep } = ctx;
   const host = $('free-guide-list');
   if (!host) return;
+  // No app, este host fica antes do título "Outras medidas". O fallback
+  // conserva o renderizador utilizável por integrações antigas e pelos testes
+  // unitários que oferecem apenas o host principal.
+  const prerequisitesHost = $('free-guide-prerequisites');
 
   const allSteps = typeof ctx.steps === 'function' ? ctx.steps() : [];
   const prepSteps = allSteps.filter((s) => PREP_SECTIONS.has(s.section));
@@ -189,28 +193,36 @@ export function renderFreeGuideList(ctx) {
     .join('');
 
   const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
-  const presenceHtml = ctx.proMode
-    ? renderPresencePanel(sections, escapeHtml, session, ctx.measureSteps())
-    : '';
+  // Extras ficam todos no seletor "Adicionar medidas opcionais". A antiga
+  // bateria de perguntas "Tem X?" transformava o que era uma possibilidade
+  // em uma lista de obrigações e ainda crescia a cada perfil.
+  const presenceHtml = '';
   const extrasReady = !ctx.proMode || sessionHasProWall(session);
+  const prerequisitesHtml = extrasReady ? requiredHtml + prepHtml : '';
+  if (prerequisitesHost) prerequisitesHost.innerHTML = prerequisitesHtml;
   host.innerHTML =
     emptyHtml +
     presenceHtml +
     (extrasReady
-      ? requiredHtml + prepHtml + sectionsHtml + renderAddElementPanel(ctx, escapeHtml)
+      ? (prerequisitesHost ? '' : prerequisitesHtml) +
+        sectionsHtml +
+        renderAddElementPanel(ctx, escapeHtml)
       : '');
 
-  host.querySelectorAll('.free-guide-row').forEach((el) => {
-    const go = () => onOpenStep(el.getAttribute('data-step-id') || '');
-    el.addEventListener('click', go);
-    el.addEventListener('keydown', (ev) => {
-      const key = /** @type {KeyboardEvent} */ (ev).key;
-      if (key === 'Enter' || key === ' ') {
-        ev.preventDefault();
-        go();
-      }
-    });
-  });
+  const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
+  rowHosts.forEach((rowHost) =>
+    rowHost.querySelectorAll('.free-guide-row').forEach((el) => {
+      const go = () => onOpenStep(el.getAttribute('data-step-id') || '');
+      el.addEventListener('click', go);
+      el.addEventListener('keydown', (ev) => {
+        const key = /** @type {KeyboardEvent} */ (ev).key;
+        if (key === 'Enter' || key === ' ') {
+          ev.preventDefault();
+          go();
+        }
+      });
+    })
+  );
 
   if (typeof ctx.onAddElement === 'function') {
     const onAddElement = ctx.onAddElement;
@@ -250,7 +262,7 @@ export function renderFreeGuideList(ctx) {
  * @param {import('../domain/session.js').Session} session
  * @param {{ id: string, kind?: string }[]} [measureSteps]
  */
-function renderPresencePanel(sections, escapeHtml, session, measureSteps = []) {
+export function renderPresencePanel(sections, escapeHtml, session, measureSteps = []) {
   if (!sessionHasProWall(session)) {
     return `<p class="pro-presence-wait" role="status">Pilar, viga e rodapé só depois da primeira parede. Pé-direito (3 pontos) e rebaixo de gesso ligam <strong>na parede</strong> — não aqui.</p>`;
   }
@@ -329,11 +341,14 @@ function renderAddElementPanel(ctx, escapeHtml) {
   const rows = items
     .map((item) => {
       const label = QTY_UI[item.countKey]?.label || item.countKey;
+      const opted = hasOptedIntoSurveyKind(ctx.session, item.countKey);
       const status = item.atMax
         ? `máximo atingido (${item.max})`
-        : item.current === 0
-          ? 'Nenhum ainda'
-          : `${item.current} no escopo`;
+        : !opted
+          ? 'Disponível'
+          : item.current === 0
+            ? 'Nenhum ainda'
+            : `${item.current} no escopo`;
       return `<button type="button" class="free-guide-add-row" data-count-key="${escapeHtml(item.countKey)}" ${item.atMax ? 'disabled' : ''}>
         <span class="free-guide-add-row-label">${escapeHtml(label)}</span>
         <span class="free-guide-add-row-status">${escapeHtml(status)}</span>
@@ -341,7 +356,7 @@ function renderAddElementPanel(ctx, escapeHtml) {
     })
     .join('');
   return `<details class="free-guide-add">
-    <summary>+ Adicionar elemento a medir</summary>
+    <summary>+ Adicionar medidas opcionais</summary>
     <div class="free-guide-add-grid">${rows}</div>
   </details>`;
 }

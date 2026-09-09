@@ -21,7 +21,7 @@ import {
   normalizePlumbDirection,
   normalizeReadingPosition,
 } from './surveyDocument.js';
-import { parseCountableStep } from './profiles.js';
+import { COUNTABLE_KINDS, parseCountableStep } from './profiles.js';
 
 /**
  * Tipos disponíveis no perfil mas **não** dívida até opt-in (Sim, medir /
@@ -29,27 +29,9 @@ import { parseCountableStep } from './profiles.js';
  * o envelope de presença Pro (pilar, viga, eletros…).
  * @type {Set<string>}
  */
-export const OPTIONAL_UNTIL_OPTIN_KINDS = new Set([
-  'table',
-  'rug',
-  'floor_pair',
-  'outlet',
-  'switch',
-  'panel',
-  'custom',
-  'pillar',
-  'beam',
-  'stair',
-  'shaft',
-  'fridge',
-  'stove',
-  'washer',
-  'hood',
-  'railing',
-  'shower_box',
-  'ac_unit',
-  'appliance_column',
-]);
+export const OPTIONAL_UNTIL_OPTIN_KINDS = new Set(
+  Object.keys(COUNTABLE_KINDS).filter((kind) => kind !== 'wall' && kind !== 'width')
+);
 
 /**
  * @param {unknown} raw
@@ -112,6 +94,10 @@ export function hasOptedIntoSurveyKind(session, kind) {
  * @returns {boolean}
  */
 export function isSurveyDebtStep(session, stepId) {
+  // No modo profissional a altura padrão é uma referência que a pessoa pode
+  // escolher registrar. Ela libera as elevações, mas não pode transformar a
+  // entrega em "pendente" quando nenhuma elevação foi pedida.
+  if (stepId === 'pro_ceiling_height_default') return false;
   const parsed = parseCountableStep(stepId);
   if (!parsed || !OPTIONAL_UNTIL_OPTIN_KINDS.has(parsed.kind)) return true;
   return hasOptedIntoSurveyKind(session, parsed.kind);

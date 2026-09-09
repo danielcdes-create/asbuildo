@@ -1,3 +1,4 @@
+import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
 /**
  * Ordem e notação de dimensões (nunca implícita).
  * Separador “×”; eixos X/Y/Z; grupos L × P × A ou C × L × A.
@@ -318,9 +319,9 @@ const ROLES_AVULSOS = {
   wall_4_length: { role: 'length', label: 'Comprimento Parede 4', axis: 'X', fromNPA: false },
   wall_5_length: { role: 'length', label: 'Comprimento Parede 5', axis: 'X', fromNPA: false },
   wall_6_length: { role: 'length', label: 'Comprimento Parede 6', axis: 'X', fromNPA: false },
-  width_1: { role: 'width', label: 'Largura zona 1', axis: 'Y', fromNPA: false },
-  width_2: { role: 'width', label: 'Largura zona 2', axis: 'Y', fromNPA: false },
-  width_3: { role: 'width', label: 'Largura zona 3', axis: 'Y', fromNPA: false },
+  width_1: { role: 'width', label: 'Largura zona 1', axis: 'X', fromNPA: false },
+  width_2: { role: 'width', label: 'Largura zona 2', axis: 'X', fromNPA: false },
+  width_3: { role: 'width', label: 'Largura zona 3', axis: 'X', fromNPA: false },
   diagonal_1: { role: 'diagonal', label: 'Diagonal 1', axis: null, fromNPA: false },
   diagonal_2: { role: 'diagonal', label: 'Diagonal 2', axis: null, fromNPA: false },
   // extras (custom_1…10 — F3.a)
@@ -338,31 +339,31 @@ const ROLES_AVULSOS = {
   baseboard_height: {
     role: 'height',
     label: 'Altura Rodapé 1',
-    axis: 'Z',
+    axis: 'Y',
     fromNPA: true,
     group: 'baseboard_1',
   },
   baseboard_thickness: {
     role: 'depth',
     label: 'Espessura Rodapé 1',
-    axis: 'Y',
+    axis: 'Z',
     fromNPA: false,
     group: 'baseboard_1',
   },
-  ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito canto 1', axis: 'Z', fromNPA: true },
-  ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito canto 2', axis: 'Z', fromNPA: true },
-  ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito canto 3', axis: 'Z', fromNPA: true },
-  ceiling_corner_4: { role: 'ceiling', label: 'Pé-direito canto 4', axis: 'Z', fromNPA: true },
-  ceiling_corner_5: { role: 'ceiling', label: 'Pé-direito canto 5', axis: 'Z', fromNPA: true },
-  ceiling_corner_6: { role: 'ceiling', label: 'Pé-direito canto 6', axis: 'Z', fromNPA: true },
-  ceiling_center: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_near_pillar: { role: 'ceiling', label: 'Pé-direito', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_1: { role: 'ceiling', label: 'Pé-direito meio P1', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_2: { role: 'ceiling', label: 'Pé-direito meio P2', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_3: { role: 'ceiling', label: 'Pé-direito meio P3', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_4: { role: 'ceiling', label: 'Pé-direito meio P4', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_5: { role: 'ceiling', label: 'Pé-direito meio P5', axis: 'Z', fromNPA: true },
-  ceiling_wall_mid_6: { role: 'ceiling', label: 'Pé-direito meio P6', axis: 'Z', fromNPA: true },
+  ceiling_corner_1: { role: 'ceiling', label: 'Pé-direito canto 1', axis: 'Y', fromNPA: true },
+  ceiling_corner_2: { role: 'ceiling', label: 'Pé-direito canto 2', axis: 'Y', fromNPA: true },
+  ceiling_corner_3: { role: 'ceiling', label: 'Pé-direito canto 3', axis: 'Y', fromNPA: true },
+  ceiling_corner_4: { role: 'ceiling', label: 'Pé-direito canto 4', axis: 'Y', fromNPA: true },
+  ceiling_corner_5: { role: 'ceiling', label: 'Pé-direito canto 5', axis: 'Y', fromNPA: true },
+  ceiling_corner_6: { role: 'ceiling', label: 'Pé-direito canto 6', axis: 'Y', fromNPA: true },
+  ceiling_center: { role: 'ceiling', label: 'Pé-direito', axis: 'Y', fromNPA: true },
+  ceiling_near_pillar: { role: 'ceiling', label: 'Pé-direito', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_1: { role: 'ceiling', label: 'Pé-direito meio P1', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_2: { role: 'ceiling', label: 'Pé-direito meio P2', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_3: { role: 'ceiling', label: 'Pé-direito meio P3', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_4: { role: 'ceiling', label: 'Pé-direito meio P4', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_5: { role: 'ceiling', label: 'Pé-direito meio P5', axis: 'Y', fromNPA: true },
+  ceiling_wall_mid_6: { role: 'ceiling', label: 'Pé-direito meio P6', axis: 'Y', fromNPA: true },
 };
 
 /**
@@ -414,7 +415,7 @@ const PRO_OPENING_TYPE_LABELS = {
 
 const PRO_WALL_LENGTH_RE = /^pro_wall_(\d+)_length$/;
 const PRO_WALL_HEIGHT_RE = /^pro_wall_(\d+)_height$/;
-const PRO_WALL_DROP_RE = /^pro_wall_(\d+)_ceiling_drop_(start|end|depth)$/;
+const PRO_WALL_DROP_RE = /^pro_wall_(\d+)_ceiling_drop_(start|end|depth|projection)$/;
 const PRO_WALL_PLUMB_RE = /^pro_wall_(\d+)_plumb_(delta_x|height)$/;
 const PRO_OPENING_OFFSET_RE = /^pro_([a-z]+)_(\d+)_offset$/;
 const PRO_OPENING_END_OFFSET_RE = /^pro_([a-z]+)_(\d+)_end_offset$/;
@@ -428,21 +429,76 @@ const PRO_OPENING_DIM_RE = /^pro_([a-z]+)_(\d+)_(.+)$/;
  * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }|null}
  */
 function proMeasureRoleFallback(id) {
+  const vertical = id.match(/^pro_([a-z_]+)_(\d+)_(body_height|slab_thickness|top_gap)$/);
+  if (vertical)
+    return {
+      role: 'height',
+      label:
+        (PRO_OPENING_TYPE_LABELS[vertical[1]] || 'Elemento') +
+        ' ' +
+        vertical[2] +
+        ' — ' +
+        {
+          body_height: 'altura do corpo',
+          slab_thickness: 'espessura do tampo',
+          top_gap: 'topo ao teto / gesso',
+        }[vertical[3]],
+      axis: 'Y',
+      fromNPA: false,
+    };
+
+  const physical = id.match(/^pro_([a-z_]+)_(\d+)_(width|height|depth|body_depth)$/);
+  if (physical && (WALL_TECHNICAL_TYPES[physical[1]] || physical[3] === 'body_depth')) {
+    const key = physical[3],
+      label =
+        WALL_TECHNICAL_TYPES[physical[1]]?.label ||
+        PRO_OPENING_TYPE_LABELS[physical[1]] ||
+        'Elemento';
+    return {
+      role: key,
+      label:
+        label +
+        ' ' +
+        physical[2] +
+        ' — ' +
+        {
+          width: 'largura da peça',
+          height: 'altura da peça',
+          depth: 'profundidade da peça',
+          body_depth: 'profundidade da peça',
+        }[key],
+      axis: key === 'width' ? 'X' : key === 'height' ? 'Y' : 'Z',
+      fromNPA: false,
+    };
+  }
+  const position = id.match(/^pro_[a-z_]+_\d+(?:_[a-z_]+)?_position_([xyz])$/);
+  if (position)
+    return {
+      role: 'position',
+      label: 'Posição ' + position[1].toUpperCase() + ' por referência',
+      axis: position[1].toUpperCase(),
+      fromNPA: false,
+    };
   let m = id.match(PRO_WALL_LENGTH_RE);
   if (m) return { role: 'length', label: `Comprimento Parede ${m[1]}`, axis: 'X', fromNPA: false };
 
   m = id.match(PRO_WALL_HEIGHT_RE);
-  if (m) return { role: 'height', label: `Pé-direito Parede ${m[1]}`, axis: 'Z', fromNPA: true };
+  if (m) return { role: 'height', label: `Pé-direito Parede ${m[1]}`, axis: 'Y', fromNPA: true };
 
   m = id.match(PRO_WALL_DROP_RE);
   if (m) {
-    const part = { start: 'início', end: 'fim', depth: 'profundidade' }[m[2]];
+    const part = {
+      start: 'início desde o canto',
+      end: 'fim desde o mesmo canto',
+      depth: 'queda (teto → gesso)',
+      projection: 'profundidade (parede → borda)',
+    }[m[2]];
     const isDepth = m[2] === 'depth';
     return {
-      role: isDepth ? 'height' : 'length',
+      role: isDepth ? 'height' : m[2] === 'projection' ? 'depth' : 'length',
       label: `Rebaixo Parede ${m[1]} — ${part}`,
-      axis: isDepth ? 'Z' : 'X',
-      fromNPA: isDepth,
+      axis: isDepth ? 'Y' : m[2] === 'projection' ? 'Z' : 'X',
+      fromNPA: false,
     };
   }
 
@@ -452,7 +508,7 @@ function proMeasureRoleFallback(id) {
     return {
       role: isH ? 'height' : 'depth',
       label: isH ? `Rodapé Parede ${m[1]} — altura` : `Rodapé Parede ${m[1]} — projeção`,
-      axis: isH ? 'Z' : 'Y',
+      axis: isH ? 'Y' : 'Z',
       fromNPA: isH,
     };
   }
@@ -463,13 +519,13 @@ function proMeasureRoleFallback(id) {
     return {
       role: isDelta ? 'length' : 'height',
       label: isDelta ? `Desaprumo Parede ${m[1]} (Δx)` : `Desaprumo Parede ${m[1]} — altura ref.`,
-      axis: isDelta ? 'X' : 'Z',
+      axis: isDelta ? 'X' : 'Y',
       fromNPA: !isDelta,
     };
   }
 
   if (id === 'pro_ceiling_height_default') {
-    return { role: 'height', label: 'Pé-direito padrão do ambiente', axis: 'Z', fromNPA: true };
+    return { role: 'height', label: 'Pé-direito padrão do ambiente', axis: 'Y', fromNPA: true };
   }
 
   m = id.match(PRO_OPENING_END_OFFSET_RE);
@@ -573,8 +629,8 @@ export function formatObjectBox(dims, settings, opts = {}) {
   const custom = opts.dimLabels && typeof opts.dimLabels === 'object' ? opts.dimLabels : {};
   const map = {
     width: { mm: dims.widthMm, label: custom.width || 'Largura', axis: 'X' },
-    depth: { mm: dims.depthMm, label: custom.depth || 'Profundidade', axis: 'Y' },
-    height: { mm: dims.heightMm, label: custom.height || 'Altura', axis: 'Z' },
+    depth: { mm: dims.depthMm, label: custom.depth || 'Profundidade', axis: 'Z' },
+    height: { mm: dims.heightMm, label: custom.height || 'Altura', axis: 'Y' },
     length: { mm: dims.lengthMm, label: custom.length || 'Comprimento', axis: 'X' },
   };
 

@@ -94,7 +94,9 @@ describe('extras da parede — remover e rodapé', () => {
     });
     proSeq.onAddWall();
     const wallId = store.getState().session.proSequence[0].id;
+    store.setState({ proPendingAction: { kind: 'turn', wallItemId: wallId } });
     proSeq.onToggleWallDetail(wallId, 'plumb', true);
+    assert.equal(store.getState().proPendingAction, null, 'coleta de detalhe sai do picker');
     assert.ok(store.getState().proActiveCreationQueue?.includes('pro_wall_1_plumb_delta_x'));
     proSeq.onToggleWallDetail(wallId, 'plumb', false);
     assert.equal(store.getState().proActiveCreationQueue, null);

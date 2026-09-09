@@ -4,6 +4,7 @@
  * Alinhado a SI / ABNT NBR 6492 / práticas de cotagem ISO 129 e BIM.
  */
 
+import { AXIS_LABELS, AXIS_CONVENTION } from './coordinateAxes.js';
 import { detectLocale, isLinearUnit, PRECISION_OPTIONS_MM } from './units.js';
 import { DEFAULT_TOLERANCE_MM } from './consensus.js';
 
@@ -25,8 +26,9 @@ import { DEFAULT_TOLERANCE_MM } from './consensus.js';
  * @property {number} toleranceMm - spread máximo entre 3 leituras (recoleta)
  * @property {number} designToleranceMm - |Δ| projeto vs as-built acima do qual alerta (D-P8)
  * @property {string} axisXLabel - rótulo do eixo X (padrão: Largura)
- * @property {string} axisYLabel - eixo Y (Profundidade)
- * @property {string} axisZLabel - eixo Z (Altura)
+ * @property {string} axisYLabel - eixo Y (Altura)
+ * @property {string} axisZLabel - eixo Z (Profundidade/afastamento)
+ * @property {string} axisConvention - convenção única dos eixos espaciais
  * @property {boolean} heightsFromNPA - alturas a partir do NPA
  * @property {LinearUnit} exportUnit - unidade preferida no export CAD/BIM (default mm)
  * @property {string} conventionsNote
@@ -73,7 +75,7 @@ export const ROOM_DIM_ORDERS = {
 const CONVENTIONS_NOTE_PT =
   'Convenções Asbuildo (SI / ABNT / ISO): armazenamento em mm; ' +
   'exibição na unidade do projeto; cotas sempre rotuladas (nunca ordem implícita); ' +
-  'separador “×”; eixos X/Y/Z explícitos; alturas a partir do NPA (nível do piso acabado); ' +
+  'separador “×”; X horizontal, Y altura e Z profundidade/afastamento; alturas a partir do NPA (nível do piso acabado); ' +
   '3 leituras com média/mín/máx; export CAD/BIM preferencialmente em mm. ' +
   'Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas práticas BIM as-built.';
 
@@ -129,9 +131,10 @@ export function createProjectSettings(overrides = {}) {
     roomDimOrder,
     toleranceMm,
     designToleranceMm,
-    axisXLabel: overrides.axisXLabel || (objectDimOrder === 'CLA' ? 'Comprimento' : 'Largura'),
-    axisYLabel: overrides.axisYLabel || (objectDimOrder === 'CLA' ? 'Largura' : 'Profundidade'),
-    axisZLabel: overrides.axisZLabel || 'Altura',
+    axisConvention: AXIS_CONVENTION,
+    axisXLabel: AXIS_LABELS.X,
+    axisYLabel: AXIS_LABELS.Y,
+    axisZLabel: AXIS_LABELS.Z,
     heightsFromNPA: overrides.heightsFromNPA !== false,
     exportUnit,
     conventionsNote: overrides.conventionsNote || CONVENTIONS_NOTE_PT,

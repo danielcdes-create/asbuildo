@@ -14,6 +14,7 @@
  */
 
 import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
+import { OPENING_LABEL } from './proSequence.js';
 import { headingVector } from './floorPlanLayout.js';
 
 /** @type {Record<string, string>} */
@@ -27,6 +28,9 @@ const TYPE_COLOR = {
 };
 /** @type {Record<string, string>} */
 const TYPE_LABEL = {
+  ...OPENING_LABEL,
+  ceiling_drop: 'Rebaixo de gesso',
+  baseboard: 'Rodapé',
   door: 'Porta',
   window: 'Janela',
   niche: 'Nicho',
@@ -156,42 +160,9 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   const footerH = footerLines.length ? 30 * footerLines.length + 10 : 0;
   const pad = 20;
 
-  const lastSeg = walkResult.wallSegments[walkResult.wallSegments.length - 1];
-  const ghostLenMm = lastSeg ? Math.max(600, lastSeg.mm * 0.28) : 0;
-  const endPos = walkResult.endPos;
-  const showGhost = Boolean(
-    lastSeg &&
-    !walkResult.closed &&
-    !walkResult.open &&
-    endPos &&
-    Number.isFinite(walkResult.nextHeading)
-  );
-  /** @type {{ x: number, y: number } | null} */
-  let ghostTo = null;
-  if (showGhost && endPos) {
-    const { dx, dy } = headingVector(walkResult.nextHeading);
-    ghostTo = {
-      x: endPos.x + dx * ghostLenMm,
-      y: endPos.y + dy * ghostLenMm,
-    };
-  }
-  const boundsForFit =
-    ghostTo && endPos
-      ? {
-          minX: Math.min(walkResult.boundsMm.minX, endPos.x, ghostTo.x),
-          minY: Math.min(walkResult.boundsMm.minY, endPos.y, ghostTo.y),
-          maxX: Math.max(walkResult.boundsMm.maxX, endPos.x, ghostTo.x),
-          maxY: Math.max(walkResult.boundsMm.maxY, endPos.y, ghostTo.y),
-          width: 0,
-          height: 0,
-        }
-      : walkResult.boundsMm;
-  if (ghostTo) {
-    boundsForFit.width = boundsForFit.maxX - boundsForFit.minX;
-    boundsForFit.height = boundsForFit.maxY - boundsForFit.minY;
-  }
-
-  const t = fitTransform(boundsForFit, W, H - titleH - footerH, pad);
+  // A planta mostra apenas o que já foi medido. A antiga extensão fantasma
+  // da próxima parede parecia uma segunda cópia do último trecho no celular.
+  const t = fitTransform(walkResult.boundsMm, W, H - titleH - footerH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const pts = walkResult.points.map((p) => toSvg(p, shiftedT));
   const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -237,6 +208,58 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
         o.dimsMm.width ?? o.dimsMm.opening_width ?? o.dimsMm.outer ?? o.dimsMm.length ?? null;
       const color = TYPE_COLOR[o.typeId] || pal.roomStroke;
       const label = TYPE_LABEL[o.typeId] || o.typeId;
+      if (o.positioned3d && widthMm != null && widthMm > 0 && o.depthMm != null && o.depthMm > 0) {
+        const along = headingVector(o.wallHeading),
+          normal = headingVector(o.normalHeading ?? o.wallHeading + 90);
+        const vertices = [
+          [0, 0],
+          [widthMm, 0],
+          [widthMm, o.depthMm],
+          [0, o.depthMm],
+        ]
+          .map(([x, y]) =>
+            toSvg(
+              {
+                x: point.x + along.dx * x + normal.dx * y,
+                y: point.y + along.dy * x + normal.dy * y,
+              },
+              shiftedT
+            )
+          )
+          .map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1))
+          .join(' ');
+        return (
+          '<polygon class="pfp-element-footprint" points="' +
+          vertices +
+          '" fill="' +
+          color +
+          '" fill-opacity="0.22" stroke="' +
+          color +
+          '"><title>' +
+          escapeXml(label) +
+          ' · ' +
+          escapeXml(fmtMm(widthMm)) +
+          ' × ' +
+          escapeXml(fmtMm(o.depthMm)) +
+          ' · Z ' +
+          escapeXml(fmtMm(o.point3d?.z ?? 0)) +
+          '</title></polygon>'
+        );
+      }
+      if (o.positioned3d && widthMm == null) {
+        const p = toSvg(point, shiftedT);
+        return (
+          '<circle class="pfp-technical-point" cx="' +
+          p.x.toFixed(1) +
+          '" cy="' +
+          p.y.toFixed(1) +
+          '" r="4" fill="' +
+          color +
+          '"><title>' +
+          escapeXml(label) +
+          ' — símbolo de posição, tamanho não medido</title></circle>'
+        );
+      }
       if (widthMm != null && widthMm > 0) {
         const { dx, dy } = headingVector(o.wallHeading);
         const extentMm = widthMm;
@@ -283,15 +306,6 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     gapMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="${gapClass}"/>${gapLabel}`;
   }
 
-  let ghostMark = '';
-  if (showGhost && ghostTo && endPos && lastSeg) {
-    const a = toSvg(endPos, shiftedT);
-    const b = toSvg(ghostTo, shiftedT);
-    const nextN = lastSeg.order + 1;
-    ghostMark = `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" class="pfp-ghost-next"/>
-  <text x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="pfp-ghost-label">P${nextN}?</text>`;
-  }
-
   const footerColor = walkResult.hasInteriorGap ? pal.warn : pal.footerText;
   const footer = footerLines.length
     ? `<foreignObject x="10" y="${H - footerH}" width="${W - 20}" height="${footerH}">
@@ -314,14 +328,11 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
     .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
     .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
-    .pfp-ghost-next { stroke: ${pal.label}; stroke-width: 2; stroke-dasharray: 6 5; opacity: 0.7; }
-    .pfp-ghost-label { fill: ${pal.label}; font: 600 11px "Segoe UI", system-ui, sans-serif; opacity: 0.85; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
   <polygon class="pfp-room" points="${poly}"/>
   ${gapMark}
-  ${ghostMark}
   ${openingMarks.join('\n  ')}
   ${entryMark}
   ${labels.join('\n  ')}

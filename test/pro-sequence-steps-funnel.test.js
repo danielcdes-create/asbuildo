@@ -165,7 +165,7 @@ describe('stepsForSession — Modo Profissional', () => {
     const wall = addProWall(s);
     s = wall.session;
     const before = measureProgressForSession(s);
-    assert.ok(before.total >= 2); // pé-direito padrão + comprimento da parede, no mínimo
+    assert.ok(before.total >= 1); // só o comprimento adicionado entra sem extras
     assert.equal(before.measured, 0);
     s = recordTripleMeasure(s, wall.item.lengthMeasureId, 4000, 4000, 4000).session;
     const after = measureProgressForSession(s);
@@ -175,7 +175,8 @@ describe('stepsForSession — Modo Profissional', () => {
   it('buildFullMeasureChecklist agrupa etapas pro_* em seções sensatas (A. Planta baixa / B. Alturas)', () => {
     let s = createSession({ profileId: 'essential' });
     s = setGuideViewMode(s, 'pro');
-    s = addProWall(s).session;
+    const wall = addProWall(s);
+    s = toggleProWallDetail(wall.session, wall.item.id, 'height', true);
     const { sections } = buildFullMeasureChecklist(s, measureStepsForSession(s));
     const sectionNames = sections.map((sec) => sec.section);
     assert.ok(sectionNames.includes('A. Planta baixa'));

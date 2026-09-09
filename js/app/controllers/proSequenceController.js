@@ -7,6 +7,9 @@
 
 import {
   addProWall,
+  configureProPosition,
+  enableProElementSize,
+  findPositionMeasure,
   enableWindowTopGap,
   addProOpening,
   openingMeasureQueue,
@@ -130,7 +133,7 @@ export function createProSequenceController(store, deps) {
         it.kind === 'opening' &&
         (it.offsetMeasureId === confirmedStepId ||
           it.endOffsetMeasureId === confirmedStepId ||
-          Object.values(it.dimMeasureIds).includes(confirmedStepId))
+          openingMeasureQueue(it).includes(confirmedStepId))
     );
     if (openingItem) {
       store.setState({
@@ -221,7 +224,7 @@ export function createProSequenceController(store, deps) {
     if (!wall || wall.kind !== 'wall') return { ok: false };
     const ids = wallDetailMeasureIds(wall, detail);
     if (!ids.length) return { ok: false };
-    store.setState({ proActiveCreationQueue: ids });
+    store.setState({ proActiveCreationQueue: ids, proPendingAction: null });
     deps.openGuideAtStepId(ids[0]);
     return { ok: true };
   }
@@ -274,12 +277,47 @@ export function createProSequenceController(store, deps) {
     deps.persist();
   }
 
+  /** @param {string} itemId @param {string|null} detail */
+  function onStartPosition(itemId, detail = null) {
+    const r = configureProPosition(getSession(), itemId, detail);
+    if (!r.ok || !r.ids.length) return r;
+    store.setState({ session: r.session, proActiveCreationQueue: r.ids, proPendingAction: null });
+    deps.persist();
+    deps.openGuideAtStepId(r.ids[0]);
+    return r;
+  }
+  /** @param {string} measureId @param {string} reference @param {'min'|'center'|'max'} anchor */
+  function onPositionReferenceChange(measureId, reference, anchor) {
+    const found = findPositionMeasure(getSession(), measureId);
+    if (!found) return;
+    const r = configureProPosition(getSession(), found.item.id, found.detail, found.axis, {
+      reference,
+      anchor,
+    });
+    if (!r.ok) return;
+    store.setState({ session: r.session });
+    deps.persist();
+  }
+
+  /** @param {string} itemId */
+  function onMeasureElementSize(itemId) {
+    const r = enableProElementSize(getSession(), itemId);
+    if (!r.ok) return r;
+    store.setState({ session: r.session, proActiveCreationQueue: r.ids, proPendingAction: null });
+    deps.persist();
+    deps.openGuideAtStepId(r.ids[0]);
+    return r;
+  }
+
   function walk() {
     return walkProSequence(getSession());
   }
 
   return {
     onAddWall,
+    onStartPosition,
+    onMeasureElementSize,
+    onPositionReferenceChange,
     onAddOpeningStart,
     onMeasureWindowTopGap,
     onOpeningTypeChosen,

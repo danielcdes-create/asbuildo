@@ -35,9 +35,19 @@ function renderList(session) {
       return [];
     },
   };
+  const prerequisites = {
+    innerHTML: '',
+    querySelectorAll() {
+      return [];
+    },
+  };
   const scoped = { ...session, guideViewMode: session.guideViewMode || 'pro' };
   renderFreeGuideList({
-    $: (id) => (id === 'free-guide-list' ? host : null),
+    $: (id) => {
+      if (id === 'free-guide-list') return host;
+      if (id === 'free-guide-prerequisites') return prerequisites;
+      return null;
+    },
     session: scoped,
     steps: () => getAllSteps(scoped.surveyScope),
     measureSteps: () => getMeasureSteps(scoped.surveyScope),
@@ -46,44 +56,50 @@ function renderList(session) {
     onOpenStep: () => {},
     proMode: true,
   });
-  return host.innerHTML;
+  return { measures: host.innerHTML, prerequisites: prerequisites.innerHTML };
 }
 
 describe('lista Pro — boundPhoto e extras opcionais na UI', () => {
-  it('anexo em Fotos gerais e croqui tira FALTA da foto amarrada', () => {
+  it('anexo em Fotos gerais e croqui preserva a conferência de fotos', () => {
     let s = setGuideViewMode(createSession({ profileId: 'living' }), 'pro');
     s = addProWall(s).session;
     const wide = addWidePhoto(s, { dataUrl: jpeg, fileName: 'ampla.jpg' });
     assert.equal(wide.ok, true);
     s = wide.session;
     const before = renderList(s);
-    assert.match(before, /Pelo menos uma foto ampla amarrada/);
-    assert.match(before, /Falta/i);
+    assert.match(before.prerequisites, /Falta/i);
     const att = addStepAttachment(s, 'setup_photos', { dataUrl: jpeg, fileName: 'croqui.jpg' });
     assert.equal(att.ok, true);
     const after = renderList(att.session);
-    assert.doesNotMatch(after, /Pelo menos uma foto ampla amarrada/);
+    assert.match(after.prerequisites, /Fotos gerais e croqui/);
   });
 
   it('sem opt-in, mesa/tapete/desnível/tomada não aparecem como Pendente', () => {
     let s = setGuideViewMode(createSession({ profileId: 'living' }), 'pro');
     s = addProWall(s).session;
     const html = renderList(s);
-    assert.doesNotMatch(html, /tag-missing[\s\S]{0,80}Mesa 1/);
-    assert.doesNotMatch(html, /Pendente[\s\S]{0,120}Mesa 1/);
-    assert.doesNotMatch(html, /Pendente[\s\S]{0,120}Tapete 1/);
-    assert.doesNotMatch(html, /Pendente[\s\S]{0,80}Par no piso/);
-    assert.doesNotMatch(html, /Pendente[\s\S]{0,80}Tomada 1/);
-    assert.match(html, /Tem mesa/);
-    assert.match(html, /Tem tapete/);
-    assert.match(html, /desnível de piso/i);
-    assert.match(html, /tomadas/i);
+    assert.doesNotMatch(html.measures, /tag-missing[\s\S]{0,80}Mesa 1/);
+    assert.doesNotMatch(html.measures, /Pendente[\s\S]{0,120}Mesa 1/);
+    assert.doesNotMatch(html.measures, /Pendente[\s\S]{0,120}Tapete 1/);
+    assert.doesNotMatch(html.measures, /Pendente[\s\S]{0,80}Par no piso/);
+    assert.doesNotMatch(html.measures, /Pendente[\s\S]{0,80}Tomada 1/);
+    assert.doesNotMatch(html.measures, /Tem mesa/);
+    assert.doesNotMatch(html.measures, /Tem tapete/);
     const steps = getMeasureSteps(s.surveyScope);
     const tableId = steps.find((st) => parseCountableStep(st.id)?.kind === 'table')?.id;
     assert.ok(tableId);
     s = optIntoSurveyKind(s, 'table');
     const opted = renderList(s);
-    assert.match(opted, /Mesa 1/);
-    assert.match(opted, /Pendente/);
+    assert.match(opted.measures, /Mesa 1/);
+    assert.match(opted.measures, /Pendente/);
+  });
+
+  it('mostra requisitos e preparação antes da área de outras medidas', () => {
+    let s = setGuideViewMode(createSession({ profileId: 'living' }), 'pro');
+    s = addProWall(s).session;
+    const rendered = renderList(s);
+    assert.match(rendered.prerequisites, /Obrigatório para planejar/);
+    assert.match(rendered.prerequisites, /Preparação e segurança/);
+    assert.doesNotMatch(rendered.measures, /Obrigatório para planejar|Preparação e segurança/);
   });
 });

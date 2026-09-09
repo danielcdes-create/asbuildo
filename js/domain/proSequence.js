@@ -25,9 +25,9 @@
  *   turnDeg: number,
  *   turnDirection: 'left'|'right',
  *   heightMeasureId: string|null,
- *   ceilingDrop: null | { startMeasureId: string, endMeasureId: string, depthMeasureId: string },
+ *   ceilingDrop: null | { startMeasureId: string, endMeasureId: string, depthMeasureId: string, projectionMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
  *   plumb: null | { deltaMeasureId: string, heightMeasureId: string },
- *   baseboard: null | { heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string },
+ *   baseboard: null | { heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
  *   sectorId?: string|null,
  *   segments?: import('./spatialLayout.js').WallSegment[],
  * }} ProWallItem
@@ -35,18 +35,32 @@
  * @typedef {{
  *   kind: 'opening',
  *   id: string,
- *   typeId: 'door'|'window'|'niche'|'curtain'|'sink'|'counter',
+ *   typeId: string,
  *   order: number,
  *   hostWallId: string,
  *   offsetMeasureId: string,
  *   endOffsetMeasureId: string,
  *   dimMeasureIds: Record<string, string>,
+ *   position3d?: import('./wallPosition.js').WallPosition|null,
  * }} ProOpeningItem
  *
  * @typedef {ProWallItem|ProOpeningItem} ProSequenceItem
  */
 
 import { buildDimStepsForInstance } from './elementCatalog.js';
+import {
+  WALL_TECHNICAL_TYPES,
+  createWallPosition,
+  normalizeWallPosition,
+  wallPositionIds,
+  wallPositionSteps,
+  openingBoxSize,
+  wallDetailBoxSize,
+  resolveWallPosition,
+  POSITION_AXIS_ORDER,
+  POSITION_REFERENCES,
+  POSITION_ANCHORS,
+} from './wallPosition.js';
 import { headingVector } from './floorPlanLayout.js';
 
 /**
@@ -57,7 +71,15 @@ import { headingVector } from './floorPlanLayout.js';
  * parede-anfitriã — é tratado como elemento solto (só planta, sem elevação).
  * @type {string[]}
  */
-export const PRO_OPENING_TYPE_IDS = ['door', 'window', 'niche', 'curtain', 'sink', 'counter'];
+export const PRO_OPENING_TYPE_IDS = [
+  'door',
+  'window',
+  'niche',
+  'curtain',
+  'sink',
+  'counter',
+  ...Object.keys(WALL_TECHNICAL_TYPES),
+];
 
 /**
  * Dims do catálogo que representam a posição antiga (ex.: "distância até
@@ -192,6 +214,13 @@ export function addProOpening(session, typeId, hostWallId) {
   for (const entry of dimEntries) dimMeasureIds[entry.dimKey] = entry.step.id;
   if (typeId === 'sink') dimMeasureIds.body_height = `pro_sink_${order}_body_height`;
   if (typeId === 'counter') dimMeasureIds.slab_thickness = `pro_counter_${order}_slab_thickness`;
+  const technical = WALL_TECHNICAL_TYPES[typeId];
+  if (technical) {
+    for (const key of Object.keys(dimMeasureIds)) delete dimMeasureIds[key];
+    if (!technical.point)
+      for (const key of ['width', 'height', 'depth'])
+        dimMeasureIds[key] = `pro_${typeId}_${order}_${key}`;
+  }
   /** @type {ProOpeningItem} */
   const item = {
     kind: 'opening',
@@ -202,6 +231,9 @@ export function addProOpening(session, typeId, hostWallId) {
     offsetMeasureId: `pro_${typeId}_${order}_offset`,
     endOffsetMeasureId: `pro_${typeId}_${order}_end_offset`,
     dimMeasureIds,
+    ...(technical
+      ? { position3d: createWallPosition(`pro_${typeId}_${order}`, technical.point) }
+      : {}),
   };
   return {
     ok: true,
@@ -231,6 +263,9 @@ export function measureIdsOfItem(item) {
       item.ceilingDrop?.startMeasureId,
       item.ceilingDrop?.endMeasureId,
       item.ceilingDrop?.depthMeasureId,
+      item.ceilingDrop?.projectionMeasureId,
+      ...wallPositionIds(item.ceilingDrop?.position3d),
+      ...wallPositionIds(item.baseboard?.position3d),
       item.plumb?.deltaMeasureId,
       item.plumb?.heightMeasureId,
       item.baseboard?.startMeasureId,
@@ -264,12 +299,14 @@ export function measureIdsOfItem(item) {
  * @returns {string[]}
  */
 export function openingMeasureQueue(item) {
-  const ids = [item.offsetMeasureId];
-  if (item.endOffsetMeasureId) ids.push(item.endOffsetMeasureId);
+  const technical = Boolean(WALL_TECHNICAL_TYPES[item.typeId]);
+  const ids = technical ? wallPositionIds(item.position3d) : [item.offsetMeasureId];
+  if (!technical && item.endOffsetMeasureId) ids.push(item.endOffsetMeasureId);
   for (const id of Object.values(item.dimMeasureIds || {})) {
     if (typeof id === 'string' && id) ids.push(id);
   }
-  return ids;
+  if (!technical) ids.push(...wallPositionIds(item.position3d));
+  return [...new Set(ids)];
 }
 
 /**
@@ -405,6 +442,7 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
               startMeasureId: `pro_wall_${it.order}_ceiling_drop_start`,
               endMeasureId: `pro_wall_${it.order}_ceiling_drop_end`,
               depthMeasureId: `pro_wall_${it.order}_ceiling_drop_depth`,
+              projectionMeasureId: `pro_wall_${it.order}_ceiling_drop_projection`,
             }
           : null,
       };
@@ -470,6 +508,8 @@ export function wallDetailMeasureIds(wall, detail) {
       wall.ceilingDrop.startMeasureId,
       wall.ceilingDrop.endMeasureId,
       wall.ceilingDrop.depthMeasureId,
+      ...[wall.ceilingDrop.projectionMeasureId].filter((id) => typeof id === 'string'),
+      ...wallPositionIds(wall.ceilingDrop.position3d),
     ];
   }
   if (detail === 'plumb' && wall.plumb) {
@@ -481,6 +521,7 @@ export function wallDetailMeasureIds(wall, detail) {
       wall.baseboard.endMeasureId,
       wall.baseboard.heightMeasureId,
       wall.baseboard.thicknessMeasureId,
+      ...wallPositionIds(wall.baseboard.position3d),
     ].filter((id) => typeof id === 'string');
   }
   return [];
@@ -580,6 +621,7 @@ export function reopenProSequence(session) {
  *   id: string, typeId: string, hostWallId: string,
  *   offsetMm: number|null, point: ProPoint|null, wallHeading: number,
  *   dimsMm: Record<string, number|null>, warning: string|null,
+ *   normalHeading?: number, depthMm?: number|null, positioned3d?: boolean, point3d?: {x:number|null,y:number|null,z:number|null},
  * }} ProPositionedOpening
  * @typedef {{
  *   minX: number, minY: number, maxX: number, maxY: number, width: number, height: number,
@@ -908,6 +950,51 @@ export function walkProSequence(session) {
       });
       continue;
     }
+    if (op.position3d) {
+      const host = /** @type {ProWallItem} */ (
+        sequenceOf(session).find((it) => it.id === op.hostWallId)
+      );
+      const size = openingBoxSize(op, session.measures);
+      const box = resolveWallPosition(
+        op.position3d,
+        size,
+        { length: hostSeg.mm, height: resolveWallHeightMm(session, host) },
+        session.measures
+      );
+      const x = box.base.x ?? box.target.x;
+      const y = box.base.z ?? box.target.z;
+      const normalHeading =
+        hostSeg.heading +
+        (points.reduce((sum, p, i) => {
+          const q = points[(i + 1) % points.length];
+          return sum + p.x * q.y - q.x * p.y;
+        }, 0) >= 0
+          ? 90
+          : -90);
+      const along = headingVector(hostSeg.heading),
+        normal = headingVector(normalHeading);
+      openings.push({
+        id: op.id,
+        typeId: op.typeId,
+        hostWallId: op.hostWallId,
+        offsetMm: x,
+        point:
+          x != null && y != null
+            ? {
+                x: hostSeg.from.x + along.dx * x + normal.dx * y,
+                y: hostSeg.from.y + along.dy * x + normal.dy * y,
+              }
+            : null,
+        wallHeading: hostSeg.heading,
+        normalHeading,
+        depthMm: size.depth,
+        positioned3d: true,
+        point3d: { x, y: box.base.y ?? box.target.y, z: y },
+        dimsMm,
+        warning: box.issues.length ? box.issues.join(' ') : null,
+      });
+      continue;
+    }
     const offsetMm = resolveMm(session, op.offsetMeasureId);
     if (offsetMm == null) {
       openings.push({
@@ -943,7 +1030,71 @@ export function walkProSequence(session) {
     });
   }
 
-  const boundsMm = computeBounds(points.length ? points : [start]);
+  for (const wall of sequenceOf(session).filter((it) => it.kind === 'wall')) {
+    const segment = wallSegments.find((seg) => seg.id === wall.id);
+    if (!segment) continue;
+    for (const detail of /** @type {const} */ (['ceilingDrop', 'baseboard'])) {
+      const config = wall[detail]?.position3d;
+      if (!config) continue;
+      const size = wallDetailBoxSize(wall, detail, session.measures);
+      const box = resolveWallPosition(
+        config,
+        size,
+        { length: segment.mm, height: resolveWallHeightMm(session, wall) },
+        session.measures
+      );
+      const x = box.base.x,
+        y = box.base.z;
+      const normalHeading =
+        segment.heading +
+        (points.reduce((sum, p, i) => {
+          const q = points[(i + 1) % points.length];
+          return sum + p.x * q.y - q.x * p.y;
+        }, 0) >= 0
+          ? 90
+          : -90);
+      const along = headingVector(segment.heading),
+        normal = headingVector(normalHeading);
+      openings.push({
+        id: wall.id + ':' + detail,
+        typeId: detail === 'ceilingDrop' ? 'ceiling_drop' : 'baseboard',
+        hostWallId: wall.id,
+        offsetMm: x,
+        point:
+          x != null && y != null
+            ? {
+                x: segment.from.x + along.dx * x + normal.dx * y,
+                y: segment.from.y + along.dy * x + normal.dy * y,
+              }
+            : null,
+        wallHeading: segment.heading,
+        normalHeading,
+        depthMm: size.depth,
+        positioned3d: true,
+        point3d: { x, y: box.base.y, z: y },
+        dimsMm: { width: size.width, depth: size.depth, height: size.height },
+        warning: box.issues.length ? box.issues.join(' ') : null,
+      });
+    }
+  }
+  const footprintPoints = openings.flatMap((op) => {
+    if (!op.positioned3d || !op.point) return [];
+    const along = headingVector(op.wallHeading),
+      normal = headingVector(op.normalHeading ?? op.wallHeading + 90);
+    const w =
+      op.dimsMm.width ?? op.dimsMm.opening_width ?? op.dimsMm.outer ?? op.dimsMm.length ?? 0;
+    const depth = op.depthMm ?? 0;
+    return [
+      op.point,
+      { x: op.point.x + along.dx * w, y: op.point.y + along.dy * w },
+      { x: op.point.x + normal.dx * depth, y: op.point.y + normal.dy * depth },
+      {
+        x: op.point.x + along.dx * w + normal.dx * depth,
+        y: op.point.y + along.dy * w + normal.dy * depth,
+      },
+    ];
+  });
+  const boundsMm = computeBounds([...(points.length ? points : [start]), ...footprintPoints]);
   const ok = wallSegments.length > 0;
 
   return {
@@ -977,6 +1128,9 @@ export function walkProSequence(session) {
 
 /** @type {Record<string, string>} */
 export const OPENING_LABEL = {
+  ...Object.fromEntries(
+    Object.entries(WALL_TECHNICAL_TYPES).map(([key, value]) => [key, value.label])
+  ),
   door: 'Porta',
   window: 'Janela',
   niche: 'Nicho',
@@ -1082,7 +1236,10 @@ export const PRO_MANAGED_MODULE_IDS = [
  * @returns {boolean}
  */
 export function isProSequenceItemStepId(id) {
-  return /^pro_wall_\d+_/.test(id) || /^pro_(door|window|niche|curtain|sink|counter)_\d+_/.test(id);
+  return (
+    /^pro_wall_\d+_/.test(id) ||
+    PRO_OPENING_TYPE_IDS.some((type) => id.startsWith('pro_' + type + '_'))
+  );
 }
 
 /**
@@ -1115,7 +1272,7 @@ function wallHeightStep(wall) {
     kind: 'measure',
     title: `Parede ${wall.order} — pé-direito desta parede (piso → teto)`,
     why: `Altura livre desta face, do NPA até o teto. Use quando esta parede for diferente do pé-direito padrão do ambiente. Não é rebaixo: rebaixo é o degrau do forro que desce.`,
-    how: 'Do NPA até o teto acabado em 3 pontos desta parede (extremos + meio). Não meça o mesmo lugar 3 vezes. O mínimo é o controlante para piso–teto.',
+    how: 'Do piso acabado (NPA) até o teto alto, antes do rebaixo de gesso, em 3 pontos desta parede (extremos + meio). Não meça o mesmo lugar 3 vezes. O mínimo é o controlante para piso–teto.',
     toolTip:
       'D9 Pro vertical. Variação entre pontos é normal. Só recolete se um valor estiver absurdo (viga, furo).',
     unit: 'mm',
@@ -1136,8 +1293,8 @@ function ceilingDropSteps(wall) {
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: início`,
-      why: 'Forro/gesso que DESCE nesta parede (degrau), não o pé-direito. Onde o rebaixo começa, a partir do início desta parede.',
-      how: 'Do início da parede (mesmo ponto de referência usado no comprimento) até o início do rebaixo.',
+      why: 'Posição horizontal do gesso nesta parede. Início e fim usam o mesmo canto de referência; a largura é calculada por fim menos início.',
+      how: 'Meça na horizontal, do início da parede até onde começa o gesso. Se começa no próprio canto, informe 0. Use o mesmo sentido do comprimento da parede.',
       toolTip: 'Trena ao longo da parede. 3 leituras.',
       unit: 'mm',
       required: false,
@@ -1147,8 +1304,8 @@ function ceilingDropSteps(wall) {
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: fim`,
-      why: 'Onde o rebaixo termina, medido a partir do início desta parede.',
-      how: 'Do início da parede até o fim do rebaixo.',
+      why: 'A largura do rebaixo será fim menos início. Exemplo: início 500 mm e fim 2500 mm resultam em largura 2000 mm.',
+      how: 'Meça na horizontal, do MESMO início da parede até onde termina o gesso. Não informe só a largura. Se ocupa a parede toda, informe o comprimento da parede.',
       toolTip: 'Trena ao longo da parede. 3 leituras.',
       unit: 'mm',
       required: false,
@@ -1157,13 +1314,28 @@ function ceilingDropSteps(wall) {
       id: cd.depthMeasureId,
       section: 'B. Alturas',
       kind: 'measure',
-      title: `Parede ${wall.order} — rebaixo de teto: profundidade (queda)`,
-      why: 'Quanto o forro desce em relação ao teto alto desta parede. Pé-direito é a altura total; esta cota é só o degrau.',
-      how: 'Do teto original até a face inferior do rebaixo.',
+      title: `Parede ${wall.order} — rebaixo de teto: queda vertical (teto → gesso)`,
+      why: 'Queda é a altura do degrau. Piso ao gesso = pé-direito do teto alto menos queda. Exemplo: 2800 − 200 = 2600 mm livres sob o gesso.',
+      how: 'Meça na VERTICAL, do teto alto desta parede até a face inferior acabada do gesso. Informe só a queda, não a altura desde o piso. Use o teto alto como referência do pé-direito.',
       toolTip: 'D9 Pro vertical ou trena. 3 leituras.',
       unit: 'mm',
       required: false,
     },
+    ...(cd.projectionMeasureId
+      ? [
+          {
+            id: cd.projectionMeasureId,
+            section: 'B. Alturas',
+            kind: /** @type {const} */ ('measure'),
+            title: `Parede ${wall.order} — rebaixo de teto: profundidade (parede → borda)`,
+            why: 'Profundidade é quanto o forro avança para dentro do ambiente. É perpendicular à parede e aparece no corte lateral; a vista frontal mostra largura e queda.',
+            how: 'Meça na HORIZONTAL, da face acabada da parede até a borda frontal do gesso, em direção ao centro do ambiente. Exemplo: uma faixa que avança 600 mm tem profundidade 600 mm.',
+            toolTip: 'Trena ou laser na horizontal. 3 leituras do mesmo trecho.',
+            unit: /** @type {const} */ ('mm'),
+            required: false,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -1255,6 +1427,8 @@ function plumbSteps(wall) {
  */
 function openingSteps(op, hostWall) {
   const label = OPENING_LABEL[op.typeId] || op.typeId;
+  if (WALL_TECHNICAL_TYPES[op.typeId])
+    return [...wallPositionSteps(label + ' ' + op.order, op.position3d), ...technicalSizeSteps(op)];
   const hostLabel = hostWall ? `Parede ${hostWall.order}` : 'parede-anfitriã';
   /** @type {import('./guide.js').GuideStep} */
   const offsetStep = {
@@ -1295,7 +1469,10 @@ function openingSteps(op, hostWall) {
     const sill = dimSteps.find((step) => step.id === op.dimMeasureIds.sill_height);
     if (sill) sill.title = `Janela ${op.order} — piso até a base do vão (topo do peitoril)`;
   }
-  dimSteps.push(...hostedExtraSteps(op));
+  dimSteps.push(
+    ...hostedExtraSteps(op),
+    ...wallPositionSteps(label + ' ' + op.order, op.position3d)
+  );
   return op.endOffsetMeasureId
     ? [offsetStep, endOffsetStep, ...dimSteps]
     : [offsetStep, ...dimSteps];
@@ -1329,11 +1506,7 @@ export function proFieldPositionForStep(session, stepId) {
         return { itemLabel: `Parede ${item.order} — pé-direito próprio`, index: 1, total: 1 };
       }
       if (item.ceilingDrop) {
-        const order = [
-          item.ceilingDrop.startMeasureId,
-          item.ceilingDrop.endMeasureId,
-          item.ceilingDrop.depthMeasureId,
-        ];
+        const order = wallDetailMeasureIds(item, 'ceilingDrop');
         const idx = order.indexOf(stepId);
         if (idx >= 0) {
           return {
@@ -1395,7 +1568,7 @@ function proGlobalSteps() {
       kind: 'measure',
       title: 'Pé-direito padrão do ambiente',
       why: 'Usado em toda parede que não tiver um pé-direito próprio marcado — evita medir altura em toda parede quando o teto é uniforme. O mínimo dos 3 pontos é o que o piso–teto precisa caber.',
-      how: 'Do NPA (piso acabado) até o teto acabado em 3 pontos distintos da corrida de armários: um extremo, o meio da área de trabalho, o outro extremo. Não meça o mesmo lugar 3 vezes.',
+      how: 'Do NPA (piso acabado) até o teto alto, antes do rebaixo de gesso, em 3 pontos distintos da corrida de armários: um extremo, o meio da área de trabalho, o outro extremo. Não meça o mesmo lugar 3 vezes.',
       toolTip:
         'D9 Pro vertical. Ponto 1 e 3 nos extremos da corrida; ponto 2 no meio. Variação entre pontos é normal (laje/piso). Só recolete se um valor estiver absurdo (viga, furo).',
       unit: 'mm',
@@ -1424,9 +1597,17 @@ export function stepsFromProSequence(session) {
     if (item.kind === 'wall') {
       out.push(wallLengthStep(item));
       if (item.heightMeasureId) out.push(wallHeightStep(item));
-      if (item.ceilingDrop) out.push(...ceilingDropSteps(item));
+      if (item.ceilingDrop)
+        out.push(
+          ...ceilingDropSteps(item),
+          ...wallPositionSteps('Rebaixo Parede ' + item.order, item.ceilingDrop.position3d)
+        );
       if (item.plumb) out.push(...plumbSteps(item));
-      if (item.baseboard) out.push(...baseboardSteps(item));
+      if (item.baseboard)
+        out.push(
+          ...baseboardSteps(item),
+          ...wallPositionSteps('Rodapé Parede ' + item.order, item.baseboard.position3d)
+        );
     } else if (item.kind === 'opening') {
       out.push(...openingSteps(item, wallsById.get(item.hostWallId)));
     }
@@ -1586,6 +1767,21 @@ function normalizeSubMeasureGroup(raw, keys) {
   return out;
 }
 
+/** @param {Record<string, unknown>} raw @param {number} order */
+function normalizeCeilingDropGroup(raw, order) {
+  const group = normalizeSubMeasureGroup(raw, ['startMeasureId', 'endMeasureId', 'depthMeasureId']);
+  return group
+    ? {
+        ...group,
+        position3d: normalizeWallPosition(raw.position3d),
+        projectionMeasureId:
+          typeof raw.projectionMeasureId === 'string' && raw.projectionMeasureId
+            ? raw.projectionMeasureId
+            : `pro_wall_${order}_ceiling_drop_projection`,
+      }
+    : null;
+}
+
 /**
  * Sanitiza session.proSequence restaurado de storage: descarta itens com
  * forma inválida em vez de deixar dado corrompido quebrar o motor
@@ -1618,11 +1814,7 @@ export function normalizeProSequence(raw) {
         turnDirection: rec.turnDirection === 'right' ? 'right' : 'left',
         heightMeasureId: typeof rec.heightMeasureId === 'string' ? rec.heightMeasureId : null,
         ceilingDrop: /** @type {ProWallItem['ceilingDrop']} */ (
-          normalizeSubMeasureGroup(/** @type {Record<string,unknown>} */ (rec.ceilingDrop), [
-            'startMeasureId',
-            'endMeasureId',
-            'depthMeasureId',
-          ])
+          normalizeCeilingDropGroup(/** @type {Record<string,unknown>} */ (rec.ceilingDrop), order)
         ),
         plumb: /** @type {ProWallItem['plumb']} */ (
           normalizeSubMeasureGroup(/** @type {Record<string,unknown>} */ (rec.plumb), [
@@ -1664,6 +1856,7 @@ export function normalizeProSequence(raw) {
           rec.dimMeasureIds && typeof rec.dimMeasureIds === 'object'
             ? { .../** @type {Record<string,string>} */ (rec.dimMeasureIds) }
             : {},
+        position3d: normalizeWallPosition(rec.position3d),
       });
     }
   }
@@ -1678,7 +1871,134 @@ function normalizeBaseboardGroup(raw) {
   for (const key of ['startMeasureId', 'endMeasureId']) {
     if (typeof rec?.[key] === 'string' && rec[key].trim()) base[key] = rec[key].trim();
   }
-  return base;
+  return base ? { ...base, position3d: normalizeWallPosition(rec?.position3d) } : base;
+}
+
+/** @param {ProOpeningItem} op @returns {import('./guide.js').GuideStep[]} */
+function technicalSizeSteps(op) {
+  return ['width', 'height', 'depth']
+    .filter((key) => op.dimMeasureIds[key])
+    .map((key) => ({
+      id: op.dimMeasureIds[key],
+      section: 'A. Dimensões do elemento',
+      kind: 'measure',
+      unit: 'mm',
+      required: true,
+      title:
+        (OPENING_LABEL[op.typeId] || op.typeId) +
+        ' ' +
+        op.order +
+        ' — ' +
+        { width: 'largura da peça', height: 'altura da peça', depth: 'profundidade da peça' }[key],
+      why: 'Tamanho físico do elemento; sua posição na parede é medida separadamente. Não informe distância ao piso ou ao canto aqui.',
+      how:
+        key === 'width'
+          ? 'De uma borda lateral à outra.'
+          : key === 'height'
+            ? 'Da base ao topo da própria peça.'
+            : 'Da face traseira à face frontal da própria peça, perpendicularmente à parede.',
+      toolTip: '3 leituras da mesma dimensão.',
+    }));
+}
+
+/** @param {import('./session.js').Session} session @param {string} itemId @param {string|null} detail */
+export function findPositionSubject(session, itemId, detail = null) {
+  const item = sequenceOf(session).find((it) => it.id === itemId);
+  if (!item) return null;
+  if (item.kind === 'opening' && !detail)
+    return {
+      item,
+      subject: item,
+      wall: sequenceOf(session).find((it) => it.kind === 'wall' && it.id === item.hostWallId),
+      label: (OPENING_LABEL[item.typeId] || item.typeId) + ' ' + item.order,
+      prefix: 'pro_' + item.typeId + '_' + item.order,
+    };
+  if (item.kind === 'wall' && (detail === 'ceilingDrop' || detail === 'baseboard') && item[detail])
+    return {
+      item,
+      subject: item[detail],
+      wall: item,
+      label: (detail === 'ceilingDrop' ? 'Rebaixo' : 'Rodapé') + ' Parede ' + item.order,
+      prefix:
+        'pro_wall_' + item.order + '_' + (detail === 'ceilingDrop' ? 'ceiling_drop' : 'baseboard'),
+    };
+  return null;
+}
+/** @param {import('./session.js').Session} session @param {string} measureId */
+export function findPositionMeasure(session, measureId) {
+  for (const item of sequenceOf(session))
+    for (const detail of item.kind === 'wall' ? ['ceilingDrop', 'baseboard'] : [null]) {
+      const found = findPositionSubject(session, item.id, detail);
+      if (!found?.subject.position3d) continue;
+      const position = found.subject.position3d;
+      const axis = POSITION_AXIS_ORDER.find((axis) => position[axis].measureId === measureId);
+      if (axis) return { ...found, detail, axis, config: found.subject.position3d[axis] };
+    }
+  return null;
+}
+/** @param {import('./session.js').Session} session @param {string} itemId @param {string|null} detail
+ * @param {import('./wallPosition.js').PositionAxis|null} axis @param {{reference:string,anchor:'min'|'center'|'max'}|null} config */
+export function configureProPosition(session, itemId, detail = null, axis = null, config = null) {
+  const found = findPositionSubject(session, itemId, detail);
+  if (!found) return { ok: false, session, ids: [] };
+  const previous = found.subject.position3d;
+  let position =
+    previous ||
+    createWallPosition(
+      found.prefix,
+      found.item.kind === 'opening' && Boolean(WALL_TECHNICAL_TYPES[found.item.typeId]?.point)
+    );
+  if (axis && !POSITION_AXIS_ORDER.includes(axis)) return { ok: false, session, ids: [] };
+  if (!previous && detail === 'ceilingDrop')
+    position = { ...position, y: { ...position.y, reference: 'ceiling', anchor: 'max' } };
+  if (axis && config) {
+    if (
+      !Object.hasOwn(POSITION_REFERENCES[axis], config.reference) ||
+      !Object.hasOwn(POSITION_ANCHORS[axis], config.anchor)
+    )
+      return { ok: false, session, ids: [] };
+    if (position[axis].reference !== config.reference || position[axis].anchor !== config.anchor) {
+      session = {
+        ...stripMeasureIds(session, [position[axis].measureId]),
+        currentStepId: session.currentStepId,
+      };
+      position = { ...position, [axis]: { ...position[axis], ...config } };
+    }
+  }
+  const proSequence = sequenceOf(session).map((item) =>
+    item.id !== itemId
+      ? item
+      : detail
+        ? { ...item, [detail]: { ...found.subject, position3d: position } }
+        : { ...item, position3d: position }
+  );
+  return {
+    ok: true,
+    session: { ...session, proSequence },
+    ids: axis ? [position[axis].measureId] : wallPositionIds(position),
+  };
+}
+
+/** @param {import('./session.js').Session} session @param {string} itemId */
+export function enableProElementSize(session, itemId) {
+  const item = sequenceOf(session).find((it) => it.kind === 'opening' && it.id === itemId);
+  if (!item || item.kind !== 'opening') return { ok: false, session, ids: [] };
+  const keys = WALL_TECHNICAL_TYPES[item.typeId]
+    ? ['width', 'height', 'depth']
+    : [item.dimMeasureIds.depth ? 'depth' : 'body_depth'];
+  const dims = { ...item.dimMeasureIds };
+  for (const key of keys)
+    if (!dims[key]) dims[key] = 'pro_' + item.typeId + '_' + item.order + '_' + key;
+  return {
+    ok: true,
+    session: {
+      ...session,
+      proSequence: sequenceOf(session).map((it) =>
+        it.id === itemId ? { ...item, dimMeasureIds: dims } : it
+      ),
+    },
+    ids: keys.map((key) => dims[key]),
+  };
 }
 
 /** Additional dimensions specific to the positioned professional elements.
@@ -1687,6 +2007,11 @@ function normalizeBaseboardGroup(raw) {
  */
 function hostedExtraSteps(op) {
   const definitions = [
+    {
+      key: 'body_depth',
+      title: 'profundidade física da peça',
+      how: 'Da face traseira até a face frontal da própria peça, perpendicularmente à parede. Não inclua a distância entre parede e peça.',
+    },
     {
       key: 'body_height',
       title: 'altura do corpo da cuba',

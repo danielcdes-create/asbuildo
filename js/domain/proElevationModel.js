@@ -1,5 +1,15 @@
 // @ts-check
 import { resolveMm, resolveWallHeightMm, OPENING_LABEL } from './proSequence.js';
+import {
+  openingBoxSize,
+  wallDetailBoxSize,
+  resolveWallPosition,
+  POSITION_AXIS_ORDER,
+  POSITION_REFERENCES,
+  POSITION_ANCHORS,
+  positionMm,
+  WALL_TECHNICAL_TYPES,
+} from './wallPosition.js';
 import { fmtMm } from './floorPlanView.js';
 
 /** Measured geometry plus explicit missing data and consistency checks.
@@ -11,13 +21,41 @@ export function buildProElevationModel(session, wall) {
   const height = resolveWallHeightMm(session, wall);
   /** @type {string[]} */
   const notices = [];
-  /** @type {{start:number,end:number,depth:number}|null} */
+  /** @type {{start:number,end:number,depth:number,projection:number|null,bottom:number|null,top:number|null,y:number|null,positioned:boolean}|null} */
   let drop = null;
   if (wall.ceilingDrop) {
     const d = wall.ceilingDrop;
-    const start = resolveMm(session, d.startMeasureId);
-    const end = resolveMm(session, d.endMeasureId);
+    let start = resolveMm(session, d.startMeasureId);
+    let end = resolveMm(session, d.endMeasureId);
     const depth = resolveMm(session, d.depthMeasureId);
+    let bottom = height != null && depth != null ? height - depth : null;
+    let top = height;
+    /** @type {number|null} */ let y = null;
+    if (d.position3d) {
+      const size = wallDetailBoxSize(wall, 'ceilingDrop', session.measures);
+      const placed = resolveWallPosition(
+        d.position3d,
+        size,
+        { length: width, height },
+        session.measures
+      );
+      start = placed.base.x;
+      end = start != null && size.width != null ? start + size.width : null;
+      bottom = placed.base.y;
+      top = bottom != null && depth != null ? bottom + depth : null;
+      y = placed.base.z;
+      notices.push(
+        ...placed.missing.map((text) => 'Rebaixo de gesso: falta medir ' + text + '.'),
+        ...placed.issues
+      );
+    }
+    const projection = d.projectionMeasureId ? resolveMm(session, d.projectionMeasureId) : null;
+    if (projection == null)
+      notices.push(
+        'Rebaixo de gesso: falta medir profundidade horizontal (parede até borda). A vista frontal usa início, fim e queda.'
+      );
+    else if (projection <= 0)
+      notices.push('Rebaixo de gesso: profundidade horizontal deve ser maior que zero.');
     const missing = [
       [start, 'início'],
       [end, 'fim'],
@@ -26,27 +64,42 @@ export function buildProElevationModel(session, wall) {
       .filter(([value]) => value == null)
       .map(([, label]) => label);
     if (missing.length) notices.push('Rebaixo de gesso: falta medir ' + missing.join(', ') + '.');
-    else if (start != null && end != null && depth != null) {
+    else if (start != null && end != null && depth != null && (!d.position3d || bottom != null)) {
       if (
         start < 0 ||
         end <= start ||
         depth <= 0 ||
         (width != null && end > width) ||
-        (height != null && depth >= height)
+        (height != null && (depth >= height || (top != null && top > height))) ||
+        (bottom != null && bottom < 0)
       ) {
         notices.push(
           'Rebaixo de gesso: medidas incompatíveis com a parede. Confira início, fim e queda.'
         );
       } else {
-        drop = { start, end, depth };
+        drop = {
+          start,
+          end,
+          depth,
+          bottom,
+          top,
+          y,
+          positioned: Boolean(d.position3d),
+          projection: projection != null && projection > 0 ? projection : null,
+        };
         notices.push(
           'Rebaixo de gesso: início ' +
             fmtMm(start) +
             '; fim ' +
             fmtMm(end) +
+            '; largura ' +
+            fmtMm(end - start) +
             '; queda ' +
             fmtMm(depth) +
-            (height != null ? '; piso ao gesso ' + fmtMm(height - depth) + ' (calculado).' : '.')
+            (projection != null && projection > 0
+              ? '; profundidade horizontal ' + fmtMm(projection)
+              : '') +
+            (bottom != null ? '; piso ao gesso ' + fmtMm(bottom) + ' (calculado).' : '.')
         );
       }
     }
@@ -59,6 +112,15 @@ export function buildProElevationModel(session, wall) {
       const dims = {};
       for (const [key, id] of Object.entries(item.dimMeasureIds))
         dims[key] = resolveMm(session, id);
+      if (item.position3d)
+        return positionedOpeningModel(
+          session,
+          item,
+          width,
+          height,
+          drop,
+          Boolean(wall.ceilingDrop)
+        );
       const x0 = resolveMm(session, item.offsetMeasureId);
       const w = dims.width ?? dims.opening_width ?? dims.outer ?? dims.length ?? null;
       /** @type {string[]} */
@@ -102,7 +164,8 @@ export function buildProElevationModel(session, wall) {
       }
       const x1 = x0 != null && w != null ? x0 + w : null;
       const belowDrop = drop && x0 != null && x1 != null && x0 < drop.end && x1 > drop.start;
-      const localCeiling = height != null ? height - (belowDrop && drop ? drop.depth : 0) : null;
+      const localCeiling =
+        height != null ? (belowDrop && drop ? (drop.bottom ?? height - drop.depth) : height) : null;
       if (x0 != null && x1 != null && (x0 < 0 || x1 <= x0 || (width != null && x1 > width)))
         issues.push('ultrapassa a parede ou tem largura inválida');
       if (
@@ -168,6 +231,7 @@ export function buildProElevationModel(session, wall) {
         }
       }
       return {
+        point: false,
         id: item.id,
         typeId: item.typeId,
         label: (OPENING_LABEL[item.typeId] || item.typeId) + ' ' + item.order,
@@ -192,4 +256,81 @@ export function buildProElevationModel(session, wall) {
       };
     });
   return { width, height, drop, notices, items };
+}
+
+/** @param {import('./session.js').Session} session @param {import('./proSequence.js').ProOpeningItem} item
+ * @param {number|null} width @param {number|null} height @param {{start:number,end:number,bottom:number|null}|null} drop @param {boolean} hasDrop */
+function positionedOpeningModel(session, item, width, height, drop, hasDrop) {
+  const size = openingBoxSize(item, session.measures);
+  const position = /** @type {import('./wallPosition.js').WallPosition} */ (item.position3d);
+  const box = resolveWallPosition(position, size, { length: width, height }, session.measures);
+  const missing = [...box.missing];
+  const issues = [...box.issues];
+  const point = size.width == null || size.height == null;
+  if (point && !WALL_TECHNICAL_TYPES[item.typeId]?.point)
+    missing.push('largura e altura da peça para desenhar seu contorno');
+  const x0 = box.base.x ?? box.target.x;
+  const y0 = box.base.y ?? box.target.y;
+  const x1 = x0 != null ? x0 + (size.width || 0) : null;
+  const y1 = y0 != null ? y0 + (size.height || 0) : null;
+  const dims = Object.fromEntries(
+    Object.entries(item.dimMeasureIds).map(([key, id]) => [key, positionMm(session.measures, id)])
+  );
+  const details = POSITION_AXIS_ORDER.map((axis) => {
+    const c = position[axis];
+    const value = positionMm(session.measures, c.measureId);
+    return (
+      axis.toUpperCase() +
+      ' · ' +
+      POSITION_REFERENCES[axis][c.reference] +
+      ' → ' +
+      POSITION_ANCHORS[axis][c.anchor] +
+      ': ' +
+      (value == null ? 'pendente' : fmtMm(value))
+    );
+  });
+  if (size.width != null) details.push('Largura: ' + fmtMm(size.width));
+  if (size.height != null) details.push('Altura da peça: ' + fmtMm(size.height));
+  if (size.depth != null) details.push('Profundidade da peça: ' + fmtMm(size.depth));
+  if (point) details.push('Símbolo de posição; dimensões da peça não medidas.');
+  if (box.base.x != null)
+    details.push('Canto inicial à borda: ' + fmtMm(box.base.x) + ' (calculado)');
+  if (box.base.x != null && size.width != null && width != null)
+    details.push(
+      'Borda ao canto final: ' + fmtMm(width - box.base.x - size.width) + ' (calculado)'
+    );
+  if (box.base.y != null) details.push('Piso à base: ' + fmtMm(box.base.y) + ' (calculado)');
+  const localCeiling =
+    drop && x0 != null && x1 != null && x0 < drop.end && x1 > drop.start ? drop.bottom : height;
+  const topGap =
+    y1 != null && localCeiling != null && !point && (!hasDrop || drop) ? localCeiling - y1 : null;
+  if (topGap != null) {
+    details.push('Topo ao teto/gesso: ' + fmtMm(topGap) + ' (calculado)');
+    if (topGap < 0) issues.push('O topo ultrapassa o teto ou rebaixo neste trecho.');
+  } else if (hasDrop && !drop) details.push('Topo ao teto: indisponível até conferir o rebaixo');
+  if (item.typeId === 'window' && dims.top_gap != null) {
+    details.push('Conferência medida: ' + fmtMm(dims.top_gap));
+    if (topGap != null && (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > 15))
+      issues.push(
+        'A distância superior medida não confere com a posição e a altura do vão (tolerância 15 mm).'
+      );
+  }
+  return {
+    id: item.id,
+    typeId: item.typeId,
+    label: (OPENING_LABEL[item.typeId] || item.typeId) + ' ' + item.order,
+    x0,
+    x1,
+    y0,
+    y1,
+    width: size.width,
+    dims,
+    topGap,
+    missing,
+    issues,
+    details,
+    point,
+    drawable:
+      x0 != null && y0 != null && (!point || (box.target.x != null && box.target.y != null)),
+  };
 }

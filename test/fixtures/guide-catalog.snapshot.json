@@ -5847,19 +5847,19 @@
     "width_1": {
       "role": "width",
       "label": "Largura zona 1",
-      "axis": "Y",
+      "axis": "X",
       "fromNPA": false
     },
     "width_2": {
       "role": "width",
       "label": "Largura zona 2",
-      "axis": "Y",
+      "axis": "X",
       "fromNPA": false
     },
     "width_3": {
       "role": "width",
       "label": "Largura zona 3",
-      "axis": "Y",
+      "axis": "X",
       "fromNPA": false
     },
     "diagonal_1": {
@@ -5937,99 +5937,99 @@
     "baseboard_height": {
       "role": "height",
       "label": "Altura Rodapé 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "baseboard_1"
     },
     "baseboard_thickness": {
       "role": "depth",
       "label": "Espessura Rodapé 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "baseboard_1"
     },
     "ceiling_corner_1": {
       "role": "ceiling",
       "label": "Pé-direito canto 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_corner_2": {
       "role": "ceiling",
       "label": "Pé-direito canto 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_corner_3": {
       "role": "ceiling",
       "label": "Pé-direito canto 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_corner_4": {
       "role": "ceiling",
       "label": "Pé-direito canto 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_corner_5": {
       "role": "ceiling",
       "label": "Pé-direito canto 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_corner_6": {
       "role": "ceiling",
       "label": "Pé-direito canto 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_center": {
       "role": "ceiling",
       "label": "Pé-direito",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_near_pillar": {
       "role": "ceiling",
       "label": "Pé-direito",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_1": {
       "role": "ceiling",
       "label": "Pé-direito meio P1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_2": {
       "role": "ceiling",
       "label": "Pé-direito meio P2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_3": {
       "role": "ceiling",
       "label": "Pé-direito meio P3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_4": {
       "role": "ceiling",
       "label": "Pé-direito meio P4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_5": {
       "role": "ceiling",
       "label": "Pé-direito meio P5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_wall_mid_6": {
       "role": "ceiling",
       "label": "Pé-direito meio P6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_1_width": {
@@ -6042,7 +6042,7 @@
     "door_1_height": {
       "role": "height",
       "label": "Altura Porta 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "door"
     },
@@ -6055,7 +6055,7 @@
     "door_1_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_1_diagonal_1": {
@@ -6079,7 +6079,7 @@
     "door_2_height": {
       "role": "height",
       "label": "Altura Porta 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_2_to_corner": {
@@ -6091,7 +6091,7 @@
     "door_2_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_2_diagonal_1": {
@@ -6115,7 +6115,7 @@
     "door_3_height": {
       "role": "height",
       "label": "Altura Porta 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_3_to_corner": {
@@ -6127,7 +6127,7 @@
     "door_3_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_3_diagonal_1": {
@@ -6151,7 +6151,7 @@
     "door_4_height": {
       "role": "height",
       "label": "Altura Porta 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_4_to_corner": {
@@ -6163,7 +6163,7 @@
     "door_4_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_4_diagonal_1": {
@@ -6187,7 +6187,7 @@
     "door_5_height": {
       "role": "height",
       "label": "Altura Porta 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_5_to_corner": {
@@ -6199,7 +6199,7 @@
     "door_5_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 5",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_5_diagonal_1": {
@@ -6223,7 +6223,7 @@
     "door_6_height": {
       "role": "height",
       "label": "Altura Porta 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "door_6_to_corner": {
@@ -6235,7 +6235,7 @@
     "door_6_thickness": {
       "role": "depth",
       "label": "Espessura vão Porta 6",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "door_6_diagonal_1": {
@@ -6253,13 +6253,13 @@
     "window_1_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_1_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false,
       "group": "window"
     },
@@ -6279,7 +6279,7 @@
     "window_1_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_1_diagonal_1": {
@@ -6297,13 +6297,13 @@
     "window_2_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_2_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "window_2_width": {
@@ -6321,7 +6321,7 @@
     "window_2_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_2_diagonal_1": {
@@ -6339,13 +6339,13 @@
     "window_3_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_3_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "window_3_width": {
@@ -6363,7 +6363,7 @@
     "window_3_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_3_diagonal_1": {
@@ -6381,13 +6381,13 @@
     "window_4_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_4_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "window_4_width": {
@@ -6405,7 +6405,7 @@
     "window_4_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_4_diagonal_1": {
@@ -6423,13 +6423,13 @@
     "window_5_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_5_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "window_5_width": {
@@ -6447,7 +6447,7 @@
     "window_5_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 5",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_5_diagonal_1": {
@@ -6465,13 +6465,13 @@
     "window_6_sill_height": {
       "role": "height",
       "label": "Peitoril Janela 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "window_6_opening_height": {
       "role": "height",
       "label": "Altura vão Janela 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "window_6_width": {
@@ -6489,7 +6489,7 @@
     "window_6_thickness": {
       "role": "depth",
       "label": "Espessura vão Janela 6",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "window_6_diagonal_1": {
@@ -6514,7 +6514,7 @@
     "pillar_1_depth": {
       "role": "depth",
       "label": "Profundidade Pilar 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "pillar"
     },
@@ -6545,7 +6545,7 @@
     "pillar_2_depth": {
       "role": "depth",
       "label": "Profundidade Pilar 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "pillar_2_to_wall_a": {
@@ -6575,7 +6575,7 @@
     "pillar_3_depth": {
       "role": "depth",
       "label": "Profundidade Pilar 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "pillar_3_to_wall_a": {
@@ -6605,7 +6605,7 @@
     "pillar_4_depth": {
       "role": "depth",
       "label": "Profundidade Pilar 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "pillar_4_to_wall_a": {
@@ -6629,13 +6629,13 @@
     "ceiling_drop_1_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_drop_1_drop_depth": {
       "role": "height",
       "label": "Prof. Rebaixo 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ceiling_drop_1_plan_length": {
@@ -6647,19 +6647,19 @@
     "ceiling_drop_1_plan_width": {
       "role": "width",
       "label": "Larg. em planta Rebaixo 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ceiling_drop_2_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_drop_2_drop_depth": {
       "role": "height",
       "label": "Prof. Rebaixo 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ceiling_drop_2_plan_length": {
@@ -6671,19 +6671,19 @@
     "ceiling_drop_2_plan_width": {
       "role": "width",
       "label": "Larg. em planta Rebaixo 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ceiling_drop_3_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_drop_3_drop_depth": {
       "role": "height",
       "label": "Prof. Rebaixo 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ceiling_drop_3_plan_length": {
@@ -6695,19 +6695,19 @@
     "ceiling_drop_3_plan_width": {
       "role": "width",
       "label": "Larg. em planta Rebaixo 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ceiling_drop_4_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ceiling_drop_4_drop_depth": {
       "role": "height",
       "label": "Prof. Rebaixo 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ceiling_drop_4_plan_length": {
@@ -6719,7 +6719,7 @@
     "ceiling_drop_4_plan_width": {
       "role": "width",
       "label": "Larg. em planta Rebaixo 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "counter_1_length": {
@@ -6732,14 +6732,14 @@
     "counter_1_depth": {
       "role": "depth",
       "label": "Profundidade Bancada 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "counter"
     },
     "counter_1_height": {
       "role": "height",
       "label": "Altura Bancada 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "counter"
     },
@@ -6752,13 +6752,13 @@
     "counter_2_depth": {
       "role": "depth",
       "label": "Profundidade Bancada 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "counter_2_height": {
       "role": "height",
       "label": "Altura Bancada 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "counter_3_length": {
@@ -6770,13 +6770,13 @@
     "counter_3_depth": {
       "role": "depth",
       "label": "Profundidade Bancada 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "counter_3_height": {
       "role": "height",
       "label": "Altura Bancada 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "counter_4_length": {
@@ -6788,13 +6788,13 @@
     "counter_4_depth": {
       "role": "depth",
       "label": "Profundidade Bancada 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "counter_4_height": {
       "role": "height",
       "label": "Altura Bancada 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "fridge_1_width": {
@@ -6807,14 +6807,14 @@
     "fridge_1_depth": {
       "role": "depth",
       "label": "Profundidade Geladeira 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "fridge"
     },
     "fridge_1_height": {
       "role": "height",
       "label": "Altura Geladeira 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "fridge"
     },
@@ -6827,13 +6827,13 @@
     "fridge_2_depth": {
       "role": "depth",
       "label": "Profundidade Geladeira 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "fridge_2_height": {
       "role": "height",
       "label": "Altura Geladeira 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "stove_1_width": {
@@ -6858,7 +6858,7 @@
     "sink_1_height": {
       "role": "height",
       "label": "Altura Pia 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "sink_2_outer": {
@@ -6870,91 +6870,91 @@
     "sink_2_height": {
       "role": "height",
       "label": "Altura Pia 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_1_height": {
       "role": "height",
       "label": "Altura Tomada 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_2_height": {
       "role": "height",
       "label": "Altura Tomada 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_3_height": {
       "role": "height",
       "label": "Altura Tomada 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_4_height": {
       "role": "height",
       "label": "Altura Tomada 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_5_height": {
       "role": "height",
       "label": "Altura Tomada 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_6_height": {
       "role": "height",
       "label": "Altura Tomada 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_7_height": {
       "role": "height",
       "label": "Altura Tomada 7",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "outlet_8_height": {
       "role": "height",
       "label": "Altura Tomada 8",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_1_height": {
       "role": "height",
       "label": "Altura Interruptor 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_2_height": {
       "role": "height",
       "label": "Altura Interruptor 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_3_height": {
       "role": "height",
       "label": "Altura Interruptor 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_4_height": {
       "role": "height",
       "label": "Altura Interruptor 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_5_height": {
       "role": "height",
       "label": "Altura Interruptor 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "switch_6_height": {
       "role": "height",
       "label": "Altura Interruptor 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "panel_1_width": {
@@ -6966,13 +6966,13 @@
     "panel_1_height": {
       "role": "height",
       "label": "Altura caixa quadro 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "panel_1_height_npa": {
       "role": "height",
       "label": "Base quadro 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "panel_2_width": {
@@ -6984,13 +6984,13 @@
     "panel_2_height": {
       "role": "height",
       "label": "Altura caixa quadro 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "panel_2_height_npa": {
       "role": "height",
       "label": "Base quadro 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "panel_3_width": {
@@ -7002,81 +7002,81 @@
     "panel_3_height": {
       "role": "height",
       "label": "Altura caixa quadro 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "panel_3_height_npa": {
       "role": "height",
       "label": "Base quadro 3 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "baseboard_1_height": {
       "role": "height",
       "label": "Altura Rodapé 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "baseboard_1"
     },
     "baseboard_1_thickness": {
       "role": "depth",
       "label": "Espessura Rodapé 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "baseboard_1"
     },
     "baseboard_2_height": {
       "role": "height",
       "label": "Altura Rodapé 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "baseboard_2"
     },
     "baseboard_2_thickness": {
       "role": "depth",
       "label": "Espessura Rodapé 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "baseboard_2"
     },
     "baseboard_3_height": {
       "role": "height",
       "label": "Altura Rodapé 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "baseboard_3"
     },
     "baseboard_3_thickness": {
       "role": "depth",
       "label": "Espessura Rodapé 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "baseboard_3"
     },
     "baseboard_4_height": {
       "role": "height",
       "label": "Altura Rodapé 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "baseboard_4"
     },
     "baseboard_4_thickness": {
       "role": "depth",
       "label": "Espessura Rodapé 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "baseboard_4"
     },
     "floor_level_1_h1": {
       "role": "level",
       "label": "Cota piso h1 (par 1)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_1_h2": {
       "role": "level",
       "label": "Cota piso h2 (par 1)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_1_L": {
@@ -7088,13 +7088,13 @@
     "floor_level_2_h1": {
       "role": "level",
       "label": "Cota piso h1 (par 2)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_2_h2": {
       "role": "level",
       "label": "Cota piso h2 (par 2)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_2_L": {
@@ -7106,13 +7106,13 @@
     "floor_level_3_h1": {
       "role": "level",
       "label": "Cota piso h1 (par 3)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_3_h2": {
       "role": "level",
       "label": "Cota piso h2 (par 3)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_3_L": {
@@ -7124,13 +7124,13 @@
     "floor_level_4_h1": {
       "role": "level",
       "label": "Cota piso h1 (par 4)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_4_h2": {
       "role": "level",
       "label": "Cota piso h2 (par 4)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "floor_level_4_L": {
@@ -7148,7 +7148,7 @@
     "wall_plumb_1_height": {
       "role": "height",
       "label": "H desaprumo 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "wall_plumb_2_delta_x": {
@@ -7160,7 +7160,7 @@
     "wall_plumb_2_height": {
       "role": "height",
       "label": "H desaprumo 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "wall_plumb_3_delta_x": {
@@ -7172,7 +7172,7 @@
     "wall_plumb_3_height": {
       "role": "height",
       "label": "H desaprumo 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "wall_plumb_4_delta_x": {
@@ -7184,7 +7184,7 @@
     "wall_plumb_4_height": {
       "role": "height",
       "label": "H desaprumo 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_1_opening_width": {
@@ -7196,19 +7196,19 @@
     "curtain_1_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_1_drop_height": {
       "role": "height",
       "label": "Queda cortina 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_1_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_1_side_left": {
@@ -7226,7 +7226,7 @@
     "curtain_1_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "curtain_2_opening_width": {
@@ -7238,19 +7238,19 @@
     "curtain_2_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_2_drop_height": {
       "role": "height",
       "label": "Queda cortina 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_2_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_2_side_left": {
@@ -7268,7 +7268,7 @@
     "curtain_2_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "curtain_3_opening_width": {
@@ -7280,19 +7280,19 @@
     "curtain_3_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_3_drop_height": {
       "role": "height",
       "label": "Queda cortina 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_3_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_3_side_left": {
@@ -7310,7 +7310,7 @@
     "curtain_3_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "curtain_4_opening_width": {
@@ -7322,19 +7322,19 @@
     "curtain_4_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_4_drop_height": {
       "role": "height",
       "label": "Queda cortina 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_4_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_4_side_left": {
@@ -7352,7 +7352,7 @@
     "curtain_4_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "curtain_5_opening_width": {
@@ -7364,19 +7364,19 @@
     "curtain_5_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_5_drop_height": {
       "role": "height",
       "label": "Queda cortina 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_5_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_5_side_left": {
@@ -7394,7 +7394,7 @@
     "curtain_5_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 5",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "curtain_6_opening_width": {
@@ -7406,19 +7406,19 @@
     "curtain_6_opening_height": {
       "role": "height",
       "label": "Altura vão cortina 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "curtain_6_drop_height": {
       "role": "height",
       "label": "Queda cortina 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_6_track_height": {
       "role": "height",
       "label": "Altura trilho cortina 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "curtain_6_side_left": {
@@ -7436,7 +7436,7 @@
     "curtain_6_depth_clearance": {
       "role": "depth",
       "label": "Folga profundidade cortina 6",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_1_width": {
@@ -7449,21 +7449,21 @@
     "niche_1_height": {
       "role": "height",
       "label": "Altura Nicho 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false,
       "group": "niche"
     },
     "niche_1_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "niche"
     },
     "niche_1_floor_height": {
       "role": "height",
       "label": "Base Nicho 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "niche_2_width": {
@@ -7475,19 +7475,19 @@
     "niche_2_height": {
       "role": "height",
       "label": "Altura Nicho 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "niche_2_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_2_floor_height": {
       "role": "height",
       "label": "Base Nicho 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "niche_3_width": {
@@ -7499,19 +7499,19 @@
     "niche_3_height": {
       "role": "height",
       "label": "Altura Nicho 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "niche_3_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_3_floor_height": {
       "role": "height",
       "label": "Base Nicho 3 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "niche_4_width": {
@@ -7523,19 +7523,19 @@
     "niche_4_height": {
       "role": "height",
       "label": "Altura Nicho 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "niche_4_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_4_floor_height": {
       "role": "height",
       "label": "Base Nicho 4 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "niche_5_width": {
@@ -7547,19 +7547,19 @@
     "niche_5_height": {
       "role": "height",
       "label": "Altura Nicho 5",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "niche_5_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 5",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_5_floor_height": {
       "role": "height",
       "label": "Base Nicho 5 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "niche_6_width": {
@@ -7571,19 +7571,19 @@
     "niche_6_height": {
       "role": "height",
       "label": "Altura Nicho 6",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "niche_6_depth": {
       "role": "depth",
       "label": "Profundidade Nicho 6",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "niche_6_floor_height": {
       "role": "height",
       "label": "Base Nicho 6 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_1_width_top": {
@@ -7607,19 +7607,19 @@
     "cabinet_run_1_height_left": {
       "role": "height",
       "label": "Altura esq. corrida 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_1_height_right": {
       "role": "height",
       "label": "Altura dir. corrida 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_1_depth_clear": {
       "role": "depth",
       "label": "Profundidade livre corrida 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cabinet_run_1_diagonal_1": {
@@ -7655,19 +7655,19 @@
     "cabinet_run_2_height_left": {
       "role": "height",
       "label": "Altura esq. corrida 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_2_height_right": {
       "role": "height",
       "label": "Altura dir. corrida 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_2_depth_clear": {
       "role": "depth",
       "label": "Profundidade livre corrida 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cabinet_run_2_diagonal_1": {
@@ -7703,19 +7703,19 @@
     "cabinet_run_3_height_left": {
       "role": "height",
       "label": "Altura esq. corrida 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_3_height_right": {
       "role": "height",
       "label": "Altura dir. corrida 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_3_depth_clear": {
       "role": "depth",
       "label": "Profundidade livre corrida 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cabinet_run_3_diagonal_1": {
@@ -7751,19 +7751,19 @@
     "cabinet_run_4_height_left": {
       "role": "height",
       "label": "Altura esq. corrida 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_4_height_right": {
       "role": "height",
       "label": "Altura dir. corrida 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "cabinet_run_4_depth_clear": {
       "role": "depth",
       "label": "Profundidade livre corrida 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cabinet_run_4_diagonal_1": {
@@ -7787,7 +7787,7 @@
     "beam_1_drop": {
       "role": "height",
       "label": "Queda Viga 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "beam_1_to_wall": {
@@ -7805,7 +7805,7 @@
     "beam_2_drop": {
       "role": "height",
       "label": "Queda Viga 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "beam_2_to_wall": {
@@ -7823,7 +7823,7 @@
     "beam_3_drop": {
       "role": "height",
       "label": "Queda Viga 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "beam_3_to_wall": {
@@ -7841,7 +7841,7 @@
     "beam_4_drop": {
       "role": "height",
       "label": "Queda Viga 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "beam_4_to_wall": {
@@ -7853,55 +7853,55 @@
     "cornice_1_projection": {
       "role": "depth",
       "label": "Projeção Sanca 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cornice_1_drop": {
       "role": "height",
       "label": "Queda Sanca 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "cornice_2_projection": {
       "role": "depth",
       "label": "Projeção Sanca 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cornice_2_drop": {
       "role": "height",
       "label": "Queda Sanca 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "cornice_3_projection": {
       "role": "depth",
       "label": "Projeção Sanca 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cornice_3_drop": {
       "role": "height",
       "label": "Queda Sanca 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "cornice_4_projection": {
       "role": "depth",
       "label": "Projeção Sanca 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "cornice_4_drop": {
       "role": "height",
       "label": "Queda Sanca 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "threshold_1_height": {
       "role": "height",
       "label": "Altura Soleira 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "threshold_1_width": {
@@ -7913,13 +7913,13 @@
     "threshold_1_depth": {
       "role": "depth",
       "label": "Profundidade Soleira 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "threshold_2_height": {
       "role": "height",
       "label": "Altura Soleira 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "threshold_2_width": {
@@ -7931,13 +7931,13 @@
     "threshold_2_depth": {
       "role": "depth",
       "label": "Profundidade Soleira 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "threshold_3_height": {
       "role": "height",
       "label": "Altura Soleira 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "threshold_3_width": {
@@ -7949,13 +7949,13 @@
     "threshold_3_depth": {
       "role": "depth",
       "label": "Profundidade Soleira 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "threshold_4_height": {
       "role": "height",
       "label": "Altura Soleira 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "threshold_4_width": {
@@ -7967,7 +7967,7 @@
     "threshold_4_depth": {
       "role": "depth",
       "label": "Profundidade Soleira 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ac_unit_1_width": {
@@ -7979,19 +7979,19 @@
     "ac_unit_1_depth": {
       "role": "depth",
       "label": "Profundidade Split 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ac_unit_1_height_npa": {
       "role": "height",
       "label": "Base Split 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ac_unit_1_clearance_top": {
       "role": "height",
       "label": "Folga topo Split 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ac_unit_2_width": {
@@ -8003,19 +8003,19 @@
     "ac_unit_2_depth": {
       "role": "depth",
       "label": "Profundidade Split 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ac_unit_2_height_npa": {
       "role": "height",
       "label": "Base Split 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ac_unit_2_clearance_top": {
       "role": "height",
       "label": "Folga topo Split 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "ac_unit_3_width": {
@@ -8027,19 +8027,19 @@
     "ac_unit_3_depth": {
       "role": "depth",
       "label": "Profundidade Split 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "ac_unit_3_height_npa": {
       "role": "height",
       "label": "Base Split 3 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "ac_unit_3_clearance_top": {
       "role": "height",
       "label": "Folga topo Split 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": false
     },
     "shaft_1_width": {
@@ -8051,7 +8051,7 @@
     "shaft_1_depth": {
       "role": "depth",
       "label": "Profundidade Prumada 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "shaft_1_to_corner": {
@@ -8069,7 +8069,7 @@
     "shaft_2_depth": {
       "role": "depth",
       "label": "Profundidade Prumada 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "shaft_2_to_corner": {
@@ -8087,7 +8087,7 @@
     "shaft_3_depth": {
       "role": "depth",
       "label": "Profundidade Prumada 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "shaft_3_to_corner": {
@@ -8105,7 +8105,7 @@
     "shaft_4_depth": {
       "role": "depth",
       "label": "Profundidade Prumada 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "shaft_4_to_corner": {
@@ -8124,27 +8124,27 @@
     "appliance_column_1_depth": {
       "role": "depth",
       "label": "Profundidade Torre 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "appliance_column"
     },
     "appliance_column_1_height": {
       "role": "height",
       "label": "Altura Torre 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "appliance_column"
     },
     "appliance_column_1_oven_base_h": {
       "role": "height",
       "label": "Base forno Torre 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "appliance_column_1_outlet_h": {
       "role": "height",
       "label": "Tomada Torre 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "appliance_column_2_width": {
@@ -8156,25 +8156,25 @@
     "appliance_column_2_depth": {
       "role": "depth",
       "label": "Profundidade Torre 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "appliance_column_2_height": {
       "role": "height",
       "label": "Altura Torre 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "appliance_column_2_oven_base_h": {
       "role": "height",
       "label": "Base forno Torre 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "appliance_column_2_outlet_h": {
       "role": "height",
       "label": "Tomada Torre 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "washer_1_width": {
@@ -8187,14 +8187,14 @@
     "washer_1_depth": {
       "role": "depth",
       "label": "Profundidade Máquina 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "washer"
     },
     "washer_1_height": {
       "role": "height",
       "label": "Altura Máquina 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "washer"
     },
@@ -8207,13 +8207,13 @@
     "washer_2_depth": {
       "role": "depth",
       "label": "Profundidade Máquina 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "washer_2_height": {
       "role": "height",
       "label": "Altura Máquina 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "hood_1_width": {
@@ -8226,13 +8226,13 @@
     "hood_1_depth": {
       "role": "depth",
       "label": "Profundidade Coifa 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "hood_1_base_h": {
       "role": "height",
       "label": "Base Coifa 1 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "hood_2_width": {
@@ -8244,13 +8244,13 @@
     "hood_2_depth": {
       "role": "depth",
       "label": "Profundidade Coifa 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "hood_2_base_h": {
       "role": "height",
       "label": "Base Coifa 2 (NPA)",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "railing_1_length": {
@@ -8263,14 +8263,14 @@
     "railing_1_height": {
       "role": "height",
       "label": "Altura Guarda-corpo 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "railing"
     },
     "railing_1_thickness": {
       "role": "depth",
       "label": "Espessura Guarda-corpo 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "railing_2_length": {
@@ -8282,13 +8282,13 @@
     "railing_2_height": {
       "role": "height",
       "label": "Altura Guarda-corpo 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "railing_2_thickness": {
       "role": "depth",
       "label": "Espessura Guarda-corpo 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "railing_3_length": {
@@ -8300,13 +8300,13 @@
     "railing_3_height": {
       "role": "height",
       "label": "Altura Guarda-corpo 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "railing_3_thickness": {
       "role": "depth",
       "label": "Espessura Guarda-corpo 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "railing_4_length": {
@@ -8318,13 +8318,13 @@
     "railing_4_height": {
       "role": "height",
       "label": "Altura Guarda-corpo 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "railing_4_thickness": {
       "role": "depth",
       "label": "Espessura Guarda-corpo 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "stair_1_width": {
@@ -8337,14 +8337,14 @@
     "stair_1_depth": {
       "role": "depth",
       "label": "Profundidade Vão escada 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "stair"
     },
     "stair_1_height_low": {
       "role": "height",
       "label": "Altura baixa Vão escada 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "stair"
     },
@@ -8357,13 +8357,13 @@
     "stair_2_depth": {
       "role": "depth",
       "label": "Profundidade Vão escada 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "stair_2_height_low": {
       "role": "height",
       "label": "Altura baixa Vão escada 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "shower_box_1_width": {
@@ -8376,14 +8376,14 @@
     "shower_box_1_depth": {
       "role": "depth",
       "label": "Profundidade Box 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "shower_box"
     },
     "shower_box_1_height": {
       "role": "height",
       "label": "Altura Box 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "shower_box"
     },
@@ -8396,13 +8396,13 @@
     "shower_box_2_depth": {
       "role": "depth",
       "label": "Profundidade Box 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "shower_box_2_height": {
       "role": "height",
       "label": "Altura Box 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "table_1_length": {
@@ -8415,21 +8415,21 @@
     "table_1_width": {
       "role": "width",
       "label": "Largura Mesa 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "table"
     },
     "table_1_height": {
       "role": "height",
       "label": "Altura Mesa 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true,
       "group": "table"
     },
     "table_1_clearance": {
       "role": "length",
       "label": "Circulação Mesa 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_2_length": {
@@ -8441,19 +8441,19 @@
     "table_2_width": {
       "role": "width",
       "label": "Largura Mesa 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_2_height": {
       "role": "height",
       "label": "Altura Mesa 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "table_2_clearance": {
       "role": "length",
       "label": "Circulação Mesa 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_3_length": {
@@ -8465,19 +8465,19 @@
     "table_3_width": {
       "role": "width",
       "label": "Largura Mesa 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_3_height": {
       "role": "height",
       "label": "Altura Mesa 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "table_3_clearance": {
       "role": "length",
       "label": "Circulação Mesa 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_4_length": {
@@ -8489,19 +8489,19 @@
     "table_4_width": {
       "role": "width",
       "label": "Largura Mesa 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "table_4_height": {
       "role": "height",
       "label": "Altura Mesa 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "table_4_clearance": {
       "role": "length",
       "label": "Circulação Mesa 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_1_length": {
@@ -8514,20 +8514,20 @@
     "rug_1_width": {
       "role": "width",
       "label": "Largura Tapete 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false,
       "group": "rug"
     },
     "rug_1_thickness": {
       "role": "height",
       "label": "Espessura Tapete 1",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "rug_1_wall_offset": {
       "role": "length",
       "label": "Offset Tapete 1",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_2_length": {
@@ -8539,19 +8539,19 @@
     "rug_2_width": {
       "role": "width",
       "label": "Largura Tapete 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_2_thickness": {
       "role": "height",
       "label": "Espessura Tapete 2",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "rug_2_wall_offset": {
       "role": "length",
       "label": "Offset Tapete 2",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_3_length": {
@@ -8563,19 +8563,19 @@
     "rug_3_width": {
       "role": "width",
       "label": "Largura Tapete 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_3_thickness": {
       "role": "height",
       "label": "Espessura Tapete 3",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "rug_3_wall_offset": {
       "role": "length",
       "label": "Offset Tapete 3",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_4_length": {
@@ -8587,19 +8587,19 @@
     "rug_4_width": {
       "role": "width",
       "label": "Largura Tapete 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     },
     "rug_4_thickness": {
       "role": "height",
       "label": "Espessura Tapete 4",
-      "axis": "Z",
+      "axis": "Y",
       "fromNPA": true
     },
     "rug_4_wall_offset": {
       "role": "length",
       "label": "Offset Tapete 4",
-      "axis": "Y",
+      "axis": "Z",
       "fromNPA": false
     }
   },

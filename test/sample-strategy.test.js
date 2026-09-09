@@ -34,6 +34,10 @@ describe('sampleModeForMeasureId', () => {
     assert.equal(sampleModeForMeasureId('door_1_to_corner'), SAMPLE_REPEAT);
     assert.equal(sampleModeForMeasureId('baseboard_1_thickness'), SAMPLE_REPEAT);
     assert.equal(sampleModeForMeasureId('pro_wall_1_plumb_delta_x'), SAMPLE_REPEAT);
+    for (const suffix of ['start', 'end', 'depth', 'projection']) {
+      assert.equal(sampleModeForMeasureId('pro_wall_1_ceiling_drop_' + suffix), SAMPLE_REPEAT);
+      assert.equal(spatialFamilyForMeasureId('pro_wall_1_ceiling_drop_' + suffix), null);
+    }
     assert.equal(spatialFamilyForMeasureId('outlet_1_height'), null);
   });
 });

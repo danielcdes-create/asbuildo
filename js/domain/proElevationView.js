@@ -14,6 +14,7 @@
 
 import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
 import { buildProElevationModel } from './proElevationModel.js';
+import { resolveWallPosition, wallDetailBoxSize } from './wallPosition.js';
 import { resolveWallHeightMm, resolveMm } from './proSequence.js';
 
 /** @type {Record<string, string>} */
@@ -33,7 +34,7 @@ const PLUMB_AMPLIFY = 8;
 /**
  * Paletas do SVG — mesma dualidade de proPlanView.js: 'sun' espelha os
  * tokens de body.sun-mode (css/styles.css) pro Modo sol.
- * @type {Record<'dark'|'sun', { bg: string, wall: string, wallStroke: string, title: string, opening: string, plumb: string, plumbLabel: string }>}
+ * @type {Record<'dark'|'sun', { bg: string, wall: string, wallStroke: string, title: string, opening: string, plumb: string, plumbLabel: string, baseboard: string, baseboardWarn: string }>}
  */
 const PALETTES = {
   dark: {
@@ -44,6 +45,8 @@ const PALETTES = {
     opening: 'rgba(255, 255, 255, 0.08)',
     plumb: '#e0703d',
     plumbLabel: '#e0703d',
+    baseboard: '#3ecf8e',
+    baseboardWarn: '#f0b93d',
   },
   sun: {
     bg: '#ffffff',
@@ -53,6 +56,8 @@ const PALETTES = {
     opening: 'rgba(0, 82, 204, 0.08)',
     plumb: '#b30000',
     plumbLabel: '#b30000',
+    baseboard: '#087f3e',
+    baseboardWarn: '#9a6200',
   },
 };
 
@@ -83,7 +88,13 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
 
   const model = buildProElevationModel(session, wallItem);
   const drop = model.drop
-    ? { startMm: model.drop.start, endMm: model.drop.end, depthMm: model.drop.depth }
+    ? {
+        startMm: model.drop.start,
+        endMm: model.drop.end,
+        depthMm: model.drop.depth,
+        topMm: model.drop.top ?? heightMm,
+        bottomMm: model.drop.bottom ?? heightMm - model.drop.depth,
+      }
     : null;
   const drawn = model.items.filter((item) => item.drawable);
   const bounds = {
@@ -108,9 +119,9 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     { x: 0, y: 0 },
     { x: 0, y: heightMm },
   ];
-  if (drop) {
+  if (drop && drop.topMm === heightMm) {
     outlinePts.push({ x: drop.startMm, y: heightMm });
-    outlinePts.push({ x: drop.startMm, y: heightMm - drop.depthMm });
+    outlinePts.push({ x: drop.startMm, y: drop.bottomMm });
     outlinePts.push({ x: drop.endMm, y: heightMm - drop.depthMm });
     outlinePts.push({ x: drop.endMm, y: heightMm });
   }
@@ -125,43 +136,78 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   let baseboardMark = '';
   const b = wallItem.baseboard;
   if (b?.startMeasureId && b.endMeasureId) {
-    const start = resolveMm(session, b.startMeasureId);
-    const end = resolveMm(session, b.endMeasureId);
+    let start = resolveMm(session, b.startMeasureId);
+    let end = resolveMm(session, b.endMeasureId);
+    let baseZ = 0;
+    if (b.position3d) {
+      const size = wallDetailBoxSize(wallItem, 'baseboard', session.measures);
+      const box = resolveWallPosition(
+        b.position3d,
+        size,
+        { length: lengthMm, height: heightMm },
+        session.measures
+      );
+      start = box.base.x;
+      end = start != null && size.width != null ? start + size.width : null;
+      baseZ = box.base.y ?? NaN;
+    }
     const height = resolveMm(session, b.heightMeasureId);
     if (
       start != null &&
       end != null &&
       height != null &&
-      start >= 0 &&
       end > start &&
-      end <= lengthMm &&
       height > 0 &&
-      height <= heightMm
+      height + baseZ <= heightMm &&
+      baseZ >= 0
     ) {
-      // Door openings interrupt the measured run at floor level.
-      let runs = [[start, end]];
-      for (const opening of walkResult.openings.filter(
-        (o) => o.hostWallId === wallItem.id && o.typeId === 'door'
-      )) {
-        const left = opening.offsetMm;
-        const width = opening.dimsMm.width;
-        if (left == null || width == null) continue;
-        const right = left + width;
-        runs = runs.flatMap(([a, z]) =>
-          right <= a || left >= z
-            ? [[a, z]]
-            : [
-                [a, Math.max(a, left)],
-                [Math.min(z, right), z],
-              ].filter(([x, y]) => y > x)
-        );
+      // A revisão continua sinalizando um trecho que ultrapassa a parede,
+      // mas a elevação mostra a parte fisicamente desenhável. Antes este
+      // caso descartava o rodapé inteiro, inclusive a faixa válida no piso.
+      const visibleStart = Math.max(0, start);
+      const visibleEnd = Math.min(lengthMm, end);
+      if (visibleEnd > visibleStart) {
+        const clipped = visibleStart !== start || visibleEnd !== end;
+        // Door openings interrupt the measured run at floor level.
+        let runs = [[visibleStart, visibleEnd]];
+        for (const opening of walkResult.openings.filter(
+          (o) => o.hostWallId === wallItem.id && o.typeId === 'door'
+        )) {
+          if (opening.positioned3d) {
+            const doorBase = opening.point3d?.y;
+            const doorHeight = opening.dimsMm.height;
+            if (
+              doorBase == null ||
+              doorHeight == null ||
+              doorBase >= baseZ + height ||
+              doorBase + doorHeight <= baseZ
+            )
+              continue;
+          }
+          const left = opening.offsetMm;
+          const width = opening.dimsMm.width;
+          if (left == null || width == null) continue;
+          const right = left + width;
+          runs = runs.flatMap(([a, z]) =>
+            right <= a || left >= z
+              ? [[a, z]]
+              : [
+                  [a, Math.max(a, left)],
+                  [Math.min(z, right), z],
+                ].filter(([x, y]) => y > x)
+          );
+        }
+        baseboardMark = runs
+          .map(([a, z]) => {
+            const top = P(a, baseZ + height);
+            const color = clipped ? pal.baseboardWarn : pal.baseboard;
+            const endLabel = clipped
+              ? `fim informado ${fmtMm(end)}; desenhado até ${fmtMm(visibleEnd)} (ultrapassa a parede)`
+              : `fim ${fmtMm(z)}`;
+            return `<rect class="pev-baseboard"${clipped ? ' data-baseboard-clipped="true"' : ''} x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((z - a) * shiftedT.scale).toFixed(1)}" height="${(height * shiftedT.scale).toFixed(1)}" fill="${color}" fill-opacity="0.58" stroke="${color}" stroke-width="1.5"${clipped ? ' stroke-dasharray="4 2"' : ''}><title>Rodapé: início ${escapeXml(fmtMm(visibleStart))}, ${escapeXml(endLabel)}, altura ${escapeXml(fmtMm(height))}</title></rect>`;
+          })
+          .join('');
       }
-      baseboardMark = runs
-        .map(([a, z]) => {
-          const top = P(a, height);
-          return `<rect class="pev-baseboard" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((z - a) * shiftedT.scale).toFixed(1)}" height="${(height * shiftedT.scale).toFixed(1)}" fill="none" stroke="${pal.wallStroke}"><title>Rodapé: início ${escapeXml(fmtMm(a))}, fim ${escapeXml(fmtMm(z))}, altura ${escapeXml(fmtMm(height))}</title></rect>`;
-        })
-        .join('');
     }
   }
 
@@ -169,6 +215,33 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     .filter((o) => o.drawable)
     .map((o) => {
       if (o.x0 == null || o.x1 == null || o.y0 == null || o.y1 == null) return '';
+      if (o.point) {
+        const at = P(o.x0, o.y0);
+        const index = model.items.indexOf(o) + 1;
+        return (
+          '<g data-elevation-element="' +
+          escapeXml(o.id) +
+          '"' +
+          (opts.interactive
+            ? ' tabindex="0" role="button" aria-label="Abrir coleta de ' + escapeXml(o.label) + '"'
+            : '') +
+          '><circle class="pev-point" cx="' +
+          at.x.toFixed(1) +
+          '" cy="' +
+          at.y.toFixed(1) +
+          '" r="5" fill="#48b9b1" stroke="' +
+          pal.wallStroke +
+          '"><title>' +
+          escapeXml(o.label + ' — ' + o.details.join('; ')) +
+          '</title></circle><text x="' +
+          (at.x + 7).toFixed(1) +
+          '" y="' +
+          (at.y - 5).toFixed(1) +
+          '" class="pev-element-label">' +
+          index +
+          '</text></g>'
+        );
+      }
       const top = P(o.x0, o.y1);
       const color = o.issues.length ? pal.plumb : TYPE_COLOR[o.typeId] || pal.wallStroke;
       const w = (o.x1 - o.x0) * shiftedT.scale;
@@ -177,8 +250,8 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     });
   let dropMark = '';
   if (drop) {
-    const top = P(drop.startMm, heightMm);
-    dropMark = `<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((drop.endMm - drop.startMm) * shiftedT.scale).toFixed(1)}" height="${(drop.depthMm * shiftedT.scale).toFixed(1)}" class="pev-drop"/><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">Gesso</text>`;
+    const top = P(drop.startMm, drop.topMm);
+    dropMark = `<rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${((drop.endMm - drop.startMm) * shiftedT.scale).toFixed(1)}" height="${(drop.depthMm * shiftedT.scale).toFixed(1)}" class="pev-drop"><title>Rebaixo de gesso: largura ${escapeXml(fmtMm(drop.endMm - drop.startMm))}, queda do teto ${escapeXml(fmtMm(drop.depthMm))}, piso à face inferior ${escapeXml(fmtMm(drop.bottomMm))}</title></rect><text x="${(top.x + 3).toFixed(1)}" y="${(top.y - 4).toFixed(1)}" class="pev-element-label">Gesso</text>`;
   }
   const lines = (
     opts.includeLegend === false
@@ -223,7 +296,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   <style>
     .pev-element-label { fill: ${pal.title}; font: 600 11px "Segoe UI", system-ui, sans-serif; paint-order: stroke; stroke: ${pal.bg}; stroke-width: 3px; }
     .pev-legend { fill: ${pal.title}; font: 14px "Segoe UI", system-ui, sans-serif; }
-    .pev-drop { fill: ${pal.opening}; stroke: ${pal.wallStroke}; stroke-width: 1.5; stroke-dasharray: 4 2; }
+    .pev-drop { fill: ${opts.theme === 'sun' ? '#7c3aad' : '#c98af0'}; fill-opacity: 0.65; stroke: ${opts.theme === 'sun' ? '#60248c' : '#dbb1f5'}; stroke-width: 2; }
     .pev-bg { fill: ${pal.bg}; }
     .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
     .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
