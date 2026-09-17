@@ -1,5 +1,7 @@
+import { drawingColor } from '../domain/drawingPalette.js';
+import { contextHelpHtml } from './contextHelp.js';
 // @ts-check
-import { AXIS_DESCRIPTION } from '../domain/coordinateAxes.js';
+import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
 import { findPositionSubject, resolveWallHeightMm } from '../domain/proSequence.js';
 import {
   openingBoxSize,
@@ -25,7 +27,12 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     return (
       '<div class="pro-position-start"><button type="button" class="pro-chip-edit" data-start-position' +
       data +
-      '>Posicionar em X, Y e Z</button><p>Escolha canto inicial/final, piso/teto e a face da parede. Serão coletadas 3 posições; as medidas originais ficam preservadas.</p></div>'
+      '>Posicionar em X, Y e Z</button>' +
+      contextHelpHtml(
+        'Como posicionar o elemento',
+        '<p>Escolha canto esquerdo/direito, piso/teto e a face da parede. Serão coletadas 3 posições; as medidas originais ficam preservadas.</p>'
+      ) +
+      '</div>'
     );
   const shape =
     found.item.kind === 'opening'
@@ -57,12 +64,12 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     );
   }).join('');
   const distances = [
-    ['X · alvo desde canto inicial', box.target.x],
+    ['X · alvo desde canto esquerdo', box.target.x],
     ['Y · alvo desde piso', box.target.y],
     ['Z · alvo desde face da parede', box.target.z],
-    ['Canto inicial → borda inicial', box.base.x],
+    ['Esquerda → borda esquerda', box.base.x],
     [
-      'Borda final → canto final',
+      'Borda direita → direita',
       box.base.x != null && shape.width != null && width != null
         ? width - box.base.x - shape.width
         : null,
@@ -86,23 +93,46 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     (box.missing.length ? ' open' : '') +
     '><summary>Posição X / Y / Z' +
     (box.missing.length ? ' · falta medir' : '') +
-    '</summary><p class="pro-position-convention">' +
-    AXIS_DESCRIPTION +
-    '</p><div class="pro-position-axes">' +
+    '</summary>' +
+    contextHelpHtml('Referência da posição', '<p>' + WALL_FRONT_HELP + '</p>') +
+    '<div class="pro-position-axes">' +
     rows +
     '</div>' +
+    (position.referenceMigrated
+      ? '<p class="alert warn">Referência X importada do percurso e convertida para o lado correspondente da vista frontal. Confira se a sua leitura partiu do lado indicado acima.</p>'
+      : '') +
     box.issues.map((text) => '<p class="alert warn">' + e(text) + '</p>').join('') +
     (distances
-      ? '<p><strong>Referências calculadas</strong></p><dl class="pro-position-distances">' +
-        distances +
-        '</dl>'
+      ? contextHelpHtml(
+          'Referências calculadas',
+          '<dl class="pro-position-distances">' + distances + '</dl>'
+        )
       : '') +
-    sideViewHtml(ctx, box, height) +
+    (position.referenceMigrated &&
+    position.x.reference === 'end' &&
+    positionMm(ctx.session.measures, position.x.measureId) != null
+      ? '<button type="button" class="pro-chip-edit" data-adopt-front-left' +
+        data +
+        '>Minha leitura de ' +
+        e(ctx.fmt(positionMm(ctx.session.measures, position.x.measureId))) +
+        ' partiu da esquerda</button><p>Ajusta o lado e a borda correspondentes, mantendo as leituras.</p>'
+      : '') +
+    sideViewHtml(
+      ctx,
+      box,
+      height,
+      detail === 'ceilingDrop' ? 'ceiling' : detail || found.item.typeId
+    ) +
     '</details>'
   );
 }
 /** @param {any} ctx @param {ReturnType<typeof resolveWallPosition>} box @param {number|null} wallHeight */
-function sideViewHtml(ctx, box, wallHeight) {
+function sideViewHtml(ctx, box, wallHeight, typeId) {
+  const theme =
+    typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
+      ? 'sun'
+      : 'dark';
+  const color = drawingColor(typeId, theme);
   const y = box.base.z ?? box.target.z;
   const z = box.base.y ?? box.target.y;
   if (y == null || z == null) return '';
@@ -135,12 +165,16 @@ function sideViewHtml(ctx, box, wallHeight) {
       (depth * t.scale).toFixed(1) +
       '" height="' +
       (h * t.scale).toFixed(1) +
-      '" fill="#48b9b1" fill-opacity="0.45" stroke="currentColor"/>'
+      '" fill="' +
+      color +
+      '" fill-opacity="0.45" stroke="currentColor"/>'
     : '<circle cx="' +
       base.x.toFixed(1) +
       '" cy="' +
       base.y.toFixed(1) +
-      '" r="5" fill="#48b9b1"/>';
+      '" r="5" fill="' +
+      color +
+      '"/>';
   return (
     '<div class="pro-position-side"><strong>Vista lateral · profundidade e altura</strong><svg viewBox="0 0 320 220" role="img" aria-label="Posição lateral em relação à face da parede e ao piso"><line x1="' +
     floor.x.toFixed(1) +
@@ -150,14 +184,18 @@ function sideViewHtml(ctx, box, wallHeight) {
     ceiling.x.toFixed(1) +
     '" y2="' +
     ceiling.y.toFixed(1) +
-    '" stroke="currentColor" stroke-width="2"/>' +
+    '" stroke="' +
+    drawingColor('wall', theme) +
+    '" stroke-width="2"/>' +
     shape +
     (rect && (depth * t.scale < 4 || h * t.scale < 4)
       ? '<circle cx="' +
         p(y + depth / 2, z + h / 2).x.toFixed(1) +
         '" cy="' +
         p(y + depth / 2, z + h / 2).y.toFixed(1) +
-        '" r="6" fill="none" stroke="#48b9b1" stroke-width="2"/>'
+        '" r="6" fill="none" stroke="' +
+        color +
+        '" stroke-width="2"/>'
       : '') +
     '<text x="' +
     (floor.x + 10).toFixed(1) +
@@ -208,6 +246,10 @@ export function positionReferenceHtml(found, escapeHtml) {
     options(POSITION_REFERENCES[axis], found.config.reference) +
     '</select></label><label>Até qual parte?<select id="position-anchor">' +
     options(POSITION_ANCHORS[axis], found.config.anchor) +
-    '</select></label></div><p>Trocar a referência pede nova leitura apenas deste eixo. Use distâncias positivas; 0 é permitido.</p>'
+    '</select></label></div>' +
+    contextHelpHtml(
+      'Como usar estas referências',
+      '<p>Olhe a parede de frente pelo interior. Origem: canto inferior esquerdo.</p><p>Trocar a referência pede nova leitura apenas deste eixo. Use distâncias positivas; 0 é permitido.</p>'
+    )
   );
 }

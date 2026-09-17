@@ -1,12 +1,15 @@
+import { drawingLegendHtml } from './drawingLegend.js';
+import { contextHelpHtml } from './contextHelp.js';
 /**
  * View do estágio guia de medidas (D-P6).
  * Lógica de navegação/persist no app; preenchimento do passo + D-G2/G5 aqui.
  */
 
 import { findPositionMeasure } from '../domain/proSequence.js';
+import { measurementReference } from '../domain/measurementReference.js';
 import { positionReferenceHtml } from './wallPositionView.js';
 import { getMeasureRole } from '../domain/dimensions.js';
-import { isCustomMeasureId } from '../domain/measureIds.js';
+import { isCustomMeasureId, allowsSignedMeasure } from '../domain/measureIds.js';
 import {
   faceAppliesToMeasure,
   defaultFaceForMeasure,
@@ -109,6 +112,7 @@ export function updateGuideProgress($, progress) {
  * @property {(session: object) => boolean} canContinueSurvey
  * @property {(step: object, entry: object|null|undefined) => string} displayMeasureTitle
  * @property {() => void} [renderGuideStep] — re-render após navegação por atalho (preferível a globalThis)
+ * @property {() => { blocked: boolean }} [prepareLeaveMeasure]
  * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação
  * @property {{ itemLabel: string, index: number, total: number } | null} [proFieldPosition] — Modo Profissional: posição do campo dentro do item (parede/abertura), substitui "ponto N de M" que não existe nesse modo
  * @property {string|null} [proNextFieldTitle] — próxima medida na fila ativa
@@ -145,6 +149,31 @@ export function renderGuideStage(ctx) {
   const stepRaw = all[stepIndex];
   if (!stepRaw) return { session, stepIndex };
   const step = localizeGuideStep(stepRaw, s.locale);
+  // Publish the canonical step before any callback derives labels or outcomes from the store.
+  ctx.setStepIndex(stepIndex);
+  const owner = $('guide-step-view');
+  const key = session.id + '|' + step.id;
+  if (owner && owner.dataset.collectionKey !== key) {
+    owner.dataset.collectionKey = key;
+    for (const id of ['measure-msg', 'voice-reading-msg']) {
+      const message = $(id);
+      if (message) {
+        message.textContent = '';
+        message.classList.add('hidden');
+      }
+    }
+    owner.querySelectorAll('.info-tip-panel').forEach((el) => {
+      el.classList.add('hidden');
+      el.setAttribute('hidden', '');
+    });
+    owner
+      .querySelectorAll('[aria-controls][aria-expanded]')
+      .forEach((el) => el.setAttribute('aria-expanded', 'false'));
+  }
+  if (owner) {
+    owner.dataset.sessionId = session.id;
+    owner.dataset.measureId = step.id;
+  }
 
   if (session.currentStepId !== step.id) {
     session = ctx.setCurrentStepId(session, step.id);
@@ -182,7 +211,12 @@ export function renderGuideStage(ctx) {
         (ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0) + 12 + 'px'
       );
     dropReference.innerHTML = isDrop
-      ? `<strong>${ctx.proFieldPosition ? `Rebaixo · etapa ${ctx.proFieldPosition.index} de ${ctx.proFieldPosition.total}` : 'Como medir este trecho de gesso'}</strong><p>${escapeHtml(step.how)}</p>`
+      ? contextHelpHtml(
+          ctx.proFieldPosition
+            ? `Referência do rebaixo · etapa ${ctx.proFieldPosition.index} de ${ctx.proFieldPosition.total}`
+            : 'Como medir este trecho de gesso',
+          `<p>${escapeHtml(step.how)}</p>`
+        )
       : '';
     if (position) {
       dropReference.innerHTML = positionReferenceHtml(position, escapeHtml);
@@ -202,6 +236,31 @@ export function renderGuideStage(ctx) {
         })
       );
     }
+  }
+
+  const referenceEl = $('measure-origin-reference');
+  if (referenceEl) {
+    const specialized =
+      findPositionMeasure(session, step.id) || /^pro_wall_\d+_ceiling_drop_/.test(step.id);
+    const reference = specialized ? null : measurementReference(stepRaw);
+    referenceEl.classList.toggle('hidden', !reference);
+    referenceEl.style?.setProperty(
+      'scroll-margin-top',
+      (ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0) + 12 + 'px'
+    );
+    referenceEl.innerHTML = reference
+      ? '<details class="context-help"><summary>ⓘ ' +
+        escapeHtml(reference.title) +
+        '</summary><p>' +
+        escapeHtml(reference.text) +
+        '</p>' +
+        (reference.details
+          ? '<details><summary>Ver convenção do piso</summary><p>' +
+            escapeHtml(reference.details) +
+            '</p></details>'
+          : '') +
+        '</details>'
+      : '';
   }
 
   const imgWrap = $('step-image-wrap');
@@ -250,6 +309,8 @@ export function renderGuideStage(ctx) {
       spatialHint.classList.add('hidden');
     }
   }
+  const colorLegend = $('guide-drawing-legend');
+  if (colorLegend) colorLegend.innerHTML = drawingLegendHtml();
   const stepInfoPanel = $('info-step-didactic');
   const stepInfoBtn = $('btn-step-info');
   if (stepInfoPanel) {
@@ -434,6 +495,10 @@ export function renderGuideStage(ctx) {
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    for (const input of [r1, r2, r3]) {
+      if (allowsSignedMeasure(step.id)) input?.removeAttribute('min');
+      else input?.setAttribute('min', '0');
+    }
     if (r1) r1.value = ctx.displayReadingInWorkUnit(existing?.reading1);
     if (r2) r2.value = ctx.displayReadingInWorkUnit(existing?.reading2);
     if (r3) r3.value = ctx.displayReadingInWorkUnit(existing?.reading3);
@@ -453,11 +518,21 @@ export function renderGuideStage(ctx) {
     const clearNa = $('btn-clear-na');
     const markNa = /** @type {HTMLButtonElement|null} */ ($('btn-measure-na'));
     const isNa = Boolean(existing?.notApplicable || existing?.status === 'absent');
-    const isLater = Boolean(existing?.measureLater || existing?.status === 'later');
+    const isUnmeasured = existing?.status === 'unmeasured';
+    const isLater = Boolean(existing?.measureLater || existing?.status === 'later' || isUnmeasured);
+    $('unmeasured-form')?.classList.toggle('hidden', !isUnmeasured);
+    const reasonInput = /** @type {HTMLTextAreaElement|null} */ ($('unmeasured-reason'));
+    const evidenceInput = /** @type {HTMLInputElement|null} */ ($('unmeasured-evidence'));
+    if (reasonInput) reasonInput.value = existing?.unmeasuredReason || '';
+    if (evidenceInput) evidenceInput.value = existing?.evidenceRef || '';
+    $('na-reason-chips')
+      ?.querySelector('[data-na-reason="absent"]')
+      ?.classList.toggle('hidden', /_sink_/.test(step.id));
     if (clearNa) {
       clearNa.classList.toggle('hidden', !(isNa || isLater));
       clearNa.setAttribute('aria-hidden', isNa || isLater ? 'false' : 'true');
-      if (isLater) clearNa.textContent = 'Desfazer “medir depois”';
+      if (isUnmeasured) clearNa.textContent = 'Retomar medição';
+      else if (isLater) clearNa.textContent = 'Desfazer “medir depois”';
       else if (isNa) clearNa.textContent = 'Desfazer N/A';
     }
     if (markNa) {
@@ -492,6 +567,7 @@ export function renderGuideStage(ctx) {
       fmt,
       locale: s.locale,
       sampleMode: spatialFamily ? SAMPLE_SPATIAL : 'repeat',
+      allowNegative: allowsSignedMeasure(step.id),
     });
 
     // D-G2: sugerir L a partir de parede (passos L de piso ou id *_L)
@@ -514,6 +590,7 @@ export function renderGuideStage(ctx) {
       extras.innerHTML = '';
     }
     $('final-box')?.classList.add('hidden');
+    $('btn-accept-spread')?.classList.add('hidden');
     $('btn-clear-na')?.classList.add('hidden');
     $('live-measure-preview')?.classList.add('hidden');
     $('na-reason-chips')?.classList.add('hidden');
@@ -529,6 +606,10 @@ export function renderGuideStage(ctx) {
     }
   }
 
+  const sinkNote = step.kind !== 'measure' && /_sink_/.test(step.id);
+  $('sink-note-evidence-wrap')?.classList.toggle('hidden', !sinkNote);
+  const noteEvidence = /** @type {HTMLInputElement|null} */ ($('sink-note-evidence'));
+  if (noteEvidence) noteEvidence.value = sinkNote ? existing?.evidenceRef || '' : '';
   ctx.renderStepAttachments(step.id);
   ctx.renderSessionPhotoStrips();
   // Glossário unificado no drawer ? / Ajustes — não repetir em cada etapa.
@@ -585,11 +666,13 @@ export function renderGuideStage(ctx) {
         else if (state === 'done') navTip = `OK — ${ms.title}`;
         else if (state === 'recollect') navTip = `Recoleta — ${ms.title}`;
         else if (state === 'na') navTip = `N/A — ${ms.title}`;
+        else if (state === 'unmeasured') navTip = `NÃO MEDIDO — ${ms.title}`;
         else if (state === 'later') navTip = `Medir depois — ${ms.title}`;
         btn.setAttribute('aria-label', navTip);
         btn.dataset.pointState = state;
         btn.dataset.stepId = ms.id;
         btn.addEventListener('click', () => {
+          if (ctx.prepareLeaveMeasure?.().blocked) return;
           ctx.setStepIndex(globalIdx);
           ctx.persistCurrentStepFromIndex();
           ctx.persist();
@@ -710,7 +793,7 @@ function renderSetupDatumFields($, session, step) {
 /**
  * Atualiza painel de spread/valor registrado a partir das leituras do form.
  * @param {(id: string) => HTMLElement|null} $
- * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, sampleMode?: 'repeat'|'spatial' }} opts
+ * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, allowNegative?:boolean, sampleMode?: 'repeat'|'spatial' }} opts
  */
 export function renderLiveMeasurePreview($, opts) {
   const wrap = $('live-measure-preview');
@@ -721,6 +804,7 @@ export function renderLiveMeasurePreview($, opts) {
   const sampleMode = opts.sampleMode === SAMPLE_SPATIAL ? SAMPLE_SPATIAL : 'repeat';
   const prev = previewLiveTriple(opts.r1, opts.r2, opts.r3, opts.settings, opts.toleranceMm, {
     sampleMode,
+    allowNegative: opts.allowNegative,
   });
   // limpa destaque de outlier
   ['r1', 'r2', 'r3'].forEach((id) => {
@@ -773,7 +857,7 @@ export function renderLiveMeasurePreview($, opts) {
     // Recoleta: a média existe, mas ainda não é as-built publicado.
     regEl.textContent = prev.needsRecollect
       ? `Valor provisório  ${shown}`
-      : `Valor registrado  ${shown}`;
+      : `Valor calculado  ${shown}`;
     if (methodEl) {
       methodEl.textContent =
         prev.method === 'median'
@@ -781,7 +865,7 @@ export function renderLiveMeasurePreview($, opts) {
           : 'média das 3 · mediana se houver outlier';
     }
   } else {
-    regEl.textContent = prev.filledCount === 2 ? 'Valor registrado  — (aguarde a 3ª leitura)' : '';
+    regEl.textContent = prev.filledCount === 2 ? 'Valor calculado  — (aguarde a 3ª leitura)' : '';
     if (methodEl) methodEl.textContent = '';
   }
   if (prev.suspectIndex != null && prev.withinTolerance === false) {

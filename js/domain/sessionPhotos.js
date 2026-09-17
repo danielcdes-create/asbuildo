@@ -1,10 +1,16 @@
+import { newPhotoId } from './measurementPhotos.js';
 // @ts-check
 /**
  * Fotos da sessão: fotos amplas (intake) + croquis Imagine (pós-IA).
  * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
  */
 
+import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+
+function isStoredImagePayload(value) {
+  return isSafeImageDataUrl(value) || isLocalMediaRef(value);
+}
 
 /** Máximo de fotos amplas no intake (ordem anti-horária recomendada). */
 export const MAX_WIDE_PHOTOS = 5;
@@ -23,7 +29,7 @@ export function normalizeWidePhotos(session) {
     for (const a of raw) {
       if (!a || typeof a !== 'object') continue;
       const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
-      if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+      if (!isStoredImagePayload(dataUrlRaw)) continue;
       const dataUrl = /** @type {string} */ (dataUrlRaw);
       if (seen.has(dataUrl)) continue;
       seen.add(dataUrl);
@@ -73,7 +79,7 @@ export function normalizeWidePhotos(session) {
  */
 export function withWidePhotos(session, photos) {
   const list = photos.slice(0, MAX_WIDE_PHOTOS);
-  const first = list[0] || null;
+  const first = list.find((p) => session.photoOverlays?.[p.id]?.library?.cover) || list[0] || null;
   return {
     ...session,
     widePhotos: list,
@@ -144,7 +150,11 @@ export function addWidePhoto(session, photo) {
  */
 export function removeWidePhoto(session, photoId) {
   const list = normalizeWidePhotos(session).filter((p) => p.id !== photoId);
-  return withWidePhotos(session, list);
+  return {
+    ...withWidePhotos(session, list),
+    clarifiedPhotos: normalizeClarifiedPhotos(session),
+    mediaTombstones: [...(session.mediaTombstones || []), { kind: 'wide', id: photoId }],
+  };
 }
 
 /**
@@ -211,7 +221,7 @@ export function normalizeClarifiedPhotos(session) {
   for (const a of raw) {
     if (!a || typeof a !== 'object') continue;
     const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
-    if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+    if (!isStoredImagePayload(dataUrlRaw)) continue;
     const dataUrl = /** @type {string} */ (dataUrlRaw);
     const sourceIndex = Number(/** @type {{ sourceIndex?: unknown }} */ (a).sourceIndex);
     out.push({
@@ -222,6 +232,12 @@ export function normalizeClarifiedPhotos(session) {
           : `clar_${out.length + 1}`,
       dataUrl,
       sourceIndex: Number.isFinite(sourceIndex) ? sourceIndex : out.length,
+      sourceImageId:
+        typeof a.sourceImageId === 'string'
+          ? a.sourceImageId
+          : normalizeWidePhotos(session)[
+              Number.isSafeInteger(sourceIndex) && sourceIndex >= 0 ? sourceIndex : out.length
+            ]?.id || null,
       fileName:
         typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
           ? /** @type {{ fileName: string }} */ (a).fileName
@@ -252,16 +268,27 @@ export function listClarifiedPhotos(session) {
  */
 export function setClarifiedPhotosFromPipeline(session, clarified) {
   /** @type {import('./session.js').ClarifiedPhoto[]} */
-  const list = [];
+  const list = normalizeClarifiedPhotos(session).filter((p) => session.photoOverlays?.[p.id]);
   const arr = Array.isArray(clarified) ? clarified : [];
+  const incoming = arr.filter((c) => isSafeImageDataUrl(c?.dataUrl));
+  if (list.length + incoming.length > MAX_WIDE_PHOTOS)
+    throw new Error(
+      'Croquis com anotações preservados. Descarte uma versão antes de gerar mais croquis.'
+    );
   for (let i = 0; i < arr.length; i++) {
     const c = arr[i];
     const dataUrl = isSafeImageDataUrl(c?.dataUrl) ? /** @type {string} */ (c.dataUrl) : null;
     if (!dataUrl) continue;
     list.push({
-      id: `clar_${Date.now()}_${i}`,
+      id: newPhotoId('clar'),
       dataUrl,
       sourceIndex: Number.isFinite(Number(c.sourceIndex)) ? Number(c.sourceIndex) : i,
+      sourceImageId:
+        normalizeWidePhotos(session)[
+          typeof c.sourceIndex === 'number' && Number.isSafeInteger(c.sourceIndex)
+            ? c.sourceIndex
+            : i
+        ]?.id || null,
       fileName: `croqui-imagine-${list.length + 1}.jpg`,
       addedAt: new Date().toISOString(),
     });
@@ -307,5 +334,21 @@ export function addClarifiedPhoto(session, photo) {
  */
 export function removeClarifiedPhoto(session, photoId) {
   const list = normalizeClarifiedPhotos(session).filter((p) => p.id !== photoId);
-  return { ...session, clarifiedPhotos: list };
+  return {
+    ...session,
+    clarifiedPhotos: list,
+    mediaTombstones: [...(session.mediaTombstones || []), { kind: 'clarified', id: photoId }],
+  };
+}
+
+/** Reordering changes presentation only: child references and overlays retain stable IDs. */
+export function reorderWidePhoto(session, photoId, targetId) {
+  const list = normalizeWidePhotos(session),
+    from = list.findIndex((p) => p.id === photoId),
+    to = list.findIndex((p) => p.id === targetId);
+  if (from < 0 || to < 0 || from === to) return session;
+  const clarifiedPhotos = normalizeClarifiedPhotos(session);
+  const [photo] = list.splice(from, 1);
+  list.splice(to, 0, photo);
+  return { ...withWidePhotos(session, list), clarifiedPhotos };
 }

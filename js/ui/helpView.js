@@ -1,0 +1,331 @@
+import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from '../domain/coordinateAxes.js';
+import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
+import { SINK_REFERENCE_HELP } from '../domain/sinkAssembly.js';
+import { buildGlossaryHtml } from './glossary.js';
+
+const TOPICS = [
+  {
+    id: 'overview',
+    title: '01 · Comece aqui: o que o app faz',
+    paragraphs: [
+      'O Asbuildo organiza um levantamento em três telas: 1 · Escopo, para identificar o local e escolher o que será medido; 2 · Medir, para registrar leituras, fotos e observações; e 3 · Revisar, para conferir pendências, desenhos e arquivos de saída.',
+      'O caminho básico é: crie ou abra um cômodo, adicione as fotos amplas, escolha como quer medir, selecione um roteiro, percorra as etapas e resolva as pendências antes de exportar. O app salva o andamento neste navegador enquanto você trabalha.',
+      'Use o botão Projetos para trocar de obra ou cômodo, a engrenagem para abrir Ajustes e o botão ? para consultar esta ajuda. Os botões “i” ao lado de campos explicam somente aquele item. Os indicadores 1 · Escopo, 2 · Medir e 3 · Revisar também servem para voltar a uma tela já liberada.',
+    ],
+  },
+  {
+    id: 'library',
+    title: '02 · Obras, cômodos e biblioteca',
+    paragraphs: [
+      'A hierarquia é Obra → Cômodo → Projeto. Obra é o imóvel do cliente, como “Apartamento Silva”. Cômodo é o local físico, como Suíte ou Cozinha integrada. Projeto é o objetivo: guarda-roupa, parede da TV, armário sob a pia, cortina, persiana ou levantamento completo. Um cômodo pode ter vários projetos, cada um com nome e leituras próprias.',
+      'Em Projetos e cômodos, use “Nova obra” para criar um grupo e “Novo cômodo” para iniciar um levantamento. Ao abrir um item existente, o app retoma seus dados salvos. Renomear altera a identificação; excluir remove o item local, por isso faça backup quando o conteúdo for importante.',
+      'Ao criar um cômodo, você pode escolher Guiado, Lista livre ou Profissional. Essa escolha pode ser ajustada no Escopo antes da coleta. Criar um novo cômodo não precisa apagar o atual: os ambientes ficam separados na biblioteca.',
+      'Em “Abrangência do local”, escolha “Obra inteira” para uma coleta geral sem cadastrar ambientes separados. Dê um nome a esse levantamento. Essa opção não junta automaticamente os cômodos já cadastrados nem calcula uma planta única do imóvel. Para detalhes por ambiente, mantenha cômodos separados.',
+      'O projeto “Levantamento completo” usa o roteiro do local. Em “+ Novo projeto neste local”, dê um nome e escolha o objetivo. Selecione projetos para retomar cada coleta. Renomear preserva os vínculos; arquivar preserva medidas e fotos. Para restaurar, selecione o projeto marcado como arquivado. Trocar de objetivo exige criar outro projeto, evitando reaproveitar medidas de um alvo diferente.',
+      'Fotos amplas e geometria do cômodo são compartilhadas. As medidas específicas usam identificadores próprios por projeto. Consulte “Medidas compartilhadas do local”; para corrigi-las, abra o levantamento completo. Uma alteração pede nova conferência nos projetos. “Conferi as medidas compartilhadas” reconhece o estado atual, sem copiar leituras. O backup JSON guarda todos os projetos; a tabela de medidas exportada segue o projeto ativo.',
+    ],
+  },
+  {
+    id: 'scope',
+    title: '03 · Escopo: preparar o levantamento',
+    paragraphs: [
+      'No Escopo, confirme obra, nome do cômodo, notas e responsável. Em “Documento do levantamento”, informe se a visita é preliminar, de conferência ou final, o estado do piso e os acabamentos que ainda vão mudar. Isso deixa claro em que condição as medidas foram obtidas.',
+      'Adicione de uma a cinco fotos amplas, de preferência começando na entrada e seguindo em sentido anti-horário. As fotos situam o ambiente e podem apoiar sugestões, mas não substituem as medidas. O nome do cômodo e a evidência exigida pela tela liberam a continuação.',
+      'Escolha um roteiro inicial, como Essencial, Cozinha, Banheiro, Gesso ou Cortinas. O roteiro liga módulos e quantidades adequados ao uso. Em “Ajustar módulos e quantidades”, você pode incluir, retirar ou repetir itens. “Salvar como roteiro” guarda a combinação para outros cômodos.',
+      'O croqui mostrado no Escopo explica a convenção Parede 1…N; ele ainda não é a planta medida. Confira o resumo e toque em “Continuar para o guia de medidas”.',
+      'Projetos específicos têm coleta direcionada, sem exigir o perímetro inteiro. Nicho: larguras, alturas e profundidades em posições diferentes, diagonais, prumo e rodapé. Parede/trecho: dimensões, esquadro, prumo, rodapé e elementos presentes. Sob a pia: espaço livre, face inferior da pedra, cuba, sifão, tubulações e apoios; anote acesso para manutenção. Cada ponto pede três leituras reais; fotos não preenchem essas leituras.',
+      'Cortina e persiana: meça largura, pé-direito, portas/janelas, profundidade quando indicada, fixação existente, afastamento e recolhimento. Informe quantos obstáculos existem, incluindo painel de TV, ar-condicionado, puxadores e móveis. A origem é o piso acabado e o limite esquerdo do trecho, visto de frente. Registre posição, largura, altura e projeção dos elementos; inclua a abertura das folhas.',
+      'Em “Forro e cortineiro”, escolha: não conferido, sem forro, forro sem cortineiro, cortineiro existente ou futuro. Se existente, o roteiro pede piso → face inferior do forro e as dimensões livres do cortineiro em várias posições. Identifique também o teto estrutural acessível nas notas. Se futuro, registre dimensões como PREVISTO nas notas e confira após a execução; não use previsões como leituras de campo. Informe fixação no vão, fora do vão ou no teto, reforço confirmado/desconhecido, comando ou motor, energia e acesso. A presença de gesso não comprova suporte para fixação.',
+      'Na foto, “Associar parede ou projeto” também oferece a frente dos projetos específicos. A calibração usa a largura inferior e a altura à esquerda desse mesmo alvo: os controles precisam corresponder a esses limites no mesmo plano. Superfícies em outra profundidade continuam sem escala confiável. Para medir cotas físicas, volte à coleta; as anotações da foto são referências estimadas.',
+      'Após conferir instalação, interferências, comando/energia e manutenção, registre as decisões nas notas e marque “Conferi e registrei fixação…”. Mudar o forro ou o tipo de montagem pede nova conferência. A revisão do projeto específico considera seus próprios pontos e referências; não exige fechar a planta do cômodo.',
+    ],
+  },
+  {
+    id: 'modes',
+    title: '04 · Guiado, Lista livre e Profissional',
+    paragraphs: [
+      'Guiado apresenta o roteiro passo a passo, com desenho, explicação, instrumento recomendado e botões Anterior e Próxima etapa. É a opção mais simples para a primeira visita ou para seguir um checklist sem esquecer itens.',
+      'Lista livre mostra as medidas disponíveis em uma lista. Você escolhe o que medir e pode adicionar paredes, vãos, elementos e medidas extras conforme encontra cada item. É útil quando a ordem da visita não acompanha o roteiro.',
+      'Profissional constrói o perímetro real durante a coleta. Use “Primeira parede”, acrescente paredes e aberturas e informe os ângulos; depois feche o perímetro ou finalize uma forma aberta, como L, U ou ambiente integrado. O roteiro cobre os itens que ficam fora desse percurso.',
+      'Trocar entre Guiado e Lista livre preserva as medidas. Sair do Profissional esconde o percurso, mas não o apaga. Volte ao modo anterior para continuar a geometria.',
+    ],
+  },
+  {
+    id: 'ai',
+    title: '05 · Sugestões por IA e privacidade',
+    paragraphs: [
+      'Em “Sugestões pelas fotos”, a IA pode analisar as fotos amplas, gerar croquis visuais e propor módulos para o roteiro. A análise não cria medidas em milímetros. Abra “Revisar sugestões”, marque somente o que deseja e aplique a seleção.',
+      'A opção automática inicia a análise ao adicionar uma foto quando o serviço estiver disponível, mas ainda exige sua revisão antes de mudar o roteiro. Os croquis são referências visuais sem escala e podem omitir ou alterar detalhes.',
+      'Antes do primeiro envio, a Central de privacidade pede consentimento para enviar as fotos selecionadas à xAI. É possível revogar o consentimento depois. Revogar impede novos usos; não apaga automaticamente material que já tenha sido enviado ao provedor.',
+    ],
+  },
+  {
+    id: 'navigation',
+    title: '06 · Como navegar durante a coleta',
+    paragraphs: [
+      'Na tela Medir, o topo informa o modo ativo e o progresso. No Guiado, use Anterior e Próxima etapa. Na Lista livre ou no Profissional, abra um item, registre seus campos e use “Voltar à lista” ou “Voltar ao conjunto” para escolher o próximo.',
+      'O desenho e o texto da etapa indicam onde apoiar a trena, qual referência usar e se as leituras são repetições ou posições diferentes. O botão “i” abre a explicação completa. As anotações da etapa são salvas junto com aquele ponto.',
+      'Os estados concluído, parcial, pendente, N/A e recoletar ajudam a acompanhar o trabalho. “Ir à revisão” permite conferir o conjunto; “Voltar ao guia” retoma a coleta sem perder o que já foi salvo.',
+    ],
+  },
+  {
+    id: 'readings',
+    title: '07 · Registrar medidas e três leituras',
+    paragraphs: [
+      'Digite a medida na unidade escolhida em Ajustes. Um número sem sufixo usa essa unidade; você também pode escrever mm, cm ou m. O app guarda o valor internamente em milímetros e mostra a unidade junto ao campo.',
+      'Quando a etapa pede três leituras, siga o rótulo: Leitura 1/2/3 repete o mesmo ponto; Base/Meio/Alto ou Esquerda/Centro/Direita mede posições diferentes. Depois de preencher, o app salva o as-built, mínimo, máximo, dispersão e valor seguro.',
+      'As-built é a média, ou a mediana quando há um valor claramente fora do conjunto. Seguro é o menor valor controlante. Se a diferença ultrapassar a tolerância, o app pede recoleta. Isso não adiciona folga de fabricação ou instalação.',
+      'Cota de projeto é opcional e serve para comparar projeto com as-built. Ela não entra no cálculo das três leituras. Use notas para registrar face, orientação, obstáculo ou condição que ajude outra pessoa a repetir a medição.',
+    ],
+  },
+  {
+    id: 'capture-tools',
+    title: '08 · Trena, laser, voz e fotos da etapa',
+    paragraphs: [
+      'Você pode digitar as leituras manualmente. Quando disponível, o botão de voz preenche uma leitura após o consentimento do microfone; sempre confira o número reconhecido antes de confirmar. “Limpar última leitura” corrige a captura mais recente.',
+      'A D9 Pro pode preencher leituras quando estiver conectada. Selecione a referência conferida no visor — traseira, dianteira ou tripé —, mantenha a trena imóvel e inicie “Medir pelo app”. O estado de conexão e de emissão aparece no próprio painel. Se algo divergir, cancele e repita.',
+      'Em “Fotos desta etapa”, o cartão “Foto recomendada” sugere enquadramentos conforme o item: vista frontal e lateral para vãos, origem e destino para posições, instrumento para nível/prumo e vista inferior para pia. O indicador informa se não há foto, se a cobertura é parcial ou se a quantidade recomendada foi atingida. Ele orienta a evidência; não aprova a medida nem avalia a qualidade da imagem.',
+      'Use a câmera ou a galeria para anexar evidências ao ponto atual. A foto é vinculada automaticamente à etapa aberta. Se você estiver documentando NÃO MEDIDO ou uma restrição da pia, o app preenche a referência com o nome da nova foto; confira o texto antes de registrar. Toque na miniatura para ampliar, baixar, anotar, cotar ou excluir.',
+    ],
+  },
+  {
+    id: 'pending',
+    title: '09 · N/A, NÃO MEDIDO, refazer e pendências',
+    paragraphs: [
+      'Use N/A e depois “Não existe” somente quando o elemento realmente não estiver presente. “Medir depois” mantém uma pendência. “NÃO MEDIDO” indica que o item existe ou precisa ser verificado, mas o acesso impediu a leitura.',
+      'Para NÃO MEDIDO, informe o motivo e identifique uma foto ou ponto que mostre a restrição. Não use zero ou uma estimativa para preencher uma medida inacessível. A pendência continua visível até que a medição seja feita.',
+      '“Refazer” limpa a coleta daquele campo para uma nova tentativa. Aceitar uma dispersão registra conscientemente leituras acima da tolerância; use apenas quando a variação pertence à geometria real e está documentada. A Revisão reúne tudo que ainda exige ação.',
+    ],
+  },
+  {
+    id: 'axes',
+    title: '10 · Eixos, origem e sentido das medidas',
+    paragraphs: [
+      WALL_FRONT_HELP,
+      'Use faces acabadas como referência. Posição é a distância até uma borda, base ou centro indicado; dimensão é o tamanho da peça. Largura X, altura Y e profundidade Z não se tornam intercambiáveis ao mudar de vista.',
+      'A regra esquerda → direita e baixo → cima acompanha a vista indicada. Cada parede tem seu próprio canto esquerdo, olhando de dentro. O zero da planta e o zero local de uma peça são referências distintas, identificadas no formulário; o app converte suas posições para o ambiente.',
+    ],
+  },
+  {
+    id: 'walls',
+    title: '11 · Paredes, aberturas e vista frontal',
+    paragraphs: [
+      'Inicie o levantamento pela entrada e siga a numeração do percurso. O sentido anti-horário organiza as paredes; ele não define o lado de onde você mede. Mesmo com percurso horário ou parede inclinada, olhe cada parede de frente pelo interior para reconhecer esquerda e direita.',
+      'Portas, janelas, painel elétrico, tomadas, interruptores, bancadas, rodapés e demais itens usam a parede à qual estão vinculados. Confira o nome da parede antes de coletar e use a vista frontal para conferir altura e posição lateral.',
+      'A planta mostra a posição no ambiente; a vista frontal mostra a projeção sobre a parede selecionada. Afastamento em Z pode existir mesmo quando a peça aparece alinhada à parede na vista frontal.',
+      'Portas, janelas e nichos são aberturas da parede. Registre posição, largura, altura, peitoril ou base e profundidade quando solicitados. As faces Int e Ext distinguem o lado interno e externo; não copie automaticamente uma medida de uma face para a outra.',
+    ],
+  },
+  {
+    id: 'anchors',
+    title: '12 · Borda, centro e referências alternativas',
+    paragraphs: [
+      'Leia os dois extremos da medida: de onde sai e até onde chega. Para um painel a 113 mm do canto esquerdo até sua borda esquerda, use X = 113 mm com referência esquerda e âncora borda esquerda. Se a largura for 300 mm, o centro estará a 263 mm; são medidas diferentes.',
+      'Quando o formulário permitir, você pode medir desde a parede lateral direita ou desde o teto, e escolher borda, base, topo ou centro. O app converte para a referência da vista usando as dimensões medidas. Sem a dimensão necessária, a posição não deve ser tratada como resolvida.',
+      'Trocar uma referência pode exigir recoletar a medida afetada. Não reaproveite o mesmo número como se borda, centro, piso e teto fossem equivalentes. Pontos de conexão e furos indicados como CENTRO devem ser medidos até o centro.',
+    ],
+  },
+  {
+    id: 'plan',
+    title: '13 · Piso, teto, planta e diagonais',
+    paragraphs: [
+      PLAN_REFERENCE,
+      'Piso e teto usam a orientação da planta indicada na tela. “Para cima do desenho” na planta é Z, não altura Y. Ao passar à vista frontal de uma parede, o app transforma a orientação; não copie um X global como X local de outra parede.',
+      `${DIAGONAL_REFERENCE[1]} ${DIAGONAL_REFERENCE[2]}`,
+      'Cada diagonal é a distância entre os dois cantos identificados, e não uma coordenada X, Y ou Z. Preserve esses extremos ao repetir a leitura. Em ambientes irregulares, siga os pontos e o desenho da etapa; não presuma que todo canto forma 90°.',
+    ],
+  },
+  {
+    id: 'levels',
+    title: '14 · NPA, datum, alturas e desníveis',
+    paragraphs: [
+      'NPA é o nível do piso acabado. Datum é o nível de referência marcado para comparar alturas. Use o mesmo piso de referência do projeto nas cotas Y e identifique essa marca nas fotos e notas.',
+      'Registre desníveis de piso, prumo da parede e variação do pé-direito nas etapas próprias. Um piso irregular não cria um novo zero Y a cada componente. Não misture uma leitura desde o piso local com outra desde um datum diferente sem registrar e converter a diferença.',
+      'Altura até a base, até o topo e altura da própria peça são grandezas distintas. Em um rebaixo, registre também a face inferior e a referência de teto usadas. Z positivo avança para o ambiente; Z negativo indica embutimento na parede nos campos que o permitem.',
+    ],
+  },
+  {
+    id: 'shared',
+    title: '15 · Elementos, volumes e superfícies',
+    paragraphs: [
+      'Cadastre uma única origem para o elemento e meça sua posição e volume ocupado. A geometria medida permite ao app mostrar seus efeitos nas outras paredes, no piso e no teto. Edite o elemento de origem para atualizar as vistas vinculadas; não crie cópias para representar cada contato.',
+      'Exemplo: um rebaixamento de gesso acima da janela na Parede 2 também aparece na Parede 1 se o volume alcançar esse canto. Informe início e fim em X, altura do rebaixamento e avanço em Z. A profundidade determina quanto ele ocupa junto à parede lateral.',
+      'A regra também vale para volumes de bancadas, shafts, rodapés e outros elementos com geometria compatível. Uma projeção visível não prova contato físico. Se faltarem medidas, orientação do ambiente ou posição, complete os dados antes de confiar na interferência.',
+      'Trechos com alturas ou profundidades diferentes precisam ser identificados separadamente. Uma redução local do teto afeta somente a região que o elemento realmente ocupa.',
+      'Medidas extras registram algo que não faz parte do roteiro. Dê um nome claro, associe à parede ou superfície correta e documente a referência. Use zonas de projeto na Revisão para agrupar volumes destinados a um móvel, bancada ou instalação.',
+    ],
+  },
+  {
+    id: 'sink',
+    title: '16 · Conjunto da pia e vínculo com a parede',
+    paragraphs: [
+      SINK_REFERENCE_HELP,
+      'Exemplo: pedra a X = 213 mm da esquerda da parede e componente a X local = 30 mm resultam em X na parede = 243 mm. Alterar a posição X da pedra desloca o conjunto; Y continua referido ao piso e Z à parede, sem somar a altura ou a profundidade da pedra.',
+      'Colete pedra, cuba, acabamentos, instalações e apoios pelas etapas do conjunto. Cada mão francesa (MF-01, MF-02…), shaft, sifão, registro, conexão e espaço de acesso tem sua identificação e medidas. Numere apoios da esquerda para a direita.',
+      'Registre a caixa ocupada real de cada componente: bordas em X, base e topo em Y, fundo e frente em Z. Meça os centros de furos e conexões separadamente; não presuma simetria. Espaço livre para acesso é uma medida própria, não um obstáculo.',
+      'Use um conjunto por trecho reto de pedra. Em L ou U, vincule cada trecho à sua parede e documente a junção. Dados faltantes continuam pendentes; fotos não substituem medidas para um futuro armário de precisão.',
+    ],
+  },
+  {
+    id: 'stone',
+    title: '17 · Pedra: frontão, guarnição, saia e cuba',
+    paragraphs: [
+      'Pedra: meça largura, profundidade, espessura real, posição na parede, alturas do topo à esquerda/centro/direita e face inferior. A altura da saia não é a espessura da pedra.',
+      'Frontão: peça elevada junto à parede ou retorno lateral. Guarnição: arremate identificado no conjunto. Saia: faixa que desce na borda da pedra. Registre cada peça presente, sua posição, dimensões e foto identificada em “Acabamentos da pedra”.',
+      'Um retorno lateral mantém os mesmos eixos do conjunto: sua espessura pode estar em X e seu comprimento em Z. Não gire mentalmente os eixos para chamar todo comprimento de X.',
+      'Cuba: dimensões externas, internas e recorte da pedra são coletas diferentes. Um recorte encoberto não pode ser deduzido da borda externa da cuba. Registre a restrição quando não houver acesso.',
+      'Sifão, shaft e mãos francesas: fotografe de frente e de lado com escala, meça o volume ocupado, os braços e posições acessíveis e descreva as restrições. O levantamento registra a condição observada, sem determinar capacidade estrutural.',
+    ],
+  },
+  {
+    id: 'photos',
+    title: '18 · Fotos, desenhos Imagine e arquivos originais',
+    paragraphs: [
+      'Use fotos amplas para situar o ambiente e fotos de detalhe para identificar bordas, conexões e restrições. Inclua escala e identificação do ponto quando necessário. Vincule a imagem à parede ou etapa correta quando essa opção estiver disponível.',
+      'Nas fotos amplas, os botões ← e → mudam a foto uma posição para a esquerda ou para a direita. Eles aparecem quando há pelo menos duas fotos; a seta do limite fica desabilitada. A ordem recomendada começa na entrada e segue em sentido anti-horário. O botão × remove a foto e ⋯ abre as opções de edição e organização.',
+      'Toque uma miniatura para ampliar a foto ou o desenho Imagine. Use as setas para navegar, × ou Escape para fechar e “Baixar imagem” para salvar a imagem que está aberta. O download preserva o arquivo da imagem disponível na sessão.',
+      'Croquis Imagine são apoio visual e podem omitir ou alterar detalhes. Mantenha o original como evidência. Recorte, rotação, lente, tons e marcas ficam salvos como edição separada e não reescrevem os pixels do arquivo importado.',
+      'Em “Organizar esta foto”, marque favorita, escolha a capa ou exclua a foto dos próximos envios para a nuvem. A exclusão de envio não apaga cópias que já estejam no servidor. “Adicionar foto substituta” cria outra foto ligada à anterior para conferência; não sobrescreve o original.',
+      'Ao excluir uma foto original que possui croquis, escolha se deseja manter ou excluir também os filhos. A decisão fica registrada para que uma sincronização antiga não faça a imagem apagada reaparecer. Excluir uma foto não apaga as leituras numéricas da etapa.',
+    ],
+  },
+  {
+    id: 'photo-editor',
+    title: '19 · Editor, alinhamento e referência de imagens',
+    paragraphs: [
+      'Abra uma foto ou croqui, toque em “Anotar” e escolha uma ferramenta. No celular, deslize a barra Ferramentas horizontalmente para ver todos os botões. O botão amarelo indica a ferramenta ativa. Escreva antes no campo “Texto / rótulo / NÃO MEDIDO” quando quiser dar um nome à próxima marca.',
+      'Mão serve para examinar a foto sem criar marca: arraste para mover, use dois dedos para ampliar ou reduzir e dê dois toques para alternar o zoom. Quando um Pino de ponto estiver ligado a uma calibração válida, a Mão também permite arrastá-lo para corrigir a posição.',
+      'Pino de ponto cria uma marca com um toque. Em uma parede calibrada por quatro cantos, o app calcula uma posição X/Y estimada e mantém o ponto pendente de conferência. Sem plano válido, o pino continua sendo apenas uma indicação visual.',
+      'Seta usa dois toques: início e ponta. Cota usa dois toques nas extremidades; com calibração válida, mostra uma distância estimada, e sem escala usa o texto informado ou “NÃO MEDIDO”. Caixa de vão usa dois cantos opostos para contornar uma porta, janela, nicho ou outra área retangular.',
+      'Texto coloca o conteúdo do campo de rótulo no ponto tocado. Traço de parede liga dois pontos para destacar uma linha ou limite visível. Recortar usa dois cantos opostos, conserva o arquivo original e invalida a calibração anterior porque muda o enquadramento.',
+      'Rotacionar 90° gira a vista, Inverter horizontal espelha a foto e Restaurar enquadramento remove rotação, espelho e recorte. Essas mudanças invalidam a calibração. Desfazer e Refazer percorrem as alterações da abertura atual; Exportar PNG salva uma cópia da aparência visível.',
+      'Desfazer e Refazer atuam no histórico da abertura atual. Depois de fechar e retomar, use “Voltar ao original” para retornar ao nível zero persistente: enquadramento, rotação, espelho, lente, tons, alinhamento, calibração, anotações e pontos fotográficos são removidos. A foto original e as preferências de biblioteca são preservadas. Enquanto o editor ainda estiver aberto, esse reinício também pode ser desfeito.',
+      'Antes de calibrar, escolha a parede no seletor. Calibrar rodapé pede dois toques: canto esquerdo e canto direito sobre a mesma linha. Usa o comprimento já medido da parede para estimar posições ao longo de X; não determina altura nem corrige perspectiva.',
+      'Calibrar parede · 4 cantos exige largura e altura já medidas e validadas. Toque nesta ordem: inferior esquerdo, inferior direito, superior direito e superior esquerdo. O app calcula o plano X/Y e rejeita cantos cruzados ou degenerados. Alterar largura, altura, lente, recorte, rotação ou espelho invalida a calibração anterior.',
+      'Pinos e cotas sobre um plano válido são estimativas da foto e ficam pendentes de aceite. Eles não preenchem automaticamente as três leituras de campo e não substituem laser ou trena. Sem calibração válida, a Cota é apenas um rótulo “NÃO MEDIDO” ou um texto informado por você.',
+      'Em croquis Imagine, escolha Original, Croqui IA, Sobreposição ou Lado a lado. Ajuste a transparência para conferir diferenças. “Alinhar por 4 pares” pede o mesmo canto no ORIGINAL à esquerda e no CROQUI à direita, repetido quatro vezes. “Alinhar pelas calibrações” funciona quando as duas imagens têm quatro cantos válidos da mesma parede. Sempre confira o resultado antes de “Aceitar como referência”.',
+      'Organizar esta foto contém Favorita, Usar como capa, Excluir dos próximos envios para a nuvem e, quando disponível, Adicionar foto substituta. Favorita destaca a imagem; capa escolhe a representação do cômodo; excluir do sync afeta envios futuros; a substituta é adicionada como outra evidência e não sobrescreve o original.',
+      '“Lente ultra-wide / tons HDR” oferece correção radial manual, exposição, sombras, realces e predefinições. Ajustar a lente invalida alinhamento e calibração porque muda a geometria da imagem. Os tons melhoram a leitura do arquivo disponível, mas não recuperam detalhes que já foram recortados pela câmera. “Restaurar lente e tons” remove somente esses ajustes; “Voltar ao original” zera toda a edição.',
+      'Anotações e vínculos lista as marcas salvas, permite excluir cada uma e mostra conflitos entre versões sincronizadas quando existirem. Referência geométrica resume como X, Y, paredes e pontos fotográficos são interpretados. Concluir fecha o editor depois que as alterações foram salvas.',
+    ],
+  },
+  {
+    id: 'review',
+    title: '20 · Revisar: conferir o levantamento',
+    paragraphs: [
+      'A tela Revisar começa pelas pendências e pelo checklist do que falta. Toque em um item para voltar ao ponto correspondente no guia. A completude de ofício mostra informações necessárias para planejar, como origem, estado da obra e evidências vinculadas.',
+      'Cobertura fotográfica separa restrições sem prova, vistas recomendadas e etapas já cobertas. Toque numa linha para retornar diretamente à coleta. Fotos novas recebem o nome da etapa como legenda, facilitando a conferência e a exportação. Essa cobertura organiza evidências; ela não valida a medida nem substitui as três leituras.',
+      'A tabela de medidas compara projeto, as-built, diferença, três leituras, dispersão, seguro, instrumento e status. A auditoria procura inconsistências e corrige somente casos seguros; avisos continuam visíveis para sua decisão.',
+      'Confira também elementos, interferências, esquadro dos vãos, desnível do piso, prumo da parede e inclinação do teto. “Nova versão do levantamento” preserva o histórico e abre uma revisão identificada para uma nova visita.',
+    ],
+  },
+  {
+    id: 'drawings',
+    title: '21 · Planta, elevações, zonas e lista de corte',
+    paragraphs: [
+      'A planta 2D é gerada a partir das paredes e medidas registradas. As elevações mostram cada parede de frente e posicionam aberturas e elementos vinculados. Se faltarem dimensões ou vínculos, o desenho pode ficar incompleto; volte ao guia para corrigir a origem.',
+      'Interferências sinalizam volumes que se encontram segundo os dados disponíveis. Elas ajudam a conferir o levantamento, mas não substituem a avaliação técnica da obra. O esquadro compara diagonais de vãos quando os pontos necessários foram medidos.',
+      'Zonas de projeto agrupam elementos para planejar um móvel ou instalação. A partir delas, o app pode preparar lista de corte e fichas de instalação. Revise medidas, material, espessura e fita de borda antes de usar esses resultados.',
+    ],
+  },
+  {
+    id: 'exports',
+    title: '22 · Relatórios, arquivos e exportações',
+    paragraphs: [
+      '“Relatório ilustrado (PDF)” monta uma versão para leitura, com opções de fotos, planta, lista de corte, fichas de instalação e assinatura informal. O navegador abre a impressão; escolha “Salvar como PDF”. A assinatura visual não é uma assinatura digital certificada.',
+      'Em Exportação avançada, “Relatório legível” gera texto para pessoas, CSV abre em planilhas, CAD/BIM texto e JSON fornecem dados técnicos, e DXF R12 gera uma lista de textos e cotas — não uma planta geométrica completa. “Copiar exportação” leva o texto para a área de transferência.',
+      '“Baixar pacote do levantamento” reúne arquivos de entrega. “Exportar PNG” dentro do editor salva a imagem visível. O arquivo de sessão serve para continuar o trabalho depois; ele é diferente dos formatos de relatório e CAD/BIM.',
+    ],
+  },
+  {
+    id: 'data',
+    title: '23 · Salvar, importar, sincronizar e recuperar',
+    paragraphs: [
+      'O app salva automaticamente neste navegador. O índice e os dados do cômodo ficam no armazenamento local; originais e versões das fotos de medição ficam numa área própria para arquivos maiores. “Exportar sessão” baixa o cômodo atual em JSON; por padrão, sem mídia. Escolha a opção com mídia quando precisar transportar também fotos e croquis. Na importação, “Criar novo” preserva o atual, “Substituir” exige o mesmo ID e “Mesclar” combina os dados mostrando um resumo.',
+      'Em Ajustes → Dados e backup, “Baixar backup” reúne todos os ambientes. Marque “Incluir fotos” somente quando necessário, pois o arquivo cresce. “Restaurar backup” adiciona cópias novas. A Central de recuperação guarda snapshots leves antes de ações destrutivas e permite comparar e restaurar sem sobrescrever silenciosamente o atual.',
+      'No Sync Atlas, informe o token, confira o status e escolha o ambiente remoto. “Enviar ambiente ativo” publica a versão atual; “Puxar como novo” cria outra cópia; “Puxar e mesclar” combina com o ativo. A opção de fotos controla o envio da mídia. Offline, as alterações permanecem neste aparelho até haver conexão.',
+      'O medidor de armazenamento avisa quando o navegador está perto do limite. Bibliotecas grandes de fotos podem exceder a quota; faça backups regulares. “Reindexar biblioteca” reconstrói a lista quando os ambientes existem, mas não aparecem corretamente.',
+    ],
+  },
+  {
+    id: 'settings',
+    title: '24 · Ajustes, tela e limpeza de dados',
+    paragraphs: [
+      'Em Ajustes, escolha unidade, arredondamento, separador decimal, ordem das dimensões e tolerância entre leituras. Para marcenaria, informe espessura da chapa e da fita de borda. Essas opções afetam exibição e cálculos futuros; confirme os valores antes de exportar.',
+      '“Modo experiente” oculta parte da explicação didática durante a coleta. “Manter tela acesa” tenta evitar que o aparelho bloqueie no campo. “Modo sol” aumenta contraste e tamanho do texto para uso sob luz forte.',
+      'A Central de privacidade permite revogar consentimentos de IA e voz. “Limpar todos os dados locais” remove a biblioteca deste navegador; faça um backup antes se quiser conservar os levantamentos. O idioma e a formatação escolhidos alteram os rótulos e números exibidos, sem mudar o valor físico armazenado.',
+    ],
+  },
+];
+
+const escapeHtml = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (char) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[char]
+  );
+const searchable = (value) =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** Render topics on demand; measurements use the same reference text as the collection UI. */
+export function renderHelpContent(host, locale = 'pt-BR') {
+  if (!host) return;
+  host.innerHTML = `<div class="help-axis-card" aria-label="Resumo dos eixos">
+    <span><strong>X →</strong> Lateral</span><span><strong>Y ↑</strong> Altura</span><span><strong>Z</strong> Profundidade</span>
+    <p>Na parede: esquerda · piso · face acabada. Na planta: canto inferior esquerdo, X/Z.</p>
+  </div>
+  <label for="help-search">Buscar na ajuda</label>
+  <div class="help-search-row"><input id="help-search" type="search" placeholder="Ex.: começar, roteiro, laser, foto, backup" autocomplete="off" aria-controls="help-topics" />
+    <button id="help-search-clear" class="secondary" type="button" hidden>Limpar</button></div>
+  <p id="help-search-status" class="help-search-status" role="status" aria-live="polite"></p>
+  <div id="help-topics">${TOPICS.map(
+    (
+      topic,
+      index
+    ) => `<details class="help-topic" id="help-topic-${topic.id}" ${index === 0 ? 'open' : ''}>
+    <summary>${escapeHtml(topic.title)}</summary><div class="help-topic-body">${topic.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
+  </details>`
+  ).join('')}
+  <details class="help-topic" id="help-topic-glossary"><summary>25 · Glossário: palavras usadas no app</summary>
+    <div id="glossary-help" class="help-topic-body">${buildGlossaryHtml({ locale })}</div></details></div>`;
+  const input = host.querySelector('#help-search');
+  const clear = host.querySelector('#help-search-clear');
+  const status = host.querySelector('#help-search-status');
+  const topics = [...host.querySelectorAll('.help-topic')];
+  let beforeSearch = null;
+  const update = () => {
+    const words = searchable(input.value).trim().split(/\s+/).filter(Boolean);
+    if (words.length && !beforeSearch) beforeSearch = topics.map((topic) => topic.open);
+    let count = 0;
+    topics.forEach((topic, index) => {
+      const matches = words.every((word) => searchable(topic.textContent).includes(word));
+      topic.hidden = !matches;
+      if (matches) count += 1;
+      if (words.length) topic.open = matches;
+      else if (beforeSearch) topic.open = beforeSearch[index];
+    });
+    if (!words.length) beforeSearch = null;
+    clear.hidden = !input.value;
+    status.textContent = words.length
+      ? count
+        ? `${count} de ${topics.length} tópicos encontrados.`
+        : 'Nenhum tópico encontrado. Tente “começar”, “medir”, “foto” ou “backup”.'
+      : `${topics.length} tópicos · Abra um título para consultar.`;
+  };
+  input.addEventListener('input', update);
+  clear.addEventListener('click', () => {
+    input.value = '';
+    update();
+    input.focus();
+  });
+  update();
+}

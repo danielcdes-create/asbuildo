@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 /**
  * js/domain/export.js — buildIllustratedReportHtml (relatório ilustrado HTML
  * autocontido, impressão/PDF). Cobre: documento válido em sessão vazia,
@@ -294,7 +295,7 @@ describe('buildIllustratedReportHtml — Modo Profissional (planta + elevações
     const door = addProOpening(s, 'door', wall.item.id);
     s = recordTripleMeasure(door.session, door.item.offsetMeasureId, 500, 500, 500).session;
     const html = buildIllustratedReportHtml(s, stepsForSession(s));
-    assert.match(html, /stroke="#3ecf8e"/);
+    assert.match(html, new RegExp('stroke="' + drawingColor('door', 'sun') + '"'));
   });
 
   // Achado P2-5 da auditoria de UX: a tabela de paredes/ângulos era a única
@@ -338,7 +339,7 @@ describe('exportHumanReport — Modo Profissional (seção "Percurso")', () => {
     const text = exportHumanReport(s, stepsForSession(s));
     assert.match(text, /--- Percurso \(Modo Profissional\) ---/);
     assert.match(text, /Parede 1: 4\.000 mm\s+→ canto 90°/);
-    assert.match(text, /Porta 1 na Parede 1, a 500 mm do início/);
+    assert.match(text, /Porta 1 na Parede 1, 500 mm do canto esquerdo até a borda esquerda/);
     assert.match(text, /Perímetro: 14\.000 mm \(14,00 m\) · Área:/);
     assert.match(text, /Fechamento: percurso em andamento no guia\./);
   });

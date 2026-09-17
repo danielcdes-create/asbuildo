@@ -1,3 +1,5 @@
+import { serializeLocalMedia } from './localMediaCodec.js';
+import { mergeMeasureRevisions } from './measureConflicts.js';
 /**
  * Biblioteca de ambientes (várias sessões no localStorage).
  *
@@ -31,6 +33,10 @@ export function mergeImportedSession(current, imported) {
     preferStage: 'base',
     preferFields: 'base',
   });
+  merge.session = hydrateSession({
+    ...merge.session,
+    ...mergeMeasureRevisions(null, base, otherSameId),
+  });
   return { session: merge.session, merge };
 }
 
@@ -50,6 +56,7 @@ export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
  *   hasPhoto: boolean,
  *   projectId?: string,
  *   projectName?: string,
+ *   surveyProjectCount?: number,
  * }} LibraryEntry
  *
  * @typedef {{
@@ -128,11 +135,15 @@ export function countFilledMeasures(measures) {
  * @returns {LibraryEntry}
  */
 export function entryFromSession(session) {
-  // projectId/projectName vivem só no índice da biblioteca — não inventar a
-  // partir do corpo da sessão (F6; sem bump de schema de sessão).
+  // Historical index projectId/projectName identify the work. workId/workName
+  // are its portable snapshot, distinct from the session's surveyProjects.
   const measureCount = countFilledMeasures(session?.measures);
   return {
     id: session.id,
+    ...(session.workId
+      ? { projectId: session.workId, projectName: session.workName || session.workId }
+      : {}),
+    surveyProjectCount: (session.surveyProjects || []).filter((p) => !p.archived).length,
     title: deriveSessionTitle(session),
     profileId: session.surveyScope?.profileId || session.roomType || 'generic',
     updatedAt: new Date().toISOString(),
@@ -301,7 +312,7 @@ function migrateLegacyToLibrary(store, sessionStore) {
   const session = parsed.session;
   const key = sessionStorageKey(session.id);
   try {
-    local.setItem(key, JSON.stringify(session));
+    local.setItem(key, serializeLocalMedia(session));
   } catch {
     return { migrated: false, library: lib };
   }
@@ -348,7 +359,13 @@ export function loadSessionById(id, store) {
     }
     const repairedMissingId = !bodyId;
     if (repairedMissingId) body.id = id;
-    let session = hydrateSession(body);
+    const workEntry = loadLibrary(local).entries.find((e) => e.id === id);
+    let session = hydrateSession({
+      ...body,
+      ...(workEntry
+        ? { workId: workEntry.projectId || null, workName: workEntry.projectName || '' }
+        : {}),
+    });
     if (session.id !== id) return null;
     if (repairedMissingId) {
       const finding = {
@@ -369,7 +386,7 @@ export function loadSessionById(id, store) {
     if (repairedMissingId || repairedUnsafeMedia) {
       try {
         // Repara exatamente o mesmo slot e preserva a identidade da biblioteca.
-        local.setItem(sessionStorageKey(id), JSON.stringify(session));
+        local.setItem(sessionStorageKey(id), serializeLocalMedia(session));
       } catch {
         // Ainda retorna a sessão reparada em memória se a quota estiver cheia.
       }
@@ -435,7 +452,7 @@ export function stripSessionPhoto(session) {
  */
 export function writeSessionBody(local, key, session) {
   try {
-    local.setItem(key, JSON.stringify(session));
+    local.setItem(key, serializeLocalMedia(session));
     return { ok: true, session, photoStripped: false };
   } catch (e) {
     if (!isQuotaExceededError(e)) {
@@ -444,10 +461,16 @@ export function writeSessionBody(local, key, session) {
         error: e instanceof Error ? e.message : 'Falha ao gravar sessão',
       };
     }
-    // Fallback de cota: remove foto ampla + anexos de etapa (medidas numéricas intactas)
+    if (serializeLocalMedia(session).includes('asbuildo-media-v1:'))
+      return {
+        ok: false,
+        error:
+          'Espaço insuficiente para salvar os dados. Originais preservados no banco de fotos; baixe um backup e libere espaço.',
+      };
+    // Fallback de cota do formato antigo, antes de preparar seus binários.
     const stripped = stripSessionPhoto(session);
     try {
-      local.setItem(key, JSON.stringify(stripped));
+      local.setItem(key, serializeLocalMedia(stripped));
       return { ok: true, session: stripped, photoStripped: true };
     } catch (e2) {
       return {
@@ -505,16 +528,28 @@ function writeSessionToLibrary(session, store, opts = {}) {
   if (opts.mergeExisting !== false) {
     // Save normal/multi-aba: writer vence escalares, medidas são reconciliadas.
     const existing = loadSessionById(session.id, local);
+    if (!existing && local.getItem(sessionStorageKey(session.id))) {
+      return { ok: false, error: 'A versão armazenada não pôde ser lida. Recarregue a mídia antes de salvar; o documento existente foi preservado.' };
+    }
     if (existing && existing.id === session.id) {
       const merged = mergeSessionBodies(existing, session, {
         preferOnTie: 'other',
         preferFields: 'other',
+        trackMeasureConflicts: false,
       });
       toWrite = merged.session;
     }
   }
 
   const bodyKey = sessionStorageKey(session.id);
+  const workEntry = loadLibrary(local).entries.find((e) => e.id === session.id);
+  if (workEntry && opts.preserveExistingProject !== false) {
+    toWrite = {
+      ...toWrite,
+      workId: workEntry.projectId || null,
+      workName: workEntry.projectName || '',
+    };
+  }
   const wrote = writeSessionBody(local, bodyKey, toWrite);
   if (!wrote.ok) return { ok: false, error: wrote.error };
 
@@ -612,7 +647,7 @@ export function replaceSessionInLibrary(session, store) {
  * @param {import('./session.js').Session} imported
  * @param {Storage|null} [store]
  */
-export function importSessionAsNew(imported, store) {
+export function importSessionAsNew(imported, store, opts = {}) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível.' };
   const source = hydrateSession(imported || {});
@@ -621,6 +656,12 @@ export function importSessionAsNew(imported, store) {
   do {
     id = `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
   } while (local.getItem(sessionStorageKey(id)));
+  if (
+    opts.id &&
+    /^[A-Za-z0-9._-]{6,80}$/.test(opts.id) &&
+    !local.getItem(sessionStorageKey(opts.id))
+  )
+    id = opts.id;
   const finding = {
     code: 'session_imported_as_new',
     severity: 'info',

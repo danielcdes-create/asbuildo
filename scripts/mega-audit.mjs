@@ -218,7 +218,7 @@ for (const d of Object.values(MODULE_DEFS)) {
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
   const huge = `data:image/png;base64,${bytes.toString('base64')}`;
   const ph = compressPhotoDataUrlPure(huge, { maxChars: 50000 });
-  if (!ph.compressed || ph.finalChars >= ph.originalChars) fail('photo pure shrink');
+  if (ph.ok || ph.dataUrl) fail('photo pure must reject when safe compression is unavailable');
   const bad = compressPhotoDataUrlPure('nope');
   if (bad.ok !== false) fail('photo pure should reject non-image');
 }
@@ -275,7 +275,6 @@ for (const needle of [
   'escapeHtml',
   'e?.face',
   'createLaserAdapter',
-  'isNewLaserMeasure',
 ]) {
   if (!uiShell.includes(needle)) fail(`app/ui missing ${needle}`);
 }

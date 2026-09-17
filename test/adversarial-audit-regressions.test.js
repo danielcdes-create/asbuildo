@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  createSession,
+  recordTripleMeasure,
+  hydrateSession,
+  runSessionAudit,
+  acceptSpreadMeasure,
+  buildMissingChecklist,
+} from '../js/domain/session.js';
+import { mergeMeasureRevisions, resolveMeasureConflict } from '../js/domain/measureConflicts.js';
+import { mergeSessionBodies } from '../js/domain/sessionMerge.js';
+import { buildSessionFile, buildLibraryBackup } from '../js/domain/sessionFile.js';
+import {
+  exportMeasuresCsv,
+  exportCadBimJson,
+  exportHumanReport,
+  exportCadBimText,
+  buildIllustratedReportHtml,
+} from '../js/domain/export.js';
+import { buildTradeCompleteness } from '../js/domain/surveyDocument.js';
+import {
+  addSurveyProject,
+  updateSurveyProject,
+  sharedMeasurementSignature,
+  projectReviewWarnings,
+  projectSteps,
+} from '../js/domain/surveyProjects.js';
+import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { createAppStore } from '../js/app/store.js';
+import { stepsForSession } from '../js/app/sessionHelpers.js';
+import { evaluateCoverageReport } from '../scripts/coverage-gate.mjs';
+const steps = [{ id: 'wall_1_length', title: 'Parede 1', kind: 'measure' }];
+const measured = (s, n) => recordTripleMeasure(s, steps[0].id, n, n, n).session;
+const png =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('A01 safe never exceeds evidence at either side of precision boundaries, hydration, audit and exports', () => {
+  for (const precisionMm of [1, 5, 10])
+    for (const value of [1001, 1002, 1003, 1004, 1005, 1007, 1008, 1009, 1010, 1011]) {
+      const base = createSession();
+      base.settings.precisionMm = precisionMm;
+      const s = measured(base, value),
+        m = s.measures.wall_1_length;
+      assert.ok(m.safeMm <= value && m.safeMm <= m.asBuiltMm);
+      const legacy = { ...s, measures: { wall_1_length: { ...m, safeMm: 1020 } } };
+      assert.ok(hydrateSession(legacy).measures.wall_1_length.safeMm <= value);
+      assert.ok(runSessionAudit(legacy).session.measures.wall_1_length.safeMm <= value);
+      assert.ok(exportCadBimJson(legacy, steps).measures.wall_1_length.safe_mm <= value);
+      const spread = recordTripleMeasure(
+        base,
+        'outlet_1_height',
+        value,
+        value + 20,
+        value + 40
+      ).session;
+      assert.ok(acceptSpreadMeasure(spread, 'outlet_1_height').entry.safeMm <= value);
+    }
+});
+
+test('A02 conflicting readings are pending and withheld from every report, resolvable without a photo', () => {
+  const base = createSession(),
+    a = measured(base, 3000),
+    b = measured(base, 3100);
+  const s = { ...base, ...mergeMeasureRevisions(base, a, b) };
+  assert.equal(buildMissingChecklist(s, steps).complete, false);
+  assert.equal(buildTradeCompleteness(s, steps).planningReady, false);
+  const csv = exportMeasuresCsv(s, steps).split('\n')[1].split(',');
+  assert.equal(csv[2], 'conflict');
+  assert.equal(csv[4], '');
+  assert.equal(csv[8], '');
+  const json = exportCadBimJson(s, steps);
+  assert.equal(json.measures.wall_1_length.as_built_mm, null);
+  assert.equal(Object.keys(json.measureConflicts).length, 1);
+  for (const output of [
+    exportHumanReport(s, steps),
+    exportCadBimText(s, steps),
+    buildIllustratedReportHtml(s, steps),
+  ])
+    assert.match(output, /CONFLITO|CONFLICT/i);
+  assert.equal(Object.keys(mergeSessionBodies(a, b).session.measureConflicts).length, 1);
+  const resolved = resolveMeasureConflict(s, Object.keys(s.measureConflicts)[0], 0);
+  assert.equal(buildMissingChecklist(resolved, steps).complete, true);
+  assert.equal(exportCadBimJson(resolved, steps).measures.wall_1_length.status, 'ok');
+});
+
+test('A03 no-photo serialization strips raster recursively from conflicts and embedded history', () => {
+  const base = createSession(),
+    a = measured(base, 3000),
+    b = measured(base, 3100);
+  a.measures.wall_1_length.attachments = [
+    { id: 'proof1', dataUrl: png, fileName: 'private.png', addedAt: base.createdAt },
+  ];
+  const s = { ...base, ...mergeMeasureRevisions(base, a, b), history: [{ session: a }] };
+  for (const keepPhotoMeta of [true, false])
+    assert.ok(!JSON.stringify(buildSessionFile(s, { keepPhotoMeta })).includes('data:image/'));
+  assert.ok(JSON.stringify(buildSessionFile(s, { includePhoto: true })).includes(png));
+  assert.ok(!JSON.stringify(buildLibraryBackup([s])).includes('data:image/'));
+});
+
+test('A04 stale lists retain photos; only explicit tombstones remove them', () => {
+  const base = createSession();
+  const p = { id: 'photo1', dataUrl: png, fileName: 'a.png', addedAt: base.createdAt };
+  const a = {
+      ...base,
+      widePhotos: [p, { ...p, id: 'photo2', dataUrl: png.replace('8z8B', '8y8B') }],
+    },
+    b = { ...base, widePhotos: [p], basicDescription: 'Notes' };
+  assert.equal(mergeSessionBodies(a, b).session.widePhotos.length, 2);
+  assert.equal(
+    mergeSessionBodies(a, { ...b, mediaTombstones: [{ kind: 'wide', id: 'photo2' }] }).session
+      .widePhotos.length,
+    1
+  );
+  const withRef = hydrateSession({
+    ...base,
+    widePhotos: [p, { id: 'photo2', dataUrl: 'asbuildo-media-v1:sha_photo2', fileName: 'b.png' }],
+  });
+  assert.equal(withRef.widePhotos.length, 2);
+  assert.equal(withRef.widePhotos[1].id, 'photo2');
+});
+
+test('A05 validation success does not report persistence success for save, N/A or spread acceptance', () => {
+  const s = createSession();
+  s.stage = 'guided_measure';
+  s.currentStepId = 'wall_1_length';
+  const store = createAppStore({
+    session: s,
+    stepIndex: stepsForSession(s).findIndex((x) => x.id === s.currentStepId),
+  });
+  const inputs = { r1: { value: '3000' }, r2: { value: '3000' }, r3: { value: '3000' } };
+  const ctrl = createGuideMeasuresController(store, {
+    $: (id) => inputs[id] || null,
+    persist: () => ({ ok: false }),
+  });
+  const saved = ctrl.onSaveMeasure();
+  assert.equal(saved.result.ok, true);
+  assert.equal(saved.ok, false);
+  assert.equal(saved.reason, 'storage_failed');
+  assert.equal(ctrl.onMarkAbsent().ok, false);
+  store.setState({ session: recordTripleMeasure(s, 'wall_1_length', 1000, 1001, 1400).session });
+  const accepted = ctrl.onAcceptSpread();
+  assert.equal(accepted.ok, false);
+  assert.equal(accepted.reason, 'storage_failed');
+});
+
+test('A07 fixed-size canonical acknowledgement detects physical references and large surveys', () => {
+  let s = addSurveyProject(measured(createSession(), 3000), { name: 'Niche', kind: 'niche' });
+  s = updateSurveyProject(s, { reviewedShared: sharedMeasurementSignature(s) });
+  assert.deepEqual(projectReviewWarnings(s), []);
+  const face = {
+    ...s,
+    measures: { ...s.measures, wall_1_length: { ...s.measures.wall_1_length, face: 'ext' } },
+  };
+  assert.equal(projectReviewWarnings(face).length, 1);
+  s = {
+    ...s,
+    measures: Object.fromEntries(
+      Array.from({ length: 500 }, (_, i) => ['wall_' + i + '_length', s.measures.wall_1_length])
+    ),
+  };
+  assert.equal(sharedMeasurementSignature(s).length, 35);
+  s = updateSurveyProject(s, { reviewedShared: sharedMeasurementSignature(s) });
+  assert.deepEqual(projectReviewWarnings(s), []);
+});
+
+test('A09 CSV carries readable property, location, project and purpose columns', () => {
+  const s = addSurveyProject(
+    { ...createSession(), workName: 'Obra Auditada', roomName: 'Suite Auditada' },
+    { name: 'Cortina Auditada', kind: 'curtain' }
+  );
+  const csv = exportMeasuresCsv(s, projectSteps(s));
+  for (const text of [
+    'work_name',
+    'location_name',
+    'project_id',
+    'project_name',
+    'project_objective',
+    'Obra Auditada',
+    'Suite Auditada',
+    'Cortina Auditada',
+  ])
+    assert.ok(csv.includes(text));
+});
+
+test('A10 missing coverage is an execution/report failure, never NaN percent below threshold', () => {
+  const result = evaluateCoverageReport(
+    'Tests interrupted',
+    null,
+    { lines: 80, branches: 80, functions: 80 },
+    { lines: 0, branches: 0, functions: 0 }
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, 'missing-coverage-summary');
+});

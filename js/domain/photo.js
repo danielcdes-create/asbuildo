@@ -276,17 +276,16 @@ export function compressPhotoDataUrlPure(dataUrl, opts = {}) {
       warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
     };
   }
-  // Payload grande sem canvas: substitui por JPEG mínimo (storage safety).
-  const tiny = MINIMAL_JPEG_DATA_URL;
+  // Failure must never substitute a different photograph and report success.
   return {
-    ok: true,
-    dataUrl: tiny,
-    width: 1,
-    height: 1,
-    compressed: true,
+    ok: false,
+    dataUrl: '',
+    width: 0,
+    height: 0,
+    compressed: false,
     originalChars,
-    finalChars: tiny.length,
-    warning: 'Foto reduzida ao mínimo (ambiente sem canvas / payload extremo).',
+    finalChars: 0,
+    warning: 'A foto excede o limite e não pôde ser comprimida. O original não foi substituído.',
   };
 }
 
@@ -391,7 +390,7 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
       if (out.length <= maxChars) break;
     }
 
-    const safeOut = inspectImageDataUrl(out);
+    const safeOut = inspectImageDataUrl(out, { maxBytes: Math.floor(maxChars / 4) * 3 });
     if (!safeOut.ok) {
       return compressPhotoDataUrlPure(out, {
         maxChars: opts.maxChars,
@@ -400,8 +399,8 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
 
     // Último recurso: mesmo no piso da escada acima o resultado ainda excede
     // o orçamento (imagem patologicamente incompressível) — cai pro caminho
-    // puro, que troca por um JPEG mínimo em vez de mandar algo fora do
-    // orçamento (garante o limite em vez de só tentar).
+    // puro, que recusa a compressão se não puder manter a foto dentro
+    // do orçamento. Nunca substitui a evidência por outra imagem.
     if (out.length > maxChars) {
       return compressPhotoDataUrlPure(out, { maxChars: opts.maxChars });
     }
@@ -445,6 +444,9 @@ export async function sanitizeSessionMedia(session) {
    */
   async function cleanOne(dataUrl) {
     if (!dataUrl || typeof dataUrl !== 'string') return null;
+    // An already sanitized base is immutable across sync/import; do not recompress it.
+    const inspected = inspectImageDataUrl(dataUrl);
+    if (inspected.ok && !stripImageMetadataFromDataUrl(dataUrl).stripped) return dataUrl;
     const r = await compressPhotoDataUrl(dataUrl);
     if (r.ok === false || !r.dataUrl) {
       const stripped = stripImageMetadataFromDataUrl(dataUrl);
@@ -484,6 +486,10 @@ export async function sanitizeSessionMedia(session) {
     const attachments = [];
     for (const a of m.attachments || []) {
       if (!a || typeof a !== 'object') continue;
+      if (a.measurementPhotoId) {
+        attachments.push({ ...a, dataUrl: '' });
+        continue;
+      }
       const dataUrl = await cleanOne(/** @type {{ dataUrl?: string }} */ (a).dataUrl);
       if (!dataUrl) continue;
       attachments.push({ ...a, dataUrl });
@@ -505,7 +511,13 @@ export async function sanitizeSessionMedia(session) {
  * @param {File} file
  * @returns {Promise<{ ok: true, dataUrl: string, fileName: string, compressed: boolean, warning?: string } | { ok: false, error: string }>}
  */
-export function readAndCompressImageFile(file) {
+export function readAndCompressImageFile(file, opts = {}) {
+  if (file && (/\.hei[cf]$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type))) {
+    return import('./heicPhoto.js')
+      .then((m) => m.decodeHeicFile(file))
+      .then((converted) => readAndCompressImageFile(converted, opts))
+      .catch((error) => ({ ok: false, error: 'Não foi possível importar HEIC: ' + error.message }));
+  }
   return new Promise((resolve) => {
     const mime = file?.type === 'image/jpg' ? 'image/jpeg' : String(file?.type || '').toLowerCase();
     if (!file || !SAFE_IMAGE_MIME_TYPES.includes(mime)) {
@@ -526,8 +538,12 @@ export function readAndCompressImageFile(file) {
           resolve({ ok: false, error: imageValidationMessage(rawInspection) });
           return;
         }
-        const c = await compressPhotoDataUrl(raw);
-        const finalInspection = inspectImageDataUrl(c.dataUrl);
+        const c = await compressPhotoDataUrl(raw, opts);
+        if (!c.ok) {
+          resolve({ ok: false, error: c.warning || 'Não foi possível processar a imagem.' });
+          return;
+        }
+        const finalInspection = inspectImageDataUrl(c.dataUrl, { maxBytes: opts.maxBytes });
         if (!finalInspection.ok) {
           resolve({ ok: false, error: imageValidationMessage(finalInspection) });
           return;

@@ -1,0 +1,142 @@
+{
+  "firmware": "4.2",
+  "protocol": "3.3",
+  "hardware": "1.0",
+  "recipe": "DP10 true; wait 8 seconds after ACK; DP10 false",
+  "sources": [
+    "d9-20260913T235706Z.jsonl",
+    "d9-20260914T001137Z.jsonl"
+  ],
+  "cycles": [
+    {
+      "trial": "sequencia-off-on-off",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:01:26.335+00:00",
+      "txSeq": 16,
+      "payloadHex": "0a010100",
+      "ackSeq": 16,
+      "ackMs": 92,
+      "dp9At": "2026-09-14T00:01:26.912+00:00",
+      "dp9Seq": 19,
+      "mm": 2133,
+      "latencyMs": 577
+    },
+    {
+      "trial": "rep01-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:03:51.848+00:00",
+      "txSeq": 24,
+      "payloadHex": "0a010100",
+      "ackSeq": 24,
+      "ackMs": 80,
+      "dp9At": "2026-09-14T00:03:52.412+00:00",
+      "dp9Seq": 27,
+      "mm": 2133,
+      "latencyMs": 564
+    },
+    {
+      "trial": "rep02-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:04:03.060+00:00",
+      "txSeq": 30,
+      "payloadHex": "0a010100",
+      "ackSeq": 30,
+      "ackMs": 147,
+      "dp9At": "2026-09-14T00:04:03.749+00:00",
+      "dp9Seq": 33,
+      "mm": 2133,
+      "latencyMs": 689
+    },
+    {
+      "trial": "rep03-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:04:14.398+00:00",
+      "txSeq": 36,
+      "payloadHex": "0a010100",
+      "ackSeq": 36,
+      "ackMs": 89,
+      "dp9At": "2026-09-14T00:04:15.032+00:00",
+      "dp9Seq": 39,
+      "mm": 2133,
+      "latencyMs": 634
+    },
+    {
+      "trial": "alvo-b-01-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:09:28.804+00:00",
+      "txSeq": 42,
+      "payloadHex": "0a010100",
+      "ackSeq": 42,
+      "ackMs": 83,
+      "dp9At": "2026-09-14T00:09:29.492+00:00",
+      "dp9Seq": 45,
+      "mm": 1979,
+      "latencyMs": 687
+    },
+    {
+      "trial": "alvo-b-02-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:11:03.720+00:00",
+      "txSeq": 48,
+      "payloadHex": "0a010100",
+      "ackSeq": 48,
+      "ackMs": 148,
+      "dp9At": "2026-09-14T00:11:04.411+00:00",
+      "dp9Seq": 51,
+      "mm": 1979,
+      "latencyMs": 691
+    },
+    {
+      "trial": "alvo-b-03-adquirir",
+      "epoch": "8a905fee-848f-4604-84b8-2bae6dc43b6c",
+      "txAt": "2026-09-14T00:11:15.004+00:00",
+      "txSeq": 54,
+      "payloadHex": "0a010100",
+      "ackSeq": 54,
+      "ackMs": 84,
+      "dp9At": "2026-09-14T00:11:15.630+00:00",
+      "dp9Seq": 57,
+      "mm": 1979,
+      "latencyMs": 626
+    },
+    {
+      "trial": "reconexao-01-adquirir",
+      "epoch": "0b32751d-a0ab-4f4e-a90a-43396ceee3bd",
+      "txAt": "2026-09-14T00:12:26.104+00:00",
+      "txSeq": 10,
+      "payloadHex": "0a010100",
+      "ackSeq": 10,
+      "ackMs": 145,
+      "dp9At": "2026-09-14T00:12:26.799+00:00",
+      "dp9Seq": 13,
+      "mm": 1979,
+      "latencyMs": 696
+    },
+    {
+      "trial": "reconexao-02-adquirir",
+      "epoch": "0b32751d-a0ab-4f4e-a90a-43396ceee3bd",
+      "txAt": "2026-09-14T00:12:37.378+00:00",
+      "txSeq": 16,
+      "payloadHex": "0a010100",
+      "ackSeq": 16,
+      "ackMs": 270,
+      "dp9At": "2026-09-14T00:12:38.252+00:00",
+      "dp9Seq": 19,
+      "mm": 1979,
+      "latencyMs": 874
+    },
+    {
+      "trial": "reconexao-03-adquirir",
+      "epoch": "0b32751d-a0ab-4f4e-a90a-43396ceee3bd",
+      "txAt": "2026-09-14T00:12:48.782+00:00",
+      "txSeq": 22,
+      "payloadHex": "0a010100",
+      "ackSeq": 22,
+      "ackMs": 85,
+      "dp9At": "2026-09-14T00:12:49.412+00:00",
+      "dp9Seq": 25,
+      "mm": 1979,
+      "latencyMs": 629
+    }
+  ]
+}

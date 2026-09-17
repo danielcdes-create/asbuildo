@@ -73,11 +73,12 @@ export function summarizeLaserDatapoints(points) {
   /** @type {number | null} */
   let unitRaw = null;
   for (const point of points) {
-    if (point.id === LASER_DP.DISTANCE) {
+    if (point.id === LASER_DP.DISTANCE && (point.type == null || point.type === 2)) {
       const parsed = distanceFromDpValue(point.value);
       if (parsed.ok) distanceMm = parsed.mm;
     } else if (point.id === LASER_DP.LASER) {
-      laserOn = Boolean(point.value);
+      if (typeof point.value === 'boolean' && (point.type == null || point.type === 1))
+        laserOn = point.value;
     } else if (point.id === LASER_DP.UNIT && typeof point.value === 'number') {
       unitRaw = point.value;
     }

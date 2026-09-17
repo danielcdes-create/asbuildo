@@ -1,8 +1,10 @@
+import { contextHelpHtml } from './contextHelp.js';
 /**
  * Revisão: setores, trechos e panos de forro (opt-in). Sem DOM store.
  */
 import {
   addCeilingPanel,
+  positionCeilingPanel,
   addProWallSegment,
   addSpatialSector,
   assignWallSector,
@@ -90,6 +92,8 @@ export function renderSpatialLayoutPanel(panel, ctx) {
           return `<div class="card" style="padding:0.6rem;margin:0.4rem 0">
             <strong>${escapeHtml(p.label || p.id)}</strong>
             <span style="color:var(--muted);font-size:0.85rem"> · faces ${escapeHtml(faces)}</span>
+            ${contextHelpHtml('Como posicionar este pano', '<p>Defina uma parede de referência e meça X, Z, tamanho e queda no guia.</p>')}
+            <label>Parede de referência <select class="pan-reference" data-pan="${escapeHtml(p.id)}"><option value="">Selecione…</option>${walls.map((w) => '<option value="' + escapeHtml(w.id) + '"' + (p.placement?.wallId === w.id ? ' selected' : '') + '>Parede ' + w.order + '</option>').join('')}</select></label>
             <div style="margin-top:0.35rem">
               <button type="button" class="secondary pan-d" data-pan="${escapeHtml(p.id)}" data-on="${p.dropMeasureId ? '1' : '0'}" style="min-height:44px">${p.dropMeasureId ? 'Remover queda' : '+ Queda'}</button>
               <button type="button" class="secondary pan-h" data-pan="${escapeHtml(p.id)}" data-on="${p.heightMeasureId ? '1' : '0'}" style="min-height:44px">${p.heightMeasureId ? 'Remover altura sob o pano' : '+ Altura sob o pano'}</button>
@@ -215,6 +219,13 @@ export function renderSpatialLayoutPanel(panel, ctx) {
     const r = addCeilingPanel(session, { label, hostFaceIds });
     onSession(r.session);
   });
+  panel.querySelectorAll('.pan-reference').forEach((select) =>
+    select.addEventListener('change', () => {
+      const wallId = /** @type {HTMLSelectElement} */ (select).value;
+      if (wallId)
+        onSession(positionCeilingPanel(session, select.getAttribute('data-pan') || '', wallId));
+    })
+  );
   panel.querySelectorAll('.pan-d').forEach((btn) => {
     btn.addEventListener('click', () => {
       const on = btn.getAttribute('data-on') === '1';

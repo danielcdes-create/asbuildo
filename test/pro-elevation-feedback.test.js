@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -165,7 +166,7 @@ it('rebaixo distingue queda e profundidade, mantém as 4 etapas no reload e apag
     const svg = generateProWallElevationSvg(s, wall, walkProSequence(s), { theme });
     assert.match(svg, /class="pev-drop"/);
     assert.match(svg, /piso à face inferior 2.600 mm/);
-    assert.match(svg, theme === 'sun' ? /fill: #7c3aad/ : /fill: #c98af0/);
+    assert.match(svg, new RegExp('fill: ' + drawingColor('ceiling', theme)));
     assert.match(
       svg.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '),
       /profundidade horizontal 600 mm/

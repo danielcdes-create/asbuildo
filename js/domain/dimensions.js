@@ -1,3 +1,4 @@
+import { sinkAssemblyMeasureRole } from './sinkAssembly.js';
 import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
 /**
  * Ordem e notação de dimensões (nunca implícita).
@@ -571,6 +572,16 @@ function proMeasureRoleFallback(id) {
  * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }}
  */
 export function getMeasureRole(measureId) {
+  const sinkRole = sinkAssemblyMeasureRole(measureId);
+  if (sinkRole) return sinkRole;
+  const panelAxis = measureId.match(/^pro_ceiling_panel_.*_(x|z)$/);
+  if (panelAxis)
+    return {
+      role: 'position',
+      label: 'Posição do pano de forro',
+      axis: panelAxis[1].toUpperCase(),
+      fromNPA: false,
+    };
   const id = resolveCanonicalMeasureId(measureId);
   const proFallback = proMeasureRoleFallback(id);
   if (proFallback) return proFallback;

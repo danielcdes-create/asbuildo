@@ -3,23 +3,32 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-07 (envelope Pro: face, setor, trecho, pano de forro; interiores).
+**Atualizado:** 2026-09-16 (fotos inteligentes, editor/referência, cobertura na revisão e navegação).
 
 ---
 
 ## 1. Hierarquia em uma frase
 
-**Obra** (cliente/endereço) agrupa **cômodos** (nome curto). Em cada cômodo você escolhe **como medir** e o **checklist** (o que o app vai pedir).
+**Obra → Cômodo → Projeto**: o imóvel agrupa locais físicos; cada local pode ter vários objetivos de coleta. Como medir e roteiro são configurações da coleta.
 
 | No app | Significado | Exemplo |
 |--------|-------------|---------|
-| **Obra / projeto** | Pasta do cliente ou endereço | Casa Silva, Apt 302 |
+| **Obra** | Imóvel do cliente | Casa Silva, Apt 302 |
 | **Cômodo** | Unidade que você está medindo agora | Cozinha, Salinha, Banheiro social |
+| **Projeto** | Objetivo completo ou específico no local | Nicho, parede, armário sob pia, cortina, persiana |
 | **Como medir** | Fluxo de coleta (workflow) | Guiado · Lista livre · Profissional |
 | **Checklist** | Roteiro de pontos (perfil + módulos) | Essencial, Cozinha isolada, Rebaixo/gesso, Cortinas… |
 | **Notas do local** | Texto livre opcional | “Janela na parede do fundo” |
 
 Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico” é *como medir*, não o nome da sala.
+
+Em **Abrangência do local**, escolha **Obra inteira** para uma coleta geral sem cadastrar cômodos separados. Isso não combina cômodos já existentes nem fecha uma planta do imóvel. Para detalhe por ambiente, cadastre cada cômodo.
+
+Todo local começa com **Levantamento completo**. Use **+ Novo projeto neste local** para criar um alvo e retome pelo seletor. Nicho coleta larguras, alturas e profundidades em várias posições, diagonais, prumo e rodapé; parede coleta o trecho; sob pia acrescenta face inferior da pedra, cuba, sifão, tubulações e apoios. Cortinas/persianas incluem pé-direito, largura, vãos, obstáculos e espaço para fixação/recolhimento. Informe quantos vãos e obstáculos existem; 0 significa nenhum. Cada ponto pede três leituras reais, sem copiar valores de fotos.
+
+**Forro:** indique não conferido, sem forro, forro sem cortineiro, cortineiro existente ou futuro. Forro existente pede altura até sua face inferior; cortineiro existente pede comprimento, largura e profundidade livres em várias posições. Valores futuros ficam nas notas como **PREVISTO**, com nova conferência após execução. Anote teto estrutural, suporte/ reforço confirmado ou desconhecido, comando/motor, energia e manutenção. Gesso não comprova capacidade de fixação. Marque instalação no vão, fora do vão ou no teto.
+
+As fotos amplas e medidas físicas do local são compartilhadas; medidas dos alvos ficam separadas por projeto. Consulte **Medidas compartilhadas do local** e confirme após revisar. Corrigir uma leitura compartilhada pede nova conferência em outros projetos. Renomear não muda vínculos. **Arquivar** preserva os dados; selecionar um arquivado restaura-o. JSON de sessão guarda todos os projetos; tabela de exportação usa o projeto ativo. No editor, **Associar parede ou projeto** permite calibrar a frente de um alvo usando sua largura inferior e altura à esquerda; só é válido no mesmo plano. As cotas da foto continuam estimativas.
 
 No **Profissional**, “Cozinha + Área de Serviço” é **um** cômodo. Pé-direito e rebaixo que mudam ficam **na parede** (ou no trecho / pano de forro). Armário, persiana e gesso **ancoram** nessa parede ou vão — não crie outro cômodo para cada um. Setor (Cozinha / Área de Serviço) é opcional e **não** nasce sozinho do nome com “+”. O modo **Essencial** não pede isso.
 
@@ -27,31 +36,33 @@ No **Profissional**, “Cozinha + Área de Serviço” é **um** cômodo. Pé-di
 
 ## 2. Ritual de campo (PC, tablet e celular)
 
+Em projetos de cortina/persiana, marque **Conferi e registrei fixação…** depois de registrar a checagem nas notas. Mudar o forro ou a montagem pede nova conferência. A revisão de projetos específicos cobra os pontos do alvo, sem exigir a planta do cômodo inteiro.
+
 Cada passo extra na obra é um ponto de falha. O setup é **uma vez na oficina**. Na visita só o kit + os atalhos. Vale igual no tablet da oficina e no celular (WebAPK).
 
 ### 2.1 Uma vez na oficina
 
 **PC**
 
-1. Atalho **Asbuildo** na área de trabalho (`start-asbuildo.bat`) — a janela **fica aberta** com os logs (Tailscale, Mongo, token). Não feche.  
-2. No `.env`: `ASBUILDO_SYNC_TOKEN` (≥ 16) e `MONGO_URI` (database `asbuildo`). Se for usar IA: `XAI_API_KEY`.  
+1. Atalho **Asbuildo** na área de trabalho (`start-asbuildo.bat`) — a janela **fica aberta** com os logs (Tailscale, Mongo, token). Não feche.
+2. No `.env`: `ASBUILDO_SYNC_TOKEN` (≥ 16) e `MONGO_URI` (database `asbuildo`). Se for usar IA: `XAI_API_KEY`.
 3. Tailscale na **mesma conta** do tablet/celular.
 
 **Tablet e celular (mesmo ritual)**
 
-1. Tailscale na mesma conta, ligado.  
-2. Chrome → `https://gbp360.tail1093e7.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).  
-3. Instalar o app (WebAPK). Origem nova = reinstalar.  
+1. Tailscale na mesma conta, ligado.
+2. Chrome → `https://gbp360.tail1093e7.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).
+3. Instalar o app (WebAPK). Origem nova = reinstalar.
 4. Abrir o **ícone Asbuildo**, Home → **Sync (Atlas)**, colar o token **uma vez**. Fica gravado neste aparelho. Cole de novo só se limpar os dados do site.
 
 Fallback sem Tailscale (laboratório, não é obra): cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome.
 
 ### 2.2 Toda visita
 
-1. Kit: bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.  
-2. PC: atalho **Asbuildo** (janela visível: Mongo + Tailscale + “D-S5 sync LAN ligado”). Não feche.  
-3. Tablet/celular: ícone **Asbuildo**. Token já no campo; o app sincroniza **sozinho** com o Atlas.  
-4. Se for usar **📡 Trena**: force-stop o Smart Life e desligue o Bluetooth do celular (a trena só aceita uma conexão).
+1. Kit: bateria, calçado antiderrapante, fita crepe, D9 Pro + trena 5 m.
+2. PC: atalho **Asbuildo** (janela visível: Mongo + Tailscale + “D-S5 sync LAN ligado”). Não feche.
+3. Tablet/celular: ícone **Asbuildo**. Token já no campo; o app sincroniza **sozinho** com o Atlas.
+4. Se for usar **📡 Trena**: encerre o Smart Life e desconecte a trena dos outros aparelhos; mantenha o Bluetooth ligado no aparelho que usará o Asbuildo. A trena aceita uma conexão por vez.
 
 Não reinstale o PWA, não cole o token, não digite URL.
 
@@ -65,13 +76,13 @@ Com o PC no atalho e o WebAPK aberto o sync é **automático** (sobe ao gravar, 
 
 ### 3.1 Abrir a Home
 
-- Toque **Asbuildo** (logo) ou o breadcrumb **Obra › Cômodo** no topo.  
+- Toque **Asbuildo** (logo) ou o breadcrumb **Obra › Cômodo › Projeto** no topo.
 - Tela: **Projetos e cômodos**.
 
 ### 3.2 Criar obra e cômodo
 
-1. **+ Nova obra** → nome (ex.: Casa Silva) → Continuar.  
-2. No diálogo **Novo cômodo**:  
+1. **+ Nova obra** → nome (ex.: Casa Silva) → Continuar.
+2. No diálogo **Novo cômodo**:
    - obra (já preenchida ou avulso),  
    - **nome do cômodo** (obrigatório — chips Cozinha/Banheiro/…),  
    - **como medir** (3 cards — ver §4).  
@@ -83,41 +94,50 @@ Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 
 Ordem na tela:
 
-1. **Onde estou medindo** — obra + nome do cômodo (pode ajustar).  
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Toque a foto → **Anotar** (vira foto nova, vai ao Atlas) ou **Excluir** (some do aparelho e do Mongo). Vale no Escopo e em Guiado / Lista / Profissional.  
-3. **Notas do local** — opcional.  
-4. **Como medir este cômodo** — painel compacto (ajuste se mudou de ideia).  
-5. **Checklist** — perfil/módulos/quantidades (no Profissional, só o que fica fora do percurso).  
-6. IA de escopo — opcional; **nunca** inventa mm; aplicar exige confirmação.
+1. **Onde estou medindo** — obra + nome do cômodo (pode ajustar).
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Guiado / Lista / Profissional.
+3. **Notas do local** — opcional.
+4. **Como medir este cômodo** — painel compacto (ajuste se mudou de ideia).
+5. **Organizar a coleta** — Roteiro inicial no Guiado; Referência para sugestões na Lista livre; Itens complementares no Profissional. Ajustar módulos e quantidades aparece somente no Guiado. Os outros modos adicionam os elementos durante a coleta.
+6. **Sugestões pelas fotos (opcional)** — seção recolhida; **Revisar sugestões** aparece quando há mudanças aplicáveis. A análise automática não aplica a proposta. Roteiros personalizados ficam em uma seção própria.
+
+O croqui da convenção P1…N aparece nos três modos como exemplo da numeração. A planta real do Profissional usa as paredes coletadas.
 
 ### 3.4 Medir (aba 2)
 
-- **Guiado:** passo a passo (segurança → convenção → pontos). **Confirmar e avançar** (ou Próxima) já cai no campo da próxima medida — não volta às fotos.  
-- **Lista livre:** toque o ponto que quiser; o trio r1/r2/r3 já aparece na tela. “+ Adicionar elemento” se faltar algo.  
-- **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; o comprimento abre no campo. Depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. Se o cômodo **não fecha** (cozinha em U integrada à sala, L, vão para outro ambiente), toque **Ambiente aberto** — o vão até a entrada não é parede. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).  
-- Nos três modos a tela **segue o campo de coleta** (Leitura 1 vazia). Fotos e ilustração compactam enquanto você mede; role para cima se quiser conferir a foto.  
-- Toque uma foto (original, croqui Imagine ou anexo da etapa) para **Anotar** ou **Excluir** — igual nos três modos.  
-- Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).  
-- **Pé-direito, comprimento de parede, vãos:** as 3 leituras são **3 pontos distintos** (extremos da corrida + meio, ou 3 alturas na mesma parede). Não dispare 3 vezes no mesmo lugar. A variação da obra é dado — o móvel precisa caber no **mínimo**. Recoleta só se um valor estiver absurdo (viga, furo).  
-- Tomada, offset, espessura, **diagonal do vão**: 3 leituras **no mesmo ponto** (pega erro de mira). Diagonais 1 e 2 da porta/janela/corrida são **opcionais** — prova de esquadro do vão, não substituem as diagonais do ambiente. No Essencial o app não pede; nos outros perfis e no Profissional, N/A se não for medir.  
-- Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread (só no modo repetição).  
-- Spread alto no mesmo ponto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).  
-- Opcional: **🎤 Falar leitura** (Chrome). Confirme o mm na tela antes de gravar. O áudio vai à nuvem Google — o app pede consentimento. Chrome de campo (voz / trena / Pro) é pt-BR.  
-- Opcional: **📡 Trena** — um toque liga (chooser **TY**); cada MEASURE preenche o próximo `r1/r2/r3` vazio. No **PC** (`localhost`) as chaves vêm de GET; no **celular** (Tailscale) cole o JSON `{uuid, localKey, deviceId}` uma vez. Toque de novo só para pausar.
+- **Guiado:** passo a passo (segurança → convenção → pontos). **Confirmar e avançar** (ou Próxima) abre a próxima medida no topo da tela.
+- **Lista livre:** toque o ponto que quiser; a coleta abre no topo da tela. “+ Adicionar elemento” se faltar algo.
+- **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; a coleta do comprimento abre no topo. Depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. Se o cômodo **não fecha** (cozinha em U integrada à sala, L, vão para outro ambiente), toque **Ambiente aberto** — o vão até a entrada não é parede. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).
+- Nos três modos, páginas e coletas começam **no topo**, sem abrir o teclado automaticamente. Salvar ou atualizar a mesma tela mantém sua posição. Atalhos abrem no início da seção escolhida. Ajuda, diálogos e fotos também reabrem no início do conteúdo.
+- Em **Fotos desta etapa**, o cartão **Foto recomendada** sugere vistas conforme o item e informa cobertura ausente, parcial ou atingida. A recomendação ajuda a documentar; não aprova a medida nem avalia nitidez.
+- Câmera/galeria vinculam a foto à etapa aberta e usam o título da etapa como legenda. Em **NÃO MEDIDO** ou restrição da pia, a referência da foto pode ser preenchida automaticamente; confira o texto antes de registrar.
+- Abra a miniatura para editar. **Mão, Pino, Seta, Cota, Caixa, Texto e Traço** ficam numa barra horizontal no celular. **Cotar** vincula uma medida válida e permite ajustar/confirmar as pontas; cada fundo (original ou croqui) mantém sua própria posição.
+- **Calibrar rodapé** usa dois cantos e apenas a linha X. **Calibrar parede · 4 cantos** exige largura e altura já medidas e calcula o plano X/Y. As posições são estimativas fotográficas pendentes de conferência; nunca preenchem as três leituras.
+- Original/croqui podem ser vistos separados, sobrepostos ou lado a lado. O alinhamento usa quatro pares tocados ou calibrações válidas da mesma parede. Lente ultra-wide e tons HDR são ajustes manuais; não recuperam detalhe perdido.
+- **Voltar ao original** retorna ao nível zero persistente de edição. Preserva o arquivo original e favorita/capa/exclusão de sync. **Desfazer/Refazer** trata o histórico da abertura atual, inclusive o reinício enquanto o editor continua aberto.
+- Em cada ponto numérico: **3 leituras** (ou **N/A** se não existir).
+- **Pé-direito, comprimento de parede, vãos:** as 3 leituras são **3 pontos distintos** (extremos da corrida + meio, ou 3 alturas na mesma parede). Não dispare 3 vezes no mesmo lugar. A variação da obra é dado — o móvel precisa caber no **mínimo**. Recoleta só se um valor estiver absurdo (viga, furo).
+- Tomada, offset, espessura, **diagonal do vão**: 3 leituras **no mesmo ponto** (pega erro de mira). Diagonais 1 e 2 da porta/janela/corrida são **opcionais** — prova de esquadro do vão, não substituem as diagonais do ambiente. No Essencial o app não pede; nos outros perfis e no Profissional, N/A se não for medir.
+- Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread (só no modo repetição).
+- Spread alto no mesmo ponto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).
+- Opcional: **🎤 Falar leitura** (Chrome). Confirme o mm na tela antes de gravar. O áudio vai à nuvem Google — o app pede consentimento. Chrome de campo (voz / trena / Pro) é pt-BR.
+- Opcional: **📡 Trena** conecta a D9 Pro (no seletor, **TY**; unidade ensaiada: **DC:23:52:71:90:FF**). O botão físico MEASURE preenche a próxima leitura vazia. No perfil compatível, abra **Medir com a D9 Pro pelo app**, confira a referência no visor, apoie a trena e toque **Medir pelo app**: a aquisição leva cerca de 9 segundos. Cada ponto exige novo preparo/toque. O indicador acompanha o ciclo. As orientações ficam em **Como medir com a trena**.
+- **Preparação e segurança** e **Obrigatório para planejar** aparecem antes da coleta. Ajuda adicional fica em “i” ou frases clicáveis. Pendências têm fonte vermelha; paredes, piso, rodapé, gesso e instalações mantêm suas próprias cores nos desenhos.
+- **Valor calculado** é a prévia das leituras. Ao abrir a câmera, galeria ou editor, trios completos passam pelo salvamento/validação. A mensagem **Foto salva** confirma a foto; a disponibilidade da cota depende da medida atual. O croqui gerado por xAI é apoio visual e deve ser conferido; não fornece medidas pela escala da imagem.
 
 ### 3.5 Revisão (aba 3)
 
-Tabela, pendências, planta (e elevações no Pro), **esquadro dos vãos**, desníveis, export, relatório ilustrado, backup da biblioteca. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
+Comece por **Pendências** e **Cobertura fotográfica**. A cobertura separa restrições sem prova, vistas recomendadas e etapas cobertas; toque uma linha para voltar à coleta. Ela organiza evidências e não valida a geometria. Depois confira tabela, planta/elevações, **esquadro dos vãos**, desníveis, export, relatório ilustrado e backup. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
 
 ### 3.6 Sync (Atlas)
 
-Cada aparelho trabalha no próprio `localStorage` (funciona **sem rede**). Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home (ou ao voltar online). Também sobe/baixa snapshots da Central e perfis personalizados. O token já foi colado **uma vez** na oficina (§2.1). Token, chaves da trena e consentimentos **não** vão ao Mongo.
+Cada aparelho trabalha offline: índice/corpo da sessão ficam no `localStorage` e os originais/assets das fotos de medição no IndexedDB. Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa o que falta na Home (ou ao voltar online). Também sobe/baixa snapshots da Central e perfis personalizados. O token já foi colado **uma vez** na oficina (§2.1). Token, chaves da trena e consentimentos **não** vão ao Mongo.
 
-1. PC no atalho **Asbuildo** (janela aberta; `.env` com `ASBUILDO_SYNC_TOKEN` + `MONGO_URI`).  
-2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.  
+1. PC no atalho **Asbuildo** (janela aberta; `.env` com `ASBUILDO_SYNC_TOKEN` + `MONGO_URI`).
+2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.
 3. Botões **Enviar** / **Puxar** só se quiser forçar (fotos: marque a opção).
 
-O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Dois aparelhos no **mesmo** cômodo: o último a gravar vence o corpo inteiro (não é união automática). Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
+O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Dois aparelhos no **mesmo** cômodo: confira as pendências de sincronização. Fotos cotadas e aquisições têm revisão e reconciliação; conflitos de leituras preservam as séries para escolha, sem combinar amostras incompatíveis. Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
 
 Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já colado em Sync. Sem token, o proxy xAI responde 403. No PC (`localhost`) a IA continua só com o cookie da sessão.
 
@@ -131,7 +151,7 @@ Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já c
 | **Lista livre** | Já conhece o cômodo; quer ordem livre de toque | Precisa de ângulos reais de parede |
 | **Profissional** | Polígono fora do retângulo; ambiente aberto (U / integrado); quer planta com ângulos reais | Só quer checklist rápido de 22 pontos |
 
-- Guiado ⟷ Lista livre: troca a qualquer momento **sem perder medidas**.  
+- Guiado ⟷ Lista livre: troca a qualquer momento **sem perder medidas**.
 - Sair do **Profissional** com percurso já inserido: o app **confirma**; nada é apagado, mas o percurso some da tela até você voltar ao Pro.
 
 **Default:** primeiro uso do navegador → Guiado; depois do onboarding → Lista livre.
@@ -142,11 +162,11 @@ Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já c
 
 Vale em **Guiado e Lista livre**. No **Profissional**, a ordem das paredes é a do percurso que você inserir (ângulos reais).
 
-1. **Origem:** batente interno da porta de entrada (ou canto marcado com fita).  
-2. **Planta:** perímetro **anti-horário** → Parede 1, Porta 1, Janela 1…  
-3. **Vertical:** alturas do **NPA** (piso acabado) para cima.  
-4. **Horizontal:** faces acabadas.  
-5. **Int / Ext:** padrão **Int** (dentro); Ext só se o projeto pedir fachada.  
+1. **Origem:** batente interno da porta de entrada (ou canto marcado com fita).
+2. **Planta:** perímetro **anti-horário** → Parede 1, Porta 1, Janela 1…
+3. **Vertical:** alturas do **NPA** (piso acabado) para cima.
+4. **Horizontal:** faces acabadas.
+5. **Int / Ext:** padrão **Int** (dentro); Ext só se o projeto pedir fachada.
 6. **3 leituras** por ponto (ou N/A — não invente zero). Pé-direito/parede/vão: 3 **pontos distintos**. Tomada/offset: o mesmo lugar.
 
 No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostra P1…N e a seta anti-horária.
@@ -166,28 +186,29 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **As-built** | Valor de registro (média ou mediana se outlier) |
 | **Seguro** | Mínimo das 3 leituras (móvel precisa caber) |
 | **Spread** | Máx − mín. No mesmo ponto: se alto → recoleta ou “Aceitar assim mesmo”. Em 3 pontos distintos (pé-direito, parede): variação da obra; o mínimo é o que o móvel precisa caber |
-| **Anotar** | Toque a foto → seta/círculo/texto; vira foto nova (Atlas) |
-| **Excluir** | Some do aparelho e do Mongo — originais, croquis e anexos |
+| **Anotar / editar** | Camada vetorial e ajustes reversíveis sobre uma base preservada; Exportar PNG cria a cópia visível |
+| **Voltar ao original** | Zera enquadramento, lente/tons, alinhamento, calibração e marcas; mantém o arquivo original e a organização |
+| **Excluir** | Remove a evidência escolhida; ao excluir um original com croquis, o app pergunta se mantém ou exclui os filhos |
 
 ---
 
 ## 7. Checklist de 2 minutos (fim da visita)
 
-- [ ] Todos os cômodos da obra criados e nomeados  
-- [ ] Fotos amplas no Escopo (e anexos nos pontos críticos); Anotar/Excluir se precisar  
-- [ ] Sem pontos presos em recoleta sem ressalva  
-- [ ] Se o esquadro da folha/módulo importa: diagonais 1 e 2 do vão (ou N/A)  
-- [ ] Planta/elevação (Pro) ou croqui coerente com o percurso  
-- [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)  
+- [ ] Todos os cômodos da obra criados e nomeados
+- [ ] Fotos amplas ordenadas no Escopo e cobertura fotográfica revisada nos pontos críticos
+- [ ] Sem pontos presos em recoleta sem ressalva
+- [ ] Se o esquadro da folha/módulo importa: diagonais 1 e 2 do vão (ou N/A)
+- [ ] Planta/elevação (Pro) ou croqui coerente com o percurso
+- [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)
 - [ ] Se usou dois aparelhos: Home mostra **Online — … no Atlas** (token já no aparelho; PC no atalho)
 
 ---
 
 ## 8. Onde achar ajuda no app
 
-- Logo **Asbuildo** / breadcrumb → Home  
-- **?** → drawer de ajuda / glossário  
-- **i** ao lado dos rótulos, em **todas** as telas → a dica só aparece se você tocar; não há parágrafo de ajuda solto  
-- Ajustes (**⚙**) → unidade, precisão, modo sol, privacidade, recuperação, glossário  
+- Logo **Asbuildo** / breadcrumb → Home
+- **?** → drawer de ajuda / glossário
+- **i** ao lado dos rótulos, em **todas** as telas → a dica só aparece se você tocar; não há parágrafo de ajuda solto
+- Ajustes (**⚙**) → unidade, precisão, modo sol, privacidade, recuperação, glossário
 
 Voltar ao [índice](./README.md) · [DOCUMENTACAO.md](./DOCUMENTACAO.md).

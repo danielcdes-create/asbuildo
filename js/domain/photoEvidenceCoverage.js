@@ -1,0 +1,81 @@
+import { normalizeAttachments } from './session.js';
+import { buildFieldPhotoGuidance } from './fieldPhotoGuidance.js';
+
+const HIGH_VALUE_KINDS = new Set(['opening', 'sink', 'position']);
+
+function isCollected(entry) {
+  return Boolean(
+    entry &&
+    (entry.status === 'ok' ||
+      entry.status === 'recollect' ||
+      entry.needsRecollect ||
+      entry.asBuiltMm != null)
+  );
+}
+
+/**
+ * Produces an advisory photo-evidence review. Photos document the field state;
+ * they never turn an estimate into a measurement or validate geometry.
+ * @param {object} session
+ * @param {{id:string,title?:string,how?:string}[]} steps
+ */
+export function buildPhotoEvidenceCoverage(session, steps = []) {
+  const dimensionsByStep = new Map();
+  for (const dimension of Object.values(session?.photoDimensions || {})) {
+    if (!dimension || dimension.deleted || !dimension.binding?.measureId) continue;
+    if (!Object.keys(dimension.placementsByBaseId || {}).length) continue;
+    const id = dimension.binding.measureId;
+    dimensionsByStep.set(id, (dimensionsByStep.get(id) || 0) + 1);
+  }
+
+  const rows = [];
+  for (const step of steps) {
+    const entry = session?.measures?.[step.id];
+    if (!entry) continue;
+    const attachments = normalizeAttachments(entry.attachments);
+    const plan = buildFieldPhotoGuidance({
+      step,
+      entry,
+      attachmentCount: attachments.length,
+      dimensionCount: dimensionsByStep.get(step.id) || 0,
+    });
+    let state = null;
+    let detail = '';
+    if (entry.status === 'unmeasured' && attachments.length === 0) {
+      state = 'required';
+      detail = 'Restrição sem foto vinculada.';
+    } else if (
+      HIGH_VALUE_KINDS.has(plan.kind) &&
+      isCollected(entry) &&
+      attachments.length < plan.recommendedCount
+    ) {
+      state = 'recommended';
+      detail = attachments.length
+        ? `Cobertura parcial: ${attachments.length}/${plan.recommendedCount} vistas.`
+        : `Recomenda-se ${plan.recommendedCount} ${plan.recommendedCount === 1 ? 'vista' : 'vistas'}.`;
+    } else if (attachments.length >= plan.recommendedCount) {
+      state = 'covered';
+      detail = `${attachments.length} ${attachments.length === 1 ? 'foto vinculada' : 'fotos vinculadas'}`;
+      const dimensions = dimensionsByStep.get(step.id) || 0;
+      if (dimensions)
+        detail += ` · ${dimensions} ${dimensions === 1 ? 'cota posicionada' : 'cotas posicionadas'}`;
+      detail += '.';
+    }
+    if (state)
+      rows.push({
+        stepId: step.id,
+        title: step.title || step.id,
+        state,
+        detail,
+        photoCount: attachments.length,
+        recommendedCount: plan.recommendedCount,
+      });
+  }
+  const count = (state) => rows.filter((row) => row.state === state).length;
+  return {
+    rows,
+    required: count('required'),
+    recommended: count('recommended'),
+    covered: count('covered'),
+  };
+}

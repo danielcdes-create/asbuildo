@@ -68,7 +68,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
         await page.waitForSelector('#help-drawer:not(.hidden)');
         const glossary = await page.textContent('#glossary-help');
         assert.match(glossary || '', /NPA/);
-        await page.locator('#help-drawer .app-dialog-panel button.secondary').click();
+        await page.locator('#help-drawer .help-close[data-help-close]').click();
       } finally {
         await page.close();
       }

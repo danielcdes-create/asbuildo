@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 /**
  * js/domain/proPlanView.js — SVG da planta horizontal do Modo Profissional.
  * Densidade de teste no padrão de test/floor-plan-layout.test.js's bloco
@@ -164,7 +165,7 @@ describe('generateProFloorPlanSvg', () => {
     session = op.session;
     session = recordTripleMeasure(session, op.item.offsetMeasureId, 1000, 1000, 1000).session;
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    assert.match(svg, /stroke="#3ecf8e"/); // cor de porta
+    assert.match(svg, new RegExp('stroke="' + drawingColor('door') + '"')); // cor de porta
     assert.match(svg, /Porta/);
     assert.match(svg, /stroke-width="3"/);
     assert.match(svg, /largura ainda não medida/);
@@ -178,7 +179,7 @@ describe('generateProFloorPlanSvg', () => {
     session = recordTripleMeasure(session, op.item.offsetMeasureId, 1000, 1000, 1000).session;
     session = recordTripleMeasure(session, op.item.dimMeasureIds.width, 800, 800, 800).session;
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    assert.match(svg, /stroke="#3ecf8e"/);
+    assert.match(svg, new RegExp('stroke="' + drawingColor('door') + '"'));
     assert.match(svg, /stroke-width="5"/); // achado P2-3: proporcional, não mais o traço perpendicular fixo
     assert.doesNotMatch(svg, /largura ainda não medida/);
     assert.match(svg, /800 mm/); // título com a largura real
@@ -196,7 +197,9 @@ describe('generateProFloorPlanSvg', () => {
     session = recordTripleMeasure(session, wide.item.offsetMeasureId, 3000, 3000, 3000).session;
     session = recordTripleMeasure(session, wide.item.dimMeasureIds.width, 2400, 2400, 2400).session;
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    const doorLines = [...svg.matchAll(/<line[^>]*stroke="#3ecf8e"[^>]*>/g)];
+    const doorLines = [
+      ...svg.matchAll(new RegExp('<line[^>]*stroke="' + drawingColor('door') + '"[^>]*>', 'g')),
+    ];
     assert.equal(doorLines.length, 2);
     const lengths = doorLines.map((m) => {
       const x1 = Number(m[0].match(/x1="([\d.]+)"/)[1]);

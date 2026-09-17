@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 import { renderProGuideView } from '../js/ui/proGuideView.js';
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,7 @@ it('rodapé parcial mantém posições no reload, nas etapas, no SVG e no CSV', 
   assert.ok(steps.some((step) => step.id === wall.baseboard.endMeasureId));
   const svg = generateProWallElevationSvg(session, wall, walkProSequence(session));
   assert.match(svg, /class="pev-baseboard"/);
-  assert.match(svg, /fill="#3ecf8e"/);
+  assert.match(svg, new RegExp('fill="' + drawingColor('baseboard') + '"'));
   assert.match(svg, /3\.500/);
   assert.match(exportMeasuresCsv(session, steps), /pro_wall_1_baseboard_end,[^\n]*,3500,/);
 });

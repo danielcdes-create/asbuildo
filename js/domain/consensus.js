@@ -67,12 +67,13 @@ export function resolveSpreadToleranceMm(baseToleranceMm, instrument) {
 /**
  * Valida e normaliza uma leitura numérica em mm.
  * @param {unknown} value
+ * @param {{ allowNegative?: boolean }} [opts]
  * @returns {number|null}
  */
-export function parseReadingMm(value) {
+export function parseReadingMm(value, opts = {}) {
   if (value === null || value === undefined || value === '') return null;
   const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.').trim());
-  if (!Number.isFinite(n) || n < 0) return null;
+  if (!Number.isFinite(n) || (!opts.allowNegative && n < 0)) return null;
   return n;
 }
 
@@ -159,7 +160,7 @@ export function computeTripleStats(a, b, c, opts = {}) {
  * @param {number|string|null|undefined} c
  * @param {number} [toleranceMm=DEFAULT_TOLERANCE_MM] - spread acima → recoleta (repeat)
  * @param {number} [outlierGapMm=DEFAULT_OUTLIER_GAP_MM]
- * @param {{ sampleMode?: 'repeat'|'spatial' }} [opts]
+ * @param {{ sampleMode?: 'repeat'|'spatial', allowNegative?: boolean }} [opts]
  * @returns {TripleResult}
  */
 export function finalizeTriple(
@@ -181,9 +182,9 @@ export function finalizeTriple(
 
   const sampleMode = opts?.sampleMode === SAMPLE_SPATIAL ? SAMPLE_SPATIAL : 'repeat';
 
-  const ra = parseReadingMm(a);
-  const rb = parseReadingMm(b);
-  const rc = parseReadingMm(c);
+  const ra = parseReadingMm(a, opts);
+  const rb = parseReadingMm(b, opts);
+  const rc = parseReadingMm(c, opts);
 
   if (ra === null || rb === null || rc === null) {
     return {
@@ -204,7 +205,9 @@ export function finalizeTriple(
       suspectSpread: false,
       sampleMode,
       variationExpected: sampleMode === SAMPLE_SPATIAL,
-      reason: 'Três leituras numéricas válidas (≥ 0 mm) são obrigatórias.',
+      reason: opts.allowNegative
+        ? 'Três leituras numéricas válidas são obrigatórias.'
+        : 'Três leituras numéricas válidas (≥ 0 mm) são obrigatórias.',
     };
   }
 

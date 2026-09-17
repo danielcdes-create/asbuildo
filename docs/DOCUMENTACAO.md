@@ -2,7 +2,8 @@
 
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
-**Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)
+**Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)  
+**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, `safeMm`, privacidade, navegação). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz.
 
 ---
 
@@ -41,17 +42,39 @@ Opcionalmente, no intake, um **pipeline de IA** (Grok Imagine + visão) ajuda a 
 
 ## 2. Fluxo do usuário
 
+Atualização de 16/09/2026: [registro consolidado da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md). Os relatos datados no histórico descrevem a versão da época; as regras deste fluxo, o guia de campo e o **? do app** descrevem o comportamento atual.
+
+### Organização da coleta e consistência visual
+
+**Organizar a coleta** apresenta **Roteiro inicial** no Guiado, **Referência para sugestões (opcional)** na Lista livre e **Itens complementares (opcional)** no Profissional. Módulos/quantidades avançados aparecem somente no Guiado. Nos outros modos, adicione elementos na coleta. O croqui da convenção P1…N aparece nos três modos; é um exemplo da numeração, não a planta medida do percurso.
+
+**Sugestões pelas fotos (opcional)** e **Roteiros personalizados** começam recolhidos. **Revisar sugestões** só aparece quando há mudanças aplicáveis. A proposta respeita o modo e o ambiente atuais; no Profissional, exclui módulos/quantidades gerenciados pelo percurso. Alterações de ambiente, modo ou escopo invalidam uma revisão anterior antes de aplicar.
+
+Preparação e requisitos vêm antes da coleta. Explicações complementares ficam em “i” ou frases expansíveis; campos, valores, pendências e erros continuam visíveis. Pendências usam fonte vermelha na coleta, submedidas, lista, pia e revisão. Desenhos usam [cores fixas por categoria](PADRAO-CORES-DESENHOS.md); a cor do estado não substitui a identidade do elemento.
+
+### Fotos cotadas e aquisição remota
+
+A galeria da coleta apresenta orientação contextual de enquadramento e cobertura. A captura mantém `sessionId`, `measureId` e título da etapa antes do processamento assíncrono; a foto volta à origem correta mesmo se o usuário navegar. O título vira legenda. Em `unmeasured` e restrições da pia, uma referência vazia pode ser preenchida com a nova foto, sempre para conferência humana.
+
+O editor permite Mão/pan/zoom, Pino, Seta, Cota, Caixa, Texto, Traço, recorte, rotação, espelho, lente/HDR, comparação e exportação PNG. Original e croqui têm posições independentes. **Voltar ao original** zera o estado persistente de edição sem apagar o original nem preferências de organização. A calibração linear de dois cantos vale somente para o rodapé; a homografia da parede inteira exige quatro cantos ordenados e largura/altura já medidas. Pinos/cotas fotográficos são estimativas pendentes de aceite e nunca preenchem `r1/r2/r3`.
+
+Na Revisão, **Cobertura fotográfica** classifica restrição sem foto como prova necessária, sugere vistas para vãos/pia/posições já coletados e reconhece etapas com a quantidade recomendada. É um painel de evidências com deep-link para a etapa, não um validador geométrico ou de nitidez.
+
+A D9 Pro permite disparo pelo app no perfil físico ensaiado (firmware 4.2, protocolo 3.3, hardware 1.0), com referência conferida no visor e um toque por aquisição de cerca de 9 segundos. O indicador de emissão acompanha o ciclo; sua natureza estimada fica na camada técnica, mantendo a observação física como desconhecida. Reserva do campo e cancelamento impedem preencher outra medida com uma resposta tardia. Ver [implementação de fotos](IMPLEMENTACAO-FOTOS-COTADAS.md) e [ensaio da D9/xAI](ENSAIO-D9-XAI-2026-09-13.md).
+
+
 ### Hierarquia mental (obrigatória para ler o resto)
 
 ```
-Obra / projeto     →  Casa Silva, Apt 302
+Obra               →  Casa Silva, Apt 302
   └── Cômodo       →  nome curto (Salinha, Cozinha) = session.roomName
-        └── Como medir  →  Guiado | Lista livre | Profissional
-              └── Checklist →  perfil + módulos + quantidades
+        └── Projeto →  levantamento completo | nicho | parede | sob pia | cortina | persiana
+              └── Como medir / roteiro → coleta conforme o objetivo
 ```
 
 - **Obra** agrupa cômodos (índice da biblioteca: `projectId` / `projectName`).
 - **Cômodo** é a unidade de medição; o nome **não** é o checklist.
+- **Projeto de coleta** vive em `session.surveyProjects`; `activeProjectId` seleciona o objetivo. Medidas dos alvos são separadas por ID; medidas e fotos gerais são compartilhadas. **Obra inteira** permite um local geral sem subdivisão, mas não agrega sessões existentes. Contrato, persistência, cortineiro e limitações: [HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md).
 - **Notas do local** (`basicDescription`) são opcionais; legados que só tinham descrição ainda contam como identidade no gate.
 - **Home** (`#panel-home`, logo Asbuildo ou breadcrumb do topo): **Projetos e cômodos** — não fica embutida no Escopo.
 
@@ -85,7 +108,7 @@ A IA **não** preenche leituras em mm.
 
 ### Ajuda na UI (info-tip “i”)
 
-Toda dica de uso (Home, Escopo, Medir, Revisão, Ajustes e diálogos) fica no botão **“i”** ao lado do rótulo — um painel que abre/fecha no clique, sem `title=` nativo do browser. Status (`role="status"`), empty states, alertas e o conteúdo da etapa (ex. “Como medir”) continuam visíveis. Módulos e **quantidades** do intake usam o mesmo padrão: um painel aberto por vez na linha. O drawer **?** e o glossário em Ajustes concentram o vocabulário (NPA, Int/Ext).
+Toda dica contextual (Home, Escopo, Medir, Revisão, Ajustes e diálogos) fica no botão **“i”** ao lado do rótulo — um painel que abre/fecha no clique, sem `title=` nativo do browser. Status (`role="status"`), estados vazios, alertas, decisões e identificação da etapa continuam visíveis. O drawer **?** é o manual básico completo, da criação do cômodo à exportação; inclui todas as ferramentas do editor, referência geométrica, gestão de fotos e cobertura fotográfica. O glossário em Ajustes concentra termos como NPA e Int/Ext.
 
 ### N/A (ausente)
 
@@ -104,7 +127,7 @@ A etapa **2. Medir** tem **3 modos** (`session.guideViewMode: 'wizard'|'list'|'p
 | **Escopo** (ajuste) | Painel compacto **“Como medir este cômodo”** (`#capture-mode-panel`), **depois** de fotos/notas e **antes** do checklist | O checklist (e o papel do perfil no Pro) dependem do modo |
 | **Medir** | Toggle **Guiado ⟷ Lista livre** no topo do guia; Pro mostra badge e esconde o toggle | Troca operacional sem voltar ao Escopo |
 
-Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Como medir › Checklist**.
+Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Projeto**. Modo e roteiro configuram a coleta.
 
 #### O que cada modo faz
 
@@ -112,9 +135,9 @@ Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › C
 - **Lista livre**: menu de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ideal quando já se conhece o cômodo.
 - **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O cômodo **não precisa fechar**: **Ambiente aberto** (U, L, integrado) trata o vão até a entrada como integração, não como parede. O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
 
-Nos três modos, avançar (Confirmar / Próxima / abrir da lista / + parede) **leva ao campo de coleta** da medida nova — não ao topo com as fotos. Ver `pinCollectField` em §2 (detalhes de implementação) e [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md).
+Nos três modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
 
-**Anotar e Excluir fotos** (originais, croquis Imagine e anexos de etapa) vale em **qualquer modo** — Escopo, Guiado, Lista livre e Profissional. A marcação vira uma foto nova; **Excluir** tira do aparelho e da coleção `media` no Atlas.
+**Editar, organizar e excluir fotos** vale em qualquer modo. Vetores e ajustes permanecem separados da base. Favorita, capa e exclusão individual dos próximos envios não alteram os pixels. A substituição assistida cria outra identidade e preserva a anterior. Ao excluir um original com croquis, o diálogo decide se os filhos são mantidos ou excluídos; tombstones impedem ressurreição por merge.
 
 **Guiado ⟷ Lista livre** trocam a qualquer momento sem perda de dados. **Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
 
@@ -122,9 +145,9 @@ Nos três modos, avançar (Confirmar / Próxima / abrir da lista / + parede) **l
 
 Detalhes de implementação relevantes para manutenção futura:
 
-- Troca de medida (Próxima / Confirmar / abrir da lista / + parede no Pro) **pinça a viewport no campo de coleta** (`pinCollectField` em `guideHandlers.js`) — não volta ao topo (fotos). A primeira leitura vazia (r1/r2/r3) recebe foco na hora. No menu Pro, o CTA “Medir Parede N” é o alvo. Fotos e ilustração compactam enquanto `#panel-guide.is-collecting`.
-- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só dispara com as 3 leituras preenchidas** — com 2 de 3 o consenso falha e a entrada é remontada do zero, o que **destruía** a medida boa já gravada (leituras, as-built, seguro e instrumento) quando o usuário apagava um campo por engano e navegava. O save **explícito** continua avisando normalmente nos dois casos.
-- Trocar de ambiente (abrir outro da biblioteca, restaurar snapshot, importar arquivo, criar novo, "← Voltar ao início") sempre passa por `renderIntake()` (`js/app/shell/domShell.js`), o **ponto único** que reresete estado específico da sessão anterior: subview da Lista livre/Profissional (volta para `'menu'`), escolha em andamento no Modo Profissional (`proPendingAction`/`proActiveCreationQueue`), sugestão de IA pendente (`lastAiAnalysis`/`lastAiSuggestedScope` e o botão "Aplicar sugestão"), entre outros já cobertos antes (anotador de fotos, assinatura/relatório ilustrado). Qualquer novo estado "pendente de uma etapa/sessão" que for adicionado ao guia deve ser resetado neste mesmo ponto — é a lição recorrente dos vazamentos entre sessões já encontrados e corrigidos aqui.
+- A identidade de sessão, tela, modo, subvista e etapa controla a entrada no topo. O shell e o guia coordenam foco sem rolagem; não há salto automático para r1, referência ou botão. Diálogos e visualizadores reiniciam também o painel interno ao abrir; a atualização do mesmo conteúdo preserva a posição.
+- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só grava com as 3 leituras preenchidas**; um trio parcial alterado **bloqueia a navegação** e mantém o formulário recuperável. Falha de persistência também impede “Confirmar e avançar”, inclusive N/A e aceite de spread. O save **explícito** continua avisando normalmente nos dois casos.
+- Trocar de ambiente invalida o contexto transitório no store e nos controladores, independentemente de passar pelo Escopo. Formulário, voz, fotos, IA, fila e ajustes conferem sua sessão/etapa de origem. Fotos concluídas em segundo plano não restauram a navegação anterior. Ver [auditoria de estados](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md).
 - **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence` + `stepsFromSpatialLayout`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
 
 #### Envelope no Profissional (NT-IA-002)
@@ -142,7 +165,7 @@ A árvore do produto **não muda**: Obra (opcional) › Espaço/cômodo › Chec
 | Pano de forro (opt-in) | Retângulo de gesso em planta, ancorado em uma ou mais faces |
 | Multi-âncora | `hostFaceIds[]` / `hostOpeningIds[]` — L, trilho em dois vãos, pano entre duas paredes |
 
-**Herança sem mentira:** face sem opt-in herda o padrão do setor (se houver) e depois o do espaço; opt-in ligado e leitura vazia → **incompleto** (não copia o 2620 mm). O Essencial permanece 22 medidas, sem setor/trecho/disciplina. Schema **v6** (`spatialSectors`, `ceilingPanels`, `segments` na parede). Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
+**Herança sem mentira:** face sem opt-in herda o padrão do setor (se houver) e depois o do espaço; opt-in ligado e leitura vazia → **incompleto** (não copia o 2620 mm). O Essencial permanece 22 medidas, sem setor/trecho/disciplina. A hierarquia foi introduzida no schema v6; a sessão atual usa **v9**, incluindo fotos cotadas, evidências de aquisição e projetos dentro do cômodo. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
 
 ---
 
@@ -311,9 +334,7 @@ Perfil **living** liga o módulo por padrão.
 
 ### Anexos de foto por etapa
 
-No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena), comprimidas.  
-Toque a foto → **Anotar** (vira anexo novo) ou **Excluir** (some do aparelho e do Atlas).  
-Útil na etapa **Fotos gerais e croqui**. Em cota cheia, o app pode remover fotos/anexos e **preservar medidas**.
+No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena). O cartão **Foto recomendada** adapta o enquadramento a vãos, pontos, superfícies, acabamentos e pia. A miniatura abre o editor vetorial/cotas ou permite excluir somente o vínculo escolhido. Remover foto/anexo preserva as medidas numéricas.
 Toda mídia persistida usa a mesma política pura (`mediaPolicy.js`): somente data URL
 base64 JPEG/PNG/WebP/GIF, com MIME igual à assinatura mágica e até 750 000 bytes.
 SVG, URL `http(s)`, base64 inválido e MIME falso são descartados. Na hidratação,
@@ -339,7 +360,7 @@ Antes do primeiro envio de fotos, a UI exige consentimento explícito e persisti
 | 1. Imagine | **Cada** foto → croqui B&W as-built (mesmo `LINE_DRAWING_PROMPT`) | `clarifyPhotoToLineDrawing` · `/images/edits` |
 | 2. Análise | Conjunto de croquis → JSON de elementos (visão multi-parede) | `analyzeLineDrawingsForScope` · chat visão |
 | 3. Merge | JSON → `modules` + `quantities` (evidence-based) | `mergeAnalysisIntoScope` |
-| 4. UI | Galeria + sugestão e **diff não aplicado**; “Aplicar sugestão” exige clique + confirmação; opt-in `#ai-auto-pipeline` só autoexecuta a análise | `diffSurveyScopes` · `applyAnalysisToSession` · `#btn-ai-pipeline` |
+| 4. UI | Galeria + sugestão ainda não aplicada; **Revisar sugestões** abre as mudanças pertinentes ao modo, e a aplicação exige confirmação no contexto atual; opt-in `#ai-auto-pipeline` só autoexecuta a análise | `diffSurveyScopes` · `applyAnalysisToSession` · `#btn-ai-pipeline` |
 | 5. Contrato | Modelos e schema pinados (D-AI1) | `PINNED_XAI_*` · `SCOPE_ANALYSIS_SCHEMA_VERSION` em `aiConfig.js` |
 
 **Regras de merge (importantes — evidence-based):**
@@ -363,8 +384,8 @@ mesma rede local (`isPrivateLanAddress` — faixas RFC 1918 + link-local, nunca
 IP público). **Decisão do usuário (2026-08-01):** liberar `/api/ai/*` na LAN
 mesmo sem token — trade-off aceito conscientemente para uso pessoal em rede
 própria/confiável (era `isLoopbackAddress` puro e sem exceção antes disso; ver
-histórico da decisão em `docs/D-S5-SYNC-LAN.md`). Fora do modo LAN, o
-comportamento não muda (loopback-only). As rotas IA exigem sessão same-origin
+histórico da decisão em `docs/D-S5-SYNC-LAN.md`). Fora do modo LAN, o socket deve ser loopback; o acesso via Tailscale Serve
+(Host externo, como `*.ts.net`) exige o token de sincronização. As rotas IA exigem sessão same-origin
 em cookie `HttpOnly` e aplicam limite de corpo, timeout, concorrência e rate
 limit. Imagens remotas e `profileHint` fora dos IDs reais de `PROFILES` são
 rejeitados antes do upstream. A chave **não** vai ao browser — o proxy nunca
@@ -454,7 +475,7 @@ caminho pessoal hardcoded.
   Também roda automaticamente em todo boot (`bootstrapLibrary`), mas só grava
   backup/índice quando há algo real para corrigir — um boot sem órfãos/reparos
   não sobrescreve o backup nem regrava o storage (fix 2026-07-25).
-- Corpos vivos usam `sessionSchemaVersion` (hoje `5`) com migração idempotente no hydrate (`surveyType` / `workCondition` / `datum` / `completenessStatus`).
+- Corpos vivos usam `sessionSchemaVersion` (hoje `9`) com migração idempotente no hydrate (`surveyType` / `workCondition` / `datum` / `completenessStatus` / projetos de coleta / fotos cotadas).
 - **Backup de todos os ambientes (fora do browser).** Snapshots e backup de índice
   moram no mesmo `localStorage` — limpar os dados do site apaga tudo junto.
   **"Baixar backup (todos os ambientes)"** gera um único `.json`
@@ -487,12 +508,12 @@ caminho pessoal hardcoded.
 
 ### Foto
 
-1. No intake: até **5 fotos amplas** (`widePhotos`, ordem anti-horária desde a entrada); cada uma é **redimensionada** e **JPEG**.  
+1. No intake: até **5 fotos amplas** (`widePhotos`, ordem anti-horária desde a entrada); **← / →** alteram a posição e **⋯** abre edição/organização.  
 2. Gate para **entrar** no guia: `hasWidePhoto` (≥1 JPEG/PNG/WebP/GIF) + **identidade do cômodo** (`hasRoomIdentity` = `roomName` ou descrição legada).  
 3. **Continuar** mid-guia/revisão: `canContinueSurvey` — após strip de cota **não expulsa** se a identidade do cômodo permanece (reanexe foto como evidência quando puder).  
-4. Se `QuotaExceededError`: remove fotos amplas, croquis Imagine e anexos; **medidas preservadas**.  
+4. Fotos de medição e assets vivem no IndexedDB; o corpo da sessão guarda referências. Migração de binários legados só remove o data URL depois de gravar e verificar o SHA-256. Se houver quota/asset ausente, mantém o original recuperável ou bloqueia a operação com erro; **medidas são preservadas**.  
 5. Pipeline IA: só fotos amplas do intake (máx. 5, CCW); Imagine **por foto**, análise conjunta; croquis salvos mesmo se a análise falhar.  
-6. **Anotar / Excluir** no lightbox — originais, croquis Imagine e anexos de etapa, em **qualquer modo** (Escopo, Guiado, Lista, Pro). A marcação (seta/círculo/texto) vira foto nova; o original permanece. Com o PC no atalho, `persistAndSyncPhotos` sobe o JPEG para `media`; **Excluir** prune o documento no Atlas. Sync automático de medidas manda só ids (`keepPhotoMeta`) para não apagar mídia restante.
+6. O editor guarda overlays/ajustes reversíveis e a exportação PNG compõe a aparência. Favorita, capa, exclusão de sync e substituição assistida pertencem à gestão da foto. Exclusões explícitas usam tombstones; o sync automático de medidas manda referências (`keepPhotoMeta`) sem confundir ausência de bytes com exclusão.
 
 ### Arquivo de sessão
 
@@ -502,7 +523,7 @@ caminho pessoal hardcoded.
 
 ### Sync (Atlas, D-S5)
 
-O PWA trabalha offline no `localStorage`. Com o PC no atalho (Tailscale HTTPS), **sincroniza sozinho** com o Atlas. O browser nunca fala com o Mongo. **Não** é CRDT nem Funnel.
+O PWA trabalha offline com `localStorage` para índice/corpo da sessão e IndexedDB para originais/assets das fotos de medição. Com o PC no atalho (Tailscale HTTPS), **sincroniza sozinho** com o Atlas. O browser nunca fala com o Mongo. **Não** é CRDT nem Funnel.
 
 | Peça | Detalhe |
 |------|---------|
@@ -593,7 +614,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 
 **Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 55 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
-### 9.2 Camada `js/domain/` — 55 módulos, agrupados por assunto
+### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
 Nenhum arquivo desta pasta importa de `js/app/` ou `js/ui/`. Todos são testáveis isoladamente (ver `test/`).
 
@@ -603,7 +624,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION` (**6**), `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
+| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION` (**9**), `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
 | `sessionPhotos.js` | Fotos amplas (intake) + croquis Imagine; gate `hasWidePhoto` (data:image) |
 | `sessionScope.js` | Perfil, módulos, quantidades da sessão (`setSurveyProfile`/`Module`/`Quantity`) |
 | `sessionMeasures.js` | Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (triple measure), N/A, face, anexos de foto, checklist "o que falta" — o maior dos 5, mas ainda uma responsabilidade só (`MeasureEntry`) |
@@ -758,7 +779,9 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `lightboxView.js` | DOM do lightbox (Anotar / Excluir / nav); `[hidden]` vence `button { display }` no Android |
 | `photoThumbs.js` | Miniaturas de foto seguras — nunca concatena `dataUrl` em string HTML, só via `img.src =` |
 | `signaturePad.js` | Captura de assinatura informal via `<canvas>`/pointer events (`createSignaturePad`) — efêmera, nunca persiste na sessão |
-| `photoAnnotator.js` | Editor de marcação em `<canvas>` (seta/círculo/texto) — resultado é foto nova, nunca sobrescreve; `openPhotoAnnotator`/`closePhotoAnnotator`/`wirePhotoAnnotator`; `computeArrowHeadPoints` é a única função pura testável |
+| `photoOverlayEditor.js` / `photoOverlay.js` | Editor atual de fotos amplas/croquis: vetores, calibração, comparação, ajustes, gestão e reset persistente sem alterar o original |
+| `measurementPhotoEditor.js` / `photoDimensions.js` | Fotos de etapa no IndexedDB e cotas vinculadas às medidas; posicionamento independente por fundo |
+| `photoAnnotator.js` | Anotador raster anterior mantido para compatibilidade interna; as galerias atuais abrem o editor de overlay |
 | `freeGuideView.js` | Lista do Modo Livre (`renderFreeGuideList`): todas as medidas ativas por seção + card fixo de Segurança/Preparação + rodapé "+ Adicionar elemento" (F1.b) |
 
 ### 9.5 Estágios e fluxo de eventos
@@ -773,8 +796,8 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 
 | Comando | Função |
 |---------|--------|
-| `npm test` | Suite `node:test` — ~1245 testes (domínio + integração + E2E Playwright; 108 arquivos) |
-| `npm run coverage` | Gate c8 em `js/domain` (lines≥85% branches≥65% functions≥80%, **e** floor por arquivo — achado médio #12 da auditoria 2026-07-25) |
+| `npm test` | Suite `node:test` — 1650 testes (domínio + integração + E2E Playwright; 188 arquivos, concorrência 4) |
+| `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Revalidação 17/09/2026: 1650/1650, lines 93,2% / branches 79,85% / functions 97,4% (`artifacts/coverage-full.log`) |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
 | `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
 | `npm run audit` | `scripts/mega-audit.mjs` — auditoria de consistência (catálogo, faces, IDs) |
@@ -941,7 +964,9 @@ asbuildo/
 │   │   ├── lightboxController.js · lightboxView.js         # lightbox acessível (A11Y)
 │   │   ├── photoThumbs.js         #   miniaturas seguras (DOM API, nunca string HTML)
 │   │   ├── signaturePad.js        #   captura de assinatura informal via canvas (efêmera)
-│   │   ├── photoAnnotator.js      #   marcação seta/círculo/texto sobre foto via canvas
+│   │   ├── photoOverlayEditor.js  #   editor vetorial, calibração, comparação e ajustes
+│   │   ├── measurementPhotoEditor.js # fotos cotadas vinculadas à coleta
+│   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
 │   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 55 módulos (§9.2)
@@ -1038,7 +1063,7 @@ asbuildo/
 32. **Anotar / Excluir em qualquer modo + Atlas (02/09/2026):** o lightbox (originais, croquis Imagine, anexos de etapa) liga **Anotar** e **Excluir** no Escopo, Guiado, Lista livre e Profissional — o modo não muda as fotos. A marcação vira foto nova; exclusão prune `media`. Sync de medidas usa `keepPhotoMeta`; o store lê o envelope cru (`rawSessionFromSyncBody`) para o hydrate não apagar JPEG restante. `persistAndSyncPhotos` sobe bytes na hora.
 33. **Coleta Pro intuitiva (03/09/2026):** depois de cada parede o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**; planta com croqui de partida + fantasma do próximo trecho; elevação no guia; extras “Tem X? / Não tem”.
 34. **MongoDB paridade com disco (03/09/2026):** `mongo-store.putSession` preserva `projectId`/título/obra se `libraryMeta` omitir (o store em disco já fazia); troca de obra reconstrói os dois `projects`. Roundtrip Atlas verificado: `proSequence` (canto direita) e módulo pilar desligado sobrevivem split/join.
-35. **Continuidade da coleta (03/09/2026):** troca de medida (Guiado / Lista livre / Pro) pinça a viewport no campo de coleta (`pinCollectField`); fotos/ilustração compactam (`#panel-guide.is-collecting`). Campo de obra: [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md). Detalhe: §2 acima.
+35. **Continuidade da coleta (03/09/2026; comportamento substituído em 15/09/2026 pela entrada no topo):** troca de medida (Guiado / Lista livre / Pro) pinça a viewport no campo de coleta (`pinCollectField`); fotos/ilustração compactam (`#panel-guide.is-collecting`). Campo de obra: [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md). Detalhe: §2 acima.
 36. **Diagonal por vão (05/09/2026):** prova de esquadro da abertura (`diagonal_1`/`diagonal_2` em porta, janela e corrida de armário). Opcional; não substitui as diagonais do ambiente; essencial continua em 22 pontos. Auditoria `opening_diagonal_spread` se \|D1−D2\| > 15 mm (ambiente continua 30 mm / `diagonal_spread`). Painel na revisão, JSON `opening_square_proofs`, relatório humano e pacote documental. Pro inclui as duas diagonais na fila da abertura (N/A se não for medir). Testes: `test/opening-square-proof.test.js`.
 37. **Interiores além da marcenaria (07/09/2026):** perfis `gypsum` (rebaixo/forro) e `window_treatments` (cortinas/persianas como trabalho principal); tipos `table` e `rug`; rebaixo ganha `plan_length`/`plan_width` em planta. Sala / genérico / comercial ligam mesa+tapete; varanda liga mesa. Essencial permanece 22. Domain 55 módulos. Testes: `test/element-types-interior.test.js`, `test/profiles-new.test.js`.
 38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).

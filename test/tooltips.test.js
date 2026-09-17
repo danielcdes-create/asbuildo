@@ -139,7 +139,10 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       'glossary-help',
       'help-drawer-intro',
     ]);
-    const stripped = html.replace(/<!--[\s\S]*?-->/g, '');
+    // Closed disclosure bodies are intentionally not visible hints.
+    const stripped = html
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?<\/details>/g, '');
     const tags = [
       ...stripped.matchAll(/<([a-z][a-z0-9]*)([^>]*class="[^"]*\bhelp-rule\b[^"]*"[^>]*)>/gi),
     ];

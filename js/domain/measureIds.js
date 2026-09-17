@@ -57,6 +57,8 @@ export function resolveCanonicalMeasureId(id) {
 
 function entryCompleteness(entry) {
   if (!entry || typeof entry !== 'object') return 0;
+  // Uma restrição explícita recente deve substituir uma cota antiga no mesmo ponto.
+  if (entry.status === 'unmeasured') return 4;
   if (
     entry.asBuiltMm != null &&
     Number.isFinite(Number(entry.asBuiltMm)) &&
@@ -100,6 +102,25 @@ function mergeSafeAttachments(entries) {
     for (const attachment of entry.attachments) {
       if (!attachment || typeof attachment !== 'object') continue;
       const dataUrl = typeof attachment.dataUrl === 'string' ? attachment.dataUrl : '';
+      if (
+        typeof attachment.measurementPhotoId === 'string' &&
+        /^[A-Za-z0-9._-]{1,160}$/.test(attachment.measurementPhotoId) &&
+        !['__proto__', 'constructor', 'prototype'].includes(attachment.measurementPhotoId)
+      ) {
+        const key = `ref:${attachment.measurementPhotoId}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push({
+            id: attachment.id,
+            measurementPhotoId: attachment.measurementPhotoId,
+            dataUrl: '',
+            fileName: attachment.fileName || 'foto.jpg',
+            addedAt: attachment.addedAt || new Date(0).toISOString(),
+          });
+        }
+        if (out.length >= 6) return out;
+        continue;
+      }
       if (!isSafeImageDataUrl(dataUrl)) continue;
       const dedupe = dataUrl || String(attachment.id || '');
       if (seen.has(dedupe)) continue;
@@ -206,4 +227,13 @@ const CUSTOM_MEASURE_COUNT = 10;
 
 export function customMeasureIds() {
   return Array.from({ length: CUSTOM_MEASURE_COUNT }, (_, i) => `custom_${i + 1}`);
+}
+
+/**
+ * X local pode ficar à esquerda da pedra; Z negativo indica embutimento na parede.
+ * Larguras, alturas e profundidades continuam sem valores negativos.
+ * @param {string} id
+ */
+export function allowsSignedMeasure(id) {
+  return typeof id === 'string' && /_sink_[a-z_]+_[1-9]\d*_(?:[a-z_]+_)?[xz]$/.test(id);
 }

@@ -923,7 +923,10 @@ describe('D-S5 /api/sync token + LAN', () => {
     try {
       let session = createSession();
       session = recordTripleMeasure(session, 'wall_1_length', 2500, 2500, 2500).session;
-      const envelope = buildSessionFile(session, { includePhoto: false });
+      const envelope = {
+        ...buildSessionFile(session, { includePhoto: false }),
+        expectedServerRevision: 0,
+      };
 
       const mismatch = await fetch(`${origin}/api/sync/sessions/${session.id}x`, {
         method: 'PUT',
@@ -938,7 +941,15 @@ describe('D-S5 /api/sync token + LAN', () => {
         body: JSON.stringify(envelope),
       });
       assert.equal(put.status, 200);
-
+      const stale = await fetch(`${origin}/api/sync/sessions/${session.id}`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(envelope),
+      });
+      assert.equal(stale.status, 409);
+      const failure = await stale.json();
+      assert.equal(failure.code, 'VERSION_CONFLICT');
+      assert.equal(failure.serverRevision, 1);
       const got = await fetch(`${origin}/api/sync/sessions/${session.id}`, { headers });
       assert.equal(got.status, 200);
       const body = await got.json();

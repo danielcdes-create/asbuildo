@@ -1,3 +1,4 @@
+import { contextHelpHtml } from './contextHelp.js';
 /**
  * View do Modo Livre (D-P6-lite): lista de todas as medidas ativas,
  * agrupada por seção, sem ordem imposta. Tocar numa linha usa o mesmo
@@ -144,7 +145,7 @@ export function renderFreeGuideList(ctx) {
         <ul class="free-guide-list-items">${prepSteps
           .map(
             (s) =>
-              `<li class="free-guide-row" data-step-id="${escapeHtml(s.id)}" role="button" tabindex="0" aria-label="Abrir: ${escapeHtml(s.title)}">
+              `<li class="free-guide-row" data-step-id="${escapeHtml(s.id)}" role="button" tabindex="0">
         <span class="tag tag-note">Ver</span>
         <span class="free-guide-row-title">${escapeHtml(s.title)}</span>
       </li>`
@@ -178,7 +179,7 @@ export function renderFreeGuideList(ctx) {
         .map((it) => {
           const entry = session.measures[it.id];
           const value = it.kind === 'ok' && entry?.asBuiltMm != null ? fmt(entry.asBuiltMm) : '';
-          return `<li class="free-guide-row" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0" aria-label="Abrir: ${escapeHtml(it.title)}">
+          return `<li class="free-guide-row" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0">
         <span class="tag tag-${it.kind}">${KIND_LABEL[it.kind] || it.kind}</span>
         <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
         ${value ? `<span class="free-guide-row-value">${escapeHtml(value)}</span>` : ''}
@@ -198,16 +199,13 @@ export function renderFreeGuideList(ctx) {
   // em uma lista de obrigações e ainda crescia a cada perfil.
   const presenceHtml = '';
   const extrasReady = !ctx.proMode || sessionHasProWall(session);
-  const prerequisitesHtml = extrasReady ? requiredHtml + prepHtml : '';
+  const prerequisitesHtml = prepHtml + requiredHtml;
   if (prerequisitesHost) prerequisitesHost.innerHTML = prerequisitesHtml;
   host.innerHTML =
     emptyHtml +
     presenceHtml +
-    (extrasReady
-      ? (prerequisitesHost ? '' : prerequisitesHtml) +
-        sectionsHtml +
-        renderAddElementPanel(ctx, escapeHtml)
-      : '');
+    (prerequisitesHost ? '' : prerequisitesHtml) +
+    (extrasReady ? sectionsHtml + renderAddElementPanel(ctx, escapeHtml) : '');
 
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
   rowHosts.forEach((rowHost) =>
@@ -313,7 +311,7 @@ export function renderPresencePanel(sections, escapeHtml, session, measureSteps 
       ${tip.btn}
     </div>
     ${tip.panel}
-    <p class="pro-presence-hint">Pé-direito em 3 pontos e rebaixo de gesso: chips da parede. Esta lista é só extra (pilar, viga estrutural, rodapé…).</p>
+    ${contextHelpHtml('Onde cadastrar cada elemento', '<p>Pé-direito em 3 pontos e rebaixo de gesso: use os controles da parede. Esta lista reúne os extras do cômodo.</p>')}
     ${rows}
   </div>`;
 }

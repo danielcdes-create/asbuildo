@@ -29,10 +29,10 @@ import { buildSurveyPackText } from '../js/domain/export.js';
 import { GUIDE_STEPS } from '../js/domain/guide.js';
 
 describe('survey document v6', () => {
-  it('createSession nasce com documento vazio e schema 6', () => {
+  it('createSession nasce com documento vazio e schema 9', () => {
     const s = createSession();
     assert.equal(s.sessionSchemaVersion, SESSION_SCHEMA_VERSION);
-    assert.equal(SESSION_SCHEMA_VERSION, 6);
+    assert.equal(SESSION_SCHEMA_VERSION, 9);
     const doc = applySurveyDocument(s);
     assert.equal(doc.surveyType, '');
     assert.equal(doc.surveyRevision, 1);

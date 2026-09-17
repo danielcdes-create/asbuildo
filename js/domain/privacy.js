@@ -1,3 +1,4 @@
+import { forgetLocalMedia } from './localMediaCodec.js';
 /**
  * Preferências e limpeza de privacidade. Funções sem dependência da UI.
  */
@@ -275,5 +276,14 @@ export async function clearAllAsbuildoData(stores = {}) {
       // não devem ser restauradas por causa desta falha.
     }
   }
+  if (globalThis.indexedDB)
+    await new Promise((resolve, reject) => {
+      const request = globalThis.indexedDB.deleteDatabase('asbuildo_measurement_media_v1');
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+      request.onblocked = () =>
+        reject(new Error('Feche as outras abas para apagar o banco de fotos.'));
+    });
+  forgetLocalMedia();
   return { localKeysRemoved, sessionKeysRemoved, cachesRemoved };
 }

@@ -1,3 +1,7 @@
+import { restoreLocalMedia } from './localMediaCodec.js';
+import { normalizeCanonicalMeasureFields } from './sessionMeasures.js';
+import { normalizeSurveyPoints, normalizeSurveyPointConflicts } from './surveyPoints.js';
+import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
 // @ts-check
 /**
  * Sessão de as-built: gate foto ampla + descrição → guia de medidas.
@@ -19,7 +23,7 @@
 
 /**
  * @typedef {'intake'|'guided_measure'|'review'} SessionStage
- * @typedef {'ok'|'recollect'|'absent'|'pending'|'later'} MeasureStatus
+ * @typedef {'ok'|'recollect'|'absent'|'pending'|'later'|'unmeasured'} MeasureStatus
  * @typedef {{
  *   id: string,
  *   reading1: number|null,
@@ -37,10 +41,14 @@
  *   spreadMm: number|null,
  *   usedMedianForOutlier: boolean,
  *   sampleMode?: 'repeat'|'spatial',
+ *   acquisition?: object,
+ *   syncResolvedRevisionIds?: string[],
  *   needsRecollect: boolean,
  *   spreadAccepted?: boolean,
  *   notApplicable: boolean,
  *   measureLater?: boolean,
+ *   unmeasuredReason?: string|null,
+ *   evidenceRef?: string|null,
  *   status: MeasureStatus,
  *   notes: string,
  *   customLabel: string|null,
@@ -57,6 +65,7 @@
  * @typedef {{
  *   id: string,
  *   dataUrl: string,
+ *   measurementPhotoId?: string,
  *   fileName: string,
  *   addedAt: string,
  * }} StepAttachment
@@ -70,12 +79,18 @@
  *   clarifiedPhotos: ClarifiedPhoto[],
  *   basicDescription: string,
  *   roomName: string,
+ *   workId?: string|null,
+ *   workName?: string,
+ *   locationKind?: 'room'|'work',
+ *   surveyProjects?: ReturnType<typeof import('./surveyProjects.js').normalizeProjectState>['surveyProjects'],
+ *   activeProjectId?: string,
  *   roomType: string,
  *   surveyScope: import('./profiles.js').SurveyScope,
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
  *   planningZones: import('./planningZones.js').PlanningZone[],
  *   spatialSectors: import('./spatialLayout.js').SpatialSector[],
+ *   ceilingPanelRemovedIds: string[],
  *   ceilingPanels: import('./spatialLayout.js').CeilingPanel[],
  *   settings: import('./settings.js').ProjectSettings,
  *   toleranceMm: number,
@@ -90,6 +105,14 @@
  *   proSequenceClosed: boolean,
  *   proSequenceOpen: boolean,
  *   sessionSchemaVersion?: number,
+ *   measurementPhotos?: Record<string, any>,
+ *   measurementPhotoAssets?: Record<string, any>,
+ *   measureConflicts?: Record<string, any>,
+ *   photoDimensions?: Record<string, any>,
+ *   photoDimensionConflicts?: Record<string, any>,
+ *   photoOverlays?: Record<string, any>,
+ *   surveyPoints?: Record<string, any>,
+ *   surveyPointConflicts?: Record<string, any>,
  *   surveyType?: import('./surveyDocument.js').SurveyType|'',
  *   workCondition?: import('./surveyDocument.js').WorkCondition,
  *   datum?: import('./surveyDocument.js').SurveyDatum,
@@ -110,6 +133,7 @@
  *   id: string,
  *   dataUrl: string,
  *   sourceIndex: number,
+ *   sourceImageId?: string|null,
  *   fileName: string,
  *   addedAt: string,
  * }} ClarifiedPhoto
@@ -165,15 +189,20 @@ import { createSurveyScope, normalizeSurveyScope } from './profiles.js';
 import { auditAndRepairSession } from './audit.js';
 import { normalizeDesignMm } from './designCompare.js';
 import { withWidePhotos, normalizeWidePhotos, normalizeClarifiedPhotos } from './sessionPhotos.js';
+import { migrateWallFrontReferences } from './wallFrame.js';
 import { migrateWallPositionAxes } from './wallPosition.js';
 import { applySurveyDocument, emptySurveyDocument } from './surveyDocument.js';
 import { normalizeOptedSurveyKinds } from './sessionMeasures.js';
+import { normalizeMeasureConflicts } from './measureConflicts.js';
+import { normalizeAcquisition } from './measurementAcquisition.js';
+import { normalizeMeasurementPhotoState } from './measurementPhotos.js';
+import { normalizePhotoOverlays } from './photoOverlay.js';
 
 export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
 
 /** Versão de schema do corpo vivo (localStorage / arquivo). */
-export const SESSION_SCHEMA_VERSION = 6;
+export const SESSION_SCHEMA_VERSION = 9;
 
 /**
  * Migra sessão legada (sem campo ou versão antiga) até a versão atual.
@@ -317,6 +346,39 @@ export function migrateSessionSchema(raw) {
       fixed: true,
     });
   }
+  if (version > SESSION_SCHEMA_VERSION) {
+    throw Object.assign(new Error('Atualize o Asbuildo para abrir esta sessão.'), {
+      code: 'CLIENT_UPGRADE_REQUIRED',
+    });
+  }
+  if (version < 7) {
+    session = { ...session, ...normalizeMeasurementPhotoState(session), sessionSchemaVersion: 7 };
+    version = 7;
+    findings.push({
+      code: 'schema_migrated_v7',
+      severity: 'info',
+      message: 'Schema 7: fotos cotadas e evidência de aquisição opcional.',
+      fixed: true,
+    });
+  }
+  if (version < 8) {
+    session = {
+      ...session,
+      photoOverlays: normalizePhotoOverlays(session.photoOverlays),
+      sessionSchemaVersion: 8,
+    };
+    version = 8;
+    findings.push({
+      code: 'schema_migrated_v8',
+      severity: 'info',
+      message: 'Schema 8: overlays vetoriais separados da foto-base; imagens antigas preservadas.',
+      fixed: true,
+    });
+  }
+  if (version < 9) {
+    session = { ...session, ...normalizeProjectState(session), sessionSchemaVersion: 9 };
+    version = 9;
+  }
   if (version !== SESSION_SCHEMA_VERSION) {
     session = { ...session, sessionSchemaVersion: SESSION_SCHEMA_VERSION };
     findings.push({
@@ -352,13 +414,16 @@ export function createSession(opts = {}) {
     clarifiedPhotos: [],
     basicDescription: '',
     roomName: '',
+    ...normalizeProjectState(),
     roomType: surveyScope.profileId,
     surveyScope,
     measures: {},
+    ...normalizeMeasurementPhotoState({}),
     slopes: [],
     planningZones: [],
     spatialSectors: [],
     ceilingPanels: [],
+    ceilingPanelRemovedIds: [],
     proSequence: [],
     proSequenceRemovedIds: [],
     proSequenceClosed: false,
@@ -391,8 +456,8 @@ export function createSession(opts = {}) {
 export function hydrateSession(raw, opts = {}) {
   const base = createSession();
   if (!raw || typeof raw !== 'object') return base;
-  const migrated = migrateSessionSchema(raw);
-  const source = migrateWallPositionAxes(migrated.session);
+  const migrated = migrateSessionSchema(restoreLocalMedia(raw));
+  const source = migrateWallFrontReferences(migrateWallPositionAxes(migrated.session));
   const settings = createProjectSettings({
     ...(source.settings || {}),
     toleranceMm:
@@ -411,6 +476,12 @@ export function hydrateSession(raw, opts = {}) {
   let partial = {
     ...base,
     ...source,
+    ...normalizeProjectState(source),
+    ...normalizeMeasurementPhotoState(source),
+    photoOverlays: normalizePhotoOverlays(source.photoOverlays),
+    surveyPoints: normalizeSurveyPoints(source.surveyPoints),
+    surveyPointConflicts: normalizeSurveyPointConflicts(source.surveyPointConflicts),
+    measureConflicts: normalizeMeasureConflicts(source.measureConflicts, source.measures),
     settings,
     surveyScope,
     roomType: surveyScope.profileId,
@@ -418,11 +489,24 @@ export function hydrateSession(raw, opts = {}) {
     basicDescription:
       typeof source.basicDescription === 'string' ? source.basicDescription : base.basicDescription,
     toleranceMm: settings.toleranceMm,
-    measures,
+    measures: Object.fromEntries(
+      Object.entries(measures).map(([id, entry]) => [
+        id,
+        {
+          ...normalizeCanonicalMeasureFields(entry),
+          ...(entry.acquisition
+            ? { acquisition: normalizeAcquisition(entry.acquisition, entry) }
+            : {}),
+        },
+      ])
+    ),
     slopes: Array.isArray(source.slopes) ? source.slopes : [],
     planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
     spatialSectors: Array.isArray(source.spatialSectors) ? source.spatialSectors : [],
     ceilingPanels: Array.isArray(source.ceilingPanels) ? source.ceilingPanels : [],
+    ceilingPanelRemovedIds: Array.isArray(source.ceilingPanelRemovedIds)
+      ? source.ceilingPanelRemovedIds.filter((id) => typeof id === 'string')
+      : [],
     proSequence: Array.isArray(source.proSequence) ? source.proSequence : [],
     proSequenceRemovedIds: Array.isArray(source.proSequenceRemovedIds)
       ? source.proSequenceRemovedIds.filter((id) => typeof id === 'string' && id)
@@ -438,7 +522,13 @@ export function hydrateSession(raw, opts = {}) {
     // ninguém que já estava no meio de uma sessão. 'pro' só sobrevive se já
     // era exatamente 'pro' (nunca é o fallback de um valor desconhecido).
     guideViewMode:
-      source.guideViewMode === 'list' ? 'list' : source.guideViewMode === 'pro' ? 'pro' : 'wizard',
+      source.guideViewMode === 'pro' && isFocusedProject(source)
+        ? 'list'
+        : source.guideViewMode === 'list'
+          ? 'list'
+          : source.guideViewMode === 'pro'
+            ? 'pro'
+            : 'wizard',
     optedSurveyKinds: normalizeOptedSurveyKinds(source.optedSurveyKinds),
     widePhotos: Array.isArray(source.widePhotos) ? source.widePhotos : [],
     widePhotoDataUrl: typeof source.widePhotoDataUrl === 'string' ? source.widePhotoDataUrl : null,
@@ -535,6 +625,7 @@ export {
   patchMeasureMeta,
   acceptSpreadMeasure,
   markMeasureAbsent,
+  markMeasureUnmeasured,
   clearMeasureAbsent,
   isMeasureResolved,
   classifyMeasureForChecklist,

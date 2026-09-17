@@ -13,6 +13,7 @@
  *   closeBtn: HTMLButtonElement|null,
  *   annotateBtn: HTMLButtonElement|null,
  *   deleteBtn: HTMLButtonElement|null,
+ *   downloadBtn: HTMLButtonElement|null,
  * }}
  */
 export function getLightboxElements(doc = document) {
@@ -22,11 +23,16 @@ export function getLightboxElements(doc = document) {
     cap: doc.getElementById('photo-lightbox-caption'),
     prev: /** @type {HTMLButtonElement|null} */ (doc.getElementById('photo-lightbox-prev')),
     next: /** @type {HTMLButtonElement|null} */ (doc.getElementById('photo-lightbox-next')),
-    closeBtn: /** @type {HTMLButtonElement|null} */ (doc.querySelector('.photo-lightbox-close')),
+    closeBtn: /** @type {HTMLButtonElement|null} */ (
+      doc.querySelector('#photo-lightbox .photo-lightbox-close')
+    ),
     annotateBtn: /** @type {HTMLButtonElement|null} */ (
       doc.getElementById('photo-lightbox-annotate')
     ),
     deleteBtn: /** @type {HTMLButtonElement|null} */ (doc.getElementById('photo-lightbox-delete')),
+    downloadBtn: /** @type {HTMLButtonElement|null} */ (
+      doc.getElementById('photo-lightbox-download')
+    ),
   };
 }
 

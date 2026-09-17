@@ -53,6 +53,11 @@ function mockDocument() {
         c.parent = this;
         return c;
       },
+      classList: {
+        add(value) {
+          node.className = `${node.className} ${value}`.trim();
+        },
+      },
       addEventListener(type, fn) {
         (this.listeners[type] = this.listeners[type] || []).push(fn);
       },
@@ -131,6 +136,50 @@ describe('L-gallery: safe DOM photo thumbs', () => {
     assert.equal(r.mode, 'dom');
     assert.equal(r.count, 1);
     assert.equal(gallery.children.length, 1);
+  });
+
+  it('photo order uses explicit left and right buttons and hides them for a single photo', () => {
+    const doc = mockDocument();
+    const gallery = doc.createElement('div');
+    gallery.ownerDocument = doc;
+    gallery.replaceChildren = function () {
+      this.children = [];
+    };
+    gallery.appendChild = function (child) {
+      this.children.push(child);
+      return child;
+    };
+    const moves = [];
+    fillPhotoGallery(
+      gallery,
+      [
+        { dataUrl: FAKE, fileName: 'a.png', id: '1' },
+        { dataUrl: FAKE, fileName: 'b.png', id: '2' },
+        { dataUrl: FAKE, fileName: 'c.png', id: '3' },
+      ],
+      {
+        document: /** @type {any} */ (doc),
+        onMove: (id, targetId) => moves.push([id, targetId]),
+      }
+    );
+    const firstControls = gallery.children[0].children.find(
+      (child) => child.className === 'photo-reorder-controls'
+    );
+    assert.ok(firstControls);
+    assert.equal(firstControls.children[0].disabled, true);
+    assert.equal(firstControls.children[1].disabled, false);
+    firstControls.children[1].listeners.click[0]({ preventDefault() {}, stopPropagation() {} });
+    assert.deepEqual(moves, [['1', '2']]);
+
+    gallery.replaceChildren();
+    fillPhotoGallery(gallery, [{ dataUrl: FAKE, fileName: 'a.png', id: '1' }], {
+      document: /** @type {any} */ (doc),
+      onMove: () => {},
+    });
+    assert.equal(
+      gallery.children[0].children.some((child) => child.className === 'photo-reorder-controls'),
+      false
+    );
   });
 
   it('shipped app/gallery source does not concatenate dataUrl into innerHTML templates', () => {

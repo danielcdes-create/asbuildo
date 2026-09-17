@@ -1,0 +1,298 @@
+{
+  "proSequence": [
+    {
+      "kind": "wall",
+      "id": "prow_1",
+      "order": 1,
+      "lengthMeasureId": "pro_wall_1_length",
+      "turnDeg": 90,
+      "turnDirection": "left",
+      "heightMeasureId": "pro_wall_1_height",
+      "ceilingDrop": null,
+      "plumb": null,
+      "baseboard": {
+        "heightMeasureId": "pro_wall_1_baseboard_height",
+        "thicknessMeasureId": "pro_wall_1_baseboard_thickness",
+        "startMeasureId": "pro_wall_1_baseboard_start",
+        "endMeasureId": "pro_wall_1_baseboard_end",
+        "position3d": null
+      },
+      "sectorId": null,
+      "segments": []
+    },
+    {
+      "kind": "wall",
+      "id": "prow_2",
+      "order": 2,
+      "lengthMeasureId": "pro_wall_2_length",
+      "turnDeg": 90,
+      "turnDirection": "left",
+      "heightMeasureId": null,
+      "ceilingDrop": {
+        "startMeasureId": "pro_wall_2_ceiling_drop_start",
+        "endMeasureId": "pro_wall_2_ceiling_drop_end",
+        "depthMeasureId": "pro_wall_2_ceiling_drop_depth",
+        "position3d": null,
+        "projectionMeasureId": "pro_wall_2_ceiling_drop_projection"
+      },
+      "plumb": null,
+      "baseboard": null,
+      "sectorId": null,
+      "segments": []
+    },
+    {
+      "kind": "opening",
+      "id": "proo_electrical_panel_1",
+      "typeId": "electrical_panel",
+      "order": 1,
+      "hostWallId": "prow_1",
+      "offsetMeasureId": "pro_electrical_panel_1_offset",
+      "endOffsetMeasureId": "pro_electrical_panel_1_end_offset",
+      "dimMeasureIds": {
+        "width": "pro_electrical_panel_1_width",
+        "height": "pro_electrical_panel_1_height",
+        "depth": "pro_electrical_panel_1_depth"
+      },
+      "position3d": {
+        "axisConvention": "x-horizontal-y-height-z-depth",
+        "x": {
+          "reference": "start",
+          "anchor": "min",
+          "measureId": "pro_electrical_panel_1_position_x"
+        },
+        "y": {
+          "reference": "floor",
+          "anchor": "min",
+          "measureId": "pro_electrical_panel_1_position_y"
+        },
+        "z": {
+          "reference": "front",
+          "anchor": "max",
+          "measureId": "pro_electrical_panel_1_position_z"
+        }
+      }
+    }
+  ],
+  "measures": {
+    "pro_ceiling_height_default": {
+      "id": "pro_ceiling_height_default",
+      "asBuiltMm": 2600,
+      "reading1": 2600,
+      "reading2": 2599,
+      "reading3": 2601,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_length": {
+      "id": "pro_wall_1_length",
+      "asBuiltMm": 2409,
+      "reading1": 2409,
+      "reading2": 2409,
+      "reading3": 2409,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_baseboard_start": {
+      "id": "pro_wall_1_baseboard_start",
+      "asBuiltMm": 0,
+      "reading1": 0,
+      "reading2": 0,
+      "reading3": 0,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_baseboard_height": {
+      "id": "pro_wall_1_baseboard_height",
+      "asBuiltMm": 80,
+      "reading1": 80,
+      "reading2": 80,
+      "reading3": 80,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_baseboard_thickness": {
+      "id": "pro_wall_1_baseboard_thickness",
+      "asBuiltMm": 10,
+      "reading1": 10,
+      "reading2": 10,
+      "reading3": 10,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_baseboard_end": {
+      "id": "pro_wall_1_baseboard_end",
+      "asBuiltMm": 2408,
+      "reading1": 2408,
+      "reading2": 2408,
+      "reading3": 2408,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_1_height": {
+      "id": "pro_wall_1_height",
+      "asBuiltMm": 2600,
+      "reading1": 2600,
+      "reading2": 2600,
+      "reading3": 2600,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_length": {
+      "id": "pro_wall_2_length",
+      "asBuiltMm": 1440,
+      "reading1": 1440,
+      "reading2": 1440,
+      "reading3": 1440,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_baseboard_start": {
+      "id": "pro_wall_2_baseboard_start",
+      "asBuiltMm": 0,
+      "reading1": 0,
+      "reading2": 1,
+      "reading3": 0,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_baseboard_end": {
+      "id": "pro_wall_2_baseboard_end",
+      "asBuiltMm": 1408,
+      "reading1": 1409,
+      "reading2": 1408,
+      "reading3": 1408,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_baseboard_height": {
+      "id": "pro_wall_2_baseboard_height",
+      "asBuiltMm": 80,
+      "reading1": 80,
+      "reading2": 80,
+      "reading3": 80,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_baseboard_thickness": {
+      "id": "pro_wall_2_baseboard_thickness",
+      "asBuiltMm": 10,
+      "reading1": 10,
+      "reading2": 10,
+      "reading3": 10,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_ceiling_drop_start": {
+      "id": "pro_wall_2_ceiling_drop_start",
+      "asBuiltMm": 0,
+      "reading1": 0,
+      "reading2": 0,
+      "reading3": 0,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_ceiling_drop_end": {
+      "id": "pro_wall_2_ceiling_drop_end",
+      "asBuiltMm": 1400,
+      "reading1": 1400,
+      "reading2": 1400,
+      "reading3": 1400,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_ceiling_drop_depth": {
+      "id": "pro_wall_2_ceiling_drop_depth",
+      "asBuiltMm": 200,
+      "reading1": 200,
+      "reading2": 200,
+      "reading3": 200,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_wall_2_ceiling_drop_projection": {
+      "id": "pro_wall_2_ceiling_drop_projection",
+      "asBuiltMm": 200,
+      "reading1": 200,
+      "reading2": 200,
+      "reading3": 200,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_electrical_panel_1_position_y": {
+      "id": "pro_electrical_panel_1_position_y",
+      "asBuiltMm": 1275,
+      "reading1": 1275,
+      "reading2": 1277,
+      "reading3": 1270,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": true
+    },
+    "pro_electrical_panel_1_position_z": {
+      "id": "pro_electrical_panel_1_position_z",
+      "asBuiltMm": 15,
+      "reading1": 15,
+      "reading2": 15,
+      "reading3": 15,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_electrical_panel_1_width": {
+      "id": "pro_electrical_panel_1_width",
+      "asBuiltMm": 321,
+      "reading1": 321,
+      "reading2": 321,
+      "reading3": 321,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_electrical_panel_1_height": {
+      "id": "pro_electrical_panel_1_height",
+      "asBuiltMm": 372,
+      "reading1": 372,
+      "reading2": 372,
+      "reading3": 372,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_electrical_panel_1_depth": {
+      "id": "pro_electrical_panel_1_depth",
+      "asBuiltMm": 15,
+      "reading1": 15,
+      "reading2": 15,
+      "reading3": 15,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    },
+    "pro_electrical_panel_1_position_x": {
+      "id": "pro_electrical_panel_1_position_x",
+      "asBuiltMm": 113,
+      "reading1": 112,
+      "reading2": 114,
+      "reading3": 114,
+      "status": "ok",
+      "needsRecollect": false,
+      "spreadAccepted": false
+    }
+  }
+}

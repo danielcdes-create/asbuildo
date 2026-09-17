@@ -3,8 +3,13 @@
  * Uso: node scripts/ensure-mongo.mjs
  * Não toca o database `aic_cruzeiro`.
  */
-import { COLLECTIONS, MONGO_DB_NAME } from './mongo-documents.mjs';
-import { closeAsbuildoMongo, connectAsbuildoMongo, getAsbuildoDb } from './mongo-client.mjs';
+import { COLLECTIONS } from './mongo-documents.mjs';
+import {
+  closeAsbuildoMongo,
+  connectAsbuildoMongo,
+  getAsbuildoDb,
+  resolveAsbuildoDbName,
+} from './mongo-client.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +43,74 @@ function loadLocalEnv() {
 
 const sessionIdPattern = '^[A-Za-z0-9._-]{6,80}$';
 
-const VALIDATORS = {
+// DDL revision is independent from body.sessionSchemaVersion. Do not require a
+// new document field or pin old/future session bodies to today's app version.
+export const MONGO_SCHEMA_REVISION = 5;
+export const VALIDATION_OPTIONS = Object.freeze({
+  validationLevel: 'moderate',
+  validationAction: 'error',
+});
+
+// JS integers may be stored as BSON int, long or double. Keep all three types
+// while rejecting negative, fractional and unsafe values in counters/versions.
+const nonnegativeInteger = {
+  bsonType: ['int', 'long', 'double'],
+  minimum: 0,
+  maximum: Number.MAX_SAFE_INTEGER,
+  multipleOf: 1,
+};
+
+export const VALIDATORS = {
+  [COLLECTIONS.mediaChunks]: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['_id', 'sessionId', 'assetId', 'seq', 'payload'],
+      properties: {
+        _id: { bsonType: 'string' },
+        sessionId: { bsonType: 'string', pattern: sessionIdPattern },
+        assetId: { bsonType: 'string' },
+        seq: { ...nonnegativeInteger, maximum: 3 },
+        payload: { bsonType: 'binData' },
+      },
+    },
+  },
+  [COLLECTIONS.sessionMutationGuards]: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['_id', 'nonce', 'updatedAt'],
+      properties: {
+        _id: { bsonType: 'string', pattern: sessionIdPattern },
+        nonce: { bsonType: 'string' },
+        updatedAt: { bsonType: 'date' },
+      },
+    },
+  },
+  [COLLECTIONS.sessionTombstones]: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['_id', 'deletedAt', 'deletionRevision', 'operationId'],
+      properties: {
+        _id: { bsonType: 'string', pattern: sessionIdPattern },
+        deletedAt: { bsonType: 'date' },
+        deletionRevision: { ...nonnegativeInteger },
+        operationId: { bsonType: 'string' },
+      },
+    },
+  },
+  [COLLECTIONS.measurementPhotoJobs]: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['sessionId', 'requestId', 'state', 'updatedAt'],
+      properties: {
+        sessionId: { bsonType: 'string', pattern: sessionIdPattern },
+        requestId: { bsonType: 'string' },
+        state: {
+          enum: ['queued', 'sending', 'ready', 'failed', 'cancelled', 'outcome_unknown', 'expired'],
+        },
+        updatedAt: { bsonType: 'date' },
+      },
+    },
+  },
   [COLLECTIONS.projects]: {
     $jsonSchema: {
       bsonType: 'object',
@@ -46,7 +118,7 @@ const VALIDATORS = {
       properties: {
         _id: { bsonType: 'string', pattern: sessionIdPattern },
         name: { bsonType: 'string', maxLength: 120 },
-        roomCount: { bsonType: ['int', 'long', 'double'] },
+        roomCount: { ...nonnegativeInteger, maximum: 200 },
         rooms: {
           bsonType: 'array',
           maxItems: 200,
@@ -59,7 +131,7 @@ const VALIDATORS = {
               roomName: { bsonType: 'string' },
               stage: { enum: ['intake', 'guided_measure', 'review'] },
               updatedAt: { bsonType: 'date' },
-              measureCount: { bsonType: ['int', 'long', 'double'] },
+              measureCount: { ...nonnegativeInteger },
               hasPhoto: { bsonType: 'bool' },
             },
           },
@@ -75,19 +147,100 @@ const VALIDATORS = {
       required: ['_id', 'stage', 'schemaVersion', 'body', 'updatedAt', 'createdAt'],
       properties: {
         _id: { bsonType: 'string', pattern: sessionIdPattern },
-        projectId: { bsonType: ['string', 'null'] },
+        projectId: { bsonType: ['string', 'null'], pattern: sessionIdPattern },
         projectName: { bsonType: 'string' },
         title: { bsonType: 'string' },
         roomName: { bsonType: 'string' },
         roomType: { bsonType: 'string' },
+        profileId: { bsonType: 'string' },
         stage: { enum: ['intake', 'guided_measure', 'review'] },
-        schemaVersion: { bsonType: ['int', 'long', 'double'] },
-        measureCount: { bsonType: ['int', 'long', 'double'] },
+        schemaVersion: { ...nonnegativeInteger, minimum: 1 },
+        serverRevision: { ...nonnegativeInteger },
+        measureCount: { ...nonnegativeInteger },
         hasPhoto: { bsonType: 'bool' },
         guideViewMode: { enum: ['wizard', 'list', 'pro'] },
         surveyType: { enum: ['preliminary', 'check', 'final', '', null] },
-        surveyRevision: { bsonType: ['int', 'long', 'double'] },
-        body: { bsonType: 'object' },
+        surveyRevision: { ...nonnegativeInteger, minimum: 1 },
+        body: {
+          bsonType: 'object',
+          properties: {
+            guideViewMode: { enum: ['wizard', 'list', 'pro'] },
+            locationKind: { enum: ['room', 'work'] },
+            activeProjectId: { bsonType: 'string' },
+            surveyProjects: {
+              bsonType: 'array',
+              items: {
+                bsonType: 'object',
+                required: ['id', 'name', 'kind', 'archived'],
+                properties: {
+                  id: { bsonType: 'string', pattern: '^[a-zA-Z0-9_-]{1,100}$' },
+                  name: { bsonType: 'string', maxLength: 160 },
+                  kind: { enum: ['room', 'niche', 'wall', 'sink', 'curtain', 'blind'] },
+                  archived: { bsonType: 'bool' },
+                  ceiling: { enum: ['unknown', 'none', 'lining', 'recess', 'planned'] },
+                },
+              },
+            },
+            finishedFloorStatus: { enum: ['existing', 'pending', ''] },
+            workCondition: {
+              bsonType: 'object',
+              properties: { floor: { enum: ['subfloor', 'finished', 'mixed', ''] } },
+            },
+            widePhotos: { bsonType: 'array', maxItems: 5 },
+            surveyPoints: {
+              bsonType: 'object',
+              additionalProperties: {
+                bsonType: 'object',
+                required: ['id', 'wallId', 'x', 'y', 'z', 'source', 'accepted', 'version'],
+                properties: {
+                  x: { ...nonnegativeInteger },
+                  y: { ...nonnegativeInteger },
+                  z: { ...nonnegativeInteger },
+                  source: { enum: ['photo'] },
+                  accepted: { enum: [false] },
+                },
+              },
+            },
+            finishedFloorThicknessMm: {
+              ...nonnegativeInteger,
+              bsonType: ['int', 'long', 'double', 'null'],
+            },
+            photoOverlays: {
+              bsonType: 'object',
+              additionalProperties: {
+                bsonType: 'object',
+                required: ['id', 'width', 'height', 'view', 'annotations', 'version'],
+                properties: {
+                  id: { bsonType: 'string' },
+                  width: { ...nonnegativeInteger, minimum: 1, maximum: 32000 },
+                  height: { ...nonnegativeInteger, minimum: 1, maximum: 32000 },
+                  wallId: { bsonType: ['string', 'null'] },
+                  view: { bsonType: 'object' },
+                  calibration: { bsonType: ['object', 'null'] },
+                  annotations: { bsonType: 'object' },
+                  version: { bsonType: 'object' },
+                },
+              },
+            },
+            measures: {
+              bsonType: 'object',
+              additionalProperties: {
+                bsonType: 'object',
+                properties: Object.fromEntries(
+                  ['asBuiltMm', 'safeMm', 'finalMm', 'designMm'].map((key) => [
+                    key,
+                    {
+                      bsonType: ['int', 'long', 'double', 'null'],
+                      multipleOf: 1,
+                      minimum: -Number.MAX_SAFE_INTEGER,
+                      maximum: Number.MAX_SAFE_INTEGER,
+                    },
+                  ])
+                ),
+              },
+            },
+          },
+        },
         updatedAt: { bsonType: 'date' },
         createdAt: { bsonType: 'date' },
       },
@@ -100,14 +253,23 @@ const VALIDATORS = {
       properties: {
         _id: { bsonType: 'string', maxLength: 80 },
         sessionId: { bsonType: 'string', pattern: sessionIdPattern },
-        kind: { enum: ['wide', 'clarified', 'attachment', 'legacyWide'] },
+        kind: {
+          enum: [
+            'wide',
+            'clarified',
+            'attachment',
+            'legacyWide',
+            'measurementOriginal',
+            'measurementImagine',
+          ],
+        },
         stepId: { bsonType: ['string', 'null'] },
         fileName: { bsonType: 'string' },
         contentType: { bsonType: 'string' },
-        byteLength: { bsonType: ['int', 'long', 'double'] },
+        byteLength: { ...nonnegativeInteger },
         dataUrl: { bsonType: 'string' },
         addedAt: { bsonType: 'date' },
-        sourceIndex: { bsonType: ['int', 'long', 'double', 'null'] },
+        sourceIndex: { ...nonnegativeInteger, bsonType: ['int', 'long', 'double', 'null'] },
       },
     },
   },
@@ -122,7 +284,7 @@ const VALIDATORS = {
         title: { bsonType: 'string' },
         reason: { bsonType: 'string' },
         description: { bsonType: 'string' },
-        measureCount: { bsonType: ['int', 'long', 'double'] },
+        measureCount: { ...nonnegativeInteger },
         session: { bsonType: 'object' },
       },
     },
@@ -140,15 +302,33 @@ const VALIDATORS = {
   },
 };
 
-const INDEXES = {
+export const INDEXES = {
+  [COLLECTIONS.mediaChunks]: [
+    { key: { sessionId: 1, assetId: 1, seq: 1 }, name: 'media_chunk_unique', unique: true },
+  ],
+  [COLLECTIONS.sessionMutationGuards]: [],
+  [COLLECTIONS.sessionTombstones]: [],
+  [COLLECTIONS.measurementPhotoJobs]: [
+    { key: { sessionId: 1, requestId: 1 }, name: 'session_request_unique', unique: true },
+    { key: { state: 1, updatedAt: 1 }, name: 'job_state_updated' },
+  ],
   [COLLECTIONS.projects]: [{ key: { updatedAt: -1 }, name: 'projects_updatedAt' }],
   [COLLECTIONS.sessions]: [
     { key: { projectId: 1, updatedAt: -1 }, name: 'sessions_project_updated' },
     { key: { updatedAt: -1 }, name: 'sessions_updatedAt' },
   ],
-  [COLLECTIONS.media]: [{ key: { sessionId: 1, kind: 1 }, name: 'media_session_kind' }],
+  [COLLECTIONS.media]: [
+    { key: { sessionId: 1, kind: 1 }, name: 'media_session_kind' },
+    {
+      key: { sessionId: 1, assetId: 1 },
+      name: 'measurement_asset_unique',
+      unique: true,
+      partialFilterExpression: { assetId: { $type: 'string' } },
+    },
+  ],
   [COLLECTIONS.snapshots]: [
     { key: { sessionId: 1, savedAt: -1 }, name: 'snapshots_session_saved' },
+    { key: { savedAt: -1 }, name: 'snapshots_savedAt' },
   ],
   [COLLECTIONS.catalog]: [],
 };
@@ -161,47 +341,81 @@ async function ensureCollection(db, name) {
   const existing = await db.listCollections({ name }).toArray();
   const validator = VALIDATORS[name];
   if (existing.length === 0) {
-    await db.createCollection(name, {
-      validator,
-      validationLevel: 'moderate',
-      validationAction: 'error',
-    });
-    return 'created';
+    try {
+      await db.createCollection(name, { validator, ...VALIDATION_OPTIONS });
+      return 'created';
+    } catch (error) {
+      // Another installer may have created it between listCollections and DDL.
+      if (error?.code !== 48) throw error;
+    }
+  } else if (existing[0].type && existing[0].type !== 'collection') {
+    throw new Error(`A coleção ${name} é uma view; instalação recusada.`);
   }
   await db.command({
     collMod: name,
     validator,
-    validationLevel: 'moderate',
-    validationAction: 'error',
+    ...VALIDATION_OPTIONS,
   });
   return 'updated';
 }
 
-async function main() {
-  loadLocalEnv();
-  const dbName = String(process.env.MONGO_DB || MONGO_DB_NAME).trim() || MONGO_DB_NAME;
-  if (dbName === 'aic_cruzeiro') {
-    throw new Error('Recusado: não usar o database do Cruzeiro. Defina MONGO_DB=asbuildo.');
-  }
-  const client = await connectAsbuildoMongo();
-  const db = await getAsbuildoDb({ client, dbName });
+/**
+ * Explicit DDL entry point. Importing this module only exposes the schema.
+ * Existing documents are not rewritten, indexes are not dropped, and legacy
+ * documents remain writable under MongoDB's moderate validation policy.
+ * @param {import('mongodb').Db} db
+ */
+export async function ensureMongoSchema(db) {
+  if (
+    typeof db?.databaseName !== 'string' ||
+    resolveAsbuildoDbName(db.databaseName) !== db.databaseName
+  )
+    throw Object.assign(new Error('Database Asbuildo explícito obrigatório.'), {
+      code: 'ASBUILDO_DB_NAME',
+    });
   const report = [];
   for (const name of Object.values(COLLECTIONS)) {
     const status = await ensureCollection(db, name);
     report.push(`${name}: ${status}`);
     for (const idx of INDEXES[name] || []) {
-      await db.collection(name).createIndex(idx.key, { name: idx.name, background: true });
+      const { key, ...options } = idx;
+      await db.collection(name).createIndex(key, options);
       report.push(`  index ${idx.name}`);
     }
   }
-  await db.command({ ping: 1 });
-  console.log(`[asbuildo] MongoDB db=${dbName}`);
-  for (const line of report) console.log(`  ${line}`);
-  await closeAsbuildoMongo();
+  return report;
 }
 
-main().catch(async (error) => {
-  console.error('[asbuildo] ensure-mongo falhou:', error instanceof Error ? error.message : error);
-  await closeAsbuildoMongo().catch(() => {});
-  process.exit(1);
-});
+/** Do not forward driver messages: URI parse errors may contain credentials.
+ * @param {unknown} error
+ */
+export function formatMongoSetupError(error) {
+  const detail = error && typeof error === 'object' ? error : {};
+  if (detail.code === 'ASBUILDO_DB_NAME')
+    return 'Database recusado. Use asbuildo ou um ambiente asbuildo_* / asbuildo-*.';
+  if (detail.code === 'ASBUILDO_MONGO_URI_MISSING')
+    return 'MONGO_URI ausente. Configure a conexão em asbuildo/.env.';
+  const code = Number.isInteger(detail.code) ? ` (código ${detail.code})` : '';
+  return `Falha na instalação MongoDB${code}. Verifique a conexão, as permissões e possíveis conflitos de índices.`;
+}
+
+async function main() {
+  loadLocalEnv();
+  const dbName = resolveAsbuildoDbName();
+  try {
+    const client = await connectAsbuildoMongo({ dbName });
+    const db = await getAsbuildoDb({ client, dbName });
+    const report = await ensureMongoSchema(db);
+    console.log(`[asbuildo] MongoDB db=${dbName} · DDL v${MONGO_SCHEMA_REVISION}`);
+    for (const line of report) console.log(`  ${line}`);
+  } finally {
+    await closeAsbuildoMongo();
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error('[asbuildo] ensure-mongo falhou:', formatMongoSetupError(error));
+    process.exitCode = 1;
+  });
+}

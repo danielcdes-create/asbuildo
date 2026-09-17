@@ -197,14 +197,11 @@ export function runCoverageGate(opts = {}) {
     c8Bin,
     '--reporter=text-summary',
     '--reporter=text',
-    '--check-coverage',
-    `--lines=${thresholds.lines}`,
-    `--branches=${thresholds.branches}`,
-    `--functions=${thresholds.functions}`,
     '--include=js/domain/**',
     process.execPath,
     '--test',
     '--test-force-exit',
+    '--test-concurrency=4',
     ...testArgs,
   ];
 
@@ -212,10 +209,21 @@ export function runCoverageGate(opts = {}) {
     cwd: projectRoot,
     encoding: 'utf8',
     shell: false,
-    timeout: 300000,
+    timeout: Number(process.env.ASBUILDO_COVERAGE_TIMEOUT_MS) || 1800000,
+    maxBuffer: 32 * 1024 * 1024,
   });
 
   const report = `${r.stdout || ''}${r.stderr || ''}`;
+  if (r.error || r.signal)
+    return {
+      ok: false,
+      reason:
+        r.error?.code === 'ETIMEDOUT'
+          ? 'coverage-timeout'
+          : `coverage-execution:${r.error?.code || r.signal}`,
+      report,
+      thresholds,
+    };
   return evaluateCoverageReport(report, r.status, thresholds, perFileThresholds);
 }
 
@@ -251,6 +259,16 @@ export function evaluateCoverageReport(report, exitStatus, thresholds, perFileTh
       testsExitCode: exitStatus,
     };
   }
+
+  if (![linesPct, branchesPct, functionsPct].every(Number.isFinite))
+    return {
+      ok: false,
+      reason: 'missing-coverage-summary',
+      report,
+      thresholds,
+      perFileThresholds,
+      testsExitCode: exitStatus,
+    };
 
   if (
     unknownSummary ||

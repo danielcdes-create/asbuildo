@@ -2,13 +2,15 @@
 """Gera docs/GUIA-DE-CAMPO.pdf a partir do conteúdo do guia de campo."""
 from pathlib import Path
 
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import (  # noqa: I001
-    HRFlowable,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -27,11 +29,24 @@ LINE = colors.HexColor("#c5d0dc")
 WARN_BG = colors.HexColor("#fff8e6")
 HEADER_BG = colors.HexColor("#0f1419")
 
+# Embed a Unicode family so arrows, checks and units survive printing.
+font_pairs = [
+    (Path("C:/Windows/Fonts/segoeui.ttf"), Path("C:/Windows/Fonts/segoeuib.ttf")),
+    (Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
+     Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")),
+]
+regular, bold = next(((a, b) for a, b in font_pairs if a.exists() and b.exists()), (None, None))
+if regular is None:
+    raise RuntimeError("Instale Segoe UI ou DejaVu Sans para gerar o guia com símbolos legíveis.")
+pdfmetrics.registerFont(TTFont("Guide", str(regular)))
+pdfmetrics.registerFont(TTFont("Guide-Bold", str(bold)))
+pdfmetrics.registerFontFamily("Guide", normal="Guide", bold="Guide-Bold", italic="Guide", boldItalic="Guide-Bold")
+
 styles = getSampleStyleSheet()
 styles.add(
     ParagraphStyle(
         name="CoverTitle",
-        fontName="Helvetica-Bold",
+        fontName="Guide-Bold",
         fontSize=22,
         leading=26,
         textColor=colors.white,
@@ -42,7 +57,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="CoverSub",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=11,
         leading=15,
         textColor=colors.HexColor("#b8c9dc"),
@@ -53,7 +68,8 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="H1Doc",
-        fontName="Helvetica-Bold",
+        keepWithNext=True,
+        fontName="Guide-Bold",
         fontSize=14,
         leading=18,
         textColor=ACCENT,
@@ -64,7 +80,8 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="H2Doc",
-        fontName="Helvetica-Bold",
+        keepWithNext=True,
+        fontName="Guide-Bold",
         fontSize=11.5,
         leading=15,
         textColor=INK,
@@ -75,7 +92,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="BodyDoc",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=9.5,
         leading=13,
         textColor=INK,
@@ -86,7 +103,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="BulletDoc",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=9.5,
         leading=12.5,
         textColor=INK,
@@ -97,7 +114,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="CellHead",
-        fontName="Helvetica-Bold",
+        fontName="Guide-Bold",
         fontSize=8.5,
         leading=11,
         textColor=colors.white,
@@ -106,7 +123,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="CellBody",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=8.5,
         leading=11,
         textColor=INK,
@@ -115,7 +132,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="Callout",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=9,
         leading=12,
         textColor=INK,
@@ -126,7 +143,7 @@ styles.add(
 styles.add(
     ParagraphStyle(
         name="CheckItem",
-        fontName="Helvetica",
+        fontName="Guide",
         fontSize=9.5,
         leading=14,
         textColor=INK,
@@ -189,16 +206,15 @@ def header_footer(canvas, doc):
     canvas.setFillColor(HEADER_BG)
     canvas.rect(0, h - 12 * mm, w, 12 * mm, fill=1, stroke=0)
     canvas.setFillColor(colors.white)
-    canvas.setFont("Helvetica-Bold", 8)
-    canvas.drawString(18 * mm, h - 7.5 * mm, "Asbuildo — Guia de campo")
-    canvas.setFont("Helvetica", 8)
+    canvas.setFont("Guide-Bold", 8)
+    canvas.drawString(18 * mm, h - 7.5 * mm, "Asbuildo - Guia de campo")
+    canvas.setFont("Guide", 8)
     canvas.drawRightString(w - 18 * mm, h - 7.5 * mm, "Marcenaria de precisão · as-built")
     canvas.setStrokeColor(LINE)
     canvas.setLineWidth(0.5)
     canvas.line(18 * mm, 12 * mm, w - 18 * mm, 12 * mm)
     canvas.setFillColor(MUTED)
-    canvas.setFont("Helvetica", 8)
-    canvas.drawString(18 * mm, 7 * mm, "Atualizado 2026-09-07 · Envelope Pro · docs/GUIA-DE-CAMPO.md")
+    canvas.setFont("Guide", 8)
     canvas.drawRightString(w - 18 * mm, 7 * mm, f"Pág. {doc.page}")
     canvas.restoreState()
 
@@ -220,7 +236,7 @@ def build():
             ],
             [
                 Paragraph(
-                    "Hierarquia · Modo de medição · Convenção · Checklist de visita",
+                    "Hierarquia · Medição · Fotos inteligentes · Revisão",
                     styles["CoverSub"],
                 )
             ],
@@ -245,7 +261,7 @@ def build():
     story.append(
         callout(
             "<b>Regra de ouro:</b> <b>Obra</b> (cliente/endereço) agrupa <b>cômodos</b> (nome curto). "
-            "Em cada cômodo você escolhe <b>como medir</b> e o <b>checklist</b> (o que o app pede). "
+            "Cada cômodo tem <b>projetos</b> (objetivos completos ou locais), com seu roteiro de coleta. "
             "Não use o checklist como se fosse o nome da sala."
         )
     )
@@ -255,8 +271,8 @@ def build():
     story.append(
         p(
             "<b>Obra</b> (cliente/endereço) agrupa <b>cômodos</b> (nome curto). "
-            "Em cada cômodo você escolhe <b>como medir</b> e o <b>checklist</b> "
-            "(o que o app vai pedir)."
+            "Cada cômodo contém <b>projetos</b>: objetivos de coleta, completos ou específicos. "
+            "Hierarquia: <b>Obra → Cômodo → Projeto</b>."
         )
     )
     story.append(Spacer(1, 3 * mm))
@@ -264,12 +280,13 @@ def build():
         make_table(
             ["No app", "Significado", "Exemplo"],
             [
-                ["<b>Obra / projeto</b>", "Pasta do cliente ou endereço", "Casa Silva, Apt 302"],
+                ["<b>Obra</b>", "Imóvel do cliente", "Casa Silva, Apt 302"],
                 [
                     "<b>Cômodo</b>",
                     "Unidade que você está medindo agora",
                     "Cozinha, Salinha, Banheiro social",
                 ],
+                ["<b>Projeto</b>", "Objetivo da coleta no local", "Nicho, parede, sob pia, cortina, persiana"],
                 [
                     "<b>Como medir</b>",
                     "Fluxo de coleta (workflow)",
@@ -288,15 +305,44 @@ def build():
     story.append(Spacer(1, 3 * mm))
     story.append(
         callout(
-            "“Ambiente genérico” é <i>como medir / checklist</i>, <b>não</b> o nome da sala."
+            "“Ambiente genérico” é <i>como medir / checklist</i>, <b>não</b> o nome da sala. "
+            "Em <b>Abrangência do local</b>, use <b>Obra inteira</b> para coleta geral sem dividir "
+            "em cômodos. Isso não mescla ambientes já cadastrados nem gera planta única."
         )
     )
     story.append(Spacer(1, 3 * mm))
     story.append(
         p(
+            "<b>Projetos específicos:</b> em <b>+ Novo projeto neste local</b>, informe nome e objetivo. "
+            "Nicho coleta larguras, alturas, profundidades, esquadro, prumo e rodapé. Parede coleta "
+            "o trecho. Sob pia acrescenta face inferior da pedra, cuba, sifão, tubos e apoios. "
+            "Cortina/persiana inclui pé-direito, vãos, obstáculos e espaços de fixação e recolhimento. "
+            "Informe quantos vãos e obstáculos existem; cada ponto tem três leituras reais. "
+            "Projetos locais usam Guiado ou Lista livre, sem exigir o perímetro completo."
+        )
+    )
+    story.append(p(
+        "<b>Forro e cortineiro:</b> escolha não conferido, sem forro, forro sem cortineiro, "
+        "cortineiro existente ou futuro. Existente pede piso até face inferior do forro e "
+        "dimensões livres do cortineiro em várias posições. Valores futuros ficam nas notas "
+        "como <b>PREVISTO</b>, para conferir após execução. Registre superfície de fixação, "
+        "reforço confirmado/desconhecido, comando/motor, energia e manutenção. Gesso não comprova suporte. "
+        "Após registrar a checagem, marque <b>Conferi e registrei fixação...</b>. Mudar forro ou montagem "
+        "pede nova conferência. A revisão cobra os pontos do projeto, sem exigir a planta inteira."
+    ))
+    story.append(p(
+        "<b>Retomar e revisar:</b> selecione o projeto salvo. Arquivar preserva leituras e fotos; "
+        "selecionar um arquivado restaura-o. Fotos amplas e medidas do local são compartilhadas; "
+        "cada alvo tem medidas próprias. Confira as medidas compartilhadas novamente após alterações. "
+        "JSON de sessão guarda todos os projetos; a tabela exportada usa o projeto ativo. "
+        "No editor, <b>Associar parede ou projeto</b> oferece a frente do alvo; calibre com "
+        "largura inferior e altura esquerda medidas no mesmo plano. Cotas na foto são estimativas."
+    ))
+    story.append(
+        p(
             "No <b>Profissional</b>, “Cozinha + Área de Serviço” é <b>um</b> cômodo. "
             "Pé-direito e rebaixo que mudam ficam <b>na parede</b> (ou no trecho / pano de forro). "
-            "Armário, persiana e gesso <b>ancoram</b> nessa parede ou vão — não crie outro cômodo "
+            "Armário, persiana e gesso <b>ancoram</b> nessa parede ou vão - não crie outro cômodo "
             "para cada um. Setor (Cozinha / Área de Serviço) é opcional e <b>não</b> nasce sozinho "
             "do nome com “+”. O modo <b>Essencial</b> não pede isso."
         )
@@ -313,7 +359,7 @@ def build():
     story.append(p("2.1 Uma vez na oficina", "H2Doc"))
     story.append(p("<b>PC</b>", "BodyDoc"))
     for t in [
-        "Atalho <b>Asbuildo</b> na área de trabalho (<b>start-asbuildo.bat</b>) — "
+        "Atalho <b>Asbuildo</b> na área de trabalho (<b>start-asbuildo.bat</b>) - "
         "a janela <b>fica aberta</b> com os logs. Não feche.",
         "No .env: <b>ASBUILDO_SYNC_TOKEN</b> (≥ 16) e <b>MONGO_URI</b> (db asbuildo). "
         "Se for usar IA: <b>XAI_API_KEY</b>.",
@@ -324,7 +370,7 @@ def build():
     for t in [
         "Tailscale na mesma conta, ligado.",
         "Chrome → <b>https://gbp360.tail1093e7.ts.net</b> (a URL que o atalho "
-        "imprime — <b>não</b> http://192.168.x.x).",
+        "imprime - <b>não</b> http://192.168.x.x).",
         "Instalar o app (WebAPK). Origem nova = reinstalar.",
         "Abrir o <b>ícone Asbuildo</b>, Home → <b>Sync (Atlas)</b>, colar o token "
         "<b>uma vez</b>. Fica gravado neste aparelho. Cole de novo só se limpar "
@@ -345,8 +391,8 @@ def build():
         "Não feche.",
         "Tablet/celular: ícone <b>Asbuildo</b>. Token já no campo; "
         "o app sincroniza <b>sozinho</b> com o Atlas.",
-        "Se for usar <b>📡 Trena</b>: force-stop o Smart Life e desligue o "
-        "Bluetooth do celular (a trena só aceita uma conexão).",
+        "Se for usar <b>Trena</b>: encerre o Smart Life e desconecte a trena dos outros aparelhos. "
+        "Mantenha o Bluetooth ligado no aparelho que usará o Asbuildo; uma conexão por vez.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
     story.append(
@@ -367,7 +413,7 @@ def build():
     story.append(p("3.1 Abrir a Home", "H2Doc"))
     story.append(
         p(
-            "• Toque <b>Asbuildo</b> (logo) ou o breadcrumb <b>Obra › Cômodo</b> no topo.",
+            "• Toque <b>Asbuildo</b> (logo) ou o breadcrumb <b>Obra › Cômodo › Projeto</b> no topo.",
             "BulletDoc",
         )
     )
@@ -377,74 +423,109 @@ def build():
     for t in [
         "<b>+ Nova obra</b> → nome (ex.: Casa Silva) → Continuar.",
         "No diálogo <b>Novo cômodo</b>: obra (já preenchida ou avulso); "
-        "<b>nome do cômodo</b> (obrigatório — chips Cozinha/Banheiro/…); "
-        "<b>como medir</b> (3 cards — ver §4).",
+        "<b>nome do cômodo</b> (obrigatório - chips Cozinha/Banheiro/…); "
+        "<b>como medir</b> (3 cards - ver §4).",
         "<b>Criar cômodo</b>.",
         "Sem obra: <b>+ Novo cômodo</b> / “Cômodo avulso” na empty state.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 
     story.append(p("3.3 Escopo (aba 1)", "H2Doc"))
-    story.append(p("Ordem na tela:", "BodyDoc"))
+    order_intro = p("Ordem na tela:", "BodyDoc")
+    order_intro.keepWithNext = True
+    story.append(order_intro)
     for i, t in enumerate(
         [
-            "<b>Onde estou medindo</b> — obra + nome do cômodo (pode ajustar).",
-            "<b>Fotos amplas</b> (1–5, anti-horário desde a entrada) — "
-            "<b>obrigatório</b> para Medir. Toque a foto → <b>Anotar</b> "
-            "(vira foto nova, vai ao Atlas) ou <b>Excluir</b> (some do aparelho "
-            "e do Mongo). Vale no Escopo e em Guiado / Lista / Profissional.",
-            "<b>Notas do local</b> — opcional.",
-            "<b>Como medir este cômodo</b> — painel compacto (ajuste se mudou de ideia).",
-            "<b>Checklist</b> — perfil/módulos/quantidades "
-            "(no Profissional, só o que fica fora do percurso).",
-            "IA de escopo — opcional; <b>nunca</b> inventa mm; aplicar exige confirmação.",
+            "<b>Onde estou medindo</b> - obra + nome do cômodo (pode ajustar).",
+            "<b>Projeto</b> - selecione o levantamento completo ou crie um objetivo específico. "
+            "Configure vãos, obstáculos, forro e referências conforme o objetivo.",
+            "<b>Fotos amplas</b> (1-5, anti-horário desde a entrada) - "
+            "<b>obrigatório</b> para Medir. Use <b>← / →</b> para ordenar; toque para "
+            "ampliar e use <b>Mais (...)</b> para editar, organizar ou excluir. A edição mantém "
+            "o original. Vale no Escopo e em Guiado / Lista / Profissional.",
+            "<b>Notas do local</b> - opcional.",
+            "<b>Como medir este cômodo</b> - painel compacto (ajuste se mudou de ideia).",
+            "<b>Organizar a coleta</b>: Roteiro inicial no Guiado; Referência para sugestões "
+            "na Lista livre; Itens complementares no Profissional. Módulos e quantidades "
+            "avançados aparecem somente no Guiado. Nos outros modos, adicione elementos na coleta.",
+            "<b>Sugestões pelas fotos (opcional)</b> começa recolhido. Revisar sugestões aparece "
+            "quando há mudanças aplicáveis; analisar automaticamente não aplica a proposta. "
+            "Roteiros personalizados ficam em seção própria.",
         ],
         1,
     ):
         story.append(p(f"{i}. {t}", "BulletDoc"))
+
+    story.append(p("O croqui da convenção P1…N aparece nos três modos como exemplo. "
+                   "A planta real do Profissional usa as paredes coletadas."))
 
     story.append(p("3.4 Medir (aba 2)", "H2Doc"))
     for t in [
         "<b>Guiado:</b> passo a passo (segurança → convenção → pontos).",
         "<b>Lista livre:</b> toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.",
         "<b>Profissional:</b> “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.",
-        "Toque uma foto (original, croqui Imagine ou anexo da etapa) para "
-        "<b>Anotar</b> ou <b>Excluir</b> — igual nos três modos.",
+        "Páginas e coletas começam <b>no topo</b>, sem abrir o teclado. Salvar ou atualizar "
+        "a mesma tela mantém a posição. Atalhos abrem no início da seção. Ajuda, diálogos "
+        "e fotos também reabrem no início do conteúdo.",
+        "Preparação e segurança e Obrigatório para planejar vêm antes da coleta. "
+        "Dicas ficam em i ou frases clicáveis. <b>Pendências têm fonte vermelha</b>; "
+        "os desenhos mantêm cores próprias para paredes, piso, rodapé, gesso e instalações.",
+        "Em <b>Fotos desta etapa</b>, o cartão Foto recomendada sugere vistas e mostra "
+        "cobertura ausente, parcial ou atingida. A foto recebe o nome da etapa como legenda.",
+        "No editor use Mão, Pino, Seta, Cota, Caixa, Texto e Traço. Original e croqui têm "
+        "posições independentes. <b>Voltar ao original</b> retorna ao nível zero persistente.",
+        "Calibrar rodapé usa dois cantos e só a linha X. Parede inteira exige <b>4 cantos</b> "
+        "+ largura/altura medidas. Foto não valida a geometria nem substitui as 3 leituras.",
+        "Original/croqui podem ser sobrepostos ou vistos lado a lado; alinhamento usa quatro "
+        "pares ou calibrações válidas. Lente ultra-wide e HDR são ajustes manuais.",
+        "<b>Valor calculado</b> é a prévia. Antes da câmera, galeria ou editor, trios completos "
+        "passam pelo validador. Foto salva confirma a foto; a cota depende da medida atual.",
         "Em cada ponto numérico: <b>3 leituras</b> (ou <b>N/A</b> se não existir).",
+        "Em pé-direito, comprimento de parede e vãos, siga os <b>três pontos distintos</b> "
+        "indicados. Em tomada, posição e espessura, repita no mesmo ponto. Confira a "
+        "orientação da etapa; não transforme uma coleta espacial em três disparos no mesmo alvo.",
         "Diagonais 1 e 2 da porta/janela/corrida: <b>opcional</b>, prova de esquadro "
         "do vão (aviso se |D1 − D2| &gt; 15 mm). Não substituem as diagonais do ambiente. "
         "No Essencial o app não pede; N/A se não for medir.",
         "Instrumento: D9 Pro vs trena 5 m muda a tolerância de spread.",
         "Spread alto: reconverja <b>ou</b> “Aceitar assim mesmo” (fica ressalva nos exports).",
         "Opcional: falar leitura (onde o browser suportar).",
-        "Opcional: <b>📡 Trena</b> — um toque liga; cada MEASURE preenche o próximo "
-        "r1/r2/r3 e segue nas etapas seguintes. Toque de novo só para pausar.",
+        "<b>Trena</b> conecta a D9 Pro: TY no seletor; unidade ensaiada DC:23:52:71:90:FF. "
+        "MEASURE físico preenche a próxima leitura. No perfil compatível, abra Medir com a D9 Pro "
+        "pelo app, confira a referência no visor, apoie e toque Medir pelo app. Cada aquisição "
+        "leva cerca de 9 segundos e exige novo preparo/toque. O indicador acompanha o ciclo; "
+        "instruções em Como medir com a trena.",
+        "O croqui xAI é apoio visual sujeito à conferência; não fornece medidas pela escala da imagem.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 
     story.append(p("3.5 Revisão (aba 3)", "H2Doc"))
     story.append(
         p(
-            "Tabela, pendências, planta (e elevações no Pro), <b>esquadro dos vãos</b>, "
-            "desníveis, export, relatório ilustrado, backup da biblioteca."
+            "Comece por Pendências e <b>Cobertura fotográfica</b>: restrições sem prova, "
+            "vistas recomendadas e etapas cobertas. A foto organiza evidência; não valida a medida. "
+            "Depois confira tabela, planta/elevações, esquadro, desníveis e export."
         )
     )
 
     story.append(p("3.6 Sync (Atlas)", "H2Doc"))
     for t in [
-        "Cada aparelho trabalha no localStorage (funciona sem rede). "
+        "Cada aparelho funciona sem rede: sessão no localStorage e fotos de medição no IndexedDB. "
         "Com o PC no atalho, o app <b>sincroniza sozinho com o Atlas</b>: "
         "sobe ao gravar e baixa o que falta na Home.",
         "PC no atalho <b>Asbuildo</b> (.env com <b>ASBUILDO_SYNC_TOKEN</b> "
         "+ <b>MONGO_URI</b>). Janela visível, não fechar.",
         "Tablet/celular: ícone <b>Asbuildo</b>. Token já preenchido; "
-        "status <b>Online — … no Atlas</b>.",
+        "status <b>Online - … no Atlas</b>.",
         "Botões <b>Enviar</b> / <b>Puxar</b> só se quiser forçar "
         "(fotos: marque a opção).",
-        "O browser não fala com o Mongo — só o Node no PC. "
+        "O browser não fala com o Mongo - só o Node no PC. "
         "Limpar dados do site apaga o token.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
+
+    story.append(p("Fotos cotadas e aquisições têm revisão e reconciliação. Conflitos de leituras "
+                   "preservam as séries para escolha; confira pendências antes de encerrar o uso em dois aparelhos."))
 
     story.append(p("4. Qual modo escolher?", "H1Doc"))
     story.append(
@@ -473,7 +554,7 @@ def build():
     story.append(Spacer(1, 3 * mm))
     story.append(
         p(
-            "• Guiado ⟷ Lista livre: troca a qualquer momento <b>sem perder medidas</b>.",
+            "• Guiado ↔ Lista livre: troca a qualquer momento <b>sem perder medidas</b>.",
             "BulletDoc",
         )
     )
@@ -506,7 +587,7 @@ def build():
             "<b>Vertical:</b> alturas do <b>NPA</b> (piso acabado) para cima.",
             "<b>Horizontal:</b> faces acabadas.",
             "<b>Int / Ext:</b> padrão <b>Int</b> (dentro); Ext só se o projeto pedir fachada.",
-            "<b>3 leituras</b> por ponto (ou N/A — não invente zero).",
+            "<b>3 leituras</b> por ponto (ou N/A - não invente zero).",
         ],
         1,
     ):
@@ -524,16 +605,16 @@ def build():
         make_table(
             ["Termo", "Significado"],
             [
-                ["<b>NPA</b>", "Nível do piso acabado — zero vertical"],
+                ["<b>NPA</b>", "Nível do piso acabado - zero vertical"],
                 ["<b>Int / Ext</b>", "Face interna vs externa (Lint/Lext, Cint/Cext…)"],
                 ["<b>Par no piso</b>", "2 pontos no chão + distância L (se o piso “anda”)"],
                 [
                     "<b>Parede p/ prumo</b>",
-                    "Trecho se a parede “cai” (Δx, H) — não é pano de prato",
+                    "Trecho se a parede “cai” (Δx, H) - não é pano de prato",
                 ],
                 [
                     "<b>Vãos cortina</b>",
-                    "Cortina/persiana/rolo — <b>não</b> substitui o módulo Porta",
+                    "Cortina/persiana/rolo - <b>não</b> substitui o módulo Porta",
                 ],
                 [
                     "<b>Esquadro do vão</b>",
@@ -546,6 +627,8 @@ def build():
                     "<b>Spread</b>",
                     "Máx − mín; se alto → recoleta ou “Aceitar assim mesmo”",
                 ],
+                ["<b>Voltar ao original</b>", "Zera edições; preserva original e organização"],
+                ["<b>Cobertura fotográfica</b>", "Confere evidências; não aprova a medida"],
             ],
             [40 * mm, 125 * mm],
         )
@@ -554,35 +637,23 @@ def build():
     story.append(p("7. Checklist de 2 minutos (fim da visita)", "H1Doc"))
     for t in [
         "Todos os cômodos da obra criados e nomeados",
-        "Fotos amplas no Escopo (e anexos nos pontos críticos)",
+        "Fotos amplas ordenadas e cobertura revisada nos pontos críticos",
         "Sem pontos presos em recoleta sem ressalva",
         "Planta/elevação (Pro) ou croqui coerente com o percurso",
         "Export ou <b>backup da biblioteca</b> baixado (não vive só no browser)",
-        "Se usou dois aparelhos: Home mostra <b>Online — … no Atlas</b> "
+        "Se usou dois aparelhos: Home mostra <b>Online - … no Atlas</b> "
         "(token já no aparelho; PC no atalho)",
     ]:
-        story.append(p(f"☐  {t}", "CheckItem"))
+        story.append(p(f"[ ]  {t}", "CheckItem"))
 
     story.append(p("8. Onde achar ajuda no app", "H1Doc"))
     for t in [
         "Logo <b>Asbuildo</b> / breadcrumb → Home",
-        "<b>?</b> → drawer de ajuda / glossário",
+        "<b>?</b> → manual básico completo, inclusive fotos e referência",
         "<b>i</b> ao lado dos rótulos → painéis de ajuda",
         "Ajustes (engrenagem) → unidade, precisão, modo sol, privacidade, recuperação",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
-
-    story.append(Spacer(1, 8 * mm))
-    story.append(
-        HRFlowable(width="100%", thickness=0.6, color=LINE, spaceBefore=2, spaceAfter=6)
-    )
-    story.append(
-        p(
-            "Fonte: <b>docs/GUIA-DE-CAMPO.md</b> · Manual técnico: <b>docs/DOCUMENTACAO.md</b> · "
-            "Projeto: Asbuildo (as-built para marcenaria de precisão).",
-            "BodyDoc",
-        )
-    )
 
     doc = SimpleDocTemplate(
         str(OUT),
@@ -591,7 +662,7 @@ def build():
         rightMargin=18 * mm,
         topMargin=18 * mm,
         bottomMargin=16 * mm,
-        title="Asbuildo — Guia de campo",
+        title="Asbuildo - Guia de campo",
         author="Asbuildo",
         subject="Guia de obra: hierarquia, modo de medição, convenção e checklist de visita",
     )

@@ -129,7 +129,7 @@ export function fitLShape(lengthsInOrder) {
  * @param {PlanPoint[]} points
  * @returns {PlanBounds}
  */
-function computeBounds(points) {
+export function computeBounds(points) {
   const xs = points.map((p) => p.x);
   const ys = points.map((p) => p.y);
   const minX = Math.min(...xs);

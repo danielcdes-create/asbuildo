@@ -1,0 +1,403 @@
+import { createHash } from 'node:crypto';
+/** Read-only audit of the Asbuildo MongoDB model and document references. */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseDotEnv } from '../js/domain/aiConfig.js';
+import { isSafeImageDataUrl } from '../js/domain/mediaPolicy.js';
+import { resolveCanonicalMeasureId } from '../js/domain/measureIds.js';
+import {
+  COLLECTIONS,
+  MEDIA_KIND,
+  splitSessionForMongo,
+  joinSessionFromMongo,
+  mediaReferenceIds,
+  snapshotFromMongoDoc,
+} from './mongo-documents.mjs';
+import {
+  VALIDATORS,
+  INDEXES,
+  MONGO_SCHEMA_REVISION,
+  formatMongoSetupError,
+} from './ensure-mongo.mjs';
+import { getAsbuildoDb, closeAsbuildoMongo } from './mongo-client.mjs';
+
+function isRecord(value) {
+  return Boolean(value && Object.prototype.toString.call(value) === '[object Object]');
+}
+
+// Object order does not change a validator. Array order is retained, including
+// ordered index key pairs: compound index prefixes determine supported queries.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort()
+      .map((key) => [key, canonical(value[key])])
+  );
+}
+
+function equivalent(left, right) {
+  return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+}
+
+function sameIndexKey(left, right) {
+  return (
+    isRecord(left) && isRecord(right) && equivalent(Object.entries(left), Object.entries(right))
+  );
+}
+
+/** Enumerate raw metadata without silently treating malformed arrays as empty. */
+function mediaDescriptors(body, malformed = () => {}) {
+  const descriptors = [];
+  function photos(value, kind, field, stepId = null) {
+    if (value == null) return;
+    if (!Array.isArray(value)) {
+      malformed(field);
+      return;
+    }
+    for (const photo of value) {
+      if (!isRecord(photo)) {
+        malformed(field);
+        continue;
+      }
+      if (!photo.measurementPhotoId) descriptors.push({ ...photo, kind, stepId });
+    }
+  }
+  photos(body.widePhotos, MEDIA_KIND.wide, 'widePhotos');
+  photos(body.clarifiedPhotos, MEDIA_KIND.clarified, 'clarifiedPhotos');
+  if (body.measures != null && !isRecord(body.measures)) malformed('measures');
+  for (const [stepId, entry] of Object.entries(isRecord(body.measures) ? body.measures : {})) {
+    if (!isRecord(entry)) {
+      malformed(`measures.${stepId}`);
+      continue;
+    }
+    photos(
+      entry.attachments,
+      MEDIA_KIND.attachment,
+      `measures.${stepId}.attachments`,
+      resolveCanonicalMeasureId(stepId)
+    );
+  }
+  if (body.widePhotoDataUrl === '' || isSafeImageDataUrl(body.widePhotoDataUrl))
+    descriptors.push({
+      id: 'legacy',
+      kind: MEDIA_KIND.legacyWide,
+      stepId: null,
+      dataUrl: body.widePhotoDataUrl,
+    });
+  return descriptors;
+}
+
+function descriptorKey(descriptor) {
+  return JSON.stringify([descriptor.kind, descriptor.stepId, descriptor.id]);
+}
+
+/** @param {import('mongodb').Db} db */
+export async function auditMongo(db) {
+  const report = {
+    capturedAt: new Date().toISOString(),
+    database: db.databaseName,
+    expectedSchemaRevision: MONGO_SCHEMA_REVISION,
+    collections: {},
+    findings: [],
+  };
+  const rows = {};
+  for (const name of Object.values(COLLECTIONS)) {
+    const info = await db.listCollections({ name }).toArray();
+    if (!info.length) {
+      report.findings.push({ kind: 'missing_collection', collection: name });
+      rows[name] = [];
+      continue;
+    }
+    if (info[0].type && info[0].type !== 'collection') {
+      report.findings.push({
+        kind: 'unexpected_collection_type',
+        collection: name,
+        type: info[0].type,
+      });
+      rows[name] = [];
+      continue;
+    }
+    const collection = db.collection(name);
+    const indexes = await collection.listIndexes().toArray();
+    const options = info[0].options || {};
+    const invalidFilter = { $nor: [VALIDATORS[name]] };
+    const invalidCount = await collection.countDocuments(invalidFilter);
+    const invalidIds = invalidCount
+      ? (
+          await collection
+            .find(invalidFilter, { projection: { _id: 1 } })
+            .limit(20)
+            .toArray()
+        ).map((row) => row._id)
+      : [];
+    const sizes = await collection
+      .aggregate([{ $group: { _id: null, maxBsonBytes: { $max: { $bsonSize: '$$ROOT' } } } }])
+      .toArray();
+    report.collections[name] = {
+      count: await collection.countDocuments({}),
+      invalidCount,
+      invalidIds,
+      maxBsonBytes: sizes[0]?.maxBsonBytes || 0,
+      indexes,
+      options,
+    };
+    if (invalidCount)
+      report.findings.push({
+        kind: 'invalid_documents',
+        collection: name,
+        count: invalidCount,
+        ids: invalidIds,
+      });
+    if (!equivalent(options.validator || {}, VALIDATORS[name]))
+      report.findings.push({ kind: 'validator_drift', collection: name });
+    if (
+      options.validationAction !== 'error' ||
+      !['moderate', 'strict'].includes(options.validationLevel)
+    )
+      report.findings.push({ kind: 'validation_options_drift', collection: name });
+    for (const expected of INDEXES[name] || []) {
+      if (!indexes.some((index) => sameIndexKey(index.key, expected.key)))
+        report.findings.push({ kind: 'missing_index', collection: name, name: expected.name });
+    }
+    rows[name] = await collection.find({}).toArray();
+  }
+  const sessions = new Map(rows.sessions.filter(isRecord).map((row) => [row._id, row]));
+  const media = new Map(rows.media.filter(isRecord).map((row) => [row._id, row]));
+  const referenced = new Set();
+  for (const session of sessions.values()) {
+    if (!isRecord(session.body)) {
+      report.findings.push({ kind: 'unreadable_session', id: session._id });
+      continue;
+    }
+    if ((rows.sessionTombstones || []).some((t) => t._id === session._id))
+      report.findings.push({ kind: 'deleted_session_resurrected', id: session._id });
+    for (const asset of Object.values(session.body.measurementPhotoAssets || {})) {
+      const row = [...media.values()].find(
+        (m) => m.sessionId === session._id && m.assetId === asset.id
+      );
+      if (row) {
+        referenced.add(row._id);
+        if (
+          row.sha256 !== asset.sha256 ||
+          createHash('sha256')
+            .update(Buffer.from(row.dataUrl?.split(',')[1] || '', 'base64'))
+            .digest('hex') !== asset.sha256
+        )
+          report.findings.push({ kind: 'measurement_asset_hash_mismatch', id: row._id });
+      } else
+        report.findings.push({
+          kind: 'measurement_asset_pending',
+          id: asset.id,
+          sessionId: session._id,
+        });
+    }
+    const malformedFields = new Set();
+    mediaDescriptors(session.body, (field) => malformedFields.add(field));
+    for (const field of malformedFields)
+      report.findings.push({ kind: 'malformed_session_field', id: session._id, field });
+    if (session._id !== session.body?.id)
+      report.findings.push({ kind: 'session_id_mismatch', id: session._id });
+    if (session.stage !== session.body?.stage)
+      report.findings.push({ kind: 'session_stage_mismatch', id: session._id });
+    if (session.schemaVersion !== session.body?.sessionSchemaVersion)
+      report.findings.push({ kind: 'session_version_mismatch', id: session._id });
+    let split;
+    try {
+      split = splitSessionForMongo(session.body);
+    } catch {
+      report.findings.push({ kind: 'unreadable_session', id: session._id });
+      continue;
+    }
+    if (split.media.length)
+      report.findings.push({
+        kind: 'embedded_session_media',
+        id: session._id,
+        count: split.media.length,
+      });
+    if (split.sessionDoc.measureCount !== session.measureCount)
+      report.findings.push({
+        kind: 'session_count_mismatch',
+        id: session._id,
+        expected: split.sessionDoc.measureCount,
+        actual: session.measureCount,
+      });
+    const ownMedia = [...media.values()].filter((row) => row.sessionId === session._id);
+    let joined = null;
+    try {
+      joined = joinSessionFromMongo(session, ownMedia);
+    } catch {
+      // Keep examining other documents if a legacy body cannot be hydrated.
+    }
+    if (!joined) report.findings.push({ kind: 'unreadable_session', id: session._id });
+    const restored = new Map(
+      (joined ? mediaDescriptors(joined) : []).map((descriptor) => [
+        descriptorKey(descriptor),
+        descriptor,
+      ])
+    );
+    for (const descriptor of mediaDescriptors(split.sessionDoc.body)) {
+      const alternatives = mediaReferenceIds(session._id, descriptor);
+      const hit = alternatives
+        .map((id) => media.get(id))
+        .find(
+          (row) =>
+            row?.sessionId === session._id &&
+            row.kind === descriptor.kind &&
+            (descriptor.kind !== MEDIA_KIND.attachment ||
+              resolveCanonicalMeasureId(typeof row.stepId === 'string' ? row.stepId : '') ===
+                descriptor.stepId) &&
+            isSafeImageDataUrl(row.dataUrl)
+        );
+      // The real reader must restore bytes, not merely find an ID that belongs
+      // to another kind/step (legacy attachment IDs could collide across steps).
+      const resolved =
+        descriptor.kind === MEDIA_KIND.legacyWide
+          ? joined &&
+            (isSafeImageDataUrl(joined.widePhotoDataUrl) ||
+              (Array.isArray(joined.widePhotos) &&
+                joined.widePhotos.some((photo) => isSafeImageDataUrl(photo?.dataUrl))))
+          : isSafeImageDataUrl(restored.get(descriptorKey(descriptor))?.dataUrl);
+      if (!hit || !resolved)
+        report.findings.push({
+          kind: 'missing_media',
+          sessionId: session._id,
+          candidateIds: alternatives,
+          mediaKind: descriptor.kind,
+          stepId: descriptor.stepId,
+          referenceId: descriptor.id,
+          fileName: typeof descriptor.fileName === 'string' ? descriptor.fileName : undefined,
+        });
+      else referenced.add(hit._id);
+    }
+  }
+  for (const row of media.values()) {
+    if (row.state === 'staged' && row.assetId) continue;
+    if (!sessions.has(row.sessionId))
+      report.findings.push({ kind: 'orphan_media', id: row._id, sessionId: row.sessionId });
+    else if (!referenced.has(row._id))
+      report.findings.push({ kind: 'unreferenced_media', id: row._id, sessionId: row.sessionId });
+    if (!isSafeImageDataUrl(row.dataUrl))
+      report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
+    else {
+      const bytes = Buffer.from(
+        row.dataUrl.slice(row.dataUrl.indexOf(',') + 1),
+        'base64'
+      ).byteLength;
+      if (bytes !== row.byteLength)
+        report.findings.push({
+          kind: 'media_size_mismatch',
+          id: row._id,
+          expected: bytes,
+          actual: row.byteLength,
+        });
+    }
+  }
+  const projects = new Map(rows.projects.filter(isRecord).map((row) => [row._id, row]));
+  for (const project of projects.values()) {
+    const expected = [...sessions.values()].filter((session) => session.projectId === project._id);
+    const actual = Array.isArray(project.rooms) ? project.rooms.filter(isRecord) : [];
+    if (!Array.isArray(project.rooms) || actual.length !== project.rooms.length)
+      report.findings.push({ kind: 'malformed_project_rooms', id: project._id });
+    if (project.roomCount !== expected.length)
+      report.findings.push({
+        kind: 'project_count_mismatch',
+        id: project._id,
+        expected: expected.length,
+        actual: project.roomCount,
+      });
+    if (
+      actual.length !== new Set(actual.map((row) => row.sessionId)).size ||
+      expected.some((row) => !actual.some((room) => room.sessionId === row._id)) ||
+      actual.some((row) => !expected.some((room) => room._id === row.sessionId))
+    )
+      report.findings.push({ kind: 'project_membership_mismatch', id: project._id });
+    for (const room of actual) {
+      const source = sessions.get(room.sessionId);
+      if (
+        source &&
+        (room.measureCount !== source.measureCount ||
+          room.stage !== source.stage ||
+          room.title !== source.title)
+      )
+        report.findings.push({
+          kind: 'project_room_summary_mismatch',
+          projectId: project._id,
+          sessionId: room.sessionId,
+        });
+    }
+  }
+  for (const session of sessions.values())
+    if (session.projectId && !projects.has(session.projectId))
+      report.findings.push({
+        kind: 'missing_project',
+        id: session._id,
+        projectId: session.projectId,
+      });
+  for (const snapshot of rows.snapshots.filter(isRecord)) {
+    let readable = false;
+    try {
+      readable = isRecord(snapshot.session) && Boolean(snapshotFromMongoDoc(snapshot));
+    } catch {
+      // Corrupt snapshots should be findings, not stop the remaining audit.
+    }
+    if (!readable) report.findings.push({ kind: 'unreadable_snapshot', id: snapshot._id });
+    if (!isRecord(snapshot.session)) continue;
+    const malformedFields = new Set();
+    const photos = mediaDescriptors(snapshot.session, (field) => malformedFields.add(field));
+    for (const field of malformedFields)
+      report.findings.push({ kind: 'malformed_snapshot_field', id: snapshot._id, field });
+    if (photos.some((photo) => isSafeImageDataUrl(photo.dataUrl)))
+      report.findings.push({ kind: 'embedded_snapshot_media', id: snapshot._id });
+  }
+  report.ok = report.findings.length === 0;
+  return report;
+}
+
+async function main() {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const env = parseDotEnv(await fs.readFile(path.join(root, '.env'), 'utf8').catch(() => ''));
+  const outputAt = process.argv.indexOf('--output');
+  const output = outputAt >= 0 ? process.argv[outputAt + 1] : null;
+  try {
+    const db = await getAsbuildoDb({
+      uri: process.env.MONGO_URI || env.MONGO_URI,
+      dbName: process.env.MONGO_DB || env.MONGO_DB || 'asbuildo',
+    });
+    const report = await auditMongo(db);
+    if (output) await fs.writeFile(path.resolve(output), JSON.stringify(report, null, 2));
+    console.log(
+      JSON.stringify(
+        {
+          database: report.database,
+          collections: Object.fromEntries(
+            Object.entries(report.collections).map(([name, data]) => [
+              name,
+              {
+                count: data.count,
+                invalidCount: data.invalidCount,
+                maxBsonBytes: data.maxBsonBytes,
+              },
+            ])
+          ),
+          findings: report.findings,
+          ok: report.ok,
+        },
+        null,
+        2
+      )
+    );
+    if (!report.ok) process.exitCode = 1;
+  } finally {
+    await closeAsbuildoMongo();
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error('[asbuildo] Auditoria MongoDB:', formatMongoSetupError(error));
+    process.exitCode = 1;
+  });
+}

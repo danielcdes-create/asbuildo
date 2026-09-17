@@ -1,9 +1,10 @@
 // @ts-check
-import { AXIS_CONVENTION, AXIS_DESCRIPTION } from './coordinateAxes.js';
+import { WALL_FRONT_CONVENTION, WALL_FRONT_HELP } from './wallFrame.js';
+import { AXIS_CONVENTION } from './coordinateAxes.js';
 /** Local wall coordinates: X follows the wall, Z points into the room, Y rises from finished floor. */
 /** @typedef {'x'|'y'|'z'} PositionAxis */
 /** @typedef {{reference:string,anchor:'min'|'center'|'max',measureId:string}} AxisPosition */
-/** @typedef {{axisConvention?:string,x:AxisPosition,y:AxisPosition,z:AxisPosition}} WallPosition */
+/** @typedef {{axisConvention?:string,horizontalConvention?:string,referenceMigrated?:boolean,x:AxisPosition,y:AxisPosition,z:AxisPosition}} WallPosition */
 /** @type {Record<string, {label:string, point:boolean}>} */
 export const WALL_TECHNICAL_TYPES = {
   electrical_panel: { label: 'Painel elétrico', point: false },
@@ -22,12 +23,12 @@ export const WALL_TECHNICAL_TYPES = {
 export const POSITION_AXIS_ORDER = ['x', 'y', 'z'];
 export const POSITION_AXIS_LABELS = { x: 'Horizontal (X)', y: 'Altura (Y)', z: 'Profundidade (Z)' };
 export const POSITION_REFERENCES = {
-  x: { start: 'Canto inicial da parede', end: 'Canto final da parede' },
+  x: { start: 'Canto esquerdo da parede', end: 'Canto direito da parede' },
   y: { floor: 'Piso acabado', ceiling: 'Teto alto desta parede' },
   z: { front: 'Face da parede → ambiente', behind: 'Face da parede → embutido' },
 };
 export const POSITION_ANCHORS = {
-  x: { min: 'Borda inicial', center: 'Centro', max: 'Borda final' },
+  x: { min: 'Borda esquerda', center: 'Centro', max: 'Borda direita' },
   y: { min: 'Base do elemento', center: 'Centro', max: 'Topo do elemento' },
   z: {
     min: 'Face traseira do elemento',
@@ -38,6 +39,7 @@ export const POSITION_ANCHORS = {
 /** @param {string} prefix @param {boolean} [point] @returns {WallPosition} */
 export function createWallPosition(prefix, point = false) {
   return {
+    horizontalConvention: WALL_FRONT_CONVENTION,
     axisConvention: AXIS_CONVENTION,
     x: { reference: 'start', anchor: point ? 'center' : 'min', measureId: prefix + '_position_x' },
     y: { reference: 'floor', anchor: point ? 'center' : 'min', measureId: prefix + '_position_y' },
@@ -79,7 +81,14 @@ export function normalizeWallPosition(raw) {
     )
       return null;
   }
-  return { axisConvention: AXIS_CONVENTION, x: { ...rec.x }, y: { ...rec.y }, z: { ...rec.z } };
+  return {
+    axisConvention: AXIS_CONVENTION,
+    horizontalConvention: rec.horizontalConvention,
+    referenceMigrated: Boolean(rec.referenceMigrated),
+    x: { ...rec.x },
+    y: { ...rec.y },
+    z: { ...rec.z },
+  };
 }
 /** @param {WallPosition|null|undefined} position */
 export function wallPositionIds(position) {
@@ -112,7 +121,7 @@ export function wallPositionSteps(label, position) {
             '. Alvo: ' +
             anchor +
             '. ' +
-            AXIS_DESCRIPTION +
+            WALL_FRONT_HELP +
             ' As distâncias à outra borda são calculadas.',
           how:
             'Meça de ' +
@@ -124,7 +133,7 @@ export function wallPositionSteps(label, position) {
               ? 'Use a vertical; teto significa o teto alto, antes de qualquer rebaixo.'
               : axis === 'z'
                 ? 'Meça perpendicularmente à parede. Informe 0 se esta face encosta na parede; para embutidos, selecione a referência correspondente e informe uma distância positiva.'
-                : 'Use a horizontal ao longo desta parede. Canto inicial e final seguem a ordem do percurso, independentemente de onde você está olhando.') +
+                : 'Use a horizontal da parede vista de frente pelo interior do ambiente: esquerda → direita. O início do percurso não define esta origem.') +
             ' Repita a leitura do mesmo alvo 3 vezes.',
           toolTip: 'Trena ou laser. Não misture borda e centro nas 3 leituras.',
         };

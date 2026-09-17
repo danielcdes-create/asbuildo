@@ -2,17 +2,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
   <rect width="100%" height="100%" rx="16" fill="#1a2332"/>
   
-    <text x="320" y="36" fill="#e8eef6" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Janela — largura do vão</text>
-    <rect x="140" y="100" width="360" height="160" fill="#243044" stroke="#8b9cb3" stroke-width="5"/>
-    <line x1="320" y1="100" x2="320" y2="260" stroke="#8b9cb3" stroke-width="3"/>
+    <text x="320" y="36" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Janela — largura do vão</text>
+    <rect x="140" y="100" width="360" height="160" fill="#71d7e622" stroke="#71d7e6" stroke-width="5"/>
+    <line x1="320" y1="100" x2="320" y2="260" stroke="#71d7e6" stroke-width="3"/>
     
   <line x1="140" y1="300" x2="500" y2="300" stroke="#3d9cf0" stroke-width="2.5"/>
   <polygon points="140,300 150,295 150,305" fill="#3d9cf0"/>
   <polygon points="500,300 490,295 490,305" fill="#3d9cf0"/>
-  <text x="320" y="290" fill="#3d9cf0" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">largura total</text>
+  <text x="320" y="290" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">largura total</text>
   <line x1="140" y1="286" x2="140" y2="314" stroke="#3d9cf0" stroke-width="1.5" opacity="0.7"/>
   <line x1="500" y1="286" x2="500" y2="314" stroke="#3d9cf0" stroke-width="1.5" opacity="0.7"/>
   
-    <text x="320" y="180" fill="#8b9cb3" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">vidro / folhas</text>
+    <text x="320" y="180" fill="#8b9cb3" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">vidro / folhas</text>
   
 </svg>

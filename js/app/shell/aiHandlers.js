@@ -1,3 +1,4 @@
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 // @ts-check
 /**
  * Pipeline IA de escopo, consentimento e auto-disparo.
@@ -8,7 +9,7 @@ import { messageAfterPhotoPersist } from '../../domain/sessionLibrary.js';
 import { readAndCompressImageFile } from '../../domain/photo.js';
 import { clearAllAsbuildoData } from '../../domain/privacy.js';
 import { t, tModuleLabel, tQtyLabel } from '../../domain/i18n.js';
-import { PRO_EXCLUDED_COUNT_KEYS } from '../../domain/proSequence.js';
+import { PRO_EXCLUDED_COUNT_KEYS, PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
 
 /**
  * countKeys que a IA de escopo não deve mais sugerir/aplicar em Modo
@@ -26,6 +27,9 @@ const PRO_MANAGED_AI_QTY_KEYS = new Set([...PRO_EXCLUDED_COUNT_KEYS, 'wall', 'wi
  */
 export function createAiHandlers(api) {
   const { $, store, privacyAi, intakeDraft, getSession } = api;
+
+  /** @type {{sessionId:string,mode:string,scope:string}|null} */
+  let diffContext = null;
 
   function locale() {
     return getSession()?.settings?.locale;
@@ -121,7 +125,7 @@ export function createAiHandlers(api) {
       return { ok: false };
     }
     let scopeOverride;
-    if (opts.selected) {
+    {
       const state = store.getState();
       const before = getSession()?.surveyScope;
       const after =
@@ -129,7 +133,9 @@ export function createAiHandlers(api) {
         (state.lastAiAnalysis
           ? privacyAi.mergeAnalysisIntoScope(before, state.lastAiAnalysis)
           : before);
-      scopeOverride = privacyAi.buildPartialSuggestedScope(before, after, opts.selected);
+      const allowed = buildAiDiffItems(before, after).items.map((item) => item.key);
+      const selected = new Set(allowed.filter((key) => !opts.selected || opts.selected.has(key)));
+      scopeOverride = privacyAi.buildPartialSuggestedScope(before, after, selected);
     }
     const applied = privacyAi.applyAiSuggestedScope({ confirmed: true, scopeOverride });
     if (!applied.ok) {
@@ -151,7 +157,21 @@ export function createAiHandlers(api) {
    */
   function setApplySuggestionReady(applyBtn, ready) {
     if (!applyBtn) return;
+    if (ready) {
+      const state = store.getState();
+      const before = state.session.surveyScope;
+      const after =
+        state.lastAiSuggestedScope ||
+        (state.lastAiAnalysis
+          ? privacyAi.mergeAnalysisIntoScope(before, state.lastAiAnalysis)
+          : before);
+      ready = buildAiDiffItems(before, after).items.length > 0;
+    }
+    const panel = /** @type {HTMLDetailsElement|null} */ ($('ai-scope-panel'));
+    if (ready && panel) panel.open = true;
     applyBtn.disabled = !ready;
+    applyBtn.hidden = !ready;
+    applyBtn.classList.toggle('hidden', !ready);
     // Sem sugestão pendente: cinza/secundário, igual a hoje. Com sugestão
     // pronta: some a classe "secondary" pra herdar o azul sólido de botão
     // primário (mesmo peso visual de "+ Novo ambiente") — sinaliza que
@@ -162,12 +182,19 @@ export function createAiHandlers(api) {
   }
 
   async function onAiPipeline() {
+    const panel = /** @type {HTMLDetailsElement|null} */ ($('ai-scope-panel'));
+    if (panel) panel.open = true;
     const summary = $('ai-scope-summary');
     const applyBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-apply'));
     const runBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-pipeline'));
     const loc = locale();
     if (runBtn) runBtn.disabled = true;
+    const originId = getSession().id;
     const r = await privacyAi.onAiPipeline();
+    if (getSession().id !== originId) {
+      if (runBtn) runBtn.disabled = false;
+      return;
+    }
     renderPrivacyCenter();
     if (r.reason === 'no_photos') {
       setAiScopeStatus(t('ai.pipeline.noPhotos', loc), 'alert');
@@ -236,17 +263,19 @@ export function createAiHandlers(api) {
     const isPro = getSession()?.guideViewMode === 'pro';
     const items = [];
     let hadProManagedQty = false;
-    if (before?.profileId !== after?.profileId) {
-      items.push({
-        key: 'profile',
-        label: `Perfil: ${before?.profileId} → ${after?.profileId}`,
-      });
-    }
     for (const id of diff.turnedOn) {
-      items.push({ key: `module:${id}`, label: `Ligar módulo “${tModuleLabel(id, loc)}”` });
+      if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) {
+        hadProManagedQty = true;
+        continue;
+      }
+      items.push({ key: `module:${id}`, label: `Incluir “${tModuleLabel(id, loc)}”` });
     }
     for (const id of diff.turnedOff) {
-      items.push({ key: `module:${id}`, label: `Desligar módulo “${tModuleLabel(id, loc)}”` });
+      if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) {
+        hadProManagedQty = true;
+        continue;
+      }
+      items.push({ key: `module:${id}`, label: `Retirar “${tModuleLabel(id, loc)}”` });
     }
     for (const line of diff.qtyChanged) {
       const kind = line.split(':')[0].trim();
@@ -258,6 +287,16 @@ export function createAiHandlers(api) {
     }
     return { items, hadProManagedQty };
   }
+
+  store.subscribe((state, previous) => {
+    if (
+      state.session.id !== previous.session.id ||
+      state.session.guideViewMode !== previous.session.guideViewMode
+    ) {
+      diffContext = null;
+      hideAiDiffPanel();
+    }
+  });
 
   function hideAiDiffPanel() {
     const panel = $('ai-diff-panel');
@@ -284,6 +323,13 @@ export function createAiHandlers(api) {
         ? privacyAi.mergeAnalysisIntoScope(before, state.lastAiAnalysis)
         : before);
     const { items, hadProManagedQty } = buildAiDiffItems(before, after);
+    diffContext = {
+      sessionId: getSession().id,
+      mode: getSession().guideViewMode,
+      scope: JSON.stringify(before),
+    };
+    const confirm = /** @type {HTMLButtonElement|null} */ ($('btn-ai-diff-apply'));
+    if (confirm) confirm.disabled = items.length === 0;
     const proNoteHtml = hadProManagedQty
       ? '<p class="help-rule">Em Modo Profissional, paredes e aberturas sugeridas pela IA não são aplicadas — você as insere ao percorrer o ambiente.</p>'
       : '';
@@ -310,6 +356,15 @@ export function createAiHandlers(api) {
   }
 
   function onAiDiffApply() {
+    if (
+      !diffContext ||
+      diffContext.sessionId !== getSession().id ||
+      diffContext.mode !== getSession().guideViewMode ||
+      diffContext.scope !== JSON.stringify(getSession().surveyScope)
+    ) {
+      onAiApplyScope();
+      return;
+    }
     const summary = $('ai-scope-summary');
     const loc = locale();
     const list = $('ai-diff-list');
@@ -324,6 +379,18 @@ export function createAiHandlers(api) {
       setAiScopeStatus(t('ai.apply.kept', loc), 'status');
       return;
     }
+    const state = store.getState();
+    const allowed = new Set(
+      buildAiDiffItems(
+        getSession().surveyScope,
+        state.lastAiSuggestedScope ||
+          (state.lastAiAnalysis
+            ? privacyAi.mergeAnalysisIntoScope(getSession().surveyScope, state.lastAiAnalysis)
+            : getSession().surveyScope)
+      ).items.map((item) => item.key)
+    );
+    for (const key of selected) if (!allowed.has(String(key))) selected.delete(key);
+    if (!selected.size) return;
     const applied = applyAiSuggestedScope({ confirmed: true, selected });
     if (!applied.ok) return;
     const diff = applied.diff;
@@ -351,6 +418,9 @@ export function createAiHandlers(api) {
     const list = files ? Array.from(files) : [];
     if (!list.length) return;
     intakeDraft.persistIntakeDraftNow();
+    const originId = getSession().id;
+    const originStage = getSession().stage;
+    const current = () => getSession().id === originId && getSession().stage === originStage;
     const loc = locale();
     const msg = $('intake-session-msg');
     if (msg) {
@@ -367,6 +437,7 @@ export function createAiHandlers(api) {
         break;
       }
       const r = await readAndCompressImageFile(file);
+      if (!current()) return;
       if (!r.ok) {
         // Cast: narrowing de union via `!r.ok` exige strictNullChecks (hoje
         // desligado no jsconfig — achado separado, fora do escopo desta
@@ -374,6 +445,13 @@ export function createAiHandlers(api) {
         lastErr = /** @type {{ ok: false, error: string }} */ (r).error || t('ai.photo.fail', loc);
         continue;
       }
+      try {
+        await prepareLegacyMedia(r.dataUrl);
+      } catch (error) {
+        lastErr = error.message;
+        break;
+      }
+      if (!current()) return;
       const res = addWidePhoto(getSession(), {
         dataUrl: r.dataUrl,
         fileName: r.fileName,
@@ -421,6 +499,7 @@ export function createAiHandlers(api) {
       msg.classList.remove('hidden');
     }
     await refreshAiStatus();
+    if (!current()) return;
     const input = /** @type {HTMLInputElement|null} */ ($('photo-input'));
     if (input) input.value = '';
     if (added > 0 && shouldAutoRunAiPipeline() && listWidePhotos(getSession()).length > 0) {

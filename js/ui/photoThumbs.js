@@ -67,6 +67,8 @@ export function createPhotoThumbElement(photo, opts = {}) {
   }
 
   const img = doc.createElement('img');
+  img.loading = 'lazy';
+  img.decoding = 'async';
   // Propriedade DOM — não vai para template HTML
   img.src = photo.dataUrl;
   img.alt = safeText(photo.fileName || 'foto');
@@ -100,6 +102,9 @@ export function createPhotoThumbElement(photo, opts = {}) {
  *   ariaPrefix?: string,
  *   onOpen?: (index: number, opener?: HTMLElement) => void,
  *   onRemove?: (id: string) => void,
+ *   onMove?: (id:string, targetId:string) => void,
+ *   onManage?: (id:string) => void,
+ *   flags?: Record<string, {favorite?:boolean,cover?:boolean,syncExcluded?:boolean}>,
  * }} [opts]
  * @returns {{ count: number, mode: 'dom'|'empty'|'skip' }}
  */
@@ -141,7 +146,12 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
     if (typeof onOpen === 'function') {
       const open = (ev) => {
         const t = /** @type {HTMLElement} */ (ev.target);
-        if (t.closest?.('.wide-photo-remove, .step-att-remove')) return;
+        if (
+          t.closest?.(
+            '.wide-photo-remove, .step-att-remove, .photo-reorder-controls, .photo-manage-button'
+          )
+        )
+          return;
         onOpen(i, el);
       };
       el.addEventListener('click', open);
@@ -161,6 +171,63 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
           if (id) onRemove(id);
         });
       });
+    }
+    if (opts.onMove && p.id && items.length > 1) {
+      const movingId = p.id;
+      const controls = doc.createElement('div');
+      el.classList.add('wide-photo-thumb--reorderable');
+      controls.className = 'photo-reorder-controls';
+      controls.setAttribute('role', 'group');
+      controls.setAttribute('aria-label', `Alterar posição da foto ${i + 1}`);
+      for (const { symbol, direction, target } of [
+        { symbol: '←', direction: 'esquerda', target: items[i - 1] },
+        { symbol: '→', direction: 'direita', target: items[i + 1] },
+      ]) {
+        const moveButton = doc.createElement('button');
+        moveButton.type = 'button';
+        moveButton.className = 'photo-reorder-button';
+        moveButton.textContent = symbol;
+        moveButton.disabled = !target?.id;
+        moveButton.setAttribute(
+          'aria-label',
+          target?.id
+            ? `Mover foto ${i + 1} para a ${direction}`
+            : `Foto ${i + 1} já está no limite à ${direction}`
+        );
+        moveButton.addEventListener('click', (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (target?.id) opts.onMove?.(movingId, target.id);
+        });
+        controls.appendChild(moveButton);
+      }
+      el.appendChild(controls);
+    }
+    if (p.id && opts.flags?.[p.id]) {
+      const flags = opts.flags[p.id],
+        label = doc.createElement('span');
+      label.className = 'photo-flags';
+      label.textContent = [
+        flags.cover ? 'Capa' : '',
+        flags.favorite ? '★ Favorita' : '',
+        flags.syncExcluded ? 'Só local' : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      el.appendChild(label);
+    }
+    if (opts.onManage && p.id) {
+      const id = p.id,
+        b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'photo-manage-button';
+      b.textContent = '⋯';
+      b.setAttribute('aria-label', 'Editar e organizar foto ' + (i + 1));
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        opts.onManage?.(id);
+      });
+      el.appendChild(b);
     }
     gallery.appendChild(el);
   });

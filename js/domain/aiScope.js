@@ -53,7 +53,7 @@ export const ELEMENT_TO_QTY = {
 };
 
 /**
- * Extrai JSON de texto do modelo (aceita fences ```json).
+ * Valida JSON puro do modelo; recusa texto livre e fences.
  * @param {string} text
  * @returns {unknown}
  */
@@ -63,18 +63,80 @@ export function extractJsonObject(text) {
   try {
     return JSON.parse(raw);
   } catch {
-    /* try fence or first {…} */
+    throw new Error('Resposta IA inválida: esperado somente JSON, sem texto ou markdown.');
   }
-  const fence = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (fence) {
-    return JSON.parse(fence[1].trim());
-  }
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start >= 0 && end > start) {
-    return JSON.parse(raw.slice(start, end + 1));
-  }
-  throw new Error('Não foi possível ler JSON da análise IA.');
+}
+
+// The same schema is sent to the provider and enforced here before any proposal
+// reaches the manual acceptance path. Unknown fields (including mm/IDs) fail closed.
+export const SCOPE_ANALYSIS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'confidence', 'elements', 'omitModules', 'suggestedProfileId'],
+  properties: {
+    summary: { type: 'string', maxLength: 1000 },
+    confidence: { type: 'number', minimum: 0, maximum: 1 },
+    elements: {
+      type: 'object',
+      additionalProperties: false,
+      properties: Object.fromEntries(
+        Object.keys(ELEMENT_TO_MODULE).map((key) => [
+          key,
+          {
+            type: 'object',
+            additionalProperties: false,
+            required: ['present', 'count', 'notes'],
+            properties: {
+              present: { type: 'boolean' },
+              count: {
+                type: 'integer',
+                minimum: 0,
+                maximum: COUNTABLE_KINDS[ELEMENT_TO_QTY[key]]?.max || 6,
+              },
+              notes: { type: 'string', maxLength: 1000 },
+            },
+          },
+        ])
+      ),
+    },
+    omitModules: {
+      type: 'array',
+      maxItems: MODULE_IDS.length,
+      items: { type: 'string', enum: MODULE_IDS },
+    },
+    suggestedProfileId: {
+      type: ['string', 'null'],
+      enum: [null, ...Object.keys(PROFILES).filter((key) => key !== 'essential')],
+    },
+  },
+};
+
+export function validateScopeAnalysis(value) {
+  const check = (v, schema, path) => {
+    const fail = () => {
+      throw new Error(`Contrato da análise IA inválido: ${path}`);
+    };
+    if (schema.enum && !schema.enum.includes(v)) fail();
+    const types = [].concat(schema.type);
+    const kind = v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
+    if (!(types.includes(kind) || (types.includes('integer') && Number.isSafeInteger(v)))) fail();
+    if (kind === 'number' && (!Number.isFinite(v) || v < schema.minimum || v > schema.maximum))
+      fail();
+    if (kind === 'string' && v.length > schema.maxLength) fail();
+    if (kind === 'array') {
+      if (v.length > schema.maxItems) fail();
+      v.forEach((item, i) => check(item, schema.items, `${path}[${i}]`));
+    }
+    if (kind === 'object') {
+      if (schema.required?.some((key) => !Object.hasOwn(v, key))) fail();
+      for (const key of Object.keys(v)) {
+        if (!Object.hasOwn(schema.properties, key)) fail();
+        check(v[key], schema.properties[key], `${path}.${key}`);
+      }
+    }
+  };
+  check(value, SCOPE_ANALYSIS_SCHEMA, 'analysis');
+  return value;
 }
 
 /**
@@ -117,22 +179,7 @@ export function normalizeScopeAnalysis(raw) {
       notes: typeof rec.notes === 'string' ? rec.notes : '',
     };
   }
-  // If wall/width appear, force present:true (core survey always needs them when stated).
-  if (elements.wall) {
-    elements.wall = {
-      present: true,
-      count: Math.max(1, elements.wall.count || 4),
-      notes: elements.wall.notes || '',
-    };
-  }
-  if (elements.width) {
-    elements.width = {
-      present: true,
-      count: Math.max(1, elements.width.count || 1),
-      notes: elements.width.notes || '',
-    };
-  }
-
+  // Core remains enabled by the manual scope; a photograph cannot fabricate a wall count.
   // Only explicit omitModules — do NOT invent omit list from missing element keys.
   const omitModules = Array.isArray(o.omitModules)
     ? o.omitModules.filter((x) => typeof x === 'string')
@@ -161,7 +208,11 @@ export function normalizeScopeAnalysis(raw) {
  * @returns {ScopeAnalysis}
  */
 export function parseAnalysisResponse(text) {
-  return normalizeScopeAnalysis(extractJsonObject(text));
+  return {
+    ...normalizeScopeAnalysis(validateScopeAnalysis(extractJsonObject(text))),
+    source: 'ai',
+    accepted: false,
+  };
 }
 
 /**

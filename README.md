@@ -8,6 +8,12 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 ## Documentação
 
+**Obra → Cômodo → Projeto:** crie levantamentos completos ou projetos de nicho, parede, armário sob pia, cortina e persiana. “Obra inteira” permite coleta geral sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
+
+A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
+
+Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOES-SESSAO-2026-09-13-A-15.md), com comportamento atual e referências de validação.
+
 | Documento | Conteúdo |
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
@@ -105,7 +111,8 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
   pela rede local (decisão do usuário: uso pessoal, rede própria, sem outros
   usuários); a chave xAI em si nunca sai do servidor e nunca chega ao browser, só
   quem pode _chamar_ o proxy muda.
-- **Sync (Atlas, D-S5):** cada aparelho trabalha no `localStorage` (offline).
+- **Sync (Atlas, D-S5):** cada aparelho trabalha offline: índice e corpo da sessão ficam no
+  `localStorage`; originais/assets das fotos de medição ficam no IndexedDB.
   Com o PC no atalho + Tailscale, o WebAPK **sincroniza sozinho** com o Atlas
   (sobe ao gravar, baixa o que falta na Home). `ASBUILDO_SYNC_TOKEN` (≥ 16) e
   `MONGO_URI` no `.env` do PC (`npm run mongo:ensure`; db **`asbuildo`**, não o
@@ -152,10 +159,10 @@ instalado.
 ## Fluxo em 30 segundos
 
 1. **Obra + cômodo** (nome do cômodo obrigatório) e, ao criar o cômodo, **como medir**: Guiado / Lista livre / Profissional.
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Toque a foto → **Anotar** (vira foto nova no Atlas) ou **Excluir** (some do aparelho e do Mongo). Vale no Escopo e em Guiado / Lista / Profissional. Notas do local são opcionais.
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Guiado / Lista / Profissional. Notas do local são opcionais.
 3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
 4. **Medir:** 3 leituras por ponto (ou **N/A**). No guia, Guiado ⟷ Lista livre trocam sem perder dados; Pro usa percurso livre.
-5. **Revisão:** tabela, desníveis, planta/elevação (Pro), auditoria, export e **arquivo de sessão sem mídia por padrão**.
+5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta/elevação (Pro), auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
 enviar fotos à xAI. O opt-in automático pode rodar a análise ao adicionar foto,
@@ -190,7 +197,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | Obras e cômodos    | **Biblioteca de ambientes** (`asbuildo_library`): home **Projetos e cômodos** (obra › cômodo); empty state ilustrado; rename/abrir/mover de obra/apagar                                                                |
 | Multi-aba          | Reconcilia via `storage`; **merge de medidas** no mesmo id (união + completude/`updatedAt`); banner dispensável                                                                                                    |
 | Guia               | `currentStepId` na sessão — F5 / reabrir retoma a etapa; checklist da revisão **abre** o ponto                                                                                                                     |
-| Foto               | Otimizada e validada por política única: data URL JPEG/PNG/WebP/GIF, MIME + assinatura mágica + teto; sem SVG/URL remota. **Anotar/Excluir** no lightbox em qualquer modo; bytes na coleção `media` do Atlas         |
+| Foto               | JPEG/PNG/WebP/GIF validados; fotos de medição e assets no IndexedDB, referências na sessão e bytes na coleção `media` do Atlas. Legenda recebe o nome da etapa; a Revisão confere cobertura sem validar a medida |
 | Desníveis          | **Par no piso** (NBR 9050) e **prumo de parede** (práticas NBR 15961-2)                                                                                                                                            |
 | Cortinas           | Módulo **cortina/persiana/rolo** (vão, laterais, folga, trilho) — default na **sala**                                                                                                                              |
 | Faces              | **Int / Ext** (Lint/Lext) onde faz sentido                                                                                                                                                                         |
@@ -202,7 +209,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | Pé-direito         | Cantos e meios de parede **escalam** com a qtd de paredes (até 6)                                                                                                                                                  |
 | Planta 2D          | Gerada à escala do as-built na revisão — retângulo exato (4 paredes) ou "L" aproximado (6 paredes); não é CAD editável                                                                                             |
 | Relatório PDF      | "Relatório ilustrado" via impressão do próprio browser (`window.print()`, sem lib/serviço externo) — capa, medidas, planta, fotos opcionais, assinatura informal do cliente (não é assinatura digital certificada) |
-| Fotos anotadas     | Marcação (seta/círculo/texto) no lightbox — **qualquer modo** (Escopo, Guiado, Lista, Pro) e anexos de etapa. Vira foto nova (não sobrescreve). Sobe ao Atlas; **Excluir** apaga do aparelho e de `media`           |
+| Fotos anotadas     | Camada vetorial (pino/seta/caixa/texto/cota), recorte, rotação, lente/HDR, comparação, desfazer/refazer na abertura atual e retorno persistente ao original e exportação PNG. **Voltar ao original** retorna ao nível zero sem apagar o arquivo original nem a organização da biblioteca. Calibração linear usa 2 cantos; parede inteira exige 4 cantos + largura/altura medidas |
 | Modo revisita      | Compara a sessão ativa com um snapshot salvo (visita anterior) — diff por ponto: igual/mudou/novo/removido, na Central de recuperação                                                                              |
 
 Unidade canônica: **mm** (SI). Exibição: mm / cm / m.
@@ -263,3 +270,4 @@ celular na URL `https://….ts.net` do `npm start` (Tailscale) — não
 ## Licença / uso
 
 Projeto privado (`"private": true` no `package.json`). Ajuste conforme a política do repositório.
+

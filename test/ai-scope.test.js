@@ -36,22 +36,22 @@ const FIXTURE_ANALYSIS = {
   summary: 'Cozinha com bancada e pia, sem geladeira visível.',
   confidence: 0.82,
   elements: {
-    wall: { present: true, count: 4 },
-    width: { present: true, count: 1 },
-    door: { present: true, count: 1 },
-    window: { present: true, count: 1 },
-    pillar: { present: false, count: 0 },
-    ceiling_drop: { present: false, count: 0 },
-    counter: { present: true, count: 1 },
-    fridge: { present: false, count: 0 },
-    stove: { present: false, count: 0 },
-    sink: { present: true, count: 1 },
-    baseboard: { present: true, count: 1 },
-    outlet: { present: true, count: 1 },
-    switch: { present: false, count: 0 },
-    curtain: { present: false, count: 0 },
-    floor_levelness: { present: false, count: 0 },
-    wall_plumb: { present: true, count: 1 },
+    wall: { present: true, count: 4, notes: '' },
+    width: { present: true, count: 1, notes: '' },
+    door: { present: true, count: 1, notes: '' },
+    window: { present: true, count: 1, notes: '' },
+    pillar: { present: false, count: 0, notes: '' },
+    ceiling_drop: { present: false, count: 0, notes: '' },
+    counter: { present: true, count: 1, notes: '' },
+    fridge: { present: false, count: 0, notes: '' },
+    stove: { present: false, count: 0, notes: '' },
+    sink: { present: true, count: 1, notes: '' },
+    baseboard: { present: true, count: 1, notes: '' },
+    outlet: { present: true, count: 1, notes: '' },
+    switch: { present: false, count: 0, notes: '' },
+    curtain: { present: false, count: 0, notes: '' },
+    floor_levelness: { present: false, count: 0, notes: '' },
+    wall_plumb: { present: true, count: 1, notes: '' },
   },
   omitModules: ['fridge', 'stove', 'pillar', 'ceiling_drop', 'curtains', 'floor_levelness'],
   suggestedProfileId: 'kitchen_service',
@@ -142,23 +142,25 @@ describe('parseAnalysisResponse / extractJsonObject', () => {
     assert.ok(a.omitModules.includes('fridge') && a.omitModules.includes('stove'));
   });
 
-  it('parseia JSON em fence markdown', () => {
+  it('recusa JSON em fence markdown', () => {
     const text = 'Here:\n```json\n' + JSON.stringify(FIXTURE_ANALYSIS) + '\n```\n';
-    const a = parseAnalysisResponse(text);
-    assert.equal(a.elements.sink.present, true);
-    assert.equal(a.confidence, 0.82);
+    assert.throws(() => parseAnalysisResponse(text), /JSON|markdown/);
   });
 
   it('extractJsonObject rejeita lixo', () => {
     assert.throws(() => extractJsonObject('no json here'), /JSON|vazio|ler/i);
   });
 
-  it('normalizeScopeAnalysis força wall/width presentes', () => {
+  it('normalizeScopeAnalysis preserva incerteza sem inventar paredes', () => {
     const a = normalizeScopeAnalysis({
-      elements: { wall: { present: false, count: 0 }, width: { present: false, count: 0 } },
+      elements: {
+        wall: { present: false, count: 0, notes: '' },
+        width: { present: false, count: 0, notes: '' },
+      },
     });
-    assert.equal(a.elements.wall.present, true);
-    assert.equal(a.elements.width.present, true);
+    assert.equal(a.elements.wall.present, false);
+    assert.equal(a.elements.wall.count, 0);
+    assert.equal(a.elements.width.present, false);
   });
 });
 
@@ -207,22 +209,22 @@ describe('mergeAnalysisIntoScope — omissão de grupos', () => {
       summary: 'Sala vazia parcial',
       confidence: 0.7,
       elements: {
-        wall: { present: true, count: 4 },
-        width: { present: true, count: 1 },
-        door: { present: false, count: 0 },
-        window: { present: false, count: 0 },
-        pillar: { present: false, count: 0 },
-        ceiling_drop: { present: false, count: 0 },
-        counter: { present: false, count: 0 },
-        fridge: { present: false, count: 0 },
-        stove: { present: false, count: 0 },
-        sink: { present: false, count: 0 },
-        baseboard: { present: false, count: 0 },
-        outlet: { present: false, count: 0 },
-        switch: { present: false, count: 0 },
-        curtain: { present: true, count: 1 },
-        floor_levelness: { present: false, count: 0 },
-        wall_plumb: { present: false, count: 0 },
+        wall: { present: true, count: 4, notes: '' },
+        width: { present: true, count: 1, notes: '' },
+        door: { present: false, count: 0, notes: '' },
+        window: { present: false, count: 0, notes: '' },
+        pillar: { present: false, count: 0, notes: '' },
+        ceiling_drop: { present: false, count: 0, notes: '' },
+        counter: { present: false, count: 0, notes: '' },
+        fridge: { present: false, count: 0, notes: '' },
+        stove: { present: false, count: 0, notes: '' },
+        sink: { present: false, count: 0, notes: '' },
+        baseboard: { present: false, count: 0, notes: '' },
+        outlet: { present: false, count: 0, notes: '' },
+        switch: { present: false, count: 0, notes: '' },
+        curtain: { present: true, count: 1, notes: '' },
+        floor_levelness: { present: false, count: 0, notes: '' },
+        wall_plumb: { present: false, count: 0, notes: '' },
       },
       omitModules: ['fridge', 'stove'],
       suggestedProfileId: null,
@@ -257,7 +259,7 @@ describe('mergeAnalysisIntoScope — omissão de grupos', () => {
   it('chave ausente ≠ absent: sparse não desliga kitchen base', () => {
     const base = createSurveyScope('kitchen_service');
     const merged = mergeAnalysisIntoScope(base, {
-      elements: { door: { present: true, count: 1 } },
+      elements: { door: { present: true, count: 1, notes: '' } },
     });
     assert.equal(merged.modules.door, true);
     assert.equal(merged.modules.counter, true);
@@ -274,7 +276,7 @@ describe('mergeAnalysisIntoScope — omissão de grupos', () => {
     const incomplete = {
       summary: 'porta contada sem flag present',
       elements: {
-        door: { count: 2 },
+        door: { count: 2, notes: '' },
       },
     };
     const norm = normalizeScopeAnalysis(incomplete);
@@ -294,7 +296,7 @@ describe('mergeAnalysisIntoScope — omissão de grupos', () => {
     const merged = mergeAnalysisIntoScope(base, {
       elements: {
         door: {},
-        window: { count: 0 },
+        window: { count: 0, notes: '' },
         counter: { notes: 'maybe' },
       },
     });
@@ -307,22 +309,22 @@ describe('mergeAnalysisIntoScope — omissão de grupos', () => {
   it('present:true vence omitModules que lista o mesmo módulo', () => {
     const clash = {
       elements: {
-        wall: { present: true, count: 4 },
-        width: { present: true, count: 1 },
-        door: { present: true, count: 1 },
-        window: { present: false, count: 0 },
-        pillar: { present: false, count: 0 },
-        ceiling_drop: { present: false, count: 0 },
-        counter: { present: false, count: 0 },
-        fridge: { present: false, count: 0 },
-        stove: { present: false, count: 0 },
-        sink: { present: false, count: 0 },
-        baseboard: { present: false, count: 0 },
-        outlet: { present: false, count: 0 },
-        switch: { present: false, count: 0 },
-        curtain: { present: false, count: 0 },
-        floor_levelness: { present: false, count: 0 },
-        wall_plumb: { present: false, count: 0 },
+        wall: { present: true, count: 4, notes: '' },
+        width: { present: true, count: 1, notes: '' },
+        door: { present: true, count: 1, notes: '' },
+        window: { present: false, count: 0, notes: '' },
+        pillar: { present: false, count: 0, notes: '' },
+        ceiling_drop: { present: false, count: 0, notes: '' },
+        counter: { present: false, count: 0, notes: '' },
+        fridge: { present: false, count: 0, notes: '' },
+        stove: { present: false, count: 0, notes: '' },
+        sink: { present: false, count: 0, notes: '' },
+        baseboard: { present: false, count: 0, notes: '' },
+        outlet: { present: false, count: 0, notes: '' },
+        switch: { present: false, count: 0, notes: '' },
+        curtain: { present: false, count: 0, notes: '' },
+        floor_levelness: { present: false, count: 0, notes: '' },
+        wall_plumb: { present: false, count: 0, notes: '' },
       },
       omitModules: ['door', 'fridge', 'stove'],
     };
@@ -465,8 +467,8 @@ describe('UI wiring AI panel', () => {
     assert.match(html, /id="btn-ai-pipeline"/);
     assert.match(html, /id="btn-ai-apply"/);
     assert.match(html, /id="ai-clarified-gallery"/);
-    assert.match(html, /sugestão com diff|NÃO aplicada|não aplica/i);
-    assert.match(html, /Aplicar sugestão/);
+    assert.match(html, /sugestão com diff|NÃO aplicada|não aplica|aguardam sua revisão/i);
+    assert.match(html, /Aplicar sugestão|Aplicar selecionados/);
     assert.match(html, /id="info-ai-scope"/);
     assert.match(html, /id="info-ai-auto"/);
     assert.match(html, /class="info-tip-btn"/);

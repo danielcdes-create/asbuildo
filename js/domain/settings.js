@@ -1,9 +1,11 @@
+import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
 // @ts-check
 /**
  * Configurações globais do projeto as-built (unidades, precisão, locale, eixos).
  * Alinhado a SI / ABNT NBR 6492 / práticas de cotagem ISO 129 e BIM.
  */
 
+import { WALL_FRONT_CONVENTION, WALL_FRONT_HELP } from './wallFrame.js';
 import { AXIS_LABELS, AXIS_CONVENTION } from './coordinateAxes.js';
 import { detectLocale, isLinearUnit, PRECISION_OPTIONS_MM } from './units.js';
 import { DEFAULT_TOLERANCE_MM } from './consensus.js';
@@ -28,6 +30,7 @@ import { DEFAULT_TOLERANCE_MM } from './consensus.js';
  * @property {string} axisXLabel - rótulo do eixo X (padrão: Largura)
  * @property {string} axisYLabel - eixo Y (Altura)
  * @property {string} axisZLabel - eixo Z (Profundidade/afastamento)
+ * @property {string} wallOriginConvention - origem local na vista frontal interna
  * @property {string} axisConvention - convenção única dos eixos espaciais
  * @property {boolean} heightsFromNPA - alturas a partir do NPA
  * @property {LinearUnit} exportUnit - unidade preferida no export CAD/BIM (default mm)
@@ -75,7 +78,15 @@ export const ROOM_DIM_ORDERS = {
 const CONVENTIONS_NOTE_PT =
   'Convenções Asbuildo (SI / ABNT / ISO): armazenamento em mm; ' +
   'exibição na unidade do projeto; cotas sempre rotuladas (nunca ordem implícita); ' +
-  'separador “×”; X horizontal, Y altura e Z profundidade/afastamento; alturas a partir do NPA (nível do piso acabado); ' +
+  'separador “×”; ' +
+  WALL_FRONT_HELP +
+  ' ' +
+  PLAN_REFERENCE +
+  ' ' +
+  DIAGONAL_REFERENCE[1] +
+  ' ' +
+  DIAGONAL_REFERENCE[2] +
+  ' Alturas a partir do NPA (nível do piso acabado); ' +
   '3 leituras com média/mín/máx; export CAD/BIM preferencialmente em mm. ' +
   'Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas práticas BIM as-built.';
 
@@ -131,6 +142,7 @@ export function createProjectSettings(overrides = {}) {
     roomDimOrder,
     toleranceMm,
     designToleranceMm,
+    wallOriginConvention: WALL_FRONT_CONVENTION,
     axisConvention: AXIS_CONVENTION,
     axisXLabel: AXIS_LABELS.X,
     axisYLabel: AXIS_LABELS.Y,

@@ -1,3 +1,5 @@
+import { segmentLabelPosition } from './drawingLayout.js';
+import { drawingColor, drawingTheme } from './drawingPalette.js';
 /**
  * Croqui SVG esquemático da convenção de levantamento (D-P2).
  * Planta: entrada embaixo, perímetro anti-horário Parede 1…N.
@@ -90,28 +92,13 @@ function mid(a, b) {
 }
 
 /**
- * Normal unit pointing outward-ish from segment (for label offset).
- * @param {{ x: number, y: number }} a
- * @param {{ x: number, y: number }} b
- * @param {{ x: number, y: number }} center
- */
-function labelOffset(a, b, center, dist = 14) {
-  const m = mid(a, b);
-  let dx = m.x - center.x;
-  let dy = m.y - center.y;
-  const len = Math.hypot(dx, dy) || 1;
-  dx /= len;
-  dy /= len;
-  return { x: m.x + dx * dist, y: m.y + dy * dist };
-}
-
-/**
  * Gera SVG do croqui (string).
  * @param {import('./profiles.js').SurveyScope|null|undefined} scope
- * @param {{ width?: number, height?: number, idPrefix?: string }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', idPrefix?: string }} [opts]
  * @returns {string}
  */
 export function generateSurveySketchSvg(scope, opts = {}) {
+  const pal = drawingTheme(opts.theme);
   const meta = getSurveySketchMeta(scope);
   const n = meta.walls;
   const W = opts.width || 320;
@@ -120,9 +107,9 @@ export function generateSurveySketchSvg(scope, opts = {}) {
   const prefix = String(opts.idPrefix || 'sk').replace(/[^a-zA-Z0-9_-]/g, '') || 'sk';
   const markerId = `${prefix}-arrow`;
   const cx = W / 2;
-  const cy = H / 2 - 8;
+  const cy = H / 2 - 18;
   const rx = Math.min(W, H) * 0.32;
-  const ry = Math.min(W, H) * 0.28;
+  const ry = Math.min(W, H) * 0.25;
   const verts = polygonVertices(n, cx, cy, rx, ry);
   const poly = verts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
@@ -149,8 +136,12 @@ export function generateSurveySketchSvg(scope, opts = {}) {
   for (let i = 0; i < n; i++) {
     const a = verts[i];
     const b = verts[(i + 1) % n];
-    const pos = labelOffset(a, b, { x: cx, y: cy }, 16);
     const pn = edgeToPn.get(i) || ((entryEdge - i + n) % n) + 1;
+    const pos = segmentLabelPosition(a, b, { x: cx, y: cy }, 'P' + pn, {
+      width: W,
+      top: 40,
+      bottom: H - 44,
+    });
     if (i === entryEdge) entryLabelPos = pos;
     labels.push(
       `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="sk-label">P${pn}</text>`
@@ -192,24 +183,25 @@ export function generateSurveySketchSvg(scope, opts = {}) {
   const entradaY = entradaPos.y + 22;
 
   // Inline SVG fragment (no XML declaration) so it injects cleanly into HTML.
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Croqui esquemático: ${n} paredes, anti-horário desde a entrada">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Croqui esquemático: ${n} paredes, anti-horário desde a entrada">
   <defs>
     <marker id="${markerId}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L6,3 L0,6 Z" fill="#3d9cf0"/>
+      <path d="M0,0 L6,3 L0,6 Z" fill="${pal.accent}"/>
     </marker>
   </defs>
   <style>
-    .sk-bg { fill: #1a2332; }
-    .sk-room { fill: #243044; stroke: #e8eef6; stroke-width: 2.5; }
-    .sk-label { fill: #3d9cf0; font: 700 13px "Segoe UI", system-ui, sans-serif; }
-    .sk-caption { fill: #8b9cb3; font: 11px "Segoe UI", system-ui, sans-serif; }
-    .sk-entry { fill: #3ecf8e; font: 700 11px "Segoe UI", system-ui, sans-serif; }
-    .sk-arrow-path { fill: none; stroke: #3d9cf0; stroke-width: 2; marker-end: url(#${markerId}); }
-    .sk-door { stroke: #3ecf8e; stroke-width: 4; stroke-linecap: square; }
-    .sk-title { fill: #e8eef6; font: 600 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-label { fill: ${pal.text}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 4px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-caption { fill: ${pal.muted}; font: 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-entry { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-arrow-path { fill: none; stroke: ${pal.accent}; stroke-width: 2; marker-end: url(#${markerId}); }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-door { stroke: ${drawingColor('door', opts.theme)}; stroke-width: 4; stroke-linecap: square; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-title { fill: ${pal.text}; font: 600 12px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="sk-bg" width="${W}" height="${H}" rx="10"/>
   <text class="sk-title" x="${cx}" y="18" text-anchor="middle">Croqui · convenção anti-horária</text>
+  <text class="sk-caption" x="${cx}" y="35" text-anchor="middle">Zero da vista: inferior esquerdo · X → · Z ↑</text>
   <polygon class="sk-room" points="${poly}"/>
   <line class="sk-door" x1="${d1.x.toFixed(1)}" y1="${d1.y.toFixed(1)}" x2="${d2.x.toFixed(1)}" y2="${d2.y.toFixed(1)}"/>
   <path class="sk-arrow-path" d="${arrowPath}"/>
@@ -217,7 +209,7 @@ export function generateSurveySketchSvg(scope, opts = {}) {
   ${labels.join('\n  ')}
   <text class="sk-entry" x="${entradaPos.x.toFixed(1)}" y="${entradaY.toFixed(1)}" text-anchor="middle">ENTRADA</text>
   <text class="sk-caption" x="${cx}" y="${H - 28}" text-anchor="middle">Parede 1…${n} · ${doorNote} · ${winNote}</text>
-  <text class="sk-caption" x="${cx}" y="${H - 12}" text-anchor="middle">Origem no vão de entrada · faces internas (Int)</text>
+  <text class="sk-caption" x="${cx}" y="${H - 12}" text-anchor="middle">Entrada = início do percurso · faces internas (Int)</text>
 </svg>`;
 }
 

@@ -310,7 +310,8 @@ export function parseDatapoints(data) {
   /** @type {{ id: number, type: number, value: number | boolean | string | Uint8Array }[]} */
   const out = [];
   let pos = 0;
-  while (data.length - pos >= 4) {
+  while (pos < data.length) {
+    if (data.length - pos < 3) throw new Error('DP truncado');
     const id = data[pos];
     pos += 1;
     const rawType = data[pos];
@@ -321,6 +322,11 @@ export function parseDatapoints(data) {
     const end = pos + dataLen;
     if (end > data.length) throw new Error('DP declara mais bytes do que existem');
     const rawValue = data.subarray(pos, end);
+    if (rawType === TuyaDpType.VALUE && dataLen !== 4)
+      throw new Error('DP VALUE exige quatro bytes');
+    if (rawType === TuyaDpType.BOOL && (dataLen !== 1 || rawValue[0] > 1))
+      throw new Error('DP BOOL inválido');
+    if (rawType === TuyaDpType.ENUM && dataLen !== 1) throw new Error('DP ENUM inválido');
     out.push({ id, type: rawType, value: decodeDpValue(rawType, rawValue) });
     pos = end;
   }

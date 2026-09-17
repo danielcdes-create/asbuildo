@@ -8,12 +8,14 @@
  * Uso: node scripts/dev-server.mjs  |  npm start
  */
 import http from 'node:http';
+import { createMeasurementPhotoJobs } from './measurement-photo-jobs.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { formatMongoSetupError } from './ensure-mongo.mjs';
 import { parseDotEnv, getXaiConfig, defaultXaiEnvFileCandidates } from '../js/domain/aiConfig.js';
 import {
   clarifyPhotoToLineDrawing,
@@ -23,6 +25,7 @@ import {
 } from '../js/domain/xaiClient.js';
 import { mergeAnalysisIntoScope } from '../js/domain/aiScope.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/session.js';
+import { normalizeDeletedMedia, parseSessionFile } from '../js/domain/sessionFile.js';
 import { imageValidationMessage, inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
 import { stripImageMetadataFromDataUrl } from '../js/domain/photo.js';
 import {
@@ -37,6 +40,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const ROOT_REAL = fs.realpathSync(ROOT);
+
 export const APP_NAME = 'asbuildo';
 
 /** @returns {string} */
@@ -140,7 +144,7 @@ export const AI_RATE_WINDOW_MS = 60_000;
 const SESSION_COOKIE = 'asbuildo_ai_session';
 export const SECURITY_HEADERS = Object.freeze({
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
@@ -677,8 +681,61 @@ function abortableFetch(fetchImpl, signal) {
 
 async function handleApi(req, res, opts = {}) {
   const cfg = getXaiConfig();
+  const measurementPhotoJobs = opts.measurementPhotoJobs;
   const url = (req.url || '').split('?')[0];
 
+  if (url.startsWith('/api/ai/measurement-photo-jobs')) {
+    try {
+      const clientOpts = { config: cfg, fetchImpl: opts.fetchImpl };
+      if (req.method === 'POST' && url === '/api/ai/measurement-photo-jobs') {
+        if (!String(req.headers['content-type']).startsWith('application/json')) {
+          sendJson(res, 415, { ok: false, error: 'Use application/json.' });
+          return;
+        }
+        const body = await readJsonBody(req, {
+          maxBytes: AI_BODY_MAX_BYTES,
+          timeoutMs: AI_BODY_TIMEOUT_MS,
+        });
+        sendJson(res, 202, { ok: true, ...(await measurementPhotoJobs.create(body, clientOpts)) });
+        return;
+      }
+      const match = url.match(/^\/api\/ai\/measurement-photo-jobs\/([^/]+)(\/result)?$/);
+      if (!match) {
+        sendJson(res, 404, { ok: false, error: 'Rota não encontrada.' });
+        return;
+      }
+      const sessionId = new URL(req.url, 'http://localhost').searchParams.get('sessionId');
+      if (req.method === 'DELETE') {
+        sendJson(res, 200, {
+          ok: true,
+          ...(await measurementPhotoJobs.cancel(sessionId, match[1])),
+        });
+        return;
+      }
+      if (req.method !== 'GET') {
+        sendJson(res, 405, { ok: false });
+        return;
+      }
+      if (match[2]) {
+        const result = await measurementPhotoJobs.result(sessionId, match[1]);
+        res.writeHead(200, {
+          'Content-Type': result.mime,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end(result.bytes);
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        ...(await measurementPhotoJobs.get(sessionId, match[1], clientOpts)),
+      });
+      return;
+    } catch (error) {
+      sendJson(res, error.status || 400, { ok: false, error: error.message });
+      return;
+    }
+  }
   if (req.method === 'GET' && url === '/api/tuya-ble/credentials') {
     const forwardedHost = String(req.headers['x-forwarded-host'] || '')
       .split(',')[0]
@@ -959,6 +1016,30 @@ async function handleSyncApi(req, res, ctx) {
     return;
   }
 
+  const assetMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)\/measurement-assets\/([^/]+)$/);
+  if (assetMatch) {
+    try {
+      let result;
+      if (req.method === 'PUT') {
+        // 16 MiB binary + base64 expansion and a bounded metadata envelope.
+        const body = await readJsonBody(req, {
+          maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
+          timeoutMs: AI_BODY_TIMEOUT_MS,
+        });
+        result = await ctx.syncStore.putMeasurementAsset(assetMatch[1], assetMatch[2], body);
+      } else if (req.method === 'GET')
+        result = await ctx.syncStore.getMeasurementAsset(assetMatch[1], assetMatch[2]);
+      else {
+        sendJson(res, 405, { ok: false });
+        return;
+      }
+      sendJson(res, result.ok ? 200 : result.status || 400, result);
+      return;
+    } catch (error) {
+      sendJson(res, 400, { ok: false, error: error.message });
+      return;
+    }
+  }
   if (url === '/api/sync/library' && req.method === 'GET') {
     const library = await ctx.syncStore.readLibrary();
     sendJson(res, 200, { ok: true, library });
@@ -1004,7 +1085,12 @@ async function handleSyncApi(req, res, ctx) {
       }
       const put = await ctx.syncStore.putSnapshot(body);
       if (!put.ok) {
-        sendJson(res, put.status || 400, { ok: false, error: put.error });
+        sendJson(res, put.status || 400, {
+          ok: false,
+          error: put.error,
+          code: put.code,
+          serverRevision: put.serverRevision,
+        });
         return;
       }
       sendJson(res, 200, { ok: true, id: put.id });
@@ -1041,7 +1127,12 @@ async function handleSyncApi(req, res, ctx) {
     }
     const put = await ctx.syncStore.putCatalog(body && typeof body === 'object' ? body : {});
     if (!put.ok) {
-      sendJson(res, put.status || 400, { ok: false, error: put.error });
+      sendJson(res, put.status || 400, {
+        ok: false,
+        error: put.error,
+        code: put.code,
+        serverRevision: put.serverRevision,
+      });
       return;
     }
     sendJson(res, 200, { ok: true, items: put.items });
@@ -1090,23 +1181,36 @@ async function handleSyncApi(req, res, ctx) {
       });
       return;
     }
-    const bodySessionId =
-      body && typeof body === 'object' && body.session && typeof body.session.id === 'string'
-        ? body.session.id
-        : '';
-    if (bodySessionId && bodySessionId !== sessionId) {
+    const parsedSession = parseSessionFile(body);
+    if (!parsedSession.ok) {
+      sendJson(res, 400, { ok: false, error: parsedSession.error });
+      return;
+    }
+    if (!isSafeSessionId(sessionId) || parsedSession.session.id !== sessionId) {
       sendJson(res, 400, { ok: false, error: 'ID da URL e da sessão não batem.' });
       return;
     }
     const put = await ctx.syncStore.putSession(body, {
       libraryMeta: body && typeof body === 'object' ? body.libraryMeta : undefined,
       pruneMedia: includePhoto,
+      mediaSyncMode: body.mediaSyncMode === 'merge' ? 'merge' : undefined,
+      deletedMedia: normalizeDeletedMedia(body.deletedMedia),
     });
     if (!put.ok) {
-      sendJson(res, put.status || 400, { ok: false, error: put.error });
+      sendJson(res, put.status || 400, {
+        ok: false,
+        error: put.error,
+        code: put.code,
+        serverRevision: put.serverRevision,
+      });
       return;
     }
-    sendJson(res, 200, { ok: true, id: put.id, entry: put.entry });
+    sendJson(res, 200, {
+      ok: true,
+      id: put.id,
+      entry: put.entry,
+      serverRevision: put.serverRevision,
+    });
     return;
   }
 
@@ -1193,6 +1297,14 @@ export function createAsbuildoServer(opts = {}) {
   const syncEnabled = Boolean(syncToken);
   const syncLanMode = opts.syncLanMode ?? (lanMode || syncEnabled);
   const syncStore = opts.syncStore || null;
+  const measurementPhotoJobs = createMeasurementPhotoJobs(
+    path.join(ROOT, '.asbuildo-data', 'measurement-photo-jobs'),
+    {
+      isDeleted: (id) => syncStore?.isSessionDeleted?.(id) || false,
+      saveJournal: syncStore?.saveMeasurementPhotoJob,
+      loadJournal: syncStore?.loadMeasurementPhotoJob,
+    }
+  );
   const buckets = new Map();
   let activeAiRequests = 0;
 
@@ -1324,7 +1436,7 @@ export function createAsbuildoServer(opts = {}) {
       }
       if (isAiPost) activeAiRequests += 1;
       try {
-        await handleApi(req, res, opts);
+        await handleApi(req, res, { ...opts, measurementPhotoJobs });
       } finally {
         if (isAiPost) activeAiRequests -= 1;
       }
@@ -1429,7 +1541,7 @@ export function startAsbuildoServer(opts = {}) {
       if (cfg.configWarning) console.warn(`[asbuildo] ${cfg.configWarning}`);
       if (store && store.kind === 'mongo') {
         console.log(
-          '[asbuildo] persistência D-S5: MongoDB (db=asbuildo) — localStorage continua cache do aparelho'
+          `[asbuildo] persistência D-S5: MongoDB (db=${store.db.databaseName}) — localStorage continua cache do aparelho`
         );
       } else {
         console.log(
@@ -1453,7 +1565,7 @@ export function startAsbuildoServer(opts = {}) {
       });
       return listenWith(mongoStore);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = formatMongoSetupError(error);
       console.log(`[asbuildo] MongoDB indisponível (${detail}); usando .asbuildo-data/`);
       return listenWith(createSyncStore(path.join(ROOT, syncDir)));
     }

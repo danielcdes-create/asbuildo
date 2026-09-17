@@ -63,7 +63,7 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
             analysis: {
               summary: 'Cozinha com pia e geladeira.',
               confidence: 0.8,
-              elements: { door: { present: true, count: 1 } },
+              elements: { door: { present: true, count: 2 } },
               omitModules: [],
             },
             suggestedScope: null,
@@ -82,6 +82,7 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
       await page.waitForFunction(() =>
         document.querySelector('#wide-photo-count')?.textContent?.includes('1')
       );
+      await page.click('#ai-scope-panel > summary');
       await page.click('#btn-ai-pipeline');
       await page.waitForFunction(
         () => document.getElementById('btn-ai-apply')?.disabled === false,

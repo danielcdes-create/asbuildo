@@ -173,7 +173,9 @@ describe('recordTripleMeasure na sessão', () => {
     assert.match(text, /AUSENTE|N\/A/i);
 
     s = clearMeasureAbsent(s, 'baseboard_height');
-    assert.equal(s.measures.baseboard_1_height, undefined);
+    assert.equal(s.measures.baseboard_1_height.status, 'pending');
+    assert.match(s.measures.baseboard_1_height.notes, /sem rodapé/i);
+    assert.equal(isMeasureResolved(s.measures.baseboard_1_height), false);
     assert.equal(s.measures.baseboard_height, undefined);
     assert.equal(isMeasureResolved(undefined), false);
   });

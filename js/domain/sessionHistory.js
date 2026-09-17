@@ -1,3 +1,4 @@
+import { serializeLocalMedia, restoreLocalMedia } from './localMediaCodec.js';
 /**
  * Snapshots leves de sessão (D-S3 / DATA-04) — histórico local e Central de recuperação.
  * Guarda metadados + corpo sem fotos grandes (medidas preservadas).
@@ -86,7 +87,7 @@ export function listSessionSnapshots(store) {
   try {
     const raw = local.getItem(SNAPSHOTS_KEY);
     if (!raw) return [];
-    const data = JSON.parse(raw);
+    const data = restoreLocalMedia(JSON.parse(raw));
     return Array.isArray(data?.items) ? data.items : [];
   } catch {
     return [];
@@ -111,7 +112,7 @@ function saveAll(items, store) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível' };
   try {
-    local.setItem(SNAPSHOTS_KEY, JSON.stringify({ items: items.slice(0, MAX_SNAPSHOTS) }));
+    local.setItem(SNAPSHOTS_KEY, serializeLocalMedia({ items: items.slice(0, MAX_SNAPSHOTS) }));
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'quota' };

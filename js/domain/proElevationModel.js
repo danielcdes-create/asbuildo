@@ -1,4 +1,6 @@
 // @ts-check
+import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
+import { frontOffset, frontSpan } from './wallFrame.js';
 import { resolveMm, resolveWallHeightMm, OPENING_LABEL } from './proSequence.js';
 import {
   openingBoxSize,
@@ -16,7 +18,8 @@ import { fmtMm } from './floorPlanView.js';
  * @param {import('./session.js').Session} session
  * @param {import('./proSequence.js').ProWallItem} wall
  */
-export function buildProElevationModel(session, wall) {
+export function buildProElevationModel(session, wall, spatial = buildSpatialElements(session)) {
+  const shared = sharedWallContacts(spatial, wall.id);
   const width = resolveMm(session, wall.lengthMeasureId);
   const height = resolveWallHeightMm(session, wall);
   /** @type {string[]} */
@@ -27,6 +30,7 @@ export function buildProElevationModel(session, wall) {
     const d = wall.ceilingDrop;
     let start = resolveMm(session, d.startMeasureId);
     let end = resolveMm(session, d.endMeasureId);
+    if (!d.position3d) ({ start, end } = frontSpan(d, start, end, width));
     const depth = resolveMm(session, d.depthMeasureId);
     let bottom = height != null && depth != null ? height - depth : null;
     let top = height;
@@ -104,8 +108,41 @@ export function buildProElevationModel(session, wall) {
       }
     }
   }
+  const localContact =
+    drop &&
+    (!drop.positioned ||
+      (drop.y != null &&
+        drop.y <= 0.5 &&
+        drop.projection != null &&
+        drop.y + drop.projection >= -0.5));
+  const drops = [
+    ...(drop && localContact ? [drop] : []),
+    ...shared
+      .filter((c) => c.source.typeId === 'ceiling_drop')
+      .map((c) => ({
+        start: c.start,
+        end: c.end,
+        bottom: c.bottom,
+        top: c.top,
+        depth: c.top - c.bottom,
+      })),
+  ];
+  for (const contact of shared)
+    notices.push(
+      contact.source.label +
+        (contact.projected
+          ? ' · projeção frontal da envoltória medida: X '
+          : ' · compartilhado: X ') +
+        fmtMm(contact.start) +
+        ' a ' +
+        fmtMm(contact.end) +
+        '; piso à base ' +
+        fmtMm(contact.bottom) +
+        '. Edite o cadastro de origem para atualizar todas as vistas.'
+    );
   const items = (session.proSequence || [])
     .filter((it) => it.kind === 'opening')
+    .filter((it) => !it.sinkAssembly)
     .filter((it) => it.hostWallId === wall.id)
     .map((item) => {
       /** @type {Record<string, number|null>} */
@@ -118,11 +155,11 @@ export function buildProElevationModel(session, wall) {
           item,
           width,
           height,
-          drop,
-          Boolean(wall.ceilingDrop)
+          drops,
+          Boolean(wall.ceilingDrop && !drop)
         );
-      const x0 = resolveMm(session, item.offsetMeasureId);
       const w = dims.width ?? dims.opening_width ?? dims.outer ?? dims.length ?? null;
+      const x0 = frontOffset(item, resolveMm(session, item.offsetMeasureId), w, width);
       /** @type {string[]} */
       const missing = [];
       /** @type {string[]} */
@@ -163,9 +200,8 @@ export function buildProElevationModel(session, wall) {
         if (y1 != null && body != null) y0 = y1 - body;
       }
       const x1 = x0 != null && w != null ? x0 + w : null;
-      const belowDrop = drop && x0 != null && x1 != null && x0 < drop.end && x1 > drop.start;
-      const localCeiling =
-        height != null ? (belowDrop && drop ? (drop.bottom ?? height - drop.depth) : height) : null;
+      const localCeiling = ceilingAt(drops, x0, x1, height);
+      const belowDrop = localCeiling != null && height != null && localCeiling < height;
       if (x0 != null && x1 != null && (x0 < 0 || x1 <= x0 || (width != null && x1 > width)))
         issues.push('ultrapassa a parede ou tem largura inválida');
       if (
@@ -179,7 +215,9 @@ export function buildProElevationModel(session, wall) {
         x1 != null &&
         width != null &&
         measuredEnd != null &&
-        Math.abs(x1 + measuredEnd - width) > 15
+        Math.abs(
+          (item.horizontalOrigin === 'right' ? width - (x0 ?? 0) : x1) + measuredEnd - width
+        ) > 15
       )
         issues.push('as distâncias laterais e a largura não fecham o comprimento da parede');
       if (item.typeId === 'sink' || item.typeId === 'counter')
@@ -255,12 +293,12 @@ export function buildProElevationModel(session, wall) {
           y1 > y0,
       };
     });
-  return { width, height, drop, notices, items };
+  return { width, height, drop, drops, shared, notices, items };
 }
 
 /** @param {import('./session.js').Session} session @param {import('./proSequence.js').ProOpeningItem} item
- * @param {number|null} width @param {number|null} height @param {{start:number,end:number,bottom:number|null}|null} drop @param {boolean} hasDrop */
-function positionedOpeningModel(session, item, width, height, drop, hasDrop) {
+ * @param {number|null} width @param {number|null} height @param {{start:number,end:number,bottom:number|null}[]} drops @param {boolean} incompleteDrop */
+function positionedOpeningModel(session, item, width, height, drops, incompleteDrop) {
   const size = openingBoxSize(item, session.measures);
   const position = /** @type {import('./wallPosition.js').WallPosition} */ (item.position3d);
   const box = resolveWallPosition(position, size, { length: width, height }, session.measures);
@@ -294,20 +332,19 @@ function positionedOpeningModel(session, item, width, height, drop, hasDrop) {
   if (size.depth != null) details.push('Profundidade da peça: ' + fmtMm(size.depth));
   if (point) details.push('Símbolo de posição; dimensões da peça não medidas.');
   if (box.base.x != null)
-    details.push('Canto inicial à borda: ' + fmtMm(box.base.x) + ' (calculado)');
+    details.push('Canto esquerdo à borda: ' + fmtMm(box.base.x) + ' (calculado)');
   if (box.base.x != null && size.width != null && width != null)
     details.push(
-      'Borda ao canto final: ' + fmtMm(width - box.base.x - size.width) + ' (calculado)'
+      'Borda ao canto direito: ' + fmtMm(width - box.base.x - size.width) + ' (calculado)'
     );
   if (box.base.y != null) details.push('Piso à base: ' + fmtMm(box.base.y) + ' (calculado)');
-  const localCeiling =
-    drop && x0 != null && x1 != null && x0 < drop.end && x1 > drop.start ? drop.bottom : height;
+  const localCeiling = ceilingAt(drops, x0, x1, height);
   const topGap =
-    y1 != null && localCeiling != null && !point && (!hasDrop || drop) ? localCeiling - y1 : null;
+    y1 != null && localCeiling != null && !point && !incompleteDrop ? localCeiling - y1 : null;
   if (topGap != null) {
     details.push('Topo ao teto/gesso: ' + fmtMm(topGap) + ' (calculado)');
     if (topGap < 0) issues.push('O topo ultrapassa o teto ou rebaixo neste trecho.');
-  } else if (hasDrop && !drop) details.push('Topo ao teto: indisponível até conferir o rebaixo');
+  } else if (incompleteDrop) details.push('Topo ao teto: indisponível até conferir o rebaixo');
   if (item.typeId === 'window' && dims.top_gap != null) {
     details.push('Conferência medida: ' + fmtMm(dims.top_gap));
     if (topGap != null && (dims.top_gap < 0 || Math.abs(dims.top_gap - topGap) > 15))
@@ -333,4 +370,15 @@ function positionedOpeningModel(session, item, width, height, drop, hasDrop) {
     drawable:
       x0 != null && y0 != null && (!point || (box.target.x != null && box.target.y != null)),
   };
+}
+
+/** @param {{start:number,end:number,bottom:number|null}[]} drops @param {number|null} x0 @param {number|null} x1 @param {number|null} height */
+function ceilingAt(drops, x0, x1, height) {
+  if (height == null || x0 == null || x1 == null) return height;
+  return Math.min(
+    height,
+    ...drops
+      .filter((d) => d.bottom != null && x0 < d.end && x1 > d.start)
+      .map((d) => Number(d.bottom))
+  );
 }

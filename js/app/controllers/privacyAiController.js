@@ -1,3 +1,5 @@
+import { sessionForPhotoSync } from '../../domain/photoManagement.js';
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 /**
  * Controller testável: privacidade + pipeline IA (sem DOM).
  */
@@ -69,7 +71,7 @@ export function createPrivacyAiController(store, deps) {
     /** @type {string[]} */
     const out = [];
     const seen = new Set();
-    for (const u of listWidePhotoDataUrls(session)) {
+    for (const u of listWidePhotoDataUrls(sessionForPhotoSync(session))) {
       if (!isSafeImageDataUrl(u) || seen.has(u)) continue;
       seen.add(u);
       out.push(u);
@@ -283,7 +285,10 @@ export function createPrivacyAiController(store, deps) {
         // acima) — do contrário, edições feitas pelo usuário enquanto o
         // pipeline estava em voo seriam descartadas por este merge baseado
         // em sessão obsoleta (achado #3 da auditoria 2026-07-25).
-        const session = setClarifiedPhotosFromPipeline(live.session, clarifiedList);
+        await prepareLegacyMedia(clarifiedList);
+        if (store.getState().session.id !== originSessionId)
+          throw new Error('O ambiente mudou durante a gravação.');
+        const session = setClarifiedPhotosFromPipeline(store.getState().session, clarifiedList);
         store.setState({ session });
         deps.persist();
       }

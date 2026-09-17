@@ -76,6 +76,34 @@ describe('libraryUi.onReindexLibrary', () => {
   });
 });
 
+describe('libraryUi.openLibrarySession', () => {
+  it('continuar o cômodo ativo preserva a sessão em memória e o rascunho', () => {
+    const order = [];
+    const { api } = makeApi({
+      getSession: () => ({ id: 'active-room', settings: { locale: 'pt-BR' } }),
+      intakeDraft: { persistIntakeDraftNow: () => order.push('persist') },
+      library: {
+        openLibrarySession: () => {
+          assert.fail('Continuar não deve recarregar uma versão antiga do storage.');
+        },
+      },
+      closeHomeView: () => order.push('close-home'),
+    });
+    createLibraryUi(api).openLibrarySession('active-room');
+    assert.deepEqual(order, ['persist', 'close-home']);
+  });
+
+  it('respeita uma saída bloqueada antes de continuar', () => {
+    const { api, calls } = makeApi({
+      getSession: () => ({ id: 'active-room' }),
+      prepareLeaveMeasure: () => ({ blocked: true }),
+      closeHomeView: () => assert.fail('A saída bloqueada deve manter a tela atual.'),
+    });
+    createLibraryUi(api).openLibrarySession('active-room');
+    assert.equal(calls.persistIntakeDraftNow, 0);
+  });
+});
+
 describe('libraryUi sync ritual (token no aparelho)', () => {
   const TOKEN = 'asbuildo-sync-test-token';
 

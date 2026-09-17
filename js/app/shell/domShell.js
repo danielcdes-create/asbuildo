@@ -1,3 +1,4 @@
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 // @ts-check
 /**
  * Fábrica do shell DOM — orquestra módulos (ARCH-01 / split).
@@ -15,6 +16,7 @@ import {
   renderStandardsChip,
 } from '../../ui/intakeView.js';
 import { wireInfoTips } from '../../ui/infoTips.js';
+import { createDialogController } from '../../ui/dialogController.js';
 import { wirePhotoLightbox } from '../../ui/lightboxController.js';
 import { wirePhotoAnnotator } from '../../ui/photoAnnotator.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
@@ -29,11 +31,14 @@ import {
 } from '../sessionHelpers.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { renderGlossary } from '../../ui/glossary.js';
+import { renderHelpContent } from '../../ui/helpView.js';
 import { createBanners } from './banners.js';
 import { createPwaShell } from './pwa.js';
 import { createToastHost } from './toast.js';
 import { createPhotoGalleries } from './photoGalleries.js';
 import { createScopeControls } from './scopeControls.js';
+import { createSurveyProjectUi } from './surveyProjectUi.js';
+import { activeSurveyProject } from '../../domain/surveyProjects.js';
 import { createLibraryUi } from './libraryUi.js';
 import { createReviewUi } from './reviewUi.js';
 import { createGuideHandlers } from './guideHandlers.js';
@@ -105,6 +110,7 @@ function escapeHtml(str) {
  * @property {(galleryId: string) => void} fillWideGalleryCompact
  * @property {() => void} renderSessionPhotoStrips
  * @property {(stepId: string) => void} renderStepAttachments
+ * @property {(openPicker?: () => void) => void} captureStepPhotoContext
  * @property {(files: FileList|File[]|null|undefined) => Promise<void>} onAddStepPhotos
  * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
  * @property {() => void} renderScopeControls
@@ -158,6 +164,8 @@ function escapeHtml(str) {
  * @property {() => void} [onClearLastReadingDom]
  * @property {() => void} [refreshVoiceReadingAvailability]
  * @property {() => void} [onLaserReadingDom]
+ * @property {() => void} [onLaserRemoteMeasureDom]
+ * @property {() => void} [onLaserRemoteCancelDom]
  * @property {() => void} [refreshLaserReadingAvailability]
  * @property {() => void} [onFieldConfirmDom]
  * @property {() => void} onMarkAbsentDom
@@ -201,6 +209,7 @@ function escapeHtml(str) {
  * @property {() => Promise<void>} onClearAllLocalData
  * @property {() => void} setStageVisibility
  * @property {() => void} renderIntake
+ * @property {() => void} renderSurveyProjects
  * @property {() => void} scrollToTop
  * @property {(status: 'saved'|'saving'|'error') => void} [setSaveStatus]
  * @property {() => void} [updateAppChrome]
@@ -227,6 +236,7 @@ function escapeHtml(str) {
  * @param {import('../createAppContext.js').AppContext} ctx
  */
 export function createDomShell(ctx) {
+  const dialogs = createDialogController(document);
   const { store, library, guide, proSequence, intakeDraft, privacyAi, laser, $ } = ctx;
   const getSession = () => store.getState().session;
   const banners = createBanners($, getSession);
@@ -314,6 +324,8 @@ export function createDomShell(ctx) {
   let saveStatus = 'saved';
   /** @type {boolean} */
   let settingsPanelOpen = false;
+  /** @type {string|null} */
+  let settingsSessionId = null;
   /** @type {boolean} */
   let homeOpen = false;
 
@@ -331,10 +343,20 @@ export function createDomShell(ctx) {
   api.updateAppChrome = () => {
     const session = getSession();
     const loc = session?.settings?.locale;
+    document.body.classList.toggle(
+      'focused-survey-project',
+      activeSurveyProject(session).kind !== 'room'
+    );
     const title = deriveSessionTitle(session, { locale: loc });
     const envEl = $('topbar-env-name');
     if (envEl) {
       envEl.textContent = title || t('chrome.noActiveEnv', loc);
+    }
+    const targetEl = $('topbar-survey-project-name');
+    if (targetEl) {
+      const project = activeSurveyProject(session);
+      targetEl.textContent = project.name;
+      targetEl.hidden = project.id === 'whole';
     }
     const projEl = $('topbar-project-name');
     if (projEl) {
@@ -349,7 +371,10 @@ export function createDomShell(ctx) {
     const progressText = $('topbar-progress-text');
     const { done, total } = measureProgressForSession(session);
     if (progressWrap) {
-      const show = total > 0 || session?.stage === 'guided_measure' || session?.stage === 'review';
+      const show =
+        !homeOpen &&
+        !settingsPanelOpen &&
+        (total > 0 || session?.stage === 'guided_measure' || session?.stage === 'review');
       progressWrap.hidden = !show;
       if (show) {
         const pct = total ? Math.round((done / total) * 100) : 0;
@@ -395,6 +420,7 @@ export function createDomShell(ctx) {
 
   Object.assign(api, createPhotoGalleries(api));
   Object.assign(api, createScopeControls(api));
+  Object.assign(api, createSurveyProjectUi(api));
   Object.assign(api, createLibraryUi(api));
   Object.assign(api, createReviewUi(api));
   Object.assign(api, createGuideHandlers(api));
@@ -410,6 +436,9 @@ export function createDomShell(ctx) {
   // olhando pro meio da tela anterior (confirmado ao vivo: título ~800px
   // acima da área visível após "Próxima etapa"). Um helper único, chamado
   // em toda troca de tela/etapa/modo.
+  let lastPageKey = '';
+  if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+
   function scrollToTop() {
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
   }
@@ -422,6 +451,7 @@ export function createDomShell(ctx) {
     // mutuamente exclusivos — Ajustes some tudo, igual antes.
     const showHome = !showSettings && homeOpen;
     const showSurvey = !showSettings && !homeOpen;
+    document.body.dataset.view = showSettings ? 'settings' : showHome ? 'home' : stage;
     $('panel-settings')?.classList.toggle('hidden', !showSettings);
     if ($('panel-settings')) {
       if (showSettings) $('panel-settings')?.removeAttribute('hidden');
@@ -445,6 +475,9 @@ export function createDomShell(ctx) {
     $('badge-intake')?.setAttribute('aria-selected', intakeOn ? 'true' : 'false');
     $('badge-guide')?.setAttribute('aria-selected', guideOn ? 'true' : 'false');
     $('badge-review')?.setAttribute('aria-selected', reviewOn ? 'true' : 'false');
+    $('badge-intake')?.setAttribute('tabindex', intakeOn ? '0' : '-1');
+    $('badge-guide')?.setAttribute('tabindex', guideOn ? '0' : '-1');
+    $('badge-review')?.setAttribute('tabindex', reviewOn ? '0' : '-1');
     if (showSurvey && stage === 'guided_measure') {
       // renderGuidePanel decide barra de polegar (oculta no menu Lista livre)
       api.renderGuidePanel();
@@ -459,7 +492,24 @@ export function createDomShell(ctx) {
     if (showSurvey && stage === 'review') api.renderReview();
     api.syncWakeLockForStage?.();
     api.updateAppChrome?.();
-    if (!guideOn) scrollToTop();
+    const pageKey = getSession().id + '|' + document.body.dataset.view;
+    if (pageKey !== lastPageKey) {
+      lastPageKey = pageKey;
+      const panel = $(
+        showSettings
+          ? 'panel-settings'
+          : showHome
+            ? 'panel-home'
+            : guideOn
+              ? 'panel-guide'
+              : reviewOn
+                ? 'panel-review'
+                : 'panel-intake'
+      );
+      panel?.setAttribute('tabindex', '-1');
+      panel?.focus({ preventScroll: true });
+      scrollToTop();
+    }
   }
   api.setStageVisibility = setStageVisibility;
 
@@ -468,6 +518,7 @@ export function createDomShell(ctx) {
    */
   function openHomeView() {
     if (api.prepareLeaveMeasure?.().blocked) return;
+    if (settingsPanelOpen) closeSettingsPanel();
     intakeDraft.persistIntakeDraftNow();
     homeOpen = true;
     api.renderLibraryPanel();
@@ -520,6 +571,7 @@ export function createDomShell(ctx) {
     if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
     settingsPanelOpen = true;
+    settingsSessionId = getSession().id;
     const session = ensureSettings(getSession());
     fillSettingsFormFromSession($, session);
     renderStandardsChip($, session);
@@ -540,10 +592,14 @@ export function createDomShell(ctx) {
 
   function closeSettingsPanel() {
     // Aplicar settings do form ao fechar Ajustes
-    const session = setSessionSettings(getSession(), readSettingsFromForm($));
+    const session =
+      settingsSessionId === getSession().id
+        ? setSessionSettings(getSession(), readSettingsFromForm($))
+        : getSession();
     store.setState({ session });
     api.persist();
     settingsPanelOpen = false;
+    settingsSessionId = null;
     renderStandardsChip($, session);
     setStageVisibility();
     if (getSession().stage === 'intake') api.renderIntake();
@@ -586,18 +642,19 @@ export function createDomShell(ctx) {
       const listRadio = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
       if (listRadio) listRadio.checked = true;
     }
-    dlg.classList.remove('hidden');
-    dlg.removeAttribute('hidden');
     applyChromeI18n(dlg, loc);
-    input?.focus();
+    dialogs.show(dlg, {
+      initialFocus: input,
+      onCancel: () => {
+        api.setPendingNewProject?.(null);
+        closeNewEnvironmentDialog();
+      },
+    });
   }
   api.openNewEnvironmentDialog = openNewEnvironmentDialog;
 
   function closeNewEnvironmentDialog() {
-    const dlg = $('new-env-dialog');
-    if (!dlg) return;
-    dlg.classList.add('hidden');
-    dlg.setAttribute('hidden', '');
+    dialogs.close($('new-env-dialog'));
   }
 
   function openNewProjectDialog() {
@@ -610,17 +667,12 @@ export function createDomShell(ctx) {
       err.classList.add('hidden');
       err.textContent = '';
     }
-    dlg.classList.remove('hidden');
-    dlg.removeAttribute('hidden');
-    input?.focus();
+    dialogs.show(dlg, { initialFocus: input, onCancel: closeNewProjectDialog });
   }
   api.openNewProjectDialog = openNewProjectDialog;
 
   function closeNewProjectDialog() {
-    const dlg = $('new-project-dialog');
-    if (!dlg) return;
-    dlg.classList.add('hidden');
-    dlg.setAttribute('hidden', '');
+    dialogs.close($('new-project-dialog'));
   }
 
   function openOnboardingBanner() {
@@ -649,9 +701,7 @@ export function createDomShell(ctx) {
     set('onboarding-tolerance', s.toleranceMm);
     set('onboarding-material-thickness', s.materialThicknessMm);
     set('onboarding-edge-band', s.edgeBandMm);
-    dlg.classList.remove('hidden');
-    dlg.removeAttribute('hidden');
-    unitEl?.focus();
+    dialogs.show(dlg, { initialFocus: unitEl, onCancel: onOnboardingCancel });
   }
 
   /** Fecha o onboarding sem aplicar nada e sem reabrir o banner na sessão. */
@@ -661,10 +711,7 @@ export function createDomShell(ctx) {
   }
 
   function closeOnboardingDialog() {
-    const dlg = $('onboarding-dialog');
-    if (!dlg) return;
-    dlg.classList.add('hidden');
-    dlg.setAttribute('hidden', '');
+    dialogs.close($('onboarding-dialog'));
   }
 
   // Banner não bloqueante (mesmo padrão do aviso de Modo experiente) — uma
@@ -740,22 +787,32 @@ export function createDomShell(ctx) {
     });
   }
 
+  /** @type {Element|null} */
+  let helpOpener = null;
+  let helpBodyOverflow = '';
   function openHelpDrawer() {
     const drawer = $('help-drawer');
-    if (!drawer) return;
-    const loc = getSession()?.settings?.locale;
-    const gloss = $('glossary-help');
-    if (gloss) renderGlossary(gloss, { compact: false, locale: loc });
+    if (!drawer || !drawer.hidden) return;
+    helpOpener = document.activeElement;
+    helpBodyOverflow = document.body.style.overflow;
+    renderHelpContent($('help-content'), getSession()?.settings?.locale);
     drawer.classList.remove('hidden');
     drawer.removeAttribute('hidden');
+    document.body.style.overflow = 'hidden';
+    drawer.querySelector('.help-drawer-panel')?.scrollTo(0, 0);
+    $('help-drawer-heading')?.focus({ preventScroll: true });
   }
   api.openHelpDrawer = openHelpDrawer;
 
   function closeHelpDrawer() {
     const drawer = $('help-drawer');
-    if (!drawer) return;
+    if (!drawer || drawer.hidden) return;
     drawer.classList.add('hidden');
     drawer.setAttribute('hidden', '');
+    document.body.style.overflow = helpBodyOverflow;
+    if (helpOpener instanceof HTMLElement && helpOpener.isConnected)
+      helpOpener.focus({ preventScroll: true });
+    helpOpener = null;
   }
   api.closeHelpDrawer = closeHelpDrawer;
 
@@ -820,10 +877,15 @@ export function createDomShell(ctx) {
     api.applyCaptureModeToIntake(
       session.guideViewMode === 'list' ? 'list' : session.guideViewMode === 'pro' ? 'pro' : 'wizard'
     );
+    api.renderSurveyProjects();
   }
   api.renderIntake = renderIntake;
 
   function wire() {
+    if (document.body?.hasAttribute('data-app-loading')) {
+      document.body.removeAttribute('inert');
+      document.body.removeAttribute('data-app-loading');
+    }
     banners.showFileProtocolBanner();
     library.restore();
     guide.restoreStepIndex();
@@ -854,7 +916,20 @@ export function createDomShell(ctx) {
     }
     wireInfoTips(document);
     try {
-      window.addEventListener('storage', api.onStorageSync);
+      window.addEventListener('storage', async (ev) => {
+        try {
+          if (ev.newValue) {
+            let value;
+            try {
+              value = JSON.parse(ev.newValue);
+            } catch {}
+            if (value) await prepareLegacyMedia(value);
+          }
+          api.onStorageSync(ev);
+        } catch (error) {
+          api.toast?.showToast?.({ message: error.message });
+        }
+      });
       window.addEventListener('pagehide', () => intakeDraft.persistIntakeDraftNow());
     } catch {
       /* ignore */
@@ -988,6 +1063,8 @@ export function createDomShell(ctx) {
     $('btn-clear-last-reading')?.addEventListener('click', () => api.onClearLastReadingDom?.());
     api.refreshVoiceReadingAvailability?.();
     $('btn-laser-reading')?.addEventListener('click', () => api.onLaserReadingDom?.());
+    $('btn-laser-measure')?.addEventListener('click', () => api.onLaserRemoteMeasureDom?.());
+    $('btn-laser-cancel')?.addEventListener('click', () => api.onLaserRemoteCancelDom?.());
     api.refreshLaserReadingAvailability?.();
     $('btn-measure-na')?.addEventListener('click', () => api.onMarkAbsentDom());
     $('btn-measure-redo')?.addEventListener('click', () => api.onRedoMeasureDom?.());
@@ -1024,14 +1101,21 @@ export function createDomShell(ctx) {
     });
     // Autosave de anotações (sem botão "Salvar anotação")
     $('free-notes')?.addEventListener('input', () => api.queueNoteAutosave?.());
+    $('sink-note-evidence')?.addEventListener('input', () => api.queueNoteAutosave?.());
+    $('btn-sink-note-continue')?.addEventListener('click', () => api.onFieldConfirmDom?.());
+    $('btn-save-unmeasured')?.addEventListener('click', () => api.onNaReasonDom?.('inaccessible'));
     for (const id of ['datum-origin-note', 'datum-level-label', 'datum-level-mm']) {
       $(id)?.addEventListener('input', () => api.queueNoteAutosave?.());
     }
     $('measure-trade-extras')?.addEventListener('change', () => api.onTradeExtraChangeDom?.());
-    $('btn-add-step-photo')?.addEventListener('click', () => $('step-photo-input')?.click());
-    $('btn-step-photo-camera')?.addEventListener('click', () => $('step-photo-input')?.click());
+    $('btn-add-step-photo')?.addEventListener('click', () => {
+      api.captureStepPhotoContext(() => $('step-photo-input')?.click());
+    });
+    $('btn-step-photo-camera')?.addEventListener('click', () => {
+      api.captureStepPhotoContext(() => $('step-photo-input')?.click());
+    });
     $('btn-step-photo-gallery')?.addEventListener('click', () =>
-      $('step-photo-input-gallery')?.click()
+      api.captureStepPhotoContext(() => $('step-photo-input-gallery')?.click())
     );
     $('step-photo-input-gallery')?.addEventListener('change', (ev) => {
       void api.onAddStepPhotos(/** @type {HTMLInputElement} */ (ev.target).files);
@@ -1057,9 +1141,51 @@ export function createDomShell(ctx) {
     $('badge-intake')?.addEventListener('click', () => api.onStageTabDom?.('intake'));
     $('badge-guide')?.addEventListener('click', () => api.onStageTabDom?.('guided_measure'));
     $('badge-review')?.addEventListener('click', () => api.onStageTabDom?.('review'));
+    $('app-stage-tabs')?.addEventListener('keydown', (event) => {
+      const ev = /** @type {KeyboardEvent} */ (event);
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const tabs = ['badge-intake', 'badge-guide', 'badge-review'].map($).filter(Boolean);
+      const current = tabs.indexOf(/** @type {HTMLElement} */ (ev.target));
+      if (current < 0) return;
+      let next;
+      if (ev.key === 'ArrowRight') next = (current + 1) % tabs.length;
+      else if (ev.key === 'ArrowLeft') next = (current + tabs.length - 1) % tabs.length;
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = tabs.length - 1;
+      else return;
+      ev.preventDefault();
+      tabs.forEach((tab, index) => tab?.setAttribute('tabindex', index === next ? '0' : '-1'));
+      tabs[next]?.focus();
+    });
     $('btn-open-help')?.addEventListener('click', () => api.openHelpDrawer?.());
     document.querySelectorAll('[data-help-close]').forEach((el) => {
       el.addEventListener('click', () => api.closeHelpDrawer?.());
+    });
+    $('help-drawer')?.addEventListener('keydown', (event) => {
+      const ev = /** @type {KeyboardEvent} */ (event);
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeHelpDrawer();
+      } else if (ev.key === 'Tab') {
+        const drawer = $('help-drawer');
+        if (!drawer) return;
+        const focusable = [...drawer.querySelectorAll('button, input, summary')].filter(
+          (el) => /** @type {HTMLElement} */ (el).getClientRects().length > 0
+        );
+        const first = /** @type {HTMLElement} */ (focusable[0]);
+        const last = /** @type {HTMLElement} */ (focusable.at(-1));
+        if (
+          ev.shiftKey &&
+          (document.activeElement === first || document.activeElement === $('help-drawer-heading'))
+        ) {
+          ev.preventDefault();
+          last?.focus();
+        } else if (!ev.shiftKey && document.activeElement === last) {
+          ev.preventDefault();
+          first?.focus();
+        }
+      }
     });
     // Diálogos Nova obra / Novo cômodo
     document.querySelectorAll('[data-new-env-cancel]').forEach((el) => {
@@ -1180,6 +1306,10 @@ export function createDomShell(ctx) {
       const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);
       setSunModeEnabled(on);
       document.body?.classList.toggle('sun-mode', on);
+      // Each panel redraws on entry; refresh only the current context.
+      if (getSession().stage === 'intake') renderIntake();
+      else if (getSession().stage === 'guided_measure') api.renderGuidePanel();
+      else if (getSession().stage === 'review') api.renderReview();
     });
     $('cfg-wake-lock')?.addEventListener('change', (ev) => {
       const on = Boolean(/** @type {HTMLInputElement} */ (ev.currentTarget).checked);

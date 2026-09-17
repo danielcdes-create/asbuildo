@@ -1,0 +1,362 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+
+async function fixture(run, options = {}) {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({
+      viewport: options.viewport || { width: 390, height: 844 },
+      hasTouch: true,
+      serviceWorkers: 'block',
+    });
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/js/app.js', (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: '' })
+    );
+    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.evaluate(async (opts) => {
+      const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { createMeasurementPhotoController } =
+        await import('/js/app/controllers/measurementPhotoController.js');
+      const { openMeasurementPhotoEditor } = await import('/js/ui/measurementPhotoEditor.js');
+      let session = createSession({ profileId: 'essential' });
+      session.settings.locale = opts.locale || 'pt-BR';
+      if (opts.valid !== false) {
+        session = recordTripleMeasure(session, 'wall_1_length', 2383, 2383, 2383).session;
+        session = recordTripleMeasure(session, 'wall_2_length', 1979, 1979, 1979).session;
+      }
+      const controller = createMeasurementPhotoController({
+        getSession: () => session,
+        saveSession: (next) => {
+          session = next;
+          return { ok: true };
+        },
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = 1000;
+      canvas.height = 700;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#eeeeee';
+      ctx.fillRect(0, 0, 1000, 700);
+      ctx.strokeRect(80, 60, 820, 560);
+      const photoId = await controller.capture({
+        sessionId: session.id,
+        measureId: 'wall_1_length',
+        dataUrl: canvas.toDataURL(),
+        fileName: 'parede.png',
+      });
+      const open = () =>
+        openMeasurementPhotoEditor({
+          photoId,
+          getSession: () => session,
+          controller,
+          onCorrectMeasure: (id) => (window.correctedMeasureId = id),
+        });
+      const editor = await open();
+      window.editorTest = { getSession: () => session, controller, photoId, editor, open };
+      window.editorTest.addSketch = async () => {
+        const { inspectMeasurementBlob } =
+          await import('/js/app/adapters/measurementMediaAdapter.js');
+        const { nextPhotoVersion } = await import('/js/domain/photoDimensionMerge.js');
+        const original =
+          session.measurementPhotoAssets[session.measurementPhotos[photoId].originalAssetId];
+        ctx.fillStyle = '#bcddee';
+        ctx.fillRect(0, 0, 1000, 700);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        const asset = {
+          ...(await inspectMeasurementBlob(blob)),
+          id: 'ma_sketch_test',
+          photoId,
+          kind: 'imagine',
+          createdAt: new Date().toISOString(),
+          generation: {
+            requestId: 'req_sketch_test',
+            sourceAssetId: original.id,
+            sourceSha256: original.sha256,
+            provider: 'xai',
+            modelRequested: 'grok-imagine-image',
+            modelReturned: null,
+            promptVersion: 'measurement-line-drawing-v1',
+          },
+        };
+        await controller.media.putAsset(session.id, asset, blob);
+        const photo = session.measurementPhotos[photoId];
+        await controller.save({
+          ...session,
+          measurementPhotoAssets: { ...session.measurementPhotoAssets, [asset.id]: asset },
+          measurementPhotos: {
+            ...session.measurementPhotos,
+            [photoId]: {
+              ...photo,
+              baseIds: [...photo.baseIds, asset.id],
+              version: nextPhotoVersion(photo.version, controller.writerId, 'op_sketch_test'),
+            },
+          },
+        });
+        editor.refresh();
+        return asset.id;
+      };
+    }, options);
+    await run(page);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+const button = (page, label) =>
+  page.locator(`.measurement-photo-editor button[data-action-label="${label}"]`);
+async function dimension(page, index = 0) {
+  return page.evaluate(
+    (i) =>
+      Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)[i],
+    index
+  );
+}
+async function point(page, u, v) {
+  await page.locator('.measurement-photo-stage').scrollIntoViewIfNeeded();
+  return page.evaluate(
+    ({ u, v }) => {
+      const svg = document.querySelector('.measurement-photo-stage svg');
+      const p = new window.DOMPoint(u * 1000, v * 700).matrixTransform(svg.getScreenCTM());
+      return { x: p.x, y: p.y };
+    },
+    { u, v }
+  );
+}
+async function drag(page, from, to) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => document.querySelector('[data-action-label="Fechar"]').disabled === false
+  );
+}
+
+test('foto sem leituras: explica bloqueio e oferece coleta; controles visíveis em português e inglês', async () => {
+  for (const locale of ['pt-BR', 'en-US'])
+    await fixture(
+      async (page) => {
+        assert.equal(await button(page, 'Fechar').isVisible(), true);
+        assert.equal(
+          await page.locator('.measurement-photo-chooser select').first().isVisible(),
+          true
+        );
+        assert.equal(await button(page, 'Adicionar cota').isDisabled(), true);
+        assert.equal(await button(page, 'Confirmar posição').isVisible(), false);
+        assert.match(
+          await page.locator('.measurement-photo-guidance').textContent(),
+          locale === 'pt-BR' ? /medidas validadas/ : /validated measurements/
+        );
+        await button(page, 'Coletar/validar medida').click();
+        assert.equal(await page.evaluate(() => window.correctedMeasureId), 'wall_1_length');
+        assert.equal(await page.locator('dialog[open]').count(), 0);
+      },
+      { valid: false, locale }
+    );
+});
+
+test('criação por controles, pontas por toque, arraste, teclado, confirmar, excluir e desfazer', async () =>
+  fixture(async (page) => {
+    await page
+      .getByRole('combobox', { name: 'Medida para adicionar', exact: true })
+      .selectOption('wall_1_length');
+    await button(page, 'Adicionar cota').click();
+    await page.waitForFunction(
+      () => Object.keys(window.editorTest.getSession().photoDimensions).length === 1
+    );
+    let d = await dimension(page);
+    const baseId = Object.keys(d.placementsByBaseId)[0];
+    await drag(page, await point(page, 0.2, 0.5), await point(page, 0.1, 0.25));
+    d = await dimension(page);
+    assert.ok(Math.abs(d.placementsByBaseId[baseId].a.u - 0.1) < 0.015);
+    await button(page, 'Marcar 2 pontos').click();
+    let p = await point(page, 0.15, 0.3);
+    await page.touchscreen.tap(p.x, p.y);
+    p = await point(page, 0.85, 0.7);
+    await page.touchscreen.tap(p.x, p.y);
+    await button(page, 'Confirmar posição').click();
+    d = await dimension(page);
+    assert.equal(d.placementsByBaseId[baseId].confirmed, true);
+    assert.ok(Math.abs(d.placementsByBaseId[baseId].b.u - 0.85) < 0.015);
+    const a = page.locator('[data-dimension] [data-handle="a"]');
+    await a.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(
+      () =>
+        !Object.values(window.editorTest.getSession().photoDimensions)[0].placementsByBaseId[
+          Object.keys(
+            Object.values(window.editorTest.getSession().photoDimensions)[0].placementsByBaseId
+          )[0]
+        ].confirmed
+    );
+    await button(page, 'Mover texto').click();
+    await drag(page, await point(page, 0.5, 0.5), await point(page, 0.5, 0.4));
+    d = await dimension(page);
+    assert.ok(d.placementsByBaseId[baseId].labelPosition);
+    await button(page, 'Confirmar posição').click();
+    await button(page, 'Duplicar').click();
+    await page.waitForFunction(
+      () =>
+        Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)
+          .length === 2
+    );
+    const duplicate = await dimension(page, 1);
+    assert.notDeepEqual(duplicate.placementsByBaseId[baseId].a, d.placementsByBaseId[baseId].a);
+    await button(page, 'Excluir cota').click();
+    await button(page, 'Desfazer').click();
+    assert.equal(
+      await page.evaluate(
+        () =>
+          Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)
+            .length
+      ),
+      2
+    );
+    await button(page, 'Refazer').click();
+    assert.equal(
+      await page.evaluate(
+        () =>
+          Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)
+            .length
+      ),
+      1
+    );
+    await page.screenshot({ path: 'artifacts/editor-cotas-mobile-revisado.png' });
+    await button(page, 'Fechar').click();
+    await page.evaluate(() => window.editorTest.open());
+    assert.equal((await dimension(page)).id, d.id);
+  }));
+
+test('croqui visualizado recebe cotas próprias e exportação usa o fundo que está aberto', async () =>
+  fixture(
+    async (page) => {
+      await button(page, 'Adicionar cota').click();
+      const original = await dimension(page);
+      const originalBase = Object.keys(original.placementsByBaseId)[0];
+      const sketchId = await page.evaluate(() => window.editorTest.addSketch());
+      await page.locator('.measurement-photo-options summary').click();
+      await page
+        .getByRole('combobox', { name: 'Original ou croqui', exact: true })
+        .selectOption(sketchId);
+      await button(page, 'Posicionar nesta imagem').click();
+      await button(page, 'Confirmar posição').click();
+      assert.equal(
+        await page.evaluate(
+          () =>
+            window.editorTest.getSession().measurementPhotos[window.editorTest.photoId].activeBaseId
+        ),
+        originalBase
+      );
+      await page
+        .getByRole('combobox', { name: 'Medida para adicionar', exact: true })
+        .selectOption('wall_2_length');
+      await button(page, 'Adicionar cota').click();
+      await button(page, 'Confirmar posição').click();
+      const second = await dimension(page, 1);
+      assert.deepEqual(Object.keys(second.placementsByBaseId), [sketchId]);
+      const exported = await page.evaluate(async (id) => {
+        const { composeMeasurementPhoto } =
+          await import('/js/app/adapters/measurementPhotoExportAdapter.js');
+        const { getSession, photoId, controller } = window.editorTest;
+        const blob = await composeMeasurementPhoto(getSession(), photoId, controller.media, {
+          baseId: id,
+        });
+        const img = await window.createImageBitmap(blob);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        return { type: blob.type, pixel: [...ctx.getImageData(5, 5, 1, 1).data] };
+      }, sketchId);
+      assert.equal(exported.type, 'image/png');
+      assert.deepEqual(exported.pixel, [188, 221, 238, 255]);
+      await page
+        .getByRole('combobox', { name: 'Original ou croqui', exact: true })
+        .selectOption(originalBase);
+      assert.deepEqual(
+        (await dimension(page)).placementsByBaseId[originalBase],
+        original.placementsByBaseId[originalBase]
+      );
+    },
+    { viewport: { width: 1100, height: 850 } }
+  ));
+
+test('confirmar informa sucesso junto ao botão, permite concluir e preserva a confirmação ao reabrir', async () =>
+  fixture(async (page) => {
+    await button(page, 'Adicionar cota').click();
+    await page.evaluate(() => {
+      const c = window.editorTest.controller;
+      const save = c.save.bind(c);
+      c.save = async () => {
+        throw new Error('Falha de gravação de teste');
+      };
+      window.editorTest.restoreSave = () => {
+        c.save = save;
+      };
+    });
+    await button(page, 'Confirmar posição').click();
+    await page.getByRole('status').filter({ hasText: 'Falha de gravação de teste' }).waitFor();
+    assert.equal(Object.values((await dimension(page)).placementsByBaseId)[0].confirmed, false);
+    assert.equal(await button(page, 'Confirmar posição').isEnabled(), true);
+    await page.evaluate(() => window.editorTest.restoreSave());
+    await button(page, 'Confirmar posição').click();
+    await page.getByRole('button', { name: 'Posição confirmada', exact: true }).waitFor();
+    assert.equal(await button(page, 'Confirmar posição').isDisabled(), true);
+    assert.match(
+      await page.locator('.measurement-photo-editor [role="status"]').textContent(),
+      /confirmada e salva/
+    );
+    await button(page, 'Concluir edição').click();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    await page.evaluate(() => window.editorTest.open());
+    assert.equal(Object.values((await dimension(page)).placementsByBaseId)[0].confirmed, true);
+    assert.equal(await button(page, 'Confirmar posição').textContent(), 'Posição confirmada');
+  }));
+
+test('editor inicia no topo ao abrir ou trocar a imagem e preserva a posição ao atualizar', async () => {
+  for (const width of [390, 1280])
+    await fixture(
+      async (page) => {
+        const editor = page.locator('.measurement-photo-editor');
+        assert.equal(await editor.evaluate((el) => el.scrollTop), 0);
+        const sketchId = await page.evaluate(() => window.editorTest.addSketch());
+        await page.locator('.measurement-photo-options summary').click();
+        const previous = await editor.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop;
+        });
+        assert.ok(previous > 0);
+        await page.evaluate(() => window.editorTest.editor.refresh());
+        assert.equal(
+          await editor.evaluate((el) => el.scrollTop),
+          previous,
+          'atualizar a mesma imagem mantém posição'
+        );
+        await page
+          .getByRole('combobox', { name: 'Original ou croqui', exact: true })
+          .selectOption(sketchId);
+        await page.waitForFunction(
+          () => !document.querySelector('[data-action-label="Fechar"]').disabled
+        );
+        assert.equal(await editor.evaluate((el) => el.scrollTop), 0, 'outra imagem começa no topo');
+        await editor.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        await page.evaluate(async () => {
+          window.editorTest.editor.close();
+          window.editorTest.editor = await window.editorTest.open();
+        });
+        assert.equal(await editor.evaluate((el) => el.scrollTop), 0, 'reabertura começa no topo');
+      },
+      { viewport: { width, height: 500 } }
+    );
+});

@@ -5,12 +5,93 @@
 
 import { hydrateSession, SESSION_SCHEMA_VERSION } from './session.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { resolveCanonicalMeasureId } from './measureIds.js';
+
+// Strip embedded raster bytes recursively, including conflict variants and snapshots.
+export function stripEmbeddedMedia(value) {
+  if (typeof value === 'string' && /^data:image\//i.test(value.trim())) return '';
+  if (Array.isArray(value)) return value.map(stripEmbeddedMedia);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, stripEmbeddedMedia(item)])
+    );
+  return value;
+}
 
 export const SESSION_FILE_FORMAT = 'asbuildo-session-v1';
 export const STORAGE_KEY = 'asbuildo_session_v1';
 /** Chave antiga (sessionStorage) — migrada uma vez para localStorage. */
 export const LEGACY_SESSION_STORAGE_KEY = 'asbuildo_session_v1';
 export { SESSION_SCHEMA_VERSION };
+
+/** @typedef {{ kind: 'wide'|'clarified'|'attachment'|'legacyWide', id: string, stepId?: string }} DeletedMedia */
+
+/** @param {unknown} value @returns {DeletedMedia[]} */
+export function normalizeDeletedMedia(value) {
+  if (!Array.isArray(value)) return [];
+  const unique = new Map();
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    if (!['wide', 'clarified', 'attachment', 'legacyWide'].includes(item.kind)) continue;
+    if (typeof item.id !== 'string' || !item.id.trim() || item.id.length > 500) continue;
+    const entry = { kind: item.kind, id: item.id };
+    if (item.kind === 'attachment') {
+      if (typeof item.stepId !== 'string' || !item.stepId.trim() || item.stepId.length > 500)
+        continue;
+      entry.stepId = resolveCanonicalMeasureId(item.stepId);
+      if (typeof entry.stepId !== 'string') continue;
+    }
+    if (item.kind === 'legacyWide' && item.id !== 'wide_legacy') continue;
+    unique.set(JSON.stringify(entry), entry);
+  }
+  return [...unique.values()];
+}
+
+/** Aplica somente exclusões explícitas; lista ausente/vazia nunca exclui mídia.
+ * @param {object|null|undefined} session
+ * @param {unknown} deletedMedia
+ */
+export function applyDeletedMedia(session, deletedMedia) {
+  if (!session || typeof session !== 'object') return session;
+  const removed = normalizeDeletedMedia([
+    ...(session.mediaTombstones || []),
+    ...normalizeDeletedMedia(deletedMedia),
+  ]);
+  if (!removed.length) return session;
+  const wide = new Set(removed.filter((r) => r.kind === 'wide').map((r) => r.id));
+  const clarified = new Set(removed.filter((r) => r.kind === 'clarified').map((r) => r.id));
+  const list = Array.isArray(session.widePhotos) ? session.widePhotos : [];
+  const widePhotos = list.filter((p) => !wide.has(p?.id));
+  const measures = { ...(session.measures || {}) };
+  for (const r of removed) {
+    if (r.kind !== 'attachment' || !r.stepId) continue;
+    for (const [stepId, entry] of Object.entries(measures)) {
+      if (resolveCanonicalMeasureId(stepId) !== r.stepId) continue;
+      measures[stepId] = {
+        ...entry,
+        attachments: (Array.isArray(entry?.attachments) ? entry.attachments : []).filter(
+          (a) => a?.id !== r.id
+        ),
+      };
+    }
+  }
+  const clearLegacy = removed.some((r) => r.kind === 'legacyWide');
+  return {
+    ...session,
+    mediaTombstones: removed,
+    widePhotos,
+    clarifiedPhotos: (Array.isArray(session.clarifiedPhotos) ? session.clarifiedPhotos : []).filter(
+      (p) => !clarified.has(p?.id)
+    ),
+    measures,
+    ...(clearLegacy || list.length !== widePhotos.length
+      ? {
+          widePhotoDataUrl: clearLegacy ? null : widePhotos[0]?.dataUrl || null,
+          widePhotoName: clearLegacy ? null : widePhotos[0]?.fileName || null,
+        }
+      : {}),
+  };
+}
 
 /**
  * Monta o payload do arquivo de sessão (o que o usuário baixa/envia).
@@ -32,7 +113,9 @@ export function buildSessionFile(session, opts = {}) {
       if (!m || typeof m !== 'object') continue;
       measures[k] = {
         ...m,
-        attachments: keepPhotoMeta ? (m.attachments || []).map(stripBytes) : [],
+        attachments: keepPhotoMeta
+          ? (m.attachments || []).map(stripBytes)
+          : (m.attachments || []).filter((a) => a.measurementPhotoId).map(stripBytes),
       };
     }
     body = {
@@ -48,6 +131,7 @@ export function buildSessionFile(session, opts = {}) {
       measures,
     };
   }
+  if (!includePhoto) body = stripEmbeddedMedia(body);
   return {
     format: SESSION_FILE_FORMAT,
     app: 'asbuildo',
@@ -93,21 +177,24 @@ export function shouldPruneStoredMedia(rawSession, opts = {}) {
  * @param {object|null|undefined} incoming
  * @param {Map<string, object>} prevById
  */
-function restorePhotoBytes(incoming, prevById) {
+function restorePhotoBytes(incoming, prevById, keepPhotoMeta = false) {
   if (!incoming || typeof incoming !== 'object') return null;
+  if (incoming.measurementPhotoId) return { ...incoming, dataUrl: '' };
   const id = typeof incoming.id === 'string' ? incoming.id : '';
   const dataUrl = isSafeImageDataUrl(incoming.dataUrl)
     ? incoming.dataUrl
     : (id && prevById.get(id)?.dataUrl) || null;
-  if (!isSafeImageDataUrl(dataUrl)) return null;
-  return { ...incoming, dataUrl };
+  if (!isSafeImageDataUrl(dataUrl)) {
+    return keepPhotoMeta && id ? { ...prevById.get(id), ...incoming, dataUrl: '' } : null;
+  }
+  return { ...(id ? prevById.get(id) : {}), ...incoming, dataUrl };
 }
 
 /**
  * @param {unknown} incomingList
  * @param {unknown} previousList
  */
-function mergePhotoList(incomingList, previousList) {
+function mergePhotoList(incomingList, previousList, keepUnlisted = false, keepPhotoMeta = false) {
   /** @type {Map<string, object>} */
   const prevById = new Map();
   if (Array.isArray(previousList)) {
@@ -117,10 +204,19 @@ function mergePhotoList(incomingList, previousList) {
   }
   /** @type {object[]} */
   const out = [];
-  if (!Array.isArray(incomingList)) return out;
-  for (const p of incomingList) {
-    const restored = restorePhotoBytes(p, prevById);
+  const incoming = Array.isArray(incomingList) ? incomingList : [];
+  const incomingIds = new Set(incoming.map((p) => p?.id).filter(Boolean));
+  for (const p of incoming) {
+    const restored = restorePhotoBytes(p, prevById, keepPhotoMeta);
     if (restored) out.push(restored);
+  }
+  if (keepUnlisted) {
+    for (const [id, photo] of prevById) {
+      if (!incomingIds.has(id)) {
+        const restored = restorePhotoBytes(photo, prevById, keepPhotoMeta);
+        if (restored) out.push(restored);
+      }
+    }
   }
   return out;
 }
@@ -130,11 +226,23 @@ function mergePhotoList(incomingList, previousList) {
  * @param {object|null|undefined} previousMeasures
  * @param {boolean} prune
  */
-function mergeMeasureAttachments(incomingMeasures, previousMeasures, prune) {
+function mergeMeasureAttachments(
+  incomingMeasures,
+  previousMeasures,
+  prune,
+  keepUnlisted = false,
+  keepPhotoMeta = false
+) {
   const inc = incomingMeasures && typeof incomingMeasures === 'object' ? incomingMeasures : {};
   const prev = previousMeasures && typeof previousMeasures === 'object' ? previousMeasures : {};
   /** @type {Record<string, object>} */
   const out = { ...inc };
+  if (keepUnlisted) {
+    for (const [stepId, entry] of Object.entries(prev)) {
+      if (!(stepId in inc) && Array.isArray(entry?.attachments) && entry.attachments.length)
+        out[stepId] = entry;
+    }
+  }
   for (const [stepId, entry] of Object.entries(inc)) {
     if (!entry || typeof entry !== 'object') continue;
     if (!prune) {
@@ -145,6 +253,13 @@ function mergeMeasureAttachments(incomingMeasures, previousMeasures, prune) {
       continue;
     }
     const prevAtt = Array.isArray(prev[stepId]?.attachments) ? prev[stepId].attachments : [];
+    if (keepUnlisted) {
+      out[stepId] = {
+        ...entry,
+        attachments: mergePhotoList(entry.attachments, prevAtt, true, keepPhotoMeta),
+      };
+      continue;
+    }
     /** @type {Map<string, object>} */
     const prevById = new Map();
     for (const a of prevAtt) {
@@ -153,7 +268,7 @@ function mergeMeasureAttachments(incomingMeasures, previousMeasures, prune) {
     const incomingAtt = Array.isArray(entry.attachments) ? entry.attachments : [];
     const attachments = [];
     for (const a of incomingAtt) {
-      const restored = restorePhotoBytes(a, prevById);
+      const restored = restorePhotoBytes(a, prevById, keepPhotoMeta);
       if (restored) attachments.push(restored);
     }
     out[stepId] = { ...entry, attachments };
@@ -166,12 +281,40 @@ function mergeMeasureAttachments(incomingMeasures, previousMeasures, prune) {
  * não apaga mídia (cota / auto-sync).
  * @param {object|null|undefined} incoming
  * @param {object|null|undefined} previous
- * @param {{ prune?: boolean }} [opts]
+ * @param {{ prune?: boolean, merge?: boolean, keepPhotoMeta?: boolean }} [opts]
  */
 export function mergeStoredSessionMedia(incoming, previous, opts = {}) {
   const src = incoming && typeof incoming === 'object' ? incoming : {};
   const prev = previous && typeof previous === 'object' ? previous : null;
   const prune = opts.prune === true;
+  if (opts.merge === true && prev) {
+    const widePhotos = mergePhotoList(
+      src.widePhotos,
+      prev.widePhotos,
+      true,
+      opts.keepPhotoMeta === true
+    );
+    return {
+      ...src,
+      widePhotos,
+      clarifiedPhotos: mergePhotoList(
+        src.clarifiedPhotos,
+        prev.clarifiedPhotos,
+        true,
+        opts.keepPhotoMeta === true
+      ),
+      measures: mergeMeasureAttachments(
+        src.measures,
+        prev.measures,
+        true,
+        true,
+        opts.keepPhotoMeta === true
+      ),
+      widePhotoDataUrl:
+        widePhotos[0]?.dataUrl || src.widePhotoDataUrl || prev.widePhotoDataUrl || null,
+      widePhotoName: widePhotos[0]?.fileName || src.widePhotoName || prev.widePhotoName || null,
+    };
+  }
   if (!prune && prev) {
     return {
       ...src,
@@ -257,7 +400,10 @@ export function buildLibraryBackup(sessions, opts = {}) {
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     note:
-      'Backup completo da biblioteca Asbuildo. Restaure pelo app (Central de recuperação → ' +
+      (includeMedia
+        ? 'Backup com mídia da biblioteca Asbuildo. '
+        : 'Backup de metadados da biblioteca Asbuildo, sem fotos. ') +
+      'Restaure pelo app (Central de recuperação → ' +
       'Restaurar backup) — cada ambiente entra como NOVO, sem sobrescrever os existentes.',
     sessions: list.map((s) => buildSessionFile(s, { includePhoto: includeMedia }).session),
     libraryMeta: list.map((s) => {
@@ -359,6 +505,13 @@ export function parseLibraryBackup(raw) {
  *          | { ok: false, error: string }}
  */
 export function parseSessionFile(raw) {
+  try {
+    return parseSessionFileChecked(raw);
+  } catch (error) {
+    return { ok: false, error: error.message, code: error.code || 'INVALID_SESSION' };
+  }
+}
+function parseSessionFileChecked(raw) {
   let data;
   try {
     data = typeof raw === 'string' ? JSON.parse(raw) : raw;

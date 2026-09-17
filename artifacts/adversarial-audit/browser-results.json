@@ -1,0 +1,44 @@
+[
+  {
+    "id": "review-conflict",
+    "conflictCount": 1,
+    "visibleWarning": false,
+    "resolutionButtons": 0
+  },
+  {
+    "id": "project-notes-reload",
+    "value": ""
+  },
+  {
+    "id": "tab-rename-receive",
+    "a": "Nome novo na aba A",
+    "b": "Auditoria"
+  },
+  {
+    "id": "tab-rename-overwrite",
+    "stored": "Auditoria"
+  },
+  {
+    "id": "project-i18n",
+    "text": "Projeto · o que vou levantar\nProjeto deste local\nLevantamento completo\nProjeto adversarial\nComo organizar os projetos?\nNome do projeto\n\nLevantamento completo · Usa o roteiro e o modo escolhidos abaixo.\n\nLimites, referências e decisões do projeto\n+ No"
+  },
+  {
+    "id": "viewport-wizard",
+    "width": 390,
+    "scroll": 390
+  },
+  {
+    "id": "viewport-list",
+    "width": 390,
+    "scroll": 390
+  },
+  {
+    "id": "viewport-pro",
+    "width": 390,
+    "scroll": 390
+  },
+  {
+    "id": "page-errors",
+    "errors": []
+  }
+]

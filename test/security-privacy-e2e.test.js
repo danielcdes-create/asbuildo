@@ -48,12 +48,12 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
       summary: 'Ambiente com bancada.',
       confidence: 0.9,
       elements: {
-        wall: { present: true, count: 4 },
-        width: { present: true, count: 1 },
-        counter: { present: true, count: 1 },
+        wall: { present: true, count: 4, notes: '' },
+        width: { present: true, count: 1, notes: '' },
+        counter: { present: true, count: 1, notes: '' },
       },
       omitModules: [],
-      suggestedProfileId: 'essential',
+      suggestedProfileId: 'generic',
     };
     const server = createAsbuildoServer({
       sessionToken: 'privacy-e2e-secret',
@@ -93,6 +93,11 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
         saveSessionToLibrary(session);
       }, PHOTO);
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => {
+        document.getElementById('onboarding-dialog')?.close?.();
+        document.body.removeAttribute('inert');
+      });
+      await page.locator('#ai-scope-panel > summary').click();
       await page.waitForSelector('#btn-ai-pipeline');
       assert.equal(await page.isChecked('[data-module="counter"]'), false);
 
@@ -106,7 +111,11 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
 
       page.once('dialog', (dialog) => dialog.accept());
       await page.click('#btn-ai-pipeline');
-      await page.waitForSelector('#ai-scope-summary:not(.hidden)');
+      await page.waitForSelector('#ai-scope-summary:not(.hidden)').catch(async (error) => {
+        throw new Error(
+          error.message + '\nSTATUS: ' + (await page.textContent('#ai-scope-status'))
+        );
+      });
       await page.waitForFunction(() =>
         document
           .querySelector('#ai-scope-summary')

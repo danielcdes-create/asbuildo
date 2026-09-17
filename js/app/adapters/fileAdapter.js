@@ -1,3 +1,8 @@
+import {
+  buildMeasurementPhotoBackup,
+  downloadMeasurementBlob,
+} from './measurementPhotoExportAdapter.js';
+import { createMeasurementMediaAdapter } from './measurementMediaAdapter.js';
 /**
  * Adaptador de ficheiros (import/export de sessão).
  */
@@ -12,7 +17,7 @@ import {
 } from '../../domain/sessionFile.js';
 
 /** Teto de import (IMP-SIZE): evita DoS de memória no FileReader. */
-export const MAX_SESSION_IMPORT_BYTES = 12 * 1024 * 1024;
+export const MAX_SESSION_IMPORT_BYTES = 150 * 1024 * 1024;
 
 /**
  * @param {number} maxBytes
@@ -43,6 +48,24 @@ export function createFileAdapter(deps = {}) {
      * @param {{ includeMedia?: boolean }} [opts]
      */
     downloadLibraryBackup(sessions, opts = {}) {
+      if (
+        opts.includeMedia &&
+        sessions.some((s) => Object.keys(s.measurementPhotoAssets || {}).length)
+      )
+        return (async () => {
+          const body = JSON.parse(serializeLibraryBackup(sessions, opts)),
+            media = createMeasurementMediaAdapter();
+          body.measurementMediaAssets = [];
+          for (const session of sessions) {
+            const envelope = await buildMeasurementPhotoBackup(session, media);
+            body.measurementMediaAssets.push(...envelope.measurementMediaAssets);
+          }
+          const blob = new Blob([JSON.stringify(body)], { type: 'application/json' });
+          if (blob.size > MAX_SESSION_IMPORT_BYTES)
+            throw new Error('Backup acima do limite de importação de 150 MiB.');
+          downloadMeasurementBlob(blob, libraryBackupFileName());
+          return { ok: true };
+        })().catch((error) => ({ ok: false, error: error.message }));
       try {
         const text = serializeLibraryBackup(sessions, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
@@ -69,6 +92,16 @@ export function createFileAdapter(deps = {}) {
      * @param {{ includePhoto?: boolean }} [opts]
      */
     downloadSessionFile(session, opts = {}) {
+      if (opts.includePhoto && Object.keys(session.measurementPhotoAssets || {}).length)
+        return buildMeasurementPhotoBackup(session, createMeasurementMediaAdapter())
+          .then((body) => {
+            downloadMeasurementBlob(
+              new Blob([JSON.stringify(body)], { type: 'application/json' }),
+              sessionFileName(session)
+            );
+            return { ok: true };
+          })
+          .catch((error) => ({ ok: false, error: error.message }));
       try {
         const text = serializeSessionFile(session, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });

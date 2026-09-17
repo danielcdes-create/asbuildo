@@ -16,7 +16,7 @@ import {
   buildAnalysisSystemPrompt,
   buildAnalysisUserPrompt,
 } from './aiPrompts.js';
-import { parseAnalysisResponse } from './aiScope.js';
+import { parseAnalysisResponse, SCOPE_ANALYSIS_SCHEMA } from './aiScope.js';
 import { PROFILES } from './profiles.js';
 import { imageValidationMessage, inspectImageDataUrl, isSafeImageDataUrl } from './mediaPolicy.js';
 
@@ -279,7 +279,11 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
     '/chat/completions',
     {
       model: cfg.chatModel,
-      temperature: 0.2,
+      temperature: 0,
+      response_format: {
+        type: 'json_schema',
+        json_schema: { name: 'asbuildo_scope', strict: true, schema: SCOPE_ANALYSIS_SCHEMA },
+      },
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content },
@@ -288,8 +292,7 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
     opts
   );
 
-  const text =
-    data?.choices?.[0]?.message?.content || data?.choices?.[0]?.message?.reasoning_content || '';
+  const text = data?.choices?.[0]?.message?.content || '';
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error('Análise IA sem conteúdo de texto.');
   }
@@ -368,4 +371,79 @@ export async function runPhotoScopePipeline(photoDataUrls, opts = {}) {
       analysis: null,
     };
   }
+}
+
+/** Strict editing: exactly one documented JSON request. Never falls back to text generation. */
+export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
+  const cfg = resolveConfig(opts);
+  if (!cfg.configured)
+    throw Object.assign(new Error(missingKeyMessage()), { code: 'XAI_NOT_CONFIGURED' });
+  const { MEASUREMENT_LINE_DRAWING_PROMPT_V1 } = await import('./aiPrompts.js');
+  const response = await resolveFetch(opts)(`${allowedBaseUrl(cfg)}/images/edits`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+    body: JSON.stringify({
+      model: cfg.imageModel,
+      prompt: MEASUREMENT_LINE_DRAWING_PROMPT_V1,
+      image: { url: requireSafeImage(dataUrl), type: 'image_url' },
+      n: 1,
+      response_format: 'b64_json',
+    }),
+  });
+  if (!response.ok)
+    throw Object.assign(new Error(`A edição Imagine falhou (${response.status}).`), {
+      code: 'XAI_EDIT_REJECTED',
+    });
+  const max = 17 * 1024 * 1024;
+  if (Number(response.headers.get('content-length')) > max)
+    throw new Error('Resposta Imagine acima do limite.');
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Resposta Imagine vazia.');
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel();
+        throw new Error('Resposta Imagine acima do limite.');
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error('Resposta Imagine inválida.');
+  }
+  const base64 = body?.data?.[0]?.b64_json;
+  if (typeof base64 !== 'string') throw new Error('Imagine não retornou imagem base64.');
+  const prefix = base64.startsWith('iVBOR')
+    ? 'image/png'
+    : base64.startsWith('/9j/')
+      ? 'image/jpeg'
+      : base64.startsWith('UklG')
+        ? 'image/webp'
+        : null;
+  const image = inspectImageDataUrl(`data:${prefix};base64,${base64}`, {
+    maxBytes: 12 * 1024 * 1024,
+  });
+  if (!image.ok) throw new Error('Raster Imagine inválido ou excessivo.');
+  return {
+    dataUrl: image.dataUrl,
+    modelRequested: cfg.imageModel,
+    modelReturned: typeof body.model === 'string' ? body.model : null,
+    promptVersion: 'measurement-line-drawing-v1',
+  };
 }

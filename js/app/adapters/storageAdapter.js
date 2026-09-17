@@ -4,6 +4,7 @@
 
 import {
   bootstrapLibrary,
+  sessionStorageKey,
   saveSessionToLibrary,
   upsertSessionInLibrary,
   loadLibrary,
@@ -32,6 +33,7 @@ import {
   deleteSessionSnapshot,
   restoreSnapshotAsNewEnvironment,
 } from '../../domain/sessionHistory.js';
+import { prepareLegacyMedia } from './legacyMediaAdapter.js';
 
 export function createStorageAdapter(deps = {}) {
   const local = deps.local ?? undefined;
@@ -43,6 +45,11 @@ export function createStorageAdapter(deps = {}) {
     upsertSessionInLibrary: (session, store) => upsertSessionInLibrary(session, store ?? local),
     loadLibrary: (store) => loadLibrary(store ?? local),
     loadSessionById: (id, store) => loadSessionById(id, store ?? local),
+    readSessionRaw: (id) => (local ?? globalThis.localStorage)?.getItem(sessionStorageKey(id)),
+    prepareSessionMedia: async (id) => {
+      const raw = (local ?? globalThis.localStorage)?.getItem(sessionStorageKey(id));
+      if (raw) await prepareLegacyMedia(JSON.parse(raw));
+    },
     setActiveSessionId: (id, store) => setActiveSessionId(id, store ?? local),
     deleteSessionFromLibrary: (id, store) => deleteSessionFromLibrary(id, store ?? local),
     renameLibraryEntry: (id, title, store) => renameLibraryEntry(id, title, store ?? local),
@@ -62,7 +69,7 @@ export function createStorageAdapter(deps = {}) {
       }),
     mergeImportedSession: (localSession, imported) => mergeImportedSession(localSession, imported),
     replaceSessionInLibrary: (session, store) => replaceSessionInLibrary(session, store ?? local),
-    importSessionAsNew: (session, store) => importSessionAsNew(session, store ?? local),
+    importSessionAsNew: (session, store, opts) => importSessionAsNew(session, store ?? local, opts),
     reindexOrphanSessionBodies: (store) => reindexOrphanSessionBodies(store ?? local),
     estimateAsbuildoStorage: (store) => estimateAsbuildoStorage(store ?? local),
     evaluateStoragePressure,

@@ -12,7 +12,7 @@ import { resolveCanonicalMeasureId } from './measureIds.js';
 import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
 import { normalizeDesignMm } from './designCompare.js';
 
-/** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'} PointMapState */
+/** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'|'unmeasured'} PointMapState */
 
 /**
  * Motivos de N/A / deferir.
@@ -27,7 +27,7 @@ import { normalizeDesignMm } from './designCompare.js';
  * @param {string|number|null|undefined} r3
  * @param {Partial<import('./settings.js').ProjectSettings>|null|undefined} settingsLike
  * @param {number} [toleranceMm]
- * @param {{ sampleMode?: 'repeat'|'spatial' }} [previewOpts]
+ * @param {{ sampleMode?: 'repeat'|'spatial', allowNegative?: boolean }} [previewOpts]
  */
 export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm, previewOpts = {}) {
   const settings = createProjectSettings(settingsLike || {});
@@ -40,6 +40,7 @@ export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm, pr
     unit: settings.unit,
     locale: settings.locale,
     defaultUnit: settings.unit,
+    allowNegative: Boolean(previewOpts.allowNegative),
   };
   /** @type {(number|null)[]} */
   const parsed = [r1, r2, r3].map((raw) => {
@@ -111,7 +112,10 @@ export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm, pr
   }
 
   // 3 leituras: path canônico
-  const triple = finalizeTriple(parsed[0], parsed[1], parsed[2], tol, undefined, { sampleMode });
+  const triple = finalizeTriple(parsed[0], parsed[1], parsed[2], tol, undefined, {
+    sampleMode,
+    allowNegative: previewOpts.allowNegative,
+  });
   /** @type {number|null} */
   let suspectIndex = null;
   if (triple.suspectSpread && triple.readingsMm?.length === 3) {
@@ -157,6 +161,7 @@ export function previewLiveTriple(r1, r2, r3, settingsLike = {}, toleranceMm, pr
 export function classifyPointMapState(entry, opts = {}) {
   if (opts.isCurrent) return 'current';
   if (!entry) return 'pending';
+  if (entry.status === 'unmeasured') return 'unmeasured';
   if (entry.status === 'later' || entry.measureLater) return 'later';
   if (entry.notApplicable || entry.status === 'absent') return 'na';
   if (entry.needsRecollect || entry.status === 'recollect') return 'recollect';
@@ -177,6 +182,7 @@ export function pointMapStateClass(state) {
     case 'done':
       return 'point-state-ok';
     case 'recollect':
+    case 'unmeasured':
       return 'point-state-warn';
     case 'na':
       return 'point-state-na';
@@ -287,15 +293,23 @@ export function setMeasureInstrument(session, measureId, instrument) {
  * Lista pendências de revisão (recoleta, medir depois, obrigatórios vazios).
  * @param {import('./session.js').Session} session
  * @param {{ id: string, title?: string, required?: boolean, section?: string }[]} measureSteps
- * @returns {{ id: string, kind: 'recollect'|'later'|'missing', title: string, section: string }[]}
+ * @returns {{ id: string, kind: 'recollect'|'unmeasured'|'later'|'missing', title: string, section: string }[]}
  */
 export function listReviewPendencies(session, measureSteps) {
-  /** @type {{ id: string, kind: 'recollect'|'later'|'missing', title: string, section: string }[]} */
+  /** @type {{ id: string, kind: 'recollect'|'unmeasured'|'later'|'missing', title: string, section: string }[]} */
   const out = [];
   for (const m of measureSteps || []) {
     const e = session?.measures?.[m.id];
     const title = m.title || m.id;
     const section = m.section || '';
+    if (Object.values(session.measureConflicts || {}).some((c) => c.measureId === m.id)) {
+      out.push({ id: m.id, kind: 'recollect', title: 'CONFLITO / CONFLICT: ' + title, section });
+      continue;
+    }
+    if (e?.status === 'unmeasured') {
+      out.push({ id: m.id, kind: 'unmeasured', title, section });
+      continue;
+    }
     if (e?.status === 'later' || e?.measureLater) {
       out.push({ id: m.id, kind: 'later', title, section });
       continue;
@@ -312,7 +326,7 @@ export function listReviewPendencies(session, measureSteps) {
     }
   }
   // prioridade: recollect → later → missing
-  const rank = { recollect: 0, later: 1, missing: 2 };
+  const rank = { recollect: 0, unmeasured: 1, later: 2, missing: 3 };
   out.sort((a, b) => rank[a.kind] - rank[b.kind]);
   return out;
 }

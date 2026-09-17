@@ -1,3 +1,4 @@
+import { revisionAwareStore } from './helpers/revisionAwareStore.js';
 /**
  * Store Mongo in-memory (mesma interface do sync-store em disco).
  */
@@ -16,7 +17,11 @@ const TINY_PNG_B =
 function matchFilter(filter, doc) {
   if (!filter || Object.keys(filter).length === 0) return true;
   if (filter.sessionId !== undefined && doc.sessionId !== filter.sessionId) return false;
-  if (filter._id && typeof filter._id === 'object' && filter._id.$nin) {
+  if (filter.kind !== undefined && doc.kind !== filter.kind) return false;
+  if (filter.stepId !== undefined && doc.stepId !== filter.stepId) return false;
+  if (filter._id && typeof filter._id === 'object' && filter._id.$in) {
+    if (!filter._id.$in.includes(doc._id)) return false;
+  } else if (filter._id && typeof filter._id === 'object' && filter._id.$nin) {
     if (filter._id.$nin.includes(doc._id)) return false;
   } else if (filter._id !== undefined) {
     if (doc._id !== filter._id) return false;
@@ -32,7 +37,7 @@ function matchFilter(filter, doc) {
   return true;
 }
 
-function memoryDb() {
+function memoryDb({ transactional = false } = {}) {
   const maps = {
     sessions: new Map(),
     media: new Map(),
@@ -40,11 +45,21 @@ function memoryDb() {
     snapshots: new Map(),
     catalog: new Map(),
   };
+  const operations = [];
+  let failure = null;
+  function record(name, operation, opts) {
+    operations.push({ name, operation, hasSession: Boolean(opts?.session) });
+    if (failure?.name === name && failure?.operation === operation) {
+      failure = null;
+      throw new Error('injected Mongo failure');
+    }
+  }
   function collection(name) {
     if (!maps[name]) maps[name] = new Map();
     const map = maps[name];
     return {
       find(filter = {}, opts = {}) {
+        record(name, 'find', opts);
         let rows = [...map.values()].filter((d) => matchFilter(filter, d));
         if (opts.projection && opts.projection.body === 0) {
           rows = rows.map((d) => {
@@ -64,11 +79,16 @@ function memoryDb() {
             });
             return api;
           },
+          limit(count) {
+            rows = rows.slice(0, count);
+            return api;
+          },
           toArray: async () => rows,
         };
         return api;
       },
       async findOne(filter, opts = {}) {
+        record(name, 'findOne', opts);
         const doc = [...map.values()].find((d) => matchFilter(filter, d)) || null;
         if (!doc) return null;
         if (opts.projection) {
@@ -86,24 +106,28 @@ function memoryDb() {
         }
         return doc;
       },
-      async replaceOne(_filter, doc) {
+      async replaceOne(_filter, doc, opts = {}) {
+        record(name, 'replaceOne', opts);
         map.set(doc._id, { ...doc });
         return { acknowledged: true };
       },
-      async updateOne(filter, update) {
+      async updateOne(filter, update, opts = {}) {
+        record(name, 'updateOne', opts);
         const doc = [...map.values()].find((d) => matchFilter(filter, d));
         if (!doc) return { matchedCount: 0 };
         Object.assign(doc, update.$set || {});
         map.set(doc._id, doc);
         return { matchedCount: 1 };
       },
-      async deleteOne(filter) {
+      async deleteOne(filter, opts = {}) {
+        record(name, 'deleteOne', opts);
         const doc = [...map.values()].find((d) => matchFilter(filter, d));
         if (!doc) return { deletedCount: 0 };
         map.delete(doc._id);
         return { deletedCount: 1 };
       },
-      async deleteMany(filter) {
+      async deleteMany(filter, opts = {}) {
+        record(name, 'deleteMany', opts);
         let n = 0;
         for (const [id, doc] of [...map.entries()]) {
           if (matchFilter(filter, doc)) {
@@ -119,7 +143,45 @@ function memoryDb() {
       },
     };
   }
-  return { collection };
+  const db = {
+    collection,
+    maps,
+    operations,
+    failNext(name, operation) {
+      failure = { name, operation };
+    },
+  };
+  if (transactional) {
+    db.client = {
+      startSession() {
+        return {
+          async withTransaction(work, options) {
+            assert.equal(options.readConcern.level, 'snapshot');
+            assert.equal(options.writeConcern.w, 'majority');
+            const before = new Map(
+              Object.entries(maps).map(([name, map]) => [
+                name,
+                globalThis.structuredClone([...map]),
+              ])
+            );
+            try {
+              return await work();
+            } catch (error) {
+              for (const [name, rows] of before) {
+                maps[name].clear();
+                for (const [id, row] of rows) maps[name].set(id, row);
+              }
+              throw error;
+            }
+          },
+          async endSession() {
+            operations.push({ operation: 'endSession' });
+          },
+        };
+      },
+    };
+  }
+  return db;
 }
 
 describe('mongo-store CRUD', () => {
@@ -127,7 +189,7 @@ describe('mongo-store CRUD', () => {
   let store;
 
   before(async () => {
-    store = await createMongoStore({ db: memoryDb() });
+    store = revisionAwareStore(await createMongoStore({ db: memoryDb() }));
   });
 
   it('put/get/library/delete; includePhoto=false omite data:image', async () => {
@@ -138,13 +200,16 @@ describe('mongo-store CRUD', () => {
     assert.equal(withPhoto.ok, true);
     session = withPhoto.session;
 
-    const put = await store.putSession(buildSessionFile(session, { includePhoto: true }), {
-      libraryMeta: {
-        title: 'Cozinha Atlas',
-        projectId: 'proj_silva_casa',
-        projectName: 'Casa Silva',
-      },
-    });
+    const put = await store.putSession(
+      { ...buildSessionFile(session, { includePhoto: true }), expectedServerRevision: 0 },
+      {
+        libraryMeta: {
+          title: 'Cozinha Atlas',
+          projectId: 'proj_silva_casa',
+          projectName: 'Casa Silva',
+        },
+      }
+    );
     assert.equal(put.ok, true, put.error);
     assert.equal(put.id, session.id);
 
@@ -234,7 +299,10 @@ describe('mongo-store CRUD', () => {
     });
     assert.equal(first.ok, true, first.error);
     session = recordTripleMeasure(session, 'wall_1_length', 4000, 4000, 4000).session;
-    const again = await store.putSession(buildSessionFile(session));
+    const again = await store.putSession({
+      ...buildSessionFile(session),
+      expectedServerRevision: 1,
+    });
     assert.equal(again.ok, true, again.error);
     const library = await store.readLibrary();
     const entry = library.entries.find((e) => e.id === session.id);
@@ -315,4 +383,136 @@ describe('mongo-store CRUD', () => {
     assert.equal(del.ok, true);
     assert.equal((await store.listSnapshots()).length, 0);
   });
+});
+
+describe('mongo-store atomicidade e metadados', () => {
+  it('falha de mídia desfaz sessão, fotos e resumo da obra', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    const session = addWidePhoto(
+      { ...createSession(), roomName: 'Teste atômico' },
+      { dataUrl: TINY_PNG, fileName: 'foto.png' }
+    ).session;
+    db.failNext('media', 'replaceOne');
+    await assert.rejects(
+      store.putSession(buildSessionFile(session, { includePhoto: true }), {
+        libraryMeta: { projectId: 'proj_atomic', projectName: 'Atomicidade' },
+      }),
+      /injected Mongo failure/
+    );
+    assert.equal(db.maps.sessions.size, 0);
+    assert.equal(db.maps.media.size, 0);
+    assert.equal(db.maps.projects.size, 0);
+    assert.ok(db.operations.filter((item) => item.name).every((item) => item.hasSession));
+    assert.equal(db.operations.at(-1).operation, 'endSession');
+  });
+
+  it('falha ao excluir cômodo restaura imagens removidas dentro da transação', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    const session = addWidePhoto(createSession(), {
+      dataUrl: TINY_PNG,
+      fileName: 'foto.png',
+    }).session;
+    await store.putSession(buildSessionFile(session, { includePhoto: true }));
+    db.failNext('sessions', 'deleteOne');
+    await assert.rejects(store.deleteSession(session.id), /injected Mongo failure/);
+    const read = await store.getSession(session.id, { includePhoto: true });
+    assert.equal(read.ok, true);
+    assert.equal(read.envelope.session.widePhotos[0].dataUrl, TINY_PNG);
+  });
+
+  it('writeLibrary preserva obra omitida e data de criação do resumo', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    const session = createSession();
+    await store.putSession(buildSessionFile(session), {
+      libraryMeta: { projectId: 'proj_metadata', projectName: 'Obra' },
+    });
+    const createdAt = new Date('2020-01-01T00:00:00.000Z');
+    db.maps.projects.get('proj_metadata').createdAt = createdAt;
+    await store.writeLibrary({ entries: [{ id: session.id, title: 'Nome novo' }] });
+    const entry = (await store.readLibrary()).entries[0];
+    assert.equal(entry.projectId, 'proj_metadata');
+    assert.equal(entry.title, 'Nome novo');
+    assert.equal(
+      db.maps.projects.get('proj_metadata').createdAt.toISOString(),
+      createdAt.toISOString()
+    );
+  });
+
+  it('exclusão pontual da última foto mantém imagens remotas que não estavam no aparelho', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    let session = addWidePhoto(createSession(), { dataUrl: TINY_PNG, fileName: 'A.png' }).session;
+    session = addWidePhoto(session, { dataUrl: TINY_PNG_B, fileName: 'B.png' }).session;
+    await store.putSession(buildSessionFile(session, { includePhoto: true }));
+    const incoming = buildSessionFile(
+      { ...session, widePhotos: [], widePhotoDataUrl: null },
+      { keepPhotoMeta: true }
+    );
+    await store.putSession(incoming, {
+      mediaSyncMode: 'merge',
+      deletedMedia: [{ kind: 'wide', id: session.widePhotos[0].id }],
+    });
+    const result = await store.getSession(session.id, { includePhoto: true });
+    assert.deepEqual(
+      result.envelope.session.widePhotos.map((photo) => photo.id),
+      [session.widePhotos[1].id]
+    );
+    assert.equal(db.maps.media.size, 1);
+    await store.putSession(incoming, {
+      mediaSyncMode: 'merge',
+      deletedMedia: [{ kind: 'wide', id: session.widePhotos[1].id }],
+    });
+    assert.equal(
+      (await store.getSession(session.id, { includePhoto: true })).envelope.session.widePhotos
+        .length,
+      0
+    );
+    assert.equal(db.maps.media.size, 0);
+  });
+
+  it('resumo da obra recua createdAt quando entra um cômodo mais antigo', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    const newer = {
+      ...createSession(),
+      createdAt: '2026-01-01T00:00:00.000Z',
+      roomName: 'Novo',
+    };
+    const older = {
+      ...createSession(),
+      createdAt: '2024-01-01T00:00:00.000Z',
+      roomName: 'Antigo',
+    };
+    await store.putSession(buildSessionFile(newer), {
+      libraryMeta: { projectId: 'proj_created_order', projectName: 'Obra' },
+    });
+    await store.putSession(buildSessionFile(older), {
+      libraryMeta: { projectId: 'proj_created_order', projectName: 'Obra' },
+    });
+    const project = await store.db.collection('projects').findOne({ _id: 'proj_created_order' });
+    assert.equal(project.createdAt.toISOString(), '2024-01-01T00:00:00.000Z');
+    assert.equal(project.roomCount, 2);
+  });
+});
+
+it('exclusão de foto persiste no servidor e um cliente antigo não a ressuscita', async () => {
+  const target = await createMongoStore({ db: memoryDb() });
+  const session = addWidePhoto(createSession(), {
+    dataUrl: TINY_PNG,
+    fileName: 'original.png',
+  }).session;
+  const full = buildSessionFile(session, { includePhoto: true });
+  assert.equal((await target.putSession({ ...full, expectedServerRevision: 0 })).ok, true);
+  const removed = await target.putSession(
+    { ...full, expectedServerRevision: 1 },
+    { deletedMedia: [{ kind: 'wide', id: session.widePhotos[0].id }], mediaSyncMode: 'merge' }
+  );
+  assert.equal(removed.ok, true);
+  assert.equal((await target.putSession({ ...full, expectedServerRevision: 2 })).ok, true);
+  const read = await target.getSession(session.id, { includePhoto: true });
+  assert.equal(read.envelope.session.widePhotos.length, 0);
+  assert.ok(read.envelope.session.mediaTombstones.some((r) => r.id === session.widePhotos[0].id));
 });

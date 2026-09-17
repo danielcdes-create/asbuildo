@@ -290,7 +290,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     }
   });
 
-  it('Guiado: Confirmar e avançar deixa Leitura 1 da próxima medida na viewport', async () => {
+  it('Guiado: Confirmar e avançar abre a próxima medida no topo', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -306,12 +306,8 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
         null,
         { timeout: 8000 }
       );
-      const box = await page.locator('#r1').boundingBox();
-      assert.ok(box, 'r1 visível');
-      assert.ok(
-        box.y >= 0 && box.y + box.height <= 844,
-        `r1 fora da viewport após avançar: y=${box.y} h=${box.height}`
-      );
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'r1');
       const collecting = await page.evaluate(() =>
         document.getElementById('panel-guide')?.classList.contains('is-collecting')
       );
@@ -321,7 +317,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     }
   });
 
-  it('Lista livre: abrir uma medida já foca o campo de coleta na viewport', async () => {
+  it('Lista livre: abrir uma medida começa no topo', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
       await page.addInitScript(() => {
@@ -331,12 +327,8 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await fillIntakeAndStart(page);
       await page.click('.free-guide-row[data-step-id="wall_1_length"]');
       await page.waitForSelector('#guide-step-view:not(.hidden)');
-      const box = await page.locator('#r1').boundingBox();
-      assert.ok(box, 'r1 visível');
-      assert.ok(
-        box.y >= 0 && box.y + box.height <= 844,
-        `r1 fora da viewport ao abrir da lista: y=${box.y} h=${box.height}`
-      );
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'r1');
     } finally {
       await page.close();
     }
@@ -403,6 +395,320 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
         () => document.getElementById('guide-step-view')?.classList.contains('hidden') === false
       );
       assert.equal(stillForm, true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('mapa do Guiado salva o trio antes de saltar por teclado para outra medida', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await page.fill('#r1', '3000');
+      await page.fill('#r2', '3001');
+      await page.fill('#r3', '2999');
+      await page.locator('#step-nav button[data-step-id="wall_2_length"]').focus();
+      await page.keyboard.press('Enter');
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('asbuildo_session_v1'))
+      );
+      assert.equal(saved.currentStepId, 'wall_2_length');
+      assert.equal(saved.measures.wall_1_length.asBuiltMm, 3000);
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      assert.equal(await page.inputValue('#r2'), '3001');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('mapa do Guiado mantém o formulário aberto quando a medida extra precisa de nome', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.selectOption('#cfg-profile', 'generic');
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await page.fill('#r1', '250');
+      await page.fill('#r2', '251');
+      await page.fill('#r3', '249');
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      assert.match(await page.textContent('#step-title'), /Medida extra 1/);
+      assert.match(await page.textContent('#measure-msg'), /o que está medindo/i);
+      assert.equal(await page.inputValue('#r1'), '250');
+    } finally {
+      await page.close();
+    }
+  });
+
+  for (const [label, target, previous] of [
+    ['Próxima', '#btn-next', false],
+    ['Anterior', '#btn-prev', true],
+    ['Lista', '#btn-guide-mode-list', false],
+    ['Revisão', '#btn-to-review', false],
+    ['mapa', '#step-nav button[data-step-id="wall_1_length"]', false],
+  ]) {
+    it('anotação salva na etapa correta ao sair por ' + label + ' antes do debounce', async () => {
+      const page = await browser.newPage();
+      try {
+        await page.goto(origin, { waitUntil: 'domcontentloaded' });
+        await fillIntakeAndStart(page);
+        await page.click('#btn-guide-mode-wizard');
+        if (previous) await page.click('#btn-next');
+        const before = await page.evaluate(() =>
+          JSON.parse(localStorage.getItem('asbuildo_session_v1'))
+        );
+        const text = 'Conferido antes de sair por ' + label;
+        // Digitar e navegar no mesmo ciclo garante que o debounce não executou.
+        await page.evaluate(
+          ({ target, text }) => {
+            const input = document.getElementById('free-notes');
+            input.value = text;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector(target).click();
+          },
+          { target, text }
+        );
+        const saved = await page.evaluate(() =>
+          JSON.parse(localStorage.getItem('asbuildo_session_v1'))
+        );
+        assert.equal(saved.measures[before.currentStepId]?.notes, text);
+        if (saved.currentStepId !== before.currentStepId) {
+          assert.notEqual(saved.measures[saved.currentStepId]?.notes, text);
+        }
+      } finally {
+        await page.close();
+      }
+    });
+  }
+
+  it('origem e nível permanecem gravados ao trocar de etapa antes do debounce', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      for (let i = 0; i < 4; i++) await page.click('#btn-next');
+      assert.equal(await page.locator('#datum-origin-note').isVisible(), true);
+      await page.evaluate(() => {
+        for (const [id, value] of [
+          ['free-notes', 'Nível conferido'],
+          ['datum-origin-note', 'Batente da entrada'],
+          ['datum-level-label', 'Fita azul'],
+          ['datum-level-mm', '1200'],
+        ]) {
+          const input = document.getElementById(id);
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        document.getElementById('btn-prev').click();
+      });
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('asbuildo_session_v1'))
+      );
+      assert.equal(saved.measures.setup_datum.notes, 'Nível conferido');
+      assert.equal(saved.datum.originNote, 'Batente da entrada');
+      assert.equal(saved.datum.levelMarkLabel, 'Fita azul');
+      assert.equal(saved.datum.levelMarkMm, 1200);
+      await page.click('#btn-next');
+      assert.equal(await page.inputValue('#datum-origin-note'), 'Batente da entrada');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('Refazer mantém fotos, notas, nome e cota de projeto ao recolher uma medida', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.selectOption('#cfg-profile', 'generic');
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await page.fill('#custom-label', 'Frente da bancada');
+      await page.fill('#measure-notes', 'Conferir face acabada');
+      await page.fill('#design-mm', '2000');
+      await page.click('#inst-tape');
+      const chooserPromise = page.waitForEvent('filechooser');
+      await page.click('#btn-step-photo-camera');
+      const chooser = await chooserPromise;
+      await chooser.setFiles({
+        name: 'referencia.png',
+        mimeType: 'image/png',
+        buffer: await page.screenshot(),
+      });
+      await page.waitForFunction(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              'asbuildo_sess_' + JSON.parse(localStorage.getItem('asbuildo_session_v1')).id
+            )
+          ).measures.custom_1?.attachments?.length === 1
+      );
+      await page.fill('#r1', '1999');
+      await page.fill('#r2', '2000');
+      await page.fill('#r3', '2001');
+      await page.click('#btn-field-confirm');
+      await page.click('#step-nav button[data-step-id="custom_1"]');
+      const before = await page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              'asbuildo_sess_' + JSON.parse(localStorage.getItem('asbuildo_session_v1')).id
+            )
+          ).measures.custom_1
+      );
+      assert.equal(before.asBuiltMm, 2000);
+      await page.fill('#measure-notes', 'Orientação atualizada antes de refazer');
+      await page.click('#btn-measure-redo');
+      const after = await page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              'asbuildo_sess_' + JSON.parse(localStorage.getItem('asbuildo_session_v1')).id
+            )
+          ).measures.custom_1
+      );
+      for (const field of [
+        'customLabel',
+        'designMm',
+        'designFace',
+        'instrument',
+        'face',
+        'attachments',
+      ]) {
+        assert.deepEqual(after[field], before[field], field + ' preservado');
+      }
+      for (const field of [
+        'reading1',
+        'reading2',
+        'reading3',
+        'asBuiltMm',
+        'safeMm',
+        'meanMm',
+        'medianMm',
+        'minMm',
+        'maxMm',
+        'spreadMm',
+      ]) {
+        assert.equal(after[field], null, field + ' limpo');
+      }
+      assert.equal(after.notes, 'Orientação atualizada antes de refazer');
+      assert.equal(after.status, 'pending');
+      assert.equal(await page.inputValue('#r1'), '');
+      assert.equal(await page.inputValue('#custom-label'), 'Frente da bancada');
+      assert.equal(
+        await page.inputValue('#measure-notes'),
+        'Orientação atualizada antes de refazer'
+      );
+      assert.equal(await page.inputValue('#design-mm'), '2000');
+      assert.equal(await page.locator('#final-box').isVisible(), false);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      if (await page.locator('#btn-start').isVisible()) await page.click('#btn-start');
+      await page.waitForSelector('#panel-guide:not(.hidden)');
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="custom_1"]');
+      assert.equal(
+        await page.inputValue('#measure-notes'),
+        'Orientação atualizada antes de refazer'
+      );
+      assert.equal(await page.inputValue('#custom-label'), 'Frente da bancada');
+      assert.equal(await page.inputValue('#design-mm'), '2000');
+      await page.fill('#r1', '2002');
+      await page.fill('#r2', '2002');
+      await page.fill('#r3', '2002');
+      await page.click('#btn-field-confirm');
+      const remeasured = await page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              'asbuildo_sess_' + JSON.parse(localStorage.getItem('asbuildo_session_v1')).id
+            )
+          ).measures.custom_1
+      );
+      assert.equal(remeasured.asBuiltMm, 2002);
+      assert.deepEqual(remeasured.attachments, before.attachments);
+      assert.equal(remeasured.notes, 'Orientação atualizada antes de refazer');
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('coleta parcial bloqueia saída, mantém leituras e permite continuar após completar o trio', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await page.fill('#r1', '3000');
+      await page.click('#btn-next');
+      assert.match(await page.textContent('#step-title'), /Parede 1/);
+      assert.equal(await page.inputValue('#r1'), '3000');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'r2');
+      assert.equal(await page.getAttribute('#r2', 'aria-invalid'), 'true');
+      assert.match(await page.textContent('#measure-msg'), /Complete as 3 leituras.*Limpar última/);
+      await page.fill('#r2', '3001');
+      assert.equal(await page.getAttribute('#r2', 'aria-invalid'), null);
+      await page.click('#step-nav button[data-step-id="wall_2_length"]');
+      assert.match(await page.textContent('#step-title'), /Parede 1/);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'r3');
+      assert.equal(await page.inputValue('#r2'), '3001');
+      await page.fill('#r3', '2999');
+      assert.equal(await page.locator('#measure-msg').isVisible(), false);
+      assert.equal(await page.getAttribute('#r3', 'aria-invalid'), null);
+      await page.click('#step-nav button[data-step-id="wall_2_length"]');
+      const saved = await page.evaluate(() =>
+        JSON.parse(localStorage.getItem('asbuildo_session_v1'))
+      );
+      assert.equal(saved.currentStepId, 'wall_2_length');
+      assert.equal(saved.measures.wall_1_length.asBuiltMm, 3000);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('edição parcial preserva medida anterior e permite sair após limpar os campos', async () => {
+    const page = await browser.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await fillIntakeAndStart(page);
+      await page.click('#btn-guide-mode-wizard');
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await page.click('#inst-tape');
+      await page.fill('#r1', '3000');
+      await page.fill('#r2', '3000');
+      await page.fill('#r3', '3000');
+      await page.click('#btn-field-confirm');
+      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      const before = await page.evaluate(
+        () => JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures.wall_1_length
+      );
+      await page.fill('#r1', '3100');
+      await page.fill('#r2', '');
+      await page.click('#btn-to-review');
+      assert.equal(await page.locator('#panel-review').isVisible(), false);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'r2');
+      assert.equal(await page.inputValue('#r1'), '3100');
+      const blocked = await page.evaluate(
+        () => JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures.wall_1_length
+      );
+      assert.deepEqual(blocked, before);
+      await page.click('#btn-clear-last-reading');
+      await page.click('#btn-clear-last-reading');
+      assert.equal(await page.inputValue('#r1'), '');
+      assert.equal(await page.inputValue('#r2'), '');
+      assert.equal(await page.inputValue('#r3'), '');
+      assert.equal(await page.locator('#measure-msg').isVisible(), false);
+      await page.click('#btn-to-review');
+      assert.equal(await page.locator('#panel-review').isVisible(), true);
+      const after = await page.evaluate(
+        () => JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures.wall_1_length
+      );
+      assert.deepEqual(after, before);
     } finally {
       await page.close();
     }

@@ -35,6 +35,7 @@ import {
  * @property {string} planWidthMeasureId
  * @property {string|null} dropMeasureId
  * @property {string|null} heightMeasureId
+ * @property {{wallId:string,xMeasureId:string,zMeasureId:string}|null} [placement]
  */
 
 /**
@@ -247,12 +248,14 @@ function segmentMeasureIds(seg) {
  * @param {CeilingPanel} panel
  * @returns {string[]}
  */
-function panelMeasureIds(panel) {
+export function panelMeasureIds(panel) {
   /** @type {string[]} */
   const ids = [];
   for (const id of [
     panel.planLengthMeasureId,
     panel.planWidthMeasureId,
+    panel.placement?.xMeasureId,
+    panel.placement?.zMeasureId,
     panel.dropMeasureId,
     panel.heightMeasureId,
   ]) {
@@ -385,6 +388,13 @@ export function createCeilingPanel(opts = {}) {
     id,
     label: typeof opts.label === 'string' ? opts.label.trim() : '',
     hostFaceIds: stringIdList(opts.hostFaceIds),
+    placement:
+      opts.placement &&
+      typeof opts.placement.wallId === 'string' &&
+      typeof opts.placement.xMeasureId === 'string' &&
+      typeof opts.placement.zMeasureId === 'string'
+        ? { ...opts.placement }
+        : null,
     sectorId: optionalId(opts.sectorId),
     planLengthMeasureId:
       typeof opts.planLengthMeasureId === 'string'
@@ -438,7 +448,13 @@ export function unionCeilingPanels(a, b) {
  */
 export function addCeilingPanel(session, opts = {}) {
   const existing = normalizeCeilingPanels(session.ceilingPanels);
-  const order = existing.length + 1;
+  const order =
+    Math.max(
+      0,
+      ...[...existing.map((p) => p.id), ...(session.ceilingPanelRemovedIds || [])].map(
+        (id) => Number(id.replace(/^pan_/, '')) || 0
+      )
+    ) + 1;
   const panel = createCeilingPanel({
     id: `pan_${order}`,
     label: opts.label || `Pano de forro ${order}`,
@@ -490,7 +506,11 @@ export function toggleCeilingPanelDetail(session, panelId, detail, enabled) {
 export function removeCeilingPanel(session, panelId) {
   const panels = normalizeCeilingPanels(session.ceilingPanels);
   const panel = panels.find((p) => p.id === panelId);
-  const next = { ...session, ceilingPanels: panels.filter((p) => p.id !== panelId) };
+  const next = {
+    ...session,
+    ceilingPanels: panels.filter((p) => p.id !== panelId),
+    ceilingPanelRemovedIds: [...new Set([...(session.ceilingPanelRemovedIds || []), panelId])],
+  };
   return panel ? stripMeasureIds(next, panelMeasureIds(panel)) : next;
 }
 
@@ -715,10 +735,10 @@ export function resolveCeilingPanelFreeHeight(session, panel, hostWalls) {
     }
     const dropMm = drop.valueMm ?? 0;
     return {
-      valueMm: local - dropMm,
+      valueMm: local,
       origin: 'local',
       measureId: panel.heightMeasureId,
-      heightMm: local,
+      heightMm: local + dropMm,
       dropMm,
     };
   }
@@ -770,8 +790,8 @@ export function stepsFromSpatialLayout(session) {
         section: 'A. Planta baixa',
         kind: 'measure',
         title: `Parede ${it.order} trecho ${seg.order} — início`,
-        why: 'Onde o trecho começa, a partir do início da parede.',
-        how: 'Do início da parede até o começo deste trecho. 3 leituras. Zero se o trecho começa na origem.',
+        why: 'Onde o trecho começa, a partir do canto esquerdo da parede vista de frente pelo interior.',
+        how: 'Olhando de frente pelo interior: do canto esquerdo da parede até a borda esquerda deste trecho. 3 leituras. Zero se encostar no canto.',
         toolTip: 'Trena ao longo da parede.',
         unit: 'mm',
         required: false,
@@ -816,13 +836,29 @@ export function stepsFromSpatialLayout(session) {
     }
   }
   for (const panel of normalizeCeilingPanels(session.ceilingPanels)) {
+    if (panel.placement)
+      for (const axis of ['x', 'z'])
+        out.push({
+          id: axis === 'x' ? panel.placement.xMeasureId : panel.placement.zMeasureId,
+          section: 'B. Alturas / Rebaixamento',
+          kind: 'measure',
+          title: (panel.label || 'Pano de forro') + ' — posição ' + axis.toUpperCase(),
+          why: 'Um cadastro posicionado permite desenhar o mesmo forro nas superfícies que ele alcança.',
+          how:
+            axis === 'x'
+              ? 'Na parede de referência, olhando de frente pelo interior: canto esquerdo até a borda esquerda do pano. Informe 0 se encostar.'
+              : 'Da face da parede de referência até a borda traseira do pano, em direção ao ambiente. Informe 0 se encostar.',
+          toolTip: '3 leituras; mantenha a mesma parede de referência para X e Z.',
+          unit: 'mm',
+          required: true,
+        });
     out.push({
       id: panel.planLengthMeasureId,
       section: 'B. Alturas / Rebaixamento',
       kind: 'measure',
-      title: `${panel.label || 'Pano de forro'} — comprimento em planta`,
+      title: `${panel.label || 'Pano de forro'} — comprimento em planta (X)`,
       why: 'Tamanho do pano de gesso no eixo longo.',
-      how: 'No piso, projetando o contorno do forro. 3 leituras.',
+      how: 'No piso, projetando o contorno do forro. Quando posicionado, meça da esquerda para a direita, paralelo à parede de referência (X). 3 leituras.',
       toolTip: 'Trena no piso. 3 leituras.',
       unit: 'mm',
       required: true,
@@ -833,7 +869,7 @@ export function stepsFromSpatialLayout(session) {
       kind: 'measure',
       title: `${panel.label || 'Pano de forro'} — largura em planta`,
       why: 'Tamanho do pano no eixo curto — fecha o retângulo do forro.',
-      how: 'Perpendicular ao comprimento. 3 leituras.',
+      how: 'Perpendicular à parede de referência e ao comprimento: profundidade do pano (Z). 3 leituras.',
       toolTip: 'Trena no piso. 3 leituras.',
       unit: 'mm',
       required: true,
@@ -866,4 +902,28 @@ export function stepsFromSpatialLayout(session) {
     }
   }
   return out;
+}
+
+/** @param {import('./session.js').Session} session @param {string} panelId @param {string} wallId */
+export function positionCeilingPanel(session, panelId, wallId) {
+  if (!(session.proSequence || []).some((w) => w.kind === 'wall' && w.id === wallId))
+    return session;
+  const current = normalizeCeilingPanels(session.ceilingPanels).find((p) => p.id === panelId);
+  if (!current || current.placement?.wallId === wallId) return session;
+  const old = current.placement ? [current.placement.xMeasureId, current.placement.zMeasureId] : [];
+  const prefix = 'pro_ceiling_panel_' + panelId.replace(/^pan_/, '') + '_' + wallId;
+  const next = {
+    ...session,
+    ceilingPanels: normalizeCeilingPanels(session.ceilingPanels).map((p) =>
+      p.id === panelId
+        ? {
+            ...p,
+            placement: { wallId, xMeasureId: prefix + '_x', zMeasureId: prefix + '_z' },
+            dropMeasureId:
+              p.dropMeasureId || 'pro_ceiling_panel_' + panelId.replace(/^pan_/, '') + '_drop',
+          }
+        : p
+    ),
+  };
+  return old.length ? stripMeasureIds(next, old) : next;
 }

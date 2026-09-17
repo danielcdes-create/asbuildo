@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 /**
  * Modo Profissional — fluxo completo no guia real (Playwright), mesmo
  * padrão de test/capture-mode-flow.test.js: inserir paredes com ângulos
@@ -108,6 +109,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     try {
       await startProGuide(page, origin);
+      await page.locator('.pro-room-summary > summary').click();
       await page.locator('[data-edit-id="pro_ceiling_height_default"]').first().click();
       await fillAndConfirm(page, 2800);
       await page.waitForSelector('[data-pro-coach-add-wall]');
@@ -144,7 +146,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
       const drop = page.locator('.pev-drop').first();
       assert.equal(
         await drop.evaluate((el) => window.getComputedStyle(el).fill),
-        'rgb(201, 138, 240)'
+        'rgb(196, 151, 237)'
       );
       const dropBox = await drop.boundingBox();
       assert.ok(dropBox.height > 5, 'rebaixo ocupa uma faixa visível');
@@ -201,7 +203,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
       await page.waitForSelector('.pro-turn-picker');
       assert.ok(await page.locator('.pev-baseboard').count());
       const baseboard = page.locator('.pev-baseboard').first();
-      assert.equal(await baseboard.getAttribute('fill'), '#3ecf8e');
+      assert.equal(await baseboard.getAttribute('fill'), drawingColor('baseboard'));
       assert.ok(
         await baseboard.evaluate((el) => el.getBoundingClientRect().height >= 4),
         'o rodapé ocupa uma faixa visível junto ao piso'

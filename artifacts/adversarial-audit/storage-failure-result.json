@@ -1,0 +1,6 @@
+{
+  "id": "failed-save-success",
+  "persistenceAttempts": 1,
+  "resultOk": true,
+  "storedOnlyInMemory": 3000
+}

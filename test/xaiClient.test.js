@@ -229,7 +229,7 @@ describe('analyzeLineDrawingsForScope', () => {
           {
             message: {
               content:
-                '{"summary":"Cozinha ampla","confidence":0.7,"elements":{"door":{"present":true,"count":1}}}',
+                '{"summary":"Cozinha ampla","confidence":0.7,"elements":{"door":{"present":true,"count":1,"notes":""}},"omitModules":[],"suggestedProfileId":null}',
             },
           },
         ],
@@ -283,7 +283,14 @@ describe('runPhotoScopePipeline', () => {
         return jsonResponse(200, { data: [{ b64_json: PNG_BASE64, mime_type: 'image/png' }] });
       }
       return jsonResponse(200, {
-        choices: [{ message: { content: '{"summary":"ok","confidence":0.5,"elements":{}}' } }],
+        choices: [
+          {
+            message: {
+              content:
+                '{"summary":"ok","confidence":0.5,"elements":{},"omitModules":[],"suggestedProfileId":null}',
+            },
+          },
+        ],
       });
     };
     const r = await runPhotoScopePipeline([PNG_DATA_URL], {
@@ -305,7 +312,12 @@ describe('runPhotoScopePipeline', () => {
       }
       return jsonResponse(200, {
         choices: [
-          { message: { content: '{"summary":"duas fotos","confidence":0.9,"elements":{}}' } },
+          {
+            message: {
+              content:
+                '{"summary":"duas fotos","confidence":0.9,"elements":{},"omitModules":[],"suggestedProfileId":null}',
+            },
+          },
         ],
       });
     };
@@ -325,7 +337,12 @@ describe('runPhotoScopePipeline', () => {
         return jsonResponse(500, { error: { message: 'boom' } });
       return jsonResponse(200, {
         choices: [
-          { message: { content: '{"summary":"fallback","confidence":0.4,"elements":{}}' } },
+          {
+            message: {
+              content:
+                '{"summary":"fallback","confidence":0.4,"elements":{},"omitModules":[],"suggestedProfileId":null}',
+            },
+          },
         ],
       });
     };

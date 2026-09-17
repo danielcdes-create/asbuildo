@@ -1,3 +1,8 @@
+import { sessionForPhotoSync } from '../../domain/photoManagement.js';
+import { hasMeasurementData } from '../../domain/measurementPhotos.js';
+import { createMeasurementMediaAdapter } from './measurementMediaAdapter.js';
+import { reconcileSessionRevision } from '../../domain/sessionReconciliation.js';
+import { createMeasurementPhotoTransfer } from './measurementPhotoTransfer.js';
 /**
  * Adaptador de rede (proxy IA / sessão dev-server / D-S5 sync).
  */
@@ -23,6 +28,17 @@ export function createNetworkAdapter(deps = {}) {
     return headers;
   }
 
+  const photoTransfer = createMeasurementPhotoTransfer({ fetchFn, headers: syncHeaders });
+  const revisions = new Map();
+  const media = createMeasurementMediaAdapter();
+  const transientBases = new Map();
+  const bases = globalThis.indexedDB
+    ? media
+    : {
+        getSyncBase: (id) => transientBases.get(id),
+        putSyncBase: (id, session, serverRevision) =>
+          transientBases.set(id, { session, serverRevision }),
+      };
   return {
     /** @returns {Promise<Response>} */
     /**
@@ -63,6 +79,37 @@ export function createNetworkAdapter(deps = {}) {
       }),
 
     syncHeaders,
+    createMeasurementPhotoJob: (body, token) =>
+      fetchFn('/api/ai/measurement-photo-jobs', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { ...syncHeaders(token), 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    getMeasurementPhotoJob: (sessionId, requestId, token) =>
+      fetchFn(
+        '/api/ai/measurement-photo-jobs/' +
+          encodeURIComponent(requestId) +
+          '?sessionId=' +
+          encodeURIComponent(sessionId),
+        { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) }
+      ),
+    getMeasurementPhotoJobResult: (sessionId, requestId, token) =>
+      fetchFn(
+        '/api/ai/measurement-photo-jobs/' +
+          encodeURIComponent(requestId) +
+          '/result?sessionId=' +
+          encodeURIComponent(sessionId),
+        { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) }
+      ),
+    cancelMeasurementPhotoJob: (sessionId, requestId, token) =>
+      fetchFn(
+        '/api/ai/measurement-photo-jobs/' +
+          encodeURIComponent(requestId) +
+          '?sessionId=' +
+          encodeURIComponent(sessionId),
+        { method: 'DELETE', credentials: 'same-origin', headers: syncHeaders(token) }
+      ),
 
     /**
      * @param {string} token
@@ -91,13 +138,23 @@ export function createNetworkAdapter(deps = {}) {
      * @param {{ token: string, includePhoto?: boolean }} opts
      * @returns {Promise<Response>}
      */
-    fetchSyncSession: (id, opts) => {
+    fetchSyncSession: async (id, opts) => {
       const q = opts.includePhoto ? '?includePhoto=1' : '';
-      return fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
+      const response = await fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
         credentials: 'same-origin',
         cache: 'no-store',
         headers: syncHeaders(opts.token),
       });
+      if (response.ok) {
+        const body = await response.clone().json();
+        const envelope = body.envelope || body;
+        // Reading a remote copy does not mean the active local document accepted it.
+        if (envelope.session) {
+          await photoTransfer.pull(envelope.session, opts.token);
+          // Advance the accepted base only after a successful reconciled PUT.
+        }
+      }
+      return response;
     },
 
     /**
@@ -106,17 +163,64 @@ export function createNetworkAdapter(deps = {}) {
      * @param {{ token: string, includePhoto?: boolean }} opts
      * @returns {Promise<Response>}
      */
-    putSyncSession: (id, body, opts) => {
+    putSyncSession: async (id, body, opts) => {
+      const modern = hasMeasurementData(body.session);
+      const accepted = await bases.getSyncBase(id);
+      if (modern) {
+        await photoTransfer.push(sessionForPhotoSync(body.session), opts.token);
+      }
+      body = {
+        ...body,
+        expectedServerRevision: accepted?.serverRevision ?? revisions.get(id) ?? 0,
+      };
       const q = opts.includePhoto ? '?includePhoto=1' : '';
-      return fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          ...syncHeaders(opts.token),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      });
+      const send = (payload) =>
+        fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}${q}`, {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { ...syncHeaders(opts.token), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...payload, session: sessionForPhotoSync(payload.session) }),
+        });
+      let response = await send(body),
+        reconciledSession = null;
+      if (response.status === 409) {
+        const failure = await response.clone().json();
+        if (failure.code === 'VERSION_CONFLICT') {
+          const remote = await fetchFn(`/api/sync/sessions/${encodeURIComponent(id)}`, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: syncHeaders(opts.token),
+          });
+          if (!remote.ok) return remote;
+          const envelope = await remote.json(),
+            received = envelope.envelope || envelope;
+          await photoTransfer.pull(received.session, opts.token);
+          reconciledSession = reconcileSessionRevision(
+            accepted?.session,
+            body.session,
+            received.session
+          );
+          body = {
+            ...body,
+            session: reconciledSession,
+            expectedServerRevision: received.serverRevision,
+          };
+          response = await send(body);
+        }
+      }
+      if (response.ok) {
+        const result = await response.clone().json();
+        if (Number.isSafeInteger(result.serverRevision)) {
+          revisions.set(id, result.serverRevision);
+          await bases.putSyncBase(id, body.session, result.serverRevision);
+        }
+        if (reconciledSession)
+          return new Response(JSON.stringify({ ...result, reconciledSession }), {
+            status: response.status,
+            headers: { 'Content-Type': 'application/json' },
+          });
+      }
+      return response;
     },
 
     /**
@@ -156,7 +260,15 @@ export function createNetworkAdapter(deps = {}) {
           ...syncHeaders(opts.token),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          ...body,
+          ...(body.session ? { session: sessionForPhotoSync(body.session) } : {}),
+          ...(body.snapshot?.session
+            ? {
+                snapshot: { ...body.snapshot, session: sessionForPhotoSync(body.snapshot.session) },
+              }
+            : {}),
+        }),
       }),
 
     /**

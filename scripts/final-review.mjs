@@ -1,3 +1,4 @@
+import { createLaserAcquisitionController } from '../js/app/controllers/laserAcquisitionController.js';
 /**
  * Revisão estrutural final pós-mudanças.
  */
@@ -100,7 +101,6 @@ for (const [needle, label] of [
   ['renderGuideStage', 'D-P6 guide view'],
   ['renderReviewStage', 'D-P6 review view'],
   ['createLaserAdapter', 'laser adapter'],
-  ['isNewLaserMeasure', 'laser debounce'],
 ]) {
   if (!uiShell.includes(needle)) fail(`app/ui missing: ${label} (${needle})`);
   else ok(`app: ${label}`);
@@ -218,14 +218,41 @@ if (aud.session.measures.door_1_width.face != null) fail('N/A face not cleared')
 if (aud.session.measures.door_1_width.asBuiltMm != null) fail('N/A number not cleared');
 ok('audit N/A face+number');
 
+const acquisitionTarget = {
+  sessionId: 'review',
+  measureId: 'wall_1_length',
+  slot: 'reading1',
+  draftRevisionId: 'draft',
+  physicalContextFingerprint: 'int',
+  connectionEpoch: 'epoch',
+  operationId: 'operation',
+};
+let applied = 0;
+const acquisition = createLaserAcquisitionController({
+  getContext: () => acquisitionTarget,
+  applyReading: () => applied++,
+});
+acquisition.reserve(acquisitionTarget);
+const event = {
+  operationId: 'operation',
+  classification: 'measurement',
+  correlation: 'verified-cycle',
+  connectionEpoch: 'epoch',
+  mm: 3000,
+};
+acquisition.accept(event);
+acquisition.accept(event);
+if (applied !== 1) fail('laser duplicate semantics');
+else ok('laser duplicate semantics');
+
 // photo pure
 const photoBytes = Buffer.alloc(75000);
 Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(photoBytes);
 const ph = compressPhotoDataUrlPure(`data:image/png;base64,${photoBytes.toString('base64')}`, {
   maxChars: 10000,
 });
-if (!ph.compressed || ph.finalChars >= ph.originalChars) fail('photo pure shrink');
-ok('photo pure shrink');
+if (ph.ok || ph.compressed || ph.dataUrl) fail('photo refuses undecodable compression');
+else ok('photo refuses undecodable compression');
 
 // session file
 const text = serializeSessionFile(s);

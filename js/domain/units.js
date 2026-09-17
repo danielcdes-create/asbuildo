@@ -117,15 +117,22 @@ export function roundToPrecision(mm, precisionMm = 1) {
  * @returns {string} forma com ponto decimal para Number()
  */
 export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
-  let s = String(raw).trim().replace(/\s/g, '');
+  let s = String(raw).trim();
   if (!s) return '';
+  // Only full groups of three may be separated by spaces. Never turn “1 2” into 12.
+  if (/\s/.test(s)) {
+    if (!/^[+-]?\d{1,3}(?:[\s]\d{3})+(?:[.,]\d+)?$/.test(s)) return 'NaN';
+    s = s.replace(/\s/g, '');
+  }
   if (locale === 'en-US') {
+    if (s.includes(',') && !/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return 'NaN';
     // remove milhares com vírgula: 1,234.56
     s = s.replace(/,/g, '');
     return s;
   }
   // pt-BR: se tem vírgula e ponto, ponto = milhar, vírgula = decimal
   if (s.includes(',') && s.includes('.')) {
+    if (!/^[+-]?\d{1,3}(\.\d{3})+,\d+$/.test(s)) return 'NaN';
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',')) {
     s = s.replace(',', '.');
@@ -143,7 +150,7 @@ export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
  * Exemplos: "2650", "265,0 cm", "2.65 m", "800mm"
  *
  * @param {unknown} input
- * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale }} [opts]
+ * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} [opts]
  * @returns {{
  *   ok: true,
  *   valueInUnit: number,
@@ -187,7 +194,7 @@ export function parseUserLinear(input, opts = {}) {
   }
 
   if (typeof input === 'number') {
-    if (!Number.isFinite(input) || input < 0) {
+    if (!Number.isFinite(input) || (!opts.allowNegative && input < 0)) {
       return {
         ok: false,
         reason: 'Número inválido (use valor ≥ 0).',
@@ -199,7 +206,8 @@ export function parseUserLinear(input, opts = {}) {
         warning: null,
       };
     }
-    const mm = toMm(input, defaultUnit);
+    const mm = canonicalInputMm(toMm(input, defaultUnit));
+    if (!Number.isSafeInteger(mm)) return invalidLength();
     return {
       ok: true,
       valueInUnit: input,
@@ -252,7 +260,7 @@ export function parseUserLinear(input, opts = {}) {
   // normalizeDecimalString sabe se "2.653" é 2653 (mm) ou 2,653 (cm/m).
   const numStr = normalizeDecimalString(match[1], locale, unit);
   const n = Number(numStr);
-  if (!Number.isFinite(n) || n < 0) {
+  if (!Number.isFinite(n) || (!opts.allowNegative && n < 0)) {
     return {
       ok: false,
       reason: 'Número inválido (use valor ≥ 0).',
@@ -275,7 +283,8 @@ export function parseUserLinear(input, opts = {}) {
     warning = null;
   }
 
-  const mm = toMm(n, unit);
+  const mm = canonicalInputMm(toMm(n, unit));
+  if (!Number.isSafeInteger(mm)) return invalidLength();
   return {
     ok: true,
     valueInUnit: n,
@@ -284,6 +293,22 @@ export function parseUserLinear(input, opts = {}) {
     unitFromInput,
     unitMismatch,
     warning,
+  };
+}
+
+function canonicalInputMm(value) {
+  return Math.sign(value) * Math.round(Math.abs(value));
+}
+function invalidLength() {
+  return {
+    ok: false,
+    reason: 'Comprimento fora do intervalo seguro de milímetros inteiros.',
+    valueInUnit: null,
+    unit: null,
+    mm: null,
+    unitFromInput: false,
+    unitMismatch: false,
+    warning: null,
   };
 }
 
@@ -365,13 +390,14 @@ export function unitLegend(settings) {
  * @param {unknown} a
  * @param {unknown} b
  * @param {unknown} c
- * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale }} settingsLike
+ * @param {{ defaultUnit?: LinearUnit, locale?: AppLocale, allowNegative?: boolean }} settingsLike
  * @returns {{ ok: true, mm: [number, number, number], warnings: string[] } | { ok: false, reason: string, mm: null, warnings: string[] }}
  */
 export function parseTripleToMm(a, b, c, settingsLike = {}) {
   const opts = {
     defaultUnit: settingsLike.defaultUnit || settingsLike.unit || 'mm',
     locale: settingsLike.locale || 'pt-BR',
+    allowNegative: Boolean(settingsLike.allowNegative),
   };
   const ra = parseUserLinear(a, opts);
   const rb = parseUserLinear(b, opts);

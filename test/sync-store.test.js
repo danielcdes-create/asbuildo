@@ -1,3 +1,4 @@
+import { revisionAwareStore } from './helpers/revisionAwareStore.js';
 /**
  * D-S5 S1: CRUD em disco do sync-store (tmp dir).
  */
@@ -25,7 +26,7 @@ let store;
 
 before(async () => {
   tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-sync-'));
-  store = createSyncStore(tmpRoot);
+  store = revisionAwareStore(createSyncStore(tmpRoot));
 });
 
 after(async () => {
@@ -58,9 +59,12 @@ describe('sync-store CRUD', () => {
     assert.equal(withPhoto.ok, true);
     session = withPhoto.session;
 
-    const put = await store.putSession(buildSessionFile(session, { includePhoto: true }), {
-      libraryMeta: { title: 'Cozinha LAN', projectId: 'proj_silva', projectName: 'Casa Silva' },
-    });
+    const put = await store.putSession(
+      { ...buildSessionFile(session, { includePhoto: true }), expectedServerRevision: 0 },
+      {
+        libraryMeta: { title: 'Cozinha LAN', projectId: 'proj_silva', projectName: 'Casa Silva' },
+      }
+    );
     assert.equal(put.ok, true);
     assert.equal(put.id, session.id);
 
@@ -150,11 +154,33 @@ describe('sync-store CRUD', () => {
       libraryMeta: { title: 'Sala', projectId: 'proj_keep', projectName: 'Obra Keep' },
     });
     session = recordTripleMeasure(session, 'wall_1_length', 4000, 4000, 4000).session;
-    const again = await store.putSession(buildSessionFile(session));
+    const again = await store.putSession({
+      ...buildSessionFile(session),
+      expectedServerRevision: 1,
+    });
     assert.equal(again.ok, true);
     const library = await store.readLibrary();
     const entry = library.entries.find((e) => e.id === session.id);
     assert.equal(entry.projectId, 'proj_keep');
     assert.equal(entry.projectName, 'Obra Keep');
   });
+});
+
+it('exclusão de foto persiste no servidor e um cliente antigo não a ressuscita', async () => {
+  const target = store;
+  const session = addWidePhoto(createSession(), {
+    dataUrl: TINY_PNG,
+    fileName: 'original.png',
+  }).session;
+  const full = buildSessionFile(session, { includePhoto: true });
+  assert.equal((await target.putSession({ ...full, expectedServerRevision: 0 })).ok, true);
+  const removed = await target.putSession(
+    { ...full, expectedServerRevision: 1 },
+    { deletedMedia: [{ kind: 'wide', id: session.widePhotos[0].id }], mediaSyncMode: 'merge' }
+  );
+  assert.equal(removed.ok, true);
+  assert.equal((await target.putSession({ ...full, expectedServerRevision: 2 })).ok, true);
+  const read = await target.getSession(session.id, { includePhoto: true });
+  assert.equal(read.envelope.session.widePhotos.length, 0);
+  assert.ok(read.envelope.session.mediaTombstones.some((r) => r.id === session.widePhotos[0].id));
 });

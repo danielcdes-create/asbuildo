@@ -284,7 +284,13 @@ describe('biblioteca multi-sessão', () => {
     assert.equal(saved.ok, true);
     const loaded = loadSessionById(current.id, store);
     assert.equal(loaded.measures.door_1_width.asBuiltMm, 800);
-    assert.equal(loaded.measures.wall_1_length.asBuiltMm, 4100);
+    assert.deepEqual(
+      Object.values(loaded.measureConflicts)
+        .find((c) => c.measureId === 'wall_1_length')
+        .variants.map((v) => v.asBuiltMm)
+        .sort(),
+      [4000, 4100]
+    );
     assert.equal(loaded.measures.window_1_width.asBuiltMm, 1200);
   });
 });

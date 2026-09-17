@@ -1,3 +1,10 @@
+import { resolveMeasureConflict } from '../../domain/measureConflicts.js';
+import { composeMeasurementPhoto } from '../adapters/measurementPhotoExportAdapter.js';
+import {
+  createMeasurementMediaAdapter,
+  blobToDataUrl,
+} from '../adapters/measurementMediaAdapter.js';
+import { compressPhotoDataUrl } from '../../domain/photo.js';
 // @ts-check
 /**
  * Revisão: checklist, auditoria, export, inclinações.
@@ -50,8 +57,25 @@ export function createReviewUi(api) {
 
   /** @type {import('../../ui/planningZonesView.js').PlanningZoneDraft} */
   let planningZoneDraft = emptyPlanningZoneDraft();
+  store.subscribe((state, previous) => {
+    if (state.session.id === previous.session.id) return;
+    resetPlanningZoneDraft();
+    resetIllustratedReportState();
+    for (const id of ['slope-L', 'slope-dir']) {
+      const input = /** @type {HTMLInputElement|null} */ ($(id));
+      if (input) input.value = '';
+    }
+    for (const id of ['slope-msg', 'copy-msg']) {
+      const message = $(id);
+      if (message) {
+        message.textContent = '';
+        message.classList.add('hidden');
+      }
+    }
+  });
 
   function openGuideAtStepId(stepId) {
+    if (api.prepareLeaveMeasure?.().blocked) return;
     const r = api.guide.openGuideAtStepId(stepId);
     if (r.ok) api.setStageVisibility();
   }
@@ -116,7 +140,14 @@ export function createReviewUi(api) {
       })
       .join('');
     list.querySelectorAll('.checklist-go').forEach((el) => {
-      el.addEventListener('click', () => openGuideAtStepId(el.getAttribute('data-step-id') || ''));
+      const go = () => openGuideAtStepId(el.getAttribute('data-step-id') || '');
+      el.addEventListener('click', go);
+      el.addEventListener('keydown', (event) => {
+        if (['Enter', ' '].includes(/** @type {KeyboardEvent} */ (event).key)) {
+          event.preventDefault();
+          go();
+        }
+      });
     });
     const warn = $('surveyor-warning');
     if (warn) {
@@ -343,7 +374,7 @@ export function createReviewUi(api) {
     });
   }
 
-  function onDownloadIllustratedReport() {
+  async function onDownloadIllustratedReport() {
     const session = api.syncEnsure();
     const ms = measureStepsForSession(session);
     const includePhoto =
@@ -362,17 +393,49 @@ export function createReviewUi(api) {
       const dataUrl = signaturePad.toDataUrl();
       if (dataUrl) signature = { dataUrl, signerName };
     }
+    const msg = $('report-pdf-msg');
+    const win = window.open('', '_blank');
+    if (!win) {
+      if (msg && getSession().id === session.id) {
+        msg.textContent = 'Permita pop-ups para abrir o relatório.';
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
+    const measurementCompositions = [];
+    try {
+      if (includePhoto) {
+        const media = createMeasurementMediaAdapter();
+        for (const p of Object.values(session.measurementPhotos || {})) {
+          if (p.deleted) continue;
+          const blob = await composeMeasurementPhoto(session, p.id, media);
+          const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
+          if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
+          measurementCompositions.push({
+            id: p.id,
+            dataUrl: compressed.dataUrl,
+            caption: p.caption || 'Cotas de campo; imagem sem escala.',
+          });
+        }
+      }
+    } catch (error) {
+      win.close();
+      if (msg && getSession().id === session.id) {
+        msg.textContent = error.message;
+        msg.classList.remove('hidden');
+      }
+      return;
+    }
     const html = buildIllustratedReportHtml(session, ms, {
+      measurementCompositions,
       includePhoto,
       includeFloorPlan,
       includeCutList,
       includeInstallSheets,
       signature,
     });
-    const msg = $('report-pdf-msg');
-    const win = window.open('', '_blank');
     if (!win) {
-      if (msg) {
+      if (msg && getSession().id === session.id) {
         msg.className = 'alert error';
         msg.textContent = 'Pop-up bloqueado — permita pop-ups para este site e tente de novo.';
         msg.classList.remove('hidden');
@@ -382,7 +445,7 @@ export function createReviewUi(api) {
     win.document.open();
     win.document.write(html);
     win.document.close();
-    if (msg) {
+    if (msg && getSession().id === session.id) {
       msg.classList.add('hidden');
       msg.textContent = '';
     }
@@ -461,6 +524,58 @@ export function createReviewUi(api) {
     });
   }
 
+  function renderMeasureConflicts() {
+    const anchor = $('missing-checklist');
+    if (!anchor) return;
+    let panel = $('measure-conflicts');
+    if (!panel) {
+      panel = document.createElement('section');
+      panel.id = 'measure-conflicts';
+      anchor.before(panel);
+    }
+    panel.innerHTML = Object.values(getSession().measureConflicts || {})
+      .map(
+        (c) =>
+          '<p class="alert warn">Conflito de medida: ' +
+          escapeHtml(c.measureId) +
+          ' — escolha a versão conferida.</p>' +
+          c.variants
+            .map(
+              (m, i) =>
+                '<button type="button" data-conflict="' +
+                escapeHtml(c.id) +
+                '" data-variant="' +
+                i +
+                '">' +
+                escapeHtml(
+                  [m.reading1, m.reading2, m.reading3].join(' / ') +
+                    ' mm · ' +
+                    (m.face || '') +
+                    ' · ' +
+                    (m.notes || '') +
+                    ' · ' +
+                    (m.updatedAt || '')
+                ) +
+                '</button>'
+            )
+            .join('')
+      )
+      .join('');
+    panel.querySelectorAll('button').forEach((button) =>
+      button.addEventListener('click', () => {
+        store.setState({
+          session: resolveMeasureConflict(
+            getSession(),
+            button.getAttribute('data-conflict'),
+            Number(button.getAttribute('data-variant'))
+          ),
+        });
+        api.persist();
+        renderReview();
+      })
+    );
+  }
+
   function renderReview() {
     const session = getSession();
     const out = renderReviewStage({
@@ -489,6 +604,7 @@ export function createReviewUi(api) {
     renderTradeCompleteness();
     renderInterferences();
     renderOpeningSquareProofs();
+    renderMeasureConflicts();
   }
 
   /**

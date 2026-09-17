@@ -35,6 +35,7 @@ function el(id, extra = {}) {
   const attrs = /** @type {Record<string, string>} */ ({});
   return {
     id,
+    dataset: {},
     textContent: '',
     value: '',
     disabled: false,
@@ -66,6 +67,9 @@ function el(id, extra = {}) {
       return k in attrs;
     },
     addEventListener() {},
+    querySelector() {
+      return null;
+    },
     querySelectorAll() {
       return [];
     },
@@ -84,6 +88,8 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     prevDocument = globalThis.document;
     // renderFreeGuideList / guideView tocam document ocasionalmente
     globalThis.document = {
+      addEventListener() {},
+      removeEventListener() {},
       body: {
         classList: {
           toggle() {},

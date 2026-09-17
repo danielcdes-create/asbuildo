@@ -1,0 +1,182 @@
+import { surveyProjectText } from '../../domain/surveyProjectI18n.js';
+import {
+  activeSurveyProject,
+  addSurveyProject,
+  selectSurveyProject,
+  restoreSurveyProject,
+  updateSurveyProject,
+  PROJECT_KINDS,
+  CEILING_KINDS,
+  projectSteps,
+  sharedMeasurementSignature,
+  projectReviewWarnings,
+} from '../../domain/surveyProjects.js';
+import { stepsForSession } from '../sessionHelpers.js';
+
+/** Inline, labelled controls; no modal stack and no horizontal toolbar. */
+export function createSurveyProjectUi(api) {
+  const { $, getSession, store, escapeHtml: esc } = api;
+  const tr = (text) => surveyProjectText(text, getSession().settings?.locale);
+  const options = (values, selected) =>
+    Object.entries(values)
+      .map(
+        ([value, label]) =>
+          `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(tr(label))}</option>`
+      )
+      .join('');
+  function commit(next, focus, redraw = true) {
+    api.intakeDraft.persistIntakeDraftNow();
+    store.setState({
+      session: next,
+      stepIndex: 0,
+      guideListSubview: 'menu',
+      proPendingAction: null,
+      proActiveCreationQueue: null,
+    });
+    const result = api.persist();
+    if (redraw) renderSurveyProjects();
+    api.updateAppChrome();
+    if (!result.ok)
+      $('survey-project-message').textContent = tr(
+        'Não foi possível salvar. Exporte um backup antes de sair.'
+      );
+    if (focus && redraw) $(focus)?.focus();
+  }
+  function renderSurveyProjects() {
+    const host = $('survey-project-panel');
+    if (!host) return;
+    const session = getSession(),
+      p = activeSurveyProject(session),
+      steps = projectSteps(session);
+    const projects = session.surveyProjects || [p];
+    const shared = Object.entries(session.measures || {}).filter(
+      ([id]) => !id.startsWith('target_')
+    );
+    const roomSteps = stepsForSession({ ...session, activeProjectId: 'whole' });
+    host.innerHTML = `<legend class="identity-legend">${tr('Projeto · o que vou levantar')}</legend>
+      <label for="survey-project-select">${tr('Projeto deste local')}</label>
+      <select id="survey-project-select">${projects.map((row) => `<option value="${esc(row.id)}" ${p.id === row.id ? 'selected' : ''}>${esc(row.id === 'whole' && row.name === PROJECT_KINDS.room ? tr(row.name) : row.name)}${row.archived ? tr(' (arquivado)') : ''}</option>`).join('')}</select>
+      <details class="context-help"><summary>${tr('Como organizar os projetos?')}</summary><p class="help-rule">${tr('Obra é o imóvel; cômodo é o local; projeto é o objetivo. As fotos gerais e as medidas do local são compartilhadas. Cada projeto específico tem suas próprias leituras.')}</p></details>
+      <label for="survey-project-name">${tr('Nome do projeto')}</label>
+      <input type="text" id="survey-project-name" maxlength="160" value="${esc(p.name)}" />
+      <p class="help-rule" id="survey-project-point-summary">${esc(tr(PROJECT_KINDS[p.kind]))}${steps ? ` · ${steps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}` : tr(' · Usa o roteiro e o modo escolhidos abaixo.')}</p>
+      ${
+        steps
+          ? `<div class="survey-project-grid">
+        <label>${tr('Portas / janelas no trecho')}<input id="survey-project-openings" type="number" min="0" max="12" step="1" value="${p.openingCount}" /></label>
+        <label>${tr('Obstáculos no trecho')}<input id="survey-project-obstacles" type="number" min="0" max="12" step="1" value="${p.obstacleCount}" /></label>
+      </div><p class="help-rule">${tr('Ex.: painel de TV, ar-condicionado, puxadores, móveis ou instalações. Use 0 quando não houver. Diminuir a quantidade oculta os pontos, preservando as leituras.')}</p>`
+          : ''
+      }
+      ${
+        ['curtain', 'blind'].includes(p.kind)
+          ? `<label for="survey-project-ceiling">${tr('Forro e cortineiro')}</label>
+        <select id="survey-project-ceiling">${options(CEILING_KINDS, p.ceiling)}</select>
+        <label for="survey-project-mounting">${tr('Instalação prevista')}</label>
+        <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>
+        <p class="help-rule">${tr('Meça piso → teto existente e, quando houver, piso → face inferior do forro. Identifique a superfície de fixação, reforço confirmado ou desconhecido, lado do comando/motor, energia e acesso. Gesso sozinho não confirma suporte. Dimensões futuras ficam nas notas como PREVISTO.')}</p>`
+          : ''
+      }
+      <label for="survey-project-notes">${tr('Limites, referências e decisões do projeto')}</label>
+      <textarea id="survey-project-notes" rows="3" maxlength="4000" placeholder="${tr('Ex.: trecho entre pilar e porta; origem no piso acabado / limite esquerdo. Identifique obstáculos, manutenção e dimensões PREVISTAS.')}">${esc(p.notes)}</textarea>
+      ${['curtain', 'blind'].includes(p.kind) ? `<label class="survey-project-check"><input id="survey-project-installation" type="checkbox" ${p.installationVerified ? 'checked' : ''} />${tr(' Conferi e registrei fixação, interferências, comando/energia e manutenção.')}</label>` : ''}
+      ${
+        steps
+          ? `<details><summary>${tr('Medidas compartilhadas do local (')}${shared.length})</summary>
+        <ul>${shared.map(([id, m]) => `<li>${esc(m.customLabel || roomSteps.find((step) => step.id === id)?.title || id)}: ${esc(m.asBuiltMm == null ? tr('Não medido / pendente') : api.fmt(m.asBuiltMm))} · ${esc(m.status || 'pending')}</li>`).join('')}</ul>
+        <p class="help-rule">${tr('Para corrigir estas medidas, selecione “Levantamento completo”. Os outros projetos verão a alteração e pedirão nova conferência. As medidas deste projeto ficam em “2 · Medir”.')}</p>
+        </details><p class="help-rule" id="survey-project-warnings">${projectReviewWarnings(session).map(esc).join(' ')}</p>
+        <button type="button" class="secondary" id="survey-project-reviewed">${tr('Conferi as medidas compartilhadas do local')}</button>`
+          : ''
+      }
+      <details id="survey-project-create"><summary>${tr('+ Novo projeto neste local')}</summary>
+        <label for="survey-project-new-name">${tr('Nome do novo projeto')}</label>
+        <input type="text" id="survey-project-new-name" maxlength="160" placeholder="${tr('Ex.: Guarda-roupa da suíte')}" />
+        <label for="survey-project-kind">${tr('Objetivo')}</label>
+        <select id="survey-project-kind">${options(PROJECT_KINDS, 'niche')}</select>
+        <button type="button" id="survey-project-add">${tr('Criar projeto')}</button>
+      </details>
+      ${p.id !== 'whole' ? `<button type="button" class="secondary" id="survey-project-archive">${tr('Arquivar este projeto')}</button>` : ''}
+      <p id="survey-project-message" role="status" aria-live="polite"></p>`;
+    const patch = (changes, focus) => {
+      commit(updateSurveyProject(getSession(), changes), focus, false);
+      const saved = activeSurveyProject(getSession());
+      if ($('survey-project-installation'))
+        $('survey-project-installation').checked = saved.installationVerified;
+      const option = $('survey-project-select').selectedOptions[0];
+      if (option) option.textContent = saved.name;
+      if ($('survey-project-warnings'))
+        $('survey-project-warnings').textContent = projectReviewWarnings(getSession()).join(' ');
+      const currentSteps = projectSteps(getSession());
+      if (currentSteps)
+        $('survey-project-point-summary').textContent =
+          `${tr(PROJECT_KINDS[saved.kind])} · ${currentSteps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}`;
+    };
+    $('survey-project-select').onchange = (event) => {
+      const id = event.target.value;
+      let next = getSession();
+      const archived = next.surveyProjects.find((row) => row.id === id)?.archived;
+      if (archived) next = restoreSurveyProject(next, id);
+      commit(selectSurveyProject(next, id), 'survey-project-select');
+      api.renderIntake();
+      $('survey-project-select')?.focus();
+    };
+    for (const [id, key] of [
+      ['name', 'name'],
+      ['notes', 'notes'],
+      ['ceiling', 'ceiling'],
+      ['mounting', 'mounting'],
+      ['openings', 'openingCount'],
+      ['obstacles', 'obstacleCount'],
+    ]) {
+      const el = $(`survey-project-${id}`);
+      if (el) {
+        el.onchange = () => patch({ [key]: el.value }, el.id);
+        if (['name', 'notes'].includes(key)) el.oninput = () => patch({ [key]: el.value }, el.id);
+      }
+    }
+    $('survey-project-reviewed')?.addEventListener('click', () =>
+      patch({ reviewedShared: sharedMeasurementSignature(getSession()) }, 'survey-project-reviewed')
+    );
+    $('survey-project-installation')?.addEventListener('change', (e) =>
+      patch({ installationVerified: e.target.checked }, 'survey-project-installation')
+    );
+    $('survey-project-add').onclick = () => {
+      try {
+        commit(
+          addSurveyProject(getSession(), {
+            name: $('survey-project-new-name').value,
+            kind: $('survey-project-kind').value,
+          })
+        );
+        api.renderIntake();
+        $('survey-project-select')?.focus();
+      } catch (e) {
+        $('survey-project-message').textContent = e.message;
+      }
+    };
+    $('survey-project-archive')?.addEventListener('click', () => {
+      const next = updateSurveyProject(getSession(), { archived: true });
+      commit(selectSurveyProject(next, 'whole'));
+      api.renderIntake();
+      $('survey-project-select')?.focus();
+    });
+    const kind = $('location-kind');
+    if (kind) {
+      kind.value = session.locationKind || 'room';
+      kind.onchange = () => {
+        commit({ ...getSession(), locationKind: kind.value });
+        api.renderIntake();
+        kind.focus();
+      };
+    }
+    const roomLabel = document.querySelector('label[for="room-name"]');
+    if (roomLabel)
+      roomLabel.textContent =
+        session.locationKind === 'work'
+          ? tr('Nome do levantamento geral (obrigatório)')
+          : tr('Nome do cômodo (obrigatório)');
+    document.body.classList.toggle('focused-survey-project', Boolean(steps));
+  }
+  return { renderSurveyProjects };
+}

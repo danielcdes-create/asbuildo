@@ -3,13 +3,18 @@
  * Fotos saem do corpo (limite 16 MB); Home lê sessions sem body.
  */
 import { createHash } from 'node:crypto';
+import { BSON } from 'mongodb';
 import { hydrateSession, SESSION_SCHEMA_VERSION } from '../js/domain/session.js';
 import {
   countFilledMeasures,
   deriveSessionTitle,
   entryFromSession,
+  leanMirrorSession,
 } from '../js/domain/sessionLibrary.js';
 import { isSafeImageDataUrl } from '../js/domain/mediaPolicy.js';
+import { resolveCanonicalMeasureId } from '../js/domain/measureIds.js';
+import { MAX_WIDE_PHOTOS } from '../js/domain/sessionPhotos.js';
+import { MAX_STEP_ATTACHMENTS } from '../js/domain/sessionMeasures.js';
 
 export const MONGO_DB_NAME = 'asbuildo';
 
@@ -17,8 +22,12 @@ export const COLLECTIONS = Object.freeze({
   projects: 'projects',
   sessions: 'sessions',
   media: 'media',
+  mediaChunks: 'mediaChunks',
   snapshots: 'snapshots',
   catalog: 'catalog',
+  sessionTombstones: 'sessionTombstones',
+  sessionMutationGuards: 'sessionMutationGuards',
+  measurementPhotoJobs: 'measurementPhotoJobs',
 });
 
 export const CATALOG_DOC_ID = 'custom_profiles';
@@ -29,6 +38,8 @@ export const MEDIA_KIND = Object.freeze({
   clarified: 'clarified',
   attachment: 'attachment',
   legacyWide: 'legacyWide',
+  measurementOriginal: 'measurementOriginal',
+  measurementImagine: 'measurementImagine',
 });
 
 const SAFE_ID = /^[A-Za-z0-9._-]{6,80}$/;
@@ -92,162 +103,252 @@ export function rawSessionFromSyncBody(body, parsedSession) {
   return parsedSession;
 }
 
+/** @param {unknown} value */
+function isRecord(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
+/** @param {unknown} value */
+function sourceIndexOrNull(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Normaliza a mídia sem transformar um stub legítimo em foto inexistente.
+ * IDs repetidos com bytes diferentes são ambíguos e não podem ser sobrescritos.
+ */
+function normalizeMediaRows(raw, prefix, limit) {
+  if (!Array.isArray(raw)) return [];
+  const byId = new Map();
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const hasBytes = isSafeImageDataUrl(item.dataUrl);
+    const isStub = item.dataUrl == null || item.dataUrl === '';
+    if (!hasBytes && !isStub) continue;
+    const suppliedId = typeof item.id === 'string' && item.id.trim() ? item.id : '';
+    if (isStub && !suppliedId) continue;
+    const id = suppliedId || prefix + '_' + (byId.size + 1);
+    const row = {
+      id,
+      dataUrl: hasBytes ? item.dataUrl : '',
+      fileName: typeof item.fileName === 'string' ? item.fileName : 'foto.jpg',
+      addedAt: asIso(item.addedAt),
+    };
+    if (prefix === 'att' && item.measurementPhotoId)
+      row.measurementPhotoId = item.measurementPhotoId;
+    if (prefix === 'wide') {
+      row.stepId =
+        typeof item.stepId === 'string' && item.stepId.trim() ? item.stepId.trim() : null;
+    }
+    if (prefix === 'clarified') {
+      row.sourceIndex = sourceIndexOrNull(item.sourceIndex);
+      row.sourceImageId = typeof item.sourceImageId === 'string' ? item.sourceImageId : null;
+    }
+    const previous = byId.get(id);
+    if (previous?.dataUrl && row.dataUrl && previous.dataUrl !== row.dataUrl) {
+      throw new Error('ID de mídia repetido com conteúdos diferentes.');
+    }
+    if (!previous || (!previous.dataUrl && row.dataUrl)) byId.set(id, row);
+    if (byId.size > limit) throw new Error('Quantidade de fotos acima do limite da sessão.');
+  }
+  return [...byId.values()];
+}
+
+/**
+ * A hidratação migra medidas e referências. Metadados sem bytes são guardados
+ * à parte, pois a hidratação normal do app só aceita imagens completas.
+ */
+function normalizedSessionWithMedia(raw) {
+  const widePhotos = normalizeMediaRows(raw.widePhotos, 'wide', MAX_WIDE_PHOTOS);
+  const clarifiedPhotos = normalizeMediaRows(raw.clarifiedPhotos, 'clarified', MAX_WIDE_PHOTOS);
+  const sourceMeasures = isRecord(raw.measures) ? raw.measures : {};
+  const attachmentsByStep = new Map();
+  const cleanMeasures = Object.fromEntries(
+    Object.entries(sourceMeasures)
+      .filter(([, entry]) => isRecord(entry))
+      .map(([id, entry]) => {
+        const attachments = normalizeMediaRows(entry.attachments, 'att', MAX_STEP_ATTACHMENTS);
+        const canonicalId = resolveCanonicalMeasureId(id);
+        attachmentsByStep.set(canonicalId, [
+          ...(attachmentsByStep.get(canonicalId) || []),
+          ...attachments,
+        ]);
+        return [id, { ...entry, attachments: attachments.filter((row) => row.dataUrl) }];
+      })
+  );
+  const hydrated = hydrateSession({
+    ...raw,
+    measures: cleanMeasures,
+    widePhotos: widePhotos.filter((row) => row.dataUrl),
+    clarifiedPhotos: clarifiedPhotos.filter((row) => row.dataUrl),
+    widePhotoDataUrl: isSafeImageDataUrl(raw.widePhotoDataUrl) ? raw.widePhotoDataUrl : null,
+  });
+  const measures = Object.fromEntries(
+    Object.entries(hydrated.measures).map(([id, entry]) => {
+      const attachments = normalizeMediaRows(
+        attachmentsByStep.get(id) || entry.attachments,
+        'att',
+        MAX_STEP_ATTACHMENTS
+      );
+      return [id, { ...entry, attachments }];
+    })
+  );
+  return {
+    ...hydrated,
+    measures,
+    widePhotos: widePhotos.length ? widePhotos : hydrated.widePhotos,
+    clarifiedPhotos,
+    // Compatibilidade com documentos anteriores que separavam uma foto única.
+    widePhotoDataUrl:
+      !widePhotos.length && raw.widePhotoDataUrl === '' ? '' : hydrated.widePhotoDataUrl,
+    widePhotoName:
+      typeof raw.widePhotoName === 'string' ? raw.widePhotoName : hydrated.widePhotoName,
+  };
+}
+
+function attachmentMediaDocId(sessionId, stepId, attachmentId) {
+  return mediaDocId(sessionId, 'att', JSON.stringify([stepId, attachmentId]));
+}
+
+/**
+ * IDs físicos da mesma referência. O segundo ID de anexo é compatibilidade
+ * com documentos antigos; não representa uma segunda foto obrigatória.
+ * @param {string} sessionId
+ * @param {{kind?: string, id?: string, stepId?: string|null}} descriptor
+ */
+export function mediaReferenceIds(sessionId, descriptor) {
+  if (!isSafeMongoId(sessionId) || !isRecord(descriptor)) return [];
+  if (typeof descriptor.id !== 'string' || !descriptor.id.trim()) return [];
+  if (descriptor.kind === MEDIA_KIND.attachment) {
+    if (typeof descriptor.stepId !== 'string' || !descriptor.stepId.trim()) return [];
+    return [
+      attachmentMediaDocId(sessionId, resolveCanonicalMeasureId(descriptor.stepId), descriptor.id),
+      mediaDocId(sessionId, 'att', descriptor.id),
+    ];
+  }
+  if (
+    ![
+      MEDIA_KIND.wide,
+      MEDIA_KIND.clarified,
+      MEDIA_KIND.legacyWide,
+      MEDIA_KIND.measurementOriginal,
+      MEDIA_KIND.measurementImagine,
+    ].includes(descriptor.kind)
+  )
+    return [];
+  return [
+    mediaDocId(
+      sessionId,
+      descriptor.kind,
+      descriptor.kind === MEDIA_KIND.legacyWide ? 'legacy' : descriptor.id
+    ),
+  ];
+}
+
 /**
  * @param {import('../js/domain/session.js').Session} session
  * @param {{ title?: string, projectId?: string, projectName?: string }} [meta]
  */
 export function splitSessionForMongo(session, meta = {}) {
-  const hydrated = hydrateSession(session || {});
-  if (!isSafeMongoId(hydrated.id)) {
-    throw new Error('ID de sessão inválido.');
-  }
-  /** @type {object[]} */
+  if (!isRecord(session) || !isSafeMongoId(session.id)) throw new Error('ID de sessão inválido.');
+  const normalized = normalizedSessionWithMedia(session);
   const media = [];
-  /** @type {string[]} */
-  const referencedMediaIds = [];
-  const raw = session && typeof session === 'object' ? session : {};
-  const rawMeasures =
-    raw.measures && typeof raw.measures === 'object' ? raw.measures : hydrated.measures;
-  const measures = {};
-  for (const [stepId, entry] of Object.entries(rawMeasures || {})) {
-    if (!entry || typeof entry !== 'object') continue;
-    const attachments = [];
-    for (const att of entry.attachments || []) {
-      if (!att || typeof att !== 'object') continue;
-      const attId = String(att.id || `${stepId}_${attachments.length + 1}`);
-      const mediaKey = mediaDocId(hydrated.id, 'att', attId);
-      referencedMediaIds.push(mediaKey);
-      if (isSafeImageDataUrl(att.dataUrl)) {
-        media.push({
-          _id: mediaKey,
-          sessionId: hydrated.id,
-          kind: MEDIA_KIND.attachment,
-          stepId,
-          fileName: String(att.fileName || 'anexo.jpg'),
-          contentType: guessContentType(att.dataUrl),
-          byteLength: estimateDataUrlBytes(att.dataUrl),
-          dataUrl: att.dataUrl,
-          addedAt: asDate(att.addedAt),
-          sourceIndex: null,
-        });
-      }
-      attachments.push({ ...att, id: attId, dataUrl: '' });
-    }
-    measures[stepId] = { ...entry, attachments };
-  }
+  const referencedMediaIds = new Set();
+  for (const asset of Object.values(normalized.measurementPhotoAssets || {}))
+    referencedMediaIds.add(
+      mediaDocId(
+        normalized.id,
+        asset.kind === 'original' ? 'measurementOriginal' : 'measurementImagine',
+        asset.id
+      )
+    );
+  const legacyReferencedMediaIds = new Set();
+  const mediaReferenceGroups = [];
 
-  const sourceWide = Array.isArray(raw.widePhotos) ? raw.widePhotos : hydrated.widePhotos || [];
-  const widePhotos = [];
-  for (const photo of sourceWide) {
-    if (!photo || typeof photo !== 'object') continue;
-    const id = String(photo.id || `wide_${widePhotos.length + 1}`);
-    const mediaKey = mediaDocId(hydrated.id, 'wide', id);
-    referencedMediaIds.push(mediaKey);
-    if (isSafeImageDataUrl(photo.dataUrl)) {
+  function separate(row, kind, stepId = null) {
+    if (row.measurementPhotoId) return { ...row, dataUrl: '' };
+    const key =
+      kind === MEDIA_KIND.attachment
+        ? attachmentMediaDocId(normalized.id, stepId, row.id)
+        : mediaDocId(normalized.id, kind, row.id);
+    referencedMediaIds.add(key);
+    const alternatives = [key];
+    if (kind === MEDIA_KIND.attachment && !row.dataUrl) {
+      const legacyKey = mediaDocId(normalized.id, 'att', row.id);
+      legacyReferencedMediaIds.add(legacyKey);
+      alternatives.push(legacyKey);
+    }
+    mediaReferenceGroups.push(alternatives);
+    if (row.dataUrl) {
       media.push({
-        _id: mediaKey,
-        sessionId: hydrated.id,
-        kind: MEDIA_KIND.wide,
-        stepId: null,
-        fileName: String(photo.fileName || 'foto.jpg'),
-        contentType: guessContentType(photo.dataUrl),
-        byteLength: estimateDataUrlBytes(photo.dataUrl),
-        dataUrl: photo.dataUrl,
-        addedAt: asDate(photo.addedAt),
-        sourceIndex: null,
-        stepId:
-          typeof photo.stepId === 'string' && photo.stepId.trim() ? photo.stepId.trim() : null,
+        _id: key,
+        sessionId: normalized.id,
+        kind,
+        stepId: kind === MEDIA_KIND.wide ? row.stepId || null : stepId,
+        fileName: row.fileName,
+        contentType: guessContentType(row.dataUrl),
+        byteLength: estimateDataUrlBytes(row.dataUrl),
+        dataUrl: row.dataUrl,
+        addedAt: asDate(row.addedAt),
+        sourceIndex: kind === MEDIA_KIND.clarified ? sourceIndexOrNull(row.sourceIndex) : null,
       });
     }
-    widePhotos.push({
-      ...photo,
+    return { ...row, dataUrl: '' };
+  }
+
+  const measures = Object.fromEntries(
+    Object.entries(normalized.measures).map(([id, entry]) => [
       id,
-      dataUrl: '',
-      stepId: typeof photo.stepId === 'string' && photo.stepId.trim() ? photo.stepId.trim() : null,
-    });
-  }
-
-  const sourceClarified = Array.isArray(raw.clarifiedPhotos)
-    ? raw.clarifiedPhotos
-    : hydrated.clarifiedPhotos || [];
-  const clarifiedPhotos = [];
-  for (const photo of sourceClarified) {
-    if (!photo || typeof photo !== 'object') continue;
-    const id = String(photo.id || `clarified_${clarifiedPhotos.length + 1}`);
-    const mediaKey = mediaDocId(hydrated.id, 'clarified', id);
-    referencedMediaIds.push(mediaKey);
-    if (isSafeImageDataUrl(photo.dataUrl)) {
-      media.push({
-        _id: mediaKey,
-        sessionId: hydrated.id,
-        kind: MEDIA_KIND.clarified,
-        stepId: null,
-        fileName: String(photo.fileName || 'croqui.jpg'),
-        contentType: guessContentType(photo.dataUrl),
-        byteLength: estimateDataUrlBytes(photo.dataUrl),
-        dataUrl: photo.dataUrl,
-        addedAt: asDate(photo.addedAt),
-        sourceIndex: typeof photo.sourceIndex === 'number' ? photo.sourceIndex : null,
-      });
-    }
-    clarifiedPhotos.push({ ...photo, id, dataUrl: '' });
-  }
-
+      {
+        ...entry,
+        attachments: entry.attachments.map((row) => separate(row, MEDIA_KIND.attachment, id)),
+      },
+    ])
+  );
+  const widePhotos = normalized.widePhotos.map((row) => separate(row, MEDIA_KIND.wide));
+  const clarifiedPhotos = normalized.clarifiedPhotos.map((row) =>
+    separate(row, MEDIA_KIND.clarified)
+  );
   let widePhotoDataUrl = null;
-  if (widePhotos.length === 0 && isSafeImageDataUrl(hydrated.widePhotoDataUrl)) {
-    const mediaKey = mediaDocId(hydrated.id, 'legacyWide', 'legacy');
-    referencedMediaIds.push(mediaKey);
-    media.push({
-      _id: mediaKey,
-      sessionId: hydrated.id,
-      kind: MEDIA_KIND.legacyWide,
-      stepId: null,
-      fileName: String(hydrated.widePhotoName || 'foto-ampla.jpg'),
-      contentType: guessContentType(hydrated.widePhotoDataUrl),
-      byteLength: estimateDataUrlBytes(hydrated.widePhotoDataUrl),
-      dataUrl: hydrated.widePhotoDataUrl,
-      addedAt: asDate(hydrated.createdAt),
-      sourceIndex: null,
-    });
+  if (!widePhotos.length && normalized.widePhotoDataUrl === '') {
+    const key = mediaDocId(normalized.id, MEDIA_KIND.legacyWide, 'legacy');
+    referencedMediaIds.add(key);
+    mediaReferenceGroups.push([key]);
     widePhotoDataUrl = '';
   }
-
-  const body = {
-    ...hydrated,
-    measures,
-    widePhotos,
-    clarifiedPhotos,
-    widePhotoDataUrl,
-  };
-
-  const projectIdRaw = String(meta.projectId || '').trim();
+  const body = { ...normalized, measures, widePhotos, clarifiedPhotos, widePhotoDataUrl };
+  const projectIdRaw = String(
+    Object.hasOwn(meta, 'projectId') ? meta.projectId || '' : normalized.workId || ''
+  ).trim();
   const projectId = isSafeMongoId(projectIdRaw) ? projectIdRaw : null;
-  const title = String(meta.title || '').trim() || deriveSessionTitle(hydrated);
-  const now = new Date();
   const doc = {
-    _id: hydrated.id,
+    _id: normalized.id,
     projectId,
-    projectName: projectId ? String(meta.projectName || '').trim() : '',
-    title,
-    roomName: String(hydrated.roomName || '').trim(),
-    roomType: String(hydrated.roomType || '').trim(),
-    profileId: String(hydrated.surveyScope?.profileId || hydrated.roomType || 'generic'),
-    stage: hydrated.stage || 'intake',
-    schemaVersion: Number(hydrated.sessionSchemaVersion) || SESSION_SCHEMA_VERSION,
-    measureCount: countFilledMeasures(hydrated.measures),
-    hasPhoto:
-      widePhotos.length > 0 ||
-      Boolean(widePhotoDataUrl) ||
-      media.some((m) => m.kind === MEDIA_KIND.wide || m.kind === MEDIA_KIND.legacyWide),
-    guideViewMode: hydrated.guideViewMode || 'list',
+    projectName: projectId ? String(meta.projectName || normalized.workName || '').trim() : '',
+    title: String(meta.title || '').trim() || deriveSessionTitle(normalized),
+    roomName: String(normalized.roomName || '').trim(),
+    roomType: String(normalized.roomType || '').trim(),
+    profileId: String(normalized.surveyScope?.profileId || normalized.roomType || 'generic'),
+    stage: normalized.stage || 'intake',
+    schemaVersion: Number(normalized.sessionSchemaVersion) || SESSION_SCHEMA_VERSION,
+    measureCount: countFilledMeasures(normalized.measures),
+    surveyProjectCount: normalized.surveyProjects.filter((p) => !p.archived).length,
+    hasPhoto: widePhotos.length > 0 || widePhotoDataUrl === '',
+    guideViewMode: normalized.guideViewMode || 'list',
     body,
-    updatedAt: now,
-    createdAt: asDate(hydrated.createdAt),
+    updatedAt: new Date(),
+    createdAt: asDate(normalized.createdAt),
   };
+  if (BSON.calculateObjectSize(doc) > 15 * 1024 * 1024)
+    throw new Error(
+      'Documento do cômodo excede o limite seguro BSON. Exporte um backup antes de dividir o levantamento.'
+    );
   return {
     sessionDoc: doc,
     media,
-    referencedMediaIds,
+    referencedMediaIds: [...referencedMediaIds],
+    legacyReferencedMediaIds: [...legacyReferencedMediaIds],
+    mediaReferenceGroups,
     entry: libraryEntryFromSessionDoc(doc),
   };
 }
@@ -257,67 +358,73 @@ export function splitSessionForMongo(session, meta = {}) {
  * @param {object[]} [mediaDocs]
  */
 export function joinSessionFromMongo(sessionDoc, mediaDocs = []) {
-  if (!sessionDoc || typeof sessionDoc !== 'object') return null;
-  const body = sessionDoc.body && typeof sessionDoc.body === 'object' ? sessionDoc.body : {};
-  const byKind = { wide: new Map(), clarified: new Map(), attachment: new Map(), legacyWide: null };
-  for (const row of mediaDocs) {
-    if (!row || typeof row !== 'object') continue;
-    if (row.kind === MEDIA_KIND.wide) byKind.wide.set(stripMediaSuffix(row._id), row);
-    else if (row.kind === MEDIA_KIND.clarified)
-      byKind.clarified.set(stripMediaSuffix(row._id), row);
-    else if (row.kind === MEDIA_KIND.attachment) {
-      const stepId = String(row.stepId || '');
-      if (!byKind.attachment.has(stepId)) byKind.attachment.set(stepId, []);
-      byKind.attachment.get(stepId).push(row);
-    } else if (row.kind === MEDIA_KIND.legacyWide) byKind.legacyWide = row;
+  if (!isRecord(sessionDoc) || !isSafeMongoId(sessionDoc._id) || !isRecord(sessionDoc.body))
+    return null;
+  const body = sessionDoc.body;
+  const byId = new Map();
+  for (const row of Array.isArray(mediaDocs) ? mediaDocs : []) {
+    if (!isRecord(row) || row.sessionId !== sessionDoc._id || !isSafeImageDataUrl(row.dataUrl))
+      continue;
+    if (typeof row._id === 'string') byId.set(row._id, row);
   }
-
-  const widePhotos = (body.widePhotos || []).map((photo) => {
-    const hit =
-      byKind.wide.get(photo?.id) ||
-      [...byKind.wide.values()].find((m) => m.fileName === photo?.fileName);
-    return hit
-      ? {
-          ...photo,
-          dataUrl: hit.dataUrl,
-          fileName: hit.fileName || photo.fileName,
-          stepId: photo.stepId || hit.stepId || null,
-        }
-      : photo;
-  });
-  const clarifiedPhotos = (body.clarifiedPhotos || []).map((photo) => {
-    const hit = byKind.clarified.get(photo?.id);
+  function restore(photo, kind, stepId = null) {
+    const keys =
+      kind === MEDIA_KIND.attachment
+        ? [
+            attachmentMediaDocId(sessionDoc._id, stepId, photo.id),
+            mediaDocId(sessionDoc._id, 'att', photo.id),
+          ]
+        : [mediaDocId(sessionDoc._id, kind, photo.id)];
+    const hit = keys
+      .map((key) => byId.get(key))
+      .find(
+        (row) =>
+          row?.kind === kind &&
+          (kind !== MEDIA_KIND.attachment ||
+            resolveCanonicalMeasureId(String(row.stepId || '')) === stepId)
+      );
     return hit ? { ...photo, dataUrl: hit.dataUrl } : photo;
-  });
-  const measures = {};
-  for (const [stepId, entry] of Object.entries(body.measures || {})) {
-    const rows = byKind.attachment.get(stepId) || [];
-    const attachments = (entry.attachments || []).map((att) => {
-      const hit =
-        rows.find((r) => String(r._id).endsWith(`::att::${att.id}`)) ||
-        rows.find((r) => r.fileName === att.fileName);
-      return hit ? { ...att, dataUrl: hit.dataUrl } : att;
+  }
+  try {
+    const widePhotos = normalizeMediaRows(body.widePhotos, 'wide', MAX_WIDE_PHOTOS).map((row) =>
+      restore(row, MEDIA_KIND.wide)
+    );
+    const clarifiedPhotos = normalizeMediaRows(
+      body.clarifiedPhotos,
+      'clarified',
+      MAX_WIDE_PHOTOS
+    ).map((row) => restore(row, MEDIA_KIND.clarified));
+    const measures = Object.fromEntries(
+      Object.entries(isRecord(body.measures) ? body.measures : {})
+        .filter(([, entry]) => isRecord(entry))
+        .map(([id, entry]) => [
+          id,
+          {
+            ...entry,
+            attachments: normalizeMediaRows(entry.attachments, 'att', MAX_STEP_ATTACHMENTS).map(
+              (row) => restore(row, MEDIA_KIND.attachment, resolveCanonicalMeasureId(id))
+            ),
+          },
+        ])
+    );
+    const legacy = byId.get(mediaDocId(sessionDoc._id, MEDIA_KIND.legacyWide, 'legacy'));
+    const useLegacy =
+      !widePhotos.some((row) => row.dataUrl) && legacy?.kind === MEDIA_KIND.legacyWide;
+    return normalizedSessionWithMedia({
+      ...body,
+      id: sessionDoc._id,
+      workId: sessionDoc.projectId || null,
+      workName: sessionDoc.projectName || '',
+      roomName: sessionDoc.roomName || body.roomName,
+      measures,
+      widePhotos,
+      clarifiedPhotos,
+      widePhotoDataUrl: useLegacy ? legacy.dataUrl : body.widePhotoDataUrl,
+      widePhotoName: useLegacy ? legacy.fileName : body.widePhotoName,
     });
-    measures[stepId] = { ...entry, attachments };
+  } catch {
+    return null;
   }
-
-  let widePhotoDataUrl = body.widePhotoDataUrl || null;
-  let widePhotoName = body.widePhotoName || null;
-  if ((!widePhotos.length || !widePhotos.some((p) => p.dataUrl)) && byKind.legacyWide) {
-    widePhotoDataUrl = byKind.legacyWide.dataUrl;
-    widePhotoName = byKind.legacyWide.fileName || widePhotoName;
-  }
-
-  return hydrateSession({
-    ...body,
-    id: sessionDoc._id,
-    roomName: sessionDoc.roomName || body.roomName,
-    measures,
-    widePhotos,
-    clarifiedPhotos,
-    widePhotoDataUrl,
-    widePhotoName,
-  });
 }
 
 /**
@@ -333,6 +440,7 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     roomType: sessionDoc.roomType,
     stage: sessionDoc.stage,
     measures: sessionDoc.body?.measures || {},
+    surveyProjects: sessionDoc.body?.surveyProjects || [],
   });
   return {
     ...base,
@@ -341,6 +449,7 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     updatedAt: asIso(sessionDoc.updatedAt),
     stage: sessionDoc.stage || base.stage,
     measureCount: sessionDoc.measureCount ?? base.measureCount,
+    surveyProjectCount: sessionDoc.surveyProjectCount ?? base.surveyProjectCount,
     hasPhoto: Boolean(sessionDoc.hasPhoto),
     projectId: sessionDoc.projectId || undefined,
     projectName: sessionDoc.projectName || undefined,
@@ -381,13 +490,17 @@ export function projectDocFromSessions(projectId, projectName, sessionDocs) {
       hasPhoto: Boolean(d.hasPhoto),
     }));
   const latest = rooms[0]?.updatedAt || new Date();
+  const createdAt = (sessionDocs || []).reduce((oldest, doc) => {
+    const at = asDate(doc.createdAt);
+    return !oldest || at < oldest ? at : oldest;
+  }, /** @type {Date|null} */ (null));
   return {
     _id: projectId,
     name: String(projectName || projectId).trim() || projectId,
     roomCount: rooms.length,
     rooms,
     updatedAt: latest,
-    createdAt: asDate(sessionDocs[0]?.createdAt),
+    createdAt: createdAt || new Date(),
   };
 }
 
@@ -404,57 +517,51 @@ function guessContentType(dataUrl) {
  */
 function estimateDataUrlBytes(dataUrl) {
   const i = String(dataUrl || '').indexOf(',');
-  const b64 = i >= 0 ? dataUrl.slice(i + 1) : '';
-  return Math.floor((b64.length * 3) / 4);
-}
-
-/**
- * @param {unknown} id
- */
-function stripMediaSuffix(id) {
-  const raw = String(id || '');
-  const parts = raw.split('::');
-  return parts.length >= 3 ? parts.slice(2).join('::') : raw;
+  const b64 = i >= 0 ? String(dataUrl).slice(i + 1) : '';
+  return Buffer.from(b64, 'base64').byteLength;
 }
 
 /**
  * @param {unknown} snap
  */
 export function snapshotToMongoDoc(snap) {
-  if (!snap || typeof snap !== 'object') return null;
-  const row = /** @type {Record<string, unknown>} */ (snap);
-  const id = typeof row.id === 'string' ? row.id.trim() : '';
-  const sessionId = typeof row.sessionId === 'string' ? row.sessionId.trim() : '';
+  if (!isRecord(snap)) return null;
+  const id = typeof snap.id === 'string' ? snap.id.trim() : '';
+  const sessionId = typeof snap.sessionId === 'string' ? snap.sessionId.trim() : '';
   if (!isSafeMongoId(id) || !isSafeMongoId(sessionId)) return null;
-  if (!row.session || typeof row.session !== 'object') return null;
-  return {
-    _id: id,
-    sessionId,
-    savedAt: asDate(row.savedAt),
-    title: String(row.title || '').slice(0, 120),
-    reason: String(row.reason || 'manual').slice(0, 80),
-    description: String(row.description || '').slice(0, 200),
-    measureCount: Number(row.measureCount) || 0,
-    session: row.session,
-  };
+  if (!isRecord(snap.session) || snap.session.id !== sessionId) return null;
+  try {
+    const session = leanMirrorSession(normalizedSessionWithMedia(snap.session));
+    return {
+      _id: id,
+      sessionId,
+      savedAt: asDate(snap.savedAt),
+      title: String(snap.title || '').slice(0, 120),
+      reason: String(snap.reason || 'manual').slice(0, 80),
+      description: String(snap.description || '').slice(0, 200),
+      measureCount: countFilledMeasures(session.measures),
+      session,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
  * @param {unknown} doc
  */
 export function snapshotFromMongoDoc(doc) {
-  if (!doc || typeof doc !== 'object') return null;
-  const row = /** @type {Record<string, unknown>} */ (doc);
-  const id = typeof row._id === 'string' ? row._id : '';
-  if (!id || !row.session || typeof row.session !== 'object') return null;
+  if (!isRecord(doc)) return null;
+  const normalized = snapshotToMongoDoc({ ...doc, id: doc._id });
+  if (!normalized) return null;
   return {
-    id,
-    sessionId: String(row.sessionId || ''),
-    savedAt: asIso(row.savedAt),
-    title: String(row.title || ''),
-    reason: String(row.reason || 'manual'),
-    description: String(row.description || ''),
-    measureCount: Number(row.measureCount) || 0,
-    session: row.session,
+    id: normalized._id,
+    sessionId: normalized.sessionId,
+    savedAt: normalized.savedAt.toISOString(),
+    title: normalized.title,
+    reason: normalized.reason,
+    description: normalized.description,
+    measureCount: normalized.measureCount,
+    session: normalized.session,
   };
 }

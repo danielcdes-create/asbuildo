@@ -1,0 +1,13 @@
+import fs from 'node:fs';
+import {createSession} from '../../js/domain/session.js';
+import {createAppStore} from '../../js/app/store.js';
+import {createGuideMeasuresController} from '../../js/app/controllers/guideMeasuresController.js';
+import {stepsForSession} from '../../js/app/sessionHelpers.js';
+const s=createSession();s.stage='guided_measure';s.currentStepId='wall_1_length';
+const store=createAppStore({session:s,stepIndex:stepsForSession(s).findIndex(x=>x.id==='wall_1_length')});
+const inputs={r1:{value:'3000'},r2:{value:'3000'},r3:{value:'3000'}};
+let attempts=0;
+const controller=createGuideMeasuresController(store,{$:id=>inputs[id]||null,persist:()=>{attempts++;return {ok:false,error:'QuotaExceededError'};}});
+const result=controller.onSaveMeasure();
+const output={id:'failed-save-success',persistenceAttempts:attempts,resultOk:result.ok,storedOnlyInMemory:store.getState().session.measures.wall_1_length.asBuiltMm};
+fs.writeFileSync('artifacts/adversarial-audit/storage-failure-result.json',JSON.stringify(output,null,2));console.log(output);

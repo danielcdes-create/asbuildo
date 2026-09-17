@@ -1,3 +1,4 @@
+import { migrateLegacyMediaStorage } from './app/adapters/legacyMediaAdapter.js';
 /**
  * Asbuildo — composition root (ARCH-01).
  * Intake → medidas guiadas → revisão / export SI.
@@ -10,7 +11,31 @@ import { createDomShell } from './app/shell/domShell.js';
 const ctx = createAppContext();
 const ui = createDomShell(ctx);
 
-function wire() {
+async function wire() {
+  try {
+    await migrateLegacyMediaStorage();
+  } catch (error) {
+    const warning = document.createElement('p');
+    warning.className = 'alert';
+    warning.setAttribute('role', 'alert');
+    warning.textContent =
+      'Migração das fotos pendente: ' +
+      error.message +
+      ' Os arquivos anteriores foram preservados.';
+    document.body.prepend(warning);
+    if (
+      Object.keys(localStorage).some(
+        (k) => k.startsWith('asbuildo_') && localStorage.getItem(k)?.includes('asbuildo-media-v1:')
+      )
+    ) {
+      const retry = document.createElement('button');
+      retry.textContent = 'Tentar abrir novamente';
+      retry.onclick = () => window.location.reload();
+      document.body.replaceChildren(warning, retry);
+      document.body.removeAttribute('inert');
+      return;
+    }
+  }
   ui.wire();
 }
 

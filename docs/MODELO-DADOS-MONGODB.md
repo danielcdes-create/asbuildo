@@ -1,139 +1,146 @@
 # Modelo de dados MongoDB — Asbuildo
 
-**Cluster:** o mesmo Atlas do Cruzeiro (`cluster0.pjepk.mongodb.net`).  
-**Database:** `asbuildo` — **não** `aic_cruzeiro`. Coleções e validadores são só deste produto.  
-**Credencial:** `MONGO_URI` + `MONGO_DB=asbuildo` no `asbuildo/.env` (gitignored). A URI não entra no git.
+Revisado em 17/09/2026. O banco de produção é `asbuildo`; os scripts aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial deve ser registrada em logs ou relatórios.
 
-O PWA é **offline-first com sync online**: cada aparelho trabalha no `localStorage` (caderno de campo). Quando o WebAPK alcança o `npm start` (Tailscale HTTPS), o app **sobe e baixa sozinho** para o Atlas (`syncOnlineNow` ao gravar, ao abrir a Home, ao voltar online). O browser **nunca** fala com o Atlas — só o Node, via `/api/sync/*` e o token D-S5. Sem o PC no atalho, o cômodo fica no aparelho e sincroniza na próxima vez que o servidor responder.
+O aplicativo trabalha primeiro no `localStorage`. O navegador acessa o servidor Node por `/api/sync/*`, autenticado pelo token de sincronização; somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento alternativo em `.asbuildo-data/` são armazenamentos distintos. O servidor usa disco se não conseguir conectar ao MongoDB na inicialização; isso não transfere automaticamente os dados do disco para o Atlas.
 
----
+## Coleções e consultas
 
-## Consultas que o modelo atende
+Schema de sessão 9: o corpo de `sessions` contém `locationKind`, `surveyProjects` e `activeProjectId`. A coleção histórica `projects` e os campos `projectId/projectName` continuam representando **obras**. Os projetos de coleta são filhos da sessão; não são documentos dessa coleção. `workId/workName` acompanham a sessão como identificação portátil. Veja o [contrato de hierarquia](./HIERARQUIA-PROJETOS.md), inclusive união por ID, arquivamento e escopo de medidas.
 
-| Tela / API | Query | Onde mora |
-|------------|--------|-----------|
-| Home (lista obras/cômodos) | `sessions.find({}, { body: 0 }).sort({ updatedAt: -1 })` | índice no próprio documento de sessão + resumo em `projects.rooms` |
-| Abrir cômodo | `sessions.findOne({ _id })` + opcional `media.find({ sessionId })` | corpo sem foto; bytes à parte |
-| Salvar (push D-S5) | `replaceOne` sessão + upsert das fotos com bytes + `deleteMany` dos ids que saíram (`referencedMediaIds`) | uma sessão = um documento; sync sem JPEG **não** limpa `media` restante |
-| Anotar / Excluir | mesma query de salvar, com `includePhoto: true` | anotação = documento novo em `media`; exclusão tira o `_id` da sessão e o prune apaga o JPEG |
-| Puxar sem foto | só `sessions` | padrão D-S5 |
-| Recuperação | `snapshots.find({ sessionId }).sort({ savedAt: -1 })` | já era lean (sem foto) |
+| Coleção | Conteúdo | Consulta principal | Índices além de `_id` |
+| --- | --- | --- | --- |
+| `projects` | Resumo derivado de uma obra e seus cômodos | Atualizar o resumo após salvar, mover ou excluir cômodo | `{ updatedAt: -1 }` |
+| `sessions` | Um cômodo, suas medidas e referências de mídia | Biblioteca sem `body`; abertura por `_id` | `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }` |
+| `media` | Um arquivo de imagem por documento | Imagens do cômodo por `sessionId` | `{ sessionId: 1, kind: 1 }` |
+| `snapshots` | Estado de recuperação sem imagens | Os 32 snapshots mais recentes | `{ savedAt: -1 }`, `{ sessionId: 1, savedAt: -1 }` |
+| `catalog` | Perfis personalizados em `custom_profiles` | Leitura e união por ID | Somente `_id` |
 
-Princípio: **dado que é lido junto fica junto**; foto é outlier (estoura 16 MB se embutida em 5 JPEGs).
+Não existe uma coleção `library`: a Home consulta `sessions` com projeção que exclui `body`. `activeId` pertence ao aparelho.
 
----
+### Obra — `projects`
 
-## Coleções (5)
-
-Não há coleção `library` — o índice da Home sai de `sessions` (anti-padrão “coleção desnecessária”). `activeId` é do aparelho, não do Atlas.
-
-### `projects` — Obra
-
-Um-para-poucos cômodos (casa: dezenas, teto 200 no validador). Resumo embutido para a Home sem `$lookup`.
-
-```
+```js
 {
-  _id: "proj_silva_casa",          // mesmo id do índice local
-  name: "Casa Silva",
+  _id: 'proj_casa_silva',
+  name: 'Casa Silva',
   roomCount: 3,
   rooms: [{ sessionId, title, roomName, stage, updatedAt, measureCount, hasPhoto }],
-  createdAt, updatedAt
+  createdAt, updatedAt // BSON Date
 }
 ```
 
-Índice: `{ updatedAt: -1 }`.
+O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. A fonte completa dos cômodos continua sendo `sessions`. `createdAt` da obra é o menor `createdAt` dos cômodos; a reconstrução não avança essa data, remove resumos sem cômodos e atualiza as duas obras quando um cômodo muda de projeto. O resumo é derivado, e não deve ser editado diretamente.
 
-### `sessions` — Cômodo (sem bytes de foto)
+### Cômodo — `sessions`
 
-```
+```js
 {
-  _id: "sess_…",                   // id canônico da sessão Asbuildo
-  projectId, projectName,          // denormalizado (extended reference)
-  title, roomName, roomType, profileId,
-  stage: "intake"|"guided_measure"|"review",
+  _id: 'sess_exemplo',
+  projectId, projectName, title,
+  roomName, roomType, profileId,
+  stage: 'intake' | 'guided_measure' | 'review',
   schemaVersion: 6,
   measureCount, hasPhoto, guideViewMode,
-  body: { /* Session hidratada, dataUrl de foto = "" */ },
-  createdAt, updatedAt
+  body: { /* sessão normalizada, com referências de imagens e sem bytes */ },
+  createdAt, updatedAt // BSON Date
 }
 ```
 
-`body` guarda medidas (3 leituras, N/A, designMm), escopo (`surveyScope.modules` inclusive desligados em campo — “Não tem pilar”), **Modo Profissional** (`proSequence`, `proSequenceClosed`, `guideViewMode`), schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`), slopes, zonas, settings, `currentStepId`. **Não** guarda JPEG. Roundtrip split/join reconstitui paredes, cantos esquerda/direita e aberturas hospedadas.
+`body` preserva medidas e leituras, N/A, escopo e módulos desligados, configurações, etapa atual, sequência profissional, paredes e aberturas, origem de medição, coordenadas XYZ, pia, setores espaciais e elementos compartilhados. A normalização usa as migrações do domínio. Os testes cobrem a conversão sessão → documentos → sessão desses campos.
 
-Índices: `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }`.
+Os IDs de sessão e obra seguem `^[A-Za-z0-9._-]{6,80}$`. A API verifica se o ID do corpo corresponde ao da URL, tanto no envelope de arquivo quanto no formato legado. Se título ou obra forem omitidos em `libraryMeta`, o servidor preserva os valores anteriores.
 
-### `media` — Fotos e anotações (outlier)
+### Imagens — `media`
 
-Um documento por foto, croqui Imagine **ou anotação**. A marcação (seta/círculo/texto) **não** é overlay: vira uma foto nova (`kind` wide / clarified / attachment, `fileName` com “(anotada)”). Cap de produto: 5 amplas × ≤ 750 KB. **Excluir** no lightbox (qualquer modo) tira o id da sessão e o `putSession` faz `deleteMany({ sessionId, _id: { $nin: referencedMediaIds } })`. Sync automático de medidas manda só ids (`keepPhotoMeta`); `hydrateSession` descartaria esses stubs — o store usa o envelope cru (`rawSessionFromSyncBody`) para não apagar JPEG ainda referenciado.
-
-```
+```js
 {
-  _id: "sess_…::wide::wide_1",
-  sessionId, kind: "wide"|"clarified"|"attachment"|"legacyWide",
-  stepId,          // só attachment
-  fileName, contentType, byteLength,
-  dataUrl,         // data URL já validada pelo domain
-  addedAt, sourceIndex
+  _id: 'sess_exemplo::wide::foto_1',
+  sessionId: 'sess_exemplo',
+  kind: 'wide' | 'clarified' | 'attachment' | 'legacyWide',
+  stepId, fileName, contentType, byteLength,
+  dataUrl,
+  addedAt, // BSON Date
+  sourceIndex // inteiro não negativo ou null
 }
 ```
 
-Índice: `{ sessionId: 1, kind: 1 }`.
+Fotos amplas, croquis e anotações ficam separados do corpo para evitar carregar imagens na biblioteca e controlar o tamanho de cada documento. Uma anotação gera uma nova imagem. O aplicativo limita a cinco fotos amplas e aplica as políticas de tamanho e formato do domínio antes da persistência.
 
-### `snapshots` — Central de recuperação
+A identidade usa sessão, tipo e ID local. Para anexos inclui também a etapa canônica: `mediaDocId(sessionId, 'att', JSON.stringify([stepId, attachmentId]))`. IDs longos recebem um hash determinístico. A leitura aceita o ID legado do anexo, mas confere sessão, tipo e etapa antes de associar o arquivo. Nomes iguais não são usados para associar imagens.
 
-Mesmo contrato de `sessionHistory` (corpo lean, sem foto). O `syncOnlineNow` **sobe** os snapshots locais (`PUT /api/sync/snapshots/:id`) e **baixa** os que só existem no Atlas; união por `id`, teto 8 no aparelho / 32 no store. Apagar na Central manda `DELETE`. Sem o PC no atalho, o histórico continua só no `localStorage`.
+Referências sem bytes usam `dataUrl: ''`. Elas sobrevivem à leitura e à escrita no MongoDB mesmo quando o arquivo não está disponível. Isso conserva a informação necessária para diagnosticar e tentar recuperar uma imagem ausente; não significa que a imagem está salva. `byteLength` corresponde ao tamanho decodificado do base64.
 
-Índice: `{ sessionId: 1, savedAt: -1 }`.
+### Recuperação — `snapshots`
 
-### `catalog` — Perfis personalizados
+Cada snapshot contém `_id`, `sessionId`, `savedAt` como BSON Date, título, motivo, descrição, quantidade de medidas e `session` sem bytes. A gravação exige identidade coerente entre `sessionId` e `session.id`; a quantidade é derivada do corpo normalizado.
 
-Um documento `_id: "custom_profiles"`. Lista de `CustomProfileDef` (id `custom:…`, módulos, quantidades, `updatedAt`). União por id no PUT (PC e celular somam perfis; o `updatedAt` mais recente vence no mesmo id). Não é o catálogo builtin.
+A consulta aplica ordenação e limite de 32 no banco. Esse limite é de leitura, não de retenção: não há TTL nem descarte automático dos registros antigos. O aparelho mantém até oito snapshots. A exclusão de um cômodo mantém seus snapshots para recuperação; isso não constitui referência órfã indevida.
 
-```
+### Perfis — `catalog`
+
+```js
 {
-  _id: "custom_profiles",
+  _id: 'custom_profiles',
   items: [{ id, label, description, modules, quantities, updatedAt }],
-  updatedAt
+  updatedAt // BSON Date
 }
 ```
 
----
+O store usa um documento para os perfis personalizados, separado do catálogo builtin. O PUT une perfis por ID e usa a data de atualização para resolver versões do mesmo perfil. A operação de leitura, união e escrita ocorre em transação.
 
-## O que o Atlas guarda vs o que fica no aparelho
+## Atomicidade e sincronização
 
-| Superfície | Atlas / `.asbuildo-data/` | Aparelho (`localStorage`) |
-|------------|---------------------------|---------------------------|
-| Obras + cômodos (medidas, Pro, settings, escopo) | `projects` + `sessions.body` | caderno offline; sobe no `syncOnlineNow`. **Excluir** no aparelho manda `DELETE` no Atlas e grava lápide (`asbuildo_sync_deleted_v1`) para o pull não devolver o cômodo |
-| Fotos / anotações / croquis | `media` | JPEG local; sync com `keepPhotoMeta` ou `includePhoto` |
-| Snapshots da Central de recuperação | `snapshots` | `asbuildo_snapshots_v1` (máx. 8) |
-| Perfis personalizados | `catalog` | `asbuildo_custom_profiles_v1` |
-| Token D-S5 | — | `asbuildo_sync_token_v1` (segredo do aparelho) |
-| Chaves Tuya BLE | — | `asbuildo_tuya_ble_v1` (PC: GET loopback) |
-| Consentimento IA / voz | — | opt-in local |
-| Prefs de campo (experiente, wake lock, onboarding) | — | só neste browser |
-| `activeId` da biblioteca | — | qual cômodo está aberto aqui |
+No MongoDB, salvar um cômodo grava o corpo, atualiza as imagens, aplica exclusões e reconstrói os resumos das obras na mesma transação. Excluir um cômodo também remove imagens e atualiza a obra atomicamente. A leitura com imagens usa uma visão consistente da sessão e de suas mídias. As transações usam a mesma sessão do cliente em todas as operações, `readConcern: snapshot`, `writeConcern: majority` e execução sequencial. É necessário um replica set ou cluster compatível; o Atlas auditado atende esse requisito. A API `withTransaction` do driver trata erros transitórios conforme a [documentação oficial](https://www.mongodb.com/docs/drivers/node/v6.x/crud/transactions/).
 
-O browser **nunca** fala com o Mongo. Sem `MONGO_URI`, o Node grava o mesmo contrato em `.asbuildo-data/` (`sessions/`, `snapshots/`, `catalog.json`).
+O cliente atual envia `mediaSyncMode: 'merge'`: fotos que existem no servidor e não aparecem na cópia local são preservadas. A exclusão é explícita no envelope:
 
----
+```js
+{
+  mediaSyncMode: 'merge',
+  deletedMedia: [
+    { kind: 'wide', id: 'foto_1' },
+    { kind: 'attachment', id: 'anexo_1', stepId: 'etapa_canonica' }
+  ],
+  session: { /* ... */ }
+}
+```
 
-## Como ligar
+As exclusões ficam na fila local até a confirmação do PUT. Remover a última foto funciona mesmo no envio sem bytes. Uma lista ausente/vazia de fotos, por exemplo após redução do armazenamento por cota, não é uma ordem para remover os arquivos remotos. Clientes antigos sem `mediaSyncMode` mantêm o contrato anterior de poda por referências.
+
+O aparelho mantém os IDs dos cômodos excluídos para impedir a importação automática desses mesmos IDs. Se um PUT em andamento terminar depois da exclusão local, o cliente repete o DELETE. O servidor também mantém `sessionTombstones`: uma cópia antiga de outro aparelho não recria silenciosamente o mesmo ID excluído.
+
+**Concorrência vigente:** `expectedServerRevision` condiciona gravações à revisão lida. Em divergência, o cliente reconcilia o documento e preserva variantes em `measureConflicts`, que exigem resolução explícita na Revisão. A união de fotos por ID respeita tombstones; ausência numa cópia antiga não exclui mídia. Transações mantêm corpo, mídia e índices consistentes.
+
+## Validação e auditoria
+
+A revisão DDL 2 define validadores para as cinco coleções, inclusive `catalog`. Datas do envelope são BSON Date, contagens são inteiros não negativos, versões são inteiros positivos, e os tipos/estágios são controlados. Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio.
+
+A política é `validationLevel: moderate` e `validationAction: error`. Nessa política, documentos antigos que já eram inválidos podem ser atualizados sem satisfazer o novo validador; por isso instalar o DDL não certifica a base existente. A [documentação oficial de validação](https://www.mongodb.com/docs/manual/core/schema-validation/specify-validation-level/) explica essa diferença. A auditoria verifica os documentos existentes separadamente e cruza as referências entre coleções.
 
 ```bash
-# asbuildo/.env (nunca commitar)
-MONGO_URI=mongodb+srv://…@cluster0.pjepk.mongodb.net/?retryWrites=true&w=majority
-MONGO_DB=asbuildo
-ASBUILDO_SYNC_TOKEN=…   # continua obrigatório para /api/sync
-
-npm run mongo:ensure    # cria db + coleções + índices + validadores
-npm start               # ou atalho Asbuildo (janela visível)
-# se MONGO_URI ok, D-S5 grava no Atlas; senão .asbuildo-data/
+npm run mongo:ensure
+npm run mongo:audit -- --output artifacts/mongo-audit.json
+npm run mongo:test:integration
+npm start
 ```
 
-Validadores: `validationLevel: moderate`, `validationAction: error` no envelope; `body`/`session` são objetos flexíveis (schemaVersion 6 evolui no domain).
+`mongo:ensure` cria ou atualiza apenas as cinco coleções do produto, sem reescrever seus documentos nem remover índices existentes. `mongo:audit` é somente leitura: verifica validadores, índices, tipos, tamanho BSON, metadados derivados, referências, arquivos, snapshots e resumos. Retorna código 1 se houver pendências, inclusive referência de foto/croqui no corpo sem arquivo em `media`. O relatório não contém bytes de fotos nem credenciais. A auditoria carrega os documentos em memória; para uma base muito maior será necessário adaptar essa etapa para cursores/paginação.
 
-`putSession` no mesmo cômodo é **last-write** do body (não CRDT). Medidas de ids distintos só se unem no aparelho (multi-aba / “Puxar e mesclar”). Dois aparelhos gravando o mesmo id: o último PUT vence o documento. Lista vazia de fotos no auto-sync (`keepPhotoMeta` sem ids) **não** poda `media`; exclusão real vai com `includePhoto=1` ou stubs com ids.
+`mongo:test:integration` cria um banco temporário `asbuildo_it_*`, instala o DDL, grava dados sintéticos, confere rollback de transação e remove exclusivamente esse banco ao terminar. Não usa os cômodos reais. Exige permissão para criar e remover o banco temporário.
 
-Código: `scripts/mongo-documents.mjs` (split/join + snapshots + `rawSessionFromSyncBody` / `referencedMediaIds`), `scripts/mongo-store.mjs` (interface D-S5, inclusive `listSnapshots` / `putCatalog`), `scripts/ensure-mongo.mjs` (DDL). Cliente: `libraryController.syncOnlineNow` (cômodos + snapshots + catálogo) e `js/app/shell/photoGalleries.js` (`persistAndSyncPhotos`).
+## Dados que permanecem no aparelho
 
-`putSession` no Atlas tem o **mesmo contrato** do store em disco: se `libraryMeta.projectId` / `title` / `projectName` vierem omitidos, o documento anterior **não é desvinculado da obra**. Trocar de obra reconstrói o `projects` antigo (some se ficou vazio) e o novo.
+Além do caderno offline, ficam no aparelho o cômodo ativo, token de sync, chaves BLE, consentimentos de IA/voz, preferências de campo e filas de exclusão. Credenciais e preferências locais não fazem parte das coleções. Tombstones de sessão também têm representação central, descrita abaixo.
+
+Código principal: `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-client.mjs`, `scripts/ensure-mongo.mjs`, `scripts/audit-mongo.mjs`. Contrato de sincronização: `js/domain/sessionFile.js`, `js/domain/sessionSync.js`, `js/app/controllers/libraryController.js` e `scripts/sync-store.mjs`.
+
+## Contrato atual de fotos cotadas (sessão schema 9 / DDL 3)
+
+Fotos cotadas foram introduzidas no schema 7; projetos elevaram o schema da sessão para 9. O DDL é uma versão independente.
+
+A implementação de fotos cotadas amplia o conjunto para oito coleções. `sessionTombstones` guarda exclusões permanentes; `measurementPhotoJobs` guarda apenas o journal de geração; `sessionMutationGuards` serializa mutações do namespace na mesma transação, inclusive upload anterior à criação da sessão. Não contém comandos BLE ou credenciais. O raster transitório de IA permanece em arquivo privado no servidor.
+
+`media` reconhece `measurementOriginal` e `measurementImagine`, com hash imutável, assetId e estado staged/committed. As cotas, referências e evidências da aquisição permanecem no corpo da sessão. `serverRevision`/`expectedServerRevision` controlam concorrência; clientes antigos não podem substituir documentos com dados novos sem informar a revisão. O envelope informa disponibilidade de mídia, inclusive pending deliberado.
+
+Ver a matriz de implementação e os limites de validação em [IMPLEMENTACAO-FOTOS-COTADAS.md](IMPLEMENTACAO-FOTOS-COTADAS.md). A instalação/testes desta tarefa ocorreram apenas em bancos temporários; não equivalem a uma migração do banco de produção.

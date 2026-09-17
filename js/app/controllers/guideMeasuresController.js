@@ -2,6 +2,7 @@
  * Controller testável: navegação e gravação de medidas no guia.
  */
 
+import { acquisitionForReadingInputs } from './readingEvidence.js';
 import { isCustomMeasureId } from '../../domain/measureIds.js';
 import { faceAppliesToMeasure } from '../../domain/intExt.js';
 import {
@@ -38,7 +39,37 @@ export function createGuideMeasuresController(store, deps) {
   function restoreStepIndex() {
     const state = store.getState();
     const r = restoreStepIndexFromSession(state.session, state.stepIndex);
-    store.setState({ session: r.session, stepIndex: r.stepIndex });
+    const ids = new Set(stepsForSession(r.session).map((step) => step.id));
+    const queue = state.proActiveCreationQueue;
+    const clearQueue = Boolean(
+      queue && (queue[0] !== r.session.currentStepId || queue.some((id) => !ids.has(id)))
+    );
+    const pending = state.proPendingAction;
+    const clearPending =
+      pending?.kind === 'turn' &&
+      !r.session.proSequence?.some(
+        (item) => item.kind === 'wall' && item.id === pending.wallItemId
+      );
+    const missingTarget =
+      !r.session.currentStepId &&
+      state.guideListSubview === 'form' &&
+      r.session.guideViewMode !== 'wizard';
+    if (
+      r.stepIndex !== state.stepIndex ||
+      r.session.currentStepId !== state.session.currentStepId ||
+      clearQueue ||
+      clearPending ||
+      missingTarget
+    )
+      store.setState({
+        session: r.session,
+        stepIndex: r.stepIndex,
+        ...(clearQueue ? { proActiveCreationQueue: null } : {}),
+        ...(clearPending ? { proPendingAction: null } : {}),
+        ...(missingTarget
+          ? { guideListSubview: 'menu', proPendingAction: null, proActiveCreationQueue: null }
+          : {}),
+      });
   }
 
   function persistCurrentStep() {
@@ -69,6 +100,9 @@ export function createGuideMeasuresController(store, deps) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return { ok: false };
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
+      return { ok: false, reason: 'stale_context' };
     const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
     const notes = notesEl?.value?.trim() || '';
     let session = state.session;
@@ -86,14 +120,21 @@ export function createGuideMeasuresController(store, deps) {
     }
     session = markMeasureAbsent(session, step.id, notes);
     store.setState({ session });
-    deps.persist();
-    return { ok: true, stepId: step.id };
+    const saved = deps.persist();
+    return {
+      ok: saved?.ok !== false,
+      reason: saved?.ok === false ? 'storage_failed' : undefined,
+      stepId: step.id,
+    };
   }
 
   function onClearAbsent() {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return { ok: false };
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
+      return { ok: false, reason: 'stale_context' };
     const session = clearMeasureAbsent(state.session, step.id);
     store.setState({ session });
     deps.persist();
@@ -104,6 +145,9 @@ export function createGuideMeasuresController(store, deps) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
+      return { ok: false, reason: 'stale_context' };
     const customLabel = isCustomMeasureId(step.id) ? $('custom-label')?.value || '' : undefined;
     if (isCustomMeasureId(step.id) && !String(customLabel || '').trim()) {
       return { ok: false, reason: 'missing_custom_label' };
@@ -125,7 +169,11 @@ export function createGuideMeasuresController(store, deps) {
       r3?.value ?? '',
       notesEl?.value ?? '',
       customLabel,
-      { face, instrument: selectedInstrument() }
+      {
+        face,
+        instrument: selectedInstrument(),
+        acquisition: acquisitionForReadingInputs(state.session, step.id, [r1, r2, r3]),
+      }
     );
     let session = next;
     const allWarnings = [...warnings];
@@ -147,9 +195,10 @@ export function createGuideMeasuresController(store, deps) {
       }
     }
     store.setState({ session });
-    deps.persist();
+    const saved = deps.persist();
     return {
-      ok: result.ok,
+      ok: result.ok && saved?.ok !== false,
+      reason: saved?.ok === false ? 'storage_failed' : undefined,
       result,
       warnings: allWarnings,
       entry: session.measures[step.id],
@@ -165,11 +214,19 @@ export function createGuideMeasuresController(store, deps) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
+      return { ok: false, reason: 'stale_context' };
     const r = acceptSpreadMeasure(state.session, step.id);
     if (!r.ok) return r;
     store.setState({ session: r.session });
-    deps.persist();
-    return { ok: true, entry: r.entry, stepId: step.id };
+    const saved = deps.persist();
+    return {
+      ok: saved?.ok !== false,
+      reason: saved?.ok === false ? 'storage_failed' : undefined,
+      entry: r.entry,
+      stepId: step.id,
+    };
   }
 
   function onNext() {
@@ -210,7 +267,14 @@ export function createGuideMeasuresController(store, deps) {
     // guideListSubview:'form' — este é o mesmo mecanismo usado tanto pela
     // Revisão ("corrigir esta medida") quanto pelas linhas do Modo Livre;
     // nos dois casos o destino é o formulário da etapa, nunca a lista.
-    store.setState({ session, stepIndex: idx, guideListSubview: 'form' });
+    const queue = state.proActiveCreationQueue;
+    store.setState({
+      session,
+      stepIndex: idx,
+      guideListSubview: 'form',
+      proPendingAction: null,
+      proActiveCreationQueue: queue?.[0] === stepId ? queue : null,
+    });
     deps.persist();
     return { ok: true, stepIndex: idx };
   }
@@ -221,7 +285,12 @@ export function createGuideMeasuresController(store, deps) {
   function onSetGuideViewMode(mode) {
     const state = store.getState();
     const session = setGuideViewMode(state.session, mode);
-    store.setState({ session, guideListSubview: 'menu' });
+    store.setState({
+      session,
+      guideListSubview: 'menu',
+      proPendingAction: null,
+      proActiveCreationQueue: null,
+    });
     deps.persist();
     return { ok: true, mode: session.guideViewMode };
   }

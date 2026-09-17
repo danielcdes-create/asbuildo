@@ -53,7 +53,7 @@ function legacySession(s) {
       const z = { ...p.y, measureId: p.y.measureId.replace(/_y$/, '_z') };
       rename.set(p.y.measureId, z.measureId);
       rename.set(p.z.measureId, y.measureId);
-      subject.position3d = { x: p.x, y, z };
+      subject.position3d = { ...p, axisConvention: undefined, x: p.x, y, z };
     }
   }
   raw.measures = Object.fromEntries(

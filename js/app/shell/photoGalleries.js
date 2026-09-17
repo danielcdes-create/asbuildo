@@ -1,3 +1,5 @@
+import { removeOriginalReviewed, openAssistedReplacement } from '../../ui/photoManagementDialog.js';
+import { reorderWidePhoto } from '../../domain/sessionPhotos.js';
 // @ts-check
 /**
  * Galerias de fotos (wide / clarified / strips / anexos de etapa).
@@ -6,29 +8,115 @@
 import {
   listWidePhotos,
   listClarifiedPhotos,
-  addWidePhoto,
-  removeWidePhoto,
   bindWidePhotoToStep,
-  addClarifiedPhoto,
   removeClarifiedPhoto,
   removeStepAttachment,
   normalizeAttachments,
-  addStepAttachment,
   MAX_WIDE_PHOTOS,
   MAX_STEP_ATTACHMENTS,
 } from '../../domain/session.js';
-import { readAndCompressImageFile, compressPhotoDataUrl } from '../../domain/photo.js';
+import { readAndCompressImageFile } from '../../domain/photo.js';
 import { fillPhotoGallery } from '../../ui/photoThumbs.js';
 import { openPhotoLightbox } from '../../ui/lightboxController.js';
-import { openPhotoAnnotator } from '../../ui/photoAnnotator.js';
+import { openPhotoOverlayEditor } from '../../ui/photoOverlayEditor.js';
 import { stepsForSession } from '../sessionHelpers.js';
+import { createMeasurementPhotoController } from '../controllers/measurementPhotoController.js';
+import { openMeasurementPhotoEditor } from '../../ui/measurementPhotoEditor.js';
+import { addPhotoDimension, resolveDimensionBinding } from '../../domain/photoDimensions.js';
 import { listBindablePhotoTargets } from '../../domain/surveyDocument.js';
+import { buildFieldPhotoGuidance } from '../../domain/fieldPhotoGuidance.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api — bag mutável do shell (métodos resolvidos em tempo de chamada)
  */
 export function createPhotoGalleries(api) {
   const { $, store, getSession } = api;
+  /** @type {{sessionId:string,measureId:string,caption:string}|null} */
+  let captureContext = null;
+  const photoController = createMeasurementPhotoController({
+    getSession,
+    loadSession: (id) => api.ctx?.storage?.loadSessionById(id),
+    saveSession: (next) => {
+      if (getSession().id !== next.id) {
+        if (!api.ctx?.storage?.loadSessionById(next.id))
+          throw new Error('Sessão de origem removida.');
+        return api.ctx.storage.upsertSessionInLibrary(next);
+      }
+      const previous = getSession();
+      store.setState({ session: next });
+      const result = api.persist();
+      if (result?.ok === false) store.setState({ session: previous });
+      return result;
+    },
+  });
+  globalThis.addEventListener?.('online', () => {
+    void photoController.resumePending().catch(() => {});
+  });
+  void photoController.resumePending().catch(() => {});
+  const galleryUrls = [];
+  function isCurrentCollection(sessionId, stepId) {
+    const state = store.getState();
+    return (
+      state.session.id === sessionId &&
+      state.session.currentStepId === stepId &&
+      state.session.stage === 'guided_measure' &&
+      (state.session.guideViewMode === 'wizard' || state.guideListSubview === 'form')
+    );
+  }
+  let uploadRevision = 0;
+  // Fotos também podem documentar uma coleta incompleta. Só confirmamos aqui
+  // um trio completo; o mesmo validador usado na navegação decide seu estado.
+  function syncCompleteReadings() {
+    if (
+      ['r1', 'r2', 'r3'].every((id) => /** @type {HTMLInputElement|null} */ ($(id))?.value?.trim())
+    )
+      api.autoSaveCurrentMeasureIfNeeded?.();
+  }
+  function captureStepPhotoContext(openPicker) {
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    captureContext = step
+      ? { sessionId: getSession().id, measureId: step.id, caption: step.title || step.id }
+      : null;
+    // File input activation must precede potentially slow synchronous storage.
+    // The handler still commits readings before the user's selected file is processed.
+    openPicker?.();
+    syncCompleteReadings();
+  }
+  async function editMeasurementPhoto(photoId, opener) {
+    syncCompleteReadings();
+    let unsubscribe = () => {};
+    const originId = getSession().id;
+    const originStepId = getSession().currentStepId;
+    try {
+      const editor = await openMeasurementPhotoEditor({
+        photoId,
+        getSession,
+        controller: photoController,
+        onGenerate: (id) => photoController.generate(id),
+        onCorrectMeasure: (id) => api.openGuideAtStepId(id),
+        opener,
+        onClose: () => {
+          unsubscribe();
+          const step = stepsForSession(getSession())[store.getState().stepIndex];
+          if (step) renderStepAttachments(step.id);
+        },
+      });
+      if (getSession().id !== originId) {
+        editor.close();
+        return;
+      }
+      unsubscribe = store.subscribe((state) => {
+        if (state.session.id !== originId) editor.close();
+        else editor.refresh();
+      });
+    } catch (error) {
+      const msg = $('measure-msg');
+      if (msg && isCurrentCollection(originId, originStepId)) {
+        msg.textContent = error.message;
+        msg.classList.remove('hidden');
+      }
+    }
+  }
 
   document.addEventListener('click', (ev) => {
     const t = /** @type {HTMLElement} */ (ev.target);
@@ -51,6 +139,7 @@ export function createPhotoGalleries(api) {
   function buildWideLightboxItems() {
     return listWidePhotos(getSession()).map((p, i) => ({
       src: p.dataUrl,
+      fileName: p.fileName,
       caption: `Original ${i + 1} · ${p.fileName} · anti-horário`,
       id: p.id,
       kind: 'wide',
@@ -60,6 +149,7 @@ export function createPhotoGalleries(api) {
   function buildClarifiedLightboxItems() {
     return listClarifiedPhotos(getSession()).map((p, i) => ({
       src: p.dataUrl,
+      fileName: p.fileName,
       caption: `Croqui Imagine ${i + 1} · ${p.fileName}`,
       id: p.id,
       kind: 'clarified',
@@ -92,6 +182,7 @@ export function createPhotoGalleries(api) {
       return;
     }
     wrap.classList.remove('hidden');
+
     const targets = listBindablePhotoTargets(stepsForSession(getSession()));
     const current = photo.stepId || '';
     sel.innerHTML = `<option value="">Cômodo (sem ponto)</option>${targets
@@ -109,6 +200,27 @@ export function createPhotoGalleries(api) {
     };
   }
 
+  async function removeOriginal(id) {
+    const photo = listWidePhotos(getSession()).find((p) => p.id === id);
+    if (!photo) return;
+    try {
+      const removed = await removeOriginalReviewed({
+        photo,
+        getSession,
+        saveSession: photoController.save,
+      });
+      if (removed) {
+        refreshPhotoSurfaces();
+        void api.library?.pushActiveToSync?.({ includePhoto: true });
+      }
+    } catch (error) {
+      const msg = $('intake-session-msg');
+      if (msg) {
+        msg.textContent = error.message;
+        msg.classList.remove('hidden');
+      }
+    }
+  }
   function lightboxHandlersForKind(kind) {
     return {
       onAnnotate: (index) => {
@@ -118,7 +230,8 @@ export function createPhotoGalleries(api) {
       onRemove: (_index, item) => {
         if (!item?.id) return;
         if (kind === 'wide') {
-          store.setState({ session: removeWidePhoto(getSession(), item.id) });
+          void removeOriginal(item.id);
+          return;
         } else {
           store.setState({ session: removeClarifiedPhoto(getSession(), item.id) });
         }
@@ -127,6 +240,11 @@ export function createPhotoGalleries(api) {
       },
     };
   }
+
+  const galleryFlags = () =>
+    Object.fromEntries(
+      Object.entries(getSession().photoOverlays || {}).map(([id, o]) => [id, o.library || {}])
+    );
 
   function renderWidePhotoGallery() {
     const session = getSession();
@@ -139,115 +257,87 @@ export function createPhotoGalleries(api) {
     fillPhotoGallery(gallery, list, {
       removable: true,
       className: 'wide-photo-thumb',
+      flags: galleryFlags(),
+      onManage: (id) => {
+        const photo = listWidePhotos(getSession()).find((p) => p.id === id);
+        if (photo) void editGalleryOverlay(photo);
+      },
       ariaPrefix: 'Abrir foto',
       emptyHtml: '<p class="step-photo-empty">Nenhuma foto ainda.</p>',
+      onMove: async (id, targetId) => {
+        try {
+          await photoController.save(reorderWidePhoto(getSession(), id, targetId));
+          refreshPhotoSurfaces();
+        } catch (error) {
+          const msg = $('intake-session-msg');
+          if (msg) {
+            msg.textContent = error.message;
+            msg.classList.remove('hidden');
+          }
+        }
+      },
       onOpen: (idx, el) => {
         openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide'));
         syncPhotoBindSelect(idx);
       },
       onRemove: (id) => {
-        store.setState({ session: removeWidePhoto(getSession(), id) });
-        persistAndSyncPhotos();
-        refreshPhotoSurfaces();
-        const msg = $('intake-session-msg');
-        if (msg) {
-          msg.className = 'alert success';
-          msg.textContent = 'Foto ampla removida.';
-          msg.classList.remove('hidden');
-        }
+        void removeOriginal(id);
       },
     });
   }
 
   function onAnnotateWidePhoto(index) {
     const photo = listWidePhotos(getSession())[index];
-    if (!photo) return;
-    openPhotoAnnotator(photo.dataUrl, {
-      onSave: (annotatedDataUrl) => {
-        void onWidePhotoAnnotated(photo, annotatedDataUrl);
-      },
-      onCancel: () => {},
-    });
+    if (photo) void editGalleryOverlay(photo);
   }
-
-  async function onWidePhotoAnnotated(sourcePhoto, annotatedDataUrl) {
-    const compressed = await compressPhotoDataUrl(annotatedDataUrl);
-    const msg = $('intake-session-msg');
-    if (!compressed.ok) {
-      if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = compressed.warning || 'Nao foi possivel salvar a marcacao.';
-        msg.classList.remove('hidden');
-      }
-      return;
-    }
-    const res = addWidePhoto(getSession(), {
-      dataUrl: compressed.dataUrl,
-      fileName: `${sourcePhoto.fileName || 'foto'} (anotada)`,
-    });
-    if (!res.ok) {
-      if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = res.reason || 'Nao foi possivel salvar a marcacao.';
-        msg.classList.remove('hidden');
-      }
-      return;
-    }
-    store.setState({ session: res.session });
-    persistAndSyncPhotos();
-    refreshPhotoSurfaces();
-    if (msg) {
-      msg.className = 'alert success';
-      msg.textContent = 'Foto anotada salva como nova foto.';
-      msg.classList.remove('hidden');
-    }
-  }
-
   function onAnnotateClarifiedPhoto(index) {
     const photo = listClarifiedPhotos(getSession())[index];
-    if (!photo) return;
-    openPhotoAnnotator(photo.dataUrl, {
-      onSave: (annotatedDataUrl) => {
-        void onClarifiedPhotoAnnotated(photo, annotatedDataUrl);
-      },
-      onCancel: () => {},
-    });
+    if (photo) void editGalleryOverlay(photo, true);
   }
-
-  async function onClarifiedPhotoAnnotated(sourcePhoto, annotatedDataUrl) {
-    const compressed = await compressPhotoDataUrl(annotatedDataUrl);
-    const msg = $('intake-session-msg') || $('measure-msg');
-    if (!compressed.ok) {
-      if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = compressed.warning || 'Não foi possível salvar a marcação.';
-        msg.classList.remove('hidden');
+  async function editGalleryOverlay(photo, isAi = false) {
+    let unsubscribe = () => {};
+    const originId = getSession().id;
+    const original = isAi
+      ? listWidePhotos(getSession()).find((p) => p.id === photo.sourceImageId)
+      : null;
+    try {
+      const editor = await openPhotoOverlayEditor({
+        imageId: photo.id,
+        src: photo.dataUrl,
+        originalSrc: original?.dataUrl || null,
+        originalImageId: original?.id || null,
+        isAi,
+        onReplace: isAi
+          ? null
+          : () =>
+              openAssistedReplacement({
+                photo,
+                getSession,
+                saveSession: photoController.save,
+                writerId: photoController.writerId,
+                onDone: refreshPhotoSurfaces,
+              }),
+        getSession,
+        writerId: photoController.writerId,
+        saveSession: photoController.save,
+        onClose: () => {
+          unsubscribe();
+          refreshPhotoSurfaces();
+        },
+      });
+      if (getSession().id !== originId) {
+        editor.close();
+        return;
       }
-      return;
-    }
-    const res = addClarifiedPhoto(getSession(), {
-      dataUrl: compressed.dataUrl,
-      fileName: `${sourcePhoto.fileName || 'croqui'} (anotado)`,
-      sourceIndex: sourcePhoto.sourceIndex,
-    });
-    if (!res.ok) {
+      unsubscribe = store.subscribe(() => editor.refresh());
+    } catch (error) {
+      const msg = $('intake-session-msg') || $('measure-msg');
       if (msg) {
+        msg.textContent = error.message;
         msg.className = 'alert error';
-        msg.textContent = res.reason || 'Não foi possível salvar a marcação.';
-        msg.classList.remove('hidden');
       }
-      return;
-    }
-    store.setState({ session: res.session });
-    persistAndSyncPhotos();
-    refreshPhotoSurfaces();
-    if (msg) {
-      msg.className = 'alert success';
-      msg.textContent = 'Croqui anotado salvo como nova foto.';
-      msg.classList.remove('hidden');
     }
   }
-
   function fillClarifiedGallery(galleryId, opts = {}) {
     const gallery = $(galleryId);
     if (!gallery) return;
@@ -258,6 +348,11 @@ export function createPhotoGalleries(api) {
     fillPhotoGallery(gallery, list, {
       removable: true,
       className: 'wide-photo-thumb ai-clarified-thumb',
+      flags: galleryFlags(),
+      onManage: (id) => {
+        const photo = listClarifiedPhotos(getSession()).find((p) => p.id === id);
+        if (photo) void editGalleryOverlay(photo, true);
+      },
       ariaPrefix: 'Abrir croqui Imagine',
       emptyHtml:
         opts.emptyHtml !== undefined
@@ -303,9 +398,7 @@ export function createPhotoGalleries(api) {
         syncPhotoBindSelect(idx);
       },
       onRemove: (id) => {
-        store.setState({ session: removeWidePhoto(getSession(), id) });
-        persistAndSyncPhotos();
-        refreshPhotoSurfaces();
+        void removeOriginal(id);
       },
     });
   }
@@ -334,6 +427,32 @@ export function createPhotoGalleries(api) {
     $('review-clarified-group')?.classList.toggle('hidden', !hasClar && !hasWide);
   }
 
+  function renderFieldPhotoGuidance(stepId, attachmentCount, dimensionCount) {
+    const host = $('step-photo-guidance');
+    if (!host) return;
+    const step = stepsForSession(getSession()).find((item) => item.id === stepId);
+    const plan = buildFieldPhotoGuidance({
+      step,
+      entry: getSession().measures[stepId],
+      attachmentCount,
+      dimensionCount,
+    });
+    host.replaceChildren();
+    host.dataset.tone = plan.tone;
+    const title = document.createElement('strong');
+    title.textContent = plan.title;
+    const list = document.createElement('ul');
+    for (const shot of plan.shots) {
+      const item = document.createElement('li');
+      item.textContent = shot;
+      list.append(item);
+    }
+    const status = document.createElement('p');
+    status.className = 'field-photo-status';
+    status.textContent = plan.status;
+    host.append(title, list, status);
+  }
+
   function renderStepAttachments(stepId) {
     const wrap = $('step-attachments-wrap');
     const gallery = $('step-photo-gallery');
@@ -341,11 +460,49 @@ export function createPhotoGalleries(api) {
     const maxEl = $('step-att-max');
     if (!wrap || !gallery) return;
     wrap.classList.remove('hidden');
+    const originSessionId = getSession().id;
+    let recover = /** @type {HTMLButtonElement|null} */ (
+      wrap.querySelector('[data-recover-photos]')
+    );
+    if (!recover) {
+      recover = document.createElement('button');
+      recover.type = 'button';
+      recover.dataset.recoverPhotos = 'true';
+      wrap.append(recover);
+    }
+    recover.textContent = 'Recuperar fotos pendentes';
+    recover.disabled = false;
+    recover.onclick = async () => {
+      recover.disabled = true;
+      try {
+        const n = await photoController.recover(originSessionId);
+        if (!isCurrentCollection(originSessionId, stepId)) return;
+        renderStepAttachments(stepId);
+        recover.textContent = n ? 'Fotos recuperadas' : 'Nenhuma gravação pendente';
+      } catch (error) {
+        if (isCurrentCollection(originSessionId, stepId)) recover.textContent = error.message;
+      } finally {
+        if (isCurrentCollection(originSessionId, stepId)) recover.disabled = false;
+      }
+    };
     if (maxEl) maxEl.textContent = String(MAX_STEP_ATTACHMENTS);
+    for (const url of galleryUrls) URL.revokeObjectURL(url);
+    galleryUrls.length = 0;
     const list = normalizeAttachments(getSession().measures[stepId]?.attachments);
     if (countEl) countEl.textContent = `${list.length}/${MAX_STEP_ATTACHMENTS}`;
+    const photoIds = new Set(
+      list.map((attachment) => attachment.measurementPhotoId).filter(Boolean)
+    );
+    let dimensionCount = 0;
+    for (const dimension of Object.values(getSession().photoDimensions || {})) {
+      if (dimension.deleted || dimension.binding.measureId !== stepId) continue;
+      photoIds.add(dimension.photoId);
+      if (Object.keys(dimension.placementsByBaseId || {}).length) dimensionCount += 1;
+    }
+    renderFieldPhotoGuidance(stepId, list.length, dimensionCount);
     const items = list.map((p, i) => ({
       src: p.dataUrl,
+      fileName: p.fileName,
       caption: `Anexo ${i + 1} da etapa · ${p.fileName}`,
       id: p.id,
       kind: 'attachment',
@@ -355,98 +512,158 @@ export function createPhotoGalleries(api) {
       className: 'step-photo-thumb',
       ariaPrefix: 'Foto da etapa',
       emptyHtml: '<p class="step-photo-empty">Nenhuma foto nesta etapa.</p>',
-      onOpen: (idx, el) =>
+      onOpen: (idx, el) => {
+        if (list[idx]?.measurementPhotoId) {
+          void editMeasurementPhoto(list[idx].measurementPhotoId, el);
+          return;
+        }
         openPhotoLightbox(items, idx, el, {
           onAnnotate: (index) => onAnnotateStepAttachment(stepId, index),
           onRemove: (_index, item) => {
-            if (!item?.id) return;
+            if (!item?.id || !isCurrentCollection(originSessionId, stepId)) return;
             store.setState({ session: removeStepAttachment(getSession(), stepId, item.id) });
             persistAndSyncPhotos();
             renderStepAttachments(stepId);
           },
-        }),
+        });
+      },
       onRemove: (id) => {
+        if (!isCurrentCollection(originSessionId, stepId)) return;
         store.setState({ session: removeStepAttachment(getSession(), stepId, id) });
         persistAndSyncPhotos();
         renderStepAttachments(stepId);
       },
     });
+    for (const photoId of photoIds) {
+      if (!photoId) continue;
+      const p = getSession().measurementPhotos?.[photoId];
+      if (!p || p.deleted) continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'step-photo-thumb measurement-photo-thumb';
+      button.setAttribute('aria-label', 'Abrir foto cotada');
+      const badge = document.createElement('span');
+      badge.className = 'measurement-photo-badge';
+      badge.textContent = 'Cotar';
+      button.append(badge);
+      button.onclick = () => void editMeasurementPhoto(photoId, button);
+      gallery.append(button);
+      void photoController.media
+        .getAsset(originSessionId, p.activeBaseId)
+        .then((asset) => {
+          if (!asset || !button.isConnected || getSession().id !== originSessionId) return;
+          const url = URL.createObjectURL(asset.blob);
+          galleryUrls.push(url);
+          const image = document.createElement('img');
+          image.src = url;
+          image.alt = 'Foto da etapa · cotas editáveis';
+          button.prepend(image);
+        })
+        .catch(() => {
+          badge.textContent = 'Imagem indisponível';
+        });
+    }
   }
 
-  function onAnnotateStepAttachment(stepId, index) {
-    const list = normalizeAttachments(getSession().measures[stepId]?.attachments);
-    const attachment = list[index];
+  async function onAnnotateStepAttachment(stepId, index) {
+    const sessionId = getSession().id;
+    const step = stepsForSession(getSession()).find((item) => item.id === stepId);
+    const attachment = normalizeAttachments(getSession().measures[stepId]?.attachments)[index];
     if (!attachment) return;
-    openPhotoAnnotator(attachment.dataUrl, {
-      onSave: (annotatedDataUrl) => {
-        void onStepAttachmentAnnotated(stepId, attachment, annotatedDataUrl);
-      },
-      onCancel: () => {},
-    });
-  }
-
-  async function onStepAttachmentAnnotated(stepId, sourceAttachment, annotatedDataUrl) {
-    const compressed = await compressPhotoDataUrl(annotatedDataUrl);
-    const msg = $('measure-msg');
-    if (!compressed.ok) {
+    try {
+      const photoId =
+        attachment.measurementPhotoId ||
+        (await photoController.capture({
+          sessionId,
+          measureId: stepId,
+          dataUrl: attachment.dataUrl,
+          fileName: attachment.fileName,
+          attachmentId: attachment.id,
+          caption: step?.title || stepId,
+        }));
+      if (isCurrentCollection(sessionId, stepId))
+        await editMeasurementPhoto(photoId, document.activeElement);
+    } catch (error) {
+      const msg = $('measure-msg');
       if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = compressed.warning || 'Nao foi possivel salvar a marcacao.';
+        msg.textContent = error.message;
         msg.classList.remove('hidden');
       }
-      return;
-    }
-    const res = addStepAttachment(getSession(), stepId, {
-      dataUrl: compressed.dataUrl,
-      fileName: `${sourceAttachment.fileName || 'foto'} (anotada)`,
-    });
-    if (!res.ok) {
-      if (msg) {
-        msg.className = 'alert error';
-        msg.textContent = res.reason || 'Nao foi possivel salvar a marcacao.';
-        msg.classList.remove('hidden');
-      }
-      return;
-    }
-    store.setState({ session: res.session });
-    persistAndSyncPhotos();
-    renderStepAttachments(stepId);
-    if (msg) {
-      msg.className = 'alert success';
-      msg.textContent = 'Foto anotada salva como nova foto.';
-      msg.classList.remove('hidden');
     }
   }
 
   async function onAddStepPhotos(files) {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
-    if (!step || !files?.length) return;
+    const context = captureContext;
+    const revision = ++uploadRevision;
+    captureContext = null;
+    if (!context || !files?.length) return;
+    const current = () =>
+      revision === uploadRevision && isCurrentCollection(context.sessionId, context.measureId);
     const msg = $('measure-msg');
-    if (msg) {
+    if (msg && current()) {
       msg.className = 'alert';
-      msg.textContent = 'Otimizando e anexando foto(s)…';
+      msg.textContent = 'Salvando foto…';
       msg.classList.remove('hidden');
     }
-    let added = 0;
-    for (const file of Array.from(files)) {
-      const r = await readAndCompressImageFile(file);
-      if (!r.ok) continue;
-      const res = addStepAttachment(getSession(), step.id, {
-        dataUrl: r.dataUrl,
-        fileName: r.fileName,
-      });
-      if (!res.ok) break;
-      store.setState({ session: res.session });
-      added += 1;
+    const savedNames = [];
+    try {
+      for (const file of Array.from(files)) {
+        if (file.size > 16 * 1024 * 1024)
+          throw new Error('Foto acima de 16 MiB. Reduza o arquivo antes de importar.');
+        const result = await readAndCompressImageFile(file, {
+          maxEdge: 4096,
+          quality: 0.92,
+          maxChars: Math.floor((16 * 1024 * 1024) / 3) * 4,
+          maxBytes: 16 * 1024 * 1024,
+        });
+        if (!result.ok) throw new Error(result.error || 'Não foi possível ler a imagem.');
+        const photoId = await photoController.capture({
+          ...context,
+          dataUrl: result.dataUrl,
+          fileName: result.fileName,
+        });
+        savedNames.push(result.fileName || file.name || 'foto');
+        const binding = { measureId: context.measureId, valueKind: 'asBuilt' };
+        if (
+          getSession().id === context.sessionId &&
+          resolveDimensionBinding(getSession(), binding).ok
+        ) {
+          const added = addPhotoDimension(getSession(), photoId, binding, photoController.writerId);
+          await photoController.save(added.session);
+        }
+      }
+      const reference = `Foto desta etapa · ${savedNames.join(', ')}`.slice(0, 300);
+      let referenceFilled = false;
+      if (current()) {
+        for (const id of ['unmeasured-evidence', 'sink-note-evidence']) {
+          const input = /** @type {HTMLInputElement|null} */ ($(id));
+          if (!input || input.value.trim() || input.closest('.hidden')) continue;
+          input.value = reference;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          referenceFilled = true;
+        }
+      }
+      if (msg && current()) {
+        msg.className = 'alert success';
+        // Confirma o evento concluído. A disponibilidade das cotas é resolvida
+        // pelo editor contra a medida atual, sem manter instruções obsoletas.
+        msg.textContent = referenceFilled
+          ? 'Foto salva e vinculada. A referência da restrição foi preenchida; confira antes de registrar.'
+          : 'Foto salva. Abra para editar e adicionar cotas.';
+      }
+    } catch (error) {
+      if (msg && current()) {
+        msg.className = 'alert error';
+        msg.textContent = error.message;
+      }
+    } finally {
+      if (current()) renderStepAttachments(context.measureId);
+      for (const id of ['step-photo-input', 'step-photo-input-gallery']) {
+        const input = $(id);
+        if (input && revision === uploadRevision && !captureContext)
+          /** @type {HTMLInputElement} */ (input).value = '';
+      }
     }
-    persistAndSyncPhotos();
-    if (msg && added > 0) {
-      msg.className = 'alert success';
-      msg.textContent = `${added} foto(s) anexada(s) a “${step.title}”.`;
-    }
-    renderStepAttachments(step.id);
-    const input = /** @type {HTMLInputElement|null} */ ($('step-photo-input'));
-    if (input) input.value = '';
   }
 
   return {
@@ -459,5 +676,6 @@ export function createPhotoGalleries(api) {
     renderSessionPhotoStrips,
     renderStepAttachments,
     onAddStepPhotos,
+    captureStepPhotoContext,
   };
 }

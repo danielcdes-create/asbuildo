@@ -1,0 +1,82 @@
+import {
+  createMeasurementMediaAdapter,
+  dataUrlToBlob,
+  blobToDataUrl,
+  sha256Bytes,
+} from './measurementMediaAdapter.js';
+import {
+  LOCAL_MEDIA_PREFIX,
+  rememberLocalMedia,
+  localMediaReference,
+  serializeLocalMedia,
+} from '../../domain/localMediaCodec.js';
+import { isSafeImageDataUrl } from '../../domain/mediaPolicy.js';
+const namespace = 'legacy_library';
+let media;
+const backend = () => (media ||= createMeasurementMediaAdapter());
+function strings(value, out = new Set()) {
+  if (
+    typeof value === 'string' &&
+    (value.startsWith(LOCAL_MEDIA_PREFIX) || isSafeImageDataUrl(value))
+  )
+    out.add(value);
+  else if (Array.isArray(value)) for (const v of value) strings(v, out);
+  else if (value && typeof value === 'object')
+    for (const v of Object.values(value)) strings(v, out);
+  return out;
+}
+/** Stage all bytes before committing references. Existing bytes are immutable and verified. */
+export async function prepareLegacyMedia(value, adapter = null) {
+  if (!adapter && !globalThis.indexedDB) return;
+  const db = adapter || backend();
+  for (const valueString of strings(value)) {
+    if (valueString.startsWith(LOCAL_MEDIA_PREFIX)) {
+      const id = valueString.slice(LOCAL_MEDIA_PREFIX.length),
+        asset = await db.getAsset(namespace, id);
+      if (!asset?.blob || (await sha256Bytes(await asset.blob.arrayBuffer())) !== id.slice(4))
+        throw new Error('Original local ausente ou corrompido: ' + id);
+      rememberLocalMedia(valueString, await blobToDataUrl(asset.blob));
+      continue;
+    }
+    if (localMediaReference(valueString)) continue;
+    const blob = dataUrlToBlob(valueString),
+      hash = await sha256Bytes(await blob.arrayBuffer()),
+      id = 'sha_' + hash;
+    await db.putLegacyAsset(namespace, id, blob, hash);
+    const check = await db.getAsset(namespace, id);
+    if (!check?.blob || (await sha256Bytes(await check.blob.arrayBuffer())) !== hash)
+      throw new Error('Não foi possível verificar o original salvo.');
+    rememberLocalMedia(LOCAL_MEDIA_PREFIX + id, valueString);
+  }
+}
+/** Migrate every app JSON key, including inactive rooms, snapshots and old backups.
+ * Compare-before-write avoids replacing an edit made while IndexedDB was pending. */
+export async function migrateLegacyMediaStorage(storage = globalThis.localStorage, adapter = null) {
+  if (!storage || (!adapter && !globalThis.indexedDB)) return { migrated: 0 };
+  const db = adapter || backend();
+  let migrated = 0;
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (!key?.startsWith('asbuildo_')) continue;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = storage.getItem(key);
+      let parsed;
+      try {
+        parsed = JSON.parse(before);
+      } catch {
+        break;
+      }
+      await prepareLegacyMedia(parsed, db);
+      const after = serializeLocalMedia(parsed);
+      if (after === before || !strings(parsed).size) break;
+      const id = 'storage_' + (await sha256Bytes(new TextEncoder().encode(key))).slice(0, 32);
+      await db.putJournal({ sessionId: namespace, id, key, before, after, status: 'staged' });
+      if (storage.getItem(key) !== before) continue;
+      storage.setItem(key, after);
+      await db.putJournal({ sessionId: namespace, id, key, after, status: 'committed' });
+      migrated++;
+      break;
+    }
+  }
+  return { migrated };
+}

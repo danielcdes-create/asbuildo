@@ -49,7 +49,7 @@ const STATIC_STRINGS = {
   'badge.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
   'badge.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
   'badge.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
-  'heading.home': { 'pt-BR': 'Ambientes', 'en-US': 'Environments' },
+  'heading.home': { 'pt-BR': 'Projetos e cômodos', 'en-US': 'Projects and rooms' },
   'heading.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
   'heading.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
   'heading.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
@@ -57,12 +57,12 @@ const STATIC_STRINGS = {
   // estático (títulos de seção, cabeçalhos de tabela) não tinha hook
   // data-i18n; trocar para en-US só traduzia um subconjunto pequeno.
   'heading.intake.aiScope': {
-    'pt-BR': 'Assistente IA de escopo (opcional)',
-    'en-US': 'AI scope assistant (optional)',
+    'pt-BR': 'Sugestões pelas fotos (opcional)',
+    'en-US': 'Suggestions from photos (optional)',
   },
   'heading.intake.scopeModules': {
-    'pt-BR': 'O que existe neste cômodo? (perfil + módulos)',
-    'en-US': 'What’s in this room? (profile + modules)',
+    'pt-BR': 'Organizar a coleta',
+    'en-US': 'Plan the survey',
   },
   'heading.intake.settings': {
     'pt-BR': 'Configurações de medidas (SI / ABNT)',
@@ -111,6 +111,20 @@ const STATIC_STRINGS = {
   'help.tradeCompleteness': {
     'pt-BR': 'Ajuda: Completude de ofício',
     'en-US': 'Help: Trade completeness',
+  },
+  'heading.review.photoEvidence': {
+    'pt-BR': 'Cobertura fotográfica',
+    'en-US': 'Photo coverage',
+  },
+  'help.photoEvidence': {
+    'pt-BR': 'Ajuda: Cobertura fotográfica',
+    'en-US': 'Help: Photo coverage',
+  },
+  'photoEvidence.info': {
+    'pt-BR':
+      'Confere se restrições e etapas importantes têm vistas vinculadas. É uma lista de evidências para revisão: fotos e cotas visuais não validam nem substituem as três leituras de campo. Toque numa linha para voltar à etapa.',
+    'en-US':
+      'Checks whether restrictions and important steps have linked views. This is an evidence review: photos and visual dimensions do not validate or replace the three field readings. Select a row to return to that step.',
   },
   'table.interference.type': { 'pt-BR': 'Tipo', 'en-US': 'Type' },
   'table.interference.wall': { 'pt-BR': 'Parede', 'en-US': 'Wall' },
@@ -163,8 +177,8 @@ const STATIC_STRINGS = {
     'en-US': 'Wide room photos (required · up to 5)',
   },
   'label.description': {
-    'pt-BR': 'Descrição básica do ambiente (obrigatória)',
-    'en-US': 'Basic room description (required)',
+    'pt-BR': 'Notas do local (opcional)',
+    'en-US': 'Room description / notes (optional)',
   },
   'form.placeholder.description': {
     'pt-BR': 'Ex.: Sala retangular com 1 porta e 2 janelas; ou cozinha com bancada e geladeira…',
@@ -192,7 +206,7 @@ const STATIC_STRINGS = {
   },
   'form.btn.backIntake': { 'pt-BR': '← Voltar ao início', 'en-US': '← Back to start' },
   'form.btn.backGuide': { 'pt-BR': 'Voltar ao guia', 'en-US': 'Back to guide' },
-  'form.btn.newEnvironment': { 'pt-BR': '+ Novo ambiente', 'en-US': '+ New environment' },
+  'form.btn.newEnvironment': { 'pt-BR': 'Novo cômodo', 'en-US': 'New room' },
   'form.btn.newEnvironmentReview': { 'pt-BR': 'Novo ambiente', 'en-US': 'New environment' },
   'form.importMode.new': {
     'pt-BR': 'Criar um ambiente novo',
@@ -211,8 +225,8 @@ const STATIC_STRINGS = {
     'en-US': 'Analyze photos and generate suggestion',
   },
   'ai.reapply': {
-    'pt-BR': 'Aplicar sugestão (confirmar diff)',
-    'en-US': 'Apply suggestion (confirm diff)',
+    'pt-BR': 'Revisar sugestões',
+    'en-US': 'Review suggestions',
   },
   'ai.status.unreachable': {
     'pt-BR':
@@ -430,6 +444,11 @@ const STATIC_STRINGS = {
   'library.stage.review': { 'pt-BR': 'revisão', 'en-US': 'review' },
   'library.badge.active': { 'pt-BR': 'Ativo', 'en-US': 'Active' },
   'library.btn.open': { 'pt-BR': 'Abrir', 'en-US': 'Open' },
+  'library.btn.continue': { 'pt-BR': 'Continuar', 'en-US': 'Continue' },
+  'library.btn.moreActionsAria': {
+    'pt-BR': 'Mais ações para {title}',
+    'en-US': 'More actions for {title}',
+  },
   'library.meta.count': {
     'pt-BR': '{count} ambiente(s) neste navegador · ativo: {title}',
     'en-US': '{count} environment(s) in this browser · active: {title}',
@@ -653,6 +672,10 @@ const STATIC_STRINGS = {
       'Valor de projeto inválido — não foi salvo. Use número (com unidade opcional mm/cm/m).',
     'en-US': 'Invalid design value — not saved. Use a number (with optional mm/cm/m unit).',
   },
+  'lightbox.download': {
+    'pt-BR': 'Baixar imagem',
+    'en-US': 'Download image',
+  },
   'aria.lightboxClose': {
     'pt-BR': 'Fechar visualização ampliada',
     'en-US': 'Close enlarged view',
@@ -807,9 +830,13 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Padrões do projeto',
     'en-US': 'Help: Project defaults',
   },
+  'help.measureStep': {
+    'pt-BR': 'Como medir esta etapa',
+    'en-US': 'How to measure this step',
+  },
   'help.description': {
-    'pt-BR': 'Ajuda: Descrição básica do ambiente (obrigatória)',
-    'en-US': 'Help: Basic room description (required)',
+    'pt-BR': 'Ajuda: Notas do local (opcional)',
+    'en-US': 'Help: Room description / notes (optional)',
   },
   'help.cfgProfile': {
     'pt-BR': 'Ajuda: Perfil do ambiente',
@@ -1175,7 +1202,7 @@ const STATIC_STRINGS = {
   'chrome.settings': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
   'chrome.settingsOpen': { 'pt-BR': 'Abrir ajustes', 'en-US': 'Open settings' },
   'chrome.settingsBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
-  'chrome.homeOpen': { 'pt-BR': 'Ver ambientes', 'en-US': 'View environments' },
+  'chrome.homeOpen': { 'pt-BR': 'Ver projetos e cômodos', 'en-US': 'View projects and rooms' },
   'chrome.homeBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
   'chrome.help': { 'pt-BR': 'Ajuda', 'en-US': 'Help' },
   'chrome.noActiveEnv': { 'pt-BR': 'Sem ambiente', 'en-US': 'No room' },
@@ -1374,11 +1401,15 @@ const STATIC_STRINGS = {
   'report.profile': { 'pt-BR': 'Perfil do levantamento', 'en-US': 'Survey profile' },
   'report.modulesActive': { 'pt-BR': 'Módulos ativos', 'en-US': 'Active modules' },
   'report.quantities': { 'pt-BR': 'Quantidades', 'en-US': 'Quantities' },
+  'aria.addOpening': {
+    'pt-BR': 'Adicionar porta, janela ou nicho',
+    'en-US': 'Add door, window or niche',
+  },
   'report.convention': {
     'pt-BR':
-      'Convenção: origem = entrada; perímetro ANTI-HORÁRIO; elementos 1,2,3… nessa ordem; alturas do NPA para cima.',
+      'Convenção: P1 = entrada; somente paredes são numeradas, em percurso anti-horário (CCW). Zero local no canto inferior esquerdo da vista: frontal X → / Y ↑; planta X → / Z ↑. Y é altura desde o piso de referência.',
     'en-US':
-      'Convention: origin = entry; COUNTER-CLOCKWISE perimeter; elements 1,2,3… in that order; heights from NPA upward.',
+      'Convention: entry starts the route numbering. Local zero is at the bottom-left of the view: front X → / Y ↑; plan X → / Z ↑. Y is height from the reference floor.',
   },
   'report.faces': {
     'pt-BR':
@@ -1869,3 +1900,5 @@ export function formatAiProxyStatusMessage(st, locale) {
     n ? ' (anti-horário → Imagine → análise → sugestão; confirmação obrigatória)' : ' — ainda falta'
   }.`;
 }
+
+export { measurementPhotoText } from './measurementPhotoI18n.js';

@@ -110,7 +110,7 @@ describe('Fase 2 — preview spread + valor pré-confirm (finalizeTriple real)',
     });
     assert.equal(nodes['live-measure-preview'].classList.contains('hidden'), false);
     assert.match(nodes['live-spread'].textContent, /spread/i);
-    assert.match(nodes['live-registered'].textContent, /Valor registrado/);
+    assert.match(nodes['live-registered'].textContent, /Valor calculado/);
 
     renderLiveMeasurePreview($, {
       r1: '1000',
@@ -249,7 +249,7 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
           this.children.push(el);
         },
       },
-      'review-pendencies-summary': { textContent: '' },
+      'review-pendencies-summary': { textContent: '', classList: { toggle() {} } },
     };
     // minimal DOM-ish list item
     globalThis.document = {
@@ -304,7 +304,7 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
           this.children.push(el);
         },
       },
-      'review-pendencies-summary': { textContent: '' },
+      'review-pendencies-summary': { textContent: '', classList: { toggle() {} } },
     };
     globalThis.document = {
       createElement(tag) {

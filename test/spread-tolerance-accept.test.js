@@ -155,7 +155,8 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
     assert.match(csv, /spread_accepted/);
     const row = csv.split('\n').find((l) => l.startsWith('outlet_1_height'));
     assert.ok(row, 'linha do outlet_1_height no CSV');
-    assert.match(row, /,1$/);
+    const columns = csv.split('\n')[0].split(',');
+    assert.equal(row.split(',')[columns.indexOf('spread_accepted')], '1');
     const report = exportHumanReport(r.session, steps);
     assert.match(report, /ATENÇÃO: spread de 35 mm aceito/);
   });

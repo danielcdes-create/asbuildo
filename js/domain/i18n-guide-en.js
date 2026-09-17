@@ -40,6 +40,8 @@ function capitalizeFirst(s) {
  */
 export function guideEnFromPt(pt) {
   if (!pt) return pt;
+  if (pt === 'Origem das medidas e início do percurso')
+    return 'Measurement origin and start of the route';
   /** @type {string[]} */
   const vault = [];
   const seal = (token) => {

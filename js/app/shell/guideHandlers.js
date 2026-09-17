@@ -1,3 +1,5 @@
+import { formatLinear } from '../../domain/units.js';
+import { proWallForMeasure } from '../../domain/proSequence.js';
 // @ts-check
 /**
  * Guia de medidas: render da etapa + handlers DOM.
@@ -5,6 +7,7 @@
 
 import {
   recordStepNote,
+  emptyMeasureEntry,
   clampCurrentStepId,
   setCurrentStepId,
   canContinueSurvey,
@@ -22,10 +25,12 @@ import {
   optIntoSurveyKind,
   markMeasureAbsent,
   markMeasureLater,
+  markMeasureUnmeasured,
   setMeasureInstrument,
   clearMeasureAbsent,
   hasOptedIntoSurveyKind,
 } from '../../domain/session.js';
+import { laserEmissionText } from '../../domain/laserEmissionText.js';
 import { patchSurveyDocument } from '../../domain/surveyDocument.js';
 import {
   formatLabeledMeasure,
@@ -55,6 +60,7 @@ import {
   wallDetailFromMeasureId,
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
+import { allowsSignedMeasure, isCustomMeasureId } from '../../domain/measureIds.js';
 import { naReasonNote } from '../../domain/measureField.js';
 import {
   speechToReading,
@@ -68,6 +74,8 @@ import {
   parseTuyaBleCredentialsPaste,
   saveTuyaBleCredentials,
 } from '../../domain/privacy.js';
+import { bindReadingEvidence } from '../controllers/readingEvidence.js';
+import { createLaserRemoteController } from '../controllers/laserRemoteController.js';
 import { isBluetoothAvailable } from '../adapters/laserAdapter.js';
 import { isLaserMeasureTargetActive } from '../../domain/laserReading.js';
 import {
@@ -124,6 +132,17 @@ export function createGuideHandlers(api) {
     box.classList.remove('hidden');
     const s = ensureSettings(getSession());
     const loc = s.settings.locale;
+    if (entry.status === 'unmeasured') {
+      box.classList.remove('absent-box');
+      box.classList.add('recollect');
+      box.innerHTML =
+        '<div class="value">NÃO MEDIDO</div><p>' +
+        escapeHtml(entry.unmeasuredReason || '') +
+        '</p><p>Evidência: ' +
+        escapeHtml(entry.evidenceRef || 'Foto anexada nesta etapa') +
+        '</p><p>Restrição registrada. A medida permanece pendente.</p>';
+      return;
+    }
     if (entry.notApplicable || entry.status === 'absent') {
       box.classList.remove('recollect');
       box.classList.add('absent-box');
@@ -183,13 +202,19 @@ export function createGuideHandlers(api) {
       box.innerHTML = `
       <div class="value">${escapeHtml(labeled)}</div>
       <div><strong>${escapeHtml(t('guide.final.asBuilt', loc))}</strong> ${escapeHtml(method)} → ${fmt(entry.asBuiltMm)}</div>
-      <div><strong>${escapeHtml(t('guide.final.safe', loc))}</strong> ${fmt(entry.safeMm)}</div>
+      <div><strong>${escapeHtml(t('guide.final.safe', loc))}</strong> ${formatLinear(entry.safeMm, { ...getSession().settings, applyPrecision: false })}</div>
       <div><strong>${escapeHtml(t('guide.final.stats', loc))}</strong> ${escapeHtml(formatTripleStats(entry, s.settings))}</div>
       ${spatialNote}`;
     }
   }
 
   function renderGuideStep() {
+    guide.restoreStepIndex();
+    if (isFreeListMenuShowing()) {
+      renderGuidePanel();
+      return;
+    }
+    clearPartialReadingWarning();
     pendingVoiceHit = null;
     showVoiceConfirmUi(false);
     const session = getSession();
@@ -251,6 +276,7 @@ export function createGuideHandlers(api) {
         renderGuideStep();
       },
       renderGuideStep,
+      prepareLeaveMeasure,
     });
     store.setState({ session: out.session, stepIndex: out.stepIndex });
     // Achado #4 da auditoria de fluidez: fica AQUI (depois do render acima),
@@ -274,21 +300,31 @@ export function createGuideHandlers(api) {
       hint.textContent = card.show ? card.text : '';
     }
     pinCollectField();
+    refreshLaserReadingAvailability();
   }
 
   /**
-   * Último alvo de coleta que já pinçamos — evita puxar o scroll no meio
+   * Última tela de coleta aberta — evita puxar o scroll no meio
    * da digitação quando o painel só re-renderiza o mesmo passo.
    * @type {string}
    */
   let lastCollectPinKey = '';
+  let voiceContextRevision = 0;
+  /** @type {any} */
+  let activeVoiceRecognition = null;
+  const collectionKey = () => {
+    const state = store.getState(),
+      session = state.session;
+    return [
+      session.id,
+      session.stage,
+      session.guideViewMode,
+      state.guideListSubview,
+      session.currentStepId,
+    ].join('|');
+  };
 
-  /**
-   * Continuidade: ao trocar de medida/tela, a viewport vai para o campo
-   * de coleta (não para o topo com fotos/ilustração). Foca a primeira
-   * leitura vazia. Síncrono — setTimeout pra foco já atrasou o campo
-   * o bastante pra a pessoa achar que "nada aconteceu" (fotos no topo).
-   */
+  /** Entrada no topo em cada transição, sem abrir o teclado ao navegar. */
   function pinCollectField() {
     const session = getSession();
     const pending = store.getState().proPendingAction;
@@ -315,46 +351,12 @@ export function createGuideHandlers(api) {
     const collecting = !isFreeListMenuShowing();
     panel?.classList.toggle('is-collecting', collecting);
 
-    if (pending) return;
-
-    if (isFreeListMenuShowing()) {
-      const root = typeof document !== 'undefined' ? document : null;
-      const cta =
-        /** @type {HTMLElement|null} */ (root?.querySelector?.('[data-pro-coach-add-wall]')) ||
-        /** @type {HTMLElement|null} */ (root?.querySelector?.('.pro-coach'));
-      if (cta && typeof cta.scrollIntoView === 'function') {
-        cta.scrollIntoView({ block: 'start', behavior: 'auto' });
-        if (cta.matches('button')) cta.focus();
-      }
-      return;
-    }
-
-    const form = $('measure-form');
-    const title = $('step-title');
-    if (step?.kind === 'measure' && form && !form.classList.contains('hidden')) {
-      /** @type {HTMLInputElement|null} */
-      let empty = null;
-      for (const id of ['r1', 'r2', 'r3']) {
-        const el = /** @type {HTMLInputElement|null} */ ($(id));
-        if (el && !String(el.value || '').trim()) {
-          empty = el;
-          break;
-        }
-      }
-      const dropReference =
-        /^pro_wall_\d+_ceiling_drop_/.test(step.id) || /_position_[xyz]$/.test(step.id)
-          ? $('pro-drop-reference')
-          : null;
-      const pin = dropReference || empty || $('r1') || form;
-      if (pin && typeof pin.scrollIntoView === 'function') {
-        pin.scrollIntoView({ block: dropReference ? 'start' : 'center', behavior: 'auto' });
-      }
-      if (empty && typeof empty.focus === 'function')
-        empty.focus({ preventScroll: Boolean(dropReference) });
-      return;
-    }
-    if (title && typeof title.scrollIntoView === 'function') {
-      title.scrollIntoView({ block: 'start', behavior: 'auto' });
+    if (panel && !panel.classList.contains('hidden')) {
+      panel.setAttribute('tabindex', '-1');
+      const focusTarget = collecting ? panel : $('pro-picker-heading') || panel;
+      focusTarget.setAttribute('tabindex', '-1');
+      focusTarget.focus({ preventScroll: true });
+      api.scrollToTop();
     }
   }
 
@@ -395,6 +397,7 @@ export function createGuideHandlers(api) {
    * completo, não só desabilitado.
    */
   function renderGuidePanel() {
+    guide.restoreStepIndex();
     const session = getSession();
     const mode =
       session.guideViewMode === 'list'
@@ -501,7 +504,13 @@ export function createGuideHandlers(api) {
     $('btn-field-next')?.classList.toggle('hidden', mode === 'pro');
     const backBtn = $('btn-back-to-list');
     backBtn?.classList.toggle('hidden', !(inListForm || inProForm));
-    if (backBtn) backBtn.textContent = inProForm ? '◀ Voltar à sequência' : '◀ Voltar à lista';
+    const ownerWall = inProForm ? proWallForMeasure(session, session.currentStepId) : null;
+    if (backBtn)
+      backBtn.textContent = ownerWall
+        ? '◀ Voltar à Parede ' + ownerWall.order
+        : inProForm
+          ? '◀ Voltar à sequência'
+          : '◀ Voltar à lista';
     const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
     const wallExtra = currentForExtra ? wallDetailFromMeasureId(currentForExtra.id) : null;
     $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inProForm && wallExtra));
@@ -585,8 +594,16 @@ export function createGuideHandlers(api) {
           renderGuidePanel();
         },
         onReview: goToReviewDom,
+        onSinkAction: (id, action, kind, value) => {
+          proSequence.onSinkAction(id, action, kind, value);
+          renderGuidePanel();
+        },
         onMeasureElementSize: (id) => {
           proSequence.onMeasureElementSize(id);
+          renderGuidePanel();
+        },
+        onAdoptFrontLeft: (id, detail) => {
+          proSequence.onAdoptFrontLeft(id, detail);
           renderGuidePanel();
         },
         onStartPosition: (id, detail) => {
@@ -610,6 +627,7 @@ export function createGuideHandlers(api) {
   }
 
   function onOpenStepFromList(stepId) {
+    if (prepareLeaveMeasure().blocked) return;
     const r = guide.openGuideAtStepId(stepId);
     if (r.ok) {
       renderGuidePanel();
@@ -768,7 +786,9 @@ export function createGuideHandlers(api) {
     // No primeiro toque, abra essa instância. Só os toques seguintes somam
     // uma nova, evitando que "adicionar mesa" abra Mesa 2.
     if (!hasOptedIntoSurveyKind(before, countKey)) {
-      const session = optIntoSurveyKind(before, countKey);
+      let session = optIntoSurveyKind(before, countKey);
+      if (!firstStepIdForAddedInstance(session, countKey, 1))
+        session = addElementInstance(session, countKey).session;
       store.setState({ session });
       const stepId = firstStepIdForAddedInstance(session, countKey, 1);
       if (stepId) {
@@ -802,7 +822,7 @@ export function createGuideHandlers(api) {
     // Mesma proteção do onNextDom/onBackToListDom: trocar de modo com
     // leituras digitadas mas não salvas também perdia esse dado em
     // silêncio ao trocar a tela de baixo do usuário.
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     guide.onSetGuideViewMode(mode);
     renderGuidePanel();
   }
@@ -825,16 +845,14 @@ export function createGuideHandlers(api) {
     // isto, "Voltar à lista" com leituras digitadas mas não salvas perdia
     // esse dado em silêncio — mesmo risco de "Próxima etapa", só que sem
     // aviso nenhum antes desta correção.
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
-    // Modo Profissional: sair do formulário no meio de uma fila de criação
-    // abandona o resto da fila (o item fica parcialmente preenchido — dá
-    // pra completar depois via "Editar" na timeline; nunca perde o que já
-    // foi salvo). proPendingAction também reseta — não faz sentido reabrir
-    // um picker de ângulo/tipo depois de sair do formulário.
+    if (prepareLeaveMeasure().blocked) return;
+    const session = getSession();
+    const wall =
+      session.guideViewMode === 'pro' ? proWallForMeasure(session, session.currentStepId) : null;
     store.setState({
       guideListSubview: 'menu',
       proActiveCreationQueue: null,
-      proPendingAction: null,
+      proPendingAction: wall ? { kind: 'turn', wallItemId: wall.id } : null,
     });
     renderGuidePanel();
   }
@@ -849,6 +867,15 @@ export function createGuideHandlers(api) {
       msg.className = 'alert warn';
       msg.textContent = t('guide.msg.missingCustomLabel', loc);
       msg.classList.remove('hidden');
+      return r;
+    }
+    if (r.reason === 'storage_failed') {
+      if (msg) {
+        msg.className = 'alert error';
+        msg.textContent =
+          'Não foi possível gravar. Mantenha esta tela aberta e tente novamente ou exporte um backup.';
+        msg.classList.remove('hidden');
+      }
       return r;
     }
     // Persiste chip de instrumento no entry
@@ -867,7 +894,10 @@ export function createGuideHandlers(api) {
       let text = r.result.ok
         ? t('guide.msg.asBuiltOk', loc, {
             asBuilt: fmt(r.result.asBuiltMm),
-            safe: fmt(r.result.safeMm),
+            safe: formatLinear(r.result.safeMm, {
+              ...getSession().settings,
+              applyPrecision: false,
+            }),
           })
         : r.result.reason || t('guide.msg.recollectNeeded', loc);
       const hasWarnings = Array.isArray(r.warnings) && r.warnings.length > 0;
@@ -919,7 +949,7 @@ export function createGuideHandlers(api) {
       msg.className = 'alert warn';
       msg.textContent =
         `Medida aceita com spread de ${r.entry.spreadMm ?? '—'} mm — marcada para conferir. ` +
-        `As-built = mediana (${fmt(r.entry.asBuiltMm)}); seguro = mínimo (${fmt(r.entry.safeMm)}).`;
+        `As-built = mediana (${fmt(r.entry.asBuiltMm)}); seguro = mínimo (${formatLinear(r.entry.safeMm, { ...getSession().settings, applyPrecision: false })}).`;
       msg.classList.remove('hidden');
     }
     renderGuideStep();
@@ -1002,6 +1032,14 @@ export function createGuideHandlers(api) {
   }
 
   function onVoiceCancelDom() {
+    voiceContextRevision++;
+    try {
+      activeVoiceRecognition?.abort();
+    } catch {
+      /* Already stopped. */
+    }
+    activeVoiceRecognition = null;
+    $('btn-voice-reading')?.setAttribute('aria-pressed', 'false');
     pendingVoiceHit = null;
     showVoiceConfirmUi(false);
     const msg = $('voice-reading-msg');
@@ -1058,9 +1096,19 @@ export function createGuideHandlers(api) {
   }
 
   function onVoiceReadingDom() {
+    const key = collectionKey(),
+      revision = ++voiceContextRevision;
+    const current = () => collectionKey() === key && voiceContextRevision === revision;
+    try {
+      activeVoiceRecognition?.abort();
+    } catch {
+      /* Already stopped. */
+    }
+    pendingVoiceHit = null;
+    showVoiceConfirmUi(false);
     const msg = $('voice-reading-msg');
     const showVoiceMsg = (text) => {
-      if (!msg) return;
+      if (!msg || !current()) return;
       msg.textContent = text;
       msg.classList.remove('hidden');
     };
@@ -1091,15 +1139,19 @@ export function createGuideHandlers(api) {
       showVoiceMsg('Não foi possível iniciar o microfone.');
       return;
     }
+    activeVoiceRecognition = rec;
     rec.lang = 'pt-BR';
     rec.interimResults = false;
     rec.maxAlternatives = 3;
     const btn = $('btn-voice-reading');
     btn?.setAttribute('aria-pressed', 'true');
-    const done = () => btn?.setAttribute('aria-pressed', 'false');
+    const done = () => {
+      if (current()) btn?.setAttribute('aria-pressed', 'false');
+    };
     showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
     rec.onend = () => done();
     rec.onerror = (/** @type {any} */ e) => {
+      if (!current()) return;
       done();
       if (e?.error !== 'not-allowed') {
         showVoiceMsg('Não deu para ouvir — tente de novo.');
@@ -1116,6 +1168,7 @@ export function createGuideHandlers(api) {
       );
     };
     rec.onresult = (/** @type {any} */ ev) => {
+      if (!current()) return;
       done();
       const settings = ensureSettings(getSession()).settings;
       const first = ev?.results?.[0];
@@ -1164,6 +1217,181 @@ export function createGuideHandlers(api) {
   /** @type {null | (() => void)} */
   let laserDisconnectUnsub = null;
 
+  /** @type {null | (() => void)} */
+  let laserStateUnsub = null;
+  let remoteMessage = '';
+  let remoteDraftKey = '';
+  let remoteDraftRevision = 0;
+  const watchedRemoteInputs = new WeakSet();
+  function remoteLaserContext() {
+    const session = getSession();
+    const step = stepsForSession(session)[store.getState().stepIndex];
+    const target = nextEmptyReadingInput();
+    const referenceMode =
+      /** @type {HTMLSelectElement|null} */ ($('laser-reference'))?.value || 'unknown';
+    const physicalContextFingerprint = JSON.stringify({
+      stage: session.stage,
+      mode: session.guideViewMode,
+      subview: store.getState().guideListSubview,
+      step,
+      entry: session.measures?.[step?.id],
+      datum: session.datum,
+      items: session.proSequence,
+      settings: session.settings,
+      face: /** @type {HTMLInputElement|null} */ ($('face-ext'))?.checked ? 'ext' : 'int',
+      referenceMode,
+      readings: ['r1', 'r2', 'r3'].map(
+        (id) => /** @type {HTMLInputElement|null} */ ($(id))?.value || ''
+      ),
+    });
+    const key = session.id + physicalContextFingerprint;
+    if (remoteDraftKey !== key) {
+      remoteDraftKey = key;
+      remoteDraftRevision += 1;
+    }
+    const reason =
+      !isMeasureFormActive() || step?.kind !== 'measure'
+        ? 'Abra uma etapa de medida para usar a trena.'
+        : allowsSignedMeasure(step.id)
+          ? 'Esta medida exige diferença entre referências; informe a leitura no campo.'
+          : !target
+            ? '3/3 preenchidas. Confirme a etapa ou limpe a leitura que deseja refazer.'
+            : !['rear', 'front', 'tripod'].includes(referenceMode)
+              ? 'Confira e selecione a referência no visor da trena.'
+              : null;
+    return {
+      sessionId: session.id,
+      measureId: step?.id,
+      slot: target ? 'reading' + target.id.slice(1) : null,
+      inputId: target?.id,
+      draftRevisionId: 'draft_' + remoteDraftRevision,
+      physicalContextFingerprint,
+      connectionEpoch: laser?.getDeviceState?.().connectionEpoch,
+      reference: {
+        mode: referenceMode,
+        source: 'userConfirmed',
+        confirmedAt: new Date().toISOString(),
+      },
+      reason,
+    };
+  }
+  const remoteAcquisition = createLaserRemoteController({
+    laser,
+    getContext: remoteLaserContext,
+    applyReading: (target, reading) => {
+      remoteMessage = '';
+      applyLaserReading(reading, /** @type {HTMLInputElement|null} */ ($(target.inputId)));
+    },
+    onStatus: (text) => {
+      remoteMessage = text;
+      showLaserMsg(text);
+    },
+    onChanged: () => refreshRemoteLaserUi(),
+  });
+  store.subscribe((state, prev) => {
+    const a = state.session,
+      b = prev.session;
+    if (
+      a.id !== b.id ||
+      a.stage !== b.stage ||
+      a.currentStepId !== b.currentStepId ||
+      a.guideViewMode !== b.guideViewMode ||
+      state.guideListSubview !== prev.guideListSubview
+    ) {
+      lastCollectPinKey = '';
+      voiceContextRevision++;
+      pendingVoiceHit = null;
+      showVoiceConfirmUi(false);
+      const rec = activeVoiceRecognition;
+      activeVoiceRecognition = null;
+      try {
+        rec?.abort();
+      } catch {
+        /* Recognition may already have ended. */
+      }
+      $('btn-voice-reading')?.setAttribute('aria-pressed', 'false');
+      remoteMessage = '';
+      for (const id of ['measure-msg', 'voice-reading-msg', 'laser-reading-msg']) {
+        const el = $(id);
+        if (el) {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      }
+    }
+    remoteAcquisition.checkContext();
+    refreshRemoteLaserUi();
+  });
+  function onLaserRemoteMeasureDom() {
+    watchRemoteInputs();
+    return remoteAcquisition.measure();
+  }
+  function onLaserRemoteCancelDom() {
+    remoteAcquisition.cancel();
+  }
+  function watchRemoteInputs() {
+    for (const id of ['r1', 'r2', 'r3', 'face-ext', 'face-int', 'laser-reference']) {
+      const input = $(id);
+      if (!input || watchedRemoteInputs.has(input)) continue;
+      watchedRemoteInputs.add(input);
+      for (const event of ['input', 'change'])
+        input.addEventListener?.(event, () => {
+          remoteAcquisition.checkContext();
+          refreshRemoteLaserUi();
+        });
+    }
+  }
+  if (typeof document !== 'undefined')
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden)
+        remoteAcquisition.cancel(
+          'Aplicativo em segundo plano. Aquisição cancelada; reconecte a trena.'
+        );
+    });
+  if (typeof window !== 'undefined')
+    window.addEventListener?.('pagehide', () => remoteAcquisition.cancel());
+  function refreshRemoteLaserUi() {
+    const button = /** @type {HTMLButtonElement|null} */ ($('btn-laser-measure'));
+    if (!button) return;
+    watchRemoteInputs();
+    const context = remoteLaserContext();
+    const device = laser?.getDeviceState?.() || {};
+    const verified = laser?.getCapabilities?.().triggerSingleMeasure === 'verified';
+    const busy = remoteAcquisition.isBusy();
+    const connected = laser?.isConnected?.();
+    const reason = !connected
+      ? 'Conecte a trena pelo botão 📡 Trena.'
+      : device.requiresReconnect
+        ? 'Reconecte pelo botão 📡 Trena para iniciar uma nova aquisição.'
+        : !verified
+          ? 'Firmware sem receita verificada para disparo remoto.'
+          : device.unitRaw !== 118
+            ? 'Aguarde a unidade da trena e confira milímetros no visor.'
+            : context.reason;
+    button.disabled = Boolean(busy || reason);
+    const label = context.inputId ? $('label-' + context.inputId)?.textContent : '';
+    button.textContent = busy
+      ? 'Medindo…'
+      : 'Medir pelo app' +
+        (context.inputId ? ' · ' + (label || context.inputId.toUpperCase()) : '');
+    const cancel = /** @type {HTMLButtonElement|null} */ ($('btn-laser-cancel'));
+    if (cancel) {
+      cancel.disabled = !busy;
+      cancel.classList.toggle('hidden', !busy);
+    }
+    const help = $('laser-remote-help');
+    if (help)
+      help.textContent =
+        sampleModeForMeasureId(context.measureId) === 'spatial'
+          ? 'Posicione a trena no ponto desta leitura. Toque em medir quando estiver pronto.'
+          : 'Mantenha o mesmo alvo para repetir a leitura. Toque em medir quando estiver pronto.';
+    const status = $('laser-remote-status');
+    if (status)
+      status.textContent = busy
+        ? 'Aguardando leitura…'
+        : [remoteMessage, reason].filter(Boolean).join(' ') || 'Pronta para medir.';
+  }
+
   function showLaserMsg(text) {
     const msg = $('laser-reading-msg');
     if (!msg) return;
@@ -1206,16 +1434,18 @@ export function createGuideHandlers(api) {
   }
 
   /**
-   * @param {{ ok: true, mm: number }} reading
+   * @param {{ ok: true, mm: number, eventId?:string,connectionEpoch?:string,frameSeq?:number,receivedAt?:string,unitEvidence?:object,trigger?:string,operationId?:string,correlation?:string,capabilityEvidenceId?:string,firmware?:string,protocolProfileId?:string,reference?:object }} reading
+   * @param {HTMLInputElement|null} [reservedInput]
    */
-  function applyLaserReading(reading) {
+  function applyLaserReading(reading, reservedInput = null) {
+    if (!reservedInput && (remoteAcquisition.isBusy() || reading.trigger === 'app')) return;
     if (!isMeasureFormActive()) {
       showLaserMsg(
         `MEASURE ${fmt(reading.mm)} — abra uma etapa de medida para gravar (trena continua ligada).`
       );
       return;
     }
-    const target = nextEmptyReadingInput();
+    const target = reservedInput || nextEmptyReadingInput();
     if (!target) {
       showLaserMsg(
         '3/3 preenchidas. Confirme a etapa; na próxima, aperte MEASURE de novo (trena continua ligada).'
@@ -1225,8 +1455,40 @@ export function createGuideHandlers(api) {
     const fieldText = displayReadingInWorkUnit(reading.mm);
     target.value = fieldText;
     target.dispatchEvent(new Event('input', { bubbles: true }));
+    if (reading.eventId) {
+      const step = stepsForSession(getSession())[store.getState().stepIndex];
+      if (step)
+        bindReadingEvidence(target, {
+          sessionId: getSession().id,
+          measureId: step.id,
+          text: fieldText,
+          sample: {
+            mm: reading.mm,
+            transport: 'tuya-ble',
+            trigger: reading.trigger === 'app' ? 'app' : 'unknown',
+            operationId: reading.operationId,
+            capabilityEvidenceId: reading.capabilityEvidenceId,
+            protocolProfileId: reading.protocolProfileId,
+            firmware: reading.firmware,
+            instrumentModel: 'D9 Pro',
+            eventId: reading.eventId,
+            connectionEpoch: reading.connectionEpoch,
+            frameSeq: reading.frameSeq,
+            receivedAt: reading.receivedAt,
+            unitEvidence: reading.unitEvidence,
+            correlation: reading.correlation || 'unknown',
+            reference: reading.reference || {
+              mode: 'unknown',
+              source: 'unknown',
+              confirmedAt: null,
+            },
+            spatialPointKey: target.id,
+          },
+        });
+    }
     updateLivePreviewFromForm();
     onInstrumentChipDom('d9');
+    refreshLaserReadingAvailability();
     const filled = ['r1', 'r2', 'r3'].filter((id) => {
       const el = /** @type {HTMLInputElement|null} */ ($(id));
       return Boolean(el?.value.trim());
@@ -1237,13 +1499,16 @@ export function createGuideHandlers(api) {
         `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). 3/3 — confirme. A trena continua ligada.`
       );
     } else {
-      showLaserMsg(
-        `Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). Aperte MEASURE de novo (${filled}/3).`
-      );
+      const nextAction =
+        reading.trigger === 'app'
+          ? 'Prepare a próxima leitura e toque em Medir pelo app'
+          : 'Aperte MEASURE de novo';
+      showLaserMsg(`Leitura ${n}: ${fieldText} (${fmt(reading.mm)}). ${nextAction} (${filled}/3).`);
     }
   }
 
   function refreshLaserReadingAvailability() {
+    refreshRemoteLaserUi();
     const btn = $('btn-laser-reading');
     if (!btn) return;
     const explainInsecure = typeof window !== 'undefined' && window.isSecureContext === false;
@@ -1267,6 +1532,14 @@ export function createGuideHandlers(api) {
     if (!laser?.isAvailable?.()) {
       showLaserMsg('Web Bluetooth indisponível neste navegador (use Chrome no PC).');
       return;
+    }
+    if (remoteAcquisition.isBusy()) {
+      showLaserMsg('Cancele a aquisição antes de pausar a trena.');
+      return;
+    }
+    if (laser?.getDeviceState?.().requiresReconnect) {
+      stopLaserListen();
+      await laser.disconnect();
     }
     if (laserListening) {
       stopLaserListen();
@@ -1309,7 +1582,9 @@ export function createGuideHandlers(api) {
       if (typeof laser.onDisconnected === 'function' && !laserDisconnectUnsub) {
         laserDisconnectUnsub = laser.onDisconnected(() => {
           laserUnsub = null;
+          remoteAcquisition.cancel('Trena desconectada. Aquisição cancelada.');
           setLaserListeningUi(false);
+          refreshRemoteLaserUi();
           showLaserMsg('Trena desconectou. Toque 📡 Trena para religar.');
         });
       }
@@ -1320,6 +1595,17 @@ export function createGuideHandlers(api) {
         stopLaserListen();
         return;
       }
+      laserStateUnsub?.();
+      laserStateUnsub = laser?.subscribeDeviceState?.((state) => {
+        remoteAcquisition.checkContext();
+        refreshRemoteLaserUi();
+        const message = $('laser-emission-state');
+        if (message)
+          message.textContent = laserEmissionText(
+            state,
+            laser.getCapabilities?.().triggerSingleMeasure === 'verified'
+          );
+      });
       laserUnsub = laser.subscribeMeasures(applyLaserReading);
       showLaserMsg('Trena ligada. Aperte MEASURE — as 3 leituras entram sozinhas.');
     } catch (err) {
@@ -1332,6 +1618,7 @@ export function createGuideHandlers(api) {
       }
     } finally {
       laserBusy = false;
+      refreshRemoteLaserUi();
     }
   }
 
@@ -1342,10 +1629,25 @@ export function createGuideHandlers(api) {
   function onFieldConfirmDom() {
     if (isFreeListMenuShowing()) return;
     const step = stepsForSession(getSession())[store.getState().stepIndex];
-    if (!step || step.kind !== 'measure') return;
+    if (!step) return;
+    if (step.kind !== 'measure') {
+      if (!/_sink_/.test(step.id)) return;
+      onSaveNoteDom();
+      proSequence.onProStepConfirmed(step.id);
+      renderGuidePanel();
+      return;
+    }
+    if (
+      getSession().measures[step.id]?.status === 'unmeasured' &&
+      !(/** @type {HTMLInputElement|null} */ ($('r1'))?.value.trim())
+    ) {
+      proSequence.onProStepConfirmed(step.id);
+      renderGuidePanel();
+      return;
+    }
     const r = onSaveMeasureDom();
     if (r?.reason === 'missing_custom_label') return;
-    if (!r?.result?.ok) return;
+    if (!r?.ok || !r?.result?.ok) return;
     const mode = getSession().guideViewMode;
     if (mode === 'pro') {
       // Fila de criação (parede/abertura nova) e picker de giro continuam
@@ -1387,7 +1689,7 @@ export function createGuideHandlers(api) {
 
   function onAdvanceSequenceDom() {
     if (isFreeListMenuShowing()) return;
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     const step = stepsForSession(getSession())[store.getState().stepIndex];
     if (!step) return;
     if (advanceToNextCollectable(step.id)) return;
@@ -1401,7 +1703,7 @@ export function createGuideHandlers(api) {
       chips.classList.toggle('hidden');
       return;
     }
-    guide.onMarkAbsent();
+    if (!guide.onMarkAbsent().ok) return;
     const msg = $('measure-msg');
     if (msg) {
       msg.className = 'alert success';
@@ -1418,25 +1720,51 @@ export function createGuideHandlers(api) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return;
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
     const note = naReasonNote(reason, locale());
     const notesEl = /** @type {HTMLInputElement|null} */ ($('measure-notes'));
     if (notesEl && !notesEl.value.trim()) notesEl.value = note;
     let session = state.session;
-    if (reason === 'later') {
+    if (reason === 'inaccessible') {
+      const panel = $('unmeasured-form');
+      if (panel?.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        $('unmeasured-reason')?.focus();
+        return;
+      }
+      const result = markMeasureUnmeasured(
+        session,
+        step.id,
+        /** @type {HTMLTextAreaElement|null} */ ($('unmeasured-reason'))?.value || '',
+        /** @type {HTMLInputElement|null} */ ($('unmeasured-evidence'))?.value || ''
+      );
+      if (!result.ok) {
+        const msg = $('measure-msg');
+        if (msg) {
+          msg.textContent = result.reason || 'Informe motivo e evidência da restrição.';
+          msg.className = 'alert error';
+        }
+        return;
+      }
+      session = result.session;
+    } else if (reason === 'later') {
       session = markMeasureLater(session, step.id, notesEl?.value || note);
     } else {
       session = markMeasureAbsent(session, step.id, notesEl?.value || note);
     }
     store.setState({ session });
-    api.persist();
+    if (api.persist()?.ok === false) return;
     $('na-reason-chips')?.classList.add('hidden');
     const msg = $('measure-msg');
     if (msg) {
       msg.className = 'alert success';
       msg.textContent =
-        reason === 'later'
-          ? 'Marcado para medir depois (pendência na revisão).'
-          : t('guide.msg.markedAbsent', locale());
+        reason === 'inaccessible'
+          ? 'NÃO MEDIDO: restrição e evidência registradas. A medida segue pendente.'
+          : reason === 'later'
+            ? 'Marcado para medir depois (pendência na revisão).'
+            : t('guide.msg.markedAbsent', locale());
       msg.classList.remove('hidden');
     }
     renderGuideStep();
@@ -1446,6 +1774,8 @@ export function createGuideHandlers(api) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step) return;
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
     // clearMeasureAbsent também limpa “later”
     store.setState({ session: clearMeasureAbsent(state.session, step.id) });
     api.persist();
@@ -1462,19 +1792,75 @@ export function createGuideHandlers(api) {
     const state = store.getState();
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return;
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     if (r1) r1.value = '';
     if (r2) r2.value = '';
     if (r3) r3.value = '';
-    // limpa entry numérico mas preserva notes/attachments se houver
-    store.setState({ session: clearMeasureAbsent(state.session, step.id) });
-    const rest = { ...getSession().measures };
-    delete rest[step.id];
-    store.setState({ session: { ...getSession(), measures: rest } });
+    const contextDraft = ['measure-notes', 'custom-label', 'design-mm'].map((id) => ({
+      id,
+      value: /** @type {HTMLInputElement|null} */ ($(id))?.value,
+    }));
+    // Refazer limpa só as leituras e os resultados derivados. Fotos, notas,
+    // identificação e referências continuam vinculadas à mesma medida.
+    /** @type {Parameters<typeof patchMeasureMeta>[2]} */
+    const contextPatch = {};
+    const noteDraft = contextDraft.find((draft) => draft.id === 'measure-notes')?.value;
+    const nameDraft = contextDraft.find((draft) => draft.id === 'custom-label')?.value;
+    const designDraft = contextDraft.find((draft) => draft.id === 'design-mm')?.value;
+    if (noteDraft !== undefined) contextPatch.notes = noteDraft;
+    if (isCustomMeasureId(step.id) && nameDraft !== undefined) contextPatch.customLabel = nameDraft;
+    if (designDraft !== undefined) {
+      const parsed = parseUserLinear(designDraft, ensureSettings(state.session).settings);
+      if (!designDraft.trim()) contextPatch.designMm = null;
+      else if (parsed.ok) contextPatch.designMm = parsed.mm;
+    }
+    const contextSession = patchMeasureMeta(state.session, step.id, contextPatch);
+    const previous = contextSession.measures[step.id] || emptyMeasureEntry(step.id);
+    const entry = {
+      ...previous,
+      acquisition: {
+        schemaVersion: 1,
+        collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
+        sampleMode: previous.acquisition?.sampleMode || 'repeat',
+        samples: [],
+      },
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      spreadMm: null,
+      minPosition: null,
+      usedMedianForOutlier: false,
+      needsRecollect: false,
+      spreadAccepted: false,
+      notApplicable: false,
+      measureLater: false,
+      unmeasuredReason: null,
+      status: /** @type {const} */ ('pending'),
+      updatedAt: new Date().toISOString(),
+    };
+    store.setState({
+      session: { ...contextSession, measures: { ...contextSession.measures, [step.id]: entry } },
+    });
     api.persist();
+    renderGuideStep();
+    // Mantém também o texto de projeto inválido para o usuário poder corrigir.
+    for (const draft of contextDraft) {
+      const input = /** @type {HTMLInputElement|null} */ ($(draft.id));
+      if (input && draft.value !== undefined) input.value = draft.value;
+    }
     $('final-box')?.classList.add('hidden');
+    $('measure-msg')?.classList.add('hidden');
     updateLivePreviewFromForm();
     r1?.focus();
   }
@@ -1488,12 +1874,45 @@ export function createGuideHandlers(api) {
     return getSession().measures?.[step?.id]?.instrument ?? null;
   }
 
+  const partialReadingMessage =
+    'Leituras incompletas. Complete as 3 leituras ou use “Limpar última” até esvaziar os campos para sair.';
+
+  function clearPartialReadingWarning() {
+    const msg = $('measure-msg');
+    if (msg?.textContent === partialReadingMessage) msg.classList.add('hidden');
+    for (const id of ['r1', 'r2', 'r3']) {
+      const input = $(id);
+      if (input?.getAttribute('aria-errormessage') === 'measure-msg') {
+        input.removeAttribute('aria-errormessage');
+        input.removeAttribute('aria-invalid');
+      }
+    }
+  }
+
   function updateLivePreviewFromForm() {
     const s = ensureSettings(getSession());
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
+    for (const input of [r1, r2, r3]) {
+      if (input?.value?.trim() && input.getAttribute('aria-errormessage') === 'measure-msg') {
+        input.removeAttribute('aria-errormessage');
+        input.removeAttribute('aria-invalid');
+      }
+    }
+    const filledCount = [r1, r2, r3].filter((input) => input?.value?.trim()).length;
+    if (filledCount === 0 || filledCount === 3) clearPartialReadingWarning();
     const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const entry = getSession().measures?.[step?.id];
+    const readingsChanged = [r1, r2, r3].some(
+      (input, index) =>
+        (input?.value ?? '') !== displayReadingInWorkUnit(entry?.['reading' + (index + 1)])
+    );
+    if (readingsChanged) {
+      $('final-box')?.classList.add('hidden');
+      const msg = $('measure-msg');
+      if (msg?.classList.contains('success')) msg.classList.add('hidden');
+    }
     renderLiveMeasurePreview($, {
       r1: r1?.value,
       r2: r2?.value,
@@ -1503,6 +1922,7 @@ export function createGuideHandlers(api) {
       fmt,
       locale: s.settings.locale,
       sampleMode: step ? sampleModeForMeasureId(step.id) : 'repeat',
+      allowNegative: Boolean(step && allowsSignedMeasure(step.id)),
     });
   }
 
@@ -1549,55 +1969,102 @@ export function createGuideHandlers(api) {
     }
   }
 
-  function onSaveNoteDom() {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
-    if (!step || step.kind === 'measure') return;
-    const free = /** @type {HTMLTextAreaElement|null} */ ($('free-notes'));
-    store.setState({
-      session: recordStepNote(getSession(), step.id, free?.value ?? ''),
-    });
-    api.persist();
-    api.renderStepAttachments(step.id);
-    api.updateAppChrome?.();
-  }
-
-  /** @type {ReturnType<typeof setTimeout>|null} */
-  let noteAutosaveTimer = null;
-
-  /**
-   * Autosave de anotações de etapa (debounce ~800 ms) — sem botão "Salvar".
-   */
-  function queueNoteAutosave() {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
-    if (!step || step.kind === 'measure') return;
-    api.setSaveStatus?.('saving');
-    if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
-    noteAutosaveTimer = setTimeout(() => {
-      noteAutosaveTimer = null;
-      onSaveNoteDom();
-      persistDatumFields(step);
-      api.setSaveStatus?.('saved');
-    }, 800);
-  }
-
-  /**
-   * @param {{ id: string }} step
-   */
-  function persistDatumFields(step) {
-    if (step?.id !== 'setup_datum') return;
+  function readDatumFields() {
     const origin = /** @type {HTMLInputElement|null} */ ($('datum-origin-note'));
     const label = /** @type {HTMLInputElement|null} */ ($('datum-level-label'));
     const mmEl = /** @type {HTMLInputElement|null} */ ($('datum-level-mm'));
     const mmRaw = mmEl?.value?.trim() ?? '';
     const mm = mmRaw === '' ? null : Number(String(mmRaw).replace(',', '.'));
-    store.setState({
-      session: patchSurveyDocument(getSession(), {
-        datum: {
-          originNote: origin?.value || '',
-          levelMarkLabel: label?.value || '',
-          levelMarkMm: Number.isFinite(mm) ? mm : null,
+    return {
+      originNote: origin?.value || '',
+      levelMarkLabel: label?.value || '',
+      levelMarkMm: Number.isFinite(mm) ? mm : null,
+    };
+  }
+
+  function readNoteDraft() {
+    const session = getSession();
+    const step = stepsForSession(session)[store.getState().stepIndex];
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== session.id || owner.measureId !== step?.id)) return null;
+    if (!step || step.kind === 'measure') return null;
+    return {
+      sessionId: session.id,
+      stepId: step.id,
+      notes: /** @type {HTMLTextAreaElement|null} */ ($('free-notes'))?.value ?? '',
+      evidenceRef: /_sink_/.test(step.id)
+        ? /** @type {HTMLInputElement|null} */ ($('sink-note-evidence'))?.value.trim() || ''
+        : null,
+      datum: step.id === 'setup_datum' ? readDatumFields() : null,
+    };
+  }
+
+  /** @param {NonNullable<ReturnType<typeof readNoteDraft>>} draft */
+  function saveNoteDraft(draft) {
+    // Um timer antigo nunca pode escrever na sessão ou etapa que abriu depois.
+    if (getSession().id !== draft.sessionId) return;
+    let session = recordStepNote(getSession(), draft.stepId, draft.notes);
+    if (draft.evidenceRef !== null) {
+      session = {
+        ...session,
+        measures: {
+          ...session.measures,
+          [draft.stepId]: {
+            ...session.measures[draft.stepId],
+            evidenceRef: draft.evidenceRef,
+          },
         },
-      }),
+      };
+    }
+    if (draft.datum) session = patchSurveyDocument(session, { datum: draft.datum });
+    store.setState({ session });
+    api.persist();
+    if (session.currentStepId === draft.stepId) api.renderStepAttachments(draft.stepId);
+    api.updateAppChrome?.();
+  }
+
+  /** @type {ReturnType<typeof setTimeout>|null} */
+  let noteAutosaveTimer = null;
+  /** @type {ReturnType<typeof readNoteDraft>} */
+  let pendingNoteDraft = null;
+
+  function flushNoteAutosave() {
+    if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
+    noteAutosaveTimer = null;
+    const draft = pendingNoteDraft;
+    pendingNoteDraft = null;
+    if (draft) saveNoteDraft(draft);
+  }
+
+  function onSaveNoteDom() {
+    const draft = readNoteDraft();
+    if (!draft) return;
+    if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
+    noteAutosaveTimer = null;
+    pendingNoteDraft = null;
+    saveNoteDraft(draft);
+  }
+
+  /**
+   * O debounce guarda o conteúdo da etapa no momento da digitação.
+   * Navegar antes dos 800 ms descarrega esse rascunho antes de trocar o formulário.
+   */
+  function queueNoteAutosave() {
+    const draft = readNoteDraft();
+    if (!draft) return;
+    api.setSaveStatus?.('saving');
+    if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
+    pendingNoteDraft = draft;
+    noteAutosaveTimer = setTimeout(() => {
+      flushNoteAutosave();
+    }, 800);
+  }
+
+  /** @param {{ id: string }} step */
+  function persistDatumFields(step) {
+    if (step?.id !== 'setup_datum') return;
+    store.setState({
+      session: patchSurveyDocument(getSession(), { datum: readDatumFields() }),
     });
     api.persist();
   }
@@ -1634,21 +2101,36 @@ export function createGuideHandlers(api) {
    *   PRÓXIMA etapa antes do usuário conseguir ler).
    */
   function autoSaveCurrentMeasureIfNeeded() {
+    if (getSession().stage !== 'guided_measure' || isFreeListMenuShowing()) {
+      return { blocked: false };
+    }
+    if (store.getState().lastStorageError && api.persist()?.ok === false) return { blocked: true };
     const currentStep = stepsForSession(getSession())[store.getState().stepIndex];
+    const owner = $('guide-step-view')?.dataset;
+    if (owner && (owner.sessionId !== getSession().id || owner.measureId !== currentStep?.id))
+      return { blocked: false };
     if (currentStep?.kind !== 'measure') return { blocked: false };
     const r1 = /** @type {HTMLInputElement|null} */ ($('r1'));
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     const hasUnsavedInput = Boolean(r1?.value?.trim() || r2?.value?.trim() || r3?.value?.trim());
     if (!hasUnsavedInput) return { blocked: false };
-    // Autosave só com as 3 leituras: é para isso que ele existe (não perder um
-    // trio digitado ao navegar). Com 2 de 3, o consenso falha e
-    // recordTripleMeasure monta a entrada do zero — reading1..3 viram null e a
-    // medida boa que já estava gravada é DESTRUÍDA (reproduzido: apagar r2 por
-    // engano e tocar "Próxima" zerava as-built, seguro e instrumento). O save
-    // explícito continua avisando normalmente.
+    // Uma coleta parcial não deve desaparecer ao navegar nem substituir
+    // uma medida válida por um consenso incompleto.
     const trioCompleto = Boolean(r1?.value?.trim() && r2?.value?.trim() && r3?.value?.trim());
-    if (!trioCompleto) return { blocked: false };
+    if (!trioCompleto) {
+      clearPartialReadingWarning();
+      const msg = $('measure-msg');
+      if (msg) {
+        msg.className = 'alert warn';
+        msg.textContent = partialReadingMessage;
+      }
+      const missing = [r1, r2, r3].find((input) => input && !input.value.trim());
+      missing?.setAttribute('aria-invalid', 'true');
+      missing?.setAttribute('aria-errormessage', 'measure-msg');
+      missing?.focus();
+      return { blocked: true };
+    }
     // Campos que apenas ESPELHAM o que já está gravado não são "input não
     // salvo": renderGuideStage repovoa r1/r2/r3 (e projeto/notas) a partir da
     // própria entry, então navegar depois de salvar disparava um re-save
@@ -1681,27 +2163,18 @@ export function createGuideHandlers(api) {
             designMm,
           }),
         });
-        api.persist();
-        return { blocked: false };
+        return { blocked: api.persist()?.ok === false };
       }
     }
     const saveResult = onSaveMeasureDom();
-    return { blocked: saveResult?.reason === 'missing_custom_label' };
+    return { blocked: ['missing_custom_label', 'storage_failed'].includes(saveResult?.reason) };
   }
 
   /**
    * Home / Ajustes / troca de cômodo: mesmo contrato de Próxima/Anterior.
    */
   function prepareLeaveMeasure() {
-    if (noteAutosaveTimer) {
-      clearTimeout(noteAutosaveTimer);
-      noteAutosaveTimer = null;
-      const step = stepsForSession(getSession())[store.getState().stepIndex];
-      if (step && step.kind !== 'measure') {
-        onSaveNoteDom();
-        persistDatumFields(step);
-      }
-    }
+    flushNoteAutosave();
     const saved = autoSaveCurrentMeasureIfNeeded();
     if (saved.blocked) return saved;
     guide.persistCurrentStep?.();
@@ -1709,7 +2182,7 @@ export function createGuideHandlers(api) {
   }
 
   function onNextDom() {
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     const r = guide.onNext();
     if (r.kind === 'review') {
       api.setStageVisibility();
@@ -1723,7 +2196,7 @@ export function createGuideHandlers(api) {
     // Mesma proteção de onNextDom/onBackToListDom/onSetGuideModeDom: sem
     // isto, digitar 3 leituras e tocar "Anterior" (em vez de "Próxima")
     // perdia esse dado em silêncio do mesmo jeito.
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     if (guide.onPrev().ok) {
       $('measure-msg')?.classList.add('hidden');
       renderGuideStep();
@@ -1770,7 +2243,7 @@ export function createGuideHandlers(api) {
     api.persist();
     api.setStageVisibility();
     syncWakeLockForStage();
-    // foco no 1º campo de leitura: renderGuideStep() (chamado dentro de
+    // Entrada no topo: renderGuideStep() (chamado dentro de
     // setStageVisibility → renderGuidePanel) já cuida disso — achado §4.e.
   }
 
@@ -1778,7 +2251,7 @@ export function createGuideHandlers(api) {
     // Mesma proteção — "Ir à revisão" é a ação mais comum de sair do guia
     // (fechar o levantamento); sem isto, a ÚLTIMA medida digitada mas não
     // salva sumia bem na hora de gerar o relatório.
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     store.setState({ session: goToReview(getSession()) });
     guide.persistCurrentStep();
     api.persist();
@@ -1786,7 +2259,7 @@ export function createGuideHandlers(api) {
   }
 
   function backToIntakeDom() {
-    if (autoSaveCurrentMeasureIfNeeded().blocked) return;
+    if (prepareLeaveMeasure().blocked) return;
     guide.persistCurrentStep();
     store.setState({ session: { ...getSession(), stage: 'intake' } });
     api.persist();
@@ -1819,6 +2292,8 @@ export function createGuideHandlers(api) {
     onClearLastReadingDom,
     refreshVoiceReadingAvailability,
     onLaserReadingDom,
+    onLaserRemoteMeasureDom,
+    onLaserRemoteCancelDom,
     refreshLaserReadingAvailability,
     onFieldConfirmDom,
     setFieldActionBarVisible,

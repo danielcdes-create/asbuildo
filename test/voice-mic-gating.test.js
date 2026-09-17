@@ -87,7 +87,7 @@ describe('voz: motivo do bloqueio do microfone', () => {
       SpeechRecognition: FakeRecognition,
       confirm: () => true,
     });
-    globalThis.document = /** @type {any} */ ({});
+    globalThis.document = /** @type {any} */ ({ addEventListener() {}, removeEventListener() {} });
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
     /** @type {any} */
     const api = {

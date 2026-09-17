@@ -1,3 +1,15 @@
+import { stripEmbeddedMedia } from './sessionFile.js';
+import { drawingLegendListHtml } from './drawingPalette.js';
+import { projectReportContext, projectSteps } from './surveyProjects.js';
+import {
+  exportSinkAssemblies,
+  sinkAssembliesReportHtml,
+  sinkAssembliesReportText,
+} from './sinkAssemblyReport.js';
+import { buildSpatialElements, exportSpatialElements } from './spatialElements.js';
+import { sinkAssemblySummary } from './sinkAssembly.js';
+import { AXIS_CONVENTION } from './coordinateAxes.js';
+import { openingBoxSize } from './wallPosition.js';
 /**
  * Exportação de as-built para relatório e CAD/BIM.
  * Preferência: mm canônicos + legenda de unidades + labels explícitos.
@@ -67,6 +79,33 @@ export function instrumentLabel(instrument, locale) {
  * @param {import('./session.js').Session} session
  * @returns {import('./settings.js').ProjectSettings}
  */
+function publicationSession(session) {
+  const measures = { ...session.measures };
+  for (const m of Object.values(measures)) {
+    if (m?.safeMm != null)
+      measures[m.id] = {
+        ...m,
+        safeMm: Math.min(m.safeMm, m.minMm ?? Infinity, m.asBuiltMm ?? Infinity),
+      };
+  }
+  for (const c of Object.values(session.measureConflicts || {})) {
+    const m = measures[c.measureId];
+    if (m)
+      measures[c.measureId] = {
+        ...m,
+        status: 'recollect',
+        needsRecollect: true,
+        notApplicable: false,
+        measureLater: false,
+        asBuiltMm: null,
+        finalMm: null,
+        safeMm: null,
+        notes: 'CONFLITO / CONFLICT: resolver versões antes de liberar a cota. ' + (m.notes || ''),
+      };
+  }
+  return { ...session, measures };
+}
+
 function settingsOf(session) {
   if (session?.settings && typeof session.settings === 'object') {
     return createProjectSettings(session.settings);
@@ -78,10 +117,12 @@ function settingsOf(session) {
  * Status canônico de export (CSV / JSON). Later vem antes de asBuiltMm
  * nulo — senão o ponto “medir depois” vira recoleta.
  * @param {import('./session.js').MeasureEntry|null|undefined} m
- * @returns {'pending'|'absent'|'later'|'recollect'|'ok'}
+ * @returns {'pending'|'absent'|'later'|'unmeasured'|'recollect'|'ok'|'conflict'}
  */
 function measureStatusKind(m) {
   if (!m) return 'pending';
+  if (m.notes?.startsWith('CONFLITO / CONFLICT:')) return 'conflict';
+  if (m.status === 'unmeasured') return 'unmeasured';
   if (m.notApplicable || m.status === 'absent') return 'absent';
   if (m.measureLater || m.status === 'later') return 'later';
   if (m.needsRecollect) return 'recollect';
@@ -102,13 +143,43 @@ function groupOpts(session, steps) {
   };
 }
 
-/**
- * Linhas de texto do percurso do Modo Profissional (comprimento + ângulo
- * real do canto de cada parede, aberturas hospedadas, perímetro/área/
- * fechamento) — sem isto, os ângulos coletados no percurso livre não
- * saíam em NENHUM export (achado P2-5 da auditoria de UX): a forma do
- * ambiente ficava irreconstruível fora do app, apesar do dado já estar
- * coletado. Vazio (sem paredes) devolve [].
+/** Detailed assemblies own their current geometry; prior simple readings remain historical. */
+function proOpeningMeasurements(session, item, walkOpening) {
+  if (item.typeId !== 'sink' || !item.sinkAssembly) {
+    const anchor =
+      item.position3d && openingBoxSize(item, session.measures).width == null
+        ? item.position3d.x.anchor
+        : 'min';
+    return {
+      offsetMm: walkOpening?.offsetMm ?? null,
+      dimsMm: walkOpening?.dimsMm ?? {},
+      label: OPENING_LABEL[item.typeId] || item.typeId,
+      offsetAnchor: { min: 'left_edge', center: 'center', max: 'right_edge' }[anchor],
+      offsetAnchorLabel: { min: 'a borda esquerda', center: 'o centro', max: 'a borda direita' }[
+        anchor
+      ],
+    };
+  }
+  const stone = sinkAssemblySummary(session, item).groups.find((g) => g.kind === 'stone')
+    ?.components[0];
+  const values = stone?.values || {};
+  return {
+    offsetMm: values.wall_x ?? null,
+    dimsMm: {
+      width: values.width ?? null,
+      depth: values.depth ?? null,
+      thickness: values.thickness ?? null,
+    },
+    label: 'Conjunto da pia · pedra de referência',
+    offsetAnchor: 'left_edge',
+    offsetAnchorLabel: 'a borda esquerda da pedra',
+    source: 'sink_assembly_stone',
+    sourceKey: stone ? `${item.id}:sink:${stone.id}` : null,
+    wallPositionMm: { x: values.wall_x ?? null, y: values.underside ?? null, z: values.z ?? null },
+  };
+}
+
+/** Text summary of measured walls and their currently active element geometry.
  * @param {import('./session.js').Session} session
  * @param {import('./settings.js').ProjectSettings} s
  * @returns {string[]}
@@ -137,15 +208,23 @@ function proSequenceReportLines(session, s) {
     lines.push(`Parede ${wall.order}: ${lengthText}  → ${angleText}`);
     for (const item of openingItemsByWall.get(wall.id) || []) {
       const walkOp = walkOpeningsById.get(item.id);
-      const label = OPENING_LABEL[item.typeId] || item.typeId;
-      const offsetMm = walkOp?.offsetMm;
+      const current = proOpeningMeasurements(session, item, walkOp);
+      const label = current.label;
+      const offsetMm = current.offsetMm;
       const offsetText = offsetMm != null ? formatLinear(offsetMm, s) : '(sem posição ainda)';
-      const dims = Object.values(walkOp?.dimsMm || {})
-        .filter((mm) => mm != null)
-        .map((mm) => formatLinear(mm, s))
-        .join(' × ');
+      const dims = current.source
+        ? Object.entries(current.dimsMm)
+            .map(
+              ([key, mm]) =>
+                `${{ width: 'comprimento X', depth: 'profundidade Z', thickness: 'espessura Y' }[key]}: ${mm != null ? formatLinear(mm, s) : '(não medido)'}`
+            )
+            .join(' · ')
+        : Object.values(current.dimsMm)
+            .filter((mm) => mm != null)
+            .map((mm) => formatLinear(mm, s))
+            .join(' × ');
       lines.push(
-        `  ${label} ${item.order} na Parede ${wall.order}, a ${offsetText} do início${dims ? ` — ${dims}` : ''}`
+        `  ${label} ${item.order} na Parede ${wall.order}, ${offsetText} do canto esquerdo até ${current.offsetAnchorLabel}, olhando de frente pelo interior${dims ? ` — ${dims}` : ''}${current.source ? ' (componentes no detalhamento)' : ''}`
       );
     }
   }
@@ -202,6 +281,9 @@ function escapeHtml(v) {
  * @returns {string}
  */
 export function exportHumanReport(session, steps) {
+  session = publicationSession(session);
+  steps = projectSteps(session) || steps;
+  const project = projectReportContext(session);
   const s = settingsOf(session);
   const loc = s.locale;
   const scope = normalizeSurveyScope(session.surveyScope);
@@ -216,11 +298,20 @@ export function exportHumanReport(session, steps) {
   // §11.5 da UX spec: relatório é o que "a maioria entrega pro cliente" —
   // marca visivelmente como PARCIAL em vez de bloquear a exportação (o
   // usuário pode precisar do relatório incompleto pra si mesmo/equipe).
-  const pendCount = listReviewPendencies(session, steps).length;
+  const pendCount = listReviewPendencies(session, steps).length + project.warnings.length;
   const lines =
     pendCount > 0 ? [t('report.partialWatermark', loc, { n: String(pendCount) }), ''] : [];
   lines.push(
     t('report.title', loc),
+    `Obra: ${session.workName || 'Avulso'} · ${project.locationKind === 'work' ? 'Obra inteira' : 'Cômodo'}: ${session.roomName || '—'} · Projeto: ${project.projectName}`,
+    `Objetivo: ${project.objective}`,
+    ...(project.projectId !== 'whole'
+      ? [
+          `Forro: ${project.ceiling}`,
+          `Notas do projeto: ${project.notes || '—'}`,
+          ...project.warnings.map((w) => `CONFERIR: ${w}`),
+        ]
+      : []),
     `${t('report.session', loc)}: ${session.id}`,
     `${t('report.date', loc)}: ${session.createdAt}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
@@ -240,6 +331,8 @@ export function exportHumanReport(session, steps) {
     ''
   );
   const proLines = proSequenceReportLines(session, s);
+  if (projectSteps(session) && proLines.length)
+    lines.push('Referências compartilhadas do local (fora das medidas específicas deste projeto):');
   if (proLines.length) lines.push(...proLines, '');
   lines.push(t('report.section.measures', loc), '');
 
@@ -256,6 +349,12 @@ export function exportHumanReport(session, steps) {
       m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
     if (!m) {
       lines.push(`- ${title}: ${t('report.notCollected', loc)}`);
+      continue;
+    }
+    if (m.status === 'unmeasured') {
+      lines.push(
+        `- ${title}: NÃO MEDIDO — ${m.unmeasuredReason || ''}. Evidência: ${m.evidenceRef || (m.attachments || []).map((a) => a.id + ' · ' + a.fileName).join('; ')}`
+      );
       continue;
     }
     if (m.notApplicable || m.status === 'absent') {
@@ -440,6 +539,8 @@ export function exportHumanReport(session, steps) {
     }
   }
 
+  const sinkText = sinkAssembliesReportText(session, (mm) => formatLinear(mm, s));
+  if (sinkText) lines.push('', '--- Conjuntos de pia · ficha detalhada ---', sinkText);
   return lines.join('\n');
 }
 
@@ -451,6 +552,7 @@ export function exportHumanReport(session, steps) {
  * @returns {string}
  */
 export function exportCutListText(session, zones, opts = {}) {
+  session = publicationSession(session);
   const s = settingsOf(session);
   const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
   const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
@@ -469,6 +571,7 @@ export function exportCutListText(session, zones, opts = {}) {
  * @returns {string}
  */
 export function exportInstallSheetsText(session, zones) {
+  session = publicationSession(session);
   const s = settingsOf(session);
   const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
   const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
@@ -494,6 +597,8 @@ export function escapeCsvCell(value) {
  * @returns {string}
  */
 export function exportMeasuresCsv(session, steps) {
+  session = publicationSession(session);
+  steps = projectSteps(session) || steps;
   const s = settingsOf(session);
   const measureSteps = (steps || []).filter((step) => step.kind === 'measure');
   const esc = escapeCsvCell;
@@ -516,6 +621,14 @@ export function exportMeasuresCsv(session, steps) {
     'not_applicable',
     'needs_recollect',
     'spread_accepted',
+    'unmeasured_reason',
+    'evidence_ref',
+    'evidence_ids',
+    'work_name',
+    'location_name',
+    'project_id',
+    'project_name',
+    'project_objective',
   ];
   const lines = [header.join(',')];
   const designTol = s.designToleranceMm ?? 5;
@@ -547,6 +660,16 @@ export function exportMeasuresCsv(session, steps) {
         e?.notApplicable ? '1' : '0',
         e?.needsRecollect ? '1' : '0',
         e?.spreadAccepted ? '1' : '0',
+        esc(e?.unmeasuredReason || ''),
+        esc(e?.evidenceRef || ''),
+        esc((e?.attachments || []).map((a) => a.id).join('; ')),
+        ...[
+          session.workName || '',
+          session.roomName || '',
+          projectReportContext(session).projectId,
+          projectReportContext(session).projectName,
+          projectReportContext(session).objective,
+        ].map(esc),
       ].join(',')
     );
   }
@@ -566,10 +689,13 @@ export function exportMeasuresCsv(session, steps) {
  * @returns {string}
  */
 export function exportCadBimText(session, steps) {
+  session = publicationSession(session);
+  steps = projectSteps(session) || steps;
   const s = settingsOf(session);
   const unit = s.exportUnit || 'mm';
   const lines = [
     '# ASBUILDO CAD/BIM export',
+    `# work=${session.workName || 'Avulso'}; location=${session.roomName || session.id}; project=${projectReportContext(session).projectName}; project_id=${projectReportContext(session).projectId}`,
     `# ${unitLegend({ ...s, unit })}`,
     `# canonical_storage=mm; display_unit=${s.unit}; export_unit=${unit}; precision_mm=${s.precisionMm}`,
     `# locale=${s.locale}; object_order=${s.objectDimOrder}; room_order=${s.roomDimOrder}`,
@@ -597,6 +723,30 @@ export function exportCadBimText(session, steps) {
     };
     const notes = (m.notes || '').replace(/\|/g, '/');
     const label = (m.customLabel || step.title).replace(/\|/g, '/');
+    if (m.status === 'unmeasured') {
+      lines.push(
+        [
+          step.id,
+          label,
+          role.role,
+          role.axis || '',
+          face,
+          '',
+          '',
+          '',
+          '',
+          '',
+          unit,
+          (
+            'NÃO MEDIDO: ' +
+            (m.unmeasuredReason || '') +
+            '; evidência: ' +
+            (m.evidenceRef || (m.attachments || []).map((a) => a.id).join('; '))
+          ).replace(/\|/g, '/'),
+        ].join(' | ')
+      );
+      continue;
+    }
     if (m.notApplicable || m.status === 'absent') {
       lines.push(
         [
@@ -733,6 +883,8 @@ export function exportCadBimText(session, steps) {
  * @returns {object}
  */
 export function exportCadBimJson(session, steps) {
+  session = publicationSession(session);
+  steps = projectSteps(session) || steps;
   const s = settingsOf(session);
   const measures = {};
   for (const step of steps || []) {
@@ -776,6 +928,9 @@ export function exportCadBimJson(session, steps) {
       spread_accepted: Boolean(m.spreadAccepted),
       not_applicable: Boolean(m.notApplicable),
       status: measureStatusKind(m),
+      unmeasured_reason: m.unmeasuredReason || null,
+      evidence_ref: m.evidenceRef || null,
+      evidence: (m.attachments || []).map((a) => ({ id: a.id, fileName: a.fileName })),
       notes: m.notes || '',
       display: m.notApplicable
         ? 'AUSENTE / N/A'
@@ -829,7 +984,18 @@ export function exportCadBimJson(session, steps) {
     }));
 
   return {
+    measureConflicts: stripEmbeddedMedia(session.measureConflicts || {}),
     format: 'asbuildo-cad-bim-v1',
+    geometry_scope: projectSteps(session) ? 'shared_location' : 'location',
+    hierarchy: {
+      workId: session.workId || null,
+      workName: session.workName || '',
+      roomId: session.id,
+      roomName: session.roomName,
+      ...projectReportContext(session),
+    },
+    spatial_elements: exportSpatialElements(session),
+    sink_assemblies: exportSinkAssemblies(session),
     standards: [
       'SI/Inmetro',
       'ABNT NBR 6492:2021',
@@ -916,6 +1082,8 @@ function proSequenceForJson(session) {
   // proSequenceReportLines, acima).
   const walkOpeningsById = new Map(walk.openings.map((o) => [o.id, o]));
   const openingItems = sequence.filter((it) => it.kind === 'opening');
+  const minX = walk.points.length ? Math.min(...walk.points.map((p) => p.x)) : 0;
+  const minZ = walk.points.length ? Math.min(...walk.points.map((p) => p.y)) : 0;
   return {
     closed: walk.closed,
     perimeter_mm: walk.perimeterMm,
@@ -923,6 +1091,20 @@ function proSequenceForJson(session) {
     close_gap_mm: walk.closeGapMm,
     tolerance_mm: walk.toleranceMm,
     vertices: walk.points,
+    vertices_reference: {
+      legacy: true,
+      origin: 'route_start',
+      coordinates: { x: 'plan X', y: 'plan Z; not vertical height' },
+    },
+    canonicalVertices: walk.points.map((p) => ({ x: p.x - minX, z: p.y - minZ })),
+    coordinate_reference: {
+      axis_convention: AXIS_CONVENTION,
+      origin: 'bottom_left_room_bounds',
+      origin_in_legacy_plan: { x: minX, y: minZ },
+      wall_origin: 'interior_front_left_floor',
+      wall_axes: { x: 'left_to_right', y: 'floor_up', z: 'finished_wall_toward_room' },
+      spatial_elements_reference: 'same canonical plan origin and X/Z axes',
+    },
     walls: walls.map((wall) => {
       const seg = walk.wallSegments.find((w) => w.id === wall.id);
       return {
@@ -936,12 +1118,22 @@ function proSequenceForJson(session) {
     openings: openingItems.map((item) => {
       const hostWall = walls.find((w) => w.id === item.hostWallId);
       const walkOp = walkOpeningsById.get(item.id);
+      const current = proOpeningMeasurements(session, item, walkOp);
       return {
         type_id: item.typeId,
         order: item.order,
         host_wall_order: hostWall ? hostWall.order : null,
-        offset_mm: walkOp?.offsetMm ?? null,
-        dims_mm: walkOp?.dimsMm ?? {},
+        offset_mm: current.offsetMm,
+        offset_reference: `wall_front_left_to_${current.offsetAnchor}`,
+        dims_mm: current.dimsMm,
+        ...(current.source
+          ? {
+              geometry_source: current.source,
+              source_key: current.sourceKey,
+              wall_position_mm: current.wallPositionMm,
+              component_geometry_reference: 'spatial_elements.volumes by itemId/sourceKey',
+            }
+          : {}),
       };
     }),
   };
@@ -955,6 +1147,7 @@ function proSequenceForJson(session) {
  * @returns {string}
  */
 export function exportDxfR12(session, steps) {
+  session = publicationSession(session);
   const s = settingsOf(session);
   const designTol = s.designToleranceMm ?? 5;
   /** @type {string[]} */
@@ -1127,6 +1320,7 @@ export function exportDxfR12(session, steps) {
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @param {{
+ *   measurementCompositions?: Array<{id:string,dataUrl:string,caption:string}>,
  *   includePhoto?: boolean,
  *   includeFloorPlan?: boolean,
  *   includeCutList?: boolean,
@@ -1136,6 +1330,8 @@ export function exportDxfR12(session, steps) {
  * @returns {string}
  */
 export function buildIllustratedReportHtml(session, steps, opts = {}) {
+  session = publicationSession(session);
+  steps = projectSteps(session) || steps;
   const s = settingsOf(session);
   const scope = normalizeSurveyScope(session.surveyScope);
   const designTol = s.designToleranceMm ?? 5;
@@ -1147,7 +1343,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   // §11.5 da UX spec: relatório ilustrado é o que "a maioria entrega pro
   // cliente" — marca visivelmente como PARCIAL em vez de bloquear a
   // exportação (o usuário pode precisar do relatório incompleto).
-  const pendCount = listReviewPendencies(session, measureSteps).length;
+  const pendCount =
+    listReviewPendencies(session, measureSteps).length +
+    projectReportContext(session).warnings.length;
 
   const docTitle = `${pendCount > 0 ? 'PARCIAL · ' : ''}Relatório de Levantamento As-Built · ${escapeHtml(session.id || '')}`;
   const watermarkHtml =
@@ -1158,6 +1356,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   // --- Capa ---
   const coverHtml = `
     <h1>Relatório de Levantamento As-Built</h1>
+    <p>${escapeHtml(session.workName || 'Avulso')} › ${escapeHtml(session.roomName || '')} › ${escapeHtml(projectReportContext(session).projectName)}</p>
+    <p>${escapeHtml(projectReportContext(session).notes)}</p>
+    <p>${projectReportContext(session).warnings.map(escapeHtml).join('<br>')}</p>
     <p class="subtitle">${escapeHtml(session.basicDescription || '')}</p>
     <ul class="kv">
       <li><strong>Sessão:</strong> ${escapeHtml(session.id)}</li>
@@ -1177,15 +1378,27 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const delta = computeDesignDelta(m, designTol);
     const projetoCell = delta.designMm != null ? escapeHtml(formatLinear(delta.designMm, s)) : '—';
     const unpublished =
-      m?.needsRecollect || m?.status === 'recollect' || m?.measureLater || m?.status === 'later';
+      m?.needsRecollect ||
+      m?.status === 'recollect' ||
+      m?.measureLater ||
+      m?.status === 'later' ||
+      m?.status === 'unmeasured';
     const safeCell =
-      !unpublished && m?.safeMm != null ? escapeHtml(formatLinear(m.safeMm, s)) : '—';
+      !unpublished && m?.safeMm != null
+        ? escapeHtml(formatLinear(m.safeMm, { ...s, applyPrecision: false }))
+        : '—';
     let asBuiltCell = '—';
     let deltaCell = '—';
     let statusLabel = 'Pendente';
     let rowClass = '';
     if (!m) {
       statusLabel = 'Pendente';
+    } else if (measureStatusKind(m) === 'conflict') {
+      statusLabel = 'CONFLITO / CONFLICT';
+      rowClass = ' class="warn"';
+    } else if (m.status === 'unmeasured') {
+      statusLabel =
+        'NÃO MEDIDO · ' + (m.unmeasuredReason || '') + ' · ' + (m.evidenceRef || 'Foto anexada');
     } else if (m.notApplicable || m.status === 'absent') {
       statusLabel = 'Ausente/N/A';
     } else if (m.measureLater || m.status === 'later') {
@@ -1263,7 +1476,12 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const proWallItems = (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (includeFloorPlan && proWallItems.length) {
     const walk = walkProSequence(session);
-    const planSvg = generateProFloorPlanSvg(walk, { width: 520, height: 440 });
+    const planSvg = generateProFloorPlanSvg(walk, {
+      theme: 'sun',
+      width: 520,
+      height: 440,
+      spatial: buildSpatialElements(session, walk),
+    });
     // Tabela textual de paredes/ângulos logo abaixo da planta — o PDF
     // continua legível impresso em preto e branco, sem depender de ler o
     // desenho pra saber comprimento e ângulo de cada parede.
@@ -1288,7 +1506,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       <p>Perímetro: ${escapeHtml(perimeterText)} · Área: ${escapeHtml(areaText)}</p>
     </div>`;
     const elevationSvgs = proWallItems
-      .map((wall) => generateProWallElevationSvg(session, wall, walk, { width: 460, height: 260 }))
+      .map((wall) =>
+        generateProWallElevationSvg(session, wall, walk, { width: 460, height: 260, theme: 'sun' })
+      )
       .join('\n');
     floorPlanHtml += `
     <div class="section">
@@ -1299,6 +1519,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const layout = buildFloorPlanLayout(session);
     if (layout.ok) {
       const svg = generateFloorPlanSvg(layout, listUnpositionedOpenings(session, measureSteps), {
+        theme: 'sun',
         width: 520,
         height: 440,
         positioned: listPositionedOpenings(session, measureSteps),
@@ -1462,6 +1683,14 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   let photosHtml = '';
   if (includePhoto) {
     const photoItems = [];
+    const usedMeasurementPhotos = new Set();
+    for (const p of opts.measurementCompositions || []) {
+      if (usedMeasurementPhotos.has(p.id) || !isSafeImageDataUrl(p.dataUrl)) continue;
+      usedMeasurementPhotos.add(p.id);
+      photoItems.push(
+        `<figure><img src="${escapeHtml(p.dataUrl)}" alt="Foto cotada"><figcaption>${escapeHtml(p.caption)}</figcaption></figure>`
+      );
+    }
     for (const p of session.widePhotos || []) {
       if (!isSafeImageDataUrl(p?.dataUrl)) continue;
       photoItems.push(
@@ -1473,6 +1702,22 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       photoItems.push(
         `<figure><img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.fileName || 'Foto')}"><figcaption>${escapeHtml(p.fileName || '')}</figcaption></figure>`
       );
+    }
+    for (const step of steps) {
+      const entry = session.measures?.[step.id];
+      for (const p of entry?.attachments || []) {
+        if (!isSafeImageDataUrl(p?.dataUrl)) continue;
+        const caption = step.title + ' · ' + p.id + ' · ' + p.fileName;
+        photoItems.push(
+          '<figure><img src="' +
+            escapeHtml(p.dataUrl) +
+            '" alt="' +
+            escapeHtml(caption) +
+            '"><figcaption>' +
+            escapeHtml(caption) +
+            '</figcaption></figure>'
+        );
+      }
     }
     if (photoItems.length > 0) {
       photosHtml = `
@@ -1527,6 +1772,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
   h2 { font-size: 1.2rem; margin-top: 0; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; }
   h3 { font-size: 1rem; margin: 0 0 0.25rem; }
+  .drawing-color-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; list-style: none; padding: 0; font-size: 11px; }
+  .drawing-color-legend li { display: flex; align-items: center; gap: 6px; }
   .subtitle { font-size: 1rem; color: #444; margin-top: 0; }
   .kv { list-style: none; padding: 0; margin: 0.75rem 0; }
   .kv li { padding: 0.15rem 0; }
@@ -1564,7 +1811,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   ${coverHtml}
   ${measuresHtml}
   ${groupsHtml}
+  ${projectSteps(session) && (floorPlanHtml || slopesHtml || planningZonesHtml) ? '<h2>Referências compartilhadas do local</h2><p>A geometria abaixo pertence ao local. A tabela de medidas acima pertence ao projeto selecionado.</p>' : ''}
+  ${floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' : ''}
   ${floorPlanHtml}
+  ${sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, s)).replace(/<details>/g, '<details open>')}
   ${slopesHtml}
   ${floorLevelHtml}
   ${wallPlumbHtml}
@@ -1587,6 +1837,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
  * @returns {string}
  */
 export function buildSurveyPackText(session, steps) {
+  session = publicationSession(session);
   const trade = buildTradeCompleteness(session, steps);
   const interferences = listInterferences(session);
   const openingProofs = listOpeningSquareProofs(session);

@@ -6,10 +6,11 @@
  * Domínio puro: sem DOM, sem localStorage, sem import de app/ui.
  */
 
+import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { roundMm } from './consensus.js';
 import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
 import { isStepActive } from './profiles.js';
-import { resolveFaceDrop, resolveFaceHeight } from './proSequence.js';
+import { resolveFaceDrop, resolveFaceHeight, resolveMm } from './proSequence.js';
 import {
   normalizeCeilingPanels,
   normalizeWallSegments,
@@ -780,6 +781,54 @@ export function computeZoneFit(session, zone, opts = {}) {
         /** @type {import('./session.js').Session} */ (session),
         /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0])
       );
+    }
+  }
+  if (freeHeight && !panel && hostWalls.length) {
+    const spatial = buildSpatialElements(/** @type {import('./session.js').Session} */ (session));
+    let contacts = hostWalls
+      .flatMap((w) => sharedWallContacts(spatial, w.id))
+      .filter((c) => c.source.typeId === 'ceiling_drop');
+    const segmentId = optionalId(zone?.hostSegmentId);
+    if (segmentId && hostWalls[0]) {
+      const segment = normalizeWallSegments(hostWalls[0].segments, hostWalls[0].order).find(
+        (s) => s.id === segmentId
+      );
+      const start = segment
+        ? resolveMm(
+            /** @type {import('./session.js').Session} */ (session),
+            segment.startOffsetMeasureId
+          )
+        : null;
+      const length = segment
+        ? resolveMm(
+            /** @type {import('./session.js').Session} */ (session),
+            segment.lengthMeasureId
+          )
+        : null;
+      if (contacts.length && (start == null || length == null)) {
+        freeHeight = { ...freeHeight, valueMm: null, origin: 'incomplete' };
+        warnings.push({
+          code: 'shared_element_segment_pending',
+          severity: 'warn',
+          message:
+            'Meça a posição e o comprimento do trecho para conferir o rebaixo compartilhado.',
+        });
+      } else if (start != null && length != null)
+        contacts = contacts.filter(
+          (c) => c.wallId === hostWalls[0].id && c.start < start + length && c.end > start
+        );
+    }
+    if (contacts.length && freeHeight.valueMm != null) {
+      freeHeight = {
+        ...freeHeight,
+        valueMm: Math.min(freeHeight.valueMm, ...contacts.map((c) => c.bottom)),
+      };
+      warnings.push({
+        code: 'shared_ceiling_clearance',
+        severity: 'info',
+        message:
+          'Rebaixo compartilhado considerado na altura livre mínima desta zona. O efeito se limita aos trechos de contato; delimite um trecho para planejar fora deles.',
+      });
     }
   }
   if (freeHeight && (kind === 'cabinet' || kind === 'generic')) {

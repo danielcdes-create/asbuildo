@@ -2,14 +2,16 @@
  * Lightbox acessível de fotos (A11Y-01): foco inicial, trap, Escape, setas, inert.
  */
 
-import { isSafeImageDataUrl } from '../domain/mediaPolicy.js';
+import { inspectImageDataUrl, isSafeImageDataUrl } from '../domain/mediaPolicy.js';
 import {
   getLightboxElements,
   listLightboxFocusables,
   renderLightboxSlide,
 } from './lightboxView.js';
 
-/** @type {{ src: string, caption: string }[]} */
+/** @typedef {{ src: string, caption: string, id?: string, fileName?: string }} LightboxItem */
+
+/** @type {LightboxItem[]} */
 let lightboxItems = [];
 let lightboxIndex = 0;
 /** @type {HTMLElement|null} */
@@ -74,7 +76,7 @@ function focusInitial(box) {
   const focusables = listLightboxFocusables(box);
   const preferred =
     els.closeBtn && focusables.includes(els.closeBtn) ? els.closeBtn : focusables[0];
-  (preferred || box).focus?.();
+  (preferred || box).focus?.({ preventScroll: true });
 }
 
 function refreshLightboxView() {
@@ -90,6 +92,7 @@ function refreshLightboxView() {
     Boolean(onAnnotate),
     Boolean(onRemove)
   );
+  els.box.querySelector('.photo-lightbox-panel')?.scrollTo(0, 0);
 }
 
 function lightboxStep(delta) {
@@ -99,7 +102,7 @@ function lightboxStep(delta) {
 }
 
 /**
- * @param {{ src: string, caption: string }[]} items
+ * @param {LightboxItem[]} items
  * @param {number} [startIndex]
  * @param {HTMLElement|null} [opener]
  * @param {{
@@ -130,9 +133,7 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
   } catch {
     /* ignore */
   }
-  const raf = globalThis.requestAnimationFrame;
-  if (typeof raf === 'function') raf(() => focusInitial(els.box));
-  else focusInitial(els.box);
+  focusInitial(els.box);
 }
 
 export function closePhotoLightbox() {
@@ -153,8 +154,34 @@ export function closePhotoLightbox() {
   const restore = openerElement;
   openerElement = null;
   if (restore instanceof HTMLElement && document.contains(restore)) {
-    restore.focus();
+    restore.focus({ preventScroll: true });
   }
+}
+
+/** Baixa os mesmos bytes exibidos, preservando o nome e corrigindo a extensão pelo MIME. */
+function downloadCurrentImage() {
+  const item = lightboxItems[lightboxIndex];
+  const image = inspectImageDataUrl(item?.src);
+  if (!item || !image.ok) return;
+  const extensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/gif': 'gif',
+  };
+  const base =
+    String(item.fileName || 'imagem-asbuildo')
+      .replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g, '-')
+      .replace(/\.(?:jpe?g|png|webp|gif|heic|heif|avif)$/i, '')
+      .replace(/^[.\s]+|[.\s]+$/g, '')
+      .slice(0, 120) || 'imagem-asbuildo';
+  const link = document.createElement('a');
+  link.href = image.dataUrl;
+  link.download = `${base}.${extensions[image.mime]}`;
+  link.hidden = true;
+  getLightboxElements().box?.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 /**
@@ -164,7 +191,7 @@ export function wirePhotoLightbox(root = document) {
   if (/** @type {any} */ (root).__asbuildoLightbox) return;
   /** @type {any} */ (root).__asbuildoLightbox = true;
 
-  root.querySelectorAll('[data-lightbox-close]').forEach((el) => {
+  root.querySelectorAll('#photo-lightbox [data-lightbox-close]').forEach((el) => {
     el.addEventListener('click', () => closePhotoLightbox());
   });
   root.getElementById('photo-lightbox-prev')?.addEventListener('click', (ev) => {
@@ -174,6 +201,10 @@ export function wirePhotoLightbox(root = document) {
   root.getElementById('photo-lightbox-next')?.addEventListener('click', (ev) => {
     ev.stopPropagation();
     lightboxStep(1);
+  });
+  getLightboxElements(root).downloadBtn?.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    downloadCurrentImage();
   });
   getLightboxElements(root).annotateBtn?.addEventListener('click', (ev) => {
     ev.stopPropagation();

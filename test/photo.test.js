@@ -94,15 +94,12 @@ describe('compressão de foto (shipped photo.js)', () => {
     assert.equal(r.finalChars, small.length);
   });
 
-  it('payload grande encolhe (finalChars < originalChars, compressed)', () => {
+  it('recusa payload grande quando não há decoder; nunca substitui por um pixel', () => {
     const huge = paddedImageDataUrl('image/png', 150_000);
     assert.ok(huge.length > 50_000);
     const r = compressPhotoDataUrlPure(huge, { maxChars: 50_000 });
-    assert.equal(r.ok, true);
-    assert.equal(r.compressed, true);
-    assert.ok(r.finalChars < r.originalChars);
-    assert.ok(r.dataUrl.startsWith('data:image/'));
-    assert.ok(r.finalChars < 50_000);
+    assert.equal(r.ok, false);
+    assert.equal(r.dataUrl, '');
   });
 
   it('compressPhotoDataUrl (async) no Node usa caminho puro em payload enorme', async () => {
@@ -111,9 +108,8 @@ describe('compressão de foto (shipped photo.js)', () => {
       Math.ceil((PHOTO_MAX_DATA_URL_CHARS + 5000) * 0.75)
     );
     const r = await compressPhotoDataUrl(huge);
-    assert.equal(r.compressed, true);
-    assert.ok(r.finalChars < r.originalChars);
-    assert.equal(r.dataUrl, MINIMAL_JPEG_DATA_URL);
+    assert.equal(r.ok, false);
+    assert.equal(r.dataUrl, '');
   });
 
   it('compressPhotoDataUrl passa data URL pequena sem forçar tiny jpeg', async () => {

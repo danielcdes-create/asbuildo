@@ -11,11 +11,13 @@ import {
   createSession,
   setCurrentStepId,
   isSurveyDebtStep,
+  classifyMeasureForChecklist,
 } from '../domain/session.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
 import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
 import { hasOnboardingCompleted } from '../domain/fieldPrefs.js';
+import { projectSteps } from '../domain/surveyProjects.js';
 
 /**
  * Sessão nova com o default de campo certo para quem está começando: antes do
@@ -83,6 +85,8 @@ export function ensureScope(session) {
  * @param {{ measureOnly?: boolean }} [opts]
  */
 function resolveStepsForSession(session, opts = {}) {
+  const focused = projectSteps(session);
+  if (focused) return /** @type {import('../domain/guide.js').GuideStep[]} */ (focused);
   const scoped = ensureScope(session);
   const base = opts.measureOnly
     ? getMeasureSteps(scoped.surveyScope)
@@ -183,16 +187,10 @@ export function measureProgressForSession(session) {
     total += 1;
     const e = session.measures[m.id];
     if (!e) continue;
-    if (e.measureLater || e.status === 'later') continue;
-    if (e.needsRecollect || e.status === 'recollect') {
-      recollect++;
-      continue;
-    }
-    if (e.notApplicable || e.status === 'absent') {
-      na++;
-      continue;
-    }
-    if (e.asBuiltMm != null) measured++;
+    const status = classifyMeasureForChecklist(e);
+    if (status === 'recollect') recollect++;
+    else if (status === 'absent') na++;
+    else if (status === 'ok') measured++;
   }
   return { done: measured + na, total, measured, na, recollect };
 }

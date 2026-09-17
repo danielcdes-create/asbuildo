@@ -1,7 +1,9 @@
+import { formatLinear } from '../domain/units.js';
 /**
  * View do estágio revisão / export (D-P6).
  */
 
+import { sinkAssemblyReports, sinkAssembliesReportHtml } from '../domain/sinkAssemblyReport.js';
 import { isCustomMeasureId } from '../domain/measureIds.js';
 import { getMeasureRole, listFilledElementGroups } from '../domain/dimensions.js';
 import { unitLegend } from '../domain/units.js';
@@ -19,6 +21,69 @@ import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';
 import { listReviewPendencies } from '../domain/measureField.js';
+import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
+import { projectReportContext } from '../domain/surveyProjects.js';
+
+export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {}) {
+  const host = $('photo-evidence-list');
+  const summary = $('photo-evidence-summary');
+  if (!host) return;
+  const report = buildPhotoEvidenceCoverage(session, measureSteps);
+  const english = session?.settings?.locale === 'en-US';
+  if (summary) {
+    summary.textContent = english
+      ? report.required
+        ? `${report.required} restriction without a photo · ${report.recommended} recommended · ${report.covered} covered`
+        : `${report.covered} covered ${report.covered === 1 ? 'step' : 'steps'} · ${report.recommended} recommended`
+      : report.required
+        ? `${report.required} restrição sem foto · ${report.recommended} recomendação${report.recommended === 1 ? '' : 'ões'} · ${report.covered} coberta${report.covered === 1 ? '' : 's'}`
+        : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} recomendação${report.recommended === 1 ? '' : 'ões'}`;
+    summary.classList.toggle('measure-pending', report.required > 0);
+  }
+  host.replaceChildren();
+  if (!report.rows.length) {
+    const empty = document.createElement('li');
+    empty.className = 'photo-evidence-empty';
+    empty.textContent = english
+      ? 'No collected step requires photo review at this time.'
+      : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
+    host.append(empty);
+    return;
+  }
+  const labels = english
+    ? { required: 'Evidence needed', recommended: 'Recommended', covered: 'Covered' }
+    : { required: 'Prova necessária', recommended: 'Recomendado', covered: 'Coberta' };
+  for (const row of report.rows) {
+    const li = document.createElement('li');
+    li.dataset.state = row.state;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.stepId = row.stepId;
+    const tag = document.createElement('span');
+    tag.className = 'photo-evidence-tag';
+    tag.textContent = labels[row.state];
+    const copy = document.createElement('span');
+    const title = document.createElement('strong');
+    title.textContent = opts.displayMeasureTitle
+      ? opts.displayMeasureTitle({ id: row.stepId, title: row.title }, session.measures[row.stepId])
+      : row.title;
+    const detail = document.createElement('small');
+    detail.textContent = english
+      ? row.state === 'required'
+        ? 'Restriction without a linked photo.'
+        : row.state === 'recommended'
+          ? row.photoCount
+            ? `Partial coverage: ${row.photoCount}/${row.recommendedCount} views.`
+            : `${row.recommendedCount} ${row.recommendedCount === 1 ? 'view is' : 'views are'} recommended.`
+          : `${row.photoCount} linked ${row.photoCount === 1 ? 'photo' : 'photos'}.`
+      : row.detail;
+    copy.append(title, detail);
+    button.append(tag, copy);
+    button.addEventListener('click', () => opts.openGuideAtStepId?.(row.stepId));
+    li.append(button);
+    host.append(li);
+  }
+}
 
 /**
  * Painel de pendências no topo da revisão (Fase 2/3).
@@ -28,20 +93,32 @@ import { listReviewPendencies } from '../domain/measureField.js';
  * @param {{ escapeHtml: (s: string) => string, openGuideAtStepId?: (id: string) => void, displayMeasureTitle?: Function }} opts
  */
 export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
+  const sinkReport = $('sink-review-report');
+  if (sinkReport)
+    sinkReport.innerHTML = sinkAssembliesReportHtml(
+      session,
+      opts.escapeHtml,
+      (mm) => String(mm) + ' mm'
+    );
   const list = $('review-pendencies-list');
   const summary = $('review-pendencies-summary');
   if (!list) return;
   const pend = listReviewPendencies(session, measureSteps);
+  const sinkIncomplete = sinkAssemblyReports(session).filter(
+    ({ report }) => !report.complete
+  ).length;
   if (summary) {
+    summary.classList.toggle('measure-pending', pend.length > 0 || sinkIncomplete > 0);
     summary.textContent =
-      pend.length === 0
+      pend.length === 0 && !sinkIncomplete
         ? 'Nenhuma pendência — coleta completa para exportação final.'
-        : `${pend.length} pendência${pend.length === 1 ? '' : 's'}`;
+        : `${pend.length} pendência${pend.length === 1 ? '' : 's'}${sinkIncomplete ? ' · ' + sinkIncomplete + ' conjunto(s) de pia INCOMPLETO(S)' : ''}`;
   }
   list.innerHTML = '';
   const kindLabel = {
     recollect: 'Recoletar',
     later: 'Medir depois',
+    unmeasured: 'NÃO MEDIDO',
     missing: 'Pendente',
   };
   // No mobile, listar as 25 pendências aqui triplicava a mesma informação
@@ -118,11 +195,17 @@ export function renderReviewStage(ctx) {
   const legend = $('unit-legend-review');
   if (legend)
     legend.textContent =
-      unitLegend(s) + ` · Perfil: ${session.surveyScope.profileId} (só módulos ativos no export).`;
+      unitLegend(s) +
+      ` · Projeto: ${projectReportContext(session).projectName}. ` +
+      projectReportContext(session).warnings.join(' ');
 
   ctx.refreshStorageQuotaBanners();
   renderReviewPendenciesPanel($, session, ctx.measureSteps(), {
     escapeHtml,
+    openGuideAtStepId: ctx.openGuideAtStepId,
+    displayMeasureTitle: ctx.displayMeasureTitle,
+  });
+  renderPhotoEvidenceCoverage($, session, ctx.measureSteps(), {
     openGuideAtStepId: ctx.openGuideAtStepId,
     displayMeasureTitle: ctx.displayMeasureTitle,
   });
@@ -154,7 +237,14 @@ export function renderReviewStage(ctx) {
       }
       const disp = ctx.displayMeasureTitle ? ctx.displayMeasureTitle(m, e) : m.title;
       const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${role.label}/${role.axis}]` : ''}`;
-      if (e?.notApplicable || e?.status === 'absent') {
+      if (Object.values(session.measureConflicts || {}).some((c) => c.measureId === m.id)) {
+        status = 'CONFLITO / CONFLICT';
+        stats = 'Resolva as versões na revisão.';
+        deltaTxt = '—';
+      } else if (e?.status === 'unmeasured') {
+        status = 'NÃO MEDIDO';
+        stats = (e.unmeasuredReason || '') + ' · ' + (e.evidenceRef || 'Foto anexada');
+      } else if (e?.notApplicable || e?.status === 'absent') {
         status = 'N/A (ausente)';
         stats = e.notes ? e.notes.slice(0, 40) : 'sem elemento';
       } else if (e?.measureLater || e?.status === 'later') {
@@ -166,7 +256,7 @@ export function renderReviewStage(ctx) {
       } else if (e?.asBuiltMm != null) {
         status = 'OK';
         asBuilt = fmt(e.asBuiltMm);
-        safe = fmt(e.safeMm);
+        safe = formatLinear(e.safeMm, { ...s, applyPrecision: false });
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
       const td0 = document.createElement('td');

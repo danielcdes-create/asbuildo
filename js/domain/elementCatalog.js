@@ -1,3 +1,4 @@
+import { DIAGONAL_REFERENCE } from './coordinateAxes.js';
 /**
  * Catálogo de elementos dirigido por dados (F2 — PLANO-EVOLUCAO-PLANEJAMENTO.md).
  *
@@ -129,7 +130,8 @@ function openingDiagonalDims(kindLabel, opts = {}) {
       why: (n) =>
         `Prova de esquadro da ${kindLabel} ${n}: canto a canto oposto no plano do vão. Não substitui as diagonais do ambiente.`,
       how: () =>
-        'Meça a diagonal entre cantos internos do vão (Dint). 3 leituras no mesmo par de cantos.',
+        DIAGONAL_REFERENCE[1] +
+        ' Olhe o vão de frente pelo interior. Meça entre os cantos internos; 3 leituras no mesmo par.',
       toolTip: () =>
         'Trena ou D9 Pro: canto interno a canto oposto do vão. Compare com a diagonal 2. 3 leituras no mesmo par.',
       measureRole: 'diagonal',
@@ -148,7 +150,8 @@ function openingDiagonalDims(kindLabel, opts = {}) {
       why: (n) =>
         `Compara com a diagonal 1 da ${kindLabel} ${n}. Diferença grande = vão fora de esquadro (folha/módulo não fecha).`,
       how: () =>
-        'Meça a outra diagonal entre cantos internos do vão (Dint). Mesma altura da diagonal 1.',
+        DIAGONAL_REFERENCE[2] +
+        ' Olhe o vão de frente pelo interior. Meça entre os cantos internos; 3 leituras no mesmo par.',
       toolTip: () =>
         'Mesma ferramenta e mesma altura da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.',
       measureRole: 'diagonal',
@@ -222,7 +225,7 @@ const DOOR_SPEC = {
           title: (n) => `Porta ${n} — distância até canto/pilar (Int)`,
           why: (n) => `Posiciona a Porta ${n} no croqui e nos módulos laterais (cota interna).`,
           how: () =>
-            `Da face do batente (lado Int do ambiente) até o canto de parede ou pilar. Anote esquerdo/direito no croqui.`,
+            `Olhe a parede de frente pelo interior. Meça do canto esquerdo da parede até a borda esquerda do batente. Se usar um pilar ou o lado direito, identifique essa referência nas notas.`,
           toolTip: () =>
             'Trena de 5 m ou D9 Pro: batente (face Int) → canto/pilar. Anote no croqui se é à esquerda ou à direita da porta.',
           measureRole: 'length',
@@ -338,7 +341,7 @@ const WINDOW_SPEC = {
           title: (n) => `Janela ${n} — distância até canto (Int)`,
           why: (n) => `Posiciona a Janela ${n} no croqui e na corrida de marcenaria.`,
           how: () =>
-            'Da face do vão (lado Int) até o canto de parede de referência. Anote esquerdo/direito no croqui.',
+            'Olhe a parede de frente pelo interior. Meça do canto esquerdo da parede até a borda esquerda do vão. Se usar outro canto, registre essa referência nas notas.',
           toolTip: () =>
             'Trena: vão da janela → canto. No card, escolha em qual parede está a janela.',
           measureRole: 'length',
@@ -1120,7 +1123,7 @@ const FLOOR_LEVEL_SPEC = {
           toolTip: () =>
             'Trena de 5 m ou D9 Pro no PISO entre A e B (linha reta horizontal). Não meça no ar na diagonal. i = Δh/L.',
           measureRole: 'length',
-          measureAxis: 'X',
+          measureAxis: null,
           measureFromNPA: false,
           measureLabel: (n) => `Distância L par piso ${n}`,
         },
@@ -1906,7 +1909,8 @@ const SHAFT_SPEC = {
           image: 'assets/guide/pillar_to_wall.svg',
           title: (n) => `Prumada ${n} — distância ao canto`,
           why: () => 'Posiciona a prumada no croqui.',
-          how: () => 'Do canto de referência até a face da prumada. Anote o canto nas notas.',
+          how: () =>
+            'Olhando de frente pelo interior, meça do canto esquerdo da parede até a borda esquerda da prumada. Se usar outra referência, identifique-a nas notas.',
           toolTip: () => 'Trena: canto → prumada.',
           measureRole: 'length',
           measureAxis: 'X',

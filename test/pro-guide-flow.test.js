@@ -103,6 +103,82 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
     await closeServer(server);
   });
 
+  it('preparação vem antes da coleta e a cota não encosta na parede única', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await startProGuide(page, origin);
+      assert.equal(
+        await page.locator('#free-guide-prerequisites .free-guide-prep').isVisible(),
+        true
+      );
+      const order = await page.evaluate(() => {
+        const prep = document.querySelector('.free-guide-prep'),
+          required = document.querySelector('.free-guide-required'),
+          pro = document.getElementById('pro-guide-view');
+        return [
+          !!(prep.compareDocumentPosition(required) & window.Node.DOCUMENT_POSITION_FOLLOWING),
+          !!(required.compareDocumentPosition(pro) & window.Node.DOCUMENT_POSITION_FOLLOWING),
+        ];
+      });
+      assert.deepEqual(order, [true, true]);
+      await page.locator('.free-guide-prep > summary').click();
+      assert.equal(
+        await page.locator('.free-guide-prep .free-guide-row').first().isVisible(),
+        true
+      );
+      await page.locator('.free-guide-prep > summary').click();
+      await addWallDefault(page, 2062);
+      const separated = await page.locator('#pro-plan-preview svg').evaluate((svg) => {
+        const text = svg.querySelector('.pfp-label').getBBox();
+        const wallY = svg.querySelector('.pfp-room').points.getItem(0).y;
+        return text.y + text.height < wallY - 2 || text.y > wallY + 2;
+      });
+      assert.equal(separated, true);
+      await page
+        .locator('#pro-plan-preview')
+        .screenshot({ path: 'artifacts/parede-unica-cota-legivel.png' });
+      assert.equal(
+        await page.locator('#free-guide-prerequisites .free-guide-prep').isVisible(),
+        true
+      );
+    } finally {
+      await page.close();
+    }
+  });
+
+  it('resumo compacto: ajuda recolhida, ações consistentes e sem overflow no celular', async () => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    try {
+      await startProGuide(page, origin);
+      await addWallDefault(page, 2062);
+      const summary = page.locator('.pro-room-summary');
+      assert.equal(await summary.getAttribute('open'), null);
+      assert.equal(await summary.locator('.pro-count-line').isVisible(), false);
+      await summary.locator('summary').first().click();
+      assert.equal(await summary.locator('.pro-count-line').isVisible(), true);
+      await summary.locator('summary').first().focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await summary.locator('.pro-count-line').isVisible(), false);
+      const handoff = page.locator('.pro-handoff');
+      assert.equal(await handoff.locator('details').first().getAttribute('open'), null);
+      assert.equal(await handoff.locator('[data-pro-review]').getAttribute('class'), 'secondary');
+      await page.locator('.pro-item-extras').first().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: 'artifacts/pro-layout-wall-mobile.png' });
+      await handoff.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: 'artifacts/pro-layout-handoff-mobile.png' });
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        true
+      );
+      const buttons = await page
+        .locator('.pro-item-extras > .pro-chip-add')
+        .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().height));
+      assert.ok(buttons.every((height) => height >= 44));
+    } finally {
+      await page.close();
+    }
+  });
+
   it('atalhos no celular levam ao trecho e abrem uma parede anterior com foco visível', async () => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     try {
@@ -189,11 +265,11 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('.pro-picker-row');
       await page.click('[data-host-wall-id="prow_1"]');
       await page.waitForSelector('#step-title');
-      assert.match(await page.textContent('#step-title'), /início da Parede 1/);
+      assert.match(await page.textContent('#step-title'), /canto esquerdo da Parede 1/);
 
       await fillAndConfirm(page, 500); // offset
       await page.waitForSelector('#step-title');
-      assert.match(await page.textContent('#step-title'), /outro canto/i);
+      assert.match(await page.textContent('#step-title'), /canto direito/i);
       await fillAndConfirm(page, 2700); // end offset
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /largura/i);
@@ -214,7 +290,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
 
       const openingRow = await page.textContent('.pro-item-opening');
       assert.match(openingRow, /Porta 1/);
-      assert.match(openingRow, /na Parede 1, a 500 mm do início/);
+      assert.match(openingRow, /na Parede 1, a 500 mm desde o canto esquerdo/);
       assert.match(openingRow, /800 mm.*2\.100 mm/);
       const nested = await page.$('.pro-item-wall .pro-item-opening');
       assert.ok(nested, 'abertura deve ficar dentro da parede anfitriã');
@@ -255,6 +331,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await startProGuide(page, origin);
       await addWallDefault(page, 4000);
 
+      await page.locator('.pro-room-summary > summary').click();
       await page.click('#pro-guide-view [data-edit-id="pro_ceiling_height_default"]');
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /Pé-direito padrão/);
@@ -282,7 +359,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
     }
   });
 
-  it('"Editar" reabre o formulário do item, "Voltar à sequência" retorna à timeline', async () => {
+  it('"Editar" reabre o formulário do item e Voltar retorna à parede de origem', async () => {
     const page = await browser.newPage();
     try {
       await startProGuide(page, origin);
@@ -292,7 +369,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('#step-title');
       assert.match(await page.textContent('#step-title'), /Parede 1 — comprimento/);
       const backText = await page.textContent('#btn-back-to-list');
-      assert.match(backText, /sequência/i);
+      assert.match(backText, /Parede 1/i);
 
       await page.click('#btn-back-to-list');
       await page.waitForSelector('#pro-guide-view:not(.hidden)');
@@ -300,6 +377,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         document.getElementById('pro-guide-view')?.classList.contains('hidden')
       );
       assert.equal(proHidden, false);
+      assert.match(await page.textContent('#pro-picker-heading'), /Parede 1/);
     } finally {
       await page.close();
     }
@@ -458,7 +536,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
   // Achado P0-2 da auditoria de UX: ao confirmar o comprimento, o picker de
   // ângulo abria fora da tela (o usuário via só a faixa de fotos e achava
   // que nada tinha acontecido).
-  it('picker de ângulo fica dentro da viewport logo após confirmar o comprimento da parede', async () => {
+  it('picker de ângulo abre a página no topo após confirmar o comprimento', async () => {
     const page = await browser.newPage();
     try {
       await startProGuide(page, origin);
@@ -466,19 +544,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 3200);
       await page.waitForSelector('.pro-turn-picker');
-      const rect = await page.evaluate(() => {
-        const el = document.querySelector('.pro-turn-picker');
-        const r = el.getBoundingClientRect();
-        return { top: r.top, bottom: r.bottom, vh: window.innerHeight };
-      });
-      assert.ok(
-        rect.top < rect.vh && rect.bottom > 0,
-        `picker fora da viewport: ${JSON.stringify(rect)}`
-      );
-      const focused = await page.evaluate(
-        () => document.activeElement?.id === 'pro-picker-heading'
-      );
-      assert.equal(focused, true);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'pro-picker-heading');
     } finally {
       await page.close();
     }
@@ -553,7 +620,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await fillAndConfirm(page, 800); // floor_height
       await continueAfterOpening(page);
 
-      // Pé-direito padrão: chip no builder (a lista de extras nasce colapsada).
+      // Pé-direito padrão agora fica dentro do resumo do ambiente.
+      await page.locator('.pro-room-summary > summary').click();
       await page.click('#pro-guide-view [data-edit-id="pro_ceiling_height_default"]');
       await page.waitForSelector('#step-title');
       await fillAndConfirm(page, 2700);
@@ -613,7 +681,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const extrasMenu = await page.textContent('#free-guide-list');
       assert.doesNotMatch(extrasMenu, /Obrigatório para planejar/);
       assert.doesNotMatch(extrasMenu, /Adicionar elemento/);
-      assert.equal(await page.$('.free-guide-section'), null);
+      assert.equal(await page.locator('#free-guide-list .free-guide-section').count(), 0);
 
       await addWallDefault(page, 3200);
       const wall = page.locator('.pro-item-wall');

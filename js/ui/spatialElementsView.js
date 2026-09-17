@@ -1,0 +1,208 @@
+import { drawingColor } from '../domain/drawingPalette.js';
+// @ts-check
+import { sharedWallContacts } from '../domain/spatialElements.js';
+import { fitTransform, toSvg, escapeXml, fmtMm } from '../domain/floorPlanView.js';
+import { planViewOrigin, planOriginSvg } from '../domain/measurementReference.js';
+
+/** @param {any} ctx @param {string} id */
+const wallName = (ctx, id) =>
+  'Parede ' + (ctx.session.proSequence.find((w) => w.id === id)?.order ?? '?');
+/** @param {any} ctx @param {any} source */
+function editButton(ctx, source) {
+  return (
+    '<button type="button" class="pro-chip-edit" data-shared-edit="' +
+    ctx.escapeHtml(source.editMeasureId) +
+    '">Editar ' +
+    ctx.escapeHtml(source.label) +
+    '</button>'
+  );
+}
+/** @param {any} ctx @param {any} wall */
+export function sharedWallHtml(ctx, wall) {
+  const model = ctx.spatial;
+  if (!model) return '';
+  const e = ctx.escapeHtml;
+  const incoming = sharedWallContacts(model, wall.id);
+  const owners = model.volumes.filter((v) => v.hostWallId === wall.id);
+  const outgoing = owners
+    .map((source) => {
+      const names = [
+        ...new Set([
+          ...model.wallContacts
+            .filter((c) => c.source.key === source.key && c.wallId !== wall.id)
+            .map((c) => wallName(ctx, c.wallId)),
+          ...model.horizontalContacts
+            .filter((c) => c.source.key === source.key)
+            .map((c) => (c.surface === 'floor' ? 'Piso' : 'Teto')),
+        ]),
+      ];
+      return names.length
+        ? '<p><strong>' + e(source.label) + '</strong> · também em ' + e(names.join(', ')) + '.</p>'
+        : '';
+    })
+    .join('');
+  const rows = incoming
+    .map(
+      (c) =>
+        '<li data-shared-contact="' +
+        e(c.source.key) +
+        '"><strong>' +
+        e(c.source.label) +
+        '</strong><p>' +
+        (c.projected
+          ? 'Projeção frontal do volume medido. Cadastro na '
+          : 'Mesmo elemento, cadastrado na ') +
+        e(wallName(ctx, c.source.hostWallId)) +
+        '. Nesta vista: X ' +
+        e(ctx.fmt(c.start)) +
+        ' a ' +
+        e(ctx.fmt(c.end)) +
+        ' · piso à base ' +
+        e(ctx.fmt(c.bottom)) +
+        '.</p>' +
+        editButton(ctx, c.source) +
+        '</li>'
+    )
+    .join('');
+  const pending = model.pending
+    .filter((p) => p.hostWallId === wall.id)
+    .map(
+      (p) =>
+        '<p class="pro-shared-pending">' +
+        e(p.label) +
+        ': falta ' +
+        e(p.missing.join(', ')) +
+        ' para calcular contatos nas outras superfícies.</p>'
+    )
+    .join('');
+  if (!rows && !outgoing && !pending) return '';
+  return (
+    '<details class="pro-shared-elements context-help" aria-label="Compartilhamento da ' +
+    e(wallName(ctx, wall.id)) +
+    '"><summary>ⓘ Um cadastro · várias superfícies</summary>' +
+    outgoing +
+    (rows ? '<ul>' + rows + '</ul>' : '') +
+    pending +
+    '<p class="help-rule">Ao editar ou remover o original, todas as vistas acompanham. Uma marca compartilhada não acrescenta outro elemento ao levantamento.</p></details>'
+  );
+}
+
+/** @param {import('./proGuideView.js').ProGuideViewCtx & {spatial:any}} ctx @param {'floor'|'ceiling'} surface */
+export function surfaceContactsSvg(ctx, surface) {
+  const W = 340,
+    H = 280,
+    walk = ctx.walk;
+  if (!walk.ok) return '';
+  const t = fitTransform(walk.boundsMm, W, H - 32, 32),
+    shifted = { ...t, padTop: t.padTop + 32 };
+  const points = (poly) =>
+    poly
+      .map((p) => {
+        const q = toSvg(p, shifted);
+        return q.x.toFixed(1) + ',' + q.y.toFixed(1);
+      })
+      .join(' ');
+  const contacts = ctx.spatial.horizontalContacts.filter((c) => c.surface === surface);
+  const label = surface === 'floor' ? 'Piso · contatos no nível 0' : 'Teto alto · contatos';
+  const theme =
+    typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
+      ? 'sun'
+      : 'dark';
+  const groups = new Map();
+  for (const contact of contacts) {
+    if (!groups.has(contact.source.key)) groups.set(contact.source.key, []);
+    groups.get(contact.source.key).push(contact);
+  }
+  const marks = [...groups.values()]
+    .map((parts) => {
+      const c = parts[0];
+      const color = drawingColor(c.source.typeId, theme);
+      const path = parts
+        .map((p) => 'M ' + points(p.footprint).split(' ').join(' L ') + ' Z')
+        .join(' ');
+      return (
+        '<path data-shared-source="' +
+        escapeXml(c.source.key) +
+        '" data-shared-edit="' +
+        escapeXml(c.source.editMeasureId) +
+        '" tabindex="0" role="button" aria-label="Editar ' +
+        escapeXml(c.source.label) +
+        '" d="' +
+        path +
+        '" fill="' +
+        color +
+        '" fill-opacity="0.5"><title>' +
+        escapeXml(c.source.label) +
+        ' · ' +
+        escapeXml(fmtMm(c.height)) +
+        '</title></path>'
+      );
+    })
+    .join('');
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' +
+    W +
+    ' ' +
+    H +
+    '" role="img" aria-label="' +
+    label +
+    '"><rect width="100%" height="100%" rx="8" fill="var(--surface, #1a2332)"/><text x="170" y="18" text-anchor="middle" fill="var(--text, #e8eef6)" font-size="12">' +
+    label +
+    ' · X → / Z ↑</text><' +
+    (ctx.spatial.roomKnown ? 'polygon' : 'polyline') +
+    ' points="' +
+    points(walk.points) +
+    '" fill="' +
+    drawingColor(surface, theme) +
+    '18" stroke="' +
+    drawingColor('wall', theme) +
+    '" stroke-width="2"/>' +
+    marks +
+    planOriginSvg(toSvg(planViewOrigin(walk.points), shifted)) +
+    '</svg>'
+  );
+}
+/** @param {any} ctx */
+export function sharedSurfacesHtml(ctx) {
+  if (!ctx.spatial?.volumes.length && !ctx.spatial?.pending.length) return '';
+  const e = ctx.escapeHtml;
+  const sections = /** @type {('floor'|'ceiling')[]} */ (['floor', 'ceiling'])
+    .map((surface) => {
+      const contacts = ctx.spatial.horizontalContacts.filter((c) => c.surface === surface);
+      const unique = [...new Map(contacts.map((c) => [c.source.key, c])).values()];
+      return (
+        '<section>' +
+        surfaceContactsSvg(ctx, surface) +
+        '<ul>' +
+        unique
+          .map(
+            (c) =>
+              '<li><strong>' +
+              e(c.source.label) +
+              '</strong> · cota ' +
+              e(ctx.fmt(c.height)) +
+              '<br>' +
+              editButton(ctx, c.source) +
+              '</li>'
+          )
+          .join('') +
+        '</ul>' +
+        (unique.length ? '' : '<p>Nenhum contato calculado neste plano.</p>') +
+        '</section>'
+      );
+    })
+    .join('');
+  return (
+    '<details class="pro-shared-surfaces"><summary>Piso e teto · elementos compartilhados</summary><p>Contatos calculados pela posição e pelo volume de cada cadastro. O teto usa a altura medida da parede de origem; diferenças de nível devem ser conferidas por setor.</p>' +
+    ctx.spatial.notices.map((n) => '<p class="alert warn">' + e(n) + '</p>').join('') +
+    ctx.spatial.pending
+      .filter((p) => !p.hostWallId)
+      .map(
+        (p) =>
+          '<p class="pro-shared-pending">' + e(p.label) + ': ' + e(p.missing.join(', ')) + '</p>'
+      )
+      .join('') +
+    sections +
+    '</details>'
+  );
+}

@@ -12,7 +12,7 @@
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
-  <body>
+  <body inert data-app-loading>
     <header class="app-topbar" id="app-topbar" role="banner">
       <div class="app-topbar-main">
         <button
@@ -36,6 +36,7 @@
           <span id="topbar-project-name" class="app-topbar-project">Avulso</span>
           <span class="app-topbar-sep" aria-hidden="true">›</span>
           <span id="topbar-env-name" class="app-topbar-env">—</span>
+          <span id="topbar-survey-project-name" class="app-topbar-env">Levantamento completo</span>
         </button>
         <div id="topbar-progress-wrap" class="app-topbar-progress" hidden>
           <div class="app-topbar-progress-track" aria-hidden="true">
@@ -84,6 +85,7 @@
           role="tab"
           aria-controls="panel-intake"
           aria-selected="true"
+          tabindex="0"
           data-i18n="badge.intake"
         >
           1 · Escopo
@@ -95,6 +97,7 @@
           role="tab"
           aria-controls="panel-guide"
           aria-selected="false"
+          tabindex="-1"
           data-i18n="badge.guide"
         >
           2 · Medir
@@ -106,6 +109,7 @@
           role="tab"
           aria-controls="panel-review"
           aria-selected="false"
+          tabindex="-1"
           data-i18n="badge.review"
         >
           3 · Revisar
@@ -205,17 +209,15 @@
         aria-hidden="true"
       ></div>
       <div class="photo-lightbox-panel">
-        <button
-          type="button"
-          class="photo-lightbox-close"
-          data-lightbox-close
-          data-i18n="aria.lightboxClose"
-          data-i18n-attr="aria-label"
-          aria-label="Fechar visualização ampliada"
-        >
-          ×
-        </button>
         <div class="photo-lightbox-actions">
+          <button
+            type="button"
+            class="secondary"
+            id="photo-lightbox-download"
+            data-i18n="lightbox.download"
+          >
+            Baixar imagem
+          </button>
           <button
             type="button"
             class="photo-lightbox-annotate"
@@ -237,6 +239,16 @@
             aria-label="Excluir esta foto"
           >
             Excluir
+          </button>
+          <button
+            type="button"
+            class="photo-lightbox-close"
+            data-lightbox-close
+            data-i18n="aria.lightboxClose"
+            data-i18n-attr="aria-label"
+            aria-label="Fechar visualização ampliada"
+          >
+            ×
           </button>
         </div>
         <button
@@ -395,7 +407,7 @@
             <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z" />
             </svg>
-            <span data-i18n="form.btn.newEnvironment">+ Novo cômodo</span>
+            <span data-i18n="form.btn.newEnvironment">Novo cômodo</span>
           </button>
         </div>
         <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
@@ -496,7 +508,7 @@
         <fieldset class="identity-block" style="margin-top: 0.65rem">
           <legend class="identity-legend">Onde estou medindo</legend>
           <div class="label-with-info">
-            <label for="intake-project-select">Obra / projeto</label>
+            <label for="intake-project-select">Obra</label>
             <button
               type="button"
               class="info-tip-btn"
@@ -519,6 +531,14 @@
             </select>
             <button type="button" class="secondary" id="btn-intake-new-project">+ Obra</button>
           </div>
+          <label for="location-kind">Abrangência do local</label>
+          <select id="location-kind">
+            <option value="room">Um cômodo / área integrada</option>
+            <option value="work">Obra inteira · sem dividir em cômodos</option>
+          </select>
+          <details class="context-help"><summary>Quando usar “Obra inteira”?</summary>
+            <p class="help-rule">Use “Obra inteira” para uma coleta geral do imóvel. Para medidas detalhadas por ambiente, cadastre cada cômodo e seus projetos. Esta opção não mescla cômodos já cadastrados.</p>
+          </details>
           <div class="label-with-info" style="margin-top: 0.55rem">
             <label for="room-name">Nome do cômodo (obrigatório)</label>
             <button
@@ -547,6 +567,7 @@
           />
         </fieldset>
 
+        <fieldset id="survey-project-panel" class="identity-block survey-project-panel"></fieldset>
         <div class="label-with-info" style="margin-top: 0.75rem">
           <label for="photo-input" data-i18n="label.photos"
             >Fotos amplas do local (obrigatório · até 5)</label
@@ -808,8 +829,9 @@
           <p id="pro-wall-hint" class="alert hidden" role="status"></p>
         </section>
 
+        <div id="whole-room-scope">
         <div class="heading-with-info" style="margin-top: 1.1rem">
-          <h3 data-i18n="heading.intake.scopeModules">Checklist: o que medir neste cômodo</h3>
+          <h3 data-i18n="heading.intake.scopeModules">Organizar a coleta</h3>
           <button
             type="button"
             class="info-tip-btn"
@@ -823,133 +845,12 @@
           </button>
         </div>
         <div id="info-scope" class="info-tip-panel help-rule hidden" hidden>
-          Escolha um <strong>perfil</strong> e os <strong>módulos</strong>. Nos números à direita
-          diga <strong>quantos</strong> o guia deve pedir (ex.: Paredes&nbsp;4). O guia cria
-          <em>Parede&nbsp;1</em>, <em>Janela&nbsp;2</em>… no sentido
-          <strong>anti-horário</strong> desde a entrada; alturas do <strong>NPA</strong> (piso
-          acabado) para cima. O que não existir: botão <strong>N/A</strong>. <br /><br />
-          <strong>Essencial</strong> = checklist curto de campo (paredes, larguras, portas, janelas,
-          diagonais, pé-direito); o resto fica desligado e você pode religar nos módulos.
-          <strong>Par no piso</strong> = 2 pontos no chão + distância (se o piso “anda”).
-          <strong>Parede p/ prumo</strong> = trecho de parede para ver se “cai”.
-          <strong>Cortinas / persianas</strong> = vão + laterais + folga.
-          <strong>Acabamentos</strong> = só material/visual.
+          <p id="scope-mode-help"></p>
           <p id="scope-summary" style="margin: 0.65rem 0 0"></p>
         </div>
 
-        <div id="ai-scope-panel" class="ai-scope-panel">
-          <div class="heading-with-info" style="margin: 0 0 0.35rem">
-            <h3 style="margin: 0" data-i18n="heading.intake.aiScope">
-              Assistente IA de escopo (opcional)
-            </h3>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-ai-scope"
-              data-i18n="help.aiScope"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Assistente IA de escopo"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-ai-scope" class="info-tip-panel help-rule hidden" hidden>
-            Com as fotos amplas (até 5, anti-horário, já enviadas acima), o pipeline
-            <strong>1)</strong> pré-processa <em>cada</em> imagem em croqui as-built (Grok Imagine)
-            e <strong>2)</strong> analisa o conjunto e gera uma <strong>sugestão com diff</strong>
-            de módulos e quantidades.
-            <em>Não inventa cotas em mm</em> — a trena continua no guia. Nada é aplicado sem clicar
-            em “Aplicar sugestão” e confirmar o resumo. Chave em <code>asbuildo/.env</code>. Sem
-            API, o fluxo manual permanece.
-          </div>
-          <div class="ai-scope-actions">
-            <button type="button" id="btn-ai-pipeline" class="secondary" data-i18n="ai.cta">
-              Analisar fotos e gerar sugestão
-            </button>
-            <button
-              type="button"
-              id="btn-ai-apply"
-              class="secondary"
-              disabled
-              data-i18n="ai.reapply"
-            >
-              Aplicar sugestão (confirmar diff)
-            </button>
-          </div>
-          <div class="label-with-info ai-auto-label-row">
-            <label class="ai-auto-label" for="ai-auto-pipeline">
-              <input type="checkbox" id="ai-auto-pipeline" />
-              Analisar automaticamente ao adicionar foto
-            </label>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-ai-auto"
-              data-i18n="aria.aiAutoTip"
-              data-i18n-attr="aria-label"
-              aria-label="Sobre auto-IA ao adicionar foto"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-ai-auto" class="info-tip-panel help-rule hidden" hidden>
-            Se marcado e o proxy IA estiver ok, ao adicionar fotos amplas o app roda sozinho Imagine
-            → análise → <strong>sugestão com diff</strong>. Padrão: desligado. A sugestão
-            <strong>nunca é aplicada</strong> sem você confirmar. Aplicar módulos/quantidades sempre
-            exige clique e confirmação.
-          </div>
-          <p
-            id="ai-scope-status"
-            class="help-rule hidden"
-            hidden
-            role="status"
-            style="margin-top: 0.5rem"
-          ></p>
-          <div id="ai-diff-panel" class="ai-diff-panel hidden" hidden>
-            <p id="ai-diff-lead" style="margin: 0 0 0.4rem">
-              A IA sugere estas mudanças nos módulos. Marque só o que quer aplicar:
-            </p>
-            <div id="ai-diff-list" class="ai-diff-list"></div>
-            <div class="ai-diff-actions">
-              <button type="button" id="btn-ai-diff-apply" class="secondary">
-                Aplicar selecionados
-              </button>
-              <button type="button" id="btn-ai-diff-cancel" class="secondary">
-                Descartar sugestão
-              </button>
-            </div>
-          </div>
-          <div id="ai-clarified-wrap" class="ai-clarified-wrap hidden" data-clarified-host="intake">
-            <div class="clarified-head">
-              <div class="label-with-info">
-                <strong>Croquis pós-Imagine</strong>
-                <button
-                  type="button"
-                  class="info-tip-btn"
-                  aria-expanded="false"
-                  aria-controls="info-clarified-intake"
-                  data-i18n="help.clarifiedIntake"
-                  data-i18n-attr="aria-label"
-                  aria-label="Ajuda: Croquis gerados pela IA"
-                >
-                  i
-                </button>
-                <span id="clarified-count-intake" class="wide-photo-count"></span>
-              </div>
-              <div id="info-clarified-intake" class="info-tip-panel help-rule hidden" hidden>
-                Croquis gerados pelo Imagine ficam salvos na sessão. Clique numa miniatura para
-                abrir em tela cheia.
-              </div>
-            </div>
-            <div id="ai-clarified-gallery" class="ai-clarified-gallery"></div>
-          </div>
-          <pre id="ai-scope-summary" class="ai-scope-summary hidden"></pre>
-        </div>
-
         <div class="label-with-info">
-          <label for="cfg-profile">Checklist (tipo de roteiro)</label>
+          <label id="scope-profile-label" for="cfg-profile">Roteiro inicial</label>
           <button
             type="button"
             class="info-tip-btn"
@@ -963,20 +864,12 @@
           </button>
         </div>
         <div id="info-lbl-cfg-profile" class="info-tip-panel help-rule hidden" hidden>
-          Não é o nome do cômodo — é o <strong>roteiro de medidas</strong> (essencial, cozinha,
-          banheiro, gesso, cortinas…). Marca módulos e quantidades; você ainda pode ajustar abaixo.
-          Pé-direito e forro que mudam no mesmo lugar vivem na parede, não neste perfil.
-          <br /><br />
-          <strong>Modo Profissional:</strong> sim, escolha aqui. O perfil liga só o que fica
-          <em>fora</em> do percurso: pilar, elétrica/hidráulica, bancada, eletros, acabamentos,
-          extras. Paredes e aberturas você insere andando pelo ambiente no guia. Cômodo simples sem
-          esses itens: "Ambiente genérico" basta. Perfis que não acrescentam nada nesse modo (ex.:
-          Essencial) ficam desabilitados no seletor.
+          <p id="profile-mode-help"></p>
           <p id="profile-desc" style="margin: 0.65rem 0 0"></p>
         </div>
         <select id="cfg-profile">
           <option value="essential" selected data-i18n="profiles.profile.essential.label">
-            Essencial (campo rápido)
+            Essencial (campo rápido · checklist curto)
           </option>
           <option value="generic" data-i18n="profiles.profile.generic.label">
             Ambiente genérico (qualquer cômodo)
@@ -1026,17 +919,127 @@
           hidden
           style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem"
         ></div>
+        <details class="context-help" id="custom-profile-options"><summary>Roteiros personalizados</summary>
         <div
           class="custom-profile-actions"
           style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem"
         >
           <button type="button" id="btn-save-custom-profile" class="secondary">
-            Salvar escopo atual como perfil
+            Salvar como roteiro
           </button>
           <button type="button" id="btn-delete-custom-profile" class="secondary hidden" hidden>
             Excluir perfil personalizado
           </button>
         </div>
+
+        </details>
+
+        <details id="ai-scope-panel" class="ai-scope-panel">
+          <summary data-i18n="heading.intake.aiScope">Sugestões pelas fotos (opcional)</summary>
+          <div class="ai-scope-content">
+          <div class="heading-with-info" style="margin: 0 0 0.35rem">
+            <span id="ai-mode-purpose"></span>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-ai-scope"
+              data-i18n="help.aiScope"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Assistente IA de escopo"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-ai-scope" class="info-tip-panel help-rule hidden" hidden>
+            A IA analisa as fotos do cômodo e propõe itens para conferir. Você revisa as
+            sugestões antes de aplicar. As medidas continuam sendo coletadas com a trena.
+            Os croquis gerados são referências visuais, sem escala.
+          </div>
+          <div class="ai-scope-actions">
+            <button type="button" id="btn-ai-pipeline" class="secondary" data-i18n="ai.cta">
+              Analisar fotos e gerar sugestão
+            </button>
+            <button
+              type="button"
+              id="btn-ai-apply"
+              class="secondary"
+              disabled
+              data-i18n="ai.reapply"
+            >
+              Revisar sugestões
+            </button>
+          </div>
+          <details class="context-help ai-auto-options"><summary>Opções da análise</summary>
+          <div class="label-with-info ai-auto-label-row">
+            <label class="ai-auto-label" for="ai-auto-pipeline">
+              <input type="checkbox" id="ai-auto-pipeline" />
+              Analisar automaticamente ao adicionar foto
+            </label>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-ai-auto"
+              data-i18n="aria.aiAutoTip"
+              data-i18n-attr="aria-label"
+              aria-label="Sobre auto-IA ao adicionar foto"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-ai-auto" class="info-tip-panel help-rule hidden" hidden>
+            Analisa as novas fotos quando o serviço estiver disponível. As sugestões aguardam sua revisão antes de alterar o roteiro.
+          </div>
+          </details>
+          <p
+            id="ai-scope-status"
+            class="help-rule hidden"
+            hidden
+            role="status"
+            style="margin-top: 0.5rem"
+          ></p>
+          <div id="ai-diff-panel" class="ai-diff-panel hidden" hidden>
+            <p id="ai-diff-lead" style="margin: 0 0 0.4rem">
+              Selecione as sugestões que deseja incluir no roteiro:
+            </p>
+            <div id="ai-diff-list" class="ai-diff-list"></div>
+            <div class="ai-diff-actions">
+              <button type="button" id="btn-ai-diff-apply" class="secondary">
+                Aplicar selecionados
+              </button>
+              <button type="button" id="btn-ai-diff-cancel" class="secondary">
+                Fechar revisão
+              </button>
+            </div>
+          </div>
+          <div id="ai-clarified-wrap" class="ai-clarified-wrap hidden" data-clarified-host="intake">
+            <div class="clarified-head">
+              <div class="label-with-info">
+                <strong>Croquis das fotos</strong>
+                <button
+                  type="button"
+                  class="info-tip-btn"
+                  aria-expanded="false"
+                  aria-controls="info-clarified-intake"
+                  data-i18n="help.clarifiedIntake"
+                  data-i18n-attr="aria-label"
+                  aria-label="Ajuda: Croquis gerados pela IA"
+                >
+                  i
+                </button>
+                <span id="clarified-count-intake" class="wide-photo-count"></span>
+              </div>
+              <div id="info-clarified-intake" class="info-tip-panel help-rule hidden" hidden>
+                Croquis gerados pelo Imagine ficam salvos na sessão. Clique numa miniatura para
+                abrir em tela cheia.
+              </div>
+            </div>
+            <div id="ai-clarified-gallery" class="ai-clarified-gallery"></div>
+          </div>
+          <pre id="ai-scope-summary" class="ai-scope-summary hidden"></pre>
+          </div>
+        </details>
 
         <details id="scope-advanced" class="scope-advanced">
           <summary class="scope-advanced-summary">Ajustar módulos e quantidades (opcional)</summary>
@@ -1093,9 +1096,9 @@
             Planta esquemática: <strong>ENTRADA</strong> embaixo, numeração
             <strong>anti-horária</strong> (Parede&nbsp;1 no vão de entrada). Use o mesmo sentido no
             papel e no guia. <br /><br />
-            No <strong>Modo Profissional</strong> não há croqui de contagem fixa (Parede 1…4):
-            paredes e ângulos vêm do percurso no guia (pode fechar ou ficar aberto — U, L,
-            integrado). Mesma origem no vão de entrada.
+            Este desenho é um exemplo da convenção, não a planta medida do ambiente.
+            No <strong>Modo Profissional</strong>, as paredes e os ângulos reais são definidos
+            durante o percurso. O zero das medidas fica no canto inferior esquerdo da vista.
           </div>
           <div
             id="survey-sketch"
@@ -1107,6 +1110,7 @@
           ></div>
         </div>
 
+        </div>
         <div class="label-with-info">
           <label for="surveyor">Seu nome (opcional)</label>
           <button
@@ -1260,8 +1264,8 @@
           </div>
         </div>
 
-        <div id="pro-guide-view" class="pro-guide-view hidden"></div>
         <div id="free-guide-prerequisites" class="free-guide-prerequisites hidden"></div>
+        <div id="pro-guide-view" class="pro-guide-view hidden"></div>
 
         <div
           id="pro-other-measures-heading"
@@ -1322,12 +1326,16 @@
               id="btn-step-info"
               aria-expanded="false"
               aria-controls="info-step-didactic"
+              data-i18n="help.measureStep"
+              data-i18n-attr="aria-label"
               aria-label="Como medir esta etapa"
             >
               i
             </button>
           </div>
           <p id="pro-next-field" class="pro-next-field" hidden></p>
+          <div id="measure-origin-reference" class="pro-drop-reference hidden" role="note"></div>
+          <div id="pro-drop-reference" class="pro-drop-reference hidden" role="note"></div>
           <figure id="step-image-wrap" class="step-image-wrap">
             <img id="step-image" class="step-image" alt="Ilustração de exemplo de como medir" />
             <figcaption id="step-image-caption" class="step-image-caption">
@@ -1350,6 +1358,7 @@
           </div>
           <div id="info-step-didactic" class="info-tip-panel help-rule hidden" hidden>
             <p id="step-how" class="step-how-primary"></p>
+            <div id="guide-drawing-legend"></div>
             <div id="spatial-sample-hint" class="spatial-sample-hint hidden" role="status"></div>
             <button
               type="button"
@@ -1369,10 +1378,7 @@
           <div id="floor-pair-preview" class="alert hidden" role="status"></div>
 
           <div id="measure-form">
-            <p
-              id="measure-role-label"
-              style="margin-top: 0.5rem; color: var(--text); font-size: 0.95rem; font-weight: 600"
-            ></p>
+
             <div id="custom-label-wrap" class="hidden">
               <div class="label-with-info">
                 <label for="custom-label"> O que está medindo? (medida extra) </label>
@@ -1414,36 +1420,13 @@
               </button>
             </div>
             <div id="info-readings" class="info-tip-panel help-rule hidden" hidden>
+            <p
+              id="measure-role-label"
+              style="margin-top: 0.5rem; color: var(--text); font-size: 0.95rem; font-weight: 600"
+            ></p>
               Três leituras do <strong>mesmo</strong> vão. Valores na unidade do projeto ou com
               sufixo (<code>mm</code>, <code>cm</code>, <code>m</code>).
               <p id="unit-legend-guide" style="margin: 0.55rem 0 0"></p>
-            </div>
-            <div class="design-mm-row" style="margin-top: 0.5rem">
-              <div class="label-with-info">
-                <label for="design-mm" id="label-design-mm">Cota de projeto (opcional)</label>
-                <button
-                  type="button"
-                  class="info-tip-btn"
-                  aria-expanded="false"
-                  aria-controls="info-design-mm"
-                  data-i18n="help.designMm"
-                  data-i18n-attr="aria-label"
-                  aria-label="Ajuda: Cota de projeto"
-                >
-                  i
-                </button>
-              </div>
-              <div id="info-design-mm" class="info-tip-panel help-rule hidden" hidden>
-                Valor do desenho/planta para comparar com o as-built (Δ = as-built − projeto). Não
-                entra no consenso das 3 leituras. Mesma unidade do projeto ou com sufixo.
-              </div>
-              <input
-                id="design-mm"
-                type="text"
-                inputmode="decimal"
-                placeholder="ex.: 800 (só se tiver planta)"
-                autocomplete="off"
-              />
             </div>
             <div id="face-wrap" class="face-wrap hidden">
               <div class="label-with-info">
@@ -1476,7 +1459,6 @@
               </div>
             </div>
             <div id="measure-trade-extras" class="measure-trade-extras hidden"></div>
-            <div id="pro-drop-reference" class="pro-drop-reference hidden" role="note"></div>
             <p id="readings-unit-label" class="readings-unit-label"></p>
             <div class="readings">
               <div>
@@ -1534,6 +1516,21 @@
             <p id="voice-reading-msg" class="help-rule hidden" role="status"></p>
             <p id="guide-perimeter-hint" class="alert hidden" role="status"></p>
             <p id="laser-reading-msg" class="help-rule hidden" role="status"></p>
+            <details class="laser-remote-capabilities">
+              <summary>Medir com a D9 Pro pelo app</summary>
+              <label for="laser-reference">Referência conferida no visor da trena</label>
+              <select id="laser-reference">
+                <option value="unknown">Selecione a referência</option>
+                <option value="rear">Traseira</option>
+                <option value="front">Dianteira</option>
+                <option value="tripod">Tripé</option>
+              </select>
+              <p id="laser-remote-status" class="help-rule" role="status">Conecte a trena pelo botão 📡 Trena.</p>
+              <details class="context-help"><summary>ⓘ Como medir com a trena</summary><p id="laser-remote-help" class="help-rule"></p><p class="help-rule">Apoie e aponte para o ponto indicado. Ao tocar em medir, confirme que está pronto. Mantenha a trena imóvel e não aperte seus botões durante os cerca de 9 segundos da aquisição.</p></details>
+              <button type="button" id="btn-laser-measure" disabled aria-describedby="laser-remote-status">Medir pelo app</button>
+              <button type="button" id="btn-laser-cancel" class="secondary hidden">Cancelar aquisição</button>
+              <p id="laser-emission-state" class="help-rule" role="status">Emissão: estado desconhecido. O app não oferece desligamento do laser.</p>
+            </details>
             <!-- Preview ao vivo: spread + valor registrado (antes de confirmar) -->
             <div
               id="live-measure-preview"
@@ -1573,6 +1570,33 @@
                   Trena 5 m
                 </button>
               </div>
+            </div>
+            <div class="design-mm-row" style="margin-top: 0.5rem">
+              <div class="label-with-info">
+                <label for="design-mm" id="label-design-mm">Cota de projeto (opcional)</label>
+                <button
+                  type="button"
+                  class="info-tip-btn"
+                  aria-expanded="false"
+                  aria-controls="info-design-mm"
+                  data-i18n="help.designMm"
+                  data-i18n-attr="aria-label"
+                  aria-label="Ajuda: Cota de projeto"
+                >
+                  i
+                </button>
+              </div>
+              <div id="info-design-mm" class="info-tip-panel help-rule hidden" hidden>
+                Valor do desenho/planta para comparar com o as-built (Δ = as-built − projeto). Não
+                entra no consenso das 3 leituras. Mesma unidade do projeto ou com sufixo.
+              </div>
+              <input
+                id="design-mm"
+                type="text"
+                inputmode="decimal"
+                placeholder="ex.: 800 (só se tiver planta)"
+                autocomplete="off"
+              />
             </div>
             <div class="label-with-info">
               <label for="measure-notes">Notas deste ponto (orientação / face / frente)</label>
@@ -1636,15 +1660,24 @@
                 Não existe
               </button>
               <button type="button" class="secondary na-reason-chip" data-na-reason="inaccessible">
-                Não acessível
+                NÃO MEDIDO · acesso impedido
               </button>
               <button type="button" class="secondary na-reason-chip" data-na-reason="later">
                 Medir depois
               </button>
             </div>
+            <div id="unmeasured-form" class="unmeasured-form hidden">
+              <strong>NÃO MEDIDO · documentar restrição</strong>
+              <label for="unmeasured-reason">Por que não foi possível medir?</label>
+              <textarea id="unmeasured-reason" rows="2" maxlength="1200" placeholder="Ex.: recorte oculto pela cuba instalada"></textarea>
+              <label for="unmeasured-evidence">Foto / ponto que comprova a restrição</label>
+              <input id="unmeasured-evidence" maxlength="300" placeholder="Ex.: Foto 03, detalhe A — borda oculta" />
+              <p>Anexe uma foto em “Fotos desta etapa” ou identifique acima uma foto/ponto já registrado. A medida continuará pendente.</p>
+              <button type="button" class="secondary" id="btn-save-unmeasured">Registrar NÃO MEDIDO</button>
+            </div>
             <div id="na-hint" class="info-tip-panel help-rule hidden" hidden>
               Flexível: nem todo cômodo tem todos os elementos. <strong>Não existe</strong> /
-              <strong>Não acessível</strong> contam como N/A resolvido.
+              indica ausência. <strong>NÃO MEDIDO</strong> exige motivo e foto/ponto de evidência e permanece pendente.
               <strong>Medir depois</strong> vira pendência na Revisão (não conta como concluído).
             </div>
             <!-- Válvula de escape do spread (F2.2): só aparece com o ponto preso
@@ -1679,7 +1712,7 @@
               placeholder="Registre observações, segurança cumprida, pontos de água/gás…"
             ></textarea>
             <div id="setup-datum-fields" class="setup-datum-fields hidden">
-              <label for="datum-origin-note">Marca da origem (fita / batente)</label>
+              <label for="datum-origin-note">Início do percurso (fita / batente)</label>
               <input id="datum-origin-note" type="text" maxlength="120" autocomplete="off" />
               <label for="datum-level-label">Rótulo do datum de nível</label>
               <input
@@ -1691,6 +1724,12 @@
               />
               <label for="datum-level-mm">Cota da marca (mm, opcional)</label>
               <input id="datum-level-mm" type="text" inputmode="decimal" autocomplete="off" />
+            </div>
+            <div id="sink-note-evidence-wrap" class="hidden">
+              <label for="sink-note-evidence">Referência de foto / ponto já registrado</label>
+              <input id="sink-note-evidence" maxlength="300" placeholder="Ex.: Foto 02 — vista inferior, MF-01" />
+              <p>Você também pode anexar as fotos desta etapa abaixo.</p>
+              <button type="button" id="btn-sink-note-continue" class="primary">Salvar e continuar componente</button>
             </div>
             <!-- Autosave: anotações persistem com debounce (~800 ms); sem botão Salvar -->
           </div>
@@ -1719,6 +1758,7 @@
               <strong>comprimidas</strong> para caber no navegador (máx.
               <span id="step-att-max">6</span> por etapa).
             </div>
+            <div id="step-photo-guidance" class="field-photo-guide" role="note"></div>
             <input
               type="file"
               id="step-photo-input"
@@ -1850,8 +1890,8 @@
           <button type="button" id="pro-btn-add-wall" class="pro-action-btn">
             + Primeira parede
           </button>
-          <button type="button" id="pro-btn-add-opening" class="pro-action-btn">
-            + Porta / janela / nicho
+          <button type="button" id="pro-btn-add-opening" class="pro-action-btn secondary" data-i18n="aria.addOpening" data-i18n-attr="aria-label" aria-label="Adicionar porta, janela ou nicho">
+            + Abertura
           </button>
           <button type="button" id="pro-btn-toggle-close" class="pro-action-btn secondary">
             Fechar perímetro
@@ -1876,6 +1916,83 @@
           <p id="review-pendencies-summary" class="help-rule" role="status">0 pendências</p>
           <ul id="review-pendencies-list" class="review-pendencies-list"></ul>
         </section>
+        <section
+          id="photo-evidence-coverage"
+          class="photo-evidence-coverage card"
+          aria-labelledby="photo-evidence-heading"
+        >
+          <div class="heading-with-info">
+            <h3 id="photo-evidence-heading" data-i18n="heading.review.photoEvidence">Cobertura fotográfica</h3>
+            <button type="button" class="info-tip-btn" aria-expanded="false"
+              aria-controls="info-photo-evidence" data-i18n="help.photoEvidence"
+              data-i18n-attr="aria-label" aria-label="Ajuda: Cobertura fotográfica">i</button>
+          </div>
+          <div id="info-photo-evidence" class="info-tip-panel help-rule hidden" hidden
+            data-i18n="photoEvidence.info">
+            Confere se restrições e etapas importantes têm vistas vinculadas. É uma lista de
+            evidências para revisão: fotos e cotas visuais não validam nem substituem as três
+            leituras de campo. Toque numa linha para voltar à etapa.
+          </div>
+          <p id="photo-evidence-summary" class="help-rule" role="status"></p>
+          <ul id="photo-evidence-list" class="photo-evidence-list"></ul>
+        </section>
+        <div id="missing-checklist" class="missing-checklist">
+          <div class="heading-with-info">
+            <h3 style="margin-top: 0" data-i18n="heading.review.checklist">
+              O que falta (checklist)
+            </h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-missing"
+              data-i18n="help.missingChecklist"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Checklist do que falta"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-missing" class="info-tip-panel help-rule hidden" hidden>
+            Prioridade: recoletas (leituras divergentes), depois parciais, depois pendentes. N/A
+            conta como resolvido. Clique num item para abrir no guia.
+          </div>
+          <p
+            id="missing-checklist-summary"
+            class="help-rule"
+            role="status"
+            style="margin-top: 0.25rem"
+          ></p>
+          <ul id="missing-checklist-list" class="missing-checklist-list"></ul>
+        </div>
+        <div id="trade-completeness" class="missing-checklist trade-completeness">
+          <div class="heading-with-info">
+            <h3 id="trade-completeness-heading" data-i18n="heading.review.tradeCompleteness">
+              O que falta para planejar (ofício)
+            </h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-trade-completeness"
+              data-i18n="help.tradeCompleteness"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Completude de ofício"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-trade-completeness" class="info-tip-panel help-rule hidden" hidden>
+            Distinto do checklist de etapas do perfil. Origem, tipo de visita, estado da obra e
+            evidência amarrada — o que um projetista precisa para não voltar à obra.
+          </div>
+          <p id="trade-completeness-summary" class="help-rule" role="status"></p>
+          <ul id="trade-completeness-list" class="missing-checklist-list"></ul>
+          <p id="surveyor-warning" class="alert hidden" role="status"></p>
+          <button type="button" class="secondary" id="btn-survey-revision">
+            Nova versão do levantamento
+          </button>
+        </div>
         <div id="storage-quota-banner-review" class="alert hidden" role="status"></div>
         <!-- Lembrete de backup (F4.2) — não-bloqueante, some ao baixar backup. -->
         <div id="backup-reminder" class="alert warn hidden" role="status"></div>
@@ -1905,6 +2022,7 @@
           livre, nunca qual parede — não há dado suficiente para posicionar com confiança.
         </div>
         <div id="floor-plan-panel" class="card" style="margin-bottom: 1rem"></div>
+        <div id="review-drawing-legend"></div>
         <div id="pro-elevations-panel" class="pro-elevations-panel hidden"></div>
 
         <div class="heading-with-info">
@@ -1979,63 +2097,8 @@
             </div>
           </div>
         </div>
-        <div id="missing-checklist" class="missing-checklist">
-          <div class="heading-with-info">
-            <h3 style="margin-top: 0" data-i18n="heading.review.checklist">
-              O que falta (checklist)
-            </h3>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-missing"
-              data-i18n="help.missingChecklist"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Checklist do que falta"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-missing" class="info-tip-panel help-rule hidden" hidden>
-            Prioridade: recoletas (leituras divergentes), depois parciais, depois pendentes. N/A
-            conta como resolvido. Clique num item para abrir no guia.
-          </div>
-          <p
-            id="missing-checklist-summary"
-            class="help-rule"
-            role="status"
-            style="margin-top: 0.25rem"
-          ></p>
-          <ul id="missing-checklist-list" class="missing-checklist-list"></ul>
-        </div>
-        <div id="trade-completeness" class="missing-checklist trade-completeness">
-          <div class="heading-with-info">
-            <h3 id="trade-completeness-heading" data-i18n="heading.review.tradeCompleteness">
-              O que falta para planejar (ofício)
-            </h3>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-trade-completeness"
-              data-i18n="help.tradeCompleteness"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Completude de ofício"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-trade-completeness" class="info-tip-panel help-rule hidden" hidden>
-            Distinto do checklist de etapas do perfil. Origem, tipo de visita, estado da obra e
-            evidência amarrada — o que um projetista precisa para não voltar à obra.
-          </div>
-          <p id="trade-completeness-summary" class="help-rule" role="status"></p>
-          <ul id="trade-completeness-list" class="missing-checklist-list"></ul>
-          <p id="surveyor-warning" class="alert hidden" role="status"></p>
-          <button type="button" class="secondary" id="btn-survey-revision">
-            Nova versão do levantamento
-          </button>
-        </div>
+        <div id="sink-review-report"></div>
+
         <div id="interference-panel" class="interference-panel">
           <h3 data-i18n="heading.review.interferences">Interferências</h3>
           <p id="interference-empty" class="help-rule hidden">
@@ -3285,27 +3348,18 @@
     >
       <div class="app-dialog-backdrop" data-help-close tabindex="-1" aria-hidden="true"></div>
       <div class="app-dialog-panel help-drawer-panel">
-        <button
-          type="button"
-          class="photo-lightbox-close"
-          data-help-close
-          data-i18n="chrome.helpClose"
-          data-i18n-attr="aria-label"
-          aria-label="Fechar ajuda"
-        >
-          ×
-        </button>
-        <h3 id="help-drawer-heading">Ajuda</h3>
+        <div class="help-drawer-header">
+          <h3 id="help-drawer-heading" tabindex="-1">Ajuda · Como usar o Asbuildo</h3>
+          <button type="button" class="help-close secondary" data-help-close
+            data-i18n="chrome.helpClose" data-i18n-attr="aria-label" aria-label="Fechar ajuda">×</button>
+        </div>
         <p id="help-drawer-intro" class="help-rule">
-          Convenção anti-horária: numeração de paredes e aberturas a partir da entrada, sentido
-          anti-horário. Alturas a partir do <strong>NPA</strong> (nível do piso acabado). Três
-          leituras → as-built (média ou mediana se outlier) e valor seguro (mínimo). Dicas de cada
-          tela ficam no botão <strong>i</strong> ao lado do rótulo.
+          Este guia explica o app desde o começo: criar um cômodo, preparar o roteiro, medir,
+          trabalhar com fotos, revisar, exportar e fazer backup. Abra os tópicos na ordem ou use a
+          busca. O botão <strong>i</strong> ao lado de cada campo explica somente aquela etapa.
         </p>
-        <div id="glossary-help" class="asbuildo-glossary-host help-rule"></div>
-        <button type="button" class="secondary" data-help-close style="margin-top: 0.75rem">
-          Fechar
-        </button>
+        <div id="help-content"></div>
+        <button type="button" class="secondary help-close-bottom" data-help-close>Fechar ajuda</button>
       </div>
     </div>
 

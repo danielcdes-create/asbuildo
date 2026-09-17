@@ -17,6 +17,7 @@ import {
 } from '../../domain/sessionLibrary.js';
 import { setRoomName, setSurveyProfile } from '../../domain/session.js';
 import { profileIsInertInPro } from '../../domain/guide.js';
+import { isBuiltinProfileId, resolveProfileDef } from '../../domain/profiles.js';
 import { exportHumanReport } from '../../domain/export.js';
 import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
 
@@ -52,6 +53,10 @@ export function createLibraryUi(api) {
   // render, senão cada refresh da lista acumularia mais um listener global).
   if (typeof document !== 'undefined') {
     document.addEventListener('click', (ev) => {
+      const target = /** @type {HTMLElement} */ (ev.target);
+      if (!target.closest?.('.library-card-menu')) closeAllLibraryCardMenus();
+    });
+    document.addEventListener('focusin', (ev) => {
       const target = /** @type {HTMLElement} */ (ev.target);
       if (!target.closest?.('.library-card-menu')) closeAllLibraryCardMenus();
     });
@@ -178,8 +183,14 @@ export function createLibraryUi(api) {
     const active = e.id === activeId;
     const stage = stageLabel(e.stage, loc);
     const openAria = t('library.btn.openAria', loc, { title: e.title });
+    const menuId = `library-actions-${encodeURIComponent(e.id)}`;
+    const menuButtonId = `${menuId}-trigger`;
+    const profileLabel = isBuiltinProfileId(e.profileId)
+      ? t(`profiles.profile.${e.profileId}.label`, loc)
+      : resolveProfileDef(e.profileId, api.listCustomProfiles?.())?.label || e.profileId;
     const updated = relativeUpdatedAt(e.updatedAt);
     const pts = e.measureCount;
+    const projectCount = e.surveyProjectCount || 1;
     const photoBit = e.hasPhoto
       ? `<span class="library-card-flag" aria-label="Com foto">${ICON.photo}</span>`
       : '';
@@ -188,28 +199,26 @@ export function createLibraryUi(api) {
           <span class="library-card-icon" aria-hidden="true">${ICON.room}</span>
           <div class="library-card-text">
             <strong class="library-card-title">${escapeHtml(e.title)}</strong>
-            <span class="library-card-profile">${escapeHtml(e.profileId)}</span>
+            <span class="library-card-profile">${escapeHtml(profileLabel)}</span>
           </div>
         </div>
         <p class="library-card-meta">
           <span class="library-card-pts">${pts} ponto${pts === 1 ? '' : 's'}</span>
+          <span> · ${projectCount} projeto${projectCount === 1 ? '' : 's'}</span>
           <span class="library-card-dot" aria-hidden="true">·</span>
           <span>${escapeHtml(stage)}</span>
           ${photoBit}
           ${updated ? `<span class="library-card-dot" aria-hidden="true">·</span><span>${escapeHtml(updated)}</span>` : ''}
         </p>
         <div class="library-card-actions">
-          ${
-            active
-              ? `<span class="badge ok">${escapeHtml(t('library.badge.active', loc))}</span>`
-              : `<button type="button" class="secondary library-open" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(openAria)}">${escapeHtml(t('library.btn.open', loc))}</button>`
-          }
+          <button type="button" class="${active ? '' : 'secondary '}library-open" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(active ? `${t('library.btn.continue', loc)}: ${e.title}` : openAria)}">${escapeHtml(t(active ? 'library.btn.continue' : 'library.btn.open', loc))}</button>
+          ${active ? `<span class="badge ok">${escapeHtml(t('library.badge.active', loc))}</span>` : ''}
           <div class="library-card-menu">
-            <button type="button" class="secondary library-card-menu-btn" data-id="${escapeHtml(e.id)}" aria-haspopup="true" aria-expanded="false" aria-label="Mais ações">⋯</button>
-            <div class="library-card-menu-list hidden" hidden>
-              <button type="button" class="library-rename" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.renameAria', loc))}">✎ ${escapeHtml(t('library.btn.renameAria', loc))}</button>
-              <button type="button" class="library-move-project" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.moveProjectAria', loc))}">${escapeHtml(t('library.btn.moveProject', loc))}</button>
-              <button type="button" class="danger library-del" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.deleteAria', loc))}">✕ Excluir</button>
+            <button type="button" id="${escapeHtml(menuButtonId)}" class="secondary library-card-menu-btn" data-id="${escapeHtml(e.id)}" aria-haspopup="menu" aria-controls="${escapeHtml(menuId)}" aria-expanded="false" aria-label="${escapeHtml(t('library.btn.moreActionsAria', loc, { title: e.title }))}">⋯</button>
+            <div id="${escapeHtml(menuId)}" class="library-card-menu-list hidden" role="menu" aria-labelledby="${escapeHtml(menuButtonId)}" hidden>
+              <button type="button" role="menuitem" tabindex="-1" class="library-rename" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.renameAria', loc))}">✎ ${escapeHtml(t('library.btn.renameAria', loc))}</button>
+              <button type="button" role="menuitem" tabindex="-1" class="library-move-project" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.moveProjectAria', loc))}">${escapeHtml(t('library.btn.moveProject', loc))}</button>
+              <button type="button" role="menuitem" tabindex="-1" class="danger library-del" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(t('library.btn.deleteAria', loc))}">✕ Excluir</button>
             </div>
           </div>
         </div>
@@ -449,6 +458,14 @@ export function createLibraryUi(api) {
     const list = $('library-list');
     const meta = $('library-meta');
     if (!list) return;
+    const focusedMenuId = list.contains(document.activeElement)
+      ? document.activeElement?.closest('.library-card-menu')?.querySelector('button')?.id
+      : null;
+    function restoreMenuFocus() {
+      if (!focusedMenuId) return;
+      const target = $(focusedMenuId) || list?.querySelector('button');
+      target?.focus({ preventScroll: true });
+    }
     store.setState({ library: ctx.storage.loadLibrary() });
     const libraryState = store.getState().library;
     const entries = libraryState.entries || [];
@@ -487,6 +504,7 @@ export function createLibraryUi(api) {
       list
         .querySelector('.library-start-room')
         ?.addEventListener('click', () => api.openNewEnvironmentDialog?.());
+      restoreMenuFocus();
       return;
     }
     const noProjectLabel = 'Avulsos (sem obra)';
@@ -557,18 +575,61 @@ export function createLibraryUi(api) {
     list.querySelectorAll('.library-open').forEach((btn) => {
       btn.addEventListener('click', () => openLibrarySession(btn.getAttribute('data-id')));
     });
-    list.querySelectorAll('.library-card-menu-btn').forEach((btn) => {
+    list.querySelectorAll('.library-card-menu').forEach((container) => {
+      const btn = /** @type {HTMLButtonElement} */ (
+        container.querySelector('.library-card-menu-btn')
+      );
+      const menu = /** @type {HTMLElement} */ (container.querySelector('.library-card-menu-list'));
+      const items = /** @type {HTMLButtonElement[]} */ (
+        Array.from(menu.querySelectorAll('[role="menuitem"]'))
+      );
+      function openMenu(index = 0) {
+        closeAllLibraryCardMenus();
+        menu.classList.remove('hidden');
+        menu.removeAttribute('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+        items[index]?.focus();
+      }
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const menu = btn.nextElementSibling;
-        const willOpen = menu?.classList.contains('hidden');
+        const willOpen = menu.classList.contains('hidden');
         closeAllLibraryCardMenus();
-        if (willOpen && menu) {
-          menu.classList.remove('hidden');
-          menu.removeAttribute('hidden');
-          btn.setAttribute('aria-expanded', 'true');
+        if (willOpen) openMenu();
+      });
+      container.addEventListener('keydown', (ev) => {
+        const key = /** @type {KeyboardEvent} */ (ev).key;
+        const expanded = btn.getAttribute('aria-expanded') === 'true';
+        if (key === 'Escape' && expanded) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeAllLibraryCardMenus();
+          btn.focus();
+        } else if (key === 'Tab' && expanded) {
+          // Devolve o ponto de partida antes do Tab nativo seguir pela página.
+          closeAllLibraryCardMenus();
+          btn.focus();
+        } else if (key === 'ArrowDown' || key === 'ArrowUp') {
+          ev.preventDefault();
+          const index = items.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
+          if (!expanded || index < 0) {
+            openMenu(key === 'ArrowUp' ? items.length - 1 : 0);
+          } else {
+            const delta = key === 'ArrowDown' ? 1 : -1;
+            items[(index + delta + items.length) % items.length]?.focus();
+          }
+        } else if (expanded && (key === 'Home' || key === 'End')) {
+          ev.preventDefault();
+          items[key === 'Home' ? 0 : items.length - 1]?.focus();
         }
       });
+      menu.addEventListener(
+        'click',
+        () => {
+          closeAllLibraryCardMenus();
+          btn.focus();
+        },
+        true
+      );
     });
     list.querySelectorAll('.library-rename').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -617,11 +678,16 @@ export function createLibraryUi(api) {
         renderLibraryPanel();
       });
     });
+    restoreMenuFocus();
   }
 
   function openLibrarySession(id) {
     if (api.prepareLeaveMeasure?.().blocked) return;
     intakeDraft.persistIntakeDraftNow();
+    if (id && id === getSession()?.id) {
+      api.closeHomeView();
+      return;
+    }
     const r = library.openLibrarySession(id);
     if (!r.ok) {
       banners.showStorageError(r.error);
@@ -770,18 +836,21 @@ export function createLibraryUi(api) {
     const includeMedia =
       /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
     const r = library.downloadLibraryBackup({ includeMedia });
-    if (!r.ok) {
-      showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+    return r && typeof r.then === 'function' ? r.then(finish) : finish(r);
+    function finish(r) {
+      if (!r.ok) {
+        showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+        return r;
+      }
+      setLastBackupAt(new Date().toISOString());
+      $('backup-reminder')?.classList.add('hidden');
+      showBackupMsg(
+        'success',
+        `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. ` +
+          'Guarde o arquivo fora deste aparelho.'
+      );
       return r;
     }
-    setLastBackupAt(new Date().toISOString());
-    $('backup-reminder')?.classList.add('hidden');
-    showBackupMsg(
-      'success',
-      `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. ` +
-        'Guarde o arquivo fora deste aparelho.'
-    );
-    return r;
   }
 
   /** @param {File|null|undefined} file */
@@ -790,6 +859,11 @@ export function createLibraryUi(api) {
     const r = await library.restoreLibraryBackup(file);
     if (!r.ok) {
       showBackupMsg('error', r.error || 'Falha ao restaurar o backup.');
+      return r;
+    }
+    if (r.background) {
+      renderLibraryPanel();
+      showBackupMsg('success', r.restored + ' ambiente(s) restaurados na biblioteca.');
       return r;
     }
     api.resetIllustratedReportState?.();
@@ -818,15 +892,18 @@ export function createLibraryUi(api) {
       return;
     }
     const r = library.downloadSessionFile({ includePhoto });
-    const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
-    if (!msg) return;
-    msg.className = r.ok ? 'alert success' : 'alert error';
-    msg.textContent = r.ok
-      ? includePhoto
-        ? t('library.msg.downloadedMedia', loc)
-        : t('library.msg.downloadedSafe', loc)
-      : r.error || t('library.msg.downloadFail', loc);
-    msg.classList.remove('hidden');
+    return r && typeof r.then === 'function' ? r.then(finish) : finish(r);
+    function finish(r) {
+      const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
+      if (!msg) return;
+      msg.className = r.ok ? 'alert success' : 'alert error';
+      msg.textContent = r.ok
+        ? includePhoto
+          ? t('library.msg.downloadedMedia', loc)
+          : t('library.msg.downloadedSafe', loc)
+        : r.error || t('library.msg.downloadFail', loc);
+      msg.classList.remove('hidden');
+    }
   }
 
   /**
@@ -919,6 +996,8 @@ export function createLibraryUi(api) {
       });
     }
     pendingNewProject = null;
+    store.setState({ session: { ...getSession(), workId: pid || null, workName: pname || '' } });
+    api.persist();
     api.resetIllustratedReportState?.();
     closePhotoAnnotator();
     api.renderIntake();
@@ -950,6 +1029,15 @@ export function createLibraryUi(api) {
         library: ctx.storage.setLibraryEntryProject(session.id, pid, pname),
       });
     }
+    const entry = store.getState().library.entries.find((e) => e.id === session.id);
+    store.setState({
+      session: {
+        ...getSession(),
+        workId: entry?.projectId || null,
+        workName: entry?.projectName || '',
+      },
+    });
+    api.persist();
     renderLibraryPanel();
     api.updateAppChrome?.();
   }

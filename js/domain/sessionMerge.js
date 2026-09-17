@@ -1,3 +1,8 @@
+import { applyDeletedMedia } from './sessionFile.js';
+import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
+import { mergeMeasureRevisions } from './measureConflicts.js';
+import { mergeSurveyPoints } from './surveyPoints.js';
+import { mergeProjectState } from './surveyProjects.js';
 // @ts-check
 /**
  * Merge de corpos de sessão com o mesmo id (multi-aba, D-S2).
@@ -10,26 +15,29 @@
  *    usuário sobre o ponto (marcar N/A é tão intencional quanto medir um
  *    número); nenhuma deve vencer a outra só por "ter mais dado". O
  *    desempate entre elas é por recência (regra 3), não por tipo.
- * 3) Empate de completude: updatedAt ISO mais recente vence.
+ * 3) Empate de completude: updatedAt escolhe a apresentação; variantes
+ *    incompatíveis permanecem em measureConflicts até resolução explícita.
  * 4) Ainda empatado: preferOnTie ('other' | 'base'), default 'other'
  *    (na reconciliação, storage = other; no save, escrita atual = other).
  * 5) Nunca inventa mm — só escolhe entre entradas existentes.
  * 6) surveyScope.modules: autoridade de preferOnTie (writer no save) — **não** OR;
  *    desligar módulo no checkbox deve persistir. `core` sempre true.
- * 7) widePhotos / clarifiedPhotos: lista do writer (preferOnTie) — **não** união;
- *    remover foto no UI deve persistir (união reintroduzia a foto do storage).
+ * 7) Fotos são unidas por ID; apenas tombstones explícitos excluem mídia.
  *
  * Não é CRDT/OT completo.
  */
 
 import { normalizeSurveyScope } from './profiles.js';
 import { hydrateSession } from './session.js';
+import { mergeMeasurementPhotoState } from './photoDimensionMerge.js';
+import { mergePhotoOverlays } from './photoOverlay.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
-import { unionCeilingPanels, unionSpatialSectors } from './spatialLayout.js';
+import { unionCeilingPanels, unionSpatialSectors, panelMeasureIds } from './spatialLayout.js';
+import { migrateWallFrontReferences } from './wallFrame.js';
 import { POSITION_AXIS_ORDER, migrateWallPositionAxes } from './wallPosition.js';
 import { measureIdsOfItem } from './proSequence.js';
-import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { sinkAssemblyMeasureIds } from './sinkAssembly.js';
 
 /**
  * União por id (C5): duas abas que acrescentam paredes diferentes não
@@ -144,9 +152,11 @@ export function measureCompleteness(e) {
   // correção intencional para N/A nunca vencia um número antigo, mesmo mais
   // recente (achado médio #2 da auditoria 2026-07-25). O desempate entre as
   // duas fica por conta de updatedAt (regra 3 acima), não do tipo.
+  if (e.status === 'unmeasured') return 2;
   if (e.notApplicable || e.status === 'absent') return 2;
   if (e.asBuiltMm != null && Number.isFinite(e.asBuiltMm) && !e.needsRecollect) return 2;
   if (
+    (e.acquisition && 'collectionRevisionId' in e.acquisition) ||
     e.needsRecollect ||
     e.status === 'recollect' ||
     e.reading1 != null ||
@@ -253,29 +263,6 @@ function measureEntriesEquivalent(a, b) {
   }
 }
 
-function photoListHasBytes(list) {
-  return (list || []).some((p) => isSafeImageDataUrl(p?.dataUrl));
-}
-
-/**
- * Lista de fotos do lado autoritativo (writer no save).
- * Não unir base+other — remoção intencional deve persistir.
- * @param {{ dataUrl?: string }[]|undefined} primary
- * @param {number} max
- */
-function pickPhotoList(primary, max = 5) {
-  const out = [];
-  const seen = new Set();
-  for (const p of primary || []) {
-    if (!p || typeof p.dataUrl !== 'string') continue;
-    if (seen.has(p.dataUrl)) continue;
-    seen.add(p.dataUrl);
-    out.push(p);
-    if (out.length >= max) break;
-  }
-  return out;
-}
-
 /**
  * Une slopes por id.
  * @param {Session['slopes']} a
@@ -309,7 +296,7 @@ function positionReferences(sequence) {
  * Mescla dois corpos de sessão com o **mesmo** id.
  * @param {Session|null|undefined} base  cópia local / storage pré-existente
  * @param {Session|null|undefined} other cópia remota (storage na reconciliação; escrita no save)
- * @param {{ preferOnTie?: 'base'|'other', preferStep?: 'base'|'other', preferStage?: 'base'|'other', preferFields?: 'base'|'other' }} [opts]
+ * @param {{ preferOnTie?: 'base'|'other', preferStep?: 'base'|'other', preferStage?: 'base'|'other', preferFields?: 'base'|'other', trackMeasureConflicts?: boolean }} [opts]
  *   preferOnTie — empate de medida;
  *   preferStep — currentStepId (default = preferOnTie);
  *   preferStage — stage da UI (default = preferStep). **Não** usar “mais avançado”:
@@ -318,8 +305,8 @@ function positionReferences(sequence) {
  * @returns {SessionMergeResult}
  */
 export function mergeSessionBodies(base, other, opts = {}) {
-  if (base) base = migrateWallPositionAxes(base);
-  if (other) other = migrateWallPositionAxes(other);
+  if (base) base = migrateWallPositionAxes(migrateWallFrontReferences(base));
+  if (other) other = migrateWallPositionAxes(migrateWallFrontReferences(other));
   const preferOnTie = opts.preferOnTie === 'base' ? 'base' : 'other';
   // currentStepId / stage: save usa 'other' (writer); reconcile usa 'base' (aba aberta)
   const preferStep =
@@ -405,6 +392,16 @@ export function mergeSessionBodies(base, other, opts = {}) {
       tombstonedMeasureIds.add(mid);
     }
   }
+  // Removed sink components retain permanent tombstones.
+  const removedSinkMeasureIds = new Set();
+  for (const item of mergedProSequence) {
+    if (item.kind !== 'opening' || !item.sinkAssembly?.removedIds?.length) continue;
+    for (const id of sinkAssemblyMeasureIds({
+      ...item,
+      sinkAssembly: { ...item.sinkAssembly, components: [] },
+    }))
+      removedSinkMeasureIds.add(id);
+  }
   const writerMeas = preferOnTie === 'base' ? bMeas : oMeas;
   const allIds = new Set([...Object.keys(bMeas), ...Object.keys(oMeas)]);
 
@@ -423,6 +420,7 @@ export function mergeSessionBodies(base, other, opts = {}) {
   const basePositionRefs = positionReferences(base.proSequence);
   const otherPositionRefs = positionReferences(other.proSequence);
   for (const id of allIds) {
+    if (removedSinkMeasureIds.has(id)) continue;
     if (tombstonedMeasureIds.has(id) && !writerMeas[id]) continue;
     const expected = mergedPositionRefs.get(id);
     const baseEntry = expected && basePositionRefs.get(id) !== expected ? undefined : bMeas[id];
@@ -465,20 +463,12 @@ export function mergeSessionBodies(base, other, opts = {}) {
     },
   };
 
-  // Fotos: writer vence; pull sem bytes (keepPhotoMeta) não apaga JPEG local.
-  const otherHasBytes =
-    photoListHasBytes(other.widePhotos) ||
-    photoListHasBytes(other.clarifiedPhotos) ||
-    isSafeImageDataUrl(other.widePhotoDataUrl);
-  const baseHasBytes =
-    photoListHasBytes(base.widePhotos) ||
-    photoListHasBytes(base.clarifiedPhotos) ||
-    isSafeImageDataUrl(base.widePhotoDataUrl);
-  let photoSrc = preferOnTie === 'base' ? base : other;
-  if (preferOnTie === 'other' && !otherHasBytes && baseHasBytes) photoSrc = base;
-  else if (preferOnTie === 'base' && !baseHasBytes && otherHasBytes) photoSrc = other;
-  const widePhotos = pickPhotoList(photoSrc.widePhotos, 5);
-  const clarifiedPhotos = pickPhotoList(photoSrc.clarifiedPhotos, 5);
+  const photoState = mergeEvidencePhotos(
+    null,
+    preferOnTie === 'base' ? other : base,
+    preferOnTie === 'base' ? base : other
+  );
+  const { widePhotos, clarifiedPhotos } = photoState;
   const firstWide = widePhotos[0];
 
   // Escalares seguem a fonte autoritativa; inclusive string vazia representa
@@ -503,9 +493,24 @@ export function mergeSessionBodies(base, other, opts = {}) {
       ? primaryFields.surveyorName
       : String(secondaryFields.surveyorName || '');
 
+  const removedPanels = [
+    ...new Set([...(base.ceilingPanelRemovedIds || []), ...(other.ceilingPanelRemovedIds || [])]),
+  ];
+  for (const panel of [...(base.ceilingPanels || []), ...(other.ceilingPanels || [])])
+    if (removedPanels.includes(panel.id))
+      for (const id of panelMeasureIds(panel)) delete measures[id];
   const mergedRaw = {
     ...base,
     ...other,
+    ...mergeProjectState(base, other, primaryFields),
+    ...mergeMeasurementPhotoState(base, other),
+    ...mergeSurveyPoints(base, other),
+    photoOverlays: mergePhotoOverlays(base.photoOverlays, other.photoOverlays),
+    measureConflicts:
+      opts.trackMeasureConflicts === false
+        ? { ...base.measureConflicts, ...other.measureConflicts }
+        : mergeMeasureRevisions(null, base, other).measureConflicts,
+    mediaTombstones: photoState.mediaTombstones,
     id: base.id || other.id,
     createdAt: base.createdAt || other.createdAt,
     stage,
@@ -513,11 +518,16 @@ export function mergeSessionBodies(base, other, opts = {}) {
     slopes: unionSlopes(base.slopes, other.slopes),
     planningZones: unionPlanningZones(base.planningZones, other.planningZones),
     spatialSectors: unionSpatialSectors(base.spatialSectors, other.spatialSectors),
-    ceilingPanels: unionCeilingPanels(base.ceilingPanels, other.ceilingPanels),
+    ceilingPanels: unionCeilingPanels(
+      preferFields === 'base' ? other.ceilingPanels : base.ceilingPanels,
+      preferFields === 'base' ? base.ceilingPanels : other.ceilingPanels
+    ).filter((p) => !removedPanels.includes(p.id)),
+    ceilingPanelRemovedIds: removedPanels,
     surveyScope,
     roomType: surveyScope.profileId,
     settings,
     toleranceMm: settings?.toleranceMm ?? other.toleranceMm ?? base.toleranceMm,
+    roomName: primaryFields.roomName ?? secondaryFields.roomName,
     surveyorName,
     basicDescription,
     currentStepId,
@@ -559,7 +569,7 @@ export function mergeSessionBodies(base, other, opts = {}) {
   };
 
   return {
-    session: hydrateSession(mergedRaw),
+    session: hydrateSession(applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones)), 
     mergedMeasureIds,
     conflictIds,
     keptFromBase,

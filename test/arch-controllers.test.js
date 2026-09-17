@@ -311,7 +311,7 @@ describe('ARCH-01 controllers', () => {
     const r = await files.readTextFile(/** @type {any} */ (huge));
     assert.equal(r.ok, false);
     assert.equal(r.error, sessionImportTooLargeMessage());
-    assert.match(r.error || '', /12 MB/);
+    assert.ok(r.error?.includes(`${Math.round(MAX_SESSION_IMPORT_BYTES / (1024 * 1024))} MB`));
   });
 
   it('networkAdapter envia credentials same-origin em status/session/pipeline (NET-CRED)', async () => {
@@ -643,6 +643,7 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
       'pro_wall_1_ceiling_drop_start',
       'pro_wall_1_ceiling_drop_end',
       'pro_wall_1_ceiling_drop_depth',
+      'pro_wall_1_ceiling_drop_projection',
     ]);
     assert.deepEqual(opened, ['pro_wall_1_ceiling_drop_start']);
   });

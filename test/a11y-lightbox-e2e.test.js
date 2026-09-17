@@ -117,4 +117,96 @@ describe('lightbox acessível — teclado (A11Y-01)', () => {
       await closeServer(server);
     }
   });
+
+  for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 390, height: 844 },
+  ]) {
+    it(`fecha fotos e Imagine pelo X e baixa a imagem atual em ${viewport.width}px`, async () => {
+      const server = createAsbuildoServer({ sessionToken: 'lightbox-close-download' });
+      const origin = await listen(server);
+      const context = await browser.newContext({ serviceWorkers: 'block', viewport });
+      const page = await context.newPage();
+      try {
+        await page.goto(origin, { waitUntil: 'domcontentloaded' });
+        await page.evaluate(
+          async ({ photoA, photoB }) => {
+            const { createSession, setBasicDescription, addWidePhoto, addClarifiedPhoto } =
+              await import('/js/domain/session.js');
+            const { saveSessionToLibrary } = await import('/js/domain/sessionLibrary.js');
+            let session = setBasicDescription(
+              createSession({ profileId: 'essential' }),
+              'Fotos e croqui da pia'
+            );
+            session = addWidePhoto(session, { dataUrl: photoA, fileName: 'pia.jpg' }).session;
+            session = addWidePhoto(session, { dataUrl: photoB, fileName: 'parede-b.webp' }).session;
+            session = addClarifiedPhoto(session, {
+              dataUrl: photoB,
+              fileName: 'croqui-imagine.jpeg',
+              sourceIndex: 0,
+            }).session;
+            saveSessionToLibrary({ ...session, stage: 'guided_measure' });
+          },
+          { photoA: PHOTO_A, photoB: PHOTO_B }
+        );
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#panel-guide:not(.hidden)');
+        const photo = page.locator('#guide-wide-gallery .wide-photo-thumb').first();
+        const imagine = page.locator('#guide-clarified-gallery .wide-photo-thumb').first();
+        const box = page.locator('#photo-lightbox');
+        const close = box.locator('button[data-lightbox-close]');
+        const assertDownload = async (name, src) => {
+          const payload = await page.evaluate(() => {
+            const proto = HTMLAnchorElement.prototype;
+            const orig = proto.click;
+            return new Promise((resolve, reject) => {
+              const timer = setTimeout(() => {
+                proto.click = orig;
+                reject(new Error('download link was not created'));
+              }, 5000);
+              proto.click = function patchedClick() {
+                if (this.download) {
+                  clearTimeout(timer);
+                  proto.click = orig;
+                  resolve({
+                    href: this.getAttribute('href') || this.href,
+                    name: this.download,
+                  });
+                  return;
+                }
+                return orig.apply(this, arguments);
+              };
+              document.getElementById('photo-lightbox-download')?.click();
+            });
+          });
+          assert.equal(payload.name, name);
+          assert.equal(payload.href, src);
+          assert.equal(await box.isVisible(), true, 'baixar mantém a imagem aberta');
+        };
+        await photo.click();
+        await box.waitFor({ state: 'visible' });
+        await close.click({ timeout: 3000 });
+        await box.waitFor({ state: 'hidden' });
+        assert.equal(await photo.evaluate((el) => el === document.activeElement), true);
+        await photo.click();
+        await assertDownload('pia.png', PHOTO_A);
+        await page.locator('#photo-lightbox-next').click();
+        assert.match(await page.textContent('#photo-lightbox-caption'), /parede-b.webp/);
+        await assertDownload('parede-b.png', PHOTO_B);
+        await close.click();
+        await box.waitFor({ state: 'hidden' });
+        await imagine.click();
+        await assertDownload('croqui-imagine.png', PHOTO_B);
+        assert.equal(await page.locator('#photo-lightbox-bind-wrap').isVisible(), false);
+        await close.click();
+        await box.waitFor({ state: 'hidden' });
+        assert.equal(await imagine.evaluate((el) => el === document.activeElement), true);
+        assert.equal(await page.evaluate(() => document.body.style.overflow), '');
+        assert.equal(await page.locator('#panel-guide').evaluate((el) => el.inert), false);
+      } finally {
+        await context.close();
+        await closeServer(server);
+      }
+    });
+  }
 });

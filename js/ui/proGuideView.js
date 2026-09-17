@@ -1,3 +1,6 @@
+import { drawingLegendHtml } from './drawingLegend.js';
+import { drawingColor } from '../domain/drawingPalette.js';
+import { contextHelpHtml } from './contextHelp.js';
 /**
  * View do Modo Profissional (percurso livre/sequencial): prévia da planta
  * ao vivo, timeline dos itens já inseridos (parede/abertura, editáveis, só
@@ -16,6 +19,10 @@
  * dentro do fluxo normal ficavam a até 4 telas de rolagem do usuário.
  */
 
+import { sinkAssemblySummary } from '../domain/sinkAssembly.js';
+import { sinkAssemblyHtml, bindSinkAssemblyEvents } from './sinkAssemblyView.js';
+import { buildSpatialElements } from '../domain/spatialElements.js';
+import { sharedWallHtml, sharedSurfacesHtml } from './spatialElementsView.js';
 import { WALL_TECHNICAL_TYPES } from '../domain/wallPosition.js';
 import { wallPositionCardHtml } from './wallPositionView.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
@@ -66,6 +73,7 @@ function currentSvgTheme() {
  * @property {(m2: number|null|undefined) => string} fmtArea
  * @property {import('../app/store.js').ProPendingAction} pendingAction
  * @property {import('../domain/proSequence.js').ProWalkResult} walk
+ * @property {ReturnType<typeof buildSpatialElements>} [spatial]
  * @property {() => void} onAddWall
  * @property {() => void} onAddOpeningStart
  * @property {(typeId: string) => void} onOpeningTypeChosen
@@ -76,12 +84,14 @@ function currentSvgTheme() {
  * @property {(wallItemId: string) => void} onEditTurn
  * @property {(wallItemId: string, detail: 'height'|'ceilingDrop'|'plumb'|'baseboard', enabled: boolean) => void} onToggleWallDetail
  * @property {(itemId:string, detail:string|null) => void} [onStartPosition]
+ * @property {(itemId:string, detail:string|null) => void} [onAdoptFrontLeft]
  * @property {(itemId:string) => void} [onMeasureElementSize]
  * @property {(openingId: string) => void} [onRemoveOpening]
  * @property {() => void} onUndoLast
  * @property {() => void} onCloseSequence
  * @property {() => void} onReopenSequence
  * @property {() => void} [onFinishOpen]
+ * @property {(id:string,action:string,kind?:string,value?:string) => void} [onSinkAction]
  * @property {(measureId: string) => void} onEditField
  * @property {() => void} [onReview]
  * @property {(itemId: string) => void} [onResumeElement]
@@ -127,6 +137,7 @@ function planSvg(ctx, width = 340, height = 260) {
     width,
     height,
     theme: currentSvgTheme(),
+    spatial: ctx.spatial,
   });
 }
 
@@ -170,12 +181,18 @@ function ceilingDropSummaryHtml(ctx, wall, model) {
       ', queda ' +
       esc(fmt(d.depth)) +
       '">' +
-      '<line x1="24" y1="12" x2="24" y2="90" stroke="currentColor" stroke-width="4"/>' +
+      '<line x1="24" y1="12" x2="24" y2="90" stroke="' +
+      drawingColor('wall', currentSvgTheme()) +
+      '" stroke-width="4"/>' +
       '<rect x="24" y="20" width="' +
       w.toFixed(1) +
       '" height="' +
       h.toFixed(1) +
-      '" fill="#c98af0" fill-opacity="0.65" stroke="currentColor"/>' +
+      '" fill="' +
+      drawingColor('ceiling', currentSvgTheme()) +
+      '" fill-opacity="0.65" stroke="' +
+      drawingColor('ceiling', currentSvgTheme()) +
+      '"/>' +
       '<text x="24" y="110" fill="currentColor" font-size="13">Parede → borda: ' +
       esc(fmt(d.projection)) +
       '</text></svg>';
@@ -204,7 +221,7 @@ function ceilingDropSummaryHtml(ctx, wall, model) {
  */
 function elevationHtml(ctx, wall) {
   if (!wall) return '';
-  const model = buildProElevationModel(ctx.session, wall);
+  const model = buildProElevationModel(ctx.session, wall, ctx.spatial);
   const pending = model.items.filter(
     (item) => pendingOpeningMeasureIds(ctx.session, item.id).length
   ).length;
@@ -212,7 +229,7 @@ function elevationHtml(ctx, wall) {
   const dropNeedsCheck = model.notices.some((notice) => /falta medir|incompatíveis/.test(notice));
   const svg = generateProWallElevationSvg(ctx.session, wall, ctx.walk, {
     width: 340,
-    height: 220,
+    height: 270,
     theme: currentSvgTheme(),
     includeLegend: false,
     interactive: true,
@@ -262,6 +279,7 @@ function elevationHtml(ctx, wall) {
     ' · vista de frente</div>' +
     svg +
     ceilingDropSummaryHtml(ctx, wall, model) +
+    sharedWallHtml(ctx, wall) +
     (model.items.length
       ? '<p class="pro-elevation-help">Toque no número de um elemento para abrir sua coleta.</p>'
       : '') +
@@ -308,8 +326,9 @@ function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisp
   const fields = measureFieldsHtml(ctx, ids);
   const missing = ids.filter((id) => ctx.session.measures[id]?.status !== 'ok').length;
   return `<details class="pro-detail-card" data-detail-card="${detail}" ${missing ? 'open' : ''}>
-    <summary>${escapeHtml(editLabel)} · ${missing ? missing + ' medida(s) pendente(s)' : 'medidas registradas'} <span>Ver / editar</span></summary>
+    <summary>${escapeHtml(editLabel)} <span class="${missing ? 'measure-pending' : ''}">${missing ? missing + ' por medir' : 'Medidas registradas'}</span></summary>
     <div class="pro-chip-group">
+    ${detail === 'ceilingDrop' || detail === 'baseboard' ? contextHelpHtml('Referência das extremidades', `<p>Extremidades medidas desde o canto ${wall[detail]?.horizontalOrigin === 'right' ? 'direito (leitura original importada)' : 'esquerdo'}, olhando de frente pelo interior.</p>`) : ''}
     ${fields}
     ${detail === 'ceilingDrop' || detail === 'baseboard' ? wallPositionCardHtml(ctx, wall.id, detail) : ''}
     <button type="button" class="pro-chip-remove" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}" data-wall-detail-off="1" aria-label="Remover ${escapeHtml(editLabel)}">Remover</button>
@@ -391,7 +410,6 @@ function renderWallRow(ctx, wall, isLast, openings = []) {
       </summary>
       <div class="pro-item-body">
         ${elevationHtml(ctx, wall)}
-        <p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p>
         <div class="pro-item-extras">${extras}${openingAdds}${technicalPickerHtml(wall.id)}</div>
         ${nestedOpenings}
         <div class="pro-item-actions">
@@ -412,6 +430,9 @@ function renderWallRow(ctx, wall, isLast, openings = []) {
  */
 function renderOpeningRow(ctx, opening, hostWall, isLast) {
   const { escapeHtml, session, fmt } = ctx;
+  const sinkStone = opening.sinkAssembly
+    ? sinkAssemblySummary(session, opening).groups.find((g) => g.kind === 'stone')?.components[0]
+    : null;
   const offsetMm = session.measures[opening.offsetMeasureId]?.asBuiltMm ?? null;
   const endOffsetMm = opening.endOffsetMeasureId
     ? (session.measures[opening.endOffsetMeasureId]?.asBuiltMm ?? null)
@@ -423,23 +444,38 @@ function renderOpeningRow(ctx, opening, hostWall, isLast) {
     .filter((mm) => mm != null)
     .map((mm) => fmt(mm))
     .join(' × ');
+  const currentDimsText = opening.sinkAssembly
+    ? [
+        ['width', 'X'],
+        ['thickness', 'Y · espessura'],
+        ['depth', 'Z'],
+      ]
+        .filter(([key]) => sinkStone?.values[key] != null)
+        .map(([key, axis]) => axis + ': ' + fmt(sinkStone.values[key]))
+        .join(' · ')
+    : dimsText;
   const endBit = endOffsetMm != null ? ` · ${escapeHtml(fmt(endOffsetMm))} até o outro canto` : '';
   return `<li>
-    <details class="pro-item pro-item-opening" data-item-id="${escapeHtml(opening.id)}" ${isLast ? 'open' : ''}>
+    <details class="pro-item pro-item-opening" data-item-id="${escapeHtml(opening.id)}" ${isLast || opening.sinkAssembly ? 'open' : ''}>
       <summary class="pro-item-summary">
         <span class="pro-item-title">${escapeHtml(label)} ${opening.order}</span>
-        <span class="pro-item-value">${opening.position3d ? `na ${escapeHtml(hostLabel)} · posição por referências X / Y / Z` : `na ${escapeHtml(hostLabel)}, a ${escapeHtml(fmtOrPending(offsetMm, fmt))} do início${endBit}`}</span>
-        ${dimsText ? `<span class="pro-item-value">${escapeHtml(dimsText)}</span>` : ''}
+        <span class="pro-item-value">${opening.sinkAssembly ? `na ${escapeHtml(hostLabel)} · pedra a ${escapeHtml(fmtOrPending(sinkStone?.values.wall_x ?? null, fmt))} do canto esquerdo` : opening.position3d ? `na ${escapeHtml(hostLabel)} · posição por referências X / Y / Z` : `na ${escapeHtml(hostLabel)}, a ${escapeHtml(fmtOrPending(offsetMm, fmt))} desde o canto ${opening.horizontalOrigin === 'right' ? 'direito' : 'esquerdo'}${endBit}`}</span>
+        ${currentDimsText ? `<span class="pro-item-value">${escapeHtml(currentDimsText)}</span>` : ''}
       </summary>
       <div class="pro-item-body">
-        ${wallPositionCardHtml(ctx, opening.id)}
-        ${opening.position3d ? '<button type="button" class="pro-chip-edit" data-element-size="' + escapeHtml(opening.id) + '">Medir tamanho / profundidade da peça</button>' : ''}
-        ${measureFieldsHtml(ctx, Object.values(opening.dimMeasureIds))}
+        ${sinkAssemblyHtml(ctx, opening)}
+        ${opening.sinkAssembly ? '<details><summary>Medições anteriores da pia (registro preservado)</summary><p>As medidas abaixo pertencem à coleta simples anterior. A coleta detalhada identifica cada componente separadamente.</p>' : ''}
+        ${opening.sinkAssembly ? '' : wallPositionCardHtml(ctx, opening.id)}
+        ${opening.sinkAssembly ? '' : '<button type="button" class="pro-chip-edit" data-element-size="' + escapeHtml(opening.id) + '">Medir tamanho / profundidade da peça</button>'}
+        ${opening.sinkAssembly ? (dimsText ? '<p>' + escapeHtml(dimsText) + '</p>' : '<p>Sem medidas anteriores.</p>') : measureFieldsHtml(ctx, Object.values(opening.dimMeasureIds))}
+        ${opening.sinkAssembly ? '</details>' : ''}
         ${opening.typeId === 'window' && !opening.dimMeasureIds.top_gap ? '<button type="button" class="pro-chip-add" data-window-top-gap="' + escapeHtml(opening.id) + '">Conferir topo da janela até teto / gesso</button>' : ''}
         <div class="pro-item-actions">
-          ${WALL_TECHNICAL_TYPES[opening.typeId] ? '' : `<button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.offsetMeasureId)}">Editar início original</button>`}
+          ${WALL_TECHNICAL_TYPES[opening.typeId] || opening.sinkAssembly ? '' : `<button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.offsetMeasureId)}">Editar canto ${opening.horizontalOrigin === 'right' ? 'direito' : 'esquerdo'} original</button>`}
           ${
-            opening.endOffsetMeasureId && !WALL_TECHNICAL_TYPES[opening.typeId]
+            opening.endOffsetMeasureId &&
+            !opening.sinkAssembly &&
+            !WALL_TECHNICAL_TYPES[opening.typeId]
               ? `<button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(opening.endOffsetMeasureId)}">Editar outro canto</button>`
               : ''
           }
@@ -529,8 +565,8 @@ function cornerPreviewSvg(interiorDeg) {
   const ox = vx + armLen * Math.cos(rad);
   const oy = vy - armLen * Math.sin(rad);
   return `<svg viewBox="0 0 90 90" width="90" height="90" role="img" aria-label="Canto de ${Math.round(clamped)} graus">
-    <line x1="${vx - armLen}" y1="${vy}" x2="${vx}" y2="${vy}" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
-    <line x1="${vx}" y1="${vy}" x2="${ox.toFixed(1)}" y2="${oy.toFixed(1)}" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"/>
+    <line x1="${vx - armLen}" y1="${vy}" x2="${vx}" y2="${vy}" stroke="${drawingColor('wall', currentSvgTheme())}" stroke-width="4" stroke-linecap="round"/>
+    <line x1="${vx}" y1="${vy}" x2="${ox.toFixed(1)}" y2="${oy.toFixed(1)}" stroke="${drawingColor('wall', currentSvgTheme())}" stroke-width="4" stroke-linecap="round"/>
     <circle cx="${vx}" cy="${vy}" r="3" fill="var(--text)"/>
   </svg>`;
 }
@@ -562,7 +598,7 @@ function renderTurnPicker(ctx, wallItemId) {
   );
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
     <div class="heading-with-info">
-      <h4 id="pro-picker-heading" tabindex="-1">Parede ${order} medida. O que vem agora?</h4>
+      <h4 id="pro-picker-heading" tabindex="-1">${ctx.walk.wallSegments.some((segment) => segment.id === wallItemId) ? `Parede ${order} medida. O que vem agora?` : `Parede ${order} · coleta em andamento`}</h4>
       ${turnTip.btn}
     </div>
     ${turnTip.panel}
@@ -574,7 +610,7 @@ function renderTurnPicker(ctx, wallItemId) {
     </nav>
     <details class="pro-location"><summary>Ver localização na planta</summary><div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div></details>
     ${wallForElev ? elevationHtml(ctx, wallForElev) : ''}
-    <p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p>
+    <details class="context-help"><summary>ⓘ O que cadastrar nesta parede</summary><p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p></details>
     <h5 id="pro-wall-details" class="pro-picker-sub pro-nav-target" tabindex="-1">Nesta parede, ligue só o que existir:</h5>
     <div class="pro-item-extras">${extras}</div>
     <h5 id="pro-wall-elements" class="pro-picker-sub pro-nav-target" tabindex="-1">Adicionar elemento nesta parede</h5>
@@ -754,13 +790,14 @@ function renderMain(ctx) {
   const pathTip = infoTipPair(
     'info-pro-path',
     'Ajuda: percurso e ambiente aberto',
-    'Origem no batente interno da porta de entrada, sentido anti-horário. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
+    'Inicie o percurso no batente interno da porta de entrada, em sentido anti-horário. Para medir cada parede, olhe de frente pelo interior: zero no canto inferior esquerdo. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
   );
 
   return `${journeyHtml(ctx)}${coachHtml(ctx)}
   <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
-  ${countLineHtml(ctx)}
-  ${defaultCeilingHeightHtml(ctx)}
+  ${drawingLegendHtml()}
+  ${sharedSurfacesHtml(ctx)}
+  <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
   <div class="heading-with-info">
     <h3 class="pro-section-heading">Percurso</h3>
     ${pathTip.btn}
@@ -774,23 +811,40 @@ function renderMain(ctx) {
  * @param {ProGuideViewCtx} ctx
  */
 export function renderProGuideView(ctx) {
+  ctx = { ...ctx, spatial: buildSpatialElements(ctx.session, ctx.walk) };
   const host = ctx.$('pro-guide-view');
   if (!host) return;
   const pending = Boolean(ctx.pendingAction);
+  const navigationKey =
+    ctx.session.id +
+    '|' +
+    (ctx.pendingAction?.kind === 'turn'
+      ? ctx.pendingAction.wallItemId
+      : ctx.pendingAction?.kind || 'summary');
+  const expanded = new Set(
+    (host.dataset?.navigationKey === navigationKey
+      ? [...host.querySelectorAll('details[open]')]
+      : []
+    )
+      .filter(
+        (el) =>
+          el.hasAttribute('data-sink-expand') ||
+          el.querySelector('.sink-assembly') ||
+          (el.id && el.classList.contains('context-help'))
+      )
+      .map((el) => el.getAttribute('data-sink-expand') || el.getAttribute('data-item-id') || el.id)
+      .filter(Boolean)
+  );
+  if (host.dataset) host.dataset.navigationKey = navigationKey;
   host.innerHTML = pending ? renderPending(ctx) : renderMain(ctx);
+  host.querySelectorAll('details').forEach((el) => {
+    const key = el.getAttribute('data-sink-expand') || el.getAttribute('data-item-id') || el.id;
+    if (key && expanded.has(key)) el.open = true;
+  });
   const topInset = ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0;
   host.style?.setProperty('--pro-scroll-offset', `${Math.ceil(topInset) + 12}px`);
   wire(ctx, host);
-  if (pending) {
-    // Achado P0-2 da auditoria de UX: sem isto, confirmar um campo abria o
-    // picker fora da viewport (a tela ficava parada na faixa de fotos, e o
-    // usuário achava que nada tinha acontecido).
-    host.scrollIntoView({ block: 'start' });
-    const focusTarget =
-      /** @type {HTMLElement|null} */ (host.querySelector('#pro-picker-heading')) ||
-      /** @type {HTMLElement|null} */ (host.querySelector('.pro-picker-chip, .pro-picker-row'));
-    focusTarget?.focus({ preventScroll: true });
-  }
+  // A entrada no topo é coordenada pelo shell, após a renderização completa.
 }
 
 /**
@@ -798,6 +852,16 @@ export function renderProGuideView(ctx) {
  * @param {HTMLElement} host
  */
 function wire(ctx, host) {
+  host
+    .querySelectorAll('[data-adopt-front-left]')
+    .forEach((el) =>
+      el.addEventListener('click', () =>
+        ctx.onAdoptFrontLeft?.(
+          el.getAttribute('data-position-item'),
+          el.getAttribute('data-position-detail') || null
+        )
+      )
+    );
   host
     .querySelectorAll('[data-start-position]')
     .forEach((el) =>
@@ -852,11 +916,21 @@ function wire(ctx, host) {
       });
   });
   host.querySelector('[data-pro-review]')?.addEventListener('click', () => ctx.onReview?.());
-  host.querySelectorAll('[data-edit-id]').forEach((el) => {
+  bindSinkAssemblyEvents(host, ctx);
+  host.querySelectorAll('[data-edit-id], [data-shared-edit]').forEach((el) => {
     el.addEventListener('click', () => {
-      const id = el.getAttribute('data-edit-id');
+      const id = el.getAttribute('data-edit-id') || el.getAttribute('data-shared-edit');
       if (id) ctx.onEditField(id);
     });
+    if (el.hasAttribute('data-shared-source'))
+      el.addEventListener('keydown', (event) => {
+        const key = /** @type {KeyboardEvent} */ (event).key;
+        if (key === 'Enter' || key === ' ') {
+          event.preventDefault();
+          const id = el.getAttribute('data-edit-id') || el.getAttribute('data-shared-edit');
+          if (id) ctx.onEditField(id);
+        }
+      });
   });
   host.querySelectorAll('[data-wall-detail]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -993,8 +1067,14 @@ function measureFieldsHtml(ctx, ids) {
           entry?.status === 'recollect'
             ? 'Conferir leitura'
             : fmtOrPending(entry?.asBuiltMm, ctx.fmt);
+        const pending =
+          entry?.status !== 'absent' &&
+          !entry?.notApplicable &&
+          (entry?.status !== 'ok' || !Number.isFinite(entry?.asBuiltMm));
         return (
-          '<button type="button" class="pro-chip-edit" data-edit-id="' +
+          '<button type="button" class="pro-chip-edit' +
+          (pending ? ' measure-pending' : '') +
+          '" data-edit-id="' +
           ctx.escapeHtml(id) +
           '"><span>' +
           ctx.escapeHtml(label) +
@@ -1041,7 +1121,7 @@ function handoffHtml(ctx) {
   const list = pending
     .map(
       (step) =>
-        '<li><button type="button" class="pro-chip-edit" data-edit-id="' +
+        '<li><button type="button" class="pro-chip-edit measure-pending" data-edit-id="' +
         ctx.escapeHtml(step.id) +
         '">' +
         ctx.escapeHtml(step.title) +
@@ -1051,11 +1131,11 @@ function handoffHtml(ctx) {
     )
     .join('');
   return (
-    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><h3 id="pro-handoff-heading">Conferir antes de entregar</h3><p>' +
+    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><h3 id="pro-handoff-heading">Conferência</h3><details id="pro-handoff-help" class="context-help"><summary>O que conferir antes de entregar</summary><p>' +
     (finished ? 'Percurso encerrado.' : 'Ainda falta encerrar o percurso como fechado ou aberto.') +
     ' ' +
     pending.length +
-    ' medida(s) para conferir.</p>' +
+    ' medida(s) para conferir.</p><p>O progresso considera as medidas cadastradas. Confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.</p></details>' +
     (applicable.length
       ? '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
         completed +
@@ -1065,7 +1145,9 @@ function handoffHtml(ctx) {
         completed +
         '" max="' +
         applicable.length +
-        '"></progress><p>' +
+        '"></progress><p class="' +
+        (pending.length ? 'measure-pending' : '') +
+        '">' +
         (pending.length - recheck.length) +
         ' por medir · ' +
         recheck.length +
@@ -1079,14 +1161,15 @@ function handoffHtml(ctx) {
         ctx.escapeHtml(next.title) +
         '</button>'
       : '') +
-    '<p>O progresso considera as medidas cadastradas. Confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.</p>' +
     (pending.length
-      ? '<details><summary>Ver medidas pendentes (' +
+      ? '<details id="pro-pending-measures" class="context-help"><summary class="measure-pending">Medidas pendentes (' +
         pending.length +
         ')</summary><ul class="pro-pending-list">' +
         list +
         '</ul></details>'
       : '<p>As medidas cadastradas estão preenchidas. Confira se todos os elementos existentes foram incluídos.</p>') +
-    '<button type="button" data-pro-review>Revisar desenhos e preparar as-built</button></section>'
+    '<button type="button" class="' +
+    (next ? 'secondary' : '') +
+    '" data-pro-review>Revisar desenhos e preparar as-built</button></section>'
   );
 }

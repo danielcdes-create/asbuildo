@@ -6,8 +6,17 @@
  */
 
 import {
+  createSinkAssembly,
+  configureSinkComponent,
+  addSinkComponent,
+  removeSinkComponent,
+  sinkAssemblySteps,
+  sinkAssemblySummary,
+} from '../../domain/sinkAssembly.js';
+import {
   addProWall,
   configureProPosition,
+  adoptFrontLeftReading,
   enableProElementSize,
   findPositionMeasure,
   enableWindowTopGap,
@@ -84,6 +93,16 @@ export function createProSequenceController(store, deps) {
   function onHostWallChosen(typeId, hostWallId) {
     const r = addProOpening(getSession(), typeId, hostWallId);
     if (!r.ok) return r;
+    if (typeId === 'sink') {
+      store.setState({ session: r.session });
+      onSinkAction(r.item.id, 'enable');
+      store.setState({
+        proActiveCreationQueue: null,
+        proPendingAction: { kind: 'turn', wallItemId: hostWallId },
+        guideListSubview: 'menu',
+      });
+      return { ok: true, item: r.item };
+    }
     const queue = openingMeasureQueue(r.item);
     store.setState({ session: r.session, proActiveCreationQueue: queue, proPendingAction: null });
     deps.persist();
@@ -178,6 +197,45 @@ export function createProSequenceController(store, deps) {
     if (!pending.length) return onEditField(item.offsetMeasureId);
     store.setState({ proActiveCreationQueue: pending, proPendingAction: null });
     return deps.openGuideAtStepId(pending[0]);
+  }
+
+  function onSinkAction(itemId, action, kind, value) {
+    const session = getSession();
+    const item = session.proSequence.find(
+      (it) => it.kind === 'opening' && it.typeId === 'sink' && it.id === itemId
+    );
+    if (!item || item.kind !== 'opening') return { ok: false };
+    let assembly = item.sinkAssembly || createSinkAssembly(item.id);
+    if (action === 'presence') assembly = configureSinkComponent(assembly, kind, value);
+    else if (action === 'add') assembly = addSinkComponent(assembly, kind);
+    else if (action === 'remove') assembly = removeSinkComponent(assembly, value);
+    const updated = { ...item, sinkAssembly: assembly };
+    const measures = { ...session.measures };
+    if (action === 'remove') {
+      for (const step of sinkAssemblySteps(item).filter((step) => step.sinkComponentId === value))
+        delete measures[step.id];
+    }
+    store.setState({
+      session: {
+        ...session,
+        measures,
+        proSequence: session.proSequence.map((it) => (it.id === itemId ? updated : it)),
+      },
+    });
+    deps.persist();
+    if (action === 'collect') {
+      const steps = sinkAssemblySteps(updated).filter((step) => step.sinkComponentId === value);
+      const summary = sinkAssemblySummary(getSession(), updated);
+      const pending = steps.filter(
+        (step) => summary.fields.find((f) => f.id === step.id)?.status !== 'measured'
+      );
+      const queue = (pending.length ? pending : steps).map((step) => step.id);
+      if (queue.length) {
+        store.setState({ proActiveCreationQueue: queue, proPendingAction: null });
+        return deps.openGuideAtStepId(queue[0]);
+      }
+    }
+    return { ok: true };
   }
 
   function onEditField(measureId) {
@@ -313,7 +371,18 @@ export function createProSequenceController(store, deps) {
     return walkProSequence(getSession());
   }
 
+  /** @param {string} itemId @param {string|null} detail */
+  function onAdoptFrontLeft(itemId, detail = null) {
+    const r = adoptFrontLeftReading(getSession(), itemId, detail);
+    if (r.ok) {
+      store.setState({ session: r.session });
+      deps.persist();
+    }
+    return r;
+  }
+
   return {
+    onAdoptFrontLeft,
     onAddWall,
     onStartPosition,
     onMeasureElementSize,
@@ -325,6 +394,7 @@ export function createProSequenceController(store, deps) {
     onHostWallChosen,
     onProStepConfirmed,
     onEditField,
+    onSinkAction,
     onResumeElement,
     onTurnChosen,
     onToggleWallDetail,

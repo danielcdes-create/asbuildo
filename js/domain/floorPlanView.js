@@ -1,3 +1,6 @@
+import { segmentLabelPosition } from './drawingLayout.js';
+import { drawingColor, drawingTheme } from './drawingPalette.js';
+import { planViewOrigin, planOriginSvg } from './measurementReference.js';
 // @ts-check
 /**
  * Renderiza `floorPlanLayout.js` como SVG (string pura, sem DOM — mesmo
@@ -50,19 +53,20 @@ export function fmtMm(mm) {
  * SVG de "planta indisponível" com o motivo (mesma moldura visual do plano
  * real, para o painel na revisão não pular de layout quando alterna).
  * @param {string} reason
- * @param {{ width?: number, height?: number }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
  */
 export function unavailableSvg(reason, opts = {}) {
+  const pal = drawingTheme(opts.theme);
   const W = opts.width || 360;
   const H = opts.height || 320;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
   <style>
-    .fp-bg { fill: #1a2332; }
-    .fp-msg { fill: #8b9cb3; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-msg { fill: ${pal.muted}; font: 12px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <foreignObject x="16" y="${H / 2 - 30}" width="${W - 32}" height="60">
-    <div xmlns="http://www.w3.org/1999/xhtml" style="color:#8b9cb3;font:12px 'Segoe UI',system-ui,sans-serif;text-align:center">${escapeXml(reason)}</div>
+    <div xmlns="http://www.w3.org/1999/xhtml" style="color:${pal.muted};font:12px 'Segoe UI',system-ui,sans-serif;text-align:center">${escapeXml(reason)}</div>
   </foreignObject>
 </svg>`;
 }
@@ -84,12 +88,13 @@ export function escapeXml(v) {
  * dá para desenhar ainda).
  * @param {ReturnType<typeof import('./floorPlanLayout.js').buildFloorPlanLayout>} layout
  * @param {{ id: string, title: string, mm: number, notes: string }[]} [openings]
- * @param {{ width?: number, height?: number, idPrefix?: string, positioned?: { id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[] }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', idPrefix?: string, positioned?: { id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[] }} [opts]
  * @returns {string}
  */
 export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   if (!layout.ok) return unavailableSvg(layout.reason, opts);
 
+  const pal = drawingTheme(opts.theme);
   const W = opts.width || 380;
   const H = opts.height || 340;
 
@@ -114,8 +119,8 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   // Orçamento generoso (cada linha lógica pode quebrar em 2 linhas visuais).
   const footerH = footerLines.length ? 30 * footerLines.length + 10 : 0;
 
-  const titleH = 26;
-  const pad = 20;
+  const titleH = 42;
+  const pad = 34;
   const t = fitTransform(layout.boundsMm, W, H - titleH - footerH, pad);
   // fitTransform assume origem em (0,0); desloca tudo titleH px pra baixo
   // pra abrir espaço pro título no topo.
@@ -128,42 +133,42 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   );
 
   const labels = layout.walls.map((w) => {
-    const mid = toSvg(w.midpoint, shiftedT);
-    const dx = mid.x - center.x;
-    const dy = mid.y - center.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const offset = 13;
-    const lx = mid.x + (dx / len) * offset;
-    const ly = mid.y + (dy / len) * offset;
-    const isEntry = w.n === 1;
-    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="${
-      isEntry ? 'fp-label fp-entry' : 'fp-label'
-    }">P${w.n} · ${escapeXml(fmtMm(w.mm))}</text>`;
+    const label = 'P' + w.n + ' · ' + fmtMm(w.mm);
+    const pos = segmentLabelPosition(
+      toSvg(w.from, shiftedT),
+      toSvg(w.to, shiftedT),
+      center,
+      label,
+      { width: W, top: titleH, bottom: H - footerH }
+    );
+    return `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="fp-label">${escapeXml(label)}</text>`;
   });
 
   const footer = footerLines.length
     ? `<foreignObject x="10" y="${H - footerH}" width="${W - 20}" height="${footerH}">
-    <div xmlns="http://www.w3.org/1999/xhtml" style="color:#8b9cb3;font:10.5px 'Segoe UI',system-ui,sans-serif;text-align:center;line-height:1.4">${footerLines
+    <div xmlns="http://www.w3.org/1999/xhtml" style="color:${pal.muted};font:10.5px 'Segoe UI',system-ui,sans-serif;text-align:center;line-height:1.4">${footerLines
       .map((l) => escapeXml(l))
       .join('<br/>')}</div>
   </foreignObject>`
     : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
   <style>
-    .fp-bg { fill: #1a2332; }
-    .fp-room { fill: #243044; stroke: #e8eef6; stroke-width: 2.5; stroke-linejoin: round; }
-    .fp-label { fill: #3d9cf0; font: 700 14px "Segoe UI", system-ui, sans-serif; }
-    .fp-entry { fill: #3ecf8e; }
-    .fp-title { fill: #e8eef6; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    .fp-open { stroke: #1a2332; stroke-width: 1; }
-    .fp-open-lab { fill: #e8eef6; font: 600 10px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-label { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; fill: ${pal.text}; font: 700 14px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-title { fill: ${pal.text}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-open { stroke: ${pal.bg}; stroke-width: 1; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-open-lab { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 3px; fill: ${pal.text}; font: 600 10px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
+  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
   <polygon class="fp-room" points="${poly}"/>
   ${labels.join('\n  ')}
-  ${openingMarks(layout, opts.positioned || [], shiftedT).join('\n  ')}
+  ${openingMarks(layout, opts.positioned || [], shiftedT, opts.theme).join('\n  ')}
+  ${planOriginSvg(toSvg(planViewOrigin(layout.points), shiftedT), pal.muted)}
   ${footer}
 </svg>`;
 }
@@ -173,7 +178,7 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
  * @param {{ wallN: number, offsetMm: number|null, kind: string }[]} positioned
  * @param {{ scale: number, offsetX: number, padTop: number }} t
  */
-function openingMarks(layout, positioned, t) {
+function openingMarks(layout, positioned, t, theme = 'dark') {
   /** @type {string[]} */
   const marks = [];
   const walls = Array.isArray(layout?.walls) ? layout.walls : [];
@@ -188,7 +193,7 @@ function openingMarks(layout, positioned, t) {
     const x = wall.from.x + (wall.to.x - wall.from.x) * ratio;
     const y = wall.from.y + (wall.to.y - wall.from.y) * ratio;
     const p = toSvg({ x, y }, t);
-    const fill = o.kind === 'door' ? '#e8c547' : o.kind === 'window' ? '#3d9cf0' : '#c084fc';
+    const fill = drawingColor(o.kind, theme);
     const short =
       o.kind === 'door' ? 'Pt' : o.kind === 'window' ? 'Jn' : o.kind === 'pillar' ? 'Pl' : '·';
     marks.push(

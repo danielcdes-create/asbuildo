@@ -1,0 +1,40 @@
+[
+  {
+    "id": "conflict-export",
+    "conflicts": 1,
+    "csvRow": "wall_1_length,Parede 1,ok,,3000,,3000,3000,3000,3000,3000,0,int,,,0,0,0,,,",
+    "jsonContainsConflict": false,
+    "humanContainsConflict": false
+  },
+  {
+    "id": "privacy-conflict-photo",
+    "defaultExportContainsPhoto": true,
+    "path": "session.measureConflicts.*.variants[].attachments[].dataUrl"
+  },
+  {
+    "id": "multi-tab-conflict",
+    "variants": 0,
+    "chosen": 3100
+  },
+  {
+    "id": "shared-face",
+    "before": [],
+    "after": []
+  },
+  {
+    "id": "shared-signature-truncation",
+    "signatureLength": 22391,
+    "savedLength": 20000,
+    "warnings": [
+      "Há medidas compartilhadas do local a conferir neste projeto."
+    ]
+  },
+  {
+    "id": "concurrent-projects",
+    "names": [
+      "Levantamento completo",
+      "Local",
+      "Remote"
+    ]
+  }
+]

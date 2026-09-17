@@ -3,7 +3,10 @@
  * session · library · stepIndex · IA · flags de UI.
  */
 
-import { createSessionWithFirstRunDefaults } from './sessionHelpers.js';
+import {
+  createSessionWithFirstRunDefaults,
+  restoreStepIndexFromSession,
+} from './sessionHelpers.js';
 
 /**
  * @typedef {import('../domain/session.js').Session} Session
@@ -83,6 +86,35 @@ export function createAppStore(seed = {}) {
   function setState(patch) {
     const prev = state;
     state = { ...state, ...patch };
+    // Session identity is a navigation boundary, independent of which screen renders next.
+    if (
+      state.session.id !== prev.session.id ||
+      state.session.activeProjectId !== prev.session.activeProjectId
+    ) {
+      const restored = restoreStepIndexFromSession(state.session);
+      state = {
+        ...state,
+        session: restored.session,
+        stepIndex: restored.stepIndex,
+        guideListSubview: patch.guideListSubview || 'menu',
+        proPendingAction: null,
+        proActiveCreationQueue: null,
+        lastAiAnalysis: null,
+        lastAiSuggestedScope: null,
+        aiPipelineQueued: false,
+        intakeDirtyFields: new Set(),
+      };
+    } else if (
+      state.session.guideViewMode !== prev.session.guideViewMode ||
+      (prev.session.stage === 'guided_measure' && state.session.stage !== 'guided_measure')
+    ) {
+      state = {
+        ...state,
+        guideListSubview: 'menu',
+        proPendingAction: null,
+        proActiveCreationQueue: null,
+      };
+    }
     for (const fn of listeners) fn(state, prev);
   }
 
@@ -105,8 +137,9 @@ export function createAppStore(seed = {}) {
     setStepIndex: (stepIndex) => setState({ stepIndex }),
     subscribe,
     reset: () => {
+      const prev = state;
       state = createInitialAppState();
-      for (const fn of listeners) fn(state, state);
+      for (const fn of listeners) fn(state, prev);
     },
   };
 }

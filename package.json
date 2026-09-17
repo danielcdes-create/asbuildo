@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node scripts/dev-server.mjs",
     "env:from-xsearch": "node scripts/copy-xai-env-from-xsearch.mjs",
-    "test": "node --test test/**/*.test.js",
+    "test": "node --test --test-concurrency=4 test/**/*.test.js",
     "audit": "node scripts/mega-audit.mjs",
     "audit:pack": "node scripts/pack-audit-bundle.mjs",
     "review": "node scripts/final-review.mjs",
@@ -23,13 +23,16 @@
     "pwa:check": "node scripts/build-pwa.mjs --check",
     "mongo:ensure": "node scripts/ensure-mongo.mjs",
     "browser:install": "playwright install chromium",
-    "browser:install:ci": "playwright install --with-deps chromium"
+    "browser:install:ci": "playwright install --with-deps chromium",
+    "mongo:audit": "node scripts/audit-mongo.mjs",
+    "mongo:test:integration": "node scripts/test-mongo-integration.mjs"
   },
   "engines": {
     "node": ">=20.19"
   },
   "private": true,
   "dependencies": {
+    "heic-to": "1.5.2",
     "mongodb": "^6.21.0"
   },
   "devDependencies": {

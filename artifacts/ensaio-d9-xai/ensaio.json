@@ -1,0 +1,26 @@
+{
+  "startedAt": "2026-09-13T23:52:25.485Z",
+  "sourceHash": "2f8b3455cb7a150c4208b1cad86430345645069b6374f22747f9e5ab654360cb",
+  "sessionId": "sess_9e017792-9607-4c03-a30e-7b28e0d7454e",
+  "photoId": "mp_5d136bc9-228b-4844-8dc5-727b66940f85",
+  "assetId": "ma_dacf7d53-2c43-4f29-870b-126612bb3f1a",
+  "requestId": "req_c8d88b77-ad2c-40a0-8687-eeefc54bf4de",
+  "job": {
+    "requestId": "req_c8d88b77-ad2c-40a0-8687-eeefc54bf4de",
+    "sessionId": "sess_9e017792-9607-4c03-a30e-7b28e0d7454e",
+    "photoId": "mp_5d136bc9-228b-4844-8dc5-727b66940f85",
+    "sourceSha256": "cffd7d66e5d056381b1e90a34b2d56710e27124065398f899093862d80f496d3",
+    "state": "ready",
+    "modelRequested": "grok-imagine-image",
+    "modelReturned": null,
+    "promptVersion": "measurement-line-drawing-v1",
+    "error": null
+  },
+  "completedAt": "2026-09-13T23:52:45.250Z",
+  "result": {
+    "path": "C:\\Users\\danie\\asbuildo\\artifacts\\ensaio-d9-xai\\imagine-normalizado.jpg",
+    "sha256": "1c23e56468af229a2415c65e972070cbbd838eacb1c50deeeada1b0101f00544",
+    "byteLength": 66678,
+    "rawMime": "image/jpeg"
+  }
+}

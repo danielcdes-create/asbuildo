@@ -1,3 +1,14 @@
+/** @param {unknown} value @returns {number|null} */
+function canonicalStoredMm(value) {
+  if (value == null) return null;
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !Number.isSafeInteger(Math.round(value))
+  )
+    throw new Error('Medida canônica inválida: esperado número finito em mm.');
+  return (value < 0 ? -1 : 1) * Math.round(Math.abs(value));
+}
 // @ts-check
 /**
  * Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (consenso),
@@ -5,11 +16,13 @@
  * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
  */
 
+import { sinkAssemblySummary } from './sinkAssembly.js';
 import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 import { createProjectSettings } from './settings.js';
 import { parseTripleToMm, roundToPrecision } from './units.js';
-import { isCustomMeasureId, resolveCanonicalMeasureId } from './measureIds.js';
+import { normalizeAcquisition, manualAcquisition } from './measurementAcquisition.js';
+import { isCustomMeasureId, resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js';
 import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './intExt.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeDesignMm, normalizeDesignFace, nextDesignFace } from './designCompare.js';
@@ -116,6 +129,21 @@ export function normalizeAttachments(raw) {
   const out = [];
   for (const a of raw) {
     if (!a || typeof a !== 'object') continue;
+    if (
+      typeof a.measurementPhotoId === 'string' &&
+      /^[A-Za-z0-9._-]{1,160}$/.test(a.measurementPhotoId) &&
+      !['__proto__', 'constructor', 'prototype'].includes(a.measurementPhotoId)
+    ) {
+      out.push({
+        id: String(a.id || `att_${out.length + 1}`),
+        measurementPhotoId: a.measurementPhotoId,
+        dataUrl: '',
+        fileName: String(a.fileName || 'foto.jpg'),
+        addedAt: String(a.addedAt || new Date(0).toISOString()),
+      });
+      if (out.length >= MAX_STEP_ATTACHMENTS) break;
+      continue;
+    }
     const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
     if (!isSafeImageDataUrl(dataUrlRaw)) continue;
     const dataUrl = /** @type {string} */ (dataUrlRaw);
@@ -164,7 +192,8 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     extra.status === 'recollect' ||
     extra.status === 'absent' ||
     extra.status === 'pending' ||
-    extra.status === 'later'
+    extra.status === 'later' ||
+    extra.status === 'unmeasured'
       ? extra.status
       : 'pending';
   /** @type {import('./session.js').MeasureEntry} */
@@ -177,9 +206,21 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     maxMm: extra.maxMm ?? null,
     meanMm: extra.meanMm ?? null,
     medianMm: extra.medianMm ?? null,
-    asBuiltMm: extra.asBuiltMm ?? null,
-    safeMm: extra.safeMm ?? null,
-    finalMm: extra.finalMm ?? null,
+    asBuiltMm: canonicalStoredMm(extra.asBuiltMm),
+    safeMm:
+      extra.safeMm == null
+        ? null
+        : Math.min(
+            canonicalStoredMm(extra.safeMm),
+            ...[
+              extra.minMm,
+              extra.asBuiltMm,
+              extra.reading1,
+              extra.reading2,
+              extra.reading3,
+            ].filter((v) => typeof v === 'number' && Number.isFinite(v))
+          ),
+    finalMm: canonicalStoredMm(extra.finalMm),
     designMm,
     designFace:
       normalizeDesignFace(extra.designFace) ||
@@ -190,12 +231,21 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     spreadAccepted: Boolean(extra.spreadAccepted),
     notApplicable: Boolean(extra.notApplicable),
     measureLater: Boolean(extra.measureLater) || status === 'later',
+    unmeasuredReason:
+      status === 'unmeasured' && typeof extra.unmeasuredReason === 'string'
+        ? extra.unmeasuredReason.trim() || null
+        : null,
+    evidenceRef: typeof extra.evidenceRef === 'string' ? extra.evidenceRef.trim() || null : null,
     status,
     notes: notes || extra.notes || '',
     customLabel: extra.customLabel ?? null,
     face: applies ? face : null,
     instrument: extra.instrument ?? null,
     attachments,
+    ...(extra.syncResolvedRevisionIds
+      ? { syncResolvedRevisionIds: normalizeResolvedRevisionIds(extra.syncResolvedRevisionIds) }
+      : {}),
+    ...(extra.acquisition ? { acquisition: normalizeAcquisition(extra.acquisition, extra) } : {}),
     updatedAt: extra.updatedAt ?? null,
     minPosition: normalizeReadingPosition(extra.minPosition),
     plumbDirection: normalizePlumbDirection(extra.plumbDirection),
@@ -203,6 +253,26 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     swing: normalizeDoorSwing(extra.swing),
     planeKind: normalizePlaneKind(extra.planeKind),
   };
+  if (status === 'unmeasured') {
+    Object.assign(entry, {
+      reading1: null,
+      reading2: null,
+      reading3: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      spreadMm: null,
+      notApplicable: false,
+      measureLater: false,
+      needsRecollect: false,
+      spreadAccepted: false,
+      usedMedianForOutlier: false,
+    });
+  }
   return entry;
 }
 
@@ -341,10 +411,11 @@ export function removeStepAttachment(session, stepId, attachmentId) {
   const attachments = normalizeAttachments(prev.attachments).filter((a) => a.id !== attachmentId);
   return {
     ...session,
-    measures: {
-      ...session.measures,
-      [stepId]: { ...prev, id: stepId, attachments },
-    },
+    mediaTombstones: [
+      ...(session.mediaTombstones || []),
+      { kind: 'attachment', id: attachmentId, stepId },
+    ],
+    measures: { ...session.measures, [stepId]: { ...prev, id: stepId, attachments } },
   };
 }
 
@@ -408,6 +479,7 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
 
 export function measureHasRecordedValue(entry) {
   if (!entry) return false;
+  if (entry.status === 'unmeasured') return true;
   if (entry.notApplicable) return true;
   if (entry.asBuiltMm != null && Number.isFinite(Number(entry.asBuiltMm))) return true;
   if (entry.reading1 != null || entry.reading2 != null || entry.reading3 != null) return true;
@@ -424,7 +496,7 @@ export function measureHasRecordedValue(entry) {
  * @param {number|string} r3
  * @param {string} [notes]
  * @param {string} [customLabel]
- * @param {{ face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} [opts]
+ * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} [opts]
  * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(
@@ -439,7 +511,8 @@ export function recordTripleMeasure(
 ) {
   const id = resolveCanonicalMeasureId(measureId);
   const settings = session.settings || createProjectSettings();
-  const parsed = parseTripleToMm(r1, r2, r3, settings);
+  const allowNegative = allowsSignedMeasure(id);
+  const parsed = parseTripleToMm(r1, r2, r3, { ...settings, allowNegative });
   const warnings = parsed.warnings || [];
   const prev = session.measures[id] || session.measures[measureId];
   // Instrumento resolvido ANTES do consenso: a tolerância de spread depende
@@ -511,11 +584,11 @@ export function recordTripleMeasure(
   }
 
   // Leituras permanecem como evidência; a precisão do projeto quantiza as
-  // cotas publicadas (asBuilt + safe) depois de média/mediana/outlier.
-  // Invariante: quando ambos existem, safeMm ≤ asBuiltMm (mesmo após precisionMm).
+  // cota as-built depois de média/mediana/outlier; seguro preserva o mínimo observado.
+  // Invariante: safeMm ≤ minMm e safeMm ≤ asBuiltMm, sem arredondar o mínimo para cima.
   const [p1, p2, p3] = parsed.mm;
   const sampleMode = sampleModeForMeasureId(id);
-  const result = finalizeTriple(p1, p2, p3, tol, undefined, { sampleMode });
+  const result = finalizeTriple(p1, p2, p3, tol, undefined, { sampleMode, allowNegative });
   const precision = settings.precisionMm;
   /** @type {number|null} */
   let canonicalMm = null;
@@ -525,7 +598,7 @@ export function recordTripleMeasure(
   if (result.ok && result.asBuiltMm != null) {
     canonicalMm = roundToPrecision(result.asBuiltMm, precision);
     if (safePublished != null) {
-      safePublished = Math.min(roundToPrecision(safePublished, precision), canonicalMm);
+      safePublished = Math.min(safePublished, canonicalMm);
     }
   }
   result.asBuiltMm = canonicalMm;
@@ -538,6 +611,9 @@ export function recordTripleMeasure(
     reading1: p1,
     reading2: p2,
     reading3: p3,
+    acquisition: opts.acquisition
+      ? normalizeAcquisition(opts.acquisition, { reading1: p1, reading2: p2, reading3: p3 })
+      : manualAcquisition({ reading1: p1, reading2: p2, reading3: p3 }, sampleMode),
     minMm: result.minMm,
     maxMm: result.maxMm,
     meanMm: result.meanMm,
@@ -606,7 +682,7 @@ export function acceptSpreadMeasure(session, measureId) {
   const settings = session.settings || createProjectSettings();
   const precision = settings.precisionMm;
   const asBuiltMm = roundToPrecision(prev.medianMm, precision);
-  const safeMm = Math.min(roundToPrecision(prev.minMm, precision), asBuiltMm);
+  const safeMm = Math.min(prev.minMm, asBuiltMm);
   /** @type {import('./session.js').MeasureEntry} */
   const entry = {
     ...prev,
@@ -673,6 +749,49 @@ export function markMeasureAbsent(session, measureId, notes = '') {
 }
 
 /**
+ * Registra uma restrição comprovada; o ponto permanece pendente de medição.
+ * Foto anexada à própria etapa ou referência explícita identifica a evidência.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {string} reason
+ * @param {string} [evidenceRef]
+ * @returns {{ ok: boolean, session: import('./session.js').Session, reason?: string }}
+ */
+export function markMeasureUnmeasured(session, measureId, reason, evidenceRef = '') {
+  const id = resolveCanonicalMeasureId(measureId);
+  const prev = session.measures[id] || session.measures[measureId];
+  const reasonText = typeof reason === 'string' ? reason.trim() : '';
+  const evidenceText = typeof evidenceRef === 'string' ? evidenceRef.trim() : '';
+  if (!reasonText)
+    return { ok: false, session, reason: 'Informe por que esta medida não pôde ser coletada.' };
+  const attachments = normalizeAttachments(prev?.attachments);
+  if (!evidenceText && !attachments.length) {
+    return {
+      ok: false,
+      session,
+      reason: 'Anexe uma foto da restrição ou identifique a foto/ponto que a comprova.',
+    };
+  }
+  const entry = emptyMeasureEntry(id, prev?.notes || '', {
+    status: 'unmeasured',
+    unmeasuredReason: reasonText,
+    evidenceRef: evidenceText || null,
+    designMm: prev?.designMm,
+    designFace: prev?.designFace,
+    customLabel: prev?.customLabel,
+    face: prev?.face,
+    instrument: prev?.instrument,
+    attachments,
+    hostWallId: prev?.hostWallId,
+    swing: prev?.swing,
+    plumbDirection: prev?.plumbDirection,
+    planeKind: prev?.planeKind,
+    updatedAt: new Date().toISOString(),
+  });
+  return { ok: true, session: { ...session, measures: { ...session.measures, [id]: entry } } };
+}
+
+/**
  * Remove marcação N/A (ou medir depois) e volta o ponto a pendente (para medir de verdade).
  * @param {import('./session.js').Session} session
  * @param {string} measureId
@@ -681,10 +800,35 @@ export function markMeasureAbsent(session, measureId, notes = '') {
 export function clearMeasureAbsent(session, measureId) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || session.measures[measureId];
-  if (!prev?.notApplicable && !prev?.measureLater && prev?.status !== 'later') return session;
-  const rest = { ...session.measures };
-  delete rest[id];
-  delete rest[measureId];
+  if (
+    !prev?.notApplicable &&
+    prev?.status !== 'absent' &&
+    !prev?.measureLater &&
+    prev?.status !== 'later' &&
+    prev?.status !== 'unmeasured'
+  )
+    return session;
+  const entry = emptyMeasureEntry(id, prev.notes, {
+    acquisition: {
+      schemaVersion: 1,
+      collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
+      sampleMode: sampleModeForMeasureId(id),
+      samples: [],
+    },
+    designMm: prev.designMm,
+    designFace: prev.designFace,
+    customLabel: prev.customLabel,
+    face: prev.face,
+    instrument: prev.instrument,
+    attachments: prev.attachments,
+    hostWallId: prev.hostWallId,
+    swing: prev.swing,
+    plumbDirection: prev.plumbDirection,
+    planeKind: prev.planeKind,
+    updatedAt: new Date().toISOString(),
+  });
+  const rest = { ...session.measures, [id]: entry };
+  if (measureId !== id) delete rest[measureId];
   return { ...session, measures: rest };
 }
 
@@ -696,9 +840,10 @@ export function clearMeasureAbsent(session, measureId) {
  */
 export function isMeasureResolved(entry) {
   if (!entry) return false;
+  if (entry.status === 'unmeasured') return false;
   if (entry.measureLater || entry.status === 'later') return false;
   if (entry.notApplicable || entry.status === 'absent') return true;
-  return entry.asBuiltMm != null && !entry.needsRecollect && entry.status !== 'recollect';
+  return Number.isFinite(entry.asBuiltMm) && !entry.needsRecollect && entry.status === 'ok';
 }
 
 /**
@@ -708,10 +853,11 @@ export function isMeasureResolved(entry) {
  */
 export function classifyMeasureForChecklist(entry) {
   if (!entry) return 'missing';
+  if (entry.status === 'unmeasured') return 'partial';
   if (entry.measureLater || entry.status === 'later') return 'partial';
   if (entry.notApplicable || entry.status === 'absent') return 'absent';
   if (entry.needsRecollect || entry.status === 'recollect') return 'recollect';
-  if (entry.asBuiltMm != null) return 'ok';
+  if (isMeasureResolved(entry)) return 'ok';
   // alguma leitura sem finalizar
   if (
     entry.reading1 != null ||
@@ -734,6 +880,13 @@ export function classifyMeasureForChecklist(entry) {
  * @returns {import('./session.js').MissingChecklist}
  */
 export function buildMissingChecklist(session, measureSteps) {
+  const sinkReports = (session.proSequence || [])
+    .filter((it) => it.kind === 'opening')
+    .filter((it) => it.sinkAssembly)
+    .map((it) => ({ opening: it, report: sinkAssemblySummary(session, it) }));
+  const sinkFields = new Map(
+    sinkReports.flatMap(({ report }) => report.fields.map((field) => [field.id, field]))
+  );
   const steps = Array.isArray(measureSteps) ? measureSteps : [];
   /** @type {import('./session.js').ChecklistItem[]} */
   const missing = [];
@@ -749,7 +902,16 @@ export function buildMissingChecklist(session, measureSteps) {
     if (step.kind && step.kind !== 'measure') continue;
     if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
-    const kind = classifyMeasureForChecklist(entry);
+    const sinkField = sinkFields.get(step.id);
+    const kind = Object.values(session.measureConflicts || {}).some((c) => c.measureId === step.id)
+      ? 'recollect'
+      : sinkField && sinkField.status !== 'measured'
+        ? entry?.status === 'recollect'
+          ? 'recollect'
+          : entry
+            ? 'partial'
+            : 'missing'
+        : classifyMeasureForChecklist(entry);
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
     const item = {
       id: step.id,
@@ -764,10 +926,41 @@ export function buildMissingChecklist(session, measureSteps) {
     else missing.push(item);
   }
 
+  let sinkExtra = 0;
+  for (const { opening, report } of sinkReports) {
+    for (const field of report.fields.filter((f) => f.kind === 'note' && f.status !== 'measured')) {
+      missing.push({
+        id: field.id,
+        title: field.title + ' · falta registro/evidência',
+        kind: 'missing',
+        priority: 2,
+      });
+      sinkExtra++;
+    }
+    for (const presence of report.presencePending) {
+      missing.push({
+        id: report.fields[0]?.id || opening.offsetMeasureId,
+        title: 'Pia ' + opening.order + ' · ' + presence.title,
+        kind: 'missing',
+        priority: 2,
+      });
+      sinkExtra++;
+    }
+    for (const issue of report.issues.filter((i) => sinkFields.get(i.id)?.status === 'measured')) {
+      recollect.push({
+        id: issue.id,
+        title: issue.title + ' · ' + issue.message,
+        kind: 'recollect',
+        priority: 0,
+      });
+      sinkExtra++;
+    }
+  }
   const actionItems = [...recollect, ...partial, ...missing];
-  const total = steps.filter(
-    (s) => s?.id && (!s.kind || s.kind === 'measure') && isSurveyDebtStep(session, s.id)
-  ).length;
+  const total =
+    steps.filter(
+      (s) => s?.id && (!s.kind || s.kind === 'measure') && isSurveyDebtStep(session, s.id)
+    ).length + sinkExtra;
   const complete = actionItems.length === 0 && total > 0;
   let summaryLine;
   if (total === 0) {
@@ -822,4 +1015,33 @@ export function buildFullMeasureChecklist(session, measureSteps) {
   return {
     sections: Array.from(bySection.entries()).map(([section, items]) => ({ section, items })),
   };
+}
+
+function normalizeResolvedRevisionIds(value) {
+  if (
+    !Array.isArray(value) ||
+    value.length > 128 ||
+    value.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9._:-]{1,160}$/.test(id))
+  )
+    throw new Error('Revisões resolvidas inválidas.');
+  return [...new Set(value)];
+}
+
+/** Hydration boundary: legacy plain numeric strings become integer mm once. */
+export function normalizeCanonicalMeasureFields(entry) {
+  const next = { ...entry };
+  for (const key of ['asBuiltMm', 'safeMm', 'finalMm']) {
+    if (!(key in next)) continue;
+    const raw = next[key];
+    if (typeof raw === 'string') {
+      if (!raw.trim()) {
+        next[key] = null;
+        continue;
+      }
+      if (!/^[+-]?\d+(?:\.\d+)?$/.test(raw.trim()))
+        throw new Error('Medida canônica inválida: ' + key);
+      next[key] = canonicalStoredMm(Number(raw));
+    } else next[key] = canonicalStoredMm(raw);
+  }
+  return next;
 }

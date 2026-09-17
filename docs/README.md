@@ -6,11 +6,27 @@
 |---------|-----------|
 | **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — §5 coleta/UX feito 2026-09-05 (P1–P3 históricos fechados) |
 
+## Atualizações de 13 a 16/09/2026
+
+| Documento | Abrangência |
+|---|---|
+| [Registro consolidado da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md) | Pedidos, alterações e referências; escopo por modo e pendências em vermelho |
+| [Implementação de fotos cotadas](IMPLEMENTACAO-FOTOS-COTADAS.md) | Matriz de requisitos, editor, confirmação e persistência |
+| [Ensaio D9 Pro e xAI](ENSAIO-D9-XAI-2026-09-13.md) | Evidência física, disparo remoto, pareamento e indicador de emissão |
+| [Nota técnica de fotos cotadas](NOTA-TECNICA-FOTOS-COTADAS-GROK-IMAGINE.md) | Especificação original e vínculo com o estado implementado |
+| [Revisão integral do percurso](REVISAO-PERCURSO-COLETA-2026-09-14.md) | Ajuda recolhida, layout e cobertura das etapas |
+| [Cores, preparação e cotas](PADRAO-CORES-DESENHOS.md) | Ordem do fluxo e convenções dos desenhos |
+| [Navegação e estado](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md) | Contexto de coleta, fotos e entrada no topo |
+| [Auditoria de estados](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md) | Revisão transversal e evidências de testes |
+| [Fluxo profissional](FLUXO-PROFISSIONAL.md) | Uso do percurso, paredes e elementos |
+
 ## Referência do produto
+
+[Contratos operacionais vigentes](CONTRATOS-OPERACIONAIS.md): schema, acesso, persistência, conflitos, privacidade e navegação.
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** / **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (md + PDF) — ritual de campo (§2), hierarquia, modo, Anotar/Excluir, convenção, checklist de visita |
+| **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** / **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (md + PDF) — ritual de campo (§2), fotos inteligentes, editor/referência, cobertura na revisão e checklist de visita |
 | [DOCUMENTACAO.md](./DOCUMENTACAO.md) | Manual completo do produto e da arquitetura |
 | [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) | Backlog de dívidas conscientes (P1–P3) e já resolvido |
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
@@ -19,6 +35,13 @@
 | [AUDITORIA-COMPLETA-2026-09-06.md](./AUDITORIA-COMPLETA-2026-09-06.md) | Ata da auditoria pós-§5 (HEAD `84f52c6`; 4 bugs de sync/IA, núcleo as-built sólido) |
 | [AUDITORIA-COMPLETA-2026-08-31.md](./AUDITORIA-COMPLETA-2026-08-31.md) | Ata da auditoria (achados daquele momento; D-S5/trena depois commitados) |
 | [tools/tuya-recon/README.md](../tools/tuya-recon/README.md) | Trena D9 Pro BLE: DP 9 = mm. **No PWA** (📡 Trena, Chrome PC + WebAPK celular). HTTPS Tailscale Serve (`npm start`) |
+
+## Como interpretar documentos datados
+
+O comportamento vigente para o usuário está no **? do app**, no
+[GUIA-DE-CAMPO](./GUIA-DE-CAMPO.md) e em [DOCUMENTACAO.md](./DOCUMENTACAO.md), nessa ordem de
+proximidade com o uso. Notas técnicas e auditorias datadas registram decisões e resultados daquele
+momento; números de testes, hashes PWA e limitações descritas nelas não substituem o estado atual.
 
 ## Histórico
 
@@ -37,3 +60,6 @@ npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run au
 **CI e local usam `pwa:check` antes de `npm test`.** Se o grafo ESM mudou, rode `pwa:build` e commite o `sw-precache.js` regenerado junto com o módulo novo — senão `pwa-offline` quebra com "falha de módulo".
 
 Voltar ao [README principal](../README.md).
+# Hierarquia de coleta
+
+[Obra → Cômodo → Projeto](HIERARQUIA-PROJETOS.md): fluxo implementado, identidade, projetos específicos, cortineiros, persistência e limites. A ajuda `?` e o guia de campo cobrem as mesmas funções.

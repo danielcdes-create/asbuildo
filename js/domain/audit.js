@@ -24,6 +24,7 @@ import { buildProElevationModel } from './proElevationModel.js';
 import { stepsFromProSequence, listOpeningWallRuns } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
 import { roundToPrecision } from './units.js';
+import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZones.js';
@@ -155,7 +156,10 @@ export function auditAndRepairSession(session, opts = {}) {
   const safeRecords = (raw) => {
     if (!Array.isArray(raw)) return [];
     return raw.filter((record) => {
-      const safe = record && typeof record === 'object' && isSafeImageDataUrl(record.dataUrl);
+      const safe =
+        record &&
+        typeof record === 'object' &&
+        (isSafeImageDataUrl(record.dataUrl) || isLocalMediaRef(record.dataUrl));
       if (!safe) unsafeMediaCount += 1;
       return safe;
     });
@@ -164,7 +168,11 @@ export function auditAndRepairSession(session, opts = {}) {
   const safeClarifiedPhotos = safeRecords(s.clarifiedPhotos);
   let safeLegacyWidePhoto =
     typeof s.widePhotoDataUrl === 'string' && s.widePhotoDataUrl ? s.widePhotoDataUrl : null;
-  if (safeLegacyWidePhoto && !isSafeImageDataUrl(safeLegacyWidePhoto)) {
+  if (
+    safeLegacyWidePhoto &&
+    !isSafeImageDataUrl(safeLegacyWidePhoto) &&
+    !isLocalMediaRef(safeLegacyWidePhoto)
+  ) {
     unsafeMediaCount += 1;
     safeLegacyWidePhoto = null;
   }
@@ -175,7 +183,14 @@ export function auditAndRepairSession(session, opts = {}) {
     if (!entry || typeof entry !== 'object') continue;
     mediaSafeMeasures[key] = {
       ...entry,
-      attachments: safeRecords(entry.attachments),
+      attachments: Array.isArray(entry.attachments)
+        ? entry.attachments.filter((a) =>
+            typeof a?.measurementPhotoId === 'string' &&
+            /^[A-Za-z0-9._-]{1,160}$/.test(a.measurementPhotoId)
+              ? true
+              : safeRecords([a]).length > 0
+          )
+        : [],
     };
   }
   if (unsafeMediaCount > 0) {
@@ -270,7 +285,30 @@ export function auditAndRepairSession(session, opts = {}) {
     let e = { ...entry, id };
 
     // Coerência status / N/A / recolecta
-    if (e.notApplicable || e.status === 'absent') {
+    if (e.status === 'unmeasured') {
+      e = {
+        ...e,
+        status: 'unmeasured',
+        notApplicable: false,
+        measureLater: false,
+        needsRecollect: false,
+        spreadAccepted: false,
+        asBuiltMm: null,
+        safeMm: null,
+        finalMm: null,
+        reading1: null,
+        reading2: null,
+        reading3: null,
+        minMm: null,
+        maxMm: null,
+        meanMm: null,
+        medianMm: null,
+        spreadMm: null,
+        unmeasuredReason:
+          typeof e.unmeasuredReason === 'string' ? e.unmeasuredReason.trim() || null : null,
+        evidenceRef: typeof e.evidenceRef === 'string' ? e.evidenceRef.trim() || null : null,
+      };
+    } else if (e.notApplicable || e.status === 'absent') {
       if (e.asBuiltMm != null || e.finalMm != null || e.reading1 != null || e.needsRecollect) {
         if (autoFix) {
           e = {
@@ -343,7 +381,7 @@ export function auditAndRepairSession(session, opts = {}) {
             // Mantém invariante safeMm ≤ asBuiltMm após quantizar a canônica.
             let safeFixed = e.safeMm;
             if (safeFixed != null && Number.isFinite(Number(safeFixed))) {
-              const safeRounded = roundToPrecision(Number(safeFixed), settings.precisionMm);
+              const safeRounded = Math.min(Number(safeFixed), e.minMm ?? Infinity);
               safeFixed = Math.min(safeRounded, roundedCanonical);
             }
             e = {
@@ -364,15 +402,12 @@ export function auditAndRepairSession(session, opts = {}) {
           autoFix &&
           e.safeMm != null &&
           Number.isFinite(Number(e.safeMm)) &&
-          Number(e.safeMm) > roundedCanonical
+          Number(e.safeMm) > Math.min(roundedCanonical, e.minMm ?? Infinity)
         ) {
           // safe acima do as-built (legado / quantização parcial) → clamp.
           e = {
             ...e,
-            safeMm: Math.min(
-              roundToPrecision(Number(e.safeMm), settings.precisionMm),
-              roundedCanonical
-            ),
+            safeMm: Math.min(Number(e.safeMm), e.minMm ?? Infinity, roundedCanonical),
           };
           fixedCount++;
           findings.push({

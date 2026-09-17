@@ -25,9 +25,9 @@
  *   turnDeg: number,
  *   turnDirection: 'left'|'right',
  *   heightMeasureId: string|null,
- *   ceilingDrop: null | { startMeasureId: string, endMeasureId: string, depthMeasureId: string, projectionMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
+ *   ceilingDrop: null | { horizontalOrigin?:'left'|'right', startMeasureId: string, endMeasureId: string, depthMeasureId: string, projectionMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
  *   plumb: null | { deltaMeasureId: string, heightMeasureId: string },
- *   baseboard: null | { heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
+ *   baseboard: null | { horizontalOrigin?:'left'|'right', heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
  *   sectorId?: string|null,
  *   segments?: import('./spatialLayout.js').WallSegment[],
  * }} ProWallItem
@@ -38,15 +38,23 @@
  *   typeId: string,
  *   order: number,
  *   hostWallId: string,
+ *   horizontalOrigin?: 'left'|'right',
  *   offsetMeasureId: string,
  *   endOffsetMeasureId: string,
  *   dimMeasureIds: Record<string, string>,
  *   position3d?: import('./wallPosition.js').WallPosition|null,
+ *   sinkAssembly?: import('./sinkAssembly.js').SinkAssembly|null,
  * }} ProOpeningItem
  *
  * @typedef {ProWallItem|ProOpeningItem} ProSequenceItem
  */
 
+import { frontOffset, wallFaceFrame, routeIsCounterClockwise } from './wallFrame.js';
+import {
+  sinkAssemblyMeasureIds,
+  sinkAssemblySteps,
+  normalizeSinkAssembly,
+} from './sinkAssembly.js';
 import { buildDimStepsForInstance } from './elementCatalog.js';
 import {
   WALL_TECHNICAL_TYPES,
@@ -228,6 +236,7 @@ export function addProOpening(session, typeId, hostWallId) {
     typeId: /** @type {ProOpeningItem['typeId']} */ (typeId),
     order,
     hostWallId,
+    horizontalOrigin: 'left',
     offsetMeasureId: `pro_${typeId}_${order}_offset`,
     endOffsetMeasureId: `pro_${typeId}_${order}_end_offset`,
     dimMeasureIds,
@@ -288,7 +297,16 @@ export function measureIdsOfItem(item) {
     }
     return ids.filter((id) => typeof id === 'string');
   }
-  return openingMeasureQueue(item);
+  return [
+    ...new Set([
+      item.offsetMeasureId,
+      item.endOffsetMeasureId,
+      ...Object.values(item.dimMeasureIds || {}),
+      ...wallPositionIds(item.position3d),
+      ...openingMeasureQueue(item),
+      ...sinkAssemblyMeasureIds(item),
+    ]),
+  ].filter(Boolean);
 }
 
 /**
@@ -299,6 +317,8 @@ export function measureIdsOfItem(item) {
  * @returns {string[]}
  */
 export function openingMeasureQueue(item) {
+  if (item.typeId === 'sink' && item.sinkAssembly)
+    return sinkAssemblySteps(item).map((step) => step.id);
   const technical = Boolean(WALL_TECHNICAL_TYPES[item.typeId]);
   const ids = technical ? wallPositionIds(item.position3d) : [item.offsetMeasureId];
   if (!technical && item.endOffsetMeasureId) ids.push(item.endOffsetMeasureId);
@@ -306,6 +326,7 @@ export function openingMeasureQueue(item) {
     if (typeof id === 'string' && id) ids.push(id);
   }
   if (!technical) ids.push(...wallPositionIds(item.position3d));
+  if (item.typeId === 'sink') ids.push(...sinkAssemblyMeasureIds(item));
   return [...new Set(ids)];
 }
 
@@ -439,6 +460,7 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
         ...it,
         ceilingDrop: enabled
           ? {
+              horizontalOrigin: /** @type {const} */ ('left'),
               startMeasureId: `pro_wall_${it.order}_ceiling_drop_start`,
               endMeasureId: `pro_wall_${it.order}_ceiling_drop_end`,
               depthMeasureId: `pro_wall_${it.order}_ceiling_drop_depth`,
@@ -463,6 +485,7 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
         ...it,
         baseboard: enabled
           ? {
+              horizontalOrigin: /** @type {const} */ ('left'),
               startMeasureId: `pro_wall_${it.order}_baseboard_start`,
               endMeasureId: `pro_wall_${it.order}_baseboard_end`,
               heightMeasureId: `pro_wall_${it.order}_baseboard_height`,
@@ -929,6 +952,7 @@ export function walkProSequence(session) {
 
   /** @type {ProPositionedOpening[]} */
   const openings = [];
+  const ccw = routeIsCounterClockwise(session);
   for (const op of openingItems) {
     const hostSeg = wallSegments.find((s) => s.id === op.hostWallId);
     /** @type {Record<string, number|null>} */
@@ -950,6 +974,7 @@ export function walkProSequence(session) {
       });
       continue;
     }
+    const frame = wallFaceFrame(hostSeg, ccw);
     if (op.position3d) {
       const host = /** @type {ProWallItem} */ (
         sequenceOf(session).find((it) => it.id === op.hostWallId)
@@ -963,16 +988,7 @@ export function walkProSequence(session) {
       );
       const x = box.base.x ?? box.target.x;
       const y = box.base.z ?? box.target.z;
-      const normalHeading =
-        hostSeg.heading +
-        (points.reduce((sum, p, i) => {
-          const q = points[(i + 1) % points.length];
-          return sum + p.x * q.y - q.x * p.y;
-        }, 0) >= 0
-          ? 90
-          : -90);
-      const along = headingVector(hostSeg.heading),
-        normal = headingVector(normalHeading);
+      const { normalHeading, along, normal } = frame;
       openings.push({
         id: op.id,
         typeId: op.typeId,
@@ -981,11 +997,11 @@ export function walkProSequence(session) {
         point:
           x != null && y != null
             ? {
-                x: hostSeg.from.x + along.dx * x + normal.dx * y,
-                y: hostSeg.from.y + along.dy * x + normal.dy * y,
+                x: frame.origin.x + along.dx * x + normal.dx * y,
+                y: frame.origin.y + along.dy * x + normal.dy * y,
               }
             : null,
-        wallHeading: hostSeg.heading,
+        wallHeading: frame.heading,
         normalHeading,
         depthMm: size.depth,
         positioned3d: true,
@@ -995,7 +1011,12 @@ export function walkProSequence(session) {
       });
       continue;
     }
-    const offsetMm = resolveMm(session, op.offsetMeasureId);
+    const offsetMm = frontOffset(
+      op,
+      resolveMm(session, op.offsetMeasureId),
+      openingBoxSize(op, session.measures).width,
+      hostSeg.mm
+    );
     if (offsetMm == null) {
       openings.push({
         id: op.id,
@@ -1016,15 +1037,15 @@ export function walkProSequence(session) {
           ? `Deslocamento (${Math.round(offsetMm)} mm) maior que a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
           : null;
     const clampedMm = Math.min(Math.max(offsetMm, 0), hostSeg.mm);
-    const { dx, dy } = headingVector(hostSeg.heading);
-    const point = { x: hostSeg.from.x + dx * clampedMm, y: hostSeg.from.y + dy * clampedMm };
+    const { dx, dy } = frame.along;
+    const point = { x: frame.origin.x + dx * clampedMm, y: frame.origin.y + dy * clampedMm };
     openings.push({
       id: op.id,
       typeId: op.typeId,
       hostWallId: op.hostWallId,
       offsetMm,
       point,
-      wallHeading: hostSeg.heading,
+      wallHeading: frame.heading,
       dimsMm,
       warning,
     });
@@ -1033,6 +1054,7 @@ export function walkProSequence(session) {
   for (const wall of sequenceOf(session).filter((it) => it.kind === 'wall')) {
     const segment = wallSegments.find((seg) => seg.id === wall.id);
     if (!segment) continue;
+    const frame = wallFaceFrame(segment, ccw);
     for (const detail of /** @type {const} */ (['ceilingDrop', 'baseboard'])) {
       const config = wall[detail]?.position3d;
       if (!config) continue;
@@ -1045,16 +1067,7 @@ export function walkProSequence(session) {
       );
       const x = box.base.x,
         y = box.base.z;
-      const normalHeading =
-        segment.heading +
-        (points.reduce((sum, p, i) => {
-          const q = points[(i + 1) % points.length];
-          return sum + p.x * q.y - q.x * p.y;
-        }, 0) >= 0
-          ? 90
-          : -90);
-      const along = headingVector(segment.heading),
-        normal = headingVector(normalHeading);
+      const { normalHeading, along, normal } = frame;
       openings.push({
         id: wall.id + ':' + detail,
         typeId: detail === 'ceilingDrop' ? 'ceiling_drop' : 'baseboard',
@@ -1063,11 +1076,11 @@ export function walkProSequence(session) {
         point:
           x != null && y != null
             ? {
-                x: segment.from.x + along.dx * x + normal.dx * y,
-                y: segment.from.y + along.dy * x + normal.dy * y,
+                x: frame.origin.x + along.dx * x + normal.dx * y,
+                y: frame.origin.y + along.dy * x + normal.dy * y,
               }
             : null,
-        wallHeading: segment.heading,
+        wallHeading: frame.heading,
         normalHeading,
         depthMm: size.depth,
         positioned3d: true,
@@ -1236,6 +1249,7 @@ export const PRO_MANAGED_MODULE_IDS = [
  * @returns {boolean}
  */
 export function isProSequenceItemStepId(id) {
+  if (/^proo_sink_\d+_sink_/.test(id)) return true;
   return (
     /^pro_wall_\d+_/.test(id) ||
     PRO_OPENING_TYPE_IDS.some((type) => id.startsWith('pro_' + type + '_'))
@@ -1253,7 +1267,7 @@ function wallLengthStep(wall) {
     kind: 'measure',
     title: `Parede ${wall.order} — comprimento`,
     why: `Segmento ${wall.order} do percurso livre (Modo Profissional). O ângulo/sentido de giro até a próxima parede é definido separadamente, na timeline.`,
-    how: 'Face a face acabada (Cint) em 3 alturas da mesma parede: NPA/rodapé, bancada (~90 cm) e aéreos (~140–150 cm). Parede fora de prumo e barriga são variação real — o mínimo é o que a corrida precisa caber.',
+    how: 'Olhando a parede de frente pelo interior, meça do canto esquerdo ao direito, face a face acabada (Cint), em 3 alturas da mesma parede: NPA/rodapé, bancada (~90 cm) e aéreos (~140–150 cm). Parede fora de prumo e barriga são variação real — o mínimo é o que a corrida precisa caber.',
     toolTip:
       'Não meça o mesmo lugar 3 vezes. Três alturas no mesmo pano. Só recolete se um valor estiver absurdo.',
     unit: 'mm',
@@ -1294,7 +1308,7 @@ function ceilingDropSteps(wall) {
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: início`,
       why: 'Posição horizontal do gesso nesta parede. Início e fim usam o mesmo canto de referência; a largura é calculada por fim menos início.',
-      how: 'Meça na horizontal, do início da parede até onde começa o gesso. Se começa no próprio canto, informe 0. Use o mesmo sentido do comprimento da parede.',
+      how: `Olhe a parede de frente pelo interior. Meça desde o canto ${cd.horizontalOrigin === 'right' ? 'direito (referência original importada)' : 'esquerdo'} até a primeira borda do gesso. Se começa nesse canto, informe 0. Não use a direção do percurso como referência.`,
       toolTip: 'Trena ao longo da parede. 3 leituras.',
       unit: 'mm',
       required: false,
@@ -1305,7 +1319,7 @@ function ceilingDropSteps(wall) {
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: fim`,
       why: 'A largura do rebaixo será fim menos início. Exemplo: início 500 mm e fim 2500 mm resultam em largura 2000 mm.',
-      how: 'Meça na horizontal, do MESMO início da parede até onde termina o gesso. Não informe só a largura. Se ocupa a parede toda, informe o comprimento da parede.',
+      how: `Desde o MESMO canto ${cd.horizontalOrigin === 'right' ? 'direito' : 'esquerdo'}, meça até a outra borda do gesso. Não informe só a largura. Se ocupa a parede toda, informe o comprimento da parede.`,
       toolTip: 'Trena ao longo da parede. 3 leituras.',
       unit: 'mm',
       required: false,
@@ -1354,7 +1368,7 @@ function baseboardSteps(wall) {
       kind: /** @type {const} */ ('measure'),
       title: `Parede ${wall.order} — rodapé: ${index === 0 ? 'início' : 'fim'} do trecho`,
       why: 'Localiza o rodapé nesta parede, inclusive quando ocupa apenas parte dela.',
-      how: 'Meça desde o início da parede até esta extremidade do rodapé. Use a mesma origem para início e fim. Se começa no canto de origem, registre 0.',
+      how: `Parede vista de frente pelo interior: meça desde o canto ${b.horizontalOrigin === 'right' ? 'direito (referência original importada)' : 'esquerdo'} até esta extremidade do rodapé. Use o mesmo canto para as duas extremidades. Registre 0 se encostar nesse canto.`,
       toolTip:
         'Trena ao longo da parede. Fim deve ser maior que início e não ultrapassar o comprimento da parede.',
       unit: /** @type {const} */ ('mm'),
@@ -1426,18 +1440,22 @@ function plumbSteps(wall) {
  * @returns {import('./guide.js').GuideStep[]}
  */
 function openingSteps(op, hostWall) {
+  if (op.typeId === 'sink' && op.sinkAssembly) return sinkAssemblySteps(op);
   const label = OPENING_LABEL[op.typeId] || op.typeId;
   if (WALL_TECHNICAL_TYPES[op.typeId])
     return [...wallPositionSteps(label + ' ' + op.order, op.position3d), ...technicalSizeSteps(op)];
   const hostLabel = hostWall ? `Parede ${hostWall.order}` : 'parede-anfitriã';
+  const side = op.horizontalOrigin === 'right' ? 'direito' : 'esquerdo';
+  const edge = op.horizontalOrigin === 'right' ? 'direita' : 'esquerda';
+  const other = op.horizontalOrigin === 'right' ? 'esquerdo' : 'direito';
   /** @type {import('./guide.js').GuideStep} */
   const offsetStep = {
     id: op.offsetMeasureId,
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: `${label} ${op.order} — do início da ${hostLabel} até esta borda`,
-    why: `Distância do início da ${hostLabel} até a borda mais próxima de ${label} ${op.order}. A outra borda até o outro canto é o próximo ponto — os dois trechos + o vão fecham a parede.`,
-    how: `Do início da ${hostLabel} (mesmo ponto de referência usado para medi-la) até a borda de ${label} ${op.order} mais perto desse início, ao longo da parede.`,
+    title: `${label} ${op.order} — canto ${side} da ${hostLabel} até a borda ${edge}`,
+    why: `Olhando de frente pelo interior: canto ${side} da ${hostLabel} até a borda ${edge} de ${label} ${op.order}. A outra borda até o outro canto é o próximo ponto — os dois trechos + o vão fecham a parede.`,
+    how: `Olhe a ${hostLabel} de frente, pelo interior do ambiente. Meça do canto ${side} até a borda ${edge} de ${label} ${op.order}. A ordem de caminhada não muda esquerda e direita desta vista.`,
     toolTip: 'Trena de 5 m ou D9 Pro, ao longo da parede. 3 leituras.',
     unit: 'mm',
     required: true,
@@ -1448,9 +1466,9 @@ function openingSteps(op, hostWall) {
     id: op.endOffsetMeasureId,
     section: 'A. Planta baixa',
     kind: 'measure',
-    title: `${label} ${op.order} — da outra borda até o outro canto da ${hostLabel}`,
+    title: `${label} ${op.order} — da outra borda até o canto ${other} da ${hostLabel}`,
     why: `Trecho que faltava: da borda oposta de ${label} ${op.order} até o canto seguinte da ${hostLabel}. Início + vão + este trecho = comprimento da parede. Não invente — meça.`,
-    how: `Da outra extremidade de ${label} ${op.order} (a mais longe do início da ${hostLabel}) até o canto seguinte, ao longo da mesma parede.`,
+    how: `Da borda oposta de ${label} ${op.order} até o canto ${other}, olhando a mesma parede de frente pelo interior.`,
     toolTip: 'Trena ao longo da parede: batente/vão → canto oposto. 3 leituras.',
     unit: 'mm',
     required: true,
@@ -1471,7 +1489,8 @@ function openingSteps(op, hostWall) {
   }
   dimSteps.push(
     ...hostedExtraSteps(op),
-    ...wallPositionSteps(label + ' ' + op.order, op.position3d)
+    ...wallPositionSteps(label + ' ' + op.order, op.position3d),
+    ...sinkAssemblySteps(op)
   );
   return op.endOffsetMeasureId
     ? [offsetStep, endOffsetStep, ...dimSteps]
@@ -1773,6 +1792,7 @@ function normalizeCeilingDropGroup(raw, order) {
   return group
     ? {
         ...group,
+        horizontalOrigin: raw.horizontalOrigin === 'right' ? 'right' : 'left',
         position3d: normalizeWallPosition(raw.position3d),
         projectionMeasureId:
           typeof raw.projectionMeasureId === 'string' && raw.projectionMeasureId
@@ -1844,6 +1864,7 @@ export function normalizeProSequence(raw) {
         typeId: /** @type {ProOpeningItem['typeId']} */ (typeId),
         order,
         hostWallId: rec.hostWallId,
+        horizontalOrigin: rec.horizontalOrigin === 'right' ? 'right' : 'left',
         offsetMeasureId:
           typeof rec.offsetMeasureId === 'string'
             ? rec.offsetMeasureId
@@ -1857,6 +1878,9 @@ export function normalizeProSequence(raw) {
             ? { .../** @type {Record<string,string>} */ (rec.dimMeasureIds) }
             : {},
         position3d: normalizeWallPosition(rec.position3d),
+        ...(typeId === 'sink' && rec.sinkAssembly
+          ? { sinkAssembly: normalizeSinkAssembly(rec.sinkAssembly, rec.id) }
+          : {}),
       });
     }
   }
@@ -1871,7 +1895,15 @@ function normalizeBaseboardGroup(raw) {
   for (const key of ['startMeasureId', 'endMeasureId']) {
     if (typeof rec?.[key] === 'string' && rec[key].trim()) base[key] = rec[key].trim();
   }
-  return base ? { ...base, position3d: normalizeWallPosition(rec?.position3d) } : base;
+  return base
+    ? {
+        ...base,
+        horizontalOrigin: /** @type {'left'|'right'} */ (
+          rec?.horizontalOrigin === 'right' ? 'right' : 'left'
+        ),
+        position3d: normalizeWallPosition(rec?.position3d),
+      }
+    : base;
 }
 
 /** @param {ProOpeningItem} op @returns {import('./guide.js').GuideStep[]} */
@@ -1962,7 +1994,11 @@ export function configureProPosition(session, itemId, detail = null, axis = null
         ...stripMeasureIds(session, [position[axis].measureId]),
         currentStepId: session.currentStepId,
       };
-      position = { ...position, [axis]: { ...position[axis], ...config } };
+      position = {
+        ...position,
+        ...(axis === 'x' ? { referenceMigrated: false } : {}),
+        [axis]: { ...position[axis], ...config },
+      };
     }
   }
   const proSequence = sequenceOf(session).map((item) =>
@@ -2088,4 +2124,64 @@ export function pendingOpeningMeasureIds(session, itemId) {
       resolveMm(session, id) == null
     );
   });
+}
+
+/** Explicit user correction of an imported route reference, retaining the measured values.
+ * @param {import('./session.js').Session} session @param {string} itemId @param {string|null} [detail] */
+export function adoptFrontLeftReading(session, itemId, detail = null) {
+  const found = findPositionSubject(session, itemId, detail);
+  const p = found?.subject.position3d;
+  if (!found || !p?.referenceMigrated || p.x.reference !== 'end') return { ok: false, session };
+  const position3d = {
+    ...p,
+    referenceMigrated: false,
+    x: {
+      ...p.x,
+      reference: 'start',
+      anchor: /** @type {'min'|'center'|'max'} */ (
+        p.x.anchor === 'max' ? 'min' : p.x.anchor === 'min' ? 'max' : 'center'
+      ),
+    },
+  };
+  return {
+    ok: true,
+    session: {
+      ...session,
+      proSequence: sequenceOf(session).map((it) =>
+        it.id !== itemId
+          ? it
+          : detail
+            ? { ...it, [detail]: { ...found.subject, position3d } }
+            : { ...it, position3d }
+      ),
+    },
+  };
+}
+
+/** Resolve the owning wall from the selected measure, never from the last wall in the route.
+ * @param {import('./session.js').Session} session
+ * @param {string|null|undefined} measureId
+ * @returns {ProWallItem|null}
+ */
+export function proWallForMeasure(session, measureId) {
+  if (!measureId) return null;
+  const sequence = sequenceOf(session);
+  for (const item of sequence) {
+    if (item.kind === 'wall') {
+      const ids = [
+        item.lengthMeasureId,
+        ...[
+          ...wallDetailMeasureIds(item, 'height'),
+          ...wallDetailMeasureIds(item, 'ceilingDrop'),
+          ...wallDetailMeasureIds(item, 'baseboard'),
+          ...wallDetailMeasureIds(item, 'plumb'),
+        ],
+      ];
+      if (ids.includes(measureId)) return item;
+    } else if (openingMeasureQueue(item).includes(measureId)) {
+      const wall = sequence.find((w) => w.kind === 'wall' && w.id === item.hostWallId);
+      return wall?.kind === 'wall' ? wall : null;
+    }
+  }
+  return null;
 }

@@ -1,3 +1,5 @@
+import { drawingLegendHtml } from './drawingLegend.js';
+import { buildSpatialElements } from '../domain/spatialElements.js';
 /**
  * Painéis da revisão: cota de storage + perímetro (D-P6 / D-S1 / D-G1).
  */
@@ -156,15 +158,20 @@ function renderProPerimeterPanel(el, session, proWalls) {
  */
 export function renderFloorPlanPanel(el, session, measureSteps) {
   if (!el) return;
+  const legend = el.ownerDocument?.getElementById('review-drawing-legend');
+  if (legend) legend.innerHTML = drawingLegendHtml();
   const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (proWalls.length) {
-    el.innerHTML = generateProFloorPlanSvg(walkProSequence(session), { theme: currentSvgTheme() });
+    el.innerHTML = generateProFloorPlanSvg(walkProSequence(session), {
+      theme: currentSvgTheme(),
+      spatial: buildSpatialElements(session),
+    });
     return;
   }
   const layout = buildFloorPlanLayout(session);
   const openings = listUnpositionedOpenings(session, measureSteps);
   const positioned = listPositionedOpenings(session, measureSteps);
-  el.innerHTML = generateFloorPlanSvg(layout, openings, { positioned });
+  el.innerHTML = generateFloorPlanSvg(layout, openings, { positioned, theme: currentSvgTheme() });
 }
 
 /**

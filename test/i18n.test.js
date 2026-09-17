@@ -29,6 +29,7 @@ import {
   tQtyLabel,
   tMeasureLabel,
   tAxisWord,
+  measurementPhotoText,
 } from '../js/domain/i18n.js';
 import { exportHumanReport } from '../js/domain/export.js';
 import { createSession } from '../js/domain/session.js';
@@ -277,5 +278,15 @@ describe('I18N-01 lexicon e localização', () => {
     assert.match(text, /Convention:/i);
     assert.match(text, /Int \(Lint/);
     assert.doesNotMatch(text, /Relatório de as-built/);
+  });
+
+  it('measurementPhotoText traduz o editor de cotas e prefixos parciais em en-US', () => {
+    assert.equal(measurementPhotoText('Concluir edição', 'pt-BR'), 'Concluir edição');
+    assert.equal(measurementPhotoText('Concluir edição', 'en-US'), 'Finish editing');
+    assert.equal(
+      measurementPhotoText('Conflito: usar variante 2', 'en-US'),
+      'Conflict: use variant 2'
+    );
+    assert.equal(measurementPhotoText(null, 'en-US'), null);
   });
 });

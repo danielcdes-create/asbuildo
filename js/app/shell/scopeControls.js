@@ -36,6 +36,7 @@ import {
 } from '../../domain/profiles.js';
 import { GUIDE_STEPS, proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
 import { PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
+import { isFocusedProject } from '../../domain/surveyProjects.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -95,7 +96,10 @@ export function createScopeControls(api) {
     for (const og of [...sel.querySelectorAll('optgroup')]) {
       if (!og.querySelector('option')) og.remove();
     }
-    const inertSuffix = ' — não se aplica no Profissional';
+    const inertSuffix =
+      locale() === 'en-US'
+        ? ' — not applicable in Professional mode'
+        : ' — não se aplica no Profissional';
     for (const opt of sel.options) {
       if (!builtinValues.has(opt.value)) continue;
       // NUNCA cachear o texto base a partir de opt.textContent: quem
@@ -108,7 +112,11 @@ export function createScopeControls(api) {
       // (já no idioma certo, seja ele quem for).
       const wasSuffixed = opt.dataset.inertSuffixed === '1';
       let base = opt.textContent || '';
-      if (wasSuffixed && base.endsWith(inertSuffix)) base = base.slice(0, -inertSuffix.length);
+      if (wasSuffixed)
+        base = base.replace(
+          / — (não se aplica no Profissional|not applicable in Professional mode)$/,
+          ''
+        );
       const inert = isPro && profileIsInertInPro(opt.value);
       opt.disabled = inert;
       opt.textContent = inert ? `${base}${inertSuffix}` : base;
@@ -116,7 +124,7 @@ export function createScopeControls(api) {
     }
     if (customs.length) {
       const group = document.createElement('optgroup');
-      group.label = 'Perfis personalizados';
+      group.label = locale() === 'en-US' ? 'Custom profiles' : 'Perfis personalizados';
       for (const p of customs) {
         const opt = document.createElement('option');
         opt.value = p.id;
@@ -174,7 +182,11 @@ export function createScopeControls(api) {
       summary.classList.add('hidden');
     }
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
-    if (details) details.open = mode === 'list';
+    if (details) {
+      details.open = mode === 'list';
+      details.hidden = false;
+      details.classList.remove('hidden');
+    }
     // Painel de modo: destaque visual do modo ativo
     const panel = $('capture-mode-panel');
     if (panel) {
@@ -185,6 +197,7 @@ export function createScopeControls(api) {
 
   /** @param {'wizard'|'list'|'pro'} mode */
   function onSetCaptureModeDom(mode) {
+    if (mode === 'pro' && isFocusedProject(getSession())) return;
     // Sair do Modo Profissional com percurso já inserido esconde TODAS as
     // paredes/aberturas da sequência (o funil volta ao catálogo estático) —
     // nada é apagado, mas na tela some tudo, e em campo isso parece perda
@@ -232,7 +245,10 @@ export function createScopeControls(api) {
   function renderSurveySketch(containerId, scope, idPrefix) {
     const el = $(containerId);
     if (!el) return;
-    el.innerHTML = generateSurveySketchSvg(scope, { idPrefix });
+    el.innerHTML = generateSurveySketchSvg(scope, {
+      idPrefix,
+      theme: document.body.classList.contains('sun-mode') ? 'sun' : 'dark',
+    });
   }
 
   function onSaveCustomProfile() {
@@ -304,6 +320,42 @@ export function createScopeControls(api) {
     const scope = session.surveyScope;
     const loc = locale();
     const isPro = session.guideViewMode === 'pro';
+    const english = loc === 'en-US';
+    const mode = session.guideViewMode;
+    const copy =
+      mode === 'wizard'
+        ? {
+            label: english ? 'Initial checklist' : 'Roteiro inicial',
+            help: english
+              ? 'Sets the measurements requested by the guided survey. Optional adjustments are below.'
+              : 'Define as medidas pedidas no passo a passo. Os ajustes de itens e quantidades são opcionais.',
+            ai: english ? 'Suggest checklist adjustments' : 'Sugerir ajustes no roteiro',
+          }
+        : mode === 'pro'
+          ? {
+              label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
+              help: english
+                ? 'Suggests additional checks. Add walls, openings and their details along the route; confirm other items when collecting.'
+                : 'Sugere verificações complementares. Paredes, aberturas e detalhes são adicionados no percurso; os demais itens são confirmados durante a coleta.',
+              ai: english ? 'Suggest additional items' : 'Sugerir itens complementares',
+            }
+          : {
+              label: english
+                ? 'Suggestion reference (optional)'
+                : 'Referência para sugestões (opcional)',
+              help: english
+                ? 'Organizes suggested items. Choose and add what exists during collection; suggested counts do not confirm presence.'
+                : 'Organiza os itens sugeridos. Escolha e adicione o que existe durante a coleta; as quantidades sugeridas não confirmam presença.',
+              ai: english ? 'Suggest items to check' : 'Sugerir itens para conferir',
+            };
+    const label = $('scope-profile-label');
+    if (label) label.textContent = copy.label;
+    for (const id of ['scope-mode-help', 'profile-mode-help']) {
+      const help = $(id);
+      if (help) help.textContent = copy.help;
+    }
+    const purpose = $('ai-mode-purpose');
+    if (purpose) purpose.textContent = copy.ai;
     fillProfileSelect(scope.profileId || 'generic', isPro);
     const cfgProfileEl = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
     if (cfgProfileEl) cfgProfileEl.value = scope.profileId || 'generic';
@@ -325,7 +377,9 @@ export function createScopeControls(api) {
       // P1-5 da auditoria de UX). A ressalva vai neste texto, não num hint
       // solto: o “i” de #info-lbl-cfg-profile explica o papel do perfil.
       desc.textContent = isPro
-        ? `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`
+        ? english
+          ? `${base} — in Professional mode, add walls and openings along the route. This checklist covers additional items.`
+          : `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`
         : base;
     }
     const delBtn = /** @type {HTMLButtonElement|null} */ ($('btn-delete-custom-profile'));
@@ -520,32 +574,27 @@ export function createScopeControls(api) {
         // número. O resumo some quantos "pontos numéricos" viriam do resto
         // do escopo (fotos/segurança/MEP/pilar/acabamentos/extras), sem
         // contar paredes/aberturas.
-        sum.textContent = `~${n} pontos numéricos fora da planta (fotos, segurança, MEP, pilar, acabamentos, extras). Paredes e aberturas: quantas o ambiente tiver, definidas ao percorrer no guia.`;
+        sum.textContent = english
+          ? `~${n} additional measurement points (photos, safety, MEP, columns, finishes and extras). Add the actual walls and openings along the route.`
+          : `~${n} pontos numéricos fora da planta (fotos, segurança, MEP, pilar, acabamentos, extras). Paredes e aberturas: quantas o ambiente tiver, definidas ao percorrer no guia.`;
       } else {
         const q = scope.quantities || {};
         const bits = [];
         // "largura" é dimensão (medida por vão de parede), não objeto contável —
         // fica embutida na contagem de pontos (~N), não listada ao lado de
         // porta/janela (achado §3.2 da UX spec: não misturar dimensão com módulo).
-        if (scope.modules.core) bits.push(`${q.wall || 1} parede(s)`);
-        if (scope.modules.door) bits.push(`${q.door || 1} porta(s)`);
-        if (scope.modules.window) bits.push(`${q.window || 1} janela(s)`);
-        if (scope.modules.extras) bits.push(`${q.custom || 1} extra(s)`);
-        sum.textContent = `~${n} pontos numéricos${bits.length ? ` · ${bits.join(', ')}` : ''}. Numeração anti-horária desde a entrada; alturas do NPA↑. Foto ≠ lista automática.`;
+        if (scope.modules.core) bits.push(`${q.wall || 1} ${english ? 'wall(s)' : 'parede(s)'}`);
+        if (scope.modules.door) bits.push(`${q.door || 1} ${english ? 'door(s)' : 'porta(s)'}`);
+        if (scope.modules.window)
+          bits.push(`${q.window || 1} ${english ? 'window(s)' : 'janela(s)'}`);
+        if (scope.modules.extras)
+          bits.push(`${q.custom || 1} ${english ? 'extra(s)' : 'extra(s)'}`);
+        sum.textContent = english
+          ? `~${n} measurement points${bits.length ? ` · ${bits.join(', ')}` : ''}. Counterclockwise from the entrance; heights from finished floor level. A photo does not automatically define the checklist.`
+          : `~${n} pontos numéricos${bits.length ? ` · ${bits.join(', ')}` : ''}. Numeração anti-horária desde a entrada; alturas do NPA↑. Foto ≠ lista automática.`;
       }
     }
-    if (isPro) {
-      // O croqui normal ilustra CONTAGENS fixas (paredes/portas/janelas do
-      // escopo) — em modo pro essas contagens não existem ainda (só nascem
-      // ao inserir na sequência), então mostrar "Parede 1…4 · 1 porta(s)"
-      // aqui contradiria a nota acima ("definidas ao percorrer no guia").
-      // A convenção em si (origem na entrada, sentido anti-horário) continua
-      // valendo — só a ilustração numérica muda pra uma explicação em texto.
-      const sketchEl = $('survey-sketch');
-      if (sketchEl) sketchEl.innerHTML = '';
-    } else {
-      renderSurveySketch('survey-sketch', scope, 'intake');
-    }
+    renderSurveySketch('survey-sketch', scope, 'intake');
   }
 
   return {

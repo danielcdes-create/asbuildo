@@ -1,0 +1,412 @@
+import { surveyProjectText } from './surveyProjectI18n.js';
+import { stablePhotoJson } from './photoDimensionMerge.js';
+/** Projects are purposes within a location. The session owns the physical evidence.
+ * IDs, never names or list positions, own project measurements. Room geometry is shared.
+ */
+export const PROJECT_KINDS = {
+  room: 'Levantamento completo',
+  niche: 'Nicho para guarda-roupa',
+  wall: 'Parede ou trecho',
+  sink: 'Armário sob a pia',
+  curtain: 'Cortina de tecido',
+  blind: 'Persiana',
+};
+export const CEILING_KINDS = {
+  unknown: 'Ainda não conferido',
+  none: 'Sem forro',
+  lining: 'Forro sem cortineiro',
+  recess: 'Cortineiro embutido existente',
+  planned: 'Forro / cortineiro futuro',
+};
+const safeId = (v) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
+const clean = (v, max = 160) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const count = (v) => Math.max(0, Math.min(12, Math.floor(Number(v) || 0)));
+const stamp = (value) => (Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : '');
+const nextStamp = (value) =>
+  new Date(Math.max(Date.now(), (Date.parse(value) || 0) + 1)).toISOString();
+const initial = () => ({
+  id: 'whole',
+  name: PROJECT_KINDS.room,
+  kind: 'room',
+  archived: false,
+  ceiling: 'unknown',
+  mounting: 'unknown',
+  openingCount: 0,
+  obstacleCount: 0,
+  notes: '',
+  updatedAt: '',
+  reviewedShared: '',
+  installationVerified: false,
+});
+
+export function normalizeProjectState(source = {}) {
+  const byId = new Map();
+  for (const raw of Array.isArray(source.surveyProjects) ? source.surveyProjects : []) {
+    if (!raw || !safeId(raw.id) || !Object.hasOwn(PROJECT_KINDS, raw.kind)) continue;
+    const p = {
+      id: raw.id,
+      name: clean(raw.name) || PROJECT_KINDS[raw.kind],
+      kind: raw.id === 'whole' ? 'room' : raw.kind,
+      archived: raw.id === 'whole' ? false : raw.archived === true,
+      ceiling: Object.hasOwn(CEILING_KINDS, raw.ceiling) ? raw.ceiling : 'unknown',
+      mounting: ['inside', 'outside', 'ceiling'].includes(raw.mounting) ? raw.mounting : 'unknown',
+      openingCount: count(raw.openingCount),
+      obstacleCount: count(raw.obstacleCount),
+      notes: clean(raw.notes, 4000),
+      updatedAt: stamp(raw.updatedAt),
+      reviewedShared: clean(raw.reviewedShared, 20000),
+      installationVerified: raw.installationVerified === true,
+      guideViewMode: ['wizard', 'list', 'pro'].includes(raw.guideViewMode)
+        ? raw.guideViewMode
+        : undefined,
+      currentStepId: clean(raw.currentStepId, 200) || null,
+    };
+    const old = byId.get(p.id);
+    if (!old || p.updatedAt >= old.updatedAt) byId.set(p.id, p);
+  }
+  if (!byId.has('whole')) byId.set('whole', initial());
+  const surveyProjects = [...byId.values()];
+  const activeProjectId = surveyProjects.some((p) => p.id === source.activeProjectId && !p.archived)
+    ? source.activeProjectId
+    : 'whole';
+  return {
+    surveyProjects,
+    activeProjectId,
+    locationKind: source.locationKind === 'work' ? 'work' : 'room',
+  };
+}
+
+export function activeSurveyProject(session) {
+  const state = normalizeProjectState(session);
+  return state.surveyProjects.find((p) => p.id === state.activeProjectId);
+}
+export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
+export const projectMeasureId = (project, field) => `target_${project.id}_${field}`;
+
+export function updateSurveyProject(session, patch) {
+  const state = normalizeProjectState(session);
+  const p = activeSurveyProject(state);
+  // Identity and kind are immutable: changing an objective creates a new project.
+  const updatedAt = nextStamp(p.updatedAt);
+  const next = { ...p, ...patch, id: p.id, kind: p.kind, updatedAt };
+  if (
+    ('ceiling' in patch && patch.ceiling !== p.ceiling) ||
+    ('mounting' in patch && patch.mounting !== p.mounting)
+  )
+    next.installationVerified = false;
+  return {
+    ...session,
+    ...normalizeProjectState({
+      ...state,
+      surveyProjects: state.surveyProjects.map((row) => (row.id === p.id ? next : row)),
+    }),
+  };
+}
+
+export function selectSurveyProject(session, id) {
+  const state = normalizeProjectState(session);
+  const next = state.surveyProjects.find((p) => p.id === id && !p.archived);
+  if (!next)
+    throw new Error(
+      surveyProjectText(
+        'Projeto não pertence a este local ou está arquivado.',
+        session.settings?.locale
+      )
+    );
+  const saved = updateSurveyProject(session, {
+    currentStepId: session.currentStepId,
+    guideViewMode: session.guideViewMode,
+  });
+  return {
+    ...saved,
+    activeProjectId: id,
+    currentStepId: next.currentStepId || null,
+    guideViewMode:
+      next.kind === 'room'
+        ? next.guideViewMode || 'list'
+        : next.guideViewMode === 'wizard'
+          ? 'wizard'
+          : 'list',
+    stage: 'intake',
+  };
+}
+
+export function restoreSurveyProject(session, id) {
+  const state = normalizeProjectState(session);
+  const found = state.surveyProjects.find((p) => p.id === id);
+  if (!found)
+    throw new Error(
+      surveyProjectText('Projeto não pertence a este local.', session.settings?.locale)
+    );
+  return {
+    ...session,
+    ...state,
+    surveyProjects: state.surveyProjects.map((p) =>
+      p.id === id ? { ...p, archived: false, updatedAt: nextStamp(p.updatedAt) } : p
+    ),
+  };
+}
+
+export function addSurveyProject(session, { name, kind }) {
+  if (!clean(name))
+    throw new Error(
+      surveyProjectText(
+        'Dê um nome ao projeto, como “Guarda-roupa da suíte”.',
+        session.settings?.locale
+      )
+    );
+  if (!Object.hasOwn(PROJECT_KINDS, kind))
+    throw new Error(surveyProjectText('Escolha um objetivo válido.', session.settings?.locale));
+  const state = normalizeProjectState(session);
+  const id = `p_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+  const p = {
+    ...initial(),
+    id,
+    name: clean(name),
+    kind,
+    openingCount: ['curtain', 'blind'].includes(kind) ? 1 : 0,
+    updatedAt: new Date().toISOString(),
+  };
+  return selectSurveyProject(
+    { ...session, ...state, surveyProjects: [...state.surveyProjects, p] },
+    id
+  );
+}
+
+export function mergeProjectState(base, other, writer) {
+  const a = normalizeProjectState(base),
+    b = normalizeProjectState(other);
+  // Stable union: independent creations survive concurrent writes. Recent archive wins.
+  const rows = new Map();
+  for (const p of [...a.surveyProjects, ...b.surveyProjects]) {
+    const old = rows.get(p.id);
+    if (
+      !old ||
+      p.updatedAt > old.updatedAt ||
+      (p.updatedAt === old.updatedAt && JSON.stringify(p) > JSON.stringify(old))
+    )
+      rows.set(p.id, p);
+  }
+  return normalizeProjectState({ ...writer, surveyProjects: [...rows.values()] });
+}
+
+/** Shared evidence stays in the room; projects acknowledge the actual values, not a copy. */
+export function sharedMeasurementSignature(session) {
+  const entries = Object.entries(session.measures || {})
+    .filter(([id]) => !id.startsWith('target_'))
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (!entries.length) return '[]';
+  const data = stablePhotoJson([
+    entries.map(([id, m]) => {
+      const { updatedAt: _updatedAt, ...evidence } = m;
+      return [id, evidence];
+    }),
+    Object.values(session.measureConflicts || {}).filter((c) => !c.measureId.startsWith('target_')),
+  ]);
+  // Four independent 32-bit streams: fixed size regardless of survey length.
+  const hashes = [2166136261, 2246822507, 3266489909, 668265263];
+  for (let i = 0; i < data.length; i++)
+    for (let j = 0; j < hashes.length; j++)
+      hashes[j] = Math.imul(hashes[j] ^ data.charCodeAt(i), 16777619 + 2 * j);
+  return 'v2:' + hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+export function projectReviewWarnings(session) {
+  const p = activeSurveyProject(session);
+  if (p.kind === 'room') return [];
+  const warnings = [];
+  if (['curtain', 'blind'].includes(p.kind)) {
+    if (p.ceiling === 'unknown') warnings.push('Conferir existência de forro e cortineiro.');
+    if (p.mounting === 'unknown')
+      warnings.push('Definir instalação: no vão, fora do vão ou no teto.');
+    if (!p.installationVerified)
+      warnings.push(
+        'Conferir suporte de fixação, interferências e acesso para manutenção nas notas do projeto.'
+      );
+    if (p.ceiling === 'planned')
+      warnings.push(
+        'Forro/cortineiro futuro: dimensões de projeto nas notas; conferir novamente após execução.'
+      );
+  }
+  const sig = sharedMeasurementSignature(session);
+  if (sig !== '[]' && sig !== p.reviewedShared)
+    warnings.push('Há medidas compartilhadas do local a conferir neste projeto.');
+  return warnings.map((text) => surveyProjectText(text, session.settings?.locale));
+}
+
+/** Each position is an independent measured point, with its own three real readings. */
+export function projectSteps(session) {
+  const p = activeSurveyProject(session);
+  if (p.kind === 'room') return null;
+  const fields = [];
+  const add = (key, title, how) => fields.push([key, title, how]);
+  const triple = (key, title, positions) =>
+    positions.forEach((pos, i) =>
+      add(
+        `${key}_${i + 1}`,
+        `${title} — ${pos}`,
+        `Meça ${title.toLowerCase()} na posição ${pos}. Registre três leituras reais deste mesmo ponto.`
+      )
+    );
+  triple('width', p.kind === 'curtain' ? 'Largura da parede' : 'Largura disponível', [
+    'baixo',
+    'meio',
+    'alto',
+  ]);
+  triple(
+    'height',
+    ['curtain', 'blind'].includes(p.kind) ? 'Pé-direito até o teto existente' : 'Altura disponível',
+    ['esquerda', 'centro', 'direita']
+  );
+  if (['niche', 'sink', 'blind'].includes(p.kind))
+    triple('depth', 'Profundidade livre', ['esquerda', 'centro', 'direita']);
+  if (['niche', 'wall', 'blind'].includes(p.kind)) {
+    add(
+      'diagonal_a',
+      'Diagonal inferior esquerda → superior direita',
+      'Meça entre os limites do trecho. Compare as duas diagonais para conferir o esquadro.'
+    );
+    add(
+      'diagonal_b',
+      'Diagonal inferior direita → superior esquerda',
+      'Use os mesmos quatro limites da outra diagonal.'
+    );
+    add(
+      'plumb',
+      'Desvio de prumo',
+      'Meça o maior afastamento em relação à vertical e anote direção e posição.'
+    );
+  }
+  if (['niche', 'wall', 'curtain'].includes(p.kind)) {
+    add(
+      'baseboard_height',
+      'Altura do rodapé',
+      'Do piso acabado ao topo do rodapé. Se não houver, marque N/A.'
+    );
+    add('baseboard_depth', 'Projeção do rodapé', 'Da face da parede até a borda do rodapé.');
+  }
+  if (p.kind === 'sink') {
+    triple('stone_underside', 'Altura até a face inferior da pedra', [
+      'esquerda',
+      'centro',
+      'direita',
+    ]);
+    for (const [key, name] of [
+      ['bowl', 'Cuba'],
+      ['trap', 'Sifão'],
+      ['pipe', 'Tubulações'],
+      ['support', 'Apoio da pedra'],
+    ]) {
+      add(
+        `${key}_x`,
+        `${name} — posição horizontal`,
+        'Do limite esquerdo do projeto à borda esquerda do elemento.'
+      );
+      add(`${key}_y`, `${name} — altura da borda inferior`, 'Do piso acabado à borda inferior.');
+      add(
+        `${key}_width`,
+        `${name} — largura ocupada`,
+        'Meça o espaço total ocupado; fotografe a referência.'
+      );
+      add(
+        `${key}_depth`,
+        `${name} — projeção em profundidade`,
+        'Da parede de fundo até a parte mais avançada. Reserve acesso para manutenção nas notas.'
+      );
+    }
+  }
+  if (['curtain', 'blind'].includes(p.kind)) {
+    add(
+      'rail_height',
+      'Altura de fixação existente',
+      'Do piso acabado à fixação existente. Se a instalação for futura, marque não medido e escreva a previsão nas notas.'
+    );
+    add(
+      'clearance',
+      'Afastamento livre para tecido / mecanismo',
+      'Considere puxadores, peitoril, painel de TV, ar-condicionado e móveis.'
+    );
+    add(
+      'retraction_left',
+      'Espaço de recolhimento à esquerda',
+      'Espaço livre sem obstruir abertura ou circulação.'
+    );
+    add(
+      'retraction_right',
+      'Espaço de recolhimento à direita',
+      'Confira o volume recolhido e o lado do comando/motor nas notas.'
+    );
+    if (['lining', 'recess'].includes(p.ceiling))
+      triple('lining_height', 'Altura piso → face inferior do forro', [
+        'esquerda',
+        'centro',
+        'direita',
+      ]);
+    if (p.ceiling === 'recess') {
+      triple('recess_length', 'Comprimento livre do cortineiro', ['frente', 'meio', 'fundo']);
+      triple('recess_width', 'Largura livre do cortineiro', ['esquerda', 'centro', 'direita']);
+      triple('recess_depth', 'Profundidade vertical do cortineiro', [
+        'esquerda',
+        'centro',
+        'direita',
+      ]);
+    }
+  }
+  for (const [family, n, label] of [
+    ['opening', p.openingCount, 'Porta/janela'],
+    ['obstacle', p.obstacleCount, 'Obstáculo'],
+  ]) {
+    for (let i = 1; i <= n; i++) {
+      const title = `${label} ${i}`;
+      add(
+        `${family}_${i}_x`,
+        `${title} — distância à esquerda`,
+        'Do limite esquerdo do projeto até a borda esquerda do elemento.'
+      );
+      add(
+        `${family}_${i}_y`,
+        `${title} — altura inferior`,
+        'Do piso acabado até a borda inferior.'
+      );
+      add(
+        `${family}_${i}_width`,
+        `${title} — largura`,
+        'Largura total ocupada. Identifique o elemento nas notas e na foto.'
+      );
+      add(`${family}_${i}_height`, `${title} — altura`, 'Altura total do elemento.');
+      add(
+        `${family}_${i}_projection`,
+        `${title} — projeção / abertura`,
+        'Maior avanço para dentro do ambiente, incluindo porta/folha aberta.'
+      );
+    }
+  }
+  return fields.map(([key, title, how]) => ({
+    id: projectMeasureId(p, key),
+    kind: 'measure',
+    section: p.name,
+    title,
+    how,
+    why: `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
+    toolTip:
+      'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo.',
+    unit: 'mm',
+    required: true,
+    defaultFace: 'int',
+    image: null,
+  }));
+}
+
+export function projectReportContext(session) {
+  const p = activeSurveyProject(session);
+  return {
+    locationKind: normalizeProjectState(session).locationKind,
+    projectId: p.id,
+    projectName: p.name,
+    objective: surveyProjectText(PROJECT_KINDS[p.kind], session.settings?.locale),
+    ceiling: surveyProjectText(CEILING_KINDS[p.ceiling], session.settings?.locale),
+    mounting: p.mounting,
+    notes: p.notes,
+    warnings: projectReviewWarnings(session),
+  };
+}

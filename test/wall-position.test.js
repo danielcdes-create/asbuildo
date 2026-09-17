@@ -189,7 +189,7 @@ it('planta usa o eixo da parede anfitriã e a profundidade, inclusive após uma 
   });
   const op = walkProSequence(s).openings[0];
   assert.ok(Math.abs(op.point.x - 4800) < 0.01);
-  assert.ok(Math.abs(op.point.y - 300) < 0.01);
+  assert.ok(Math.abs(op.point.y - 3700) < 0.01);
   assert.deepEqual(op.point3d, { x: 300, z: 200, y: 900 });
   assert.equal(op.depthMm, 100);
 });

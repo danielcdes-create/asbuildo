@@ -8,6 +8,7 @@
 import { updateProjectSettings, createProjectSettings } from './settings.js';
 import { auditAndRepairSession } from './audit.js';
 import { hasWidePhoto } from './sessionPhotos.js';
+import { isFocusedProject } from './surveyProjects.js';
 
 /**
  * Grava o id da etapa ativa do guia (sobrevive a F5 / reabrir ambiente).
@@ -35,6 +36,7 @@ export function setCurrentStepId(session, stepId) {
  * @returns {import('./session.js').Session}
  */
 export function setGuideViewMode(session, mode) {
+  if (mode === 'pro' && isFocusedProject(session)) return session;
   const next = mode === 'list' ? 'list' : mode === 'pro' ? 'pro' : 'wizard';
   return { ...session, guideViewMode: next };
 }

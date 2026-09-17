@@ -36,7 +36,7 @@ Testes de regressão cobrem retorno à parede, posições de rodapé no reload, 
 
 ## Refinamento da tela de parede
 
-A elevação permanece visível após salvar uma medida: o foco vai para o título da parede, sem saltar para os controles de canto. Na coleta, as cotas ficam em “Cotas e conferência”, com contadores de pendências/conflitos; o relatório continua incluindo a legenda completa. A localização na planta pode ser expandida quando necessário.
+Ao sair de uma coleta, o aplicativo retorna ao contexto da parede correspondente com a tela no topo. A elevação permanece disponível no cartão; não há salto automático para o título ou para os controles de canto. Na coleta, as cotas ficam em “Cotas e conferência”, com contadores de pendências/conflitos; o relatório continua incluindo a legenda completa. A localização na planta pode ser expandida quando necessário.
 
 Toque em um elemento desenhado ou use Tab e Enter/Espaço para abrir sua coleta. O aplicativo retoma os campos numéricos pendentes, preservando medidas salvas e ignorando notas e campos marcados como não aplicáveis. Se não há pendências, abre a edição de posição. Ao terminar, retorna à mesma parede.
 
@@ -45,3 +45,9 @@ Os elementos e cantos usam duas colunas com alvos de toque de pelo menos 48 px. 
 ### Orientação durante a medição
 
 O contador dos elementos hospedados identifica também a parede (por exemplo, Parede 1 — Janela 1). Durante uma fila de coleta, o formulário informa qual medida abrirá após confirmar a atual. A indicação acompanha a fila restante e desaparece no último campo ou fora dessa fila. Não altera a ordem das medidas nem os dados já registrados.
+
+## Padrões atuais de interface
+
+Preparação e segurança e os requisitos para planejar precedem o percurso. Explicações e resumo do ambiente ficam recolhidos. Submedidas pendentes usam fonte vermelha; os desenhos mantêm a cor semântica de cada categoria e as cotas afastadas do segmento. No Escopo, Itens complementares trata o que fica fora do percurso; o menu avançado de quantidades não aparece.
+
+A atualização da mesma tela mantém a posição. Entrar em outra coleta/tela começa no topo; atalhos explícitos levam ao início da seção. Referências: [mudanças da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md) e [navegação e estado](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).

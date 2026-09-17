@@ -222,7 +222,7 @@ describe('walkProSequence — ângulos de borda (0°, perto de 180°)', () => {
 });
 
 describe('walkProSequence — projeção de abertura na parede-anfitriã', () => {
-  it('offset 0: ponto cai exatamente no início da parede', () => {
+  it('offset 0: ponto cai exatamente no canto esquerdo da vista frontal', () => {
     let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [{ mm: 4000 }]);
     const wallId = s.proSequence[0].id;
     const op = addProOpening(s, 'door', wallId);
@@ -230,11 +230,11 @@ describe('walkProSequence — projeção de abertura na parede-anfitriã', () =>
     s = recordTripleMeasure(s, op.item.offsetMeasureId, 0, 0, 0).session;
     const r = walkProSequence(s);
     const opening = r.openings.find((o) => o.id === op.item.id);
-    assert.deepEqual(opening.point, { x: 0, y: 0 });
+    assert.deepEqual(opening.point, { x: 4000, y: 0 });
     assert.equal(opening.warning, null);
   });
 
-  it('offset = comprimento da parede: ponto cai no fim da parede, sem aviso', () => {
+  it('offset = comprimento da parede: ponto cai no canto direito da vista frontal, sem aviso', () => {
     let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [{ mm: 4000 }]);
     const wallId = s.proSequence[0].id;
     const op = addProOpening(s, 'window', wallId);
@@ -242,7 +242,7 @@ describe('walkProSequence — projeção de abertura na parede-anfitriã', () =>
     s = recordTripleMeasure(s, op.item.offsetMeasureId, 4000, 4000, 4000).session;
     const r = walkProSequence(s);
     const opening = r.openings.find((o) => o.id === op.item.id);
-    assert.deepEqual(opening.point, { x: 4000, y: 0 });
+    assert.deepEqual(opening.point, { x: 0, y: 0 });
     assert.equal(opening.warning, null);
   });
 
@@ -256,7 +256,7 @@ describe('walkProSequence — projeção de abertura na parede-anfitriã', () =>
     const opening = r.openings.find((o) => o.id === op.item.id);
     assert.equal(opening.offsetMm, 5000); // valor bruto preservado
     assert.ok(opening.warning); // mas sinalizado
-    assert.deepEqual(opening.point, { x: 4000, y: 0 }); // ponto desenhado é clampado ao fim da parede
+    assert.deepEqual(opening.point, { x: 0, y: 0 }); // ponto desenhado é clampado ao fim da parede
   });
 
   it('parede-anfitriã ainda sem leitura: abertura não é posicionada (point:null)', () => {

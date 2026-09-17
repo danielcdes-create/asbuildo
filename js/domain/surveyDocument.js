@@ -4,8 +4,10 @@
  * de ofício, interferências). Folha: não importa session.js.
  */
 
+import { sinkAssemblySummary } from './sinkAssembly.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
+import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -146,10 +148,10 @@ export function normalizeDatum(raw) {
  * @returns {number|null}
  */
 export function normalizeFinishedFloorThicknessMm(raw) {
-  if (raw == null || raw === '') return null;
+  if (raw == null || (typeof raw === 'string' && !raw.trim())) return null;
   const n = typeof raw === 'number' ? raw : Number(raw);
   if (!Number.isFinite(n) || n < 0) return null;
-  return n;
+  return Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null;
 }
 
 /**
@@ -499,7 +501,68 @@ export function sessionHasBoundPhoto(session) {
  * @returns {TradeCompleteness}
  */
 export function buildTradeCompleteness(session, _measureSteps = []) {
+  const conflictItems = Object.values(session.measureConflicts || {}).map((c) => ({
+    id: c.id,
+    title: 'Conflito de medida: ' + c.measureId,
+    ok: false,
+    stepId: c.measureId,
+  }));
   const doc = applySurveyDocument(session);
+  const target = projectSteps(session);
+  if (target) {
+    const p = activeSurveyProject(session);
+    const items = [
+      { id: 'surveyType', title: 'Tipo de medição', ok: Boolean(doc.surveyType), stepId: null },
+      {
+        id: 'workFloor',
+        title: 'Estado do piso',
+        ok: Boolean(doc.workCondition.floor),
+        stepId: null,
+      },
+      {
+        id: 'targetOrigin',
+        title: 'Limites e origem do projeto registrados nas notas',
+        ok: Boolean(p.notes),
+        stepId: null,
+      },
+      {
+        id: 'boundPhoto',
+        title: 'Foto do local anexada',
+        ok: hasWidePhoto(session) || sessionHasBoundPhoto(session),
+        stepId: null,
+      },
+      ...target.map((step) => {
+        const m = session.measures?.[step.id];
+        return {
+          id: step.id,
+          title: step.title,
+          ok: Boolean(
+            m &&
+            !m.needsRecollect &&
+            (m.notApplicable || m.status === 'absent' || (m.status === 'ok' && m.asBuiltMm != null))
+          ),
+          stepId: step.id,
+        };
+      }),
+      ...projectReviewWarnings(session).map((title, i) => ({
+        id: `project_review_${i}`,
+        title,
+        ok: false,
+        stepId: null,
+      })),
+    ];
+    items.push(...conflictItems);
+    const complete = items.every((item) => item.ok);
+    return {
+      items,
+      complete,
+      planningReady: complete,
+      status: /** @type {CompletenessStatus} */ (complete ? 'planning_ready' : 'draft'),
+      summaryLine: complete
+        ? `Projeto ${p.name}: conferência de campo completa.`
+        : `Projeto ${p.name}: ${items.filter((item) => !item.ok).length} pendência(s) de campo/referência.`,
+    };
+  }
   const measures = session?.measures || {};
   const boundPhoto = hasWidePhoto(session) || sessionHasBoundPhoto(session);
   const hasDatum = Boolean(
@@ -560,6 +623,17 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     },
   ];
 
+  const sinkOpenings = (session?.proSequence || [])
+    .filter((it) => it.kind === 'opening')
+    .filter((it) => it.sinkAssembly);
+  if (sinkOpenings.length)
+    items.push({
+      id: 'sinkAssembly',
+      title: 'Conjuntos de pia: medidas, presença e evidências completas',
+      ok: sinkOpenings.every((it) => sinkAssemblySummary(session, it).complete),
+      stepId: null,
+    });
+  items.push(...conflictItems);
   const missing = items.filter((it) => !it.ok);
   const planningReady = missing.length === 0;
   const fieldComplete = planningReady || (doc.surveyType && doc.workCondition.floor && hasDatum);

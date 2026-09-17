@@ -206,7 +206,7 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
       const pillarRow = page.locator('.free-guide-add-row[data-count-key="pillar"]');
       await assert.doesNotReject(pillarRow.waitFor({ state: 'visible' }));
       const statusBefore = await pillarRow.locator('.free-guide-add-row-status').textContent();
-      assert.match(statusBefore || '', /nenhum/i);
+      assert.match(statusBefore || '', /disponível/i);
 
       await pillarRow.click();
       await page.waitForSelector('#guide-step-view:not(.hidden)', { timeout: 5000 });
@@ -238,6 +238,9 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
 
       await page.click('.free-guide-add summary');
       const fridgeRow = page.locator('.free-guide-add-row[data-count-key="fridge"]');
+      await fridgeRow.click(); // Adesão explícita: perfil sugerido não conta como coleta.
+      await page.click('#btn-back-to-list');
+      await page.click('.free-guide-add summary');
       await fridgeRow.click(); // 1 -> 2 (teto)
       await page.waitForSelector('#guide-step-view:not(.hidden)', { timeout: 5000 });
 
@@ -325,7 +328,7 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
       await page.waitForSelector('#info-lbl-cfg-profile:not(.hidden)', { timeout: 5000 });
       const text = await page.textContent('#info-lbl-cfg-profile');
       assert.match(text || '', /Modo Profissional/i);
-      assert.match(text || '', /escolha aqui/i);
+      assert.match(text || '', /itens|verifica[çc][õo]es complementares/i);
     } finally {
       await page.close();
     }

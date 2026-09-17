@@ -1,3 +1,6 @@
+import { segmentLabelPosition } from './drawingLayout.js';
+import { drawingColor } from './drawingPalette.js';
+import { planViewOrigin, planOriginSvg } from './measurementReference.js';
 // @ts-check
 /**
  * SVG puro (sem DOM) da planta horizontal do Modo Profissional — desenha o
@@ -15,17 +18,9 @@
 
 import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
 import { OPENING_LABEL } from './proSequence.js';
-import { headingVector } from './floorPlanLayout.js';
+import { headingVector, computeBounds } from './floorPlanLayout.js';
 
 /** @type {Record<string, string>} */
-const TYPE_COLOR = {
-  door: '#3ecf8e',
-  window: '#3d9cf0',
-  niche: '#f0b93d',
-  curtain: '#c98af0',
-  sink: '#48b9b1',
-  counter: '#e6ad61',
-};
 /** @type {Record<string, string>} */
 const TYPE_LABEL = {
   ...OPENING_LABEL,
@@ -48,8 +43,8 @@ const TYPE_LABEL = {
 const PALETTES = {
   dark: {
     bg: '#1a2332',
-    room: '#243044',
-    roomStroke: '#e8eef6',
+    room: drawingColor('floor') + '18',
+    roomStroke: drawingColor('wall'),
     label: '#3d9cf0',
     entry: '#3ecf8e',
     title: '#e8eef6',
@@ -59,8 +54,8 @@ const PALETTES = {
   },
   sun: {
     bg: '#ffffff',
-    room: '#f4f4f4',
-    roomStroke: '#0a0a0a',
+    room: drawingColor('floor', 'sun') + '18',
+    roomStroke: drawingColor('wall', 'sun'),
     label: '#0052cc',
     entry: '#0a7a3d',
     title: '#0a0a0a',
@@ -74,7 +69,7 @@ const PALETTES = {
  * Croqui de partida (zero paredes medidas): origem na entrada + sentido
  * anti-horário. Substitui o placeholder "Nenhuma parede com leitura" — o
  * usuário precisa ver ONDE começar, não um retângulo vazio.
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', spatial?: import('./spatialElements.js').SpatialElementsModel }} [opts]
  * @returns {string}
  */
 export function generateProStarterSketchSvg(opts = {}) {
@@ -84,20 +79,20 @@ export function generateProStarterSketchSvg(opts = {}) {
   const ox = Math.round(W * 0.22);
   const oy = Math.round(H * 0.58);
   const ex = Math.round(W * 0.78);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
   <style>
-    .pfp-bg { fill: ${pal.bg}; }
-    .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
-    .pfp-hint { fill: ${pal.footerText}; font: 11px "Segoe UI", system-ui, sans-serif; }
-    .pfp-entry { fill: ${pal.entry}; }
-    .pfp-ghost { stroke: ${pal.label}; stroke-width: 2.5; stroke-dasharray: 7 5; fill: none; stroke-linecap: round; }
-    .pfp-arrow { fill: ${pal.label}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-hint { fill: ${pal.footerText}; font: 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-ghost { stroke: ${pal.label}; stroke-width: 2.5; stroke-dasharray: 7 5; fill: none; stroke-linecap: round; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-arrow { fill: ${pal.label}; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="22" text-anchor="middle">Comece pela Parede 1</text>
   <circle class="pfp-entry" cx="${ox}" cy="${oy}" r="6"/>
   <text fill="${pal.entry}" x="${ox}" y="${oy + 22}" text-anchor="middle" font-size="11" font-weight="700" font-family="Segoe UI, system-ui, sans-serif">ENTRADA</text>
-  <line class="pfp-ghost" x1="${ox}" y1="${oy}" x2="${ex}" y2="${oy}"/>
+  <line class="pfp-ghost" style="stroke:${pal.roomStroke}" x1="${ox}" y1="${oy}" x2="${ex}" y2="${oy}"/>
   <polygon class="pfp-arrow" points="${ex},${oy} ${ex - 12},${oy - 6} ${ex - 12},${oy + 6}"/>
   <text class="pfp-title" x="${Math.round((ox + ex) / 2)}" y="${oy - 14}" text-anchor="middle" font-size="13">P1 →</text>
   <path class="pfp-ghost" d="M ${ox + 36} ${oy - 8} A 26 26 0 0 0 ${ox + 62} ${oy - 34}"/>
@@ -126,7 +121,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     );
   }
 
-  const titleH = 26;
+  const titleH = 42;
   /** @type {string[]} */
   const footerLines = [];
   if (walkResult.hasInteriorGap) {
@@ -158,11 +153,14 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     );
   }
   const footerH = footerLines.length ? 30 * footerLines.length + 10 : 0;
-  const pad = 20;
+  const pad = 34;
 
   // A planta mostra apenas o que já foi medido. A antiga extensão fantasma
   // da próxima parede parecia uma segunda cópia do último trecho no celular.
-  const t = fitTransform(walkResult.boundsMm, W, H - titleH - footerH, pad);
+  const bounds = opts.spatial?.volumes.length
+    ? computeBounds([...walkResult.points, ...opts.spatial.volumes.flatMap((v) => v.footprint)])
+    : walkResult.boundsMm;
+  const t = fitTransform(bounds, W, H - titleH - footerH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const pts = walkResult.points.map((p) => toSvg(p, shiftedT));
   const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
@@ -172,17 +170,15 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   );
 
   const labels = walkResult.wallSegments.map((w) => {
-    const mid = toSvg(w.midpoint, shiftedT);
-    const dx = mid.x - center.x;
-    const dy = mid.y - center.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const offset = 13;
-    const lx = mid.x + (dx / len) * offset;
-    const ly = mid.y + (dy / len) * offset;
-    const isEntry = w.order === 1;
-    return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="${
-      isEntry ? 'pfp-label pfp-entry' : 'pfp-label'
-    }">P${w.order} · ${escapeXml(fmtMm(w.mm))}</text>`;
+    const label = 'P' + w.order + ' · ' + fmtMm(w.mm);
+    const pos = segmentLabelPosition(
+      toSvg(w.from, shiftedT),
+      toSvg(w.to, shiftedT),
+      center,
+      label,
+      { width: W, top: titleH, bottom: H - footerH }
+    );
+    return `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="pfp-label">${escapeXml(label)}</text>`;
   });
 
   const entrySeg = walkResult.wallSegments.find((w) => w.order === 1);
@@ -201,12 +197,19 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   // posição, sem inventar tamanho.
   const FALLBACK_HALF_MARK_MM = 120;
   const openingMarks = walkResult.openings
-    .filter((o) => o.point)
+    .filter(
+      (o) =>
+        o.point &&
+        !opts.spatial?.volumes.some(
+          (v) => v.key === o.id || (v.detail === 'sinkAssembly' && v.itemId === o.id)
+        ) &&
+        !opts.spatial?.pending.some((v) => v.detail === 'sinkAssembly' && v.itemId === o.id)
+    )
     .map((o) => {
       const point = /** @type {{x:number,y:number}} */ (o.point);
       const widthMm =
         o.dimsMm.width ?? o.dimsMm.opening_width ?? o.dimsMm.outer ?? o.dimsMm.length ?? null;
-      const color = TYPE_COLOR[o.typeId] || pal.roomStroke;
+      const color = drawingColor(o.typeId, opts.theme);
       const label = TYPE_LABEL[o.typeId] || o.typeId;
       if (o.positioned3d && widthMm != null && widthMm > 0 && o.depthMm != null && o.depthMm > 0) {
         const along = headingVector(o.wallHeading),
@@ -315,27 +318,52 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   </foreignObject>`
     : '';
 
+  const volumeMarks = (opts.spatial?.volumes || [])
+    .map((v) => {
+      const pts = v.footprint
+        .map((p) => toSvg(p, shiftedT))
+        .map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1))
+        .join(' ');
+      const color = drawingColor(v.typeId, opts.theme);
+      return (
+        '<polygon class="pfp-element-footprint" data-shared-source="' +
+        escapeXml(v.key) +
+        '" points="' +
+        pts +
+        '" fill="' +
+        color +
+        '" fill-opacity="0.35" stroke="' +
+        color +
+        '" stroke-width="1.5"><title>' +
+        escapeXml(v.label) +
+        ' · cadastro único</title></polygon>'
+      );
+    })
+    .join('');
   const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
   <style>
-    .pfp-bg { fill: ${pal.bg}; }
-    .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
-    .pfp-label { fill: ${pal.label}; font: 700 13px "Segoe UI", system-ui, sans-serif; }
-    .pfp-entry { fill: ${pal.entry}; }
-    .pfp-entry-dot { fill: ${pal.entry}; }
-    .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
-    .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
-    .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-label { fill: ${pal.title}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry-dot { fill: ${pal.entry}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
+  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.footerText}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
   <polygon class="pfp-room" points="${poly}"/>
   ${gapMark}
+  ${volumeMarks}
   ${openingMarks.join('\n  ')}
   ${entryMark}
   ${labels.join('\n  ')}
+  ${planOriginSvg(toSvg(planViewOrigin(walkResult.points), shiftedT), pal.footerText)}
   ${footer}
 </svg>`;
 }

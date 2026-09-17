@@ -1,3 +1,4 @@
+import { drawingColor } from '../js/domain/drawingPalette.js';
 /**
  * Gera ilustrações SVG simples e padronizadas para cada etapa do guia.
  * Estilo: flat, fundo escuro do app, setas de cota, leigo-friendly.
@@ -10,7 +11,7 @@ const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'gu
 mkdirSync(outDir, { recursive: true });
 
 const BG = '#1a2332';
-const STROKE = '#8b9cb3';
+const STROKE = drawingColor('wall');
 const ACCENT = '#3d9cf0';
 const ACCENT2 = '#3ecf8e';
 const FILL = '#243044';
@@ -32,7 +33,7 @@ function label(x, y, text, opts = {}) {
   const size = opts.size || 15;
   const anchor = opts.anchor || 'middle';
   const weight = opts.weight || '600';
-  return `<text x="${x}" y="${y}" fill="${fill}" font-family="Segoe UI, system-ui, sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(text)}</text>`;
+  return `<text x="${x}" y="${y}" fill="${fill}" stroke="${BG}" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}">${escapeXml(text)}</text>`;
 }
 
 function escapeXml(s) {
@@ -156,14 +157,14 @@ const illustrations = {
 
   pillar_width: svg(`
     ${label(320, 36, 'Pilar — largura', { size: 18 })}
-    <rect x="240" y="80" width="160" height="200" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <rect x="240" y="80" width="160" height="200" fill="${drawingColor('structure')}22" stroke="${drawingColor('structure')}" stroke-width="4"/>
     ${dimH(240, 400, 300, 'largura')}
     ${label(320, 180, 'Pilar', { size: 16, fill: MUTED })}
   `),
 
   pillar_depth: svg(`
     ${label(320, 36, 'Pilar — profundidade', { size: 18 })}
-    <rect x="220" y="90" width="200" height="120" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <rect x="220" y="90" width="200" height="120" fill="${drawingColor('structure')}22" stroke="${drawingColor('structure')}" stroke-width="4"/>
     ${dimV(450, 90, 210, 'profundidade')}
     ${label(320, 155, 'Pilar', { size: 16, fill: MUTED })}
     ${label(320, 300, 'Quanto o pilar “entra” no ambiente', { size: 13, fill: MUTED })}
@@ -172,7 +173,7 @@ const illustrations = {
   pillar_to_wall: svg(`
     ${label(320, 36, 'Pilar → parede adjacente', { size: 18 })}
     <rect x="80" y="80" width="20" height="220" fill="${STROKE}"/>
-    <rect x="280" y="120" width="100" height="140" fill="${FILL}" stroke="${STROKE}" stroke-width="3"/>
+    <rect x="280" y="120" width="100" height="140" fill="${drawingColor('structure')}22" stroke="${drawingColor('structure')}" stroke-width="3"/>
     ${dimH(100, 280, 190, 'distância')}
     ${label(330, 195, 'pilar', { size: 13, fill: MUTED })}
     ${label(90, 320, 'parede', { size: 12, fill: MUTED, anchor: 'start' })}
@@ -190,13 +191,17 @@ const illustrations = {
   `),
 
   diagonal: svg(`
-    ${label(320, 36, 'Diagonal do ambiente (esquadro)', { size: 18 })}
-    <rect x="120" y="80" width="400" height="220" fill="none" stroke="${STROKE}" stroke-width="6"/>
-    <line x1="120" y1="80" x2="520" y2="300" stroke="${ACCENT}" stroke-width="3" stroke-dasharray="10 6"/>
-    <circle cx="120" cy="80" r="8" fill="${ACCENT2}"/>
-    <circle cx="520" cy="300" r="8" fill="${ACCENT2}"/>
-    ${label(320, 180, 'diagonal', { fill: ACCENT, size: 15 })}
-    ${label(320, 330, 'Compare as duas diagonais do retângulo', { size: 13, fill: MUTED })}
+    ${label(320, 32, 'Diagonais · mantenha a orientação da vista', { size: 18 })}
+    <rect x="120" y="85" width="400" height="205" fill="none" stroke="${STROKE}" stroke-width="4"/>
+    <line x1="120" y1="290" x2="520" y2="85" stroke="${ACCENT}" stroke-width="3"/>
+    <line x1="520" y1="290" x2="120" y2="85" stroke="${ACCENT2}" stroke-width="3" stroke-dasharray="10 6"/>
+    ${label(98, 312, '0 · A', { fill: ACCENT, size: 14 })}
+    ${label(538, 312, 'B', { fill: ACCENT2, size: 14 })}
+    ${label(98, 75, 'D', { fill: ACCENT2, size: 14 })}
+    ${label(538, 75, 'C', { fill: ACCENT, size: 14 })}
+    ${label(225, 328, 'D1: A ↗ C', { fill: ACCENT, size: 14 })}
+    ${label(425, 328, 'D2: B ↖ D', { fill: ACCENT2, size: 14 })}
+    ${label(320, 58, 'Frontal: X → / Y ↑   ·   Piso: X → / Z ↑', { fill: MUTED, size: 13 })}
   `),
 
   // —— ceiling ——
@@ -217,8 +222,8 @@ const illustrations = {
 
   ceiling_height: svg(`
     ${label(320, 36, 'Pé-direito (piso → teto)', { size: 18 })}
-    <rect x="100" y="70" width="360" height="18" fill="${STROKE}"/>
-    <rect x="100" y="280" width="360" height="18" fill="${STROKE}"/>
+    <rect x="100" y="70" width="360" height="18" fill="${drawingColor('ceiling')}"/>
+    <rect x="100" y="280" width="360" height="18" fill="${drawingColor('floor')}"/>
     ${label(480, 84, 'teto', { size: 12, fill: MUTED, anchor: 'start' })}
     ${label(480, 294, 'piso (NPA)', { size: 12, fill: MUTED, anchor: 'start' })}
     ${dimV(280, 88, 280, 'altura')}
@@ -229,8 +234,8 @@ const illustrations = {
 
   ceiling_slope: svg(`
     ${label(320, 36, 'Inclinação do teto (Δh / L)', { size: 17 })}
-    <line x1="80" y1="280" x2="560" y2="280" stroke="${STROKE}" stroke-width="4"/>
-    <line x1="80" y1="120" x2="560" y2="180" stroke="${STROKE}" stroke-width="5"/>
+    <line x1="80" y1="280" x2="560" y2="280" stroke="${drawingColor('floor')}" stroke-width="4"/>
+    <line x1="80" y1="120" x2="560" y2="180" stroke="${drawingColor('ceiling')}" stroke-width="5"/>
     ${dimV(120, 120, 280, 'h1')}
     ${dimV(500, 180, 280, 'h2')}
     ${dimH(120, 500, 310, 'L no piso')}
@@ -241,8 +246,8 @@ const illustrations = {
   baseboard_height: svg(`
     ${label(320, 36, 'Rodapé — altura (NPA → topo)', { size: 17 })}
     <rect x="120" y="70" width="28" height="220" fill="${STROKE}"/>
-    <rect x="148" y="240" width="36" height="50" fill="${ACCENT}" opacity="0.85"/>
-    <rect x="100" y="290" width="400" height="16" fill="${STROKE}"/>
+    <rect x="148" y="240" width="36" height="50" fill="${drawingColor('baseboard')}" opacity="0.85"/>
+    <rect x="100" y="290" width="400" height="16" fill="${drawingColor('floor')}"/>
     ${dimV(220, 240, 290, 'altura')}
     ${label(320, 200, 'parede', { size: 13, fill: MUTED })}
     ${label(166, 270, 'rodapé', { size: 12, fill: TEXT, anchor: 'start' })}
@@ -252,8 +257,8 @@ const illustrations = {
   baseboard_thickness: svg(`
     ${label(320, 36, 'Rodapé — espessura / projeção', { size: 17 })}
     <rect x="200" y="80" width="24" height="200" fill="${STROKE}"/>
-    <rect x="224" y="220" width="50" height="60" fill="${ACCENT}" opacity="0.85"/>
-    <rect x="160" y="280" width="320" height="16" fill="${STROKE}"/>
+    <rect x="224" y="220" width="50" height="60" fill="${drawingColor('baseboard')}" opacity="0.85"/>
+    <rect x="160" y="280" width="320" height="16" fill="${drawingColor('floor')}"/>
     ${dimH(224, 274, 200, 'espessura')}
     ${label(212, 150, 'parede', { size: 12, fill: MUTED })}
     ${label(320, 320, 'Quanto o rodapé “sai” da parede', { size: 13, fill: MUTED })}
@@ -262,7 +267,7 @@ const illustrations = {
   baseboard_note: svg(`
     ${label(320, 36, 'Rodapé — onde existe e observações', { size: 16 })}
     <rect x="80" y="90" width="480" height="18" fill="${STROKE}"/>
-    <rect x="80" y="108" width="480" height="40" fill="${ACCENT}" opacity="0.5"/>
+    <rect x="80" y="108" width="480" height="40" fill="${drawingColor('baseboard')}" opacity="0.5"/>
     <rect x="200" y="90" width="80" height="58" fill="${BG}" stroke="${WARN}" stroke-width="2" stroke-dasharray="5 4"/>
     ${label(240, 125, 'vão', { size: 12, fill: WARN })}
     ${label(320, 180, 'Marque no croqui: paredes com / sem rodapé', { size: 14 })}
@@ -273,18 +278,18 @@ const illustrations = {
   // —— openings ——
   door_width: svg(`
     ${label(320, 36, 'Porta — largura do vão', { size: 18 })}
-    <rect x="200" y="60" width="20" height="250" fill="${STROKE}"/>
-    <rect x="420" y="60" width="20" height="250" fill="${STROKE}"/>
-    <rect x="220" y="70" width="200" height="230" fill="${FILL}" opacity="0.5" stroke="${ACCENT}" stroke-dasharray="6 4"/>
+    <rect x="200" y="60" width="20" height="250" fill="${drawingColor('door')}"/>
+    <rect x="420" y="60" width="20" height="250" fill="${drawingColor('door')}"/>
+    <rect x="220" y="70" width="200" height="230" fill="${drawingColor('door')}22" opacity="0.5" stroke="${drawingColor('door')}" stroke-dasharray="6 4"/>
     ${dimH(220, 420, 320, 'largura livre')}
   `),
 
   door_height: svg(`
     ${label(320, 36, 'Porta — altura do vão', { size: 18 })}
-    <rect x="200" y="50" width="240" height="16" fill="${STROKE}"/>
-    <rect x="200" y="66" width="16" height="230" fill="${STROKE}"/>
-    <rect x="424" y="66" width="16" height="230" fill="${STROKE}"/>
-    <rect x="200" y="296" width="240" height="16" fill="${STROKE}"/>
+    <rect x="200" y="50" width="240" height="16" fill="${drawingColor('door')}"/>
+    <rect x="200" y="66" width="16" height="230" fill="${drawingColor('door')}"/>
+    <rect x="424" y="66" width="16" height="230" fill="${drawingColor('door')}"/>
+    <rect x="200" y="296" width="240" height="16" fill="${drawingColor('floor')}"/>
     ${dimV(480, 66, 296, 'altura')}
     ${label(320, 330, 'Do piso até a verga (topo do vão)', { size: 13, fill: MUTED })}
   `),
@@ -292,8 +297,8 @@ const illustrations = {
   door_to_corner: svg(`
     ${label(320, 36, 'Porta — distância até o canto', { size: 17 })}
     <rect x="80" y="80" width="16" height="220" fill="${STROKE}"/>
-    <rect x="250" y="100" width="18" height="180" fill="${STROKE}"/>
-    <rect x="268" y="100" width="18" height="180" fill="${STROKE}"/>
+    <rect x="250" y="100" width="18" height="180" fill="${drawingColor('door')}"/>
+    <rect x="268" y="100" width="18" height="180" fill="${drawingColor('door')}"/>
     ${dimH(96, 250, 200, 'até o batente')}
     ${label(90, 320, 'canto', { size: 12, fill: MUTED, anchor: 'start' })}
     ${label(270, 320, 'porta', { size: 12, fill: MUTED })}
@@ -301,16 +306,16 @@ const illustrations = {
 
   window_width: svg(`
     ${label(320, 36, 'Janela — largura do vão', { size: 18 })}
-    <rect x="140" y="100" width="360" height="160" fill="${FILL}" stroke="${STROKE}" stroke-width="5"/>
-    <line x1="320" y1="100" x2="320" y2="260" stroke="${STROKE}" stroke-width="3"/>
+    <rect x="140" y="100" width="360" height="160" fill="${drawingColor('window')}22" stroke="${drawingColor('window')}" stroke-width="5"/>
+    <line x1="320" y1="100" x2="320" y2="260" stroke="${drawingColor('window')}" stroke-width="3"/>
     ${dimH(140, 500, 300, 'largura total')}
     ${label(320, 180, 'vidro / folhas', { size: 13, fill: MUTED })}
   `),
 
   window_sill: svg(`
     ${label(320, 36, 'Peitoril — altura do piso', { size: 18 })}
-    <rect x="120" y="280" width="400" height="16" fill="${STROKE}"/>
-    <rect x="180" y="120" width="280" height="100" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <rect x="120" y="280" width="400" height="16" fill="${drawingColor('floor')}"/>
+    <rect x="180" y="120" width="280" height="100" fill="${drawingColor('window')}22" stroke="${drawingColor('window')}" stroke-width="4"/>
     <rect x="180" y="220" width="280" height="20" fill="${ACCENT}" opacity="0.7"/>
     ${dimV(500, 240, 280, 'peitoril')}
     ${label(320, 330, 'Do NPA até a face superior do peitoril', { size: 13, fill: MUTED })}
@@ -318,7 +323,7 @@ const illustrations = {
 
   window_opening_h: svg(`
     ${label(320, 36, 'Altura do vão da janela', { size: 18 })}
-    <rect x="180" y="80" width="280" height="180" fill="${FILL}" stroke="${STROKE}" stroke-width="5"/>
+    <rect x="180" y="80" width="280" height="180" fill="${drawingColor('window')}22" stroke="${drawingColor('window')}" stroke-width="5"/>
     ${dimV(500, 80, 260, 'altura do vão')}
     ${label(320, 300, 'Do peitoril até o topo do vão', { size: 13, fill: MUTED })}
   `),
@@ -326,8 +331,8 @@ const illustrations = {
   // —— appliances ——
   fridge_width: svg(`
     ${label(320, 36, 'Geladeira — largura', { size: 18 })}
-    <rect x="220" y="70" width="200" height="230" rx="8" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
-    <line x1="320" y1="70" x2="320" y2="300" stroke="${STROKE}" stroke-width="2"/>
+    <rect x="220" y="70" width="200" height="230" rx="8" fill="${drawingColor('other')}22" stroke="${drawingColor('other')}" stroke-width="4"/>
+    <line x1="320" y1="70" x2="320" y2="300" stroke="${drawingColor('other')}" stroke-width="2"/>
     <circle cx="300" cy="180" r="4" fill="${MUTED}"/>
     <circle cx="340" cy="180" r="4" fill="${MUTED}"/>
     ${dimH(220, 420, 320, 'largura')}
@@ -335,7 +340,7 @@ const illustrations = {
 
   fridge_depth: svg(`
     ${label(320, 36, 'Geladeira — profundidade', { size: 18 })}
-    <rect x="160" y="100" width="280" height="160" rx="6" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <rect x="160" y="100" width="280" height="160" rx="6" fill="${drawingColor('other')}22" stroke="${drawingColor('other')}" stroke-width="4"/>
     ${label(200, 180, 'parede', { size: 12, fill: MUTED, anchor: 'start' })}
     ${label(380, 180, 'frente', { size: 12, fill: MUTED })}
     ${dimH(160, 440, 300, 'profundidade')}
@@ -343,14 +348,14 @@ const illustrations = {
 
   fridge_height: svg(`
     ${label(320, 36, 'Geladeira — altura', { size: 18 })}
-    <rect x="240" y="70" width="160" height="220" rx="8" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
-    <rect x="200" y="290" width="240" height="12" fill="${STROKE}"/>
+    <rect x="240" y="70" width="160" height="220" rx="8" fill="${drawingColor('other')}22" stroke="${drawingColor('other')}" stroke-width="4"/>
+    <rect x="200" y="290" width="240" height="12" fill="${drawingColor('floor')}"/>
     ${dimV(430, 70, 290, 'altura')}
   `),
 
   stove_width: svg(`
     ${label(320, 36, 'Fogão — largura', { size: 18 })}
-    <rect x="180" y="140" width="280" height="120" rx="6" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <rect x="180" y="140" width="280" height="120" rx="6" fill="${drawingColor('other')}22" stroke="${drawingColor('other')}" stroke-width="4"/>
     <circle cx="240" cy="190" r="22" fill="none" stroke="${MUTED}" stroke-width="3"/>
     <circle cx="320" cy="190" r="22" fill="none" stroke="${MUTED}" stroke-width="3"/>
     <circle cx="400" cy="190" r="22" fill="none" stroke="${MUTED}" stroke-width="3"/>
@@ -359,14 +364,14 @@ const illustrations = {
 
   counter_length: svg(`
     ${label(320, 36, 'Bancada — comprimento', { size: 18 })}
-    <rect x="80" y="140" width="480" height="70" rx="4" fill="${FILL}" stroke="${STROKE}" stroke-width="3"/>
-    <rect x="80" y="210" width="480" height="40" fill="${STROKE}" opacity="0.5"/>
+    <rect x="80" y="140" width="480" height="70" rx="4" fill="${drawingColor('counter')}22" stroke="${drawingColor('counter')}" stroke-width="3"/>
+    <rect x="80" y="210" width="480" height="40" fill="${drawingColor('counter')}" opacity="0.5"/>
     ${dimH(80, 560, 280, 'comprimento do trecho')}
   `),
 
   counter_depth: svg(`
     ${label(320, 36, 'Bancada — profundidade', { size: 18 })}
-    <rect x="200" y="100" width="240" height="160" rx="4" fill="${FILL}" stroke="${STROKE}" stroke-width="3"/>
+    <rect x="200" y="100" width="240" height="160" rx="4" fill="${drawingColor('counter')}22" stroke="${drawingColor('counter')}" stroke-width="3"/>
     ${label(220, 140, 'parede', { size: 12, fill: MUTED, anchor: 'start' })}
     ${label(360, 240, 'borda', { size: 12, fill: MUTED })}
     ${dimV(480, 100, 260, 'profundidade')}
@@ -374,55 +379,55 @@ const illustrations = {
 
   countertop_height: svg(`
     ${label(320, 36, 'Altura da bancada (NPA)', { size: 18 })}
-    <rect x="160" y="160" width="280" height="24" fill="${ACCENT}" opacity="0.8"/>
-    <rect x="160" y="184" width="280" height="90" fill="${FILL}" stroke="${STROKE}"/>
-    <rect x="140" y="280" width="320" height="16" fill="${STROKE}"/>
+    <rect x="160" y="160" width="280" height="24" fill="${drawingColor('counter')}" opacity="0.8"/>
+    <rect x="160" y="184" width="280" height="90" fill="${drawingColor('counter')}22" stroke="${drawingColor('counter')}"/>
+    <rect x="140" y="280" width="320" height="16" fill="${drawingColor('floor')}"/>
     ${dimV(480, 160, 280, 'altura')}
     ${label(320, 320, 'Piso acabado → face superior do tampo', { size: 13, fill: MUTED })}
   `),
 
   tank_height: svg(`
     ${label(320, 36, 'Altura do tanque (borda)', { size: 18 })}
-    <rect x="200" y="120" width="240" height="100" rx="8" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
-    <ellipse cx="320" cy="170" rx="70" ry="30" fill="${BG}" stroke="${ACCENT}" stroke-width="2"/>
-    <rect x="180" y="280" width="280" height="16" fill="${STROKE}"/>
+    <rect x="200" y="120" width="240" height="100" rx="8" fill="${drawingColor('plumbing')}22" stroke="${drawingColor('plumbing')}" stroke-width="4"/>
+    <ellipse cx="320" cy="170" rx="70" ry="30" fill="${BG}" stroke="${drawingColor('plumbing')}" stroke-width="2"/>
+    <rect x="180" y="280" width="280" height="16" fill="${drawingColor('floor')}"/>
     ${dimV(480, 120, 280, 'até a borda')}
   `),
 
   sink_outer: svg(`
     ${label(320, 36, 'Tanque/cuba — largura externa', { size: 17 })}
-    <rect x="160" y="100" width="320" height="160" rx="10" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
-    <ellipse cx="320" cy="180" rx="90" ry="45" fill="${BG}" stroke="${ACCENT}" stroke-width="2"/>
+    <rect x="160" y="100" width="320" height="160" rx="10" fill="${drawingColor('plumbing')}22" stroke="${drawingColor('plumbing')}" stroke-width="4"/>
+    <ellipse cx="320" cy="180" rx="90" ry="45" fill="${BG}" stroke="${drawingColor('plumbing')}" stroke-width="2"/>
     ${dimH(160, 480, 300, 'largura externa')}
   `),
 
   // —— MEP ——
   outlet_height: svg(`
     ${label(320, 36, 'Tomada — altura do piso (NPA)', { size: 17 })}
-    <rect x="280" y="100" width="80" height="60" rx="6" fill="${FILL}" stroke="${ACCENT}" stroke-width="3"/>
+    <rect x="280" y="100" width="80" height="60" rx="6" fill="${drawingColor('electrical')}22" stroke="${drawingColor('electrical')}" stroke-width="3"/>
     <circle cx="305" cy="130" r="8" fill="none" stroke="${MUTED}" stroke-width="2"/>
     <circle cx="335" cy="130" r="8" fill="none" stroke="${MUTED}" stroke-width="2"/>
-    <rect x="200" y="280" width="240" height="14" fill="${STROKE}"/>
+    <rect x="200" y="280" width="240" height="14" fill="${drawingColor('floor')}"/>
     ${dimV(400, 130, 280, 'altura')}
     ${label(320, 320, 'Do piso até o centro (ou base) da tomada', { size: 13, fill: MUTED })}
   `),
 
   switch_height: svg(`
     ${label(320, 36, 'Interruptor — altura do piso', { size: 17 })}
-    <rect x="290" y="90" width="60" height="90" rx="6" fill="${FILL}" stroke="${ACCENT}" stroke-width="3"/>
+    <rect x="290" y="90" width="60" height="90" rx="6" fill="${drawingColor('electrical')}22" stroke="${drawingColor('electrical')}" stroke-width="3"/>
     <rect x="305" y="110" width="30" height="40" rx="3" fill="${BG}" stroke="${MUTED}"/>
-    <rect x="200" y="280" width="240" height="14" fill="${STROKE}"/>
+    <rect x="200" y="280" width="240" height="14" fill="${drawingColor('floor')}"/>
     ${dimV(400, 135, 280, 'altura')}
   `),
 
   water_note: svg(`
     ${label(320, 36, 'Pontos de água, esgoto e gás', { size: 17 })}
-    <circle cx="180" cy="160" r="36" fill="none" stroke="${ACCENT}" stroke-width="3"/>
-    ${label(180, 165, 'água', { size: 13, fill: ACCENT })}
-    <circle cx="320" cy="160" r="36" fill="none" stroke="${ACCENT2}" stroke-width="3"/>
-    ${label(320, 165, 'esgoto', { size: 12, fill: ACCENT2 })}
-    <circle cx="460" cy="160" r="36" fill="none" stroke="${WARN}" stroke-width="3"/>
-    ${label(460, 165, 'gás', { size: 13, fill: WARN })}
+    <circle cx="180" cy="160" r="36" fill="none" stroke="${drawingColor('plumbing')}" stroke-width="3"/>
+    ${label(180, 165, 'água', { size: 13, fill: drawingColor('plumbing') })}
+    <circle cx="320" cy="160" r="36" fill="none" stroke="${drawingColor('plumbing')}" stroke-width="3"/>
+    ${label(320, 165, 'esgoto', { size: 12, fill: drawingColor('plumbing') })}
+    <circle cx="460" cy="160" r="36" fill="none" stroke="${drawingColor('gas')}" stroke-width="3"/>
+    ${label(460, 165, 'gás', { size: 13, fill: drawingColor('gas') })}
     ${label(320, 260, 'Anote no croqui a posição aproximada', { size: 14, fill: MUTED })}
     ${label(320, 290, 'Não desconecte registros sem necessidade', { size: 13, fill: MUTED })}
   `),
@@ -435,7 +440,7 @@ const illustrations = {
           .map((c) => {
             const x = 160 + c * 70;
             const y = 80 + r * 50;
-            return `<rect x="${x}" y="${y}" width="66" height="46" fill="${FILL}" stroke="${STROKE}" stroke-width="1.5"/>`;
+            return `<rect x="${x}" y="${y}" width="66" height="46" fill="${FILL}" stroke="${drawingColor('floor')}" stroke-width="1.5"/>`;
           })
           .join('')
       )

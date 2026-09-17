@@ -18,9 +18,16 @@
  *   required: boolean,
  *   image?: string|null,
  *   defaultFace?: 'int'|'ext'|null,
+ *   sinkComponentId?: string,
+ *   sinkComponentKind?: string,
+ *   sinkFieldKey?: string,
+ *   sinkRole?: string,
+ *   measurementReference?: string,
  * }} GuideStep
  */
 
+import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
+import { WALL_FRONT_HELP } from './wallFrame.js';
 import { buildStepsForType } from './elementCatalog.js';
 import { getStepImage } from './guideImages.js';
 import {
@@ -89,7 +96,7 @@ function buildWallSteps() {
       kind: 'measure',
       title: `Parede ${n} — comprimento (Cint / perímetro)`,
       why: `Segmento ${n} do perímetro. Numeração anti-horária desde a entrada. Cota padrão = Int (Cint): face a face de DENTRO.`,
-      how: `Anti-horário desde a entrada: meça a Parede ${n} nas faces ACABADAS INTERNAS (Cint/Lint). Se precisar da cota de fora (fachada), marque Ext (Cext) no seletor Int/Ext. 3 leituras. Notas: o que a parede contém.`,
+      how: `Olhe a Parede ${n} de frente pelo interior. Meça do canto esquerdo ao direito, nas faces ACABADAS INTERNAS (Cint/Lint). Se precisar da cota de fora (fachada), marque Ext (Cext) no seletor Int/Ext. 3 leituras. Notas: o que a parede contém.`,
       toolTip:
         'D9 Pro de face interna a face interna do trecho (Cint). Mire o canto de chegada; se o laser não “ver” o canto, confira com trena de 5 m. 3 leituras no mesmo alinhamento.',
       unit: 'mm',
@@ -167,8 +174,8 @@ export const GUIDE_STEPS = [
     section: 'Preparação',
     kind: 'setup',
     title: 'Convenção de levantamento (ordem padrão)',
-    why: 'Sem convenção fixa, “Janela 2” e desníveis ficam ambíguos. Boas práticas de as-built pedem percurso e referência únicos. O modo de medição (Guiado / Lista livre / Profissional) muda só *como* a tela conduz a coleta — a numeração e a origem continuam as mesmas, exceto no Profissional, onde as paredes vêm do percurso real que você inserir.',
-    how: '1) ORIGEM: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO — Parede 1, Porta 1, Janela 1… (no Modo Profissional: a ordem é a do percurso que você criar, com ângulo real em cada canto). 3) VERTICAL: alturas do NPA para cima. 4) HORIZONTAL: faces acabadas. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
+    why: 'Guiado, Lista e Profissional usam os mesmos eixos e sentidos. O percurso numera as paredes; a vista define o zero das coordenadas.',
+    how: '1) INÍCIO DO PERCURSO: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO — Parede 1, Porta 1, Janela 1… (no Modo Profissional: a ordem é a do percurso que você criar, com ângulo real em cada canto). 3) ORIGEM LOCAL: olhando cada parede de frente pelo interior, X cresce da esquerda para a direita. 4) Y sobe do piso e Z sai da parede em direção à pessoa. O percurso não define o lado da medida. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
     toolTip:
       'Fita crepe na origem + setas anti-horárias no croqui (Guiado/Lista). No Profissional, marque a origem e ande o perímetro na ordem real. Seletor Int/Ext em cada medida. Ferramentas: D9 Pro + trena de 5 m.',
     unit: null,
@@ -178,11 +185,15 @@ export const GUIDE_STEPS = [
     id: 'setup_datum',
     section: 'Preparação',
     kind: 'setup',
-    title: 'Ponto de origem',
-    why: 'Todas as posições partem do mesmo ponto para o croqui fechar.',
-    how: 'Use a entrada do ambiente (ver convenção). Marque com fita crepe. Meça sempre a partir das faces acabadas.',
+    title: 'Origem das medidas e início do percurso',
+    why: 'A origem do percurso numera o ambiente. Cada parede tem sua própria origem de posicionamento na vista de frente.',
+    how:
+      'Marque a entrada para iniciar o percurso e numerar as paredes. ' +
+      WALL_FRONT_HELP +
+      ' ' +
+      PLAN_REFERENCE,
     toolTip:
-      'Marque a origem com fita crepe (entrada). Depois: D9 Pro do canto ao alvo; confira com trena de 5 m se o laser não “ver” o canto.',
+      'Marque o início do percurso na entrada e o zero local no canto inferior esquerdo da vista. Depois: D9 Pro do canto ao alvo; confira com trena de 5 m se o laser não “ver” o canto.',
     unit: null,
     required: false,
   },
@@ -197,7 +208,9 @@ export const GUIDE_STEPS = [
     kind: 'measure',
     title: 'Diagonal 1 do ambiente (Dint)',
     why: 'Diagonais iguais (ou quase) indicam esquadro; diferença grande = paredes fora de 90°.',
-    how: 'Meça de um canto interno ao canto oposto (Dint). Anote os 3 valores com cuidado — diagonais longas amplificam erro de ângulo.',
+    how:
+      DIAGONAL_REFERENCE[1] +
+      ' Na vista de cima do croqui, meça entre estes cantos internos na mesma altura. Faça 3 leituras. Em ambientes irregulares, identifique os cantos usados no croqui.',
     toolTip:
       'Prefira Mileseey D9 Pro (diagonais costumam passar de 5 m). Trena de 5 m só se a diagonal couber nela. Mire canto interno a canto oposto; 3 leituras.',
     unit: 'mm',
@@ -210,7 +223,9 @@ export const GUIDE_STEPS = [
     kind: 'measure',
     title: 'Diagonal 2 do ambiente (Dint)',
     why: 'Compara com a diagonal 1 para verificar se o retângulo está “em esquadro”.',
-    how: 'Meça a outra diagonal entre cantos internos (Dint). Se a diferença for grande, anote na etapa de irregularidades.',
+    how:
+      DIAGONAL_REFERENCE[2] +
+      ' Mantenha a orientação do croqui e a altura da diagonal 1. Faça 3 leituras. Em ambientes irregulares, identifique os cantos usados no croqui.',
     toolTip:
       'Mesma ferramenta e mesma altura do laser da diagonal 1. Compare os dois valores: diferença grande = fora de esquadro.',
     unit: 'mm',

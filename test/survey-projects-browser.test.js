@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+
+test('mobile hierarchy: create, collect, switch, reopen, archive and restore a project', async () => {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({
+      serviceWorkers: 'block',
+      viewport: { width: 360, height: 800 },
+    });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/js/app.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
+      })
+    );
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.projectTest);
+    await page.evaluate(async () => {
+      const { ctx, ui } = window.projectTest;
+      const { createSession } = await import('/js/domain/session.js');
+      const s = createSession();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 40;
+      const dataUrl = canvas.toDataURL();
+      ctx.store.setState({
+        session: {
+          ...s,
+          roomName: 'Suíte',
+          widePhotos: [{ id: 'photo1', dataUrl, fileName: 'campo.png', addedAt: s.createdAt }],
+        },
+      });
+      ui.persist();
+      ui.renderIntake();
+      ui.setStageVisibility();
+      document.getElementById('onboarding-dialog')?.close?.();
+    });
+    await page.selectOption('#location-kind', 'work');
+    assert.match(await page.locator('label[for="room-name"]').textContent(), /levantamento geral/);
+    await page.selectOption('#location-kind', 'room');
+    await page.click('#survey-project-create summary');
+    await page.fill('#survey-project-new-name', 'Cortina da suíte');
+    await page.selectOption('#survey-project-kind', 'curtain');
+    await page.click('#survey-project-add');
+    await page.selectOption('#survey-project-ceiling', 'recess');
+    await page.selectOption('#survey-project-mounting', 'ceiling');
+    await page.fill('#survey-project-obstacles', '2');
+    await page.locator('#survey-project-obstacles').blur();
+    const id = await page.locator('#survey-project-select').inputValue();
+    assert.notEqual(id, 'whole');
+    assert.equal(await page.locator('#whole-room-scope').isVisible(), false);
+    assert.equal(await page.locator('#btn-capture-mode-pro').isVisible(), false);
+    assert.equal(
+      await page.locator('#topbar-survey-project-name').textContent(),
+      'Cortina da suíte'
+    );
+    await page.evaluate(async () => {
+      const { ctx, ui } = window.projectTest;
+      const { stepsForSession } = await import('/js/app/sessionHelpers.js');
+      const s = ctx.store.getState().session;
+      const steps = stepsForSession(s);
+      window.firstTargetStep = steps[0].id;
+      ui.openGuideAtStepId(steps[0].id);
+    });
+    await page.locator('#r1').fill('3000');
+    await page.locator('#r2').fill('3001');
+    await page.locator('#r3').fill('3000');
+    // Real form collection, including the app's autosave/step boundary.
+    await page.click('#btn-field-confirm');
+    await page.waitForTimeout(600);
+    await page.click('#badge-intake');
+    await page.selectOption('#survey-project-select', 'whole');
+    await page.selectOption('#survey-project-select', id);
+    assert.equal(await page.locator('#survey-project-ceiling').inputValue(), 'recess');
+    await page.reload();
+    await page.waitForFunction(() => window.projectTest);
+    await page.evaluate(() => {
+      window.projectTest.ui.renderIntake();
+      window.projectTest.ui.setStageVisibility();
+    });
+    assert.equal(await page.locator('#survey-project-select').inputValue(), id);
+    assert.equal(await page.locator('#survey-project-obstacles').inputValue(), '2');
+    const saved = await page.evaluate(() => window.projectTest.ctx.store.getState().session);
+    assert.ok(Object.values(saved.measures).some((m) => m.asBuiltMm === 3000));
+    await page.click('#survey-project-archive');
+    assert.equal(await page.locator('#survey-project-select').inputValue(), 'whole');
+    await page.selectOption('#survey-project-select', id);
+    assert.equal(await page.locator('#survey-project-select').inputValue(), id);
+    await page.locator('#survey-project-panel').scrollIntoViewIfNeeded();
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
+    );
+    const clipped = await page
+      .locator('#survey-project-panel')
+      .evaluate((el) =>
+        [...el.querySelectorAll('p, label, button, summary')]
+          .filter((e) => e.scrollWidth > e.clientWidth + 2)
+          .map((e) => e.textContent)
+      );
+    assert.deepEqual(clipped, []);
+    await page.screenshot({ path: 'artifacts/hierarquia-projeto-celular.png', fullPage: true });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
