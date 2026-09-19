@@ -18,14 +18,14 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Histórico produto | P1–P3, D-P1…D-P8, D-S1…D-S5, D-G1…D-G5, D-E1…D-E5, D-C1…D-C3, D-AI1, IMP-SIZE, FMT-01, I18N-RT |
 | Planos 2026 | §1 perfis, §2 D-S5/Atlas, §5 C1–C8/U1–U7, ata 06/09, interiores §8, NT-IA-002 §9, D2 Medir |
 | Auditorias 19/09 | H11–H15, M10–M15, B5–B8, N1–N10, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15**, **X07b**, **X12b** |
-| Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto |
+| Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto; DXF R12 planta LINE |
 | Pro | Inserir parede a meio (`insertProWallAfter`) |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
 - CRDT, Tailscale Funnel, contas na nuvem, multi-usuário realtime  
 - Cotas em mm só por visão/IA (sem 3 leituras)  
-- BIM IFC completo, DXF como planta LINE (hoje é lista TEXT), PDF/planta certificada, certificação ABNT do software  
+- BIM IFC completo, PDF/planta certificada, certificação ABNT do software  
 - Pavimento, S3, GridFS, Mongoose, Decimal128  
 - FF/FL ASTM, Bluetooth da trena fora de Chrome/HTTPS  
 
@@ -65,7 +65,7 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/20
 |----|--------|---------|
 | **D3** | PLANO-VIGENTE §4 | Tolerância base por “perfil de usuário”. Instrumento + “Aceitar assim mesmo” cobrem o caso. **Não fazer** até o dono mandar. |
 | **A11Y-H** | VALIDACAO-CAMPO-A11Y | Gates CI já existem. Falta passada humana: NVDA/JAWS no desktop, TalkBack no S23/WebAPK, VoiceOver se houver iPhone. Sem código pendente só por existir o checklist. |
-| **DXF-PLANTA** | Questionário da ata total | Hoje `exportDxfR12` é TEXT, sem LINE. Só vira tarefa se o dono quiser planta CAD, não lista de cotas. |
+| ~~**DXF-PLANTA**~~ | Questionário da ata total | `exportDxfR12` era TEXT sem LINE. | ✅ Planta LINE em mm (Pro=`walkProSequence`, Medir=`buildFloorPlanLayout`) + cotas TEXT. Não inventa mm nem posiciona vão Medir. |
 | ~~**Inserir parede a meio**~~ | Ata total (limitação) | `addProWall` era append-only. | ✅ `insertProWallAfter` + botão «Inserir parede a seguir» na timeline Pro. Compacta `order` 1…n; não apaga medidas. |
 
 ---

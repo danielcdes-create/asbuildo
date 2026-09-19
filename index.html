@@ -388,12 +388,12 @@
           </button>
         </div>
         <div id="info-library" class="info-tip-panel help-rule hidden" hidden>
-          Hierarquia: <strong>Obra/projeto</strong> (ex. Casa Silva) agrupa
-          <strong>cômodos</strong> (ex. Cozinha + Área de Serviço — um só lugar). O
-          <strong>checklist/perfil</strong> é só o roteiro de medidas — não é o nome do lugar. O que
-          varia (pé-direito, forro, peitoril) mora na parede ou no vão; armário, rebaixo e persiana
-          ancoram nesse envelope. Tudo fica neste navegador. Uma obra vazia: crie a obra, o primeiro
-          cômodo, depois o modo e o checklist no Escopo.
+          Hierarquia: <strong>Obra › Cômodo › Objectivo</strong> (ex. Casa Silva › Cozinha › Nicho).
+          A <strong>obra</strong> é a pasta do imóvel; o <strong>cômodo</strong> é o local; o
+          <strong>objectivo</strong> é o projeto de coleta. O checklist/perfil é só o roteiro — não é
+          o nome do lugar. O que varia (pé-direito, forro, peitoril) mora na parede ou no vão.
+          Tudo fica neste navegador. Uma obra vazia: crie a obra, o primeiro cômodo, depois o modo e
+          o objectivo no Escopo.
         </div>
         <p id="library-meta" class="help-rule" role="status" style="margin-top: 0.35rem"></p>
         <div class="session-file-bar home-primary-actions">
@@ -504,13 +504,14 @@
           </button>
         </div>
         <div id="info-intake-intro" class="info-tip-panel help-rule hidden" hidden>
-          Hierarquia: <strong>obra</strong> (cliente/endereço) › <strong>cômodo</strong> (nome
-          curto) › <strong>checklist</strong> (como medir). Obra agrupa cômodos; o nome do cômodo é
-          o da lista; o checklist fica mais abaixo. Foto + nome do cômodo liberam o guia. A IA
-          opcional só <strong>sugere</strong> módulos — nunca inventa mm nem aplica sozinha. A foto
-          é <strong>otimizada</strong> neste aparelho. <br /><br />
+          Hierarquia: <strong>Obra › Cômodo › Objectivo</strong>. A obra é a pasta; o cômodo (ou
+          local) é o que você nomeia aqui; o objectivo é o projeto de coleta (levantamento
+          completo, nicho, parede…). Foto + nome liberam o guia. A IA opcional só
+          <strong>sugere</strong> módulos — nunca inventa mm nem aplica sozinha. A foto é
+          <strong>otimizada</strong> neste aparelho. <br /><br />
           Tudo fica neste navegador. Backup: <strong>arquivo de sessão (.json)</strong>.
         </div>
+        <p class="intake-required-kicker">Obrigatório para medir</p>
 
         <!-- Identidade: Obra › Cômodo (antes misturado com "descrição") -->
         <fieldset class="identity-block" style="margin-top: 0.65rem">
@@ -542,10 +543,10 @@
           <label for="location-kind">Abrangência do local</label>
           <select id="location-kind">
             <option value="room">Um cômodo / área integrada</option>
-            <option value="work">Obra inteira · sem dividir em cômodos</option>
+            <option value="work">Coleta geral do imóvel · sem dividir em cômodos</option>
           </select>
-          <details class="context-help"><summary>Quando usar “Obra inteira”?</summary>
-            <p class="help-rule">Use “Obra inteira” para uma coleta geral do imóvel. Para medidas detalhadas por ambiente, cadastre cada cômodo e seus projetos. Esta opção não mescla cômodos já cadastrados.</p>
+          <details class="context-help"><summary>Quando usar coleta geral do imóvel?</summary>
+            <p class="help-rule">Use “Coleta geral do imóvel” para um levantamento sem cadastrar cômodos separados. Para medidas detalhadas por ambiente, cadastre cada cômodo e seus objectivos. Esta opção não mescla cômodos já cadastrados.</p>
           </details>
           <div class="label-with-info" style="margin-top: 0.55rem">
             <label for="room-name">Nome do cômodo (obrigatório)</label>
@@ -628,6 +629,21 @@
           data-i18n-attr="aria-label"
           aria-label="Fotos amplas do ambiente (ordem anti-horária)"
         ></div>
+
+        <div id="intake-session-msg" class="alert hidden" role="status"></div>
+        <div id="storage-quota-banner" class="alert hidden" role="status"></div>
+        <div
+          id="room-box-intake"
+          class="alert hidden room-box-panel"
+          role="status"
+        ></div>
+        <div id="intake-error" class="alert error hidden" role="alert"></div>
+        <button type="button" id="btn-start" data-i18n="form.btn.continueGuide">
+          Continuar a medir
+        </button>
+
+        <details id="intake-adjust-later">
+          <summary>Ajustar depois</summary>
 
         <div class="label-with-info">
           <label for="description" data-i18n="label.description">Notas do local (opcional)</label>
@@ -736,9 +752,6 @@
           />
         </details>
 
-        <div id="intake-session-msg" class="alert hidden" role="status"></div>
-        <div id="storage-quota-banner" class="alert hidden" role="status"></div>
-        <div id="room-box-intake" class="alert hidden room-box-panel" role="status"></div>
         <div
           id="glossary-intake"
           class="asbuildo-glossary-host help-rule hidden"
@@ -756,7 +769,7 @@
           aria-labelledby="capture-mode-heading"
         >
           <div class="heading-with-info capture-mode-heading-row">
-            <h3 id="capture-mode-heading">Como medir este cômodo</h3>
+            <h3 id="capture-mode-heading">Como medir</h3>
             <button
               type="button"
               class="info-tip-btn"
@@ -1151,10 +1164,7 @@
           </button>
         </div>
 
-        <div id="intake-error" class="alert error hidden" role="alert"></div>
-        <button type="button" id="btn-start" data-i18n="form.btn.continueGuide">
-          Continuar para o guia de medidas
-        </button>
+        </details>
       </section>
 
       <!-- GUIDE -->
@@ -2704,7 +2714,7 @@
         </div>
         <div id="info-export" class="info-tip-panel help-rule hidden" hidden>
           Relatório legível = leitura humana. CAD/BIM = lista técnica em mm. CSV = planilha. DXF =
-          lista TEXT R12 (cotas em mm, não planta). JSON CAD = dados de medidas (não reabre o
+          planta LINE em mm mais lista TEXT de cotas. JSON CAD = dados de medidas (não reabre o
           levantamento — use o arquivo de sessão para isso).
         </div>
         <div class="label-with-info">
@@ -2723,13 +2733,13 @@
         </div>
         <div id="info-lbl-export-mode" class="info-tip-panel help-rule hidden" hidden>
           Relatório legível = leitura humana. CAD/BIM = lista técnica em mm. CSV = planilha. DXF =
-          TEXT R12 com cotas (não é planta em escala). JSON = dados para sistemas (não reabre o
+          planta LINE em mm mais lista TEXT de cotas. JSON = dados para sistemas (não reabre o
           levantamento — use o arquivo de sessão para isso).
         </div>
         <select id="export-mode">
           <option value="human" selected>Relatório legível (pt-BR / locale do projeto)</option>
           <option value="csv">CSV de medidas (Excel / planilha, mm)</option>
-          <option value="dxf">DXF R12 (lista de cotas TEXT, mm)</option>
+          <option value="dxf">DXF R12 (planta LINE + cotas TEXT, mm)</option>
           <option value="cad">CAD/BIM texto (preferência mm, labels explícitos)</option>
           <option value="json">JSON estruturado (CAD/BIM — não é sessão)</option>
           <option value="cutlist">Lista de corte (peças + material, intervenções)</option>
@@ -3320,7 +3330,7 @@
           Nome curto do cômodo (não é o checklist de medidas). A obra é opcional — cômodos avulsos
           ficam em “Avulsos”.
         </div>
-        <label for="new-env-project">Obra / projeto</label>
+        <label for="new-env-project">Obra</label>
         <select id="new-env-project">
           <option value="">Avulso (sem obra)</option>
         </select>

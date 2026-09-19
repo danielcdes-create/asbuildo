@@ -68,7 +68,7 @@ Um elemento com aviso mantém sua cor de categoria; texto e tracejado indicam o 
 - A mudança de modo sol atualiza o painel atual; os demais são renderizados ao entrar.
 - Revisão inclui a mesma legenda recolhida usada na coleta. Relatórios HTML/PDF incluem legenda aberta e plantas/elevações com fundo claro e cores da paleta sol para impressão.
 - As categorias e seus aliases continuam centralizados em js/domain/drawingPalette.js. Texto, símbolos e tracejados complementam cores; alertas não substituem a identidade de um elemento.
-- Ilustrações didáticas são arquivos com fundo escuro próprio e usam a variante escura da paleta. Fotografias, cotas com estilo escolhido pelo usuário e imagens xAI preservam suas cores. Exportações CSV/JSON/texto não têm desenho; DXF R12 exporta lista textual de cotas e mantém camadas de estado, não uma planta colorida.
+- Ilustrações didáticas são arquivos com fundo escuro próprio e usam a variante escura da paleta. Fotografias, cotas com estilo escolhido pelo usuário e imagens xAI preservam suas cores. Exportações CSV/JSON/texto não têm desenho. DXF R12 exporta planta LINE em mm (camadas WALLS/OPENINGS) e a lista TEXT de cotas ao lado; não é uma planta colorida.
 
 ### Validação desta ampliação
 

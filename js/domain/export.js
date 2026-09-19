@@ -59,6 +59,7 @@ import {
 } from './surveyDocument.js';
 import { generateFloorPlanSvg } from './floorPlanView.js';
 import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequence.js';
+import { wallFaceFrame } from './wallFrame.js';
 import { generateProFloorPlanSvg } from './proPlanView.js';
 import { generateProWallElevationSvg } from './proElevationView.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
@@ -1247,8 +1248,78 @@ function proSequenceForJson(session) {
 }
 
 /**
- * DXF R12 ASCII — lista de cotas em TEXT (mm). Não é planta em escala.
- * Importável no CAD como referência de as-built (+ projeto/Δ quando houver).
+ * @param {number} n
+ */
+function dxfCoord(n) {
+  if (!Number.isFinite(n)) return '0';
+  return String(Math.round(n * 10) / 10);
+}
+
+/**
+ * Segmentos LINE da planta à escala (mm). Pro usa o walk real; Medir usa o
+ * mesmo layout da SVG. Não inventa mm nem posiciona vão Medir sem geometria.
+ * @param {import('./session.js').Session} session
+ * @returns {{ layer: string, x1: number, y1: number, x2: number, y2: number, label: string|null, mx: number, my: number }[]}
+ */
+function collectDxfPlanLines(session) {
+  /** @type {{ layer: string, x1: number, y1: number, x2: number, y2: number, label: string|null, mx: number, my: number }[]} */
+  const lines = [];
+  const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
+  if (proWalls.length) {
+    const walk = walkProSequence(session);
+    for (const seg of walk.wallSegments) {
+      lines.push({
+        layer: 'WALLS',
+        x1: seg.from.x,
+        y1: seg.from.y,
+        x2: seg.to.x,
+        y2: seg.to.y,
+        label: `P${seg.order} ${Math.round(seg.mm)} mm`,
+        mx: seg.midpoint.x,
+        my: seg.midpoint.y,
+      });
+    }
+    for (const op of walk.openings) {
+      if (!op.point) continue;
+      const width =
+        op.dimsMm.width ?? op.dimsMm.opening_width ?? op.dimsMm.outer ?? op.dimsMm.length;
+      if (width == null || !Number.isFinite(width) || width <= 0) continue;
+      const host = walk.wallSegments.find((seg) => seg.id === op.hostWallId);
+      if (!host) continue;
+      const { along } = wallFaceFrame(host, walk.routeIsCcw);
+      lines.push({
+        layer: 'OPENINGS',
+        x1: op.point.x,
+        y1: op.point.y,
+        x2: op.point.x + along.dx * width,
+        y2: op.point.y + along.dy * width,
+        label: null,
+        mx: op.point.x,
+        my: op.point.y,
+      });
+    }
+    return lines;
+  }
+  const layout = buildFloorPlanLayout(session);
+  if (!layout.ok || !Array.isArray(layout.walls)) return lines;
+  for (const wall of layout.walls) {
+    lines.push({
+      layer: 'WALLS',
+      x1: wall.from.x,
+      y1: wall.from.y,
+      x2: wall.to.x,
+      y2: wall.to.y,
+      label: `P${wall.n} ${Math.round(wall.mm)} mm`,
+      mx: wall.midpoint.x,
+      my: wall.midpoint.y,
+    });
+  }
+  return lines;
+}
+
+/**
+ * DXF R12 ASCII — planta LINE em mm (X=planta X, Y=planta Z) + lista TEXT de cotas.
+ * Só desenha arestas já medidas; não fecha trapézio como retângulo nem inventa vão.
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @returns {string}
@@ -1259,7 +1330,6 @@ export function exportDxfR12(session, steps) {
   const designTol = s.designToleranceMm ?? 5;
   /** @type {string[]} */
   const entities = [];
-  let row = 0;
   const pushText = (x, y, height, layer, content) => {
     const safe = String(content || '')
       .replace(/\r?\n/g, ' ')
@@ -1270,9 +1340,9 @@ export function exportDxfR12(session, steps) {
       '8',
       layer,
       '10',
-      String(x),
+      dxfCoord(x),
       '20',
-      String(y),
+      dxfCoord(y),
       '30',
       '0.0',
       '40',
@@ -1281,17 +1351,67 @@ export function exportDxfR12(session, steps) {
       safe
     );
   };
+  const pushLine = (x1, y1, x2, y2, layer) => {
+    entities.push(
+      '0',
+      'LINE',
+      '8',
+      layer,
+      '10',
+      dxfCoord(x1),
+      '20',
+      dxfCoord(y1),
+      '30',
+      '0.0',
+      '11',
+      dxfCoord(x2),
+      '21',
+      dxfCoord(y2),
+      '31',
+      '0.0'
+    );
+  };
 
+  const planLines = collectDxfPlanLines(session);
+  let minX = 0,
+    maxX = 0,
+    maxY = 0;
+  for (const ln of planLines) {
+    minX = Math.min(minX, ln.x1, ln.x2);
+    maxX = Math.max(maxX, ln.x1, ln.x2);
+    maxY = Math.max(maxY, ln.y1, ln.y2);
+  }
+  for (const ln of planLines) {
+    pushLine(ln.x1, ln.y1, ln.x2, ln.y2, ln.layer);
+    if (ln.label) pushText(ln.mx, ln.my + 80, 80, 'PLAN', ln.label);
+  }
+
+  const scheduleX = planLines.length ? maxX + 800 : 0;
+  const titleY = planLines.length ? maxY + 400 : 0;
   pushText(
-    0,
-    0,
+    planLines.length ? minX : 0,
+    titleY,
     120,
     'TITLE',
-    `ASBUILDO DXF cotas mm · ${session.id || ''} · ${session.basicDescription || ''}`.trim()
+    `ASBUILDO DXF planta LINE mm · ${session.id || ''} · ${session.basicDescription || ''}`.trim()
   );
-  pushText(0, -250, 100, 'TITLE', `Eixos: X=${s.axisXLabel}; Y=${s.axisYLabel}; Z=${s.axisZLabel}`);
-  row = 2;
+  pushText(
+    planLines.length ? minX : 0,
+    titleY - 250,
+    100,
+    'TITLE',
+    `Eixos: X=${s.axisXLabel}; Y=${s.axisYLabel}; Z=${s.axisZLabel}`
+  );
+  if (planLines.length)
+    pushText(
+      minX,
+      titleY - 500,
+      80,
+      'TITLE',
+      'Planta: DXF X = planta X; DXF Y = planta Z. Cotas TEXT à direita.'
+    );
 
+  let row = planLines.length ? 0 : 2;
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;
     const m = session.measures?.[step.id];
@@ -1319,7 +1439,8 @@ export function exportDxfR12(session, steps) {
     } else {
       line = `[${step.id}] ${title}: as-built=${m.asBuiltMm} mm`;
     }
-    pushText(0, -row * 250, 100, layer, line);
+    const y = planLines.length ? maxY - row * 250 : -row * 250;
+    pushText(scheduleX, y, 100, layer, line);
     row += 1;
   }
 
@@ -1351,7 +1472,7 @@ export function exportDxfR12(session, steps) {
     '2',
     'LAYER',
     '70',
-    '5',
+    '7',
     '0',
     'LAYER',
     '2',
@@ -1400,6 +1521,26 @@ export function exportDxfR12(session, steps) {
     '0',
     '62',
     '7',
+    '6',
+    'CONTINUOUS',
+    '0',
+    'LAYER',
+    '2',
+    'WALLS',
+    '70',
+    '0',
+    '62',
+    '7',
+    '6',
+    'CONTINUOUS',
+    '0',
+    'LAYER',
+    '2',
+    'OPENINGS',
+    '70',
+    '0',
+    '62',
+    '4',
     '6',
     'CONTINUOUS',
     '0',

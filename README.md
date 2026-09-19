@@ -18,7 +18,7 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA; R1/R3 e inserção de parede a meio feitos 19/09/2026 |
+| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA; R1/R3, parede a meio e DXF-PLANTA feitos 19/09/2026 |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |

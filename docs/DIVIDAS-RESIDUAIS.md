@@ -10,7 +10,7 @@ Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).
 
 ## Pendências abertas (2026-09-04)
 
-P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono. Auditoria total 19/09: **X11, X10, X12, X05, X07/X14, X01–X03, X13, X06, X16, X15, X07b, X12b feitos**. Inserir parede a meio: **feito**. Residual consciente: croqui NT `sess_1789684565338_jfga7qq` `missing_media` sem bytes no workspace (NT-MEDIA).
+P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono. Auditoria total 19/09: **X11, X10, X12, X05, X07/X14, X01–X03, X13, X06, X16, X15, X07b, X12b feitos**. Inserir parede a meio: **feito**. Residual consciente: croqui NT `sess_1789684565338_jfga7qq` `missing_media` sem bytes no workspace (NT-MEDIA). DXF-PLANTA **feito**.
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -35,7 +35,7 @@ P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C
 | D-P1 | ~~Modo “só o essencial”~~ | **Feito** — perfil `essential` | Ver “Já resolvido” |
 | D-P2 | ~~Croqui SVG numerado~~ | **Feito** — `generateSurveySketchSvg` | Ver “Já resolvido” |
 | D-P3 | ~~Checklist “o que falta”~~ | **Feito** — `buildMissingChecklist` + painel revisão | Ver “Já resolvido” |
-| D-P4 | ~~Export CSV + DXF~~ | **Feito** — `exportMeasuresCsv` + `exportDxfR12` (TEXT R12, lista de cotas; não planta) | Ver “Já resolvido” |
+| D-P4 | ~~Export CSV + DXF~~ | **Feito** — `exportMeasuresCsv` + `exportDxfR12` (planta LINE mm + TEXT de cotas; DXF-PLANTA 19/09/2026) | Ver “Já resolvido” |
 | D-P5 | ~~PWA / cache offline~~ | **Feito** — `manifest.webmanifest` + `sw.js` | Ver “Já resolvido” |
 | D-P6 | ~~Views por estágio~~ | **Feito** — `js/ui/intakeView.js`, `guideView.js`, `reviewView.js` (+ infoTips/reviewPanels/glossary); app shell orquestra persist/sessão | Manutenção futura: extrair mais handlers se doer |
 | D-P7 | ~~Auto-disparar pipeline IA após foto (opt-in)~~ | **Feito** — `#ai-auto-pipeline` + status proxy | Default off; não inventa mm |
