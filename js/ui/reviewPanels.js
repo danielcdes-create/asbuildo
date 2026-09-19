@@ -27,11 +27,13 @@ import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
 import {
   CATALOG_FRONT_EMPTY_REASON,
   CATALOG_PROFILE_EMPTY_REASON,
+  generateCatalogProfileSvg,
   generateCatalogWallElevationSvg,
   generateProWallElevationSvg,
   generateProWallProfileSvg,
   listCatalogElevationSlots,
   resolveReviewCeilingHeightMm,
+  resolveReviewDrawingEnvelope,
 } from '../domain/proElevationView.js';
 
 /**
@@ -228,8 +230,21 @@ export function renderProElevationsPanel(el, session) {
     el.innerHTML = `${originBlock}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
     return;
   }
-  const heightMm = resolveReviewCeilingHeightMm(session);
+  const env = resolveReviewDrawingEnvelope(session);
+  const heightMm = env.heightMm ?? resolveReviewCeilingHeightMm(session);
   const slots = listCatalogElevationSlots(session).filter((s) => s.mm != null);
+  if (env.kind !== 'room') {
+    if (env.lengthMm == null || heightMm == null) {
+      el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(CATALOG_FRONT_EMPTY_REASON)}</p>`;
+      return;
+    }
+    el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-elevation-card">${generateCatalogWallElevationSvg(
+      { n: 1, mm: env.lengthMm, label: env.label },
+      heightMm,
+      { theme, note: 'Envelope do projeto ativo — sem inventar hospedagem de vão.' }
+    )}</div></div>`;
+    return;
+  }
   if (!slots.length || heightMm == null) {
     el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(CATALOG_FRONT_EMPTY_REASON)}</p>`;
     return;
@@ -256,21 +271,29 @@ export function renderProfileElevationsPanel(el, session) {
   el.removeAttribute?.('hidden');
   const theme = currentSvgTheme();
   const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
-  if (!proWalls.length) {
+  if (proWalls.length) {
+    const walk = walkProSequence(session);
+    const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
+    if (!withHeight.length) {
+      el.innerHTML = `<p class="alert warn">Vista de perfil indisponível: falta o pé-direito da parede ou o padrão do ambiente.</p>`;
+      return;
+    }
+    const svgs = withHeight
+      .map(
+        (wall) =>
+          `<div class="pro-profile-card">${generateProWallProfileSvg(session, wall, walk, { theme })}</div>`
+      )
+      .join('');
+    el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>`;
+    return;
+  }
+  const env = resolveReviewDrawingEnvelope(session);
+  if (env.heightMm == null || env.depthMm == null) {
     el.innerHTML = `<p class="help-rule" data-catalog-profile-empty="1">${escapeHtml(CATALOG_PROFILE_EMPTY_REASON)}</p>`;
     return;
   }
-  const walk = walkProSequence(session);
-  const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
-  if (!withHeight.length) {
-    el.innerHTML = `<p class="alert warn">Vista de perfil indisponível: falta o pé-direito da parede ou o padrão do ambiente.</p>`;
-    return;
-  }
-  const svgs = withHeight
-    .map(
-      (wall) =>
-        `<div class="pro-profile-card">${generateProWallProfileSvg(session, wall, walk, { theme })}</div>`
-    )
-    .join('');
-  el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>`;
+  el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-profile-card">${generateCatalogProfileSvg(
+    env,
+    { theme }
+  )}</div></div>`;
 }

@@ -2080,12 +2080,11 @@
           </button>
         </div>
         <div id="info-floor-plan" class="info-tip-panel help-rule hidden" hidden>
-          Desenhada a partir dos comprimentos de parede já medidos — não é CAD editável, só
-          visualização. Funciona para <strong>4 paredes</strong> (retângulo, exato) e
-          <strong>6 paredes</strong> ("L", aproximado — o guia não coleta o ângulo dos cantos, então
-          a forma é a que melhor se encaixa nas 6 medidas). Porta/janela/pilar aparecem como lista
-          ao lado da planta, não desenhados nela: o guia registra a distância até "um canto" em nota
-          livre, nunca qual parede — não há dado suficiente para posicionar com confiança.
+          Desenhada a partir dos comprimentos já medidos — não é CAD editável, só visualização.
+          Retângulo (4 paredes com os dois eixos) e "L" (6 paredes) quando fecham; com 1 parede ou
+          recorte de projeto focado desenha a geometria disponível, sem inventar o lado que falta.
+          Porta/janela do modo Medir não são posicionadas: o guia não registra qual parede hospeda o
+          vão.
         </div>
         <div
           id="floor-plan-panel"
@@ -2111,8 +2110,8 @@
         </div>
         <div id="info-front-elevation" class="info-tip-panel help-rule hidden" hidden>
           Parede vista de frente, pelo interior: X ao longo da face, Y do piso para cima. No
-          Profissional posiciona vãos na parede. No Medir mostra só o retângulo
-          comprimento × pé-direito — não inventa qual parede hospeda a porta ou a janela.
+          Profissional posiciona vãos na parede. No Medir e em projeto focado mostra o retângulo
+          comprimento × altura medidos — não inventa hospedagem de vão.
         </div>
         <div
           id="pro-elevations-panel"
@@ -2135,9 +2134,9 @@
           </button>
         </div>
         <div id="info-profile-elevation" class="info-tip-panel help-rule hidden" hidden>
-          Corte da parede: Y é altura, Z é profundidade a partir da face para dentro do cômodo. Só
-          desenha o que foi medido (projeção de rebaixo, profundidade de peça). Sem âncora de vão,
-          o painel explica o que falta — não fabrica hospedagem.
+          Corte: Y é altura, Z é profundidade medida (vão/nicho/projeto ou o eixo perpendicular do
+          cômodo). Sem profundidade medida o painel explica o que falta — não fabrica hospedagem de
+          vão do catálogo.
         </div>
         <div
           id="review-profile-elevations"

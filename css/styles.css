@@ -3194,6 +3194,7 @@ footer {
 /* Grupos da Revisão: um tabpanel visível por vez. */
 .review-group-nav {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.2rem;
   margin: 0.6rem 0 0.75rem;
   padding: 0.25rem;
@@ -3203,19 +3204,25 @@ footer {
   position: sticky;
   top: 0;
   z-index: 4;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .review-group-tab {
   flex: 1 1 0;
+  min-width: 0;
   margin: 0;
-  padding: 0.55rem 0.45rem;
+  padding: 0.55rem 0.35rem;
   min-height: 44px;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   font-weight: 700;
   background: transparent;
   color: var(--muted);
   border: none;
   border-radius: 999px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
 
 .review-group-tab[aria-selected='true'],
@@ -3228,6 +3235,22 @@ footer {
 .review-group[hidden],
 .review-group.hidden {
   display: none !important;
+}
+
+@media (max-width: 600px) {
+  .review-group-nav {
+    border-radius: 16px;
+  }
+  .review-group-tab {
+    flex: 1 1 calc(50% - 0.2rem);
+    font-size: 0.8rem;
+    padding: 0.55rem 0.4rem;
+    white-space: nowrap;
+  }
+  .pro-elevation-card,
+  .pro-profile-card {
+    flex: 1 1 100%;
+  }
 }
 
 /* Elevações frontal e de perfil (revisão) — hosts sempre montados. */
@@ -3243,11 +3266,15 @@ footer {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
-.pro-elevation-card {
+.pro-elevation-card,
+.pro-profile-card {
   flex: 1 1 280px;
-  min-width: 220px;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
@@ -4633,12 +4660,31 @@ footer {
 /* Preserve the drawing aspect ratio while filling its available frame. */
 .pro-plan-preview > svg,
 .pro-elevation-preview > svg,
-.pro-elevation-card > svg {
+.pro-elevation-card > svg,
+.pro-profile-card > svg,
+#panel-review [data-review-drawing] svg,
+#floor-plan-panel svg {
   display: block;
   width: 100%;
   height: auto;
+  max-width: 100%;
   max-height: none;
   margin-inline: auto;
+}
+
+#panel-review,
+#panel-review .review-group,
+#panel-review [data-review-drawing],
+#floor-plan-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#panel-review .card,
+#panel-review h3,
+#panel-review .help-rule,
+#panel-review p {
+  overflow-wrap: anywhere;
 }
 
 .pro-collection-progress {
@@ -6064,7 +6110,4 @@ body.sun-mode .drawing-color-legend li span {
 .focused-survey-project #pro-wall-hint,
 .focused-survey-project #ai-scope-panel,
 .focused-survey-project #perimeter-panel,
-.focused-survey-project #floor-plan-panel,
-.focused-survey-project #pro-elevations-panel,
-.focused-survey-project #review-profile-elevations,
 .focused-survey-project #room-box-review { display: none !important; }

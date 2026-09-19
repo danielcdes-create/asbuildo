@@ -223,8 +223,8 @@ const TOPICS = [
     id: 'drawings',
     title: '21 · Planta, elevações, intervenções e lista de corte',
     paragraphs: [
-      'No grupo Desenhos, a planta 2D, a vista frontal e a vista de perfil aparecem nos três modos de medição. Sem geometria suficiente o painel explica o que falta; o app não inventa parede, âncora de vão nem milímetros.',
-      'A planta 2D é gerada a partir das paredes e medidas registradas. A vista frontal mostra a parede pelo interior (X ao longo da face, Y do piso para cima). A vista de perfil é o corte (Y altura, Z profundidade a partir da face). No modo Medir os vãos não são amarrados à parede — o corte não finge essa hospedagem.',
+      'No grupo Desenhos, a planta 2D, a vista frontal e a vista de perfil aparecem no Medir e no Profissional, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com comprimento já medido a planta desenha essa geometria — inclusive 1 parede ou recorte. Empty só se faltar o eixo daquela vista; o app não inventa milímetros nem hospedagem de vão.',
+      'A planta 2D vem do as-built (retângulo, "L", polilinha ou envelope L×P do alvo). A vista frontal é comprimento × altura. A vista de perfil é altura × profundidade Z medida (vão/nicho/projeto ou o eixo perpendicular do cômodo). Porta/janela do Medir não são posicionadas numa parede.',
       'Interferências sinalizam volumes que se encontram segundo os dados disponíveis. Elas ajudam a conferir o levantamento, mas não substituem a avaliação técnica da obra. O esquadro compara diagonais de vãos quando os pontos necessários foram medidos.',
       'Intervenções agrupam um armário, rebaixo ou cortina para planejar a instalação. A partir delas, o app pode preparar lista de corte e fichas de instalação. Revise medidas, material, espessura e fita de borda antes de usar esses resultados.',
     ],

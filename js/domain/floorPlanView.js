@@ -59,7 +59,7 @@ export function unavailableSvg(reason, opts = {}) {
   const pal = drawingTheme(opts.theme);
   const W = opts.width || 360;
   const H = opts.height || 320;
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-msg { fill: ${pal.muted}; font: 12px "Segoe UI", system-ui, sans-serif; }
@@ -98,11 +98,20 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   const W = opts.width || 380;
   const H = opts.height || 340;
 
-  const shapeLabel = layout.shape === 'l-shape' ? 'planta em "L"' : 'planta retangular';
+  const shapeLabel =
+    layout.shape === 'l-shape'
+      ? 'planta em "L"'
+      : layout.shape === 'envelope'
+        ? 'envelope do projeto'
+        : layout.shape === 'polyline'
+          ? 'paredes medidas'
+          : 'planta retangular';
   const approxNote = layout.approximate
     ? layout.shape === 'l-shape'
       ? `Aproximada — ajuste entre as 6 paredes: Δ${fmtMm(layout.fitErrorMm)}. Comprimentos reais na tabela.`
-      : 'Aproximado — retângulo pela média das paredes opostas; comprimentos reais na tabela.'
+      : layout.shape === 'polyline'
+        ? 'Parcial — só as paredes já medidas, ângulos de 90° por convenção do catálogo. Não inventa o lado que falta.'
+        : 'Aproximado — retângulo pela média das paredes opostas; comprimentos reais na tabela.'
     : '';
   // Máx. 4 itens no rodapé (até 9 são possíveis — 3 portas+3 janelas+3
   // pilares — o resto conta na tabela de medidas, o rodapé é só um aviso).
@@ -127,6 +136,16 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const pts = layout.points.map((p) => toSvg(p, shiftedT));
   const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const closed = layout.closed !== false && pts.length >= 3;
+  const roomMark = closed
+    ? `<polygon class="fp-room" points="${poly}"/>`
+    : layout.walls
+        .map((w) => {
+          const a = toSvg(w.from, shiftedT);
+          const b = toSvg(w.to, shiftedT);
+          return `<line class="fp-room" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" fill="none"/>`;
+        })
+        .join('\n  ');
   const center = pts.reduce(
     (acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }),
     { x: 0, y: 0 }
@@ -152,10 +171,10 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   </foreignObject>`
     : '';
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-label { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; fill: ${pal.text}; font: 700 14px "Segoe UI", system-ui, sans-serif; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-entry { fill: ${pal.entry}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-title { fill: ${pal.text}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
@@ -165,7 +184,7 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
   <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
-  <polygon class="fp-room" points="${poly}"/>
+  ${roomMark}
   ${labels.join('\n  ')}
   ${openingMarks(layout, opts.positioned || [], shiftedT, opts.theme).join('\n  ')}
   ${planOriginSvg(toSvg(planViewOrigin(layout.points), shiftedT), pal.muted)}

@@ -548,6 +548,20 @@ Na revisão, `buildMissingChecklist` lista pontos do escopo em ordem:
 
 N/A conta como resolvido. Cada item **clicável** abre o guia na etapa (`openGuideAtStepId` + `currentStepId`).
 
+### 7c. Revisão: desenhos (planta, frontal, perfil)
+
+Grupo **Desenhos** (`#review-group-drawings`). Os hosts `#floor-plan-panel`, `#pro-elevations-panel` e `#review-profile-elevations` permanecem no fluxo em projeto focado (não `display: none`).
+
+| Vista | Com mm | Empty |
+|-------|--------|-------|
+| Planta 2D | Retângulo (4 paredes com os dois eixos), "L" (6), polilinha das paredes medidas, percurso Pro (aberto ou fechado), envelope L×P do projeto ativo | Nenhum comprimento de planta medido |
+| Frontal | Comprimento × altura (L×H) | Falta comprimento ou altura |
+| Perfil | Altura × profundidade Z (eixo perpendicular do cômodo, profundidade do alvo, rebaixo/peça no Pro) | Falta altura ou Z |
+
+Não inventa mm nem hospedagem de vão do catálogo Medir numa parede. Projeto focado desenha o envelope do alvo, não o retângulo do cômodo inteiro. No celular (390×844) o SVG usa `height: auto` (proporção do `viewBox`); as quatro abas cabem e têm ≥44 px.
+
+Testes: `test/review-drawings.test.js`, `test/review-groups.test.js`, `test/review-groups-browser.test.js`.
+
 ---
 
 ## 8. Unidades e export
@@ -653,7 +667,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `slope.js` | Inclinação de teto/piso — `computeSlope`, razão 1:X, graus |
 | `plumb.js` | Desaprumo de parede (desnível vertical) |
 | `surveySketch.js` | Croqui SVG P1…N + ENTRADA + seta CCW (D-P2) — esquemático, não à escala |
-| `floorPlanLayout.js` | Planta 2D **à escala**: retângulo exato (4 paredes) ou "L" por melhor ajuste (6 paredes); reusa `perimeter.listWallSlots` |
+| `floorPlanLayout.js` | Planta 2D **à escala**: retângulo (4 paredes), "L" (6), polilinha das paredes medidas, envelope L×P de projeto focado |
 | `floorPlanView.js` | Renderiza `floorPlanLayout.js` como SVG (mesmo padrão de `surveySketch.js` — string pura, sem DOM) |
 | `dimensions.js` | Roles de medida (`MEASURE_ROLES` = catálogo + avulsos), L×P×A, rodapé dimensional, `formatLabeledMeasure` (fica de propósito livre do catálogo i18n — recebe label/eixo já traduzidos de fora) |
 | `intExt.js` | Face Int/Ext (Lint/Lext); IDs Pro (`pro_*`) usam a mesma regra; default via `elementCatalog.defaultFaceForMeasure` |
@@ -1068,6 +1082,7 @@ asbuildo/
 38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).
 39. **D2 unificação Guiado × Lista livre (19/09/2026):** um único modo **Medir** (`list`): lista + formulário passo a passo + “+ Adicionar elemento”. Toggle Guiado ⟷ Lista removido. `'wizard'` hidrata para `'list'`. Profissional inalterado. Testes: `test/d2-unified-guide.test.js`.
 40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).
+41. **Desenhos da Revisão em todo modo e projeto (19/09/2026):** planta, frontal e perfil gerados do as-built no Medir e no Profissional, no levantamento completo e em nicho/parede/pia/cortina/persiana. Polilinha parcial e envelope L×P×A; empty só no eixo ausente. Celular sem distorção do `viewBox`. Testes: `test/review-drawings.test.js`. Ver §7c.
 
 ---
 

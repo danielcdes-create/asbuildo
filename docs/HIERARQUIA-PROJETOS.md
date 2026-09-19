@@ -14,6 +14,8 @@ Geometria e fotos amplas pertencem ao local. Medidas do levantamento completo ma
 
 Projetos específicos usam o modo Medir, sem perímetro obrigatório. Profissional permanece no levantamento completo. Trocar projeto limpa navegação transitória e retoma sua etapa; os dados permanecem na sessão. Diminuir quantidades ou trocar condição de forro oculta pontos sem apagar medidas históricas. Voltar à condição anterior recupera os pontos.
 
+Na Revisão, o grupo **Desenhos** mostra planta, vista frontal e vista de perfil do projeto ativo. Alvo focado usa o envelope L×P×A medido daquele alvo (não o retângulo do cômodo inteiro). Empty só se faltar o eixo daquela vista; o app não inventa mm.
+
 O editor oferece as frentes dos projetos como referências, além das paredes. Calibração frontal usa largura inferior e altura esquerda reais do projeto; os controles devem representar esses limites no mesmo plano. Anotações fora desse plano não herdam precisão física.
 
 Medidas compartilhadas são exibidas para consulta, sem cópias entre projetos. A confirmação registra uma assinatura dos valores e estados compartilhados; correções voltam a indicar revisão. Não equivale a aprovação estrutural, projeto executivo ou fabricação.

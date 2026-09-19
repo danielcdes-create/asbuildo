@@ -26,6 +26,7 @@
 | Continuidade da coleta | ✅ 2026-09-03 — Próxima/Confirmar/lista/Pro caem no campo r1, não no topo |
 | Convergência auditoria 2026-09-04 | ✅ later/hydrate, teto catálogo 4, gate roomName, prumo Pro no export, cortina sem [NPA] no vão, coverage falha se teste falhou, autosave no apagar cômodo |
 | Diagonal por vão (prova de esquadro) | ✅ 2026-09-05 — `door`/`window`/`cabinet_run` `diagonal_1`+`diagonal_2`; audit 15 mm; essencial permanece 22 |
+| Desenhos da Revisão (planta / frontal / perfil) | ✅ 19/09/2026 — Medir e Pro; levantamento completo e projetos focados; envelope L×P×A; celular sem distorção |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 

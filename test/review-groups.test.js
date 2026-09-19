@@ -10,8 +10,6 @@ import { fileURLToPath } from 'node:url';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
 import { addProWall, walkProSequence } from '../js/domain/proSequence.js';
 import {
-  CATALOG_FRONT_EMPTY_REASON,
-  CATALOG_PROFILE_EMPTY_REASON,
   generateCatalogWallElevationSvg,
   generateProWallProfileSvg,
   resolveReviewCeilingHeightMm,
@@ -155,18 +153,17 @@ describe('Revisão — desenhos por modo', () => {
     renderProfileElevationsPanel(profile, s);
     assert.equal(front.classList.contains('hidden'), false);
     assert.equal(profile.classList.contains('hidden'), false);
-    assert.match(front.innerHTML, new RegExp(CATALOG_FRONT_EMPTY_REASON.slice(0, 40)));
-    assert.match(profile.innerHTML, new RegExp(CATALOG_PROFILE_EMPTY_REASON.slice(0, 40)));
+    assert.match(front.innerHTML, /falta comprimento e altura/);
+    assert.match(profile.innerHTML, /falta profundidade/);
     assert.doesNotMatch(front.innerHTML, /data-elevation-element/);
     assert.doesNotMatch(profile.innerHTML, /data-profile-element/);
     assert.doesNotMatch(profile.innerHTML, /<polygon/);
   });
 
-  it('Guiado com paredes e pé-direito: frontal desenha retângulo; perfil continua sem âncora', () => {
+  it('Guiado com uma parede e pé-direito: frontal desenha; perfil empty sem Z', () => {
     let s = createSession({ profileId: 'essential' });
     s.guideViewMode = 'list';
     s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
-    s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
     s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
     assert.equal(resolveReviewCeilingHeightMm(s), 2700);
     const front = fakeHost();
@@ -176,8 +173,21 @@ describe('Revisão — desenhos por modo', () => {
     assert.match(front.innerHTML, /data-catalog-front="1"/);
     assert.match(front.innerHTML, /<polygon/);
     assert.doesNotMatch(front.innerHTML, /data-elevation-element/);
-    assert.match(profile.innerHTML, /não é amarrado à parede/);
+    assert.match(profile.innerHTML, /falta profundidade/);
     assert.doesNotMatch(profile.innerHTML, /data-profile-element/);
+    assert.doesNotMatch(profile.innerHTML, /âncora do vão/);
+  });
+
+  it('Lista com dois eixos e pé-direito: perfil desenha H×Z do cômodo', () => {
+    let s = createSession({ profileId: 'essential' });
+    s.guideViewMode = 'list';
+    s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
+    s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
+    s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
+    const profile = fakeHost();
+    renderProfileElevationsPanel(profile, s);
+    assert.match(profile.innerHTML, /<(polygon|path|line)\b/);
+    assert.doesNotMatch(profile.innerHTML, /âncora do vão/);
   });
 
   it('Profissional com parede medida: frontal e perfil não ficam hidden', () => {
@@ -185,6 +195,8 @@ describe('Revisão — desenhos por modo', () => {
     s.guideViewMode = 'pro';
     const wall = addProWall(s);
     s = recordTripleMeasure(wall.session, wall.item.lengthMeasureId, 4000, 4000, 4000).session;
+    const wall2 = addProWall(s);
+    s = recordTripleMeasure(wall2.session, wall2.item.lengthMeasureId, 3000, 3000, 3000).session;
     s = recordTripleMeasure(s, 'pro_ceiling_height_default', 2700, 2700, 2700).session;
     const front = fakeHost();
     const profile = fakeHost();
@@ -203,5 +215,12 @@ describe('Revisão — desenhos por modo', () => {
     const svg = generateCatalogWallElevationSvg({ n: 1, mm: null }, 2700);
     assert.match(svg, /falta comprimento medido/);
     assert.doesNotMatch(svg, /<polygon/);
+  });
+
+  it('CSS não esconde planta/elevações em projeto focado', () => {
+    const css = readFileSync(join(root, 'css/styles.css'), 'utf8');
+    assert.doesNotMatch(css, /\.focused-survey-project #floor-plan-panel/);
+    assert.doesNotMatch(css, /\.focused-survey-project #pro-elevations-panel/);
+    assert.doesNotMatch(css, /\.focused-survey-project #review-profile-elevations/);
   });
 });

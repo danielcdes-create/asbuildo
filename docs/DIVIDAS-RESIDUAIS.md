@@ -128,7 +128,7 @@ Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGEN
 5) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
 —) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial, Funnel
 —) Trena BLE no PWA: Chrome PC + WebAPK celular (Tailscale HTTPS, 2026-08-31)
-—) D2 Medir unificado **feito 19/09/2026**. Consistência 19/09 (N1–N10) **feita**. D3 (tolerância por usuário): só com pedido do dono.
+—) D2 Medir unificado **feito 19/09/2026**. Consistência 19/09 (N1–N10) **feita**. Desenhos da Revisão (planta/frontal/perfil em todo modo e projeto) **feitos 19/09/2026**. D3 (tolerância por usuário): só com pedido do dono.
 ```
 
 ---

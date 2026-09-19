@@ -48,14 +48,8 @@ describe('generateProFloorPlanSvg', () => {
       [4000, 3000, 4000, 3000]
     );
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    assert.match(svg, /<polygon/);
-    const pointsMatch = svg.match(/points="([^"]+)"/);
-    assert.ok(pointsMatch);
-    // walkProSequence acrescenta o ponto final (from[0..N-1] + to[N-1]) —
-    // N+1 vértices, não N — pra que o próprio <polygon> já sugira
-    // visualmente onde o percurso terminou, mesmo sem fechar de fato.
-    const n = pointsMatch[1].trim().split(/\s+/).length;
-    assert.equal(n, 5);
+    assert.match(svg, /<line class="pfp-room"/);
+    assert.equal((svg.match(/<line class="pfp-room"/g) || []).length, 4);
     for (const label of ['P1', 'P2', 'P3', 'P4']) assert.match(svg, new RegExp(label));
   });
 
@@ -65,9 +59,7 @@ describe('generateProFloorPlanSvg', () => {
     // ângulos default (90°) não fecham um heptágono, mas isso não impede o
     // desenho — só o fechamento explícito reportaria o gap.
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    const pointsMatch = svg.match(/points="([^"]+)"/);
-    assert.ok(pointsMatch);
-    assert.equal(pointsMatch[1].trim().split(/\s+/).length, 8);
+    assert.equal((svg.match(/<line class="pfp-room"/g) || []).length, 7);
   });
 
   it('ambiente aberto em U: vão tracejado, sem fantasma da próxima parede', () => {
@@ -85,7 +77,7 @@ describe('generateProFloorPlanSvg', () => {
   it('1 parede medida: desenha somente o trecho confirmado', () => {
     const { session } = withProWalls(createSession({ profileId: 'essential' }), [4000]);
     const svg = generateProFloorPlanSvg(walkProSequence(session));
-    assert.match(svg, /<polygon/);
+    assert.match(svg, /<line class="pfp-room"/);
     assert.match(svg, /P1/);
     assert.doesNotMatch(svg, /P2\?/);
     assert.doesNotMatch(svg, /pfp-ghost-next/);
@@ -155,7 +147,7 @@ describe('generateProFloorPlanSvg', () => {
     session = addProWall(session).session; // 3ª sem leitura
     const svg = generateProFloorPlanSvg(walkProSequence(session));
     assert.match(svg, /sem leitura/i);
-    assert.match(svg, /<polygon/);
+    assert.match(svg, /<line class="pfp-room"/);
   });
 
   it('abertura posicionada SEM largura ainda: marca fixa perpendicular (fallback), sem inventar tamanho', () => {

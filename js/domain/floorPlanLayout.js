@@ -12,10 +12,11 @@
  *     por melhor ajuste entre as 6 rotações possíveis de onde fica o único
  *     canto reentrante (ver `fitLShape`); sempre marcada `approximate: true`.
  *
- * Para 1/2/3/5 paredes, ou paredes faltando, devolve `ok: false` — desenhar
- * uma forma sem base geométrica real violaria a mesma regra que
- * `perimeter.js` já segue (não reivindicar "paredes opostas" em polígonos
- * onde isso não é verificável).
+ * Com comprimentos medidos (1 parede, recorte, 3/5 lados), desenha a
+ * polilinha as-built a 90° (convenção do catálogo) — não inventa o lado
+ * que falta nem fecha um retângulo sem os dois eixos. Empty só quando
+ * nenhum comprimento de planta existe no projeto ativo. Projetos
+ * focados (nicho/parede/pia/cortina/persiana) usam o envelope L×P.
  *
  * Porta/janela/pilar **não são posicionados** na planta: o guia só coleta a
  * distância até "um canto" em nota livre (`door_N_to_corner`, `pillar_N_to_wall_a/b`),
@@ -27,6 +28,11 @@
 import { listWallSlots } from './perimeter.js';
 import { displayMeasureTitle } from './sessionMeasures.js';
 import { wallNumberFromHostId } from './surveyDocument.js';
+import { activeSurveyProject, isFocusedProject, projectMeasureId } from './surveyProjects.js';
+
+/** Empty da planta: nenhum comprimento de planta medido no projeto ativo. */
+export const PLAN_EMPTY_REASON =
+  'Nenhum comprimento de planta medido para este projeto.';
 
 /** Mesma banda do fechamento de perímetro (C3). */
 export const L_SHAPE_MAX_FIT_ERROR_MM = 10;
@@ -43,6 +49,18 @@ function lShapeMaxFitErrorMm(session) {
  * @typedef {{ x: number, y: number }} PlanPoint
  * @typedef {{ id: string, n: number, mm: number, from: PlanPoint, to: PlanPoint, midpoint: PlanPoint }} PlanWallSegment
  * @typedef {{ minX: number, minY: number, maxX: number, maxY: number, width: number, height: number }} PlanBounds
+ * @typedef {{ ok: false, reason: string, wallCount: number, fitErrorMm?: number, nudgePro?: boolean }
+ *   | {
+ *       ok: true,
+ *       shape: 'rectangle'|'l-shape'|'polyline'|'envelope',
+ *       closed?: boolean,
+ *       approximate: boolean,
+ *       fitErrorMm: number,
+ *       wallCount: number,
+ *       points: PlanPoint[],
+ *       walls: PlanWallSegment[],
+ *       boundsMm: PlanBounds,
+ *     }} FloorPlanLayout
  */
 
 /**
@@ -161,21 +179,222 @@ function buildWallSegments(wallsInOrder, points) {
 }
 
 /**
+ * Leitura as-built utilizável (ignora N/A, ausente e recoleta).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string} id
+ * @returns {number|null}
+ */
+export function asBuiltMmOf(session, id) {
+  const measure = session?.measures?.[id];
+  if (!measure) return null;
+  if (measure.notApplicable || measure.status === 'absent' || measure.needsRecollect) return null;
+  return measure.asBuiltMm != null && Number.isFinite(measure.asBuiltMm) ? measure.asBuiltMm : null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {{ id: string }} project
+ * @param {string[]} keys
+ * @returns {number|null}
+ */
+function firstProjectMm(session, project, keys) {
+  for (const key of keys) {
+    const mm = asBuiltMmOf(session, projectMeasureId(project, key));
+    if (mm != null) return mm;
+  }
+  return null;
+}
+
+/**
+ * @param {string} kind
+ */
+function envelopeDepthKeys(kind) {
+  if (kind === 'curtain') {
+    return [
+      'clearance',
+      'recess_depth_1',
+      'recess_depth_2',
+      'recess_depth_3',
+      'retraction_left',
+      'retraction_right',
+    ];
+  }
+  if (kind === 'wall') return ['baseboard_depth'];
+  return ['depth_1', 'depth_2', 'depth_3'];
+}
+
+/**
+ * Envelope L×P×A do projeto ativo. Não inventa mm: cada eixo é a primeira
+ * leitura as-built daquele eixo, ou null.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{
+ *   kind: string,
+ *   label: string,
+ *   lengthMm: number|null,
+ *   depthMm: number|null,
+ *   heightMm: number|null,
+ * }}
+ */
+export function resolveProjectEnvelope(session) {
+  const project = session != null ? activeSurveyProject(session) : null;
+  if (project && project.kind !== 'room') {
+    return {
+      kind: project.kind,
+      label: project.name,
+      lengthMm: firstProjectMm(session, project, ['width_1', 'width_2', 'width_3']),
+      heightMm: firstProjectMm(session, project, [
+        'height_1',
+        'height_2',
+        'height_3',
+        'lining_height_1',
+        'lining_height_2',
+        'lining_height_3',
+        'stone_underside_1',
+        'stone_underside_2',
+        'stone_underside_3',
+      ]),
+      depthMm: firstProjectMm(session, project, envelopeDepthKeys(project.kind)),
+    };
+  }
+  const slots = listWallSlots(session);
+  const measured = slots.filter((s) => s.mm != null);
+  const widthPair = averageOf(slots[0]?.mm ?? null, slots[2]?.mm ?? null);
+  const depthPair = averageOf(slots[1]?.mm ?? null, slots[3]?.mm ?? null);
+  return {
+    kind: 'room',
+    label: 'Ambiente',
+    lengthMm: widthPair ?? measured[0]?.mm ?? null,
+    depthMm: depthPair ?? (measured.length >= 2 ? measured[1].mm : asBuiltMmOf(session, 'width_1')),
+    heightMm: null,
+  };
+}
+
+/**
+ * @param {ReturnType<typeof resolveProjectEnvelope>} env
+ * @returns {FloorPlanLayout}
+ */
+function buildEnvelopePlanLayout(env) {
+  const lengthMm = env.lengthMm;
+  const depthMm = env.depthMm;
+  if (lengthMm == null && depthMm == null) {
+    return { ok: false, reason: PLAN_EMPTY_REASON, wallCount: 0 };
+  }
+  if (lengthMm != null && depthMm != null) {
+    const points = [
+      { x: 0, y: 0 },
+      { x: lengthMm, y: 0 },
+      { x: lengthMm, y: depthMm },
+      { x: 0, y: depthMm },
+    ];
+    const wallsInOrder = [
+      { id: 'envelope_length', n: 1, mm: lengthMm },
+      { id: 'envelope_depth', n: 2, mm: depthMm },
+      { id: 'envelope_length_back', n: 3, mm: lengthMm },
+      { id: 'envelope_depth_back', n: 4, mm: depthMm },
+    ];
+    return {
+      ok: true,
+      shape: 'envelope',
+      closed: true,
+      approximate: false,
+      fitErrorMm: 0,
+      wallCount: 2,
+      points,
+      walls: buildWallSegments(wallsInOrder, points),
+      boundsMm: computeBounds(points),
+    };
+  }
+  const mm = /** @type {number} */ (lengthMm ?? depthMm);
+  const vertical = lengthMm == null;
+  const points = vertical
+    ? [
+        { x: 0, y: 0 },
+        { x: 0, y: mm },
+      ]
+    : [
+        { x: 0, y: 0 },
+        { x: mm, y: 0 },
+      ];
+  const walls = [
+    {
+      id: vertical ? 'envelope_depth' : 'envelope_length',
+      n: 1,
+      mm,
+      from: points[0],
+      to: points[1],
+      midpoint: { x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2 },
+    },
+  ];
+  return {
+    ok: true,
+    shape: 'polyline',
+    closed: false,
+    approximate: false,
+    fitErrorMm: 0,
+    wallCount: 1,
+    points,
+    walls,
+    boundsMm: computeBounds(points),
+  };
+}
+
+/**
+ * Paredes medidas a 90° (convenção do catálogo). Não inventa lados ausentes.
+ * @param {{ id: string, n: number, mm: number|null }[]} slots
+ * @returns {FloorPlanLayout}
+ */
+function buildPartialWallLayout(slots) {
+  const measured = slots.filter((s) => s.mm != null);
+  if (!measured.length) {
+    return { ok: false, reason: PLAN_EMPTY_REASON, wallCount: slots.length };
+  }
+  /** @type {Map<number, PlanWallSegment>} */
+  const byN = new Map();
+  /** @type {PlanWallSegment[]} */
+  const walls = [];
+  /** @type {PlanPoint[]} */
+  const points = [];
+  for (const slot of measured) {
+    const heading = ((slot.n - 1) * 90) % 360;
+    const prev = byN.get(slot.n - 1);
+    const from = prev ? prev.to : { x: 0, y: 0 };
+    const { dx, dy } = headingVector(heading);
+    const mm = /** @type {number} */ (slot.mm);
+    const to = { x: from.x + dx * mm, y: from.y + dy * mm };
+    const seg = {
+      id: slot.id,
+      n: slot.n,
+      mm,
+      from,
+      to,
+      midpoint: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
+    };
+    byN.set(slot.n, seg);
+    walls.push(seg);
+    points.push(from, to);
+  }
+  return {
+    ok: true,
+    shape: 'polyline',
+    closed: false,
+    approximate: true,
+    fitErrorMm: 0,
+    wallCount: slots.length,
+    points,
+    walls,
+    boundsMm: computeBounds(points),
+  };
+}
+
+/**
  * Planta à escala do ambiente, a partir do as-built já coletado.
  * @param {import('./session.js').Session|null|undefined} session
- * @returns {{ ok: false, reason: string, wallCount: number, fitErrorMm?: number, nudgePro?: boolean }
- *   | {
- *       ok: true,
- *       shape: 'rectangle'|'l-shape',
- *       approximate: boolean,
- *       fitErrorMm: number,
- *       wallCount: number,
- *       points: PlanPoint[],
- *       walls: PlanWallSegment[],
- *       boundsMm: PlanBounds,
- *     }}
+ * @returns {FloorPlanLayout}
  */
 export function buildFloorPlanLayout(session) {
+  if (session != null && isFocusedProject(session)) {
+    return buildEnvelopePlanLayout(resolveProjectEnvelope(session));
+  }
   const slots = listWallSlots(session);
   const wallCount = slots.length;
 
@@ -183,86 +402,56 @@ export function buildFloorPlanLayout(session) {
     const [s1, s2, s3, s4] = slots;
     const width = averageOf(s1.mm, s3.mm);
     const depth = averageOf(s2.mm, s4.mm);
-    if (width == null || depth == null) {
+    if (width != null && depth != null) {
+      const points = walkPolygon([width, depth, width, depth], -1);
+      const wallsInOrder = [
+        { id: s1.id, n: 1, mm: s1.mm ?? width },
+        { id: s2.id, n: 2, mm: s2.mm ?? depth },
+        { id: s3.id, n: 3, mm: s3.mm ?? width },
+        { id: s4.id, n: 4, mm: s4.mm ?? depth },
+      ];
       return {
-        ok: false,
-        reason:
-          'Faltam paredes opostas suficientes para fechar o retângulo (precisa de ao menos uma medida em cada par: P1/P3 e P2/P4).',
+        ok: true,
+        shape: 'rectangle',
+        closed: true,
+        approximate: s1.mm !== s3.mm || s2.mm !== s4.mm,
+        fitErrorMm: 0,
         wallCount,
+        points,
+        walls: buildWallSegments(wallsInOrder, points),
+        boundsMm: computeBounds(points),
       };
     }
-    const points = walkPolygon([width, depth, width, depth], -1);
-    const wallsInOrder = [
-      { id: s1.id, n: 1, mm: s1.mm ?? width },
-      { id: s2.id, n: 2, mm: s2.mm ?? depth },
-      { id: s3.id, n: 3, mm: s3.mm ?? width },
-      { id: s4.id, n: 4, mm: s4.mm ?? depth },
-    ];
-    return {
-      ok: true,
-      shape: 'rectangle',
-      approximate: s1.mm !== s3.mm || s2.mm !== s4.mm,
-      fitErrorMm: 0,
-      wallCount,
-      points,
-      walls: buildWallSegments(wallsInOrder, points),
-      boundsMm: computeBounds(points),
-    };
   }
 
   if (wallCount === 6) {
     const raw = slots.map((s) => s.mm);
-    if (raw.some((mm) => mm == null)) {
-      return {
-        ok: false,
-        reason: `Faltam paredes para fechar o "L" (${
-          raw.filter((mm) => mm == null).length
-        } de 6 ainda sem as-built).`,
-        wallCount,
-      };
+    if (raw.every((mm) => mm != null)) {
+      const fit = fitLShape(/** @type {number[]} */ (raw));
+      const maxFit = lShapeMaxFitErrorMm(session);
+      if (fit && fit.fitErrorMm <= maxFit) {
+        const points = walkPolygon(fit.lengths, 2);
+        const wallsInOrder = fit.lengths.map((mm, i) => {
+          const originalIndex = (fit.rotation + i) % 6;
+          const slot = slots[originalIndex];
+          return { id: slot.id, n: slot.n, mm: /** @type {number} */ (slot.mm) };
+        });
+        return {
+          ok: true,
+          shape: 'l-shape',
+          closed: true,
+          approximate: true,
+          fitErrorMm: fit.fitErrorMm,
+          wallCount,
+          points,
+          walls: buildWallSegments(wallsInOrder, points),
+          boundsMm: computeBounds(points),
+        };
+      }
     }
-    const fit = fitLShape(/** @type {number[]} */ (raw));
-    if (!fit) {
-      return {
-        ok: false,
-        reason:
-          'As 6 medidas não se encaixam num "L" simples (nenhuma rotação fecha com um recorte válido) — confira as medidas na tabela.',
-        wallCount,
-      };
-    }
-    const maxFit = lShapeMaxFitErrorMm(session);
-    if (fit.fitErrorMm > maxFit) {
-      return {
-        ok: false,
-        reason: `O "L" residual é ${fit.fitErrorMm} mm (limite ${maxFit} mm). Use o Modo Profissional para ângulos reais.`,
-        wallCount,
-        fitErrorMm: fit.fitErrorMm,
-        nudgePro: true,
-      };
-    }
-    const points = walkPolygon(fit.lengths, 2);
-    const wallsInOrder = fit.lengths.map((mm, i) => {
-      const originalIndex = (fit.rotation + i) % 6;
-      const slot = slots[originalIndex];
-      return { id: slot.id, n: slot.n, mm: /** @type {number} */ (slot.mm) };
-    });
-    return {
-      ok: true,
-      shape: 'l-shape',
-      approximate: true,
-      fitErrorMm: fit.fitErrorMm,
-      wallCount,
-      points,
-      walls: buildWallSegments(wallsInOrder, points),
-      boundsMm: computeBounds(points),
-    };
   }
 
-  return {
-    ok: false,
-    reason: `Planta à escala ainda só cobre 4 paredes (retângulo) ou 6 paredes ("L") — este ambiente tem ${wallCount}.`,
-    wallCount,
-  };
+  return buildPartialWallLayout(slots);
 }
 
 /**

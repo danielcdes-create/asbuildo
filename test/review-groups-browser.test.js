@@ -11,7 +11,7 @@ import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 
 const SCRATCH =
   process.env.ASBUILDO_REVIEW_SCRATCH ||
-  'C:\\Users\\danie\\AppData\\Local\\Temp\\grok-goal-ac30c621e57d\\implementer';
+  'C:\\Users\\danie\\AppData\\Local\\Temp\\grok-goal-1f6544368134\\implementer';
 
 function save(name, text) {
   try {
@@ -171,6 +171,7 @@ test('planta + frontal + perfil nos três modos; Guiado sem âncora não finge h
       let list = createSession({ profileId: 'essential' });
       list.guideViewMode = 'list';
       list = recordTripleMeasure(list, 'wall_1_length', 4000, 4000, 4000).session;
+      list = recordTripleMeasure(list, 'wall_2_length', 3000, 3000, 3000).session;
       list = recordTripleMeasure(list, 'ceiling_center', 2700, 2700, 2700).session;
       const listPainted = paint(list);
 
@@ -194,9 +195,11 @@ test('planta + frontal + perfil nos três modos; Guiado sem âncora não finge h
       assert.notEqual(r.frontDisplay, 'none', mode);
       assert.notEqual(r.profileDisplay, 'none', mode);
     }
-    assert.match(report.wizardEmpty.profileHtml, /não é amarrado à parede|âncora do vão/);
+    assert.match(report.wizardEmpty.profileHtml, /profundidade \(Z\)|altura medida/);
+    assert.doesNotMatch(report.wizardEmpty.profileHtml, /âncora do vão/);
     assert.equal(report.wizardEmpty.fakeOpening, false);
     assert.match(report.listPainted.frontHtml, /data-catalog-front|polygon/i);
+    assert.match(report.listPainted.profileHtml, /<(polygon|path|line)/i);
     assert.equal(report.listPainted.fakeOpening, false);
     assert.match(report.proPainted.frontHtml, /<polygon/);
     assert.match(report.proPainted.profileHtml, /perfil/i);
@@ -256,5 +259,131 @@ test('títulos visíveis da Revisão não dizem Zona de projeto nem Setor espaci
     assert.doesNotMatch(blob, /Zonas? de projeto/i);
     assert.doesNotMatch(blob, /Setores? espaciais/i);
     save('review-vocab.log', blob);
+  });
+});
+
+test('projeto focado: hosts de desenho permanecem no fluxo e recebem SVG', async () => {
+  await withPage(async (page) => {
+    const report = await page.evaluate(async () => {
+      const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { addSurveyProject, projectMeasureId } = await import('/js/domain/surveyProjects.js');
+      const { renderFloorPlanPanel, renderProElevationsPanel, renderProfileElevationsPanel } =
+        await import('/js/ui/reviewPanels.js');
+      const { getMeasureSteps } = await import('/js/domain/guide.js');
+      const { wireReviewGroupNav, setActiveReviewGroup } = await import('/js/ui/reviewGroups.js');
+      document.body.classList.add('focused-survey-project');
+      document.getElementById('panel-review')?.classList.remove('hidden');
+      const panel = document.getElementById('panel-review');
+      wireReviewGroupNav(panel);
+      setActiveReviewGroup(panel, 'drawings');
+      let s = addSurveyProject(createSession({ profileId: 'essential' }), {
+        name: 'Nicho suíte',
+        kind: 'niche',
+      });
+      const p = s.surveyProjects.find((row) => row.kind === 'niche');
+      s = recordTripleMeasure(s, projectMeasureId(p, 'width_1'), 1800, 1800, 1800).session;
+      s = recordTripleMeasure(s, projectMeasureId(p, 'height_1'), 2600, 2600, 2600).session;
+      s = recordTripleMeasure(s, projectMeasureId(p, 'depth_1'), 600, 600, 600).session;
+      const plan = document.getElementById('floor-plan-panel');
+      const front = document.getElementById('pro-elevations-panel');
+      const profile = document.getElementById('review-profile-elevations');
+      renderFloorPlanPanel(plan, s, getMeasureSteps(s.surveyScope));
+      renderProElevationsPanel(front, s);
+      renderProfileElevationsPanel(profile, s);
+      const vis = (el) => globalThis.getComputedStyle(el).display;
+      return {
+        planDisplay: vis(plan),
+        frontDisplay: vis(front),
+        profileDisplay: vis(profile),
+        planHasSvg: Boolean(plan.querySelector('svg')),
+        frontHasSvg: Boolean(front.querySelector('svg')),
+        profileHasSvg: Boolean(profile.querySelector('svg')),
+        planDraw: /<(polygon|path|line)\b/i.test(plan.innerHTML),
+        frontDraw: /<(polygon|path|line)\b/i.test(front.innerHTML),
+        profileDraw: /<(polygon|path|line)\b/i.test(profile.innerHTML),
+      };
+    });
+    assert.notEqual(report.planDisplay, 'none');
+    assert.notEqual(report.frontDisplay, 'none');
+    assert.notEqual(report.profileDisplay, 'none');
+    assert.equal(report.planHasSvg, true);
+    assert.equal(report.frontHasSvg, true);
+    assert.equal(report.profileHasSvg, true);
+    assert.equal(report.planDraw, true);
+    assert.equal(report.frontDraw, true);
+    assert.equal(report.profileDraw, true);
+    save('review-focused-hosts.log', JSON.stringify(report, null, 2));
+  });
+});
+
+test('Revisão 390×844: sem overflow, SVG com proporção do viewBox, abas ≥44 px', async () => {
+  await withPage(async (page) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(async () => {
+      const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { renderFloorPlanPanel, renderProElevationsPanel, renderProfileElevationsPanel } =
+        await import('/js/ui/reviewPanels.js');
+      const { getMeasureSteps } = await import('/js/domain/guide.js');
+      const { wireReviewGroupNav, setActiveReviewGroup } = await import('/js/ui/reviewGroups.js');
+      document.getElementById('panel-intake')?.classList.add('hidden');
+      const review = document.getElementById('panel-review');
+      review.classList.remove('hidden');
+      review.removeAttribute('hidden');
+      const panel = document.getElementById('panel-review');
+      wireReviewGroupNav(panel);
+      setActiveReviewGroup(panel, 'drawings');
+      let s = createSession({ profileId: 'essential' });
+      s.guideViewMode = 'list';
+      s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
+      s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
+      s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
+      renderFloorPlanPanel(document.getElementById('floor-plan-panel'), s, getMeasureSteps(s.surveyScope));
+      renderProElevationsPanel(document.getElementById('pro-elevations-panel'), s);
+      renderProfileElevationsPanel(document.getElementById('review-profile-elevations'), s);
+    });
+    const metrics = await page.evaluate(() => {
+      const doc = document.documentElement;
+      const tabs = [...document.querySelectorAll('[data-review-group-tab]')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { id: el.id, w: r.width, h: r.height, visible: r.width > 0 && r.height > 0 };
+      });
+      const svgs = [...document.querySelectorAll('#review-group-drawings svg')].map((svg) => {
+        const vb = svg.viewBox.baseVal;
+        const r = svg.getBoundingClientRect();
+        return {
+          w: r.width,
+          h: r.height,
+          vbW: vb.width,
+          vbH: vb.height,
+          ratio: r.height > 0 ? r.width / r.height : null,
+          vbRatio: vb.height > 0 ? vb.width / vb.height : null,
+        };
+      });
+      return {
+        scrollWidth: doc.scrollWidth,
+        clientWidth: doc.clientWidth,
+        tabs,
+        svgs,
+      };
+    });
+    assert.ok(
+      metrics.scrollWidth <= metrics.clientWidth + 2,
+      `overflow ${metrics.scrollWidth} > ${metrics.clientWidth}`
+    );
+    assert.equal(metrics.tabs.length, 4);
+    for (const tab of metrics.tabs) {
+      assert.equal(tab.visible, true, tab.id);
+      assert.ok(tab.w >= 44 && tab.h >= 44, `${tab.id} ${tab.w}×${tab.h}`);
+    }
+    assert.ok(metrics.svgs.length >= 1);
+    for (const svg of metrics.svgs) {
+      assert.ok(svg.ratio != null && svg.vbRatio != null);
+      assert.ok(
+        Math.abs(svg.ratio - svg.vbRatio) < 0.08,
+        `SVG ratio ${svg.ratio} vs viewBox ${svg.vbRatio}`
+      );
+    }
+    await page.screenshot({ path: join(SCRATCH, 'review-mobile.png') });
+    save('review-mobile.log', JSON.stringify(metrics, null, 2));
   });
 });

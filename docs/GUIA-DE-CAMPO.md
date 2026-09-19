@@ -126,7 +126,13 @@ O croqui da convenção P1…N aparece nos dois modos como exemplo da numeraçã
 
 ### 3.5 Revisão (aba 3)
 
-Comece por **Pendências** e **Cobertura fotográfica**. A cobertura separa restrições sem prova, vistas recomendadas e etapas cobertas; toque uma linha para voltar à coleta. Ela organiza evidências e não valida a geometria. Depois confira tabela, planta/elevações, **esquadro dos vãos**, desníveis, export, relatório ilustrado e backup. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
+Quatro grupos: **Conferência**, **Desenhos**, **Medidas**, **Exportar**. Só o grupo aberto é o conteúdo principal.
+
+Comece por **Pendências** e **Cobertura fotográfica** (Conferência). A cobertura separa restrições sem prova, vistas recomendadas e etapas cobertas; toque uma linha para voltar à coleta. Ela organiza evidências e não valida a geometria.
+
+No grupo **Desenhos**: planta 2D à escala, vista frontal (comprimento × altura) e vista de perfil (altura × profundidade Z). Vale no **Medir** e no **Profissional**, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com 1 parede ou recorte já medido, o desenho mostra essa geometria; empty só se faltar o eixo daquela vista. Porta/janela do Medir não são posicionadas numa parede — o app não inventa essa hospedagem nem milímetros. No celular as quatro abas cabem na largura e os desenhos mantêm a proporção.
+
+Depois confira a tabela, **esquadro dos vãos**, desníveis, export, relatório ilustrado e backup. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
 
 ### 3.6 Sync (Atlas)
 
@@ -195,7 +201,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 - [ ] Fotos amplas ordenadas no Escopo e cobertura fotográfica revisada nos pontos críticos
 - [ ] Sem pontos presos em recoleta sem ressalva
 - [ ] Se o esquadro da folha/módulo importa: diagonais 1 e 2 do vão (ou N/A)
-- [ ] Planta/elevação (Pro) ou croqui coerente com o percurso
+- [ ] Planta, frontal e perfil no grupo Desenhos (Medir e Pro; também em projeto focado)
 - [ ] Export ou **backup da biblioteca** baixado (não vive só no browser)
 - [ ] Se usou dois aparelhos: Home mostra **Online — … no Atlas** (token já no aparelho; PC no atalho)
 

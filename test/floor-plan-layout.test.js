@@ -85,13 +85,16 @@ describe('buildFloorPlanLayout — retângulo (4 paredes)', () => {
     assert.equal(layout.points[2].y, 3000);
   });
 
-  it('faltam as duas paredes de um par: ok:false, motivo claro', () => {
+  it('só um eixo medido: desenha a parede, sem fechar retângulo inventado', () => {
     let s = sessionWithWalls(4);
     s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
-    // wall_3 (oposta a wall_1) ausente; wall_2/wall_4 também ausentes.
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
-    assert.match(layout.reason, /faltam|opostas/i);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.shape, 'polyline');
+    assert.equal(layout.closed, false);
+    assert.equal(layout.walls.length, 1);
+    assert.equal(layout.walls[0].mm, 4000);
+    assert.doesNotMatch(layout.reason || '', /opostas/i);
   });
 
   it('parede N/A conta como ausente, não como zero', () => {
@@ -154,36 +157,39 @@ describe('buildFloorPlanLayout — "L" (6 paredes)', () => {
     assert.equal(layout.boundsMm.height, 3000);
   });
 
-  it('falta 1 de 6 paredes: ok:false, informa quantas faltam', () => {
+  it('falta 1 de 6 paredes: desenha as 5 medidas, sem fabricar o lado ausente', () => {
     let s = sessionWithWalls(6);
     s = withWallLengths(s, [4000, 2000, 1500, 1000, 2500]); // só 5 das 6
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
-    assert.match(layout.reason, /1 de 6/);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.shape, 'polyline');
+    assert.equal(layout.walls.length, 5);
   });
 
-  it('6 paredes iguais: nenhuma rotação fecha um recorte válido → ok:false', () => {
+  it('6 paredes iguais: não fecha "L", mas desenha a polilinha medida', () => {
     const s = withWallLengths(sessionWithWalls(6), [1000, 1000, 1000, 1000, 1000, 1000]);
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
-    assert.match(layout.reason, /não se encaixam/);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.shape, 'polyline');
+    assert.equal(layout.walls.length, 6);
   });
 });
 
-describe('buildFloorPlanLayout — topologias não suportadas', () => {
-  it('3 paredes: ok:false, mensagem explica o motivo', () => {
+describe('buildFloorPlanLayout — polilinha parcial', () => {
+  it('3 paredes medidas: desenha os 3 trechos a 90°', () => {
     const s = withWallLengths(sessionWithWalls(3), [2000, 2000, 2000]);
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.shape, 'polyline');
     assert.equal(layout.wallCount, 3);
-    assert.match(layout.reason, /4 paredes|6 paredes/);
+    assert.equal(layout.walls.length, 3);
   });
 
-  it('5 paredes: ok:false', () => {
+  it('5 paredes medidas: desenha os 5 trechos', () => {
     const s = withWallLengths(sessionWithWalls(5), [2000, 2000, 2000, 2000, 2000]);
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
-    assert.equal(layout.wallCount, 5);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.walls.length, 5);
   });
 
   it('sessão vazia (0 paredes medidas, perfil default 4): ok:false sem lançar', () => {
@@ -246,7 +252,16 @@ describe('generateFloorPlanSvg', () => {
     const layout = buildFloorPlanLayout(createSession({ profileId: 'generic' }));
     const svg = generateFloorPlanSvg(layout, []);
     assert.match(svg, /<svg/);
-    assert.match(svg, /parede/i);
+    assert.match(svg, /comprimento de planta/i);
+    assert.doesNotMatch(svg, /<(polygon|path|line)\b/);
+  });
+
+  it('1 parede medida: SVG com linha, sem a frase de paredes opostas', () => {
+    let s = sessionWithWalls(4);
+    s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
+    const svg = generateFloorPlanSvg(buildFloorPlanLayout(s), []);
+    assert.match(svg, /<(polygon|path|line)\b/);
+    assert.doesNotMatch(svg, /Faltam paredes opostas/);
   });
 
   it('elementos não posicionados aparecem como texto, não como forma extra', () => {

@@ -79,7 +79,7 @@ export function generateProStarterSketchSvg(opts = {}) {
   const ox = Math.round(W * 0.22);
   const oy = Math.round(H * 0.58);
   const ex = Math.round(W * 0.78);
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
@@ -342,7 +342,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .join('');
   const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
@@ -357,7 +357,17 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
   <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.footerText}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
-  <polygon class="pfp-room" points="${poly}"/>
+  ${
+    walkResult.closed && pts.length >= 3
+      ? `<polygon class="pfp-room" points="${poly}"/>`
+      : walkResult.wallSegments
+          .map((w) => {
+            const a = toSvg(w.from, shiftedT);
+            const b = toSvg(w.to, shiftedT);
+            return `<line class="pfp-room" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" fill="none"/>`;
+          })
+          .join('\n  ')
+  }
   ${gapMark}
   ${volumeMarks}
   ${openingMarks.join('\n  ')}
