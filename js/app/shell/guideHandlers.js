@@ -565,6 +565,7 @@ export function createGuideHandlers(api) {
         pendingAction,
         walk: walkProSequence(session),
         onAddWall: onProAddWallDom,
+        onInsertWallAfter: onProInsertWallAfterDom,
         onAddOpeningStart: onProAddOpeningStartDom,
         onOpeningTypeChosen: onProOpeningTypeChosenDom,
         onCancelPendingAction: onProCancelPendingActionDom,
@@ -660,6 +661,12 @@ export function createGuideHandlers(api) {
 
   function onProAddWallDom() {
     proSequence.onAddWall();
+    renderGuidePanel();
+  }
+
+  /** @param {string} afterWallId */
+  function onProInsertWallAfterDom(afterWallId) {
+    proSequence.onInsertWallAfter(afterWallId);
     renderGuidePanel();
   }
 

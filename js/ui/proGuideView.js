@@ -75,6 +75,7 @@ function currentSvgTheme() {
  * @property {import('../domain/proSequence.js').ProWalkResult} walk
  * @property {ReturnType<typeof buildSpatialElements>} [spatial]
  * @property {() => void} onAddWall
+ * @property {(afterWallId: string) => void} [onInsertWallAfter]
  * @property {() => void} onAddOpeningStart
  * @property {(typeId: string) => void} onOpeningTypeChosen
  * @property {() => void} onCancelPendingAction
@@ -415,6 +416,7 @@ function renderWallRow(ctx, wall, isLast, openings = []) {
         <div class="pro-item-actions">
           <button type="button" class="pro-item-edit" data-edit-id="${escapeHtml(wall.lengthMeasureId)}">Editar comprimento</button>
           <button type="button" class="pro-item-edit-turn" data-turn-wall-id="${escapeHtml(wall.id)}">Editar canto</button>
+          <button type="button" class="pro-item-insert-wall" data-insert-wall-after="${escapeHtml(wall.id)}">Inserir parede a seguir</button>
           ${isLast ? '<button type="button" class="pro-item-undo">Desfazer</button>' : ''}
         </div>
       </div>
@@ -978,6 +980,12 @@ function wire(ctx, host) {
     ?.addEventListener('click', () => ctx.onCancelPendingAction());
   host.querySelectorAll('[data-pro-coach-add-wall]').forEach((el) => {
     el.addEventListener('click', () => ctx.onAddWall());
+  });
+  host.querySelectorAll('[data-insert-wall-after]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const wallId = el.getAttribute('data-insert-wall-after');
+      if (wallId && typeof ctx.onInsertWallAfter === 'function') ctx.onInsertWallAfter(wallId);
+    });
   });
   host.querySelectorAll('[data-finish-open]').forEach((el) => {
     el.addEventListener('click', () => {

@@ -27,6 +27,14 @@ function isRecord(value) {
   return Boolean(value && Object.prototype.toString.call(value) === '[object Object]');
 }
 
+/** Recurse measureConflicts (and nested variants) for leftover data:image. */
+function valueHasDataImage(value) {
+  if (typeof value === 'string') return /data:image\//i.test(value);
+  if (Array.isArray(value)) return value.some(valueHasDataImage);
+  if (isRecord(value)) return Object.values(value).some(valueHasDataImage);
+  return false;
+}
+
 // Object order does not change a validator. Array order is retained, including
 // ordered index key pairs: compound index prefixes determine supported queries.
 function canonical(value) {
@@ -173,6 +181,8 @@ export async function auditMongo(db) {
       report.findings.push({ kind: 'unreadable_session', id: session._id });
       continue;
     }
+    if (valueHasDataImage(session.body.measureConflicts))
+      report.findings.push({ kind: 'embedded_conflict_media', id: session._id });
     if ((rows.sessionTombstones || []).some((t) => t._id === session._id))
       report.findings.push({ kind: 'deleted_session_resurrected', id: session._id });
     for (const asset of Object.values(session.body.measurementPhotoAssets || {})) {

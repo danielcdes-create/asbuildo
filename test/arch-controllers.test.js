@@ -461,6 +461,21 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.deepEqual(store.getState().proActiveCreationQueue, ['pro_wall_1_length']);
   });
 
+  it('onInsertWallAfter insere no meio e abre o comprimento da nova parede', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq, opened } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    proSeq.onAddWall();
+    const firstId = store.getState().session.proSequence[0].id;
+    opened.length = 0;
+    const r = proSeq.onInsertWallAfter(firstId);
+    assert.equal(r.ok, true);
+    const walls = store.getState().session.proSequence.filter((it) => it.kind === 'wall');
+    assert.equal(walls.length, 3);
+    assert.equal(walls[1].id, r.item.id);
+    assert.deepEqual(opened, [r.item.lengthMeasureId]);
+  });
+
   it('onHostWallChosen (porta) monta a fila offset→width→height→thickness→diagonais, na ordem do catálogo', () => {
     const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
     const { proSeq } = makeProSequenceController(store);

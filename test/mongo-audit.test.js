@@ -139,6 +139,56 @@ describe('auditoria MongoDB somente leitura', () => {
     ]);
   });
 
+  it('X12b: body live com raster em measureConflicts emite embedded_conflict_media', async () => {
+    const session = measuredSession();
+    const split = splitSessionForMongo(session, {
+      projectId: 'proj_audit_conflict',
+      projectName: 'Casa',
+    });
+    assert.doesNotMatch(JSON.stringify(split.sessionDoc.body), /data:image/);
+    const dirty = {
+      ...split.sessionDoc,
+      body: {
+        ...split.sessionDoc.body,
+        measureConflicts: {
+          wall_1_length: {
+            id: 'wall_1_length',
+            measureId: 'wall_1_length',
+            variants: [
+              {
+                attachments: [{ id: 'att_conflict_live', dataUrl: PNG, fileName: 'a.png' }],
+              },
+            ],
+          },
+        },
+      },
+    };
+    const data = {
+      sessions: [dirty],
+      media: split.media,
+      projects: [projectDocFromSessions('proj_audit_conflict', 'Casa', [dirty])],
+      snapshots: [],
+      catalog: [{ _id: 'custom_profiles', items: [], updatedAt: new Date() }],
+    };
+    const report = await auditMongo(readonlyDb(data));
+    assert.ok(
+      report.findings.some((f) => f.kind === 'embedded_conflict_media' && f.id === dirty._id)
+    );
+    const clean = await auditMongo(
+      readonlyDb({
+        sessions: [split.sessionDoc],
+        media: split.media,
+        projects: [projectDocFromSessions('proj_audit_conflict', 'Casa', [split.sessionDoc])],
+        snapshots: [],
+        catalog: [{ _id: 'custom_profiles', items: [], updatedAt: new Date() }],
+      })
+    );
+    assert.equal(
+      clean.findings.some((f) => f.kind === 'embedded_conflict_media'),
+      false
+    );
+  });
+
   it('relata arrays e corpos malformados e continua verificando snapshots e bytes', async () => {
     const split = splitSessionForMongo(measuredSession());
     const broken = { ...split.sessionDoc, _id: 'sess_broken_body', body: [] };

@@ -10,7 +10,7 @@ Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).
 
 ## Pendências abertas (2026-09-04)
 
-P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono. Auditoria total 19/09: **X11, X10, X12, X05, X07/X14, X01–X03, X13, X06, X16, X15 feitos**. Residual consciente: croqui NT `sess_1789684565338_jfga7qq` `missing_media` sem bytes no workspace (NT-MEDIA); R3 opcional X07b/X12b.
+P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono. Auditoria total 19/09: **X11, X10, X12, X05, X07/X14, X01–X03, X13, X06, X16, X15, X07b, X12b feitos**. Inserir parede a meio: **feito**. Residual consciente: croqui NT `sess_1789684565338_jfga7qq` `missing_media` sem bytes no workspace (NT-MEDIA).
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -121,7 +121,6 @@ Tudo o que é “próximo trabalho” vive em **[PLANO-PENDENCIAS.md](./PLANO-PE
 
 ```
 1) R2 residual: croqui NT missing_media só com bytes reais (NT-MEDIA)
-2) R3 opcional: X07b planningReady; X12b audit de variantes
 —) D3 e A11Y humana: só com pedido do dono
 —) Não priorizar: CRDT, Funnel, IFC, mm só por visão, S3, Mongoose, Decimal128, Pavimento
 ```

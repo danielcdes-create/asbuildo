@@ -10,6 +10,7 @@ import { hasWidePhoto } from './sessionPhotos.js';
 import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
 import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
 import { routeIsCounterClockwise } from './wallFrame.js';
+import { listOpeningWallRuns } from './proSequence.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -663,11 +664,19 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     ];
     items.push(technicalReviewCompletenessItem(session));
     items.push(...conflictItems);
+    const openingRunOk = listOpeningWallRuns(session).every((row) => row.ok);
+    if (!openingRunOk)
+      items.push({
+        id: 'openingWallRun',
+        title: 'Vão cabe na parede-anfitriã',
+        ok: false,
+        stepId: null,
+      });
     const fieldComplete = items
-      .filter((item) => item.id !== 'technical_review')
+      .filter((item) => item.id !== 'technical_review' && item.id !== 'openingWallRun')
       .every((item) => item.ok);
     const planningReady = Boolean(
-      fieldComplete && items.find((item) => item.id === 'technical_review')?.ok
+      fieldComplete && items.find((item) => item.id === 'technical_review')?.ok && openingRunOk
     );
     return {
       items,
@@ -760,10 +769,20 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     });
   items.push(technicalReviewCompletenessItem(session));
   items.push(...conflictItems);
-  const fieldMissing = items.filter((it) => !it.ok && it.id !== 'technical_review');
+  const openingRunOk = listOpeningWallRuns(session).every((row) => row.ok);
+  if (!openingRunOk)
+    items.push({
+      id: 'openingWallRun',
+      title: 'Vão cabe na parede-anfitriã',
+      ok: false,
+      stepId: null,
+    });
+  const fieldMissing = items.filter(
+    (it) => !it.ok && it.id !== 'technical_review' && it.id !== 'openingWallRun'
+  );
   const reviewOk = items.find((it) => it.id === 'technical_review')?.ok;
   const oficioFieldComplete = fieldMissing.length === 0;
-  const planningReady = Boolean(oficioFieldComplete && reviewOk);
+  const planningReady = Boolean(oficioFieldComplete && reviewOk && openingRunOk);
   const fieldComplete = planningReady || (doc.surveyType && doc.workCondition.floor && hasDatum);
   /** @type {CompletenessStatus} */
   const status = planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft';

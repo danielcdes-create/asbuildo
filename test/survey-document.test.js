@@ -137,6 +137,34 @@ describe('survey document v6', () => {
     assert.equal(trade.status, 'planning_ready');
   });
 
+  it('X07b: overflow vão×host bloqueia planningReady e não recusa o trio', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = { ...s, roomName: 'Cozinha', surveyorName: 'Ana' };
+    s = patchSurveyDocument(s, {
+      surveyType: 'final',
+      workCondition: { floor: 'finished', pendingFinishes: [], notes: '' },
+      datum: { originNote: 'entrada', levelMarkMm: 0, levelMarkLabel: 'NPA' },
+    });
+    s = recordTripleMeasure(s, 'diagonal_1', 4000, 4000, 4000).session;
+    s = recordTripleMeasure(s, 'diagonal_2', 4010, 4008, 4012).session;
+    s = recordTripleMeasure(s, 'wall_1_length', 1500, 1500, 1500).session;
+    const jpeg = `data:image/jpeg;base64,${Buffer.from([
+      0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
+      0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+    ]).toString('base64')}`;
+    const photo = addWidePhoto(s, { dataUrl: jpeg, fileName: 'p1.jpg' });
+    if (photo.ok) s = photo.session;
+    const pid = s.widePhotos[0]?.id;
+    if (pid) s = bindWidePhotoToStep(s, pid, 'wall_1_length');
+    s = recordTripleMeasure(s, 'door_1_width', 2000, 2000, 2000).session;
+    s = patchMeasureMeta(s, 'door_1_width', { hostWallId: 'wall_1_length' });
+    const trade = buildTradeCompleteness(s, GUIDE_STEPS);
+    assert.equal(trade.planningReady, false);
+    assert.ok(trade.items.some((it) => it.id === 'openingWallRun' && it.ok === false));
+    assert.equal(s.measures.door_1_width.asBuiltMm, 2000);
+    assert.equal(s.measures.wall_1_length.asBuiltMm, 1500);
+  });
+
   it('documento de projeto focado aponta tipo/piso/notas para o Escopo', () => {
     const s = addSurveyProject(createSession(), { name: 'Nicho da suíte', kind: 'niche' });
     const trade = buildTradeCompleteness(s);

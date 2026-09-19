@@ -15,6 +15,7 @@ import {
 } from '../../domain/sinkAssembly.js';
 import {
   addProWall,
+  insertProWallAfter,
   configureProPosition,
   adoptFrontLeftReading,
   enableProElementSize,
@@ -59,6 +60,23 @@ export function createProSequenceController(store, deps) {
     deps.persist();
     deps.openGuideAtStepId(item.lengthMeasureId);
     return { ok: true, item };
+  }
+
+  /**
+   * Insere uma parede depois da parede indicada (meio do percurso) e abre o comprimento.
+   * @param {string} afterWallId
+   */
+  function onInsertWallAfter(afterWallId) {
+    const r = insertProWallAfter(getSession(), afterWallId);
+    if (!r.ok) return r;
+    store.setState({
+      session: r.session,
+      proActiveCreationQueue: [r.item.lengthMeasureId],
+      proPendingAction: null,
+    });
+    deps.persist();
+    deps.openGuideAtStepId(r.item.lengthMeasureId);
+    return { ok: true, item: r.item };
   }
 
   /** Abre o seletor de tipo (porta/janela/nicho/cortina) na timeline. */
@@ -384,6 +402,7 @@ export function createProSequenceController(store, deps) {
   return {
     onAdoptFrontLeft,
     onAddWall,
+    onInsertWallAfter,
     onStartPosition,
     onMeasureElementSize,
     onPositionReferenceChange,

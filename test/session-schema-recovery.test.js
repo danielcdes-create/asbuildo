@@ -17,6 +17,7 @@ import {
 import {
   addProWall,
   addProOpening,
+  insertProWallAfter,
   undoLastProItem,
   setProWallTurn,
   toggleProWallDetail,
@@ -374,6 +375,37 @@ describe('Modo Profissional — proSequence CRUD (session.js:proSequence)', () =
     assert.equal(r2.item.order, 2);
     assert.equal(r2.item.lengthMeasureId, 'pro_wall_2_length');
     assert.equal(s.proSequence.length, 2);
+  });
+
+  it('insertProWallAfter mete parede a meio, compacta ordem e preserva medidas', () => {
+    let s = createSession({ profileId: 'essential' });
+    const w1 = addProWall(s);
+    s = recordTripleMeasure(w1.session, w1.item.lengthMeasureId, 4000, 4000, 4000).session;
+    const w2 = addProWall(s);
+    s = recordTripleMeasure(w2.session, w2.item.lengthMeasureId, 3100, 3100, 3100).session;
+    const door = addProOpening(s, 'door', w1.item.id);
+    assert.equal(door.ok, true);
+    s = door.session;
+    s = closeProSequence(s);
+    const inserted = insertProWallAfter(s, w1.item.id);
+    assert.equal(inserted.ok, true);
+    s = inserted.session;
+    const walls = s.proSequence.filter((it) => it.kind === 'wall');
+    assert.equal(walls.length, 3);
+    assert.deepEqual(
+      walls.map((w) => w.order),
+      [1, 2, 3]
+    );
+    assert.equal(walls[0].id, w1.item.id);
+    assert.equal(walls[1].id, inserted.item.id);
+    assert.equal(walls[2].id, w2.item.id);
+    assert.equal(s.measures[w1.item.lengthMeasureId].asBuiltMm, 4000);
+    assert.equal(s.measures[w2.item.lengthMeasureId].asBuiltMm, 3100);
+    assert.equal(s.proSequence.find((it) => it.kind === 'opening').hostWallId, w1.item.id);
+    assert.equal(s.proSequenceClosed, false);
+    const missing = insertProWallAfter(s, 'prow_missing');
+    assert.equal(missing.ok, false);
+    assert.equal(missing.session, s);
   });
 
   it('addProOpening recusa parede-anfitriã inexistente', () => {

@@ -145,19 +145,20 @@ function nextOpeningOrder(sequence, typeId) {
   return max + 1;
 }
 
-/**
- * Acrescenta uma nova parede ao final da sequência. Giro padrão: 90° à
- * esquerda — bate com a convenção anti-horária desde a entrada já usada no
- * resto do app, então o caso comum (ambiente retangular) não pede nenhum
- * toque extra além de confirmar o chip.
- * @param {import('./session.js').Session} session
- * @returns {{ session: import('./session.js').Session, item: ProWallItem }}
- */
-export function addProWall(session) {
-  const sequence = sequenceOf(session);
+/** @param {ProSequenceItem[]} sequence */
+function compactWallOrders(sequence) {
+  let n = 0;
+  return sequence.map((it) => {
+    if (it.kind !== 'wall') return it;
+    n += 1;
+    return it.order === n ? it : { ...it, order: n };
+  });
+}
+
+function newProWallItem(sequence) {
   const order = nextWallOrder(sequence);
   /** @type {ProWallItem} */
-  const item = {
+  return {
     kind: 'wall',
     id: `prow_${order}`,
     order,
@@ -171,16 +172,67 @@ export function addProWall(session) {
     sectorId: null,
     segments: [],
   };
+}
+
+/**
+ * Insere uma parede depois de `afterWallId` (e das aberturas dessa parede).
+ * Sem referência, acrescenta ao fim — mesmo contrato de `addProWall`.
+ * Compacta `order` 1…n na ordem do percurso; não mexe em ids nem medidas.
+ * Reabre perímetro fechado/aberto.
+ * @param {import('./session.js').Session} session
+ * @param {string|null|undefined} [afterWallId]
+ * @returns {{ ok: true, session: import('./session.js').Session, item: ProWallItem }
+ *   | { ok: false, session: import('./session.js').Session, reason: string }}
+ */
+export function insertProWallAfter(session, afterWallId) {
+  const sequence = sequenceOf(session);
+  let insertAt = sequence.length;
+  if (afterWallId) {
+    const wallIndex = sequence.findIndex((it) => it.kind === 'wall' && it.id === afterWallId);
+    if (wallIndex < 0) {
+      return { ok: false, session, reason: 'Parede de referência não encontrada.' };
+    }
+    insertAt = wallIndex + 1;
+    while (insertAt < sequence.length) {
+      const next = sequence[insertAt];
+      if (next.kind !== 'opening' || next.hostWallId !== afterWallId) break;
+      insertAt += 1;
+    }
+  }
+  const item = newProWallItem(sequence);
+  const nextSeq = compactWallOrders([
+    ...sequence.slice(0, insertAt),
+    item,
+    ...sequence.slice(insertAt),
+  ]);
+  const placed = /** @type {ProWallItem} */ (
+    nextSeq.find((it) => it.kind === 'wall' && it.id === item.id)
+  );
   return {
+    ok: true,
     session: {
       ...session,
-      proSequence: [...sequence, item],
+      proSequence: nextSeq,
       proSequenceRemovedIds: withoutRemovedId(session, item.id),
       proSequenceClosed: false,
       proSequenceOpen: false,
     },
-    item,
+    item: placed,
   };
+}
+
+/**
+ * Acrescenta uma nova parede ao final da sequência. Giro padrão: 90° à
+ * esquerda — bate com a convenção anti-horária desde a entrada já usada no
+ * resto do app, então o caso comum (ambiente retangular) não pede nenhum
+ * toque extra além de confirmar o chip.
+ * @param {import('./session.js').Session} session
+ * @returns {{ session: import('./session.js').Session, item: ProWallItem }}
+ */
+export function addProWall(session) {
+  const r = insertProWallAfter(session, null);
+  if (!r.ok) throw new Error(r.reason);
+  return { session: r.session, item: r.item };
 }
 
 /**
@@ -331,10 +383,9 @@ export function openingMeasureQueue(item) {
 }
 
 /**
- * Desfaz só o ÚLTIMO item da sequência — inserção é sempre por append, então
- * não há cascata de renumeração a resolver (mesmo raciocínio de
- * profiles.js's STRUCTURAL_COUNT_KEYS: mudar contagem no meio da coleta
- * reabriria a numeração inteira). Não precisa checar aberturas órfãs: uma
+ * Desfaz só o ÚLTIMO item da sequência (não a parede recém-inserida a
+ * meio). `insertProWallAfter` compacta `order` sem apagar medidas; o undo
+ * continua a ser o último da lista. Não precisa checar aberturas órfãs: uma
  * abertura só existe hospedada numa parede já inserida (addProOpening
  * recusa host inexistente), então ela sempre aparece DEPOIS da sua
  * parede-anfitriã na sequência — a parede nunca pode virar "o último item"

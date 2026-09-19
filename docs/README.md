@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes) + R3 opcionais; R1 (X13/X06/X16) e X15 feitos 19/09/2026 |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes); R1/R3 e X15 feitos 19/09/2026 |
 | [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026

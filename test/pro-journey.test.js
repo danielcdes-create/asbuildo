@@ -131,6 +131,7 @@ it('cartão oferece todas as cotas da janela e conferência oferece revisão', (
   assert.match(host.innerHTML, /data-pro-review/);
   assert.match(host.innerHTML, /class="pro-resume-next" data-edit-id=/);
   assert.match(host.innerHTML, /id="pro-measure-progress"/);
+  assert.match(host.innerHTML, /Inserir parede a seguir/);
   assert.match(host.innerHTML, /Elementos com medidas pendentes/);
   assert.ok(host.innerHTML.includes('medida(s) para conferir'));
 });

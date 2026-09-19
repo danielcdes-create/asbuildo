@@ -17,8 +17,9 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 |------|-----|
 | Histórico produto | P1–P3, D-P1…D-P8, D-S1…D-S5, D-G1…D-G5, D-E1…D-E5, D-C1…D-C3, D-AI1, IMP-SIZE, FMT-01, I18N-RT |
 | Planos 2026 | §1 perfis, §2 D-S5/Atlas, §5 C1–C8/U1–U7, ata 06/09, interiores §8, NT-IA-002 §9, D2 Medir |
-| Auditorias 19/09 | H11–H15, M10–M15, B5–B8, N1–N10, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15** |
+| Auditorias 19/09 | H11–H15, M10–M15, B5–B8, N1–N10, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15**, **X07b**, **X12b** |
 | Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto |
+| Pro | Inserir parede a meio (`insertProWallAfter`) |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
@@ -32,7 +33,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 
 ## 1. Fila de código (do mais útil em campo para o mais raro)
 
-Ordem rígida se for executar: **R2 (NT-MEDIA) → R3**. Não misturar com D3/A11Y. R1 e X15 fechados 19/09/2026.
+Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/2026. Não misturar com D3/A11Y.
 
 ### R1 — Integridade Pro e sync (P3 da ata total) — ✅ 19/09/2026
 
@@ -49,12 +50,12 @@ Ordem rígida se for executar: **R2 (NT-MEDIA) → R3**. Não misturar com D3/A1
 | ~~**X15**~~ | Ata total 19/09 | `normalizeProSequence` aceita `id`/`order` duplicados. Writers normais não colidem; JSON/import corrompido mostra duas “Parede 2”. | ✅ Dedup/renumber no `hydrate` + finding `duplicate_pro_wall_order`. Não apaga medidas. |
 | **NT-MEDIA** | X10 residual / NT-ASB-001 | Croqui Imagine da sessão `sess_1789684565338_jfga7qq` (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916`) está `missing_media` no Atlas. Bytes originais **não** estão no workspace. | Reprocessar **só** com JPEG/PNG reais do caso. Sem bytes: o finding permanece. **Proibido** inventar raster. |
 
-### R3 — Opcionais da remediação 19/09 (não bloqueiam campo)
+### R3 — Opcionais da remediação 19/09 — ✅ 19/09/2026
 
 | ID | Origem | O quê | Feito quando |
 |----|--------|-------|----------------|
-| **X07b** | Ata total (opcional de X07) | Overflow vão×host já é `opening_wall_run` error; `planningReady` ainda pode subir. | `planningReady` falso enquanto Δ > `OPENING_WALL_RUN_MM`. Não recusar `recordTripleMeasure`. |
-| **X12b** | Ata total (auditoria) | PUT já stripa `measureConflicts`; `mongo:audit` não inspecciona variantes. | Finding `embedded_conflict_media` se o body live ainda tiver `data:image`. |
+| ~~**X07b**~~ | Ata total (opcional de X07) | Overflow vão×host já é `opening_wall_run` error; `planningReady` ainda pode subir. | ✅ `planningReady` falso enquanto Δ > `OPENING_WALL_RUN_MM`. Não recusa `recordTripleMeasure`. |
+| ~~**X12b**~~ | Ata total (auditoria) | PUT já stripa `measureConflicts`; `mongo:audit` não inspecciona variantes. | ✅ Finding `embedded_conflict_media` se o body live ainda tiver `data:image` em `measureConflicts`. |
 
 ---
 
@@ -65,13 +66,13 @@ Ordem rígida se for executar: **R2 (NT-MEDIA) → R3**. Não misturar com D3/A1
 | **D3** | PLANO-VIGENTE §4 | Tolerância base por “perfil de usuário”. Instrumento + “Aceitar assim mesmo” cobrem o caso. **Não fazer** até o dono mandar. |
 | **A11Y-H** | VALIDACAO-CAMPO-A11Y | Gates CI já existem. Falta passada humana: NVDA/JAWS no desktop, TalkBack no S23/WebAPK, VoiceOver se houver iPhone. Sem código pendente só por existir o checklist. |
 | **DXF-PLANTA** | Questionário da ata total | Hoje `exportDxfR12` é TEXT, sem LINE. Só vira tarefa se o dono quiser planta CAD, não lista de cotas. |
-| **Inserir parede a meio** | Ata total (limitação) | `addProWall` é append-only. Não é bug silencioso. Só se o dono pedir edição de aresta no meio do percurso. |
+| ~~**Inserir parede a meio**~~ | Ata total (limitação) | `addProWall` era append-only. | ✅ `insertProWallAfter` + botão «Inserir parede a seguir» na timeline Pro. Compacta `order` 1…n; não apaga medidas. |
 
 ---
 
 ## 3. Como executar
 
-1. Um ID de cada vez, na ordem R2 (NT-MEDIA) → R3.  
+1. Um ID de cada vez. Fila restante: NT-MEDIA.  
 2. Teste no caminho shipped (não reimplementar a função no teste).  
 3. Actualizar [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) e este arquivo (riscar a linha).  
 4. Gate: `npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check`.  
@@ -81,4 +82,4 @@ Ordem rígida se for executar: **R2 (NT-MEDIA) → R3**. Não misturar com D3/A1
 
 ## 4. Fora desta lista
 
-Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N20 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15.
+Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N20 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15 / X07b / X12b.
