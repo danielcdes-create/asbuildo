@@ -25,17 +25,29 @@ function strings(value, out = new Set()) {
     for (const v of Object.values(value)) strings(v, out);
   return out;
 }
+async function hashOf(blob) {
+  return blob ? sha256Bytes(await blob.arrayBuffer()) : '';
+}
+
 /** Stage all bytes before committing references. Existing bytes are immutable and verified. */
 export async function prepareLegacyMedia(value, adapter = null) {
-  if (!adapter && !globalThis.indexedDB) return;
+  const missing = [];
+  if (!adapter && !globalThis.indexedDB) return { missing };
   const db = adapter || backend();
   for (const valueString of strings(value)) {
     if (valueString.startsWith(LOCAL_MEDIA_PREFIX)) {
-      const id = valueString.slice(LOCAL_MEDIA_PREFIX.length),
-        asset = await db.getAsset(namespace, id);
-      if (!asset?.blob || (await sha256Bytes(await asset.blob.arrayBuffer())) !== id.slice(4))
-        throw new Error('Original local ausente ou corrompido: ' + id);
-      rememberLocalMedia(valueString, await blobToDataUrl(asset.blob));
+      const id = valueString.slice(LOCAL_MEDIA_PREFIX.length);
+      const expected = id.startsWith('sha_') ? id.slice(4) : '';
+      try {
+        const asset = await db.getAsset(namespace, id);
+        if (!asset?.blob || (await hashOf(asset.blob)) !== expected) {
+          missing.push(id);
+          continue;
+        }
+        rememberLocalMedia(valueString, await blobToDataUrl(asset.blob));
+      } catch {
+        missing.push(id);
+      }
       continue;
     }
     if (localMediaReference(valueString)) continue;
@@ -44,17 +56,19 @@ export async function prepareLegacyMedia(value, adapter = null) {
       id = 'sha_' + hash;
     await db.putLegacyAsset(namespace, id, blob, hash);
     const check = await db.getAsset(namespace, id);
-    if (!check?.blob || (await sha256Bytes(await check.blob.arrayBuffer())) !== hash)
+    if (!check?.blob || (await hashOf(check.blob)) !== hash)
       throw new Error('Não foi possível verificar o original salvo.');
     rememberLocalMedia(LOCAL_MEDIA_PREFIX + id, valueString);
   }
+  return { missing };
 }
 /** Migrate every app JSON key, including inactive rooms, snapshots and old backups.
  * Compare-before-write avoids replacing an edit made while IndexedDB was pending. */
 export async function migrateLegacyMediaStorage(storage = globalThis.localStorage, adapter = null) {
-  if (!storage || (!adapter && !globalThis.indexedDB)) return { migrated: 0 };
+  if (!storage || (!adapter && !globalThis.indexedDB)) return { migrated: 0, missing: [] };
   const db = adapter || backend();
   let migrated = 0;
+  const missing = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
     if (!key?.startsWith('asbuildo_')) continue;
@@ -66,7 +80,8 @@ export async function migrateLegacyMediaStorage(storage = globalThis.localStorag
       } catch {
         break;
       }
-      await prepareLegacyMedia(parsed, db);
+      const prepared = await prepareLegacyMedia(parsed, db);
+      if (prepared?.missing?.length) missing.push(...prepared.missing);
       const after = serializeLocalMedia(parsed);
       if (after === before || !strings(parsed).size) break;
       const id = 'storage_' + (await sha256Bytes(new TextEncoder().encode(key))).slice(0, 32);
@@ -78,5 +93,5 @@ export async function migrateLegacyMediaStorage(storage = globalThis.localStorag
       break;
     }
   }
-  return { migrated };
+  return { migrated, missing: [...new Set(missing)] };
 }

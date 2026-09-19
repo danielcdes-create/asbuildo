@@ -134,14 +134,14 @@ describe('I18N-01 telas principais (Playwright)', () => {
   it('checklist de perfil/módulos (scopeControls) reflete en-US ao trocar o locale, sem precisar de outro re-render (achado médio #8)', async () => {
     const page = await browser.newPage();
     try {
-      // Onboarding concluído → sessão nasce em Lista livre e o <details>
-      // #scope-advanced abre (F1 do PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE);
-      // sem isso o waitForSelector (estado "visible") expira com o details
-      // recolhido do primeiro uso. O que se testa aqui é i18n, não o modo.
+      // D2: módulos começam recolhidos no Medir. Abre o details para ler os rótulos.
       await page.addInitScript(() => {
         localStorage.setItem('asbuildo_onboarding_done_v1', '1');
       });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.locator('#scope-advanced').evaluate((el) => {
+        el.open = true;
+      });
       await page.waitForSelector('#module-checks .module-check');
       // pt-BR (default) primeiro: confirma baseline antes de trocar.
       const doorPt = await page.$eval(

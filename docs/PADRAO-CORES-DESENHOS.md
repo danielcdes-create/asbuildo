@@ -4,7 +4,7 @@ Atualizado em 14/09/2026.
 
 ## Ordem do percurso
 
-Preparação e segurança, depois Obrigatório para planejar, aparecem antes do construtor do percurso Profissional. Esses blocos existem desde a entrada no modo, sem depender da primeira parede medida. A reordenação não confirma requisitos nem bloqueia medições previamente disponíveis.
+Preparação e segurança aparece antes do construtor do percurso Profissional. O bloco existe desde a entrada no modo, sem depender da primeira parede medida. Tipo de medição, estado do piso e notas de origem ficam no Escopo. A reordenação não confirma requisitos nem bloqueia medições previamente disponíveis.
 
 ## Cotas legíveis
 
@@ -51,7 +51,7 @@ Um elemento com aviso mantém sua cor de categoria; texto e tracejado indicam o 
 ### Ordem coerente entre etapas
 
 - Escopo precede coleta; o catálogo guiado mantém segurança e preparação no início.
-- Lista livre e Profissional compartilham preparação e requisitos antes da coleta, inclusive sem paredes medidas.
+- Medir e Profissional compartilham preparação e requisitos antes da coleta, inclusive sem paredes medidas.
 - Revisar agora apresenta checklist e requisitos do levantamento antes dos desenhos e das zonas de projeto, e antes da exportação. A preparação não é reaberta nem confirmada automaticamente.
 
 ### Legibilidade em situações semelhantes

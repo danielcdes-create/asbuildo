@@ -127,7 +127,10 @@ describe('applyPulledSession', () => {
     assert.equal(merged.session.id, local.id);
     assert.equal(merged.session.measures.wall_1_length.asBuiltMm, 3000);
     assert.equal(merged.session.measures.wall_1_length.designMm, 2950);
-    assert.equal(merged.session.measures.door_1_width.asBuiltMm, 800);
+    assert.equal(
+      merged.session.measures.door_1_width.asBuiltMm,
+      remote.measures.door_1_width.asBuiltMm
+    );
     assert.equal(merged.session.measures.door_1_width.designMm, 810);
   });
 });

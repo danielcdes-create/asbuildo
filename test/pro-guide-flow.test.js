@@ -115,12 +115,17 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         const prep = document.querySelector('.free-guide-prep'),
           required = document.querySelector('.free-guide-required'),
           pro = document.getElementById('pro-guide-view');
-        return [
-          !!(prep.compareDocumentPosition(required) & window.Node.DOCUMENT_POSITION_FOLLOWING),
-          !!(required.compareDocumentPosition(pro) & window.Node.DOCUMENT_POSITION_FOLLOWING),
-        ];
+        return {
+          hasRequired: Boolean(required),
+          prepBeforePro: !!(
+            prep &&
+            pro &&
+            prep.compareDocumentPosition(pro) & window.Node.DOCUMENT_POSITION_FOLLOWING
+          ),
+        };
       });
-      assert.deepEqual(order, [true, true]);
+      assert.equal(order.hasRequired, false);
+      assert.equal(order.prepBeforePro, true);
       await page.locator('.free-guide-prep > summary').click();
       assert.equal(
         await page.locator('.free-guide-prep .free-guide-row').first().isVisible(),
@@ -639,11 +644,12 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(wallCountText, /6 parede\(s\)/);
       assert.match(wallCountText, /2 elemento\(s\)/);
 
-      // Vai pra revisão — os 2 painéis novos (planta + elevações) precisam
-      // aparecer, sem depender do relatório baixável (esse já é coberto a
-      // fundo em test/illustrated-report.test.js no nível de domínio).
+      // Vai pra revisão — planta + vista frontal + vista de perfil no grupo
+      // Desenhos (não um único bloco rolável).
       await page.click('#btn-to-review');
       await page.waitForSelector('#panel-review:not(.hidden)');
+      await page.click('#review-tab-drawings');
+      await page.waitForSelector('#review-group-drawings:not(.hidden)');
 
       const floorPlanSvg = await page.$eval('#floor-plan-panel', (el) => el.innerHTML);
       assert.match(floorPlanSvg, /Planta livre/);
@@ -658,6 +664,13 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const elevationsHtml = await page.$eval('#pro-elevations-panel', (el) => el.innerHTML);
       assert.match(elevationsHtml, /Janela/);
       assert.match(elevationsHtml, /Nicho/);
+
+      const profileHost = await page.$eval('#review-profile-elevations', (el) => ({
+        hidden: el.classList.contains('hidden'),
+        html: el.innerHTML,
+      }));
+      assert.equal(profileHost.hidden, false);
+      assert.match(profileHost.html, /perfil|Z →/i);
 
       const perimeterText = await page.textContent('#perimeter-panel');
       assert.match(perimeterText, /Modo Profissional/);

@@ -9,8 +9,8 @@ test('mandato: entrada linear produz mm inteiros e rejeita agrupamento ambíguo'
   // ao mm mais próximo, metade afastada de zero, sem adivinhar unidade ausente.
   for (const value of ['800', '80 cm', '0,80 m', '0.80 m'])
     assert.equal(parseUserLinear(value).mm, 800);
-  assert.equal(parseUserLinear('1,2').mm, 1);
-  assert.equal(parseUserLinear('-1,5', { allowNegative: true }).mm, -2);
+  assert.equal(parseUserLinear('1,2').mm, 1.2);
+  assert.equal(parseUserLinear('-1,5', { allowNegative: true }).mm, -1.5);
   for (const value of ['NÃO MEDIDO', '1.2.3,4', '1 2', '9007199254740992'])
     assert.equal(parseUserLinear(value).ok, false, value);
   assert.equal(parseUserLinear('1,2', { locale: 'en-US' }).ok, false);

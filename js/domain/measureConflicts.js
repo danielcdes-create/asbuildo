@@ -95,7 +95,22 @@ export function mergeMeasureRevisions(base, local, remote) {
     );
     const key = 'mc_' + fingerprint([id, variants]);
     conflicts[key] = { id: key, measureId: id, variants: copy(variants) };
-    measures[id] = variants[1];
+    measures[id] = emptyMeasureEntry(id, variants[1]?.notes, {
+      ...variants[1],
+      asBuiltMm: null,
+      safeMm: null,
+      finalMm: null,
+      minMm: null,
+      maxMm: null,
+      meanMm: null,
+      medianMm: null,
+      spreadMm: null,
+      status: 'recollect',
+      needsRecollect: true,
+      notApplicable: false,
+      measureLater: false,
+      spreadAccepted: false,
+    });
   }
   for (const [id, c] of Object.entries(conflicts)) {
     const resolved = measures[c.measureId]?.syncResolvedRevisionIds || [];

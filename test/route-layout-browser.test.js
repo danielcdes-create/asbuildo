@@ -44,7 +44,7 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
       pro.guideViewMode = 'pro';
       const normal = createSession({ profileId: 'generic' });
       const entries = [
-        ...['wizard', 'list'].flatMap((mode) =>
+        ...['list'].flatMap((mode) =>
           GUIDE_STEPS.map((step) => ({ mode, step, session: normal }))
         ),
         ...stepsFromProSequence(pro).map((step) => ({ mode: 'pro', step, session: pro })),
@@ -52,8 +52,11 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
       const $ = (id) => document.getElementById(id);
       const noop = () => {};
       $('panel-intake').classList.add('hidden');
+      $('panel-intake').setAttribute('hidden', '');
       $('panel-guide').classList.remove('hidden');
+      $('panel-guide').removeAttribute('hidden');
       $('guide-step-view').classList.remove('hidden');
+      $('guide-step-view').removeAttribute('hidden');
       wireInfoTips(document);
       window.routeAudit = {
         entries,
@@ -95,7 +98,7 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
             setCurrentStepId: (s, id) => ({ ...s, currentStepId: id }),
             canContinueSurvey: () => true,
             displayMeasureTitle: (s) => s.title,
-            hideStepNav: mode !== 'wizard',
+            hideStepNav: true,
           });
         },
       };

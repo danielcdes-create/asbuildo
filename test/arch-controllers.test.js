@@ -373,8 +373,8 @@ describe('ARCH-01 controllers', () => {
     });
     const r = guide.onSetGuideViewMode('wizard');
     assert.equal(r.ok, true);
-    assert.equal(r.mode, 'wizard');
-    assert.equal(store.getState().session.guideViewMode, 'wizard');
+    assert.equal(r.mode, 'list');
+    assert.equal(store.getState().session.guideViewMode, 'list');
     assert.equal(store.getState().guideListSubview, 'menu');
     assert.equal(persistCalls, 1);
 

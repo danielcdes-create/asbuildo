@@ -283,27 +283,8 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     assert.equal(nodes['measure-form'].classList.contains('hidden'), false);
   });
 
-  it('wizard measure: field-action-bar visível', () => {
-    const { api, store, nodes } = setupHandlers();
-    store.setState({
-      session: setGuideViewMode(store.getState().session, 'wizard'),
-      guideListSubview: 'menu',
-    });
-    // forçar um measure step no índice
-    const opened = api.guide.openGuideAtStepId('wall_1_length');
-    assert.equal(opened.ok, true);
-
-    api.renderGuidePanel();
-
-    assert.equal(
-      nodes['field-action-bar'].classList.contains('hidden'),
-      false,
-      'wizard + measure → barra visível'
-    );
-  });
-
-  it('Lista livre e Guiado: parede espacial mostra Ponto 1–3, banner e avançar', () => {
-    const { api, store, nodes } = setupHandlers();
+  it('Medir: parede espacial mostra Ponto 1–3, banner e avançar', () => {
+    const { api, nodes } = setupHandlers();
     const opened = api.guide.openGuideAtStepId('wall_1_length');
     assert.equal(opened.ok, true);
     api.renderGuidePanel();
@@ -319,17 +300,6 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
     assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), false);
     assert.match(nodes['btn-advance-sequence'].textContent, /Próxima da lista/);
-
-    store.setState({
-      session: setGuideViewMode(store.getState().session, 'wizard'),
-    });
-    api.guide.openGuideAtStepId('wall_1_length');
-    api.renderGuidePanel();
-    assert.match(nodes['label-r1'].textContent, /Base \(NPA|Ponto 1/);
-    assert.equal(nodes['info-step-didactic'].classList.contains('hidden'), true);
-    assert.match(nodes['step-how'].innerHTML, /3 alturas|pontos distintos|NPA/i);
-    // Guiado já tem Anterior/Próxima — o par Voltar/Avançar da lista some.
-    assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), true);
   });
 
   it('Lista livre: Confirmar avança à próxima coleta (não volta ao menu)', () => {

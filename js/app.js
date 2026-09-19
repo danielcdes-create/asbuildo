@@ -11,30 +11,29 @@ import { createDomShell } from './app/shell/domShell.js';
 const ctx = createAppContext();
 const ui = createDomShell(ctx);
 
+function showMediaNotice(text) {
+  const warning = document.createElement('p');
+  warning.className = 'alert warn';
+  warning.setAttribute('role', 'status');
+  warning.textContent = text;
+  document.body.prepend(warning);
+  document.body.removeAttribute('inert');
+}
+
 async function wire() {
   try {
-    await migrateLegacyMediaStorage();
-  } catch (error) {
-    const warning = document.createElement('p');
-    warning.className = 'alert';
-    warning.setAttribute('role', 'alert');
-    warning.textContent =
-      'Migração das fotos pendente: ' +
-      error.message +
-      ' Os arquivos anteriores foram preservados.';
-    document.body.prepend(warning);
-    if (
-      Object.keys(localStorage).some(
-        (k) => k.startsWith('asbuildo_') && localStorage.getItem(k)?.includes('asbuildo-media-v1:')
-      )
-    ) {
-      const retry = document.createElement('button');
-      retry.textContent = 'Tentar abrir novamente';
-      retry.onclick = () => window.location.reload();
-      document.body.replaceChildren(warning, retry);
-      document.body.removeAttribute('inert');
-      return;
+    const result = await migrateLegacyMediaStorage();
+    if (result?.missing?.length) {
+      showMediaNotice(
+        'Algumas fotos deste aparelho não puderam ser recarregadas (original ausente no armazenamento local). As medidas foram preservadas; reanexe as fotos se ainda precisar delas.'
+      );
     }
+  } catch (error) {
+    showMediaNotice(
+      'Migração das fotos pendente: ' +
+        error.message +
+        ' Os arquivos anteriores e as medidas foram preservados.'
+    );
   }
   ui.wire();
 }

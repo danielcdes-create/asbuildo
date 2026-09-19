@@ -306,14 +306,14 @@ describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
     assert.equal(s.guideViewMode, 'list');
   });
 
-  it('setGuideViewMode alterna e normaliza valor inválido para "wizard"', () => {
+  it('setGuideViewMode normaliza wizard e inválido para "list" (D2)', () => {
     let s = createSession({ profileId: 'essential' });
     s = setGuideViewMode(s, 'wizard');
-    assert.equal(s.guideViewMode, 'wizard');
+    assert.equal(s.guideViewMode, 'list');
     s = setGuideViewMode(s, 'list');
     assert.equal(s.guideViewMode, 'list');
     s = setGuideViewMode(s, /** @type {any} */ ('nonsense'));
-    assert.equal(s.guideViewMode, 'wizard');
+    assert.equal(s.guideViewMode, 'list');
   });
 
   it('hydrateSession preserva guideViewMode="list" salvo explicitamente', () => {
@@ -322,17 +322,17 @@ describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
     assert.equal(h.guideViewMode, 'list');
   });
 
-  it('hydrateSession de dado legado (sem o campo) cai em "wizard" — preserva comportamento de antes desta feature', () => {
+  it('hydrateSession de dado legado (sem o campo) cai em "list" (D2)', () => {
     const legacy = { ...createSession({ profileId: 'essential' }) };
     delete legacy.guideViewMode;
     const h = hydrateSession(legacy);
-    assert.equal(h.guideViewMode, 'wizard');
+    assert.equal(h.guideViewMode, 'list');
   });
 
-  it('hydrateSession rejeita valor corrompido (nem "wizard" nem "list") como "wizard"', () => {
+  it('hydrateSession rejeita valor corrompido como "list" (D2)', () => {
     const corrupted = { ...createSession({ profileId: 'essential' }), guideViewMode: 'xyz' };
     const h = hydrateSession(corrupted);
-    assert.equal(h.guideViewMode, 'wizard');
+    assert.equal(h.guideViewMode, 'list');
   });
 
   it('setGuideViewMode aceita "pro" (Modo Profissional)', () => {
@@ -351,12 +351,12 @@ describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
   it('hydrateSession NUNCA usa "pro" como fallback de valor legado/corrompido', () => {
     const legacy = { ...createSession({ profileId: 'essential' }) };
     delete legacy.guideViewMode;
-    assert.equal(hydrateSession(legacy).guideViewMode, 'wizard');
+    assert.equal(hydrateSession(legacy).guideViewMode, 'list');
     const corrupted = {
       ...createSession({ profileId: 'essential' }),
       guideViewMode: 'professional',
     };
-    assert.equal(hydrateSession(corrupted).guideViewMode, 'wizard');
+    assert.equal(hydrateSession(corrupted).guideViewMode, 'list');
   });
 });
 

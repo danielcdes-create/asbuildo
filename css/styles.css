@@ -31,6 +31,51 @@
   --field-bar-h: 4.25rem;
 }
 
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: 0.5rem;
+  z-index: 100;
+  padding: 0.4rem 0.7rem;
+  background: var(--accent);
+  color: #0f1419;
+  border-radius: 8px;
+  transform: translateY(-150%);
+  pointer-events: none;
+}
+.skip-link:focus {
+  transform: none;
+  pointer-events: auto;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.app-loading-status {
+  display: none;
+  margin: 1.5rem 1rem;
+  color: var(--muted);
+}
+body[data-app-loading] .app-loading-status {
+  display: block;
+}
+.app-noscript {
+  margin: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -594,6 +639,12 @@ input[type='file'].sr-only {
   height: 1px;
 }
 
+.measure-role-label {
+  margin: 0.35rem 0 0.15rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
 .readings-unit-label {
   margin: 0.5rem 0 0.35rem;
   font-size: 0.85rem;
@@ -920,6 +971,16 @@ button.danger {
   background: var(--bg);
 }
 
+.wide-photo-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
 .wide-photo-thumb img {
   display: block;
   width: 100%;
@@ -1771,6 +1832,18 @@ body.sun-mode .app-topbar-brand-btn,
 body.sun-mode .app-topbar-context,
 body.sun-mode .app-topbar-icon-btn {
   color: var(--text);
+}
+
+/* Ghost controls sit on --bg/--surface; the blanket `button { color:#fff }`
+   would paint “i” / Pro chips / × at ~1:1 contrast in sun mode. */
+body.sun-mode button.info-tip-btn,
+body.sun-mode .pro-chip-add,
+body.sun-mode .pro-chip-remove,
+body.sun-mode .pro-item-remove-opening {
+  color: var(--muted);
+}
+body.sun-mode .pro-chip-edit {
+  color: var(--accent);
 }
 
 .step-photo-actions {
@@ -3118,7 +3191,46 @@ footer {
   min-height: 44px;
 }
 
-/* Elevações por parede (revisão) — sem equivalente nos outros 2 modos. */
+/* Grupos da Revisão: um tabpanel visível por vez. */
+.review-group-nav {
+  display: flex;
+  gap: 0.2rem;
+  margin: 0.6rem 0 0.75rem;
+  padding: 0.25rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+
+.review-group-tab {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 0.55rem 0.45rem;
+  min-height: 44px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  border-radius: 999px;
+}
+
+.review-group-tab[aria-selected='true'],
+.review-group-tab.active {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.review-group[hidden],
+.review-group.hidden {
+  display: none !important;
+}
+
+/* Elevações frontal e de perfil (revisão) — hosts sempre montados. */
 .pro-elevations-panel {
   margin-bottom: 1rem;
 }
@@ -4363,10 +4475,6 @@ footer {
 .opening-square-panel {
   margin-top: 1.1rem;
 }
-.free-guide-required summary {
-  color: var(--warn);
-}
-
 /* Professional collection: readable context, editable dimensions and handoff. */
 .pro-journey {
   display: flex;
@@ -5495,9 +5603,6 @@ footer {
   color: var(--bg);
   border: 1px solid var(--accent);
 }
-#panel-guide .free-guide-required > summary {
-  color: var(--warn);
-}
 #measure-form :is(input:not([type='radio']):not([type='checkbox']), select) {
   min-height: 44px;
 }
@@ -5933,9 +6038,12 @@ body.sun-mode .drawing-color-legend li span {
     object-fit: contain;
   }
 }
+.survey-project-kind-fixed { margin-top: 0.2rem; }
+.new-env-mode-card.is-disabled { opacity: 0.45; pointer-events: none; }
 .survey-project-panel { margin-top: 1rem; min-width: 0; }
 .survey-project-panel label, .survey-project-panel select, .survey-project-panel input,
 .survey-project-panel textarea { display: block; width: 100%; min-width: 0; box-sizing: border-box; }
+.survey-project-panel [hidden] { display: none !important; }
 .survey-project-panel label { margin-top: .75rem; }
 .survey-project-panel button { margin: .6rem 0; white-space: normal; overflow-wrap: anywhere; }
 .survey-project-panel details { margin-top: 1rem; }
@@ -5958,4 +6066,5 @@ body.sun-mode .drawing-color-legend li span {
 .focused-survey-project #perimeter-panel,
 .focused-survey-project #floor-plan-panel,
 .focused-survey-project #pro-elevations-panel,
+.focused-survey-project #review-profile-elevations,
 .focused-survey-project #room-box-review { display: none !important; }

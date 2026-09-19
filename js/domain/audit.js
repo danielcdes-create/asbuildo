@@ -18,17 +18,24 @@ import {
 } from './profiles.js';
 import { createProjectSettings } from './settings.js';
 import { faceAppliesToMeasure, defaultFaceForMeasure, normalizeFace } from './intExt.js';
-import { computeFloorLevelness, computeWallPlumb } from './plumb.js';
+import {
+  computeFloorLevelness,
+  computeWallPlumb,
+  evaluatePlumbPublication,
+  isPlumbDeviationMeasureId,
+  plumbMeasureCollectsMinPosition,
+} from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
 import { buildProElevationModel } from './proElevationModel.js';
 import { stepsFromProSequence, listOpeningWallRuns } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
+import { allFocusedProjectSteps } from './surveyProjects.js';
 import { roundToPrecision } from './units.js';
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZones.js';
-import { hasWidePhoto } from './sessionPhotos.js';
+import { hasDurableImagineRef, hasWidePhoto } from './sessionPhotos.js';
 
 /**
  * @typedef {{
@@ -59,6 +66,8 @@ const OPENING_DIAGONAL_RE = /^(?:pro_)?(door|window|cabinet_run)_(\d+)_diagonal_
  *   thresholdMm: number,
  *   d1Id: string,
  *   d2Id: string,
+ *   pointsConfirmed?: boolean,
+ *   planeConfirmed?: boolean,
  * }} OpeningSquareProof
  */
 
@@ -90,7 +99,12 @@ export function listOpeningSquareProofs(session) {
       d1Mm: null,
       d2Mm: null,
       spreadMm: null,
+      spreadOk: null,
       squareOk: null,
+      geometryStatus: 'insufficient_data',
+      hypothesis: 'opening_rectangle',
+      pointsConfirmed: false,
+      planeConfirmed: false,
       thresholdMm: OPENING_DIAGONAL_SPREAD_MM,
       d1Id: source === 'pro' ? `pro_${type}_${n}_diagonal_1` : `${type}_${n}_diagonal_1`,
       d2Id: source === 'pro' ? `pro_${type}_${n}_diagonal_2` : `${type}_${n}_diagonal_2`,
@@ -98,14 +112,26 @@ export function listOpeningSquareProofs(session) {
     const val = Number.isFinite(entry.asBuiltMm) ? entry.asBuiltMm : null;
     if (which === '1') prev.d1Mm = val;
     else prev.d2Mm = val;
+    prev.pointsConfirmed = Boolean(prev.pointsConfirmed || entry.pointsConfirmed);
+    prev.planeConfirmed = Boolean(prev.planeConfirmed || entry.planeConfirmed);
     byKey.set(key, prev);
   }
   const out = [];
   for (const row of byKey.values()) {
     if (row.d1Mm != null && row.d2Mm != null) {
       row.spreadMm = Math.abs(row.d1Mm - row.d2Mm);
-      row.squareOk = row.spreadMm <= OPENING_DIAGONAL_SPREAD_MM;
+      row.spreadOk = row.spreadMm <= OPENING_DIAGONAL_SPREAD_MM;
     }
+    const geometryConfirmed = Boolean(row.pointsConfirmed && row.planeConfirmed);
+    row.geometryStatus = geometryConfirmed
+      ? row.spreadOk === false
+        ? 'fail'
+        : row.spreadOk === true
+          ? 'pass'
+          : 'insufficient_data'
+      : 'insufficient_data';
+    row.hypothesis = 'opening_rectangle';
+    row.squareOk = geometryConfirmed ? row.spreadOk === true : null;
     out.push(row);
   }
   return out.sort((a, b) => a.id.localeCompare(b.id) || a.source.localeCompare(b.source));
@@ -153,19 +179,21 @@ export function auditAndRepairSession(session, opts = {}) {
   // Mídia legada: remove qualquer payload remoto, SVG, MIME falso, assinatura
   // inválida ou imagem acima do teto antes de migrar/mesclar medidas.
   let unsafeMediaCount = 0;
-  const safeRecords = (raw) => {
+  const safeRecords = (raw, { allowImagineRef = false } = {}) => {
     if (!Array.isArray(raw)) return [];
     return raw.filter((record) => {
       const safe =
         record &&
         typeof record === 'object' &&
-        (isSafeImageDataUrl(record.dataUrl) || isLocalMediaRef(record.dataUrl));
+        (isSafeImageDataUrl(record.dataUrl) ||
+          isLocalMediaRef(record.dataUrl) ||
+          (allowImagineRef && hasDurableImagineRef(record)));
       if (!safe) unsafeMediaCount += 1;
       return safe;
     });
   };
   const safeWidePhotos = safeRecords(s.widePhotos);
-  const safeClarifiedPhotos = safeRecords(s.clarifiedPhotos);
+  const safeClarifiedPhotos = safeRecords(s.clarifiedPhotos, { allowImagineRef: true });
   let safeLegacyWidePhoto =
     typeof s.widePhotoDataUrl === 'string' && s.widePhotoDataUrl ? s.widePhotoDataUrl : null;
   if (
@@ -340,17 +368,41 @@ export function auditAndRepairSession(session, opts = {}) {
         e = { ...e, notApplicable: true, status: 'absent', needsRecollect: false };
       }
     } else if (e.measureLater || e.status === 'later') {
-      // "Medir depois" pode guardar r1 leftover da tentativa anterior —
-      // não promover a recoleta (hydrate autoFix destruía o status later).
+      // Writer zera as-built/seguro e pode guardar r1 leftover. Não promover
+      // leftover a cota (hydrate autoFix destruía o status later).
       e = {
         ...e,
         status: 'later',
         measureLater: true,
         notApplicable: false,
         needsRecollect: false,
+        asBuiltMm: null,
+        safeMm: null,
+        finalMm: null,
+        minMm: null,
+        maxMm: null,
+        meanMm: null,
+        medianMm: null,
+        spreadMm: null,
+        spreadAccepted: false,
       };
+    } else if (e.status === 'ok' && e.asBuiltMm == null) {
+      e = { ...e, status: 'pending', needsRecollect: false, notApplicable: false };
     } else if (e.needsRecollect || (e.asBuiltMm == null && e.reading1 != null)) {
-      e = { ...e, status: 'recollect', notApplicable: false };
+      const caps = [e.minMm, e.asBuiltMm, e.reading1, e.reading2, e.reading3].filter(
+        (v) => typeof v === 'number' && Number.isFinite(v)
+      );
+      e = {
+        ...e,
+        status: 'recollect',
+        notApplicable: false,
+        safeMm:
+          e.safeMm == null || !Number.isFinite(Number(e.safeMm))
+            ? null
+            : caps.length
+              ? Math.min(Number(e.safeMm), ...caps)
+              : null,
+      };
     } else if (e.asBuiltMm != null) {
       e = { ...e, status: 'ok', notApplicable: false, needsRecollect: false };
       // safeMm = min se faltar
@@ -377,37 +429,42 @@ export function auditAndRepairSession(session, opts = {}) {
           !Number.isFinite(Number(e.finalMm)) ||
           Math.abs(Number(e.finalMm) - roundedCanonical) > 1e-9;
         if (canonicalOutOfGrid || finalOutOfSync) {
-          if (autoFix) {
-            // Mantém invariante safeMm ≤ asBuiltMm após quantizar a canônica.
-            let safeFixed = e.safeMm;
-            if (safeFixed != null && Number.isFinite(Number(safeFixed))) {
-              const safeRounded = Math.min(Number(safeFixed), e.minMm ?? Infinity);
-              safeFixed = Math.min(safeRounded, roundedCanonical);
-            }
-            e = {
-              ...e,
-              asBuiltMm: roundedCanonical,
-              finalMm: roundedCanonical,
-              safeMm: safeFixed ?? e.safeMm,
-            };
+          // NT-ASB-VALIDACAO-001 T13: arredondamento de exibição não altera o armazenado.
+          if (e.finalMm == null && autoFix) {
+            e = { ...e, finalMm: currentCanonical };
             fixedCount++;
           }
           findings.push({
-            code: 'canonical_precision_repaired',
-            severity: 'warn',
-            message: `[${id}] Cota canônica ${currentCanonical} mm normalizada para ${roundedCanonical} mm (grade ${settings.precisionMm} mm); estatísticas preservadas.`,
-            fixed: autoFix,
+            code: 'canonical_precision_display_only',
+            severity: 'info',
+            message: `[${id}] Valor armazenado ${currentCanonical} mm; exibição na grade ${settings.precisionMm} mm = ${roundedCanonical} mm. Validação usa o armazenado.`,
+            fixed: false,
           });
-        } else if (
+        }
+        if (
           autoFix &&
           e.safeMm != null &&
           Number.isFinite(Number(e.safeMm)) &&
-          Number(e.safeMm) > Math.min(roundedCanonical, e.minMm ?? Infinity)
+          Number(e.safeMm) >
+            Math.min(
+              currentCanonical,
+              e.minMm ?? Infinity,
+              ...[e.reading1, e.reading2, e.reading3].filter(
+                (v) => typeof v === 'number' && Number.isFinite(v)
+              )
+            )
         ) {
-          // safe acima do as-built (legado / quantização parcial) → clamp.
+          // safe acima do as-built / mínimo observado (legado / quantização) → clamp.
           e = {
             ...e,
-            safeMm: Math.min(Number(e.safeMm), e.minMm ?? Infinity, roundedCanonical),
+            safeMm: Math.min(
+              Number(e.safeMm),
+              e.minMm ?? Infinity,
+              currentCanonical,
+              ...[e.reading1, e.reading2, e.reading3].filter(
+                (v) => typeof v === 'number' && Number.isFinite(v)
+              )
+            ),
           };
           fixedCount++;
           findings.push({
@@ -586,11 +643,13 @@ export function auditAndRepairSession(session, opts = {}) {
   // construção (a sequência livre não passa pelo catálogo estático) — sem
   // isto, toda medida do Modo Profissional geraria um orphan_measure
   // falso-positivo em todo hydrate/auditoria.
-  const catalog =
-    opts.catalogSteps ||
-    (s.guideViewMode === 'pro'
-      ? [...GUIDE_STEPS, ...stepsFromProSequence(s), ...stepsFromSpatialLayout(s)]
-      : GUIDE_STEPS);
+  const catalog = opts.catalogSteps || [
+    ...GUIDE_STEPS,
+    ...(s.guideViewMode === 'pro'
+      ? [...stepsFromProSequence(s), ...stepsFromSpatialLayout(s)]
+      : []),
+    ...allFocusedProjectSteps(s),
+  ];
   for (const id of Object.keys(measures)) {
     const step = catalog.find((st) => st.id === id);
     if (!step && !isCustomMeasureId(id)) {
@@ -601,11 +660,33 @@ export function auditAndRepairSession(session, opts = {}) {
       });
       continue;
     }
-    if (step?.kind === 'measure' && !isStepActive(id, scope)) {
+    if (step?.kind === 'measure' && !String(id).startsWith('target_') && !isStepActive(id, scope)) {
       findings.push({
         code: 'out_of_scope',
         severity: 'info',
         message: `[${id}] Fora do escopo atual (módulo off ou qtd menor) — mantida no storage.`,
+      });
+    }
+  }
+
+  for (const id of Object.keys(measures)) {
+    if (!isPlumbDeviationMeasureId(id)) continue;
+    const entry = measures[id];
+    if (!entry || entry.notApplicable || entry.asBuiltMm == null) continue;
+    const ev = evaluatePlumbPublication(entry, { measureId: id, session: s });
+    if (!ev.provenanceOk) {
+      findings.push({
+        code: 'plumb_missing_provenance',
+        severity: 'warn',
+        message: `[${id}] Desvio de prumo sem instrumento ou direção — não publicar como OK.`,
+      });
+    } else if (ev.outOfRange && plumbMeasureCollectsMinPosition(id)) {
+      const mmPerM =
+        ev.result?.mmPerM != null ? `${ev.result.mmPerM} mm/m` : `${entry.asBuiltMm} mm`;
+      findings.push({
+        code: 'plumb_out_of_limit',
+        severity: 'warn',
+        message: `Desaprumo ${id}: ${mmPerM} — acima da ref. ~2 mm/m.`,
       });
     }
   }
@@ -627,7 +708,7 @@ export function auditAndRepairSession(session, opts = {}) {
     findings.push({
       code: 'opening_diagonal_spread',
       severity: 'warn',
-      message: `${row.title}: diagonais do vão diferem ${row.spreadMm} mm (limite ${OPENING_DIAGONAL_SPREAD_MM} mm) — possível fora de esquadro.`,
+      message: `${row.title}: diagonais do vão diferem ${row.spreadMm} mm (critério legado ${OPENING_DIAGONAL_SPREAD_MM} mm). Hipótese de vão retangular; sem pontos/plano confirmados a conclusão geométrica é insuficiente.`,
     });
   }
 

@@ -466,7 +466,11 @@ export function parseLibraryBackup(raw) {
     const id =
       typeof (/** @type {{ id?: unknown }} */ (r).id) === 'string' ? String(r.id).trim() : '';
     if (!id) continue; // sem ID não entra — mesma regra do arquivo de sessão
-    sessions.push(hydrateSession({ ...r, id }));
+    try {
+      sessions.push(hydrateSession({ ...r, id }));
+    } catch {
+      continue;
+    }
   }
   if (sessions.length === 0) {
     return { ok: false, error: 'Nenhum ambiente válido no backup.' };

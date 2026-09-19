@@ -8,6 +8,7 @@ import { sinkAssemblySummary } from './sinkAssembly.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
+import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -55,6 +56,7 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   title: string;
  *   ok: boolean;
  *   stepId: string|null;
+ *   intakeField?: string|null;
  * }} TradeCompletenessItem
  * @typedef {{
  *   items: TradeCompletenessItem[];
@@ -361,6 +363,7 @@ export function shouldSuggestProForWalls(session) {
 /**
  * @param {import('./session.js').Session} session
  * @param {Partial<{ surveyType: unknown, workCondition: unknown, datum: unknown, finishedFloorThicknessMm: unknown, finishedFloorStatus: unknown }>} patch
+ * @returns {import('./session.js').Session}
  */
 export function patchSurveyDocument(session, patch) {
   const current = applySurveyDocument(session);
@@ -390,18 +393,89 @@ export function patchSurveyDocument(session, patch) {
   if (Object.prototype.hasOwnProperty.call(patch, 'finishedFloorStatus')) {
     next.finishedFloorStatus = normalizeFinishedFloorStatus(patch.finishedFloorStatus);
   }
-  return { ...session, ...next };
+  /** @type {import('./session.js').Session} */
+  let nextSession = { ...session, ...next };
+  if (session?.frozenRevisionId && Object.prototype.hasOwnProperty.call(patch, 'datum')) {
+    nextSession = invalidateFrozenDocument(nextSession, 'datum');
+  }
+  return nextSession;
 }
 
 /**
+ * Alterar datum/leitura após relatório emitido abre nova revisão e preserva a anterior.
  * @param {import('./session.js').Session} session
+ * @param {string} [kind]
+ * @returns {import('./session.js').Session}
  */
-export function incrementSurveyRevision(session) {
-  const current = applySurveyDocument(session);
+export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
+  if (!session?.frozenRevisionId) return session;
+  const prev = {
+    id: session.frozenRevisionId,
+    surveyRevision: session.surveyRevision,
+    issuedAt: session.frozenIssuedAt || null,
+    snapshot: session.frozenSnapshot || null,
+  };
   return {
     ...session,
-    surveyRevision: current.surveyRevision + 1,
+    surveyRevision: (Number(session.surveyRevision) || 1) + 1,
+    documentStatus: 'draft',
+    previousFrozenRevision: prev,
+    documentRevisions: [
+      ...(Array.isArray(session.documentRevisions) ? session.documentRevisions : []),
+      prev,
+    ],
+    frozenRevisionId: null,
+    frozenSnapshot: null,
+    frozenIssuedAt: null,
+    technicalReviewStatus: 'not_done',
+    lastInvalidation: { reason: kind, at: new Date().toISOString() },
+  };
+}
+
+/**
+ * Emite o relatório da revisão atual (caminho da UI: Revisão → nova versão).
+ * Congela um snapshot do documento emitido; a sessão passa a vN+1 ainda marcada
+ * como congelada até uma alteração de datum/leitura invalidar.
+ * @param {import('./session.js').Session} session
+ * @param {{ snapshot?: object }} [opts]
+ */
+export function incrementSurveyRevision(session, opts = {}) {
+  const current = applySurveyDocument(session);
+  const issuedRev = current.surveyRevision;
+  const id = `frozen_${session.id || 'sess'}_${issuedRev}`;
+  const evaluation = evaluateSession(session);
+  const snapshot =
+    opts.snapshot && typeof opts.snapshot === 'object'
+      ? {
+          revisionId: id,
+          surveyRevision: issuedRev,
+          evaluation: {
+            revisionId: id,
+            process: evaluation.process,
+            pendencies: evaluation.pendencies,
+            quantities: evaluation.quantities,
+          },
+          ...opts.snapshot,
+        }
+      : {
+          revisionId: id,
+          surveyRevision: issuedRev,
+          evaluation: {
+            revisionId: id,
+            process: evaluation.process,
+            pendencies: evaluation.pendencies,
+            quantities: evaluation.quantities,
+          },
+        };
+  return {
+    ...session,
+    surveyRevision: issuedRev + 1,
     surveyedAt: new Date().toISOString(),
+    frozenRevisionId: id,
+    frozenIssuedAt: new Date().toISOString(),
+    frozenSnapshot: snapshot,
+    documentStatus: 'frozen',
+    evaluationRevisionId: id,
   };
 }
 
@@ -477,6 +551,35 @@ export function listBindablePhotoTargets(steps) {
 }
 
 /**
+ * Coleta gravada com exceção de spread não conta como verificação/planejamento.
+ * @param {import('./session.js').MeasureEntry|null|undefined} m
+ */
+export function measureReadyForPlanning(m) {
+  if (!m) return false;
+  if (m.notApplicable || m.status === 'absent') return true;
+  if (m.needsRecollect) return false;
+  if (m.spreadAccepted || m.repeatRuleStatus === 'fail') return false;
+  return m.status === 'ok' && m.asBuiltMm != null;
+}
+
+/**
+ * Mesmo bloqueio de canApproveTechnicalReview, como item da conferência de ofício.
+ * @param {import('./session.js').Session} session
+ * @returns {TradeCompletenessItem}
+ */
+export function technicalReviewCompletenessItem(session) {
+  const gate = canApproveTechnicalReview(session);
+  return {
+    id: 'technical_review',
+    title: gate.ok
+      ? 'Verificações sem pendência crítica'
+      : 'Pendências críticas de verificação impedem aprovação e planejamento',
+    ok: gate.ok,
+    stepId: null,
+  };
+}
+
+/**
  * Foto ampla amarrada a um ponto: `widePhotos[].stepId` **ou** anexo de etapa
  * (gesto visível em “Fotos desta etapa” / Fotos gerais e croqui).
  * @param {import('./session.js').Session|null|undefined} session
@@ -511,36 +614,42 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
   const target = projectSteps(session);
   if (target) {
     const p = activeSurveyProject(session);
+    /** @type {TradeCompletenessItem[]} */
     const items = [
-      { id: 'surveyType', title: 'Tipo de medição', ok: Boolean(doc.surveyType), stepId: null },
+      {
+        id: 'surveyType',
+        title: 'Tipo de medição',
+        ok: Boolean(doc.surveyType),
+        stepId: null,
+        intakeField: 'survey-type',
+      },
       {
         id: 'workFloor',
         title: 'Estado do piso',
         ok: Boolean(doc.workCondition.floor),
         stepId: null,
+        intakeField: 'work-floor',
       },
       {
         id: 'targetOrigin',
         title: 'Limites e origem do projeto registrados nas notas',
         ok: Boolean(p.notes),
         stepId: null,
+        intakeField: 'survey-project-notes',
       },
       {
         id: 'boundPhoto',
         title: 'Foto do local anexada',
         ok: hasWidePhoto(session) || sessionHasBoundPhoto(session),
         stepId: null,
+        intakeField: 'btn-photo-camera',
       },
       ...target.map((step) => {
         const m = session.measures?.[step.id];
         return {
           id: step.id,
           title: step.title,
-          ok: Boolean(
-            m &&
-            !m.needsRecollect &&
-            (m.notApplicable || m.status === 'absent' || (m.status === 'ok' && m.asBuiltMm != null))
-          ),
+          ok: measureReadyForPlanning(m),
           stepId: step.id,
         };
       }),
@@ -551,16 +660,26 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
         stepId: null,
       })),
     ];
+    items.push(technicalReviewCompletenessItem(session));
     items.push(...conflictItems);
-    const complete = items.every((item) => item.ok);
+    const fieldComplete = items
+      .filter((item) => item.id !== 'technical_review')
+      .every((item) => item.ok);
+    const planningReady = Boolean(
+      fieldComplete && items.find((item) => item.id === 'technical_review')?.ok
+    );
     return {
       items,
-      complete,
-      planningReady: complete,
-      status: /** @type {CompletenessStatus} */ (complete ? 'planning_ready' : 'draft'),
-      summaryLine: complete
+      complete: fieldComplete,
+      planningReady,
+      status: /** @type {CompletenessStatus} */ (
+        planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft'
+      ),
+      summaryLine: planningReady
         ? `Projeto ${p.name}: conferência de campo completa.`
-        : `Projeto ${p.name}: ${items.filter((item) => !item.ok).length} pendência(s) de campo/referência.`,
+        : fieldComplete
+          ? `Projeto ${p.name}: coleta de campo completa; pendências críticas impedem aprovação/planejamento.`
+          : `Projeto ${p.name}: ${items.filter((item) => !item.ok && item.id !== 'technical_review').length} pendência(s) de campo/referência.`,
     };
   }
   const measures = session?.measures || {};
@@ -584,12 +703,14 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       title: 'Tipo de medição (preliminar / conferência / final)',
       ok: Boolean(doc.surveyType),
       stepId: null,
+      intakeField: 'survey-type',
     },
     {
       id: 'workFloor',
       title: 'Estado do piso (contrapiso / acabado / misto)',
       ok: Boolean(doc.workCondition.floor),
       stepId: null,
+      intakeField: 'work-floor',
     },
     {
       id: 'datum',
@@ -620,6 +741,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       title: 'Responsável do levantamento',
       ok: Boolean(surveyor),
       stepId: null,
+      intakeField: 'surveyor',
     },
   ];
 
@@ -633,19 +755,24 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       ok: sinkOpenings.every((it) => sinkAssemblySummary(session, it).complete),
       stepId: null,
     });
+  items.push(technicalReviewCompletenessItem(session));
   items.push(...conflictItems);
-  const missing = items.filter((it) => !it.ok);
-  const planningReady = missing.length === 0;
+  const fieldMissing = items.filter((it) => !it.ok && it.id !== 'technical_review');
+  const reviewOk = items.find((it) => it.id === 'technical_review')?.ok;
+  const oficioFieldComplete = fieldMissing.length === 0;
+  const planningReady = Boolean(oficioFieldComplete && reviewOk);
   const fieldComplete = planningReady || (doc.surveyType && doc.workCondition.floor && hasDatum);
   /** @type {CompletenessStatus} */
   const status = planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft';
   const summaryLine = planningReady
     ? `Pronto para planejar · levantamento v${doc.surveyRevision}${doc.surveyType ? ` · ${doc.surveyType}` : ''}.`
-    : `Faltam ${missing.length} de ${items.length} para o documento de ofício.`;
+    : oficioFieldComplete
+      ? `Coleta de ofício completa; pendências críticas impedem aprovação/planejamento.`
+      : `Faltam ${fieldMissing.length} de ${items.length} para o documento de ofício.`;
 
   return {
     items,
-    complete: planningReady,
+    complete: oficioFieldComplete,
     planningReady,
     status,
     summaryLine,
@@ -683,10 +810,27 @@ export function formatSurveyDocumentHeader(session) {
       : doc.datum.originNote.trim() || 'datum não registrado';
   const thick =
     doc.finishedFloorThicknessMm != null ? `${doc.finishedFloorThicknessMm} mm` : 'não informada';
+  const floorThicknessLine =
+    doc.finishedFloorStatus === 'existing'
+      ? `Espessura de piso existente: ${thick}`
+      : doc.finishedFloorStatus === 'pending'
+        ? `Espessura de piso previsto: ${thick}`
+        : `Espessura de piso: ${thick} (status não definido)`;
+  const collection =
+    session?.collectionStatus === 'closed' || session?.stage === 'review'
+      ? 'coleta encerrada'
+      : 'coleta em andamento';
+  const documentState =
+    session?.documentStatus === 'frozen'
+      ? 'documento congelado'
+      : session?.documentStatus === 'superseded'
+        ? 'documento substituído'
+        : 'documento rascunho';
   return [
-    `Levantamento v${doc.surveyRevision} · ${typeLabel}`,
+    `Levantamento v${doc.surveyRevision} · tipo de visita: ${typeLabel} (não implica verificado nem apto para fabricação)`,
+    `Estados: ${collection} · ${documentState} · verificações e revisão técnica independentes do tipo de visita`,
     `Piso: ${floorLabel} · acabados pendentes: ${pending}`,
     `Datum: ${datum}`,
-    `Espessura de piso previsto: ${thick} (${doc.finishedFloorStatus || 'status não definido'})`,
+    floorThicknessLine,
   ].join('\n');
 }

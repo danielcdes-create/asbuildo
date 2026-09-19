@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** aberto — só decisões adiadas D2/D3 e A11Y humano opcional. **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados.  
+**Status:** aberto — só D3 e A11Y humano opcional. **D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8) **remediada** — ver `AUDIT_PLAN.md`.  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
@@ -14,7 +14,7 @@
 | Área | Estado |
 |------|--------|
 | Núcleo as-built (3 leituras, mm, Int/Ext, export) | Estável |
-| Modos Guiado / Lista livre / Profissional | Entregues |
+| Modos Medir (lista unificada) / Profissional | Entregues (D2 19/09/2026) |
 | 13 perfis + 28 tipos de elemento + gating Pro | Entregue (§1 ✅; interiores 2026-09-07) |
 | Hierarquia Obra › Cômodo › Checklist | ✅ Entregue 2026-08-07 — **PLANO-HIERARQUIA-UX.md** |
 | Novatos: intake enxuto, spread+escape, backup, voz | Entregues |
@@ -80,7 +80,7 @@ Gates automáticos já no CI. Executar quando houver aparelho + leitor de tela r
 
 | ID | Tema | Posição atual |
 |----|------|----------------|
-| **D2** | Unificar Guiado × Lista livre | Manter os dois; reavaliar com uso real em campo |
+| **D2** | Unificar Guiado × Lista livre | **Feito 19/09/2026** — um modo **Medir** (`list`): lista + formulário; `'wizard'` hidrata para `'list'`. Profissional intacto. |
 | **D3** | Tolerância base por “perfil de usuário” | Não fazer; instrumento + “Aceitar assim mesmo” cobrem o caso |
 
 Se o dono decidir, a decisão vira tarefa **neste** arquivo (não reabrir planos históricos).
@@ -141,7 +141,7 @@ Testes: `test/opening-square-proof.test.js`.
 
 ## 6. Como manter este documento
 
-1. **Só existe um plano aberto:** este. Trabalho aberto = decisões §4 (D2/D3) se o dono pedir; A11Y humano opcional. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06; interiores §8 fechado 2026-09-07.  
+1. **Só existe um plano aberto:** este. Trabalho aberto = D3 se o dono pedir; A11Y humano opcional. D2 fechado 19/09/2026. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06; interiores §8 fechado 2026-09-07.  
 2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
 3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 

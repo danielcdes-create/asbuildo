@@ -60,7 +60,7 @@ export function createPhotoGalleries(api) {
       state.session.id === sessionId &&
       state.session.currentStepId === stepId &&
       state.session.stage === 'guided_measure' &&
-      (state.session.guideViewMode === 'wizard' || state.guideListSubview === 'form')
+      state.guideListSubview === 'form'
     );
   }
   let uploadRevision = 0;
@@ -493,6 +493,9 @@ export function createPhotoGalleries(api) {
     const photoIds = new Set(
       list.map((attachment) => attachment.measurementPhotoId).filter(Boolean)
     );
+    for (const photo of Object.values(getSession().measurementPhotos || {})) {
+      if (!photo?.deleted && photo.ownerStepId === stepId) photoIds.add(photo.id);
+    }
     let dimensionCount = 0;
     for (const dimension of Object.values(getSession().photoDimensions || {})) {
       if (dimension.deleted || dimension.binding.measureId !== stepId) continue;

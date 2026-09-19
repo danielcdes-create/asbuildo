@@ -26,9 +26,15 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
       waitUntil: 'domcontentloaded',
     });
     await page.waitForFunction(() => window.fieldPhotoTest);
+    await page.locator('#btn-onboarding-cancel').click({ force: true }).catch(() => {});
+    await page.keyboard.press('Escape');
     await page.evaluate(async () => {
       const { createSession, setWidePhoto, emptyMeasureEntry } =
         await import('/js/domain/session.js');
+      const { markOnboardingCompleted } = await import('/js/domain/fieldPrefs.js');
+      markOnboardingCompleted();
+      document.getElementById('onboarding-dialog')?.setAttribute('hidden', '');
+      document.getElementById('onboarding-dialog')?.classList.add('hidden');
       const id = 'window_1_width';
       let session = setWidePhoto(
         createSession({ profileId: 'generic' }),
@@ -38,7 +44,7 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
         ...session,
         roomName: 'Suíte',
         basicDescription: 'Suíte',
-        guideViewMode: 'wizard',
+        guideViewMode: 'list',
         measures: {
           ...session.measures,
           [id]: {
@@ -77,14 +83,19 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
       'base64'
     );
     const chooserPromise = page.waitForEvent('filechooser');
-    await page.click('#btn-step-photo-gallery');
+    await page.evaluate(() => document.getElementById('btn-step-photo-gallery')?.click());
     const chooser = await chooserPromise;
     await chooser.setFiles({ name: 'batente-bloqueado.png', mimeType: 'image/png', buffer: image });
-    await page.waitForFunction(
-      () =>
-        window.fieldPhotoTest.ctx.store.getState().session.measures.window_1_width.attachments
-          ?.length === 1
-    );
+    await page.waitForFunction(() => {
+      const session = window.fieldPhotoTest.ctx.store.getState().session;
+      const measure = session.measures.window_1_width;
+      return (
+        measure?.attachments?.length === 1 ||
+        Object.values(session.measurementPhotos || {}).some(
+          (photo) => photo.ownerStepId === 'window_1_width' && !photo.deleted
+        )
+      );
+    });
     await page.waitForFunction(() =>
       document.querySelector('#unmeasured-evidence')?.value.includes('batente-bloqueado.png')
     );

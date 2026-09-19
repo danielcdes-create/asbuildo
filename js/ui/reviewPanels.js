@@ -24,7 +24,15 @@ import {
   formatEnvelopeOrigin,
 } from '../domain/proSequence.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
-import { generateProWallElevationSvg } from '../domain/proElevationView.js';
+import {
+  CATALOG_FRONT_EMPTY_REASON,
+  CATALOG_PROFILE_EMPTY_REASON,
+  generateCatalogWallElevationSvg,
+  generateProWallElevationSvg,
+  generateProWallProfileSvg,
+  listCatalogElevationSlots,
+  resolveReviewCeilingHeightMm,
+} from '../domain/proElevationView.js';
 
 /**
  * @param {string} s
@@ -175,55 +183,94 @@ export function renderFloorPlanPanel(el, session, measureSteps) {
 }
 
 /**
- * Elevações por parede do Modo Profissional — sem equivalente nos outros 2
- * modos (nunca coletam pé-direito por parede nem posição de abertura).
- * Escondido por completo fora do Modo Profissional.
+ * Vista frontal de elevação — Profissional (paredes do percurso) ou
+ * Medir (retângulo comprimento × pé-direito, sem posicionar vãos).
+ * Sempre visível; empty state honesto quando falta geometria.
  * @param {HTMLElement|null} el
  * @param {import('../domain/session.js').Session} session
  */
 export function renderProElevationsPanel(el, session) {
   if (!el) return;
+  el.classList.remove('hidden');
+  el.removeAttribute?.('hidden');
+  const theme = currentSvgTheme();
+  const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
+  if (proWalls.length) {
+    const walk = walkProSequence(session);
+    const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
+    const withoutHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) == null);
+    const originLines = proWalls
+      .map((w) => {
+        const h = resolveFaceHeight(session, w);
+        const free = resolveFaceFreeHeight(session, w);
+        const origin = formatEnvelopeOrigin(h.origin);
+        const heightTxt = h.valueMm != null ? `${h.valueMm} mm` : '—';
+        const freeTxt = free.valueMm != null ? `; altura livre ${free.valueMm} mm` : '';
+        return `Parede ${w.order}: ${heightTxt} (${origin})${freeTxt}`;
+      })
+      .join(' · ');
+    const originBlock = `<p class="help-rule" data-envelope-origin="1">${originLines}</p>`;
+    if (!withHeight.length) {
+      el.innerHTML = `${originBlock}<p class="alert warn">Vista frontal indisponível: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.</p>`;
+      return;
+    }
+    const svgs = withHeight
+      .map(
+        (wall) =>
+          `<div class="pro-elevation-card">${generateProWallElevationSvg(session, wall, walk, { theme })}</div>`
+      )
+      .join('');
+    const missingLine = withoutHeight.length
+      ? `<p class="help-rule">Sem elevação ainda: ${withoutHeight
+          .map((w) => `Parede ${w.order}`)
+          .join(', ')} (falta pé-direito — nem próprio, nem o padrão do ambiente).</p>`
+      : '';
+    el.innerHTML = `${originBlock}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
+    return;
+  }
+  const heightMm = resolveReviewCeilingHeightMm(session);
+  const slots = listCatalogElevationSlots(session).filter((s) => s.mm != null);
+  if (!slots.length || heightMm == null) {
+    el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(CATALOG_FRONT_EMPTY_REASON)}</p>`;
+    return;
+  }
+  const svgs = slots
+    .map(
+      (slot) =>
+        `<div class="pro-elevation-card">${generateCatalogWallElevationSvg(slot, heightMm, { theme })}</div>`
+    )
+    .join('');
+  el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>
+    <p class="help-rule">Porta/janela não entram neste desenho: o modo Medir não amarra o vão a uma parede.</p>`;
+}
+
+/**
+ * Vista de perfil (Y altura × Z profundidade). No Profissional usa
+ * projeção/peça com profundidade; fora dele, empty state honesto.
+ * @param {HTMLElement|null} el
+ * @param {import('../domain/session.js').Session} session
+ */
+export function renderProfileElevationsPanel(el, session) {
+  if (!el) return;
+  el.classList.remove('hidden');
+  el.removeAttribute?.('hidden');
+  const theme = currentSvgTheme();
   const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (!proWalls.length) {
-    el.classList.add('hidden');
-    el.innerHTML = '';
+    el.innerHTML = `<p class="help-rule" data-catalog-profile-empty="1">${escapeHtml(CATALOG_PROFILE_EMPTY_REASON)}</p>`;
     return;
   }
-  el.classList.remove('hidden');
   const walk = walkProSequence(session);
-  const heading = '<h3>Elevações por parede (Modo Profissional)</h3>';
   const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
-  const withoutHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) == null);
-  const originLines = proWalls
-    .map((w) => {
-      const h = resolveFaceHeight(session, w);
-      const free = resolveFaceFreeHeight(session, w);
-      const origin = formatEnvelopeOrigin(h.origin);
-      const heightTxt = h.valueMm != null ? `${h.valueMm} mm` : '—';
-      const freeTxt = free.valueMm != null ? `; altura livre ${free.valueMm} mm` : '';
-      return `Parede ${w.order}: ${heightTxt} (${origin})${freeTxt}`;
-    })
-    .join(' · ');
-  const originBlock = `<p class="help-rule" data-envelope-origin="1">${originLines}</p>`;
   if (!withHeight.length) {
-    // Achado P3-2 da auditoria de UX: sem NENHUM pé-direito resolvido (nem
-    // próprio, nem o padrão do ambiente), cada parede gerava sua PRÓPRIA
-    // caixa de erro idêntica — 4 paredes = 4 caixas repetindo a mesma
-    // frase. Um aviso só, com o caminho de correção.
-    el.innerHTML = `${heading}${originBlock}<p class="alert warn">Elevações indisponíveis: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.</p>`;
+    el.innerHTML = `<p class="alert warn">Vista de perfil indisponível: falta o pé-direito da parede ou o padrão do ambiente.</p>`;
     return;
   }
-  const theme = currentSvgTheme();
   const svgs = withHeight
     .map(
       (wall) =>
-        `<div class="pro-elevation-card">${generateProWallElevationSvg(session, wall, walk, { theme })}</div>`
+        `<div class="pro-profile-card">${generateProWallProfileSvg(session, wall, walk, { theme })}</div>`
     )
     .join('');
-  const missingLine = withoutHeight.length
-    ? `<p class="help-rule">Sem elevação ainda: ${withoutHeight
-        .map((w) => `Parede ${w.order}`)
-        .join(', ')} (falta pé-direito — nem próprio, nem o padrão do ambiente).</p>`
-    : '';
-  el.innerHTML = `${heading}${originBlock}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
+  el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>`;
 }

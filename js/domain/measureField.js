@@ -11,6 +11,7 @@ import { createProjectSettings } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
 import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
 import { normalizeDesignMm } from './designCompare.js';
+import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
 
 /** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'|'unmeasured'} PointMapState */
 
@@ -203,7 +204,9 @@ export function pointMapStateClass(state) {
 export function markMeasureLater(session, measureId, notes = '') {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || session.measures[measureId];
-  const noteText = (notes || prev?.notes || '').trim() || 'Medir depois (pendência de campo).';
+  const noteText =
+    clampSurveyText(notes || prev?.notes || '', MEASURE_NOTES_MAX) ||
+    'Medir depois (pendência de campo).';
   /** @type {import('./session.js').MeasureEntry} */
   const entry = {
     id,

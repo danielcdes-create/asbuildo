@@ -63,13 +63,13 @@ function fixture({ values = ['', '', ''], connected = true, reference = 'rear' }
   const session = {
     ...createSession({ profileId: 'essential' }),
     stage: 'guided_measure',
-    guideViewMode: 'wizard',
+    guideViewMode: 'list',
   };
   const steps = stepsForSession(session);
   const stepIndex = steps.findIndex((step) => step.kind === 'measure');
   assert.ok(stepIndex >= 0, 'fixture has a collectable measurement');
   const measureId = steps[stepIndex].id;
-  const store = createAppStore({ session, stepIndex });
+  const store = createAppStore({ session, stepIndex, guideListSubview: 'form' });
   const calls = [];
   const subscribers = new Set();
   let epoch = 'epoch1';

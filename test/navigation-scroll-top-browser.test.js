@@ -29,7 +29,7 @@ for (const width of [390, 1280])
           window.scrollTo(0, document.body.scrollHeight);
           return window.scrollY;
         });
-      for (const mode of ['wizard', 'list', 'pro']) {
+      for (const mode of ['list', 'pro']) {
         await page.evaluate(async (mode) => {
           const { createSession, setWidePhoto } = await import('/js/domain/session.js');
           const { addProWall } = await import('/js/domain/proSequence.js');
@@ -61,10 +61,8 @@ for (const width of [390, 1280])
           mode
         );
         await top();
-        if (mode !== 'wizard') {
-          await page.click('#btn-back-to-list');
-          await top();
-        }
+        await page.click('#btn-back-to-list');
+        await top();
         await down();
         await page.click('#badge-review');
         await top();

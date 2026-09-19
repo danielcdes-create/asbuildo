@@ -6,13 +6,13 @@ Implementado em 2026-09-16. A ajuda `?`, o guia de campo e este contrato descrev
 
 - **Obra**: agrupamento do imóvel. O índice local e o envelope Mongo mantêm os nomes internos históricos `projectId/projectName` para a obra. Não representam os novos projetos de coleta. A sessão transporta `workId/workName` como identificação da obra para backup e exportação; o índice local é a autoridade de associação ao abrir/salvar um item existente.
 - **Local**: uma sessão com ID estável, `roomName` e `locationKind: room | work`. `room` pode ser cômodo ou área integrada. `work` é uma coleta geral da obra inteira, sem ambientes separados. Não agrega nem mescla outras sessões automaticamente.
-- **Projeto de coleta**: registro em `surveyProjects`, com ID estável, nome, objetivo imutável (`room`, `niche`, `wall`, `sink`, `curtain`, `blind`), notas, vãos, obstáculos, condição de forro, instalação e data de atualização. `activeProjectId` deve apontar a um projeto não arquivado desta sessão. `whole` é o levantamento completo e não pode ser arquivado.
+- **Projeto de coleta**: registro em `surveyProjects`, com ID estável, nome, objetivo imutável (`room`, `niche`, `wall`, `sink`, `curtain`, `blind`), notas, vãos, obstáculos, condição de forro, instalação e data de atualização. `activeProjectId` deve apontar a um projeto não arquivado desta sessão. `whole` é o levantamento completo e não pode ser arquivado. O objetivo é escolhido já no primeiro projeto (Escopo e diálogo Novo cômodo); um alvo extra usa “+ Novo projeto neste local”.
 
 ## Medidas, fotos e isolamento
 
 Geometria e fotos amplas pertencem ao local. Medidas do levantamento completo mantêm IDs físicos existentes. Medidas específicas usam `target_<projectId>_<field>`; posições de amostragem e elementos repetidos têm IDs próprios. Trocar nome ou ordem não muda vínculo. Cada posição contém suas próprias três leituras; nenhuma estimativa fotográfica vira leitura de campo.
 
-Projetos específicos usam Guiado ou Lista livre, sem perímetro obrigatório. Profissional permanece no levantamento completo. Trocar projeto limpa navegação transitória e retoma sua etapa; os dados permanecem na sessão. Diminuir quantidades ou trocar condição de forro oculta pontos sem apagar medidas históricas. Voltar à condição anterior recupera os pontos.
+Projetos específicos usam o modo Medir, sem perímetro obrigatório. Profissional permanece no levantamento completo. Trocar projeto limpa navegação transitória e retoma sua etapa; os dados permanecem na sessão. Diminuir quantidades ou trocar condição de forro oculta pontos sem apagar medidas históricas. Voltar à condição anterior recupera os pontos.
 
 O editor oferece as frentes dos projetos como referências, além das paredes. Calibração frontal usa largura inferior e altura esquerda reais do projeto; os controles devem representar esses limites no mesmo plano. Anotações fora desse plano não herdam precisão física.
 

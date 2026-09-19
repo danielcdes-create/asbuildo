@@ -290,7 +290,7 @@ def build():
                 [
                     "<b>Como medir</b>",
                     "Fluxo de coleta (workflow)",
-                    "Guiado · Lista livre · Profissional",
+                    "Medir · Profissional",
                 ],
                 [
                     "<b>Checklist</b>",
@@ -318,7 +318,7 @@ def build():
             "o trecho. Sob pia acrescenta face inferior da pedra, cuba, sifão, tubos e apoios. "
             "Cortina/persiana inclui pé-direito, vãos, obstáculos e espaços de fixação e recolhimento. "
             "Informe quantos vãos e obstáculos existem; cada ponto tem três leituras reais. "
-            "Projetos locais usam Guiado ou Lista livre, sem exigir o perímetro completo."
+            "Projetos locais usam o modo Medir, sem exigir o perímetro completo."
         )
     )
     story.append(p(
@@ -424,7 +424,7 @@ def build():
         "<b>+ Nova obra</b> → nome (ex.: Casa Silva) → Continuar.",
         "No diálogo <b>Novo cômodo</b>: obra (já preenchida ou avulso); "
         "<b>nome do cômodo</b> (obrigatório - chips Cozinha/Banheiro/…); "
-        "<b>como medir</b> (3 cards - ver §4).",
+        "<b>como medir</b> (2 cards - ver §4).",
         "<b>Criar cômodo</b>.",
         "Sem obra: <b>+ Novo cômodo</b> / “Cômodo avulso” na empty state.",
     ]:
@@ -442,12 +442,12 @@ def build():
             "<b>Fotos amplas</b> (1-5, anti-horário desde a entrada) - "
             "<b>obrigatório</b> para Medir. Use <b>← / →</b> para ordenar; toque para "
             "ampliar e use <b>Mais (...)</b> para editar, organizar ou excluir. A edição mantém "
-            "o original. Vale no Escopo e em Guiado / Lista / Profissional.",
+            "o original. Vale no Escopo e em Medir / Profissional.",
             "<b>Notas do local</b> - opcional.",
             "<b>Como medir este cômodo</b> - painel compacto (ajuste se mudou de ideia).",
-            "<b>Organizar a coleta</b>: Roteiro inicial no Guiado; Referência para sugestões "
-            "na Lista livre; Itens complementares no Profissional. Módulos e quantidades "
-            "avançados aparecem somente no Guiado. Nos outros modos, adicione elementos na coleta.",
+            "<b>Organizar a coleta</b>: O que medir no modo Medir; Itens complementares no "
+            "Profissional. Módulos avançados começam recolhidos; na coleta dá para adicionar "
+            "o que aparecer.",
             "<b>Sugestões pelas fotos (opcional)</b> começa recolhido. Revisar sugestões aparece "
             "quando há mudanças aplicáveis; analisar automaticamente não aplica a proposta. "
             "Roteiros personalizados ficam em seção própria.",
@@ -456,13 +456,13 @@ def build():
     ):
         story.append(p(f"{i}. {t}", "BulletDoc"))
 
-    story.append(p("O croqui da convenção P1…N aparece nos três modos como exemplo. "
+    story.append(p("O croqui da convenção P1…N aparece nos dois modos como exemplo. "
                    "A planta real do Profissional usa as paredes coletadas."))
 
     story.append(p("3.4 Medir (aba 2)", "H2Doc"))
     for t in [
-        "<b>Guiado:</b> passo a passo (segurança → convenção → pontos).",
-        "<b>Lista livre:</b> toque o ponto que quiser; “+ Adicionar elemento” se faltar algo.",
+        "<b>Medir:</b> toque o ponto na lista; Confirmar ou Próxima da lista abre o próximo. "
+        "“+ Adicionar elemento” se faltar algo.",
         "<b>Profissional:</b> “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.",
         "Páginas e coletas começam <b>no topo</b>, sem abrir o teclado. Salvar ou atualizar "
         "a mesma tela mantém a posição. Atalhos abrem no início da seção. Ajuda, diálogos "
@@ -533,13 +533,8 @@ def build():
             ["Modo", "Use quando", "Não use quando"],
             [
                 [
-                    "<b>Guiado</b>",
-                    "1ª vez no app / no cômodo; quer roteiro ilustrado",
-                    "Já sabe o que falta e quer pular",
-                ],
-                [
-                    "<b>Lista livre</b>",
-                    "Já conhece o cômodo; quer ordem livre de toque",
+                    "<b>Medir</b>",
+                    "Checklist do cômodo; ordem livre de toque; 1ª visita ou já conhece o local",
                     "Precisa de ângulos reais de parede",
                 ],
                 [
@@ -554,12 +549,6 @@ def build():
     story.append(Spacer(1, 3 * mm))
     story.append(
         p(
-            "• Guiado ↔ Lista livre: troca a qualquer momento <b>sem perder medidas</b>.",
-            "BulletDoc",
-        )
-    )
-    story.append(
-        p(
             "• Sair do <b>Profissional</b> com percurso já inserido: o app <b>confirma</b>; "
             "nada é apagado, mas o percurso some da tela até você voltar ao Pro.",
             "BulletDoc",
@@ -567,8 +556,7 @@ def build():
     )
     story.append(
         p(
-            "<b>Default:</b> primeiro uso do navegador → Guiado; "
-            "depois do onboarding → Lista livre.",
+            "<b>Default:</b> sessão nova → Medir.",
             "BodyDoc",
         )
     )
@@ -576,7 +564,7 @@ def build():
     story.append(p("5. Convenção de numeração (não negociar)", "H1Doc"))
     story.append(
         p(
-            "Vale em <b>Guiado e Lista livre</b>. No <b>Profissional</b>, a ordem das paredes "
+            "Vale no modo <b>Medir</b>. No <b>Profissional</b>, a ordem das paredes "
             "é a do percurso que você inserir (ângulos reais)."
         )
     )

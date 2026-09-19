@@ -17,6 +17,7 @@ import {
   addSlope,
   removeSlope,
   displayMeasureTitle,
+  canApproveTechnicalReview,
 } from '../../domain/session.js';
 import { listOpeningSquareProofs } from '../../domain/audit.js';
 import {
@@ -39,6 +40,7 @@ import { pushSessionSnapshot } from '../../domain/sessionHistory.js';
 import { createSignaturePad } from '../../ui/signaturePad.js';
 import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
 import { renderReviewStage } from '../../ui/reviewView.js';
+import { wireReviewGroupNav } from '../../ui/reviewGroups.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
@@ -126,21 +128,33 @@ export function createReviewUi(api) {
     const list = $('trade-completeness-list');
     const wrap = $('trade-completeness');
     if (!summary || !list) return;
-    const trade = buildTradeCompleteness(getSession(), measureStepsForSession(getSession()));
+    const session = getSession();
+    const trade = buildTradeCompleteness(session, measureStepsForSession(session));
+    const gate = canApproveTechnicalReview(session);
+    const planningReady = Boolean(trade.planningReady && gate.ok);
     summary.textContent = trade.summaryLine;
-    wrap?.classList.toggle('complete', trade.planningReady);
+    wrap?.classList.toggle('complete', planningReady);
     list.innerHTML = trade.items
       .map((it) => {
         const tag = it.ok ? 'ok' : 'missing';
         const label = it.ok ? 'OK' : 'Falta';
         const go = it.stepId
           ? ` class="checklist-go" data-step-id="${escapeHtml(it.stepId)}" role="button" tabindex="0"`
-          : '';
+          : it.intakeField
+            ? ` class="checklist-go" data-intake-id="${escapeHtml(it.intakeField)}" role="button" tabindex="0"`
+            : '';
         return `<li${go}><span class="tag tag-${tag}">${label}</span> <span class="checklist-go-title">${escapeHtml(it.title)}</span></li>`;
       })
       .join('');
     list.querySelectorAll('.checklist-go').forEach((el) => {
-      const go = () => openGuideAtStepId(el.getAttribute('data-step-id') || '');
+      const go = () => {
+        const intakeId = el.getAttribute('data-intake-id');
+        if (intakeId) {
+          api.openIntakeField?.(intakeId);
+          return;
+        }
+        openGuideAtStepId(el.getAttribute('data-step-id') || '');
+      };
       el.addEventListener('click', go);
       el.addEventListener('keydown', (event) => {
         if (['Enter', ' '].includes(/** @type {KeyboardEvent} */ (event).key)) {
@@ -198,11 +212,16 @@ export function createReviewUi(api) {
 
   function onSurveyRevisionDom() {
     const session = getSession();
+    const steps = measureStepsForSession(session);
+    const snapshot = {
+      reportText: exportHumanReport(session, steps),
+      json: exportCadBimJson(session, steps),
+    };
     pushSessionSnapshot(session, {
       reason: 'survey_revision',
       description: `Antes da versão ${Number(session.surveyRevision || 1) + 1}`,
     });
-    store.setState({ session: incrementSurveyRevision(session) });
+    store.setState({ session: incrementSurveyRevision(session, { snapshot }) });
     api.persist();
     renderTradeCompleteness();
     api.updateAppChrome?.();
@@ -374,7 +393,16 @@ export function createReviewUi(api) {
     });
   }
 
+  let reportDownloadBusy = false;
   async function onDownloadIllustratedReport() {
+    if (reportDownloadBusy) return;
+    reportDownloadBusy = true;
+    const btn = /** @type {HTMLButtonElement|null} */ ($('btn-download-report-pdf'));
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
+    }
+    try {
     const session = api.syncEnsure();
     const ms = measureStepsForSession(session);
     const includePhoto =
@@ -448,6 +476,13 @@ export function createReviewUi(api) {
     if (msg && getSession().id === session.id) {
       msg.classList.add('hidden');
       msg.textContent = '';
+    }
+    } finally {
+      reportDownloadBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      }
     }
   }
 
@@ -576,6 +611,8 @@ export function createReviewUi(api) {
     );
   }
 
+  wireReviewGroupNav($('panel-review'));
+
   function renderReview() {
     const session = getSession();
     const out = renderReviewStage({
@@ -696,5 +733,6 @@ export function createReviewUi(api) {
     onSuggestExtremes,
     onSurveyRevisionDom,
     onSurveyPackDom,
+    renderTradeCompleteness,
   };
 }

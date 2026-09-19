@@ -9,6 +9,11 @@ import { updateProjectSettings, createProjectSettings } from './settings.js';
 import { auditAndRepairSession } from './audit.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { isFocusedProject } from './surveyProjects.js';
+import {
+  BASIC_DESCRIPTION_MAX,
+  ROOM_NAME_MAX,
+  clampSurveyText,
+} from './textLimits.js';
 
 /**
  * Grava o id da etapa ativa do guia (sobrevive a F5 / reabrir ambiente).
@@ -22,23 +27,30 @@ export function setCurrentStepId(session, stepId) {
 }
 
 /**
- * Alterna entre o guia passo-a-passo e a lista livre (Modo Livre) — mesma
- * sessão, mesmas medidas (session.measures); só muda como o usuário navega
- * até cada uma. Reversível a qualquer momento, sem migração de dados.
+ * D2: captura canónica é `list` (Medir unificado) ou `pro`.
+ * `wizard` (Guiado linear) é alias legado de `list` — hydrate e writers
+ * nunca voltam a gravar wizard.
  *
- * 'pro' (Modo Profissional) é um caso à parte: escolhido no intake, sem
- * troca em runtime de volta pra 'wizard'/'list' dentro do guia (a sequência
- * livre de paredes/ângulos não tem como ser representada no catálogo fixo
- * dos outros 2 modos) — mas esta função em si só grava o valor; quem decide
- * QUANDO oferecer a troca é a UI (scopeControls.js/guideHandlers.js).
+ * @param {unknown} mode
+ * @param {import('./session.js').Session|null|undefined} [session]
+ * @returns {'list'|'pro'}
+ */
+export function normalizeGuideViewMode(mode, session) {
+  if (mode === 'pro' && session && !isFocusedProject(session)) return 'pro';
+  if (mode === 'pro' && !session) return 'pro';
+  return 'list';
+}
+
+/**
+ * Alterna Medir (`list`) e Profissional (`pro`) — mesma sessão, mesmas
+ * medidas. `wizard` grava `list`. Sair de `pro` com percurso já inserido é
+ * decisão da UI (scopeControls.js); esta função só grava o valor.
  * @param {import('./session.js').Session} session
  * @param {'wizard'|'list'|'pro'} mode
  * @returns {import('./session.js').Session}
  */
 export function setGuideViewMode(session, mode) {
-  if (mode === 'pro' && isFocusedProject(session)) return session;
-  const next = mode === 'list' ? 'list' : mode === 'pro' ? 'pro' : 'wizard';
-  return { ...session, guideViewMode: next };
+  return { ...session, guideViewMode: normalizeGuideViewMode(mode, session) };
 }
 
 /**
@@ -157,7 +169,7 @@ export function canContinueSurvey(session) {
 export function setBasicDescription(session, description) {
   return {
     ...session,
-    basicDescription: typeof description === 'string' ? description : '',
+    basicDescription: clampSurveyText(description, BASIC_DESCRIPTION_MAX),
   };
 }
 
@@ -170,7 +182,7 @@ export function setBasicDescription(session, description) {
 export function setRoomName(session, roomName) {
   return {
     ...session,
-    roomName: typeof roomName === 'string' ? roomName : '',
+    roomName: clampSurveyText(roomName, ROOM_NAME_MAX),
   };
 }
 

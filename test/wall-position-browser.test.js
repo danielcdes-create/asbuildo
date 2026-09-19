@@ -235,8 +235,8 @@ describe('Posição por referências — celular', () => {
       await page.close();
     }
   });
-  it('mostra a mesma referência do piso em Guiado, Lista e Profissional, preservando leituras', async () => {
-    for (const mode of ['wizard', 'list', 'pro']) {
+  it('mostra a mesma referência do piso em Medir e Profissional, preservando leituras', async () => {
+    for (const mode of ['list', 'pro']) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));

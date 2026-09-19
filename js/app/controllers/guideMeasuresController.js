@@ -50,10 +50,7 @@ export function createGuideMeasuresController(store, deps) {
       !r.session.proSequence?.some(
         (item) => item.kind === 'wall' && item.id === pending.wallItemId
       );
-    const missingTarget =
-      !r.session.currentStepId &&
-      state.guideListSubview === 'form' &&
-      r.session.guideViewMode !== 'wizard';
+    const missingTarget = !r.session.currentStepId && state.guideListSubview === 'form';
     if (
       r.stepIndex !== state.stepIndex ||
       r.session.currentStepId !== state.session.currentStepId ||
@@ -135,9 +132,14 @@ export function createGuideMeasuresController(store, deps) {
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
       return { ok: false, reason: 'stale_context' };
+    const previous = state.session;
     const session = clearMeasureAbsent(state.session, step.id);
     store.setState({ session });
-    deps.persist();
+    const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState({ session: previous });
+      return { ok: false, reason: 'storage_failed' };
+    }
     return { ok: true };
   }
 
@@ -217,40 +219,67 @@ export function createGuideMeasuresController(store, deps) {
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
       return { ok: false, reason: 'stale_context' };
-    const r = acceptSpreadMeasure(state.session, step.id);
+    const r = acceptSpreadMeasure(state.session, step.id, {
+      reason: 'spread_aceito_pelo_operador',
+      responsible: state.session.surveyorName || 'operador',
+      purpose: 'continuar_coleta',
+      remainingRestriction:
+        'A regra de repetição permanece fail; o aceite não aprova o ponto nem libera fabricação.',
+    });
     if (!r.ok) return r;
+    const previous = state.session;
     store.setState({ session: r.session });
     const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState({ session: previous });
+      return {
+        ok: false,
+        reason: 'storage_failed',
+        entry: r.entry,
+        stepId: step.id,
+      };
+    }
     return {
-      ok: saved?.ok !== false,
-      reason: saved?.ok === false ? 'storage_failed' : undefined,
+      ok: true,
       entry: r.entry,
       stepId: step.id,
     };
   }
 
+  function persistNavigation(previous) {
+    persistCurrentStep();
+    const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState(previous);
+      return { ok: false, reason: 'storage_failed' };
+    }
+    return { ok: true };
+  }
+
   function onNext() {
     const state = store.getState();
+    const previous = { session: state.session, stepIndex: state.stepIndex };
     const all = stepsForSession(state.session);
     if (state.stepIndex >= all.length - 1) {
       const session = goToReview(state.session);
       store.setState({ session });
-      persistCurrentStep();
-      deps.persist();
+      const saved = persistNavigation(previous);
+      if (!saved.ok) return { kind: 'storage_failed', ok: false };
       return { kind: 'review' };
     }
     store.setState({ stepIndex: state.stepIndex + 1 });
-    persistCurrentStep();
-    deps.persist();
+    const saved = persistNavigation(previous);
+    if (!saved.ok) return { kind: 'storage_failed', ok: false };
     return { kind: 'step' };
   }
 
   function onPrev() {
     const state = store.getState();
     if (state.stepIndex <= 0) return { ok: false };
+    const previous = { session: state.session, stepIndex: state.stepIndex };
     store.setState({ stepIndex: state.stepIndex - 1 });
-    persistCurrentStep();
-    deps.persist();
+    const saved = persistNavigation(previous);
+    if (!saved.ok) return saved;
     return { ok: true };
   }
 
@@ -275,7 +304,8 @@ export function createGuideMeasuresController(store, deps) {
       proPendingAction: null,
       proActiveCreationQueue: queue?.[0] === stepId ? queue : null,
     });
-    deps.persist();
+    const saved = deps.persist();
+    if (saved?.ok === false) return { ok: true, stepIndex: idx, reason: 'storage_failed' };
     return { ok: true, stepIndex: idx };
   }
 
@@ -284,6 +314,12 @@ export function createGuideMeasuresController(store, deps) {
    */
   function onSetGuideViewMode(mode) {
     const state = store.getState();
+    const previous = {
+      session: state.session,
+      guideListSubview: state.guideListSubview,
+      proPendingAction: state.proPendingAction,
+      proActiveCreationQueue: state.proActiveCreationQueue,
+    };
     const session = setGuideViewMode(state.session, mode);
     store.setState({
       session,
@@ -291,8 +327,23 @@ export function createGuideMeasuresController(store, deps) {
       proPendingAction: null,
       proActiveCreationQueue: null,
     });
-    deps.persist();
+    const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState(previous);
+      return { ok: false, mode: previous.session.guideViewMode, reason: 'storage_failed' };
+    }
     return { ok: true, mode: session.guideViewMode };
+  }
+
+  function flushCompleteUnsavedMeasure() {
+    const state = store.getState();
+    const step = stepsForSession(state.session)[state.stepIndex];
+    if (!step || step.kind !== 'measure') return { ok: true, skipped: true };
+    const r1 = String(/** @type {HTMLInputElement|null} */ ($('r1'))?.value || '').trim();
+    const r2 = String(/** @type {HTMLInputElement|null} */ ($('r2'))?.value || '').trim();
+    const r3 = String(/** @type {HTMLInputElement|null} */ ($('r3'))?.value || '').trim();
+    if (!r1 || !r2 || !r3) return { ok: true, skipped: true };
+    return onSaveMeasure();
   }
 
   return {
@@ -304,6 +355,7 @@ export function createGuideMeasuresController(store, deps) {
     onMarkAbsent,
     onClearAbsent,
     onSaveMeasure,
+    flushCompleteUnsavedMeasure,
     onAcceptSpread,
     onNext,
     onPrev,

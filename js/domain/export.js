@@ -16,7 +16,7 @@ import { openingBoxSize } from './wallPosition.js';
  * (checkJs aprofundado fica em session/designCompare/settings — export puxa audit/slope.)
  */
 
-import { formatLinear, formatArea, fromMm, roundToPrecision, unitLegend } from './units.js';
+import { formatLinear, formatArea, fromMm, unitLegend } from './units.js';
 import {
   formatTripleStats,
   listFilledElementGroups,
@@ -26,7 +26,11 @@ import {
 } from './dimensions.js';
 import { settingsTooltip, createProjectSettings } from './settings.js';
 import { formatSlopeReport, normalizeSessionSlopes } from './slope.js';
-import { formatFloorLevelReport, formatWallPlumbReport } from './plumb.js';
+import {
+  evaluatePlumbPublication,
+  formatFloorLevelReport,
+  formatWallPlumbReport,
+} from './plumb.js';
 import {
   enabledModuleSet,
   normalizeSurveyScope,
@@ -42,7 +46,7 @@ import {
 } from './audit.js';
 import { listProWallBaseboards } from './proSequence.js';
 import { computeDesignDelta } from './designCompare.js';
-import { t, localizeGuideStep } from './i18n.js';
+import { t, localizeGuideStep, tProfileLabel } from './i18n.js';
 import {
   buildFloorPlanLayout,
   listUnpositionedOpenings,
@@ -58,9 +62,18 @@ import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequ
 import { generateProFloorPlanSvg } from './proPlanView.js';
 import { generateProWallElevationSvg } from './proElevationView.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { rasterContentHash } from './sessionPhotos.js';
 import { computeZoneFit, formatZoneReport, executablePlanningZones } from './planningZones.js';
 import { buildCutList, formatCutListText, formatInstallSheetText } from './cutList.js';
 import { listReviewPendencies } from './measureField.js';
+import {
+  evaluateSession,
+  reportedQuantities,
+  conservativeReferenceMm,
+  geometricRoleForMeasureId,
+  projectDerivationStatus,
+  existingSemanticSections,
+} from './validationEngine.js';
 
 /**
  * Rótulo do instrumento usado no ponto — nível de confiança da leitura no
@@ -291,10 +304,10 @@ export function exportHumanReport(session, steps) {
     .filter(([, on]) => on)
     .map(([id]) => id)
     .join(', ');
+  const evaluation = evaluateSession(session);
   const q = scope.quantities || {};
-  // baseboard/custom faltavam aqui (achado baixo da auditoria 2026-07-25) —
-  // COUNTABLE_KINDS tem 17 chaves, esta linha só cobria 15.
-  const qtyLine = `${t('report.quantities', loc)}: paredes=${q.wall ?? 1}, larguras=${q.width ?? 1}, portas=${q.door ?? 1}, janelas=${q.window ?? 1}, pilares=${q.pillar ?? 1}, rebaixos=${q.ceiling_drop ?? 1}, pares_piso=${q.floor_pair ?? 1}, desaprumo=${q.wall_plumb ?? 1}, cortinas=${q.curtain ?? 1}, bancadas=${q.counter ?? 1}, gelad=${q.fridge ?? 1}, fogão=${q.stove ?? 1}, cubas=${q.sink ?? 1}, tomadas=${q.outlet ?? 1}, interruptores=${q.switch ?? 1}, rodape=${q.baseboard ?? 1}, extras=${q.custom ?? 1}`;
+  const reported = reportedQuantities(session);
+  const qtyLine = `${t('report.quantities', loc)} (confirmadas/medidas, não padrão do formulário): paredes=${reported.wall.confirmed}, larguras=${reported.width.confirmed}, portas=${reported.door.confirmed}, janelas=${reported.window.confirmed}, pilares=${reported.pillar.confirmed}, rebaixos=${reported.ceiling_drop.confirmed}, pares_piso=${reported.floor_pair.confirmed}, desaprumo=${reported.wall_plumb.confirmed}, cortinas=${reported.curtain.confirmed}, bancadas=${reported.counter.confirmed}, gelad=${reported.fridge.confirmed}, fogão=${reported.stove.confirmed}, cubas=${reported.sink.confirmed}, tomadas=${reported.outlet.confirmed}, interruptores=${reported.switch.confirmed}, rodape=${reported.baseboard.confirmed}, extras=${reported.custom.confirmed}`;
   // §11.5 da UX spec: relatório é o que "a maioria entrega pro cliente" —
   // marca visivelmente como PARCIAL em vez de bloquear a exportação (o
   // usuário pode precisar do relatório incompleto pra si mesmo/equipe).
@@ -316,8 +329,13 @@ export function exportHumanReport(session, steps) {
     `${t('report.date', loc)}: ${session.createdAt}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
     formatSurveyDocumentHeader(session),
+    `Revisão de avaliação: ${evaluation.revisionId}`,
+    `Publicação: ${evaluation.publication.labels.join(' · ')}`,
+    evaluation.pendencies.length
+      ? `Pendências de verificação: ${evaluation.pendencies.map((p) => p.message).join(' | ')}`
+      : 'Pendências de verificação: nenhuma nas regras executadas',
     `${t('report.description', loc)}: ${session.basicDescription}`,
-    `${t('report.profile', loc)}: ${scope.profileId}`,
+    `${t('report.profile', loc)}: ${tProfileLabel(scope.profileId, scope.profileId, loc)}`,
     `${t('report.modulesActive', loc)}: ${modList}`,
     qtyLine,
     t('report.convention', loc),
@@ -389,11 +407,23 @@ export function exportHumanReport(session, steps) {
         lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face })}`);
       }
       lines.push(`  ${formatTripleStats(m, s)}`);
+      {
+        const role = m.geometricRole || geometricRoleForMeasureId(step.id);
+        const cons = conservativeReferenceMm(m, role);
+        if (cons.kind === 'max_observed') {
+          lines.push(
+            `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+          );
+        } else if (cons.kind === 'min_observed') {
+          lines.push(
+            `  Papel geométrico: vão livre · mínimo observado ${cons.valueMm ?? '—'} mm (não garante sólido alinhado).`
+          );
+        }
+      }
       if (m.spreadAccepted) {
-        // Ressalva da válvula de escape (F2.2): o dado foi aceito com spread
-        // acima da tolerância — o leitor do relatório precisa saber conferir.
+        const ex = m.spreadException;
         lines.push(
-          `  ATENÇÃO: spread de ${m.spreadMm ?? '—'} mm aceito acima da tolerância — conferir em campo se possível.`
+          `  EXCEÇÃO (regra de repetição permanece fail, não pass): amplitude ${m.spreadMm ?? '—'} mm. Motivo: ${ex?.reason || '—'}. Responsável: ${ex?.responsible || '—'}. Finalidade: ${ex?.purpose || '—'}. Restrição: ${ex?.remainingRestriction || 'não aprova fabricação'}.`
         );
       }
       if (role.fromNPA && s.heightsFromNPA) {
@@ -429,9 +459,12 @@ export function exportHumanReport(session, steps) {
     for (const row of openingProofs) {
       const d1 = row.d1Mm != null ? formatLinear(row.d1Mm, s) : '—';
       const d2 = row.d2Mm != null ? formatLinear(row.d2Mm, s) : '—';
-      let verdict = t('report.openingSquare.partial', loc);
-      if (row.squareOk === true) verdict = 'OK';
-      else if (row.squareOk === false) {
+      let verdict =
+        row.geometryStatus === 'insufficient_data'
+          ? 'verificação incompleta (pontos/plano não confirmados; hipótese retangular)'
+          : t('report.openingSquare.partial', loc);
+      if (row.geometryStatus === 'pass' && row.squareOk === true) verdict = 'OK';
+      else if (row.geometryStatus === 'fail' || row.squareOk === false) {
         verdict = `${t('report.openingSquare.out', loc)} (Δ ${formatLinear(row.spreadMm ?? 0, s)}; limite ${formatLinear(OPENING_DIAGONAL_SPREAD_MM, s)})`;
       }
       lines.push(`- ${row.title}: D1 ${d1} · D2 ${d2} · ${verdict}`);
@@ -480,11 +513,23 @@ export function exportHumanReport(session, steps) {
     }
   }
 
-  // Desnível de piso e desaprumo (respeitam módulo + quantidade do escopo)
+  // Desnível de piso e desaprumo: módulo desligado não esconde dados existentes.
+  const semantic = existingSemanticSections(session);
   lines.push('', '--- Desnível de piso (pares h1/h2/L · NBR 9050) ---', '');
   if (!scope.modules.floor_levelness) {
-    lines.push('(módulo Desnível de piso desligado neste escopo)');
-  } else {
+    const floorExisting = Object.keys(session.measures || {}).filter((id) =>
+      /floor_pair|floor_level/.test(id)
+    );
+    if (floorExisting.length)
+      lines.push(
+        '(módulo Desnível de piso desligado — dados existentes continuam abaixo, situação: verificação incompleta se faltar par)'
+      );
+    else lines.push('(módulo Desnível de piso desligado neste escopo; nenhum par registrado)');
+  }
+  if (
+    scope.modules.floor_levelness ||
+    Object.keys(session.measures || {}).some((id) => /floor_pair|floor_level/.test(id))
+  ) {
     const floorQty = clampQty(q.floor_pair ?? 1, COUNTABLE_KINDS.floor_pair?.max || MAX_INSTANCE);
     const floors = listFloorLevelResults(session.measures || {}, floorQty).filter(
       (r) => r.complete
@@ -509,10 +554,19 @@ export function exportHumanReport(session, steps) {
     const plumbQty = clampQty(q.wall_plumb ?? 1, COUNTABLE_KINDS.wall_plumb?.max || MAX_INSTANCE);
     const plumbs = listWallPlumbResults(session.measures || {}, plumbQty).filter((r) => r.complete);
     const hasProPlumb = plumbs.some((r) => r.source === 'pro');
-    if (!scope.modules.wall_plumb && !hasProPlumb) {
-      lines.push('(módulo Desnível de parede desligado neste escopo)');
-    } else if (plumbs.length === 0) {
+    if (semantic.plumb.existing.length && !scope.modules.wall_plumb && !hasProPlumb) {
+      lines.push(
+        '(módulo Desnível de parede desligado — desaprumo registrado permanece visível; verificação incompleta se faltar direção/altura-base)'
+      );
+    }
+    if (!scope.modules.wall_plumb && !hasProPlumb && !semantic.plumb.existing.length) {
+      lines.push('(módulo Desnível de parede desligado neste escopo; nenhum desaprumo registrado)');
+    } else if (plumbs.length === 0 && !semantic.plumb.existing.length) {
       lines.push('(nenhum desaprumo completo — colete Δx e H no módulo Desnível de parede)');
+    } else if (plumbs.length === 0 && semantic.plumb.existing.length) {
+      for (const row of semantic.plumb.existing) {
+        lines.push(`- ${row.id}: ${row.asBuiltMm ?? '—'} mm · situação ${row.situation}`);
+      }
     } else {
       for (const row of plumbs) {
         lines.push(
@@ -537,6 +591,22 @@ export function exportHumanReport(session, steps) {
       const fit = computeZoneFit(session, z);
       lines.push(formatZoneReport(z, fit, fmtMm), '');
     }
+  }
+
+  const derivation = projectDerivationStatus(session);
+  lines.push('', '--- Parâmetros de projeto (não são as-built) ---', '');
+  lines.push(
+    `Chapa: ${derivation.materialThicknessMm ?? 'não definida'} mm${derivation.thicknessNeedsReview ? ' — conferência contextual (não convertida silenciosamente)' : ''}`
+  );
+  lines.push(
+    derivation.clearanceDefined
+      ? `Folga global: definida como ${derivation.clearanceMm} mm`
+      : 'Folga global: não definida (zero deliberado é distinto de ausência)'
+  );
+  if (session.finishedFloorThicknessMm != null) {
+    lines.push(
+      `Espessura de piso registrada: ${session.finishedFloorThicknessMm} mm — característica do existente; não descontada de alturas medidas do piso acabado.`
+    );
   }
 
   const sinkText = sinkAssembliesReportText(session, (mm) => formatLinear(mm, s));
@@ -713,10 +783,6 @@ export function exportCadBimText(session, steps) {
     const role = getMeasureRole(step.id);
     if (!m) continue;
     const face = m.face === 'int' || m.face === 'ext' ? m.face : '';
-    const fmt = (mm) => {
-      const value = fromMm(roundToPrecision(mm, s.precisionMm), unit);
-      return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
-    };
     const fmtEvidence = (mm) => {
       const value = fromMm(mm, unit);
       return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6)));
@@ -811,7 +877,7 @@ export function exportCadBimText(session, steps) {
         role.role,
         role.axis || '',
         face,
-        fmt(m.asBuiltMm),
+        fmtEvidence(m.asBuiltMm),
         m.minMm != null ? fmtEvidence(m.minMm) : '',
         m.maxMm != null ? fmtEvidence(m.maxMm) : '',
         m.meanMm != null ? fmtEvidence(m.meanMm) : '',
@@ -886,6 +952,7 @@ export function exportCadBimJson(session, steps) {
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const s = settingsOf(session);
+  const evaluation = evaluateSession(session);
   const measures = {};
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;
@@ -926,6 +993,16 @@ export function exportCadBimJson(session, steps) {
       safe_mm: m.safeMm,
       needs_recollect: m.needsRecollect,
       spread_accepted: Boolean(m.spreadAccepted),
+      spread_exception: m.spreadException || null,
+      repeat_rule_status: m.repeatRuleStatus || null,
+      adoption_method: m.adoptionMethod || null,
+      adopted_value_mm: m.adoptedValueMm ?? m.asBuiltMm,
+      geometric_role: m.geometricRole || geometricRoleForMeasureId(step.id),
+      conservative_reference: conservativeReferenceMm(
+        m,
+        m.geometricRole || geometricRoleForMeasureId(step.id)
+      ),
+      uncertainty_status: m.uncertaintyStatus || 'not_evaluated',
       not_applicable: Boolean(m.notApplicable),
       status: measureStatusKind(m),
       unmeasured_reason: m.unmeasuredReason || null,
@@ -997,12 +1074,10 @@ export function exportCadBimJson(session, steps) {
     spatial_elements: exportSpatialElements(session),
     sink_assemblies: exportSinkAssemblies(session),
     standards: [
-      'SI/Inmetro',
-      'ABNT NBR 6492:2021',
-      'ABNT NBR 17068 / ISO 129 (cotagem)',
-      'ABNT NBR 9050:2020 (piso)',
-      'ABNT NBR 15961-2 (desaprumo / práticas)',
-      'BIM as-built best practices',
+      {
+        id: 'mm-canonical',
+        note: 'Armazenamento em mm. Não constitui declaração de conformidade ABNT/ISO.',
+      },
     ],
     session_id: session.id,
     created_at: session.createdAt,
@@ -1054,10 +1129,27 @@ export function exportCadBimJson(session, steps) {
       d2_mm: row.d2Mm,
       spread_mm: row.spreadMm,
       square_ok: row.squareOk,
+      geometry_status: row.geometryStatus,
+      hypothesis: row.hypothesis,
       threshold_mm: row.thresholdMm,
       d1_id: row.d1Id,
       d2_id: row.d2Id,
     })),
+    validation: {
+      revision_id: evaluation.revisionId,
+      ruleset_id: evaluation.rulesetId,
+      ruleset_version: evaluation.rulesetVersion,
+      process: evaluation.process,
+      publication: evaluation.publication,
+      pendencies: evaluation.pendencies,
+      quantities_confirmed: Object.fromEntries(
+        Object.entries(evaluation.quantities).map(([k, v]) => [k, v.confirmed])
+      ),
+      derivation: evaluation.derivation,
+      rules: evaluation.rules,
+    },
+    technically_verified: false,
+    fabrication_ready: false,
     pro_sequence: proSequenceForJson(session),
   };
 }
@@ -1354,18 +1446,22 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       : '';
 
   // --- Capa ---
+  const projectCtx = projectReportContext(session);
+  const notesHtml = projectCtx.notes
+    ? `<p><strong>Notas do projeto:</strong> ${escapeHtml(projectCtx.notes)}</p>`
+    : '';
   const coverHtml = `
     <h1>Relatório de Levantamento As-Built</h1>
-    <p>${escapeHtml(session.workName || 'Avulso')} › ${escapeHtml(session.roomName || '')} › ${escapeHtml(projectReportContext(session).projectName)}</p>
-    <p>${escapeHtml(projectReportContext(session).notes)}</p>
-    <p>${projectReportContext(session).warnings.map(escapeHtml).join('<br>')}</p>
+    <p>${escapeHtml(session.workName || 'Avulso')} › ${escapeHtml(session.roomName || '')} › ${escapeHtml(projectCtx.projectName)}</p>
+    ${notesHtml}
+    <p>${projectCtx.warnings.map(escapeHtml).join('<br>')}</p>
     <p class="subtitle">${escapeHtml(session.basicDescription || '')}</p>
     <ul class="kv">
       <li><strong>Sessão:</strong> ${escapeHtml(session.id)}</li>
       <li><strong>Data:</strong> ${escapeHtml(session.createdAt)}</li>
       <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
       <li><strong>Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
-      <li><strong>Perfil:</strong> ${escapeHtml(scope.profileId)}</li>
+      <li><strong>Perfil:</strong> ${escapeHtml(tProfileLabel(scope.profileId, scope.profileId, s.locale))}</li>
     </ul>
   `;
 
@@ -1409,8 +1505,14 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         asBuiltCell = `${escapeHtml(formatLinear(m.minMm, s))} – ${escapeHtml(formatLinear(m.maxMm, s))}`;
       }
     } else {
-      statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
-      if (m.spreadAccepted) rowClass = ' class="warn"';
+      const plumbPub = evaluatePlumbPublication(m, { measureId: step.id, session });
+      if (plumbPub.applies && plumbPub.statusLabel) {
+        statusLabel = plumbPub.statusLabel;
+        rowClass = ' class="warn"';
+      } else {
+        statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
+        if (m.spreadAccepted) rowClass = ' class="warn"';
+      }
       asBuiltCell = m.customLabel
         ? escapeHtml(formatLinear(m.asBuiltMm, s))
         : escapeHtml(formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face }));
@@ -1684,39 +1786,32 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   if (includePhoto) {
     const photoItems = [];
     const usedMeasurementPhotos = new Set();
+    const emittedRasters = new Set();
+    const emitFigure = (dataUrl, caption, alt) => {
+      if (!isSafeImageDataUrl(dataUrl)) return;
+      const key = rasterContentHash(dataUrl);
+      if (emittedRasters.has(key)) return;
+      emittedRasters.add(key);
+      photoItems.push(
+        `<figure><img src="${escapeHtml(dataUrl)}" alt="${escapeHtml(alt)}"><figcaption>${escapeHtml(caption)}</figcaption></figure>`
+      );
+    };
     for (const p of opts.measurementCompositions || []) {
       if (usedMeasurementPhotos.has(p.id) || !isSafeImageDataUrl(p.dataUrl)) continue;
       usedMeasurementPhotos.add(p.id);
-      photoItems.push(
-        `<figure><img src="${escapeHtml(p.dataUrl)}" alt="Foto cotada"><figcaption>${escapeHtml(p.caption)}</figcaption></figure>`
-      );
+      emitFigure(p.dataUrl, p.caption, 'Foto cotada');
     }
     for (const p of session.widePhotos || []) {
-      if (!isSafeImageDataUrl(p?.dataUrl)) continue;
-      photoItems.push(
-        `<figure><img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.fileName || 'Foto')}"><figcaption>${escapeHtml(p.fileName || '')}</figcaption></figure>`
-      );
+      emitFigure(p?.dataUrl, p.fileName || '', p.fileName || 'Foto');
     }
     for (const p of session.clarifiedPhotos || []) {
-      if (!isSafeImageDataUrl(p?.dataUrl)) continue;
-      photoItems.push(
-        `<figure><img src="${escapeHtml(p.dataUrl)}" alt="${escapeHtml(p.fileName || 'Foto')}"><figcaption>${escapeHtml(p.fileName || '')}</figcaption></figure>`
-      );
+      emitFigure(p?.dataUrl, p.fileName || '', p.fileName || 'Foto');
     }
     for (const step of steps) {
       const entry = session.measures?.[step.id];
       for (const p of entry?.attachments || []) {
-        if (!isSafeImageDataUrl(p?.dataUrl)) continue;
         const caption = step.title + ' · ' + p.id + ' · ' + p.fileName;
-        photoItems.push(
-          '<figure><img src="' +
-            escapeHtml(p.dataUrl) +
-            '" alt="' +
-            escapeHtml(caption) +
-            '"><figcaption>' +
-            escapeHtml(caption) +
-            '</figcaption></figure>'
-        );
+        emitFigure(p?.dataUrl, caption, caption);
       }
     }
     if (photoItems.length > 0) {
@@ -1856,11 +1951,13 @@ export function buildSurveyPackText(session, steps) {
   const squareLines = openingProofs.length
     ? openingProofs.map((row) => {
         const verdict =
-          row.squareOk === true
-            ? 'OK'
-            : row.squareOk === false
-              ? `fora Δ=${row.spreadMm} mm`
-              : 'incompleto';
+          row.geometryStatus === 'insufficient_data'
+            ? `incompleto Δ=${row.spreadMm ?? '—'} mm`
+            : row.squareOk === true
+              ? 'OK'
+              : row.squareOk === false
+                ? `fora Δ=${row.spreadMm} mm`
+                : 'incompleto';
         return `- ${row.title} · D1=${row.d1Mm ?? '—'} · D2=${row.d2Mm ?? '—'} · ${verdict}`;
       })
     : ['- (nenhuma prova de esquadro de vão)'];

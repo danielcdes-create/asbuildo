@@ -1,13 +1,12 @@
 /** @param {unknown} value @returns {number|null} */
 function canonicalStoredMm(value) {
   if (value == null) return null;
-  if (
-    typeof value !== 'number' ||
-    !Number.isFinite(value) ||
-    !Number.isSafeInteger(Math.round(value))
-  )
+  if (typeof value !== 'number' || !Number.isFinite(value))
     throw new Error('Medida canônica inválida: esperado número finito em mm.');
-  return (value < 0 ? -1 : 1) * Math.round(Math.abs(value));
+  const r = Math.round(value * 10) / 10;
+  if (!Number.isFinite(r) || Math.abs(r) > Number.MAX_SAFE_INTEGER)
+    throw new Error('Medida canônica inválida: esperado número finito em mm.');
+  return Object.is(r, -0) ? 0 : r;
 }
 // @ts-check
 /**
@@ -20,7 +19,7 @@ import { sinkAssemblySummary } from './sinkAssembly.js';
 import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 import { createProjectSettings } from './settings.js';
-import { parseTripleToMm, roundToPrecision } from './units.js';
+import { parseTripleToMm } from './units.js';
 import { normalizeAcquisition, manualAcquisition } from './measurementAcquisition.js';
 import { isCustomMeasureId, resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js';
 import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './intExt.js';
@@ -33,8 +32,17 @@ import {
   normalizePlaneKind,
   normalizePlumbDirection,
   normalizeReadingPosition,
+  invalidateFrozenDocument,
 } from './surveyDocument.js';
 import { COUNTABLE_KINDS, parseCountableStep } from './profiles.js';
+import {
+  ATTACHMENT_FILENAME_MAX,
+  CUSTOM_LABEL_MAX,
+  EVIDENCE_REF_MAX,
+  MEASURE_NOTES_MAX,
+  UNMEASURED_REASON_MAX,
+  clampSurveyText,
+} from './textLimits.js';
 
 /**
  * Tipos disponíveis no perfil mas **não** dívida até opt-in (Sim, medir /
@@ -135,10 +143,10 @@ export function normalizeAttachments(raw) {
       !['__proto__', 'constructor', 'prototype'].includes(a.measurementPhotoId)
     ) {
       out.push({
-        id: String(a.id || `att_${out.length + 1}`),
+        id: String(a.id || `att_${out.length + 1}`).slice(0, 160),
         measurementPhotoId: a.measurementPhotoId,
         dataUrl: '',
-        fileName: String(a.fileName || 'foto.jpg'),
+        fileName: clampSurveyText(String(a.fileName || 'foto.jpg'), ATTACHMENT_FILENAME_MAX) || 'foto.jpg',
         addedAt: String(a.addedAt || new Date(0).toISOString()),
       });
       if (out.length >= MAX_STEP_ATTACHMENTS) break;
@@ -151,13 +159,16 @@ export function normalizeAttachments(raw) {
       id:
         typeof (/** @type {{ id?: unknown }} */ (a).id) === 'string' &&
         /** @type {{ id: string }} */ (a).id
-          ? /** @type {{ id: string }} */ (a).id
+          ? /** @type {{ id: string }} */ (a).id.slice(0, 160)
           : `att_${out.length + 1}`,
       dataUrl,
       fileName:
-        typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
-          ? /** @type {{ fileName: string }} */ (a).fileName
-          : 'foto.jpg',
+        clampSurveyText(
+          typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
+            ? /** @type {{ fileName: string }} */ (a).fileName
+            : 'foto.jpg',
+          ATTACHMENT_FILENAME_MAX
+        ) || 'foto.jpg',
       addedAt:
         typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
           ? /** @type {{ addedAt: string }} */ (a).addedAt
@@ -233,12 +244,18 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     measureLater: Boolean(extra.measureLater) || status === 'later',
     unmeasuredReason:
       status === 'unmeasured' && typeof extra.unmeasuredReason === 'string'
-        ? extra.unmeasuredReason.trim() || null
+        ? clampSurveyText(extra.unmeasuredReason, UNMEASURED_REASON_MAX) || null
         : null,
-    evidenceRef: typeof extra.evidenceRef === 'string' ? extra.evidenceRef.trim() || null : null,
+    evidenceRef:
+      typeof extra.evidenceRef === 'string'
+        ? clampSurveyText(extra.evidenceRef, EVIDENCE_REF_MAX) || null
+        : null,
     status,
-    notes: notes || extra.notes || '',
-    customLabel: extra.customLabel ?? null,
+    notes: clampSurveyText(notes || extra.notes || '', MEASURE_NOTES_MAX),
+    customLabel:
+      typeof extra.customLabel === 'string'
+        ? clampSurveyText(extra.customLabel, CUSTOM_LABEL_MAX) || null
+        : extra.customLabel ?? null,
     face: applies ? face : null,
     instrument: extra.instrument ?? null,
     attachments,
@@ -252,6 +269,22 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     hostWallId: normalizeHostWallId(extra.hostWallId),
     swing: normalizeDoorSwing(extra.swing),
     planeKind: normalizePlaneKind(extra.planeKind),
+    geometricRole: extra.geometricRole || null,
+    adoptedValueMm:
+      extra.adoptedValueMm != null
+        ? canonicalStoredMm(extra.adoptedValueMm)
+        : canonicalStoredMm(extra.asBuiltMm),
+    adoptionMethod: extra.adoptionMethod || null,
+    adoptionReason: typeof extra.adoptionReason === 'string' ? extra.adoptionReason : null,
+    uncertaintyStatus: extra.uncertaintyStatus === 'evaluated' ? 'evaluated' : 'not_evaluated',
+    observationLimitation:
+      extra.observationLimitation === 'summary_only'
+        ? 'summary_only'
+        : extra.observationLimitation || null,
+    missingReason: typeof extra.missingReason === 'string' ? extra.missingReason : null,
+    spreadException: extra.spreadException || null,
+    pointsConfirmed: extra.pointsConfirmed === true,
+    planeConfirmed: extra.planeConfirmed === true,
   };
   if (status === 'unmeasured') {
     Object.assign(entry, {
@@ -440,7 +473,7 @@ export function countSessionAttachments(session) {
  * Autosave de notas não pode desfazer "Aceitar assim mesmo".
  * @param {import('./session.js').Session} session
  * @param {string} measureId
- * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} patch
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null }} patch
  * @returns {import('./session.js').Session}
  */
 export function patchMeasureMeta(session, measureId, patch = {}) {
@@ -449,7 +482,8 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   /** @type {import('./session.js').MeasureEntry} */
   const entry = { ...prev, id, updatedAt: new Date().toISOString() };
   if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
-    entry.notes = typeof patch.notes === 'string' ? patch.notes : '';
+    entry.notes =
+      typeof patch.notes === 'string' ? clampSurveyText(patch.notes, MEASURE_NOTES_MAX) : '';
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'designMm')) {
     entry.designMm = normalizeDesignMm(patch.designMm);
@@ -457,7 +491,10 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'customLabel')) {
     const raw = patch.customLabel;
-    entry.customLabel = typeof raw === 'string' ? raw.trim() || null : prev.customLabel || null;
+    entry.customLabel =
+      typeof raw === 'string'
+        ? clampSurveyText(raw, CUSTOM_LABEL_MAX) || null
+        : prev.customLabel || null;
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'hostWallId')) {
     entry.hostWallId = normalizeHostWallId(patch.hostWallId);
@@ -467,6 +504,9 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'plumbDirection')) {
     entry.plumbDirection = normalizePlumbDirection(patch.plumbDirection);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'minPosition')) {
+    entry.minPosition = normalizeReadingPosition(patch.minPosition);
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'planeKind')) {
     entry.planeKind = normalizePlaneKind(patch.planeKind);
@@ -496,7 +536,7 @@ export function measureHasRecordedValue(entry) {
  * @param {number|string} r3
  * @param {string} [notes]
  * @param {string} [customLabel]
- * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null }} [opts]
+ * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null }} [opts]
  * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(
@@ -520,7 +560,9 @@ export function recordTripleMeasure(
   const instrument = opts.instrument != null ? opts.instrument : (prev?.instrument ?? null);
   const tol = resolveSpreadToleranceMm(session.toleranceMm ?? settings.toleranceMm, instrument);
   const label =
-    typeof customLabel === 'string' ? customLabel.trim() || null : prev?.customLabel || null;
+    typeof customLabel === 'string'
+      ? clampSurveyText(customLabel, CUSTOM_LABEL_MAX) || null
+      : prev?.customLabel || null;
   /** @type {import('./intExt.js').MeasureFace} */
   let face = null;
   if (faceAppliesToMeasure(id)) {
@@ -528,59 +570,13 @@ export function recordTripleMeasure(
   }
 
   if (parsed.ok === false) {
-    if (measureHasRecordedValue(prev)) {
-      const result = finalizeTriple(null, null, null, tol);
-      result.reason = parsed.reason
-        ? `${parsed.reason} Medida anterior preservada.`
-        : 'Leituras inválidas. Medida anterior preservada.';
-      return { session, result, warnings };
-    }
     const result = finalizeTriple(null, null, null, tol);
-    result.reason = parsed.reason;
-    /** @type {import('./session.js').MeasureEntry} */
-    const entry = {
-      id,
-      reading1: null,
-      reading2: null,
-      reading3: null,
-      minMm: null,
-      maxMm: null,
-      meanMm: null,
-      medianMm: null,
-      asBuiltMm: null,
-      safeMm: null,
-      finalMm: null,
-      designMm: normalizeDesignMm(prev?.designMm),
-      designFace: normalizeDesignFace(prev?.designFace),
-      spreadMm: null,
-      usedMedianForOutlier: false,
-      needsRecollect: true,
-      notApplicable: false,
-      status: /** @type {const} */ ('recollect'),
-      notes: notes || '',
-      customLabel: label,
-      face,
-      // O instrumento é propriedade do ponto (com que ferramenta se mede
-      // aquilo), não da tentativa de leitura — uma leitura inválida não pode
-      // apagá-lo, senão a tolerância por instrumento se perde na recoleta.
-      instrument: opts.instrument != null ? opts.instrument : (prev?.instrument ?? null),
-      attachments: normalizeAttachments(prev?.attachments),
-      updatedAt: new Date().toISOString(),
-      minPosition: normalizeReadingPosition(prev?.minPosition),
-      plumbDirection: normalizePlumbDirection(opts.plumbDirection ?? prev?.plumbDirection),
-      hostWallId: normalizeHostWallId(opts.hostWallId ?? prev?.hostWallId),
-      swing: normalizeDoorSwing(opts.swing ?? prev?.swing),
-      planeKind: normalizePlaneKind(opts.planeKind ?? prev?.planeKind),
-    };
-    return {
-      session: {
-        ...session,
-        measures: { ...session.measures, [id]: entry },
-        unitWarnings: warnings,
-      },
-      result,
-      warnings,
-    };
+    result.reason = measureHasRecordedValue(prev)
+      ? parsed.reason
+        ? `${parsed.reason} Medida anterior preservada.`
+        : 'Leituras inválidas. Medida anterior preservada.'
+      : parsed.reason;
+    return { session, result, warnings };
   }
 
   // Leituras permanecem como evidência; a precisão do projeto quantiza as
@@ -589,14 +585,14 @@ export function recordTripleMeasure(
   const [p1, p2, p3] = parsed.mm;
   const sampleMode = sampleModeForMeasureId(id);
   const result = finalizeTriple(p1, p2, p3, tol, undefined, { sampleMode, allowNegative });
-  const precision = settings.precisionMm;
   /** @type {number|null} */
   let canonicalMm = null;
   /** @type {number|null} */
   let safePublished =
     result.safeMm != null && Number.isFinite(Number(result.safeMm)) ? Number(result.safeMm) : null;
   if (result.ok && result.asBuiltMm != null) {
-    canonicalMm = roundToPrecision(result.asBuiltMm, precision);
+    // Arredondamento de exibição não altera o armazenado nem a validação (NT T13).
+    canonicalMm = result.asBuiltMm;
     if (safePublished != null) {
       safePublished = Math.min(safePublished, canonicalMm);
     }
@@ -631,26 +627,40 @@ export function recordTripleMeasure(
     notApplicable: false,
     measureLater: false,
     status: result.ok ? 'ok' : 'recollect',
-    notes: notes || '',
+    notes: clampSurveyText(notes || '', MEASURE_NOTES_MAX),
     customLabel: label,
     face,
     instrument,
     attachments: normalizeAttachments(prev?.attachments),
     updatedAt: new Date().toISOString(),
-    minPosition: minPositionFromReadings(id, p1, p2, p3, result.minMm),
+    minPosition:
+      minPositionFromReadings(id, p1, p2, p3, result.minMm) ??
+      normalizeReadingPosition(opts.minPosition ?? prev?.minPosition),
     plumbDirection: normalizePlumbDirection(opts.plumbDirection ?? prev?.plumbDirection),
     hostWallId: normalizeHostWallId(opts.hostWallId ?? prev?.hostWallId),
     swing: normalizeDoorSwing(opts.swing ?? prev?.swing),
     planeKind: normalizePlaneKind(opts.planeKind ?? prev?.planeKind),
+    geometricRole: opts.geometricRole || prev?.geometricRole || null,
+    adoptedValueMm: canonicalMm,
+    adoptionMethod: result.usedMedianForOutlier ? 'median' : 'mean',
+    adoptionReason: result.usedMedianForOutlier
+      ? 'mediana por outlier claro'
+      : 'média das três leituras do mesmo grupo',
+    uncertaintyStatus: 'not_evaluated',
+    observationLimitation: null,
+    spreadException: null,
+    pointsConfirmed: Boolean(opts.pointsConfirmed ?? prev?.pointsConfirmed),
+    planeConfirmed: Boolean(opts.planeConfirmed ?? prev?.planeConfirmed),
   };
 
+  const withMeasure = {
+    ...session,
+    measures: { ...session.measures, [id]: entry },
+    unitWarnings: warnings,
+    surveyedAt: session.surveyedAt || new Date().toISOString(),
+  };
   return {
-    session: {
-      ...session,
-      measures: { ...session.measures, [id]: entry },
-      unitWarnings: warnings,
-      surveyedAt: session.surveyedAt || new Date().toISOString(),
-    },
+    session: invalidateFrozenDocument(withMeasure, 'reading'),
     result,
     warnings,
   };
@@ -666,10 +676,11 @@ export function recordTripleMeasure(
  * sempre grava `spreadAccepted: false`).
  * @param {import('./session.js').Session} session
  * @param {string} measureId
+ * @param {{ reason?: string, responsible?: string, purpose?: string, remainingRestriction?: string }} [exception]
  * @returns {{ ok: true, session: import('./session.js').Session, entry: import('./session.js').MeasureEntry }
  *          | { ok: false, reason: string, session: import('./session.js').Session }}
  */
-export function acceptSpreadMeasure(session, measureId) {
+export function acceptSpreadMeasure(session, measureId, exception = {}) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || session.measures[measureId];
   if (!prev || prev.status !== 'recollect') {
@@ -679,18 +690,40 @@ export function acceptSpreadMeasure(session, measureId) {
     // 'recollect' sem leituras (ex.: parse inválido) não tem o que aceitar.
     return { ok: false, reason: 'no_readings', session };
   }
-  const settings = session.settings || createProjectSettings();
-  const precision = settings.precisionMm;
-  const asBuiltMm = roundToPrecision(prev.medianMm, precision);
+  const asBuiltMm = prev.medianMm;
   const safeMm = Math.min(prev.minMm, asBuiltMm);
+  const spreadException = {
+    reason:
+      typeof exception.reason === 'string' && exception.reason.trim()
+        ? exception.reason.trim()
+        : 'spread_aceito_pelo_operador',
+    responsible:
+      typeof exception.responsible === 'string' && exception.responsible.trim()
+        ? exception.responsible.trim()
+        : session.surveyorName || 'operador',
+    purpose:
+      typeof exception.purpose === 'string' && exception.purpose.trim()
+        ? exception.purpose.trim()
+        : 'continuar_coleta',
+    remainingRestriction:
+      typeof exception.remainingRestriction === 'string' && exception.remainingRestriction.trim()
+        ? exception.remainingRestriction.trim()
+        : 'A regra de repetição permanece fail; o aceite não aprova o ponto nem libera fabricação.',
+    ruleStatus: 'fail',
+  };
   /** @type {import('./session.js').MeasureEntry} */
   const entry = {
     ...prev,
     asBuiltMm,
     finalMm: asBuiltMm,
     safeMm,
+    adoptedValueMm: asBuiltMm,
+    adoptionMethod: 'median',
+    adoptionReason: 'mediana das três leituras; exceção de spread sem alterar amplitude',
     needsRecollect: false,
     spreadAccepted: true,
+    spreadException,
+    repeatRuleStatus: 'fail',
     status: 'ok',
     updatedAt: new Date().toISOString(),
   };
@@ -1030,7 +1063,7 @@ function normalizeResolvedRevisionIds(value) {
 /** Hydration boundary: legacy plain numeric strings become integer mm once. */
 export function normalizeCanonicalMeasureFields(entry) {
   const next = { ...entry };
-  for (const key of ['asBuiltMm', 'safeMm', 'finalMm']) {
+  for (const key of ['asBuiltMm', 'safeMm', 'finalMm', 'adoptedValueMm']) {
     if (!(key in next)) continue;
     const raw = next[key];
     if (typeof raw === 'string') {
@@ -1042,6 +1075,20 @@ export function normalizeCanonicalMeasureFields(entry) {
         throw new Error('Medida canônica inválida: ' + key);
       next[key] = canonicalStoredMm(Number(raw));
     } else next[key] = canonicalStoredMm(raw);
+  }
+  if (typeof next.notes === 'string') next.notes = clampSurveyText(next.notes, MEASURE_NOTES_MAX);
+  if (typeof next.customLabel === 'string')
+    next.customLabel = clampSurveyText(next.customLabel, CUSTOM_LABEL_MAX) || null;
+  if (typeof next.unmeasuredReason === 'string')
+    next.unmeasuredReason = clampSurveyText(next.unmeasuredReason, UNMEASURED_REASON_MAX) || null;
+  if (typeof next.evidenceRef === 'string')
+    next.evidenceRef = clampSurveyText(next.evidenceRef, EVIDENCE_REF_MAX) || null;
+  if (next.safeMm != null && Number.isFinite(Number(next.safeMm))) {
+    const caps = [next.minMm, next.asBuiltMm, next.reading1, next.reading2, next.reading3].filter(
+      (v) => typeof v === 'number' && Number.isFinite(v)
+    );
+    if (caps.length) next.safeMm = Math.min(Number(next.safeMm), ...caps);
+    else if (next.asBuiltMm == null) next.safeMm = null;
   }
   return next;
 }

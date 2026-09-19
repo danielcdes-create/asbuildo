@@ -184,7 +184,7 @@ export function renderPlanningZonesPanel(panel, ctx) {
   const hostFaceOpts = listHostFaces(session);
   const hostOpeningOpts = listHostOpenings(session);
 
-  const formTitle = draft.editingId ? 'Editar zona' : 'Nova zona de projeto';
+  const formTitle = draft.editingId ? 'Editar intervenção' : 'Nova intervenção';
   const formHtml = `
     <div class="card" style="margin-top:0.75rem;padding:0.75rem;border:1px dashed var(--border, #ccc)">
       <strong>${escapeHtml(formTitle)}</strong>
@@ -262,14 +262,14 @@ export function renderPlanningZonesPanel(panel, ctx) {
             )
             .join('')}
         </select>
-        ${multiSelect('obstacle', draft.obstacleIds, 'Obstáculos na zona (tomadas, vigas…)')}
+        ${multiSelect('obstacle', draft.obstacleIds, 'Obstáculos nesta intervenção (tomadas, vigas…)')}
         <label for="zone-notes" style="font-size:0.9rem">Notas</label>
         <textarea id="zone-notes" rows="2" maxlength="500" placeholder="Observações para o instalador" style="width:100%;font-size:0.95rem">${escapeHtml(draft.notes)}</textarea>
         <p style="font-size:0.8rem;color:var(--muted);margin:0.25rem 0 0">
           Folgas padrão (${escapeHtml(draft.kind)}): lado ${DEFAULT_CLEARANCES[draft.kind]?.sideMm ?? 0} mm · topo ${DEFAULT_CLEARANCES[draft.kind]?.topMm ?? 0} mm · fundo ${DEFAULT_CLEARANCES[draft.kind]?.backMm ?? 0} mm
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem">
-          <button type="button" id="zone-save" style="min-height:44px;padding:0.5rem 1rem">${draft.editingId ? 'Salvar alterações' : 'Adicionar zona'}</button>
+          <button type="button" id="zone-save" style="min-height:44px;padding:0.5rem 1rem">${draft.editingId ? 'Salvar alterações' : 'Adicionar intervenção'}</button>
           ${draft.editingId ? '<button type="button" class="secondary" id="zone-cancel" style="min-height:44px;padding:0.5rem 1rem">Cancelar</button>' : ''}
         </div>
       </div>

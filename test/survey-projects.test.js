@@ -4,6 +4,7 @@ import { createSession, hydrateSession, recordTripleMeasure } from '../js/domain
 import {
   activeSurveyProject,
   addSurveyProject,
+  beginSurveyProject,
   selectSurveyProject,
   restoreSurveyProject,
   updateSurveyProject,
@@ -25,6 +26,20 @@ import {
   setLibraryEntryProject,
   loadLibrary,
 } from '../js/domain/sessionLibrary.js';
+
+test('first purpose choice opens a focused project without waiting for a second entry', () => {
+  const s = createSession();
+  assert.equal(activeSurveyProject(s).kind, 'room');
+  const curtain = beginSurveyProject(s, 'curtain');
+  assert.equal(activeSurveyProject(curtain).kind, 'curtain');
+  assert.equal(activeSurveyProject(curtain).name, 'Cortina de tecido');
+  assert.equal(
+    curtain.surveyProjects.some((p) => p.id === 'whole'),
+    true
+  );
+  const back = beginSurveyProject(curtain, 'room');
+  assert.equal(activeSurveyProject(back).id, 'whole');
+});
 
 test('two named targets have independent readings; rename, reload, export and Mongo preserve ownership', () => {
   let s = addSurveyProject(

@@ -274,6 +274,8 @@ describe('auditoria profunda — integração de dados', () => {
     assert.ok(json.floor_level_pairs.length >= 1);
     assert.ok(Array.isArray(json.wall_plumbs));
     assert.ok(json.wall_plumbs.length >= 1);
-    assert.ok(json.standards.some((x) => /9050|15961/i.test(x)));
+    assert.ok(
+      json.standards.some((x) => /mm-canonical|mm/i.test(typeof x === 'string' ? x : x.id || x.note))
+    );
   });
 });

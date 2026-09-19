@@ -276,6 +276,16 @@ export async function createMongoStore(opts = {}) {
         mongoOpts
       );
     }
+    const keptMedia = await media
+      .find({ sessionId: rawSession.id }, { projection: { assetId: 1 }, ...mongoOpts })
+      .toArray();
+    const keptAssetIds = keptMedia
+      .map((row) => row.assetId)
+      .filter((id) => typeof id === 'string' && id);
+    const chunkFilter = keptAssetIds.length
+      ? { sessionId: rawSession.id, assetId: { $nin: keptAssetIds } }
+      : { sessionId: rawSession.id };
+    await db.collection(COLLECTIONS.mediaChunks).deleteMany(chunkFilter, mongoOpts);
     const nextProjectId = split.sessionDoc.projectId || null;
     if (prevProjectId && prevProjectId !== nextProjectId) {
       await rebuildOneProject(prevProjectId, '', mongoOpts);

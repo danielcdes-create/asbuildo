@@ -48,6 +48,58 @@ async function fillIntakeAndStart(page, opts = {}) {
   await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
 }
 
+/**
+ * D2: Medir unificado abre o ponto pela lista (não há mais Guiado/step-nav).
+ * @param {import('playwright').Page} page
+ * @param {string} stepId
+ */
+async function openMeasure(page, stepId) {
+  const formVisible = await page.evaluate(
+    () => document.getElementById('guide-step-view')?.classList.contains('hidden') === false
+  );
+  if (formVisible) {
+    const back = page.locator('#btn-back-to-list');
+    if (await back.isVisible()) await back.click();
+  }
+  await page.waitForSelector('#free-guide-list:not(.hidden)');
+  await page.evaluate(() => {
+    document
+      .querySelectorAll('#free-guide-list details, #free-guide-prerequisites details')
+      .forEach((d) => {
+        d.open = true;
+      });
+  });
+  let row = page.locator(`.free-guide-row[data-step-id="${stepId}"]`);
+  if ((await row.count()) === 0) {
+    const countKey = stepId.startsWith('custom_')
+      ? 'custom'
+      : stepId.startsWith('door_')
+        ? 'door'
+        : null;
+    if (countKey) {
+      await page.locator('.free-guide-add').evaluate((el) => {
+        el.open = true;
+      });
+      await page.locator(`.free-guide-add-row[data-count-key="${countKey}"]`).click();
+      await page.waitForSelector('#guide-step-view:not(.hidden)');
+      if (stepId.startsWith('custom_')) return;
+      const back = page.locator('#btn-back-to-list');
+      if (await back.isVisible()) await back.click();
+      await page.waitForSelector('#free-guide-list:not(.hidden)');
+      await page.evaluate(() => {
+        document
+          .querySelectorAll('#free-guide-list details, #free-guide-prerequisites details')
+          .forEach((d) => {
+            d.open = true;
+          });
+      });
+      row = page.locator(`.free-guide-row[data-step-id="${stepId}"]`);
+    }
+  }
+  await row.click();
+  await page.waitForSelector('#guide-step-view:not(.hidden)');
+}
+
 describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)', () => {
   let browser;
   let server;
@@ -69,8 +121,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await openMeasure(page, 'wall_1_length');
       await page.fill('#r1', '1500');
       await page.fill('#r2', '1501');
       await page.fill('#r3', '1499');
@@ -82,11 +133,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
         await start.click();
         await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
       }
-      const wizard = page.locator('#btn-guide-mode-wizard');
-      if (await wizard.isVisible().catch(() => false)) {
-        await wizard.click();
-      }
-      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await openMeasure(page, 'wall_1_length');
       assert.equal(await page.inputValue('#r1'), '1500');
       assert.equal(await page.inputValue('#r2'), '1501');
       assert.equal(await page.inputValue('#r3'), '1499');
@@ -102,8 +149,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await fillIntakeAndStart(page);
       // Sessão nova abre em Lista livre — troca pro Guiado pra navegar por
       // step-nav até uma medida real (não a etapa de segurança inicial).
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await openMeasure(page, 'wall_1_length');
       await page.fill('#r1', '1500');
       await page.fill('#r2', '1501');
       await page.fill('#r3', '1499');
@@ -124,15 +170,14 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       // "essential" (padrão) não tem o módulo de medidas extras ligado.
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="Medida extra 1"]');
+      await openMeasure(page, 'custom_1');
       const stepTitleBefore = await page.textContent('#step-title');
       assert.match(stepTitleBefore || '', /Medida extra 1/);
       await page.fill('#r1', '250');
       await page.fill('#r2', '251');
       await page.fill('#r3', '249');
       // NÃO preenche #custom-label de propósito.
-      await page.click('#btn-next');
+      await page.click('#btn-field-next');
       // Não deve ter avançado: continua na mesma etapa, com o aviso visível
       // e as leituras digitadas ainda no formulário (nada foi perdido).
       const stepTitleAfter = await page.textContent('#step-title');
@@ -146,35 +191,12 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     }
   });
 
-  it('no último passo do Guiado: Próxima desabilitada e "Ir à revisão" visível (caminho para revisão)', async () => {
-    // Regressão Fase 1: next deixou de renomear-se para "Ir à revisão" e
-    // ficava disabled no fim; o botão #btn-to-review era escondido no
-    // último passo (assumia redundância) — usuário sem saída para revisão.
+  it('Ir à revisão permanece visível na lista e no formulário', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page, { description: 'Last-step review path' });
-      await page.click('#btn-guide-mode-wizard');
-      await page.waitForSelector('#btn-next:not(.hidden)');
-
-      // Avança até o fim do roteiro (perfil essential = poucos passos).
-      for (let i = 0; i < 80; i++) {
-        const disabled = await page.isDisabled('#btn-next');
-        if (disabled) break;
-        await page.click('#btn-next');
-        // Se já saiu para revisão por engano, falha explícita abaixo.
-        const stillGuide = await page.evaluate(
-          () => !document.getElementById('panel-guide')?.classList.contains('hidden')
-        );
-        if (!stillGuide) break;
-      }
-
-      assert.equal(
-        await page.isDisabled('#btn-next'),
-        true,
-        'Próxima deve estar desabilitada no último passo'
-      );
-      const reviewState = await page.evaluate(() => {
+      const reviewOnList = await page.evaluate(() => {
         const btn = document.getElementById('btn-to-review');
         if (!btn) return { missing: true };
         const style = window.getComputedStyle(btn);
@@ -186,16 +208,10 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
           text: (btn.textContent || '').trim(),
         };
       });
-      assert.equal(reviewState.missing, false);
-      assert.equal(
-        reviewState.hiddenClass,
-        false,
-        '#btn-to-review não pode ter .hidden no último passo'
-      );
-      assert.notEqual(reviewState.display, 'none');
-      assert.notEqual(reviewState.visibility, 'hidden');
-      assert.match(reviewState.text || '', /revisão|review/i);
-
+      assert.equal(reviewOnList.missing, false);
+      assert.equal(reviewOnList.hiddenClass, false);
+      await openMeasure(page, 'wall_1_length');
+      assert.equal(await page.locator('#btn-to-review').isVisible(), true);
       await page.click('#btn-to-review');
       await page.waitForSelector('#panel-review:not(.hidden)', { timeout: 5000 });
       const guideHidden = await page.evaluate(() =>
@@ -214,8 +230,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await fillIntakeAndStart(page, { description: 'Aceite de spread' });
       // Repeat (mesmo ponto): offset da porta — paredes/pé-direito agora são
       // amostragem espacial e NÃO pedem recoleta por variação de 40 mm.
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="distância até canto"]');
+      await openMeasure(page, 'door_1_to_corner');
       await page.waitForSelector('#r1');
       assert.equal(await page.isVisible('#r1'), true, 'chegou a uma etapa de medida');
       // Laser + leituras dispersas → recoleta com a válvula de escape.
@@ -241,7 +256,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       // Navegar SEM tocar nos campos: eles só espelham a entry, então nada
       // deve ser regravado — antes disto o autosave recalculava o consenso e
       // devolvia o ponto para 'recoleta', apagando o aceite em silêncio.
-      await page.click('#btn-next');
+      await page.click('#btn-field-next');
       const depois = await page.evaluate((id) => {
         const e = JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures[id];
         return { status: e.status, asBuiltMm: e.asBuiltMm, spreadAccepted: e.spreadAccepted };
@@ -295,8 +310,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await openMeasure(page, 'wall_1_length');
       await page.fill('#r1', '3000');
       await page.fill('#r2', '3000');
       await page.fill('#r3', '3000');
@@ -339,8 +353,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[aria-label*="Parede 1"]');
+      await openMeasure(page, 'wall_1_length');
       await page.waitForSelector('#r1');
       assert.match(await page.textContent('#label-r1'), /Base \(NPA|Ponto 1/);
       assert.match(await page.textContent('#label-r2'), /Meio \(bancada\)|Ponto 2/);
@@ -400,42 +413,39 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     }
   });
 
-  it('mapa do Guiado salva o trio antes de saltar por teclado para outra medida', async () => {
+  it('lista salva o trio antes de saltar para outra medida', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await openMeasure(page, 'wall_1_length');
       await page.fill('#r1', '3000');
       await page.fill('#r2', '3001');
       await page.fill('#r3', '2999');
-      await page.locator('#step-nav button[data-step-id="wall_2_length"]').focus();
-      await page.keyboard.press('Enter');
+      await openMeasure(page, 'wall_2_length');
       const saved = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('asbuildo_session_v1'))
       );
       assert.equal(saved.currentStepId, 'wall_2_length');
       assert.equal(saved.measures.wall_1_length.asBuiltMm, 3000);
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await openMeasure(page, 'wall_1_length');
       assert.equal(await page.inputValue('#r2'), '3001');
     } finally {
       await page.close();
     }
   });
 
-  it('mapa do Guiado mantém o formulário aberto quando a medida extra precisa de nome', async () => {
+  it('lista mantém o formulário aberto quando a medida extra precisa de nome', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await openMeasure(page, 'custom_1');
       await page.fill('#r1', '250');
       await page.fill('#r2', '251');
       await page.fill('#r3', '249');
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await page.click('#btn-back-to-list');
       assert.match(await page.textContent('#step-title'), /Medida extra 1/);
       assert.match(await page.textContent('#measure-msg'), /o que está medindo/i);
       assert.equal(await page.inputValue('#r1'), '250');
@@ -445,19 +455,21 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
   });
 
   for (const [label, target, previous] of [
-    ['Próxima', '#btn-next', false],
-    ['Anterior', '#btn-prev', true],
-    ['Lista', '#btn-guide-mode-list', false],
+    ['Próxima', '#btn-field-next', false],
+    ['Anterior', '#btn-field-prev', true],
+    ['Lista', '#btn-back-to-list', false],
     ['Revisão', '#btn-to-review', false],
-    ['mapa', '#step-nav button[data-step-id="wall_1_length"]', false],
   ]) {
     it('anotação salva na etapa correta ao sair por ' + label + ' antes do debounce', async () => {
       const page = await browser.newPage();
       try {
         await page.goto(origin, { waitUntil: 'domcontentloaded' });
         await fillIntakeAndStart(page);
-        await page.click('#btn-guide-mode-wizard');
-        if (previous) await page.click('#btn-next');
+        await page.locator('#free-guide-prerequisites .free-guide-row').first().click();
+        await page.waitForSelector('#guide-step-view:not(.hidden)');
+        if (previous) {
+          await page.evaluate(() => document.getElementById('btn-field-next')?.click());
+        }
         const before = await page.evaluate(() =>
           JSON.parse(localStorage.getItem('asbuildo_session_v1'))
         );
@@ -490,8 +502,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      for (let i = 0; i < 4; i++) await page.click('#btn-next');
+      await openMeasure(page, 'setup_datum');
       assert.equal(await page.locator('#datum-origin-note').isVisible(), true);
       await page.evaluate(() => {
         for (const [id, value] of [
@@ -504,7 +515,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
           input.value = value;
           input.dispatchEvent(new Event('input', { bubbles: true }));
         }
-        document.getElementById('btn-prev').click();
+        document.getElementById('btn-field-prev').click();
       });
       const saved = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('asbuildo_session_v1'))
@@ -513,7 +524,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       assert.equal(saved.datum.originNote, 'Batente da entrada');
       assert.equal(saved.datum.levelMarkLabel, 'Fita azul');
       assert.equal(saved.datum.levelMarkMm, 1200);
-      await page.click('#btn-next');
+      await openMeasure(page, 'setup_datum');
       assert.equal(await page.inputValue('#datum-origin-note'), 'Batente da entrada');
     } finally {
       await page.close();
@@ -526,8 +537,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await openMeasure(page, 'custom_1');
       await page.fill('#custom-label', 'Frente da bancada');
       await page.fill('#measure-notes', 'Conferir face acabada');
       await page.fill('#design-mm', '2000');
@@ -552,7 +562,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.fill('#r2', '2000');
       await page.fill('#r3', '2001');
       await page.click('#btn-field-confirm');
-      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await openMeasure(page, 'custom_1');
       const before = await page.evaluate(
         () =>
           JSON.parse(
@@ -609,8 +619,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.reload({ waitUntil: 'domcontentloaded' });
       if (await page.locator('#btn-start').isVisible()) await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)');
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="custom_1"]');
+      await openMeasure(page, 'custom_1');
       assert.equal(
         await page.inputValue('#measure-notes'),
         'Orientação atualizada antes de refazer'
@@ -642,10 +651,9 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await openMeasure(page, 'wall_1_length');
       await page.fill('#r1', '3000');
-      await page.click('#btn-next');
+      await page.click('#btn-field-next');
       assert.match(await page.textContent('#step-title'), /Parede 1/);
       assert.equal(await page.inputValue('#r1'), '3000');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'r2');
@@ -653,14 +661,14 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       assert.match(await page.textContent('#measure-msg'), /Complete as 3 leituras.*Limpar última/);
       await page.fill('#r2', '3001');
       assert.equal(await page.getAttribute('#r2', 'aria-invalid'), null);
-      await page.click('#step-nav button[data-step-id="wall_2_length"]');
+      await page.click('#btn-back-to-list');
       assert.match(await page.textContent('#step-title'), /Parede 1/);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'r3');
       assert.equal(await page.inputValue('#r2'), '3001');
       await page.fill('#r3', '2999');
       assert.equal(await page.locator('#measure-msg').isVisible(), false);
       assert.equal(await page.getAttribute('#r3', 'aria-invalid'), null);
-      await page.click('#step-nav button[data-step-id="wall_2_length"]');
+      await openMeasure(page, 'wall_2_length');
       const saved = await page.evaluate(() =>
         JSON.parse(localStorage.getItem('asbuildo_session_v1'))
       );
@@ -676,14 +684,13 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntakeAndStart(page);
-      await page.click('#btn-guide-mode-wizard');
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await openMeasure(page, 'wall_1_length');
       await page.click('#inst-tape');
       await page.fill('#r1', '3000');
       await page.fill('#r2', '3000');
       await page.fill('#r3', '3000');
       await page.click('#btn-field-confirm');
-      await page.click('#step-nav button[data-step-id="wall_1_length"]');
+      await openMeasure(page, 'wall_1_length');
       const before = await page.evaluate(
         () => JSON.parse(localStorage.getItem('asbuildo_session_v1')).measures.wall_1_length
       );

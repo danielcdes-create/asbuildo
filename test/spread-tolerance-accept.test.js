@@ -140,10 +140,10 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
   it('recoleta sem leituras válidas (parse falhou) → no_readings', () => {
     const s = createSession();
     const bad = recordTripleMeasure(s, 'outlet_1_height', 'abc', '', null).session;
-    assert.equal(bad.measures.outlet_1_height.status, 'recollect');
+    assert.equal(bad.measures.outlet_1_height, undefined);
     const r = acceptSpreadMeasure(bad, 'outlet_1_height');
     assert.equal(r.ok, false);
-    assert.equal(r.reason, 'no_readings');
+    assert.equal(r.reason, 'not_recollect');
   });
 
   it('exports carregam a ressalva: CSV com spread_accepted=1 e relatório com ATENÇÃO', () => {
@@ -158,6 +158,9 @@ describe('acceptSpreadMeasure — válvula de escape do spread', () => {
     const columns = csv.split('\n')[0].split(',');
     assert.equal(row.split(',')[columns.indexOf('spread_accepted')], '1');
     const report = exportHumanReport(r.session, steps);
-    assert.match(report, /ATENÇÃO: spread de 35 mm aceito/);
+    assert.match(
+      report,
+      /EXCEÇÃO \(regra de repetição permanece fail, não pass\): amplitude 35 mm/
+    );
   });
 });

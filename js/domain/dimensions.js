@@ -871,10 +871,13 @@ export function formatTripleStats(entry, settings) {
     })} ${settings.unit}`;
   const parts = [];
   if (entry.asBuiltMm != null) parts.push(`as-built ${f(entry.asBuiltMm)}`);
+  const method = entry.adoptionMethod;
+  if (method) parts.push(`adoção ${method}`);
   if (entry.meanMm != null) parts.push(`média estatística ${evidence(entry.meanMm)}`);
-  if (entry.minMm != null) parts.push(`mín ${evidence(entry.minMm)}`);
-  if (entry.maxMm != null) parts.push(`máx ${evidence(entry.maxMm)}`);
-  if (entry.safeMm != null) parts.push(`seguro ${evidence(entry.safeMm)}`);
+  if (entry.minMm != null) parts.push(`mínimo observado ${evidence(entry.minMm)}`);
+  if (entry.maxMm != null) parts.push(`máximo observado ${evidence(entry.maxMm)}`);
+  if (entry.safeMm != null) parts.push(`mínimo (legado “seguro”) ${evidence(entry.safeMm)}`);
   if (entry.medianMm != null) parts.push(`mediana ${evidence(entry.medianMm)}`);
+  if (entry.uncertaintyStatus !== 'evaluated') parts.push('incerteza não avaliada');
   return parts.join(' · ') || '—';
 }

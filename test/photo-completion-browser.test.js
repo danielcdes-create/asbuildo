@@ -84,6 +84,59 @@ test('legacy migration covers inactive rooms and snapshots; quota failure preser
     await page.close();
   }
 });
+test('missing IndexedDB original does not block boot or wipe stored measures', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(origin);
+    const result = await page.evaluate(async () => {
+      const { migrateLegacyMediaStorage, prepareLegacyMedia } =
+        await import('/js/app/adapters/legacyMediaAdapter.js');
+      const { createMeasurementMediaAdapter } =
+        await import('/js/app/adapters/measurementMediaAdapter.js');
+      const { forgetLocalMedia } = await import('/js/domain/localMediaCodec.js');
+      const { hydrateSession } = await import('/js/domain/session.js');
+      const id = 'sha_' + 'b'.repeat(64);
+      const ref = 'asbuildo-media-v1:' + id;
+      const body = {
+        id: 'sess_missing_photo',
+        roomName: 'Suíte',
+        measures: { wall_1_length: { asBuiltMm: 3120, status: 'ok' } },
+        widePhotos: [{ id: 'wide_1', dataUrl: ref, fileName: 'campo.png' }],
+      };
+      const rows = new Map([['asbuildo_sess_missing', JSON.stringify(body)]]);
+      const store = {
+        get length() {
+          return rows.size;
+        },
+        key: (i) => [...rows.keys()][i],
+        getItem: (k) => rows.get(k) || null,
+        setItem: (k, v) => rows.set(k, v),
+      };
+      forgetLocalMedia();
+      const prepared = await prepareLegacyMedia(JSON.parse(rows.get('asbuildo_sess_missing')), {
+        getAsset: async () => null,
+      });
+      const migrated = await migrateLegacyMediaStorage(store, createMeasurementMediaAdapter());
+      const loaded = hydrateSession(JSON.parse(rows.get('asbuildo_sess_missing')));
+      return {
+        preparedMissing: prepared.missing,
+        migratedMissing: migrated.missing,
+        stored: rows.get('asbuildo_sess_missing'),
+        roomName: loaded.roomName,
+        asBuilt: loaded.measures.wall_1_length.asBuiltMm,
+        photos: loaded.widePhotos.length,
+      };
+    });
+    assert.deepEqual(result.preparedMissing, ['sha_' + 'b'.repeat(64)]);
+    assert.ok(result.migratedMissing.includes('sha_' + 'b'.repeat(64)));
+    assert.match(result.stored, /asbuildo-media-v1:/);
+    assert.equal(result.roomName, 'Suíte');
+    assert.equal(result.asBuilt, 3120);
+    assert.equal(result.photos, 1);
+  } finally {
+    await page.close();
+  }
+});
 test(
   'four wall corners, calibrated height, lens/HDR, comparison and library flags work on a phone',
   { timeout: 60000 },

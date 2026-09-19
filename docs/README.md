@@ -22,7 +22,7 @@
 
 ## Referência do produto
 
-[Contratos operacionais vigentes](CONTRATOS-OPERACIONAIS.md): schema, acesso, persistência, conflitos, privacidade e navegação.
+[Contratos operacionais vigentes](CONTRATOS-OPERACIONAIS.md): schema, acesso, persistência, conflitos, referência conservadora, estados independentes, privacidade e navegação. [NT-ASB-VALIDACAO-001](NT-ASB-VALIDACAO-001.md): motor de validação, D01–D10 e T01–T20.
 
 | Arquivo | Descrição |
 |---------|-----------|

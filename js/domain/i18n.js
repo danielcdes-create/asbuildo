@@ -139,6 +139,26 @@ const STATIC_STRINGS = {
     'pt-BR': 'Planta 2D à escala (gerada do as-built)',
     'en-US': '2D scaled floor plan (generated from as-built)',
   },
+  'heading.review.frontElevation': {
+    'pt-BR': 'Vista frontal de elevação',
+    'en-US': 'Front elevation view',
+  },
+  'heading.review.profileElevation': {
+    'pt-BR': 'Vista de perfil de elevação',
+    'en-US': 'Profile elevation view',
+  },
+  'heading.review.interventions': {
+    'pt-BR': 'Intervenções (armário, rebaixo, cortina)',
+    'en-US': 'Interventions (cabinet, ceiling drop, curtain)',
+  },
+  'heading.review.spatialLayout': {
+    'pt-BR': 'Área do cômodo, trecho e forro',
+    'en-US': 'Room area, wall run and ceiling panel',
+  },
+  'review.group.check': { 'pt-BR': 'Conferência', 'en-US': 'Check' },
+  'review.group.drawings': { 'pt-BR': 'Desenhos', 'en-US': 'Drawings' },
+  'review.group.measures': { 'pt-BR': 'Medidas', 'en-US': 'Measurements' },
+  'review.group.export': { 'pt-BR': 'Exportar', 'en-US': 'Export' },
   'heading.review.floorLevel': {
     'pt-BR': 'Desnível de piso (se o chão “anda”)',
     'en-US': 'Floor levelness (if the floor “moves”)',
@@ -366,6 +386,10 @@ const STATIC_STRINGS = {
   'photo.persist.ok': {
     'pt-BR': 'Foto registrada (otimizada para o navegador).',
     'en-US': 'Photo saved (optimized for the browser).',
+  },
+  'ai.pipeline.running': {
+    'pt-BR': 'Analisando fotos…',
+    'en-US': 'Analyzing photos…',
   },
   'ai.pipeline.noPhotos': {
     'pt-BR': 'Insira 1 a 5 fotos amplas (anti-horário desde a entrada) antes de analisar.',
@@ -783,12 +807,20 @@ const STATIC_STRINGS = {
     'en-US': 'Help: Scaled 2D floor plan',
   },
   'help.planningZones': {
-    'pt-BR': 'Ajuda: Zonas de projeto',
-    'en-US': 'Help: Project zones',
+    'pt-BR': 'Ajuda: Intervenções',
+    'en-US': 'Help: Interventions',
   },
   'help.spatialLayout': {
-    'pt-BR': 'Ajuda: Setor, trecho e forro',
-    'en-US': 'Help: Sector, wall segment and ceiling panel',
+    'pt-BR': 'Ajuda: Área do cômodo, trecho e forro',
+    'en-US': 'Help: Room area, wall run and ceiling panel',
+  },
+  'help.frontElevation': {
+    'pt-BR': 'Ajuda: Vista frontal de elevação',
+    'en-US': 'Help: Front elevation view',
+  },
+  'help.profileElevation': {
+    'pt-BR': 'Ajuda: Vista de perfil de elevação',
+    'en-US': 'Help: Profile elevation view',
   },
   'help.photosReview': {
     'pt-BR': 'Ajuda: Fotos do ambiente',
@@ -1196,6 +1228,10 @@ const STATIC_STRINGS = {
     'en-US': '{section} · {current} of {total}',
   },
   'guide.nextStep': { 'pt-BR': 'Próxima etapa', 'en-US': 'Next step' },
+  'aria.reviewGroups': { 'pt-BR': 'Grupos da revisão', 'en-US': 'Review groups' },
+  'chrome.skipToContent': { 'pt-BR': 'Ir para o conteúdo', 'en-US': 'Skip to content' },
+  'chrome.appTitle': { 'pt-BR': 'Asbuildo', 'en-US': 'Asbuildo' },
+  'chrome.loading': { 'pt-BR': 'Carregando Asbuildo…', 'en-US': 'Loading Asbuildo…' },
   'chrome.saveStatus.saved': { 'pt-BR': '✓ salvo', 'en-US': '✓ saved' },
   'chrome.saveStatus.saving': { 'pt-BR': 'salvando…', 'en-US': 'saving…' },
   'chrome.saveStatus.error': { 'pt-BR': 'erro ao salvar', 'en-US': 'save error' },
@@ -1808,6 +1844,12 @@ export function localizeGuideStep(step, locale) {
  * @param {string} fallback pt-BR original (usado se a chave não existir)
  * @param {string} [locale]
  */
+export function tProfileLabel(profileId, fallback, locale) {
+  const key = `profiles.profile.${profileId}.label`;
+  const val = t(key, locale);
+  return val.startsWith(I18N_MISSING_PREFIX) ? fallback || profileId : val;
+}
+
 export function tProfileDesc(profileId, fallback, locale) {
   const key = `profiles.profile.${profileId}.desc`;
   const val = t(key, locale);

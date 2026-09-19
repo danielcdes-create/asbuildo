@@ -167,7 +167,9 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
     const page = await context.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.locator('#btn-onboarding-open').click();
+      const dialog = page.locator('#onboarding-dialog');
+      if (await dialog.isHidden()) await page.locator('#btn-onboarding-open').click({ force: true });
+      await dialog.waitFor({ state: 'visible' });
       assert.equal(await page.evaluate(() => document.activeElement.id), 'onboarding-unit');
       assert.equal(await page.locator('#app-main').evaluate((el) => el.inert), true);
       await page.locator('#btn-onboarding-start').focus();

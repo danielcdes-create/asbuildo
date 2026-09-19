@@ -7,6 +7,61 @@ import { newPhotoId } from './measurementPhotos.js';
 
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { PINNED_XAI_IMAGE_MODEL } from './aiConfig.js';
+import { SCOPE_LINE_DRAWING_PROMPT_VERSION } from './aiPrompts.js';
+
+/**
+ * Hash determinístico do raster (payload do data URL) — sync, browser e Node.
+ * @param {string|null|undefined} dataUrl
+ * @returns {string}
+ */
+export function rasterContentHash(dataUrl) {
+  const payload = String(dataUrl || '');
+  const comma = payload.indexOf(',');
+  const body = comma >= 0 ? payload.slice(comma + 1) : payload;
+  const hashes = [2166136261, 2246822507, 3266489909, 668265263];
+  for (let i = 0; i < body.length; i++)
+    for (let j = 0; j < hashes.length; j++)
+      hashes[j] = Math.imul(hashes[j] ^ body.charCodeAt(i), 16777619 + 2 * j);
+  return hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+/**
+ * Croqui Imagine rastreável mesmo sem bytes (keepPhotoMeta / reimport).
+ * @param {unknown} photo
+ */
+export function hasDurableImagineRef(photo) {
+  if (!photo || typeof photo !== 'object') return false;
+  const g = /** @type {{ generation?: unknown, resultHash?: unknown }} */ (photo).generation;
+  const hash = /** @type {{ resultHash?: unknown }} */ (photo).resultHash;
+  return (
+    g &&
+    typeof g === 'object' &&
+    /** @type {{ provider?: unknown }} */ (g).provider === 'xai' &&
+    typeof /** @type {{ promptVersion?: unknown }} */ (g).promptVersion === 'string' &&
+    /** @type {{ promptVersion: string }} */ (g).promptVersion.length > 0 &&
+    typeof hash === 'string' &&
+    /^[a-f0-9]{8,64}$/.test(hash)
+  );
+}
+
+/**
+ * @param {string} dataUrl
+ * @param {{ modelRequested?: string|null, promptVersion?: string, createdAt?: string }} [meta]
+ */
+function imagineGenerationRecord(dataUrl, meta = {}) {
+  const createdAt =
+    typeof meta.createdAt === 'string' && meta.createdAt ? meta.createdAt : new Date().toISOString();
+  return {
+    generation: {
+      provider: /** @type {const} */ ('xai'),
+      promptVersion: meta.promptVersion || SCOPE_LINE_DRAWING_PROMPT_VERSION,
+      modelRequested: meta.modelRequested || PINNED_XAI_IMAGE_MODEL,
+      createdAt,
+    },
+    resultHash: rasterContentHash(dataUrl),
+  };
+}
 
 function isStoredImagePayload(value) {
   return isSafeImageDataUrl(value) || isLocalMediaRef(value);
@@ -221,9 +276,31 @@ export function normalizeClarifiedPhotos(session) {
   for (const a of raw) {
     if (!a || typeof a !== 'object') continue;
     const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
-    if (!isStoredImagePayload(dataUrlRaw)) continue;
-    const dataUrl = /** @type {string} */ (dataUrlRaw);
+    const keepBytes = isStoredImagePayload(dataUrlRaw);
+    if (!keepBytes && !hasDurableImagineRef(a)) continue;
+    const dataUrl = keepBytes ? /** @type {string} */ (dataUrlRaw) : '';
     const sourceIndex = Number(/** @type {{ sourceIndex?: unknown }} */ (a).sourceIndex);
+    const addedAt =
+      typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
+        ? /** @type {{ addedAt: string }} */ (a).addedAt
+        : new Date().toISOString();
+    const g = /** @type {{ generation?: Record<string, unknown> }} */ (a).generation;
+    const generation = hasDurableImagineRef(a)
+      ? {
+          provider: /** @type {const} */ ('xai'),
+          promptVersion: String(g?.promptVersion || SCOPE_LINE_DRAWING_PROMPT_VERSION),
+          modelRequested:
+            typeof g?.modelRequested === 'string' ? g.modelRequested : PINNED_XAI_IMAGE_MODEL,
+          createdAt: typeof g?.createdAt === 'string' ? g.createdAt : addedAt,
+        }
+      : keepBytes
+        ? imagineGenerationRecord(dataUrl, { createdAt: addedAt }).generation
+        : undefined;
+    const resultHash = hasDurableImagineRef(a)
+      ? String(/** @type {{ resultHash: string }} */ (a).resultHash)
+      : keepBytes
+        ? rasterContentHash(dataUrl)
+        : undefined;
     out.push({
       id:
         typeof (/** @type {{ id?: unknown }} */ (a).id) === 'string' &&
@@ -242,10 +319,9 @@ export function normalizeClarifiedPhotos(session) {
         typeof (/** @type {{ fileName?: unknown }} */ (a).fileName) === 'string'
           ? /** @type {{ fileName: string }} */ (a).fileName
           : `croqui-imagine-${out.length + 1}.jpg`,
-      addedAt:
-        typeof (/** @type {{ addedAt?: unknown }} */ (a).addedAt) === 'string'
-          ? /** @type {{ addedAt: string }} */ (a).addedAt
-          : new Date().toISOString(),
+      addedAt,
+      ...(generation ? { generation } : {}),
+      ...(resultHash ? { resultHash } : {}),
     });
     if (out.length >= MAX_WIDE_PHOTOS) break;
   }
@@ -279,6 +355,7 @@ export function setClarifiedPhotosFromPipeline(session, clarified) {
     const c = arr[i];
     const dataUrl = isSafeImageDataUrl(c?.dataUrl) ? /** @type {string} */ (c.dataUrl) : null;
     if (!dataUrl) continue;
+    const addedAt = new Date().toISOString();
     list.push({
       id: newPhotoId('clar'),
       dataUrl,
@@ -290,7 +367,8 @@ export function setClarifiedPhotosFromPipeline(session, clarified) {
             : i
         ]?.id || null,
       fileName: `croqui-imagine-${list.length + 1}.jpg`,
-      addedAt: new Date().toISOString(),
+      addedAt,
+      ...imagineGenerationRecord(dataUrl, { createdAt: addedAt }),
     });
     if (list.length >= MAX_WIDE_PHOTOS) break;
   }
@@ -311,6 +389,7 @@ export function addClarifiedPhoto(session, photo) {
   if (list.length >= MAX_WIDE_PHOTOS) {
     return { ok: false, reason: `Máximo de ${MAX_WIDE_PHOTOS} croquis.` };
   }
+  const addedAt = new Date().toISOString();
   const next = [
     ...list,
     {
@@ -320,7 +399,8 @@ export function addClarifiedPhoto(session, photo) {
         ? Number(photo.sourceIndex)
         : list.length,
       fileName: photo.fileName || `croqui-imagine-${list.length + 1}.jpg`,
-      addedAt: new Date().toISOString(),
+      addedAt,
+      ...imagineGenerationRecord(photo.dataUrl, { createdAt: addedAt }),
     },
   ];
   return { ok: true, session: { ...session, clarifiedPhotos: next } };

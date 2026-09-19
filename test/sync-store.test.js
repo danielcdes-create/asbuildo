@@ -81,7 +81,10 @@ describe('sync-store CRUD', () => {
     const stripped = await store.getSession(session.id, { includePhoto: false });
     assert.equal(stripped.ok, true);
     assert.doesNotMatch(JSON.stringify(stripped.envelope), /data:image/);
-    assert.equal(stripped.envelope.session.measures.wall_1_length.asBuiltMm, 3000);
+    assert.equal(
+      stripped.envelope.session.measures.wall_1_length.asBuiltMm,
+      session.measures.wall_1_length.asBuiltMm
+    );
 
     const rawOnDisk = await fs.readFile(
       path.join(tmpRoot, 'sessions', `${session.id}.json`),

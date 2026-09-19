@@ -3,7 +3,7 @@
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)  
-**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, `safeMm`, privacidade, navegação). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz.
+**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz.
 
 ---
 
@@ -46,7 +46,7 @@ Atualização de 16/09/2026: [registro consolidado da sessão](ATUALIZACOES-SESS
 
 ### Organização da coleta e consistência visual
 
-**Organizar a coleta** apresenta **Roteiro inicial** no Guiado, **Referência para sugestões (opcional)** na Lista livre e **Itens complementares (opcional)** no Profissional. Módulos/quantidades avançados aparecem somente no Guiado. Nos outros modos, adicione elementos na coleta. O croqui da convenção P1…N aparece nos três modos; é um exemplo da numeração, não a planta medida do percurso.
+**Organizar a coleta** apresenta **O que medir** no modo Medir e **Itens complementares (opcional)** no Profissional. Módulos/quantidades avançados começam recolhidos; na coleta dá para adicionar o que aparecer. O croqui da convenção P1…N aparece nos dois modos; é um exemplo da numeração, não a planta medida do percurso.
 
 **Sugestões pelas fotos (opcional)** e **Roteiros personalizados** começam recolhidos. **Revisar sugestões** só aparece quando há mudanças aplicáveis. A proposta respeita o modo e o ambiente atuais; no Profissional, exclui módulos/quantidades gerenciados pelo percurso. Alterações de ambiente, modo ou escopo invalidam uma revisão anterior antes de aplicar.
 
@@ -115,38 +115,37 @@ Toda dica contextual (Home, Escopo, Medir, Revisão, Ajustes e diálogos) fica n
 Se o elemento não existe no trecho (ex.: sem rodapé), use **Sem este elemento / N/A**.  
 Não se inventa zero. A auditoria limpa números e face se o storage estiver inconsistente.
 
-### Modo de captura: Guiado, Lista livre ou Profissional
+### Modo de captura: Medir ou Profissional
 
-A etapa **2. Medir** tem **3 modos** (`session.guideViewMode: 'wizard'|'list'|'pro'`). O modo é **workflow** (como coletar), não identidade da obra/cômodo nem o checklist em si.
+A etapa **2. Medir** tem **2 modos** (`session.guideViewMode: 'list'|'pro'`). O modo é **workflow** (como coletar), não identidade da obra/cômodo nem o checklist em si. **D2 (19/09/2026):** Guiado e Lista livre foram unificados em **Medir** (`list`). O valor legado `'wizard'` hidrata para `'list'`.
 
-#### Onde se define (UX 2026-08-07)
+#### Onde se define (UX 2026-08-07; D2 19/09/2026)
 
 | Momento | UI | Papel |
 |---------|-----|--------|
-| **Criar cômodo** (primário) | Diálogo **Novo cômodo** → “Como você vai medir?” (3 cards) | Compromisso ao nascer o ambiente |
+| **Criar cômodo** (primário) | Diálogo **Novo cômodo** → “Como você vai medir?” (2 cards: Medir / Profissional) | Compromisso ao nascer o ambiente |
 | **Escopo** (ajuste) | Painel compacto **“Como medir este cômodo”** (`#capture-mode-panel`), **depois** de fotos/notas e **antes** do checklist | O checklist (e o papel do perfil no Pro) dependem do modo |
-| **Medir** | Toggle **Guiado ⟷ Lista livre** no topo do guia; Pro mostra badge e esconde o toggle | Troca operacional sem voltar ao Escopo |
+| **Medir** | Sem toggle Guiado ⟷ Lista. Pro mostra badge | A lista é o hub; o formulário é passo a passo |
 
 Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Projeto**. Modo e roteiro configuram a coleta.
 
 #### O que cada modo faz
 
-- **Guiado**: uma etapa por tela, barra de progresso e **Anterior / Próxima**. Ordem fixa (segurança → convenção → medidas…). Ideal na 1ª visita.
-- **Lista livre**: menu de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ideal quando já se conhece o cômodo.
+- **Medir** (`list`): lista de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ao abrir um ponto, o formulário é o mesmo passo a passo ilustrado (Confirmar / Próxima da lista). Default de sessão nova.
 - **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O cômodo **não precisa fechar**: **Ambiente aberto** (U, L, integrado) trata o vão até a entrada como integração, não como parede. O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
 
 Nos três modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
 
 **Editar, organizar e excluir fotos** vale em qualquer modo. Vetores e ajustes permanecem separados da base. Favorita, capa e exclusão individual dos próximos envios não alteram os pixels. A substituição assistida cria outra identidade e preserva a anterior. Ao excluir um original com croquis, o diálogo decide se os filhos são mantidos ou excluídos; tombstones impedem ressurreição por merge.
 
-**Guiado ⟷ Lista livre** trocam a qualquer momento sem perda de dados. **Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
+**Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
 
-**Default:** primeiro uso do navegador → **Guiado** (`createSessionWithFirstRunDefaults`); depois do onboarding → **Lista livre**. Valor inválido/legado nunca cai em `'pro'` — só em `'wizard'`.
+**Default:** sessão nova → **Medir** (`list`). `'wizard'` e valor inválido hidratam para `'list'` — nunca para `'pro'`.
 
 Detalhes de implementação relevantes para manutenção futura:
 
 - A identidade de sessão, tela, modo, subvista e etapa controla a entrada no topo. O shell e o guia coordenam foco sem rolagem; não há salto automático para r1, referência ou botão. Diálogos e visualizadores reiniciam também o painel interno ao abrir; a atualização do mesmo conteúdo preserva a posição.
-- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só grava com as 3 leituras preenchidas**; um trio parcial alterado **bloqueia a navegação** e mantém o formulário recuperável. Falha de persistência também impede “Confirmar e avançar”, inclusive N/A e aceite de spread. O save **explícito** continua avisando normalmente nos dois casos.
+- Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só grava com as 3 leituras preenchidas**; um trio parcial alterado **bloqueia a navegação** e mantém o formulário recuperável. Falha de persistência também impede “Confirmar e avançar”, N/A, aceite de spread, Refazer, voltar ao guia e troca de modo — a UI reverte e pede retry/export. O save **explícito** continua avisando normalmente nos dois casos.
 - Trocar de ambiente invalida o contexto transitório no store e nos controladores, independentemente de passar pelo Escopo. Formulário, voz, fotos, IA, fila e ajustes conferem sua sessão/etapa de origem. Fotos concluídas em segundo plano não restauram a navegação anterior. Ver [auditoria de estados](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md).
 - **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence` + `stepsFromSpatialLayout`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
 
@@ -287,9 +286,9 @@ Dois modos de amostragem (`js/domain/sampleStrategy.js`):
 | **Repetição** | Tomada, offset até canto, espessura, **diagonal de vão**, prumo Δx | 3 leituras do **mesmo ponto** (pega erro de mira) | `(máx − mín) > tolerância efetiva` → **recoleta** |
 
 1. Sempre registra as **3 leituras** e o intervalo **mín–máx**.  
-2. **As-built** = média aritmética; se houver **outlier claro**, usa a **mediana**.  
-3. **Seguro / encaixe** = **mínimo** das 3 (controlante para o móvel caber — piso–teto e corrida de módulos).  
-4. Repeat: se `(máx − mín) > tolerância efetiva`: marca **recoleta**; o intervalo **não é apagado**. Spatial: o spread vira dado de obra.
+2. **As-built** = média aritmética; se houver **outlier claro**, usa a **mediana**. O método de adoção fica explícito; diferença média/mediana **não é erro**.  
+3. **Mínimo/máximo observados** no relatório. O campo legado `safeMm` é o mínimo. Referência conservadora depende do papel geométrico: vão livre → mínimos; obstáculo (ex. rodapé) → máximos.  
+4. Repeat: se `(máx − mín) > critério legado de 5 mm` (identificado, não tolerância universal): marca **recoleta**; o intervalo **não é apagado**. Aceite grava **exceção** e a regra permanece `fail`. Spatial: o spread vira dado de obra.
 
 Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
 
@@ -297,7 +296,7 @@ Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
 
 **Tolerância efetiva depende do instrumento** (`resolveSpreadToleranceMm`): o chip **Trena 5 m** usa `max(base × 3, 15 mm)`; **D9 Pro** (ou sem instrumento declarado) usa a base do projeto (padrão **5 mm**). Uma trena de mão numa parede de 3 m dispersa mais que o laser — cobrar dela a tolerância do laser prendia o ponto em "recoleta" para sempre.
 
-**Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como as-built e **mínimo** como seguro, com a flag `spreadAccepted`. Nada é inventado — o dado observado é aceito com ressalva, que aparece na revisão (`15 mm (aceito)`), no relatório humano (linha `ATENÇÃO: spread … aceito`), no CSV (`spread_accepted`), no JSON (`spread_accepted`) e no PDF ilustrado (`OK (spread aceito)`). Uma recoleta posterior dentro da tolerância limpa a flag.
+**Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como valor adotado, **não altera a amplitude** e registra exceção (motivo, responsável, finalidade, restrição). A regra de repetição **permanece `fail`** — o aceite não vira `pass` nem libera fabricação. Relatório: linha `EXCEÇÃO (regra de repetição permanece fail, não pass)`. CSV/JSON: `spread_accepted` + `spread_exception`. Uma recoleta posterior dentro do critério limpa a flag.
 
 **Leitura por voz (opcional):** `🎤 Falar leitura` reconhece o número e **pede confirmação** antes de preencher r1/r2/r3 (`fillNextEmptyReading`). Chrome envia o áudio à nuvem Google — o app exige opt-in (`asbuildo_voice_cloud_consent_v1`). Chrome de campo (voz, 📡 Trena, badge Pro) é **pt-BR** mesmo com locale en-US.
 
@@ -1067,6 +1066,7 @@ asbuildo/
 36. **Diagonal por vão (05/09/2026):** prova de esquadro da abertura (`diagonal_1`/`diagonal_2` em porta, janela e corrida de armário). Opcional; não substitui as diagonais do ambiente; essencial continua em 22 pontos. Auditoria `opening_diagonal_spread` se \|D1−D2\| > 15 mm (ambiente continua 30 mm / `diagonal_spread`). Painel na revisão, JSON `opening_square_proofs`, relatório humano e pacote documental. Pro inclui as duas diagonais na fila da abertura (N/A se não for medir). Testes: `test/opening-square-proof.test.js`.
 37. **Interiores além da marcenaria (07/09/2026):** perfis `gypsum` (rebaixo/forro) e `window_treatments` (cortinas/persianas como trabalho principal); tipos `table` e `rug`; rebaixo ganha `plan_length`/`plan_width` em planta. Sala / genérico / comercial ligam mesa+tapete; varanda liga mesa. Essencial permanece 22. Domain 55 módulos. Testes: `test/element-types-interior.test.js`, `test/profiles-new.test.js`.
 38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).
+39. **D2 unificação Guiado × Lista livre (19/09/2026):** um único modo **Medir** (`list`): lista + formulário passo a passo + “+ Adicionar elemento”. Toggle Guiado ⟷ Lista removido. `'wizard'` hidrata para `'list'`. Profissional inalterado. Testes: `test/d2-unified-guide.test.js`.
 
 ---
 

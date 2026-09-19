@@ -38,6 +38,7 @@ import { DEFAULT_TOLERANCE_MM } from './consensus.js';
  * @property {number} materialThicknessMm - espessura de chapa (lista de corte / material)
  * @property {number} edgeBandMm - espessura da fita de borda (referência; totais usam m lineares)
  * @property {number} clearanceMm - folga global opcional para lista de corte (mm)
+ * @property {boolean} [clearanceSpecified] - true se o usuário definiu a folga (inclusive 0)
  */
 
 /** Espessura de chapa padrão (MDF/compensado 18 mm — comum em marcenaria). */
@@ -127,6 +128,7 @@ export function createProjectSettings(overrides = {}) {
     overrides.edgeBandMm >= 0
       ? overrides.edgeBandMm
       : DEFAULT_EDGE_BAND_MM;
+  const clearanceSpecified = Object.prototype.hasOwnProperty.call(overrides, 'clearanceMm');
   const clearanceMm =
     typeof overrides.clearanceMm === 'number' &&
     Number.isFinite(overrides.clearanceMm) &&
@@ -153,6 +155,7 @@ export function createProjectSettings(overrides = {}) {
     materialThicknessMm,
     edgeBandMm,
     clearanceMm,
+    clearanceSpecified,
   };
 }
 

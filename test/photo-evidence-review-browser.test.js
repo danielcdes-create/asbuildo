@@ -33,7 +33,9 @@ test('revisão mostra cobertura fotográfica legível e retorna à etapa', async
         }
       );
       document.getElementById('panel-intake').classList.add('hidden');
+      document.getElementById('panel-intake').setAttribute('hidden', '');
       document.getElementById('panel-review').classList.remove('hidden');
+      document.getElementById('panel-review').removeAttribute('hidden');
     });
     const panel = page.locator('#photo-evidence-coverage');
     await panel.scrollIntoViewIfNeeded();

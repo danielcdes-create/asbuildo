@@ -41,12 +41,10 @@ describe('recordTripleMeasure — preserva ponto OK em save incompleto', () => {
     assert.equal(e.notes, 'parede da pia');
   });
 
-  it('primeira tentativa inválida ainda grava recoleta vazia', () => {
+  it('primeira tentativa inválida não inventa recoleta vazia', () => {
     const s = createSession({ profileId: 'essential' });
     const r = recordTripleMeasure(s, 'wall_1_length', '', 10, 10);
-    const entry = r.session.measures.wall_1_length;
-    assert.equal(entry.asBuiltMm, null);
-    assert.equal(entry.status, 'recollect');
+    assert.equal(r.session.measures.wall_1_length, undefined);
     assert.equal(r.result.ok, false);
   });
 });

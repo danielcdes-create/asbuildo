@@ -4,6 +4,7 @@
  */
 
 import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
+import { beginSurveyProject } from '../../domain/surveyProjects.js';
 import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessionHistory.js';
 import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
 import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
@@ -936,6 +937,7 @@ export function createLibraryUi(api) {
    *   projectId?: string|null,
    *   projectName?: string|null,
    *   guideViewMode?: 'wizard'|'list'|'pro'|null,
+   *   projectKind?: string|null,
    * }} [projectOpts]
    */
   function createNewEnvironmentWithName(roomName, projectOpts = {}) {
@@ -956,11 +958,16 @@ export function createLibraryUi(api) {
       ctx.storage.saveSessionToLibrary(session);
     }
     const fresh = createSessionWithFirstRunDefaults();
+    const kindRaw = projectOpts.projectKind;
+    const projectKind =
+      kindRaw && kindRaw !== 'room' && typeof kindRaw === 'string' ? kindRaw : 'room';
     const modeRaw = projectOpts.guideViewMode;
     const guideViewMode =
-      modeRaw === 'wizard' || modeRaw === 'list' || modeRaw === 'pro'
-        ? modeRaw
-        : fresh.guideViewMode;
+      projectKind !== 'room'
+        ? 'list'
+        : modeRaw === 'pro'
+          ? 'pro'
+          : 'list';
     let withName = setRoomName(
       {
         ...fresh,
@@ -969,6 +976,9 @@ export function createLibraryUi(api) {
       },
       trimmed
     );
+    if (projectKind !== 'room') {
+      withName = beginSurveyProject(withName, projectKind);
+    }
     // Profissional + perfil inerte (ex. essential default): sobe em generic
     // para o intake não abrir com 0 pontos fora da planta.
     if (guideViewMode === 'pro' && profileIsInertInPro(withName.surveyScope?.profileId)) {

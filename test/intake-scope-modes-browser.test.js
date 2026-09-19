@@ -33,16 +33,12 @@ test('roteiro e sugestões refletem o modo; IA não altera o percurso profission
       ),
       true
     );
-    for (const mode of ['wizard', 'list', 'pro']) {
+    for (const mode of ['list', 'pro']) {
       await page.click('#btn-capture-mode-' + mode);
       assert.equal(await page.locator('#scope-advanced').isVisible(), true);
       assert.match(
         await page.textContent('#scope-profile-label'),
-        mode === 'wizard'
-          ? /Roteiro inicial/
-          : mode === 'pro'
-            ? /Itens complementares/
-            : /Referência para sugestões/
+        mode === 'pro' ? /Itens complementares/ : /O que medir/
       );
       const before = await page.evaluate(() => {
         const { ctx } = window.scopeTest;

@@ -1099,7 +1099,7 @@ export function normalizeCustomProfile(raw) {
   const quantities = normalizeQuantitiesMap(r.quantities);
   const description =
     typeof r.description === 'string' && r.description.trim()
-      ? r.description.trim()
+      ? r.description.trim().slice(0, 400)
       : `Perfil personalizado: ${label}`;
   const updatedAt =
     typeof r.updatedAt === 'string' && r.updatedAt.trim()

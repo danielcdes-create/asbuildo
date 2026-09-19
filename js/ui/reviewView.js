@@ -16,6 +16,7 @@ import {
   renderPerimeterPanel,
   renderFloorPlanPanel,
   renderProElevationsPanel,
+  renderProfileElevationsPanel,
 } from './reviewPanels.js';
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
@@ -212,6 +213,7 @@ export function renderReviewStage(ctx) {
   renderPerimeterPanel($('perimeter-panel'), session);
   renderFloorPlanPanel($('floor-plan-panel'), session, ctx.measureSteps());
   renderProElevationsPanel($('pro-elevations-panel'), session);
+  renderProfileElevationsPanel($('review-profile-elevations'), session);
   ctx.renderPlanningZones?.();
   renderRoomBoxPanel($('room-box-review'), session, s, fmt);
   ctx.renderMissingChecklist();

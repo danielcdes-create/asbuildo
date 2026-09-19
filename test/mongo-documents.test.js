@@ -132,7 +132,7 @@ describe('mongo-documents', () => {
 
     const joined = joinSessionFromMongo(sessionDoc, media);
     assert.equal(joined.id, session.id);
-    assert.equal(joined.measures.wall_1_length.asBuiltMm, 3000);
+    assert.equal(joined.measures.wall_1_length.asBuiltMm, session.measures.wall_1_length.asBuiltMm);
     assert.match(joined.widePhotos[0].dataUrl, /^data:image\/png/);
     assert.match(joined.measures.wall_1_length.attachments[0].dataUrl, /^data:image\/png/);
     assert.ok(referencedMediaIds.length >= 2);

@@ -27,6 +27,7 @@ import {
   acknowledgeDeletedMedia,
 } from '../../domain/sessionSync.js';
 import { mergeSnapshotLists } from '../../domain/sessionHistory.js';
+import { createOnlineSyncGate } from './onlineSyncGate.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -57,8 +58,6 @@ export function createLibraryController(store, deps) {
   const cancelTimeout = deps.clearTimeout ?? globalThis.clearTimeout;
   /** @type {ReturnType<typeof setTimeout>|null} */
   let onlineSyncTimer = null;
-  /** @type {Promise<any>|null} */
-  let onlineSyncInflight = null;
 
   /**
    * @param {{ online?: boolean }} [opts]
@@ -781,40 +780,43 @@ export function createLibraryController(store, deps) {
    * Fotos ficam de fora no automático — o checkbox da Home cobre o envio com mídia.
    * @param {{ includePhoto?: boolean }} [opts]
    */
-  async function syncOnlineNow(opts = {}) {
-    if (onlineSyncInflight) return onlineSyncInflight;
-    onlineSyncInflight = (async () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return { ok: false, offline: true };
-      }
-      const token = loadSyncToken(tokenStore);
-      if (!token) return { ok: false, error: 'Cole o token de sync.' };
-      const status = await fetchSyncStatus();
-      if (!status.ok) return status;
-      if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
-      const deleted = await flushDeletedSessions();
-      if (!deleted.ok) return deleted;
-      const pushed = await pushLibraryToSync({ includePhoto: opts.includePhoto === true });
-      if (!pushed.ok) return pushed;
-      const pulled = await pullMissingFromSync({ includePhoto: true });
-      if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
-      const snapshots = await syncSnapshots(token);
-      if (!snapshots.ok) return { ...snapshots, pushed: pushed.pushed, pulled: pulled.pulled };
-      const catalog = await syncCatalog(token);
-      if (!catalog.ok) return { ...catalog, pushed: pushed.pushed, pulled: pulled.pulled };
-      const latest = await fetchSyncStatus();
-      return {
-        ok: true,
-        syncEnabled: true,
-        pushed: pushed.pushed,
-        pulled: pulled.pulled,
-        entryCount: latest.ok ? latest.entryCount : status.entryCount,
-      };
-    })().finally(() => {
-      onlineSyncInflight = null;
-    });
-    return onlineSyncInflight;
+  function syncOnlineNow(opts = {}) {
+    return onlineSyncGate.syncOnlineNow(opts);
   }
+
+  /**
+   * @param {{ includePhoto: boolean }} args
+   */
+  async function runOnlineSync({ includePhoto }) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return { ok: false, offline: true };
+    }
+    const token = loadSyncToken(tokenStore);
+    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    const status = await fetchSyncStatus();
+    if (!status.ok) return status;
+    if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
+    const deleted = await flushDeletedSessions();
+    if (!deleted.ok) return deleted;
+    const pushed = await pushLibraryToSync({ includePhoto });
+    if (!pushed.ok) return pushed;
+    const pulled = await pullMissingFromSync({ includePhoto: true });
+    if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
+    const snapshots = await syncSnapshots(token);
+    if (!snapshots.ok) return { ...snapshots, pushed: pushed.pushed, pulled: pulled.pulled };
+    const catalog = await syncCatalog(token);
+    if (!catalog.ok) return { ...catalog, pushed: pushed.pushed, pulled: pulled.pulled };
+    const latest = await fetchSyncStatus();
+    return {
+      ok: true,
+      syncEnabled: true,
+      pushed: pushed.pushed,
+      pulled: pulled.pulled,
+      entryCount: latest.ok ? latest.entryCount : status.entryCount,
+    };
+  }
+
+  const onlineSyncGate = createOnlineSyncGate(runOnlineSync);
 
   /**
    * @param {string} id

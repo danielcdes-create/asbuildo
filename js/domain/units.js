@@ -207,7 +207,7 @@ export function parseUserLinear(input, opts = {}) {
       };
     }
     const mm = canonicalInputMm(toMm(input, defaultUnit));
-    if (!Number.isSafeInteger(mm)) return invalidLength();
+    if (!Number.isFinite(mm) || Math.abs(mm) > Number.MAX_SAFE_INTEGER) return invalidLength();
     return {
       ok: true,
       valueInUnit: input,
@@ -284,7 +284,7 @@ export function parseUserLinear(input, opts = {}) {
   }
 
   const mm = canonicalInputMm(toMm(n, unit));
-  if (!Number.isSafeInteger(mm)) return invalidLength();
+  if (!Number.isFinite(mm) || Math.abs(mm) > Number.MAX_SAFE_INTEGER) return invalidLength();
   return {
     ok: true,
     valueInUnit: n,
@@ -296,13 +296,16 @@ export function parseUserLinear(input, opts = {}) {
   };
 }
 
-function canonicalInputMm(value) {
-  return Math.sign(value) * Math.round(Math.abs(value));
+/** Grade canônica de armazenamento: 0,1 mm (frações como 0,4 mm). Arredondamento de exibição não entra aqui. */
+export function canonicalInputMm(value) {
+  if (!Number.isFinite(value)) return NaN;
+  const r = Math.round(value * 10) / 10;
+  return Object.is(r, -0) ? 0 : r;
 }
 function invalidLength() {
   return {
     ok: false,
-    reason: 'Comprimento fora do intervalo seguro de milímetros inteiros.',
+    reason: 'Comprimento fora do intervalo seguro de milímetros.',
     valueInUnit: null,
     unit: null,
     mm: null,

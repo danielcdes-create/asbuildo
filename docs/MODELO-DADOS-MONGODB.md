@@ -12,9 +12,13 @@ Schema de sessão 9: o corpo de `sessions` contém `locationKind`, `surveyProjec
 | --- | --- | --- | --- |
 | `projects` | Resumo derivado de uma obra e seus cômodos | Atualizar o resumo após salvar, mover ou excluir cômodo | `{ updatedAt: -1 }` |
 | `sessions` | Um cômodo, suas medidas e referências de mídia | Biblioteca sem `body`; abertura por `_id` | `{ projectId: 1, updatedAt: -1 }`, `{ updatedAt: -1 }` |
-| `media` | Um arquivo de imagem por documento | Imagens do cômodo por `sessionId` | `{ sessionId: 1, kind: 1 }` |
+| `media` | Um arquivo de imagem por documento | Imagens do cômodo por `sessionId` | `{ sessionId: 1, kind: 1 }`, `{ sessionId: 1, assetId: 1 }` (parcial, `assetId` string) |
+| `mediaChunks` | Fatias binárias de originais grandes (`chunks-v1`) | Join por `sessionId` + `assetId` | `{ sessionId: 1, assetId: 1, seq: 1 }` único |
 | `snapshots` | Estado de recuperação sem imagens | Os 32 snapshots mais recentes | `{ savedAt: -1 }`, `{ sessionId: 1, savedAt: -1 }` |
 | `catalog` | Perfis personalizados em `custom_profiles` | Leitura e união por ID | Somente `_id` |
+| `sessionTombstones` | IDs de cômodos excluídos | Impedir PUT de cópia antiga | Somente `_id` |
+| `sessionMutationGuards` | Trava de transação por sessão | Escritas concorrentes no mesmo ID | Somente `_id` |
+| `measurementPhotoJobs` | Fila de upload/processamento de foto de medida | Estado por `sessionId` + `requestId` | `{ sessionId: 1, requestId: 1 }` único, `{ state: 1, updatedAt: 1 }` |
 
 Não existe uma coleção `library`: a Home consulta `sessions` com projeção que exclui `body`. `activeId` pertence ao aparelho.
 
@@ -40,7 +44,7 @@ O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. 
   projectId, projectName, title,
   roomName, roomType, profileId,
   stage: 'intake' | 'guided_measure' | 'review',
-  schemaVersion: 6,
+  schemaVersion: 9,
   measureCount, hasPhoto, guideViewMode,
   body: { /* sessão normalizada, com referências de imagens e sem bytes */ },
   createdAt, updatedAt // BSON Date
@@ -114,7 +118,7 @@ O aparelho mantém os IDs dos cômodos excluídos para impedir a importação au
 
 ## Validação e auditoria
 
-A revisão DDL 2 define validadores para as cinco coleções, inclusive `catalog`. Datas do envelope são BSON Date, contagens são inteiros não negativos, versões são inteiros positivos, e os tipos/estágios são controlados. Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio.
+A revisão DDL 5 (`MONGO_SCHEMA_REVISION` em `scripts/ensure-mongo.mjs`) define validadores para as nove coleções (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`). Datas do envelope são BSON Date, contagens são inteiros não negativos, versões são inteiros positivos, e os tipos/estágios são controlados. Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio.
 
 A política é `validationLevel: moderate` e `validationAction: error`. Nessa política, documentos antigos que já eram inválidos podem ser atualizados sem satisfazer o novo validador; por isso instalar o DDL não certifica a base existente. A [documentação oficial de validação](https://www.mongodb.com/docs/manual/core/schema-validation/specify-validation-level/) explica essa diferença. A auditoria verifica os documentos existentes separadamente e cruza as referências entre coleções.
 
@@ -125,7 +129,7 @@ npm run mongo:test:integration
 npm start
 ```
 
-`mongo:ensure` cria ou atualiza apenas as cinco coleções do produto, sem reescrever seus documentos nem remover índices existentes. `mongo:audit` é somente leitura: verifica validadores, índices, tipos, tamanho BSON, metadados derivados, referências, arquivos, snapshots e resumos. Retorna código 1 se houver pendências, inclusive referência de foto/croqui no corpo sem arquivo em `media`. O relatório não contém bytes de fotos nem credenciais. A auditoria carrega os documentos em memória; para uma base muito maior será necessário adaptar essa etapa para cursores/paginação.
+`mongo:ensure` cria ou atualiza as nove coleções do produto, sem reescrever seus documentos nem remover índices existentes. `mongo:audit` é somente leitura: verifica validadores, índices, tipos, tamanho BSON, metadados derivados, referências, arquivos, snapshots e resumos. Retorna código 1 se houver pendências, inclusive referência de foto/croqui no corpo sem arquivo em `media`. O relatório não contém bytes de fotos nem credenciais. A auditoria carrega os documentos em memória; para uma base muito maior será necessário adaptar essa etapa para cursores/paginação.
 
 `mongo:test:integration` cria um banco temporário `asbuildo_it_*`, instala o DDL, grava dados sintéticos, confere rollback de transação e remove exclusivamente esse banco ao terminar. Não usa os cômodos reais. Exige permissão para criar e remover o banco temporário.
 

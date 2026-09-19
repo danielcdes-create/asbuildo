@@ -421,6 +421,8 @@ export function applyAnalysisToSession(session, analysis, opts = {}) {
       surveyScope: after,
       roomType: after.profileId || baseSession.roomType,
       basicDescription,
+      measures: baseSession.measures,
+      technicalReviewStatus: baseSession.technicalReviewStatus || 'not_done',
     },
     before,
     after,

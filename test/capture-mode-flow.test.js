@@ -68,42 +68,18 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
     await closeServer(server);
   });
 
-  it('escolher "Guiado" no intake recolhe módulos/quantidades e abre o guia em modo Guiado', async () => {
+  it('Medir é o modo padrão: lista visível, sem toggle Guiado', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
-      await page.click('#btn-capture-mode-wizard');
+      const pressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
+      assert.equal(pressed, 'true');
+      assert.equal(await page.locator('#btn-capture-mode-wizard').count(), 0);
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
       assert.equal(detailsOpen, false);
-      const pressed = await page.getAttribute('#btn-capture-mode-wizard', 'aria-pressed');
-      assert.equal(pressed, 'true');
-
-      await page.click('#btn-start');
-      await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      const listHidden = await page.evaluate(() =>
-        document.getElementById('free-guide-list')?.classList.contains('hidden')
-      );
-      assert.equal(listHidden, true);
-      const wizardPressed = await page.getAttribute('#btn-guide-mode-wizard', 'aria-pressed');
-      assert.equal(wizardPressed, 'true');
-    } finally {
-      await page.close();
-    }
-  });
-
-  it('escolher "Lista livre" no intake mantém módulos/quantidades abertos e abre o guia na lista', async () => {
-    const page = await browser.newPage();
-    try {
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await fillIntake(page);
-      await page.click('#btn-capture-mode-list');
-      const detailsOpen = await page.evaluate(
-        () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
-      );
-      assert.equal(detailsOpen, true);
 
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
@@ -111,6 +87,7 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
         document.getElementById('free-guide-list')?.classList.contains('hidden')
       );
       assert.equal(listHidden, false);
+      assert.equal(await page.locator('#guide-mode-toggle-wrap').isVisible(), false);
     } finally {
       await page.close();
     }
@@ -124,8 +101,8 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       await page.click('#btn-capture-mode-pro');
       const pressed = await page.getAttribute('#btn-capture-mode-pro', 'aria-pressed');
       assert.equal(pressed, 'true');
-      const wizardPressed = await page.getAttribute('#btn-capture-mode-wizard', 'aria-pressed');
-      assert.equal(wizardPressed, 'false');
+      const listPressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
+      assert.equal(listPressed, 'false');
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
@@ -153,23 +130,17 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
     }
   });
 
-  it('reabrir o intake depois de trocar para Guiado no guia reflete o modo atual no seletor do intake', async () => {
+  it('reabrir o intake depois de Medir reflete Medir no seletor', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      // Alterna para Guiado DENTRO do guia (o toggle reversível já existente).
-      await page.click('#btn-guide-mode-wizard');
       await page.click('#btn-back-intake');
       await page.waitForSelector('#panel-intake:not(.hidden)');
-      const pressed = await page.getAttribute('#btn-capture-mode-wizard', 'aria-pressed');
+      const pressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
       assert.equal(pressed, 'true');
-      const detailsOpen = await page.evaluate(
-        () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
-      );
-      assert.equal(detailsOpen, false);
     } finally {
       await page.close();
     }

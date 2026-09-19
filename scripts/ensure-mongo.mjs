@@ -127,8 +127,8 @@ export const VALIDATORS = {
             required: ['sessionId'],
             properties: {
               sessionId: { bsonType: 'string', pattern: sessionIdPattern },
-              title: { bsonType: 'string' },
-              roomName: { bsonType: 'string' },
+              title: { bsonType: 'string', maxLength: 160 },
+              roomName: { bsonType: 'string', maxLength: 80 },
               stage: { enum: ['intake', 'guided_measure', 'review'] },
               updatedAt: { bsonType: 'date' },
               measureCount: { ...nonnegativeInteger },
@@ -148,9 +148,9 @@ export const VALIDATORS = {
       properties: {
         _id: { bsonType: 'string', pattern: sessionIdPattern },
         projectId: { bsonType: ['string', 'null'], pattern: sessionIdPattern },
-        projectName: { bsonType: 'string' },
-        title: { bsonType: 'string' },
-        roomName: { bsonType: 'string' },
+        projectName: { bsonType: 'string', maxLength: 120 },
+        title: { bsonType: 'string', maxLength: 160 },
+        roomName: { bsonType: 'string', maxLength: 80 },
         roomType: { bsonType: 'string' },
         profileId: { bsonType: 'string' },
         stage: { enum: ['intake', 'guided_measure', 'review'] },

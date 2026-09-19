@@ -16,23 +16,16 @@ import {
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
 import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
-import { hasOnboardingCompleted } from '../domain/fieldPrefs.js';
 import { projectSteps } from '../domain/surveyProjects.js';
 
 /**
- * Sessão nova com o default de campo certo para quem está começando: antes do
- * onboarding (primeiro uso deste navegador) o guia nasce no modo Guiado — o
- * passo-a-passo ilustrado feito para leigo. Depois do onboarding, vale o
- * default de domínio ('list', Lista livre), o comportamento de sempre para
- * quem já conhece o app. O default de createSession() em si não muda (puro,
- * testado, e sessões legadas hidratam como antes).
- * @param {Storage|null|undefined} [store] — injetável em teste; default localStorage
+ * Sessão nova no modo Medir unificado (`list`). O argumento `store` fica
+ * para compatibilidade (antes o 1.º uso nascia em wizard).
+ * @param {Storage|null|undefined} [_store]
  * @returns {import('../domain/session.js').Session}
  */
-export function createSessionWithFirstRunDefaults(store) {
-  const session = createSession();
-  if (hasOnboardingCompleted(store)) return session;
-  return { ...session, guideViewMode: 'wizard' };
+export function createSessionWithFirstRunDefaults(_store) {
+  return createSession();
 }
 
 /**

@@ -1,5 +1,6 @@
 import { formatLinear } from '../../domain/units.js';
 import { proWallForMeasure } from '../../domain/proSequence.js';
+import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
 // @ts-check
 /**
  * Guia de medidas: render da etapa + handlers DOM.
@@ -27,7 +28,6 @@ import {
   markMeasureLater,
   markMeasureUnmeasured,
   setMeasureInstrument,
-  clearMeasureAbsent,
   hasOptedIntoSurveyKind,
 } from '../../domain/session.js';
 import { laserEmissionText } from '../../domain/laserEmissionText.js';
@@ -60,6 +60,7 @@ import {
   wallDetailFromMeasureId,
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
+import { SURVEYOR_NAME_MAX, clampSurveyText } from '../../domain/textLimits.js';
 import { allowsSignedMeasure, isCustomMeasureId } from '../../domain/measureIds.js';
 import { naReasonNote } from '../../domain/measureField.js';
 import {
@@ -246,7 +247,7 @@ export function createGuideHandlers(api) {
       // Profissional entra aqui também (achado P0-4 da auditoria de UX): as
       // faixas do catálogo estático não fazem sentido pra sequência livre.
       hideStepNav:
-        (session.guideViewMode === 'list' && store.getState().guideListSubview === 'form') || isPro,
+        (session.guideViewMode !== 'pro' && store.getState().guideListSubview === 'form') || isPro,
       proFieldPosition,
       proActiveChain,
       proNextFieldTitle:
@@ -289,9 +290,7 @@ export function createGuideHandlers(api) {
     // visível no Guiado — escondê-lo na última etapa deixava o usuário
     // sem caminho para a revisão. No Modo Livre (lista) o botão já é
     // forçado visível em renderGuidePanel().
-    if (out.session.guideViewMode !== 'list') {
-      $('btn-to-review')?.classList.remove('hidden');
-    }
+    $('btn-to-review')?.classList.remove('hidden');
     const hint = $('guide-perimeter-hint');
     if (hint) {
       const card = formatGuidePerimeterHint(getSession());
@@ -378,9 +377,7 @@ export function createGuideHandlers(api) {
    * true quando a UI está na lista livre (menu), sem formulário de etapa.
    */
   function isFreeListMenuShowing() {
-    const session = getSession();
-    const isMenuMode = session.guideViewMode === 'list' || session.guideViewMode === 'pro';
-    return isMenuMode && store.getState().guideListSubview !== 'form';
+    return store.getState().guideListSubview !== 'form';
   }
 
   /**
@@ -399,23 +396,15 @@ export function createGuideHandlers(api) {
   function renderGuidePanel() {
     guide.restoreStepIndex();
     const session = getSession();
-    const mode =
-      session.guideViewMode === 'list'
-        ? 'list'
-        : session.guideViewMode === 'pro'
-          ? 'pro'
-          : 'wizard';
+    const mode = session.guideViewMode === 'pro' ? 'pro' : 'list';
     const subview = store.getState().guideListSubview === 'form' ? 'form' : 'menu';
     const showList = mode === 'list' && subview === 'menu';
     const showPro = mode === 'pro' && subview === 'menu';
     const inListForm = mode === 'list' && subview === 'form';
     const inProForm = mode === 'pro' && subview === 'form';
 
-    const wizardBtn = /** @type {HTMLButtonElement|null} */ ($('btn-guide-mode-wizard'));
-    const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-guide-mode-list'));
-    wizardBtn?.setAttribute('aria-pressed', String(mode === 'wizard'));
-    listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
-    $('guide-mode-toggle-wrap')?.classList.toggle('hidden', mode === 'pro');
+    $('guide-mode-toggle-wrap')?.classList.add('hidden');
+    $('guide-mode-toggle-wrap')?.setAttribute('hidden', '');
 
     // Chip "Modo Profissional" no cabeçalho — único indicador de modo que
     // sobra quando o segmented-control é escondido (achado P3-1 da
@@ -634,6 +623,33 @@ export function createGuideHandlers(api) {
     }
   }
 
+  /**
+   * Abre o Escopo e foca o campo da conferência (tipo, piso, notas, fotos).
+   * @param {string} fieldId
+   */
+  function focusIntakeField(fieldId) {
+    if (!fieldId) return;
+    const el = $(fieldId);
+    if (!el) return;
+    let node = /** @type {HTMLElement|null} */ (el);
+    while (node) {
+      if (node.tagName === 'DETAILS') /** @type {HTMLDetailsElement} */ (node).open = true;
+      node = node.parentElement;
+    }
+    if (typeof el.focus === 'function') el.focus();
+    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' });
+  }
+
+  /**
+   * @param {string} fieldId
+   */
+  function openIntakeField(fieldId) {
+    if (!fieldId) return;
+    backToIntakeDom();
+    if (getSession().stage !== 'intake') return;
+    focusIntakeField(fieldId);
+  }
+
   // --- Modo Profissional: handlers DOM finos sobre proSequenceController ---
   // Cada um só chama o controller (que já persiste/atualiza a store) e
   // re-renderiza; nenhuma lógica de domínio mora aqui.
@@ -817,13 +833,17 @@ export function createGuideHandlers(api) {
     }
   }
 
-  /** @param {'wizard'|'list'} mode */
+  /** @param {'wizard'|'list'|'pro'} mode */
   function onSetGuideModeDom(mode) {
     // Mesma proteção do onNextDom/onBackToListDom: trocar de modo com
     // leituras digitadas mas não salvas também perdia esse dado em
     // silêncio ao trocar a tela de baixo do usuário.
     if (prepareLeaveMeasure().blocked) return;
-    guide.onSetGuideViewMode(mode);
+    const r = guide.onSetGuideViewMode(mode);
+    if (r?.reason === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
     renderGuidePanel();
   }
 
@@ -937,6 +957,10 @@ export function createGuideHandlers(api) {
     const r = guide.onAcceptSpread();
     const msg = $('measure-msg');
     if (!r.ok) {
+      if (r.reason === 'storage_failed') {
+        showStorageFailedMsg();
+        return r;
+      }
       if (msg && r.reason === 'no_readings') {
         msg.className = 'alert warn';
         msg.textContent = 'Sem 3 leituras válidas registradas — refaça as leituras primeiro.';
@@ -948,8 +972,8 @@ export function createGuideHandlers(api) {
     if (msg && r.entry && r.entry.asBuiltMm != null && r.entry.safeMm != null) {
       msg.className = 'alert warn';
       msg.textContent =
-        `Medida aceita com spread de ${r.entry.spreadMm ?? '—'} mm — marcada para conferir. ` +
-        `As-built = mediana (${fmt(r.entry.asBuiltMm)}); seguro = mínimo (${formatLinear(r.entry.safeMm, { ...getSession().settings, applyPrecision: false })}).`;
+        `A repetição variou ${r.entry.spreadMm ?? '—'} mm. Confira a referência do instrumento e repita entre os mesmos pontos. ` +
+        `Exceção registrada (regra permanece fail, não pass). As-built = mediana (${fmt(r.entry.asBuiltMm)}); mínimo observado = ${formatLinear(r.entry.safeMm, { ...getSession().settings, applyPrecision: false })}.`;
       msg.classList.remove('hidden');
     }
     renderGuideStep();
@@ -1622,56 +1646,82 @@ export function createGuideHandlers(api) {
     }
   }
 
+  const fieldConfirmGuard = createFieldConfirmGuard({
+    getButton: () => /** @type {HTMLButtonElement|null} */ ($('btn-field-confirm')),
+  });
+
+  function showStorageFailedMsg() {
+    const msg = $('measure-msg') || $('intake-error');
+    if (!msg) return;
+    msg.className = 'alert error';
+    msg.textContent =
+      'Não foi possível gravar. Mantenha esta tela aberta e tente novamente ou exporte um backup.';
+    msg.classList.remove('hidden');
+    msg.removeAttribute?.('hidden');
+  }
+
   /**
    * Confirmar na barra de polegar: salva e avança se OK.
    * No-op no menu da Lista livre (form oculto).
    */
-  function onFieldConfirmDom() {
+  function onFieldConfirmDom(event) {
+    if (fieldConfirmGuard.shouldIgnoreClick(event) || fieldConfirmGuard.isBusy()) return;
     if (isFreeListMenuShowing()) return;
     const step = stepsForSession(getSession())[store.getState().stepIndex];
     if (!step) return;
     if (step.kind !== 'measure') {
       if (!/_sink_/.test(step.id)) return;
-      onSaveNoteDom();
-      proSequence.onProStepConfirmed(step.id);
-      renderGuidePanel();
+      fieldConfirmGuard.markAdvanced();
+      try {
+        onSaveNoteDom();
+        proSequence.onProStepConfirmed(step.id);
+        renderGuidePanel();
+      } finally {
+        fieldConfirmGuard.notifyStepShown();
+      }
       return;
     }
     if (
       getSession().measures[step.id]?.status === 'unmeasured' &&
       !(/** @type {HTMLInputElement|null} */ ($('r1'))?.value.trim())
     ) {
-      proSequence.onProStepConfirmed(step.id);
-      renderGuidePanel();
+      fieldConfirmGuard.markAdvanced();
+      try {
+        proSequence.onProStepConfirmed(step.id);
+        renderGuidePanel();
+      } finally {
+        fieldConfirmGuard.notifyStepShown();
+      }
       return;
     }
     const r = onSaveMeasureDom();
     if (r?.reason === 'missing_custom_label') return;
     if (!r?.ok || !r?.result?.ok) return;
-    const mode = getSession().guideViewMode;
-    if (mode === 'pro') {
-      // Fila de criação (parede/abertura nova) e picker de giro continuam
-      // no controller. Fora disso, avança à próxima coleta — não devolve
-      // ao menu da sequência (era preciso "Voltar" só para abrir o próximo).
-      const confirmed = proSequence.onProStepConfirmed(step.id);
-      if (
-        confirmed?.nextAction === 'turn' ||
-        confirmed?.nextAction === 'menu' ||
-        confirmed?.done === false
-      ) {
+    fieldConfirmGuard.markAdvanced();
+    try {
+      const mode = getSession().guideViewMode;
+      if (mode === 'pro') {
+        // Fila de criação (parede/abertura nova) e picker de giro continuam
+        // no controller. Fora disso, avança à próxima coleta — não devolve
+        // ao menu da sequência (era preciso "Voltar" só para abrir o próximo).
+        const confirmed = proSequence.onProStepConfirmed(step.id);
+        if (
+          confirmed?.nextAction === 'turn' ||
+          confirmed?.nextAction === 'menu' ||
+          confirmed?.done === false
+        ) {
+          renderGuidePanel();
+          return;
+        }
+        if (advanceToNextCollectable(step.id)) return;
         renderGuidePanel();
         return;
       }
       if (advanceToNextCollectable(step.id)) return;
-      renderGuidePanel();
-      return;
-    }
-    if (mode === 'list') {
-      if (advanceToNextCollectable(step.id)) return;
       onBackToListDom();
-      return;
+    } finally {
+      fieldConfirmGuard.notifyStepShown();
     }
-    onNextDom();
   }
 
   /**
@@ -1753,8 +1803,13 @@ export function createGuideHandlers(api) {
     } else {
       session = markMeasureAbsent(session, step.id, notesEl?.value || note);
     }
+    const previous = state.session;
     store.setState({ session });
-    if (api.persist()?.ok === false) return;
+    if (api.persist()?.ok === false) {
+      store.setState({ session: previous });
+      showStorageFailedMsg();
+      return;
+    }
     $('na-reason-chips')?.classList.add('hidden');
     const msg = $('measure-msg');
     if (msg) {
@@ -1776,9 +1831,12 @@ export function createGuideHandlers(api) {
     if (!step) return;
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
-    // clearMeasureAbsent também limpa “later”
-    store.setState({ session: clearMeasureAbsent(state.session, step.id) });
-    api.persist();
+    const cleared = guide.onClearAbsent();
+    if (cleared?.reason === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
+    if (!cleared?.ok) return;
     const msg = $('measure-msg');
     if (msg) {
       msg.className = 'alert success';
@@ -1849,10 +1907,16 @@ export function createGuideHandlers(api) {
       status: /** @type {const} */ ('pending'),
       updatedAt: new Date().toISOString(),
     };
+    const previousSession = state.session;
     store.setState({
       session: { ...contextSession, measures: { ...contextSession.measures, [step.id]: entry } },
     });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session: previousSession });
+      renderGuideStep();
+      showStorageFailedMsg();
+      return;
+    }
     renderGuideStep();
     // Mantém também o texto de projeto inválido para o usuário poder corrigir.
     for (const draft of contextDraft) {
@@ -2077,10 +2141,12 @@ export function createGuideHandlers(api) {
     const host = /** @type {HTMLSelectElement|null} */ ($('host-wall-id'));
     const swing = /** @type {HTMLSelectElement|null} */ ($('door-swing'));
     const plumb = /** @type {HTMLSelectElement|null} */ ($('plumb-direction'));
+    const plumbPos = /** @type {HTMLSelectElement|null} */ ($('plumb-min-position'));
     const plane = /** @type {HTMLSelectElement|null} */ ($('plane-kind'));
     if (host) patch.hostWallId = host.value || null;
     if (swing) patch.swing = swing.value || null;
     if (plumb) patch.plumbDirection = plumb.value || null;
+    if (plumbPos) patch.minPosition = plumbPos.value || null;
     if (plane) patch.planeKind = plane.value || null;
     if (!Object.keys(patch).length) return;
     store.setState({ session: patchMeasureMeta(getSession(), step.id, patch) });
@@ -2184,6 +2250,10 @@ export function createGuideHandlers(api) {
   function onNextDom() {
     if (prepareLeaveMeasure().blocked) return;
     const r = guide.onNext();
+    if (r?.reason === 'storage_failed' || r?.kind === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
     if (r.kind === 'review') {
       api.setStageVisibility();
     } else {
@@ -2197,7 +2267,12 @@ export function createGuideHandlers(api) {
     // isto, digitar 3 leituras e tocar "Anterior" (em vez de "Próxima")
     // perdia esse dado em silêncio do mesmo jeito.
     if (prepareLeaveMeasure().blocked) return;
-    if (guide.onPrev().ok) {
+    const prev = guide.onPrev();
+    if (prev?.reason === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
+    if (prev.ok) {
       $('measure-msg')?.classList.add('hidden');
       renderGuideStep();
     }
@@ -2223,7 +2298,10 @@ export function createGuideHandlers(api) {
     }
     session = {
       ...setSessionSettings(session, readSettingsFromForm($)),
-      surveyorName: /** @type {HTMLInputElement|null} */ ($('surveyor'))?.value?.trim() || '',
+      surveyorName: clampSurveyText(
+        /** @type {HTMLInputElement|null} */ ($('surveyor'))?.value || '',
+        SURVEYOR_NAME_MAX
+      ),
       roomType: session.surveyScope.profileId,
     };
     const result = advanceFromIntake(session);
@@ -2237,10 +2315,15 @@ export function createGuideHandlers(api) {
       }
       return;
     }
+    const previous = getSession();
     store.setState({ session: result.session });
     guide.restoreStepIndex();
     guide.persistCurrentStep();
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState({ session: previous });
+      showStorageFailedMsg();
+      return;
+    }
     api.setStageVisibility();
     syncWakeLockForStage();
     // Entrada no topo: renderGuideStep() (chamado dentro de
@@ -2252,24 +2335,39 @@ export function createGuideHandlers(api) {
     // (fechar o levantamento); sem isto, a ÚLTIMA medida digitada mas não
     // salva sumia bem na hora de gerar o relatório.
     if (prepareLeaveMeasure().blocked) return;
+    const previous = { session: getSession(), stepIndex: store.getState().stepIndex };
     store.setState({ session: goToReview(getSession()) });
     guide.persistCurrentStep();
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState(previous);
+      showStorageFailedMsg();
+      return;
+    }
     api.setStageVisibility();
   }
 
   function backToIntakeDom() {
     if (prepareLeaveMeasure().blocked) return;
+    const previous = { session: getSession(), stepIndex: store.getState().stepIndex };
     guide.persistCurrentStep();
     store.setState({ session: { ...getSession(), stage: 'intake' } });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState(previous);
+      showStorageFailedMsg();
+      return;
+    }
     api.setStageVisibility();
     api.renderIntake();
   }
 
   function backToGuideDom() {
+    const previous = { session: getSession(), stepIndex: store.getState().stepIndex };
     store.setState({ session: backToGuide(getSession()) });
-    api.persist();
+    if (api.persist()?.ok === false) {
+      store.setState(previous);
+      showStorageFailedMsg();
+      return;
+    }
     api.setStageVisibility();
   }
 
@@ -2279,6 +2377,7 @@ export function createGuideHandlers(api) {
     renderGuideStep,
     renderGuidePanel,
     onOpenStepFromList,
+    openIntakeField,
     onAddElementDom,
     onSetGuideModeDom,
     onBackToListDom,
@@ -2311,6 +2410,7 @@ export function createGuideHandlers(api) {
     queueNoteAutosave,
     onTradeExtraChangeDom,
     persistDatumFields,
+    showStorageFailedMsg,
     onNextDom,
     onPrevDom,
     onStartGuide,
@@ -2318,6 +2418,7 @@ export function createGuideHandlers(api) {
     backToIntakeDom,
     backToGuideDom,
     autoSaveCurrentMeasureIfNeeded,
+    flushCompleteUnsavedMeasure: () => guide.flushCompleteUnsavedMeasure?.(),
     prepareLeaveMeasure,
     // Modo Profissional — expostos pra wiring ÚNICO em domShell.js (barra
     // fixa #pro-action-bar, HTML estático, não é re-renderizada a cada

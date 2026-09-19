@@ -122,7 +122,7 @@ export function renderIntakeStage(ctx) {
       proHint.classList.remove('hidden');
       proHint.className = 'alert warn';
       proHint.textContent =
-        'Este cômodo não é um retângulo de 4 paredes. No Profissional os ângulos reais (L, U, recuo) ficam no documento — o Guiado assume 90°.';
+        'Este cômodo não é um retângulo de 4 paredes. No Profissional os ângulos reais (L, U, recuo) ficam no documento — o Medir assume 90°.';
     } else {
       proHint.classList.add('hidden');
       proHint.textContent = '';

@@ -1,0 +1,93 @@
+/**
+ * Ignore the second click of a double-click (detail > 1) and any confirm
+ * that lands before the next step is on screen and a short human-scale
+ * lock has elapsed (Enter+touch, mobile double-tap).
+ *
+ * The button stays disabled for the whole lock so Playwright's click()
+ * waits instead of confirming the already-filled next wall.
+ */
+export const FIELD_CONFIRM_BUSY_MS = 300;
+
+/**
+ * @param {{
+ *   getButton?: () => { disabled: boolean, setAttribute?: Function, removeAttribute?: Function } | null,
+ *   busyMs?: number,
+ *   now?: () => number,
+ * }} [options]
+ */
+export function createFieldConfirmGuard(options = {}) {
+  const getButton = options.getButton;
+  const busyMs =
+    Number.isFinite(options.busyMs) && options.busyMs >= 0
+      ? options.busyMs
+      : FIELD_CONFIRM_BUSY_MS;
+  let busyUntil = 0;
+  let stepShown = true;
+  let timer = 0;
+
+  function now() {
+    return typeof options.now === 'function' ? options.now() : Date.now();
+  }
+
+  function button() {
+    return typeof getButton === 'function' ? getButton() : null;
+  }
+
+  function isBusy() {
+    if (!stepShown) return true;
+    return now() < busyUntil;
+  }
+
+  function syncButton() {
+    const btn = button();
+    if (!btn) return;
+    const locked = isBusy();
+    btn.disabled = locked;
+    if (locked) btn.setAttribute?.('aria-busy', 'true');
+    else btn.removeAttribute?.('aria-busy');
+  }
+
+  function armTimer() {
+    if (timer) {
+      clearTimeout(timer);
+      timer = 0;
+    }
+    const wait = busyUntil - now();
+    if (wait <= 0) {
+      syncButton();
+      return;
+    }
+    timer = setTimeout(() => {
+      timer = 0;
+      syncButton();
+    }, wait);
+  }
+
+  return {
+    isBusy,
+    shouldIgnoreClick(event) {
+      if (event && typeof event.detail === 'number' && event.detail > 1) return true;
+      return isBusy();
+    },
+    markAdvanced() {
+      busyUntil = now() + busyMs;
+      stepShown = false;
+      syncButton();
+      armTimer();
+    },
+    notifyStepShown() {
+      stepShown = true;
+      syncButton();
+      armTimer();
+    },
+    clear() {
+      if (timer) {
+        clearTimeout(timer);
+        timer = 0;
+      }
+      busyUntil = 0;
+      stepShown = true;
+      syncButton();
+    },
+  };
+}

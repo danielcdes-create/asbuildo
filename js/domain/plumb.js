@@ -16,7 +16,91 @@ import { computeSlope, roundDegrees } from './slope.js';
 /** Desaprumo típico de referência: 2 mm por metro (NBR 15961-2 / práticas). */
 export const WALL_PLUMB_LIMIT_MM_PER_M = 2;
 /** Limite absoluto usual por pavimento: 10 mm. */
-const WALL_PLUMB_LIMIT_ABS_MM = 10;
+export const WALL_PLUMB_LIMIT_ABS_MM = 10;
+
+/**
+ * Desvio de prumo publicado (catálogo Δx, Pro, ou alvo de projeto focado).
+ * @param {string|null|undefined} id
+ */
+export function isPlumbDeviationMeasureId(id) {
+  return (
+    typeof id === 'string' &&
+    (/^wall_plumb_\d+_delta_x$/.test(id) ||
+      /^pro_wall_\d+_plumb_delta(?:_x)?$/.test(id) ||
+      /^target_[A-Za-z0-9_-]+_plumb$/.test(id))
+  );
+}
+
+/**
+ * Prumo de projeto focado é um único mm; a posição (baixo/meio/alto) vem da UI.
+ * @param {string|null|undefined} id
+ */
+export function plumbMeasureCollectsMinPosition(id) {
+  return typeof id === 'string' && /^target_[A-Za-z0-9_-]+_plumb$/.test(id);
+}
+
+/**
+ * @param {Record<string, { asBuiltMm?: number|null }>|null|undefined} measures
+ * @param {string} measureId
+ * @returns {number|null}
+ */
+export function focusedPlumbHostHeightMm(measures, measureId) {
+  const m = String(measureId || '').match(/^target_([A-Za-z0-9_-]+)_plumb$/);
+  if (!m) return null;
+  const heights = [1, 2, 3]
+    .map((n) => measures?.[`target_${m[1]}_height_${n}`]?.asBuiltMm)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  if (!heights.length) return null;
+  return Math.min(...heights);
+}
+
+/**
+ * Publicação de prumo: proveniência obrigatória + faixa (~2 mm/m, 10 mm abs).
+ * Não altera consenso as-built/seguro.
+ * @param {import('./session.js').MeasureEntry|null|undefined} measure
+ * @param {{ measureId?: string, session?: import('./session.js').Session|null }} [opts]
+ */
+export function evaluatePlumbPublication(measure, opts = {}) {
+  const id = opts.measureId || measure?.id;
+  if (!isPlumbDeviationMeasureId(id)) return { applies: false };
+  const provenanceOk = Boolean(measure?.instrument) && Boolean(measure?.plumbDirection);
+  const dx =
+    typeof measure?.asBuiltMm === 'number' && Number.isFinite(measure.asBuiltMm)
+      ? measure.asBuiltMm
+      : null;
+  let heightMm = null;
+  const measures = opts.session?.measures;
+  if (measures) {
+    const cat = String(id).match(/^wall_plumb_(\d+)_delta_x$/);
+    const pro = String(id).match(/^pro_wall_(\d+)_plumb_delta(?:_x)?$/);
+    if (cat) {
+      const h = measures[`wall_plumb_${cat[1]}_height`]?.asBuiltMm;
+      heightMm = typeof h === 'number' && h > 0 ? h : null;
+    } else if (pro) {
+      const h = measures[`pro_wall_${pro[1]}_plumb_height`]?.asBuiltMm;
+      heightMm = typeof h === 'number' && h > 0 ? h : null;
+    } else {
+      // target_*_plumb: altura do vão/nicho não é H do prumo (NT R08 / T08).
+      const own = measure?.plumbBaseHeightMm;
+      heightMm = typeof own === 'number' && Number.isFinite(own) && own > 0 ? own : null;
+    }
+  }
+  const result = dx != null && heightMm != null ? computeWallPlumb(dx, heightMm) : null;
+  const exceedsAbs = dx != null && dx > WALL_PLUMB_LIMIT_ABS_MM;
+  const outOfRange = exceedsAbs || Boolean(result?.exceedsMmPerM) || Boolean(result?.exceedsAbs);
+  /** @type {string|null} */
+  let statusLabel = null;
+  if (!provenanceOk) statusLabel = 'Conferir proveniência';
+  else if (outOfRange) statusLabel = 'Fora da ref. (desaprumo)';
+  return {
+    applies: true,
+    provenanceOk,
+    outOfRange,
+    heightMm,
+    result,
+    statusLabel,
+  };
+}
 
 /** Inclinação transversal máx. acessibilidade (NBR 9050): 2 %. */
 export const FLOOR_TRANSVERSE_LIMIT_PERCENT = 2;

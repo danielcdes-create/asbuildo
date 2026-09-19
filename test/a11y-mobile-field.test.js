@@ -146,10 +146,8 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      let guard = 0;
-      while (guard++ < 20 && !(await page.isVisible('#r1'))) {
-        await page.click('#btn-next');
-      }
+      await page.locator('.free-guide-row[data-step-id="wall_1_length"]').click();
+      await page.waitForSelector('#r1', { timeout: 10000 });
       assert.equal(await page.isVisible('#r1'), true);
 
       const campos = await page.evaluate(() =>
@@ -346,19 +344,8 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      let guard = 0;
-      while (guard++ < 24) {
-        const visible = await page.evaluate(() => {
-          const img = document.getElementById('step-image');
-          const wrap = document.getElementById('step-image-wrap');
-          if (!img || !wrap) return false;
-          const r = img.getBoundingClientRect();
-          return r.width > 40 && r.height > 40 && wrap.offsetParent !== null;
-        });
-        if (visible) break;
-        if (await page.isVisible('#btn-next')) await page.click('#btn-next');
-        else break;
-      }
+      await page.locator('.free-guide-row[data-step-id="wall_1_length"]').click();
+      await page.waitForSelector('#guide-step-view:not(.hidden)');
       const geo = await page.evaluate(() => {
         const wrap = document.getElementById('step-image-wrap');
         const img = document.getElementById('step-image');

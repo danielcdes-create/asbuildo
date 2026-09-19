@@ -3,6 +3,7 @@
  */
 
 import { setBasicDescription, setRoomName, setSessionSettings } from '../../domain/session.js';
+import { SURVEYOR_NAME_MAX, clampSurveyText } from '../../domain/textLimits.js';
 import { readSettingsFromForm } from '../sessionHelpers.js';
 import { patchSurveyDocument, PENDING_FINISH_IDS } from '../../domain/surveyDocument.js';
 
@@ -37,7 +38,7 @@ export function createIntakeDraftController(store, deps) {
       session = setBasicDescription(session, description.value);
     }
     if (surveyor) {
-      session = { ...session, surveyorName: surveyor.value };
+      session = { ...session, surveyorName: clampSurveyText(surveyor.value, SURVEYOR_NAME_MAX) };
     }
     const typeEl = /** @type {HTMLSelectElement|null} */ ($('survey-type'));
     const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));

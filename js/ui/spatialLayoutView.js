@@ -35,7 +35,7 @@ export function renderSpatialLayoutPanel(panel, ctx) {
 
   if (!isPro) {
     panel.innerHTML =
-      '<p style="color:var(--muted);font-size:0.9rem">Setor, trecho e pano de forro são opt-in do Modo Profissional. O Essencial não pede isto.</p>';
+      '<p style="color:var(--muted);font-size:0.9rem">Área do cômodo, trecho e pano de forro são opt-in do Modo Profissional. O Essencial não pede isto.</p>';
     return;
   }
 
@@ -47,7 +47,7 @@ export function renderSpatialLayoutPanel(panel, ctx) {
             <button type="button" class="secondary del-sector" data-sec="${escapeHtml(s.id)}" style="min-height:44px;margin-left:0.35rem">Remover</button></li>`
         )
         .join('')
-    : '<li style="color:var(--muted)">Nenhum setor — o espaço composto continua um só cômodo.</li>';
+    : '<li style="color:var(--muted)">Nenhuma área extra — o espaço composto continua um só cômodo.</li>';
 
   const wallRows = walls
     .map((w) => {
@@ -67,7 +67,7 @@ export function renderSpatialLayoutPanel(panel, ctx) {
       return `<div class="card" style="padding:0.6rem;margin:0.4rem 0">
         <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
           <strong>Parede ${w.order}</strong>
-          <label style="font-size:0.85rem">Setor
+          <label style="font-size:0.85rem">Área
             <select class="wall-sector" data-wall="${escapeHtml(w.id)}" style="min-height:44px">
               <option value="">(espaço inteiro)</option>
               ${sectors
@@ -112,13 +112,13 @@ export function renderSpatialLayoutPanel(panel, ctx) {
     .join('');
 
   panel.innerHTML = `
-    <p style="font-size:0.85rem;color:var(--muted);margin:0 0 0.5rem">O ambiente continua um só. Setor (Cozinha / Área de Serviço), trecho no meio da parede e pano de forro são opcionais.</p>
+    <p style="font-size:0.85rem;color:var(--muted);margin:0 0 0.5rem">O ambiente continua um só. Área (Cozinha / Área de Serviço), trecho no meio da parede e pano de forro são opcionais.</p>
     <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
-      <strong>Setores espaciais</strong>
+      <strong>Áreas do cômodo</strong>
       <ul style="margin:0.35rem 0">${sectorRows}</ul>
       <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
         <input id="spatial-sector-label" type="text" maxlength="80" placeholder="Ex.: Cozinha" style="min-height:44px;flex:1" />
-        <button type="button" id="spatial-add-sector" style="min-height:44px">Adicionar setor</button>
+        <button type="button" id="spatial-add-sector" style="min-height:44px">Adicionar área</button>
       </div>
     </div>
     <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">

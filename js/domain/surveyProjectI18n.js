@@ -35,6 +35,11 @@ const en = {
   'Nome do novo projeto': 'New project name',
   'Ex.: Guarda-roupa da suíte': 'Example: bedroom wardrobe',
   Objetivo: 'Purpose',
+  'Objetivo do levantamento': 'Survey purpose',
+  'Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.':
+    'Choose what you will measure here. A focused purpose opens that project now and does not require the full perimeter. You can add others later.',
+  'O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.':
+    'The purpose does not change after creation. For another target, use “+ New project at this location”.',
   'Criar projeto': 'Create project',
   'Arquivar este projeto': 'Archive this project',
   ' (arquivado)': ' (archived)',

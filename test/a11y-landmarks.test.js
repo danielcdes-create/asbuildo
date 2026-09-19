@@ -91,4 +91,49 @@ describe('A11Y — landmarks e rótulos do documento', () => {
     // o diálogo só tinha "Começar" e prendia quem não quisesse configurar).
     assert.match(html, /id="btn-onboarding-cancel"/, 'onboarding tem botão de saída');
   });
+
+  it('tem skip link, h1 e painéis de estágio como tabpanel', () => {
+    assert.match(html, /class="skip-link"[^>]*href="#app-main"/);
+    assert.match(html, /<h1\b[^>]*>\s*Asbuildo\s*<\/h1>/);
+    for (const id of ['panel-intake', 'panel-guide', 'panel-review']) {
+      const el = tagById(id);
+      assert.ok(el, id);
+      assert.match(el.attrs, /role="tabpanel"/, `${id} tabpanel`);
+    }
+  });
+
+  it('rótulo do papel da medida não mora no info-tip escondido', () => {
+    const roleIdx = html.indexOf('id="measure-role-label"');
+    const tipIdx = html.indexOf('id="info-readings"');
+    assert.ok(roleIdx > 0 && tipIdx > 0);
+    assert.ok(roleIdx < tipIdx, 'measure-role-label deve vir antes do painel de ajuda');
+  });
+
+  it('alias sr-only de confirmar não entra na ordem de tabulação', () => {
+    const el = tagById('btn-save-measure');
+    assert.ok(el);
+    assert.match(el.attrs, /tabindex="-1"/);
+    assert.match(el.attrs, /aria-hidden="true"/);
+  });
+
+  it('mensagens de import/PDF/cópia são anunciadas', () => {
+    for (const id of [
+      'home-session-msg',
+      'intake-session-msg',
+      'session-file-msg',
+      'report-pdf-msg',
+      'copy-msg',
+      'slope-msg',
+    ]) {
+      const el = tagById(id);
+      assert.ok(el, id);
+      assert.match(el.attrs, /role="(status|alert)"|aria-live=/, id);
+    }
+  });
+
+  it('boot declara estado de carregamento visível', () => {
+    assert.match(html, /data-app-loading/);
+    assert.match(html, /class="app-loading-status"/);
+    assert.match(html, /<noscript>/);
+  });
 });

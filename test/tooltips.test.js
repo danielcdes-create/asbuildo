@@ -138,6 +138,7 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       'glossary-settings',
       'glossary-help',
       'help-drawer-intro',
+      'new-env-kind-help',
     ]);
     // Closed disclosure bodies are intentionally not visible hints.
     const stripped = html

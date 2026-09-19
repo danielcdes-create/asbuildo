@@ -27,7 +27,6 @@ import {
   fmtAreaSession,
   measureProgressForSession,
   readSettingsFromForm,
-  createSessionWithFirstRunDefaults,
 } from '../sessionHelpers.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
 import { renderGlossary } from '../../ui/glossary.js';
@@ -43,6 +42,7 @@ import { createLibraryUi } from './libraryUi.js';
 import { createReviewUi } from './reviewUi.js';
 import { createGuideHandlers } from './guideHandlers.js';
 import { createAiHandlers } from './aiHandlers.js';
+import { createNewEnvConfirmHandler } from '../controllers/newEnvConfirmHandler.js';
 import {
   isExpertModeEnabled,
   setExpertModeEnabled,
@@ -102,6 +102,7 @@ function escapeHtml(str) {
  * @property {() => void} [renderStorageMeter]
  * @property {() => void} [syncOfflineBanner]
  * @property {(opts?: { online?: boolean }) => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object, skipped?: boolean }} persist
+ * @property {() => void} [showStorageFailedMsg]
  * @property {() => Array<{ src: string, caption: string }>} buildWideLightboxItems
  * @property {() => Array<{ src: string, caption: string }>} buildClarifiedLightboxItems
  * @property {() => void} renderWidePhotoGallery
@@ -151,6 +152,7 @@ function escapeHtml(str) {
  * @property {() => void} renderGuideStep
  * @property {() => void} renderGuidePanel
  * @property {(stepId: string) => void} onOpenStepFromList
+ * @property {(fieldId: string) => void} [openIntakeField]
  * @property {(countKey: string) => void} onAddElementDom
  * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
@@ -366,6 +368,16 @@ export function createDomShell(ctx) {
           : { id: null, name: 'Avulso' };
       projEl.textContent = meta?.name || 'Avulso';
     }
+    const ctxBtn = $('btn-open-home-context');
+    if (ctxBtn) {
+      const work = (projEl?.textContent || '').trim() || 'Avulso';
+      const room = (envEl?.textContent || '').trim() || '—';
+      const project = (targetEl?.textContent || '').trim();
+      const trail = [work, room, !targetEl?.hidden && project ? project : '']
+        .filter(Boolean)
+        .join(' › ');
+      ctxBtn.setAttribute('aria-label', `${trail} — abrir lista`);
+    }
     const progressWrap = $('topbar-progress-wrap');
     const progressBar = $('topbar-progress-bar');
     const progressText = $('topbar-progress-text');
@@ -465,6 +477,14 @@ export function createDomShell(ctx) {
     $('panel-intake')?.classList.toggle('hidden', !showSurvey || stage !== 'intake');
     $('panel-guide')?.classList.toggle('hidden', !showSurvey || stage !== 'guided_measure');
     $('panel-review')?.classList.toggle('hidden', !showSurvey || stage !== 'review');
+    for (const [id, on] of [
+      ['panel-intake', showSurvey && stage === 'intake'],
+      ['panel-guide', showSurvey && stage === 'guided_measure'],
+      ['panel-review', showSurvey && stage === 'review'],
+    ]) {
+      if (on) $(id)?.removeAttribute('hidden');
+      else $(id)?.setAttribute('hidden', '');
+    }
     $('app-stage-tabs')?.classList.toggle('hidden', !showSurvey);
     const intakeOn = showSurvey && stage === 'intake';
     const guideOn = showSurvey && stage === 'guided_measure';
@@ -625,15 +645,9 @@ export function createDomShell(ctx) {
       const sel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
       if (sel) sel.value = opts.projectId || '';
     }
-    // Modo default do diálogo = default de primeiro uso (wizard) ou list
-    const defaultMode =
-      opts?.guideViewMode === 'wizard' ||
-      opts?.guideViewMode === 'list' ||
-      opts?.guideViewMode === 'pro'
-        ? opts.guideViewMode
-        : createSessionWithFirstRunDefaults().guideViewMode === 'wizard'
-          ? 'wizard'
-          : 'list';
+    const kindSel = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'));
+    if (kindSel) kindSel.value = 'room';
+    const defaultMode = opts?.guideViewMode === 'pro' ? 'pro' : 'list';
     const modeRadio = /** @type {HTMLInputElement|null} */ (
       document.querySelector(`input[name="new-env-mode"][value="${defaultMode}"]`)
     );
@@ -642,6 +656,7 @@ export function createDomShell(ctx) {
       const listRadio = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
       if (listRadio) listRadio.checked = true;
     }
+    syncNewEnvKindWithMode();
     applyChromeI18n(dlg, loc);
     dialogs.show(dlg, {
       initialFocus: input,
@@ -650,6 +665,17 @@ export function createDomShell(ctx) {
         closeNewEnvironmentDialog();
       },
     });
+  }
+  function syncNewEnvKindWithMode() {
+    const kind = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'))?.value;
+    const focused = Boolean(kind && kind !== 'room');
+    const pro = /** @type {HTMLInputElement|null} */ ($('new-env-mode-pro'));
+    const list = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
+    if (pro) {
+      pro.disabled = focused;
+      pro.closest('label')?.classList.toggle('is-disabled', focused);
+      if (focused && pro.checked && list) list.checked = true;
+    }
   }
   api.openNewEnvironmentDialog = openNewEnvironmentDialog;
 
@@ -787,32 +813,22 @@ export function createDomShell(ctx) {
     });
   }
 
-  /** @type {Element|null} */
-  let helpOpener = null;
-  let helpBodyOverflow = '';
   function openHelpDrawer() {
     const drawer = $('help-drawer');
     if (!drawer || !drawer.hidden) return;
-    helpOpener = document.activeElement;
-    helpBodyOverflow = document.body.style.overflow;
     renderHelpContent($('help-content'), getSession()?.settings?.locale);
-    drawer.classList.remove('hidden');
-    drawer.removeAttribute('hidden');
-    document.body.style.overflow = 'hidden';
+    dialogs.show(drawer, {
+      initialFocus: $('help-drawer-heading'),
+      onCancel: () => closeHelpDrawer(),
+    });
     drawer.querySelector('.help-drawer-panel')?.scrollTo(0, 0);
-    $('help-drawer-heading')?.focus({ preventScroll: true });
   }
   api.openHelpDrawer = openHelpDrawer;
 
   function closeHelpDrawer() {
     const drawer = $('help-drawer');
     if (!drawer || drawer.hidden) return;
-    drawer.classList.add('hidden');
-    drawer.setAttribute('hidden', '');
-    document.body.style.overflow = helpBodyOverflow;
-    if (helpOpener instanceof HTMLElement && helpOpener.isConnected)
-      helpOpener.focus({ preventScroll: true });
-    helpOpener = null;
+    dialogs.close(drawer);
   }
   api.closeHelpDrawer = closeHelpDrawer;
 
@@ -874,9 +890,7 @@ export function createDomShell(ctx) {
       refreshStorageQuotaBanners: api.refreshStorageQuotaBanners,
     });
     applyChromeI18n(document, session?.settings?.locale);
-    api.applyCaptureModeToIntake(
-      session.guideViewMode === 'list' ? 'list' : session.guideViewMode === 'pro' ? 'pro' : 'wizard'
-    );
+    api.applyCaptureModeToIntake(session.guideViewMode === 'pro' ? 'pro' : 'list');
     api.renderSurveyProjects();
   }
   api.renderIntake = renderIntake;
@@ -907,7 +921,11 @@ export function createDomShell(ctx) {
         });
       });
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible') return;
+        if (document.visibilityState === 'hidden') {
+          intakeDraft.persistIntakeDraftNow();
+          api.flushCompleteUnsavedMeasure?.();
+          return;
+        }
         void library.syncOnlineNow?.({ includePhoto: false });
       });
       window.addEventListener('offline', () => syncOfflineBanner());
@@ -930,7 +948,10 @@ export function createDomShell(ctx) {
           api.toast?.showToast?.({ message: error.message });
         }
       });
-      window.addEventListener('pagehide', () => intakeDraft.persistIntakeDraftNow());
+      window.addEventListener('pagehide', () => {
+        intakeDraft.persistIntakeDraftNow();
+        api.flushCompleteUnsavedMeasure?.();
+      });
     } catch {
       /* ignore */
     }
@@ -1045,7 +1066,7 @@ export function createDomShell(ctx) {
     $('btn-save-custom-profile')?.addEventListener('click', () => api.onSaveCustomProfile?.());
     $('btn-delete-custom-profile')?.addEventListener('click', () => api.onDeleteCustomProfile?.());
     $('btn-save-measure')?.addEventListener('click', () => api.onSaveMeasureDom());
-    $('btn-field-confirm')?.addEventListener('click', () => api.onFieldConfirmDom?.());
+    $('btn-field-confirm')?.addEventListener('click', (ev) => api.onFieldConfirmDom?.(ev));
     $('btn-field-prev')?.addEventListener('click', () => api.onPrevDom());
     $('btn-field-next')?.addEventListener('click', () => api.onNextDom());
     // Barra fixa do Modo Profissional (#pro-action-bar) — HTML estático,
@@ -1161,32 +1182,6 @@ export function createDomShell(ctx) {
     document.querySelectorAll('[data-help-close]').forEach((el) => {
       el.addEventListener('click', () => api.closeHelpDrawer?.());
     });
-    $('help-drawer')?.addEventListener('keydown', (event) => {
-      const ev = /** @type {KeyboardEvent} */ (event);
-      if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        closeHelpDrawer();
-      } else if (ev.key === 'Tab') {
-        const drawer = $('help-drawer');
-        if (!drawer) return;
-        const focusable = [...drawer.querySelectorAll('button, input, summary')].filter(
-          (el) => /** @type {HTMLElement} */ (el).getClientRects().length > 0
-        );
-        const first = /** @type {HTMLElement} */ (focusable[0]);
-        const last = /** @type {HTMLElement} */ (focusable.at(-1));
-        if (
-          ev.shiftKey &&
-          (document.activeElement === first || document.activeElement === $('help-drawer-heading'))
-        ) {
-          ev.preventDefault();
-          last?.focus();
-        } else if (!ev.shiftKey && document.activeElement === last) {
-          ev.preventDefault();
-          first?.focus();
-        }
-      }
-    });
     // Diálogos Nova obra / Novo cômodo
     document.querySelectorAll('[data-new-env-cancel]').forEach((el) => {
       el.addEventListener('click', () => {
@@ -1223,6 +1218,7 @@ export function createDomShell(ctx) {
         $('btn-new-project-confirm')?.click();
       }
     });
+    $('new-env-kind')?.addEventListener('change', () => syncNewEnvKindWithMode());
     $('new-env-chips')?.addEventListener('click', (ev) => {
       const btn = /** @type {HTMLElement|null} */ (
         /** @type {HTMLElement} */ (ev.target).closest?.('.new-env-chip')
@@ -1235,47 +1231,48 @@ export function createDomShell(ctx) {
         input.focus();
       }
     });
-    $('btn-new-env-confirm')?.addEventListener('click', () => {
-      const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
-      const name = input?.value?.trim() || '';
-      const err = $('new-env-error');
-      if (!name) {
+    const newEnvConfirm = createNewEnvConfirmHandler({
+      getButton: () => /** @type {HTMLButtonElement|null} */ ($('btn-new-env-confirm')),
+      getName: () => /** @type {HTMLInputElement|null} */ ($('new-env-name'))?.value || '',
+      getCreateOpts: () => {
+        const projSel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
+        const projectId = projSel?.value || '';
+        const pending = api.getPendingNewProject?.();
+        const projectName =
+          pending && pending.id === projectId
+            ? pending.name
+            : projSel?.selectedOptions?.[0]?.textContent || '';
+        const modeChecked = /** @type {HTMLInputElement|null} */ (
+          document.querySelector('input[name="new-env-mode"]:checked')
+        );
+        const kindSel = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'));
+        const projectKind = kindSel?.value || 'room';
+        const guideViewMode = modeChecked?.value === 'pro' ? 'pro' : 'list';
+        return {
+          projectId: projectId || null,
+          projectName: projectId ? projectName : null,
+          guideViewMode,
+          projectKind,
+        };
+      },
+      create: (name, opts) => api.createNewEnvironmentWithName?.(name, opts),
+      onMissingName: () => {
+        const err = $('new-env-error');
         if (err) {
           err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);
           err.classList.remove('hidden');
         }
-        return;
-      }
-      const projSel = /** @type {HTMLSelectElement|null} */ ($('new-env-project'));
-      const projectId = projSel?.value || '';
-      const pending = api.getPendingNewProject?.();
-      const projectName =
-        pending && pending.id === projectId
-          ? pending.name
-          : projSel?.selectedOptions?.[0]?.textContent || '';
-      const modeChecked = /** @type {HTMLInputElement|null} */ (
-        document.querySelector('input[name="new-env-mode"]:checked')
-      );
-      const guideViewMode =
-        modeChecked?.value === 'wizard' ||
-        modeChecked?.value === 'list' ||
-        modeChecked?.value === 'pro'
-          ? modeChecked.value
-          : null;
-      const r = api.createNewEnvironmentWithName?.(name, {
-        projectId: projectId || null,
-        projectName: projectId ? projectName : null,
-        guideViewMode,
-      });
-      if (r && !r.ok) {
+      },
+      onCreateFailed: () => {
+        const err = $('new-env-error');
         if (err) {
           err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);
           err.classList.remove('hidden');
         }
-        return;
-      }
-      closeNewEnvironmentDialog();
+      },
+      onSuccess: () => closeNewEnvironmentDialog(),
     });
+    $('btn-new-env-confirm')?.addEventListener('click', (ev) => newEnvConfirm.handleClick(ev));
     $('new-env-name')?.addEventListener('keydown', (ev) => {
       if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') {
         ev.preventDefault();
@@ -1337,11 +1334,6 @@ export function createDomShell(ctx) {
     $('btn-prev')?.addEventListener('click', () => api.onPrevDom());
     $('btn-to-review')?.addEventListener('click', () => api.goToReviewDom());
     $('btn-back-intake')?.addEventListener('click', () => api.backToIntakeDom());
-    $('btn-guide-mode-wizard')?.addEventListener('click', () => api.onSetGuideModeDom('wizard'));
-    $('btn-guide-mode-list')?.addEventListener('click', () => api.onSetGuideModeDom('list'));
-    $('btn-capture-mode-wizard')?.addEventListener('click', () =>
-      api.onSetCaptureModeDom('wizard')
-    );
     $('btn-capture-mode-list')?.addEventListener('click', () => api.onSetCaptureModeDom('list'));
     $('btn-capture-mode-pro')?.addEventListener('click', () => api.onSetCaptureModeDom('pro'));
     $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());

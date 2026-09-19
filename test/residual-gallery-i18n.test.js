@@ -111,7 +111,8 @@ describe('L-gallery: safe DOM photo thumbs', () => {
       { document: /** @type {any} */ (doc) }
     );
     assert.ok(thumb);
-    const img = thumb.children.find((c) => c.tagName === 'IMG');
+    const opener = thumb.children.find((c) => c.className === 'wide-photo-open') || thumb;
+    const img = (opener.children || thumb.children).find((c) => c.tagName === 'IMG');
     assert.ok(img);
     assert.equal(img.src, FAKE);
     // outer structure never stringified with dataUrl

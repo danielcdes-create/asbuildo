@@ -158,10 +158,10 @@ instalado.
 
 ## Fluxo em 30 segundos
 
-1. **Obra + cômodo** (nome do cômodo obrigatório) e, ao criar o cômodo, **como medir**: Guiado / Lista livre / Profissional.
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Guiado / Lista / Profissional. Notas do local são opcionais.
+1. **Obra + cômodo** (nome do cômodo obrigatório) e, ao criar o cômodo, **como medir**: Medir / Profissional.
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Medir / Profissional. Notas do local são opcionais.
 3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
-4. **Medir:** 3 leituras por ponto (ou **N/A**). No guia, Guiado ⟷ Lista livre trocam sem perder dados; Pro usa percurso livre.
+4. **Medir:** 3 leituras por ponto (ou **N/A**). Lista das medidas; ao abrir um ponto, passo a passo. Pro usa percurso livre.
 5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta/elevação (Pro), auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
@@ -179,7 +179,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | -------------------- | -------------------------------------------------------- |
 | **Obra**             | Pasta do cliente/endereço (agrupa cômodos)               |
 | **Cômodo**           | Nome curto da unidade de medição (`roomName`)            |
-| **Como medir**       | Guiado / Lista livre / Profissional (workflow)           |
+| **Como medir**       | Medir / Profissional (workflow)                          |
 | **Checklist**        | Perfil + módulos — o *que* medir, não o nome do lugar    |
 | **Pares no piso**    | 2 pontos no chão + distância (se o piso “anda”)          |
 | **Paredes p/ prumo** | Trecho de parede para ver se “cai” (não é pano de prato) |

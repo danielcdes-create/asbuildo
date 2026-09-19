@@ -72,8 +72,8 @@ test('legacy canonical dimensions migrate to integer mm; blank floor thickness s
     ...createSession(),
     measures: { wall_1_length: { status: 'ok', asBuiltMm: 800.6, safeMm: 799.6, finalMm: 800.6 } },
   });
-  assert.equal(s.measures.wall_1_length.asBuiltMm, 801);
-  assert.equal(s.measures.wall_1_length.safeMm, 800);
+  assert.equal(s.measures.wall_1_length.asBuiltMm, 800.6);
+  assert.equal(s.measures.wall_1_length.safeMm, 799.6);
   assert.equal(
     hydrateSession({ ...s, measures: { wall_1_length: { status: 'ok', asBuiltMm: '800' } } })
       .measures.wall_1_length.asBuiltMm,

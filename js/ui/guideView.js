@@ -39,6 +39,10 @@ import {
   spatialPointHintKeys,
 } from '../domain/sampleStrategy.js';
 import { applySurveyDocument, listWallHostOptions } from '../domain/surveyDocument.js';
+import {
+  isPlumbDeviationMeasureId,
+  plumbMeasureCollectsMinPosition,
+} from '../domain/plumb.js';
 
 /** @type {string|null} */
 let lastProgressAnnouncement = null;
@@ -738,7 +742,7 @@ function renderMeasureTradeExtras($, session, step, existing) {
         <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
       </select>`);
   }
-  if (/^wall_plumb_\d+_delta_x$/.test(id) || /^pro_wall_\d+_plumb_delta$/.test(id)) {
+  if (isPlumbDeviationMeasureId(id)) {
     const cur = existing?.plumbDirection || '';
     bits.push(`<label for="plumb-direction">A parede cai para</label>
       <select id="plumb-direction">
@@ -746,6 +750,16 @@ function renderMeasureTradeExtras($, session, step, existing) {
         <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo</option>
         <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo</option>
         <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
+      </select>`);
+  }
+  if (plumbMeasureCollectsMinPosition(id)) {
+    const cur = existing?.minPosition || '';
+    bits.push(`<label for="plumb-min-position">Posição do desvio</label>
+      <select id="plumb-min-position">
+        <option value="">Não definida</option>
+        <option value="bottom"${cur === 'bottom' ? ' selected' : ''}>Baixo</option>
+        <option value="mid"${cur === 'mid' ? ' selected' : ''}>Meio</option>
+        <option value="top"${cur === 'top' ? ' selected' : ''}>Alto</option>
       </select>`);
   }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {

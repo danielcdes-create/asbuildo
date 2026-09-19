@@ -8,7 +8,7 @@ const TOPICS = [
     id: 'overview',
     title: '01 · Comece aqui: o que o app faz',
     paragraphs: [
-      'O Asbuildo organiza um levantamento em três telas: 1 · Escopo, para identificar o local e escolher o que será medido; 2 · Medir, para registrar leituras, fotos e observações; e 3 · Revisar, para conferir pendências, desenhos e arquivos de saída.',
+      'O Asbuildo organiza um levantamento em três telas: 1 · Escopo, para identificar o local e escolher o que será medido; 2 · Medir, para registrar leituras, fotos e observações; e 3 · Revisar, com grupos Conferência, Desenhos, Medidas e Exportar, para conferir pendências, desenhos e arquivos de saída.',
       'O caminho básico é: crie ou abra um cômodo, adicione as fotos amplas, escolha como quer medir, selecione um roteiro, percorra as etapas e resolva as pendências antes de exportar. O app salva o andamento neste navegador enquanto você trabalha.',
       'Use o botão Projetos para trocar de obra ou cômodo, a engrenagem para abrir Ajustes e o botão ? para consultar esta ajuda. Os botões “i” ao lado de campos explicam somente aquele item. Os indicadores 1 · Escopo, 2 · Medir e 3 · Revisar também servem para voltar a uma tela já liberada.',
     ],
@@ -19,9 +19,9 @@ const TOPICS = [
     paragraphs: [
       'A hierarquia é Obra → Cômodo → Projeto. Obra é o imóvel do cliente, como “Apartamento Silva”. Cômodo é o local físico, como Suíte ou Cozinha integrada. Projeto é o objetivo: guarda-roupa, parede da TV, armário sob a pia, cortina, persiana ou levantamento completo. Um cômodo pode ter vários projetos, cada um com nome e leituras próprias.',
       'Em Projetos e cômodos, use “Nova obra” para criar um grupo e “Novo cômodo” para iniciar um levantamento. Ao abrir um item existente, o app retoma seus dados salvos. Renomear altera a identificação; excluir remove o item local, por isso faça backup quando o conteúdo for importante.',
-      'Ao criar um cômodo, você pode escolher Guiado, Lista livre ou Profissional. Essa escolha pode ser ajustada no Escopo antes da coleta. Criar um novo cômodo não precisa apagar o atual: os ambientes ficam separados na biblioteca.',
+      'Ao criar um cômodo, você escolhe Medir ou Profissional. Essa escolha pode ser ajustada no Escopo antes da coleta. Criar um novo cômodo não precisa apagar o atual: os ambientes ficam separados na biblioteca.',
       'Em “Abrangência do local”, escolha “Obra inteira” para uma coleta geral sem cadastrar ambientes separados. Dê um nome a esse levantamento. Essa opção não junta automaticamente os cômodos já cadastrados nem calcula uma planta única do imóvel. Para detalhes por ambiente, mantenha cômodos separados.',
-      'O projeto “Levantamento completo” usa o roteiro do local. Em “+ Novo projeto neste local”, dê um nome e escolha o objetivo. Selecione projetos para retomar cada coleta. Renomear preserva os vínculos; arquivar preserva medidas e fotos. Para restaurar, selecione o projeto marcado como arquivado. Trocar de objetivo exige criar outro projeto, evitando reaproveitar medidas de um alvo diferente.',
+      'No Escopo, “Objetivo” é a primeira escolha do projeto: levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana. Isso já vale no primeiro projeto do cômodo, não só no segundo. O diálogo “Novo cômodo” também pede o objetivo. Depois de criado, o objetivo não muda; outro alvo vira um projeto novo. Renomear preserva os vínculos; arquivar preserva medidas e fotos. Para restaurar, selecione o projeto marcado como arquivado.',
       'Fotos amplas e geometria do cômodo são compartilhadas. As medidas específicas usam identificadores próprios por projeto. Consulte “Medidas compartilhadas do local”; para corrigi-las, abra o levantamento completo. Uma alteração pede nova conferência nos projetos. “Conferi as medidas compartilhadas” reconhece o estado atual, sem copiar leituras. O backup JSON guarda todos os projetos; a tabela de medidas exportada segue o projeto ativo.',
     ],
   },
@@ -42,12 +42,11 @@ const TOPICS = [
   },
   {
     id: 'modes',
-    title: '04 · Guiado, Lista livre e Profissional',
+    title: '04 · Medir e Profissional',
     paragraphs: [
-      'Guiado apresenta o roteiro passo a passo, com desenho, explicação, instrumento recomendado e botões Anterior e Próxima etapa. É a opção mais simples para a primeira visita ou para seguir um checklist sem esquecer itens.',
-      'Lista livre mostra as medidas disponíveis em uma lista. Você escolhe o que medir e pode adicionar paredes, vãos, elementos e medidas extras conforme encontra cada item. É útil quando a ordem da visita não acompanha o roteiro.',
+      'Medir mostra as medidas em uma lista. Toque o ponto que quiser: o formulário traz desenho, explicação, instrumento recomendado e avanço para o próximo. Dá para adicionar paredes, vãos, elementos e medidas extras conforme encontra cada item.',
       'Profissional constrói o perímetro real durante a coleta. Use “Primeira parede”, acrescente paredes e aberturas e informe os ângulos; depois feche o perímetro ou finalize uma forma aberta, como L, U ou ambiente integrado. O roteiro cobre os itens que ficam fora desse percurso.',
-      'Trocar entre Guiado e Lista livre preserva as medidas. Sair do Profissional esconde o percurso, mas não o apaga. Volte ao modo anterior para continuar a geometria.',
+      'Sair do Profissional esconde o percurso, mas não o apaga. Volte a Profissional para continuar a geometria.',
     ],
   },
   {
@@ -63,7 +62,7 @@ const TOPICS = [
     id: 'navigation',
     title: '06 · Como navegar durante a coleta',
     paragraphs: [
-      'Na tela Medir, o topo informa o modo ativo e o progresso. No Guiado, use Anterior e Próxima etapa. Na Lista livre ou no Profissional, abra um item, registre seus campos e use “Voltar à lista” ou “Voltar ao conjunto” para escolher o próximo.',
+      'Na tela Medir, o topo informa o progresso. Abra um item na lista, registre os campos e use “Voltar à lista” ou “Próxima da lista”. No Profissional, use “Voltar à sequência” para o percurso.',
       'O desenho e o texto da etapa indicam onde apoiar a trena, qual referência usar e se as leituras são repetições ou posições diferentes. O botão “i” abre a explicação completa. As anotações da etapa são salvas junto com aquele ponto.',
       'Os estados concluído, parcial, pendente, N/A e recoletar ajudam a acompanhar o trabalho. “Ir à revisão” permite conferir o conjunto; “Voltar ao guia” retoma a coleta sem perder o que já foi salvo.',
     ],
@@ -152,7 +151,7 @@ const TOPICS = [
       'Exemplo: um rebaixamento de gesso acima da janela na Parede 2 também aparece na Parede 1 se o volume alcançar esse canto. Informe início e fim em X, altura do rebaixamento e avanço em Z. A profundidade determina quanto ele ocupa junto à parede lateral.',
       'A regra também vale para volumes de bancadas, shafts, rodapés e outros elementos com geometria compatível. Uma projeção visível não prova contato físico. Se faltarem medidas, orientação do ambiente ou posição, complete os dados antes de confiar na interferência.',
       'Trechos com alturas ou profundidades diferentes precisam ser identificados separadamente. Uma redução local do teto afeta somente a região que o elemento realmente ocupa.',
-      'Medidas extras registram algo que não faz parte do roteiro. Dê um nome claro, associe à parede ou superfície correta e documente a referência. Use zonas de projeto na Revisão para agrupar volumes destinados a um móvel, bancada ou instalação.',
+      'Medidas extras registram algo que não faz parte do roteiro. Dê um nome claro, associe à parede ou superfície correta e documente a referência. Na Revisão, agrupe o armário, o rebaixo ou a cortina como uma intervenção para planejar o volume.',
     ],
   },
   {
@@ -213,19 +212,21 @@ const TOPICS = [
     id: 'review',
     title: '20 · Revisar: conferir o levantamento',
     paragraphs: [
-      'A tela Revisar começa pelas pendências e pelo checklist do que falta. Toque em um item para voltar ao ponto correspondente no guia. A completude de ofício mostra informações necessárias para planejar, como origem, estado da obra e evidências vinculadas.',
+      'A tela Revisar está em quatro grupos: Conferência, Desenhos, Medidas e Exportar. Só o grupo aberto é o conteúdo principal; os outros continuam a um toque, sem varrer a página inteira.',
+      'Conferência começa pelas pendências e pelo checklist do que falta. Toque em um item para voltar ao ponto correspondente no guia. A completude de ofício mostra informações necessárias para planejar, como origem, estado da obra e evidências vinculadas.',
       'Cobertura fotográfica separa restrições sem prova, vistas recomendadas e etapas já cobertas. Toque numa linha para retornar diretamente à coleta. Fotos novas recebem o nome da etapa como legenda, facilitando a conferência e a exportação. Essa cobertura organiza evidências; ela não valida a medida nem substitui as três leituras.',
-      'A tabela de medidas compara projeto, as-built, diferença, três leituras, dispersão, seguro, instrumento e status. A auditoria procura inconsistências e corrige somente casos seguros; avisos continuam visíveis para sua decisão.',
+      'Em Medidas, a tabela compara projeto, as-built, diferença, três leituras, dispersão, seguro, instrumento e status. A auditoria procura inconsistências e corrige somente casos seguros; avisos continuam visíveis para sua decisão.',
       'Confira também elementos, interferências, esquadro dos vãos, desnível do piso, prumo da parede e inclinação do teto. “Nova versão do levantamento” preserva o histórico e abre uma revisão identificada para uma nova visita.',
     ],
   },
   {
     id: 'drawings',
-    title: '21 · Planta, elevações, zonas e lista de corte',
+    title: '21 · Planta, elevações, intervenções e lista de corte',
     paragraphs: [
-      'A planta 2D é gerada a partir das paredes e medidas registradas. As elevações mostram cada parede de frente e posicionam aberturas e elementos vinculados. Se faltarem dimensões ou vínculos, o desenho pode ficar incompleto; volte ao guia para corrigir a origem.',
+      'No grupo Desenhos, a planta 2D, a vista frontal e a vista de perfil aparecem nos três modos de medição. Sem geometria suficiente o painel explica o que falta; o app não inventa parede, âncora de vão nem milímetros.',
+      'A planta 2D é gerada a partir das paredes e medidas registradas. A vista frontal mostra a parede pelo interior (X ao longo da face, Y do piso para cima). A vista de perfil é o corte (Y altura, Z profundidade a partir da face). No modo Medir os vãos não são amarrados à parede — o corte não finge essa hospedagem.',
       'Interferências sinalizam volumes que se encontram segundo os dados disponíveis. Elas ajudam a conferir o levantamento, mas não substituem a avaliação técnica da obra. O esquadro compara diagonais de vãos quando os pontos necessários foram medidos.',
-      'Zonas de projeto agrupam elementos para planejar um móvel ou instalação. A partir delas, o app pode preparar lista de corte e fichas de instalação. Revise medidas, material, espessura e fita de borda antes de usar esses resultados.',
+      'Intervenções agrupam um armário, rebaixo ou cortina para planejar a instalação. A partir delas, o app pode preparar lista de corte e fichas de instalação. Revise medidas, material, espessura e fita de borda antes de usar esses resultados.',
     ],
   },
   {

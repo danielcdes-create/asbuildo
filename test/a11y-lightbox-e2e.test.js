@@ -68,7 +68,7 @@ describe('lightbox acessível — teclado (A11Y-01)', () => {
       await page.waitForSelector('#panel-guide:not(.hidden)');
       await page.waitForSelector('#guide-wide-gallery .wide-photo-thumb');
 
-      const thumb = page.locator('#guide-wide-gallery .wide-photo-thumb').first();
+      const thumb = page.locator('#guide-wide-gallery .wide-photo-open').first();
       await thumb.focus();
       await page.keyboard.press('Enter');
 
@@ -108,7 +108,7 @@ describe('lightbox acessível — teclado (A11Y-01)', () => {
       await box.waitFor({ state: 'hidden' });
 
       const focusReturned = await page.evaluate(() => {
-        const t = document.querySelector('#guide-wide-gallery .wide-photo-thumb');
+        const t = document.querySelector('#guide-wide-gallery .wide-photo-open');
         return document.activeElement === t;
       });
       assert.equal(focusReturned, true);
@@ -151,13 +151,13 @@ describe('lightbox acessível — teclado (A11Y-01)', () => {
         );
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForSelector('#panel-guide:not(.hidden)');
-        const photo = page.locator('#guide-wide-gallery .wide-photo-thumb').first();
-        const imagine = page.locator('#guide-clarified-gallery .wide-photo-thumb').first();
+        const photo = page.locator('#guide-wide-gallery .wide-photo-open').first();
+        const imagine = page.locator('#guide-clarified-gallery .wide-photo-open').first();
         const box = page.locator('#photo-lightbox');
         const close = box.locator('button[data-lightbox-close]');
         const assertDownload = async (name, src) => {
           const payload = await page.evaluate(() => {
-            const proto = HTMLAnchorElement.prototype;
+            const proto = globalThis.HTMLAnchorElement.prototype;
             const orig = proto.click;
             return new Promise((resolve, reject) => {
               const timer = setTimeout(() => {

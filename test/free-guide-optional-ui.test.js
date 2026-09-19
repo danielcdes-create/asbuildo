@@ -14,6 +14,8 @@ import { addProWall } from '../js/domain/proSequence.js';
 import { getMeasureSteps, getAllSteps } from '../js/domain/guide.js';
 import { renderFreeGuideList } from '../js/ui/freeGuideView.js';
 import { parseCountableStep } from '../js/domain/profiles.js';
+import { addSurveyProject } from '../js/domain/surveyProjects.js';
+import { measureStepsForSession, stepsForSession } from '../js/app/sessionHelpers.js';
 
 const jpeg = `data:image/jpeg;base64,${Buffer.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
@@ -67,11 +69,12 @@ describe('lista Pro — boundPhoto e extras opcionais na UI', () => {
     assert.equal(wide.ok, true);
     s = wide.session;
     const before = renderList(s);
-    assert.match(before.prerequisites, /Falta/i);
+    assert.match(before.prerequisites, /Fotos gerais e croqui/);
     const att = addStepAttachment(s, 'setup_photos', { dataUrl: jpeg, fileName: 'croqui.jpg' });
     assert.equal(att.ok, true);
     const after = renderList(att.session);
     assert.match(after.prerequisites, /Fotos gerais e croqui/);
+    assert.doesNotMatch(after.prerequisites, /Obrigatório para planejar/);
   });
 
   it('sem opt-in, mesa/tapete/desnível/tomada não aparecem como Pendente', () => {
@@ -94,11 +97,48 @@ describe('lista Pro — boundPhoto e extras opcionais na UI', () => {
     assert.match(opted.measures, /Pendente/);
   });
 
-  it('mostra requisitos e preparação antes da área de outras medidas', () => {
+  it('projeto focado não mostra conferência de Escopo na lista de Medir', () => {
+    const s = addSurveyProject(createSession(), { name: 'Nicho da suíte', kind: 'niche' });
+    const host = {
+      innerHTML: '',
+      querySelectorAll() {
+        return [];
+      },
+    };
+    const prerequisites = {
+      innerHTML: '',
+      querySelectorAll() {
+        return [];
+      },
+    };
+    renderFreeGuideList({
+      $: (id) => {
+        if (id === 'free-guide-list') return host;
+        if (id === 'free-guide-prerequisites') return prerequisites;
+        return null;
+      },
+      session: s,
+      steps: () => stepsForSession(s),
+      measureSteps: () => measureStepsForSession(s),
+      fmt: (mm) => (mm == null ? '' : `${mm}`),
+      escapeHtml,
+      onOpenStep: () => {},
+    });
+    assert.doesNotMatch(prerequisites.innerHTML, /Obrigatório para planejar/);
+    assert.doesNotMatch(prerequisites.innerHTML, /Tipo de medição/);
+    assert.doesNotMatch(prerequisites.innerHTML, /Estado do piso/);
+    assert.doesNotMatch(prerequisites.innerHTML, /Limites e origem/);
+    assert.doesNotMatch(prerequisites.innerHTML, /Largura disponível/);
+    assert.doesNotMatch(prerequisites.innerHTML, /Profundidade livre/);
+    assert.match(host.innerHTML, /Largura disponível/);
+    assert.match(host.innerHTML, /Nicho/);
+  });
+
+  it('mostra preparação antes da área de outras medidas, sem lista de Escopo', () => {
     let s = setGuideViewMode(createSession({ profileId: 'living' }), 'pro');
     s = addProWall(s).session;
     const rendered = renderList(s);
-    assert.match(rendered.prerequisites, /Obrigatório para planejar/);
+    assert.doesNotMatch(rendered.prerequisites, /Obrigatório para planejar/);
     assert.match(rendered.prerequisites, /Preparação e segurança/);
     assert.doesNotMatch(rendered.measures, /Obrigatório para planejar|Preparação e segurança/);
   });

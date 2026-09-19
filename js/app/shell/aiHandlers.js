@@ -189,8 +189,16 @@ export function createAiHandlers(api) {
     const runBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-pipeline'));
     const loc = locale();
     if (runBtn) runBtn.disabled = true;
+    const scopePanel = $('ai-scope-panel');
+    scopePanel?.setAttribute('aria-busy', 'true');
+    setAiScopeStatus(t('ai.pipeline.running', loc), 'status');
     const originId = getSession().id;
-    const r = await privacyAi.onAiPipeline();
+    let r;
+    try {
+      r = await privacyAi.onAiPipeline();
+    } finally {
+      scopePanel?.removeAttribute('aria-busy');
+    }
     if (getSession().id !== originId) {
       if (runBtn) runBtn.disabled = false;
       return;

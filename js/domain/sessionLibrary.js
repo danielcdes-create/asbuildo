@@ -13,6 +13,7 @@ import { STORAGE_KEY, LEGACY_SESSION_STORAGE_KEY, parseSessionFile } from './ses
 import { mergeSessionBodies } from './sessionMerge.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { t } from './i18n.js';
+import { WORK_NAME_MAX, clampSurveyText } from './textLimits.js';
 
 /**
  * Une medidas de um JSON importado na sessão atual (D-S4).
@@ -856,7 +857,8 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
   const pid = typeof projectId === 'string' ? projectId.trim() : '';
-  const pname = typeof projectName === 'string' ? projectName.trim() : '';
+  const pname =
+    typeof projectName === 'string' ? clampSurveyText(projectName, WORK_NAME_MAX) : '';
   const now = new Date().toISOString();
   const entries = (lib.entries || []).map((e) => {
     if (e.id !== id) {
@@ -902,7 +904,7 @@ export function renameLibraryProject(projectId, projectName, store) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
   const pid = String(projectId || '').trim();
-  const pname = String(projectName || '').trim();
+  const pname = clampSurveyText(String(projectName || ''), WORK_NAME_MAX);
   if (!pid || !pname) return lib;
   const now = new Date().toISOString();
   const entries = (lib.entries || []).map((e) =>

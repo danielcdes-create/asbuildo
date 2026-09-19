@@ -42,12 +42,12 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
     await closeServer(server);
   });
 
-  it('primeiro uso (onboarding pendente): sessão nasce no Guiado e módulos ficam recolhidos', async () => {
+  it('primeiro uso (onboarding pendente): sessão nasce em Medir e módulos ficam recolhidos', async () => {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      const wizardPressed = await page.getAttribute('#btn-capture-mode-wizard', 'aria-pressed');
-      assert.equal(wizardPressed, 'true');
+      const listPressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
+      assert.equal(listPressed, 'true');
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
@@ -63,7 +63,7 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
     }
   });
 
-  it('onboarding concluído: sessão nova volta a nascer na Lista livre (comportamento do veterano)', async () => {
+  it('onboarding concluído: sessão nova continua em Medir', async () => {
     const page = await browser.newPage();
     try {
       await page.addInitScript(() => {

@@ -57,7 +57,10 @@ describe('buildLibraryBackup / parseLibraryBackup — roundtrip', () => {
       ['Sala A', 'Cozinha B']
     );
     // medidas sobrevivem à hidratação
-    assert.equal(parsed.sessions[0].measures.wall_1_length.asBuiltMm, 3000);
+    assert.equal(
+      parsed.sessions[0].measures.wall_1_length.asBuiltMm,
+      sessions[0].measures.wall_1_length.asBuiltMm
+    );
     assert.equal(parsed.meta.total, 2);
     assert.equal(parsed.meta.valid, 2);
   });

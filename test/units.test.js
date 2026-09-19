@@ -292,7 +292,14 @@ describe('export CAD/BIM e sessão com unidades', () => {
     const json = exportCadBimJson(s, steps);
     assert.equal(json.measures.fridge_1_width.as_built_mm, 800);
     assert.equal(json.measures.fridge_1_width.unit_storage, 'mm');
-    assert.ok(json.standards.some((x) => /NBR 6492/i.test(x)));
+    assert.ok(
+      json.standards.some(
+        (x) =>
+          typeof x === 'object' &&
+          /mm/i.test(x.note || '') &&
+          /não constitui declaração de conformidade/i.test(x.note || '')
+      )
+    );
 
     const human = exportHumanReport(s, steps);
     assert.match(human, /Geladeira|Largura|×/);

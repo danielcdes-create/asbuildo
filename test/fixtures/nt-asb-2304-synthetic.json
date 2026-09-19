@@ -1,0 +1,187 @@
+{
+  "_fixture": "SYNTHETIC — original bytes of sess_1789684565338_jfga7qq were not in this workspace. Values are NT-ASB-VALIDACAO-001 summaries only. Raw r1/r2/r3 are omitted (null) where the note did not publish them; they are NOT reconstructed from mean/min/max.",
+  "_source": "NT-ASB-VALIDACAO-001 · obra 2304 · Suíte · Nicho para guarda-roupa",
+  "id": "sess_1789684565338_jfga7qq",
+  "createdAt": "2026-09-17T00:00:00.000Z",
+  "sessionSchemaVersion": 9,
+  "stage": "review",
+  "roomName": "Suíte",
+  "workId": "obra_2304",
+  "workName": "2304",
+  "locationKind": "room",
+  "surveyType": "final",
+  "surveyRevision": 1,
+  "completenessStatus": "field_complete",
+  "collectionStatus": "closed",
+  "documentStatus": "draft",
+  "basicDescription": "Nicho para guarda-roupa. Tubulação visível à direita (sem geometria dimensional).",
+  "surveyorName": "",
+  "datum": {
+    "originNote": "",
+    "originPhotoId": null,
+    "levelMarkMm": null,
+    "levelMarkLabel": ""
+  },
+  "finishedFloorThicknessMm": 80,
+  "finishedFloorStatus": "existing",
+  "workCondition": {
+    "floor": "finished",
+    "pendingFinishes": [],
+    "notes": ""
+  },
+  "activeProjectId": "nicho_2304",
+  "surveyProjects": [
+    {
+      "id": "whole",
+      "name": "Levantamento completo",
+      "kind": "room",
+      "archived": false,
+      "ceiling": "unknown",
+      "mounting": "unknown",
+      "openingCount": 0,
+      "obstacleCount": 0,
+      "notes": "",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    },
+    {
+      "id": "nicho_2304",
+      "name": "Nicho para guarda-roupa",
+      "kind": "niche",
+      "archived": false,
+      "ceiling": "unknown",
+      "mounting": "unknown",
+      "openingCount": 0,
+      "obstacleCount": 0,
+      "notes": "Tubulação visível à direita.",
+      "updatedAt": "2026-09-17T00:00:00.000Z"
+    }
+  ],
+  "surveyScope": {
+    "profileId": "generic",
+    "modules": {
+      "core": true,
+      "fridge": true,
+      "stove": true,
+      "sink": true,
+      "wall_plumb": false
+    },
+    "quantities": {
+      "wall": 4,
+      "width": 1,
+      "door": 1,
+      "window": 1,
+      "fridge": 1,
+      "stove": 1,
+      "sink": 1
+    }
+  },
+  "settings": {
+    "unit": "mm",
+    "locale": "pt-BR",
+    "precisionMm": 1,
+    "toleranceMm": 5,
+    "materialThicknessMm": 118,
+    "edgeBandMm": 0.4,
+    "clearanceMm": 0
+  },
+  "toleranceMm": 5,
+  "interferences": [
+    {
+      "id": "pipe_right",
+      "confirmed": true,
+      "relevant": true,
+      "evidence": "tubulação visível à direita no sketch/foto",
+      "position": "direita",
+      "widthMm": null,
+      "heightMm": null,
+      "depthMm": null,
+      "source": "user"
+    }
+  ],
+  "measures": {
+    "target_nicho_2304_width_2": {
+      "id": "target_nicho_2304_width_2",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "meanMm": 2158.7,
+      "medianMm": 2160,
+      "minMm": null,
+      "maxMm": null,
+      "asBuiltMm": 2160,
+      "adoptedValueMm": 2160,
+      "adoptionMethod": "unknown",
+      "observationLimitation": "summary_only",
+      "missingReason": "importacao_somente_resumo",
+      "spreadMm": null,
+      "status": "ok",
+      "notes": "Largura central resumida no relatório original.",
+      "attachments": []
+    },
+    "target_nicho_2304_height_2": {
+      "id": "target_nicho_2304_height_2",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "meanMm": 2610,
+      "asBuiltMm": 2610,
+      "adoptedValueMm": 2610,
+      "adoptionMethod": "unknown",
+      "observationLimitation": "summary_only",
+      "status": "ok",
+      "notes": "Altura central resumida.",
+      "attachments": []
+    },
+    "target_nicho_2304_diagonal_a": {
+      "id": "target_nicho_2304_diagonal_a",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "asBuiltMm": 3311,
+      "observationLimitation": "summary_only",
+      "status": "ok",
+      "pointsConfirmed": false,
+      "planeConfirmed": false,
+      "attachments": []
+    },
+    "target_nicho_2304_diagonal_b": {
+      "id": "target_nicho_2304_diagonal_b",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "asBuiltMm": 3301,
+      "observationLimitation": "summary_only",
+      "status": "ok",
+      "pointsConfirmed": false,
+      "planeConfirmed": false,
+      "attachments": []
+    },
+    "target_nicho_2304_plumb": {
+      "id": "target_nicho_2304_plumb",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "asBuiltMm": 45,
+      "observationLimitation": "summary_only",
+      "status": "ok",
+      "plumbDirection": null,
+      "attachments": []
+    },
+    "target_nicho_2304_baseboard_depth": {
+      "id": "target_nicho_2304_baseboard_depth",
+      "reading1": null,
+      "reading2": null,
+      "reading3": null,
+      "minMm": 9,
+      "maxMm": 11,
+      "asBuiltMm": 10,
+      "safeMm": 9,
+      "observationLimitation": "summary_only",
+      "geometricRole": "obstacle_extent",
+      "status": "ok",
+      "attachments": []
+    }
+  },
+  "widePhotos": [],
+  "measuresNotes": "D01–D10 observed in original report; this file preserves summaries only."
+}

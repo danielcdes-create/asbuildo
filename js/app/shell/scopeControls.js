@@ -142,16 +142,10 @@ export function createScopeControls(api) {
   }
 
   /**
-   * Reflete o modo de captura (session.guideViewMode) nos 3 botões do
-   * intake e abre/fecha o `<details id="scope-advanced">` — Guiado começa
-   * recolhido (o perfil já decide os módulos; ajuste é opcional), Lista
-   * livre começa aberto (o usuário está aqui pra decidir o escopo),
-   * Profissional começa fechado (não precisa do painel de quantidades — a
-   * geometria vem da sequência, não do escopo avançado). Só chamado em troca
-   * explícita de modo ou repintura inteira do intake — NUNCA a partir de
-   * renderScopeControls(), senão marcar um checkbox dentro do `<details>`
-   * aberto manualmente no modo Guiado o fecharia de novo a cada mudança
-   * (achado ao desenhar F1 — ver PLANO-EVOLUCAO-PLANEJAMENTO.md F1.a).
+   * Reflete o modo de captura (session.guideViewMode) nos botões do intake
+   * (Medir / Profissional). Módulos avançados começam recolhidos — o perfil
+   * já decide o roteiro; na coleta dá para adicionar o que aparecer.
+   * Só chamado em troca explícita de modo ou repintura inteira do intake.
    * @param {'wizard'|'list'|'pro'} mode
    */
   /**
@@ -159,45 +153,41 @@ export function createScopeControls(api) {
    * @param {'wizard'|'list'|'pro'} mode
    */
   function captureModeSummaryText(mode) {
-    if (mode === 'wizard') {
-      return 'Guiado: passo a passo ilustrado — o checklist abaixo define o que pedir.';
-    }
     if (mode === 'pro') {
       return 'Profissional: paredes e ângulos no percurso; o checklist é só o que fica fora dele.';
     }
-    return 'Lista livre: escolha o que medir na hora; pode adicionar elementos em campo.';
+    return 'Medir: lista das medidas; ao abrir um ponto, passo a passo. Adicione o que aparecer no campo.';
   }
 
   function applyCaptureModeToIntake(mode) {
-    const wizardBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-wizard'));
+    const canonical = mode === 'pro' ? 'pro' : 'list';
     const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-list'));
     const proBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-pro'));
-    wizardBtn?.setAttribute('aria-pressed', String(mode === 'wizard'));
-    listBtn?.setAttribute('aria-pressed', String(mode === 'list'));
-    proBtn?.setAttribute('aria-pressed', String(mode === 'pro'));
+    listBtn?.setAttribute('aria-pressed', String(canonical === 'list'));
+    proBtn?.setAttribute('aria-pressed', String(canonical === 'pro'));
     const summary = $('capture-mode-summary');
     if (summary) {
-      summary.textContent = captureModeSummaryText(mode);
+      summary.textContent = captureModeSummaryText(canonical);
       summary.hidden = true;
       summary.classList.add('hidden');
     }
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
     if (details) {
-      details.open = mode === 'list';
+      details.open = false;
       details.hidden = false;
       details.classList.remove('hidden');
     }
-    // Painel de modo: destaque visual do modo ativo
     const panel = $('capture-mode-panel');
     if (panel) {
-      panel.dataset.mode = mode;
+      panel.dataset.mode = canonical;
     }
     renderScopeControls();
   }
 
   /** @param {'wizard'|'list'|'pro'} mode */
   function onSetCaptureModeDom(mode) {
-    if (mode === 'pro' && isFocusedProject(getSession())) return;
+    const nextMode = mode === 'pro' ? 'pro' : 'list';
+    if (nextMode === 'pro' && isFocusedProject(getSession())) return;
     // Sair do Modo Profissional com percurso já inserido esconde TODAS as
     // paredes/aberturas da sequência (o funil volta ao catálogo estático) —
     // nada é apagado, mas na tela some tudo, e em campo isso parece perda
@@ -205,7 +195,7 @@ export function createScopeControls(api) {
     // trocando sem aviso nenhum (achado da revisão adversarial 2026-08-05).
     const session = api.getSession();
     const temPercurso = Array.isArray(session?.proSequence) && session.proSequence.length > 0;
-    if (session?.guideViewMode === 'pro' && mode !== 'pro' && temPercurso) {
+    if (session?.guideViewMode === 'pro' && nextMode !== 'pro' && temPercurso) {
       const ok = window.confirm(
         `Sair do Modo Profissional?\n\nAs ${session.proSequence.length} entrada(s) do percurso ` +
           '(paredes, aberturas e suas medidas) NÃO são apagadas, mas somem da tela e da revisão ' +
@@ -220,7 +210,7 @@ export function createScopeControls(api) {
     // PLANO-PERFIS-MODOS-ELEMENTOS.md F1.4). A troca acontece ANTES de
     // onSetGuideViewMode para que o primeiro render em modo pro já leia o
     // escopo novo.
-    if (mode === 'pro') {
+    if (nextMode === 'pro') {
       const scope = session?.surveyScope;
       if (scope && profileIsInertInPro(scope.profileId)) {
         const prevProfileId = scope.profileId;
@@ -238,8 +228,12 @@ export function createScopeControls(api) {
         });
       }
     }
-    api.guide.onSetGuideViewMode(mode);
-    applyCaptureModeToIntake(mode);
+    const switched = api.guide.onSetGuideViewMode(nextMode);
+    if (switched?.reason === 'storage_failed') {
+      api.showStorageFailedMsg?.();
+      return;
+    }
+    applyCaptureModeToIntake(nextMode);
   }
 
   function renderSurveySketch(containerId, scope, idPrefix) {
@@ -323,31 +317,21 @@ export function createScopeControls(api) {
     const english = loc === 'en-US';
     const mode = session.guideViewMode;
     const copy =
-      mode === 'wizard'
+      mode === 'pro'
         ? {
-            label: english ? 'Initial checklist' : 'Roteiro inicial',
+            label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
             help: english
-              ? 'Sets the measurements requested by the guided survey. Optional adjustments are below.'
-              : 'Define as medidas pedidas no passo a passo. Os ajustes de itens e quantidades são opcionais.',
-            ai: english ? 'Suggest checklist adjustments' : 'Sugerir ajustes no roteiro',
+              ? 'Suggests additional checks. Add walls, openings and their details along the route; confirm other items when collecting.'
+              : 'Sugere verificações complementares. Paredes, aberturas e detalhes são adicionados no percurso; os demais itens são confirmados durante a coleta.',
+            ai: english ? 'Suggest additional items' : 'Sugerir itens complementares',
           }
-        : mode === 'pro'
-          ? {
-              label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
-              help: english
-                ? 'Suggests additional checks. Add walls, openings and their details along the route; confirm other items when collecting.'
-                : 'Sugere verificações complementares. Paredes, aberturas e detalhes são adicionados no percurso; os demais itens são confirmados durante a coleta.',
-              ai: english ? 'Suggest additional items' : 'Sugerir itens complementares',
-            }
-          : {
-              label: english
-                ? 'Suggestion reference (optional)'
-                : 'Referência para sugestões (opcional)',
-              help: english
-                ? 'Organizes suggested items. Choose and add what exists during collection; suggested counts do not confirm presence.'
-                : 'Organiza os itens sugeridos. Escolha e adicione o que existe durante a coleta; as quantidades sugeridas não confirmam presença.',
-              ai: english ? 'Suggest items to check' : 'Sugerir itens para conferir',
-            };
+        : {
+            label: english ? 'What to measure' : 'O que medir',
+            help: english
+              ? 'Organizes suggested items. Choose and add what exists during collection; suggested counts do not confirm presence.'
+              : 'Organiza os itens sugeridos. Escolha e adicione o que existe durante a coleta; as quantidades sugeridas não confirmam presença.',
+            ai: english ? 'Suggest items to check' : 'Sugerir itens para conferir',
+          };
     const label = $('scope-profile-label');
     if (label) label.textContent = copy.label;
     for (const id of ['scope-mode-help', 'profile-mode-help']) {

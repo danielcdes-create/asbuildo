@@ -90,12 +90,12 @@ test('DOM real: conectar, confirmar referência, medir e cancelar pelo botão do
       const session = {
         ...createSession({ profileId: 'essential' }),
         stage: 'guided_measure',
-        guideViewMode: 'wizard',
+        guideViewMode: 'list',
         roomName: 'Cômodo de ensaio D9',
         currentStepId: 'wall_1_length',
       };
       const stepIndex = stepsForSession(session).findIndex((step) => step.kind === 'measure');
-      ctx.store.setState({ session, stepIndex });
+      ctx.store.setState({ session, stepIndex, guideListSubview: 'form' });
       ui.setStageVisibility();
       window.remoteBrowserTest = {
         ctx,

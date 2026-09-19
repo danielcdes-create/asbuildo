@@ -6,6 +6,9 @@
 import { PROFILES } from './profiles.js';
 import { SURVEY_GEOMETRY_RULES } from './wallFrame.js';
 
+/** Versão pinada do prompt de croqui de escopo (Imagine). */
+export const SCOPE_LINE_DRAWING_PROMPT_VERSION = 'scope-line-drawing-v1';
+
 /** Prompt de edição de imagem (Grok Imagine) — intent do usuário em campo. */
 export const LINE_DRAWING_PROMPT = `${SURVEY_GEOMETRY_RULES}
 Transform the uploaded photograph into a pure black-and-white architectural line drawing of professional as-built survey quality. Use only clean, precise thin black outlines on a pure white background. Strictly preserve the exact original camera perspective, vanishing points, proportions, spatial relationships, and all geometric details without any distortion, artistic interpretation, or alteration.

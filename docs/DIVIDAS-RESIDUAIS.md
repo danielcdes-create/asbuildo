@@ -11,7 +11,7 @@ Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md
 
 ## Pendências abertas (2026-09-04)
 
-P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. Decisões adiadas D2/D3 só com pedido do dono.
+P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono.
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -128,7 +128,7 @@ Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGEN
 5) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
 —) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial, Funnel
 —) Trena BLE no PWA: Chrome PC + WebAPK celular (Tailscale HTTPS, 2026-08-31)
-—) Decisões adiadas (D2 modos, D3 tolerância por usuário): só com feedback de campo
+—) D2 Medir unificado **feito 19/09/2026**. D3 (tolerância por usuário): só com pedido do dono.
 ```
 
 ---

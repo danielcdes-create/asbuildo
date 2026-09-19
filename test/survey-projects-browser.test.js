@@ -44,10 +44,11 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.selectOption('#location-kind', 'work');
     assert.match(await page.locator('label[for="room-name"]').textContent(), /levantamento geral/);
     await page.selectOption('#location-kind', 'room');
-    await page.click('#survey-project-create summary');
-    await page.fill('#survey-project-new-name', 'Cortina da suíte');
-    await page.selectOption('#survey-project-kind', 'curtain');
-    await page.click('#survey-project-add');
+    assert.equal(await page.locator('#survey-project-objective').isVisible(), true);
+    assert.equal(await page.locator('#survey-project-select').isVisible(), false);
+    await page.selectOption('#survey-project-objective', 'curtain');
+    assert.equal(await page.locator('#survey-project-name').inputValue(), 'Cortina de tecido');
+    await page.fill('#survey-project-name', 'Cortina da suíte');
     await page.selectOption('#survey-project-ceiling', 'recess');
     await page.selectOption('#survey-project-mounting', 'ceiling');
     await page.fill('#survey-project-obstacles', '2');
@@ -87,7 +88,11 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     assert.equal(await page.locator('#survey-project-select').inputValue(), id);
     assert.equal(await page.locator('#survey-project-obstacles').inputValue(), '2');
     const saved = await page.evaluate(() => window.projectTest.ctx.store.getState().session);
-    assert.ok(Object.values(saved.measures).some((m) => m.asBuiltMm === 3000));
+    assert.ok(
+      Object.values(saved.measures).some(
+        (m) => m.asBuiltMm != null && Math.abs(Number(m.asBuiltMm) - 3000) < 1
+      )
+    );
     await page.click('#survey-project-archive');
     assert.equal(await page.locator('#survey-project-select').inputValue(), 'whole');
     await page.selectOption('#survey-project-select', id);
@@ -106,6 +111,41 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     assert.deepEqual(clipped, []);
     await page.screenshot({ path: 'artifacts/hierarquia-projeto-celular.png', fullPage: true });
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Novo cômodo already asks for the survey purpose on the first project', async () => {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({
+      serviceWorkers: 'block',
+      viewport: { width: 360, height: 800 },
+    });
+    await page.route('**/js/app.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
+      })
+    );
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.projectTest);
+    await page.evaluate(() => document.getElementById('onboarding-dialog')?.close?.());
+    await page.click('#btn-open-home');
+    await page.waitForSelector('#panel-home:not(.hidden)');
+    await page.click('#btn-new-environment');
+    await page.waitForSelector('#new-env-dialog:not(.hidden)');
+    await page.fill('#new-env-name', 'Suíte');
+    await page.selectOption('#new-env-kind', 'niche');
+    assert.equal(await page.locator('#new-env-mode-pro').isDisabled(), true);
+    await page.click('#btn-new-env-confirm');
+    await page.waitForSelector('#panel-intake:not(.hidden)');
+    assert.match(await page.locator('#survey-project-kind-readonly').innerText(), /guarda-roupa/i);
+    assert.match(await page.locator('#topbar-survey-project-name').innerText(), /guarda-roupa/i);
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

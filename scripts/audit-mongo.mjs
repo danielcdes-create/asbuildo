@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDotEnv } from '../js/domain/aiConfig.js';
 import { isSafeImageDataUrl } from '../js/domain/mediaPolicy.js';
+import { joinMeasurementMedia } from './measurement-media-chunks.mjs';
 import { resolveCanonicalMeasureId } from '../js/domain/measureIds.js';
 import {
   COLLECTIONS,
@@ -180,12 +181,24 @@ export async function auditMongo(db) {
       );
       if (row) {
         referenced.add(row._id);
-        if (
-          row.sha256 !== asset.sha256 ||
-          createHash('sha256')
-            .update(Buffer.from(row.dataUrl?.split(',')[1] || '', 'base64'))
-            .digest('hex') !== asset.sha256
-        )
+        let bytesHash = '';
+        try {
+          const dataUrl =
+            row.storage === 'chunks-v1'
+              ? joinMeasurementMedia(
+                  row,
+                  (rows.mediaChunks || []).filter(
+                    (chunk) => chunk.sessionId === row.sessionId && chunk.assetId === row.assetId
+                  )
+                )
+              : row.dataUrl;
+          bytesHash = createHash('sha256')
+            .update(Buffer.from(String(dataUrl || '').split(',')[1] || '', 'base64'))
+            .digest('hex');
+        } catch {
+          bytesHash = '';
+        }
+        if (row.sha256 !== asset.sha256 || bytesHash !== asset.sha256)
           report.findings.push({ kind: 'measurement_asset_hash_mismatch', id: row._id });
       } else
         report.findings.push({
@@ -279,7 +292,18 @@ export async function auditMongo(db) {
       report.findings.push({ kind: 'orphan_media', id: row._id, sessionId: row.sessionId });
     else if (!referenced.has(row._id))
       report.findings.push({ kind: 'unreferenced_media', id: row._id, sessionId: row.sessionId });
-    if (!isSafeImageDataUrl(row.dataUrl))
+    if (row.storage === 'chunks-v1') {
+      try {
+        joinMeasurementMedia(
+          row,
+          (rows.mediaChunks || []).filter(
+            (chunk) => chunk.sessionId === row.sessionId && chunk.assetId === row.assetId
+          )
+        );
+      } catch {
+        report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
+      }
+    } else if (!isSafeImageDataUrl(row.dataUrl))
       report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
     else {
       const bytes = Buffer.from(
@@ -294,6 +318,18 @@ export async function auditMongo(db) {
           actual: row.byteLength,
         });
     }
+  }
+  for (const chunk of (rows.mediaChunks || []).filter(isRecord)) {
+    const parent = [...media.values()].find(
+      (row) => row.sessionId === chunk.sessionId && row.assetId === chunk.assetId
+    );
+    if (!parent)
+      report.findings.push({
+        kind: 'orphan_media_chunk',
+        id: chunk._id,
+        sessionId: chunk.sessionId,
+        assetId: chunk.assetId,
+      });
   }
   const projects = new Map(rows.projects.filter(isRecord).map((row) => [row._id, row]));
   for (const project of projects.values()) {

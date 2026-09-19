@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { auditMongo } from '../scripts/audit-mongo.mjs';
 import { VALIDATORS, INDEXES } from '../scripts/ensure-mongo.mjs';
 import {
@@ -10,6 +11,10 @@ import {
   snapshotToMongoDoc,
   mediaDocId,
 } from '../scripts/mongo-documents.mjs';
+import {
+  splitMeasurementMedia,
+  joinMeasurementMedia,
+} from '../scripts/measurement-media-chunks.mjs';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
 
 const PNG =
@@ -260,6 +265,51 @@ describe('auditoria MongoDB somente leitura', () => {
     );
     assert.equal(joinSessionFromMongo(split.sessionDoc, []).clarifiedPhotos[0].id, 'clar_missing');
     assert.equal(report.ok, false);
+    assert.deepEqual(db.mutations, []);
+  });
+
+  it('chunks-v1 com dataUrl vazio e chunks válidos não é invalid_media_bytes', async () => {
+    const session = measuredSession();
+    session.widePhotos = [photo('wide_chunked')];
+    const split = splitSessionForMongo(session, {
+      projectId: 'proj_chunk_ok',
+      projectName: 'Casa',
+    });
+    const base = split.media.find((item) => item.kind === 'wide');
+    assert.ok(base);
+    const bytes = Buffer.from(String(base.dataUrl).split(',')[1] || '', 'base64');
+    const row = {
+      ...base,
+      assetId: 'wide_chunked',
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      byteLength: bytes.length,
+    };
+    const { metadata, chunks } = splitMeasurementMedia(row);
+    assert.equal(metadata.dataUrl, '');
+    assert.equal(metadata.storage, 'chunks-v1');
+    assert.equal(joinMeasurementMedia(metadata, chunks).startsWith('data:image/'), true);
+    const data = {
+      sessions: [split.sessionDoc],
+      media: split.media.map((item) => (item._id === row._id ? metadata : item)),
+      mediaChunks: chunks,
+      projects: [projectDocFromSessions('proj_chunk_ok', 'Casa', [split.sessionDoc])],
+      snapshots: [],
+      catalog: [{ _id: 'custom_profiles', items: [], updatedAt: new Date() }],
+    };
+    const db = readonlyDb(data);
+    const report = await auditMongo(db);
+    assert.equal(
+      report.findings.some(
+        (finding) => finding.kind === 'invalid_media_bytes' && finding.id === metadata._id
+      ),
+      false,
+      JSON.stringify(report.findings)
+    );
+    assert.equal(
+      report.findings.some((finding) => finding.kind === 'invalid_media_bytes'),
+      false,
+      JSON.stringify(report.findings)
+    );
     assert.deepEqual(db.mutations, []);
   });
 });

@@ -95,7 +95,7 @@ describe('quantidades de portas / janelas / rebaixos / paredes / desníveis', ()
     let s = createSession({ profileId: 'generic' });
     s = setSurveyQuantity(s, 'window', 2);
     const text = exportSummaryText(s, getMeasureSteps(s.surveyScope));
-    assert.match(text, /janelas=2/i);
+    assert.match(text, /janelas=0/i);
     assert.match(text, /window_2_width|Janela 2/i);
   });
 

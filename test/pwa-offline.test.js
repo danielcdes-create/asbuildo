@@ -162,11 +162,14 @@ describe('PWA offline e atualização', () => {
           timeout: PWA_TIMEOUT_MS,
         });
         await waitForController(page);
+        await page.keyboard.press('Escape');
         await page.evaluate(
           async ({ photo }) => {
             const { createSession, setBasicDescription, setWidePhoto } =
               await import('/js/domain/session.js');
             const { saveSessionToLibrary } = await import('/js/domain/sessionLibrary.js');
+            const { markOnboardingCompleted } = await import('/js/domain/fieldPrefs.js');
+            markOnboardingCompleted();
             let session = createSession({ profileId: 'essential' });
             session = setBasicDescription(session, 'Cozinha offline E2E');
             session = setWidePhoto(session, photo, 'offline.png');

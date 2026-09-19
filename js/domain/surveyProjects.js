@@ -121,12 +121,7 @@ export function selectSurveyProject(session, id) {
     ...saved,
     activeProjectId: id,
     currentStepId: next.currentStepId || null,
-    guideViewMode:
-      next.kind === 'room'
-        ? next.guideViewMode || 'list'
-        : next.guideViewMode === 'wizard'
-          ? 'wizard'
-          : 'list',
+    guideViewMode: next.kind === 'room' && next.guideViewMode === 'pro' ? 'pro' : 'list',
     stage: 'intake',
   };
 }
@@ -145,6 +140,15 @@ export function restoreSurveyProject(session, id) {
       p.id === id ? { ...p, archived: false, updatedAt: nextStamp(p.updatedAt) } : p
     ),
   };
+}
+
+/** First-purpose choice: keep the full survey, or open a focused project as the active one. */
+export function beginSurveyProject(session, kind, name = '') {
+  if (kind === 'room') return selectSurveyProject(session, 'whole');
+  return addSurveyProject(session, {
+    name: clean(name) || PROJECT_KINDS[kind],
+    kind,
+  });
 }
 
 export function addSurveyProject(session, { name, kind }) {
@@ -235,9 +239,9 @@ export function projectReviewWarnings(session) {
 }
 
 /** Each position is an independent measured point, with its own three real readings. */
-export function projectSteps(session) {
-  const p = activeSurveyProject(session);
-  if (p.kind === 'room') return null;
+export function projectSteps(session, project = null) {
+  const p = project || activeSurveyProject(session);
+  if (!p || p.kind === 'room') return project ? [] : null;
   const fields = [];
   const add = (key, title, how) => fields.push([key, title, how]);
   const triple = (key, title, positions) =>
@@ -395,6 +399,14 @@ export function projectSteps(session) {
     defaultFace: 'int',
     image: null,
   }));
+}
+
+/** Catálogo de auditoria/export: todos os alvos do local, inclusive arquivados. */
+export function allFocusedProjectSteps(session) {
+  const state = normalizeProjectState(session);
+  return state.surveyProjects
+    .filter((row) => row.kind !== 'room')
+    .flatMap((row) => projectSteps(session, row));
 }
 
 export function projectReportContext(session) {

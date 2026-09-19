@@ -11,7 +11,6 @@ import {
   OPTIONAL_UNTIL_OPTIN_KINDS,
   hasOptedIntoSurveyKind,
 } from '../domain/session.js';
-import { buildTradeCompleteness } from '../domain/surveyDocument.js';
 import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
 import { infoTipPair } from './infoTips.js';
 
@@ -132,10 +131,6 @@ export function renderFreeGuideList(ctx) {
   const allSteps = typeof ctx.steps === 'function' ? ctx.steps() : [];
   const prepSteps = allSteps.filter((s) => PREP_SECTIONS.has(s.section));
   const { sections } = buildFullMeasureChecklist(session, ctx.measureSteps());
-  const trade = buildTradeCompleteness(session, ctx.measureSteps());
-  const requiredIds = new Set(
-    trade.items.filter((it) => !it.ok && it.stepId).map((it) => it.stepId)
-  );
   const empty = !sections.length && !prepSteps.length;
 
   const openAttr = ctx.proMode ? '' : ' open';
@@ -150,22 +145,6 @@ export function renderFreeGuideList(ctx) {
         <span class="free-guide-row-title">${escapeHtml(s.title)}</span>
       </li>`
           )
-          .join('')}</ul>
-      </details>`
-    : '';
-
-  const requiredItems = trade.items.filter((it) => !it.ok);
-  const requiredHtml = requiredItems.length
-    ? `<details class="free-guide-section free-guide-required" open>
-        <summary>Obrigatório para planejar (${requiredItems.length})</summary>
-        <ul class="free-guide-list-items">${requiredItems
-          .map((it) => {
-            const sid = it.stepId || requiredIds.values().next().value || '';
-            return `<li class="free-guide-row" data-step-id="${escapeHtml(it.stepId || sid)}" role="button" tabindex="0">
-        <span class="tag tag-missing">Falta</span>
-        <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
-      </li>`;
-          })
           .join('')}</ul>
       </details>`
     : '';
@@ -199,7 +178,7 @@ export function renderFreeGuideList(ctx) {
   // em uma lista de obrigações e ainda crescia a cada perfil.
   const presenceHtml = '';
   const extrasReady = !ctx.proMode || sessionHasProWall(session);
-  const prerequisitesHtml = prepHtml + requiredHtml;
+  const prerequisitesHtml = prepHtml;
   if (prerequisitesHost) prerequisitesHost.innerHTML = prerequisitesHtml;
   host.innerHTML =
     emptyHtml +
@@ -210,7 +189,10 @@ export function renderFreeGuideList(ctx) {
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
   rowHosts.forEach((rowHost) =>
     rowHost.querySelectorAll('.free-guide-row').forEach((el) => {
-      const go = () => onOpenStep(el.getAttribute('data-step-id') || '');
+      const go = () => {
+        const stepId = el.getAttribute('data-step-id') || '';
+        if (stepId) onOpenStep(stepId);
+      };
       el.addEventListener('click', go);
       el.addEventListener('keydown', (ev) => {
         const key = /** @type {KeyboardEvent} */ (ev).key;

@@ -16,7 +16,7 @@
 | **Obra** | Imóvel do cliente | Casa Silva, Apt 302 |
 | **Cômodo** | Unidade que você está medindo agora | Cozinha, Salinha, Banheiro social |
 | **Projeto** | Objetivo completo ou específico no local | Nicho, parede, armário sob pia, cortina, persiana |
-| **Como medir** | Fluxo de coleta (workflow) | Guiado · Lista livre · Profissional |
+| **Como medir** | Fluxo de coleta (workflow) | Medir · Profissional |
 | **Checklist** | Roteiro de pontos (perfil + módulos) | Essencial, Cozinha isolada, Rebaixo/gesso, Cortinas… |
 | **Notas do local** | Texto livre opcional | “Janela na parede do fundo” |
 
@@ -24,7 +24,7 @@ Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico�
 
 Em **Abrangência do local**, escolha **Obra inteira** para uma coleta geral sem cadastrar cômodos separados. Isso não combina cômodos já existentes nem fecha uma planta do imóvel. Para detalhe por ambiente, cadastre cada cômodo.
 
-Todo local começa com **Levantamento completo**. Use **+ Novo projeto neste local** para criar um alvo e retome pelo seletor. Nicho coleta larguras, alturas e profundidades em várias posições, diagonais, prumo e rodapé; parede coleta o trecho; sob pia acrescenta face inferior da pedra, cuba, sifão, tubulações e apoios. Cortinas/persianas incluem pé-direito, largura, vãos, obstáculos e espaço para fixação/recolhimento. Informe quantos vãos e obstáculos existem; 0 significa nenhum. Cada ponto pede três leituras reais, sem copiar valores de fotos.
+No Escopo (e no diálogo **Novo cômodo**), escolha o **objetivo** já no primeiro projeto: levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana. Depois, **+ Novo projeto neste local** acrescenta outro alvo; retome pelo seletor. Nicho coleta larguras, alturas e profundidades em várias posições, diagonais, prumo e rodapé; parede coleta o trecho; sob pia acrescenta face inferior da pedra, cuba, sifão, tubulações e apoios. Cortinas/persianas incluem pé-direito, largura, vãos, obstáculos e espaço para fixação/recolhimento. Informe quantos vãos e obstáculos existem; 0 significa nenhum. Cada ponto pede três leituras reais, sem copiar valores de fotos.
 
 **Forro:** indique não conferido, sem forro, forro sem cortineiro, cortineiro existente ou futuro. Forro existente pede altura até sua face inferior; cortineiro existente pede comprimento, largura e profundidade livres em várias posições. Valores futuros ficam nas notas como **PREVISTO**, com nova conferência após execução. Anote teto estrutural, suporte/ reforço confirmado ou desconhecido, comando/motor, energia e manutenção. Gesso não comprova capacidade de fixação. Marque instalação no vão, fora do vão ou no teto.
 
@@ -85,7 +85,7 @@ Com o PC no atalho e o WebAPK aberto o sync é **automático** (sobe ao gravar, 
 2. No diálogo **Novo cômodo**:
    - obra (já preenchida ou avulso),  
    - **nome do cômodo** (obrigatório — chips Cozinha/Banheiro/…),  
-   - **como medir** (3 cards — ver §4).  
+   - **como medir** (2 cards — ver §4).  
 3. **Criar cômodo**.
 
 Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
@@ -95,20 +95,19 @@ Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 Ordem na tela:
 
 1. **Onde estou medindo** — obra + nome do cômodo (pode ajustar).
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Guiado / Lista / Profissional.
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
 3. **Notas do local** — opcional.
 4. **Como medir este cômodo** — painel compacto (ajuste se mudou de ideia).
-5. **Organizar a coleta** — Roteiro inicial no Guiado; Referência para sugestões na Lista livre; Itens complementares no Profissional. Ajustar módulos e quantidades aparece somente no Guiado. Os outros modos adicionam os elementos durante a coleta.
+5. **Organizar a coleta** — **O que medir** no modo Medir; Itens complementares no Profissional. Módulos avançados começam recolhidos; na coleta dá para adicionar o que aparecer.
 6. **Sugestões pelas fotos (opcional)** — seção recolhida; **Revisar sugestões** aparece quando há mudanças aplicáveis. A análise automática não aplica a proposta. Roteiros personalizados ficam em uma seção própria.
 
-O croqui da convenção P1…N aparece nos três modos como exemplo da numeração. A planta real do Profissional usa as paredes coletadas.
+O croqui da convenção P1…N aparece nos dois modos como exemplo da numeração. A planta real do Profissional usa as paredes coletadas.
 
 ### 3.4 Medir (aba 2)
 
-- **Guiado:** passo a passo (segurança → convenção → pontos). **Confirmar e avançar** (ou Próxima) abre a próxima medida no topo da tela.
-- **Lista livre:** toque o ponto que quiser; a coleta abre no topo da tela. “+ Adicionar elemento” se faltar algo.
+- **Medir:** toque o ponto na lista; a coleta abre no topo da tela. **Confirmar** (ou Próxima da lista) abre o próximo ponto. “+ Adicionar elemento” se faltar algo. Preparação e segurança ficam no topo da lista.
 - **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; a coleta do comprimento abre no topo. Depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. Se o cômodo **não fecha** (cozinha em U integrada à sala, L, vão para outro ambiente), toque **Ambiente aberto** — o vão até a entrada não é parede. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).
-- Nos três modos, páginas e coletas começam **no topo**, sem abrir o teclado automaticamente. Salvar ou atualizar a mesma tela mantém sua posição. Atalhos abrem no início da seção escolhida. Ajuda, diálogos e fotos também reabrem no início do conteúdo.
+- Nos dois modos, páginas e coletas começam **no topo**, sem abrir o teclado automaticamente. Salvar ou atualizar a mesma tela mantém sua posição. Atalhos abrem no início da seção escolhida. Ajuda, diálogos e fotos também reabrem no início do conteúdo.
 - Em **Fotos desta etapa**, o cartão **Foto recomendada** sugere vistas conforme o item e informa cobertura ausente, parcial ou atingida. A recomendação ajuda a documentar; não aprova a medida nem avalia nitidez.
 - Câmera/galeria vinculam a foto à etapa aberta e usam o título da etapa como legenda. Em **NÃO MEDIDO** ou restrição da pia, a referência da foto pode ser preenchida automaticamente; confira o texto antes de registrar.
 - Abra a miniatura para editar. **Mão, Pino, Seta, Cota, Caixa, Texto e Traço** ficam numa barra horizontal no celular. **Cotar** vincula uma medida válida e permite ajustar/confirmar as pontas; cada fundo (original ou croqui) mantém sua própria posição.
@@ -122,7 +121,7 @@ O croqui da convenção P1…N aparece nos três modos como exemplo da numeraç�
 - Spread alto no mesmo ponto: reconverja **ou** “Aceitar assim mesmo” (fica ressalva nos exports).
 - Opcional: **🎤 Falar leitura** (Chrome). Confirme o mm na tela antes de gravar. O áudio vai à nuvem Google — o app pede consentimento. Chrome de campo (voz / trena / Pro) é pt-BR.
 - Opcional: **📡 Trena** conecta a D9 Pro (no seletor, **TY**; unidade ensaiada: **DC:23:52:71:90:FF**). O botão físico MEASURE preenche a próxima leitura vazia. No perfil compatível, abra **Medir com a D9 Pro pelo app**, confira a referência no visor, apoie a trena e toque **Medir pelo app**: a aquisição leva cerca de 9 segundos. Cada ponto exige novo preparo/toque. O indicador acompanha o ciclo. As orientações ficam em **Como medir com a trena**.
-- **Preparação e segurança** e **Obrigatório para planejar** aparecem antes da coleta. Ajuda adicional fica em “i” ou frases clicáveis. Pendências têm fonte vermelha; paredes, piso, rodapé, gesso e instalações mantêm suas próprias cores nos desenhos.
+- **Preparação e segurança** aparece antes da coleta. Tipo de medição, estado do piso e notas de origem ficam no **Escopo**. Ajuda adicional fica em “i” ou frases clicáveis. Pendências têm fonte vermelha; paredes, piso, rodapé, gesso e instalações mantêm suas próprias cores nos desenhos.
 - **Valor calculado** é a prévia das leituras. Ao abrir a câmera, galeria ou editor, trios completos passam pelo salvamento/validação. A mensagem **Foto salva** confirma a foto; a disponibilidade da cota depende da medida atual. O croqui gerado por xAI é apoio visual e deve ser conferido; não fornece medidas pela escala da imagem.
 
 ### 3.5 Revisão (aba 3)
@@ -147,20 +146,18 @@ Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já c
 
 | Modo | Use quando | Não use quando |
 |------|------------|----------------|
-| **Guiado** | 1ª vez no app / no cômodo; quer roteiro ilustrado | Já sabe o que falta e quer pular |
-| **Lista livre** | Já conhece o cômodo; quer ordem livre de toque | Precisa de ângulos reais de parede |
+| **Medir** | Checklist do cômodo; ordem livre de toque; 1ª visita ou já conhece o local | Precisa de ângulos reais de parede |
 | **Profissional** | Polígono fora do retângulo; ambiente aberto (U / integrado); quer planta com ângulos reais | Só quer checklist rápido de 22 pontos |
 
-- Guiado ⟷ Lista livre: troca a qualquer momento **sem perder medidas**.
 - Sair do **Profissional** com percurso já inserido: o app **confirma**; nada é apagado, mas o percurso some da tela até você voltar ao Pro.
 
-**Default:** primeiro uso do navegador → Guiado; depois do onboarding → Lista livre.
+**Default:** sessão nova → Medir.
 
 ---
 
 ## 5. Convenção de numeração (não negociar)
 
-Vale em **Guiado e Lista livre**. No **Profissional**, a ordem das paredes é a do percurso que você inserir (ângulos reais).
+Vale no modo **Medir**. No **Profissional**, a ordem das paredes é a do percurso que você inserir (ângulos reais).
 
 1. **Origem:** batente interno da porta de entrada (ou canto marcado com fita).
 2. **Planta:** perímetro **anti-horário** → Parede 1, Porta 1, Janela 1…

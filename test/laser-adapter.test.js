@@ -671,7 +671,12 @@ describe('guia — botão Trena preenche r1', () => {
     const prevWindow = globalThis.window;
     globalThis.window = /** @type {any} */ ({ isSecureContext: true });
     const store = createAppStore({
-      session: { ...createSession({ profileId: 'essential' }), guideViewMode: 'wizard' },
+      session: {
+        ...createSession({ profileId: 'essential' }),
+        guideViewMode: 'list',
+        stage: 'guided_measure',
+      },
+      guideListSubview: 'form',
     });
     /** @type {null | ((r: { ok: true, mm: number }) => void)} */
     let deliver = null;

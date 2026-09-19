@@ -40,14 +40,9 @@ import {
 /** @returns {AppState} */
 function createInitialAppState() {
   return {
-    // Primeiro uso do navegador (onboarding pendente) nasce no Guiado;
-    // depois disso vale o default de domínio ('list') — ver sessionHelpers.
     session: createSessionWithFirstRunDefaults(),
     stepIndex: 0,
-    // Efêmero (não persiste em session/localStorage, sempre 'menu' num F5
-    // novo): qual sub-tela do Modo Livre (session.guideViewMode==='list')
-    // está visível agora — a lista ou o formulário de uma medida aberta.
-    // Só importa quando guideViewMode==='list'; ignorado em modo 'wizard'.
+    // Efêmero: lista vs formulário do Medir unificado (`list`) e do Pro.
     guideListSubview: 'menu',
     library: { activeId: null, entries: [] },
     lastAiAnalysis: null,

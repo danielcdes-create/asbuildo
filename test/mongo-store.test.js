@@ -26,6 +26,11 @@ function matchFilter(filter, doc) {
   } else if (filter._id !== undefined) {
     if (doc._id !== filter._id) return false;
   }
+  if (filter.assetId && typeof filter.assetId === 'object' && filter.assetId.$nin) {
+    if (filter.assetId.$nin.includes(doc.assetId)) return false;
+  } else if (filter.assetId !== undefined) {
+    if (doc.assetId !== filter.assetId) return false;
+  }
   if (
     filter.projectId &&
     typeof filter.projectId === 'object' &&
@@ -495,6 +500,29 @@ describe('mongo-store atomicidade e metadados', () => {
     const project = await store.db.collection('projects').findOne({ _id: 'proj_created_order' });
     assert.equal(project.createdAt.toISOString(), '2024-01-01T00:00:00.000Z');
     assert.equal(project.roomCount, 2);
+  });
+
+  it('PUT remove chunks cujo assetId não está mais no media', async () => {
+    const db = memoryDb();
+    const target = revisionAwareStore(await createMongoStore({ db }));
+    const session = createSession();
+    session.roomName = 'Chunks';
+    assert.equal(
+      (await target.putSession({ ...buildSessionFile(session), expectedServerRevision: 0 })).ok,
+      true
+    );
+    db.maps.mediaChunks.set('orphan-chunk', {
+      _id: 'orphan-chunk',
+      sessionId: session.id,
+      assetId: 'missing-asset',
+      seq: 0,
+      payload: Buffer.from('x'),
+    });
+    assert.equal(
+      (await target.putSession({ ...buildSessionFile(session), expectedServerRevision: 1 })).ok,
+      true
+    );
+    assert.equal(db.maps.mediaChunks.has('orphan-chunk'), false);
   });
 });
 

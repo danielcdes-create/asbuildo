@@ -162,7 +162,7 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
       await page.evaluate(() => window.navigationTest.ctx.store.getState().proPendingAction),
       null
     );
-    for (const mode of ['wizard', 'list']) {
+    for (const mode of ['list']) {
       await page.evaluate(async (mode) => {
         const { createSession, setWidePhoto, recordTripleMeasure } =
           await import('/js/domain/session.js');

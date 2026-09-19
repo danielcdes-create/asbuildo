@@ -1,7 +1,15 @@
 import { restoreLocalMedia } from './localMediaCodec.js';
 import { normalizeCanonicalMeasureFields } from './sessionMeasures.js';
 import { normalizeSurveyPoints, normalizeSurveyPointConflicts } from './surveyPoints.js';
-import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
+import { normalizeProjectState } from './surveyProjects.js';
+import { normalizeGuideViewMode } from './sessionStages.js';
+import {
+  BASIC_DESCRIPTION_MAX,
+  ROOM_NAME_MAX,
+  SURVEYOR_NAME_MAX,
+  WORK_NAME_MAX,
+  clampSurveyText,
+} from './textLimits.js';
 // @ts-check
 /**
  * Sessão de as-built: gate foto ampla + descrição → guia de medidas.
@@ -61,6 +69,19 @@ import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
  *   hostWallId?: string|null,
  *   swing?: import('./surveyDocument.js').DoorSwing|null,
  *   planeKind?: import('./surveyDocument.js').PlaneKind|null,
+ *   geometricRole?: string|null,
+ *   adoptedValueMm?: number|null,
+ *   adoptionMethod?: string|null,
+ *   adoptionReason?: string|null,
+ *   uncertaintyStatus?: string,
+ *   observationLimitation?: string|null,
+ *   spreadException?: object|null,
+ *   repeatRuleStatus?: string,
+ *   plumbBaseHeightMm?: number|null,
+ *   projectDerivation?: object,
+ *   missingReason?: string|null,
+ *   pointsConfirmed?: boolean,
+ *   planeConfirmed?: boolean,
  * }} MeasureEntry
  * @typedef {{
  *   id: string,
@@ -98,7 +119,7 @@ import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
  *   unitWarnings: string[],
  *   auditLog: import('./audit.js').AuditFinding[],
  *   currentStepId: string|null,
- *   guideViewMode: 'wizard'|'list'|'pro',
+ *   guideViewMode: 'list'|'pro',
  *   optedSurveyKinds?: string[],
  *   proSequence: import('./proSequence.js').ProSequenceItem[],
  *   proSequenceRemovedIds: string[],
@@ -121,6 +142,18 @@ import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
  *   surveyRevision?: number,
  *   completenessStatus?: import('./surveyDocument.js').CompletenessStatus,
  *   surveyedAt?: string|null,
+ *   frozenRevisionId?: string|null,
+ *   frozenIssuedAt?: string|null,
+ *   frozenSnapshot?: object|null,
+ *   documentRevisions?: object[],
+ *   documentStatus?: string,
+ *   collectionStatus?: string,
+ *   technicalReviewStatus?: string,
+ *   technicalReviewPurpose?: string|null,
+ *   technicalReviewResponsible?: string|null,
+ *   evaluationRevisionId?: string|null,
+ *   previousFrozenRevision?: object|null,
+ *   lastInvalidation?: object|null,
  * }} Session
  * @typedef {{
  *   id: string,
@@ -136,6 +169,13 @@ import { normalizeProjectState, isFocusedProject } from './surveyProjects.js';
  *   sourceImageId?: string|null,
  *   fileName: string,
  *   addedAt: string,
+ *   resultHash?: string,
+ *   generation?: {
+ *     provider: 'xai',
+ *     promptVersion: string,
+ *     modelRequested?: string,
+ *     createdAt: string,
+ *   },
  * }} ClarifiedPhoto
  * @typedef {{
  *   id: string,
@@ -434,10 +474,8 @@ export function createSession(opts = {}) {
     unitWarnings: [],
     auditLog: [],
     currentStepId: null,
-    // Sessões novas já abrem em Lista livre (Modo Livre) — ataca direto o
-    // receio de ordem fixa não bater com o campo real. Sessões restauradas
-    // do storage sem este campo (dados legados) usam 'wizard' em
-    // hydrateSession, preservando o comportamento de antes desta feature.
+    // D2: Medir unificado (lista + formulário). 'wizard' legado hidrata para
+    // 'list'. Profissional continua paralelo.
     guideViewMode: 'list',
     optedSurveyKinds: [],
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
@@ -485,9 +523,26 @@ export function hydrateSession(raw, opts = {}) {
     settings,
     surveyScope,
     roomType: surveyScope.profileId,
-    roomName: typeof source.roomName === 'string' ? source.roomName : base.roomName || '',
-    basicDescription:
+    roomName: clampSurveyText(
+      typeof source.roomName === 'string' ? source.roomName : base.roomName || '',
+      ROOM_NAME_MAX
+    ),
+    basicDescription: clampSurveyText(
       typeof source.basicDescription === 'string' ? source.basicDescription : base.basicDescription,
+      BASIC_DESCRIPTION_MAX
+    ),
+    surveyorName: clampSurveyText(
+      typeof source.surveyorName === 'string' ? source.surveyorName : base.surveyorName,
+      SURVEYOR_NAME_MAX
+    ),
+    workName: clampSurveyText(
+      typeof source.workName === 'string'
+        ? source.workName
+        : typeof base.workName === 'string'
+          ? base.workName
+          : '',
+      WORK_NAME_MAX
+    ),
     toleranceMm: settings.toleranceMm,
     measures: Object.fromEntries(
       Object.entries(measures).map(([id, entry]) => [
@@ -517,18 +572,9 @@ export function hydrateSession(raw, opts = {}) {
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
     auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],
     currentStepId: rawStepId,
-    // Legado sem o campo (ou valor inválido): 'wizard' preserva o
-    // comportamento de antes desta feature — não muda a experiência de
-    // ninguém que já estava no meio de uma sessão. 'pro' só sobrevive se já
-    // era exatamente 'pro' (nunca é o fallback de um valor desconhecido).
-    guideViewMode:
-      source.guideViewMode === 'pro' && isFocusedProject(source)
-        ? 'list'
-        : source.guideViewMode === 'list'
-          ? 'list'
-          : source.guideViewMode === 'pro'
-            ? 'pro'
-            : 'wizard',
+    // D2: wizard e valores inválidos viram list. 'pro' só sobrevive se já
+    // era exactamente 'pro' (nunca é fallback). Projecto focado não fica em pro.
+    guideViewMode: normalizeGuideViewMode(source.guideViewMode, source),
     optedSurveyKinds: normalizeOptedSurveyKinds(source.optedSurveyKinds),
     widePhotos: Array.isArray(source.widePhotos) ? source.widePhotos : [],
     widePhotoDataUrl: typeof source.widePhotoDataUrl === 'string' ? source.widePhotoDataUrl : null,
@@ -600,6 +646,8 @@ export {
   setClarifiedPhotosFromPipeline,
   addClarifiedPhoto,
   removeClarifiedPhoto,
+  rasterContentHash,
+  hasDurableImagineRef,
 } from './sessionPhotos.js';
 
 // --- Escopo: perfil, módulos, quantidades — sessionScope.js ---
@@ -653,6 +701,7 @@ export {
 export {
   setCurrentStepId,
   setGuideViewMode,
+  normalizeGuideViewMode,
   clampCurrentStepId,
   runSessionAudit,
   setSessionSettings,
@@ -672,3 +721,27 @@ export {
 
 // --- Inclinações de teto — sessionSlopes.js ---
 export { listCeilingHeights, addSlope, removeSlope } from './sessionSlopes.js';
+
+export {
+  evaluateSession,
+  evaluateRepeatRule,
+  evaluateRectangleDiagonalHypothesis,
+  evaluateQuadrilateralConsistency,
+  evaluatePlumbContext,
+  intersectAxisIntervals,
+  evaluateAlignedEnvelope,
+  evaluateInterference,
+  reportedQuantities,
+  conservativeReferenceMm,
+  geometricRoleForMeasureId,
+  canApproveTechnicalReview,
+  approveTechnicalReview,
+  applyInvalidatingChange,
+  freezeDocumentRevision,
+  applyAiWithoutTouchingObservations,
+  mergeEditConflictExplicit,
+  parseLocalizedLinear,
+  evaluateUncertainty,
+  measureLayerView,
+  DIAGNOSTIC_MAP,
+} from './validationEngine.js';

@@ -27,6 +27,7 @@ import {
 import { listPositionedOpenings as layoutPositioned } from '../js/domain/floorPlanLayout.js';
 import { buildSurveyPackText } from '../js/domain/export.js';
 import { GUIDE_STEPS } from '../js/domain/guide.js';
+import { addSurveyProject } from '../js/domain/surveyProjects.js';
 
 describe('survey document v6', () => {
   it('createSession nasce com documento vazio e schema 9', () => {
@@ -133,6 +134,23 @@ describe('survey document v6', () => {
     assert.equal(trade.status, 'planning_ready');
   });
 
+  it('documento de projeto focado aponta tipo/piso/notas para o Escopo', () => {
+    const s = addSurveyProject(createSession(), { name: 'Nicho da suíte', kind: 'niche' });
+    const trade = buildTradeCompleteness(s);
+    const tipo = trade.items.find((it) => it.id === 'surveyType');
+    const piso = trade.items.find((it) => it.id === 'workFloor');
+    const origem = trade.items.find((it) => it.id === 'targetOrigin');
+    assert.equal(tipo?.stepId, null);
+    assert.equal(tipo?.intakeField, 'survey-type');
+    assert.equal(piso?.stepId, null);
+    assert.equal(piso?.intakeField, 'work-floor');
+    assert.equal(origem?.stepId, null);
+    assert.equal(origem?.intakeField, 'survey-project-notes');
+    const coleta = trade.items.filter((it) => it.stepId);
+    assert.ok(coleta.length > 0);
+    assert.ok(coleta.every((it) => it.id === it.stepId));
+  });
+
   it('foto ampla dispensa vinculo e aceita anexos de etapa', () => {
     const jpeg = `data:image/jpeg;base64,${Buffer.from([
       0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00,
@@ -212,7 +230,7 @@ describe('survey document v6', () => {
     let s = createSession();
     s = {
       ...s,
-      guideViewMode: 'wizard',
+      guideViewMode: 'list',
       surveyScope: { ...s.surveyScope, quantities: { ...s.surveyScope.quantities, wall: 6 } },
     };
     assert.equal(shouldSuggestProForWalls(s), true);

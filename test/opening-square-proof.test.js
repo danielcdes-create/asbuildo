@@ -65,7 +65,9 @@ describe('diagonal por vão (prova de esquadro)', () => {
     s = recordTripleMeasure(s, 'door_1_diagonal_2', 2015, 2015, 2015).session;
     audit = runSessionAudit(s);
     assert.ok(!audit.findings.some((f) => f.code === 'opening_diagonal_spread'));
-    assert.equal(listOpeningSquareProofs(s)[0]?.squareOk, true);
+    assert.equal(listOpeningSquareProofs(s)[0]?.geometryStatus, 'insufficient_data');
+    assert.equal(listOpeningSquareProofs(s)[0]?.squareOk, null);
+    assert.equal(listOpeningSquareProofs(s)[0]?.spreadOk, true);
     assert.equal(listOpeningSquareProofs(s)[0]?.spreadMm, 15);
 
     s = recordTripleMeasure(s, 'door_1_diagonal_2', 2016, 2016, 2016).session;
@@ -110,10 +112,16 @@ describe('diagonal por vão (prova de esquadro)', () => {
     const rows = listOpeningSquareProofs(s);
     assert.equal(rows.length, 3);
     assert.ok(
-      rows.some((r) => r.id === 'window_1' && r.squareOk === true && r.source === 'catalog')
+      rows.some(
+        (r) =>
+          r.id === 'window_1' &&
+          r.geometryStatus === 'insufficient_data' &&
+          r.spreadOk === true &&
+          r.source === 'catalog'
+      )
     );
-    assert.ok(rows.some((r) => r.id === 'cabinet_run_1' && r.squareOk === false));
-    assert.ok(rows.some((r) => r.id === 'door_1' && r.source === 'pro' && r.squareOk === true));
+    assert.ok(rows.some((r) => r.id === 'cabinet_run_1' && r.spreadOk === false));
+    assert.ok(rows.some((r) => r.id === 'door_1' && r.source === 'pro' && r.spreadOk === true));
 
     const json = exportCadBimJson(s, GUIDE_STEPS);
     assert.ok(Array.isArray(json.opening_square_proofs));
@@ -123,10 +131,10 @@ describe('diagonal por vão (prova de esquadro)', () => {
     const human = exportHumanReport(s, GUIDE_STEPS);
     assert.match(human, /Esquadro dos vãos/);
     assert.match(human, /Corrida de armário 1/);
-    assert.match(human, /fora de esquadro/);
+    assert.match(human, /verificação incompleta|hipótese retangular/);
 
     const pack = buildSurveyPackText(s, GUIDE_STEPS);
     assert.match(pack, /Esquadro dos vãos/);
-    assert.match(pack, /fora Δ=20 mm/);
+    assert.match(pack, /incompleto Δ=20 mm/);
   });
 });

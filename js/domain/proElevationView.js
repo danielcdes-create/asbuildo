@@ -16,8 +16,9 @@ import { drawingColor } from './drawingPalette.js';
 import { frontSpan } from './wallFrame.js';
 import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
 import { buildProElevationModel } from './proElevationModel.js';
-import { resolveWallPosition, wallDetailBoxSize } from './wallPosition.js';
+import { openingBoxSize, resolveWallPosition, wallDetailBoxSize } from './wallPosition.js';
 import { resolveWallHeightMm, resolveMm } from './proSequence.js';
+import { listWallSlots } from './perimeter.js';
 
 /** @type {Record<string, string>} */
 /** @type {Record<string, string>} */
@@ -371,6 +372,219 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   ${plumbMark}
   ${legend}
 </svg>`;
+}
+
+export const CATALOG_PROFILE_EMPTY_REASON =
+  'Vista de perfil: falta âncora do vão na parede (profundidade Z). No Guiado e na Lista livre o vão não é amarrado à parede — o desenho não inventa essa hospedagem.';
+
+export const CATALOG_FRONT_EMPTY_REASON =
+  'Vista frontal: falta comprimento da parede e pé-direito medidos. Porta/janela não são desenhadas aqui — o guia não registra qual parede hospeda o vão.';
+
+/**
+ * Pé-direito para desenhos da Revisão: padrão Pro, depois malha de teto do catálogo.
+ * Não inventa mm.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {number|null}
+ */
+export function resolveReviewCeilingHeightMm(session) {
+  const measures = session?.measures || {};
+  const preferred = [
+    'pro_ceiling_height_default',
+    'ceiling_center',
+    'ceiling_corner_1',
+    'ceiling_corner_3',
+  ];
+  for (const id of preferred) {
+    const m = measures[id];
+    if (
+      m?.asBuiltMm != null &&
+      Number.isFinite(m.asBuiltMm) &&
+      !m.needsRecollect &&
+      !m.notApplicable &&
+      m.status !== 'absent'
+    ) {
+      return m.asBuiltMm;
+    }
+  }
+  for (const [id, m] of Object.entries(measures)) {
+    if (!String(id).startsWith('ceiling_')) continue;
+    if (/sampling|note|slope|drop/i.test(id)) continue;
+    if (
+      m?.asBuiltMm != null &&
+      Number.isFinite(m.asBuiltMm) &&
+      !m.needsRecollect &&
+      !m.notApplicable &&
+      m.status !== 'absent'
+    ) {
+      return m.asBuiltMm;
+    }
+  }
+  return null;
+}
+
+/**
+ * Elevação frontal de uma parede do catálogo (Guiado/Lista): retângulo
+ * comprimento × pé-direito, sem posicionar vãos.
+ * @param {{ n: number, mm: number|null }} slot
+ * @param {number|null} heightMm
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ */
+export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
+  const n = slot?.n ?? 0;
+  if (slot?.mm == null) {
+    return unavailableSvg(`Parede ${n || '?'}: falta comprimento medido.`, opts);
+  }
+  if (heightMm == null) {
+    return unavailableSvg(
+      `Parede ${n}: falta pé-direito medido (centro, canto ou padrão do ambiente).`,
+      opts
+    );
+  }
+  const W = opts.width || 380;
+  const H = opts.height || 260;
+  const pal = PALETTES[opts.theme || 'dark'];
+  const lengthMm = slot.mm;
+  const bounds = { minX: 0, minY: 0, maxX: lengthMm, maxY: heightMm, width: lengthMm, height: heightMm };
+  const titleH = 43;
+  const pad = 28;
+  const t = fitTransform(bounds, W, H - titleH, pad);
+  const shiftedT = { ...t, padTop: t.padTop + titleH };
+  const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
+  const outline = [
+    P(0, 0),
+    P(0, heightMm),
+    P(lengthMm, heightMm),
+    P(lengthMm, 0),
+  ]
+    .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ');
+  const note = 'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-catalog-front="1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" height="auto" role="img" aria-label="Vista frontal Parede ${n}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  <style>
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
+  </style>
+  <rect class="pev-bg" width="${W}" height="${H + 28}" rx="10"/>
+  <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${n} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
+  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de frente · interior · X → · Y ↑</text>
+  <polygon class="pev-wall" points="${outline}"/>
+  <text x="12" y="${H + 16}" class="pev-legend">${escapeXml(note)}</text>
+</svg>`;
+}
+
+/**
+ * Vista de perfil (corte): Y = altura, Z = profundidade a partir da face.
+ * Só desenha profundidade medida (projeção de rebaixo ou peça com Z/depth).
+ * @param {import('./session.js').Session} session
+ * @param {import('./proSequence.js').ProWallItem} wallItem
+ * @param {import('./proSequence.js').ProWalkResult} walkResult
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ */
+export function generateProWallProfileSvg(session, wallItem, walkResult, opts = {}) {
+  const W = opts.width || 380;
+  const H = opts.height || 260;
+  const pal = PALETTES[opts.theme || 'dark'];
+  const seg = walkResult.wallSegments.find((s) => s.id === wallItem.id);
+  if (!seg) {
+    return unavailableSvg(`Parede ${wallItem.order} ainda sem comprimento medido.`, opts);
+  }
+  const heightMm = resolveWallHeightMm(session, wallItem);
+  if (heightMm == null) {
+    return unavailableSvg(
+      `Parede ${wallItem.order}: sem pé-direito ainda (nem próprio, nem o padrão do ambiente).`,
+      opts
+    );
+  }
+  const lengthMm = seg.mm;
+  const model = buildProElevationModel(session, wallItem);
+  /** @type {{ id: string, label: string, typeId: string, z0: number, z1: number, y0: number, y1: number }[]} */
+  const volumes = [];
+  if (model.drop?.projection != null && model.drop.projection > 0 && model.drop.bottom != null) {
+    const z0 = model.drop.y != null && Number.isFinite(model.drop.y) ? model.drop.y : 0;
+    volumes.push({
+      id: `${wallItem.id}-drop`,
+      label: 'Rebaixo de gesso',
+      typeId: 'ceiling',
+      z0,
+      z1: z0 + model.drop.projection,
+      y0: model.drop.bottom,
+      y1: model.drop.top ?? heightMm,
+    });
+  }
+  for (const item of session.proSequence || []) {
+    if (item.kind !== 'opening' || item.hostWallId !== wallItem.id) continue;
+    const size = openingBoxSize(item, session.measures);
+    let z0 = 0;
+    let y0 = null;
+    let y1 = null;
+    const depth = size.depth;
+    if (item.position3d) {
+      const box = resolveWallPosition(
+        item.position3d,
+        size,
+        { length: lengthMm, height: heightMm },
+        session.measures
+      );
+      if (box.base.z != null && Number.isFinite(box.base.z)) z0 = box.base.z;
+      y0 = box.base.y;
+      y1 = y0 != null && size.height != null ? y0 + size.height : null;
+    }
+    if (depth == null || depth <= 0 || y0 == null || y1 == null) continue;
+    volumes.push({
+      id: item.id,
+      label: (item.typeId || 'vão') + ' ' + (item.order || ''),
+      typeId: item.typeId || 'opening',
+      z0,
+      z1: z0 + depth,
+      y0,
+      y1,
+    });
+  }
+  const maxZ = Math.max(0, ...volumes.map((v) => v.z1));
+  const viewZ = Math.max(maxZ, heightMm * 0.12, 120);
+  const bounds = { minX: 0, minY: 0, maxX: viewZ, maxY: heightMm, width: viewZ, height: heightMm };
+  const titleH = 43;
+  const pad = 28;
+  const t = fitTransform(bounds, W, H - titleH, pad);
+  const shiftedT = { ...t, padTop: t.padTop + titleH };
+  const P = (/** @type {number} */ z, /** @type {number} */ y) => toSvg({ x: z, y }, shiftedT);
+  const face = [P(0, 0), P(0, heightMm)];
+  const volumeRects = volumes
+    .map((v) => {
+      const top = P(v.z0, v.y1);
+      const w = Math.max(1, (v.z1 - v.z0) * shiftedT.scale);
+      const h = Math.max(1, (v.y1 - v.y0) * shiftedT.scale);
+      const color = drawingColor(v.typeId, opts.theme);
+      return `<g data-profile-element="${escapeXml(v.id)}"><rect class="pev-opening" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" style="stroke:${color};fill:${color};fill-opacity:0.35"><title>${escapeXml(v.label)}</title></rect></g>`;
+    })
+    .join('');
+  const emptyNote = volumes.length
+    ? ''
+    : 'Sem profundidade medida a partir da face (Z). Posicione o vão no Profissional ou meça a projeção do rebaixo.';
+  const legendY = H + 16;
+  const extraH = emptyNote ? 36 : 8;
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + extraH}" width="100%" height="auto" role="img" aria-label="Vista de perfil Parede ${wallItem.order}: ${escapeXml(fmtMm(heightMm))} de altura">
+  <style>
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-opening { stroke-width: 2; }
+  </style>
+  <rect class="pev-bg" width="${W}" height="${H + extraH}" rx="10"/>
+  <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${wallItem.order} · perfil · ${escapeXml(fmtMm(heightMm))}</text>
+  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de perfil · interior · Z → (para o cômodo) · Y ↑</text>
+  <line x1="${face[0].x.toFixed(1)}" y1="${face[0].y.toFixed(1)}" x2="${face[1].x.toFixed(1)}" y2="${face[1].y.toFixed(1)}" stroke="${pal.wallStroke}" stroke-width="3"/>
+  <text x="${face[0].x.toFixed(1)}" y="${face[0].y + 14}" fill="${pal.title}" font-size="10">face · piso</text>
+  ${volumeRects}
+  ${emptyNote ? `<text x="12" y="${legendY}" class="pev-legend">${escapeXml(emptyNote)}</text>` : ''}
+</svg>`;
+}
+
+/** @param {import('./session.js').Session|null|undefined} session */
+export function listCatalogElevationSlots(session) {
+  return listWallSlots(session);
 }
 
 /** @param {string} text @param {number} max */

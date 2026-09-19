@@ -2,6 +2,7 @@ import { surveyProjectText } from '../../domain/surveyProjectI18n.js';
 import {
   activeSurveyProject,
   addSurveyProject,
+  beginSurveyProject,
   selectSurveyProject,
   restoreSurveyProject,
   updateSurveyProject,
@@ -49,14 +50,37 @@ export function createSurveyProjectUi(api) {
       p = activeSurveyProject(session),
       steps = projectSteps(session);
     const projects = session.surveyProjects || [p];
+    const live = projects.filter((row) => !row.archived);
+    const many = live.length > 1 || projects.some((row) => row.archived);
+    const firstSetup = p.kind === 'room' && live.length === 1 && !projects.some((row) => row.archived);
+    const focusedKinds = Object.fromEntries(
+      Object.entries(PROJECT_KINDS).filter(([key]) => key !== 'room')
+    );
     const shared = Object.entries(session.measures || {}).filter(
       ([id]) => !id.startsWith('target_')
     );
     const roomSteps = stepsForSession({ ...session, activeProjectId: 'whole' });
+    const projectOptions = projects
+      .map(
+        (row) =>
+          `<option value="${esc(row.id)}" ${p.id === row.id ? 'selected' : ''}>${esc(row.id === 'whole' && row.name === PROJECT_KINDS.room ? tr(row.name) : row.name)}${row.archived ? tr(' (arquivado)') : ''}</option>`
+      )
+      .join('');
     host.innerHTML = `<legend class="identity-legend">${tr('Projeto · o que vou levantar')}</legend>
-      <label for="survey-project-select">${tr('Projeto deste local')}</label>
-      <select id="survey-project-select">${projects.map((row) => `<option value="${esc(row.id)}" ${p.id === row.id ? 'selected' : ''}>${esc(row.id === 'whole' && row.name === PROJECT_KINDS.room ? tr(row.name) : row.name)}${row.archived ? tr(' (arquivado)') : ''}</option>`).join('')}</select>
+      ${
+        many
+          ? `<label for="survey-project-select">${tr('Projeto deste local')}</label>
+      <select id="survey-project-select">${projectOptions}</select>`
+          : `<select id="survey-project-select" hidden>${projectOptions}</select>`
+      }
       <details class="context-help"><summary>${tr('Como organizar os projetos?')}</summary><p class="help-rule">${tr('Obra é o imóvel; cômodo é o local; projeto é o objetivo. As fotos gerais e as medidas do local são compartilhadas. Cada projeto específico tem suas próprias leituras.')}</p></details>
+      <label for="${firstSetup ? 'survey-project-objective' : 'survey-project-kind-readonly'}">${tr('Objetivo')}</label>
+      ${
+        firstSetup
+          ? `<select id="survey-project-objective">${options(PROJECT_KINDS, p.kind)}</select>
+      <p class="help-rule">${tr('Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.')}</p>`
+          : `<p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}. ${tr('O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.')}</p>`
+      }
       <label for="survey-project-name">${tr('Nome do projeto')}</label>
       <input type="text" id="survey-project-name" maxlength="160" value="${esc(p.name)}" />
       <p class="help-rule" id="survey-project-point-summary">${esc(tr(PROJECT_KINDS[p.kind]))}${steps ? ` · ${steps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}` : tr(' · Usa o roteiro e o modo escolhidos abaixo.')}</p>
@@ -90,10 +114,10 @@ export function createSurveyProjectUi(api) {
           : ''
       }
       <details id="survey-project-create"><summary>${tr('+ Novo projeto neste local')}</summary>
+        <label for="survey-project-kind">${tr('Objetivo')}</label>
+        <select id="survey-project-kind">${options(focusedKinds, 'niche')}</select>
         <label for="survey-project-new-name">${tr('Nome do novo projeto')}</label>
         <input type="text" id="survey-project-new-name" maxlength="160" placeholder="${tr('Ex.: Guarda-roupa da suíte')}" />
-        <label for="survey-project-kind">${tr('Objetivo')}</label>
-        <select id="survey-project-kind">${options(PROJECT_KINDS, 'niche')}</select>
         <button type="button" id="survey-project-add">${tr('Criar projeto')}</button>
       </details>
       ${p.id !== 'whole' ? `<button type="button" class="secondary" id="survey-project-archive">${tr('Arquivar este projeto')}</button>` : ''}
@@ -112,6 +136,23 @@ export function createSurveyProjectUi(api) {
         $('survey-project-point-summary').textContent =
           `${tr(PROJECT_KINDS[saved.kind])} · ${currentSteps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}`;
     };
+    $('survey-project-objective')?.addEventListener('change', (event) => {
+      const kind = /** @type {HTMLSelectElement} */ (event.target).value;
+      if (kind === 'room') return;
+      try {
+        commit(beginSurveyProject(getSession(), kind), 'survey-project-name');
+        api.renderIntake();
+        $('survey-project-name')?.focus();
+        $('survey-project-name')?.select();
+      } catch (e) {
+        $('survey-project-message').textContent = e.message;
+      }
+    });
+    $('survey-project-kind')?.addEventListener('change', () => {
+      const name = $('survey-project-new-name');
+      const kind = $('survey-project-kind')?.value;
+      if (name && kind && !name.value.trim()) name.placeholder = tr(PROJECT_KINDS[kind]);
+    });
     $('survey-project-select').onchange = (event) => {
       const id = event.target.value;
       let next = getSession();
@@ -143,10 +184,12 @@ export function createSurveyProjectUi(api) {
     );
     $('survey-project-add').onclick = () => {
       try {
+        const kind = $('survey-project-kind').value;
+        const typed = $('survey-project-new-name').value;
         commit(
           addSurveyProject(getSession(), {
-            name: $('survey-project-new-name').value,
-            kind: $('survey-project-kind').value,
+            name: typed.trim() || PROJECT_KINDS[kind],
+            kind,
           })
         );
         api.renderIntake();

@@ -13,6 +13,12 @@
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body inert data-app-loading>
+    <a class="skip-link" href="#app-main" data-i18n="chrome.skipToContent">Ir para o conteúdo</a>
+    <h1 class="sr-only" data-i18n="chrome.appTitle">Asbuildo</h1>
+    <p class="app-loading-status" role="status" data-i18n="chrome.loading">Carregando Asbuildo…</p>
+    <noscript>
+      <p class="app-noscript">O Asbuildo precisa de JavaScript no navegador para medir e gravar.</p>
+    </noscript>
     <header class="app-topbar" id="app-topbar" role="banner">
       <div class="app-topbar-main">
         <button
@@ -29,9 +35,6 @@
           type="button"
           id="btn-open-home-context"
           class="app-topbar-context"
-          data-i18n="chrome.homeOpen"
-          data-i18n-attr="aria-label"
-          aria-label="Projetos e cômodos — abrir lista"
         >
           <span id="topbar-project-name" class="app-topbar-project">Avulso</span>
           <span class="app-topbar-sep" aria-hidden="true">›</span>
@@ -411,7 +414,7 @@
           </button>
         </div>
         <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
-        <div id="home-session-msg" class="alert hidden"></div>
+        <div id="home-session-msg" class="alert hidden" role="status"></div>
 
         <section id="sync-lan-panel" class="sync-lan-panel" aria-labelledby="sync-lan-heading">
           <div class="heading-with-info">
@@ -480,7 +483,12 @@
       </section>
 
       <!-- ESCOPO (Levantamento · 1 de 3) -->
-      <section id="panel-intake" class="card" aria-labelledby="intake-heading">
+      <section
+        id="panel-intake"
+        class="card"
+        role="tabpanel"
+        aria-labelledby="intake-heading"
+      >
         <div class="heading-with-info" style="margin-bottom: 0.35rem">
           <h2 id="intake-heading" data-i18n="heading.intake">1 · Escopo</h2>
           <button
@@ -642,6 +650,7 @@
         </div>
         <textarea
           id="description"
+          maxlength="4000"
           placeholder="Ex.: janela na parede do fundo; geladeira embutida; cliente pediu armário até o teto…"
           data-i18n="form.placeholder.description"
           data-i18n-attr="placeholder"
@@ -727,7 +736,7 @@
           />
         </details>
 
-        <div id="intake-session-msg" class="alert hidden"></div>
+        <div id="intake-session-msg" class="alert hidden" role="status"></div>
         <div id="storage-quota-banner" class="alert hidden" role="status"></div>
         <div id="room-box-intake" class="alert hidden room-box-panel" role="status"></div>
         <div
@@ -762,13 +771,12 @@
           </div>
           <div id="info-capture-mode" class="info-tip-panel help-rule hidden" hidden>
             Isto define o <strong>fluxo de coleta</strong> (não o nome do cômodo nem a obra).
-            Escolha ideal ao criar o cômodo; pode ajustar aqui antes de ir a Medir. <br /><br />
-            <strong>Guiado:</strong> passo a passo ilustrado — o checklist abaixo decide o que
-            pedir; ideal na primeira visita. <strong>Lista livre:</strong> menu de todas as medidas;
-            adicione elementos sob demanda em campo; troca com Guiado sem perder dados.
-            <strong>Profissional:</strong> percurso livre (paredes + ângulos reais); o cômodo pode
-            fechar ou ficar aberto (U, L, integrado); o checklist só cobre o que fica fora do
-            percurso (MEP, eletros…). Sair do Profissional esconde o percurso da tela (não apaga).
+            Escolha ao criar o cômodo; pode ajustar aqui antes de ir a Medir. <br /><br />
+            <strong>Medir:</strong> lista de todas as medidas; ao abrir um ponto, passo a passo
+            ilustrado. Adicione o que aparecer no campo. <strong>Profissional:</strong> percurso
+            livre (paredes + ângulos reais); o cômodo pode fechar ou ficar aberto (U, L,
+            integrado); o checklist só cobre o que fica fora do percurso (MEP, eletros…). Sair do
+            Profissional esconde o percurso da tela (não apaga).
           </div>
           <div
             class="guide-mode-toggle capture-mode-toggle"
@@ -777,20 +785,6 @@
             data-i18n-attr="aria-label"
             aria-label="Modo de captura"
           >
-            <button
-              type="button"
-              id="btn-capture-mode-wizard"
-              class="guide-mode-btn guide-mode-btn--icon"
-              aria-pressed="false"
-            >
-              <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="currentColor"
-                  d="M5 4h14v2H5V4Zm0 4h10v2H5V8Zm0 4h14v2H5v-2Zm0 4h10v2H5v-2Z"
-                />
-              </svg>
-              <span>Guiado</span>
-            </button>
             <button
               type="button"
               id="btn-capture-mode-list"
@@ -803,7 +797,7 @@
                   d="M4 6h2v2H4V6Zm4 0h12v2H8V6ZM4 11h2v2H4v-2Zm4 0h12v2H8v-2ZM4 16h2v2H4v-2Zm4 0h12v2H8v-2Z"
                 />
               </svg>
-              <span>Lista livre</span>
+              <span>Medir</span>
             </button>
             <button
               type="button"
@@ -1131,6 +1125,7 @@
         <input
           id="surveyor"
           type="text"
+          maxlength="80"
           placeholder="Quem está medindo"
           data-i18n="form.placeholder.surveyor"
           data-i18n-attr="placeholder"
@@ -1163,7 +1158,13 @@
       </section>
 
       <!-- GUIDE -->
-      <section id="panel-guide" class="card hidden" aria-labelledby="guide-heading">
+      <section
+        id="panel-guide"
+        class="card hidden"
+        role="tabpanel"
+        aria-labelledby="guide-heading"
+        hidden
+      >
         <div class="heading-with-info">
           <h2 id="guide-heading" data-i18n="heading.guide">2 · Medir</h2>
           <span id="guide-mode-badge" class="guide-mode-badge hidden"></span>
@@ -1180,41 +1181,14 @@
           </button>
         </div>
         <div id="info-guide-mode" class="info-tip-panel help-rule hidden" hidden>
-          Aqui você só troca <strong>Guiado ⟷ Lista livre</strong> (sem perder medidas). A escolha
-          “oficial” do fluxo (incl. <strong>Profissional</strong>) fica no Escopo e no diálogo
-          <em>Novo cômodo</em> — ver “Como medir este cômodo”. <br /><br />
-          <strong>Guiado:</strong> passo a passo (segurança + convenção).
-          <strong>Lista livre:</strong> toque em qualquer medida; a numeração P1…N continua
-          anti-horária. <strong>Profissional:</strong>
-          percurso livre (paredes + ângulos); o cômodo pode fechar ou ficar aberto (U, L,
-          integrado). Guiado ⟷ Lista livre: pode trocar a qualquer momento — nada se perde.
+          O fluxo (Medir ou Profissional) escolhe-se no Escopo e no diálogo
+          <em>Novo cômodo</em>. <strong>Medir:</strong> toque qualquer ponto na lista; ao abrir, o
+          formulário é passo a passo e a numeração P1…N continua anti-horária.
+          <strong>Profissional:</strong> percurso livre (paredes + ângulos); o cômodo pode fechar ou
+          ficar aberto (U, L, integrado). Sair do Profissional esconde o percurso da tela (não
+          apaga).
         </div>
-        <div id="guide-mode-toggle-wrap">
-          <div
-            class="guide-mode-toggle"
-            role="group"
-            data-i18n="aria.guideModeToggle"
-            data-i18n-attr="aria-label"
-            aria-label="Modo de captura"
-          >
-            <button
-              type="button"
-              id="btn-guide-mode-wizard"
-              class="guide-mode-btn"
-              aria-pressed="true"
-            >
-              Guiado
-            </button>
-            <button
-              type="button"
-              id="btn-guide-mode-list"
-              class="guide-mode-btn"
-              aria-pressed="false"
-            >
-              Lista livre
-            </button>
-          </div>
-        </div>
+        <div id="guide-mode-toggle-wrap" class="hidden" hidden></div>
         <div id="guide-progress" aria-labelledby="progress-label">
           <p id="progress-label">Medidas aceitas: 0/0</p>
           <div
@@ -1401,6 +1375,7 @@
               <input
                 id="custom-label"
                 type="text"
+                maxlength="160"
                 placeholder="Ex.: vão do nicho sob a escada · soleira da porta · altura do AC"
                 autocomplete="off"
               />
@@ -1419,11 +1394,11 @@
                 i
               </button>
             </div>
-            <div id="info-readings" class="info-tip-panel help-rule hidden" hidden>
             <p
               id="measure-role-label"
-              style="margin-top: 0.5rem; color: var(--text); font-size: 0.95rem; font-weight: 600"
+              class="measure-role-label"
             ></p>
+            <div id="info-readings" class="info-tip-panel help-rule hidden" hidden>
               Três leituras do <strong>mesmo</strong> vão. Valores na unidade do projeto ou com
               sufixo (<code>mm</code>, <code>cm</code>, <code>m</code>).
               <p id="unit-legend-guide" style="margin: 0.55rem 0 0"></p>
@@ -1619,10 +1594,17 @@
             <input
               id="measure-notes"
               type="text"
+              maxlength="500"
               placeholder="Ex.: D9 Pro; face acabada; frente = portas"
             />
             <!-- btn-save-measure permanece como alias (também na barra inferior) -->
-            <button type="button" id="btn-save-measure" class="btn-save-measure sr-only-action">
+            <button
+              type="button"
+              id="btn-save-measure"
+              class="btn-save-measure sr-only-action"
+              tabindex="-1"
+              aria-hidden="true"
+            >
               Confirmar e avançar
             </button>
             <div class="measure-na-row">
@@ -1903,9 +1885,84 @@
       </section>
 
       <!-- REVIEW -->
-      <section id="panel-review" class="card hidden" aria-labelledby="review-heading">
+      <section
+        id="panel-review"
+        class="card hidden"
+        role="tabpanel"
+        aria-labelledby="review-heading"
+        data-review-group="check"
+        hidden
+      >
         <h2 id="review-heading" data-i18n="heading.review">3 · Revisar</h2>
         <p><strong>Descrição:</strong> <span id="review-desc"></span></p>
+        <div
+          id="review-group-nav"
+          class="review-group-nav"
+          role="tablist"
+          data-i18n="aria.reviewGroups"
+          data-i18n-attr="aria-label"
+          aria-label="Grupos da revisão"
+        >
+          <button
+            type="button"
+            class="review-group-tab active"
+            role="tab"
+            id="review-tab-check"
+            data-review-group-tab="check"
+            aria-controls="review-group-check"
+            aria-selected="true"
+            tabindex="0"
+            data-i18n="review.group.check"
+          >
+            Conferência
+          </button>
+          <button
+            type="button"
+            class="review-group-tab"
+            role="tab"
+            id="review-tab-drawings"
+            data-review-group-tab="drawings"
+            aria-controls="review-group-drawings"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="review.group.drawings"
+          >
+            Desenhos
+          </button>
+          <button
+            type="button"
+            class="review-group-tab"
+            role="tab"
+            id="review-tab-measures"
+            data-review-group-tab="measures"
+            aria-controls="review-group-measures"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="review.group.measures"
+          >
+            Medidas
+          </button>
+          <button
+            type="button"
+            class="review-group-tab"
+            role="tab"
+            id="review-tab-export"
+            data-review-group-tab="export"
+            aria-controls="review-group-export"
+            aria-selected="false"
+            tabindex="-1"
+            data-i18n="review.group.export"
+          >
+            Exportar
+          </button>
+        </div>
+        <div
+          id="review-group-check"
+          class="review-group"
+          data-review-group-panel="check"
+          role="tabpanel"
+          aria-labelledby="review-tab-check"
+        >
         <!-- Pendências primeiro (Fase 2/3) -->
         <section
           id="review-pendencies"
@@ -1996,6 +2053,15 @@
         <div id="storage-quota-banner-review" class="alert hidden" role="status"></div>
         <!-- Lembrete de backup (F4.2) — não-bloqueante, some ao baixar backup. -->
         <div id="backup-reminder" class="alert warn hidden" role="status"></div>
+        </div>
+        <div
+          id="review-group-drawings"
+          class="review-group hidden"
+          data-review-group-panel="drawings"
+          role="tabpanel"
+          aria-labelledby="review-tab-drawings"
+          hidden
+        >
         <div id="perimeter-panel" class="alert hidden" role="status"></div>
         <div id="room-box-review" class="alert hidden room-box-panel" role="status"></div>
 
@@ -2021,12 +2087,66 @@
           ao lado da planta, não desenhados nela: o guia registra a distância até "um canto" em nota
           livre, nunca qual parede — não há dado suficiente para posicionar com confiança.
         </div>
-        <div id="floor-plan-panel" class="card" style="margin-bottom: 1rem"></div>
+        <div
+          id="floor-plan-panel"
+          class="card"
+          data-review-drawing="plan"
+          style="margin-bottom: 1rem"
+        ></div>
         <div id="review-drawing-legend"></div>
-        <div id="pro-elevations-panel" class="pro-elevations-panel hidden"></div>
 
         <div class="heading-with-info">
-          <h3>Zonas de projeto</h3>
+          <h3 data-i18n="heading.review.frontElevation">Vista frontal de elevação</h3>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-front-elevation"
+            data-i18n="help.frontElevation"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Vista frontal de elevação"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-front-elevation" class="info-tip-panel help-rule hidden" hidden>
+          Parede vista de frente, pelo interior: X ao longo da face, Y do piso para cima. No
+          Profissional posiciona vãos na parede. No Medir mostra só o retângulo
+          comprimento × pé-direito — não inventa qual parede hospeda a porta ou a janela.
+        </div>
+        <div
+          id="pro-elevations-panel"
+          class="pro-elevations-panel"
+          data-review-drawing="front"
+        ></div>
+
+        <div class="heading-with-info">
+          <h3 data-i18n="heading.review.profileElevation">Vista de perfil de elevação</h3>
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="info-profile-elevation"
+            data-i18n="help.profileElevation"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Vista de perfil de elevação"
+          >
+            i
+          </button>
+        </div>
+        <div id="info-profile-elevation" class="info-tip-panel help-rule hidden" hidden>
+          Corte da parede: Y é altura, Z é profundidade a partir da face para dentro do cômodo. Só
+          desenha o que foi medido (projeção de rebaixo, profundidade de peça). Sem âncora de vão,
+          o painel explica o que falta — não fabrica hospedagem.
+        </div>
+        <div
+          id="review-profile-elevations"
+          class="pro-elevations-panel"
+          data-review-drawing="profile"
+        ></div>
+
+        <div class="heading-with-info">
+          <h3 data-i18n="heading.review.interventions">Intervenções (armário, rebaixo, cortina)</h3>
           <button
             type="button"
             class="info-tip-btn"
@@ -2034,7 +2154,7 @@
             aria-controls="info-planning-zones"
             data-i18n="help.planningZones"
             data-i18n-attr="aria-label"
-            aria-label="Ajuda: Zonas de projeto"
+            aria-label="Ajuda: Intervenções"
           >
             i
           </button>
@@ -2046,7 +2166,7 @@
           cômodo.
         </div>
         <div class="label-with-info" style="margin-top: 0.75rem">
-          <strong>Setor, trecho e forro</strong>
+          <strong data-i18n="heading.review.spatialLayout">Área do cômodo, trecho e forro</strong>
           <button
             type="button"
             class="info-tip-btn"
@@ -2054,17 +2174,27 @@
             aria-controls="info-spatial-layout"
             data-i18n="help.spatialLayout"
             data-i18n-attr="aria-label"
-            aria-label="Ajuda: Setor, trecho e forro"
+            aria-label="Ajuda: Área do cômodo, trecho e forro"
           >
             i
           </button>
         </div>
         <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
-          Opt-in no Profissional: setor (Cozinha / Área de Serviço), trecho no meio da parede e pano
-          de gesso em planta. O Essencial não pede isto. Nomes com “+” não viram setor sozinhos.
+          Opt-in no Profissional: área do cômodo (Cozinha / Área de Serviço), trecho no meio da
+          parede e pano de gesso em planta. O Essencial não pede isto. Nomes com “+” não viram área
+          sozinhos.
         </div>
         <div id="spatial-layout-panel" class="card" style="margin-bottom: 1rem"></div>
         <div id="planning-zones-panel" class="card" style="margin-bottom: 1rem"></div>
+        </div>
+        <div
+          id="review-group-measures"
+          class="review-group hidden"
+          data-review-group-panel="measures"
+          role="tabpanel"
+          aria-labelledby="review-tab-measures"
+          hidden
+        >
 
         <div id="session-photos-strip-review" class="session-photos-strip hidden">
           <div class="session-photos-strip-head">
@@ -2370,8 +2500,17 @@
         <button type="button" class="secondary" id="btn-suggest-extremes">
           Sugerir par máx/mín
         </button>
-        <div id="slope-msg" class="alert hidden"></div>
+        <div id="slope-msg" class="alert hidden" role="status"></div>
         <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
+        </div>
+        <div
+          id="review-group-export"
+          class="review-group hidden"
+          data-review-group-panel="export"
+          role="tabpanel"
+          aria-labelledby="review-tab-export"
+          hidden
+        >
 
         <div class="heading-with-info">
           <h3 data-i18n="heading.review.sessionFile">Arquivo de sessão</h3>
@@ -2432,7 +2571,7 @@
             <option value="merge">Mesclar no ambiente aberto (mostrar resumo)</option>
           </select>
         </div>
-        <div id="session-file-msg" class="alert hidden" style="margin-top: 0.65rem"></div>
+        <div id="session-file-msg" class="alert hidden" role="status" style="margin-top: 0.65rem"></div>
 
         <!-- Achado #12 da auditoria de fluidez: o relatório ilustrado (o que a
            maioria entrega pro cliente) vem ANTES do bloco técnico CAD/BIM —
@@ -2482,8 +2621,7 @@
               gap: 0.5rem;
               margin-top: 0.35rem;
             "
-            ><input type="checkbox" id="report-include-cutlist" /> Incluir lista de corte (zonas de
-            projeto)</label
+            ><input type="checkbox" id="report-include-cutlist" /> Incluir lista de corte (intervenções)</label
           >
           <label
             style="
@@ -2494,7 +2632,7 @@
               margin-top: 0.35rem;
             "
             ><input type="checkbox" id="report-include-install" /> Incluir fichas de instalação (por
-            zona)</label
+            intervenção)</label
           >
         </div>
         <fieldset class="card" style="margin-top: 0.75rem">
@@ -2549,7 +2687,7 @@
         <button type="button" id="btn-download-report-pdf" style="margin-top: 0.75rem">
           Baixar relatório ilustrado (PDF)
         </button>
-        <div id="report-pdf-msg" class="alert hidden" style="margin-top: 0.5rem"></div>
+        <div id="report-pdf-msg" class="alert hidden" role="status" style="margin-top: 0.5rem"></div>
 
         <div class="heading-with-info" style="margin-top: 1.25rem">
           <h3 data-i18n="heading.review.export">Exportação avançada (CAD/BIM/CSV)</h3>
@@ -2595,8 +2733,8 @@
           <option value="dxf">DXF R12 (lista de cotas TEXT, mm)</option>
           <option value="cad">CAD/BIM texto (preferência mm, labels explícitos)</option>
           <option value="json">JSON estruturado (CAD/BIM — não é sessão)</option>
-          <option value="cutlist">Lista de corte (peças + material, zonas de projeto)</option>
-          <option value="install">Fichas de instalação (por zona de projeto)</option>
+          <option value="cutlist">Lista de corte (peças + material, intervenções)</option>
+          <option value="install">Fichas de instalação (por intervenção)</option>
         </select>
         <textarea id="export-text" rows="14" readonly></textarea>
         <button type="button" id="btn-copy-export">Copiar exportação</button>
@@ -2604,7 +2742,8 @@
         <button type="button" class="secondary" id="btn-survey-pack">
           Baixar pacote do levantamento
         </button>
-        <span id="copy-msg" style="color: var(--ok); font-size: 0.85rem"></span>
+        <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
+        </div>
 
         <div>
           <button
@@ -3252,6 +3391,20 @@
           placeholder="Ex.: Cozinha"
         />
 
+        <label for="new-env-kind">Objetivo do levantamento</label>
+        <select id="new-env-kind">
+          <option value="room">Levantamento completo</option>
+          <option value="niche">Nicho para guarda-roupa</option>
+          <option value="wall">Parede ou trecho</option>
+          <option value="sink">Armário sob a pia</option>
+          <option value="curtain">Cortina de tecido</option>
+          <option value="blind">Persiana</option>
+        </select>
+        <p id="new-env-kind-help" class="help-rule">
+          O que você vai medir neste cômodo. Já vale no primeiro projeto; depois dá para acrescentar
+          outros no Escopo.
+        </p>
+
         <fieldset class="new-env-mode-fieldset">
           <legend class="label-with-info">
             Como você vai medir?
@@ -3268,9 +3421,9 @@
             </button>
           </legend>
           <div id="info-new-env-mode" class="info-tip-panel help-rule hidden" hidden>
-            Decisão de fluxo (não de obra/cômodo). Dá pra mudar no Escopo antes de Medir. Guiado =
-            passo a passo; Lista livre = menu; Profissional = paredes + ângulos reais, inclusive
-            ambiente aberto (U, L, integrado).
+            Decisão de fluxo (não de obra/cômodo). Dá pra mudar no Escopo antes de Medir. Medir =
+            lista + passo a passo ao abrir cada ponto; Profissional = paredes + ângulos reais,
+            inclusive ambiente aberto (U, L, integrado).
           </div>
           <div
             class="new-env-mode-cards"
@@ -3279,21 +3432,6 @@
             data-i18n-attr="aria-label"
             aria-label="Modo de captura"
           >
-            <label class="new-env-mode-card">
-              <input type="radio" name="new-env-mode" value="wizard" id="new-env-mode-wizard" />
-              <span class="new-env-mode-card-ico" aria-hidden="true">
-                <svg class="ui-icon" viewBox="0 0 24 24">
-                  <path
-                    fill="currentColor"
-                    d="M5 4h14v2H5V4Zm0 4h10v2H5V8Zm0 4h14v2H5v-2Zm0 4h10v2H5v-2Z"
-                  />
-                </svg>
-              </span>
-              <span class="new-env-mode-card-title">Guiado</span>
-              <span class="new-env-mode-card-desc"
-                >Passo a passo ilustrado — melhor na 1ª vez.</span
-              >
-            </label>
             <label class="new-env-mode-card">
               <input type="radio" name="new-env-mode" value="list" id="new-env-mode-list" checked />
               <span class="new-env-mode-card-ico" aria-hidden="true">
@@ -3304,9 +3442,9 @@
                   />
                 </svg>
               </span>
-              <span class="new-env-mode-card-title">Lista livre</span>
+              <span class="new-env-mode-card-title">Medir</span>
               <span class="new-env-mode-card-desc"
-                >Menu de medidas; adicione o que aparecer no campo.</span
+                >Lista das medidas; ao abrir um ponto, passo a passo. Adicione o que aparecer.</span
               >
             </label>
             <label class="new-env-mode-card">

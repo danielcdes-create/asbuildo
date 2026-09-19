@@ -16,14 +16,6 @@ export function isSafeGalleryDataUrl(dataUrl) {
 }
 
 /**
- * @param {string} s
- * @returns {string}
- */
-function safeText(s) {
-  return String(s ?? '');
-}
-
-/**
  * Monta um thumb de foto ampla / croqui com DOM (sem innerHTML + dataUrl).
  * @param {{
  *   dataUrl: string,
@@ -51,12 +43,7 @@ export function createPhotoThumbElement(photo, opts = {}) {
   if (typeof photo.lbIndex === 'number') {
     wrap.setAttribute('data-lb-index', String(photo.lbIndex));
   }
-  wrap.setAttribute('role', 'button');
-  wrap.tabIndex = 0;
-  wrap.setAttribute(
-    'aria-label',
-    photo.ariaLabel || `Abrir foto ${photo.order != null ? photo.order : ''}`
-  );
+  wrap.setAttribute('role', 'group');
 
   if (photo.order != null) {
     const order = doc.createElement('span');
@@ -66,13 +53,21 @@ export function createPhotoThumbElement(photo, opts = {}) {
     wrap.appendChild(order);
   }
 
+  const openBtn = doc.createElement('button');
+  openBtn.type = 'button';
+  openBtn.className = 'wide-photo-open';
+  openBtn.setAttribute(
+    'aria-label',
+    photo.ariaLabel || `Abrir foto ${photo.order != null ? photo.order : ''}`
+  );
   const img = doc.createElement('img');
   img.loading = 'lazy';
   img.decoding = 'async';
-  // Propriedade DOM — não vai para template HTML
   img.src = photo.dataUrl;
-  img.alt = safeText(photo.fileName || 'foto');
-  wrap.appendChild(img);
+  img.alt = '';
+  if (photo.fileName) img.setAttribute('data-file-name', String(photo.fileName));
+  openBtn.appendChild(img);
+  wrap.appendChild(openBtn);
 
   if (photo.removable && photo.id) {
     const btn = doc.createElement('button');
@@ -144,22 +139,10 @@ export function fillPhotoGallery(gallery, list, opts = {}) {
     n += 1;
     const onOpen = opts.onOpen;
     if (typeof onOpen === 'function') {
-      const open = (ev) => {
-        const t = /** @type {HTMLElement} */ (ev.target);
-        if (
-          t.closest?.(
-            '.wide-photo-remove, .step-att-remove, .photo-reorder-controls, .photo-manage-button'
-          )
-        )
-          return;
-        onOpen(i, el);
-      };
-      el.addEventListener('click', open);
-      el.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') {
-          ev.preventDefault();
-          open(ev);
-        }
+      const opener = el.querySelector('.wide-photo-open') || el;
+      opener.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        onOpen(i, /** @type {HTMLElement} */ (opener));
       });
     }
     const onRemove = opts.onRemove;
