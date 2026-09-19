@@ -678,6 +678,12 @@ function countLineHtml(ctx) {
     } else {
       closureHtml = `<p class="alert warn">Perímetro fechado, mas o desvio é de ${Math.round(walk.closeGapMm)} mm (tolerância ${Math.round(walk.toleranceMm)} mm). Reveja os comprimentos ou os cantos antes de exportar.</p>`;
     }
+    if (walk.routeIsCcw === false) {
+      closureHtml += `<p class="alert warn">Percurso fechado no sentido horário. A convenção de campo é anti-horário (P1 = entrada, faces Int à esquerda).</p>`;
+    }
+    if (walk.turnSumOk === false) {
+      closureHtml += `<p class="alert warn">Soma dos giros ${Math.round(walk.signedTurnDeg)}° (esperado ±360°). O fecho linear não foi desfeito; o app não inventa mm.</p>`;
+    }
   }
   return `<p class="pro-count-line">${escapeHtml(bits.join(' · '))}</p>${closureHtml}`;
 }

@@ -12,6 +12,7 @@ import {
   addStepAttachment,
   addWidePhoto,
   patchMeasureMeta,
+  runSessionAudit,
 } from '../js/domain/session.js';
 import {
   applySurveyDocument,
@@ -28,6 +29,8 @@ import { listPositionedOpenings as layoutPositioned } from '../js/domain/floorPl
 import { buildSurveyPackText } from '../js/domain/export.js';
 import { GUIDE_STEPS } from '../js/domain/guide.js';
 import { addSurveyProject } from '../js/domain/surveyProjects.js';
+import { addProWall, setProWallTurn, closeProSequence } from '../js/domain/proSequence.js';
+import { routeIsCounterClockwise } from '../js/domain/wallFrame.js';
 
 describe('survey document v6', () => {
   it('createSession nasce com documento vazio e schema 9', () => {
@@ -214,6 +217,34 @@ describe('survey document v6', () => {
     });
     assert.equal(pointAtt.ok, true);
     assert.equal(sessionHasBoundPhoto(pointAtt.session), true);
+  });
+
+  it('X16: percurso Pro CW fechado não conta como squareProof; CCW conta', () => {
+    function withWalls(turnDirection) {
+      let s = createSession({ profileId: 'essential' });
+      s = { ...s, guideViewMode: 'pro' };
+      for (const mm of [4000, 3000, 4000, 3000]) {
+        const added = addProWall(s);
+        s = setProWallTurn(added.session, added.item.id, 90, turnDirection);
+        s = recordTripleMeasure(s, added.item.lengthMeasureId, mm, mm, mm).session;
+      }
+      return closeProSequence(s);
+    }
+
+    const ccw = withWalls('left');
+    assert.equal(routeIsCounterClockwise(ccw), true);
+    const ccwProof = buildTradeCompleteness(ccw).items.find((it) => it.id === 'squareProof');
+    assert.equal(ccwProof?.ok, true);
+    assert.equal(
+      runSessionAudit(ccw).findings.some((f) => f.code === 'pro_route_clockwise'),
+      false
+    );
+
+    const cw = withWalls('right');
+    assert.equal(routeIsCounterClockwise(cw), false);
+    const cwProof = buildTradeCompleteness(cw).items.find((it) => it.id === 'squareProof');
+    assert.equal(cwProof?.ok, false);
+    assert.ok(runSessionAudit(cw).findings.some((f) => f.code === 'pro_route_clockwise'));
   });
 
   it('listInterferences agrega pilar/viga/AC', () => {

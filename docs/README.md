@@ -4,7 +4,8 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)** | Único plano — §5 coleta/UX feito 2026-09-05 (P1–P3 históricos fechados) |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes) + R3 opcionais; R1 (X13/X06/X16) e X15 feitos 19/09/2026 |
+| [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026
 
@@ -52,7 +53,7 @@ Planos fechados e a maioria das auditorias datadas **foram removidos do tree** (
 
 ## Fluxo de trabalho
 
-Ao fechar qualquer fase do [plano vigente](./PLANO-VIGENTE.md) com o gate verde, **commitar imediatamente**. Nunca acumular mais de um dia de trabalho sem commit.
+Ao fechar qualquer item do [plano de pendências](./PLANO-PENDENCIAS.md) com o gate verde, **commitar imediatamente**. Nunca acumular mais de um dia de trabalho sem commit.
 
 ```bash
 npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check

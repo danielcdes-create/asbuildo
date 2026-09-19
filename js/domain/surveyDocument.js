@@ -9,6 +9,7 @@ import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
 import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
+import { routeIsCounterClockwise } from './wallFrame.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -690,7 +691,9 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
   const hasDiag =
     Number.isFinite(measures.diagonal_1?.asBuiltMm) &&
     Number.isFinite(measures.diagonal_2?.asBuiltMm);
-  const proClosed = Boolean(session?.proSequenceClosed || session?.proSequenceOpen);
+  const closedPro = Boolean(session?.proSequenceClosed);
+  const openPro = Boolean(session?.proSequenceOpen) && !closedPro;
+  const proSquareOk = closedPro ? routeIsCounterClockwise(session) : openPro;
   const wallHosts = Object.values(measures).some(
     (e) => e && typeof e.hostWallId === 'string' && e.hostWallId
   );
@@ -727,7 +730,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     {
       id: 'squareProof',
       title: 'Prova de esquadro (diagonais) ou percurso Pro',
-      ok: hasDiag || proClosed,
+      ok: hasDiag || proSquareOk,
       stepId: hasDiag ? 'diagonal_1' : null,
     },
     {

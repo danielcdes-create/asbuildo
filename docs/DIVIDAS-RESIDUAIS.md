@@ -4,14 +4,13 @@ Lista **não** trata itens como bugs do núcleo atual.
 Prioridade: **P1** (próximo valor de campo) → **P3** (longo prazo).
 
 Documentação completa: [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
-**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 e D-S5 fechados).  
-Consolidação de planos (2026-08-07): ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (relatórios de auditoria removidos do tree).
+**Fila aberta:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md). Histórico de fases: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 e D-S5 fechados).
 
 ---
 
 ## Pendências abertas (2026-09-04)
 
-P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono.
+P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C1–C8 / U1–U7 feito 2026-09-05.** **Diagonal por vão** **feito 2026-09-05.** Ata 2026-09-06 (bugs 1–4 + suggestions/nits 5–30) **feita 2026-09-06** — não reabrir. Opcional: checklist humano A11Y. D2 **feito 19/09/2026**. D3 só com pedido do dono. Auditoria total 19/09: **X11, X10, X12, X05, X07/X14, X01–X03, X13, X06, X16, X15 feitos**. Residual consciente: croqui NT `sess_1789684565338_jfga7qq` `missing_media` sem bytes no workspace (NT-MEDIA); R3 opcional X07b/X12b.
 
 | Prioridade | ID / item | Status | Nota |
 |------------|-----------|--------|------|
@@ -118,18 +117,16 @@ P1–P3 históricos (incluindo D-S5) estão **feitos** — não reabrir. **§5 C
 
 ## Ordem sugerida de ataque
 
-Tudo o que é “próximo trabalho” vive em **[PLANO-VIGENTE.md](./PLANO-VIGENTE.md)**. Resumo:
+Tudo o que é “próximo trabalho” vive em **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)**. Resumo:
 
 ```
-1) ~~Higiene: commit perfis~~ — feito 2026-08-07
-2) ~~D-S5 sync LAN~~ — feito 2026-08-31 ([D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md))
-3) ~~Qualidade da coleta + UX — PLANO-VIGENTE §5 (C1–C8, U1–U7)~~ — **feito 2026-09-05**
-4) ~~Ata 2026-09-06 (sync keepPhotoMeta, face Pro, Serve/IA, voz, docs)~~ — **feito 2026-09-06**
-5) Opcional: checklist humano A11Y ([VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md))
-—) Não priorizar: CRDT, nuvem multi-usuário, IFC, mm só por visão, FF/FL industrial, Funnel
-—) Trena BLE no PWA: Chrome PC + WebAPK celular (Tailscale HTTPS, 2026-08-31)
-—) D2 Medir unificado **feito 19/09/2026**. Consistência 19/09 (N1–N10) **feita**. Desenhos da Revisão (planta/frontal/perfil em todo modo e projeto) **feitos 19/09/2026**. D3 (tolerância por usuário): só com pedido do dono.
+1) R2 residual: croqui NT missing_media só com bytes reais (NT-MEDIA)
+2) R3 opcional: X07b planningReady; X12b audit de variantes
+—) D3 e A11Y humana: só com pedido do dono
+—) Não priorizar: CRDT, Funnel, IFC, mm só por visão, S3, Mongoose, Decimal128, Pavimento
 ```
+
+Fases já fechadas: ver [PLANO-VIGENTE.md](./PLANO-VIGENTE.md).
 
 ---
 

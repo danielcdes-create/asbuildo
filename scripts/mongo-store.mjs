@@ -87,6 +87,8 @@ export async function createMongoStore(opts = {}) {
 
   /**
    * Atualiza título/projeto das entradas; não apaga sessões ausentes da lista.
+   * OCC: filtra a revisão lida (ou `expectedServerRevision`/`serverRevision` da
+   * entrada) e `$inc` de `serverRevision` — o mesmo contrato do PUT de sessão.
    * @param {{ activeId?: string|null, entries?: object[] }} library
    */
   async function writeLibrary(library, mongoOpts = {}) {
@@ -99,8 +101,21 @@ export async function createMongoStore(opts = {}) {
         entry.projectId !== undefined ? entry.projectId || '' : previous.projectId || ''
       ).trim();
       const projectId = isSafeMongoId(projectIdRaw) ? projectIdRaw : null;
-      await sessions.updateOne(
-        { _id: entry.id },
+      const expected = Number.isSafeInteger(entry.expectedServerRevision)
+        ? entry.expectedServerRevision
+        : Number.isSafeInteger(entry.serverRevision)
+          ? entry.serverRevision
+          : undefined;
+      const filter = {
+        _id: entry.id,
+        ...(expected !== undefined
+          ? { serverRevision: expected }
+          : previous.serverRevision === undefined
+            ? { serverRevision: { $exists: false } }
+            : { serverRevision: previous.serverRevision || 0 }),
+      };
+      const result = await sessions.updateOne(
+        filter,
         {
           $set: {
             title: String(entry.title !== undefined ? entry.title : previous.title || '').trim(),
@@ -112,9 +127,13 @@ export async function createMongoStore(opts = {}) {
               : '',
             updatedAt: new Date(),
           },
+          $inc: { serverRevision: 1 },
         },
         mongoOpts
       );
+      if (result?.matchedCount === 0) {
+        throw Object.assign(new Error('Conflito de revisão.'), { code: 'VERSION_CONFLICT' });
+      }
     }
     await rebuildProjects(mongoOpts);
     return readLibrary(mongoOpts);

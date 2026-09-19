@@ -114,11 +114,13 @@ As exclusões ficam na fila local até a confirmação do PUT. Remover a última
 
 O aparelho mantém os IDs dos cômodos excluídos para impedir a importação automática desses mesmos IDs. Se um PUT em andamento terminar depois da exclusão local, o cliente repete o DELETE. O servidor também mantém `sessionTombstones`: uma cópia antiga de outro aparelho não recria silenciosamente o mesmo ID excluído.
 
-**Concorrência vigente:** `expectedServerRevision` condiciona gravações à revisão lida. Em divergência, o cliente reconcilia o documento e preserva variantes em `measureConflicts`, que exigem resolução explícita na Revisão. A união de fotos por ID respeita tombstones; ausência numa cópia antiga não exclui mídia. Transações mantêm corpo, mídia e índices consistentes.
+**Concorrência vigente:** `expectedServerRevision` condiciona o PUT à revisão lida. `writeLibrary` (rename obra/título) filtra a mesma `serverRevision` e faz `$inc` — rename obsoleto após um PUT que avançou a revisão conflita (`VERSION_CONFLICT`), não last-write-wins só em `_id`. Em divergência, o cliente reconcilia o documento e preserva variantes em `measureConflicts`, que exigem resolução explícita na Revisão. `splitSessionForMongo` aplica `stripEmbeddedMedia` nessas variantes: o body Atlas não contém `data:image`. A união de fotos por ID respeita tombstones; ausência numa cópia antiga não exclui mídia. Transações mantêm corpo, mídia e índices consistentes.
+
+`mediaChunks` é coleção obrigatória (DDL 6): fotos cotadas >750 KB vão a blocos de 4 MiB, índice único `{ sessionId, assetId, seq }`. Sem a coleção, o PUT de asset 16 MiB não tem sítio. Instalar o DDL no `asbuildo` só depois do IT em `asbuildo_it_*` com as-built `1002.3`.
 
 ## Validação e auditoria
 
-A revisão DDL 5 (`MONGO_SCHEMA_REVISION` em `scripts/ensure-mongo.mjs`) define validadores para as nove coleções (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`). Datas do envelope são BSON Date, contagens são inteiros não negativos, versões são inteiros positivos, e os tipos/estágios são controlados. Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio.
+A revisão DDL 6 (`MONGO_SCHEMA_REVISION` em `scripts/ensure-mongo.mjs`) define validadores para as nove coleções (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`). Datas do envelope são BSON Date, contagens são inteiros não negativos (`multipleOf: 1`), versões são inteiros positivos, e as medidas em mm (`asBuiltMm`, `safeMm`, `finalMm`, `designMm`) usam a grade 0,1 (`multipleOf: 0.1`, BSON Double/int/long). Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio. Não há Decimal128.
 
 A política é `validationLevel: moderate` e `validationAction: error`. Nessa política, documentos antigos que já eram inválidos podem ser atualizados sem satisfazer o novo validador; por isso instalar o DDL não certifica a base existente. A [documentação oficial de validação](https://www.mongodb.com/docs/manual/core/schema-validation/specify-validation-level/) explica essa diferença. A auditoria verifica os documentos existentes separadamente e cruza as referências entre coleções.
 
@@ -131,7 +133,7 @@ npm start
 
 `mongo:ensure` cria ou atualiza as nove coleções do produto, sem reescrever seus documentos nem remover índices existentes. `mongo:audit` é somente leitura: verifica validadores, índices, tipos, tamanho BSON, metadados derivados, referências, arquivos, snapshots e resumos. Retorna código 1 se houver pendências, inclusive referência de foto/croqui no corpo sem arquivo em `media`. O relatório não contém bytes de fotos nem credenciais. A auditoria carrega os documentos em memória; para uma base muito maior será necessário adaptar essa etapa para cursores/paginação.
 
-`mongo:test:integration` cria um banco temporário `asbuildo_it_*`, instala o DDL, grava dados sintéticos, confere rollback de transação e remove exclusivamente esse banco ao terminar. Não usa os cômodos reais. Exige permissão para criar e remover o banco temporário.
+`mongo:test:integration` cria um banco temporário `asbuildo_it_*`, instala o DDL, grava dados sintéticos (incluindo PUT com as-built `1002.3` e recusa de mm fora da grade 0,1), confere rollback de transação e remove exclusivamente esse banco ao terminar. Não usa os cômodos reais. Exige permissão para criar e remover o banco temporário.
 
 ## Dados que permanecem no aparelho
 
@@ -139,7 +141,7 @@ Além do caderno offline, ficam no aparelho o cômodo ativo, token de sync, chav
 
 Código principal: `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-client.mjs`, `scripts/ensure-mongo.mjs`, `scripts/audit-mongo.mjs`. Contrato de sincronização: `js/domain/sessionFile.js`, `js/domain/sessionSync.js`, `js/app/controllers/libraryController.js` e `scripts/sync-store.mjs`.
 
-## Contrato atual de fotos cotadas (sessão schema 9 / DDL 5)
+## Contrato atual de fotos cotadas (sessão schema 9 / DDL 6)
 
 Fotos cotadas foram introduzidas no schema 7; projetos elevaram o schema da sessão para 9. O DDL é uma versão independente.
 

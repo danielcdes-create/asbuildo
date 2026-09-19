@@ -668,11 +668,18 @@ export function reopenProSequence(session) {
  *   areaMm2: number|null,
  *   endPos: ProPoint,
  *   nextHeading: number,
+ *   signedTurnDeg: number,
+ *   turnSumErrorDeg: number|null,
+ *   turnSumOk: boolean|null,
+ *   routeIsCcw: boolean,
  * }} ProWalkResult
  */
 
 /** Limite de |início + vão + trecho final − comprimento da parede|. */
 export const OPENING_WALL_RUN_MM = 15;
+
+/** | |Σ signedTurn| − 360° | acima disto, fecho Pro fechado emite finding (X06). */
+export const PRO_TURN_SUM_TOL_DEG = 2;
 
 /**
  * Rodapés opt-in por parede (não usa quantidade de cômodo).
@@ -696,16 +703,17 @@ export function listProWallBaseboards(session) {
 }
 
 /**
- * Fecha a planta da abertura na parede-anfitriã: início + vão + trecho
- * depois. Não inventa o trecho que falta — só avisa quando as 3 cotas e a
- * parede estão medidas.
+ * Fecha a planta da abertura na parede-anfitriã. Assim que vão e hospedeira
+ * existem, recusa width > wall ou offset+width > wall além de
+ * OPENING_WALL_RUN_MM. O trio completo continua a conferir a soma. Não inventa
+ * o trecho que falta.
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{
  *   label: string,
  *   hostLabel: string,
- *   offsetMm: number,
+ *   offsetMm: number|null,
  *   widthMm: number,
- *   endOffsetMm: number,
+ *   endOffsetMm: number|null,
  *   wallMm: number,
  *   sumMm: number,
  *   deltaMm: number,
@@ -721,9 +729,9 @@ export function listOpeningWallRuns(session) {
   /** @type {{
    *   label: string,
    *   hostLabel: string,
-   *   offsetMm: number,
+   *   offsetMm: number|null,
    *   widthMm: number,
-   *   endOffsetMm: number,
+   *   endOffsetMm: number|null,
    *   wallMm: number,
    *   sumMm: number,
    *   deltaMm: number,
@@ -742,23 +750,90 @@ export function listOpeningWallRuns(session) {
     const endOffsetMm = resolveMm(session, item.endOffsetMeasureId);
     const widthMm = resolveMm(session, widthId);
     const wallMm = wall ? resolveMm(session, wall.lengthMeasureId) : null;
-    if (offsetMm == null || endOffsetMm == null || widthMm == null || wallMm == null) continue;
-    const sumMm = offsetMm + widthMm + endOffsetMm;
-    const deltaMm = Math.round(sumMm - wallMm);
-    const label = OPENING_LABEL[item.typeId] || item.typeId;
-    out.push({
-      label: `${label} ${item.order}`,
+    pushOpeningHostRun(out, {
+      label: `${OPENING_LABEL[item.typeId] || item.typeId} ${item.order}`,
       hostLabel: wall ? `Parede ${wall.order}` : 'parede-anfitriã',
       offsetMm,
       widthMm,
       endOffsetMm,
       wallMm,
-      sumMm,
-      deltaMm,
-      ok: Math.abs(deltaMm) <= OPENING_WALL_RUN_MM,
+    });
+  }
+  const measures = session?.measures || {};
+  for (const [id, entry] of Object.entries(measures)) {
+    const m = /^(door|window|pillar)_(\d+)_width$/.exec(id);
+    if (!m) continue;
+    const widthMm = resolveMm(session, id);
+    const host = typeof entry?.hostWallId === 'string' ? entry.hostWallId : '';
+    const wallMatch = host.match(/^wall_(\d+)(?:_length)?$/);
+    if (!wallMatch) continue;
+    const wallN = Number(wallMatch[1]);
+    const wallMm = resolveMm(session, `wall_${wallN}_length`);
+    const kind = m[1];
+    const n = m[2];
+    const offsetId = kind === 'pillar' ? `pillar_${n}_to_wall_a` : `${kind}_${n}_to_corner`;
+    pushOpeningHostRun(out, {
+      label: `${kind} ${n}`,
+      hostLabel: `Parede ${wallN}`,
+      offsetMm: resolveMm(session, offsetId),
+      widthMm,
+      endOffsetMm: null,
+      wallMm,
     });
   }
   return out;
+}
+
+/**
+ * @param {{
+ *   label: string,
+ *   hostLabel: string,
+ *   offsetMm: number|null,
+ *   widthMm: number,
+ *   endOffsetMm: number|null,
+ *   wallMm: number,
+ *   sumMm: number,
+ *   deltaMm: number,
+ *   ok: boolean,
+ * }[]} out
+ * @param {{
+ *   label: string,
+ *   hostLabel: string,
+ *   offsetMm: number|null,
+ *   widthMm: number|null,
+ *   endOffsetMm: number|null,
+ *   wallMm: number|null,
+ * }} row
+ */
+function pushOpeningHostRun(out, row) {
+  if (row.widthMm == null || row.wallMm == null) return;
+  const { widthMm, wallMm, offsetMm, endOffsetMm } = row;
+  const trio = offsetMm != null && endOffsetMm != null;
+  const sumMm = trio
+    ? offsetMm + widthMm + endOffsetMm
+    : offsetMm != null
+      ? offsetMm + widthMm
+      : widthMm;
+  const rawDelta = trio
+    ? offsetMm + widthMm + endOffsetMm - wallMm
+    : offsetMm != null
+      ? offsetMm + widthMm - wallMm
+      : widthMm - wallMm;
+  const widthOk = widthMm - wallMm <= OPENING_WALL_RUN_MM;
+  const offsetOk = offsetMm == null || offsetMm + widthMm - wallMm <= OPENING_WALL_RUN_MM;
+  const trioOk =
+    !trio || Math.abs(offsetMm + widthMm + endOffsetMm - wallMm) <= OPENING_WALL_RUN_MM;
+  out.push({
+    label: row.label,
+    hostLabel: row.hostLabel,
+    offsetMm,
+    widthMm,
+    endOffsetMm,
+    wallMm,
+    sumMm,
+    deltaMm: Math.round(rawDelta),
+    ok: widthOk && offsetOk && trioOk,
+  });
 }
 
 /**
@@ -897,6 +972,7 @@ export function walkProSequence(session) {
   let missingWallCount = 0;
   let hasInteriorGap = false;
   let perimeterMm = 0;
+  let signedTurnDeg = 0;
 
   for (let i = 0; i < walls.length; i++) {
     const wall = walls[i];
@@ -925,7 +1001,9 @@ export function walkProSequence(session) {
     // corrigido aqui) fazia toda parede seguinte a um buraco no meio do
     // percurso herdar o heading errado — a prévia saía geometricamente
     // ERRADA, não só incompleta (achado P2-2 da auditoria de UX).
-    heading += wall.turnDirection === 'right' ? -wall.turnDeg : wall.turnDeg;
+    const signed = (wall.turnDirection === 'right' ? -1 : 1) * (Number(wall.turnDeg) || 0);
+    signedTurnDeg += signed;
+    heading += signed;
   }
 
   const closed = Boolean(session?.proSequenceClosed);
@@ -1030,12 +1108,21 @@ export function walkProSequence(session) {
       });
       continue;
     }
+    const openingWidth = openingBoxSize(op, session.measures).width;
     const warning =
       offsetMm < 0
         ? 'Deslocamento negativo — confira a leitura.'
         : offsetMm > hostSeg.mm
           ? `Deslocamento (${Math.round(offsetMm)} mm) maior que a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
-          : null;
+          : openingWidth != null &&
+              Number.isFinite(openingWidth) &&
+              openingWidth - hostSeg.mm > OPENING_WALL_RUN_MM
+            ? `Vão (${Math.round(openingWidth)} mm) maior que a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
+            : openingWidth != null &&
+                Number.isFinite(openingWidth) &&
+                offsetMm + openingWidth - hostSeg.mm > OPENING_WALL_RUN_MM
+              ? `Início (${Math.round(offsetMm)} mm) + vão (${Math.round(openingWidth)} mm) ultrapassa a parede-anfitriã (${Math.round(hostSeg.mm)} mm) — confira.`
+              : null;
     const clampedMm = Math.min(Math.max(offsetMm, 0), hostSeg.mm);
     const { dx, dy } = frame.along;
     const point = { x: frame.origin.x + dx * clampedMm, y: frame.origin.y + dy * clampedMm };
@@ -1109,6 +1196,11 @@ export function walkProSequence(session) {
   });
   const boundsMm = computeBounds([...(points.length ? points : [start]), ...footprintPoints]);
   const ok = wallSegments.length > 0;
+  const turnSumErrorDeg =
+    closed && missingWallCount === 0 && wallSegments.length >= 3
+      ? Math.abs(Math.abs(signedTurnDeg) - 360)
+      : null;
+  const turnSumOk = turnSumErrorDeg == null ? null : turnSumErrorDeg <= PRO_TURN_SUM_TOL_DEG;
 
   return {
     ok,
@@ -1129,6 +1221,10 @@ export function walkProSequence(session) {
     areaMm2,
     endPos: pos,
     nextHeading: heading,
+    signedTurnDeg,
+    turnSumErrorDeg,
+    turnSumOk,
+    routeIsCcw: ccw,
   };
 }
 
@@ -1803,11 +1899,36 @@ function normalizeCeilingDropGroup(raw, order) {
 }
 
 /**
+ * True se a sequência crua tiver parede com `id` ou `order` repetidos.
+ * @param {unknown} raw
+ */
+export function proSequenceHasDuplicateWalls(raw) {
+  if (!Array.isArray(raw)) return false;
+  const ids = new Set();
+  const orders = new Set();
+  for (const it of raw) {
+    if (!it || typeof it !== 'object') continue;
+    const rec = /** @type {Record<string, unknown>} */ (it);
+    if (rec.kind !== 'wall') continue;
+    if (typeof rec.id === 'string') {
+      if (ids.has(rec.id)) return true;
+      ids.add(rec.id);
+    }
+    if (Number.isFinite(rec.order)) {
+      if (orders.has(rec.order)) return true;
+      orders.add(rec.order);
+    }
+  }
+  return false;
+}
+
+/**
  * Sanitiza session.proSequence restaurado de storage: descarta itens com
  * forma inválida em vez de deixar dado corrompido quebrar o motor
  * geométrico mais tarde (mesmo espírito de normalizeSessionSlopes/
  * normalizePlanningZones — auditoria/hidratação sempre corrige em vez de
- * confiar cegamente no que veio do storage).
+ * confiar cegamente no que veio do storage). Dedup de `id`/`order` de
+ * parede (X15) — não apaga medidas.
  * @param {unknown} raw
  * @returns {ProSequenceItem[]}
  */
@@ -1815,14 +1936,30 @@ export function normalizeProSequence(raw) {
   if (!Array.isArray(raw)) return [];
   /** @type {ProSequenceItem[]} */
   const out = [];
+  const seenWallIds = new Set();
+  const seenWallOrders = new Set();
+  const wallIdMap = new Map();
+  let dupSeq = 1;
   for (const it of raw) {
     if (!it || typeof it !== 'object') continue;
     const rec = /** @type {Record<string, unknown>} */ (it);
     if (rec.kind === 'wall' && typeof rec.id === 'string' && Number.isFinite(rec.order)) {
-      const order = /** @type {number} */ (rec.order);
+      let id = rec.id;
+      if (seenWallIds.has(id)) {
+        while (seenWallIds.has(`prow_dup_${dupSeq}`)) dupSeq += 1;
+        id = `prow_dup_${dupSeq}`;
+        dupSeq += 1;
+      }
+      seenWallIds.add(id);
+      if (!wallIdMap.has(rec.id)) wallIdMap.set(rec.id, id);
+      let order = /** @type {number} */ (rec.order);
+      if (seenWallOrders.has(order)) {
+        order = Math.max(0, ...seenWallOrders) + 1;
+      }
+      seenWallOrders.add(order);
       out.push({
         kind: 'wall',
-        id: rec.id,
+        id,
         order,
         lengthMeasureId:
           typeof rec.lengthMeasureId === 'string'
@@ -1858,12 +1995,13 @@ export function normalizeProSequence(raw) {
     ) {
       const order = Number.isFinite(rec.order) ? /** @type {number} */ (rec.order) : 1;
       const typeId = rec.typeId;
+      const hostWallId = wallIdMap.get(rec.hostWallId) || rec.hostWallId;
       out.push({
         kind: 'opening',
         id: rec.id,
         typeId: /** @type {ProOpeningItem['typeId']} */ (typeId),
         order,
-        hostWallId: rec.hostWallId,
+        hostWallId,
         horizontalOrigin: rec.horizontalOrigin === 'right' ? 'right' : 'left',
         offsetMeasureId:
           typeof rec.offsetMeasureId === 'string'

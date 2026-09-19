@@ -217,7 +217,7 @@ import {
 
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones } from './planningZones.js';
-import { normalizeProSequence } from './proSequence.js';
+import { normalizeProSequence, proSequenceHasDuplicateWalls } from './proSequence.js';
 import {
   normalizeCeilingPanels,
   normalizeSpatialSectors,
@@ -586,6 +586,7 @@ export function hydrateSession(raw, opts = {}) {
   // EXP-01: revalida slopes antes da auditoria geral.
   const slopeNorm = normalizeSessionSlopes(partial.slopes);
   const zonesNorm = normalizePlanningZones(partial.planningZones);
+  const hadDuplicateProWalls = proSequenceHasDuplicateWalls(partial.proSequence);
   const seqNorm = normalizeProSequence(partial.proSequence).map((it) => {
     if (it.kind !== 'wall') return it;
     return { ...it, segments: normalizeWallSegments(it.segments, it.order) };
@@ -607,6 +608,17 @@ export function hydrateSession(raw, opts = {}) {
     ...migrated.findings,
     ...slopeNorm.findings,
     ...audited.findings,
+    ...(hadDuplicateProWalls
+      ? [
+          {
+            code: 'duplicate_pro_wall_order',
+            severity: 'warn',
+            message:
+              'Percurso Pro tinha id ou ordem de parede duplicados. Hidratação renumerou; as medidas foram preservadas.',
+            fixed: true,
+          },
+        ]
+      : []),
   ]);
   return {
     ...synced,

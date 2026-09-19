@@ -74,7 +74,7 @@ Obra               →  Casa Silva, Apt 302
 
 - **Obra** agrupa cômodos (índice da biblioteca: `projectId` / `projectName`).
 - **Cômodo** é a unidade de medição; o nome **não** é o checklist.
-- **Projeto de coleta** vive em `session.surveyProjects`; `activeProjectId` seleciona o objetivo. Medidas dos alvos são separadas por ID; medidas e fotos gerais são compartilhadas. **Obra inteira** permite um local geral sem subdivisão, mas não agrega sessões existentes. Contrato, persistência, cortineiro e limitações: [HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md).
+- **Projeto de coleta** vive em `session.surveyProjects`; `activeProjectId` seleciona o objetivo. Medidas dos alvos são separadas por ID; medidas e fotos gerais são compartilhadas. **Coleta geral do imóvel** (`locationKind: work`) permite um local geral sem subdivisão, mas não agrega sessões existentes. Contrato, persistência, cortineiro e limitações: [HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md).
 - **Notas do local** (`basicDescription`) são opcionais; legados que só tinham descrição ainda contam como identidade no gate.
 - **Home** (`#panel-home`, logo Asbuildo ou breadcrumb do topo): **Projetos e cômodos** — não fica embutida no Escopo.
 
@@ -83,14 +83,16 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
 ```
 0. HOME                      1. ESCOPO                    2. MEDIR                   3. REVISÃO
 ┌──────────────────┐       ┌────────────────────┐       ┌──────────────────┐       ┌────────────────────┐
-│ Obras e cômodos  │       │ Obra + nome cômodo │       │ 3 leituras / N/A │       │ Tabela as-built    │
-│ + Nova obra      │  →    │ Fotos amplas       │  →    │ Medir / Pro      │       │ Planta / elevação  │
-│ + Novo cômodo    │       │ Notas (opc.)       │       │ Int/Ext, anexos  │       │ Desníveis / teto   │
-│ (modo na criação)│       │ Como medir (ajuste)│       │                  │       │ Auditoria / export │
-└──────────────────┘       │ Checklist (perfil) │       └──────────────────┘       └────────────────────┘
-                           │ IA escopo (opc.)   │
+│ Obras e cômodos  │       │ Obra + nome local  │       │ 3 leituras / N/A │       │ Tabela as-built    │
+│ + Nova obra      │  →    │ Objectivo          │  →    │ Medir / Pro      │       │ Planta / elevação  │
+│ + Novo cômodo    │       │ Foto (≥1)          │       │ Int/Ext, anexos  │       │ Desníveis / teto   │
+│ (modo na criação)│       │ CTA Continuar      │       │                  │       │ Auditoria / export │
+└──────────────────┘       │ Ajustar depois     │       └──────────────────┘       └────────────────────┘
+                           │ (modo / roteiro)   │
                            └────────────────────┘
 ```
+
+No Escopo, a faixa **Obrigatório para medir** pede obra, nome do local, objectivo, ≥1 foto e o CTA **Continuar a medir**. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
 
 ### Gate obrigatório (entrar em Medir)
 
@@ -124,10 +126,10 @@ A etapa **2. Medir** tem **2 modos** (`session.guideViewMode: 'list'|'pro'`). O 
 | Momento | UI | Papel |
 |---------|-----|--------|
 | **Criar cômodo** (primário) | Diálogo **Novo cômodo** → “Como você vai medir?” (2 cards: Medir / Profissional) | Compromisso ao nascer o ambiente |
-| **Escopo** (ajuste) | Painel compacto **“Como medir este cômodo”** (`#capture-mode-panel`), **depois** de fotos/notas e **antes** do checklist | O checklist (e o papel do perfil no Pro) dependem do modo |
+| **Escopo** (ajuste) | Em **Ajustar depois** (`#intake-adjust-later`, fechado): badge do modo + Alterar (`#capture-mode-panel`). Não repetir a pedagogia do diálogo. | O roteiro (e o papel do perfil no Pro) dependem do modo |
 | **Medir** | Sem toggle Guiado ⟷ Lista. Pro mostra badge | A lista é o hub; o formulário é passo a passo |
 
-Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Projeto**. Modo e roteiro configuram a coleta.
+Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Objectivo**. Modo e roteiro configuram a coleta.
 
 #### O que cada modo faz
 
@@ -554,7 +556,7 @@ Grupo **Desenhos** (`#review-group-drawings`). Os hosts `#floor-plan-panel`, `#p
 
 | Vista | Com mm | Empty |
 |-------|--------|-------|
-| Planta 2D | Retângulo (4 paredes com os dois eixos), "L" (6), polilinha das paredes medidas, percurso Pro (aberto ou fechado), envelope L×P do projeto ativo | Nenhum comprimento de planta medido |
+| Planta 2D | Retângulo só se 4 paredes e \|P1−P3\|+\|P2−P4\| ≤ max(10, `toleranceMm`); senão polilinha + `nudgePro`. "L" (6) se o residual cabe; polilinha das paredes medidas; percurso Pro (aberto ou fechado); envelope L×P do projeto ativo | Nenhum comprimento de planta medido |
 | Frontal | Comprimento × altura (L×H) | Falta comprimento ou altura |
 | Perfil | Altura × profundidade Z (eixo perpendicular do cômodo, profundidade do alvo, rebaixo/peça no Pro) | Falta altura ou Z |
 
@@ -667,7 +669,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `slope.js` | Inclinação de teto/piso — `computeSlope`, razão 1:X, graus |
 | `plumb.js` | Desaprumo de parede (desnível vertical) |
 | `surveySketch.js` | Croqui SVG P1…N + ENTRADA + seta CCW (D-P2) — esquemático, não à escala |
-| `floorPlanLayout.js` | Planta 2D **à escala**: retângulo (4 paredes), "L" (6), polilinha das paredes medidas, envelope L×P de projeto focado |
+| `floorPlanLayout.js` | Planta 2D **à escala**: retângulo (4 paredes com opostos dentro do limiar), "L" (6), polilinha + `nudgePro` se o trapézio não fecha, envelope L×P de projeto focado |
 | `floorPlanView.js` | Renderiza `floorPlanLayout.js` como SVG (mesmo padrão de `surveySketch.js` — string pura, sem DOM) |
 | `dimensions.js` | Roles de medida (`MEASURE_ROLES` = catálogo + avulsos), L×P×A, rodapé dimensional, `formatLabeledMeasure` (fica de propósito livre do catálogo i18n — recebe label/eixo já traduzidos de fora) |
 | `intExt.js` | Face Int/Ext (Lint/Lext); IDs Pro (`pro_*`) usam a mesma regra; default via `elementCatalog.defaultFaceForMeasure` |
@@ -818,7 +820,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `npm run probe` | `scripts/exhaustive-probe.mjs` — integridade pós-mudança (domain + wiring + PWA) |
 | `npm run pwa:check` | Confere se `sw-precache.js` está sincronizado com o grafo ESM real (`scripts/build-pwa.mjs --check`) |
 
-Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam o próprio código-fonte** (ex.: `mega-audit`/`final-review`/`exhaustive-probe` fazem `readdirSync('js/domain')` e comparam contra expectativas, então a contagem de módulos deste documento e a delas nunca diverge por muito tempo sem um teste quebrar). Relatórios de auditoria externa datados foram removidos do tree (só histórico git); o estado vivo está em [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) e [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
+Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam o próprio código-fonte** (ex.: `mega-audit`/`final-review`/`exhaustive-probe` fazem `readdirSync('js/domain')` e comparam contra expectativas, então a contagem de módulos deste documento e a delas nunca diverge por muito tempo sem um teste quebrar). Relatórios de auditoria externa datados foram removidos do tree (só histórico git); a fila aberta está em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md); o arquivo das fases fechadas é [PLANO-VIGENTE.md](./PLANO-VIGENTE.md); dívidas riscadas em [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
 
 ### 9.7 Servidor local, CI e PWA
 
@@ -913,7 +915,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-09-02)
 
-**Plano vigente:** [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
+**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA + R3; R1 e X15 feitos 19/09/2026). Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
 
 | Item | Prioridade |
 |------|------------|
@@ -1020,7 +1022,8 @@ asbuildo/
 ├── docs/
 │   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-VIGENTE.md           #   plano vigente (§5 coleta/UX feito 2026-09-05; D-S5 + Atlas feitos)
+│   ├── PLANO-PENDENCIAS.md        #   único plano aberto (NT-MEDIA + R3; R1/X15 feitos)
+│   ├── PLANO-VIGENTE.md           #   arquivo das fases fechadas (§5, D-S5, D2, X11…)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
 │   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync (Atlas, keepPhotoMeta, Anotar/Excluir)
 │   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` (projects/sessions/media/snapshots/catalog)
@@ -1083,6 +1086,7 @@ asbuildo/
 39. **D2 unificação Guiado × Lista livre (19/09/2026):** um único modo **Medir** (`list`): lista + formulário passo a passo + “+ Adicionar elemento”. Toggle Guiado ⟷ Lista removido. `'wizard'` hidrata para `'list'`. Profissional inalterado. Testes: `test/d2-unified-guide.test.js`.
 40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).
 41. **Desenhos da Revisão em todo modo e projeto (19/09/2026):** planta, frontal e perfil gerados do as-built no Medir e no Profissional, no levantamento completo e em nicho/parede/pia/cortina/persiana. Polilinha parcial e envelope L×P×A; empty só no eixo ausente. Celular sem distorção do `viewBox`. Testes: `test/review-drawings.test.js`. Ver §7c.
+42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Ata: [AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md](./AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md). Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
 
 ---
 

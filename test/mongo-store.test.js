@@ -31,6 +31,15 @@ function matchFilter(filter, doc) {
   } else if (filter.assetId !== undefined) {
     if (doc.assetId !== filter.assetId) return false;
   }
+  if (filter.serverRevision !== undefined) {
+    const rev = filter.serverRevision;
+    if (rev && typeof rev === 'object') {
+      if (rev.$exists === false && doc.serverRevision !== undefined) return false;
+      if (rev.$exists === true && doc.serverRevision === undefined) return false;
+    } else if (doc.serverRevision !== rev) {
+      return false;
+    }
+  }
   if (
     filter.projectId &&
     typeof filter.projectId === 'object' &&
@@ -111,18 +120,31 @@ function memoryDb({ transactional = false } = {}) {
         }
         return doc;
       },
-      async replaceOne(_filter, doc, opts = {}) {
+      async replaceOne(filter, doc, opts = {}) {
         record(name, 'replaceOne', opts);
-        map.set(doc._id, { ...doc });
-        return { acknowledged: true };
+        const existing = [...map.values()].find((d) => matchFilter(filter, d));
+        if (!existing) {
+          if (opts.upsert) {
+            map.set(doc._id, { ...doc });
+            return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
+          }
+          return { acknowledged: true, matchedCount: 0, modifiedCount: 0 };
+        }
+        map.set(existing._id, { ...doc, _id: existing._id });
+        return { acknowledged: true, matchedCount: 1, modifiedCount: 1 };
       },
       async updateOne(filter, update, opts = {}) {
         record(name, 'updateOne', opts);
         const doc = [...map.values()].find((d) => matchFilter(filter, d));
-        if (!doc) return { matchedCount: 0 };
+        if (!doc) return { matchedCount: 0, modifiedCount: 0 };
         Object.assign(doc, update.$set || {});
+        if (update.$inc && typeof update.$inc === 'object') {
+          for (const [key, delta] of Object.entries(update.$inc)) {
+            doc[key] = (Number(doc[key]) || 0) + Number(delta);
+          }
+        }
         map.set(doc._id, doc);
-        return { matchedCount: 1 };
+        return { matchedCount: 1, modifiedCount: 1 };
       },
       async deleteOne(filter, opts = {}) {
         record(name, 'deleteOne', opts);
@@ -444,6 +466,63 @@ describe('mongo-store atomicidade e metadados', () => {
       db.maps.projects.get('proj_metadata').createdAt.toISOString(),
       createdAt.toISOString()
     );
+  });
+
+  it('X13: writeLibrary com revisão corrente incrementa serverRevision e grava título', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = await createMongoStore({ db });
+    const session = createSession();
+    const put = await store.putSession(
+      { ...buildSessionFile(session), expectedServerRevision: 0 },
+      { libraryMeta: { title: 'Título N', projectId: 'proj_x13_ok', projectName: 'Obra' } }
+    );
+    assert.equal(put.ok, true, put.error);
+    assert.equal(put.serverRevision, 1);
+    await store.writeLibrary({
+      entries: [{ id: session.id, title: 'Nome novo', expectedServerRevision: 1 }],
+    });
+    const lib = await store.readLibrary();
+    assert.equal(lib.entries[0].title, 'Nome novo');
+    assert.equal(lib.entries[0].serverRevision, 2);
+    const got = await store.getSession(session.id);
+    assert.equal(got.envelope.serverRevision, 2);
+    assert.equal(got.envelope.session.id, session.id);
+  });
+
+  it('X13: rename obsoleto conflita com PUT que avançou serverRevision', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = await createMongoStore({ db });
+    const session = createSession();
+    session.roomName = 'Cozinha';
+    const first = await store.putSession(
+      { ...buildSessionFile(session), expectedServerRevision: 0 },
+      { libraryMeta: { title: 'Título N', projectId: 'proj_x13', projectName: 'Obra' } }
+    );
+    assert.equal(first.ok, true, first.error);
+    assert.equal(first.serverRevision, 1);
+
+    const measured = recordTripleMeasure(session, 'wall_1_length', 3100, 3100, 3100).session;
+    const second = await store.putSession(
+      { ...buildSessionFile(measured), expectedServerRevision: 1 },
+      { libraryMeta: { projectId: 'proj_x13', projectName: 'Obra' } }
+    );
+    assert.equal(second.ok, true, second.error);
+    assert.equal(second.serverRevision, 2);
+
+    await assert.rejects(
+      store.writeLibrary({
+        entries: [{ id: session.id, title: 'Título stale', expectedServerRevision: 1 }],
+      }),
+      (err) => err && err.code === 'VERSION_CONFLICT'
+    );
+
+    const got = await store.getSession(session.id);
+    assert.equal(got.ok, true);
+    assert.equal(got.envelope.serverRevision, 2);
+    assert.equal(got.envelope.session.measures.wall_1_length.asBuiltMm, 3100);
+    const lib = await store.readLibrary();
+    assert.equal(lib.entries[0].title, 'Título N');
+    assert.notEqual(lib.entries[0].title, 'Título stale');
   });
 
   it('exclusão pontual da última foto mantém imagens remotas que não estavam no aparelho', async () => {

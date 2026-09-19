@@ -15,6 +15,7 @@ import { isSafeImageDataUrl } from '../js/domain/mediaPolicy.js';
 import { resolveCanonicalMeasureId } from '../js/domain/measureIds.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/sessionPhotos.js';
 import { MAX_STEP_ATTACHMENTS } from '../js/domain/sessionMeasures.js';
+import { stripEmbeddedMedia } from '../js/domain/sessionFile.js';
 
 export const MONGO_DB_NAME = 'asbuildo';
 
@@ -316,7 +317,14 @@ export function splitSessionForMongo(session, meta = {}) {
     mediaReferenceGroups.push([key]);
     widePhotoDataUrl = '';
   }
-  const body = { ...normalized, measures, widePhotos, clarifiedPhotos, widePhotoDataUrl };
+  const body = {
+    ...normalized,
+    measures,
+    widePhotos,
+    clarifiedPhotos,
+    widePhotoDataUrl,
+    measureConflicts: stripEmbeddedMedia(normalized.measureConflicts || {}),
+  };
   const projectIdRaw = String(
     Object.hasOwn(meta, 'projectId') ? meta.projectId || '' : normalized.workId || ''
   ).trim();
@@ -453,6 +461,7 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     hasPhoto: Boolean(sessionDoc.hasPhoto),
     projectId: sessionDoc.projectId || undefined,
     projectName: sessionDoc.projectName || undefined,
+    serverRevision: sessionDoc.serverRevision || 0,
   };
 }
 

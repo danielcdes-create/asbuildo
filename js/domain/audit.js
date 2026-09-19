@@ -27,7 +27,12 @@ import {
 } from './plumb.js';
 import { GUIDE_STEPS } from './guide.js';
 import { buildProElevationModel } from './proElevationModel.js';
-import { stepsFromProSequence, listOpeningWallRuns } from './proSequence.js';
+import {
+  stepsFromProSequence,
+  listOpeningWallRuns,
+  walkProSequence,
+  PRO_TURN_SUM_TOL_DEG,
+} from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
 import { allFocusedProjectSteps } from './surveyProjects.js';
 import { roundToPrecision } from './units.js';
@@ -748,11 +753,35 @@ export function auditAndRepairSession(session, opts = {}) {
   }
   for (const row of listOpeningWallRuns(s)) {
     if (row.ok) continue;
+    const trio = row.offsetMm != null && row.endOffsetMm != null;
     findings.push({
       code: 'opening_wall_run',
-      severity: 'warn',
-      message: `${row.label} na ${row.hostLabel}: início (${row.offsetMm} mm) + vão (${row.widthMm} mm) + trecho final (${row.endOffsetMm} mm) = ${row.sumMm} mm, parede ${row.wallMm} mm (Δ ${row.deltaMm} mm). Confira as 3 cotas — o app não inventa o resto.`,
+      severity: 'error',
+      message: trio
+        ? `${row.label} na ${row.hostLabel}: início (${row.offsetMm} mm) + vão (${row.widthMm} mm) + trecho final (${row.endOffsetMm} mm) = ${row.sumMm} mm, parede ${row.wallMm} mm (Δ ${row.deltaMm} mm). Confira as 3 cotas — o app não inventa o resto.`
+        : `${row.label} na ${row.hostLabel}: vão (${row.widthMm} mm)${
+            row.offsetMm != null ? ` + início (${row.offsetMm} mm)` : ''
+          } não cabe na parede ${row.wallMm} mm (Δ ${row.deltaMm} mm).`,
     });
+  }
+
+  if (s.proSequenceClosed) {
+    const walk = walkProSequence(s);
+    if (walk.turnSumErrorDeg != null && walk.turnSumErrorDeg > PRO_TURN_SUM_TOL_DEG) {
+      findings.push({
+        code: 'pro_turn_sum',
+        severity: 'warn',
+        message: `Percurso fechado: soma dos giros ${Math.round(walk.signedTurnDeg)}° (esperado ±360° ±${PRO_TURN_SUM_TOL_DEG}°). O fecho linear permanece; o app não inventa mm.`,
+      });
+    }
+    if (walk.routeIsCcw === false) {
+      findings.push({
+        code: 'pro_route_clockwise',
+        severity: 'warn',
+        message:
+          'Percurso Pro fechado no sentido horário. A convenção de campo é anti-horário (P1 = entrada, faces Int à esquerda).',
+      });
+    }
   }
 
   // Contáveis com instância > max qty mas com dado

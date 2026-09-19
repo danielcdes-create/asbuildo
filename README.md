@@ -8,7 +8,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 ## Documentação
 
-**Obra → Cômodo → Projeto:** crie levantamentos completos ou projetos de nicho, parede, armário sob pia, cortina e persiana. “Obra inteira” permite coleta geral sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
+**Obra › Cômodo › Objectivo:** crie levantamentos completos ou projetos de nicho, parede, armário sob pia, cortina e persiana. “Coleta geral do imóvel” permite um levantamento sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
@@ -18,7 +18,8 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Plano vigente (D-S5 + Atlas; backlog vazio) |
+| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA + R3; R1 (X13/X06/X16) e X15 feitos 19/09/2026 |
+| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
@@ -247,7 +248,7 @@ asbuildo/
 ## Dívidas residuais (visão rápida)
 
 Não são bugs do núcleo atual. Backlog: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**.  
-**Plano vigente:** **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** — P1–P3 históricos fechados (D-S5 entregue 2026-08-31); backlog vazio.
+**Plano aberto:** **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)**. Fases fechadas: [docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md).
 
 | Prioridade | Exemplos |
 | ---------- | -------- |

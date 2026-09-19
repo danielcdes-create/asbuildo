@@ -6,7 +6,13 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, recordTripleMeasure, markMeasureAbsent } from '../js/domain/session.js';
+import {
+  createSession,
+  recordTripleMeasure,
+  markMeasureAbsent,
+  hydrateSession,
+  runSessionAudit,
+} from '../js/domain/session.js';
 import {
   addProWall,
   addProOpening,
@@ -17,6 +23,7 @@ import {
   detectSelfIntersections,
   turnFromInteriorAngle,
   interiorAngleFromTurn,
+  PRO_TURN_SUM_TOL_DEG,
 } from '../js/domain/proSequence.js';
 
 /**
@@ -404,6 +411,89 @@ describe('walkProSequence — perímetro e área', () => {
     const r = walkProSequence(s);
     assert.ok(r.selfIntersections.length >= 1);
     assert.equal(r.areaMm2, null);
+  });
+});
+
+describe('X06 — soma angular no fecho Pro', () => {
+  it('retângulo CCW fechado: Σ turn ≈ 360°, sem finding angular, gap linear intacto', () => {
+    let { session: s } = withProWalls(createSession({ profileId: 'essential' }), [
+      { mm: 4000 },
+      { mm: 3000 },
+      { mm: 4000 },
+      { mm: 3000 },
+    ]);
+    s = closeProSequence(s);
+    const r = walkProSequence(s);
+    assert.equal(r.closed, true);
+    assert.ok(r.closeGapMm != null && r.closeGapMm < 1);
+    assert.ok(r.areaMm2 != null);
+    assert.ok(Math.abs(r.signedTurnDeg - 360) <= PRO_TURN_SUM_TOL_DEG);
+    assert.equal(r.turnSumOk, true);
+    const audit = runSessionAudit(s);
+    assert.equal(
+      audit.findings.some((f) => f.code === 'pro_turn_sum'),
+      false
+    );
+  });
+
+  it('cantos que se compensam: fecha linearmente mas emite finding angular; não inventa mm', () => {
+    const { session: opened, wallIds } = withProWalls(createSession({ profileId: 'essential' }), [
+      { mm: 4000 },
+      { mm: 3000 },
+      { mm: 4000 },
+      { mm: 3000, turnDeg: 0 },
+    ]);
+    const s = closeProSequence(opened);
+    const r = walkProSequence(s);
+    assert.equal(r.closed, true);
+    assert.ok(r.closeGapMm != null && r.closeGapMm <= r.toleranceMm);
+    assert.ok(r.areaMm2 != null, 'fecho linear continua a publicar área');
+    assert.ok(r.turnSumErrorDeg != null && r.turnSumErrorDeg > PRO_TURN_SUM_TOL_DEG);
+    assert.equal(r.turnSumOk, false);
+    const before = wallIds.map((id) => {
+      const wall = s.proSequence.find((it) => it.id === id);
+      return s.measures[wall.lengthMeasureId].asBuiltMm;
+    });
+    const audit = runSessionAudit(s);
+    assert.ok(audit.findings.some((f) => f.code === 'pro_turn_sum'));
+    const after = wallIds.map((id) => {
+      const wall = audit.session.proSequence.find((it) => it.id === id);
+      return audit.session.measures[wall.lengthMeasureId].asBuiltMm;
+    });
+    assert.deepEqual(after, before);
+    assert.ok(
+      walkProSequence(audit.session).closeGapMm <= walkProSequence(audit.session).toleranceMm
+    );
+  });
+});
+
+describe('X15 — hydrate dedup de parede Pro duplicada', () => {
+  it('duas paredes com o mesmo id/order: uma por ordem, finding, medidas intactas', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = { ...s, guideViewMode: 'pro' };
+    const first = addProWall(s);
+    s = first.session;
+    s = recordTripleMeasure(s, first.item.lengthMeasureId, 4000, 4000, 4000).session;
+    const second = addProWall(s);
+    s = second.session;
+    s = recordTripleMeasure(s, second.item.lengthMeasureId, 3100, 3100, 3100).session;
+    const idA = first.item.lengthMeasureId;
+    const idB = second.item.lengthMeasureId;
+    assert.notEqual(idA, idB);
+    s = {
+      ...s,
+      proSequence: s.proSequence.map((it, i) =>
+        i === 1 && it.kind === 'wall' ? { ...it, id: first.item.id, order: first.item.order } : it
+      ),
+    };
+    const h = hydrateSession(s);
+    const walls = h.proSequence.filter((it) => it.kind === 'wall');
+    assert.equal(walls.length, 2);
+    assert.equal(new Set(walls.map((w) => w.order)).size, 2);
+    assert.equal(new Set(walls.map((w) => w.id)).size, 2);
+    assert.ok(h.auditLog.some((f) => f.code === 'duplicate_pro_wall_order'));
+    assert.equal(h.measures[idA].asBuiltMm, 4000);
+    assert.equal(h.measures[idB].asBuiltMm, 3100);
   });
 });
 

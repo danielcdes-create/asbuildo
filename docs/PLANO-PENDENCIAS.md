@@ -1,0 +1,84 @@
+# Plano de pendências — Asbuildo
+
+**Status:** aberto — único “próximo trabalho”.  
+**Consolidado em:** 19/09/2026.  
+**Fonte:** todos os planos e atas já fechados (P1–P3 históricos, PLANO-VIGENTE §1–§9, D2, D-S5, atas 06/09 e 16/09, consistência N1–N10, auditoria total X01–X16).  
+**Não reabre** fase ✅. Contratos: [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md). Histórico de fases: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Dívidas riscadas: [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
+
+Este arquivo **substitui** o PLANO-VIGENTE como fila de execução. O vigente fica como arquivo das fases fechadas.
+
+---
+
+## 0. O que já não é pendência
+
+Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do dono:
+
+| Lote | IDs |
+|------|-----|
+| Histórico produto | P1–P3, D-P1…D-P8, D-S1…D-S5, D-G1…D-G5, D-E1…D-E5, D-C1…D-C3, D-AI1, IMP-SIZE, FMT-01, I18N-RT |
+| Planos 2026 | §1 perfis, §2 D-S5/Atlas, §5 C1–C8/U1–U7, ata 06/09, interiores §8, NT-IA-002 §9, D2 Medir |
+| Auditorias 19/09 | H11–H15, M10–M15, B5–B8, N1–N10, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15** |
+| Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto |
+
+**Nunca planejar como bug** (só se o dono pedir um produto diferente):
+
+- CRDT, Tailscale Funnel, contas na nuvem, multi-usuário realtime  
+- Cotas em mm só por visão/IA (sem 3 leituras)  
+- BIM IFC completo, DXF como planta LINE (hoje é lista TEXT), PDF/planta certificada, certificação ABNT do software  
+- Pavimento, S3, GridFS, Mongoose, Decimal128  
+- FF/FL ASTM, Bluetooth da trena fora de Chrome/HTTPS  
+
+---
+
+## 1. Fila de código (do mais útil em campo para o mais raro)
+
+Ordem rígida se for executar: **R2 (NT-MEDIA) → R3**. Não misturar com D3/A11Y. R1 e X15 fechados 19/09/2026.
+
+### R1 — Integridade Pro e sync (P3 da ata total) — ✅ 19/09/2026
+
+| ID | Origem | O quê | Feito quando |
+|----|--------|-------|----------------|
+| ~~**X13**~~ | Ata total 19/09 | `writeLibrary` (rename obra/título) faz `updateOne` sem `expectedServerRevision`. PUT de sessão usa OCC; rename não. Aba que mede (rev N→N+1) e Home que renomeia (rev N) perdem meta ou corpo. | ✅ `$inc` de `serverRevision` com filtro da revisão lida / `expectedServerRevision`. Teste de corrida rename × `putSession`. |
+| ~~**X06**~~ | Ata total 19/09 | Fecho Pro só olha o gap linear (`max(15, 0,4 % do perímetro)`). Não há `Σ turnDeg ≈ 360°`. Cantos que se compensam publicam polígono “fechado” e área. | ✅ Finding `pro_turn_sum` se `\| \|Σ signedTurn\| − 360 \| > 2°` com `proSequenceClosed`. Não inventa mm; não desfaz o fecho linear. |
+| ~~**X16**~~ | Ata total 19/09 | Percurso só à direita fecha; `squareProof` aceita `proSequenceClosed` sem testar CCW. Campo pensa que seguiu a convenção. | ✅ Finding `pro_route_clockwise` + warn no guia. `squareProof` não trata CW como esquadro ok. |
+
+### R2 — Hidratação e evidência órfã
+
+| ID | Origem | O quê | Feito quando |
+|----|--------|-------|----------------|
+| ~~**X15**~~ | Ata total 19/09 | `normalizeProSequence` aceita `id`/`order` duplicados. Writers normais não colidem; JSON/import corrompido mostra duas “Parede 2”. | ✅ Dedup/renumber no `hydrate` + finding `duplicate_pro_wall_order`. Não apaga medidas. |
+| **NT-MEDIA** | X10 residual / NT-ASB-001 | Croqui Imagine da sessão `sess_1789684565338_jfga7qq` (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916`) está `missing_media` no Atlas. Bytes originais **não** estão no workspace. | Reprocessar **só** com JPEG/PNG reais do caso. Sem bytes: o finding permanece. **Proibido** inventar raster. |
+
+### R3 — Opcionais da remediação 19/09 (não bloqueiam campo)
+
+| ID | Origem | O quê | Feito quando |
+|----|--------|-------|----------------|
+| **X07b** | Ata total (opcional de X07) | Overflow vão×host já é `opening_wall_run` error; `planningReady` ainda pode subir. | `planningReady` falso enquanto Δ > `OPENING_WALL_RUN_MM`. Não recusar `recordTripleMeasure`. |
+| **X12b** | Ata total (auditoria) | PUT já stripa `measureConflicts`; `mongo:audit` não inspecciona variantes. | Finding `embedded_conflict_media` se o body live ainda tiver `data:image`. |
+
+---
+
+## 2. Só com pedido do dono (não entram sozinhos)
+
+| ID | Origem | Posição |
+|----|--------|---------|
+| **D3** | PLANO-VIGENTE §4 | Tolerância base por “perfil de usuário”. Instrumento + “Aceitar assim mesmo” cobrem o caso. **Não fazer** até o dono mandar. |
+| **A11Y-H** | VALIDACAO-CAMPO-A11Y | Gates CI já existem. Falta passada humana: NVDA/JAWS no desktop, TalkBack no S23/WebAPK, VoiceOver se houver iPhone. Sem código pendente só por existir o checklist. |
+| **DXF-PLANTA** | Questionário da ata total | Hoje `exportDxfR12` é TEXT, sem LINE. Só vira tarefa se o dono quiser planta CAD, não lista de cotas. |
+| **Inserir parede a meio** | Ata total (limitação) | `addProWall` é append-only. Não é bug silencioso. Só se o dono pedir edição de aresta no meio do percurso. |
+
+---
+
+## 3. Como executar
+
+1. Um ID de cada vez, na ordem R2 (NT-MEDIA) → R3.  
+2. Teste no caminho shipped (não reimplementar a função no teste).  
+3. Actualizar [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) e este arquivo (riscar a linha).  
+4. Gate: `npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check`.  
+5. Commit no mesmo dia. Sem push salvo pedido.
+
+---
+
+## 4. Fora desta lista
+
+Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N20 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15.

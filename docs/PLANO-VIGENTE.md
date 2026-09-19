@@ -1,7 +1,8 @@
-# Plano vigente — Asbuildo
+# Plano vigente — Asbuildo (arquivo de fases fechadas)
 
-**Status:** aberto — só D3 e A11Y humano opcional. **D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8) **remediada** — ver `AUDIT_PLAN.md`. Consistência/convergência 19/09 (N1–N10) **remediada** — ver [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).  
-**Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
+**Status:** histórico. **Próximo trabalho:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (consolidado 19/09/2026).  
+**D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07**. P1–P3 históricos e D-S5/Atlas fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8, N1–N10, X11/X10/X12/X05/X07/X01–X03, X13/X06/X16/X15) **remediada**. Residual vivo só em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA + R3).  
+**Este arquivo não é mais a fila de execução.** Não reabrir fases ✅ sem achado novo de campo ou pedido explícito do dono.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
 
@@ -27,10 +28,11 @@
 | Convergência auditoria 2026-09-04 | ✅ later/hydrate, teto catálogo 4, gate roomName, prumo Pro no export, cortina sem [NPA] no vão, coverage falha se teste falhou, autosave no apagar cômodo |
 | Diagonal por vão (prova de esquadro) | ✅ 2026-09-05 — `door`/`window`/`cabinet_run` `diagonal_1`+`diagonal_2`; audit 15 mm; essencial permanece 22 |
 | Desenhos da Revisão (planta / frontal / perfil) | ✅ 19/09/2026 — Medir e Pro; levantamento completo e projetos focados; envelope L×P×A; celular sem distorção |
+| Auditoria total 19/09 (X11→X10, X12, X05, X07, Escopo) | ✅ 19/09/2026 — DDL 6 grade 0,1 mm; `mediaChunks` no Atlas de campo; strip de conflitos no PUT; trapézio Medir não fecha retângulo; vão×host cedo; Escopo em duas faixas |
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
-Redesenho: **Obra › Cômodo › Como medir › Checklist**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo + painel compacto no Escopo antes do checklist). Detalhe: **PLANO-HIERARQUIA-UX.md** · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
+Redesenho: **Obra › Cômodo › Objectivo**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo). No Escopo, faixa obrigatória (obra, local, objectivo, foto, CTA) e o resto em **Ajustar depois**. Detalhe: **PLANO-HIERARQUIA-UX.md** · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
 
 Gate de regressão (após qualquer mudança):
 
@@ -142,8 +144,8 @@ Testes: `test/opening-square-proof.test.js`.
 
 ## 6. Como manter este documento
 
-1. **Só existe um plano aberto:** este. Trabalho aberto = D3 se o dono pedir; A11Y humano opcional. D2 fechado 19/09/2026. §5 fechado 2026-09-05; ata 2026-09-06 fechada 2026-09-06; interiores §8 fechado 2026-09-07.  
-2. Funcionalidade **nova** grande: ou cabe aqui em fases, ou vira um plano novo **que substitui** este (e este vira histórico com data de fechamento).  
+1. **Só existe um plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md). Este arquivo é o histórico das fases fechadas.  
+2. Funcionalidade **nova** grande entra na fila de pendências ou substitui esse arquivo (com data).  
 3. Não acumular mais de um dia de trabalho sem commit (regra em [docs/README.md](./README.md)).
 
 ---
