@@ -3,6 +3,10 @@
  * that lands before the next step is on screen and a short human-scale
  * lock has elapsed (Enter+touch, mobile double-tap).
  *
+ * The human lock starts when the next step is shown (`notifyStepShown`),
+ * not when confirm begins. A slow save/render (c8, cold disk) must not
+ * eat the 300 ms window or Playwright/mobile will confirm the next wall.
+ *
  * The button stays disabled for the whole lock so Playwright's click()
  * waits instead of confirming the already-filled next wall.
  */
@@ -77,6 +81,7 @@ export function createFieldConfirmGuard(options = {}) {
     },
     notifyStepShown() {
       stepShown = true;
+      busyUntil = now() + busyMs;
       syncButton();
       armTimer();
     },

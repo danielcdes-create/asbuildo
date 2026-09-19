@@ -2,6 +2,7 @@ import { before, after, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { gotoOrigin } from './helpers/uiActions.js';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
 import { addProWall, toggleProWallDetail, closeProSequence } from '../js/domain/proSequence.js';
 const PNG =
@@ -56,7 +57,7 @@ it('celular: editar pela parede afetada atualiza o original, planta e teto; remo
   page.on('pageerror', (e) => errors.push(e.message));
   page.setDefaultTimeout(10000);
   try {
-    await page.goto(origin);
+    await gotoOrigin(page, origin);
     await page.setInputFiles('#session-file-input', {
       name: 'shared.json',
       mimeType: 'application/json',

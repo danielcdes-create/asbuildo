@@ -134,6 +134,35 @@ describe('H2 guarda de duplo confirmar', () => {
     assert.equal(btn.disabled, false);
   });
 
+  it('notifyStepShown recomeça a janela humana se o render comer o busyMs', () => {
+    let t = 1_000;
+    const btn = {
+      disabled: false,
+      attrs: /** @type {Record<string, string>} */ ({}),
+      setAttribute(k, v) {
+        this.attrs[k] = String(v);
+      },
+      removeAttribute(k) {
+        delete this.attrs[k];
+      },
+    };
+    const guard = createFieldConfirmGuard({
+      getButton: () => btn,
+      busyMs: 300,
+      now: () => t,
+    });
+    guard.markAdvanced();
+    t = 1_400;
+    assert.equal(guard.isBusy(), true, 'ainda locked enquanto o próximo passo não apareceu');
+    guard.notifyStepShown();
+    assert.equal(guard.isBusy(), true);
+    assert.equal(btn.disabled, true);
+    t = 1_699;
+    assert.equal(guard.isBusy(), true);
+    t = 1_700;
+    assert.equal(guard.isBusy(), false);
+  });
+
   it('onFieldConfirmDom usa o guarda shipped', () => {
     const src = readFileSync(join(root, 'js/app/shell/guideHandlers.js'), 'utf8');
     assert.match(src, /createFieldConfirmGuard/);

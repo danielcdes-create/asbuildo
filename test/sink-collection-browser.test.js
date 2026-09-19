@@ -2,6 +2,7 @@ import { before, after, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { gotoOrigin } from './helpers/uiActions.js';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
 import { addProWall, addProOpening, closeProSequence } from '../js/domain/proSequence.js';
 
@@ -54,7 +55,7 @@ async function reveal(locator) {
   });
 }
 async function importFixture(page) {
-  await page.goto(origin);
+  await gotoOrigin(page, origin);
   await page.setInputFiles('#session-file-input', {
     name: 'pia.json',
     mimeType: 'application/json',

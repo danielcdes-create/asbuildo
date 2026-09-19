@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { awaitAppReady } from './helpers/uiActions.js';
 
 test(
   'A02/A04/A05/A06/A08/A12 real browser regressions: conflicts, tabs, quota, drafts, keyboard and language',
@@ -26,8 +27,8 @@ test(
         errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       const url = `http://127.0.0.1:${server.address().port}`;
-      await page.goto(url);
-      await page.waitForFunction(() => window.audit);
+      await page.goto(url, { waitUntil: 'domcontentloaded' });
+      await awaitAppReady(page, { auditGlobal: 'audit' });
       await page.evaluate(async () => {
         const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
         const { mergeMeasureRevisions } = await import('/js/domain/measureConflicts.js');
@@ -80,8 +81,8 @@ test(
       await page.selectOption('#survey-project-kind', 'curtain');
       await page.click('#survey-project-add');
       await page.fill('#survey-project-notes', 'Anotação antes de recarregar');
-      await page.reload();
-      await page.waitForFunction(() => window.audit);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await awaitAppReady(page, { auditGlobal: 'audit' });
       assert.equal(
         await page.locator('#survey-project-notes').inputValue(),
         'Anotação antes de recarregar'
@@ -105,8 +106,8 @@ test(
       assert.ok(!/Forro|cortineiro|Conferir|Objetivo|Criar projeto/.test(panel));
       await page.selectOption('#survey-project-select', 'whole');
       const page2 = await ctx.newPage();
-      await page2.goto(url);
-      await page2.waitForFunction(() => window.audit);
+      await page2.goto(url, { waitUntil: 'domcontentloaded' });
+      await awaitAppReady(page2, { auditGlobal: 'audit' });
       await page.fill('#room-name', 'Nome novo na aba A');
       await page2.waitForFunction(
         () => document.getElementById('room-name').value === 'Nome novo na aba A'
@@ -132,7 +133,8 @@ test(
       await suspended.addInitScript(() =>
         window.addEventListener('storage', (event) => event.stopImmediatePropagation())
       );
-      await suspended.goto(url);
+      await suspended.goto(url, { waitUntil: 'domcontentloaded' });
+      await awaitAppReady(suspended, { auditGlobal: 'audit' });
       await suspended.waitForFunction(
         () => window.audit?.ctx.store.getState().session.roomName === 'Nome novo na aba A'
       );

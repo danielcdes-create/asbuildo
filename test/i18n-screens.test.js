@@ -5,6 +5,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { awaitAppReady } from './helpers/uiActions.js';
 
 async function listen(server) {
   await new Promise((resolve, reject) => {
@@ -32,6 +33,19 @@ async function setLocale(page, locale) {
   await setLocaleViaSettings(page, locale);
 }
 
+/** @param {import('playwright').Page} page @param {string} origin */
+async function gotoApp(page, origin) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('asbuildo_onboarding_done_v1', '1');
+    } catch {
+      /* ignore */
+    }
+  });
+  await page.goto(origin, { waitUntil: 'domcontentloaded' });
+  await awaitAppReady(page);
+}
+
 describe('I18N-01 telas principais (Playwright)', () => {
   let browser;
   let server;
@@ -52,7 +66,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
     it(`intake chrome reflete locale ${locale}`, async () => {
       const page = await browser.newPage();
       try {
-        await page.goto(origin, { waitUntil: 'domcontentloaded' });
+        await gotoApp(page, origin);
         await setLocale(page, locale);
         const intake = await page.textContent('#intake-heading');
         const badge = await page.textContent('#badge-intake');
@@ -82,7 +96,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
       'base64'
     );
     try {
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await gotoApp(page, origin);
       await setLocale(page, 'en-US');
       await page.fill('#description', 'E2E i18n room');
       await page.setInputFiles('#photo-input', {
@@ -107,7 +121,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
   it('review heading localiza com en-US', async () => {
     const page = await browser.newPage();
     try {
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await gotoApp(page, origin);
       await setLocale(page, 'en-US');
       await page.evaluate(() => {
         const btn = document.querySelector('#btn-start');
@@ -135,10 +149,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
     const page = await browser.newPage();
     try {
       // D2: módulos começam recolhidos no Medir. Abre o details para ler os rótulos.
-      await page.addInitScript(() => {
-        localStorage.setItem('asbuildo_onboarding_done_v1', '1');
-      });
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await gotoApp(page, origin);
       await page.locator('#scope-advanced').evaluate((el) => {
         el.open = true;
       });
@@ -183,7 +194,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
   it('cabeçalhos de seção e da tabela de medidas na revisão refletem en-US (achado médio #10)', async () => {
     const page = await browser.newPage();
     try {
-      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await gotoApp(page, origin);
       await setLocale(page, 'en-US');
       await page.evaluate(() => {
         document.querySelector('#panel-intake')?.classList.add('hidden');

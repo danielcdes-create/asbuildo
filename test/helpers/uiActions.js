@@ -3,11 +3,55 @@
  */
 
 /**
+ * Espera o boot (body deixa de estar inert / data-app-loading) e fecha o
+ * onboarding. Sem isto, cliques no chrome falham sob concorrência Playwright
+ * (`<html>` intercepta pointer events) e `window.audit` após reload estoura 30s.
+ * @param {import('playwright').Page} page
+ * @param {{ auditGlobal?: string }} [opts]
+ */
+export async function awaitAppReady(page, opts = {}) {
+  const auditGlobal = opts.auditGlobal || '';
+  await page.waitForFunction(
+    (flag) => {
+      const body = document.body;
+      if (!body) return false;
+      if (body.hasAttribute('data-app-loading') || body.hasAttribute('inert')) return false;
+      if (flag && !window[flag]) return false;
+      return true;
+    },
+    auditGlobal,
+    { timeout: 60000 }
+  );
+  await page.evaluate(() => {
+    const dlg = document.getElementById('onboarding-dialog');
+    if (dlg && typeof dlg.close === 'function') dlg.close();
+    document.body?.removeAttribute('inert');
+    document.body?.removeAttribute('data-app-loading');
+  });
+}
+
+/**
+ * Navegação de E2E sob carga (c8 + concorrência 4): `load` estoura 10s.
+ * Usa DOMContentLoaded e espera o boot.
+ * @param {import('playwright').Page} page
+ * @param {string} origin
+ * @param {{ auditGlobal?: string, timeout?: number }} [opts]
+ */
+export async function gotoOrigin(page, origin, opts = {}) {
+  await page.goto(origin, {
+    waitUntil: 'domcontentloaded',
+    timeout: opts.timeout ?? 60000,
+  });
+  await awaitAppReady(page, opts);
+}
+
+/**
  * Cria um novo ambiente pelo diálogo com nome obrigatório.
  * @param {import('playwright').Page} page
  * @param {string} [name='Ambiente teste']
  */
 export async function createNewEnvironment(page, name = 'Ambiente teste') {
+  await awaitAppReady(page);
   // "+ Novo ambiente" vive na Home (§2 da UX spec) — abre a Home primeiro se
   // ainda não estiver visível (idempotente: no-op se já estiver aberta).
   const homeVisible = await page.evaluate(() => {
@@ -34,7 +78,8 @@ export async function createNewEnvironment(page, name = 'Ambiente teste') {
  * @param {import('playwright').Page} page
  */
 export async function openSettings(page) {
-  await page.click('#btn-open-settings');
+  await awaitAppReady(page);
+  await page.locator('#btn-open-settings').click({ timeout: 15000 });
   await page.waitForSelector('#panel-settings:not(.hidden)');
 }
 
