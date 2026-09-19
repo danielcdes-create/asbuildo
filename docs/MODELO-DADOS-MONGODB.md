@@ -139,7 +139,7 @@ Além do caderno offline, ficam no aparelho o cômodo ativo, token de sync, chav
 
 Código principal: `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-client.mjs`, `scripts/ensure-mongo.mjs`, `scripts/audit-mongo.mjs`. Contrato de sincronização: `js/domain/sessionFile.js`, `js/domain/sessionSync.js`, `js/app/controllers/libraryController.js` e `scripts/sync-store.mjs`.
 
-## Contrato atual de fotos cotadas (sessão schema 9 / DDL 3)
+## Contrato atual de fotos cotadas (sessão schema 9 / DDL 5)
 
 Fotos cotadas foram introduzidas no schema 7; projetos elevaram o schema da sessão para 9. O DDL é uma versão independente.
 

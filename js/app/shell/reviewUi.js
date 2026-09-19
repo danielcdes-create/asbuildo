@@ -79,6 +79,10 @@ export function createReviewUi(api) {
   function openGuideAtStepId(stepId) {
     if (api.prepareLeaveMeasure?.().blocked) return;
     const r = api.guide.openGuideAtStepId(stepId);
+    if (r?.reason === 'storage_failed') {
+      api.showStorageFailedMsg?.();
+      return;
+    }
     if (r.ok) api.setStageVisibility();
   }
 
@@ -403,80 +407,80 @@ export function createReviewUi(api) {
       btn.setAttribute('aria-busy', 'true');
     }
     try {
-    const session = api.syncEnsure();
-    const ms = measureStepsForSession(session);
-    const includePhoto =
-      /** @type {HTMLInputElement|null} */ ($('report-include-photos'))?.checked || false;
-    const includeFloorPlan =
-      /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'))?.checked !== false;
-    const includeCutList =
-      /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'))?.checked === true;
-    const includeInstallSheets =
-      /** @type {HTMLInputElement|null} */ ($('report-include-install'))?.checked === true;
-    const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
-    const signerName = (signerNameEl?.value || '').trim();
-    /** @type {{ dataUrl: string, signerName?: string } | null} */
-    let signature = null;
-    if (signaturePad && !signaturePad.isEmpty()) {
-      const dataUrl = signaturePad.toDataUrl();
-      if (dataUrl) signature = { dataUrl, signerName };
-    }
-    const msg = $('report-pdf-msg');
-    const win = window.open('', '_blank');
-    if (!win) {
-      if (msg && getSession().id === session.id) {
-        msg.textContent = 'Permita pop-ups para abrir o relatório.';
-        msg.classList.remove('hidden');
+      const session = api.syncEnsure();
+      const ms = measureStepsForSession(session);
+      const includePhoto =
+        /** @type {HTMLInputElement|null} */ ($('report-include-photos'))?.checked || false;
+      const includeFloorPlan =
+        /** @type {HTMLInputElement|null} */ ($('report-include-floorplan'))?.checked !== false;
+      const includeCutList =
+        /** @type {HTMLInputElement|null} */ ($('report-include-cutlist'))?.checked === true;
+      const includeInstallSheets =
+        /** @type {HTMLInputElement|null} */ ($('report-include-install'))?.checked === true;
+      const signerNameEl = /** @type {HTMLInputElement|null} */ ($('signature-signer-name'));
+      const signerName = (signerNameEl?.value || '').trim();
+      /** @type {{ dataUrl: string, signerName?: string } | null} */
+      let signature = null;
+      if (signaturePad && !signaturePad.isEmpty()) {
+        const dataUrl = signaturePad.toDataUrl();
+        if (dataUrl) signature = { dataUrl, signerName };
       }
-      return;
-    }
-    const measurementCompositions = [];
-    try {
-      if (includePhoto) {
-        const media = createMeasurementMediaAdapter();
-        for (const p of Object.values(session.measurementPhotos || {})) {
-          if (p.deleted) continue;
-          const blob = await composeMeasurementPhoto(session, p.id, media);
-          const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
-          if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
-          measurementCompositions.push({
-            id: p.id,
-            dataUrl: compressed.dataUrl,
-            caption: p.caption || 'Cotas de campo; imagem sem escala.',
-          });
+      const msg = $('report-pdf-msg');
+      const win = window.open('', '_blank');
+      if (!win) {
+        if (msg && getSession().id === session.id) {
+          msg.textContent = 'Permita pop-ups para abrir o relatório.';
+          msg.classList.remove('hidden');
         }
+        return;
       }
-    } catch (error) {
-      win.close();
+      const measurementCompositions = [];
+      try {
+        if (includePhoto) {
+          const media = createMeasurementMediaAdapter();
+          for (const p of Object.values(session.measurementPhotos || {})) {
+            if (p.deleted) continue;
+            const blob = await composeMeasurementPhoto(session, p.id, media);
+            const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
+            if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
+            measurementCompositions.push({
+              id: p.id,
+              dataUrl: compressed.dataUrl,
+              caption: p.caption || 'Cotas de campo; imagem sem escala.',
+            });
+          }
+        }
+      } catch (error) {
+        win.close();
+        if (msg && getSession().id === session.id) {
+          msg.textContent = error.message;
+          msg.classList.remove('hidden');
+        }
+        return;
+      }
+      const html = buildIllustratedReportHtml(session, ms, {
+        measurementCompositions,
+        includePhoto,
+        includeFloorPlan,
+        includeCutList,
+        includeInstallSheets,
+        signature,
+      });
+      if (!win) {
+        if (msg && getSession().id === session.id) {
+          msg.className = 'alert error';
+          msg.textContent = 'Pop-up bloqueado — permita pop-ups para este site e tente de novo.';
+          msg.classList.remove('hidden');
+        }
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
       if (msg && getSession().id === session.id) {
-        msg.textContent = error.message;
-        msg.classList.remove('hidden');
+        msg.classList.add('hidden');
+        msg.textContent = '';
       }
-      return;
-    }
-    const html = buildIllustratedReportHtml(session, ms, {
-      measurementCompositions,
-      includePhoto,
-      includeFloorPlan,
-      includeCutList,
-      includeInstallSheets,
-      signature,
-    });
-    if (!win) {
-      if (msg && getSession().id === session.id) {
-        msg.className = 'alert error';
-        msg.textContent = 'Pop-up bloqueado — permita pop-ups para este site e tente de novo.';
-        msg.classList.remove('hidden');
-      }
-      return;
-    }
-    win.document.open();
-    win.document.write(html);
-    win.document.close();
-    if (msg && getSession().id === session.id) {
-      msg.classList.add('hidden');
-      msg.textContent = '';
-    }
     } finally {
       reportDownloadBusy = false;
       if (btn) {
@@ -598,6 +602,7 @@ export function createReviewUi(api) {
       .join('');
     panel.querySelectorAll('button').forEach((button) =>
       button.addEventListener('click', () => {
+        const previous = getSession();
         store.setState({
           session: resolveMeasureConflict(
             getSession(),
@@ -605,7 +610,11 @@ export function createReviewUi(api) {
             Number(button.getAttribute('data-variant'))
           ),
         });
-        api.persist();
+        if (api.persist()?.ok === false) {
+          store.setState({ session: previous });
+          api.showStorageFailedMsg?.();
+          return;
+        }
         renderReview();
       })
     );

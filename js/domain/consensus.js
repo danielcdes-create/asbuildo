@@ -131,10 +131,11 @@ export function computeTripleStats(a, b, c, opts = {}) {
   const usedMedianForOutlier = hasClearOutlier(sorted, outlierGapMm);
   // asBuilt na mesma grade de 0,1 mm (média ou mediana arredondada).
   const asBuiltMm = usedMedianForOutlier ? roundMm(medianMm) : meanMm;
-  // safe = mínimo controlante na mesma grade, NUNCA acima do as-built
-  // (ex.: leituras 1000.04 → mean roundMm = 1000, min cru 1000.04; sem este
-  // min(), safe > asBuilt e quebra encaixe/zonas/cut-list).
-  const safeMm = Math.min(roundMm(minMm), asBuiltMm);
+  // safe = mínimo observado, NUNCA arredondado para cima e NUNCA acima do as-built.
+  // roundMm(100.06) = 100.1 — isso inflaria o vão livre. roundMm no min só
+  // quando não sobe (1000.04 → 1000).
+  const roundedMin = roundMm(minMm);
+  const safeMm = Math.min(roundedMin <= minMm ? roundedMin : minMm, asBuiltMm);
 
   return {
     readingsMm,

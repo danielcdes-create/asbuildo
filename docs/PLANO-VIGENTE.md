@@ -1,6 +1,6 @@
 # Plano vigente — Asbuildo
 
-**Status:** aberto — só D3 e A11Y humano opcional. **D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8) **remediada** — ver `AUDIT_PLAN.md`.  
+**Status:** aberto — só D3 e A11Y humano opcional. **D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07** (setor/trecho/multi-âncora/forro opt-in). P1–P3 históricos e D-S5/Atlas continuam fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8) **remediada** — ver `AUDIT_PLAN.md`. Consistência/convergência 19/09 (N1–N10) **remediada** — ver [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).  
 **Substitui como “próximo trabalho”:** todos os `PLANO-*.md` anteriores e o uso de `D-S5-SYNC-LAN.md` como se fosse roadmap paralelo.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)

@@ -137,7 +137,8 @@ export function geometricRoleForMeasureId(measureId) {
     /obstacle_.*(?:width|depth|x|y)/.test(id) ||
     /(?:pipe|trap|bowl|support)_depth$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
-    /beam_/.test(id)
+    /beam_/.test(id) ||
+    /ceiling_drop/.test(id)
   )
     return 'obstacle_extent';
   if (
@@ -171,8 +172,11 @@ function finiteMm(n) {
  * @returns {{ kind: 'min_observed'|'max_observed'|'none', valueMm: number|null, label: string }}
  */
 export function conservativeReferenceMm(entry, role) {
-  const minMm = finiteMm(entry?.minMm);
-  const maxMm = finiteMm(entry?.maxMm);
+  const readings = [entry?.reading1, entry?.reading2, entry?.reading3].filter(
+    (v) => typeof v === 'number' && Number.isFinite(v)
+  );
+  const minMm = finiteMm(entry?.minMm) ?? (readings.length ? Math.min(...readings) : null);
+  const maxMm = finiteMm(entry?.maxMm) ?? (readings.length ? Math.max(...readings) : null);
   if (role === 'obstacle_extent') {
     return {
       kind: 'max_observed',

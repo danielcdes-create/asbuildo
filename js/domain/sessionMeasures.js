@@ -146,7 +146,8 @@ export function normalizeAttachments(raw) {
         id: String(a.id || `att_${out.length + 1}`).slice(0, 160),
         measurementPhotoId: a.measurementPhotoId,
         dataUrl: '',
-        fileName: clampSurveyText(String(a.fileName || 'foto.jpg'), ATTACHMENT_FILENAME_MAX) || 'foto.jpg',
+        fileName:
+          clampSurveyText(String(a.fileName || 'foto.jpg'), ATTACHMENT_FILENAME_MAX) || 'foto.jpg',
         addedAt: String(a.addedAt || new Date(0).toISOString()),
       });
       if (out.length >= MAX_STEP_ATTACHMENTS) break;
@@ -255,7 +256,7 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     customLabel:
       typeof extra.customLabel === 'string'
         ? clampSurveyText(extra.customLabel, CUSTOM_LABEL_MAX) || null
-        : extra.customLabel ?? null,
+        : (extra.customLabel ?? null),
     face: applies ? face : null,
     instrument: extra.instrument ?? null,
     attachments,
@@ -594,7 +595,7 @@ export function recordTripleMeasure(
     // Arredondamento de exibição não altera o armazenado nem a validação (NT T13).
     canonicalMm = result.asBuiltMm;
     if (safePublished != null) {
-      safePublished = Math.min(safePublished, canonicalMm);
+      safePublished = Math.min(safePublished, canonicalMm, result.minMm, p1, p2, p3);
     }
   }
   result.asBuiltMm = canonicalMm;

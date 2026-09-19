@@ -32,6 +32,7 @@
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
 | [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
+| [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md) | 2ª passagem 19/09: persistência, D2, CSV/NT-ASB, docs (N1–N10) |
 | [AUDITORIA-COMPLETA-2026-09-06.md](./AUDITORIA-COMPLETA-2026-09-06.md) | Ata da auditoria pós-§5 (HEAD `84f52c6`; 4 bugs de sync/IA, núcleo as-built sólido) |
 | [AUDITORIA-COMPLETA-2026-08-31.md](./AUDITORIA-COMPLETA-2026-08-31.md) | Ata da auditoria (achados daquele momento; D-S5/trena depois commitados) |
 | [tools/tuya-recon/README.md](../tools/tuya-recon/README.md) | Trena D9 Pro BLE: DP 9 = mm. **No PWA** (📡 Trena, Chrome PC + WebAPK celular). HTTPS Tailscale Serve (`npm start`) |

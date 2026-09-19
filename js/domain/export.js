@@ -94,11 +94,18 @@ export function instrumentLabel(instrument, locale) {
  */
 function publicationSession(session) {
   const measures = { ...session.measures };
-  for (const m of Object.values(measures)) {
+  for (const [id, m] of Object.entries(measures)) {
     if (m?.safeMm != null)
-      measures[m.id] = {
+      measures[id] = {
         ...m,
-        safeMm: Math.min(m.safeMm, m.minMm ?? Infinity, m.asBuiltMm ?? Infinity),
+        safeMm: Math.min(
+          m.safeMm,
+          m.minMm ?? Infinity,
+          m.asBuiltMm ?? Infinity,
+          ...[m.reading1, m.reading2, m.reading3].filter(
+            (v) => typeof v === 'number' && Number.isFinite(v)
+          )
+        ),
       };
   }
   for (const c of Object.values(session.measureConflicts || {})) {
@@ -699,6 +706,9 @@ export function exportMeasuresCsv(session, steps) {
     'project_id',
     'project_name',
     'project_objective',
+    'geometric_role',
+    'conservative_reference_kind',
+    'conservative_reference_mm',
   ];
   const lines = [header.join(',')];
   const designTol = s.designToleranceMm ?? 5;
@@ -710,6 +720,8 @@ export function exportMeasuresCsv(session, steps) {
       e && typeof e.customLabel === 'string' && e.customLabel.trim()
         ? e.customLabel.trim()
         : step.title || step.id;
+    const geoRole = e?.geometricRole || geometricRoleForMeasureId(step.id);
+    const cons = conservativeReferenceMm(e, geoRole);
     lines.push(
       [
         esc(step.id),
@@ -740,6 +752,9 @@ export function exportMeasuresCsv(session, steps) {
           projectReportContext(session).projectName,
           projectReportContext(session).objective,
         ].map(esc),
+        esc(geoRole),
+        esc(cons.kind),
+        cons.valueMm != null ? String(cons.valueMm) : '',
       ].join(',')
     );
   }

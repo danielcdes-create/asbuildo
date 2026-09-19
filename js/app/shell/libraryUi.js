@@ -936,7 +936,7 @@ export function createLibraryUi(api) {
    * @param {{
    *   projectId?: string|null,
    *   projectName?: string|null,
-   *   guideViewMode?: 'wizard'|'list'|'pro'|null,
+   *   guideViewMode?: 'list'|'pro'|null,
    *   projectKind?: string|null,
    * }} [projectOpts]
    */

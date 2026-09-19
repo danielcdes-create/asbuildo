@@ -115,8 +115,8 @@ function escapeHtml(str) {
  * @property {(files: FileList|File[]|null|undefined) => Promise<void>} onAddStepPhotos
  * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
  * @property {() => void} renderScopeControls
- * @property {(mode: 'wizard'|'list'|'pro') => void} applyCaptureModeToIntake
- * @property {(mode: 'wizard'|'list'|'pro') => void} onSetCaptureModeDom
+ * @property {(mode: 'list'|'pro') => void} applyCaptureModeToIntake
+ * @property {(mode: 'list'|'pro'|string) => void} onSetCaptureModeDom
  * @property {() => void} [onSaveCustomProfile]
  * @property {() => void} [onDeleteCustomProfile]
  * @property {() => import('../../domain/profiles.js').CustomProfileDef[]} [listCustomProfiles]
@@ -154,7 +154,7 @@ function escapeHtml(str) {
  * @property {(stepId: string) => void} onOpenStepFromList
  * @property {(fieldId: string) => void} [openIntakeField]
  * @property {(countKey: string) => void} onAddElementDom
- * @property {(mode: 'wizard'|'list') => void} onSetGuideModeDom
+ * @property {(mode: 'list'|'pro'|string) => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
  * @property {() => void} [onRemoveWallExtraDom]
  * @property {() => void} [onAdvanceSequenceDom]
@@ -220,9 +220,9 @@ function escapeHtml(str) {
  * @property {() => void} openHomeView
  * @property {() => void} closeHomeView
  * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
- * @property {(opts?: { projectId?: string, projectName?: string, guideViewMode?: 'wizard'|'list'|'pro' }|null) => void} [openNewEnvironmentDialog]
+ * @property {(opts?: { projectId?: string, projectName?: string, guideViewMode?: 'list'|'pro' }|null) => void} [openNewEnvironmentDialog]
  * @property {() => void} [openNewProjectDialog]
- * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null, guideViewMode?: 'wizard'|'list'|'pro'|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
+ * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null, guideViewMode?: 'list'|'pro'|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
  * @property {(opts?: { name?: string }|null) => void} [beginNewProjectFlow]
  * @property {(projectName: string) => { ok: boolean, reason?: string, project?: { id: string, name: string } }} [confirmNewProjectName]
  * @property {(projectId: string, projectName?: string) => void} [assignActiveRoomToProject]
@@ -627,7 +627,7 @@ export function createDomShell(ctx) {
   api.closeSettingsPanel = closeSettingsPanel;
 
   /**
-   * @param {{ projectId?: string, projectName?: string, guideViewMode?: 'wizard'|'list'|'pro' }|null} [opts]
+   * @param {{ projectId?: string, projectName?: string, guideViewMode?: 'list'|'pro' }|null} [opts]
    */
   function openNewEnvironmentDialog(opts = null) {
     const dlg = $('new-env-dialog');

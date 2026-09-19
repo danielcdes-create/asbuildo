@@ -146,11 +146,11 @@ export function createScopeControls(api) {
    * (Medir / Profissional). Módulos avançados começam recolhidos — o perfil
    * já decide o roteiro; na coleta dá para adicionar o que aparecer.
    * Só chamado em troca explícita de modo ou repintura inteira do intake.
-   * @param {'wizard'|'list'|'pro'} mode
+   * @param {'list'|'pro'} mode
    */
   /**
    * Texto curto sob o seletor compacto de modo (status, não didática longa).
-   * @param {'wizard'|'list'|'pro'} mode
+   * @param {'list'|'pro'} mode
    */
   function captureModeSummaryText(mode) {
     if (mode === 'pro') {
@@ -184,7 +184,7 @@ export function createScopeControls(api) {
     renderScopeControls();
   }
 
-  /** @param {'wizard'|'list'|'pro'} mode */
+  /** @param {'list'|'pro'|string} mode */
   function onSetCaptureModeDom(mode) {
     const nextMode = mode === 'pro' ? 'pro' : 'list';
     if (nextMode === 'pro' && isFocusedProject(getSession())) return;
@@ -194,6 +194,7 @@ export function createScopeControls(api) {
     // total. O guia esconde o seletor em modo pro; o do intake continuava
     // trocando sem aviso nenhum (achado da revisão adversarial 2026-08-05).
     const session = api.getSession();
+    const originalSession = session;
     const temPercurso = Array.isArray(session?.proSequence) && session.proSequence.length > 0;
     if (session?.guideViewMode === 'pro' && nextMode !== 'pro' && temPercurso) {
       const ok = window.confirm(
@@ -206,10 +207,9 @@ export function createScopeControls(api) {
     // Entrar em Profissional com um perfil que não acrescenta nada nesse
     // modo (ex.: "essential" — o default do app) trocava sem aviso pra um
     // escopo de ~0 pontos fora da planta; troca automática pra "generic" +
-    // toast desfazível (achado direto do dono do produto,
-    // PLANO-PERFIS-MODOS-ELEMENTOS.md F1.4). A troca acontece ANTES de
-    // onSetGuideViewMode para que o primeiro render em modo pro já leia o
-    // escopo novo.
+    // toast desfazível. Perfil e modo no mesmo persist; falha devolve o original.
+    /** @type {{ prevProfileId: string, prevLabel: string }|null} */
+    let pendingUndo = null;
     if (nextMode === 'pro') {
       const scope = session?.surveyScope;
       if (scope && profileIsInertInPro(scope.profileId)) {
@@ -217,21 +217,26 @@ export function createScopeControls(api) {
         const prevLabel =
           resolveProfileDef(prevProfileId, listCustomProfiles())?.label || prevProfileId;
         store.setState({ session: setSurveyProfile(api.getSession(), 'generic') });
-        api.persist();
-        api.toast?.showUndoToast({
-          message: `O perfil "${prevLabel}" não acrescenta nada no Modo Profissional — troquei para "Ambiente genérico".`,
-          onUndo: () => {
-            store.setState({ session: setSurveyProfile(api.getSession(), prevProfileId) });
-            api.persist();
-            renderScopeControls();
-          },
-        });
+        pendingUndo = { prevProfileId, prevLabel };
       }
     }
     const switched = api.guide.onSetGuideViewMode(nextMode);
     if (switched?.reason === 'storage_failed') {
+      store.setState({ session: originalSession });
       api.showStorageFailedMsg?.();
       return;
+    }
+    if (pendingUndo) {
+      api.toast?.showUndoToast({
+        message: `O perfil "${pendingUndo.prevLabel}" não acrescenta nada no Modo Profissional — troquei para "Ambiente genérico".`,
+        onUndo: () => {
+          store.setState({
+            session: setSurveyProfile(api.getSession(), pendingUndo.prevProfileId),
+          });
+          api.persist();
+          renderScopeControls();
+        },
+      });
     }
     applyCaptureModeToIntake(nextMode);
   }

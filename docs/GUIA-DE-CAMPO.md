@@ -181,7 +181,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **Vãos cortina** | Cortina/persiana/rolo — **não** substitui o módulo Porta |
 | **Esquadro do vão** | Diagonais 1 e 2 da porta/janela/corrida; aviso se \|D1−D2\| > 15 mm. **Não** substitui as diagonais do ambiente |
 | **As-built** | Valor de registro (média ou mediana se outlier) |
-| **Seguro** | Mínimo das 3 leituras (móvel precisa caber) |
+| **Seguro** | Campo legado `safeMm` = mínimo das 3 leituras (vão livre). Referência conservadora segue o papel: vão/`clearance` → mínimo; obstáculo/`obstacle_extent` (ex. rodapé) → máximo. Relatório: “mínimo/máximo observado” |
 | **Spread** | Máx − mín. No mesmo ponto: se alto → recoleta ou “Aceitar assim mesmo”. Em 3 pontos distintos (pé-direito, parede): variação da obra; o mínimo é o que o móvel precisa caber |
 | **Anotar / editar** | Camada vetorial e ajustes reversíveis sobre uma base preservada; Exportar PNG cria a cópia visível |
 | **Voltar ao original** | Zera enquadramento, lente/tons, alinhamento, calibração e marcas; mantém o arquivo original e a organização |

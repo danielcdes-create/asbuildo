@@ -618,6 +618,10 @@ export function createGuideHandlers(api) {
   function onOpenStepFromList(stepId) {
     if (prepareLeaveMeasure().blocked) return;
     const r = guide.openGuideAtStepId(stepId);
+    if (r?.reason === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
     if (r.ok) {
       renderGuidePanel();
     }
@@ -809,6 +813,10 @@ export function createGuideHandlers(api) {
       const stepId = firstStepIdForAddedInstance(session, countKey, 1);
       if (stepId) {
         const r = guide.openGuideAtStepId(stepId);
+        if (r?.reason === 'storage_failed') {
+          showStorageFailedMsg();
+          return;
+        }
         if (r.ok) {
           renderGuidePanel();
           return;
@@ -828,12 +836,16 @@ export function createGuideHandlers(api) {
       return;
     }
     const r = guide.openGuideAtStepId(stepId);
+    if (r?.reason === 'storage_failed') {
+      showStorageFailedMsg();
+      return;
+    }
     if (r.ok) {
       renderGuidePanel();
     }
   }
 
-  /** @param {'wizard'|'list'|'pro'} mode */
+  /** @param {'list'|'pro'|string} mode */
   function onSetGuideModeDom(mode) {
     // Mesma proteção do onNextDom/onBackToListDom: trocar de modo com
     // leituras digitadas mas não salvas também perdia esse dado em
@@ -1671,9 +1683,10 @@ export function createGuideHandlers(api) {
     if (!step) return;
     if (step.kind !== 'measure') {
       if (!/_sink_/.test(step.id)) return;
+      const noteSave = onSaveNoteDom();
+      if (noteSave?.reason === 'storage_failed' || noteSave?.ok === false) return;
       fieldConfirmGuard.markAdvanced();
       try {
-        onSaveNoteDom();
         proSequence.onProStepConfirmed(step.id);
         renderGuidePanel();
       } finally {
@@ -2066,7 +2079,7 @@ export function createGuideHandlers(api) {
   /** @param {NonNullable<ReturnType<typeof readNoteDraft>>} draft */
   function saveNoteDraft(draft) {
     // Um timer antigo nunca pode escrever na sessão ou etapa que abriu depois.
-    if (getSession().id !== draft.sessionId) return;
+    if (getSession().id !== draft.sessionId) return { ok: false, reason: 'stale' };
     let session = recordStepNote(getSession(), draft.stepId, draft.notes);
     if (draft.evidenceRef !== null) {
       session = {
@@ -2081,10 +2094,17 @@ export function createGuideHandlers(api) {
       };
     }
     if (draft.datum) session = patchSurveyDocument(session, { datum: draft.datum });
+    const previous = getSession();
     store.setState({ session });
-    api.persist();
+    const saved = api.persist();
+    if (saved?.ok === false) {
+      store.setState({ session: previous });
+      showStorageFailedMsg();
+      return { ok: false, reason: 'storage_failed' };
+    }
     if (session.currentStepId === draft.stepId) api.renderStepAttachments(draft.stepId);
     api.updateAppChrome?.();
+    return { ok: true };
   }
 
   /** @type {ReturnType<typeof setTimeout>|null} */
@@ -2102,11 +2122,11 @@ export function createGuideHandlers(api) {
 
   function onSaveNoteDom() {
     const draft = readNoteDraft();
-    if (!draft) return;
+    if (!draft) return { ok: false, reason: 'no_draft' };
     if (noteAutosaveTimer) clearTimeout(noteAutosaveTimer);
     noteAutosaveTimer = null;
     pendingNoteDraft = null;
-    saveNoteDraft(draft);
+    return saveNoteDraft(draft) || { ok: true };
   }
 
   /**

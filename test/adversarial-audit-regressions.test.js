@@ -7,7 +7,14 @@ import {
   runSessionAudit,
   acceptSpreadMeasure,
   buildMissingChecklist,
+  setSurveyModule,
 } from '../js/domain/session.js';
+import { finalizeTriple } from '../js/domain/consensus.js';
+import { computeZoneFit, createPlanningZone } from '../js/domain/planningZones.js';
+import {
+  conservativeReferenceMm,
+  geometricRoleForMeasureId,
+} from '../js/domain/validationEngine.js';
 import { mergeMeasureRevisions, resolveMeasureConflict } from '../js/domain/measureConflicts.js';
 import { mergeSessionBodies } from '../js/domain/sessionMerge.js';
 import { buildSessionFile, buildLibraryBackup } from '../js/domain/sessionFile.js';
@@ -30,6 +37,7 @@ import { createGuideMeasuresController } from '../js/app/controllers/guideMeasur
 import { createAppStore } from '../js/app/store.js';
 import { stepsForSession } from '../js/app/sessionHelpers.js';
 import { evaluateCoverageReport } from '../scripts/coverage-gate.mjs';
+import { createScopeControls } from '../js/app/shell/scopeControls.js';
 const steps = [{ id: 'wall_1_length', title: 'Parede 1', kind: 'measure' }];
 const measured = (s, n) => recordTripleMeasure(s, steps[0].id, n, n, n).session;
 const png =
@@ -192,4 +200,172 @@ test('A10 missing coverage is an execution/report failure, never NaN percent bel
   );
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'missing-coverage-summary');
+});
+
+function failingPersistGuide(session) {
+  const s = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
+  const store = createAppStore({
+    session: s,
+    stepIndex: stepsForSession(s).findIndex((x) => x.id === s.currentStepId),
+    guideListSubview: 'menu',
+  });
+  const inputs = { r1: { value: '3000' }, r2: { value: '3000' }, r3: { value: '3000' } };
+  const ctrl = createGuideMeasuresController(store, {
+    $: (id) => inputs[id] || null,
+    persist: () => ({ ok: false }),
+  });
+  return { store, ctrl, before: s };
+}
+
+test('N1 save with storage_failed reverts store (does not leave as-built only in memory)', () => {
+  const { store, ctrl, before } = failingPersistGuide(createSession());
+  const saved = ctrl.onSaveMeasure();
+  assert.equal(saved.ok, false);
+  assert.equal(saved.reason, 'storage_failed');
+  assert.equal(saved.result.ok, true);
+  assert.equal(
+    store.getState().session.measures.wall_1_length?.asBuiltMm,
+    before.measures.wall_1_length?.asBuiltMm
+  );
+  assert.notEqual(store.getState().session.measures.wall_1_length?.status, 'ok');
+});
+
+test('N2 N/A with storage_failed reverts store', () => {
+  const { store, ctrl } = failingPersistGuide(createSession());
+  const marked = ctrl.onMarkAbsent();
+  assert.equal(marked.ok, false);
+  assert.equal(marked.reason, 'storage_failed');
+  const entry = store.getState().session.measures.wall_1_length;
+  assert.ok(!entry || entry.notApplicable !== true);
+});
+
+test('N3 openGuideAtStepId with storage_failed reverts navigation and returns ok:false', () => {
+  const s = createSession();
+  s.stage = 'intake';
+  s.roomName = 'Auditoria';
+  s.widePhotos = [{ id: 'photo1', dataUrl: png, fileName: 'a.png', addedAt: s.createdAt }];
+  const store = createAppStore({ session: s, stepIndex: 0, guideListSubview: 'menu' });
+  const ctrl = createGuideMeasuresController(store, {
+    $: () => null,
+    persist: () => ({ ok: false }),
+  });
+  const opened = ctrl.openGuideAtStepId('wall_1_length');
+  assert.equal(opened.ok, false);
+  assert.equal(opened.reason, 'storage_failed');
+  assert.equal(store.getState().session.stage, 'intake');
+  assert.equal(store.getState().session.currentStepId, s.currentStepId);
+  assert.equal(store.getState().guideListSubview, 'menu');
+});
+
+test('N5 CSV carries geometric role and conservative reference without moving stable columns', () => {
+  const s = measured(createSession(), 3000);
+  const csv = exportMeasuresCsv(s, steps);
+  const header = csv.split('\n')[0].split(',');
+  assert.equal(header[2], 'status');
+  assert.equal(header[4], 'as_built_mm');
+  assert.equal(header[8], 'safe_mm');
+  assert.ok(header.includes('geometric_role'));
+  assert.ok(header.includes('conservative_reference_kind'));
+  assert.ok(header.includes('conservative_reference_mm'));
+  const row = csv.split('\n')[1];
+  assert.match(row, /clearance/);
+  assert.match(row, /min_observed/);
+});
+
+test('N11 safeMm never rounds the observed minimum up (100.06 stays ≤ minMm)', () => {
+  const t = finalizeTriple(100.06, 100.06, 100.06, 5);
+  assert.equal(t.ok, true);
+  assert.equal(t.minMm, 100.06);
+  assert.ok(t.safeMm <= t.minMm);
+  assert.ok(t.safeMm <= t.asBuiltMm);
+  const s = recordTripleMeasure(createSession(), 'wall_1_length', 100.06, 100.06, 100.06).session;
+  const m = s.measures.wall_1_length;
+  assert.ok(m.safeMm <= m.minMm);
+  assert.ok(m.safeMm <= m.reading1);
+});
+
+test('N12 resolveMeasureConflict clamps illegal safeMm on the chosen variant', () => {
+  const base = createSession();
+  const a = measured(base, 1100);
+  const b = measured(base, 1100);
+  b.measures.wall_1_length.safeMm = 9999;
+  const s = { ...base, ...mergeMeasureRevisions(base, a, b) };
+  const id = Object.keys(s.measureConflicts)[0];
+  const resolved = resolveMeasureConflict(s, id, 1);
+  const m = resolved.measures.wall_1_length;
+  assert.ok(m.safeMm <= 1100);
+  assert.ok(m.safeMm <= m.minMm);
+});
+
+test('N13 zone fit uses clamped evidence, not inflated safeMm', () => {
+  const s = setSurveyModule(createSession({ profileId: 'living' }), 'cabinet_run', true);
+  s.measures.cabinet_run_1_width_top = {
+    id: 'cabinet_run_1_width_top',
+    reading1: 100.06,
+    reading2: 100.06,
+    reading3: 100.06,
+    minMm: 100.06,
+    asBuiltMm: 100.1,
+    safeMm: 100.1,
+    status: 'ok',
+  };
+  const zone = createPlanningZone({
+    kind: 'cabinet',
+    label: 'Armário',
+    widthIds: ['cabinet_run_1_width_top'],
+    heightIds: [],
+    depthIds: [],
+  });
+  const fit = computeZoneFit(s, zone, {});
+  assert.ok(fit.controllingWidthMm <= 100.06);
+});
+
+test('N16 unhydrated export clamps safeMm against readings', () => {
+  const s = createSession();
+  s.measures.wall_1_length = {
+    id: 'wall_1_length',
+    reading1: 100,
+    reading2: 100,
+    reading3: 100,
+    minMm: null,
+    asBuiltMm: 1200,
+    safeMm: 1190,
+    status: 'ok',
+  };
+  const json = exportCadBimJson(s, steps);
+  assert.ok(json.measures.wall_1_length.safe_mm <= 100);
+});
+
+test('N19 conservative reference uses readings when min/max omitted; ceiling_drop is obstacle', () => {
+  const cons = conservativeReferenceMm(
+    { reading1: 9, reading2: 10, reading3: 11, minMm: null, maxMm: null },
+    'obstacle_extent'
+  );
+  assert.equal(cons.kind, 'max_observed');
+  assert.equal(cons.valueMm, 11);
+  assert.equal(geometricRoleForMeasureId('ceiling_drop_1_depth'), 'obstacle_extent');
+});
+
+test('N4 entering Pro with inert profile does not keep generic if mode persist fails', () => {
+  const session = createSession({ profileId: 'essential' });
+  const store = createAppStore({ session, stepIndex: 0 });
+  const guide = createGuideMeasuresController(store, {
+    $: () => null,
+    persist: () => ({ ok: false }),
+  });
+  const api = {
+    $: () => null,
+    store,
+    getSession: () => store.getState().session,
+    persist: () => ({ ok: true }),
+    toast: { showUndoToast() {} },
+    guide,
+    showStorageFailedMsg() {},
+    escapeHtml: (s) => String(s ?? ''),
+  };
+  const scope = createScopeControls(api);
+  scope.onSetCaptureModeDom('pro');
+  const after = store.getState().session;
+  assert.equal(after.guideViewMode, 'list');
+  assert.equal(after.surveyScope.profileId, 'essential');
 });

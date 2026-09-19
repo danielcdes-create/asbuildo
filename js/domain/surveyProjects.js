@@ -56,9 +56,14 @@ export function normalizeProjectState(source = {}) {
       updatedAt: stamp(raw.updatedAt),
       reviewedShared: clean(raw.reviewedShared, 20000),
       installationVerified: raw.installationVerified === true,
-      guideViewMode: ['wizard', 'list', 'pro'].includes(raw.guideViewMode)
-        ? raw.guideViewMode
-        : undefined,
+      guideViewMode:
+        raw.guideViewMode === 'pro' && (raw.id === 'whole' || raw.kind === 'room')
+          ? 'pro'
+          : raw.guideViewMode === 'list' ||
+              raw.guideViewMode === 'wizard' ||
+              raw.guideViewMode === 'pro'
+            ? 'list'
+            : undefined,
       currentStepId: clean(raw.currentStepId, 200) || null,
     };
     const old = byId.get(p.id);

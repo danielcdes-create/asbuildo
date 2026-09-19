@@ -84,7 +84,7 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
 0. HOME                      1. ESCOPO                    2. MEDIR                   3. REVISÃO
 ┌──────────────────┐       ┌────────────────────┐       ┌──────────────────┐       ┌────────────────────┐
 │ Obras e cômodos  │       │ Obra + nome cômodo │       │ 3 leituras / N/A │       │ Tabela as-built    │
-│ + Nova obra      │  →    │ Fotos amplas       │  →    │ Guiado/Lista/Pro │       │ Planta / elevação  │
+│ + Nova obra      │  →    │ Fotos amplas       │  →    │ Medir / Pro      │       │ Planta / elevação  │
 │ + Novo cômodo    │       │ Notas (opc.)       │       │ Int/Ext, anexos  │       │ Desníveis / teto   │
 │ (modo na criação)│       │ Como medir (ajuste)│       │                  │       │ Auditoria / export │
 └──────────────────┘       │ Checklist (perfil) │       └──────────────────┘       └────────────────────┘
@@ -134,7 +134,7 @@ Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › C
 - **Medir** (`list`): lista de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ao abrir um ponto, o formulário é o mesmo passo a passo ilustrado (Confirmar / Próxima da lista). Default de sessão nova.
 - **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O cômodo **não precisa fechar**: **Ambiente aberto** (U, L, integrado) trata o vão até a entrada como integração, não como parede. O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
 
-Nos três modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
+Nos dois modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
 
 **Editar, organizar e excluir fotos** vale em qualquer modo. Vetores e ajustes permanecem separados da base. Favorita, capa e exclusão individual dos próximos envios não alteram os pixels. A substituição assistida cria outra identidade e preserva a anterior. Ao excluir um original com croquis, o diálogo decide se os filhos são mantidos ou excluídos; tombstones impedem ressurreição por merge.
 
@@ -877,7 +877,7 @@ E2E **obrigatório** no CI (Node 22 + Playwright):
 | `a11y-guide-progress.test.js` | Progressbar acessível + info-tips |
 | `a11y-mobile-field.test.js` | **Campo/móvel (390×844 com toque):** intake→guia→revisão sem overflow horizontal; leituras com label + `inputmode="decimal"` + ≥44 px; barra fixa ≥44 px; `role="progressbar"` com valores; Escape fecha info-tip; tabela da revisão rola no próprio container |
 | `i18n-screens.test.js` | Intake/guia/revisão em pt-BR e en-US |
-| `intake-first-run.test.js` | Primeiro uso: módulos recolhidos + altura do intake, Guiado por padrão, 1 banner de topo por vez |
+| `intake-first-run.test.js` | Primeiro uso: módulos recolhidos + altura do intake, Medir por padrão, 1 banner de topo por vez |
 | `guide-flow-fluidity.test.js` | Não perder dado ao navegar; aceite de spread sobrevive à navegação |
 | `pro-guide-flow.test.js` | Modo Profissional ponta a ponta (percurso, planta, elevações) |
 
@@ -1067,6 +1067,7 @@ asbuildo/
 37. **Interiores além da marcenaria (07/09/2026):** perfis `gypsum` (rebaixo/forro) e `window_treatments` (cortinas/persianas como trabalho principal); tipos `table` e `rug`; rebaixo ganha `plan_length`/`plan_width` em planta. Sala / genérico / comercial ligam mesa+tapete; varanda liga mesa. Essencial permanece 22. Domain 55 módulos. Testes: `test/element-types-interior.test.js`, `test/profiles-new.test.js`.
 38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).
 39. **D2 unificação Guiado × Lista livre (19/09/2026):** um único modo **Medir** (`list`): lista + formulário passo a passo + “+ Adicionar elemento”. Toggle Guiado ⟷ Lista removido. `'wizard'` hidrata para `'list'`. Profissional inalterado. Testes: `test/d2-unified-guide.test.js`.
+40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).
 
 ---
 

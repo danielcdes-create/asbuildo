@@ -116,13 +116,14 @@ export function createGuideMeasuresController(store, deps) {
       };
     }
     session = markMeasureAbsent(session, step.id, notes);
+    const previous = state.session;
     store.setState({ session });
     const saved = deps.persist();
-    return {
-      ok: saved?.ok !== false,
-      reason: saved?.ok === false ? 'storage_failed' : undefined,
-      stepId: step.id,
-    };
+    if (saved?.ok === false) {
+      store.setState({ session: previous });
+      return { ok: false, reason: 'storage_failed', stepId: step.id };
+    }
+    return { ok: true, stepId: step.id };
   }
 
   function onClearAbsent() {
@@ -196,11 +197,22 @@ export function createGuideMeasuresController(store, deps) {
         allWarnings.push(t('guide.msg.designInvalid', settings?.locale));
       }
     }
+    const previous = state.session;
     store.setState({ session });
     const saved = deps.persist();
+    if (saved?.ok === false) {
+      store.setState({ session: previous });
+      return {
+        ok: false,
+        reason: 'storage_failed',
+        result,
+        warnings: allWarnings,
+        entry: session.measures[step.id],
+        stepId: step.id,
+      };
+    }
     return {
-      ok: result.ok && saved?.ok !== false,
-      reason: saved?.ok === false ? 'storage_failed' : undefined,
+      ok: result.ok,
       result,
       warnings: allWarnings,
       entry: session.measures[step.id],
@@ -297,6 +309,13 @@ export function createGuideMeasuresController(store, deps) {
     // Revisão ("corrigir esta medida") quanto pelas linhas do Modo Livre;
     // nos dois casos o destino é o formulário da etapa, nunca a lista.
     const queue = state.proActiveCreationQueue;
+    const previous = {
+      session: state.session,
+      stepIndex: state.stepIndex,
+      guideListSubview: state.guideListSubview,
+      proPendingAction: state.proPendingAction,
+      proActiveCreationQueue: state.proActiveCreationQueue,
+    };
     store.setState({
       session,
       stepIndex: idx,
@@ -305,12 +324,15 @@ export function createGuideMeasuresController(store, deps) {
       proActiveCreationQueue: queue?.[0] === stepId ? queue : null,
     });
     const saved = deps.persist();
-    if (saved?.ok === false) return { ok: true, stepIndex: idx, reason: 'storage_failed' };
+    if (saved?.ok === false) {
+      store.setState(previous);
+      return { ok: false, stepIndex: previous.stepIndex, reason: 'storage_failed' };
+    }
     return { ok: true, stepIndex: idx };
   }
 
   /**
-   * @param {'wizard'|'list'|'pro'} mode
+   * @param {'list'|'pro'|string} mode
    */
   function onSetGuideViewMode(mode) {
     const state = store.getState();

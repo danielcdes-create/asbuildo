@@ -121,7 +121,8 @@ export function mergeMeasureRevisions(base, local, remote) {
 export function resolveMeasureConflict(session, id, index) {
   const c = session.measureConflicts[id];
   if (!c || ![0, 1].includes(index)) throw new Error('Conflito de medida indisponível.');
-  const entry = copy(c.variants[index]);
+  const raw = copy(c.variants[index]);
+  const entry = emptyMeasureEntry(c.measureId, raw.notes, raw);
   entry.updatedAt = new Date(
     Math.max(Date.now(), ...c.variants.map((v) => (Date.parse(v.updatedAt) || 0) + 1))
   ).toISOString();

@@ -557,14 +557,10 @@ function measureSafeMm(m) {
   if (m.needsRecollect || m.status === 'recollect' || m.measureLater || m.status === 'later') {
     return null;
   }
-  if (typeof m.safeMm === 'number' && Number.isFinite(m.safeMm) && m.safeMm >= 0) {
-    return m.safeMm;
-  }
-  // fallback: minMm / asBuiltMm se safeMm não preenchido (dados legados)
-  if (typeof m.minMm === 'number' && Number.isFinite(m.minMm) && m.minMm >= 0) return m.minMm;
-  if (typeof m.asBuiltMm === 'number' && Number.isFinite(m.asBuiltMm) && m.asBuiltMm >= 0) {
-    return m.asBuiltMm;
-  }
+  const caps = [m.safeMm, m.minMm, m.asBuiltMm, m.reading1, m.reading2, m.reading3].filter(
+    (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0
+  );
+  if (caps.length) return Math.min(...caps);
   return null;
 }
 

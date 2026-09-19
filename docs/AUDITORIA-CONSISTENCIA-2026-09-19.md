@@ -1,0 +1,57 @@
+# Auditoria adversarial de consistência e convergência — 19/09/2026 (2ª passagem)
+
+**Tree:** HEAD `31c63c2` + working tree de código desta passagem (sem PNGs `artifacts/`, `tmp/`, anexos Codex).  
+**Contratos:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) 19/09 e [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Atas 16/09 e a 1ª passagem 19/09 (`AUDIT_PLAN.md`, H11–B8) são evidência; não substituem estes contratos.
+
+P1–P3, PLANO-VIGENTE §5, A01–A12 e H11–B8 **não foram reabertos** — revalidados sem reprodução nova.
+
+## Pilares (achado ou “sem defeito novo”)
+
+| Pilar | Resultado |
+|---|---|
+| (a) Medidas / NT-ASB / `safeMm` / papel geométrico | Sem defeito novo. Clamp em writer, hydrate, audit, export. Aceite de spread permanece `fail`. |
+| (b) Persistência / quota | **N1–N4** (abaixo). |
+| (c) Merge / conflitos / fotos / tombstones | Sem defeito novo. |
+| (d) Export / strip raster | Strip ok. **N5** CSV alinhado ao JSON/relatório (colunas no fim). |
+| (e) D2 Medir (`list`) / Pro | Hidratação `'wizard'`→`'list'` ok. **N6–N7** JSDoc e registro de projeto. |
+| (f) Obra → Cômodo → Projeto | Sem defeito novo. Focado não fica em Pro. |
+| (g) Sync Atlas / schema 9 | Sem defeito novo. |
+| (h) Docs ↔ código | **N8–N10** manuais canónicos (diagrama Guiado/Lista/Pro, glossário “seguro”, dívida D2 “em aberto”). |
+
+## Achados novos (remediados nesta passagem)
+
+| ID | Sev | Defeito | Correção |
+|---|---|---|---|
+| **N1** | Alta | `onSaveMeasure`: persist `ok:false` deixava as-built só na memória | Snapshot + revert do store |
+| **N2** | Alta | `onMarkAbsent`: idem para N/A (chips do shell já revertiam) | Snapshot + revert |
+| **N3** | Alta | `openGuideAtStepId` devolvia `{ ok: true, reason: 'storage_failed' }` e avançava a UI | `ok: false` + revert; shell/revisão avisam |
+| **N4** | Média | Entrar em Pro com perfil inerte persistia `generic` **antes** do modo; falha do modo deixava generic | Um persist; falha devolve sessão original |
+| **N5** | Baixa | CSV sem papel geométrico / referência conservadora | Colunas estáveis intactas; `geometric_role`, `conservative_reference_kind`, `conservative_reference_mm` no fim |
+| **N6** | Baixa | JSDoc `'wizard'|'list'|'pro'` como união viva | Captura viva `'list'|'pro'`; `setGuideViewMode` ainda aceita alias `wizard` |
+| **N7** | Baixa | `normalizeProjectState` reexportava `wizard` no projeto | `wizard`→`list`; Pro só em levantamento completo |
+| **N8–N10** | Média/baixa | Diagrama DOCUMENTACAO, glossário GUIA, DIVIDAS “unificar em aberto” | Alinhados a D2 + NT-ASB D05 |
+| **N11** | Alta | `finalizeTriple(100.06)` arredondava o mínimo para 100.1 | `safeMm` não sobe o min observado |
+| **N12** | Alta | `resolveMeasureConflict` republicava variante sem clamp | passa por `emptyMeasureEntry` |
+| **N13** | Alta | `measureSafeMm` confiava em `safeMm` inflado | min das evidências |
+| **N14** | Alta | Confirmar nota de pia avançava com persist falho | revert + não avança |
+| **N15** | Média | Resolver conflito na Revisão ignorava persist | revert + aviso |
+| **N16** | Média | `publicationSession` não capava contra r1–r3 / chave sem `id` | clamp por chave + leituras |
+| **N19** | Média | Referência conservadora nula sem min/max; `ceiling_drop` como vão | leituras; obstáculo |
+
+## Testes shipped
+
+- `test/adversarial-audit-regressions.test.js` — N1–N5, N11–N13, N16, N19 (writers reais)
+- `test/d2-unified-guide.test.js` — N7–N8
+
+Chrome D2 não mudou (2 cards já no HTML). Playwright: `test/adversarial-audit-browser.test.js` isolado 7/7. `npm test` com concorrência 4 teve 2 timeouts de overlay/reload (i18n + reload `window.audit`); reexecução isolada verde. Coverage domain: lines 92,4% / branches 79,2% / functions 96,5% (piso ok); o gate `c8-exit` falhou pelos mesmos flakes Playwright, não por percentagem.
+
+## Residuais (não bloqueiam fabricação nesta passagem)
+
+- Envelope Pro (`resolveMm`) ainda usa as-built (média) na altura livre da zona.
+- `formatLinear` em mm (0 casas) pode mostrar seguro arredondado na tabela HTML; JSON/CSV levam o número armazenado.
+- Enum Mongo ainda lista `'wizard'` no inbound; PUT hidrata para `list`.
+- API `addSurveyProject(..., kind:'room')` aceita extra; a UI não oferece.
+
+## Fora de escopo (inalterado)
+
+D3, A11Y humana, CRDT, Funnel, IFC, mm só por visão, contas na nuvem.
