@@ -356,13 +356,13 @@ export async function openMeasurementPhotoEditor({
       onCorrectMeasure(id);
     });
   button('Baixar imagem cotada', async () =>
-    downloadMeasurementBlob(
+    offerDownload(
       await composeMeasurementPhoto(current(), photoId, controller.media, { baseId }),
       'foto_cotada.png'
     )
   );
   button('Baixar JPEG cotado', async () =>
-    downloadMeasurementBlob(
+    offerDownload(
       await composeMeasurementPhoto(current(), photoId, controller.media, {
         format: 'image/jpeg',
         baseId,
@@ -371,7 +371,7 @@ export async function openMeasurementPhotoEditor({
     )
   );
   button('Exportar somente cotas válidas', async () =>
-    downloadMeasurementBlob(
+    offerDownload(
       await composeMeasurementPhoto(current(), photoId, controller.media, {
         validOnly: true,
         baseId,
@@ -380,7 +380,7 @@ export async function openMeasurementPhotoEditor({
     )
   );
   button('Backup editável completo', async () =>
-    downloadMeasurementBlob(
+    offerDownload(
       new Blob([JSON.stringify(await buildMeasurementPhotoBackup(current(), controller.media))], {
         type: 'application/json',
       }),
@@ -427,6 +427,12 @@ export async function openMeasurementPhotoEditor({
       await loadBase();
     });
   button('Excluir foto do cômodo', async () => {
+    if (
+      !globalThis.confirm(
+        tr('Excluir esta foto do cômodo? As cotas desta foto também saem. Não dá para desfazer.')
+      )
+    )
+      return;
     session = current();
     const photo = session.measurementPhotos[photoId];
     let next = {
@@ -457,6 +463,7 @@ export async function openMeasurementPhotoEditor({
     const p = session.measurementPhotos[photoId];
     if (baseId === p.originalAssetId)
       throw new Error('O original é preservado. Escolha uma versão do croqui.');
+    if (!globalThis.confirm(tr('Excluir esta versão do croqui? O original permanece.'))) return;
     const removed = baseId;
     const next = {
       ...session,
@@ -489,6 +496,10 @@ export async function openMeasurementPhotoEditor({
   button('Usar este fundo', async () => {
     session = current();
     const p = session.measurementPhotos[photoId];
+    if (p.activeBaseId === baseId) {
+      status.textContent = tr('Este fundo já é o usado na miniatura.');
+      return;
+    }
     await commit({
       ...session,
       measurementPhotos: {
@@ -500,6 +511,7 @@ export async function openMeasurementPhotoEditor({
         },
       },
     });
+    status.textContent = tr('Fundo da miniatura atualizado.');
   });
   button(
     'Posicionar nesta imagem',
@@ -567,13 +579,30 @@ export async function openMeasurementPhotoEditor({
     const label = node.dataset.actionLabel;
     if (['Confirmar posição', 'Concluir edição', 'Excluir cota', 'Duplicar'].includes(label))
       quick.append(node);
-    else if (label === 'Adicionar cota') chooser.append(node);
+    else if (label === 'Adicionar cota' || label === 'Trocar vínculo') chooser.append(node);
     else if (!['Fechar', 'Desfazer', 'Refazer'].includes(label)) extras.append(node);
   }
   const baseLabel = document.createElement('label');
   baseLabel.textContent = tr('Original ou croqui');
   baseLabel.append(baseSelect);
   extras.prepend(baseLabel);
+  const saveLink = document.createElement('a');
+  saveLink.className = 'measurement-photo-save';
+  saveLink.hidden = true;
+  saveLink.rel = 'noopener';
+  extras.append(saveLink);
+  function offerDownload(blob, name) {
+    if (saveLink.href.startsWith('blob:')) URL.revokeObjectURL(saveLink.href);
+    const url = URL.createObjectURL(blob);
+    saveLink.href = url;
+    saveLink.download = name;
+    saveLink.textContent = `${tr('Toque para guardar')} ${name}`;
+    saveLink.hidden = false;
+    downloadMeasurementBlob(blob, name);
+    status.textContent = tr(
+      'Arquivo pronto. Se o download não começou, toque em «Toque para guardar».'
+    );
+  }
   controls.get('Adicionar cota').classList.remove('secondary');
   controls.get('Confirmar posição').classList.remove('secondary');
   dialog.append(
@@ -606,6 +635,7 @@ export async function openMeasurementPhotoEditor({
     closed = true;
     gesture = null;
     if (url) URL.revokeObjectURL(url);
+    if (saveLink.href.startsWith('blob:')) URL.revokeObjectURL(saveLink.href);
     dialog.close();
     dialog.remove();
     opener?.focus({ preventScroll: true });
@@ -654,6 +684,13 @@ export async function openMeasurementPhotoEditor({
       else if (label.startsWith('Baixar') || label === 'Exportar somente cotas válidas')
         enabled = imageAvailable && live.length > 0;
       else if (label === 'Excluir versão do croqui') enabled = baseId !== photo.originalAssetId;
+      else if (label === 'Anotar / recortar / calibrar') enabled = imageAvailable;
+      else if (label === 'Gerar croqui com Imagine')
+        enabled = imageAvailable && photo.baseIds.length < 3 && !generating;
+      else if (label === 'Usar este fundo')
+        enabled = imageAvailable && baseId !== photo.activeBaseId;
+      else if (label === 'Corrigir medida' || label === 'Coletar/validar medida')
+        enabled = !busy;
       control.disabled = !enabled;
     }
     controls.get('Confirmar posição').textContent = tr(
@@ -662,6 +699,7 @@ export async function openMeasurementPhotoEditor({
     controls.get('Posicionar nesta imagem').hidden = !dimension || !!placement;
     if (controls.has('Coletar/validar medida'))
       controls.get('Coletar/validar medida').hidden = hasMeasures;
+    if (controls.has('Trocar vínculo')) controls.get('Trocar vínculo').hidden = !dimension;
     for (const [label, mode] of [
       ['Mover pontas', 'auto'],
       ['Mover cota', 'line'],
@@ -682,7 +720,7 @@ export async function openMeasurementPhotoEditor({
       : tr('Nenhuma cota selecionada.');
     guidance.textContent = !hasMeasures
       ? tr(
-          'Ainda não há medidas validadas para cotar. Conclua as leituras e confirme a medida; depois volte a esta foto.'
+          'Ainda não há medidas validadas para cotar. Conclua as 3 leituras e confirme cada ponto (ou N/A); depois volte a esta foto.'
         )
       : picking
         ? tr(picking.first ? 'Toque na segunda ponta da cota.' : 'Toque na primeira ponta da cota.')

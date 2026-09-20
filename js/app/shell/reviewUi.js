@@ -140,8 +140,8 @@ export function createReviewUi(api) {
     wrap?.classList.toggle('complete', planningReady);
     list.innerHTML = trade.items
       .map((it) => {
-        const tag = it.ok ? 'ok' : 'missing';
-        const label = it.ok ? 'OK' : 'Falta';
+        const tag = it.ok ? 'ok' : it.required === false ? 'attention' : 'missing';
+        const label = it.ok ? 'OK' : it.required === false ? 'Atenção' : 'Falta';
         const go = it.stepId
           ? ` class="checklist-go" data-step-id="${escapeHtml(it.stepId)}" role="button" tabindex="0"`
           : it.intakeField

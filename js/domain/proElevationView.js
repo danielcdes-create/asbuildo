@@ -14,7 +14,14 @@ import { drawingColor } from './drawingPalette.js';
  */
 
 import { frontSpan } from './wallFrame.js';
-import { toSvg, fitTransform, escapeXml, fmtMm, unavailableSvg } from './floorPlanView.js';
+import {
+  toSvg,
+  fitTransform,
+  escapeXml,
+  fmtMm,
+  unavailableSvg,
+  surfaceContextLabels,
+} from './floorPlanView.js';
 import { buildProElevationModel } from './proElevationModel.js';
 import { openingBoxSize, resolveWallPosition, wallDetailBoxSize } from './wallPosition.js';
 import { resolveWallHeightMm, resolveMm } from './proSequence.js';
@@ -366,6 +373,11 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   <text x="${P(0, 0).x}" y="${P(0, 0).y + 15}" text-anchor="start" fill="${pal.title}" font-size="10">0 · esquerda / piso</text>
   <text x="${P(lengthMm, 0).x}" y="${P(lengthMm, 0).y + 15}" text-anchor="end" fill="${pal.title}" font-size="10">direita</text>
   <polygon class="pev-wall" points="${outline}"/>
+  ${surfaceContextLabels(
+    'front',
+    [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],
+    opts.theme
+  )}
   ${dropMark}
   ${baseboardMark}
   ${sharedMarks}
@@ -482,6 +494,11 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
   <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de frente · interior · X → · Y ↑</text>
   <polygon class="pev-wall" points="${outline}"/>
+  ${surfaceContextLabels(
+    'front',
+    [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],
+    opts.theme
+  )}
   <text x="12" y="${H + 16}" class="pev-legend">${escapeXml(note)}</text>
 </svg>`;
 }
@@ -526,6 +543,11 @@ export function generateCatalogProfileSvg(env, opts = {}) {
   <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de perfil · interior · Z → (para o cômodo) · Y ↑</text>
   <polygon class="pev-wall" points="${outline}"/>
   <line x1="${face[0].x.toFixed(1)}" y1="${face[0].y.toFixed(1)}" x2="${face[1].x.toFixed(1)}" y2="${face[1].y.toFixed(1)}" stroke="${pal.wallStroke}" stroke-width="3"/>
+  ${surfaceContextLabels(
+    'profile',
+    [P(depthMm / 2, 0), P(0, heightMm / 2), P(depthMm / 2, heightMm)],
+    opts.theme
+  )}
 </svg>`;
 }
 
@@ -642,7 +664,11 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de perfil · interior · Z → (para o cômodo) · Y ↑</text>
   ${roomSlice}
   <line x1="${face[0].x.toFixed(1)}" y1="${face[0].y.toFixed(1)}" x2="${face[1].x.toFixed(1)}" y2="${face[1].y.toFixed(1)}" stroke="${pal.wallStroke}" stroke-width="3"/>
-  <text x="${face[0].x.toFixed(1)}" y="${face[0].y + 14}" fill="${pal.title}" font-size="10">face · piso</text>
+  ${surfaceContextLabels(
+    'profile',
+    [P(Math.max(viewZ, 1) / 2, 0), P(0, heightMm / 2), P(Math.max(viewZ, 1) / 2, heightMm)],
+    opts.theme
+  )}
   ${volumeRects}
 </svg>`;
 }

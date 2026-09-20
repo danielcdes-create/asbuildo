@@ -1906,6 +1906,10 @@ body.sun-mode .pro-chip-edit {
   background: color-mix(in srgb, var(--accent) 8%, var(--surface2));
 }
 
+.info-tip-panel .field-photo-guide {
+  margin: 0.6rem 0 0;
+}
+
 .field-photo-guide[data-tone='warn'] {
   border-color: color-mix(in srgb, var(--warn) 65%, var(--border));
   background: color-mix(in srgb, var(--warn) 9%, var(--surface2));
@@ -2657,6 +2661,17 @@ footer {
 .missing-checklist-list .tag-missing {
   background: rgba(240, 113, 120, 0.2);
   color: var(--danger);
+}
+
+.missing-checklist-list .tag-attention,
+.free-guide-row .tag-attention {
+  background: rgba(240, 180, 41, 0.22);
+  color: var(--warn);
+}
+
+.alert.session-dismissible,
+[data-session-dismiss] {
+  cursor: pointer;
 }
 
 /* Alternador Guiado / Lista livre (Modo Livre). Achado #7 da auditoria de
@@ -5372,9 +5387,17 @@ footer {
 .measurement-photo-editor .measurement-photo-extra {
   padding: 8px 0;
 }
+.measurement-photo-save {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  font-weight: 600;
+  color: var(--accent, #3b9eed);
+}
 @media (min-width: 700px) {
   .measurement-photo-chooser {
-    grid-template-columns: minmax(0, 1fr) 150px auto;
+    grid-template-columns: minmax(0, 1fr) 150px auto auto;
   }
   .measurement-photo-chooser > button {
     grid-column: auto;
@@ -5769,6 +5792,11 @@ body.sun-mode .drawing-color-legend li span {
 .step-nav button.point-state-later,
 .step-nav button.point-state-warn {
   color: var(--danger);
+}
+
+.free-guide-row:has(.tag-attention) :is(.tag, .free-guide-row-title, .free-guide-row-value),
+.missing-checklist-list li:has(.tag-attention) :is(.tag, .checklist-go-title) {
+  color: var(--warn);
 }
 
 /* Escolha do roteiro antes das opções de assistência. */

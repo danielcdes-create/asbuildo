@@ -934,6 +934,7 @@ export function buildMissingChecklist(session, measureSteps) {
   for (const step of steps) {
     if (!step?.id) continue;
     if (step.kind && step.kind !== 'measure') continue;
+    if (step.required === false) continue;
     if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
     const sinkField = sinkFields.get(step.id);

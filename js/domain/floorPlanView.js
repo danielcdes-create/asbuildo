@@ -74,6 +74,42 @@ export function unavailableSvg(reason, opts = {}) {
 /**
  * @param {unknown} v
  */
+function contextStroke(theme) {
+  return theme === 'sun' ? '#ffffff' : '#1a2332';
+}
+
+/**
+ * Rótulos de superfície sobre geometria já medida. Não inventa mm.
+ * @param {'plan'|'front'|'profile'} kind
+ * @param {{ x: number, y: number }[]} anchors  plan:[center] front:[floor,wall,ceil] profile:[floor,wall,ceil]
+ * @param {'dark'|'sun'} [theme]
+ */
+export function surfaceContextLabels(kind, anchors, theme = 'dark') {
+  const stroke = contextStroke(theme);
+  const style =
+    'class="fp-context" text-anchor="middle" dominant-baseline="middle" paint-order="stroke fill" stroke-width="4" stroke-linejoin="round"';
+  const label = (text, p, fill, dy = 0) =>
+    `<text ${style} x="${p.x.toFixed(1)}" y="${(p.y + dy).toFixed(1)}" fill="${fill}" stroke="${stroke}" font-size="11" font-weight="700" font-family='"Segoe UI",system-ui,sans-serif'>${escapeXml(text)}</text>`;
+  if (kind === 'plan' && anchors[0]) {
+    return label('Piso', anchors[0], drawingColor('floor', theme));
+  }
+  if (kind === 'front' && anchors.length >= 3) {
+    return [
+      label('Piso', anchors[0], drawingColor('floor', theme), 11),
+      label('Parede', anchors[1], drawingColor('wall', theme)),
+      label('Teto', anchors[2], drawingColor('ceiling', theme), -11),
+    ].join('\n  ');
+  }
+  if (kind === 'profile' && anchors.length >= 3) {
+    return [
+      label('Piso', anchors[0], drawingColor('floor', theme), 11),
+      label('Parede', anchors[1], drawingColor('wall', theme)),
+      label('Teto', anchors[2], drawingColor('ceiling', theme), -11),
+    ].join('\n  ');
+  }
+  return '';
+}
+
 export function escapeXml(v) {
   return String(v ?? '')
     .replace(/&/g, '&amp;')
@@ -185,8 +221,9 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
-  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
+  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · piso · X → · Z ↑ · Y = altura</text>
   ${roomMark}
+  ${surfaceContextLabels('plan', [center], opts.theme)}
   ${labels.join('\n  ')}
   ${openingMarks(layout, opts.positioned || [], shiftedT, opts.theme).join('\n  ')}
   ${planOriginSvg(toSvg(planViewOrigin(layout.points), shiftedT), pal.muted)}

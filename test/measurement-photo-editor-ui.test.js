@@ -22,12 +22,20 @@ async function fixture(run, options = {}) {
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     await page.evaluate(async (opts) => {
       const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { beginSurveyProject, projectSteps } = await import('/js/domain/surveyProjects.js');
       const { createMeasurementPhotoController } =
         await import('/js/app/controllers/measurementPhotoController.js');
       const { openMeasurementPhotoEditor } = await import('/js/ui/measurementPhotoEditor.js');
       let session = createSession({ profileId: 'essential' });
       session.settings.locale = opts.locale || 'pt-BR';
-      if (opts.valid !== false) {
+      let captureMeasureId = 'wall_1_length';
+      if (opts.projectKind) {
+        session = beginSurveyProject(session, opts.projectKind, opts.projectName || 'Nicho teste');
+        const steps = projectSteps(session);
+        captureMeasureId = steps[0].id;
+        for (const step of steps.slice(0, 3))
+          session = recordTripleMeasure(session, step.id, 1200, 1200, 1200).session;
+      } else if (opts.valid !== false) {
         session = recordTripleMeasure(session, 'wall_1_length', 2383, 2383, 2383).session;
         session = recordTripleMeasure(session, 'wall_2_length', 1979, 1979, 1979).session;
       }
@@ -47,7 +55,7 @@ async function fixture(run, options = {}) {
       ctx.strokeRect(80, 60, 820, 560);
       const photoId = await controller.capture({
         sessionId: session.id,
-        measureId: 'wall_1_length',
+        measureId: captureMeasureId,
         dataUrl: canvas.toDataURL(),
         fileName: 'parede.png',
       });
@@ -320,6 +328,53 @@ test('confirmar informa sucesso junto ao botão, permite concluir e preserva a c
     await page.evaluate(() => window.editorTest.open());
     assert.equal(Object.values((await dimension(page)).placementsByBaseId)[0].confirmed, true);
     assert.equal(await button(page, 'Confirmar posição').textContent(), 'Posição confirmada');
+  }));
+
+test('nicho confirmado preenche o seletor e permite cotar', async () =>
+  fixture(
+    async (page) => {
+      const selector = page.getByRole('combobox', { name: 'Medida para adicionar', exact: true });
+      const ids = await selector.locator('option').evaluateAll((opts) =>
+        opts.map((o) => o.value).filter(Boolean)
+      );
+      assert.ok(ids.length >= 3);
+      assert.equal(
+        ids.every((id) => id.startsWith('target_')),
+        true
+      );
+      assert.equal(await button(page, 'Adicionar cota').isDisabled(), false);
+      assert.equal(await button(page, 'Coletar/validar medida').isHidden(), true);
+      await selector.selectOption(ids[0]);
+      await button(page, 'Adicionar cota').click();
+      await page.waitForFunction(
+        () => Object.keys(window.editorTest.getSession().photoDimensions).length === 1
+      );
+      await button(page, 'Confirmar posição').click();
+      await page.getByRole('button', { name: 'Posição confirmada', exact: true }).waitFor();
+    },
+    { projectKind: 'niche' }
+  ));
+
+test('painel de arquivos: exclusão pede confirmação e export deixa atalho de guardar', async () =>
+  fixture(async (page) => {
+    await page.locator('.measurement-photo-options summary').click();
+    assert.equal(await button(page, 'Usar este fundo').isDisabled(), true);
+    assert.equal(await button(page, 'Excluir versão do croqui').isDisabled(), true);
+    assert.equal(await button(page, 'Anotar / recortar / calibrar').isEnabled(), true);
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await button(page, 'Excluir foto do cômodo').click();
+    assert.equal(await page.locator('dialog.measurement-photo-editor').count(), 1);
+    await button(page, 'Adicionar cota').click();
+    await page.waitForFunction(
+      () => Object.keys(window.editorTest.getSession().photoDimensions).length === 1
+    );
+    await button(page, 'Confirmar posição').click();
+    await page.getByRole('button', { name: 'Posição confirmada', exact: true }).waitFor();
+    await button(page, 'Baixar imagem cotada').click();
+    const save = page.locator('a.measurement-photo-save');
+    await save.waitFor();
+    assert.match(await save.getAttribute('download'), /foto_cotada\.png/);
+    assert.match(await save.textContent(), /Toque para guardar/);
   }));
 
 test('editor inicia no topo ao abrir ou trocar a imagem e preserva a posição ao atualizar', async () => {

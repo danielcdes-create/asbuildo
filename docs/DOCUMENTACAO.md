@@ -335,7 +335,7 @@ Perfil **living** liga o módulo por padrão.
 
 ### Anexos de foto por etapa
 
-No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena). O cartão **Foto recomendada** adapta o enquadramento a vãos, pontos, superfícies, acabamentos e pia. A miniatura abre o editor vetorial/cotas ou permite excluir somente o vínculo escolhido. Remover foto/anexo preserva as medidas numéricas.
+No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena). A **Foto recomendada** fica no **i** de “Fotos desta etapa” e adapta o enquadramento a vãos, pontos, superfícies, acabamentos e pia. A miniatura abre o editor vetorial/cotas ou permite excluir somente o vínculo escolhido. Remover foto/anexo preserva as medidas numéricas.
 Toda mídia persistida usa a mesma política pura (`mediaPolicy.js`): somente data URL
 base64 JPEG/PNG/WebP/GIF, com MIME igual à assinatura mágica e até 750 000 bytes.
 SVG, URL `http(s)`, base64 inválido e MIME falso são descartados. Na hidratação,

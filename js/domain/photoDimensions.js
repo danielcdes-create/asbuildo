@@ -3,6 +3,7 @@ import { resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js'
 import { getMeasureSteps } from './guide.js';
 import { stepsFromProSequence, isProPositionalCatalogId, measureIdsOfItem } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
+import { allFocusedProjectSteps, projectSteps } from './surveyProjects.js';
 import { getMeasureRole } from './dimensions.js';
 import { formatLinear } from './units.js';
 import {
@@ -12,15 +13,32 @@ import {
 } from './measurementPhotos.js';
 import { nextPhotoVersion, stablePhotoJson } from './photoDimensionMerge.js';
 
+function pushUniqueMeasureSteps(out, seen, steps) {
+  for (const step of steps || []) {
+    if (!step || seen.has(step.id) || step.kind !== 'measure' || step.unit !== 'mm') continue;
+    seen.add(step.id);
+    out.push(step);
+  }
+}
+
+/** Linear mm steps of the whole session: focused projects, room catalog, Pro sequence. */
 export function dimensionMeasureCatalog(session) {
+  const out = [];
+  const seen = new Set();
+  pushUniqueMeasureSteps(out, seen, allFocusedProjectSteps(session));
   const base = getMeasureSteps(session.surveyScope);
-  return session.guideViewMode === 'pro'
-    ? [
-        ...base.filter((s) => !isProPositionalCatalogId(s.id)),
-        ...stepsFromProSequence(session),
-        ...stepsFromSpatialLayout(session),
-      ].filter((s) => s.kind === 'measure')
-    : base;
+  if (session.guideViewMode === 'pro') {
+    pushUniqueMeasureSteps(
+      out,
+      seen,
+      base.filter((s) => !isProPositionalCatalogId(s.id))
+    );
+  } else {
+    pushUniqueMeasureSteps(out, seen, base);
+  }
+  pushUniqueMeasureSteps(out, seen, stepsFromProSequence(session));
+  pushUniqueMeasureSteps(out, seen, stepsFromSpatialLayout(session));
+  return out;
 }
 export function resolveDimensionBinding(session, binding) {
   const measureId = resolveCanonicalMeasureId(binding?.measureId || '');
@@ -208,7 +226,16 @@ export function setDimensionPlacement(session, dimensionId, baseId, placement, w
 export function dimensionMeasureGroups(session, photo) {
   const items = session.proSequence || [],
     owner = items.find((item) => measureIdsOfItem(item).includes(photo.ownerStepId));
-  const related = new Set(owner ? measureIdsOfItem(owner) : [photo.ownerStepId]);
+  const ownerProject = (session.surveyProjects || []).find(
+    (p) => p.kind !== 'room' && photo.ownerStepId?.startsWith(`target_${p.id}_`)
+  );
+  const related = new Set(
+    owner
+      ? measureIdsOfItem(owner)
+      : ownerProject
+        ? projectSteps(session, ownerProject).map((s) => s.id)
+        : [photo.ownerStepId].filter(Boolean)
+  );
   const wall =
     photo.relatedWallId || owner?.hostWallId || (owner?.kind === 'wall' ? owner.id : null);
   const groups = [[], [], []];

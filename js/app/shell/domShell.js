@@ -16,6 +16,7 @@ import {
   renderStandardsChip,
 } from '../../ui/intakeView.js';
 import { wireInfoTips } from '../../ui/infoTips.js';
+import { wireSessionNotices } from '../../ui/sessionNotices.js';
 import { createDialogController } from '../../ui/dialogController.js';
 import { wirePhotoLightbox } from '../../ui/lightboxController.js';
 import { wirePhotoAnnotator } from '../../ui/photoAnnotator.js';
@@ -933,6 +934,7 @@ export function createDomShell(ctx) {
       /* ignore */
     }
     wireInfoTips(document);
+    wireSessionNotices(document);
     try {
       window.addEventListener('storage', async (ev) => {
         try {

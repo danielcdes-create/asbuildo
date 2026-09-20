@@ -270,6 +270,7 @@ describe('generateFloorPlanSvg', () => {
     assert.match(svg, /P4/);
     assert.match(svg, /Não fecha retângulo/i);
     assert.match(svg, /Profissional/);
+    assert.match(svg, />Piso</);
   });
 
   it('planta indisponível: SVG de placeholder com o motivo, sem lançar', () => {

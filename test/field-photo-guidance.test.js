@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { buildFieldPhotoGuidance } from '../js/domain/fieldPhotoGuidance.js';
+
+const root = join(import.meta.dirname, '..');
 
 test('orienta enquadramentos específicos para vão, posição e conjunto da pia', () => {
   const opening = buildFieldPhotoGuidance({
@@ -44,6 +48,15 @@ test('prioriza restrição NÃO MEDIDO e reconhece evidência já vinculada', ()
   assert.equal(covered.tone, 'ok');
   assert.match(covered.status, /2 fotos vinculadas/i);
   assert.match(covered.status, /1 cota editável/i);
+});
+
+test('Foto recomendada fica dentro do i de Fotos desta etapa', () => {
+  const html = readFileSync(join(root, 'index.html'), 'utf8');
+  const att = html.indexOf('id="info-step-att"');
+  const guide = html.indexOf('id="step-photo-guidance"');
+  const attEnd = html.indexOf('</div>', guide);
+  assert.ok(att > 0 && guide > att && attEnd > guide);
+  assert.ok(html.lastIndexOf('id="info-step-att"', guide) === att);
 });
 
 test('mantém orientação genérica segura quando a etapa não tem família conhecida', () => {

@@ -5,7 +5,10 @@ import {
   resolveDimensionBinding,
   addPhotoDimension,
   setDimensionPlacement,
+  dimensionMeasureCatalog,
+  dimensionMeasureGroups,
 } from '../js/domain/photoDimensions.js';
+import { beginSurveyProject, projectSteps } from '../js/domain/surveyProjects.js';
 import { normalizeMeasurementPhotoState } from '../js/domain/measurementPhotos.js';
 import { linearDimensionGeometry } from '../js/domain/photoDimensionGeometry.js';
 import {
@@ -90,6 +93,45 @@ describe('fotos cotadas — contratos da nota técnica', () => {
       );
     assert.equal(
       resolveDimensionBinding(s, { measureId: 'inventada', valueKind: 'asBuilt' }).ok,
+      false
+    );
+  });
+  it('projeto focado validado entra no seletor de cotas sem exigir paredes do cômodo', () => {
+    let s = beginSurveyProject(createSession({ profileId: 'essential' }), 'niche', 'Nicho suíte');
+    const steps = projectSteps(s);
+    assert.ok(steps.length > 2);
+    const widthId = steps[0].id;
+    const heightId = steps.find((step) => step.id.endsWith('_height_1')).id;
+    s = recordTripleMeasure(s, widthId, 1200, 1200, 1200).session;
+    s = recordTripleMeasure(s, heightId, 2100, 2100, 2100).session;
+    s.measurementPhotos = {
+      mp_nicho: {
+        id: 'mp_nicho',
+        ownerStepId: widthId,
+        originalAssetId: 'ma_nicho',
+        activeBaseId: 'ma_nicho',
+        baseIds: ['ma_nicho'],
+        relatedWallId: null,
+        deleted: false,
+      },
+    };
+    const catalog = dimensionMeasureCatalog(s);
+    assert.equal(
+      catalog.some((step) => step.id === widthId),
+      true
+    );
+    assert.equal(resolveDimensionBinding(s, { measureId: widthId, valueKind: 'asBuilt' }).ok, true);
+    const groups = dimensionMeasureGroups(s, s.measurementPhotos.mp_nicho);
+    assert.equal(
+      groups[0].some((step) => step.id === widthId),
+      true
+    );
+    assert.equal(
+      groups[0].some((step) => step.id === heightId),
+      true
+    );
+    assert.equal(
+      resolveDimensionBinding(s, { measureId: 'wall_1_length', valueKind: 'asBuilt' }).ok,
       false
     );
   });

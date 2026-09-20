@@ -469,10 +469,10 @@ def build():
         "a mesma tela mantém a posição. Atalhos abrem no início da seção. Ajuda, diálogos "
         "e fotos também reabrem no início do conteúdo.",
         "Preparação e segurança e Obrigatório para planejar vêm antes da coleta. "
-        "Dicas ficam em i ou frases clicáveis. <b>Pendências têm fonte vermelha</b>; "
-        "os desenhos mantêm cores próprias para paredes, piso, rodapé, gesso e instalações.",
-        "Em <b>Fotos desta etapa</b>, o cartão Foto recomendada sugere vistas e mostra "
-        "cobertura ausente, parcial ou atingida. A foto recebe o nome da etapa como legenda.",
+        "Dicas ficam em i ou frases clicáveis. <b>Falta</b> (vermelho) é só o obrigatório; "
+        "<b>Atenção</b> (amarelo) é recomendável. Os desenhos nomeiam piso, parede e teto.",
+        "Em <b>Fotos desta etapa</b>, toque no i para a Foto recomendada: vistas e cobertura "
+        "ausente, parcial ou atingida. A foto recebe o nome da etapa como legenda.",
         "No editor use Mão, Pino, Seta, Cota, Caixa, Texto e Traço. Original e croqui têm "
         "posições independentes. <b>Voltar ao original</b> retorna ao nível zero persistente.",
         "Calibrar rodapé usa dois cantos e só a linha X. Parede inteira exige <b>4 cantos</b> "

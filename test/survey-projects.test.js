@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, hydrateSession, recordTripleMeasure } from '../js/domain/session.js';
+import {
+  createSession,
+  hydrateSession,
+  recordTripleMeasure,
+  addWidePhoto,
+} from '../js/domain/session.js';
 import {
   activeSurveyProject,
   addSurveyProject,
@@ -178,4 +183,40 @@ test('focused completion checks only its target and field references, not the wh
   assert.equal(activeSurveyProject(s).installationVerified, false);
   assert.equal(buildTradeCompleteness(s).complete, false);
   assert.equal(hydrateSession({ ...s, guideViewMode: 'pro' }).guideViewMode, 'list');
+});
+
+test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam ofício', () => {
+  let s = addSurveyProject(createSession(), { name: 'Nicho guarda-roupa', kind: 'niche' });
+  s = updateSurveyProject(s, {
+    notes: 'Piso acabado, limite esquerdo. Origem no canto.',
+  });
+  s = {
+    ...s,
+    surveyType: 'check',
+    workCondition: { floor: 'finished', pendingFinishes: [], notes: '' },
+  };
+  const jpeg = `data:image/jpeg;base64,${Buffer.from([
+    0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+    0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+  ]).toString('base64')}`;
+  const added = addWidePhoto(s, { dataUrl: jpeg, fileName: 'ampla.jpg' });
+  assert.equal(added.ok, true);
+  s = added.session;
+  const skip = /_(3|diagonal_[ab])$/;
+  for (const step of projectSteps(s)) {
+    if (skip.test(step.id)) {
+      assert.equal(step.required, false, step.id);
+      continue;
+    }
+    assert.equal(step.required, true, step.id);
+    s = recordTripleMeasure(s, step.id, 1000, 1000, 1000).session;
+  }
+  const trade = buildTradeCompleteness(s);
+  assert.equal(trade.complete, true);
+  const diag = trade.items.find((it) => /Diagonal inferior esquerda/.test(it.title));
+  assert.equal(diag?.ok, false);
+  assert.equal(diag?.required, false);
+  const alto = trade.items.find((it) => it.title === 'Largura disponível — alto');
+  assert.equal(alto?.ok, false);
+  assert.equal(alto?.required, false);
 });

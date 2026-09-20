@@ -20,8 +20,19 @@ const EN = {
   'Escolha dois pontos distintos.': 'Choose two different points.',
   'Cota adicionada. Arraste A e B ou use Marcar 2 pontos.':
     'Dimension added. Drag A and B or use Mark 2 points.',
+  'Ainda não há medidas validadas para cotar. Conclua as 3 leituras e confirme cada ponto (ou N/A); depois volte a esta foto.':
+    'There are no validated measurements to dimension yet. Complete the 3 readings and confirm each point (or N/A), then return to this photo.',
   'Ainda não há medidas validadas para cotar. Conclua as leituras e confirme a medida; depois volte a esta foto.':
     'There are no validated measurements to dimension yet. Complete the readings and confirm the measurement, then return to this photo.',
+  'Toque para guardar': 'Tap to save',
+  'Arquivo pronto. Se o download não começou, toque em «Toque para guardar».':
+    'File ready. If the download did not start, tap “Tap to save”.',
+  'Excluir esta foto do cômodo? As cotas desta foto também saem. Não dá para desfazer.':
+    'Delete this room photo? Dimensions on this photo are also removed. This cannot be undone.',
+  'Excluir esta versão do croqui? O original permanece.':
+    'Delete this sketch version? The original is kept.',
+  'Este fundo já é o usado na miniatura.': 'This background is already used on the thumbnail.',
+  'Fundo da miniatura atualizado.': 'Thumbnail background updated.',
   'Toque na segunda ponta da cota.': 'Tap the second endpoint.',
   'Toque na primeira ponta da cota.': 'Tap the first endpoint.',
   'Escolha uma medida e toque em Adicionar cota. O valor vem da coleta, não dos pixels.':

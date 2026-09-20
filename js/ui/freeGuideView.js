@@ -84,6 +84,7 @@ export function preferredPresenceStepId(kind, sections, fallbackId) {
 
 const KIND_LABEL = {
   missing: 'Pendente',
+  attention: 'Atenção',
   recollect: 'Recoleta',
   partial: 'Parcial',
   ok: 'OK',
@@ -157,9 +158,12 @@ export function renderFreeGuideList(ctx) {
       const rows = sec.items
         .map((it) => {
           const entry = session.measures[it.id];
+          const step = allSteps.find((s) => s.id === it.id);
+          const kind =
+            it.kind === 'missing' && step?.required === false ? 'attention' : it.kind;
           const value = it.kind === 'ok' && entry?.asBuiltMm != null ? fmt(entry.asBuiltMm) : '';
           return `<li class="free-guide-row" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0">
-        <span class="tag tag-${it.kind}">${KIND_LABEL[it.kind] || it.kind}</span>
+        <span class="tag tag-${kind}">${KIND_LABEL[kind] || kind}</span>
         <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
         ${value ? `<span class="free-guide-row-value">${escapeHtml(value)}</span>` : ''}
       </li>`;

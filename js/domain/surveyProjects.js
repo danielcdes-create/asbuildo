@@ -88,6 +88,14 @@ export function activeSurveyProject(session) {
 export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
 export const projectMeasureId = (project, field) => `target_${project.id}_${field}`;
 
+/** Terceira estação de amostragem e diagonais de esquadro: recomendável, não obrigatório. */
+const RECOMMENDED_PROJECT_FIELD =
+  /^(diagonal_[ab]|(width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3)$/;
+
+export function isRequiredProjectField(key) {
+  return !RECOMMENDED_PROJECT_FIELD.test(String(key || ''));
+}
+
 export function updateSurveyProject(session, patch) {
   const state = normalizeProjectState(session);
   const p = activeSurveyProject(state);
@@ -400,7 +408,7 @@ export function projectSteps(session, project = null) {
     toolTip:
       'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo.',
     unit: 'mm',
-    required: true,
+    required: isRequiredProjectField(key),
     defaultFace: 'int',
     image: null,
   }));

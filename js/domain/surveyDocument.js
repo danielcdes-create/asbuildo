@@ -59,6 +59,7 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   ok: boolean;
  *   stepId: string|null;
  *   intakeField?: string|null;
+ *   required?: boolean;
  * }} TradeCompletenessItem
  * @typedef {{
  *   items: TradeCompletenessItem[];
@@ -653,6 +654,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
           title: step.title,
           ok: measureReadyForPlanning(m),
           stepId: step.id,
+          required: step.required !== false,
         };
       }),
       ...projectReviewWarnings(session).map((title, i) => ({
@@ -660,6 +662,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
         title,
         ok: false,
         stepId: null,
+        required: false,
       })),
     ];
     items.push(technicalReviewCompletenessItem(session));
@@ -673,11 +676,20 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
         stepId: null,
       });
     const fieldComplete = items
-      .filter((item) => item.id !== 'technical_review' && item.id !== 'openingWallRun')
+      .filter(
+        (item) =>
+          item.id !== 'technical_review' &&
+          item.id !== 'openingWallRun' &&
+          item.required !== false
+      )
       .every((item) => item.ok);
+    const recommendedOpen = items.filter((item) => !item.ok && item.required === false).length;
     const planningReady = Boolean(
       fieldComplete && items.find((item) => item.id === 'technical_review')?.ok && openingRunOk
     );
+    const requiredOpen = items.filter(
+      (item) => !item.ok && item.required !== false && item.id !== 'technical_review'
+    ).length;
     return {
       items,
       complete: fieldComplete,
@@ -689,7 +701,9 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
         ? `Projeto ${p.name}: conferência de campo completa.`
         : fieldComplete
           ? `Projeto ${p.name}: coleta de campo completa; pendências críticas impedem aprovação/planejamento.`
-          : `Projeto ${p.name}: ${items.filter((item) => !item.ok && item.id !== 'technical_review').length} pendência(s) de campo/referência.`,
+          : `Projeto ${p.name}: ${requiredOpen} pendência(s) de campo/referência${
+              recommendedOpen ? ` · ${recommendedOpen} recomendação(ões)` : ''
+            }.`,
     };
   }
   const measures = session?.measures || {};

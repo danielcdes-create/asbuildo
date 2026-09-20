@@ -58,6 +58,7 @@ export function createMeasurementPhotoController({
     normalizeMeasurementPhotoState(next);
     const result = await saveSession(next);
     if (result?.ok === false) throw new Error(result.error || 'Não foi possível salvar a foto.');
+    return result;
   }
   // Rebase after storage awaits: publishing a photo must not restore an old route or readings.
   function commitPhoto(sessionId, photo, asset, reference, attachmentId) {

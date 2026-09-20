@@ -56,6 +56,8 @@ As pontas A/B podem ser arrastadas ou definidas com **Marcar 2 pontos**. Há fer
 
 Adicionar cota e baixar a imagem usam o fundo atualmente visualizado. Uma cota sem posição no croqui oferece **Posicionar nesta imagem**, preservando a posição no original. Valores continuam vinculados às medidas validadas; não são calculados pela escala da fotografia.
 
+O seletor de cotas usa o catálogo da sessão inteira: projetos focados (`target_*`), catálogo do cômodo, sequência Pro e panos de forro. Um nicho/parede/pia com as 3 leituras confirmadas aparece mesmo sem `wall_1_length`. Exportações no celular oferecem **Toque para guardar** depois do `await` da composição (gesto de download perdido). Excluir foto ou croqui pede confirmação.
+
 Validação: três testes Chromium em `test/measurement-photo-editor-ui.test.js`, com controles reais, passaram: estado sem medidas em português/inglês; criação, toque, arraste, teclado, confirmação, duplicação, exclusão, desfazer/refazer e reabertura; posições independentes por fundo e exportação PNG do croqui. O teste anterior de captura/IndexedDB/backup/reabertura também passou. Evidências: `artifacts/editor-cotas-mobile-revisado.png` e `artifacts/editor-cotas-export-croqui.png`. A conferência visual foi feita no screenshot de celular. Gestos em dispositivos físicos permanecem sujeitos à validação em campo.
 
 ### Retorno da confirmação de posição — 13/09/2026

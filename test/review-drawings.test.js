@@ -231,6 +231,13 @@ describe('Revisão — negativos sem inventar mm', () => {
     assert.match(html.profile, new RegExp(CATALOG_PROFILE_EMPTY_REASON.slice(0, 24)));
     const drawn = generateCatalogProfileSvg({ heightMm: 2700, depthMm: 3000, label: 'Ambiente' });
     assert.match(drawn, DRAW);
+    assert.match(drawn, />Piso</);
+    assert.match(drawn, />Parede</);
+    assert.match(drawn, />Teto</);
+    const front = generateCatalogWallElevationSvg({ n: 1, mm: 4000 }, 2700);
+    assert.match(front, />Piso</);
+    assert.match(front, />Parede</);
+    assert.match(front, />Teto</);
     const empty = generateCatalogProfileSvg({ heightMm: 2700, depthMm: null, label: 'Ambiente' });
     assert.doesNotMatch(empty, DRAW);
   });

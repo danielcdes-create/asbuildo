@@ -2117,7 +2117,10 @@ export function buildSurveyPackText(session, steps) {
         return `- ${row.title} · D1=${row.d1Mm ?? '—'} · D2=${row.d2Mm ?? '—'} · ${verdict}`;
       })
     : ['- (nenhuma prova de esquadro de vão)'];
-  const tradeLines = trade.items.map((it) => `- [${it.ok ? 'ok' : 'falta'}] ${it.title}`);
+  const tradeLines = trade.items.map((it) => {
+    const mark = it.ok ? 'ok' : it.required === false ? 'atenção' : 'falta';
+    return `- [${mark}] ${it.title}`;
+  });
   return [
     'ASBUILDO — PACOTE DO LEVANTAMENTO',
     formatSurveyDocumentHeader(session),

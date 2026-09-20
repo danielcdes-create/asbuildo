@@ -59,6 +59,7 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
       window.fieldPhotoTest.ui.openGuideAtStepId(id);
     });
 
+    await page.locator('[aria-controls="info-step-att"]').click();
     const guidance = page.locator('#step-photo-guidance');
     await guidance.waitFor({ state: 'visible' });
     assert.match(await guidance.textContent(), /Foto recomendada · Vão e abertura/);

@@ -6,16 +6,19 @@ import { migrateLegacyMediaStorage } from './app/adapters/legacyMediaAdapter.js'
 
 import { createAppContext } from './app/createAppContext.js';
 import { createDomShell } from './app/shell/domShell.js';
+import { markDismissibleNotice, sessionNoticeDismissed } from './ui/sessionNotices.js';
 
 /** Composition root: store + adapters + controllers + DOM shell. */
 const ctx = createAppContext();
 const ui = createDomShell(ctx);
 
-function showMediaNotice(text) {
+function showMediaNotice(text, key = 'media-notice') {
+  if (sessionNoticeDismissed(key)) return;
   const warning = document.createElement('p');
   warning.className = 'alert warn';
   warning.setAttribute('role', 'status');
   warning.textContent = text;
+  markDismissibleNotice(warning, key);
   document.body.prepend(warning);
   document.body.removeAttribute('inert');
 }
@@ -25,14 +28,16 @@ async function wire() {
     const result = await migrateLegacyMediaStorage();
     if (result?.missing?.length) {
       showMediaNotice(
-        'Algumas fotos deste aparelho não puderam ser recarregadas (original ausente no armazenamento local). As medidas foram preservadas; reanexe as fotos se ainda precisar delas.'
+        'Algumas fotos deste aparelho não puderam ser recarregadas (original ausente no armazenamento local). As medidas foram preservadas; reanexe as fotos se ainda precisar delas.',
+        'legacy-media-missing'
       );
     }
   } catch (error) {
     showMediaNotice(
       'Migração das fotos pendente: ' +
         error.message +
-        ' Os arquivos anteriores e as medidas foram preservados.'
+        ' Os arquivos anteriores e as medidas foram preservados.',
+      'legacy-media-error'
     );
   }
   ui.wire();

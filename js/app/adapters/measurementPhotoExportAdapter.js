@@ -22,8 +22,12 @@ export function downloadMeasurementBlob(blob, name) {
     a = document.createElement('a');
   a.href = url;
   a.download = name;
+  a.rel = 'noopener';
+  a.style.display = 'none';
+  document.body.append(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 export async function composeMeasurementPhoto(
   session,
