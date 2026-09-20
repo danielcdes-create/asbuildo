@@ -45,7 +45,7 @@ const sessionIdPattern = '^[A-Za-z0-9._-]{6,80}$';
 
 // DDL revision is independent from body.sessionSchemaVersion. Do not require a
 // new document field or pin old/future session bodies to today's app version.
-export const MONGO_SCHEMA_REVISION = 5;
+export const MONGO_SCHEMA_REVISION = 6;
 export const VALIDATION_OPTIONS = Object.freeze({
   validationLevel: 'moderate',
   validationAction: 'error',
@@ -231,7 +231,7 @@ export const VALIDATORS = {
                     key,
                     {
                       bsonType: ['int', 'long', 'double', 'null'],
-                      multipleOf: 1,
+                      multipleOf: 0.1,
                       minimum: -Number.MAX_SAFE_INTEGER,
                       maximum: Number.MAX_SAFE_INTEGER,
                     },

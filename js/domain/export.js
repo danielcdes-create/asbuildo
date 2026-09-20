@@ -324,7 +324,7 @@ export function exportHumanReport(session, steps) {
     pendCount > 0 ? [t('report.partialWatermark', loc, { n: String(pendCount) }), ''] : [];
   lines.push(
     t('report.title', loc),
-    `Obra: ${session.workName || 'Avulso'} · ${project.locationKind === 'work' ? 'Obra inteira' : 'Cômodo'}: ${session.roomName || '—'} · Projeto: ${project.projectName}`,
+    `Obra: ${session.workName || 'Avulso'} · ${project.locationKind === 'work' ? 'Coleta geral do imóvel' : 'Cômodo'}: ${session.roomName || '—'} · Projeto: ${project.projectName}`,
     `Objetivo: ${project.objective}`,
     ...(project.projectId !== 'whole'
       ? [

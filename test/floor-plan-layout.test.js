@@ -62,16 +62,39 @@ describe('buildFloorPlanLayout — retângulo (4 paredes)', () => {
     assert.deepEqual(layout.walls[1].to, { x: 4000, y: 3000 });
   });
 
-  it('paredes opostas com pequena diferença: usa a média e marca aproximado', () => {
+  it('paredes opostas com pequena diferença acima do limiar: não fecha retângulo', () => {
     const s = withWallLengths(sessionWithWalls(4), [4000, 3000, 4010, 2990]);
     const layout = buildFloorPlanLayout(s);
     assert.equal(layout.ok, true);
-    assert.equal(layout.approximate, true);
-    assert.equal(layout.points[1].x, 4005); // média de 4000/4010
-    assert.equal(layout.points[2].y, 2995); // média de 3000/2990
-    // Label mostra o valor real medido daquela parede, não a média.
+    assert.equal(layout.fitErrorMm, 20);
+    assert.notEqual(layout.shape, 'rectangle');
+    assert.notEqual(layout.closed, true);
+    assert.equal(layout.nudgePro, true);
     assert.equal(layout.walls[0].mm, 4000);
     assert.equal(layout.walls[2].mm, 4010);
+  });
+
+  it('trapézio 4000/3000/3500/2800: fitErrorMm 700, polilinha, nudgePro', () => {
+    const s = withWallLengths(sessionWithWalls(4), [4000, 3000, 3500, 2800]);
+    const layout = buildFloorPlanLayout(s);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.fitErrorMm, 700);
+    assert.notEqual(layout.shape, 'rectangle');
+    assert.notEqual(layout.closed, true);
+    assert.equal(layout.nudgePro, true);
+  });
+
+  it('opostos com Δ soma no limiar ainda fecham retângulo pela média', () => {
+    const s = withWallLengths(sessionWithWalls(4), [4000, 3000, 4005, 2995]);
+    const layout = buildFloorPlanLayout(s);
+    assert.equal(layout.ok, true);
+    assert.equal(layout.shape, 'rectangle');
+    assert.equal(layout.closed, true);
+    assert.equal(layout.fitErrorMm, 10);
+    assert.equal(layout.approximate, true);
+    assert.equal(layout.nudgePro, false);
+    assert.equal(layout.points[1].x, 4002.5);
+    assert.equal(layout.points[2].y, 2997.5);
   });
 
   it('só uma parede do par medida: usa o valor único disponível', () => {
@@ -238,14 +261,15 @@ describe('listUnpositionedOpenings', () => {
 });
 
 describe('generateFloorPlanSvg', () => {
-  it('planta disponível: SVG contém rótulos das 4 paredes e nota de aproximação', () => {
+  it('planta disponível: SVG contém rótulos das 4 paredes e nota de recusa de retângulo', () => {
     const s = withWallLengths(sessionWithWalls(4), [4000, 3000, 4010, 2990]);
     const layout = buildFloorPlanLayout(s);
     const svg = generateFloorPlanSvg(layout, []);
     assert.match(svg, /<svg/);
     assert.match(svg, /P1/);
     assert.match(svg, /P4/);
-    assert.match(svg, /aproximad/i);
+    assert.match(svg, /Não fecha retângulo/i);
+    assert.match(svg, /Profissional/);
   });
 
   it('planta indisponível: SVG de placeholder com o motivo, sem lançar', () => {

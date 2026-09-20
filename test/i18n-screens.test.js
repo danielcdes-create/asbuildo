@@ -98,7 +98,7 @@ describe('I18N-01 telas principais (Playwright)', () => {
     try {
       await gotoApp(page, origin);
       await setLocale(page, 'en-US');
-      await page.fill('#description', 'E2E i18n room');
+      await page.fill('#room-name', 'E2E i18n room');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -150,6 +150,8 @@ describe('I18N-01 telas principais (Playwright)', () => {
     try {
       // D2: módulos começam recolhidos no Medir. Abre o details para ler os rótulos.
       await gotoApp(page, origin);
+      const { openIntakeAdjustLater } = await import('./helpers/intakeAdjustLater.js');
+      await openIntakeAdjustLater(page);
       await page.locator('#scope-advanced').evaluate((el) => {
         el.open = true;
       });

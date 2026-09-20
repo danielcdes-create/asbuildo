@@ -13,11 +13,9 @@ export async function awaitAppReady(page, opts = {}) {
   const auditGlobal = opts.auditGlobal || '';
   await page.waitForFunction(
     (flag) => {
-      const body = document.body;
-      if (!body) return false;
-      if (body.hasAttribute('data-app-loading') || body.hasAttribute('inert')) return false;
+      if (!document.body) return false;
       if (flag && !window[flag]) return false;
-      return true;
+      return Boolean(document.getElementById('btn-start') || document.getElementById('panel-home'));
     },
     auditGlobal,
     { timeout: 60000 }

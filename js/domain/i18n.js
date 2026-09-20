@@ -221,8 +221,8 @@ const STATIC_STRINGS = {
     'en-US': 'Measurement settings (SI / ABNT)',
   },
   'form.btn.continueGuide': {
-    'pt-BR': 'Continuar para o guia de medidas',
-    'en-US': 'Continue to measurement guide',
+    'pt-BR': 'Continuar a medir',
+    'en-US': 'Continue measuring',
   },
   'form.btn.backIntake': { 'pt-BR': '← Voltar ao início', 'en-US': '← Back to start' },
   'form.btn.backGuide': { 'pt-BR': 'Voltar ao guia', 'en-US': 'Back to guide' },

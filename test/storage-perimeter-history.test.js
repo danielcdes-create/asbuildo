@@ -260,6 +260,14 @@ describe('D-S3 sessionHistory', () => {
     assert.equal(restored.measures.wall_1_length.asBuiltMm, 3500);
   });
 
+  it('título do snapshot usa roomName (identidade), não o perfil', () => {
+    const store = mockStorage();
+    const s = { ...createSession(), roomName: 'Ambiente recovery E2E' };
+    const r = pushSessionSnapshot(s, { reason: 'new-environment', store });
+    assert.equal(r.ok, true);
+    assert.equal(r.snapshot.title, 'Ambiente recovery E2E');
+  });
+
   it('mergeSnapshotLists une por id e não perde o snapshot do outro lado', () => {
     const a = {
       id: 'snap_aaaaaa_11111',

@@ -10,6 +10,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -73,7 +74,7 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
       page.on('dialog', (d) => d.accept());
 
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'Room A com sugestao de IA');
+      await page.fill('#room-name', 'Room A com sugestao de IA');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -82,6 +83,7 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
       await page.waitForFunction(() =>
         document.querySelector('#wide-photo-count')?.textContent?.includes('1')
       );
+      await openIntakeAdjustLater(page);
       await page.click('#ai-scope-panel > summary');
       await page.click('#btn-ai-pipeline');
       await page.waitForFunction(

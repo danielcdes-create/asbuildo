@@ -148,17 +148,6 @@ export function createScopeControls(api) {
    * Só chamado em troca explícita de modo ou repintura inteira do intake.
    * @param {'list'|'pro'} mode
    */
-  /**
-   * Texto curto sob o seletor compacto de modo (status, não didática longa).
-   * @param {'list'|'pro'} mode
-   */
-  function captureModeSummaryText(mode) {
-    if (mode === 'pro') {
-      return 'Profissional: paredes e ângulos no percurso; o checklist é só o que fica fora dele.';
-    }
-    return 'Medir: lista das medidas; ao abrir um ponto, passo a passo. Adicione o que aparecer no campo.';
-  }
-
   function applyCaptureModeToIntake(mode) {
     const canonical = mode === 'pro' ? 'pro' : 'list';
     const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-list'));
@@ -167,9 +156,10 @@ export function createScopeControls(api) {
     proBtn?.setAttribute('aria-pressed', String(canonical === 'pro'));
     const summary = $('capture-mode-summary');
     if (summary) {
-      summary.textContent = captureModeSummaryText(canonical);
-      summary.hidden = true;
-      summary.classList.add('hidden');
+      summary.textContent =
+        canonical === 'pro' ? 'Profissional — Alterar' : 'Medir — Alterar';
+      summary.hidden = false;
+      summary.classList.remove('hidden');
     }
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
     if (details) {

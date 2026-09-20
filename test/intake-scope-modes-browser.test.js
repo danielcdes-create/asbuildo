@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 test('roteiro e sugestões refletem o modo; IA não altera o percurso profissional', async () => {
   const browser = await chromium.launch({ headless: true });
@@ -34,6 +35,7 @@ test('roteiro e sugestões refletem o modo; IA não altera o percurso profission
       true
     );
     for (const mode of ['list', 'pro']) {
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-' + mode);
       assert.equal(await page.locator('#scope-advanced').isVisible(), true);
       assert.match(

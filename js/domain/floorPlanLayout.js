@@ -6,7 +6,8 @@
  *
  * Suporta duas topologias, as únicas com forma reconstruível sem inventar
  * dado que o app não coleta (ângulo/orientação de parede):
- *   - **4 paredes → retângulo.** Determinado por completo pelos comprimentos.
+ *   - **4 paredes → retângulo** só se |P1−P3|+|P2−P4| ≤ max(10, toleranceMm).
+ *     Acima disso: polilinha 90° + `nudgePro` (não inventa o 4.º canto).
  *   - **6 paredes → "L".** Comprimento de parede sozinho não fixa o formato —
  *     o app nunca perguntou "esse canto é reentrante?". A forma é reconstruída
  *     por melhor ajuste entre as 6 rotações possíveis de onde fica o único
@@ -56,6 +57,7 @@ function lShapeMaxFitErrorMm(session) {
  *       closed?: boolean,
  *       approximate: boolean,
  *       fitErrorMm: number,
+ *       nudgePro?: boolean,
  *       wallCount: number,
  *       points: PlanPoint[],
  *       walls: PlanWallSegment[],
@@ -403,6 +405,15 @@ export function buildFloorPlanLayout(session) {
     const width = averageOf(s1.mm, s3.mm);
     const depth = averageOf(s2.mm, s4.mm);
     if (width != null && depth != null) {
+      const d13 = s1.mm != null && s3.mm != null ? Math.abs(s1.mm - s3.mm) : 0;
+      const d24 = s2.mm != null && s4.mm != null ? Math.abs(s2.mm - s4.mm) : 0;
+      const fitErrorMm = Math.round((d13 + d24) * 10) / 10;
+      const maxFit = lShapeMaxFitErrorMm(session);
+      if (fitErrorMm > maxFit) {
+        const partial = buildPartialWallLayout(slots);
+        if (!partial.ok) return { ...partial, fitErrorMm, nudgePro: true };
+        return { ...partial, fitErrorMm, nudgePro: true, approximate: true };
+      }
       const points = walkPolygon([width, depth, width, depth], -1);
       const wallsInOrder = [
         { id: s1.id, n: 1, mm: s1.mm ?? width },
@@ -415,7 +426,8 @@ export function buildFloorPlanLayout(session) {
         shape: 'rectangle',
         closed: true,
         approximate: s1.mm !== s3.mm || s2.mm !== s4.mm,
-        fitErrorMm: 0,
+        fitErrorMm,
+        nudgePro: false,
         wallCount,
         points,
         walls: buildWallSegments(wallsInOrder, points),
@@ -446,6 +458,16 @@ export function buildFloorPlanLayout(session) {
           points,
           walls: buildWallSegments(wallsInOrder, points),
           boundsMm: computeBounds(points),
+        };
+      }
+      if (fit) {
+        const partial = buildPartialWallLayout(slots);
+        if (!partial.ok) return { ...partial, fitErrorMm: fit.fitErrorMm, nudgePro: true };
+        return {
+          ...partial,
+          fitErrorMm: fit.fitErrorMm,
+          nudgePro: true,
+          approximate: true,
         };
       }
     }

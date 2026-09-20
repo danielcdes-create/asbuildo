@@ -44,6 +44,7 @@ const en = {
   'Arquivar este projeto': 'Archive this project',
   ' (arquivado)': ' (archived)',
   'Nome do levantamento geral (obrigatório)': 'General survey name (required)',
+  'Nome desta coleta (obrigatório)': 'Name of this survey (required)',
   'Nome do cômodo (obrigatório)': 'Room name (required)',
   'Não foi possível salvar. Exporte um backup antes de sair.':
     'Could not save. Export a backup before leaving.',

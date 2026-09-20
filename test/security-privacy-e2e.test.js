@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PHOTO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -97,6 +98,7 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
         document.getElementById('onboarding-dialog')?.close?.();
         document.body.removeAttribute('inert');
       });
+      await openIntakeAdjustLater(page);
       await page.locator('#ai-scope-panel > summary').click();
       await page.waitForSelector('#btn-ai-pipeline');
       assert.equal(await page.isChecked('[data-module="counter"]'), false);

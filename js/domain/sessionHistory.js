@@ -6,6 +6,7 @@ import { serializeLocalMedia, restoreLocalMedia } from './localMediaCodec.js';
 
 import { hydrateSession } from './session.js';
 import { leanMirrorSession, countFilledMeasures } from './sessionLibrary.js';
+import { resolveRoomName } from './sessionStages.js';
 
 export const SNAPSHOTS_KEY = 'asbuildo_snapshots_v1';
 export const MAX_SNAPSHOTS = 8;
@@ -176,12 +177,7 @@ export function pushSessionSnapshot(session, opts = {}) {
   const snap = {
     id: `snap_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     savedAt: new Date().toISOString(),
-    title:
-      String(session.basicDescription || '')
-        .trim()
-        .slice(0, 48) ||
-      session.surveyScope?.profileId ||
-      session.id,
+    title: resolveRoomName(session).slice(0, 48) || session.surveyScope?.profileId || session.id,
     sessionId: session.id,
     reason: opts.reason || 'manual',
     description: opts.description || describeSnapshotReason(opts.reason || 'manual'),

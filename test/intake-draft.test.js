@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -46,6 +47,7 @@ describe('rascunho do intake', () => {
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.fill('#room-name', 'RASCUNHO-AUDITORIA');
+      await openIntakeAdjustLater(page);
       await page.fill('#description', 'Notas do rascunho');
       await page.fill('#surveyor', 'Responsável em edição');
       // Precisão mora em ⚙ Ajustes (Fase 1)
@@ -71,6 +73,7 @@ describe('rascunho do intake', () => {
       assert.equal(await page.inputValue('#cfg-precision'), '5');
       await closeSettings(page);
 
+      await openIntakeAdjustLater(page);
       await page.selectOption('#cfg-profile', 'generic');
       await page.setInputFiles('#photo-input', {
         name: 'ambiente.png',

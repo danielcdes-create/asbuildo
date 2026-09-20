@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -35,7 +36,7 @@ async function closeServer(server) {
  * @param {{ description?: string }} [opts]
  */
 async function fillIntakeAndStart(page, opts = {}) {
-  await page.fill('#description', opts.description || 'E2E fluidez');
+  await page.fill('#room-name', opts.description || 'E2E fluidez');
   await page.setInputFiles('#photo-input', {
     name: 'room.png',
     mimeType: 'image/png',
@@ -168,6 +169,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       // "essential" (padrão) não tem o módulo de medidas extras ligado.
+      await openIntakeAdjustLater(page);
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
       await openMeasure(page, 'custom_1');
@@ -439,6 +441,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await openIntakeAdjustLater(page);
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
       await openMeasure(page, 'custom_1');
@@ -535,6 +538,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await openIntakeAdjustLater(page);
       await page.selectOption('#cfg-profile', 'generic');
       await fillIntakeAndStart(page);
       await openMeasure(page, 'custom_1');

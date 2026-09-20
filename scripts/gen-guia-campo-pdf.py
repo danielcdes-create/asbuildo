@@ -272,7 +272,7 @@ def build():
         p(
             "<b>Obra</b> (cliente/endereço) agrupa <b>cômodos</b> (nome curto). "
             "Cada cômodo contém <b>projetos</b>: objetivos de coleta, completos ou específicos. "
-            "Hierarquia: <b>Obra → Cômodo → Projeto</b>."
+            "Hierarquia: <b>Obra › Cômodo › Objectivo</b>."
         )
     )
     story.append(Spacer(1, 3 * mm))
@@ -306,8 +306,9 @@ def build():
     story.append(
         callout(
             "“Ambiente genérico” é <i>como medir / checklist</i>, <b>não</b> o nome da sala. "
-            "Em <b>Abrangência do local</b>, use <b>Obra inteira</b> para coleta geral sem dividir "
-            "em cômodos. Isso não mescla ambientes já cadastrados nem gera planta única."
+            "Em <b>Abrangência do local</b>, use <b>Coleta geral do imóvel</b> para um levantamento "
+            "sem dividir em cômodos. O nome desse local não é “cômodo”. Isso não mescla ambientes "
+            "já cadastrados nem gera planta única."
         )
     )
     story.append(Spacer(1, 3 * mm))

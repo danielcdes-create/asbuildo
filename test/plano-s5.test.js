@@ -163,9 +163,10 @@ describe('C3 — L com residual alto não publica planta boa', () => {
       s = recordTripleMeasure(s, `wall_${i + 1}_length`, lens[i], lens[i], lens[i]).session;
     }
     const layout = buildFloorPlanLayout(s);
-    assert.equal(layout.ok, false);
+    assert.equal(layout.ok, true);
+    assert.notEqual(layout.shape, 'l-shape');
     assert.ok(layout.fitErrorMm > L_SHAPE_MAX_FIT_ERROR_MM);
-    assert.match(layout.reason, /Profissional/i);
+    assert.equal(layout.nudgePro, true);
   });
 });
 

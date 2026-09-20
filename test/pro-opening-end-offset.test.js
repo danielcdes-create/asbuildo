@@ -11,6 +11,7 @@ import {
   recordTripleMeasure,
   hydrateSession,
   setGuideViewMode,
+  patchMeasureMeta,
 } from '../js/domain/session.js';
 import {
   addProWall,
@@ -55,6 +56,43 @@ describe('abertura — trecho até o outro canto', () => {
     const op = h.proSequence.find((it) => it.kind === 'opening');
     assert.equal(op.endOffsetMeasureId, 'pro_window_1_end_offset');
     assert.ok(stepsFromProSequence(h).some((st) => st.id === 'pro_window_1_end_offset'));
+  });
+
+  it('vão maior que a hospedeira falha sem endOffset e não apaga as leituras', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = setGuideViewMode(s, 'pro');
+    const wall = addProWall(s);
+    s = recordTripleMeasure(wall.session, wall.item.lengthMeasureId, 1500, 1500, 1500).session;
+    const door = addProOpening(s, 'door', wall.item.id);
+    s = door.session;
+    s = recordTripleMeasure(s, door.item.offsetMeasureId, 100, 100, 100).session;
+    s = recordTripleMeasure(s, door.item.dimMeasureIds.width, 2000, 2000, 2000).session;
+    const runs = listOpeningWallRuns(s);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].ok, false);
+    assert.ok(Math.abs(runs[0].deltaMm) > OPENING_WALL_RUN_MM);
+    assert.equal(s.measures[door.item.dimMeasureIds.width].asBuiltMm, 2000);
+    assert.equal(s.measures[door.item.offsetMeasureId].asBuiltMm, 100);
+    const audited = auditAndRepairSession(s);
+    assert.ok(audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error'));
+    assert.equal(audited.session.measures[door.item.dimMeasureIds.width].asBuiltMm, 2000);
+  });
+
+  it('Medir: hostWallId + wall_N_length recusa vão maior que a hospedeira', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = recordTripleMeasure(s, 'wall_1_length', 1500, 1500, 1500).session;
+    s = recordTripleMeasure(s, 'door_1_width', 2000, 2000, 2000).session;
+    s = patchMeasureMeta(s, 'door_1_width', { hostWallId: 'wall_1_length' });
+    s = recordTripleMeasure(s, 'door_1_to_corner', 100, 100, 100).session;
+    const runs = listOpeningWallRuns(s);
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].ok, false);
+    assert.equal(runs[0].widthMm, 2000);
+    assert.equal(runs[0].wallMm, 1500);
+    const audited = auditAndRepairSession(s);
+    assert.ok(audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error'));
+    assert.equal(s.measures.door_1_width.asBuiltMm, 2000);
+    assert.equal(s.measures.wall_1_length.asBuiltMm, 1500);
   });
 
   it('início + vão + trecho final fecha a parede; Δ grande avisa e não inventa', () => {

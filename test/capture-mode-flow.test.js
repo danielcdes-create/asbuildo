@@ -7,6 +7,8 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
+import { awaitAppReady } from './helpers/uiActions.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -37,11 +39,9 @@ async function closeServer(server) {
  * @param {{ description?: string }} [opts]
  */
 async function fillIntake(page, opts = {}) {
+  await awaitAppReady(page);
   const name = opts.description || 'E2E capture mode';
-  // Nome do cômodo (identidade); notas opcionais — hierarquia UX 2026-08-07.
-  const room = page.locator('#room-name');
-  if (await room.count()) await room.fill(name);
-  else await page.fill('#description', name);
+  await page.fill('#room-name', name);
   await page.setInputFiles('#photo-input', {
     name: 'room.png',
     mimeType: 'image/png',
@@ -98,6 +98,7 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-pro');
       const pressed = await page.getAttribute('#btn-capture-mode-pro', 'aria-pressed');
       assert.equal(pressed, 'true');
@@ -169,6 +170,7 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       // Perfil padrão (essential) não tem o módulo "pillar" ligado.
       await fillIntake(page);
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-list');
       await page.click('#btn-start');
       await page.waitForSelector('#free-guide-list:not(.hidden)', { timeout: 10000 });
@@ -201,8 +203,10 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await openIntakeAdjustLater(page);
       await page.selectOption('#cfg-profile', 'kitchen_service'); // fridge já ligado, qty 1 (max 2)
       await fillIntake(page);
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-list');
       await page.click('#btn-start');
       await page.waitForSelector('#free-guide-list:not(.hidden)', { timeout: 10000 });
@@ -259,6 +263,7 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
       const before = await page.$eval('#cfg-profile', (el) => el.value);
       assert.equal(before, 'essential');
 
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-pro');
       await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
       const toastMsg = await page.textContent('#toast-host .app-toast-msg');
@@ -293,6 +298,7 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
       await fillIntake(page);
       assert.equal(await page.$('#cfg-profile-pro-note'), null);
 
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-pro');
       await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
       await page.click('[aria-controls="info-lbl-cfg-profile"]');
@@ -310,6 +316,7 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-pro');
       await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
 
@@ -332,6 +339,7 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
+      await openIntakeAdjustLater(page);
 
       const relatedHiddenDefault = await page.$eval('#cfg-profile-related', (el) => el.hidden);
       assert.equal(relatedHiddenDefault, true);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 import { createNewEnvironment, openSettings, closeSettings } from './helpers/uiActions.js';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 describe('UX — navegação, cabeçalho e legibilidade', () => {
   let browser;
@@ -72,6 +73,7 @@ describe('UX — navegação, cabeçalho e legibilidade', () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin);
+      await openIntakeAdjustLater(page);
       assert.match(await page.locator('label[for="description"]').innerText(), /opcional/);
       await openSettings(page);
       await page.selectOption('#cfg-locale', 'en-US');

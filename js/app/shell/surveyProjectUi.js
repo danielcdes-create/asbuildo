@@ -217,7 +217,7 @@ export function createSurveyProjectUi(api) {
     if (roomLabel)
       roomLabel.textContent =
         session.locationKind === 'work'
-          ? tr('Nome do levantamento geral (obrigatório)')
+          ? tr('Nome desta coleta (obrigatório)')
           : tr('Nome do cômodo (obrigatório)');
     document.body.classList.toggle('focused-survey-project', Boolean(steps));
   }

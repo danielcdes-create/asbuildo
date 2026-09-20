@@ -38,12 +38,14 @@ describe('Central de recuperação (DATA-04) no browser', () => {
     const page = await browser.newPage();
     try {
       await page.goto(base, { waitUntil: 'networkidle' });
-      await page.waitForSelector('#description');
+      await page.waitForSelector('#room-name');
 
-      await page.fill('#description', 'Ambiente recovery E2E');
+      await page.fill('#room-name', 'Ambiente recovery E2E');
+      const { openIntakeAdjustLater } = await import('./helpers/intakeAdjustLater.js');
+      await openIntakeAdjustLater(page);
       await page.fill('#surveyor', 'Auditor');
       // Dispara persistência debounced do intake
-      await page.locator('#description').press('Tab');
+      await page.locator('#room-name').press('Tab');
       await page.waitForTimeout(450);
 
       const { createNewEnvironment, openSettings } = await import('./helpers/uiActions.js');

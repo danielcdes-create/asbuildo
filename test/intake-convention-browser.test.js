@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 test('escopo inicial: checklist acessível e croqui presente em Medir e Profissional', async () => {
   const browser = await chromium.launch({ headless: true });
@@ -13,6 +14,7 @@ test('escopo inicial: checklist acessível e croqui presente em Medir e Profissi
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('http://127.0.0.1:' + server.address().port);
     for (const mode of ['list', 'pro', 'list']) {
+      await openIntakeAdjustLater(page);
       await page.click('#btn-capture-mode-' + mode);
       assert.equal(await page.locator('#scope-advanced').isVisible(), true);
       assert.equal(await page.locator('#scope-advanced').evaluate((e) => e.open), false);

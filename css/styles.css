@@ -934,6 +934,37 @@ button.danger {
 }
 
 /* Fotos amplas no intake (até 5 · ordem anti-horária) */
+.intake-required-kicker {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+#btn-start {
+  min-height: 48px;
+  width: 100%;
+  margin-top: 1rem;
+  margin-right: 0;
+}
+
+#intake-adjust-later {
+  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.2rem 0.75rem 0.85rem;
+}
+
+#intake-adjust-later > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .wide-photo-actions {
   display: flex;
   flex-wrap: wrap;
@@ -966,7 +997,7 @@ button.danger {
   width: 5.75rem;
   height: 5.75rem;
   border-radius: 8px;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--border);
   background: var(--bg);
 }
@@ -980,6 +1011,8 @@ button.danger {
   border: 0;
   background: transparent;
   cursor: pointer;
+  overflow: hidden;
+  border-radius: 8px;
 }
 .wide-photo-thumb img {
   display: block;
@@ -1008,8 +1041,8 @@ button.danger {
 
 .wide-photo-remove {
   position: absolute;
-  top: 0.1rem;
-  right: 0.1rem;
+  top: -0.7rem;
+  right: -0.7rem;
   z-index: 1;
   margin: 0;
   /* achado de auditoria mobile: ~20x18px original, no canto de uma miniatura
@@ -1018,8 +1051,8 @@ button.danger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 1.75rem;
-  min-height: 1.75rem;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   font-size: 0.85rem;
   line-height: 1.1;
@@ -1049,8 +1082,8 @@ button.danger {
 
 .wide-photo-gallery.compact .wide-photo-thumb,
 .ai-clarified-gallery.compact .wide-photo-thumb {
-  width: 4.25rem;
-  height: 4.25rem;
+  width: 5.75rem;
+  height: 5.75rem;
 }
 
 .clarified-head {
@@ -1133,8 +1166,8 @@ button.danger {
 
 #panel-guide.is-collecting .wide-photo-gallery.compact .wide-photo-thumb,
 #panel-guide.is-collecting .ai-clarified-gallery.compact .wide-photo-thumb {
-  width: 3.15rem;
-  height: 3.15rem;
+  width: 5.75rem;
+  height: 5.75rem;
 }
 
 #panel-guide.is-collecting .session-photos-empty,
@@ -1154,8 +1187,8 @@ button.danger {
   .session-photos-strip.is-expanded
   .ai-clarified-gallery.compact
   .wide-photo-thumb {
-  width: 4.25rem;
-  height: 4.25rem;
+  width: 5.75rem;
+  height: 5.75rem;
 }
 
 #panel-guide.is-collecting .step-image-wrap {
@@ -2645,7 +2678,8 @@ footer {
   flex: 1 1 0;
   margin: 0;
   padding: 0.55rem 0.6rem;
-  min-height: 40px;
+  min-height: 44px;
+  min-width: 44px;
   font-size: 0.9rem;
   font-weight: 700;
   background: transparent;

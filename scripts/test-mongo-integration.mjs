@@ -91,6 +91,37 @@ async function run() {
       }
     );
     assert.equal(put.ok, true, put.error);
+    const tenthsSession = recordTripleMeasure(
+      { ...createSession(), id: 'sess_it_tenths_10023', roomName: 'Grade décimos' },
+      'wall_1_length',
+      1002.3,
+      1002.3,
+      1002.3
+    ).session;
+    assert.equal(tenthsSession.measures.wall_1_length.asBuiltMm, 1002.3);
+    const putTenths = await store.putSession(
+      { ...buildSessionFile(tenthsSession, { includePhoto: false }), expectedServerRevision: 0 },
+      {
+        libraryMeta: {
+          title: 'Grade 0,1',
+          projectId: 'proj_it_tenths_x11',
+          projectName: 'Obra tenths',
+        },
+      }
+    );
+    assert.equal(putTenths.ok, true, putTenths.error);
+    const readTenths = await store.getSession(tenthsSession.id);
+    assert.equal(readTenths.ok, true);
+    assert.equal(readTenths.envelope.session.measures.wall_1_length.asBuiltMm, 1002.3);
+    const offGrid = globalThis.structuredClone(
+      await db.collection('sessions').findOne({ _id: tenthsSession.id })
+    );
+    offGrid._id = 'sess_it_offgrid_100237';
+    offGrid.body.measures.wall_1_length.asBuiltMm = 1002.37;
+    await assert.rejects(db.collection('sessions').insertOne(offGrid), (err) => {
+      const code = err && typeof err === 'object' ? err.code : null;
+      return code === 121 || /validat/i.test(String(err?.message || err));
+    });
     const read = await store.getSession(first.id, { includePhoto: true });
     assert.equal(read.ok, true);
     assert.equal(read.envelope.session.widePhotos[0].dataUrl, TINY_PNG);
@@ -327,6 +358,8 @@ async function run() {
         checks: [
           'schema',
           'put-get',
+          'mm-tenths-1002.3',
+          'mm-off-grid-rejected',
           'keepPhotoMeta',
           'rollback',
           'delete',

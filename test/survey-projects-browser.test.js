@@ -42,7 +42,7 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
       document.getElementById('onboarding-dialog')?.close?.();
     });
     await page.selectOption('#location-kind', 'work');
-    assert.match(await page.locator('label[for="room-name"]').textContent(), /levantamento geral/);
+    assert.match(await page.locator('label[for="room-name"]').textContent(), /desta coleta/);
     await page.selectOption('#location-kind', 'room');
     assert.equal(await page.locator('#survey-project-objective').isVisible(), true);
     assert.equal(await page.locator('#survey-project-select').isVisible(), false);

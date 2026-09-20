@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 import { awaitAppReady } from './helpers/uiActions.js';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 test(
   'A02/A04/A05/A06/A08/A12 real browser regressions: conflicts, tabs, quota, drafts, keyboard and language',
@@ -112,6 +113,7 @@ test(
       await page2.waitForFunction(
         () => document.getElementById('room-name').value === 'Nome novo na aba A'
       );
+      await openIntakeAdjustLater(page2);
       await page2.fill('#description', 'Outra edição na aba B');
       await page2.waitForFunction(async () => {
         const { loadSessionById } = await import('/js/domain/sessionLibrary.js');
@@ -176,6 +178,7 @@ test(
           loadSessionById(window.audit.ctx.store.getState().session.id)?.widePhotos?.length === 2
         );
       });
+      await openIntakeAdjustLater(suspended);
       await suspended.fill('#description', 'Notas da aba suspensa');
       await suspended.evaluate(async () => {
         const id = window.audit.ctx.store.getState().session.id;

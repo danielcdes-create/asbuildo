@@ -318,6 +318,27 @@ describe('buildIllustratedReportHtml — Modo Profissional (planta + elevações
   });
 });
 
+describe('exportHumanReport — glossário locationKind work', () => {
+  it('coleta geral do imóvel não diz Obra inteira', () => {
+    const s = {
+      ...newSession(),
+      locationKind: 'work',
+      roomName: 'Levantamento geral 2304',
+      workName: 'Casa Silva',
+    };
+    const text = exportHumanReport(s, stepsForSession(s));
+    assert.match(text, /Coleta geral do imóvel: Levantamento geral 2304/);
+    assert.doesNotMatch(text, /Obra inteira/);
+  });
+
+  it('cômodo permanece Cômodo no relatório de local room', () => {
+    const s = { ...newSession(), locationKind: 'room', roomName: 'Suíte', workName: 'Casa Silva' };
+    const text = exportHumanReport(s, stepsForSession(s));
+    assert.match(text, /Cômodo: Suíte/);
+    assert.doesNotMatch(text, /Coleta geral do imóvel:/);
+  });
+});
+
 describe('exportHumanReport — Modo Profissional (seção "Percurso")', () => {
   it('sessão não-pro: nenhuma seção "Percurso" (guarda de regressão)', () => {
     const s = newSession();

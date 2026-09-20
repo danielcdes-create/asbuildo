@@ -5,7 +5,7 @@ Implementado em 2026-09-16. A ajuda `?`, o guia de campo e este contrato descrev
 ## Entidades e identidade
 
 - **Obra**: agrupamento do imóvel. O índice local e o envelope Mongo mantêm os nomes internos históricos `projectId/projectName` para a obra. Não representam os novos projetos de coleta. A sessão transporta `workId/workName` como identificação da obra para backup e exportação; o índice local é a autoridade de associação ao abrir/salvar um item existente.
-- **Local**: uma sessão com ID estável, `roomName` e `locationKind: room | work`. `room` pode ser cômodo ou área integrada. `work` é uma coleta geral da obra inteira, sem ambientes separados. Não agrega nem mescla outras sessões automaticamente.
+- **Local**: uma sessão com ID estável, `roomName` e `locationKind: room | work`. `room` pode ser cômodo ou área integrada. `work` é uma **coleta geral do imóvel**, sem ambientes separados (rótulo na UI: “Nome desta coleta”). Não agrega nem mescla outras sessões automaticamente.
 - **Projeto de coleta**: registro em `surveyProjects`, com ID estável, nome, objetivo imutável (`room`, `niche`, `wall`, `sink`, `curtain`, `blind`), notas, vãos, obstáculos, condição de forro, instalação e data de atualização. `activeProjectId` deve apontar a um projeto não arquivado desta sessão. `whole` é o levantamento completo e não pode ser arquivado. O objetivo é escolhido já no primeiro projeto (Escopo e diálogo Novo cômodo); um alvo extra usa “+ Novo projeto neste local”.
 
 ## Medidas, fotos e isolamento
@@ -30,7 +30,7 @@ JSON de sessão/backup, IndexedDB de mídia e split/join Mongo mantêm os identi
 
 Sem forro, com forro sem cortineiro, cortineiro existente e instalação futura são estados distintos; “não conferido” continua visível como pendência. As medidas livres de cortineiro só entram para existente. Dimensões futuras e decisões de montagem ficam nas notas, identificadas como PREVISTO; não são leituras observadas. Fixação/ reforços, energia, comando e acesso exigem conferência no local. O app não calcula capacidade de ancoragem nem dimensiona trilhos/tecido automaticamente.
 
-Um projeto não atravessa sessões de cômodos distintos nesta versão. Use uma coleta `work` para um levantamento geral ou projetos separados por cômodo para detalhe. Não há transferência automática de medidas de cômodos existentes para “Obra inteira”.
+Um projeto não atravessa sessões de cômodos distintos nesta versão. Use uma coleta `work` para um levantamento geral ou projetos separados por cômodo para detalhe. Não há transferência automática de medidas de cômodos existentes para a coleta geral do imóvel.
 
 A conferência de instalação deve ser registrada nas notas e marcada no controle próprio. Mudar forro ou montagem invalida essa confirmação. A completude dos projetos específicos verifica seus pontos, limites/origem, condição do piso, tipo de visita, foto e referências pendentes, sem exigir paredes ou diagonais do cômodo inteiro. Relatórios permanecem parciais quando faltam referências de projeto.
 

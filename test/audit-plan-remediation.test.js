@@ -910,7 +910,7 @@ describe('B7 descrição de perfil custom tem teto', () => {
 describe('B8 modelo Mongo cita DDL vigente', () => {
   it('prose não fala em cinco coleções / DDL 2', () => {
     const md = readFileSync(join(root, 'docs/MODELO-DADOS-MONGODB.md'), 'utf8');
-    assert.match(md, /DDL 5/);
+    assert.match(md, /DDL 6/);
     assert.match(md, /nove coleções/);
     assert.doesNotMatch(md, /DDL 2 define validadores para as cinco coleções/);
   });

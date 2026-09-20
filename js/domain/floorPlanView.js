@@ -110,7 +110,9 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
     ? layout.shape === 'l-shape'
       ? `Aproximada — ajuste entre as 6 paredes: Δ${fmtMm(layout.fitErrorMm)}. Comprimentos reais na tabela.`
       : layout.shape === 'polyline'
-        ? 'Parcial — só as paredes já medidas, ângulos de 90° por convenção do catálogo. Não inventa o lado que falta.'
+        ? layout.nudgePro
+          ? `Não fecha retângulo (Δ${fmtMm(layout.fitErrorMm)} nas opostas). Use o Profissional para ângulos reais.`
+          : 'Parcial — só as paredes já medidas, ângulos de 90° por convenção do catálogo. Não inventa o lado que falta.'
         : 'Aproximado — retângulo pela média das paredes opostas; comprimentos reais na tabela.'
     : '';
   // Máx. 4 itens no rodapé (até 9 são possíveis — 3 portas+3 janelas+3

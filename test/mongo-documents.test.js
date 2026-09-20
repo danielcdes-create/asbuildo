@@ -93,6 +93,45 @@ describe('mongo-documents', () => {
     assert.equal(isSafeMongoId('abc'), false);
   });
 
+  it('split zera raster em measureConflicts e não deixa data:image no body', () => {
+    let session = createSession();
+    session = { ...session, id: 'sess_conflict_raster_x12', roomName: 'Conflito raster' };
+    session = recordTripleMeasure(session, 'wall_1_length', 3000, 3000, 3000).session;
+    const jpeg =
+      'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGAA//Z';
+    const measured = session.measures.wall_1_length;
+    session = {
+      ...session,
+      measureConflicts: {
+        wall_1_length: {
+          id: 'wall_1_length',
+          measureId: 'wall_1_length',
+          variants: [
+            {
+              ...measured,
+              attachments: [{ id: 'att_conflict_a', dataUrl: jpeg, fileName: 'a.jpg' }],
+            },
+            {
+              ...measured,
+              attachments: [{ id: 'att_conflict_b', dataUrl: TINY_PNG, fileName: 'b.png' }],
+            },
+          ],
+        },
+      },
+    };
+    assert.match(JSON.stringify(session.measureConflicts), /data:image/);
+    const { sessionDoc } = splitSessionForMongo(session, { title: 'Conflito raster' });
+    const bodyJson = JSON.stringify(sessionDoc.body);
+    assert.doesNotMatch(bodyJson, /data:image/);
+    const variants = sessionDoc.body.measureConflicts.wall_1_length.variants;
+    assert.equal(variants.length, 2);
+    for (const variant of variants) {
+      for (const row of variant.attachments || []) {
+        assert.equal(row.dataUrl, '');
+      }
+    }
+  });
+
   it('split tira data:image do body; join reconstitui medidas e foto', () => {
     let session = createSession();
     session = { ...session, roomName: 'Cozinha Mongo', basicDescription: 'Casa Silva' };

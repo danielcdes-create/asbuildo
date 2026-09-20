@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -39,7 +40,7 @@ async function closeServer(server) {
  */
 async function startProGuide(page, origin) {
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
-  await page.fill('#description', 'E2E Modo Profissional');
+  await page.fill('#room-name', 'E2E Modo Profissional');
   await page.setInputFiles('#photo-input', {
     name: 'room.png',
     mimeType: 'image/png',
@@ -48,6 +49,7 @@ async function startProGuide(page, origin) {
   await page.waitForFunction(() =>
     document.querySelector('#wide-photo-count')?.textContent?.includes('1')
   );
+  await openIntakeAdjustLater(page);
   await page.click('#btn-capture-mode-pro');
   await page.click('#btn-start');
   await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
@@ -135,8 +137,8 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await addWallDefault(page, 2062);
       const separated = await page.locator('#pro-plan-preview svg').evaluate((svg) => {
         const text = svg.querySelector('.pfp-label').getBBox();
-        const wallY = svg.querySelector('.pfp-room').points.getItem(0).y;
-        return text.y + text.height < wallY - 2 || text.y > wallY + 2;
+        const wall = svg.querySelector('.pfp-room').getBBox();
+        return text.y + text.height < wall.y - 2 || text.y > wall.y + wall.height + 2;
       });
       assert.equal(separated, true);
       await page
@@ -250,7 +252,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.match(turnTexts[1], /105°/);
 
       const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
-      assert.match(svg, /<polygon/);
+      assert.match(svg, /class="pfp-room"/);
       assert.match(svg, /4 parede\(s\)/);
     } finally {
       await page.close();
@@ -750,7 +752,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       const turnText = await page.textContent('.pro-item-turn');
       assert.match(turnText, /direita/);
       const svg = await page.$eval('#pro-plan-preview', (el) => el.innerHTML);
-      assert.match(svg, /<polygon/);
+      assert.match(svg, /class="pfp-room"/);
       assert.match(svg, /P1/);
     } finally {
       await page.close();

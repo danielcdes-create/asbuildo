@@ -51,6 +51,12 @@ tools/tuya-recon/ty_*.csv
 tools/tuya-recon/*.json
 !tools/tuya-recon/.env.example
 
+# Local scratch (one-off scripts, logs, PDF previews, leaked analyses)
+tmp/
+
+# Agent/editor attachment dumps (never product)
+.codex-remote-attachments/
+
 # OS / editor
 Thumbs.db
 desktop.ini

@@ -3,13 +3,13 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-16 (fotos inteligentes, editor/referência, cobertura na revisão e navegação).
+**Atualizado:** 2026-09-19 (Escopo em duas faixas; glossário Obra › Cômodo › Objectivo; coleta geral do imóvel).
 
 ---
 
 ## 1. Hierarquia em uma frase
 
-**Obra → Cômodo → Projeto**: o imóvel agrupa locais físicos; cada local pode ter vários objetivos de coleta. Como medir e roteiro são configurações da coleta.
+**Obra › Cômodo › Objectivo**: o imóvel agrupa locais físicos; cada local pode ter vários objetivos de coleta. Como medir e roteiro são configurações da coleta.
 
 | No app | Significado | Exemplo |
 |--------|-------------|---------|
@@ -22,7 +22,7 @@
 
 Não use o **checklist** como se fosse o nome do cômodo. “Ambiente genérico” é *como medir*, não o nome da sala.
 
-Em **Abrangência do local**, escolha **Obra inteira** para uma coleta geral sem cadastrar cômodos separados. Isso não combina cômodos já existentes nem fecha uma planta do imóvel. Para detalhe por ambiente, cadastre cada cômodo.
+Em **Abrangência do local**, escolha **Coleta geral do imóvel** para um levantamento sem cadastrar cômodos separados. O nome desse local não é “cômodo”. Isso não combina cômodos já existentes nem fecha uma planta do imóvel. Para detalhe por ambiente, cadastre cada cômodo.
 
 No Escopo (e no diálogo **Novo cômodo**), escolha o **objetivo** já no primeiro projeto: levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana. Depois, **+ Novo projeto neste local** acrescenta outro alvo; retome pelo seletor. Nicho coleta larguras, alturas e profundidades em várias posições, diagonais, prumo e rodapé; parede coleta o trecho; sob pia acrescenta face inferior da pedra, cuba, sifão, tubulações e apoios. Cortinas/persianas incluem pé-direito, largura, vãos, obstáculos e espaço para fixação/recolhimento. Informe quantos vãos e obstáculos existem; 0 significa nenhum. Cada ponto pede três leituras reais, sem copiar valores de fotos.
 

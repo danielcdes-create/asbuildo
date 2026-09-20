@@ -103,7 +103,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       await assertNoHorizontalOverflow(page, 'intake');
       await assertInfoTipsCircular(page, 'intake');
 
-      await page.fill('#description', 'A11Y campo');
+      await page.fill('#room-name', 'A11Y campo');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -135,7 +135,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     const page = await browser.newPage(MOBILE);
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'A11Y campo');
+      await page.fill('#room-name', 'A11Y campo');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -217,7 +217,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     const page = await browser.newPage(MOBILE);
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'A11Y campo');
+      await page.fill('#room-name', 'A11Y campo');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -263,7 +263,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     const page = await browser.newPage(MOBILE);
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'A11Y campo revisão');
+      await page.fill('#room-name', 'A11Y campo revisão');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',
@@ -300,6 +300,8 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.evaluate(() => {
+        const later = document.getElementById('intake-adjust-later');
+        if (later) later.open = true;
         const panel = document.getElementById('survey-document-panel');
         if (panel) panel.open = true;
       });
@@ -333,7 +335,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     const page = await browser.newPage(MOBILE);
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.fill('#description', 'A11Y ilustração');
+      await page.fill('#room-name', 'A11Y ilustração');
       await page.setInputFiles('#photo-input', {
         name: 'room.png',
         mimeType: 'image/png',

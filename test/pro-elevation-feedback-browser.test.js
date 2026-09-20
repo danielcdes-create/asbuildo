@@ -9,6 +9,7 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -39,7 +40,7 @@ async function closeServer(server) {
  */
 async function startProGuide(page, origin) {
   await page.goto(origin, { waitUntil: 'domcontentloaded' });
-  await page.fill('#description', 'E2E Modo Profissional');
+  await page.fill('#room-name', 'E2E Modo Profissional');
   await page.setInputFiles('#photo-input', {
     name: 'room.png',
     mimeType: 'image/png',
@@ -48,6 +49,7 @@ async function startProGuide(page, origin) {
   await page.waitForFunction(() =>
     document.querySelector('#wide-photo-count')?.textContent?.includes('1')
   );
+  await openIntakeAdjustLater(page);
   await page.click('#btn-capture-mode-pro');
   await page.click('#btn-start');
   await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
