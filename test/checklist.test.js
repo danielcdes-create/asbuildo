@@ -49,13 +49,16 @@ describe('checklist o que falta (D-P3)', () => {
     assert.ok(steps.length >= 5);
     s = optIntoSurveyKind(s, 'door');
     s = optIntoSurveyKind(s, 'window');
-    const debtSteps = steps.filter((step) => isSurveyDebtStep(s, step.id));
+    const debtSteps = steps.filter(
+      (step) => step.required !== false && isSurveyDebtStep(s, step.id)
+    );
 
     // all missing initially
     let cl = buildMissingChecklist(s, steps);
     assert.equal(cl.total, debtSteps.length);
     assert.equal(cl.actionItems.length, debtSteps.length);
     assert.equal(cl.missing.length, debtSteps.length);
+    assert.equal(measureProgressForSession(s).total, cl.total);
     assert.equal(cl.complete, false);
     assert.match(cl.summaryLine, /Faltam|pendentes/i);
 
@@ -241,6 +244,11 @@ describe('checklist o que falta (D-P3)', () => {
         .map((st) => st.id);
     }
 
+    function requiredIds(steps, ids) {
+      const set = new Set(ids);
+      return steps.filter((st) => set.has(st.id) && st.required !== false).map((st) => st.id);
+    }
+
     it('mesa, tapete, desnível e MEP não saem como PENDENTE nem no denominador', () => {
       const s = createSession({ profileId: 'living' });
       const steps = getMeasureSteps(s.surveyScope);
@@ -265,7 +273,9 @@ describe('checklist o que falta (D-P3)', () => {
         );
       }
       const progress = measureProgressForSession(s);
-      const debtTotal = steps.filter((st) => isSurveyDebtStep(s, st.id)).length;
+      const debtTotal = steps.filter(
+        (st) => st.required !== false && isSurveyDebtStep(s, st.id)
+      ).length;
       assert.equal(progress.total, debtTotal);
       assert.ok(progress.total < steps.length);
       assert.ok(OPTIONAL_UNTIL_OPTIN_KINDS.has('table'));
@@ -275,13 +285,14 @@ describe('checklist o que falta (D-P3)', () => {
       let s = createSession({ profileId: 'living' });
       const steps = getMeasureSteps(s.surveyScope);
       const tableIds = idsOfKinds(steps, ['table']);
+      const requiredTableIds = requiredIds(steps, tableIds);
       const before = measureProgressForSession(s);
       s = optIntoSurveyKind(s, 'table');
       const full = buildFullMeasureChecklist(s, steps);
       const listed = new Set(full.sections.flatMap((sec) => sec.items.map((it) => it.id)));
       for (const id of tableIds) assert.equal(listed.has(id), true, id);
       const progress = measureProgressForSession(s);
-      assert.equal(progress.total, before.total + tableIds.length);
+      assert.equal(progress.total, before.total + requiredTableIds.length);
       const restored = hydrateSession(JSON.parse(JSON.stringify(s)));
       assert.equal(isSurveyDebtStep(restored, tableIds[0]), true);
     });
@@ -290,17 +301,24 @@ describe('checklist o que falta (D-P3)', () => {
       let s = createSession({ profileId: 'living' });
       const steps = getMeasureSteps(s.surveyScope);
       const tableIds = idsOfKinds(steps, ['table']);
-      assert.ok(tableIds.length >= 2);
+      const requiredTableIds = requiredIds(steps, tableIds);
+      assert.ok(requiredTableIds.length >= 1);
       const before = measureProgressForSession(s);
-      s = recordTripleMeasure(s, tableIds[0], 1200, 1200, 1200).session;
+      s = recordTripleMeasure(s, requiredTableIds[0], 1200, 1200, 1200).session;
       const full = buildFullMeasureChecklist(s, steps);
       const listed = new Set(full.sections.flatMap((sec) => sec.items.map((it) => it.id)));
       for (const id of tableIds) assert.equal(listed.has(id), true, id);
       const progress = measureProgressForSession(s);
-      assert.equal(progress.total, before.total + tableIds.length);
+      assert.equal(progress.total, before.total + requiredTableIds.length);
       assert.equal(progress.measured, 1);
       const missing = buildMissingChecklist(s, steps);
-      assert.ok(missing.missing.some((it) => tableIds.includes(it.id) && it.id !== tableIds[0]));
+      if (requiredTableIds.length > 1) {
+        assert.ok(
+          missing.missing.some(
+            (it) => requiredTableIds.includes(it.id) && it.id !== requiredTableIds[0]
+          )
+        );
+      }
     });
   });
 });

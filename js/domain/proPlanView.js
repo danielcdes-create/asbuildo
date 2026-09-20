@@ -356,7 +356,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>
-  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.footerText}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · X → · Z ↑ · Y = altura</text>
+  <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.footerText}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · piso · X → · Z ↑ · Y = altura</text>
   ${
     walkResult.closed && pts.length >= 3
       ? `<polygon class="pfp-room" points="${poly}"/>`

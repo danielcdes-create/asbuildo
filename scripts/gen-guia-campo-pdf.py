@@ -432,30 +432,38 @@ def build():
         story.append(p(f"• {t}", "BulletDoc"))
 
     story.append(p("3.3 Escopo (aba 1)", "H2Doc"))
-    order_intro = p("Ordem na tela:", "BodyDoc")
+    story.append(p(
+        "Duas faixas. A aberta é <b>Obrigatório para medir</b>; o resto fica em "
+        "<b>Ajustar depois</b>, fechado."
+    ))
+    order_intro = p("<b>Obrigatório para medir</b>", "BodyDoc")
     order_intro.keepWithNext = True
     story.append(order_intro)
     for i, t in enumerate(
         [
-            "<b>Onde estou medindo</b> - obra + nome do cômodo (pode ajustar).",
-            "<b>Projeto</b> - selecione o levantamento completo ou crie um objetivo específico. "
-            "Configure vãos, obstáculos, forro e referências conforme o objetivo.",
+            "<b>Onde estou medindo</b> - obra + nome do local (em coleta geral do imóvel "
+            "o rótulo não diz “cômodo”).",
+            "<b>Objectivo</b> - levantamento completo, nicho, parede, armário sob a pia, "
+            "cortina ou persiana.",
             "<b>Fotos amplas</b> (1-5, anti-horário desde a entrada) - "
             "<b>obrigatório</b> para Medir. Use <b>← / →</b> para ordenar; toque para "
             "ampliar e use <b>Mais (...)</b> para editar, organizar ou excluir. A edição mantém "
             "o original. Vale no Escopo e em Medir / Profissional.",
-            "<b>Notas do local</b> - opcional.",
-            "<b>Como medir este cômodo</b> - painel compacto (ajuste se mudou de ideia).",
-            "<b>Organizar a coleta</b>: O que medir no modo Medir; Itens complementares no "
-            "Profissional. Módulos avançados começam recolhidos; na coleta dá para adicionar "
-            "o que aparecer.",
-            "<b>Sugestões pelas fotos (opcional)</b> começa recolhido. Revisar sugestões aparece "
-            "quando há mudanças aplicáveis; analisar automaticamente não aplica a proposta. "
-            "Roteiros personalizados ficam em seção própria.",
+            "CTA <b>Continuar a medir</b>.",
         ],
         1,
     ):
         story.append(p(f"{i}. {t}", "BulletDoc"))
+    story.append(p(
+        "<b>Ajustar depois</b> (fechado): notas do local, documento, como medir "
+        "(badge + Alterar), organizar a coleta e sugestões pelas fotos / roteiros. "
+        "Módulos avançados começam recolhidos."
+    ))
+    story.append(p(
+        "Na Revisão, <b>Falta (vermelho)</b> é só o obrigatório; <b>Atenção (amarelo)</b> "
+        "é recomendável (diagonais de esquadro e terceira estação em projeto focado) e "
+        "não bloqueia a coleta de campo."
+    ))
 
     story.append(p("O croqui da convenção P1…N aparece nos dois modos como exemplo. "
                    "A planta real do Profissional usa as paredes coletadas."))

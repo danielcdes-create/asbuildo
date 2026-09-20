@@ -346,6 +346,37 @@ test('N19 conservative reference uses readings when min/max omitted; ceiling_dro
   assert.equal(geometricRoleForMeasureId('ceiling_drop_1_depth'), 'obstacle_extent');
 });
 
+test('N21 sink occupancy width is obstacle_extent; CSV conservative reference is max', () => {
+  for (const id of [
+    'target_sink1_bowl_width',
+    'target_sink1_trap_width',
+    'target_sink1_pipe_width',
+    'target_sink1_support_width',
+    'target_sink1_bowl_depth',
+  ]) {
+    assert.equal(geometricRoleForMeasureId(id), 'obstacle_extent', id);
+  }
+  assert.equal(geometricRoleForMeasureId('target_sink1_width_1'), 'clearance');
+  let s = addSurveyProject(createSession(), { name: 'Armário sob a pia', kind: 'sink' });
+  const bowlWidth = projectSteps(s).find((st) => st.id.endsWith('_bowl_width'));
+  assert.ok(bowlWidth, 'focused sink has bowl_width');
+  s = recordTripleMeasure(s, bowlWidth.id, 400, 410, 420).session;
+  const csv = exportMeasuresCsv(s, [bowlWidth]);
+  const lines = csv.trim().split('\n');
+  const header = lines[0].split(',');
+  const rowLine = lines.find((line) => line.startsWith(`${bowlWidth.id},`));
+  assert.ok(rowLine, csv);
+  const row = rowLine.split(',');
+  const roleIdx = header.indexOf('geometric_role');
+  const consIdx = header.indexOf('conservative_reference_mm');
+  assert.ok(roleIdx >= 0 && consIdx >= 0);
+  assert.equal(row[roleIdx], 'obstacle_extent');
+  assert.equal(row[consIdx], '420');
+  const json = exportCadBimJson(s, [bowlWidth]);
+  assert.equal(json.measures[bowlWidth.id].geometric_role, 'obstacle_extent');
+  assert.equal(json.measures[bowlWidth.id].conservative_reference.valueMm, 420);
+});
+
 test('N4 entering Pro with inert profile does not keep generic if mode persist fails', () => {
   const session = createSession({ profileId: 'essential' });
   const store = createAppStore({ session, stepIndex: 0 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
@@ -39,4 +39,37 @@ test('documentos vigentes não repetem o contrato raster substituído', () => {
     const text = read(path);
     assert.doesNotMatch(text, /Anotar[^\n]{0,120}vira (?:uma )?foto nova/i);
   }
+});
+
+test('GUIA e ajuda descrevem Escopo em duas faixas e Falta vs Atenção', () => {
+  const field = read('docs/GUIA-DE-CAMPO.md');
+  const help = read('js/ui/helpView.js');
+  const pdfSrc = read('scripts/gen-guia-campo-pdf.py');
+  for (const [name, text] of [
+    ['guia', field],
+    ['help', help],
+    ['pdf', pdfSrc],
+  ]) {
+    assert.match(text, /Ajustar depois/, `${name}: falta Ajustar depois`);
+  }
+  assert.match(field, /Obrigatório para medir/);
+  assert.match(pdfSrc, /Obrigatório para medir/);
+  assert.match(help, /faixa obrigatória/);
+  assert.match(field, /\*\*Falta\*\* \(vermelho\).*Atenção/s);
+  assert.match(help, /Falta.*vermelho/s);
+  assert.match(help, /Atenção.*amarelo/s);
+  assert.match(pdfSrc, /Falta \(vermelho\)/);
+});
+
+test('README e DOCUMENTACAO não congelam contagem velha de módulos domain/ui', () => {
+  const domain = readdirSync(join(root, 'js/domain')).filter((f) => f.endsWith('.js')).length;
+  const ui = readdirSync(join(root, 'js/ui')).filter((f) => f.endsWith('.js')).length;
+  const readme = read('README.md');
+  const manual = read('docs/DOCUMENTACAO.md');
+  assert.doesNotMatch(readme, /55 módulos de lógica pura/);
+  assert.doesNotMatch(manual, /por isso 55 arquivos de `js\/domain\/`/);
+  assert.doesNotMatch(manual, /views puras \(15 arquivos\)/);
+  assert.match(readme, new RegExp(`${domain} módulos`));
+  assert.match(manual, new RegExp(`${domain} (arquivos|módulos)`));
+  assert.match(manual, new RegExp(`${ui} arquivos`));
 });

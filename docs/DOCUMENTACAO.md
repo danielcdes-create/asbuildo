@@ -3,7 +3,7 @@
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)  
-**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz.
+**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 
 ---
 
@@ -550,6 +550,8 @@ Na revisão, `buildMissingChecklist` lista pontos do escopo em ordem:
 
 N/A conta como resolvido. Cada item **clicável** abre o guia na etapa (`openGuideAtStepId` + `currentStepId`).
 
+Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (amarelo) é `required: false` (diagonais de esquadro e terceira estação em projeto focado). Recomendações não entram em `fieldMissing` nem bloqueiam `complete`.
+
 ### 7c. Revisão: desenhos (planta, frontal, perfil)
 
 Grupo **Desenhos** (`#review-group-drawings`). Os hosts `#floor-plan-panel`, `#pro-elevations-panel` e `#review-profile-elevations` permanecem no fluxo em projeto focado (não `display: none`).
@@ -627,7 +629,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 55 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 89 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -777,7 +779,7 @@ js/app/shell/                 — única camada que toca o DOM de verdade (10 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (15 arquivos)
+### 9.4 Camada `js/ui/` — views puras (30 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
@@ -811,8 +813,8 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 
 | Comando | Função |
 |---------|--------|
-| `npm test` | Suite `node:test` — 1650 testes (domínio + integração + E2E Playwright; 188 arquivos, concorrência 4) |
-| `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Revalidação 17/09/2026: 1650/1650, lines 93,2% / branches 79,85% / functions 97,4% (`artifacts/coverage-full.log`) |
+| `npm test` | Suite `node:test` — domínio + integração + E2E Playwright (199 arquivos `*.test.js`, concorrência 4). Contagem viva: o próprio comando. |
+| `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Snapshot 19/09/2026: lines 93,36% / branches 79,42% / functions 97,42% |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
 | `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
 | `npm run audit` | `scripts/mega-audit.mjs` — auditoria de consistência (catálogo, faces, IDs) |
@@ -951,7 +953,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe de cada um dos 55 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 89 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -962,7 +964,7 @@ asbuildo/
 ├── sw-precache.js                 # [gerado] npm run pwa:build — lista de assets por hash
 │
 ├── js/
-│   ├── app.js                     # Composition root — ~44 linhas, cria AppContext + DomShell, chama wire()
+│   ├── app.js                     # Composition root — curto; cria AppContext + DomShell, chama wire()
 │   │
 │   ├── app/                       # Camada app — único lugar que toca storage/fetch/DOM real (§9.3)
 │   │   ├── createAppContext.js    #   monta store + adapters + controllers num objeto único
@@ -984,7 +986,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 55 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 89 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
@@ -1087,6 +1089,7 @@ asbuildo/
 40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).
 41. **Desenhos da Revisão em todo modo e projeto (19/09/2026):** planta, frontal e perfil gerados do as-built no Medir e no Profissional, no levantamento completo e em nicho/parede/pia/cortina/persiana. Polilinha parcial e envelope L×P×A; empty só no eixo ausente. Celular sem distorção do `viewBox`. Testes: `test/review-drawings.test.js`. Ver §7c.
 42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Ata: [AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md](./AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md). Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
+43. **Auditoria de consistência 20/09/2026:** largura ocupada de cuba/sifão/tubo/apoio no projeto sob pia passa a `obstacle_extent` (máximo observado, NT-ASB D05); GUIA/PDF alinhados ao Escopo em duas faixas e a **Falta** vs **Atenção**; progresso de campo ignora recomendações como o checklist; planta Pro nomeia o piso como a Medir; contagens de `js/domain` (89) e `js/ui` (30) alinhadas ao tree. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 
 ---
 

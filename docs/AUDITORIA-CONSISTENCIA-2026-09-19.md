@@ -1,5 +1,7 @@
 # Auditoria adversarial de consistência e convergência — 19/09/2026 (2ª passagem)
 
+> **Remediação posterior:** a passagem de 20/09/2026 está em [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md). Esta ata não foi reescrita.
+
 **Tree:** HEAD `de5687f` + flake E2E / N20 desta passagem (sem PNGs `artifacts/`, `tmp/`, anexos Codex).  
 **Contratos:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) 19/09 e [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Atas 16/09 e a 1ª passagem 19/09 (`AUDIT_PLAN.md`, H11–B8) são evidência; não substituem estes contratos.
 

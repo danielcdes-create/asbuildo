@@ -14,7 +14,7 @@ Motor: `js/domain/validationEngine.js`. Relatório e JSON consomem `evaluateSess
 | D02 | cálculo + entrada | `evaluateRectangleDiagonalHypothesis`, `listOpeningSquareProofs` | Hipótese retangular nomeada; sem pontos/plano → `insufficient_data`. Irregular consistente não é rejeitado. |
 | D03 | cálculo | `acceptSpreadMeasure`, `evaluateRepeatRule` | Aceite grava exceção; regra permanece `fail`; amplitude e leituras intactas. 5 mm é critério legado identificado. |
 | D04 | entrada + cálculo | `evaluatePlumbContext` | Valor de prumo preservado; Δ/H pendente sem direção/altura-base; sem desconto automático em L/P. |
-| D05 | cálculo | `conservativeReferenceMm` | `clearance` → mínimo observado; `obstacle_extent` → máximo observado. Rodapé 9–11 mm: ocupação conservadora = 11 mm. |
+| D05 | cálculo | `conservativeReferenceMm` | `clearance` → mínimo observado; `obstacle_extent` → máximo observado. Rodapé 9–11 mm: ocupação conservadora = 11 mm. Largura/profundidade ocupada de cuba/sifão/tubo/apoio (`_width`/`_depth`) no projeto sob pia: máximo. |
 | D06 | armazenamento + relatório | `evaluateInterference` | Interferência confirmada sem geometria = pendência; mm não saem do sketch. |
 | D07 | relatório + configuração | `reportedQuantities` | Quantidades do relatório = entidades confirmadas/medidas, não `?? 1` do formulário. |
 | D08 | relatório | `existingSemanticSections` | Módulo visual desligado não esconde nem declara ausentes dados já registrados. |

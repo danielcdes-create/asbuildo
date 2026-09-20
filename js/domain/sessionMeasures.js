@@ -994,7 +994,11 @@ export function buildMissingChecklist(session, measureSteps) {
   const actionItems = [...recollect, ...partial, ...missing];
   const total =
     steps.filter(
-      (s) => s?.id && (!s.kind || s.kind === 'measure') && isSurveyDebtStep(session, s.id)
+      (s) =>
+        s?.id &&
+        (!s.kind || s.kind === 'measure') &&
+        s.required !== false &&
+        isSurveyDebtStep(session, s.id)
     ).length + sinkExtra;
   const complete = actionItems.length === 0 && total > 0;
   let summaryLine;

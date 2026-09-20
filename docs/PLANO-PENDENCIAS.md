@@ -2,7 +2,7 @@
 
 **Status:** aberto — único “próximo trabalho”.  
 **Consolidado em:** 19/09/2026.  
-**Fonte:** todos os planos e atas já fechados (P1–P3 históricos, PLANO-VIGENTE §1–§9, D2, D-S5, atas 06/09 e 16/09, consistência N1–N10, auditoria total X01–X16).  
+**Fonte:** todos os planos e atas já fechados (P1–P3 históricos, PLANO-VIGENTE §1–§9, D2, D-S5, atas 06/09 e 16/09, consistência N1–N26, auditoria total X01–X16).  
 **Não reabre** fase ✅. Contratos: [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md). Histórico de fases: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Dívidas riscadas: [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
 
 Este arquivo **substitui** o PLANO-VIGENTE como fila de execução. O vigente fica como arquivo das fases fechadas.
@@ -17,7 +17,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 |------|-----|
 | Histórico produto | P1–P3, D-P1…D-P8, D-S1…D-S5, D-G1…D-G5, D-E1…D-E5, D-C1…D-C3, D-AI1, IMP-SIZE, FMT-01, I18N-RT |
 | Planos 2026 | §1 perfis, §2 D-S5/Atlas, §5 C1–C8/U1–U7, ata 06/09, interiores §8, NT-IA-002 §9, D2 Medir |
-| Auditorias 19/09 | H11–H15, M10–M15, B5–B8, N1–N10, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15**, **X07b**, **X12b** |
+| Auditorias 19–20/09 | H11–H15, M10–M15, B5–B8, N1–N26, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15**, **X07b**, **X12b** |
 | Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto; DXF R12 planta LINE |
 | Pro | Inserir parede a meio (`insertProWallAfter`) |
 
@@ -82,4 +82,4 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/20
 
 ## 4. Fora desta lista
 
-Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N20 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15 / X07b / X12b.
+Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N26 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15 / X07b / X12b.

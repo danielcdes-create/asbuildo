@@ -176,6 +176,7 @@ export function measureProgressForSession(session) {
   let recollect = 0;
   let total = 0;
   for (const m of ms) {
+    if (m.required === false) continue;
     if (!isSurveyDebtStep(session, m.id)) continue;
     total += 1;
     const e = session.measures[m.id];

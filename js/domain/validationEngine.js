@@ -135,7 +135,7 @@ export function geometricRoleForMeasureId(measureId) {
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
     /obstacle_.*(?:width|depth|x|y)/.test(id) ||
-    /(?:pipe|trap|bowl|support)_depth$/.test(id) ||
+    /(?:pipe|trap|bowl|support)_(?:width|depth)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
     /beam_/.test(id) ||
     /ceiling_drop/.test(id)

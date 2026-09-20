@@ -63,7 +63,7 @@ it('plantas Guiado/Lista e Pro exibem o mesmo zero sem alterar comprimentos', ()
     generateProFloorPlanSvg(walkProSequence(pro)),
   ]) {
     assert.match(svg, /class="plan-origin"/);
-    assert.match(svg, /Vista de cima · X → · Z ↑ · Y = altura/);
+    assert.match(svg, /Vista de cima · piso · X → · Z ↑ · Y = altura/);
     assert.doesNotMatch(svg, /NaN|Infinity/);
   }
   assert.equal(JSON.stringify([guided.measures, pro.measures]), before);

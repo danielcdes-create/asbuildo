@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-19 (Escopo em duas faixas; glossário Obra › Cômodo › Objectivo; coleta geral do imóvel).
+**Atualizado:** 2026-09-20 (Escopo em duas faixas no §3.3; Falta vs Atenção na Revisão; glossário Obra › Cômodo › Objectivo).
 
 ---
 
@@ -92,14 +92,16 @@ Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 
 ### 3.3 Escopo (aba 1)
 
-Ordem na tela:
+Duas faixas. A aberta é **Obrigatório para medir**; o resto fica em **Ajustar depois**, fechado.
 
-1. **Onde estou medindo** — obra + nome do cômodo (pode ajustar).
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
-3. **Notas do local** — opcional.
-4. **Como medir este cômodo** — painel compacto (ajuste se mudou de ideia).
-5. **Organizar a coleta** — **O que medir** no modo Medir; Itens complementares no Profissional. Módulos avançados começam recolhidos; na coleta dá para adicionar o que aparecer.
-6. **Sugestões pelas fotos (opcional)** — seção recolhida; **Revisar sugestões** aparece quando há mudanças aplicáveis. A análise automática não aplica a proposta. Roteiros personalizados ficam em uma seção própria.
+**Obrigatório para medir**
+
+1. **Onde estou medindo** — obra + nome do local (em coleta geral do imóvel o rótulo não diz “cômodo”).
+2. **Objectivo** — levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana.
+3. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
+4. CTA **Continuar a medir**.
+
+**Ajustar depois** (fechado): notas do local, documento do levantamento, como medir (badge + Alterar — o modo já veio do diálogo Novo cômodo), organizar a coleta (**O que medir** no Medir; itens complementares no Profissional) e sugestões pelas fotos / roteiros personalizados. Módulos avançados começam recolhidos; na coleta dá para adicionar o que aparecer.
 
 O croqui da convenção P1…N aparece nos dois modos como exemplo da numeração. A planta real do Profissional usa as paredes coletadas.
 
@@ -129,6 +131,8 @@ O croqui da convenção P1…N aparece nos dois modos como exemplo da numeraçã
 Quatro grupos: **Conferência**, **Desenhos**, **Medidas**, **Exportar**. Só o grupo aberto é o conteúdo principal.
 
 Comece por **Pendências** e **Cobertura fotográfica** (Conferência). A cobertura separa restrições sem prova, vistas recomendadas e etapas cobertas; toque uma linha para voltar à coleta. Ela organiza evidências e não valida a geometria.
+
+Na completude de ofício, **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável — por exemplo diagonais de esquadro e a terceira estação de amostragem em projeto focado. Recomendações não bloqueiam a coleta de campo.
 
 No grupo **Desenhos**: planta 2D à escala, vista frontal (comprimento × altura) e vista de perfil (altura × profundidade Z). Vale no **Medir** e no **Profissional**, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com 1 parede ou recorte já medido, o desenho mostra essa geometria; empty só se faltar o eixo daquela vista. Porta/janela do Medir não são posicionadas numa parede — o app não inventa essa hospedagem nem milímetros. No celular as quatro abas cabem na largura e os desenhos mantêm a proporção.
 
