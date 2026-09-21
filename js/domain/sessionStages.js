@@ -9,11 +9,7 @@ import { updateProjectSettings, createProjectSettings } from './settings.js';
 import { auditAndRepairSession } from './audit.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { isFocusedProject } from './surveyProjects.js';
-import {
-  BASIC_DESCRIPTION_MAX,
-  ROOM_NAME_MAX,
-  clampSurveyText,
-} from './textLimits.js';
+import { BASIC_DESCRIPTION_MAX, ROOM_NAME_MAX, clampSurveyText } from './textLimits.js';
 
 /**
  * Grava o id da etapa ativa do guia (sobrevive a F5 / reabrir ambiente).
@@ -187,17 +183,27 @@ export function setRoomName(session, roomName) {
 }
 
 /**
+ * Coleta geral do imóvel não usa a palavra «cômodo» no erro do gate.
+ * @param {import('./session.js').Session|null|undefined} session
+ */
+function isWorkCollection(session) {
+  return session?.locationKind === 'work';
+}
+
+/**
  * Tenta avançar do intake para o guia de medidas.
  * @param {import('./session.js').Session} session
  * @returns {{ ok: true, session: import('./session.js').Session } | { ok: false, session: import('./session.js').Session, reason: string }}
  */
 export function advanceFromIntake(session) {
+  const work = isWorkCollection(session);
   if (!hasWidePhoto(session) && !hasRoomIdentity(session)) {
     return {
       ok: false,
       session,
-      reason:
-        'Envie uma foto ampla do local e diga o nome do cômodo (ex.: Cozinha, Salinha) antes de continuar.',
+      reason: work
+        ? 'Envie uma foto ampla do local e diga o nome desta coleta antes de continuar.'
+        : 'Envie uma foto ampla do local e diga o nome do cômodo (ex.: Cozinha, Salinha) antes de continuar.',
     };
   }
   if (!hasWidePhoto(session)) {
@@ -211,7 +217,9 @@ export function advanceFromIntake(session) {
     return {
       ok: false,
       session,
-      reason: 'O nome do cômodo é obrigatório (ex.: Cozinha, Banheiro, Salinha).',
+      reason: work
+        ? 'O nome desta coleta é obrigatório.'
+        : 'O nome do cômodo é obrigatório (ex.: Cozinha, Banheiro, Salinha).',
     };
   }
   return {

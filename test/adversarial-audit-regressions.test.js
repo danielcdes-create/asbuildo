@@ -79,6 +79,9 @@ test('A02 conflicting readings are pending and withheld from every report, resol
   assert.equal(csv[8], '');
   const json = exportCadBimJson(s, steps);
   assert.equal(json.measures.wall_1_length.as_built_mm, null);
+  assert.equal(json.measures.wall_1_length.safe_mm, null);
+  assert.equal(Number.isFinite(s.measures.wall_1_length.adoptedValueMm), true);
+  assert.equal(json.measures.wall_1_length.adopted_value_mm, null);
   assert.equal(Object.keys(json.measureConflicts).length, 1);
   for (const output of [
     exportHumanReport(s, steps),

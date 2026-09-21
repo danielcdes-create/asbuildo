@@ -678,9 +678,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     const fieldComplete = items
       .filter(
         (item) =>
-          item.id !== 'technical_review' &&
-          item.id !== 'openingWallRun' &&
-          item.required !== false
+          item.id !== 'technical_review' && item.id !== 'openingWallRun' && item.required !== false
       )
       .every((item) => item.ok);
     const recommendedOpen = items.filter((item) => !item.ok && item.required === false).length;
@@ -797,9 +795,12 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
   const reviewOk = items.find((it) => it.id === 'technical_review')?.ok;
   const oficioFieldComplete = fieldMissing.length === 0;
   const planningReady = Boolean(oficioFieldComplete && reviewOk && openingRunOk);
-  const fieldComplete = planningReady || (doc.surveyType && doc.workCondition.floor && hasDatum);
   /** @type {CompletenessStatus} */
-  const status = planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft';
+  const status = planningReady
+    ? 'planning_ready'
+    : oficioFieldComplete
+      ? 'field_complete'
+      : 'draft';
   const summaryLine = planningReady
     ? `Pronto para planejar · levantamento v${doc.surveyRevision}${doc.surveyType ? ` · ${doc.surveyType}` : ''}.`
     : oficioFieldComplete

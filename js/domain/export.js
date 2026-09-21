@@ -121,6 +121,7 @@ function publicationSession(session) {
         asBuiltMm: null,
         finalMm: null,
         safeMm: null,
+        adoptedValueMm: null,
         notes: 'CONFLITO / CONFLICT: resolver versões antes de liberar a cota. ' + (m.notes || ''),
       };
   }

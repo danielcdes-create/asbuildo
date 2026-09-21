@@ -86,7 +86,7 @@ Gates automáticos já no CI. Executar quando houver aparelho + leitor de tela r
 | **D2** | Unificar Guiado × Lista livre | **Feito 19/09/2026** — um modo **Medir** (`list`): lista + formulário; `'wizard'` hidrata para `'list'`. Profissional intacto. |
 | **D3** | Tolerância base por “perfil de usuário” | Não fazer; instrumento + “Aceitar assim mesmo” cobrem o caso |
 
-Se o dono decidir, a decisão vira tarefa **neste** arquivo (não reabrir planos históricos).
+Se o dono decidir o D3, a tarefa entra em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md). Este arquivo continua só o arquivo das fases fechadas.
 
 ---
 

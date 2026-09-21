@@ -52,6 +52,16 @@ describe('gate foto ampla + descrição', () => {
     assert.match(adv.reason, /cômodo|descrição|nome/i);
   });
 
+  it('coleta geral pede o nome desta coleta', () => {
+    let s = createSession();
+    s = setWidePhoto(s, FAKE_PHOTO, 'ampla.png');
+    s = { ...s, locationKind: 'work', roomName: '', basicDescription: '' };
+    const adv = advanceFromIntake(s);
+    assert.equal(adv.ok, false);
+    assert.match(adv.reason, /nome desta coleta/);
+    assert.doesNotMatch(adv.reason, /cômodo/);
+  });
+
   it('bloquear com só descrição (sem foto)', () => {
     let s = createSession();
     s = setBasicDescription(s, 'Cozinha pequena com pilar e tanque sob a janela.');

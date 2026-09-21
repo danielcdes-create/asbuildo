@@ -137,6 +137,20 @@ describe('survey document v6', () => {
     assert.equal(trade.status, 'planning_ready');
   });
 
+  it('C01: tipo, piso e origem não sobem field_complete com ofício incompleto', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = patchSurveyDocument(s, {
+      surveyType: 'final',
+      workCondition: { floor: 'finished', pendingFinishes: [], notes: '' },
+      datum: { originNote: 'batente da entrada', levelMarkMm: null, levelMarkLabel: '' },
+    });
+    const trade = buildTradeCompleteness(s, GUIDE_STEPS);
+    assert.equal(trade.complete, false);
+    assert.equal(trade.planningReady, false);
+    assert.equal(trade.status, 'draft');
+    assert.match(trade.summaryLine, /Faltam/);
+  });
+
   it('X07b: overflow vão×host bloqueia planningReady e não recusa o trio', () => {
     let s = createSession({ profileId: 'essential' });
     s = { ...s, roomName: 'Cozinha', surveyorName: 'Ana' };

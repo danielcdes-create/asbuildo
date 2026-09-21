@@ -20,6 +20,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Auditorias 19–20/09 | H11–H15, M10–M15, B5–B8, N1–N26, X11, X10 (DDL/`mediaChunks`), X12, X05, X07/X14, X01–X03, **X13**, **X06**, **X16**, **X15**, **X07b**, **X12b** |
 | Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto; DXF R12 planta LINE |
 | Pro | Inserir parede a meio (`insertProWallAfter`) |
+| Auditoria 21/09 | C01 status de ofício, C02 nome desta coleta, C03 `adopted_value_mm`, C04 README desenhos, C05 fila do D3 |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 

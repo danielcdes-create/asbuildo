@@ -163,7 +163,7 @@ instalado.
 2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Medir / Profissional. Notas do local são opcionais.
 3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
 4. **Medir:** 3 leituras por ponto (ou **N/A**). Lista das medidas; ao abrir um ponto, passo a passo. Pro usa percurso livre.
-5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta/elevação (Pro), auditoria, export e **arquivo de sessão sem mídia por padrão**.
+5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta, vista frontal e perfil (Medir e Profissional), auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
 enviar fotos à xAI. O opt-in automático pode rodar a análise ao adicionar foto,

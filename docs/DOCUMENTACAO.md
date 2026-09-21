@@ -554,7 +554,7 @@ Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (a
 
 ### 7c. Revisão: desenhos (planta, frontal, perfil)
 
-Grupo **Desenhos** (`#review-group-drawings`). Os hosts `#floor-plan-panel`, `#pro-elevations-panel` e `#review-profile-elevations` permanecem no fluxo em projeto focado (não `display: none`).
+Planta, vista frontal e perfil aparecem no **Medir** e no **Profissional**, no levantamento completo e no projeto focado. Grupo **Desenhos** (`#review-group-drawings`). Os hosts `#floor-plan-panel`, `#pro-elevations-panel` e `#review-profile-elevations` permanecem no fluxo em projeto focado (não `display: none`).
 
 | Vista | Com mm | Empty |
 |-------|--------|-------|
