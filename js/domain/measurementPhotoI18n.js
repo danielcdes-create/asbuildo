@@ -4,6 +4,10 @@ const EN = {
   'Posição confirmada': 'Position confirmed',
   'Posição confirmada e salva. Toque em Concluir edição para voltar à coleta.':
     'Position confirmed and saved. Select Finish editing to return to collection.',
+  'Posição confirmada e salva. Escolha outra medida e toque em Adicionar cota, ou Concluir edição quando terminar.':
+    'Position confirmed and saved. Choose another measurement and select Add dimension, or Finish editing when you are done.',
+  'Posição confirmada. Pode adicionar outra cota nesta foto ou toque em Concluir edição quando terminar.':
+    'Position confirmed. You can add another dimension on this photo, or select Finish editing when you are done.',
   'Mover pontas': 'Move endpoints',
   'Mover cota': 'Move dimension',
   'Afastar linha': 'Offset dimension line',

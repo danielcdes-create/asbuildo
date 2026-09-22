@@ -5,10 +5,13 @@ import {
   resolveDimensionBinding,
   addPhotoDimension,
   setDimensionPlacement,
+  updatePhotoDimension,
+  dimensionPresentation,
   dimensionMeasureCatalog,
   dimensionMeasureGroups,
 } from '../js/domain/photoDimensions.js';
 import { beginSurveyProject, projectSteps } from '../js/domain/surveyProjects.js';
+import { markMeasureAbsent } from '../js/domain/sessionMeasures.js';
 import { normalizeMeasurementPhotoState } from '../js/domain/measurementPhotos.js';
 import { linearDimensionGeometry } from '../js/domain/photoDimensionGeometry.js';
 import {
@@ -134,6 +137,87 @@ describe('fotos cotadas — contratos da nota técnica', () => {
       resolveDimensionBinding(s, { measureId: 'wall_1_length', valueKind: 'asBuilt' }).ok,
       false
     );
+  });
+  it('uma foto guarda várias cotas independentes; excluir uma preserva as demais e as medidas', () => {
+    let s = recordTripleMeasure(photoSession(), 'wall_2_length', 1979, 1979, 1979).session;
+    const first = addPhotoDimension(
+      s,
+      'mp_original',
+      { measureId: 'wall_1_length', valueKind: 'asBuilt' },
+      'device_a'
+    );
+    s = setDimensionPlacement(
+      first.session,
+      first.dimension.id,
+      'ma_original',
+      { ...first.dimension.placementsByBaseId.ma_original, confirmed: true },
+      'device_a'
+    );
+    const second = addPhotoDimension(
+      s,
+      'mp_original',
+      { measureId: 'wall_2_length', valueKind: 'safe' },
+      'device_a'
+    );
+    s = setDimensionPlacement(
+      second.session,
+      second.dimension.id,
+      'ma_original',
+      { ...second.dimension.placementsByBaseId.ma_original, confirmed: true },
+      'device_a'
+    );
+    const live = Object.values(s.photoDimensions).filter((d) => !d.deleted);
+    assert.equal(live.length, 2);
+    assert.notEqual(first.dimension.id, second.dimension.id);
+    const bound1 = resolveDimensionBinding(s, first.dimension.binding);
+    const bound2 = resolveDimensionBinding(s, second.dimension.binding);
+    assert.equal(bound1.ok, true);
+    assert.equal(bound1.valueMm, s.measures.wall_1_length.asBuiltMm);
+    assert.equal(bound2.ok, true);
+    assert.equal(bound2.valueMm, s.measures.wall_2_length.safeMm);
+    const shown1 = dimensionPresentation(s, s.photoDimensions[first.dimension.id], 'ma_original');
+    const shown2 = dimensionPresentation(s, s.photoDimensions[second.dimension.id], 'ma_original');
+    assert.equal(shown1.binding.label, bound1.label);
+    assert.equal(shown2.binding.label, bound2.label);
+    assert.equal(shown1.exportable, true);
+    assert.equal(shown2.exportable, true);
+    s = updatePhotoDimension(s, first.dimension.id, { deleted: true }, 'device_a');
+    const remaining = Object.values(s.photoDimensions).filter((d) => !d.deleted);
+    assert.equal(remaining.length, 1);
+    assert.equal(remaining[0].id, second.dimension.id);
+    assert.equal(s.photoDimensions[first.dimension.id].deleted, true);
+    assert.equal(s.measurementPhotos.mp_original.deleted, false);
+    assert.equal(s.measures.wall_1_length.asBuiltMm, bound1.valueMm);
+    assert.equal(s.measures.wall_2_length.safeMm, bound2.valueMm);
+    assert.equal(dimensionPresentation(s, remaining[0], 'ma_original').exportable, true);
+    const again = addPhotoDimension(
+      s,
+      'mp_original',
+      { measureId: 'wall_1_length', valueKind: 'asBuilt' },
+      'device_a'
+    );
+    assert.notEqual(again.dimension.id, first.dimension.id);
+    assert.equal(again.session.photoDimensions[first.dimension.id].deleted, true);
+    s = markMeasureAbsent(again.session, 'wall_2_length');
+    assert.equal(
+      resolveDimensionBinding(s, { measureId: 'wall_2_length', valueKind: 'safe' }).ok,
+      false
+    );
+    assert.equal(
+      dimensionPresentation(s, s.photoDimensions[second.dimension.id], 'ma_original').exportable,
+      false
+    );
+    assert.throws(
+      () =>
+        addPhotoDimension(
+          s,
+          'mp_original',
+          { measureId: 'wall_2_length', valueKind: 'safe' },
+          'device_a'
+        ),
+      /Valide ou recolete/
+    );
+    assert.equal(s.measures.wall_1_length.asBuiltMm, bound1.valueMm);
   });
   it('rótulo acompanha recoleta sem alterar posição ou criar imagem', () => {
     let s = photoSession();

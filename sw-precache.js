@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'cab8add8f2186015',
+  version: 'a0f9c1a07b369ff9',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",

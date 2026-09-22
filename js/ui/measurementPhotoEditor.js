@@ -50,6 +50,7 @@ export async function openMeasurementPhotoEditor({
     generating = false,
     dragMode = 'auto',
     picking = null,
+    selectorTouched = false,
     imageAvailable = false,
     loadSequence = 0,
     gesture = null;
@@ -275,6 +276,7 @@ export async function openMeasurementPhotoEditor({
       baseId
     );
     selected = result.dimension.id;
+    selectorTouched = false;
     await commit(result.session, null, selected);
     dragMode = 'auto';
     status.textContent = tr('Cota adicionada. Arraste A e B ou use Marcar 2 pontos.');
@@ -302,8 +304,9 @@ export async function openMeasurementPhotoEditor({
       selected
     );
     picking = null;
+    selectNextUnusedMeasure();
     status.textContent = tr(
-      'Posição confirmada e salva. Toque em Concluir edição para voltar à coleta.'
+      'Posição confirmada e salva. Escolha outra medida e toque em Adicionar cota, ou Concluir edição quando terminar.'
     );
   });
   button('Concluir edição', () => close(true));
@@ -522,7 +525,7 @@ export async function openMeasurementPhotoEditor({
           current(),
           selected,
           baseId,
-          initialDimensionPlacement(current(), d.binding),
+          initialDimensionPlacement(current(), d.binding, photoId, baseId),
           controller.writerId
         ),
         copy(d),
@@ -605,18 +608,10 @@ export async function openMeasurementPhotoEditor({
   }
   controls.get('Adicionar cota').classList.remove('secondary');
   controls.get('Confirmar posição').classList.remove('secondary');
-  dialog.append(
-    toolbar,
-    chooser,
-    guidance,
-    tools,
-    stage,
-    selectedInfo,
-    quick,
-    status,
-    list,
-    details
-  );
+  const header = document.createElement('div');
+  header.className = 'measurement-photo-header';
+  header.append(toolbar, chooser, guidance);
+  dialog.append(header, tools, stage, selectedInfo, quick, status, list, details);
   document.body.append(dialog);
   dialog.addEventListener('cancel', (e) => {
     e.preventDefault();
@@ -640,6 +635,17 @@ export async function openMeasurementPhotoEditor({
     dialog.remove();
     opener?.focus({ preventScroll: true });
     onClose();
+  }
+  function selectNextUnusedMeasure() {
+    const used = new Set(
+      Object.values(current().photoDimensions)
+        .filter((d) => d.photoId === photoId && !d.deleted)
+        .map((d) => d.binding.measureId)
+    );
+    const next = [...selector.options].map((o) => o.value).find((id) => id && !used.has(id));
+    if (next) selector.value = next;
+    selectorTouched = false;
+    updateControls();
   }
   function updateControls() {
     if (closed) return;
@@ -689,8 +695,7 @@ export async function openMeasurementPhotoEditor({
         enabled = imageAvailable && photo.baseIds.length < 3 && !generating;
       else if (label === 'Usar este fundo')
         enabled = imageAvailable && baseId !== photo.activeBaseId;
-      else if (label === 'Corrigir medida' || label === 'Coletar/validar medida')
-        enabled = !busy;
+      else if (label === 'Corrigir medida' || label === 'Coletar/validar medida') enabled = !busy;
       control.disabled = !enabled;
     }
     controls.get('Confirmar posição').textContent = tr(
@@ -699,7 +704,13 @@ export async function openMeasurementPhotoEditor({
     controls.get('Posicionar nesta imagem').hidden = !dimension || !!placement;
     if (controls.has('Coletar/validar medida'))
       controls.get('Coletar/validar medida').hidden = hasMeasures;
-    if (controls.has('Trocar vínculo')) controls.get('Trocar vínculo').hidden = !dimension;
+    if (controls.has('Trocar vínculo')) {
+      const sameBinding =
+        !!dimension &&
+        selector.value === dimension.binding.measureId &&
+        valueKind.value === dimension.binding.valueKind;
+      controls.get('Trocar vínculo').hidden = !dimension || sameBinding || !selectorTouched;
+    }
     for (const [label, mode] of [
       ['Mover pontas', 'auto'],
       ['Mover cota', 'line'],
@@ -733,12 +744,14 @@ export async function openMeasurementPhotoEditor({
                 'Esta cota ainda não foi posicionada neste fundo. Toque em Posicionar nesta imagem.'
               )
             : placement.confirmed
-              ? tr('Posição confirmada e salva. Toque em Concluir edição para voltar à coleta.')
+              ? tr(
+                  'Posição confirmada. Pode adicionar outra cota nesta foto ou toque em Concluir edição quando terminar.'
+                )
               : tr(
                   'Arraste A e B até os limites medidos e confirme. Use as ferramentas para mover a linha ou o texto. A imagem não tem escala.'
                 );
     tools.hidden = !dimension;
-    quick.hidden = !dimension;
+    quick.hidden = !dimension && !live.length;
     selectedInfo.hidden = !dimension;
     stage.setAttribute('aria-busy', String(!imageAvailable));
   }
@@ -835,6 +848,7 @@ export async function openMeasurementPhotoEditor({
           selected = d.id;
           picking = null;
           selector.value = d.binding.measureId;
+          selectorTouched = false;
           render();
         },
         list
@@ -961,7 +975,14 @@ export async function openMeasurementPhotoEditor({
     const matrix = svg.getScreenCTM();
     return matrix ? 1 / Math.hypot(matrix.a, matrix.b) : 1;
   }
-  valueKind.onchange = render;
+  selector.onchange = () => {
+    selectorTouched = true;
+    updateControls();
+  };
+  valueKind.onchange = () => {
+    selectorTouched = true;
+    render();
+  };
   async function loadBase() {
     const sequence = ++loadSequence,
       requestedBase = baseId;

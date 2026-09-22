@@ -488,7 +488,9 @@ def build():
         "Original/croqui podem ser sobrepostos ou vistos lado a lado; alinhamento usa quatro "
         "pares ou calibrações válidas. Lente ultra-wide e HDR são ajustes manuais.",
         "<b>Valor calculado</b> é a prévia. Antes da câmera, galeria ou editor, trios completos "
-        "passam pelo validador. Foto salva confirma a foto; a cota depende da medida atual.",
+        "passam pelo validador. Foto salva confirma a foto. Adicionar cota coloca quantas cotas "
+        "validadas quiser na mesma imagem; Excluir cota remove só a selecionada. "
+        "O número vem da coleta, não dos pixels.",
         "Em cada ponto numérico: <b>3 leituras</b> (ou <b>N/A</b> se não existir).",
         "Em pé-direito, comprimento de parede e vãos, siga os <b>três pontos distintos</b> "
         "indicados. Em tomada, posição e espessura, repita no mesmo ponto. Confira a "

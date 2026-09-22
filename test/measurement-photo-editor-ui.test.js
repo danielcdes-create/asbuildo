@@ -171,6 +171,86 @@ test('foto sem leituras: explica bloqueio e oferece coleta; controles visíveis 
     );
 });
 
+test('após confirmar a primeira cota, adiciona outra medida na mesma foto e exclui só a selecionada', async () =>
+  fixture(async (page) => {
+    await page
+      .getByRole('combobox', { name: 'Medida para adicionar', exact: true })
+      .selectOption('wall_1_length');
+    await button(page, 'Adicionar cota').click();
+    await page.waitForFunction(
+      () => Object.keys(window.editorTest.getSession().photoDimensions).length === 1
+    );
+    await button(page, 'Confirmar posição').click();
+    await page.getByRole('button', { name: 'Posição confirmada', exact: true }).waitFor();
+    assert.equal(await button(page, 'Adicionar cota').isDisabled(), false);
+    assert.equal(await button(page, 'Adicionar cota').isVisible(), true);
+    assert.match(
+      await page.locator('.measurement-photo-guidance').textContent(),
+      /adicionar outra cota/i
+    );
+    await page
+      .getByRole('combobox', { name: 'Medida para adicionar', exact: true })
+      .selectOption('wall_2_length');
+    await button(page, 'Adicionar cota').click();
+    await page.waitForFunction(
+      () =>
+        Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)
+          .length === 2
+    );
+    assert.equal(await page.locator('[data-dimension]').count(), 2);
+    const listed = page.locator('.measurement-photo-list button');
+    assert.equal(await listed.count(), 2);
+    const before = await page.evaluate(() => {
+      const s = window.editorTest.getSession();
+      const live = Object.values(s.photoDimensions).filter(
+        (d) => !d.deleted && d.photoId === window.editorTest.photoId
+      );
+      const byMeasure = Object.fromEntries(live.map((d) => [d.binding.measureId, d]));
+      return {
+        order: live.map((d) => d.binding.measureId),
+        wall1: s.measures.wall_1_length.asBuiltMm,
+        wall2: s.measures.wall_2_length.asBuiltMm,
+        bound1:
+          s.measures[byMeasure.wall_1_length.binding.measureId][
+            byMeasure.wall_1_length.binding.valueKind === 'safe' ? 'safeMm' : 'asBuiltMm'
+          ],
+        bound2:
+          s.measures[byMeasure.wall_2_length.binding.measureId][
+            byMeasure.wall_2_length.binding.valueKind === 'safe' ? 'safeMm' : 'asBuiltMm'
+          ],
+      };
+    });
+    assert.equal(before.order.includes('wall_1_length'), true);
+    assert.equal(before.order.includes('wall_2_length'), true);
+    assert.equal(before.bound1, before.wall1);
+    assert.equal(before.bound2, before.wall2);
+    await listed.nth(before.order.indexOf('wall_1_length')).click();
+    await button(page, 'Excluir cota').click();
+    await page.waitForFunction(
+      () =>
+        Object.values(window.editorTest.getSession().photoDimensions).filter((d) => !d.deleted)
+          .length === 1
+    );
+    const after = await page.evaluate(() => {
+      const s = window.editorTest.getSession();
+      const live = Object.values(s.photoDimensions).filter((d) => !d.deleted);
+      return {
+        live: live.map((d) => d.binding.measureId),
+        wall1: s.measures.wall_1_length.asBuiltMm,
+        wall2: s.measures.wall_2_length.asBuiltMm,
+        photoDeleted: s.measurementPhotos[window.editorTest.photoId].deleted,
+        addDisabled: document.querySelector('[data-action-label="Adicionar cota"]').disabled,
+      };
+    });
+    assert.deepEqual(after.live, ['wall_2_length']);
+    assert.equal(after.wall1, before.wall1);
+    assert.equal(after.wall2, before.wall2);
+    assert.equal(after.photoDeleted, false);
+    assert.equal(after.addDisabled, false);
+    assert.equal(await page.locator('[data-dimension]').count(), 1);
+    assert.equal(await button(page, 'Adicionar cota').isDisabled(), false);
+  }));
+
 test('criação por controles, pontas por toque, arraste, teclado, confirmar, excluir e desfazer', async () =>
   fixture(async (page) => {
     await page
@@ -334,9 +414,9 @@ test('nicho confirmado preenche o seletor e permite cotar', async () =>
   fixture(
     async (page) => {
       const selector = page.getByRole('combobox', { name: 'Medida para adicionar', exact: true });
-      const ids = await selector.locator('option').evaluateAll((opts) =>
-        opts.map((o) => o.value).filter(Boolean)
-      );
+      const ids = await selector
+        .locator('option')
+        .evaluateAll((opts) => opts.map((o) => o.value).filter(Boolean));
       assert.ok(ids.length >= 3);
       assert.equal(
         ids.every((id) => id.startsWith('target_')),

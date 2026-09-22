@@ -126,11 +126,18 @@ export function dimensionPresentation(session, dimension, baseId) {
           : 'Posicionar',
   };
 }
-export function initialDimensionPlacement(session, binding) {
+export function initialDimensionPlacement(session, binding, photoId = null, baseId = null) {
   const resolved = resolveDimensionBinding(session, binding);
+  let v = 0.5;
+  if (photoId && baseId) {
+    const used = Object.values(session.photoDimensions || {}).filter(
+      (d) => !d.deleted && d.photoId === photoId && d.placementsByBaseId?.[baseId]
+    ).length;
+    v = Math.min(0.86, 0.5 + used * 0.08);
+  }
   return {
-    a: { u: 0.2, v: 0.5 },
-    b: { u: 0.8, v: 0.5 },
+    a: { u: 0.2, v },
+    b: { u: 0.8, v },
     offsetN: 0.025,
     labelPosition: null,
     confirmed: false,
@@ -163,7 +170,7 @@ export function addPhotoDimension(session, photoId, binding, writerId, baseId = 
     },
     labelMode: 'value-and-unit',
     placementsByBaseId: {
-      [placementBaseId]: initialDimensionPlacement(session, binding),
+      [placementBaseId]: initialDimensionPlacement(session, binding, photoId, placementBaseId),
     },
     style: { color: '#FFD400', strokeWidthN: 0.002, textSizeN: 0.018 },
     createdAt: now,
