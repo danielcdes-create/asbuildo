@@ -3975,6 +3975,43 @@ footer {
   min-height: 40px;
 }
 
+.library-survey-projects {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.library-survey-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.library-survey-projects button {
+  margin: 0;
+  min-height: 40px;
+  padding: 0.28rem 0.5rem;
+  font-size: 0.75rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.library-survey-kind {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.library-survey-project.is-archived .library-open-survey {
+  color: var(--muted);
+}
+
 .library-room-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
@@ -6164,6 +6201,23 @@ body.sun-mode .drawing-color-legend li span {
 .survey-project-panel [hidden] { display: none !important; }
 .survey-project-panel label { margin-top: .75rem; }
 .survey-project-panel button { margin: .6rem 0; white-space: normal; overflow-wrap: anywhere; }
+.survey-project-roster { display: flex; flex-direction: column; gap: .45rem; margin: .75rem 0 0; min-width: 0; }
+.survey-project-roster-title { margin: 0; font-weight: 650; }
+.survey-project-roster-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .5rem;
+  padding: .45rem .55rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+.survey-project-roster-row.is-active { border-color: var(--accent); }
+.survey-project-roster-name { margin: 0; font-weight: 650; min-width: 0; flex: 1 1 8rem; }
+.survey-project-roster-kind, .survey-project-roster-current { margin: 0; color: var(--muted); font-size: .8rem; }
+.survey-project-roster-actions { display: flex; flex-wrap: wrap; gap: .3rem; }
+.survey-project-roster-actions button { margin: 0; min-height: 40px; }
 .survey-project-panel details { margin-top: 1rem; }
 .survey-project-panel p { white-space: normal; overflow-wrap: anywhere; }
 .survey-project-panel .survey-project-check { display: flex; align-items: flex-start; gap: .6rem; }

@@ -155,6 +155,33 @@ export function restoreSurveyProject(session, id) {
   };
 }
 
+/** Archive one project. The room, the work and every sibling project stay. */
+export function archiveSurveyProject(session, id) {
+  const state = normalizeProjectState(session);
+  const found = state.surveyProjects.find((p) => p.id === id);
+  if (!found)
+    throw new Error(
+      surveyProjectText('Projeto não pertence a este local.', session.settings?.locale)
+    );
+  if (found.id === 'whole')
+    throw new Error(
+      surveyProjectText('O levantamento completo permanece neste local.', session.settings?.locale)
+    );
+  if (found.archived) return { ...session, ...state };
+  if (state.activeProjectId === id) {
+    return selectSurveyProject(updateSurveyProject(session, { archived: true }), 'whole');
+  }
+  return {
+    ...session,
+    ...normalizeProjectState({
+      ...state,
+      surveyProjects: state.surveyProjects.map((p) =>
+        p.id === id ? { ...p, archived: true, updatedAt: nextStamp(p.updatedAt) } : p
+      ),
+    }),
+  };
+}
+
 /** First-purpose choice: keep the full survey, or open a focused project as the active one. */
 export function beginSurveyProject(session, kind, name = '') {
   if (kind === 'room') return selectSurveyProject(session, 'whole');

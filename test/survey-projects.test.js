@@ -9,6 +9,7 @@ import {
 import {
   activeSurveyProject,
   addSurveyProject,
+  archiveSurveyProject,
   beginSurveyProject,
   selectSurveyProject,
   restoreSurveyProject,
@@ -219,4 +220,59 @@ test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam
   const alto = trade.items.find((it) => it.title === 'Largura disponível — alto');
   assert.equal(alto?.ok, false);
   assert.equal(alto?.required, false);
+});
+
+test('arquivar um projeto preserva cômodo, obra, irmãos e leituras', () => {
+  let s = addSurveyProject(
+    { ...createSession(), roomName: 'Suíte', workId: 'obra_1', workName: 'Casa' },
+    { name: 'Nicho esquerdo', kind: 'niche' }
+  );
+  const left = s.activeProjectId;
+  const leftField = projectSteps(s)[0].id;
+  s = recordTripleMeasure(s, leftField, 800, 801, 800).session;
+  s = addSurveyProject(s, { name: 'Nicho direito', kind: 'niche' });
+  const right = s.activeProjectId;
+  const rightField = projectSteps(s)[0].id;
+  s = recordTripleMeasure(s, rightField, 900, 901, 900).session;
+  const archivedLeft = archiveSurveyProject(s, left);
+  assert.equal(archivedLeft.id, s.id);
+  assert.equal(archivedLeft.roomName, 'Suíte');
+  assert.equal(archivedLeft.workId, 'obra_1');
+  assert.equal(archivedLeft.workName, 'Casa');
+  assert.equal(archivedLeft.activeProjectId, right);
+  assert.equal(archivedLeft.surveyProjects.length, 3);
+  assert.equal(archivedLeft.surveyProjects.find((p) => p.id === left).archived, true);
+  assert.equal(archivedLeft.surveyProjects.find((p) => p.id === right).archived, false);
+  assert.equal(archivedLeft.surveyProjects.find((p) => p.id === 'whole').archived, false);
+  assert.equal(archivedLeft.measures[leftField].asBuiltMm, s.measures[leftField].asBuiltMm);
+  assert.equal(archivedLeft.measures[rightField].asBuiltMm, s.measures[rightField].asBuiltMm);
+  assert.throws(() => archiveSurveyProject(archivedLeft, 'whole'), /levantamento completo/);
+  const archivedRight = archiveSurveyProject(archivedLeft, right);
+  assert.equal(archivedRight.activeProjectId, 'whole');
+  assert.equal(archivedRight.roomName, 'Suíte');
+  assert.equal(archivedRight.workId, 'obra_1');
+  assert.equal(archivedRight.surveyProjects.length, 3);
+  assert.ok(archivedRight.measures[rightField]);
+  const data = new Map();
+  const storage = {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => data.set(k, v),
+    removeItem: (k) => data.delete(k),
+  };
+  assert.equal(saveSessionToLibrary(archivedRight, storage).ok, true);
+  setLibraryEntryProject(archivedRight.id, 'obra_1', 'Casa', storage);
+  const entry = loadLibrary(storage).entries.find((row) => row.id === archivedRight.id);
+  assert.equal(entry.projectId, 'obra_1');
+  assert.equal(entry.surveyProjectCount, 1);
+  assert.equal(entry.surveyProjects.length, 3);
+  assert.equal(entry.surveyProjects.find((p) => p.id === left).archived, true);
+  assert.equal(entry.surveyProjects.find((p) => p.id === 'whole').archived, false);
+  const stored = loadSessionById(archivedRight.id, storage);
+  assert.equal(stored.roomName, 'Suíte');
+  assert.equal(stored.workId, 'obra_1');
+  assert.equal(stored.surveyProjects.filter((p) => !p.archived).length, 1);
+  assert.equal(
+    loadLibrary(storage).projects.some((p) => p.id === 'obra_1'),
+    true
+  );
 });

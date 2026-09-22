@@ -4,7 +4,13 @@
  */
 
 import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
-import { beginSurveyProject } from '../../domain/surveyProjects.js';
+import {
+  archiveSurveyProject,
+  beginSurveyProject,
+  PROJECT_KINDS,
+  restoreSurveyProject,
+  selectSurveyProject,
+} from '../../domain/surveyProjects.js';
 import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessionHistory.js';
 import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
 import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
@@ -175,6 +181,70 @@ export function createLibraryUi(api) {
   }
 
   /**
+   * Projetos de coleta do cômodo: memória da sessão ativa, índice ou corpo salvo.
+   * @param {import('../../domain/sessionLibrary.js').LibraryEntry} entry
+   */
+  function surveyRowsForEntry(entry) {
+    const live = getSession();
+    const source =
+      live?.id === entry.id && Array.isArray(live.surveyProjects) && live.surveyProjects.length
+        ? live.surveyProjects
+        : Array.isArray(entry.surveyProjects) && entry.surveyProjects.length
+          ? entry.surveyProjects
+          : ctx.storage.loadSessionById(entry.id)?.surveyProjects || [];
+    /** @type {Array<{ id: string, name: string, kind: string, archived: boolean }>} */
+    const rows = [];
+    let hasWhole = false;
+    for (const raw of source) {
+      if (!raw || typeof raw.id !== 'string' || !raw.id) continue;
+      if (raw.id === 'whole') hasWhole = true;
+      const name = typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : raw.id;
+      rows.push({
+        id: raw.id,
+        name,
+        kind: typeof raw.kind === 'string' ? raw.kind : 'room',
+        archived: raw.id === 'whole' ? false : raw.archived === true,
+      });
+    }
+    if (!hasWhole) {
+      rows.unshift({
+        id: 'whole',
+        name: 'Levantamento completo',
+        kind: 'room',
+        archived: false,
+      });
+    }
+    return rows;
+  }
+
+  /**
+   * @param {import('../../domain/sessionLibrary.js').LibraryEntry} entry
+   */
+  function renderSurveyAdminHtml(entry) {
+    const items = surveyRowsForEntry(entry)
+      .map((row) => {
+        const name = row.name;
+        const kinds = /** @type {Record<string, string>} */ (PROJECT_KINDS);
+        const kind = kinds[row.kind] || '';
+        const archived = row.archived ? ' (arquivado)' : '';
+        const archiveBtn =
+          row.id !== 'whole' && !row.archived
+            ? `<button type="button" class="secondary library-archive-survey" data-session-id="${escapeHtml(entry.id)}" data-project-id="${escapeHtml(row.id)}" data-project-name="${escapeHtml(name)}">Arquivar</button>`
+            : '';
+        const restoreBtn = row.archived
+          ? `<button type="button" class="secondary library-restore-survey" data-session-id="${escapeHtml(entry.id)}" data-project-id="${escapeHtml(row.id)}">Restaurar</button>`
+          : '';
+        return `<li class="library-survey-project${row.archived ? ' is-archived' : ''}">
+          <button type="button" class="secondary library-open-survey" data-session-id="${escapeHtml(entry.id)}" data-project-id="${escapeHtml(row.id)}">${escapeHtml(name)}${escapeHtml(archived)}</button>
+          ${kind ? `<span class="library-survey-kind">${escapeHtml(kind)}</span>` : ''}
+          ${archiveBtn}${restoreBtn}
+        </li>`;
+      })
+      .join('');
+    return `<ul class="library-survey-projects" aria-label="Projetos de ${escapeHtml(entry.title)}">${items}<li><button type="button" class="secondary library-add-survey" data-session-id="${escapeHtml(entry.id)}">+ Novo projeto</button></li></ul>`;
+  }
+
+  /**
    * HTML de um item da lista de ambientes.
    * @param {import('../../domain/sessionLibrary.js').LibraryEntry} e
    * @param {string|null} activeId
@@ -211,6 +281,7 @@ export function createLibraryUi(api) {
           ${photoBit}
           ${updated ? `<span class="library-card-dot" aria-hidden="true">·</span><span>${escapeHtml(updated)}</span>` : ''}
         </p>
+        ${renderSurveyAdminHtml(e)}
         <div class="library-card-actions">
           <button type="button" class="${active ? '' : 'secondary '}library-open" data-id="${escapeHtml(e.id)}" aria-label="${escapeHtml(active ? `${t('library.btn.continue', loc)}: ${e.title}` : openAria)}">${escapeHtml(t(active ? 'library.btn.continue' : 'library.btn.open', loc))}</button>
           ${active ? `<span class="badge ok">${escapeHtml(t('library.badge.active', loc))}</span>` : ''}
@@ -322,6 +393,9 @@ export function createLibraryUi(api) {
     const trimmed = String(projectName || '').trim();
     if (!trimmed) return { ok: false, reason: 'name_required' };
     pendingNewProject = { id: createProjectId(), name: trimmed };
+    store.setState({
+      library: ctx.storage.ensureLibraryProject(pendingNewProject.id, trimmed),
+    });
     return { ok: true, project: pendingNewProject };
   }
 
@@ -509,7 +583,10 @@ export function createLibraryUi(api) {
       return;
     }
     const noProjectLabel = 'Avulsos (sem obra)';
-    const groups = groupEntriesByProject(entries, { noProjectLabel });
+    const groups = groupEntriesByProject(entries, {
+      noProjectLabel,
+      projects: libraryState.projects,
+    });
     // Obras nomeadas primeiro; avulsos por último
     const ordered = [...groups.filter((g) => g.projectId), ...groups.filter((g) => !g.projectId)];
     list.innerHTML = ordered
@@ -523,6 +600,11 @@ export function createLibraryUi(api) {
             <button type="button" class="secondary library-add-room-to-project btn-with-icon" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">${ICON.plus}<span>Cômodo</span></button>
             <button type="button" class="secondary library-rename-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Renomear</button>
             <button type="button" class="secondary library-export-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Exportar</button>
+            ${
+              g.entries.length
+                ? ''
+                : `<button type="button" class="secondary danger library-delete-project" data-project-id="${escapeHtml(g.projectId || '')}" data-project-name="${escapeHtml(name)}">Excluir obra</button>`
+            }
           </div>`
           : `<div class="library-project-actions">
             <button type="button" class="secondary library-add-room-loose btn-with-icon">${ICON.plus}<span>Cômodo avulso</span></button>
@@ -564,6 +646,16 @@ export function createLibraryUi(api) {
         const pid = btn.getAttribute('data-project-id');
         const pname = btn.getAttribute('data-project-name') || '';
         if (pid) onRenameProject(pid, pname);
+      });
+    });
+    list.querySelectorAll('.library-delete-project').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-project-id');
+        const pname = btn.getAttribute('data-project-name') || 'obra';
+        if (!pid) return;
+        if (!confirm(`Excluir a obra vazia “${pname}”? Os cômodos não são apagados.`)) return;
+        store.setState({ library: ctx.storage.deleteLibraryProject(pid) });
+        renderLibraryPanel();
       });
     });
     list.querySelectorAll('.library-export-project').forEach((btn) => {
@@ -679,7 +771,185 @@ export function createLibraryUi(api) {
         renderLibraryPanel();
       });
     });
+    list.querySelectorAll('.library-open-survey').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openRoomOnProject(btn.getAttribute('data-session-id'), btn.getAttribute('data-project-id'));
+      });
+    });
+    list.querySelectorAll('.library-archive-survey').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        archiveRoomProject(
+          btn.getAttribute('data-session-id'),
+          btn.getAttribute('data-project-id'),
+          btn.getAttribute('data-project-name') || 'projeto'
+        );
+      });
+    });
+    list.querySelectorAll('.library-restore-survey').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        restoreRoomProject(
+          btn.getAttribute('data-session-id'),
+          btn.getAttribute('data-project-id')
+        );
+      });
+    });
+    list.querySelectorAll('.library-add-survey').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openRoomForNewProject(btn.getAttribute('data-session-id'));
+      });
+    });
     restoreMenuFocus();
+  }
+
+  /**
+   * @param {string|null} sessionId
+   * @param {string|null} projectId
+   */
+  function openRoomOnProject(sessionId, projectId) {
+    if (!sessionId || !projectId) return;
+    if (api.prepareLeaveMeasure?.().blocked) return;
+    intakeDraft.persistIntakeDraftNow();
+    if (getSession()?.id !== sessionId) {
+      const opened = library.openLibrarySession(sessionId);
+      if (!opened.ok) {
+        banners.showStorageError(opened.error);
+        return;
+      }
+      closePhotoAnnotator();
+      api.resetIllustratedReportState?.();
+    }
+    const session = getSession();
+    const row = (session?.surveyProjects || []).find((p) => p.id === projectId);
+    if (row) {
+      try {
+        let next = session;
+        if (row.archived) next = restoreSurveyProject(next, projectId);
+        if (next.activeProjectId !== projectId) next = selectSurveyProject(next, projectId);
+        store.setState({
+          session: next,
+          stepIndex: 0,
+          guideListSubview: 'menu',
+          proPendingAction: null,
+          proActiveCreationQueue: null,
+        });
+        const saved = api.persist();
+        if (!saved?.ok) {
+          banners.showStorageError(saved?.error || 'Não foi possível salvar.');
+          return;
+        }
+      } catch (e) {
+        showLibraryMsg(
+          'error',
+          e instanceof Error ? e.message : 'Não foi possível abrir o projeto.'
+        );
+        return;
+      }
+    }
+    api.renderIntake();
+    api.closeHomeView();
+    renderLibraryPanel();
+  }
+
+  /**
+   * @param {string|null} sessionId
+   * @param {string|null} projectId
+   * @param {string} name
+   */
+  function archiveRoomProject(sessionId, projectId, name) {
+    if (!sessionId || !projectId) return;
+    if (
+      !confirm(
+        `Arquivar “${name}”? O cômodo, a obra e os outros projetos permanecem. As medidas deste projeto ficam guardadas.`
+      )
+    ) {
+      return;
+    }
+    writeRoomProject(sessionId, (session) => archiveSurveyProject(session, projectId));
+  }
+
+  /**
+   * @param {string|null} sessionId
+   * @param {string|null} projectId
+   */
+  function restoreRoomProject(sessionId, projectId) {
+    if (!sessionId || !projectId) return;
+    writeRoomProject(sessionId, (session) => restoreSurveyProject(session, projectId));
+  }
+
+  /**
+   * @param {string} sessionId
+   * @param {(session: import('../../domain/session.js').Session) => import('../../domain/session.js').Session} change
+   */
+  function writeRoomProject(sessionId, change) {
+    if (api.prepareLeaveMeasure?.().blocked) return;
+    intakeDraft.persistIntakeDraftNow();
+    const live = getSession();
+    const session = live?.id === sessionId ? live : ctx.storage.loadSessionById(sessionId);
+    if (!session) {
+      showLibraryMsg('error', 'Cômodo não encontrado.');
+      return;
+    }
+    let next;
+    try {
+      next = change(session);
+    } catch (e) {
+      showLibraryMsg(
+        'error',
+        e instanceof Error ? e.message : 'Não foi possível atualizar o projeto.'
+      );
+      return;
+    }
+    if (live?.id === sessionId) {
+      const switched = next.activeProjectId !== live.activeProjectId;
+      store.setState({
+        session: next,
+        ...(switched
+          ? {
+              stepIndex: 0,
+              guideListSubview: 'menu',
+              proPendingAction: null,
+              proActiveCreationQueue: null,
+            }
+          : {}),
+      });
+      const saved = api.persist();
+      if (!saved?.ok) {
+        banners.showStorageError(saved?.error || 'Não foi possível salvar.');
+        return;
+      }
+      api.renderIntake();
+    } else {
+      const saved = ctx.storage.upsertSessionInLibrary(next);
+      if (!saved.ok) {
+        banners.showStorageError(saved.error || 'Não foi possível salvar.');
+        return;
+      }
+      store.setState({ library: ctx.storage.loadLibrary() });
+    }
+    renderLibraryPanel();
+  }
+
+  /**
+   * @param {string|null} sessionId
+   */
+  function openRoomForNewProject(sessionId) {
+    if (!sessionId) return;
+    if (api.prepareLeaveMeasure?.().blocked) return;
+    intakeDraft.persistIntakeDraftNow();
+    if (getSession()?.id !== sessionId) {
+      const opened = library.openLibrarySession(sessionId);
+      if (!opened.ok) {
+        banners.showStorageError(opened.error);
+        return;
+      }
+      closePhotoAnnotator();
+      api.resetIllustratedReportState?.();
+    }
+    api.renderIntake();
+    api.closeHomeView();
+    const details = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+    if (details) details.open = true;
+    $('survey-project-new-name')?.focus();
   }
 
   function openLibrarySession(id) {
@@ -962,12 +1232,7 @@ export function createLibraryUi(api) {
     const projectKind =
       kindRaw && kindRaw !== 'room' && typeof kindRaw === 'string' ? kindRaw : 'room';
     const modeRaw = projectOpts.guideViewMode;
-    const guideViewMode =
-      projectKind !== 'room'
-        ? 'list'
-        : modeRaw === 'pro'
-          ? 'pro'
-          : 'list';
+    const guideViewMode = projectKind !== 'room' ? 'list' : modeRaw === 'pro' ? 'pro' : 'list';
     let withName = setRoomName(
       {
         ...fresh,

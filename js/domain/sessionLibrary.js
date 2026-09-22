@@ -11,6 +11,7 @@ import { mergeMeasureRevisions } from './measureConflicts.js';
 import { hydrateSession } from './session.js';
 import { STORAGE_KEY, LEGACY_SESSION_STORAGE_KEY, parseSessionFile } from './sessionFile.js';
 import { mergeSessionBodies } from './sessionMerge.js';
+import { normalizeProjectState } from './surveyProjects.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { t } from './i18n.js';
 import { WORK_NAME_MAX, clampSurveyText } from './textLimits.js';
@@ -58,11 +59,18 @@ export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
  *   projectId?: string,
  *   projectName?: string,
  *   surveyProjectCount?: number,
+ *   surveyProjects?: Array<{ id: string, name: string, kind: string, archived: boolean }>,
  * }} LibraryEntry
+ *
+ * @typedef {{
+ *   id: string,
+ *   name: string,
+ * }} LibraryWork
  *
  * @typedef {{
  *   activeId: string|null,
  *   entries: LibraryEntry[],
+ *   projects?: LibraryWork[],
  * }} SessionLibrary
  *
  * @typedef {{
@@ -139,12 +147,19 @@ export function entryFromSession(session) {
   // Historical index projectId/projectName identify the work. workId/workName
   // are its portable snapshot, distinct from the session's surveyProjects.
   const measureCount = countFilledMeasures(session?.measures);
+  const surveyProjects = normalizeProjectState(session).surveyProjects.map((p) => ({
+    id: p.id,
+    name: p.name,
+    kind: p.kind,
+    archived: p.archived === true,
+  }));
   return {
     id: session.id,
     ...(session.workId
       ? { projectId: session.workId, projectName: session.workName || session.workId }
       : {}),
-    surveyProjectCount: (session.surveyProjects || []).filter((p) => !p.archived).length,
+    surveyProjectCount: surveyProjects.filter((p) => !p.archived).length,
+    surveyProjects,
     title: deriveSessionTitle(session),
     profileId: session.surveyScope?.profileId || session.roomType || 'generic',
     updatedAt: new Date().toISOString(),
@@ -177,6 +192,12 @@ export function createProjectId() {
 export function listProjects(library) {
   /** @type {Map<string, LibraryProjectSummary>} */
   const byId = new Map();
+  for (const project of library?.projects || []) {
+    const id = typeof project?.id === 'string' ? project.id.trim() : '';
+    if (!id) continue;
+    const name = typeof project?.name === 'string' ? project.name.trim() : '';
+    byId.set(id, { id, name: name || id, count: 0 });
+  }
   for (const e of library?.entries || []) {
     const id = typeof e?.projectId === 'string' ? e.projectId.trim() : '';
     if (!id) continue;
@@ -198,13 +219,23 @@ export function listProjects(library) {
  * Agrupa entradas por projeto. Entradas sem projectId caem em "Sem projeto"
  * (projectId null).
  * @param {LibraryEntry[]|null|undefined} entries
- * @param {{ noProjectLabel?: string }} [opts]
+ * @param {{ noProjectLabel?: string, projects?: Array<{ id?: string, name?: string }> }} [opts]
  * @returns {LibraryProjectGroup[]}
  */
 export function groupEntriesByProject(entries, opts = {}) {
   const noProjectLabel = opts.noProjectLabel || NO_PROJECT_LABEL;
   /** @type {Map<string, LibraryProjectGroup>} */
   const groups = new Map();
+  for (const project of opts.projects || []) {
+    const id = typeof project?.id === 'string' ? project.id.trim() : '';
+    if (!id) continue;
+    const name = typeof project?.name === 'string' ? project.name.trim() : '';
+    groups.set(id, {
+      projectId: id,
+      projectName: name || id,
+      entries: [],
+    });
+  }
   for (const e of entries || []) {
     if (!e?.id) continue;
     const pid = typeof e.projectId === 'string' && e.projectId.trim() ? e.projectId.trim() : null;
@@ -243,20 +274,49 @@ export function groupEntriesByProject(entries, opts = {}) {
  * @param {Storage|null} [store]
  * @returns {SessionLibrary}
  */
+/**
+ * Obras explícitas mais as que ainda só existem no vínculo dos cômodos.
+ * Uma obra sem cômodo permanece.
+ * @param {unknown} raw
+ * @param {LibraryEntry[]} entries
+ */
+function normalizeProjects(raw, entries) {
+  /** @type {Map<string, { id: string, name: string }>} */
+  const byId = new Map();
+  const list = Array.isArray(raw) ? raw : [];
+  for (const item of list) {
+    const id = typeof item?.id === 'string' ? item.id.trim() : '';
+    if (!id) continue;
+    const name = typeof item?.name === 'string' ? item.name.trim() : '';
+    byId.set(id, { id, name: name || id });
+  }
+  for (const entry of entries || []) {
+    const id = typeof entry?.projectId === 'string' ? entry.projectId.trim() : '';
+    if (!id) continue;
+    const name = typeof entry?.projectName === 'string' ? entry.projectName.trim() : '';
+    const prev = byId.get(id);
+    if (!prev) byId.set(id, { id, name: name || id });
+    else if (name) prev.name = name;
+  }
+  return [...byId.values()];
+}
+
 export function loadLibrary(store) {
   const local = resolveStore(store);
-  if (!local) return { activeId: null, entries: [] };
+  if (!local) return { activeId: null, entries: [], projects: [] };
   try {
     const raw = local.getItem(LIBRARY_KEY);
-    if (!raw) return { activeId: null, entries: [] };
+    if (!raw) return { activeId: null, entries: [], projects: [] };
     const data = JSON.parse(raw);
-    if (!data || typeof data !== 'object') return { activeId: null, entries: [] };
+    if (!data || typeof data !== 'object') return { activeId: null, entries: [], projects: [] };
+    const entries = Array.isArray(data.entries) ? data.entries.filter((e) => e && e.id) : [];
     return {
       activeId: typeof data.activeId === 'string' ? data.activeId : null,
-      entries: Array.isArray(data.entries) ? data.entries.filter((e) => e && e.id) : [],
+      entries,
+      projects: normalizeProjects(data.projects, entries),
     };
   } catch {
-    return { activeId: null, entries: [] };
+    return { activeId: null, entries: [], projects: [] };
   }
 }
 
@@ -273,6 +333,7 @@ function saveLibrary(lib, store) {
       JSON.stringify({
         activeId: lib.activeId || null,
         entries: lib.entries || [],
+        projects: Array.isArray(lib.projects) ? lib.projects : [],
       })
     );
     return { ok: true };
@@ -530,7 +591,11 @@ function writeSessionToLibrary(session, store, opts = {}) {
     // Save normal/multi-aba: writer vence escalares, medidas são reconciliadas.
     const existing = loadSessionById(session.id, local);
     if (!existing && local.getItem(sessionStorageKey(session.id))) {
-      return { ok: false, error: 'A versão armazenada não pôde ser lida. Recarregue a mídia antes de salvar; o documento existente foi preservado.' };
+      return {
+        ok: false,
+        error:
+          'A versão armazenada não pôde ser lida. Recarregue a mídia antes de salvar; o documento existente foi preservado.',
+      };
     }
     if (existing && existing.id === session.id) {
       const merged = mergeSessionBodies(existing, session, {
@@ -592,6 +657,7 @@ function writeSessionToLibrary(session, store, opts = {}) {
     entries: [entry, ...others].sort((a, b) =>
       String(b.updatedAt).localeCompare(String(a.updatedAt))
     ),
+    projects: lib.projects || [],
   };
   const saved = saveLibrary(next, local);
   if (!saved.ok) return { ok: false, error: saved.error };
@@ -857,8 +923,7 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
   const pid = typeof projectId === 'string' ? projectId.trim() : '';
-  const pname =
-    typeof projectName === 'string' ? clampSurveyText(projectName, WORK_NAME_MAX) : '';
+  const pname = typeof projectName === 'string' ? clampSurveyText(projectName, WORK_NAME_MAX) : '';
   const now = new Date().toISOString();
   const entries = (lib.entries || []).map((e) => {
     if (e.id !== id) {
@@ -888,7 +953,14 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
       updatedAt: now,
     };
   });
-  const next = { ...lib, entries };
+  const projects = Array.isArray(lib.projects) ? lib.projects.map((p) => ({ ...p })) : [];
+  if (pid) {
+    const name = pname || projects.find((p) => p.id === pid)?.name || pid;
+    const index = projects.findIndex((p) => p.id === pid);
+    if (index >= 0) projects[index] = { id: pid, name };
+    else projects.push({ id: pid, name });
+  }
+  const next = { ...lib, entries, projects };
   saveLibrary(next, local);
   return next;
 }
@@ -910,7 +982,45 @@ export function renameLibraryProject(projectId, projectName, store) {
   const entries = (lib.entries || []).map((e) =>
     e.projectId === pid ? { ...e, projectName: pname, updatedAt: now } : e
   );
-  const next = { ...lib, entries };
+  const projects = Array.isArray(lib.projects) ? lib.projects.map((p) => ({ ...p })) : [];
+  if (pid) {
+    const name = pname || projects.find((p) => p.id === pid)?.name || pid;
+    const index = projects.findIndex((p) => p.id === pid);
+    if (index >= 0) projects[index] = { id: pid, name };
+    else projects.push({ id: pid, name });
+  }
+  const next = { ...lib, entries, projects };
+  saveLibrary(next, local);
+  return next;
+}
+
+/**
+ * Regista a obra mesmo antes do primeiro cômodo.
+ * @param {string} projectId
+ * @param {string} projectName
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function ensureLibraryProject(projectId, projectName, store) {
+  return setLibraryEntryProject('', projectId, projectName, store);
+}
+
+/**
+ * Remove uma obra vazia. Com cômodos ligados, não altera nada.
+ * @param {string} projectId
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function deleteLibraryProject(projectId, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const pid = String(projectId || '').trim();
+  if (!pid) return lib;
+  if ((lib.entries || []).some((e) => e.projectId === pid)) return lib;
+  const next = {
+    ...lib,
+    projects: (lib.projects || []).filter((p) => p.id !== pid),
+  };
   saveLibrary(next, local);
   return next;
 }
@@ -931,7 +1041,7 @@ export function deleteSessionFromLibrary(id, store) {
   const lib = loadLibrary(local);
   const entries = lib.entries.filter((e) => e.id !== id);
   const activeId = lib.activeId === id ? entries[0]?.id || null : lib.activeId;
-  const next = { activeId, entries };
+  const next = { ...lib, activeId, entries };
   saveLibrary(next, local);
   if (activeId) {
     setActiveSessionId(activeId, local);
@@ -1143,7 +1253,7 @@ export function reindexOrphanSessionBodies(store) {
   }
 
   backupLibraryIndex(before, local, 'before_reindex');
-  const next = { activeId, entries };
+  const next = { activeId, entries, projects: before.projects || [] };
   const saved = saveLibrary(next, local);
   if (!saved.ok) {
     return {

@@ -9,6 +9,9 @@ import {
   entryFromSession,
   setLibraryEntryProject,
   renameLibraryProject,
+  deleteSessionFromLibrary,
+  ensureLibraryProject,
+  deleteLibraryProject,
   listProjects,
   groupEntriesByProject,
   reindexOrphanSessionBodies,
@@ -294,5 +297,54 @@ describe('F6 library projects', () => {
     assert.equal(groups.length, 1);
     assert.equal(groups[0].projectId, null);
     assert.equal(groups[0].projectName, NO_PROJECT_LABEL);
+  });
+
+  it('excluir um cômodo não apaga a obra nem os outros cômodos', () => {
+    const store = mockStorage();
+    const kitchen = setBasicDescription(createSession(), 'Cozinha');
+    const living = setBasicDescription(createSession(), 'Sala');
+    saveSessionToLibrary(kitchen, store);
+    saveSessionToLibrary(living, store);
+    const pid = createProjectId();
+    setLibraryEntryProject(kitchen.id, pid, 'Casa Silva', store);
+    setLibraryEntryProject(living.id, pid, 'Casa Silva', store);
+
+    const afterOne = deleteSessionFromLibrary(kitchen.id, store);
+    assert.equal(afterOne.library.entries.length, 1);
+    assert.equal(afterOne.library.entries[0].id, living.id);
+    assert.equal(afterOne.library.entries[0].projectId, pid);
+    assert.ok(afterOne.library.projects.some((p) => p.id === pid && p.name === 'Casa Silva'));
+    const stillThere = groupEntriesByProject(afterOne.library.entries, {
+      projects: afterOne.library.projects,
+    }).find((g) => g.projectId === pid);
+    assert.equal(stillThere.entries.length, 1);
+    assert.equal(stillThere.entries[0].id, living.id);
+
+    const afterLast = deleteSessionFromLibrary(living.id, store);
+    assert.equal(afterLast.library.entries.length, 0);
+    assert.ok(afterLast.library.projects.some((p) => p.id === pid));
+    const empty = groupEntriesByProject(afterLast.library.entries, {
+      projects: afterLast.library.projects,
+    }).find((g) => g.projectId === pid);
+    assert.ok(empty);
+    assert.equal(empty.entries.length, 0);
+    assert.equal(empty.projectName, 'Casa Silva');
+
+    const removed = deleteLibraryProject(pid, store);
+    assert.equal(
+      removed.projects.some((p) => p.id === pid),
+      false
+    );
+  });
+
+  it('ensureLibraryProject cria a obra antes do primeiro cômodo', () => {
+    const store = mockStorage();
+    const lib = ensureLibraryProject('proj_vazia', 'Obra vazia', store);
+    assert.equal(lib.entries.length, 0);
+    const group = groupEntriesByProject(lib.entries, { projects: lib.projects }).find(
+      (g) => g.projectId === 'proj_vazia'
+    );
+    assert.equal(group.projectName, 'Obra vazia');
+    assert.equal(group.entries.length, 0);
   });
 });

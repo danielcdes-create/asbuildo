@@ -347,7 +347,13 @@ export async function createMongoStore(opts = {}) {
       .find({ projectId }, { projection: { body: 0 }, ...mongoOpts })
       .toArray();
     if (docs.length === 0) {
-      await projects.deleteOne({ _id: projectId }, mongoOpts);
+      const previous = await projects.findOne({ _id: projectId }, mongoOpts);
+      if (!previous) return;
+      await projects.replaceOne(
+        { _id: projectId },
+        { ...previous, roomCount: 0, rooms: [], updatedAt: new Date() },
+        mongoOpts
+      );
       return;
     }
     const name =
@@ -387,7 +393,13 @@ export async function createMongoStore(opts = {}) {
       });
     }
     const stale = await projects.find({ _id: { $nin: [...seen] } }, mongoOpts).toArray();
-    for (const p of stale) await projects.deleteOne({ _id: p._id }, mongoOpts);
+    for (const project of stale) {
+      await projects.replaceOne(
+        { _id: project._id },
+        { ...project, roomCount: 0, rooms: [], updatedAt: new Date() },
+        mongoOpts
+      );
+    }
   }
 
   async function listSnapshots() {

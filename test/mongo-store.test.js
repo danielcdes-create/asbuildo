@@ -336,9 +336,40 @@ describe('mongo-store CRUD', () => {
     assert.equal(entry.projectId, 'proj_keep');
     assert.equal(entry.projectName, 'Obra Keep');
     const projects = await store.db.collection('projects').find({}).toArray();
-    assert.equal(projects.length, 1);
-    assert.equal(projects[0]._id, 'proj_keep');
-    assert.equal(projects[0].roomCount, 1);
+    const kept = projects.find((p) => p._id === 'proj_keep');
+    assert.ok(kept);
+    assert.equal(kept.roomCount, 1);
+  });
+
+  it('excluir um cômodo mantém a obra e o cômodo irmão', async () => {
+    const db = memoryDb({ transactional: true });
+    const store = revisionAwareStore(await createMongoStore({ db }));
+    const kitchen = { ...createSession(), roomName: 'Cozinha' };
+    const living = { ...createSession(), roomName: 'Sala' };
+    const first = await store.putSession(buildSessionFile(kitchen), {
+      libraryMeta: { title: 'Cozinha', projectId: 'proj_casa', projectName: 'Casa Silva' },
+    });
+    assert.equal(first.ok, true, first.error);
+    const second = await store.putSession(buildSessionFile(living), {
+      libraryMeta: { title: 'Sala', projectId: 'proj_casa', projectName: 'Casa Silva' },
+    });
+    assert.equal(second.ok, true, second.error);
+    const del = await store.deleteSession(kitchen.id);
+    assert.equal(del.ok, true);
+    const lib = await store.readLibrary();
+    assert.deepEqual(
+      lib.entries.map((e) => e.id),
+      [living.id]
+    );
+    assert.equal(lib.entries[0].projectId, 'proj_casa');
+    const project = await store.db.collection('projects').findOne({ _id: 'proj_casa' });
+    assert.equal(project.name, 'Casa Silva');
+    assert.equal(project.roomCount, 1);
+    await store.deleteSession(living.id);
+    const empty = await store.db.collection('projects').findOne({ _id: 'proj_casa' });
+    assert.equal(empty.roomCount, 0);
+    assert.deepEqual(empty.rooms, []);
+    assert.equal(empty.name, 'Casa Silva');
   });
 
   it('trocar de obra reconstrói o projeto antigo e o novo', async () => {
@@ -353,7 +384,9 @@ describe('mongo-store CRUD', () => {
     assert.equal(moved.ok, true, moved.error);
     const oldDoc = await store.db.collection('projects').findOne({ _id: 'proj_old_room' });
     const newDoc = await store.db.collection('projects').findOne({ _id: 'proj_new_room' });
-    assert.equal(oldDoc, null);
+    assert.equal(oldDoc.roomCount, 0);
+    assert.deepEqual(oldDoc.rooms, []);
+    assert.equal(oldDoc.name, 'Obra Velha');
     assert.equal(newDoc.roomCount, 1);
     assert.equal(newDoc.name, 'Obra Nova');
   });

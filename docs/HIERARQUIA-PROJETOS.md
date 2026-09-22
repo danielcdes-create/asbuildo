@@ -6,7 +6,7 @@ Implementado em 2026-09-16. A ajuda `?`, o guia de campo e este contrato descrev
 
 - **Obra**: agrupamento do imóvel. O índice local e o envelope Mongo mantêm os nomes internos históricos `projectId/projectName` para a obra. Não representam os novos projetos de coleta. A sessão transporta `workId/workName` como identificação da obra para backup e exportação; o índice local é a autoridade de associação ao abrir/salvar um item existente.
 - **Local**: uma sessão com ID estável, `roomName` e `locationKind: room | work`. `room` pode ser cômodo ou área integrada. `work` é uma **coleta geral do imóvel**, sem ambientes separados (rótulo na UI: “Nome desta coleta”). Não agrega nem mescla outras sessões automaticamente.
-- **Projeto de coleta**: registro em `surveyProjects`, com ID estável, nome, objetivo imutável (`room`, `niche`, `wall`, `sink`, `curtain`, `blind`), notas, vãos, obstáculos, condição de forro, instalação e data de atualização. `activeProjectId` deve apontar a um projeto não arquivado desta sessão. `whole` é o levantamento completo e não pode ser arquivado. O objetivo é escolhido já no primeiro projeto (Escopo e diálogo Novo cômodo); um alvo extra usa “+ Novo projeto neste local”.
+- **Projeto de coleta**: registro em `surveyProjects`, com ID estável, nome, objetivo imutável (`room`, `niche`, `wall`, `sink`, `curtain`, `blind`), notas, vãos, obstáculos, condição de forro, instalação e data de atualização. `activeProjectId` deve apontar a um projeto não arquivado desta sessão. `whole` é o levantamento completo e não pode ser arquivado. O objetivo é escolhido já no primeiro projeto (Escopo e diálogo Novo cômodo); um alvo extra usa “+ Novo projeto neste local”. A lista **Projetos deste local**, no Escopo, e a lista sob cada cômodo na obra abrem, arquivam e restauram cada projeto. Arquivar um projeto não remove o cômodo, os projetos irmãos nem a obra.
 
 ## Medidas, fotos e isolamento
 
@@ -22,7 +22,7 @@ Medidas compartilhadas são exibidas para consulta, sem cópias entre projetos. 
 
 ## Persistência e conflito
 
-Schema de sessão 9. Hidratação valida tipo, identidade, quantidade e referências; entrada inválida não cria um projeto ativo órfão. Merge faz união por ID, preserva criações independentes e escolhe a versão mais recente do registro, com desempate determinístico. Não há merge campo a campo das configurações de um mesmo projeto. Arquivamento participa da versão e não apaga evidências. A restauração é explícita pelo seletor.
+Schema de sessão 9. Hidratação valida tipo, identidade, quantidade e referências; entrada inválida não cria um projeto ativo órfão. Merge faz união por ID, preserva criações independentes e escolhe a versão mais recente do registro, com desempate determinístico. Não há merge campo a campo das configurações de um mesmo projeto. Arquivamento participa da versão e não apaga evidências. A restauração é explícita pelo seletor ou pelo botão Restaurar. O índice do cômodo guarda id, nome, objetivo e arquivamento para a lista da obra.
 
 JSON de sessão/backup, IndexedDB de mídia e split/join Mongo mantêm os identificadores. Projetos estão dentro do corpo da sessão, não em uma nova coleção. A tabela de medidas dos relatórios usa o projeto ativo; JSON completo guarda todos. Exportações incluem nome/ID do projeto e contexto do local. Exclusão do local continua removendo o conjunto local de projetos; arquivamento de um projeto preserva tudo.
 

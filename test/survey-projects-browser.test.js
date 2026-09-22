@@ -151,3 +151,101 @@ test('Novo cômodo already asks for the survey purpose on the first project', as
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('home administers several projects without removing the room or the work', async () => {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    await page.route('**/js/app.js', (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
+      })
+    );
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.waitForFunction(() => window.projectTest);
+    await page.evaluate(async () => {
+      const { ctx, ui } = window.projectTest;
+      const { createSession } = await import('/js/domain/session.js');
+      const { addSurveyProject } = await import('/js/domain/surveyProjects.js');
+      const { saveSessionToLibrary, setLibraryEntryProject } =
+        await import('/js/domain/sessionLibrary.js');
+      let suite = {
+        ...createSession(),
+        roomName: 'Suíte',
+        workId: 'proj_casa',
+        workName: 'Casa Silva',
+      };
+      suite = addSurveyProject(suite, { name: 'Nicho esquerdo', kind: 'niche' });
+      suite = addSurveyProject(suite, { name: 'Nicho direito', kind: 'niche' });
+      const kitchen = {
+        ...createSession(),
+        roomName: 'Cozinha',
+        workId: 'proj_casa',
+        workName: 'Casa Silva',
+      };
+      ctx.store.setState({ session: suite });
+      ui.persist();
+      saveSessionToLibrary(kitchen);
+      setLibraryEntryProject(suite.id, 'proj_casa', 'Casa Silva');
+      setLibraryEntryProject(kitchen.id, 'proj_casa', 'Casa Silva');
+      ui.renderIntake();
+      document.getElementById('onboarding-dialog')?.close?.();
+    });
+    await page.click('#btn-open-home');
+    await page.waitForSelector('#panel-home:not(.hidden)');
+    const work = page.locator('.library-project-group', { hasText: 'Casa Silva' });
+    await work.waitFor();
+    const suite = work.locator('.library-card', { hasText: 'Suíte' });
+    const kitchen = work.locator('.library-card', { hasText: 'Cozinha' });
+    assert.equal(
+      await suite.locator('.library-open-survey', { hasText: 'Nicho esquerdo' }).count(),
+      1
+    );
+    assert.equal(
+      await suite.locator('.library-open-survey', { hasText: 'Nicho direito' }).count(),
+      1
+    );
+    assert.equal(await kitchen.count(), 1);
+    page.once('dialog', (dialog) => dialog.accept());
+    await suite
+      .locator('.library-survey-project', { hasText: 'Nicho esquerdo' })
+      .locator('.library-archive-survey')
+      .click();
+    await suite.locator('.library-restore-survey').waitFor();
+    assert.match(await work.locator('.library-project-name').innerText(), /Casa Silva/);
+    assert.equal(await kitchen.count(), 1);
+    assert.equal(await suite.count(), 1);
+    assert.equal(
+      await suite
+        .locator('.library-survey-project', { hasText: 'Nicho direito' })
+        .locator('.library-archive-survey')
+        .count(),
+      1
+    );
+    assert.equal(await work.locator('.library-delete-project').count(), 0);
+    await suite.locator('.library-open-survey', { hasText: 'Nicho direito' }).click();
+    await page.waitForSelector('#panel-intake:not(.hidden)');
+    assert.match(await page.locator('#survey-project-name').inputValue(), /Nicho direito/);
+    assert.equal(
+      await page.locator('.survey-project-roster-row', { hasText: 'Nicho esquerdo' }).count(),
+      1
+    );
+    await page.click('#btn-open-home');
+    await page.waitForSelector('#panel-home:not(.hidden)');
+    await page
+      .locator('.library-card', { hasText: 'Suíte' })
+      .locator('.library-add-survey')
+      .click();
+    await page.waitForSelector('#survey-project-create[open]');
+    assert.equal(await page.locator('#survey-project-new-name').isVisible(), true);
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

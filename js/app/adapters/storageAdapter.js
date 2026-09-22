@@ -14,6 +14,8 @@ import {
   renameLibraryEntry,
   setLibraryEntryProject,
   renameLibraryProject,
+  ensureLibraryProject,
+  deleteLibraryProject,
   listProjects,
   groupEntriesByProject,
   createProjectId,
@@ -57,6 +59,9 @@ export function createStorageAdapter(deps = {}) {
       setLibraryEntryProject(id, projectId, projectName, store ?? local),
     renameLibraryProject: (projectId, projectName, store) =>
       renameLibraryProject(projectId, projectName, store ?? local),
+    ensureLibraryProject: (projectId, projectName, store) =>
+      ensureLibraryProject(projectId, projectName, store ?? local),
+    deleteLibraryProject: (projectId, store) => deleteLibraryProject(projectId, store ?? local),
     listProjects: (library) => listProjects(library ?? loadLibrary(local)),
     groupEntriesByProject: (entries, opts) => groupEntriesByProject(entries, opts),
     createProjectId: () => createProjectId(),

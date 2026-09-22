@@ -314,7 +314,10 @@ def build():
     story.append(Spacer(1, 3 * mm))
     story.append(
         p(
-            "<b>Projetos específicos:</b> em <b>+ Novo projeto neste local</b>, informe nome e objetivo. "
+            "<b>Projetos específicos:</b> a lista <b>Projetos deste local</b> abre, arquiva ou restaura cada alvo. "
+            "Em <b>+ Novo projeto neste local</b>, informe nome e objetivo. "
+            "Arquivar um projeto não apaga o cômodo, a obra nem os outros projetos. "
+            "Na tela Projetos, a mesma lista fica sob o cômodo. "
             "Nicho coleta larguras, alturas, profundidades, esquadro, prumo e rodapé. Parede coleta "
             "o trecho. Sob pia acrescenta face inferior da pedra, cuba, sifão, tubos e apoios. "
             "Cortina/persiana inclui pé-direito, vãos, obstáculos e espaços de fixação e recolhimento. "
@@ -332,8 +335,9 @@ def build():
         "pede nova conferência. A revisão cobra os pontos do projeto, sem exigir a planta inteira."
     ))
     story.append(p(
-        "<b>Retomar e revisar:</b> selecione o projeto salvo. Arquivar preserva leituras e fotos; "
-        "selecionar um arquivado restaura-o. Fotos amplas e medidas do local são compartilhadas; "
+        "<b>Retomar e revisar:</b> selecione o projeto salvo. Arquivar preserva leituras e fotos "
+        "e mantém o cômodo, a obra e os outros projetos; Restaurar ou selecionar um arquivado devolve-o. "
+        "Fotos amplas e medidas do local são compartilhadas; "
         "cada alvo tem medidas próprias. Confira as medidas compartilhadas novamente após alterações. "
         "JSON de sessão guarda todos os projetos; a tabela exportada usa o projeto ativo. "
         "No editor, <b>Associar parede ou projeto</b> oferece a frente do alvo; calibre com "
