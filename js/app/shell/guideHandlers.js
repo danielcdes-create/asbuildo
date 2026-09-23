@@ -1,4 +1,5 @@
 import { formatLinear } from '../../domain/units.js';
+import { formatSafeReadingLine } from '../../domain/export.js';
 import { proWallForMeasure } from '../../domain/proSequence.js';
 import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
 // @ts-check
@@ -203,7 +204,7 @@ export function createGuideHandlers(api) {
       box.innerHTML = `
       <div class="value">${escapeHtml(labeled)}</div>
       <div><strong>${escapeHtml(t('guide.final.asBuilt', loc))}</strong> ${escapeHtml(method)} → ${fmt(entry.asBuiltMm)}</div>
-      <div><strong>${escapeHtml(t('guide.final.safe', loc))}</strong> ${formatLinear(entry.safeMm, { ...getSession().settings, applyPrecision: false })}</div>
+      <div>${escapeHtml(formatSafeReadingLine(entry, step?.id || '', getSession().settings, loc))}</div>
       <div><strong>${escapeHtml(t('guide.final.stats', loc))}</strong> ${escapeHtml(formatTripleStats(entry, s.settings))}</div>
       ${spatialNote}`;
     }

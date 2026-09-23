@@ -145,7 +145,7 @@ Código principal: `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `sc
 
 Fotos cotadas foram introduzidas no schema 7; projetos elevaram o schema da sessão para 9. O DDL é uma versão independente.
 
-A implementação de fotos cotadas amplia o conjunto para oito coleções. `sessionTombstones` guarda exclusões permanentes; `measurementPhotoJobs` guarda apenas o journal de geração; `sessionMutationGuards` serializa mutações do namespace na mesma transação, inclusive upload anterior à criação da sessão. Não contém comandos BLE ou credenciais. O raster transitório de IA permanece em arquivo privado no servidor.
+A implementação de fotos cotadas amplia o conjunto para nove coleções. `sessionTombstones` guarda exclusões permanentes; `measurementPhotoJobs` guarda apenas o journal de geração; `sessionMutationGuards` serializa mutações do namespace na mesma transação, inclusive upload anterior à criação da sessão. Não contém comandos BLE ou credenciais. O raster transitório de IA permanece em arquivo privado no servidor.
 
 `media` reconhece `measurementOriginal` e `measurementImagine`, com hash imutável, assetId e estado staged/committed. As cotas, referências e evidências da aquisição permanecem no corpo da sessão. `serverRevision`/`expectedServerRevision` controlam concorrência; clientes antigos não podem substituir documentos com dados novos sem informar a revisão. O envelope informa disponibilidade de mídia, inclusive pending deliberado.
 

@@ -21,7 +21,8 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto; DXF R12 planta LINE |
 | Pro | Inserir parede a meio (`insertProWallAfter`) |
 | Auditoria 21/09 | C01 status de ofício, C02 nome desta coleta, C03 `adopted_value_mm`, C04 README desenhos, C05 fila do D3 |
-| Nota dimensional | Itens 1–12 e bloco posterior (plano da grade, grau A–D, giro da folha, cantos do rebaixo). **NT-MEDIA continua aberto.** |
+| Nota dimensional | Itens 1–12 e bloco posterior (plano da grade, grau A–D, giro da folha, cantos do rebaixo). **NT-MEDIA continua aberto.** Os itens 1–12 da avaliação não se riscam. |
+| Convergência 23/09 | **K01** largura fora do vão/teto sem recolhimento finito não publica mm; **K02** ocupação mostra o máximo ao lado do mínimo legado; **K03** `insufficient_data` não afirma divergência; **K04** frase do residual e nove coleções. |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
@@ -35,7 +36,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 
 ## 1. Fila de código (do mais útil em campo para o mais raro)
 
-Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/2026. Não misturar com D3/A11Y.
+Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechados. Não misturar com D3/A11Y.
 
 ### R1 — Integridade Pro e sync (P3 da ata total) — ✅ 19/09/2026
 
@@ -53,6 +54,10 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/20
 | **NT-MEDIA** | X10 residual / NT-ASB-001 | Croqui Imagine da sessão `sess_1789684565338_jfga7qq` (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916`) está `missing_media` no Atlas. Bytes originais **não** estão no workspace. | Reprocessar **só** com JPEG/PNG reais do caso. Sem bytes: o finding permanece. **Proibido** inventar raster. |
 | ~~**Nota 1–12**~~ | Avaliação dimensional | Síntese do vão, fundo em seis pontos, grade pico a pico, tubo em trajetória, placa e serviço, residual da hipotenusa, cossenos, mm/m, prumo focado, corpo rígido, montagem dentro/fora, incerteza nomeada e bloco do nicho. | ✅ Domínio + testes `test/dimensional-nota-1-12.test.js`. Sem D3. O plano, o grau e o giro ficaram no bloco posterior. |
 | ~~**Nota posterior**~~ | Avaliação dimensional | Plano da grade, grau A–D do modelo nomeado, área de giro da folha e cantos da face inferior do rebaixo. | ✅ `fitReferencePlane`, `precisionGrade`, `leafSweepAreaMm2`, `listSoffitCornerRanges`. O grau não mexe em `safeMm`, corpo rígido nem `planningReady`. Sem D3. |
+| ~~**K01**~~ | Convergência 23/09 | Fora do vão e no teto, recolhimento ausente virava 0 mm e a zona podia somar a folga de 150 mm. | ✅ `criticalTreatmentSize`: largura null enquanto um recolhimento não for finito. Zero medido continua zero. `computeZoneFit` não recomenda largura com a folga padrão. |
+| ~~**K02**~~ | Convergência 23/09 | A confirmação e a coluna Seguro chamavam todo encaixe de mínimo; o relatório do obstáculo manda usar o máximo. | ✅ `safeMm` permanece o mínimo. Confirmação, revisão e ajuda mostram o máximo de ocupação ao lado. Relatório em recoleta repete a frase, sem adoptar valor. |
+| ~~**K03**~~ | Convergência 23/09 | Residual 0 mm com pontos ou plano por confirmar dizia que as diagonais não coincidem. | ✅ `insufficient_data` pede confirmação. A frase de divergência fica no `fail` acima de 15 mm. |
+| ~~**K04**~~ | Convergência 23/09 | A avaliação dizia que residual grande não fica `fail`. O modelo Mongo dizia oito coleções. | ✅ Frase do residual e contagem das nove coleções. Itens 1–12 da avaliação não riscados. |
 
 ### R3 — Opcionais da remediação 19/09 — ✅ 19/09/2026
 
@@ -86,4 +91,4 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/20
 
 ## 4. Fora desta lista
 
-Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N26 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15 / X07b / X12b.
+Pavimento, S3, Mongoose, Decimal128, IFC, CRDT, Funnel, D3 (código), A11Y humana como tarefa de engenharia, reabrir A01–A12 / H11–H15 / N1–N26 / X11 / X10-DDL / X12-strip / X05 / X07-fail / X01–X03 / X13 / X06 / X16 / X15 / X07b / X12b / K01–K04.

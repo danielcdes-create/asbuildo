@@ -321,6 +321,8 @@ def build():
             "Nicho coleta larguras, alturas, profundidades, esquadro, prumo e rodapé. Parede coleta "
             "o trecho. Sob pia acrescenta face inferior da pedra, cuba, sifão, tubos e apoios. "
             "Cortina/persiana inclui pé-direito, vãos, obstáculos e espaços de fixação e recolhimento. "
+            "Fora do vão ou no teto, a largura só existe com os dois recolhimentos medidos; "
+            "um lado ausente não vira zero e zero medido continua zero. Dentro do vão, a largura é o mínimo. "
             "Informe quantos vãos e obstáculos existem; cada ponto tem três leituras reais. "
             "Projetos locais usam o modo Medir, sem exigir o perímetro completo."
         )
@@ -630,7 +632,12 @@ def build():
                     "<b>Não</b> substitui as diagonais do ambiente",
                 ],
                 ["<b>As-built</b>", "Valor de registro (média ou mediana se outlier)"],
-                ["<b>Seguro</b>", "Mínimo das 3 leituras (móvel precisa caber)"],
+                [
+                    "<b>Seguro</b>",
+                    "Mínimo legado das 3 leituras. Em ocupação (obstáculo) a confirmação, a revisão "
+                    "e a ajuda mostram o máximo observado ao lado desse mínimo. "
+                    "O relatório manda não usar o mínimo também na recoleta, sem adoptar valor.",
+                ],
                 [
                     "<b>Spread</b>",
                     "Máx − mín; se alto → recoleta ou “Aceitar assim mesmo”",

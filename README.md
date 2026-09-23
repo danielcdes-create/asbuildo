@@ -18,7 +18,7 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA; bloco posterior da nota dimensional (plano da grade, grau A–D, giro da folha, cantos do rebaixo) feito 22/09/2026 |
+| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA. K01–K04 da convergência de 23/09 fechados. Bloco posterior da nota dimensional feito 22/09/2026 |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
@@ -234,14 +234,14 @@ asbuildo/
 ├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
-├── js/domain/            # 89 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 92 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
 ├── test/                 # 199 arquivos node:test + Playwright E2E
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (89 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (92 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

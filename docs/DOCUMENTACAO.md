@@ -629,7 +629,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 89 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 92 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -917,7 +917,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-09-02)
 
-**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA). Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
+**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA). Convergência 23/09 **K01–K04 feita**: largura fora do vão ou no teto só com os dois recolhimentos finitos; ocupação mostra o máximo ao lado do mínimo legado; `insufficient_data` da diagonal pede confirmação; frase do residual e nove coleções Mongo. Itens 1–12 da avaliação dimensional não se riscam. Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
 
 | Item | Prioridade |
 |------|------------|

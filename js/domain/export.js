@@ -86,6 +86,26 @@ import {
  * @param {string} [locale]
  * @returns {string|null}
  */
+/**
+ * Confirmação e coluna Seguro. O mínimo legado permanece `safeMm`.
+ * Ocupação (`obstacle_extent`) mostra o máximo observado ao lado, sem o substituir.
+ * @param {object|null|undefined} entry
+ * @param {string} measureId
+ * @param {object} [settings]
+ * @param {string} [locale]
+ */
+export function formatSafeReadingLine(entry, measureId, settings = {}, locale = 'pt-BR') {
+  const role = entry?.geometricRole || geometricRoleForMeasureId(measureId);
+  const cons = conservativeReferenceMm(entry, role);
+  const legacy = formatLinear(entry?.safeMm, { ...settings, applyPrecision: false });
+  const legacyLabel = t('guide.final.safe', locale);
+  if (cons.kind === 'max_observed' && cons.valueMm != null) {
+    const max = formatLinear(cons.valueMm, { ...settings, applyPrecision: false });
+    return `${legacyLabel} ${legacy}. ${t('guide.final.occupancy', locale)} ${max}.`;
+  }
+  return `${legacyLabel} ${legacy}`;
+}
+
 export function instrumentLabel(instrument, locale) {
   if (instrument === 'd9') return t('report.instrument.d9', locale);
   if (instrument === 'tape') return t('report.instrument.tape', locale);
@@ -410,6 +430,15 @@ export function exportHumanReport(session, steps) {
           ? ` ${t('report.interval', loc)} ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
       lines.push(`- ${title}: ${t('report.recollect', loc)}${band}`);
+      if (m.needsRecollect || m.status === 'recollect') {
+        const role = m.geometricRole || geometricRoleForMeasureId(step.id);
+        const cons = conservativeReferenceMm(m, role);
+        if (cons.kind === 'max_observed') {
+          lines.push(
+            `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+          );
+        }
+      }
     } else {
       const faceTag =
         m.face === 'int'

@@ -1,4 +1,3 @@
-import { formatLinear } from '../domain/units.js';
 /**
  * View do estágio revisão / export (D-P6).
  */
@@ -11,7 +10,7 @@ import { enabledModuleSet } from '../domain/profiles.js';
 import { listFloorLevelResults, listWallPlumbResults } from '../domain/audit.js';
 import { formatFloorLevelReport, formatWallPlumbReport } from '../domain/plumb.js';
 import { computeDesignDelta } from '../domain/designCompare.js';
-import { instrumentLabel } from '../domain/export.js';
+import { formatSafeReadingLine, instrumentLabel } from '../domain/export.js';
 import {
   renderPerimeterPanel,
   renderFloorPlanPanel,
@@ -258,7 +257,7 @@ export function renderReviewStage(ctx) {
       } else if (e?.asBuiltMm != null) {
         status = 'OK';
         asBuilt = fmt(e.asBuiltMm);
-        safe = formatLinear(e.safeMm, { ...s, applyPrecision: false });
+        safe = formatSafeReadingLine(e, m.id, s, session.settings?.locale);
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
       const td0 = document.createElement('td');

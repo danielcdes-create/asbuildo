@@ -452,6 +452,16 @@ function positiveStationList(values) {
     .filter((n) => Number.isFinite(n) && n > 0);
 }
 
+function rectangleDiagonalMessage(status) {
+  if (status === 'fail') {
+    return `As diagonais não coincidem com o modelo retangular de referência. Residual contra √(W²+H²) passa de ${OPENING_DIAGONAL_SPREAD_MM} mm. A verificação fica inconsistente; o tipo de visita não muda. Diagonal igual não prova esquadro.`;
+  }
+  if (status === 'insufficient_data') {
+    return 'Confirme os pontos e o plano da medição antes de comparar as diagonais com o modelo retangular. Diagonal igual não prova esquadro.';
+  }
+  return 'Hipótese retangular dentro do critério de 15 mm. Diagonal igual não prova esquadro.';
+}
+
 export function evaluateRectangleDiagonalHypothesis(input) {
   const widthStations = positiveStationList(input.widthStationsMm);
   const heightStations = positiveStationList(input.heightStationsMm);
@@ -483,12 +493,7 @@ export function evaluateRectangleDiagonalHypothesis(input) {
       severity: status === 'fail' ? 'warn' : 'info',
       criterion: `residual contra √(W²+H²) acima de ${OPENING_DIAGONAL_SPREAD_MM} mm falha a verificação; diagonal igual não prova esquadro`,
       criterionSource: 'NT-ASB-VALIDACAO-001 R07',
-      message:
-        status === 'fail'
-          ? `Residual da diagonal contra √(W²+H²) passa de ${OPENING_DIAGONAL_SPREAD_MM} mm. A verificação fica inconsistente; o tipo de visita não muda. Diagonal igual não prova esquadro.`
-          : status === 'insufficient_data'
-            ? 'As diagonais não coincidem com o modelo retangular de referência. Confirme os pontos e o plano da medição; a parede também pode ser irregular.'
-            : 'Hipótese retangular dentro do critério de 15 mm. Diagonal igual não prova esquadro.',
+      message: rectangleDiagonalMessage(status),
       nextAction:
         status === 'fail'
           ? 'rever_diagonais_e_estacoes'
@@ -1040,8 +1045,7 @@ export function collectRuleResults(session) {
           severity: 'info',
           criterion: 'pontos e plano confirmados',
           criterionSource: 'NT-ASB-VALIDACAO-001 R07',
-          message:
-            'As diagonais não coincidem com o modelo retangular de referência. Confirme os pontos e o plano da medição; a parede também pode ser irregular.',
+          message: rectangleDiagonalMessage('insufficient_data'),
           nextAction: 'confirmar_pontos_e_plano',
         })
       );

@@ -665,8 +665,12 @@ const STATIC_STRINGS = {
     'en-US': 'As-built (actual):',
   },
   'guide.final.safe': {
-    'pt-BR': 'Seguro / encaixe (mínimo):',
-    'en-US': 'Safe / fit (minimum):',
+    'pt-BR': 'Seguro (mínimo legado):',
+    'en-US': 'Safe (legacy minimum):',
+  },
+  'guide.final.occupancy': {
+    'pt-BR': 'Referência de ocupação (máximo observado):',
+    'en-US': 'Occupancy reference (observed maximum):',
   },
   'guide.final.stats': { 'pt-BR': 'Estatísticas:', 'en-US': 'Statistics:' },
   'guide.msg.missingCustomLabel': {
@@ -1264,9 +1268,9 @@ const STATIC_STRINGS = {
   },
   'settings.tripleRuleInfo': {
     'pt-BR':
-      'Regra das 3 leituras (sempre ligada): registra média, mínima e máxima. As-built = média (mediana se outlier). Seguro / encaixe = mínimo. Spread > tolerância → recoleta.',
+      'Regra das 3 leituras (sempre ligada): registra média, mínima e máxima. As-built = média (mediana se outlier). O mínimo legado não é o encaixe de toda medida: em ocupação (obstáculo) a referência conservadora é o máximo observado. Spread > tolerância → recoleta.',
     'en-US':
-      '3-reading rule (always on): records mean, min and max. As-built = mean (median if outlier). Safe fit = min. Spread > tolerance → re-measure.',
+      '3-reading rule (always on): records mean, min and max. As-built = mean (median if outlier). The legacy minimum is not the fit of every measure: for occupancy (obstacle) the conservative reference is the observed maximum. Spread > tolerance → re-measure.',
   },
   'library.prompt.envName': {
     'pt-BR': 'Nome do ambiente (obrigatório)',

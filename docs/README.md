@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes); bloco posterior da nota dimensional feito 22/09/2026 |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes). K01–K04 fechados em 23/09/2026. Bloco posterior da nota dimensional feito 22/09/2026 |
 | [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026
@@ -33,6 +33,7 @@
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
 | [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
+| [AUDITORIA-CONVERGENCIA-2026-09-23.md](./AUDITORIA-CONVERGENCIA-2026-09-23.md) | 23/09: registo de K01–K04. Remediação no topo; achados originais intactos. Não é a fila |
 | [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md) | 2ª passagem 19/09: persistência, D2, CSV/NT-ASB, docs (N1–N20) |
 | [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md) | 3ª passagem 20/09: papel geométrico pia, Escopo duas faixas, Falta/Atenção, progresso vs checklist, planta Pro (N21–N26) |
 | [AUDITORIA-COMPLETA-2026-09-06.md](./AUDITORIA-COMPLETA-2026-09-06.md) | Ata da auditoria pós-§5 (HEAD `84f52c6`; 4 bugs de sync/IA, núcleo as-built sólido) |

@@ -706,9 +706,11 @@ export function criticalTreatmentSize(session, project) {
   const base = axes.width?.minMm ?? null;
   const left = projectStationAsBuilt(session, project, 'retraction_left');
   const right = projectStationAsBuilt(session, project, 'retraction_right');
+  const leftReady = typeof left === 'number' && Number.isFinite(left);
+  const rightReady = typeof right === 'number' && Number.isFinite(right);
   return {
     mounting,
-    widthMm: base == null ? null : roundMm(base + (left || 0) + (right || 0)),
+    widthMm: base == null || !leftReady || !rightReady ? null : roundMm(base + left + right),
     heightMm: axes.height?.minMm ?? null,
     retractionLeftMm: left,
     retractionRightMm: right,

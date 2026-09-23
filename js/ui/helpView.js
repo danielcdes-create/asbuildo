@@ -73,7 +73,7 @@ const TOPICS = [
     paragraphs: [
       'Digite a medida na unidade escolhida em Ajustes. Um número sem sufixo usa essa unidade; você também pode escrever mm, cm ou m. O app guarda o valor internamente em milímetros e mostra a unidade junto ao campo.',
       'Quando a etapa pede três leituras, siga o rótulo: Leitura 1/2/3 repete o mesmo ponto; Base/Meio/Alto ou Esquerda/Centro/Direita mede posições diferentes. Depois de preencher, o app salva o as-built, mínimo, máximo, dispersão e valor seguro.',
-      'As-built é a média, ou a mediana quando há um valor claramente fora do conjunto. Seguro é o menor valor controlante. Se a diferença ultrapassar a tolerância, o app pede recoleta. Isso não adiciona folga de fabricação ou instalação.',
+      'As-built é a média, ou a mediana quando há um valor claramente fora do conjunto. O mínimo legado é o menor valor controlante. Em ocupação (obstáculo), a referência conservadora é o máximo observado, mostrado ao lado desse mínimo. Se a diferença ultrapassar a tolerância, o app pede recoleta. Isso não adiciona folga de fabricação ou instalação.',
       'Cota de projeto é opcional e serve para comparar projeto com as-built. Ela não entra no cálculo das três leituras. Use notas para registrar face, orientação, obstáculo ou condição que ajude outra pessoa a repetir a medição.',
     ],
   },

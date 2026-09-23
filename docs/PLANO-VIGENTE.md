@@ -1,7 +1,7 @@
 # Plano vigente — Asbuildo (arquivo de fases fechadas)
 
 **Status:** histórico. **Próximo trabalho:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (consolidado 19/09/2026).  
-**D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07**. P1–P3 históricos e D-S5/Atlas fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8, N1–N10, X11/X10/X12/X05/X07/X01–X03, X13/X06/X16/X15, X07b/X12b) **remediada**. Bloco posterior da nota dimensional **fechado 22/09/2026**. Residual vivo só em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA).  
+**D2 unificação Medir fechada 19/09/2026.** **§5 coleta/UX fechado 2026-09-05.** Ata 2026-09-06 **fechada 2026-09-06.** Interiores §8 **fechado 2026-09-07.** Hierarquia espacial NT-IA-002 §9 **fechada 2026-09-07**. P1–P3 históricos e D-S5/Atlas fechados. Auditoria 19/09 (H11–H15, M10–M15, B5–B8, N1–N10, X11/X10/X12/X05/X07/X01–X03, X13/X06/X16/X15, X07b/X12b) **remediada**. Bloco posterior da nota dimensional **fechado 22/09/2026**. Convergência 23/09 **K01–K04 fechados**. Residual vivo só em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA).  
 **Este arquivo não é mais a fila de execução.** Não reabrir fases ✅ sem achado novo de campo ou pedido explícito do dono.  
 **Auditoria de origem:** AUDITORIA-PLANOS-2026-08-07 (removida do tree; só no histórico git) · revalidação 2026-09-04  
 **Guia de obra:** [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) · **Manual:** [DOCUMENTACAO.md](./DOCUMENTACAO.md) · **Dívidas:** [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)

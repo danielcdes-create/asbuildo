@@ -952,12 +952,16 @@ export function computeZoneFit(session, zone, opts = {}) {
       recommended.heightMm = null;
     } else if (
       treatment &&
-      (treatment.mounting === 'outside' || treatment.mounting === 'ceiling') &&
-      treatment.widthMm != null
+      (treatment.mounting === 'outside' || treatment.mounting === 'ceiling')
     ) {
-      controllingWidthMm = treatment.widthMm;
-      recommended.trackWidthMm = treatment.widthMm;
-      recommended.widthMm = treatment.widthMm;
+      if (treatment.widthMm != null) {
+        controllingWidthMm = treatment.widthMm;
+        recommended.trackWidthMm = treatment.widthMm;
+        recommended.widthMm = treatment.widthMm;
+      } else {
+        recommended.widthMm = null;
+        recommended.trackWidthMm = null;
+      }
       const floorClr = baseClear.floorClearanceMm ?? 15;
       if (controllingHeightMm != null) {
         recommended.dropMm = roundMm(controllingHeightMm - floorClr);

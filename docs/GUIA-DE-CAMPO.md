@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-22 (resíduo da grade, grau A–D, área varrida pela folha e cantos da face inferior do rebaixo no §3.4).
+**Atualizado:** 2026-09-23 (largura fora do vão só com os dois recolhimentos; ocupação mostra o máximo ao lado do mínimo legado).
 
 ---
 
@@ -27,6 +27,8 @@ Em **Abrangência do local**, escolha **Coleta geral do imóvel** para um levant
 No Escopo (e no diálogo **Novo cômodo**), escolha o **objetivo** já no primeiro projeto: levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana. A lista **Projetos deste local** abre, arquiva ou restaura cada alvo. **+ Novo projeto neste local** acrescenta outro. Arquivar um projeto não apaga o cômodo, a obra nem os outros projetos. Na tela Projetos, a mesma lista aparece sob o cômodo. Nicho coleta larguras, alturas e profundidades em várias posições, diagonais, prumo e rodapé; parede coleta o trecho; sob pia acrescenta face inferior da pedra, cuba, sifão, tubulações e apoios. Cortinas/persianas incluem pé-direito, largura, vãos, obstáculos e espaço para fixação/recolhimento. Informe quantos vãos e obstáculos existem; 0 significa nenhum. Cada ponto pede três leituras reais, sem copiar valores de fotos.
 
 **Forro:** indique não conferido, sem forro, forro sem cortineiro, cortineiro existente ou futuro. Forro existente pede altura até sua face inferior; cortineiro existente pede comprimento, largura e profundidade livres em várias posições. Valores futuros ficam nas notas como **PREVISTO**, com nova conferência após execução. Anote teto estrutural, suporte/ reforço confirmado ou desconhecido, comando/motor, energia e manutenção. Gesso não comprova capacidade de fixação. Marque instalação no vão, fora do vão ou no teto.
+
+Fora do vão ou no teto, a largura da cortina ou persiana só existe quando os dois recolhimentos foram medidos. Um lado ausente não vira zero. Zero medido continua zero. Dentro do vão, a largura é o mínimo observado.
 
 As fotos amplas e medidas físicas do local são compartilhadas; medidas dos alvos ficam separadas por projeto. Consulte **Medidas compartilhadas do local** e confirme após revisar. Corrigir uma leitura compartilhada pede nova conferência em outros projetos. Renomear não muda vínculos. **Arquivar** preserva os dados e deixa o cômodo, a obra e os outros projetos no lugar; **Restaurar** ou selecionar um arquivado devolve-o. JSON de sessão guarda todos os projetos; tabela de exportação usa o projeto ativo. No editor, **Associar parede ou projeto** permite calibrar a frente de um alvo usando sua largura inferior e altura à esquerda; só é válido no mesmo plano. As cotas da foto continuam estimativas.
 
@@ -195,7 +197,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **Vãos cortina** | Cortina/persiana/rolo — **não** substitui o módulo Porta |
 | **Esquadro do vão** | Diagonais 1 e 2 da porta/janela/corrida; aviso se \|D1−D2\| > 15 mm. **Não** substitui as diagonais do ambiente |
 | **As-built** | Valor de registro (média ou mediana se outlier) |
-| **Seguro** | Campo legado `safeMm` = mínimo das 3 leituras (vão livre). Referência conservadora segue o papel: vão/`clearance` → mínimo; obstáculo/`obstacle_extent` (ex. rodapé) → máximo. Relatório: “mínimo/máximo observado” |
+| **Seguro** | Campo legado `safeMm` = mínimo das 3 leituras. Na confirmação, na revisão e na ajuda, a ocupação (obstáculo, como a cuba) mostra o máximo observado ao lado desse mínimo. O mínimo não é o encaixe de toda medida. Relatório: “não usar o mínimo” também quando a ocupação está em recoleta, sem adoptar valor |
 | **Spread** | Máx − mín. No mesmo ponto: se alto → recoleta ou “Aceitar assim mesmo”. Em 3 pontos distintos (pé-direito, parede): variação da obra; o mínimo é o que o móvel precisa caber |
 | **Anotar / editar** | Camada vetorial e ajustes reversíveis sobre uma base preservada; Exportar PNG cria a cópia visível |
 | **Voltar ao original** | Zera enquadramento, lente/tons, alinhamento, calibração e marcas; mantém o arquivo original e a organização |
