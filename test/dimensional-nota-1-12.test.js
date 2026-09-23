@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, hydrateSession, recordTripleMeasure } from '../js/domain/session.js';
+import {
+  createSession,
+  hydrateSession,
+  recordStepNote,
+  recordTripleMeasure,
+} from '../js/domain/session.js';
 import { exportHumanReport } from '../js/domain/export.js';
 import {
   addSurveyProject,
@@ -34,9 +39,7 @@ import {
   addProOpening,
   addProWall,
   interiorAngleFromTurn,
-  recordCornerLengths,
   setProWallTurn,
-  setTechnicalService,
   stepsFromProSequence,
 } from '../js/domain/proSequence.js';
 import { buildStepsForType } from '../js/domain/elementCatalog.js';
@@ -51,6 +54,14 @@ function niche(name = 'Guarda-roupa') {
 }
 
 describe('itens 1 e 3 — síntese das estações e fundo', () => {
+  it('profundidade da cortina não usa o recolhimento', () => {
+    let s = addSurveyProject(createSession(), { name: 'Cortina', kind: 'curtain' });
+    const project = s.surveyProjects.find((row) => row.kind === 'curtain');
+    s = measure(s, projectMeasureId(project, 'clearance'), 150);
+    s = measure(s, projectMeasureId(project, 'retraction_left'), 40);
+    assert.equal(resolveProjectEnvelope(s).depthMm, 150);
+  });
+
   it('omite estação ausente e o envelope usa o mínimo medido', () => {
     let s = niche();
     const project = s.surveyProjects.find((row) => row.kind === 'niche');
@@ -126,6 +137,17 @@ describe('itens 2 e 4 — grade, tubulação e placa', () => {
     s = hydrateSession(recorded.session);
     assert.equal(s.referenceGrids[0].peakToPeakMm, 5);
     assert.equal(Object.hasOwn(s.referenceGrids[0], 'a'), false);
+    let guided = niche('Fundo grade');
+    const gridProject = guided.surveyProjects.find((row) => row.kind === 'niche');
+    assert.ok(projectSteps(guided).some((step) => step.id.endsWith('_flatness_1')));
+    assert.equal(
+      projectSteps(guided).find((step) => step.id.endsWith('_flatness_1')).required,
+      false
+    );
+    guided = measure(guided, projectMeasureId(gridProject, 'flatness_1'), 4);
+    guided = measure(guided, projectMeasureId(gridProject, 'flatness_5'), 9);
+    assert.equal(guided.referenceGrids[0].peakToPeakMm, 5);
+    assert.equal(guided.referenceGrids[0].id, `flatness_${gridProject.id}`);
   });
 
   it('dois desvios de tubulação são uma trajetória, com ocupação no máximo', () => {
@@ -150,6 +172,22 @@ describe('itens 2 e 4 — grade, tubulação e placa', () => {
     const pipe = ev.interferences.find((row) => row.source === 'pipe_run');
     assert.equal(pipe.points.length, 3);
     assert.equal(pipe.widthMm, 40);
+    let sink = addSurveyProject(createSession(), { name: 'Sob a pia', kind: 'sink' });
+    const sinkProject = sink.surveyProjects.find((row) => row.kind === 'sink');
+    const pipeSteps = projectSteps(sink).filter((step) => /pipe_pt_/.test(step.id));
+    assert.ok(pipeSteps.length >= 8);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_1_x'), 100);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_1_y'), 400);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_1_width'), 20);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_2_x'), 180);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_2_y'), 700);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_2_width'), 40);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_3_x'), 260);
+    sink = measure(sink, projectMeasureId(sinkProject, 'pipe_pt_3_y'), 900);
+    assert.equal(sink.pipeRuns[0].points.length, 3);
+    assert.equal(sink.pipeRuns[0].segmentCount, 2);
+    assert.equal(sink.pipeRuns[0].occupiedWidthMm, 40);
+    assert.equal(sink.pipeRuns[0].geometricRole, 'obstacle_extent');
   });
 
   it('tomada de ponto guarda a placa e o serviço sem mover o centro', () => {
@@ -170,10 +208,11 @@ describe('itens 2 e 4 — grade, tubulação e placa', () => {
     }
     const centerX = outlet.position3d.x.measureId;
     s = measure(s, centerX, 300);
-    const serviced = setTechnicalService(s, outlet.id, 'HDMI');
-    assert.equal(serviced.ok, true);
-    assert.equal(serviced.serviceType, 'hdmi');
-    s = hydrateSession(serviced.session);
+    const serviceStep = steps.find((step) => step.id === 'pro_outlet_1_service');
+    assert.equal(serviceStep.kind, 'note');
+    s = recordStepNote(s, serviceStep.id, 'HDMI');
+    assert.equal(s.proSequence.find((item) => item.id === outlet.id).serviceType, 'hdmi');
+    s = hydrateSession(s);
     const kept = s.proSequence.find((item) => item.id === outlet.id);
     assert.equal(kept.position3d.x.anchor, 'center');
     assert.equal(kept.position3d.y.anchor, 'center');
@@ -232,6 +271,17 @@ describe('itens 5 e 6 — residual e cosseno', () => {
     assert.equal(pass.squareProved, false);
     assert.match(pass.message, /não prova esquadro/i);
     assert.equal(pass.deltas.diagonalSpreadMm, 0);
+    const published = evaluateRectangleDiagonalHypothesis({
+      widthStationsMm: [1000, 1040],
+      heightStationsMm: [2000],
+      d1Mm: Math.hypot(1000, 2000),
+      d2Mm: Math.hypot(1000, 2000),
+      pointsConfirmed: true,
+      planeConfirmed: true,
+    });
+    assert.equal(published.status, 'pass');
+    assert.equal(published.deltas.d1MinusHypMm, 0);
+    assert.ok(published.deltas.maxAbsResidualMm <= 15);
     const quad = evaluateQuadrilateralConsistency({
       sidesMm: [2160, 2610, 2140, 2590],
       diagonalsMm: [3311, 3301],
@@ -266,10 +316,16 @@ describe('itens 5 e 6 — residual e cosseno', () => {
     s = addProWall(s).session;
     s = setProWallTurn(s, 'prow_1', 37, 'right');
     const typed = interiorAngleFromTurn(37, 'right');
-    const recorded = recordCornerLengths(s, 'prow_1', { oaMm: 300, obMm: 400, abMm: 500 });
-    assert.equal(recorded.ok, true);
-    assert.equal(recorded.angle.degrees, 90);
-    const wall = recorded.session.proSequence.find((item) => item.id === 'prow_1');
+    const cornerSteps = stepsFromProSequence(s).filter((step) => /corner_/.test(step.id));
+    assert.deepEqual(
+      cornerSteps.map((step) => step.id),
+      ['pro_wall_1_corner_oa', 'pro_wall_1_corner_ob', 'pro_wall_1_corner_ab']
+    );
+    s = measure(s, 'pro_wall_1_corner_oa', 300);
+    s = measure(s, 'pro_wall_1_corner_ob', 400);
+    s = measure(s, 'pro_wall_1_corner_ab', 500);
+    const wall = s.proSequence.find((item) => item.id === 'prow_1');
+    assert.equal(wall.cornerLengths.degrees, 90);
     assert.equal(wall.turnDeg, 37);
     assert.equal(wall.turnDirection, 'right');
     assert.equal(interiorAngleFromTurn(wall.turnDeg, wall.turnDirection), typed);
@@ -402,6 +458,20 @@ describe('itens 9 a 12 — corpo, montagem, incerteza e relatório', () => {
       1050
     );
     assert.match(projectSteps(s).find((step) => step.id.endsWith('_width_1')).title, /externa/);
+    let unknown = addSurveyProject(createSession(), { name: 'Persiana solta', kind: 'blind' });
+    const loose = unknown.surveyProjects.find((row) => row.kind === 'blind');
+    unknown = measure(unknown, projectMeasureId(loose, 'width_1'), 1000);
+    const looseFit = computeZoneFit(
+      unknown,
+      createPlanningZone({
+        kind: 'curtain',
+        label: 'Indefinida',
+        widthIds: [projectMeasureId(loose, 'width_1')],
+      })
+    );
+    assert.equal(loose.mounting, 'unknown');
+    assert.equal(looseFit.recommended.widthMm, null);
+    assert.equal(criticalTreatmentSize(unknown, loose).widthMm, null);
   });
 
   it('relatório do nicho traz mínimo e corpo, sem P3 nem ±U enquanto não avaliado', () => {

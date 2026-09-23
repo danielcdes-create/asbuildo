@@ -933,10 +933,7 @@ export function computeZoneFit(session, zone, opts = {}) {
     const project = session ? activeSurveyProject(session) : null;
     const treatment =
       project && (project.kind === 'curtain' || project.kind === 'blind')
-        ? criticalTreatmentSize(
-            /** @type {import('./session.js').Session} */ (session),
-            project
-          )
+        ? criticalTreatmentSize(/** @type {import('./session.js').Session} */ (session), project)
         : null;
     if (treatment && treatment.mounting === 'inside') {
       if (treatment.widthMm != null) {
@@ -949,6 +946,10 @@ export function computeZoneFit(session, zone, opts = {}) {
         recommended.dropMm = treatment.heightMm;
         recommended.heightMm = treatment.heightMm;
       }
+    } else if (treatment && treatment.mounting === 'unknown') {
+      recommended.widthMm = null;
+      recommended.trackWidthMm = null;
+      recommended.heightMm = null;
     } else if (
       treatment &&
       (treatment.mounting === 'outside' || treatment.mounting === 'ceiling') &&

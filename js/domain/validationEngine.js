@@ -442,20 +442,11 @@ export function evaluateRectangleDiagonalHypothesis(input) {
   const heightMm = heightStations.length ? Math.min(...heightStations) : Number(input.heightMm);
   const d1Mm = Number(input.d1Mm);
   const d2Mm = Number(input.d2Mm);
-  const widths = widthStations.length ? widthStations : [widthMm];
-  const heights = heightStations.length ? heightStations : [heightMm];
-  let worst = 0;
-  for (const width of widths) {
-    for (const height of heights) {
-      if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
-      const hyp = Math.sqrt(width * width + height * height);
-      worst = Math.max(worst, Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp));
-    }
-  }
   const hyp = Math.sqrt(widthMm * widthMm + heightMm * heightMm);
+  const worst = Math.max(Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp));
   const pointsConfirmed = input.pointsConfirmed === true;
   const planeConfirmed = input.planeConfirmed === true;
-  const residualFails = worst > OPENING_DIAGONAL_SPREAD_MM;
+  const residualFails = Number.isFinite(worst) && worst > OPENING_DIAGONAL_SPREAD_MM;
   /** @type {RuleStatus} */
   const status =
     pointsConfirmed && planeConfirmed ? (residualFails ? 'fail' : 'pass') : 'insufficient_data';

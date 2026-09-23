@@ -88,9 +88,9 @@ export function activeSurveyProject(session) {
 export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
 export const projectMeasureId = (project, field) => `target_${project.id}_${field}`;
 
-/** Terceira estação e diagonais de esquadro: recomendável, não obrigatório (N26). */
+/** Terceira estação, diagonais, grade e pontos da trajetória: recomendável, não obrigatório. */
 const RECOMMENDED_PROJECT_FIELD =
-  /^(diagonal_[ab]|(width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3)$/;
+  /^(diagonal_[ab]|(width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3|flatness_[1-9]|pipe_pt_[1-3]_(x|y|width|depth))$/;
 
 export function isRequiredProjectField(key) {
   return !RECOMMENDED_PROJECT_FIELD.test(String(key || ''));
@@ -312,6 +312,15 @@ export function projectSteps(session, project = null) {
   if (['niche', 'sink', 'blind'].includes(p.kind))
     triple('depth', 'Profundidade livre', ['esquerda', 'centro', 'direita']);
   if (['niche', 'wall'].includes(p.kind)) {
+    for (let cell = 1; cell <= 9; cell++) {
+      const row = Math.ceil(cell / 3);
+      const col = ((cell - 1) % 3) + 1;
+      add(
+        `flatness_${cell}`,
+        `Planicidade — linha ${row}, coluna ${col}`,
+        'Distância até o plano de referência neste ponto da grade 3×3. Não ajuste um plano matemático. Ponto não medido fica de fora.'
+      );
+    }
     for (const [band, bandName] of [
       ['lower', 'inferior'],
       ['upper', 'superior'],
@@ -381,6 +390,28 @@ export function projectSteps(session, project = null) {
         `${key}_depth`,
         `${name} — projeção em profundidade`,
         'Da parede de fundo até a parte mais avançada. Reserve acesso para manutenção nas notas.'
+      );
+    }
+    for (let point = 1; point <= 3; point++) {
+      add(
+        `pipe_pt_${point}_x`,
+        `Tubulação — ponto ${point} — posição horizontal`,
+        'Um ponto por mudança de direção, na ordem do percurso. Do limite esquerdo até o eixo do tubo.'
+      );
+      add(
+        `pipe_pt_${point}_y`,
+        `Tubulação — ponto ${point} — altura`,
+        'Do piso acabado até o eixo do tubo neste ponto da trajetória.'
+      );
+      add(
+        `pipe_pt_${point}_width`,
+        `Tubulação — ponto ${point} — largura ocupada`,
+        'Espaço ocupado neste ponto. A referência conservadora continua o máximo da trajetória.'
+      );
+      add(
+        `pipe_pt_${point}_depth`,
+        `Tubulação — ponto ${point} — projeção`,
+        'Da parede de fundo até a parte mais avançada do tubo neste ponto.'
       );
     }
   }

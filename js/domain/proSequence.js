@@ -1462,6 +1462,55 @@ export function isProSequenceItemStepId(id) {
 
 /**
  * @param {ProWallItem} wall
+ * @param {string} key
+ * @param {string} label
+ * @param {string} how
+ * @returns {import('./guide.js').GuideStep}
+ */
+function cornerLengthStep(wall, key, label, how) {
+  const step = {
+    id: `pro_wall_${wall.order}_corner_${key}`,
+    section: 'A. Planta baixa',
+    kind: /** @type {const} */ ('measure'),
+    title: `Parede ${wall.order} — canto ${label}`,
+    why: 'Três comprimentos do canto. O transferidor digitado na timeline permanece.',
+    how,
+    toolTip: '3 leituras do mesmo comprimento. 3-4-5 é o mesmo cálculo com pernas maiores.',
+    unit: /** @type {const} */ ('mm'),
+    required: false,
+  };
+  return step;
+}
+
+/**
+ * @param {ProWallItem} wall
+ * @returns {import('./guide.js').GuideStep[]}
+ */
+function cornerLengthSteps(wall) {
+  return [
+    cornerLengthStep(
+      wall,
+      'oa',
+      'OA',
+      'Do vértice do canto até o ponto A, ao longo da primeira parede.'
+    ),
+    cornerLengthStep(
+      wall,
+      'ob',
+      'OB',
+      'Do mesmo vértice até o ponto B, ao longo da parede seguinte.'
+    ),
+    cornerLengthStep(
+      wall,
+      'ab',
+      'AB',
+      'Entre os pontos A e B. O ângulo sai da lei dos cossenos e não substitui o giro digitado.'
+    ),
+  ];
+}
+
+/**
+ * @param {ProWallItem} wall
  * @returns {import('./guide.js').GuideStep}
  */
 function wallLengthStep(wall) {
@@ -1646,8 +1695,26 @@ function plumbSteps(wall) {
 function openingSteps(op, hostWall) {
   if (op.typeId === 'sink' && op.sinkAssembly) return sinkAssemblySteps(op);
   const label = OPENING_LABEL[op.typeId] || op.typeId;
-  if (WALL_TECHNICAL_TYPES[op.typeId])
-    return [...wallPositionSteps(label + ' ' + op.order, op.position3d), ...technicalSizeSteps(op)];
+  if (WALL_TECHNICAL_TYPES[op.typeId]) {
+    const steps = [
+      ...wallPositionSteps(label + ' ' + op.order, op.position3d),
+      ...technicalSizeSteps(op),
+    ];
+    if (WALL_TECHNICAL_TYPES[op.typeId].point) {
+      steps.push({
+        id: `pro_${op.typeId}_${op.order}_service`,
+        section: 'A. Posição na parede',
+        kind: 'note',
+        title: `${label} ${op.order} — tipo de serviço`,
+        why: 'Energia, rede, coaxial, HDMI ou ar-condicionado. O centro X/Y não muda.',
+        how: 'Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.',
+        toolTip: 'Texto do serviço. Não invente milímetro.',
+        unit: null,
+        required: false,
+      });
+    }
+    return steps;
+  }
   const hostLabel = hostWall ? `Parede ${hostWall.order}` : 'parede-anfitriã';
   const side = op.horizontalOrigin === 'right' ? 'direito' : 'esquerdo';
   const edge = op.horizontalOrigin === 'right' ? 'direita' : 'esquerda';
@@ -1819,6 +1886,7 @@ export function stepsFromProSequence(session) {
   for (const item of sequence) {
     if (item.kind === 'wall') {
       out.push(wallLengthStep(item));
+      for (const cornerStep of cornerLengthSteps(item)) out.push(cornerStep);
       if (item.heightMeasureId) out.push(wallHeightStep(item));
       if (item.ceilingDrop)
         out.push(
@@ -2159,7 +2227,11 @@ export function normalizeProSequence(raw) {
         dimMeasureIds: plateDimsForTechnical(typeId, order, rec.dimMeasureIds),
         position3d: normalizeWallPosition(rec.position3d),
         ...(WALL_TECHNICAL_TYPES[typeId]?.point
-          ? { serviceType: normalizeServiceType(typeof rec.serviceType === 'string' ? rec.serviceType : '') }
+          ? {
+              serviceType: normalizeServiceType(
+                typeof rec.serviceType === 'string' ? rec.serviceType : ''
+              ),
+            }
           : {}),
         ...(typeId === 'sink' && rec.sinkAssembly
           ? { sinkAssembly: normalizeSinkAssembly(rec.sinkAssembly, rec.id) }

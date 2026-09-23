@@ -35,6 +35,7 @@ import {
   invalidateFrozenDocument,
 } from './surveyDocument.js';
 import { COUNTABLE_KINDS, parseCountableStep } from './profiles.js';
+import { applyFieldControls } from './openingControl.js';
 import {
   ATTACHMENT_FILENAME_MAX,
   CUSTOM_LABEL_MAX,
@@ -364,7 +365,7 @@ export function displayMeasureTitle(step, entry) {
  */
 export function recordStepNote(session, stepId, notes) {
   const prev = session.measures[stepId] || emptyMeasureEntry(stepId);
-  return {
+  return applyFieldControls({
     ...session,
     measures: {
       ...session.measures,
@@ -378,7 +379,7 @@ export function recordStepNote(session, stepId, notes) {
         attachments: normalizeAttachments(prev.attachments),
       },
     },
-  };
+  });
 }
 
 /**
@@ -661,7 +662,7 @@ export function recordTripleMeasure(
     surveyedAt: session.surveyedAt || new Date().toISOString(),
   };
   return {
-    session: invalidateFrozenDocument(withMeasure, 'reading'),
+    session: applyFieldControls(invalidateFrozenDocument(withMeasure, 'reading')),
     result,
     warnings,
   };

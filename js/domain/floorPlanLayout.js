@@ -204,14 +204,7 @@ export function asBuiltMmOf(session, id) {
  */
 function envelopeDepthKeys(kind) {
   if (kind === 'curtain') {
-    return [
-      'clearance',
-      'recess_depth_1',
-      'recess_depth_2',
-      'recess_depth_3',
-      'retraction_left',
-      'retraction_right',
-    ];
+    return ['clearance', 'recess_depth_1', 'recess_depth_2', 'recess_depth_3'];
   }
   if (kind === 'wall') return ['baseboard_depth'];
   return ['depth_1', 'depth_2', 'depth_3'];

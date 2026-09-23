@@ -7,6 +7,7 @@
 import { roundMm } from './consensus.js';
 import { roundDegrees } from './slope.js';
 import { projectMeasureId } from './surveyProjects.js';
+import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
 
 /**
  * @typedef {object} ReferenceGrid
@@ -400,4 +401,133 @@ export function criticalTreatmentSize(session, project) {
     retractionRightMm: right,
     reason: null,
   };
+}
+
+/**
+ * A coleta do guia grava leituras; isto reduz grade, trajetória, canto e serviço.
+ * @param {import('./session.js').Session} session
+ * @returns {import('./session.js').Session}
+ */
+export function applyFieldControls(session) {
+  if (!session || typeof session !== 'object') return session;
+  return applyServiceFromMeasures(
+    applyCornersFromMeasures(applyPipeRunsFromMeasures(applyFlatnessFromMeasures(session)))
+  );
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ */
+function applyFlatnessFromMeasures(session) {
+  let next = session;
+  for (const project of session.surveyProjects || []) {
+    if (!project || (project.kind !== 'niche' && project.kind !== 'wall')) continue;
+    /** @type {Array<number|null>} */
+    const distances = [];
+    let any = false;
+    for (let cell = 1; cell <= 9; cell++) {
+      const mm = projectStationAsBuilt(session, project, `flatness_${cell}`);
+      distances.push(mm);
+      if (mm != null) any = true;
+    }
+    const id = `flatness_${project.id}`;
+    if (!any) {
+      next = {
+        ...next,
+        referenceGrids: (next.referenceGrids || []).filter((row) => row.id !== id),
+      };
+      continue;
+    }
+    const recorded = recordReferenceGrid(next, {
+      id,
+      projectId: project.id,
+      subject: project.kind === 'wall' ? 'wall' : 'niche',
+      distancesMm: distances,
+    });
+    if (recorded.ok && recorded.session) next = recorded.session;
+  }
+  return next;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ */
+function applyPipeRunsFromMeasures(session) {
+  let next = session;
+  for (const project of session.surveyProjects || []) {
+    if (!project || project.kind !== 'sink') continue;
+    /** @type {PipePoint[]} */
+    const points = [];
+    for (let n = 1; n <= 3; n++) {
+      const xMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_x`);
+      const yMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_y`);
+      if (xMm == null || yMm == null) continue;
+      /** @type {PipePoint} */
+      const point = { xMm, yMm };
+      const occupiedWidthMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_width`);
+      const occupiedDepthMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_depth`);
+      if (occupiedWidthMm != null) point.occupiedWidthMm = occupiedWidthMm;
+      if (occupiedDepthMm != null) point.occupiedDepthMm = occupiedDepthMm;
+      points.push(point);
+    }
+    const id = `pipe_${project.id}`;
+    if (points.length < 2) {
+      next = { ...next, pipeRuns: (next.pipeRuns || []).filter((row) => row.id !== id) };
+      continue;
+    }
+    const recorded = recordPipeRun(next, { id, projectId: project.id, points });
+    if (recorded.ok && recorded.session) next = recorded.session;
+  }
+  return next;
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ * @param {string} id
+ */
+function proAsBuilt(session, id) {
+  return asBuiltOf(session, id);
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ */
+function applyCornersFromMeasures(session) {
+  if (!Array.isArray(session.proSequence)) return session;
+  const proSequence = session.proSequence.map((item) => {
+    if (!item || item.kind !== 'wall') return item;
+    const prefix = `pro_wall_${item.order}_corner_`;
+    const oaMm = proAsBuilt(session, `${prefix}oa`);
+    const obMm = proAsBuilt(session, `${prefix}ob`);
+    const abMm = proAsBuilt(session, `${prefix}ab`);
+    if (oaMm == null || obMm == null || abMm == null) return item;
+    const angle = cornerAngleFromLengths(oaMm, obMm, abMm);
+    if (!angle.ok) return item;
+    return {
+      ...item,
+      cornerLengths: {
+        oaMm: angle.oaMm,
+        obMm: angle.obMm,
+        abMm: angle.abMm,
+        degrees: angle.degrees,
+        shortcut: null,
+      },
+    };
+  });
+  return { ...session, proSequence };
+}
+
+/**
+ * @param {import('./session.js').Session} session
+ */
+function applyServiceFromMeasures(session) {
+  if (!Array.isArray(session.proSequence)) return session;
+  const proSequence = session.proSequence.map((item) => {
+    if (!item || item.kind !== 'opening' || !WALL_TECHNICAL_TYPES[item.typeId]?.point) return item;
+    const notes = session.measures?.[`pro_${item.typeId}_${item.order}_service`]?.notes;
+    const serviceType = normalizeServiceType(notes);
+    if (!serviceType) return item;
+    return { ...item, serviceType };
+  });
+  return { ...session, proSequence };
 }
