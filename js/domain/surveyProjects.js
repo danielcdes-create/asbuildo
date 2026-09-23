@@ -318,7 +318,7 @@ export function projectSteps(session, project = null) {
       add(
         `flatness_${cell}`,
         `Planicidade — linha ${row}, coluna ${col}`,
-        'Distância até o plano de referência neste ponto da grade 3×3. Não ajuste um plano matemático. Ponto não medido fica de fora.'
+        'Distância até o plano de referência neste ponto da grade 3×3. O ponto não medido fica de fora. O resíduo da grade sai de um plano calculado à parte; esta etapa não pede coeficientes e não substitui o pico a pico cru.'
       );
     }
     for (const [band, bandName] of [

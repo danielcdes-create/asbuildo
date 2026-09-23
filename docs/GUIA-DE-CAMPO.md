@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-20 (Escopo em duas faixas no §3.3; Falta vs Atenção na Revisão; glossário Obra › Cômodo › Objectivo).
+**Atualizado:** 2026-09-22 (resíduo da grade, grau A–D, área varrida pela folha e cantos da face inferior do rebaixo no §3.4).
 
 ---
 
@@ -125,6 +125,10 @@ O croqui da convenção P1…N aparece nos dois modos como exemplo da numeraçã
 - Opcional: **📡 Trena** conecta a D9 Pro (no seletor, **TY**; unidade ensaiada: **DC:23:52:71:90:FF**). O botão físico MEASURE preenche a próxima leitura vazia. No perfil compatível, abra **Medir com a D9 Pro pelo app**, confira a referência no visor, apoie a trena e toque **Medir pelo app**: a aquisição leva cerca de 9 segundos. Cada ponto exige novo preparo/toque. O indicador acompanha o ciclo. As orientações ficam em **Como medir com a trena**.
 - **Preparação e segurança** aparece antes da coleta. Tipo de medição, estado do piso e notas de origem ficam no **Escopo**. Ajuda adicional fica em “i” ou frases clicáveis. Pendências têm fonte vermelha; paredes, piso, rodapé, gesso e instalações mantêm suas próprias cores nos desenhos.
 - **Valor calculado** é a prévia das leituras. Ao abrir a câmera, galeria ou editor, trios completos passam pelo salvamento/validação. A mensagem **Foto salva** confirma a foto; a disponibilidade da cota depende da medida atual. O croqui gerado por xAI é apoio visual e deve ser conferido; não fornece medidas pela escala da imagem.
+- **Resíduo da grade:** as distâncias da grade 3×3 continuam com o pico a pico cru. Quando há plano, a revisão mostra o resíduo (máximo para fora, máximo para dentro e pico a pico dos resíduos). Isso não é o prumo da parede. O “i” da etapa explica; a coleta não pede coeficientes.
+- **Grau A–D** só aparece com incerteza combinada de um modelo nomeado já avaliado (até 3 mm A, até 5 mm B, até 10 mm C, acima disso D). Sem modelo, o texto continua “incerteza não avaliada”. A confiança da sugestão por foto não dá grau.
+- **Área varrida pela folha:** com sentido para dentro ou para fora e largura adotada, o giro de 90° publica π r² / 4. De correr e sentido indeterminado não publicam área. A explicação fica no “i” do sentido de abertura.
+- **Cantos da face inferior do rebaixo:** até quatro alturas, uma por canto. O mínimo e o máximo usam só os cantos medidos. Canto ausente não vira zero e a altura única do rebaixo não é copiada. Não mudam o corpo rígido do nicho.
 
 ### 3.5 Revisão (aba 3)
 

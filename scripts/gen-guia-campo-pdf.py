@@ -511,6 +511,11 @@ def build():
         "leva cerca de 9 segundos e exige novo preparo/toque. O indicador acompanha o ciclo; "
         "instruções em Como medir com a trena.",
         "O croqui xAI é apoio visual sujeito à conferência; não fornece medidas pela escala da imagem.",
+        "<b>Resíduo da grade</b> fica ao lado do pico a pico cru e não é o prumo. "
+        "<b>Grau A–D</b> só com incerteza combinada de modelo nomeado; sem modelo continua "
+        "“incerteza não avaliada”. <b>Área varrida pela folha</b> é o giro de 90° para dentro "
+        "ou para fora. <b>Cantos da face inferior do rebaixo</b>: mínimo e máximo só dos cantos "
+        "medidos; canto ausente não vira zero. O i da etapa guarda o como medir.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
 

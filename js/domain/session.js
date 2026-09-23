@@ -130,6 +130,7 @@ import {
  *   proSequenceClosed: boolean,
  *   proSequenceOpen: boolean,
  *   referenceGrids?: import('./openingControl.js').ReferenceGrid[],
+ *   referencePlanes?: import('./openingControl.js').ReferencePlane[],
  *   pipeRuns?: import('./openingControl.js').PipeRun[],
  *   sessionSchemaVersion?: number,
  *   measurementPhotos?: Record<string, any>,
@@ -243,7 +244,11 @@ import { normalizeMeasureConflicts } from './measureConflicts.js';
 import { normalizeAcquisition } from './measurementAcquisition.js';
 import { normalizeMeasurementPhotoState } from './measurementPhotos.js';
 import { normalizePhotoOverlays } from './photoOverlay.js';
-import { normalizePipeRuns, normalizeReferenceGrids } from './openingControl.js';
+import {
+  normalizePipeRuns,
+  normalizeReferenceGrids,
+  normalizeReferencePlanes,
+} from './openingControl.js';
 
 export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
@@ -476,6 +481,7 @@ export function createSession(opts = {}) {
     proSequenceClosed: false,
     proSequenceOpen: false,
     referenceGrids: [],
+    referencePlanes: [],
     pipeRuns: [],
     settings,
     toleranceMm: settings.toleranceMm,
@@ -516,6 +522,7 @@ export function hydrateSession(raw, opts = {}) {
   );
   // A auditoria recebe as chaves cruas para detectar/registrar colisões de alias.
   const measures = source.measures && typeof source.measures === 'object' ? source.measures : {};
+  const referenceGrids = normalizeReferenceGrids(source.referenceGrids);
   const rawStepId =
     typeof source.currentStepId === 'string' && source.currentStepId.trim()
       ? source.currentStepId.trim()
@@ -577,7 +584,8 @@ export function hydrateSession(raw, opts = {}) {
       : [],
     proSequenceClosed: Boolean(source.proSequenceClosed),
     proSequenceOpen: Boolean(source.proSequenceOpen) && !Boolean(source.proSequenceClosed),
-    referenceGrids: normalizeReferenceGrids(source.referenceGrids),
+    referenceGrids,
+    referencePlanes: normalizeReferencePlanes(source.referencePlanes, referenceGrids),
     pipeRuns: normalizePipeRuns(source.pipeRuns),
     unitWarnings: Array.isArray(source.unitWarnings) ? source.unitWarnings : [],
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',

@@ -27,8 +27,8 @@ import {
   undoLastProItem,
   setProWallTurn,
   toggleProWallDetail,
-  wallDetailFromMeasureId,
   wallDetailMeasureIds,
+  wallForDetailStep,
   removeProOpening,
   closeProSequence,
   finishProSequenceOpen,
@@ -180,12 +180,8 @@ export function createProSequenceController(store, deps) {
       });
       return { done: true, nextAction: 'turn' };
     }
-    const extra = wallDetailFromMeasureId(confirmedStepId);
-    const extraWall = extra
-      ? (state.session.proSequence || []).find(
-          (it) => it.kind === 'wall' && it.order === extra.order
-        )
-      : null;
+    const extra = wallForDetailStep(state.session, confirmedStepId);
+    const extraWall = extra?.wall || null;
     if (extraWall) {
       store.setState({
         proActiveCreationQueue: null,

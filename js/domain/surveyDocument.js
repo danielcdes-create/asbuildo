@@ -209,6 +209,65 @@ export function normalizeDoorSwing(raw) {
 }
 
 /**
+ * Área no piso de um giro de 90°: π r² / 4, com r = largura adotada.
+ * De correr, indeterminado ou largura ausente não inventam raio nem percurso.
+ * @param {unknown} swing
+ * @param {number|null|undefined} widthMm
+ * @returns {number|null}
+ */
+export function leafSweepAreaMm2(swing, widthMm) {
+  const sense = normalizeDoorSwing(swing);
+  if (sense !== 'in' && sense !== 'out') return null;
+  if (typeof widthMm !== 'number' || !Number.isFinite(widthMm) || !(widthMm > 0)) return null;
+  return (Math.PI * widthMm * widthMm) / 4;
+}
+
+/**
+ * @param {{ swing?: unknown, adoptedValueMm?: unknown, asBuiltMm?: unknown }|null|undefined} entry
+ * @returns {{ swing: DoorSwing|null, widthMm: number|null, areaMm2: number|null }}
+ */
+export function doorLeafSweep(entry) {
+  const swing = normalizeDoorSwing(entry?.swing);
+  const adopted = entry?.adoptedValueMm;
+  const asBuilt = entry?.asBuiltMm;
+  const widthMm =
+    typeof adopted === 'number' && Number.isFinite(adopted)
+      ? adopted
+      : typeof asBuilt === 'number' && Number.isFinite(asBuilt)
+        ? asBuilt
+        : null;
+  return { swing, widthMm, areaMm2: leafSweepAreaMm2(swing, widthMm) };
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{ id: string, swing: DoorSwing|null, widthMm: number|null, areaMm2: number|null }[]}
+ */
+export function listDoorLeafSweeps(session) {
+  /** @type {ReturnType<typeof listDoorLeafSweeps>} */
+  const out = [];
+  for (const [id, entry] of Object.entries(session?.measures || {})) {
+    if (!/^(?:pro_)?door_\d+_width$/.test(id)) continue;
+    out.push({ id, ...doorLeafSweep(entry) });
+  }
+  return out;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {string[]}
+ */
+export function formatDoorLeafSweepLines(session) {
+  /** @type {string[]} */
+  const lines = [];
+  for (const row of listDoorLeafSweeps(session)) {
+    if (row.areaMm2 == null) continue;
+    lines.push(`Área varrida pela folha (${row.id}): ${row.areaMm2} mm² em giro de 90°.`);
+  }
+  return lines;
+}
+
+/**
  * @param {unknown} raw
  * @returns {PlaneKind|null}
  */

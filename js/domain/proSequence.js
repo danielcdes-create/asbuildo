@@ -25,7 +25,7 @@
  *   turnDeg: number,
  *   turnDirection: 'left'|'right',
  *   heightMeasureId: string|null,
- *   ceilingDrop: null | { horizontalOrigin?:'left'|'right', startMeasureId: string, endMeasureId: string, depthMeasureId: string, projectionMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
+ *   ceilingDrop: null | { horizontalOrigin?:'left'|'right', startMeasureId: string, endMeasureId: string, depthMeasureId: string, projectionMeasureId?: string, undersideCornerMeasureIds?: string[], position3d?: import('./wallPosition.js').WallPosition|null },
  *   plumb: null | { deltaMeasureId: string, heightMeasureId: string },
  *   baseboard: null | { horizontalOrigin?:'left'|'right', heightMeasureId: string, thicknessMeasureId: string, startMeasureId?: string, endMeasureId?: string, position3d?: import('./wallPosition.js').WallPosition|null },
  *   sectorId?: string|null,
@@ -328,6 +328,7 @@ export function measureIdsOfItem(item) {
       item.ceilingDrop?.endMeasureId,
       item.ceilingDrop?.depthMeasureId,
       item.ceilingDrop?.projectionMeasureId,
+      ...storedUndersideCornerIds(item.ceilingDrop, item.order),
       ...wallPositionIds(item.ceilingDrop?.position3d),
       ...wallPositionIds(item.baseboard?.position3d),
       item.plumb?.deltaMeasureId,
@@ -573,6 +574,7 @@ export function toggleProWallDetail(session, wallItemId, detail, enabled) {
               endMeasureId: `pro_wall_${it.order}_ceiling_drop_end`,
               depthMeasureId: `pro_wall_${it.order}_ceiling_drop_depth`,
               projectionMeasureId: `pro_wall_${it.order}_ceiling_drop_projection`,
+              undersideCornerMeasureIds: allocateUndersideCornerIds(sequence, it),
             }
           : null,
       };
@@ -640,6 +642,7 @@ export function wallDetailMeasureIds(wall, detail) {
       wall.ceilingDrop.endMeasureId,
       wall.ceilingDrop.depthMeasureId,
       ...[wall.ceilingDrop.projectionMeasureId].filter((id) => typeof id === 'string'),
+      ...storedUndersideCornerIds(wall.ceilingDrop, wall.order),
       ...wallPositionIds(wall.ceilingDrop.position3d),
     ];
   }
@@ -656,6 +659,29 @@ export function wallDetailMeasureIds(wall, detail) {
     ].filter((id) => typeof id === 'string');
   }
   return [];
+}
+
+/**
+ * Parede dona de uma etapa de detalhe. Os ids gravados vencem a ordem no nome,
+ * porque inserir uma parede renumera o percurso sem trocar as medidas.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string|null|undefined} stepId
+ * @returns {{ wall: ProWallItem, detail: 'height'|'ceilingDrop'|'plumb'|'baseboard' }|null}
+ */
+export function wallForDetailStep(session, stepId) {
+  if (!stepId) return null;
+  const sequence = sequenceOf(session || /** @type {import('./session.js').Session} */ ({}));
+  for (const detail of /** @type {const} */ (['height', 'ceilingDrop', 'plumb', 'baseboard'])) {
+    for (const it of sequence) {
+      if (it.kind === 'wall' && wallDetailMeasureIds(it, detail).includes(stepId)) {
+        return { wall: it, detail };
+      }
+    }
+  }
+  const extra = wallDetailFromMeasureId(stepId);
+  if (!extra) return null;
+  const wall = sequence.find((it) => it.kind === 'wall' && it.order === extra.order);
+  return wall && wall.kind === 'wall' ? { wall, detail: extra.detail } : null;
 }
 
 /**
@@ -1548,6 +1574,44 @@ function wallHeightStep(wall) {
 }
 
 /**
+ * Ids gravados no rebaixo. A ordem da parede pode mudar; estes ids não.
+ * @param {ProWallItem['ceilingDrop']} drop
+ * @param {number} order
+ * @returns {string[]}
+ */
+function storedUndersideCornerIds(drop, order) {
+  const raw = drop?.undersideCornerMeasureIds;
+  if (
+    Array.isArray(raw) &&
+    raw.length === 4 &&
+    raw.every((id) => typeof id === 'string' && id.trim())
+  ) {
+    return raw.map((id) => id.trim());
+  }
+  return [1, 2, 3, 4].map((corner) => `pro_wall_${order}_ceiling_drop_underside_corner_${corner}`);
+}
+
+/**
+ * Prefere o id da ordem atual. Se outra parede já o guarda, usa o id estável dela.
+ * @param {ProSequenceItem[]} sequence
+ * @param {ProWallItem} wall
+ * @returns {string[]}
+ */
+function allocateUndersideCornerIds(sequence, wall) {
+  /** @type {Set<string>} */
+  const taken = new Set();
+  for (const it of sequence) {
+    if (it.kind !== 'wall' || it.id === wall.id || !it.ceilingDrop) continue;
+    for (const id of storedUndersideCornerIds(it.ceilingDrop, it.order)) taken.add(id);
+  }
+  const preferred = storedUndersideCornerIds(null, wall.order);
+  if (preferred.every((id) => !taken.has(id))) return preferred;
+  return [1, 2, 3, 4].map(
+    (corner) => `pro_wall_${wall.id}_ceiling_drop_underside_corner_${corner}`
+  );
+}
+
+/**
  * @param {ProWallItem} wall
  * @returns {import('./guide.js').GuideStep[]}
  */
@@ -1603,6 +1667,18 @@ function ceilingDropSteps(wall) {
           },
         ]
       : []),
+    ...storedUndersideCornerIds(cd, wall.order).map((id, index) => ({
+      id,
+      section: 'B. Alturas',
+      kind: /** @type {const} */ ('measure'),
+      title: `Parede ${wall.order} — cantos da face inferior do rebaixo, canto ${index + 1}`,
+      why: 'Altura do piso acabado até este canto da face inferior. O mínimo e o máximo usam só os cantos medidos e não entram no corpo rígido do nicho.',
+      how: 'Meça este canto. Não copie a queda nem uma altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.',
+      toolTip:
+        'D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.',
+      unit: /** @type {const} */ ('mm'),
+      required: false,
+    })),
   ];
 }
 
@@ -2070,6 +2146,12 @@ function normalizeCeilingDropGroup(raw, order) {
           typeof raw.projectionMeasureId === 'string' && raw.projectionMeasureId
             ? raw.projectionMeasureId
             : `pro_wall_${order}_ceiling_drop_projection`,
+        undersideCornerMeasureIds: storedUndersideCornerIds(
+          /** @type {ProWallItem['ceilingDrop']} */ ({
+            undersideCornerMeasureIds: raw.undersideCornerMeasureIds,
+          }),
+          order
+        ),
       }
     : null;
 }

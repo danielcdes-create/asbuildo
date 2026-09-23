@@ -169,7 +169,308 @@ export function limitingMeasuredMm(session, project, fields) {
 }
 
 /**
- * Pico a pico das distâncias gravadas. Não ajusta plano.
+ * Plano z = ax + by + c nas células medidas da grade 3×3.
+ * O índice 0 é a célula 1 (linha 1, coluna 1). Coluna = x, linha = y.
+ * Célula ausente fica de fora. Menos de três pontos, ou pontos colineares,
+ * não publicam plano nem coeficientes. Não é o prumo da parede.
+ * @param {Array<number|null|undefined>} distancesMm
+ * @returns {null|{
+ *   a: number,
+ *   b: number,
+ *   c: number,
+ *   residualsMm: number[],
+ *   maxAboveMm: number,
+ *   maxBelowMm: number,
+ *   peakToPeakMm: number,
+ *   pointCount: number,
+ * }}
+ */
+export function fitReferencePlane(distancesMm) {
+  /** @type {{ x: number, y: number, z: number }[]} */
+  const points = [];
+  const slots = Array.isArray(distancesMm) ? distancesMm : [];
+  const limit = Math.min(slots.length, 9);
+  for (let i = 0; i < limit; i++) {
+    const z = slots[i];
+    if (typeof z !== 'number' || !Number.isFinite(z)) continue;
+    const cell = i + 1;
+    points.push({ x: ((cell - 1) % 3) + 1, y: Math.ceil(cell / 3), z });
+  }
+  if (points.length < 3) return null;
+  let sxx = 0;
+  let sxy = 0;
+  let sx = 0;
+  let syy = 0;
+  let sy = 0;
+  let sxz = 0;
+  let syz = 0;
+  let sz = 0;
+  for (const point of points) {
+    sxx += point.x * point.x;
+    sxy += point.x * point.y;
+    sx += point.x;
+    syy += point.y * point.y;
+    sy += point.y;
+    sxz += point.x * point.z;
+    syz += point.y * point.z;
+    sz += point.z;
+  }
+  const solved = solvePlane3(
+    [
+      [sxx, sxy, sx],
+      [sxy, syy, sy],
+      [sx, sy, points.length],
+    ],
+    [sxz, syz, sz]
+  );
+  if (!solved) return null;
+  const [a, b, c] = solved;
+  const residualsMm = points.map((point) => roundMm(point.z - (a * point.x + b * point.y + c)));
+  const maxResidual = Math.max(...residualsMm);
+  const minResidual = Math.min(...residualsMm);
+  return {
+    a,
+    b,
+    c,
+    residualsMm,
+    maxAboveMm: roundMm(Math.max(0, maxResidual)),
+    maxBelowMm: roundMm(Math.max(0, -minResidual)),
+    peakToPeakMm: roundMm(maxResidual - minResidual),
+    pointCount: points.length,
+  };
+}
+
+/**
+ * @param {number[][]} matrix
+ * @param {number[]} vector
+ * @returns {number[]|null}
+ */
+function solvePlane3(matrix, vector) {
+  const rows = matrix.map((row, index) => [...row, vector[index]]);
+  for (let col = 0; col < 3; col++) {
+    let pivot = col;
+    for (let row = col + 1; row < 3; row++) {
+      if (Math.abs(rows[row][col]) > Math.abs(rows[pivot][col])) pivot = row;
+    }
+    if (Math.abs(rows[pivot][col]) < 1e-9) return null;
+    if (pivot !== col) {
+      const swap = rows[col];
+      rows[col] = rows[pivot];
+      rows[pivot] = swap;
+    }
+    const scale = rows[col][col];
+    for (let k = col; k < 4; k++) rows[col][k] /= scale;
+    for (let row = 0; row < 3; row++) {
+      if (row === col) continue;
+      const factor = rows[row][col];
+      for (let k = col; k < 4; k++) rows[row][k] -= factor * rows[col][k];
+    }
+  }
+  return [rows[0][3], rows[1][3], rows[2][3]];
+}
+
+/**
+ * @typedef {object} ReferencePlane
+ * @property {string} gridId
+ * @property {number} a
+ * @property {number} b
+ * @property {number} c
+ * @property {number[]} residualsMm
+ * @property {number} maxAboveMm
+ * @property {number} maxBelowMm
+ * @property {number} peakToPeakMm
+ * @property {number} pointCount
+ */
+
+/**
+ * @param {unknown} raw
+ * @param {ReferenceGrid[]} [grids]
+ * @returns {ReferencePlane[]}
+ */
+export function normalizeReferencePlanes(raw, grids = []) {
+  if (!Array.isArray(raw)) return [];
+  const ids = new Set(grids.map((grid) => grid.id));
+  /** @type {ReferencePlane[]} */
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = /** @type {Record<string, unknown>} */ (item);
+    const gridId = typeof rec.gridId === 'string' ? rec.gridId.trim() : '';
+    if (!gridId || !ids.has(gridId)) continue;
+    const a = rec.a;
+    const b = rec.b;
+    const c = rec.c;
+    if (
+      typeof a !== 'number' ||
+      typeof b !== 'number' ||
+      typeof c !== 'number' ||
+      !Number.isFinite(a) ||
+      !Number.isFinite(b) ||
+      !Number.isFinite(c)
+    )
+      continue;
+    const residualsMm = Array.isArray(rec.residualsMm)
+      ? rec.residualsMm
+          .filter((n) => typeof n === 'number' && Number.isFinite(n))
+          .map((n) => roundMm(/** @type {number} */ (n)))
+      : [];
+    if (residualsMm.length < 3) continue;
+    const maxResidual = Math.max(...residualsMm);
+    const minResidual = Math.min(...residualsMm);
+    out.push({
+      gridId,
+      a,
+      b,
+      c,
+      residualsMm,
+      maxAboveMm: roundMm(Math.max(0, maxResidual)),
+      maxBelowMm: roundMm(Math.max(0, -minResidual)),
+      peakToPeakMm: roundMm(maxResidual - minResidual),
+      pointCount: residualsMm.length,
+    });
+  }
+  return out;
+}
+
+/**
+ * @param {unknown[]|null|undefined} base
+ * @param {unknown[]|null|undefined} other
+ * @param {ReferenceGrid[]} [grids]
+ */
+export function unionReferencePlanes(base, other, grids = []) {
+  /** @type {Map<string, unknown>} */
+  const map = new Map();
+  for (const row of [...(base || []), ...(other || [])]) {
+    if (!row || typeof row !== 'object') continue;
+    const gridId = /** @type {{ gridId?: unknown }} */ (row).gridId;
+    if (typeof gridId === 'string') map.set(gridId, row);
+  }
+  return normalizeReferencePlanes([...map.values()], grids);
+}
+
+/**
+ * @param {ReferencePlane[]|null|undefined} planes
+ * @param {string} gridId
+ * @param {ReturnType<typeof fitReferencePlane>} plane
+ * @param {ReferenceGrid[]} grids
+ */
+function replaceReferencePlane(planes, gridId, plane, grids) {
+  const rest = (planes || []).filter((row) => row.gridId !== gridId);
+  if (!plane) return normalizeReferencePlanes(rest, grids);
+  return normalizeReferencePlanes([...rest, { gridId, ...plane }], grids);
+}
+
+/**
+ * Mínimo e máximo dos cantos medidos. Ausente não vira zero.
+ * @param {Array<number|null|undefined>} heightsMm
+ * @returns {null|{ minMm: number, maxMm: number, count: number, heightsMm: number[] }}
+ */
+export function reduceSoffitCorners(heightsMm) {
+  /** @type {number[]} */
+  const measured = [];
+  for (const height of heightsMm || []) {
+    if (typeof height === 'number' && Number.isFinite(height)) measured.push(height);
+  }
+  if (!measured.length) return null;
+  return {
+    minMm: Math.min(...measured),
+    maxMm: Math.max(...measured),
+    count: measured.length,
+    heightsMm: measured,
+  };
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string} id
+ * @returns {number|null}
+ */
+function cornerHeightMm(session, id) {
+  const measure = session?.measures?.[id];
+  if (!measure || measure.notApplicable || measure.status === 'absent') return null;
+  const adopted =
+    typeof measure.adoptedValueMm === 'number' && Number.isFinite(measure.adoptedValueMm)
+      ? measure.adoptedValueMm
+      : measure.asBuiltMm;
+  return typeof adopted === 'number' && Number.isFinite(adopted) ? adopted : null;
+}
+
+/**
+ * Cada rebaixo publica o próprio intervalo. A altura única já existente não entra.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {{ id: string, label: string, minMm: number, maxMm: number, count: number, heightsMm: number[] }[]}
+ */
+export function listSoffitCornerRanges(session) {
+  /** @type {Map<string, { label: string, ids: (string|null)[] }>} */
+  const groups = new Map();
+  /**
+   * @param {string} id
+   * @param {string} label
+   * @returns {{ label: string, ids: (string|null)[] }}
+   */
+  const ensure = (id, label) => {
+    const existing = groups.get(id);
+    if (existing) return existing;
+    const created = { label, ids: /** @type {(string|null)[]} */ ([null, null, null, null]) };
+    groups.set(id, created);
+    return created;
+  };
+  /** @type {Set<string>} */
+  const ownedByWall = new Set();
+  for (const item of Array.isArray(session?.proSequence) ? session.proSequence : []) {
+    if (!item || item.kind !== 'wall' || !item.ceilingDrop) continue;
+    const stored = item.ceilingDrop.undersideCornerMeasureIds;
+    if (!Array.isArray(stored)) continue;
+    const group = ensure(
+      `pro_wall_${item.order}_ceiling_drop`,
+      `Rebaixo Parede ${item.order} — cantos da face inferior`
+    );
+    stored.forEach((id, index) => {
+      if (typeof id !== 'string' || !id || index > 3) return;
+      ownedByWall.add(id);
+      group.ids[index] = id;
+    });
+  }
+  for (const measureId of Object.keys(session?.measures || {})) {
+    if (ownedByWall.has(measureId)) continue;
+    const catalog = measureId.match(/^ceiling_drop_(\d+)_underside_corner_([1-4])$/);
+    const pro = measureId.match(/^pro_wall_(\d+)_ceiling_drop_underside_corner_([1-4])$/);
+    const group = catalog
+      ? ensure(`ceiling_drop_${catalog[1]}`, `Rebaixo ${catalog[1]} — cantos da face inferior`)
+      : pro
+        ? ensure(
+            `pro_wall_${pro[1]}_ceiling_drop`,
+            `Rebaixo Parede ${pro[1]} — cantos da face inferior`
+          )
+        : null;
+    const corner = catalog?.[2] || pro?.[2];
+    if (group && corner) group.ids[Number(corner) - 1] = measureId;
+  }
+  /** @type {ReturnType<typeof listSoffitCornerRanges>} */
+  const out = [];
+  for (const [id, group] of groups) {
+    const reduced = reduceSoffitCorners(
+      group.ids.map((measureId) => cornerHeightMm(session, measureId || ''))
+    );
+    if (!reduced) continue;
+    out.push({ id, label: group.label, ...reduced });
+  }
+  return out;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {string[]}
+ */
+export function formatSoffitCornerLines(session) {
+  return listSoffitCornerRanges(session).map(
+    (row) =>
+      `${row.label}: mínimo ${row.minMm} mm, máximo ${row.maxMm} mm, ${row.count} cantos medidos.`
+  );
+}
+
+/**
+ * Pico a pico das distâncias gravadas. Não grava coeficientes do plano.
  * @param {Array<number|null|undefined>} distancesMm
  */
 export function flatnessFromDistances(distancesMm) {
@@ -225,7 +526,7 @@ export function normalizeReferenceGrids(raw) {
  */
 export function recordReferenceGrid(session, input) {
   const published = flatnessFromDistances(input.distancesMm);
-  if (!published) return { ok: false, session, reason: 'sem_distancias', grid: null };
+  if (!published) return { ok: false, session, reason: 'sem_distancias', grid: null, plane: null };
   const id = input.id && input.id.trim() ? input.id.trim() : `grid_${Date.now()}`;
   const grid = {
     id,
@@ -240,7 +541,19 @@ export function recordReferenceGrid(session, input) {
     ...(session.referenceGrids || []).filter((row) => row.id !== id),
     grid,
   ]);
-  return { ok: true, session: { ...session, referenceGrids }, grid: referenceGrids.at(-1) };
+  const fitted = fitReferencePlane(input.distancesMm);
+  const referencePlanes = replaceReferencePlane(
+    session.referencePlanes,
+    id,
+    fitted,
+    referenceGrids
+  );
+  return {
+    ok: true,
+    session: { ...session, referenceGrids, referencePlanes },
+    grid: referenceGrids.at(-1),
+    plane: referencePlanes.find((row) => row.gridId === id) || null,
+  };
 }
 
 /**
@@ -435,6 +748,7 @@ function applyFlatnessFromMeasures(session) {
       next = {
         ...next,
         referenceGrids: (next.referenceGrids || []).filter((row) => row.id !== id),
+        referencePlanes: (next.referencePlanes || []).filter((row) => row.gridId !== id),
       };
       continue;
     }

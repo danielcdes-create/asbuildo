@@ -33,7 +33,7 @@ import { mergeMeasurementPhotoState } from './photoDimensionMerge.js';
 import { mergePhotoOverlays } from './photoOverlay.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
-import { unionPipeRuns, unionReferenceGrids } from './openingControl.js';
+import { unionPipeRuns, unionReferenceGrids, unionReferencePlanes } from './openingControl.js';
 import { unionCeilingPanels, unionSpatialSectors, panelMeasureIds } from './spatialLayout.js';
 import { migrateWallFrontReferences } from './wallFrame.js';
 import { POSITION_AXIS_ORDER, migrateWallPositionAxes } from './wallPosition.js';
@@ -543,6 +543,11 @@ export function mergeSessionBodies(base, other, opts = {}) {
         ? Boolean(base.proSequenceOpen)
         : Boolean(other.proSequenceOpen ?? base.proSequenceOpen),
     referenceGrids: unionReferenceGrids(base.referenceGrids, other.referenceGrids),
+    referencePlanes: unionReferencePlanes(
+      base.referencePlanes,
+      other.referencePlanes,
+      unionReferenceGrids(base.referenceGrids, other.referenceGrids)
+    ),
     pipeRuns: unionPipeRuns(base.pipeRuns, other.pipeRuns),
     widePhotos,
     widePhotoDataUrl: firstWide?.dataUrl || null,

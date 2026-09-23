@@ -6,6 +6,7 @@ import { contextHelpHtml } from './contextHelp.js';
  */
 
 import { findPositionMeasure } from '../domain/proSequence.js';
+import { doorLeafSweep } from '../domain/surveyDocument.js';
 import { measurementReference } from '../domain/measurementReference.js';
 import { positionReferenceHtml } from './wallPositionView.js';
 import { getMeasureRole } from '../domain/dimensions.js';
@@ -39,10 +40,7 @@ import {
   spatialPointHintKeys,
 } from '../domain/sampleStrategy.js';
 import { applySurveyDocument, listWallHostOptions } from '../domain/surveyDocument.js';
-import {
-  isPlumbDeviationMeasureId,
-  plumbMeasureCollectsMinPosition,
-} from '../domain/plumb.js';
+import { isPlumbDeviationMeasureId, plumbMeasureCollectsMinPosition } from '../domain/plumb.js';
 
 /** @type {string|null} */
 let lastProgressAnnouncement = null;
@@ -731,8 +729,13 @@ function renderMeasureTradeExtras($, session, step, existing) {
         .join('')}</select>`
     );
   }
-  if (/^door_\d+_width$/.test(id)) {
+  if (/^door_\d+_width$/.test(id) || /^pro_door_\d+_width$/.test(id)) {
     const cur = existing?.swing || '';
+    const sweep = doorLeafSweep(existing);
+    const area =
+      sweep.areaMm2 == null
+        ? ''
+        : `<p>Área varrida pela folha: ${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(sweep.areaMm2)} mm².</p>`;
     bits.push(`<label for="door-swing">Sentido de abertura</label>
       <select id="door-swing">
         <option value="">Não definido</option>
@@ -740,7 +743,8 @@ function renderMeasureTradeExtras($, session, step, existing) {
         <option value="out"${cur === 'out' ? ' selected' : ''}>Abre para fora</option>
         <option value="sliding"${cur === 'sliding' ? ' selected' : ''}>De correr</option>
         <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
-      </select>`);
+      </select>
+      ${contextHelpHtml('Área varrida pela folha', `<p>Giro de 90° para dentro ou para fora usa a largura adotada como raio. De correr e sentido indeterminado não publicam área nem inventam um percurso.</p>${area}`)}`);
   }
   if (isPlumbDeviationMeasureId(id)) {
     const cur = existing?.plumbDirection || '';

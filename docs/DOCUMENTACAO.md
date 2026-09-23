@@ -917,7 +917,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-09-02)
 
-**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA; R1/R3 e inserção de parede a meio feitos 19/09/2026). Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
+**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA). Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
 
 | Item | Prioridade |
 |------|------------|
@@ -1024,7 +1024,7 @@ asbuildo/
 ├── docs/
 │   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-PENDENCIAS.md        #   único plano aberto (NT-MEDIA; R1/R3 feitos)
+│   ├── PLANO-PENDENCIAS.md        #   único plano aberto (NT-MEDIA; posterior da nota feito)
 │   ├── PLANO-VIGENTE.md           #   arquivo das fases fechadas (§5, D-S5, D2, X11…)
 │   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
 │   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync (Atlas, keepPhotoMeta, Anotar/Excluir)

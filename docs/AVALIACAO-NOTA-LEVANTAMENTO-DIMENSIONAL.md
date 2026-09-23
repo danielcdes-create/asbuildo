@@ -1,6 +1,6 @@
 # Avaliação da nota técnica de levantamento dimensional de alta precisão
 
-**Itens 1–12 implementados** no domínio (síntese das estações, fundo em seis pontos, grade pico a pico, trajetória de tubo, placa e serviço, residual da hipotenusa, cossenos, mm/m, prumo focado, corpo rígido, montagem dentro/fora, incerteza só com modelo nomeado, bloco do nicho). O texto abaixo é a avaliação de antes dessa entrega. A fila aberta continua só NT-MEDIA.
+**Itens 1–12 implementados** no domínio (síntese das estações, fundo em seis pontos, grade pico a pico, trajetória de tubo, placa e serviço, residual da hipotenusa, cossenos, mm/m, prumo focado, corpo rígido, montagem dentro/fora, incerteza só com modelo nomeado, bloco do nicho). **Bloco posterior implementado:** plano `z = ax + by + c` ao lado da grade (`fitReferencePlane`, sem coeficientes no registro e sem substituir `computeWallPlumb`), grau A–D só da incerteza combinada nomeada (`precisionGrade`), área de giro de 90° da folha (`leafSweepAreaMm2`) e mínimo/máximo dos quatro cantos da face inferior do rebaixo (`listSoffitCornerRanges`). O texto abaixo é a avaliação de antes dos itens 1–12. A fila aberta continua só NT-MEDIA.
 
 Avaliação do protocolo “Referencial → pontos de controle → medidas redundantes → cálculo geométrico → validação → envelope seguro de fabricação” contra o Asbuildo vigente. Não é fila de execução. A fila aberta continua só NT-MEDIA em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md), até o dono pedir outra coisa. Contratos de 19/09/2026 e [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md) prevalecem sobre o texto da nota quando os dois discordam.
 
@@ -58,6 +58,8 @@ Diagonais e hipotenusa de referência: o cálculo existe e não prova esquadro s
 
 ## (e) Planicidade da parede
 
+> **Remediação posterior:** a grade 3×3 e o pico a pico cru estão no item 2; o plano `fitReferencePlane` está feito (ver “Posterior — feito”). O parágrafo abaixo é o estado de antes dessa entrega. `computeWallPlumb` continua a não ser esse ajuste.
+
 **Classe: ausente.**
 
 Não há grade 3×3 nem plano por mínimos quadrados. `computeWallPlumb` mede um Δx numa altura; não calcula `max(ri) − min(ri)` de distâncias a um plano laser, nem resíduos `ri = zi − (a xi + b yi + c)`. A família `wall-length` amostra três alturas do comprimento, o que vê convergência da largura, não barriga da face.
@@ -108,9 +110,9 @@ Interseção de seções: `evaluateAlignedEnvelope` avisa que o mínimo das larg
 | Guarda-roupa / nicho | parcial | Estações de largura, altura e profundidade, diagonal recomendada, prumo, rodapé. Sem síntese do mínimo, sem planicidade, sem envelope do corpo rígido. | `surveyProjects.js` `projectSteps`, `PROJECT_KINDS.niche` |
 | Painel de TV | parcial | Não há tipo próprio. O projeto `wall` cobre largura, altura, diagonal, prumo e rodapé. No Profissional, tomada e interruptor já têm centro X/Y na parede (`WALL_TECHNICAL_TYPES`, `createWallPosition`). Faltam planicidade, tamanho da placa, tipo de serviço, posição da TV, percurso elétrico e plano de frente do móvel. | `PROJECT_KINDS.wall`, `wallPosition.js` `createWallPosition` |
 | Bancada | parcial | `counter_N_length`, `_depth` e `_height` são família `span` (três pontos ao longo da corrida, seguro = mínimo). Não há frente ≠ fundo, profundidade esquerda ≠ direita, diagonal, ângulo nem recorte. | `spatialFamilyForMeasureId` |
-| Porta | parcial | Largura em três alturas, altura em três posições, diagonais opcionais, peitoril/verga no catálogo, sentido `in` \| `out` \| `sliding` \| `unknown`. A folha aberta não vira área de giro; no projeto focado há uma projeção do obstáculo. | `spatialFamilyForMeasureId`, `surveyDocument.js` `normalizeDoorSwing` |
+| Porta | parcial | Largura em três alturas, altura em três posições, diagonais opcionais, peitoril/verga no catálogo, sentido `in` \| `out` \| `sliding` \| `unknown`. A folha aberta não virava área de giro nesta avaliação; o giro de 90° está feito em `leafSweepAreaMm2` (ver “Posterior — feito”). No projeto focado há uma projeção do obstáculo. | `spatialFamilyForMeasureId`, `surveyDocument.js` `normalizeDoorSwing` |
 | Janela | parcial | O mesmo quadro da porta, com peitoril. Sem espessura de parede nem guarnição como entidade geométrica obrigatória. | `spatialFamilyForMeasureId` |
-| Rebaixo de gesso | parcial | Pé-direito em cantos e meios; módulo `ceiling_drop`; no Pro, `toggleProWallDetail` `ceilingDrop` (início, fim, profundidade, projeção) e pano de forro. Não há Z mínimo e Z máximo dos quatro cantos do rebaixo, nem luminária, cortineiro e ar-condicionado como pontos obrigatórios desse elemento. | `toggleProWallDetail`, `computeZoneFit` (aviso `shared_ceiling_clearance`) |
+| Rebaixo de gesso | parcial | Pé-direito em cantos e meios; módulo `ceiling_drop`; no Pro, `toggleProWallDetail` `ceilingDrop` (início, fim, profundidade, projeção) e pano de forro. Os quatro cantos da face inferior e o mínimo/máximo medidos estão feitos em `listSoffitCornerRanges` (ver “Posterior — feito”). Luminária, cortineiro e ar-condicionado não são pontos obrigatórios desse elemento. | `toggleProWallDetail`, `computeZoneFit` (aviso `shared_ceiling_clearance`) |
 | Cortina / persiana dentro e fora do vão | parcial | `mounting`: `inside` \| `outside` \| `ceiling` (`normalizeProjectState`). A lista de medidas não troca com o mounting: largura em três alturas e pé-direito valem para os dois; persiana tem profundidade, cortina tem afastamento e recolhimento esquerda/direita. `computeZoneFit` no kind `curtain` soma transbordos (lógica de fora do vão) em vez de usar o mínimo para montagem interna. | `surveyProjects.js` `projectSteps`, `computeZoneFit` |
 
 ## Fechamento
@@ -121,7 +123,7 @@ Interseção de seções: `evaluateAlignedEnvelope` avisa que o mínimo das larg
 
 **Redundância geométrica: parcial.** A hipotenusa e a consistência do quadrilátero estão citadas em (d). Não há segundo caminho para cada cota, nem cossenos.
 
-**Grau de confiança A–D: ausente** para medida de campo. `uncertaintyStatusOf` é `not_evaluated` | `evaluated`, não A/B/C/D. O campo `confidence` em `js/domain/aiScope.js` é a confiança 0–1 do escopo por IA e não classifica milímetro.
+**Grau de confiança A–D: feito como rótulo do modelo nomeado** (`precisionGrade`; ver “Posterior — feito”). Na data desta avaliação estava ausente: `uncertaintyStatusOf` era só `not_evaluated` | `evaluated`. O campo `confidence` em `js/domain/aiScope.js` continua a confiança 0–1 do escopo por IA e não classifica milímetro. Sem modelo, o texto segue “incerteza não avaliada”.
 
 **Fluxo de campo em cinco etapas: parcial.** O app é Home → Escopo → Medir → Revisão. Datum, geometria grossa, prumo/nível e interferências estão espalhados no roteiro; `esquadro_check` é conferência opcional, não um portão “Levantamento Final”. Não se cria um quinto modo nem se reabre o D2 (Medir já é lista + formulário).
 
@@ -175,11 +177,11 @@ Ordem da cadeia da nota. Item já sólido não reaparece como trabalho. Priorida
 
 12. **Relatório do nicho.** Um bloco legível com as estações, o mínimo, o Δ, o prumo em mm e mm/m, as interferências registradas e o corpo rígido do item 9. Linha que o cálculo ainda não tem (planicidade antes da grade, ±U antes do modelo, “precisão P3”) não se imprime.
 
-### Posterior — a própria nota adia
+### Posterior — feito
 
-- Plano por mínimos quadrados `z = ax + by + c`, com máximo para fora, máximo para dentro e pico a pico dos resíduos. Só depois da grade do item 2. `computeWallPlumb` não é esse ajuste.
-- Grau A/B/C/D por medida, depois do modelo do item 11. Não reaproveitar a confiança da IA de escopo.
-- Área varrida pela folha da porta (hoje `normalizeDoorSwing` é só o sentido) e os quatro cantos do rebaixo como Zmin/Zmax do próprio forro. Úteis, e não limitam o corpo do nicho tanto quanto os itens 1 e 9.
+- Plano por mínimos quadrados `z = ax + by + c`, com máximo para fora, máximo para dentro e pico a pico dos resíduos. **Feito.** `fitReferencePlane` usa só as células medidas da grade 3×3 (coluna = x, linha = y). O registro da grade guarda o pico a pico cru e não recebe coeficientes. Menos de três pontos, ou pontos colineares, não publicam plano. `computeWallPlumb` não é esse ajuste.
+- Grau A/B/C/D por medida, depois do modelo do item 11. **Feito.** `precisionGrade`: ≤ 3 mm A, ≤ 5 mm B, ≤ 10 mm C, acima disso D. Só com `uncertaintyModelId` e estado avaliado. Sem modelo, o rótulo continua “incerteza não avaliada”. A confiança da IA de escopo não entra. O grau não altera `safeMm`, o corpo rígido nem `planningReady`.
+- Área varrida pela folha e os quatro cantos do rebaixo. **Feito.** `leafSweepAreaMm2` publica π r² / 4 quando o sentido é `in` ou `out` e há largura adotada. `sliding` e `unknown` não inventam raio. `listSoffitCornerRanges` publica mínimo, máximo e contagem dos cantos medidos; canto ausente não vira zero e a altura única não é copiada. Nenhum dos dois muda a largura do corpo rígido do nicho nem a completude de campo.
 
 ### Fora desta fila
 

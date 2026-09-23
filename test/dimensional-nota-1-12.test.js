@@ -18,7 +18,9 @@ import {
   cornerAngleFrom345,
   cornerAngleFromLengths,
   criticalTreatmentSize,
+  fitReferencePlane,
   flatnessFromDistances,
+  listSoffitCornerRanges,
   recordPipeRun,
   recordReferenceGrid,
   synthesizeProjectAxes,
@@ -30,17 +32,26 @@ import {
   evaluateSession,
   evaluateUncertainty,
   evaluatePlumbContext,
+  precisionGrade,
 } from '../js/domain/validationEngine.js';
 import { computeFloorLevelness, computeWallPlumb } from '../js/domain/plumb.js';
 import { computeSlope } from '../js/domain/slope.js';
 import { computeFocusedRigidBody } from '../js/domain/rigidBody.js';
 import { computeZoneFit, createPlanningZone } from '../js/domain/planningZones.js';
 import {
+  buildTradeCompleteness,
+  doorLeafSweep,
+  leafSweepAreaMm2,
+} from '../js/domain/surveyDocument.js';
+import {
   addProOpening,
   addProWall,
   interiorAngleFromTurn,
   setProWallTurn,
+  insertProWallAfter,
   stepsFromProSequence,
+  toggleProWallDetail,
+  undoLastProItem,
 } from '../js/domain/proSequence.js';
 import { buildStepsForType } from '../js/domain/elementCatalog.js';
 import { setGuideViewMode } from '../js/domain/sessionStages.js';
@@ -519,5 +530,254 @@ describe('itens 9 a 12 — corpo, montagem, incerteza e relatório', () => {
     };
     const named = exportHumanReport(s, projectSteps(s));
     assert.match(named, /±U 13 mm/);
+    assert.match(named, /grau D/);
+  });
+});
+
+describe('posterior — plano, grau, giro da folha e cantos do rebaixo', () => {
+  it('a sessão mede a grade, o grau, o giro e os cantos sem mexer no corpo nem na completude', () => {
+    let s = niche();
+    const project = s.surveyProjects.find((row) => row.kind === 'niche');
+    s = measure(s, projectMeasureId(project, 'width_1'), 1000);
+    s = measure(s, projectMeasureId(project, 'width_3'), 900);
+    const widthId = projectMeasureId(project, 'width_3');
+    const safeBefore = s.measures[widthId].safeMm;
+    const bodyBefore = computeFocusedRigidBody(s, {
+      leftMm: 10,
+      rightMm: 15,
+      plumbLossMm: 5,
+    }).bodyWidthMm;
+    const tradeBefore = buildTradeCompleteness(s);
+
+    for (let cell = 1; cell <= 9; cell++) {
+      if (cell === 9) continue;
+      const x = ((cell - 1) % 3) + 1;
+      const y = Math.ceil(cell / 3);
+      s = measure(s, projectMeasureId(project, `flatness_${cell}`), 10 * x + 2 * y);
+    }
+    const grid = s.referenceGrids.find((row) => row.id === `flatness_${project.id}`);
+    const plane = s.referencePlanes.find((row) => row.gridId === grid.id);
+    assert.ok(grid.peakToPeakMm > plane.peakToPeakMm);
+    assert.equal(plane.peakToPeakMm, 0);
+    assert.equal(plane.pointCount, 8);
+    for (const key of ['a', 'b', 'c', 'plane', 'coefficients']) {
+      assert.equal(Object.hasOwn(grid, key), false);
+    }
+
+    const coplanar = recordReferenceGrid(niche('Coplanar'), {
+      id: 'tres',
+      distancesMm: [10, 12, null, 11],
+    });
+    assert.deepEqual(coplanar.plane.residualsMm, [0, 0, 0]);
+    assert.equal(coplanar.plane.pointCount, 3);
+    assert.equal(Object.hasOwn(coplanar.grid, 'a'), false);
+    assert.equal(fitReferencePlane([4, 9]), null);
+    assert.equal(fitReferencePlane([1, 2, 3, null, null, null, null, null, null]), null);
+    const two = recordReferenceGrid(createSession(), { distancesMm: [4, 9] });
+    assert.equal(two.plane, null);
+    assert.equal(two.session.referencePlanes.length, 0);
+    const plumb = computeWallPlumb(12, 2000);
+    assert.equal(plumb.mmPerM, 6);
+    assert.equal(computeWallPlumb(12, 2000).mmPerM, plumb.mmPerM);
+
+    const detached = evaluateUncertainty({
+      ...s.measures[widthId],
+      uncertaintyStatus: 'evaluated',
+      uncertaintyModelId: 'trena-campo',
+      instrumentUncertaintyMm: 3,
+      repeatUncertaintyMm: 4,
+      referenceUncertaintyMm: 12,
+    });
+    assert.equal(detached.combinedUncertaintyMm, 13);
+    assert.equal(detached.grade, 'D');
+    assert.equal(precisionGrade(Math.sqrt(3)), 'A');
+    const gradeA = evaluateUncertainty({
+      uncertaintyStatus: 'evaluated',
+      uncertaintyModelId: 'iso',
+      instrumentUncertaintyMm: 1,
+      repeatUncertaintyMm: 1,
+      referenceUncertaintyMm: 1,
+      reading1: 10,
+      reading2: 10,
+      reading3: 10,
+    });
+    assert.equal(gradeA.grade, 'A');
+    assert.ok(gradeA.combinedUncertaintyMm <= 3);
+    const unnamed = evaluateUncertainty({
+      reading1: 10,
+      reading2: 10,
+      reading3: 10,
+      confidence: 0.95,
+    });
+    assert.equal(unnamed.grade, null);
+    assert.equal(unnamed.label, 'incerteza não avaliada');
+    const amplitudeOnly = evaluateUncertainty({
+      reading1: 0,
+      reading2: 10,
+      reading3: 20,
+      repeatUncertaintyMm: 10,
+      confidence: 1,
+    });
+    assert.equal(amplitudeOnly.grade, null);
+    assert.equal(amplitudeOnly.label, 'incerteza não avaliada');
+    assert.equal(s.measures[widthId].safeMm, safeBefore);
+
+    s = recordTripleMeasure(s, 'door_1_width', 800, 800, 800, '', undefined, {
+      swing: 'in',
+    }).session;
+    const open = doorLeafSweep(s.measures.door_1_width);
+    assert.equal(open.swing, 'in');
+    assert.equal(open.widthMm, 800);
+    assert.equal(open.areaMm2, leafSweepAreaMm2('in', 800));
+    assert.equal(open.areaMm2, (Math.PI * 800 * 800) / 4);
+    assert.equal(Object.hasOwn(open, 'radiusMm'), false);
+    const swung = exportHumanReport(s, projectSteps(s));
+    assert.match(swung, /Resíduo da grade/);
+    assert.match(swung, /Área varrida pela folha/);
+    s = recordTripleMeasure(s, 'door_1_width', 800, 800, 800, '', undefined, {
+      swing: 'sliding',
+    }).session;
+    const sliding = doorLeafSweep(s.measures.door_1_width);
+    assert.equal(sliding.swing, 'sliding');
+    assert.equal(sliding.areaMm2, null);
+    assert.equal(leafSweepAreaMm2('unknown', 800), null);
+    assert.equal(leafSweepAreaMm2('in', null), null);
+
+    s = measure(s, 'ceiling_drop_1_height_useful', 2600);
+    s = measure(s, 'ceiling_drop_1_underside_corner_1', 2500);
+    s = measure(s, 'ceiling_drop_1_underside_corner_2', 2480);
+    s = measure(s, 'ceiling_drop_1_underside_corner_3', 2510);
+    const range = listSoffitCornerRanges(s).find((row) => row.id === 'ceiling_drop_1');
+    assert.equal(range.minMm, 2480);
+    assert.equal(range.maxMm, 2510);
+    assert.equal(range.count, 3);
+    assert.equal(range.heightsMm.includes(2600), false);
+    assert.equal(range.heightsMm.includes(0), false);
+    const cornerStep = buildStepsForType('ceiling_drop').find(
+      (step) => step.id === 'ceiling_drop_1_underside_corner_1'
+    );
+    assert.match(cornerStep.title, /cantos da face inferior/);
+    assert.equal(cornerStep.required, false);
+    assert.match(cornerStep.how, /Não copie a altura única/);
+
+    let pro = setGuideViewMode(createSession({ profileId: 'essential' }), 'pro');
+    pro = addProWall(pro).session;
+    pro = toggleProWallDetail(pro, pro.proSequence[0].id, 'ceilingDrop', true);
+    const proCorner = stepsFromProSequence(pro).find(
+      (step) => step.id === 'pro_wall_1_ceiling_drop_underside_corner_4'
+    );
+    assert.match(proCorner.title, /cantos da face inferior/);
+    assert.equal(proCorner.required, false);
+    pro = measure(pro, 'pro_wall_1_ceiling_drop_depth', 200);
+    pro = measure(pro, 'pro_wall_1_ceiling_drop_underside_corner_1', 2500);
+    pro = measure(pro, 'pro_wall_1_ceiling_drop_underside_corner_2', 2480);
+    pro = measure(pro, 'pro_wall_1_ceiling_drop_underside_corner_3', 2510);
+    const proRange = listSoffitCornerRanges(pro).find(
+      (row) => row.id === 'pro_wall_1_ceiling_drop'
+    );
+    assert.equal(proRange.count, 3);
+    assert.equal(proRange.minMm, 2480);
+    assert.equal(proRange.maxMm, 2510);
+    assert.equal(proRange.heightsMm.includes(200), false);
+    assert.equal(
+      computeFocusedRigidBody(s, { leftMm: 10, rightMm: 15, plumbLossMm: 5 }).bodyWidthMm,
+      bodyBefore
+    );
+    const tradeMid = buildTradeCompleteness(s);
+    assert.equal(tradeMid.planningReady, tradeBefore.planningReady);
+    assert.equal(tradeMid.complete, tradeBefore.complete);
+    assert.equal(tradeMid.status, tradeBefore.status);
+
+    s.measures[widthId] = {
+      ...s.measures[widthId],
+      uncertaintyStatus: 'evaluated',
+      uncertaintyModelId: 'trena-campo',
+      instrumentUncertaintyMm: 3,
+      repeatUncertaintyMm: 4,
+      referenceUncertaintyMm: 12,
+    };
+    const named = evaluateUncertainty(s.measures[widthId]);
+    assert.equal(named.grade, 'D');
+    assert.equal(s.measures[widthId].safeMm, safeBefore);
+    const bodyAfter = computeFocusedRigidBody(s, {
+      leftMm: 10,
+      rightMm: 15,
+      plumbLossMm: 5,
+    });
+    assert.equal(bodyAfter.uncertaintySubtractedMm, 13);
+    assert.equal(bodyAfter.bodyWidthMm, bodyBefore - 13);
+    assert.equal(
+      computeFocusedRigidBody(s, { leftMm: 10, rightMm: 15, plumbLossMm: 5 }).bodyWidthMm,
+      bodyAfter.bodyWidthMm
+    );
+    const tradeAfter = buildTradeCompleteness(s);
+    assert.equal(tradeAfter.planningReady, tradeBefore.planningReady);
+    assert.equal(tradeAfter.complete, tradeBefore.complete);
+    assert.equal(tradeAfter.status, tradeBefore.status);
+    const report = exportHumanReport(s, projectSteps(s));
+    assert.match(report, /grau D/);
+    assert.match(report, /Resíduo da grade/);
+    assert.match(report, /cantos da face inferior/);
+    assert.doesNotMatch(report, /Área varrida pela folha/);
+  });
+
+  it('inserir e desfazer parede não herda os cantos do rebaixo de outra parede', () => {
+    let s = setGuideViewMode(createSession({ profileId: 'essential' }), 'pro');
+    s = addProWall(s).session;
+    s = addProWall(s).session;
+    const first = s.proSequence.find((item) => item.kind === 'wall' && item.order === 1);
+    const second = s.proSequence.find((item) => item.kind === 'wall' && item.order === 2);
+    s = toggleProWallDetail(s, first.id, 'ceilingDrop', true);
+    s = toggleProWallDetail(s, second.id, 'ceilingDrop', true);
+    const firstIds = s.proSequence.find((item) => item.id === first.id).ceilingDrop
+      .undersideCornerMeasureIds;
+    const secondIds = s.proSequence.find((item) => item.id === second.id).ceilingDrop
+      .undersideCornerMeasureIds;
+    s = measure(s, firstIds[0], 2500);
+    s = measure(s, secondIds[0], 2700);
+    s = measure(s, secondIds[1], 2680);
+
+    const inserted = insertProWallAfter(s, first.id);
+    assert.equal(inserted.ok, true);
+    s = inserted.session;
+    const moved = s.proSequence.find((item) => item.id === second.id);
+    const created = s.proSequence.find((item) => item.id === inserted.item.id);
+    assert.equal(moved.order, 3);
+    assert.equal(created.order, 2);
+    assert.equal(moved.ceilingDrop.undersideCornerMeasureIds[0], secondIds[0]);
+    const movedStep = stepsFromProSequence(s).find((step) => step.id === secondIds[0]);
+    assert.equal(movedStep.title.includes(String(moved.order)), true);
+    assert.equal(s.measures[secondIds[0]].asBuiltMm, 2700);
+    const ranges = listSoffitCornerRanges(s);
+    const movedRange = ranges.find((row) => row.id === `pro_wall_${moved.order}_ceiling_drop`);
+    const createdRange = ranges.find((row) => row.id === `pro_wall_${created.order}_ceiling_drop`);
+    assert.equal(movedRange.minMm, 2680);
+    assert.equal(movedRange.maxMm, 2700);
+    assert.equal(movedRange.count, 2);
+    assert.equal(createdRange, undefined);
+    s = toggleProWallDetail(s, created.id, 'ceilingDrop', true);
+    const createdIds = s.proSequence.find((item) => item.id === created.id).ceilingDrop
+      .undersideCornerMeasureIds;
+    assert.equal(createdIds.includes(secondIds[0]), false);
+    assert.equal(s.measures[createdIds[0]], undefined);
+    assert.equal(
+      listSoffitCornerRanges(s).find((row) => row.id === `pro_wall_${moved.order}_ceiling_drop`)
+        .minMm,
+      2680
+    );
+
+    let fresh = setGuideViewMode(createSession({ profileId: 'essential' }), 'pro');
+    fresh = addProWall(fresh).session;
+    fresh = toggleProWallDetail(fresh, fresh.proSequence[0].id, 'ceilingDrop', true);
+    const born = fresh.proSequence[0].ceilingDrop.undersideCornerMeasureIds[0];
+    fresh = measure(fresh, born, 2700);
+    const removed = undoLastProItem(fresh);
+    assert.equal(removed.ok, true);
+    assert.equal(removed.session.measures[born], undefined);
+    fresh = addProWall(removed.session).session;
+    fresh = toggleProWallDetail(fresh, fresh.proSequence[0].id, 'ceilingDrop', true);
+    const reused = fresh.proSequence[0].ceilingDrop.undersideCornerMeasureIds;
+    assert.equal(fresh.measures[reused[0]], undefined);
+    assert.equal(listSoffitCornerRanges(fresh).length, 0);
   });
 });

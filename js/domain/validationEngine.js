@@ -330,6 +330,7 @@ export function evaluateUncertainty(entry) {
       amplitudeMm: amplitude,
       uncertaintyStatus: 'not_evaluated',
       combinedUncertaintyMm: null,
+      grade: null,
       label: 'incerteza não avaliada',
       note:
         amplitude === 0
@@ -347,9 +348,25 @@ export function evaluateUncertainty(entry) {
     instrumentUncertaintyMm: instrument,
     repeatUncertaintyMm: repeat,
     referenceUncertaintyMm: reference,
+    grade: precisionGrade(combinedUncertaintyMm),
     label: `±${combinedUncertaintyMm} mm`,
     note: 'Incerteza combinada do modelo nomeado. A amplitude da repetição não entra como ±.',
   };
+}
+
+/**
+ * Grau da incerteza combinada já calculada. Sem modelo, devolve null.
+ * ≤ 3 mm A, ≤ 5 mm B, ≤ 10 mm C, acima disso D.
+ * @param {number|null|undefined} combinedUncertaintyMm
+ * @returns {'A'|'B'|'C'|'D'|null}
+ */
+export function precisionGrade(combinedUncertaintyMm) {
+  if (typeof combinedUncertaintyMm !== 'number' || !Number.isFinite(combinedUncertaintyMm))
+    return null;
+  if (combinedUncertaintyMm <= 3) return 'A';
+  if (combinedUncertaintyMm <= 5) return 'B';
+  if (combinedUncertaintyMm <= 10) return 'C';
+  return 'D';
 }
 
 /**

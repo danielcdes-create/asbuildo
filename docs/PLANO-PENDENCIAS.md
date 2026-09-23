@@ -21,6 +21,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Desenhos | Planta/frontal/perfil em Medir e Pro, todos os tipos de projeto; DXF R12 planta LINE |
 | Pro | Inserir parede a meio (`insertProWallAfter`) |
 | Auditoria 21/09 | C01 status de ofício, C02 nome desta coleta, C03 `adopted_value_mm`, C04 README desenhos, C05 fila do D3 |
+| Nota dimensional | Itens 1–12 e bloco posterior (plano da grade, grau A–D, giro da folha, cantos do rebaixo). **NT-MEDIA continua aberto.** |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
@@ -50,7 +51,8 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15 e R3 fechados 19/09/20
 |----|--------|-------|----------------|
 | ~~**X15**~~ | Ata total 19/09 | `normalizeProSequence` aceita `id`/`order` duplicados. Writers normais não colidem; JSON/import corrompido mostra duas “Parede 2”. | ✅ Dedup/renumber no `hydrate` + finding `duplicate_pro_wall_order`. Não apaga medidas. |
 | **NT-MEDIA** | X10 residual / NT-ASB-001 | Croqui Imagine da sessão `sess_1789684565338_jfga7qq` (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916`) está `missing_media` no Atlas. Bytes originais **não** estão no workspace. | Reprocessar **só** com JPEG/PNG reais do caso. Sem bytes: o finding permanece. **Proibido** inventar raster. |
-| ~~**Nota 1–12**~~ | Avaliação dimensional | Síntese do vão, fundo em seis pontos, grade pico a pico, tubo em trajetória, placa e serviço, residual da hipotenusa, cossenos, mm/m, prumo focado, corpo rígido, montagem dentro/fora, incerteza nomeada e bloco do nicho. | ✅ Domínio + testes `test/dimensional-nota-1-12.test.js`. Sem D3, sem plano por mínimos quadrados, sem grau A–D. |
+| ~~**Nota 1–12**~~ | Avaliação dimensional | Síntese do vão, fundo em seis pontos, grade pico a pico, tubo em trajetória, placa e serviço, residual da hipotenusa, cossenos, mm/m, prumo focado, corpo rígido, montagem dentro/fora, incerteza nomeada e bloco do nicho. | ✅ Domínio + testes `test/dimensional-nota-1-12.test.js`. Sem D3. O plano, o grau e o giro ficaram no bloco posterior. |
+| ~~**Nota posterior**~~ | Avaliação dimensional | Plano da grade, grau A–D do modelo nomeado, área de giro da folha e cantos da face inferior do rebaixo. | ✅ `fitReferencePlane`, `precisionGrade`, `leafSweepAreaMm2`, `listSoffitCornerRanges`. O grau não mexe em `safeMm`, corpo rígido nem `planningReady`. Sem D3. |
 
 ### R3 — Opcionais da remediação 19/09 — ✅ 19/09/2026
 

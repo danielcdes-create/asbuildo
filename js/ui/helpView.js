@@ -112,7 +112,7 @@ const TOPICS = [
       'Inicie o levantamento pela entrada e siga a numeração do percurso. O sentido anti-horário organiza as paredes; ele não define o lado de onde você mede. Mesmo com percurso horário ou parede inclinada, olhe cada parede de frente pelo interior para reconhecer esquerda e direita.',
       'Portas, janelas, painel elétrico, tomadas, interruptores, bancadas, rodapés e demais itens usam a parede à qual estão vinculados. Confira o nome da parede antes de coletar e use a vista frontal para conferir altura e posição lateral. Tomada e interruptor guardam o centro a partir do piso acabado e do canto esquerdo, mais largura, altura e profundidade da placa e o tipo de serviço. Medir a placa não desloca esse centro.',
       'A planta mostra a posição no ambiente; a vista frontal mostra a projeção sobre a parede selecionada. Afastamento em Z pode existir mesmo quando a peça aparece alinhada à parede na vista frontal.',
-      'Portas, janelas e nichos são aberturas da parede. Registre posição, largura, altura, peitoril ou base e profundidade quando solicitados. As faces Int e Ext distinguem o lado interno e externo; não copie automaticamente uma medida de uma face para a outra.',
+      'Portas, janelas e nichos são aberturas da parede. Registre posição, largura, altura, peitoril ou base e profundidade quando solicitados. As faces Int e Ext distinguem o lado interno e externo; não copie automaticamente uma medida de uma face para a outra. A área varrida pela folha sai da largura adotada quando o sentido é para dentro ou para fora; de correr não inventa percurso.',
     ],
   },
   {
@@ -140,7 +140,7 @@ const TOPICS = [
     paragraphs: [
       'NPA é o nível do piso acabado. Datum é o nível de referência marcado para comparar alturas. Use o mesmo piso de referência do projeto nas cotas Y e identifique essa marca nas fotos e notas.',
       'Registre desníveis de piso, prumo da parede e variação do pé-direito nas etapas próprias. Um piso irregular não cria um novo zero Y a cada componente. Não misture uma leitura desde o piso local com outra desde um datum diferente sem registrar e converter a diferença.',
-      'Altura até a base, até o topo e altura da própria peça são grandezas distintas. Em um rebaixo, registre também a face inferior e a referência de teto usadas. Z positivo avança para o ambiente; Z negativo indica embutimento na parede nos campos que o permitem.',
+      'Altura até a base, até o topo e altura da própria peça são grandezas distintas. Em um rebaixo, registre também a face inferior e a referência de teto usadas. Os quatro cantos da face inferior têm alturas próprias: o mínimo e o máximo usam só os cantos medidos, e um canto ausente não vira zero nem copia a altura única. Z positivo avança para o ambiente; Z negativo indica embutimento na parede nos campos que o permitem.',
     ],
   },
   {
@@ -217,7 +217,7 @@ const TOPICS = [
       'Conferência começa pelas pendências e pelo checklist do que falta. Toque em um item para voltar ao ponto correspondente no guia. A completude de ofício mostra informações necessárias para planejar, como origem, estado da obra e evidências vinculadas. **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável (por exemplo diagonais de esquadro e a terceira estação de amostragem).',
       'Cobertura fotográfica separa restrições sem prova, vistas recomendadas e etapas já cobertas. Toque numa linha para retornar diretamente à coleta. Fotos novas recebem o nome da etapa como legenda, facilitando a conferência e a exportação. Essa cobertura organiza evidências; ela não valida a medida nem substitui as três leituras.',
       'Em Medidas, a tabela compara projeto, as-built, diferença, três leituras, dispersão, seguro, instrumento e status. A auditoria procura inconsistências e corrige somente casos seguros; avisos continuam visíveis para sua decisão.',
-      'Confira também elementos, interferências, esquadro dos vãos, desnível do piso, prumo da parede e inclinação do teto. “Nova versão do levantamento” preserva o histórico e abre uma revisão identificada para uma nova visita.',
+      'Confira também elementos, interferências, esquadro dos vãos, desnível do piso, prumo da parede e inclinação do teto. O resíduo da grade é o afastamento ao plano calculado e não substitui o pico a pico cru nem o prumo. O grau A, B, C ou D só aparece quando a incerteza combinada do modelo nomeado foi avaliada; confiança da IA de escopo não dá esse grau. “Nova versão do levantamento” preserva o histórico e abre uma revisão identificada para uma nova visita.',
     ],
   },
   {

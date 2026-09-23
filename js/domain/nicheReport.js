@@ -71,6 +71,11 @@ export function formatNicheReport(session) {
   if (grids.length) {
     for (const grid of grids) {
       lines.push(`Planicidade pico a pico: ${grid.peakToPeakMm} mm.`);
+      const plane = (session.referencePlanes || []).find((row) => row.gridId === grid.id);
+      if (!plane) continue;
+      lines.push(
+        `Resíduo da grade: máximo para fora ${plane.maxAboveMm} mm, máximo para dentro ${plane.maxBelowMm} mm, pico a pico dos resíduos ${plane.peakToPeakMm} mm.`
+      );
     }
   }
   const body = computeFocusedRigidBody(session);
@@ -96,7 +101,8 @@ export function formatNicheReport(session) {
     : null;
   const uncertainty = evaluateUncertainty(widthEntry || {});
   if (uncertainty.uncertaintyStatus === 'evaluated' && uncertainty.combinedUncertaintyMm != null) {
-    lines.push(`±U ${uncertainty.combinedUncertaintyMm} mm (${uncertainty.label}).`);
+    const grade = uncertainty.grade ? `, grau ${uncertainty.grade}` : '';
+    lines.push(`±U ${uncertainty.combinedUncertaintyMm} mm (${uncertainty.label}${grade}).`);
   }
   return lines.join('\n');
 }

@@ -57,7 +57,7 @@ import {
   isProSequenceItemStepId,
   PRO_EXCLUDED_COUNT_KEYS,
   proFieldPositionForStep,
-  wallDetailFromMeasureId,
+  wallForDetailStep,
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
 import { SURVEYOR_NAME_MAX, clampSurveyText } from '../../domain/textLimits.js';
@@ -501,7 +501,7 @@ export function createGuideHandlers(api) {
           ? '◀ Voltar à sequência'
           : '◀ Voltar à lista';
     const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
-    const wallExtra = currentForExtra ? wallDetailFromMeasureId(currentForExtra.id) : null;
+    const wallExtra = currentForExtra ? wallForDetailStep(session, currentForExtra.id) : null;
     $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inProForm && wallExtra));
     const advanceBtn = /** @type {HTMLButtonElement|null} */ ($('btn-advance-sequence'));
     advanceBtn?.classList.toggle('hidden', !(inListForm || inProForm));
@@ -869,13 +869,9 @@ export function createGuideHandlers(api) {
   function onRemoveWallExtraDom() {
     const session = getSession();
     const current = stepsForSession(session)[store.getState().stepIndex];
-    const extra = current ? wallDetailFromMeasureId(current.id) : null;
+    const extra = current ? wallForDetailStep(session, current.id) : null;
     if (!extra) return;
-    const wall = (session.proSequence || []).find(
-      (it) => it.kind === 'wall' && it.order === extra.order
-    );
-    if (!wall) return;
-    proSequence.onToggleWallDetail(wall.id, extra.detail, false);
+    proSequence.onToggleWallDetail(extra.wall.id, extra.detail, false);
     renderGuidePanel();
   }
 

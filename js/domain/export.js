@@ -55,9 +55,11 @@ import {
 } from './floorPlanLayout.js';
 import {
   buildTradeCompleteness,
+  formatDoorLeafSweepLines,
   formatSurveyDocumentHeader,
   listInterferences,
 } from './surveyDocument.js';
+import { formatSoffitCornerLines } from './openingControl.js';
 import { generateFloorPlanSvg } from './floorPlanView.js';
 import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequence.js';
 import { wallFaceFrame } from './wallFrame.js';
@@ -340,8 +342,11 @@ export function exportHumanReport(session, steps) {
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
     formatSurveyDocumentHeader(session),
     ...(() => {
+      const blocks = [];
       const niche = formatNicheReport(session);
-      return niche ? ['', niche] : [];
+      if (niche) blocks.push(niche);
+      blocks.push(...formatDoorLeafSweepLines(session), ...formatSoffitCornerLines(session));
+      return blocks.length ? ['', ...blocks] : [];
     })(),
     `Revisão de avaliação: ${evaluation.revisionId}`,
     `Publicação: ${evaluation.publication.labels.join(' · ')}`,

@@ -197,7 +197,11 @@ it('rebaixo e rodapé têm posição X/Y/Z, referências persistidas e limpeza a
   for (const detail of ['ceilingDrop', 'baseboard']) {
     let s = toggleProWallDetail(fixture(), 'prow_1', detail, true);
     const ids = wallDetailMeasureIds(s.proSequence[0], detail);
-    s = measured(s, Object.fromEntries(ids.map((id, i) => [id, [0, 2000, 200, 600][i]])));
+    const geometry = [0, 2000, 200, 600];
+    s = measured(
+      s,
+      Object.fromEntries(ids.slice(0, geometry.length).map((id, i) => [id, geometry[i]]))
+    );
     s = place(s, 'prow_1', [300, detail === 'ceilingDrop' ? 0 : 100, 50], detail);
     s = hydrateSession(JSON.parse(JSON.stringify(s)));
     const position = s.proSequence[0][detail].position3d;

@@ -132,15 +132,18 @@ it('rebaixo inválido é avisado e não ajustado silenciosamente', () => {
   assert.ok(model.notices.some((n) => n.includes('incompatíveis')));
 });
 
-it('rebaixo distingue queda e profundidade, mantém as 4 etapas no reload e apaga todas ao remover', () => {
+it('rebaixo distingue queda e profundidade, mantém as etapas no reload e apaga todas ao remover', () => {
   let s = toggleProWallDetail(fixture(), 'prow_1', 'ceilingDrop', true);
   const ids = wallDetailMeasureIds(s.proSequence[0], 'ceilingDrop');
-  assert.equal(ids.length, 4);
-  assert.equal(getMeasureRole(ids[2]).fromNPA, false);
-  assert.match(getMeasureRole(ids[2]).label, /queda/);
-  assert.equal(getMeasureRole(ids[3]).axis, 'Z');
-  assert.match(getMeasureRole(ids[3]).label, /parede → borda/);
-  s = measured(s, Object.fromEntries(ids.map((id, i) => [id, [0, 5000, 200, 600][i]])));
+  assert.equal(ids.length, 8);
+  const geometry = ids.slice(0, 4);
+  assert.equal(getMeasureRole(geometry[2]).fromNPA, false);
+  assert.match(getMeasureRole(geometry[2]).label, /queda/);
+  assert.equal(getMeasureRole(geometry[3]).axis, 'Z');
+  assert.match(getMeasureRole(geometry[3]).label, /parede → borda/);
+  assert.equal(getMeasureRole(ids[4]).fromNPA, true);
+  assert.match(getMeasureRole(ids[4]).label, /canto 1 da face inferior/);
+  s = measured(s, Object.fromEntries(geometry.map((id, i) => [id, [0, 5000, 200, 600][i]])));
   s = hydrateSession(JSON.parse(JSON.stringify(s)));
   const wall = s.proSequence[0];
   const model = buildProElevationModel(s, wall);
@@ -157,7 +160,7 @@ it('rebaixo distingue queda e profundidade, mantém as 4 etapas no reload e apag
   assert.equal(model.height - model.drop.depth, 2600);
   assert.deepEqual(wallDetailMeasureIds(wall, 'ceilingDrop'), ids);
   assert.ok(measureIdsOfItem(wall).includes(ids[3]));
-  assert.equal(proFieldPositionForStep(s, ids[3]).total, 4);
+  assert.equal(proFieldPositionForStep(s, ids[3]).total, ids.length);
   assert.equal(proFieldPositionForStep(s, ids[3]).index, 4);
   const steps = stepsFromProSequence(s);
   assert.match(steps.find((step) => step.id === ids[2]).how, /VERTICAL.*teto alto/);

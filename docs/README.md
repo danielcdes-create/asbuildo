@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes); R1/R3, inserção de parede e DXF-PLANTA feitos 19/09/2026 |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes); bloco posterior da nota dimensional feito 22/09/2026 |
 | [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026

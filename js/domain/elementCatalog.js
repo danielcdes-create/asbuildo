@@ -578,6 +578,23 @@ const CEILING_DROP_SPEC = {
           measureFromNPA: false,
           measureLabel: (n) => `Larg. em planta Rebaixo ${n}`,
         },
+        ...[1, 2, 3, 4].map((corner) => ({
+          dimKey: `underside_corner_${corner}`,
+          kind: /** @type {const} */ ('measure'),
+          required: () => false,
+          image: 'assets/guide/ceiling_height.svg',
+          title: (n) => `Rebaixo ${n} — cantos da face inferior, canto ${corner}`,
+          why: (n) =>
+            `Altura do piso acabado até o canto ${corner} da face inferior do Rebaixo ${n}. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.`,
+          how: () =>
+            'Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.',
+          toolTip: () =>
+            'D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.',
+          measureRole: /** @type {const} */ ('ceiling'),
+          measureAxis: /** @type {const} */ ('Y'),
+          measureFromNPA: true,
+          measureLabel: (n) => `Canto ${corner} da face inferior, Rebaixo ${n}`,
+        })),
         {
           dimKey: 'notes',
           kind: 'note',

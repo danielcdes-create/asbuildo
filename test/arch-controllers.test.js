@@ -659,6 +659,10 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
       'pro_wall_1_ceiling_drop_end',
       'pro_wall_1_ceiling_drop_depth',
       'pro_wall_1_ceiling_drop_projection',
+      'pro_wall_1_ceiling_drop_underside_corner_1',
+      'pro_wall_1_ceiling_drop_underside_corner_2',
+      'pro_wall_1_ceiling_drop_underside_corner_3',
+      'pro_wall_1_ceiling_drop_underside_corner_4',
     ]);
     assert.deepEqual(opened, ['pro_wall_1_ceiling_drop_start']);
   });

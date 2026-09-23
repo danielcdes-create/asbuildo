@@ -417,6 +417,7 @@ const PRO_OPENING_TYPE_LABELS = {
 const PRO_WALL_LENGTH_RE = /^pro_wall_(\d+)_length$/;
 const PRO_WALL_HEIGHT_RE = /^pro_wall_(\d+)_height$/;
 const PRO_WALL_DROP_RE = /^pro_wall_(\d+)_ceiling_drop_(start|end|depth|projection)$/;
+const PRO_WALL_SOFFIT_CORNER_RE = /^pro_wall_(\d+)_ceiling_drop_underside_corner_([1-4])$/;
 const PRO_WALL_PLUMB_RE = /^pro_wall_(\d+)_plumb_(delta_x|height)$/;
 const PRO_OPENING_OFFSET_RE = /^pro_([a-z]+)_(\d+)_offset$/;
 const PRO_OPENING_END_OFFSET_RE = /^pro_([a-z]+)_(\d+)_end_offset$/;
@@ -485,6 +486,15 @@ function proMeasureRoleFallback(id) {
 
   m = id.match(PRO_WALL_HEIGHT_RE);
   if (m) return { role: 'height', label: `Pé-direito Parede ${m[1]}`, axis: 'Y', fromNPA: true };
+
+  m = id.match(PRO_WALL_SOFFIT_CORNER_RE);
+  if (m)
+    return {
+      role: 'ceiling',
+      label: `Rebaixo Parede ${m[1]} — canto ${m[2]} da face inferior`,
+      axis: 'Y',
+      fromNPA: true,
+    };
 
   m = id.match(PRO_WALL_DROP_RE);
   if (m) {
