@@ -29,11 +29,17 @@
 import { listWallSlots } from './perimeter.js';
 import { displayMeasureTitle } from './sessionMeasures.js';
 import { wallNumberFromHostId } from './surveyDocument.js';
-import { activeSurveyProject, isFocusedProject, projectMeasureId } from './surveyProjects.js';
+import { activeSurveyProject, isFocusedProject } from './surveyProjects.js';
+import {
+  BACK_DEPTH_PLACES,
+  DEPTH_STATIONS,
+  HEIGHT_STATIONS,
+  WIDTH_STATIONS,
+  limitingMeasuredMm,
+} from './openingControl.js';
 
 /** Empty da planta: nenhum comprimento de planta medido no projeto ativo. */
-export const PLAN_EMPTY_REASON =
-  'Nenhum comprimento de planta medido para este projeto.';
+export const PLAN_EMPTY_REASON = 'Nenhum comprimento de planta medido para este projeto.';
 
 /** Mesma banda do fechamento de perímetro (C3). */
 export const L_SHAPE_MAX_FIT_ERROR_MM = 10;
@@ -194,20 +200,6 @@ export function asBuiltMmOf(session, id) {
 }
 
 /**
- * @param {import('./session.js').Session|null|undefined} session
- * @param {{ id: string }} project
- * @param {string[]} keys
- * @returns {number|null}
- */
-function firstProjectMm(session, project, keys) {
-  for (const key of keys) {
-    const mm = asBuiltMmOf(session, projectMeasureId(project, key));
-    if (mm != null) return mm;
-  }
-  return null;
-}
-
-/**
  * @param {string} kind
  */
 function envelopeDepthKeys(kind) {
@@ -226,8 +218,8 @@ function envelopeDepthKeys(kind) {
 }
 
 /**
- * Envelope L×P×A do projeto ativo. Não inventa mm: cada eixo é a primeira
- * leitura as-built daquele eixo, ou null.
+ * Envelope L×P×A do projeto ativo. Cada eixo é o mínimo das estações medidas,
+ * ou null. Estação ausente não vira zero nem cópia da primeira média.
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{
  *   kind: string,
@@ -240,22 +232,49 @@ function envelopeDepthKeys(kind) {
 export function resolveProjectEnvelope(session) {
   const project = session != null ? activeSurveyProject(session) : null;
   if (project && project.kind !== 'room') {
-    return {
-      kind: project.kind,
-      label: project.name,
-      lengthMm: firstProjectMm(session, project, ['width_1', 'width_2', 'width_3']),
-      heightMm: firstProjectMm(session, project, [
-        'height_1',
-        'height_2',
-        'height_3',
+    const heightMm =
+      limitingMeasuredMm(
+        session,
+        project,
+        HEIGHT_STATIONS.map((row) => row.field)
+      ) ??
+      limitingMeasuredMm(session, project, [
         'lining_height_1',
         'lining_height_2',
         'lining_height_3',
+      ]) ??
+      limitingMeasuredMm(session, project, [
         'stone_underside_1',
         'stone_underside_2',
         'stone_underside_3',
-      ]),
-      depthMm: firstProjectMm(session, project, envelopeDepthKeys(project.kind)),
+      ]);
+    const backDepth = limitingMeasuredMm(
+      session,
+      project,
+      BACK_DEPTH_PLACES.map((row) => row.field)
+    );
+    const depthStations = limitingMeasuredMm(
+      session,
+      project,
+      DEPTH_STATIONS.map((row) => row.field)
+    );
+    const legacyDepth = limitingMeasuredMm(session, project, envelopeDepthKeys(project.kind));
+    const depthMm =
+      project.kind === 'wall'
+        ? (backDepth ?? legacyDepth)
+        : backDepth != null && depthStations != null
+          ? Math.min(backDepth, depthStations)
+          : (backDepth ?? depthStations ?? legacyDepth);
+    return {
+      kind: project.kind,
+      label: project.name,
+      lengthMm: limitingMeasuredMm(
+        session,
+        project,
+        WIDTH_STATIONS.map((row) => row.field)
+      ),
+      heightMm,
+      depthMm,
     };
   }
   const slots = listWallSlots(session);

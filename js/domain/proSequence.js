@@ -70,6 +70,7 @@ import {
   POSITION_ANCHORS,
 } from './wallPosition.js';
 import { headingVector } from './floorPlanLayout.js';
+import { cornerAngleFromLengths, normalizeServiceType } from './openingControl.js';
 
 /**
  * Tipos de abertura suportados no Modo Profissional — todos hospedados numa
@@ -277,9 +278,8 @@ export function addProOpening(session, typeId, hostWallId) {
   const technical = WALL_TECHNICAL_TYPES[typeId];
   if (technical) {
     for (const key of Object.keys(dimMeasureIds)) delete dimMeasureIds[key];
-    if (!technical.point)
-      for (const key of ['width', 'height', 'depth'])
-        dimMeasureIds[key] = `pro_${typeId}_${order}_${key}`;
+    for (const key of ['width', 'height', 'depth'])
+      dimMeasureIds[key] = `pro_${typeId}_${order}_${key}`;
   }
   /** @type {ProOpeningItem} */
   const item = {
@@ -293,7 +293,10 @@ export function addProOpening(session, typeId, hostWallId) {
     endOffsetMeasureId: `pro_${typeId}_${order}_end_offset`,
     dimMeasureIds,
     ...(technical
-      ? { position3d: createWallPosition(`pro_${typeId}_${order}`, technical.point) }
+      ? {
+          position3d: createWallPosition(`pro_${typeId}_${order}`, technical.point),
+          ...(technical.point ? { serviceType: null } : {}),
+        }
       : {}),
   };
   return {
@@ -470,6 +473,60 @@ export function turnFromInteriorAngle(interiorAngleDeg) {
 export function interiorAngleFromTurn(turnDeg, turnDirection) {
   const signed = turnDirection === 'right' ? -turnDeg : turnDeg;
   return 180 - signed;
+}
+
+/**
+ * Grava OA, OB e AB e o ângulo pelo cosseno. Não altera o turn digitado.
+ * @param {import('./session.js').Session} session
+ * @param {string} wallItemId
+ * @param {{ oaMm: number, obMm: number, abMm: number, shortcut?: string|null }} lengths
+ */
+export function recordCornerLengths(session, wallItemId, lengths) {
+  const angle = cornerAngleFromLengths(lengths.oaMm, lengths.obMm, lengths.abMm);
+  if (!angle.ok) return { ok: false, session, reason: angle.reason };
+  const cornerLengths = {
+    oaMm: angle.oaMm,
+    obMm: angle.obMm,
+    abMm: angle.abMm,
+    degrees: angle.degrees,
+    shortcut: lengths.shortcut === '3-4-5' ? '3-4-5' : null,
+  };
+  const found = sequenceOf(session).some((it) => it.kind === 'wall' && it.id === wallItemId);
+  if (!found) return { ok: false, session, reason: 'parede_ausente' };
+  return {
+    ok: true,
+    angle,
+    session: {
+      ...session,
+      proSequence: sequenceOf(session).map((it) =>
+        it.kind === 'wall' && it.id === wallItemId ? { ...it, cornerLengths } : it
+      ),
+    },
+  };
+}
+
+/**
+ * Tipo de serviço da placa. O centro X/Y já gravado não muda.
+ * @param {import('./session.js').Session} session
+ * @param {string} itemId
+ * @param {string} service
+ */
+export function setTechnicalService(session, itemId, service) {
+  const serviceType = normalizeServiceType(service);
+  if (!serviceType) return { ok: false, session, reason: 'servico_desconhecido' };
+  const item = sequenceOf(session).find((it) => it.kind === 'opening' && it.id === itemId);
+  if (!item || item.kind !== 'opening' || !WALL_TECHNICAL_TYPES[item.typeId]?.point)
+    return { ok: false, session, reason: 'nao_e_ponto' };
+  return {
+    ok: true,
+    serviceType,
+    session: {
+      ...session,
+      proSequence: sequenceOf(session).map((it) =>
+        it.id === itemId ? { ...it, serviceType } : it
+      ),
+    },
+  };
 }
 
 export function setProWallTurn(session, wallItemId, turnDeg, turnDirection) {
@@ -1974,6 +2031,40 @@ export function proSequenceHasDuplicateWalls(raw) {
 }
 
 /**
+ * @param {string} typeId
+ * @param {number} order
+ * @param {unknown} raw
+ * @returns {Record<string, string>}
+ */
+function plateDimsForTechnical(typeId, order, raw) {
+  const dims =
+    raw && typeof raw === 'object' ? { .../** @type {Record<string, string>} */ (raw) } : {};
+  if (!WALL_TECHNICAL_TYPES[typeId]) return dims;
+  for (const key of ['width', 'height', 'depth']) {
+    if (typeof dims[key] !== 'string' || !dims[key]) dims[key] = `pro_${typeId}_${order}_${key}`;
+  }
+  return dims;
+}
+
+function normalizeCornerLengths(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = /** @type {Record<string, unknown>} */ (raw);
+  const angle = cornerAngleFromLengths(
+    /** @type {number} */ (rec.oaMm),
+    /** @type {number} */ (rec.obMm),
+    /** @type {number} */ (rec.abMm)
+  );
+  if (!angle.ok) return null;
+  return {
+    oaMm: angle.oaMm,
+    obMm: angle.obMm,
+    abMm: angle.abMm,
+    degrees: angle.degrees,
+    shortcut: rec.shortcut === '3-4-5' ? '3-4-5' : null,
+  };
+}
+
+/**
  * Sanitiza session.proSequence restaurado de storage: descarta itens com
  * forma inválida em vez de deixar dado corrompido quebrar o motor
  * geométrico mais tarde (mesmo espírito de normalizeSessionSlopes/
@@ -2036,6 +2127,9 @@ export function normalizeProSequence(raw) {
         segments: Array.isArray(rec.segments)
           ? /** @type {import('./spatialLayout.js').WallSegment[]} */ (rec.segments)
           : [],
+        ...(normalizeCornerLengths(rec.cornerLengths)
+          ? { cornerLengths: normalizeCornerLengths(rec.cornerLengths) }
+          : {}),
       });
     } else if (
       rec.kind === 'opening' &&
@@ -2062,11 +2156,11 @@ export function normalizeProSequence(raw) {
           typeof rec.endOffsetMeasureId === 'string'
             ? rec.endOffsetMeasureId
             : `pro_${typeId}_${order}_end_offset`,
-        dimMeasureIds:
-          rec.dimMeasureIds && typeof rec.dimMeasureIds === 'object'
-            ? { .../** @type {Record<string,string>} */ (rec.dimMeasureIds) }
-            : {},
+        dimMeasureIds: plateDimsForTechnical(typeId, order, rec.dimMeasureIds),
         position3d: normalizeWallPosition(rec.position3d),
+        ...(WALL_TECHNICAL_TYPES[typeId]?.point
+          ? { serviceType: normalizeServiceType(typeof rec.serviceType === 'string' ? rec.serviceType : '') }
+          : {}),
         ...(typeId === 'sink' && rec.sinkAssembly
           ? { sinkAssembly: normalizeSinkAssembly(rec.sinkAssembly, rec.id) }
           : {}),

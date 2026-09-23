@@ -234,7 +234,7 @@ export function formatFloorLevelReport(r, meta = {}) {
   const lines = [
     `Desnível de piso — ${p1} ↔ ${p2}`,
     `  h1 = ${r.h1Mm} mm · h2 = ${r.h2Mm} mm · L = ${r.lengthMm} mm`,
-    `  Δh = ${r.deltaHMm} mm · i = ${r.percent}% · ${r.ratioLabel} · θ ≈ ${r.degrees}°`,
+    `  Δh = ${r.deltaHMm} mm · i = ${r.mmPerM} mm/m · ${r.percent}% · ${r.ratioLabel} · θ ≈ ${r.degrees}°`,
   ];
   if (meta.directionNote) lines.push(`  Direção: ${meta.directionNote}`);
   if (r.exceedsTransverse) {

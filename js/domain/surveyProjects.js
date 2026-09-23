@@ -88,7 +88,7 @@ export function activeSurveyProject(session) {
 export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
 export const projectMeasureId = (project, field) => `target_${project.id}_${field}`;
 
-/** Terceira estação de amostragem e diagonais de esquadro: recomendável, não obrigatório. */
+/** Terceira estação e diagonais de esquadro: recomendável, não obrigatório (N26). */
 const RECOMMENDED_PROJECT_FIELD =
   /^(diagonal_[ab]|(width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3)$/;
 
@@ -292,18 +292,43 @@ export function projectSteps(session, project = null) {
         `Meça ${title.toLowerCase()} na posição ${pos}. Registre três leituras reais deste mesmo ponto.`
       )
     );
-  triple('width', p.kind === 'curtain' ? 'Largura da parede' : 'Largura disponível', [
-    'baixo',
-    'meio',
-    'alto',
-  ]);
-  triple(
-    'height',
-    ['curtain', 'blind'].includes(p.kind) ? 'Pé-direito até o teto existente' : 'Altura disponível',
-    ['esquerda', 'centro', 'direita']
-  );
+  const treatment = ['curtain', 'blind'].includes(p.kind);
+  const widthLabel = !treatment
+    ? 'Largura disponível'
+    : p.mounting === 'inside'
+      ? 'Largura do vão'
+      : p.mounting === 'outside' || p.mounting === 'ceiling'
+        ? 'Largura externa desejada'
+        : 'Largura (montagem ainda não definida)';
+  const heightLabel = !treatment
+    ? 'Altura disponível'
+    : p.mounting === 'inside'
+      ? 'Altura do vão'
+      : p.mounting === 'outside' || p.mounting === 'ceiling'
+        ? 'Pé-direito até o teto existente'
+        : 'Altura (montagem ainda não definida)';
+  triple('width', widthLabel, ['baixo', 'meio', 'alto']);
+  triple('height', heightLabel, ['esquerda', 'centro', 'direita']);
   if (['niche', 'sink', 'blind'].includes(p.kind))
     triple('depth', 'Profundidade livre', ['esquerda', 'centro', 'direita']);
+  if (['niche', 'wall'].includes(p.kind)) {
+    for (const [band, bandName] of [
+      ['lower', 'inferior'],
+      ['upper', 'superior'],
+    ]) {
+      for (const [side, sideName] of [
+        ['left', 'esquerda'],
+        ['center', 'centro'],
+        ['right', 'direita'],
+      ]) {
+        add(
+          `back_depth_${band}_${side}`,
+          `Profundidade no fundo — ${bandName} ${sideName}`,
+          'Onde o corpo encosta no fundo. Três leituras deste mesmo ponto. Não copie uma estação que não foi medida.'
+        );
+      }
+    }
+  }
   if (['niche', 'wall', 'blind'].includes(p.kind)) {
     add(
       'diagonal_a',

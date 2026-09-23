@@ -13,6 +13,6 @@
   <polygon points="400,280 395,270 405,270" fill="#3d9cf0"/>
   <text x="414" y="210" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="start">altura</text>
   
-    <text x="320" y="320" fill="#8b9cb3" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Do piso até o centro (ou base) da tomada</text>
+    <text x="320" y="320" fill="#8b9cb3" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Do piso acabado até o centro da tomada</text>
   
 </svg>

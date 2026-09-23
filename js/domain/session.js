@@ -74,6 +74,10 @@ import {
  *   adoptionMethod?: string|null,
  *   adoptionReason?: string|null,
  *   uncertaintyStatus?: string,
+ *   uncertaintyModelId?: string|null,
+ *   instrumentUncertaintyMm?: number|null,
+ *   repeatUncertaintyMm?: number|null,
+ *   referenceUncertaintyMm?: number|null,
  *   observationLimitation?: string|null,
  *   spreadException?: object|null,
  *   repeatRuleStatus?: string,
@@ -125,6 +129,8 @@ import {
  *   proSequenceRemovedIds: string[],
  *   proSequenceClosed: boolean,
  *   proSequenceOpen: boolean,
+ *   referenceGrids?: import('./openingControl.js').ReferenceGrid[],
+ *   pipeRuns?: import('./openingControl.js').PipeRun[],
  *   sessionSchemaVersion?: number,
  *   measurementPhotos?: Record<string, any>,
  *   measurementPhotoAssets?: Record<string, any>,
@@ -237,6 +243,7 @@ import { normalizeMeasureConflicts } from './measureConflicts.js';
 import { normalizeAcquisition } from './measurementAcquisition.js';
 import { normalizeMeasurementPhotoState } from './measurementPhotos.js';
 import { normalizePhotoOverlays } from './photoOverlay.js';
+import { normalizePipeRuns, normalizeReferenceGrids } from './openingControl.js';
 
 export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
@@ -468,6 +475,8 @@ export function createSession(opts = {}) {
     proSequenceRemovedIds: [],
     proSequenceClosed: false,
     proSequenceOpen: false,
+    referenceGrids: [],
+    pipeRuns: [],
     settings,
     toleranceMm: settings.toleranceMm,
     surveyorName: opts.surveyorName || '',
@@ -568,6 +577,8 @@ export function hydrateSession(raw, opts = {}) {
       : [],
     proSequenceClosed: Boolean(source.proSequenceClosed),
     proSequenceOpen: Boolean(source.proSequenceOpen) && !Boolean(source.proSequenceClosed),
+    referenceGrids: normalizeReferenceGrids(source.referenceGrids),
+    pipeRuns: normalizePipeRuns(source.pipeRuns),
     unitWarnings: Array.isArray(source.unitWarnings) ? source.unitWarnings : [],
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
     auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],

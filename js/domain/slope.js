@@ -28,6 +28,7 @@ export const HIGH_SLOPE_PERCENT = 1.0;
  *   ratioX: number|null,
  *   ratioLabel: string,
  *   degrees: number,
+ *   mmPerM: number,
  *   whichHigher: 'h1_higher'|'h2_higher'|'level',
  *   isLevel: boolean,
  *   isNotable: boolean,
@@ -43,6 +44,7 @@ export const HIGH_SLOPE_PERCENT = 1.0;
  *   ratioX: null,
  *   ratioLabel: null,
  *   degrees: null,
+ *   mmPerM: null,
  *   whichHigher: null,
  *   isLevel: boolean,
  *   isNotable: boolean,
@@ -80,6 +82,7 @@ export function computeSlope(h1Mm, h2Mm, lengthMm) {
       lengthMm: L,
       deltaHMm: 0,
       percent: 0,
+      mmPerM: 0,
       ratioX: null,
       ratioLabel: 'nível (Δh = 0)',
       degrees: 0,
@@ -92,6 +95,7 @@ export function computeSlope(h1Mm, h2Mm, lengthMm) {
 
   // 1 casa em % (obras/as-built); razão 1:X arredondada ao inteiro mais próximo
   const percent = Math.round((deltaHMm / L) * 1000) / 10; // 0.1 %
+  const mmPerM = roundMm((deltaHMm / L) * 1000);
   const ratioExact = L / deltaHMm;
   const ratioX = Math.round(ratioExact);
   const ratioLabel = `1:${ratioX}`;
@@ -105,6 +109,7 @@ export function computeSlope(h1Mm, h2Mm, lengthMm) {
     lengthMm: L,
     deltaHMm,
     percent,
+    mmPerM,
     ratioX,
     ratioExact: roundMm(ratioExact),
     ratioLabel,
@@ -138,6 +143,7 @@ function emptyFail(reason) {
     lengthMm: null,
     deltaHMm: null,
     percent: null,
+    mmPerM: null,
     ratioX: null,
     ratioLabel: null,
     degrees: null,
@@ -310,7 +316,7 @@ export function formatSlopeReport(r, meta = {}) {
     `Inclinação ${p1} ↔ ${p2}`,
     `  h1 = ${r.h1Mm} mm · h2 = ${r.h2Mm} mm · L = ${r.lengthMm} mm`,
     `  Δh = ${r.deltaHMm} mm`,
-    `  i = ${r.percent}% · razão ${r.ratioLabel} · θ ≈ ${r.degrees}°`,
+    `  i = ${r.mmPerM} mm/m · ${r.percent}% · razão ${r.ratioLabel} · θ ≈ ${r.degrees}°`,
   ];
   if (r.whichHigher === 'h1_higher') {
     lines.push(`  Mais alto: ${p1} (desce em direção a ${p2})`);

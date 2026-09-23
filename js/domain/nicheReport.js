@@ -1,0 +1,102 @@
+// @ts-check
+/**
+ * Bloco legível do nicho. Só imprime o que a redução devolveu.
+ */
+import { activeSurveyProject } from './surveyProjects.js';
+import { synthesizeProjectAxes } from './openingControl.js';
+import {
+  evaluatePlumbContext,
+  evaluateUncertainty,
+  listInterferencesFromSession,
+} from './validationEngine.js';
+import { computeFocusedRigidBody } from './rigidBody.js';
+
+/**
+ * @param {import('./session.js').Session} session
+ * @returns {string}
+ */
+export function formatNicheReport(session) {
+  const project = activeSurveyProject(session);
+  if (!project || project.kind !== 'niche') return '';
+  const axes = synthesizeProjectAxes(session, project);
+  const lines = ['Nicho — síntese do vão'];
+  const axisLabel = { width: 'Largura', height: 'Altura', depth: 'Profundidade' };
+  for (const key of /** @type {const} */ (['width', 'height', 'depth'])) {
+    const axis = axes[key];
+    if (!axis) continue;
+    lines.push(
+      `${axisLabel[key]}: mínimo ${axis.minMm} mm na estação ${axis.minStation}; máximo ${axis.maxMm} mm; variação ${axis.variationMm} mm.`
+    );
+    for (const station of axis.stations) {
+      lines.push(`  ${station.name}: ${station.asBuiltMm} mm`);
+    }
+  }
+  if (axes.backDepth) {
+    lines.push(
+      `Fundo: mínimo ${axes.backDepth.minMm} mm em ${axes.backDepth.minStation}; máximo ${axes.backDepth.maxMm} mm; variação ${axes.backDepth.variationMm} mm.`
+    );
+    for (const station of axes.backDepth.stations) {
+      lines.push(`  ${station.name}: ${station.asBuiltMm} mm`);
+    }
+  }
+  const plumbId = `target_${project.id}_plumb`;
+  const plumb = session.measures?.[plumbId];
+  if (plumb) {
+    const ctx = evaluatePlumbContext(plumb, { session, measureId: plumbId });
+    if (ctx.publicationText) lines.push(`Prumo: ${ctx.publicationText}`);
+  }
+  const interferences = listInterferencesFromSession(session).filter(
+    (row) =>
+      row.confirmed ||
+      row.widthMm != null ||
+      row.depthMm != null ||
+      (Array.isArray(row.points) && row.points.length > 1)
+  );
+  if (interferences.length) {
+    lines.push('Interferências registradas:');
+    for (const row of interferences) {
+      const trail = Array.isArray(row.points) ? ` trajetória de ${row.points.length} pontos` : '';
+      const size = [
+        row.widthMm != null ? `largura ocupada ${row.widthMm} mm` : '',
+        row.depthMm != null ? `profundidade ocupada ${row.depthMm} mm` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+      lines.push(`  ${row.id}${trail}${size ? ` — ${size}` : ''}`);
+    }
+  }
+  const grids = (session.referenceGrids || []).filter(
+    (grid) => !grid.projectId || grid.projectId === project.id
+  );
+  if (grids.length) {
+    for (const grid of grids) {
+      lines.push(`Planicidade pico a pico: ${grid.peakToPeakMm} mm.`);
+    }
+  }
+  const body = computeFocusedRigidBody(session);
+  if (body.ok && body.bodyWidthMm != null) {
+    lines.push(
+      `Corpo rígido: largura ${body.bodyWidthMm} mm (mínimo ${body.controllingWidthMm} mm − folga esquerda ${body.leftMm} mm − folga direita ${body.rightMm} mm − perda de prumo ${body.plumbLossMm} mm).`
+    );
+    if (body.bodyHeightMm != null) {
+      lines.push(
+        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm).`
+      );
+    }
+    if (body.trimMm != null) {
+      lines.push(
+        `Arremate: ${body.trimMm} mm entre o máximo das estações e o corpo rígido. Não aumenta o corpo.`
+      );
+    }
+  }
+  const widthAxis = axes.width;
+  const controllingStation = widthAxis?.stations.find((row) => row.name === widthAxis.minStation);
+  const widthEntry = controllingStation
+    ? session.measures?.[`target_${project.id}_${controllingStation.field}`]
+    : null;
+  const uncertainty = evaluateUncertainty(widthEntry || {});
+  if (uncertainty.uncertaintyStatus === 'evaluated' && uncertainty.combinedUncertaintyMm != null) {
+    lines.push(`±U ${uncertainty.combinedUncertaintyMm} mm (${uncertainty.label}).`);
+  }
+  return lines.join('\n');
+}

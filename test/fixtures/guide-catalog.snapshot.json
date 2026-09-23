@@ -2691,13 +2691,79 @@
       "required": false
     },
     {
+      "id": "outlet_1_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 1 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 1 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 1.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "outlet_1_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 1 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 1. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 1. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 1 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 1 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 1.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_1_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 1 — largura da placa",
+      "why": "Largura da placa da Tomada 1. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_1_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 1 — altura da placa",
+      "why": "Altura da placa da Tomada 1, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_1_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 1 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 1 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_1_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 1 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_1_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 1 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 1 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 1.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2705,11 +2771,55 @@
       "id": "switch_1_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 1 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 1 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 1.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 1 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 1 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 1.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_1_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 1 — largura da placa",
+      "why": "Largura da placa do Interruptor 1. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_1_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 1 — altura da placa",
+      "why": "Altura da placa do Interruptor 1.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_1_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 1 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 1 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_1_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 1 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
       "required": false
     },
     {
@@ -2748,13 +2858,79 @@
       "required": false
     },
     {
+      "id": "outlet_2_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 2 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 2 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 2.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "outlet_2_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 2 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 2. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 2. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 2 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 2 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 2.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_2_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 2 — largura da placa",
+      "why": "Largura da placa da Tomada 2. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_2_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 2 — altura da placa",
+      "why": "Altura da placa da Tomada 2, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_2_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 2 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 2 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_2_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 2 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_2_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 2 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 2 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 2.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2762,11 +2938,55 @@
       "id": "switch_2_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 2 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 2 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 2.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 2 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 2 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 2.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_2_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 2 — largura da placa",
+      "why": "Largura da placa do Interruptor 2. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_2_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 2 — altura da placa",
+      "why": "Altura da placa do Interruptor 2.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_2_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 2 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 2 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_2_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 2 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
       "required": false
     },
     {
@@ -2805,13 +3025,79 @@
       "required": false
     },
     {
+      "id": "outlet_3_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 3 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 3 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 3.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "outlet_3_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 3 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 3. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 3. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 3 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 3 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 3.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_3_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 3 — largura da placa",
+      "why": "Largura da placa da Tomada 3. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_3_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 3 — altura da placa",
+      "why": "Altura da placa da Tomada 3, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_3_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 3 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 3 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_3_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 3 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_3_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 3 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 3 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 3.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2819,11 +3105,55 @@
       "id": "switch_3_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 3 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 3 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 3.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 3 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 3 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 3.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_3_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 3 — largura da placa",
+      "why": "Largura da placa do Interruptor 3. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_3_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 3 — altura da placa",
+      "why": "Altura da placa do Interruptor 3.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_3_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 3 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 3 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_3_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 3 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
       "required": false
     },
     {
@@ -2862,13 +3192,79 @@
       "required": false
     },
     {
+      "id": "outlet_4_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 4 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 4 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 4.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "outlet_4_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 4 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 4. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 4. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 4 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 4 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 4.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_4_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 4 — largura da placa",
+      "why": "Largura da placa da Tomada 4. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_4_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 4 — altura da placa",
+      "why": "Altura da placa da Tomada 4, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_4_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 4 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 4 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_4_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 4 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_4_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 4 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 4 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 4.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2876,10 +3272,65 @@
       "id": "switch_4_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 4 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 4 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 4.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 4 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 4 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 4.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_4_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 4 — largura da placa",
+      "why": "Largura da placa do Interruptor 4. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_4_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 4 — altura da placa",
+      "why": "Altura da placa do Interruptor 4.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_4_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 4 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 4 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_4_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 4 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "outlet_5_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 5 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 5 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 5.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2887,10 +3338,65 @@
       "id": "outlet_5_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 5 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 5. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 5. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 5 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 5 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 5.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_5_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 5 — largura da placa",
+      "why": "Largura da placa da Tomada 5. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_5_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 5 — altura da placa",
+      "why": "Altura da placa da Tomada 5, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_5_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 5 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 5 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_5_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 5 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_5_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 5 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 5 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 5.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2898,10 +3404,65 @@
       "id": "switch_5_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 5 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 5 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 5.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 5 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 5 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 5.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_5_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 5 — largura da placa",
+      "why": "Largura da placa do Interruptor 5. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_5_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 5 — altura da placa",
+      "why": "Altura da placa do Interruptor 5.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_5_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 5 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 5 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_5_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 5 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "outlet_6_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 6 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 6 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 6.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2909,10 +3470,65 @@
       "id": "outlet_6_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 6 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 6. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 6. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 6 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 6 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 6.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_6_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 6 — largura da placa",
+      "why": "Largura da placa da Tomada 6. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_6_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 6 — altura da placa",
+      "why": "Altura da placa da Tomada 6, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_6_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 6 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 6 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_6_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 6 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "switch_6_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 6 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro do Interruptor 6 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro do Interruptor 6.",
+      "toolTip": "Trena ao longo da parede até o centro. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2920,10 +3536,65 @@
       "id": "switch_6_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Interruptor 6 — altura ao piso (NPA)",
-      "why": "Altura do Interruptor 6 (ou interfone).",
-      "how": "Do NPA ao centro do dispositivo 6.",
-      "toolTip": "Trena de 5 m: NPA → centro do interruptor/interfone. Marque no croqui qual é o N (anti-horário).",
+      "title": "Interruptor 6 — altura do centro ao piso acabado",
+      "why": "Altura do centro do Interruptor 6 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro do Interruptor 6.",
+      "toolTip": "Trena de 5 m: piso acabado → centro do interruptor. Marque no croqui qual é o N.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_6_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 6 — largura da placa",
+      "why": "Largura da placa do Interruptor 6. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_6_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 6 — altura da placa",
+      "why": "Altura da placa do Interruptor 6.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_6_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Interruptor 6 — profundidade da placa",
+      "why": "Quanto a placa do Interruptor 6 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "switch_6_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Interruptor 6 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "outlet_7_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 7 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 7 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 7.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2931,10 +3602,65 @@
       "id": "outlet_7_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 7 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 7. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 7. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 7 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 7 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 7.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_7_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 7 — largura da placa",
+      "why": "Largura da placa da Tomada 7. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_7_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 7 — altura da placa",
+      "why": "Altura da placa da Tomada 7, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_7_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 7 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 7 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_7_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 7 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
+      "required": false
+    },
+    {
+      "id": "outlet_8_position_x",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 8 — centro a partir do canto esquerdo",
+      "why": "Posição horizontal do centro da Tomada 8 ao longo da parede.",
+      "how": "Do canto esquerdo da parede, visto de frente, até o centro da Tomada 8.",
+      "toolTip": "Trena ao longo da parede até o centro da placa. Não use a borda.",
       "unit": "mm",
       "required": false
     },
@@ -2942,11 +3668,55 @@
       "id": "outlet_8_height",
       "section": "E. Instalações",
       "kind": "measure",
-      "title": "Tomada 8 — altura ao piso (NPA)",
-      "why": "Altura da Tomada 8. Numere no croqui (anti-horário).",
-      "how": "Do NPA ao centro (ou base) da Tomada 8. Notas: parede e distância ao canto.",
-      "toolTip": "Trena de 5 m: NPA → centro (ou base) da tomada. Não force plugues. Nas notas: parede e distância ao canto.",
+      "title": "Tomada 8 — altura do centro ao piso acabado",
+      "why": "Altura do centro da Tomada 8 a partir do piso acabado.",
+      "how": "Do piso acabado (NPA) ao centro da Tomada 8.",
+      "toolTip": "Trena de 5 m: piso acabado → centro da tomada. Não force plugues.",
       "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_8_plate_width",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 8 — largura da placa",
+      "why": "Largura da placa da Tomada 8. O centro já medido não muda.",
+      "how": "De uma borda lateral da placa à outra.",
+      "toolTip": "3 leituras da largura da própria placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_8_plate_height",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 8 — altura da placa",
+      "why": "Altura da placa da Tomada 8, da base ao topo da peça.",
+      "how": "Da base ao topo da própria placa, não até o piso.",
+      "toolTip": "3 leituras da altura da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_8_plate_depth",
+      "section": "E. Instalações",
+      "kind": "measure",
+      "title": "Tomada 8 — profundidade da placa",
+      "why": "Quanto a placa da Tomada 8 avança a partir da face da parede.",
+      "how": "Da face da parede até a face frontal da placa.",
+      "toolTip": "3 leituras da projeção da placa.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "outlet_8_service",
+      "section": "E. Instalações",
+      "kind": "note",
+      "title": "Tomada 8 — tipo de serviço",
+      "why": "O serviço distingue energia, rede, coaxial, HDMI e ar-condicionado.",
+      "how": "Escreva um destes: energia, rede, coaxial, HDMI ou ar-condicionado.",
+      "toolTip": "Texto do serviço. Não invente milímetro.",
+      "unit": null,
       "required": false
     },
     {
@@ -6873,11 +7643,41 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "outlet_1_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 1",
+      "axis": "X",
+      "fromNPA": false
+    },
     "outlet_1_height": {
       "role": "height",
       "label": "Altura Tomada 1",
       "axis": "Y",
       "fromNPA": true
+    },
+    "outlet_1_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 1",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_1_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_1_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 1",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_2_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 2",
+      "axis": "X",
+      "fromNPA": false
     },
     "outlet_2_height": {
       "role": "height",
@@ -6885,11 +7685,59 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "outlet_2_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_2_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_2_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 2",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_3_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 3",
+      "axis": "X",
+      "fromNPA": false
+    },
     "outlet_3_height": {
       "role": "height",
       "label": "Altura Tomada 3",
       "axis": "Y",
       "fromNPA": true
+    },
+    "outlet_3_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_3_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_3_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 3",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_4_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 4",
+      "axis": "X",
+      "fromNPA": false
     },
     "outlet_4_height": {
       "role": "height",
@@ -6897,11 +7745,59 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "outlet_4_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_4_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_4_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 4",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_5_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 5",
+      "axis": "X",
+      "fromNPA": false
+    },
     "outlet_5_height": {
       "role": "height",
       "label": "Altura Tomada 5",
       "axis": "Y",
       "fromNPA": true
+    },
+    "outlet_5_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 5",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_5_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 5",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_5_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 5",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_6_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 6",
+      "axis": "X",
+      "fromNPA": false
     },
     "outlet_6_height": {
       "role": "height",
@@ -6909,11 +7805,59 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "outlet_6_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 6",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_6_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 6",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_6_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 6",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_7_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 7",
+      "axis": "X",
+      "fromNPA": false
+    },
     "outlet_7_height": {
       "role": "height",
       "label": "Altura Tomada 7",
       "axis": "Y",
       "fromNPA": true
+    },
+    "outlet_7_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 7",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_7_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 7",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_7_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 7",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "outlet_8_position_x": {
+      "role": "length",
+      "label": "Centro X Tomada 8",
+      "axis": "X",
+      "fromNPA": false
     },
     "outlet_8_height": {
       "role": "height",
@@ -6921,11 +7865,59 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "outlet_8_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Tomada 8",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "outlet_8_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Tomada 8",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "outlet_8_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Tomada 8",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_1_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 1",
+      "axis": "X",
+      "fromNPA": false
+    },
     "switch_1_height": {
       "role": "height",
       "label": "Altura Interruptor 1",
       "axis": "Y",
       "fromNPA": true
+    },
+    "switch_1_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 1",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_1_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 1",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_1_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 1",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_2_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 2",
+      "axis": "X",
+      "fromNPA": false
     },
     "switch_2_height": {
       "role": "height",
@@ -6933,11 +7925,59 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "switch_2_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 2",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_2_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 2",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_2_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 2",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_3_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 3",
+      "axis": "X",
+      "fromNPA": false
+    },
     "switch_3_height": {
       "role": "height",
       "label": "Altura Interruptor 3",
       "axis": "Y",
       "fromNPA": true
+    },
+    "switch_3_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 3",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_3_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 3",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_3_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 3",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_4_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 4",
+      "axis": "X",
+      "fromNPA": false
     },
     "switch_4_height": {
       "role": "height",
@@ -6945,17 +7985,83 @@
       "axis": "Y",
       "fromNPA": true
     },
+    "switch_4_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 4",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_4_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 4",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_4_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 4",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_5_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 5",
+      "axis": "X",
+      "fromNPA": false
+    },
     "switch_5_height": {
       "role": "height",
       "label": "Altura Interruptor 5",
       "axis": "Y",
       "fromNPA": true
     },
+    "switch_5_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 5",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_5_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 5",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_5_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 5",
+      "axis": "Z",
+      "fromNPA": false
+    },
+    "switch_6_position_x": {
+      "role": "length",
+      "label": "Centro X Interruptor 6",
+      "axis": "X",
+      "fromNPA": false
+    },
     "switch_6_height": {
       "role": "height",
       "label": "Altura Interruptor 6",
       "axis": "Y",
       "fromNPA": true
+    },
+    "switch_6_plate_width": {
+      "role": "width",
+      "label": "Largura da placa Interruptor 6",
+      "axis": "X",
+      "fromNPA": false
+    },
+    "switch_6_plate_height": {
+      "role": "height",
+      "label": "Altura da placa Interruptor 6",
+      "axis": "Y",
+      "fromNPA": false
+    },
+    "switch_6_plate_depth": {
+      "role": "depth",
+      "label": "Profundidade da placa Interruptor 6",
+      "axis": "Z",
+      "fromNPA": false
     },
     "panel_1_width": {
       "role": "width",
@@ -9035,29 +10141,99 @@
     "washer_2_width": "washer",
     "washer_2_depth": "washer",
     "washer_2_height": "washer",
+    "outlet_1_position_x": "mep",
     "outlet_1_height": "mep",
+    "outlet_1_plate_width": "mep",
+    "outlet_1_plate_height": "mep",
+    "outlet_1_plate_depth": "mep",
+    "outlet_1_service": "mep",
+    "switch_1_position_x": "mep",
     "switch_1_height": "mep",
+    "switch_1_plate_width": "mep",
+    "switch_1_plate_height": "mep",
+    "switch_1_plate_depth": "mep",
+    "switch_1_service": "mep",
     "panel_1_width": "mep",
     "panel_1_height": "mep",
     "panel_1_height_npa": "mep",
+    "outlet_2_position_x": "mep",
     "outlet_2_height": "mep",
+    "outlet_2_plate_width": "mep",
+    "outlet_2_plate_height": "mep",
+    "outlet_2_plate_depth": "mep",
+    "outlet_2_service": "mep",
+    "switch_2_position_x": "mep",
     "switch_2_height": "mep",
+    "switch_2_plate_width": "mep",
+    "switch_2_plate_height": "mep",
+    "switch_2_plate_depth": "mep",
+    "switch_2_service": "mep",
     "panel_2_width": "mep",
     "panel_2_height": "mep",
     "panel_2_height_npa": "mep",
+    "outlet_3_position_x": "mep",
     "outlet_3_height": "mep",
+    "outlet_3_plate_width": "mep",
+    "outlet_3_plate_height": "mep",
+    "outlet_3_plate_depth": "mep",
+    "outlet_3_service": "mep",
+    "switch_3_position_x": "mep",
     "switch_3_height": "mep",
+    "switch_3_plate_width": "mep",
+    "switch_3_plate_height": "mep",
+    "switch_3_plate_depth": "mep",
+    "switch_3_service": "mep",
     "panel_3_width": "mep",
     "panel_3_height": "mep",
     "panel_3_height_npa": "mep",
+    "outlet_4_position_x": "mep",
     "outlet_4_height": "mep",
+    "outlet_4_plate_width": "mep",
+    "outlet_4_plate_height": "mep",
+    "outlet_4_plate_depth": "mep",
+    "outlet_4_service": "mep",
+    "switch_4_position_x": "mep",
     "switch_4_height": "mep",
+    "switch_4_plate_width": "mep",
+    "switch_4_plate_height": "mep",
+    "switch_4_plate_depth": "mep",
+    "switch_4_service": "mep",
+    "outlet_5_position_x": "mep",
     "outlet_5_height": "mep",
+    "outlet_5_plate_width": "mep",
+    "outlet_5_plate_height": "mep",
+    "outlet_5_plate_depth": "mep",
+    "outlet_5_service": "mep",
+    "switch_5_position_x": "mep",
     "switch_5_height": "mep",
+    "switch_5_plate_width": "mep",
+    "switch_5_plate_height": "mep",
+    "switch_5_plate_depth": "mep",
+    "switch_5_service": "mep",
+    "outlet_6_position_x": "mep",
     "outlet_6_height": "mep",
+    "outlet_6_plate_width": "mep",
+    "outlet_6_plate_height": "mep",
+    "outlet_6_plate_depth": "mep",
+    "outlet_6_service": "mep",
+    "switch_6_position_x": "mep",
     "switch_6_height": "mep",
+    "switch_6_plate_width": "mep",
+    "switch_6_plate_height": "mep",
+    "switch_6_plate_depth": "mep",
+    "switch_6_service": "mep",
+    "outlet_7_position_x": "mep",
     "outlet_7_height": "mep",
+    "outlet_7_plate_width": "mep",
+    "outlet_7_plate_height": "mep",
+    "outlet_7_plate_depth": "mep",
+    "outlet_7_service": "mep",
+    "outlet_8_position_x": "mep",
     "outlet_8_height": "mep",
+    "outlet_8_plate_width": "mep",
+    "outlet_8_plate_height": "mep",
+    "outlet_8_plate_depth": "mep",
+    "outlet_8_service": "mep",
     "water_point_note": "mep",
     "curtain_intro": "curtains",
     "curtain_1_opening_width": "curtains",

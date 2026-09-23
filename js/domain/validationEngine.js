@@ -9,11 +9,12 @@
 import { DEFAULT_TOLERANCE_MM, roundMm } from './consensus.js';
 import { parseUserLinear } from './units.js';
 import { DEFAULT_MATERIAL_THICKNESS_MM } from './settings.js';
-import { evaluatePlumbPublication, isPlumbDeviationMeasureId } from './plumb.js';
-import { listOpeningSquareProofs } from './audit.js';
+import { computeWallPlumb, evaluatePlumbPublication, isPlumbDeviationMeasureId } from './plumb.js';
+import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './audit.js';
 import { parseCountableStep } from './profiles.js';
 import { normalizeSurveyScope } from './profiles.js';
 import { activeSurveyProject, projectSteps } from './surveyProjects.js';
+import { synthesizeProjectAxes } from './openingControl.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 
 export const VALIDATION_RULESET_ID = 'NT-ASB-VALIDACAO-001';
@@ -320,14 +321,34 @@ export function uncertaintyStatusOf(entry) {
 export function evaluateUncertainty(entry) {
   const layers = measureLayerView(entry);
   const amplitude = layers.stats.amplitudeMm;
+  const instrument = finiteMm(entry?.instrumentUncertaintyMm);
+  const repeat = finiteMm(entry?.repeatUncertaintyMm);
+  const reference = finiteMm(entry?.referenceUncertaintyMm);
+  const named = uncertaintyStatusOf(entry) === 'evaluated';
+  if (!named || instrument == null || repeat == null || reference == null) {
+    return {
+      amplitudeMm: amplitude,
+      uncertaintyStatus: 'not_evaluated',
+      combinedUncertaintyMm: null,
+      label: 'incerteza não avaliada',
+      note:
+        amplitude === 0
+          ? 'Três leituras iguais descrevem repetibilidade observada nula neste grupo; não constituem avaliação de incerteza.'
+          : 'Ausência de dados de instrumento/procedimento: incerteza não avaliada.',
+    };
+  }
+  const combinedUncertaintyMm = roundMm(
+    Math.sqrt(instrument * instrument + repeat * repeat + reference * reference)
+  );
   return {
     amplitudeMm: amplitude,
-    uncertaintyStatus: 'not_evaluated',
-    label: 'incerteza não avaliada',
-    note:
-      amplitude === 0
-        ? 'Três leituras iguais descrevem repetibilidade observada nula neste grupo; não constituem avaliação de incerteza.'
-        : 'Ausência de dados de instrumento/procedimento: incerteza não avaliada.',
+    uncertaintyStatus: 'evaluated',
+    combinedUncertaintyMm,
+    instrumentUncertaintyMm: instrument,
+    repeatUncertaintyMm: repeat,
+    referenceUncertaintyMm: reference,
+    label: `±${combinedUncertaintyMm} mm`,
+    note: 'Incerteza combinada do modelo nomeado. A amplitude da repetição não entra como ±.',
   };
 }
 
@@ -408,38 +429,67 @@ export function normalizeSpreadException(raw, entry) {
  *   planeConfirmed?: boolean,
  * }} input
  */
+function positiveStationList(values) {
+  return (Array.isArray(values) ? values : [])
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 0);
+}
+
 export function evaluateRectangleDiagonalHypothesis(input) {
-  const widthMm = Number(input.widthMm);
-  const heightMm = Number(input.heightMm);
+  const widthStations = positiveStationList(input.widthStationsMm);
+  const heightStations = positiveStationList(input.heightStationsMm);
+  const widthMm = widthStations.length ? Math.min(...widthStations) : Number(input.widthMm);
+  const heightMm = heightStations.length ? Math.min(...heightStations) : Number(input.heightMm);
   const d1Mm = Number(input.d1Mm);
   const d2Mm = Number(input.d2Mm);
+  const widths = widthStations.length ? widthStations : [widthMm];
+  const heights = heightStations.length ? heightStations : [heightMm];
+  let worst = 0;
+  for (const width of widths) {
+    for (const height of heights) {
+      if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
+      const hyp = Math.sqrt(width * width + height * height);
+      worst = Math.max(worst, Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp));
+    }
+  }
   const hyp = Math.sqrt(widthMm * widthMm + heightMm * heightMm);
   const pointsConfirmed = input.pointsConfirmed === true;
   const planeConfirmed = input.planeConfirmed === true;
+  const residualFails = worst > OPENING_DIAGONAL_SPREAD_MM;
+  /** @type {RuleStatus} */
+  const status =
+    pointsConfirmed && planeConfirmed ? (residualFails ? 'fail' : 'pass') : 'insufficient_data';
   const deltas = {
     d1MinusHypMm: roundMm(d1Mm - hyp),
     d2MinusHypMm: roundMm(d2Mm - hyp),
     diagonalSpreadMm: roundMm(Math.abs(d1Mm - d2Mm)),
     rectangleHypotenuseMm: hyp,
+    maxAbsResidualMm: roundMm(worst),
   };
-  /** @type {RuleStatus} */
-  const status = pointsConfirmed && planeConfirmed ? 'pass' : 'insufficient_data';
   return {
     ...ruleResult({
       ruleId: 'rectangle_diagonal_hypothesis',
       inputIds: ['width', 'height', 'diagonal_a', 'diagonal_b'],
-      assumptions: ['modelo_retangular_de_referencia'],
+      assumptions: ['modelo_retangular_de_referencia', 'estacoes_medidas'],
       status,
-      severity: 'info',
-      criterion: 'hipótese retangular; não prova erro da medida',
+      severity: status === 'fail' ? 'warn' : 'info',
+      criterion: `residual contra √(W²+H²) acima de ${OPENING_DIAGONAL_SPREAD_MM} mm falha a verificação; diagonal igual não prova esquadro`,
       criterionSource: 'NT-ASB-VALIDACAO-001 R07',
       message:
-        status === 'insufficient_data'
-          ? 'As diagonais não coincidem com o modelo retangular de referência. Confirme os pontos e o plano da medição; a parede também pode ser irregular.'
-          : 'Hipótese retangular executada com pontos e plano confirmados.',
-      nextAction: status === 'insufficient_data' ? 'confirmar_pontos_e_plano' : null,
+        status === 'fail'
+          ? `Residual da diagonal contra √(W²+H²) passa de ${OPENING_DIAGONAL_SPREAD_MM} mm. A verificação fica inconsistente; o tipo de visita não muda. Diagonal igual não prova esquadro.`
+          : status === 'insufficient_data'
+            ? 'As diagonais não coincidem com o modelo retangular de referência. Confirme os pontos e o plano da medição; a parede também pode ser irregular.'
+            : 'Hipótese retangular dentro do critério de 15 mm. Diagonal igual não prova esquadro.',
+      nextAction:
+        status === 'fail'
+          ? 'rever_diagonais_e_estacoes'
+          : status === 'insufficient_data'
+            ? 'confirmar_pontos_e_plano'
+            : null,
     }),
     hypothesis: 'rectangle',
+    squareProved: false,
     deltas,
   };
 }
@@ -547,6 +597,10 @@ export function evaluatePlumbContext(measure, opts = {}) {
     baseHeightMm,
     dependentsPending: !hasGeometry,
     subtractedFromWidthMm: null,
+    publicationText:
+      hasGeometry && recordedMm != null
+        ? `Desvio ${recordedMm} mm · ${computeWallPlumb(Math.abs(recordedMm), baseHeightMm).mmPerM} mm/m`
+        : null,
     subtractedFromDepthMm: null,
   };
 }
@@ -645,7 +699,7 @@ export function evaluateInterference(entity) {
 
 /**
  * @param {object} session
- * @returns {Array<{ id: string, confirmed: boolean, relevant: boolean, evidence: string|null, widthMm: number|null, heightMm: number|null, depthMm: number|null, position: string|null, source: string }>}
+ * @returns {Array<{ id: string, confirmed: boolean, relevant: boolean, evidence: string|null, widthMm: number|null, heightMm: number|null, depthMm: number|null, position: string|null, source: string, points?: object[], segmentCount?: number }>}
  */
 export function listInterferencesFromSession(session) {
   const stored = Array.isArray(session?.interferences) ? session.interferences : [];
@@ -675,6 +729,22 @@ export function listInterferencesFromSession(session) {
       depthMm: finiteMm(m.asBuiltMm) && /depth/.test(id) ? m.asBuiltMm : null,
       position: m.notes || null,
       source: 'measure',
+    });
+  }
+  for (const run of Array.isArray(session?.pipeRuns) ? session.pipeRuns : []) {
+    if (!run?.points || run.points.length < 2) continue;
+    out.push({
+      id: run.id,
+      confirmed: true,
+      relevant: true,
+      evidence: null,
+      widthMm: finiteMm(run.occupiedWidthMm),
+      heightMm: null,
+      depthMm: finiteMm(run.occupiedDepthMm),
+      position: `trajetória com ${run.points.length} pontos`,
+      source: 'pipe_run',
+      points: run.points,
+      segmentCount: run.segmentCount,
     });
   }
   return out;
@@ -928,16 +998,15 @@ export function collectRuleResults(session) {
   const project = activeSurveyProject(session);
   if (project?.kind === 'niche' || project?.kind === 'wall') {
     const steps = projectSteps(session) || [];
-    const widthMid = steps.find((s) => /width_2$/.test(s.id));
-    const heightMid = steps.find((s) => /height_2$/.test(s.id));
+    const axes = synthesizeProjectAxes(session, project);
+    const widthStationsMm = (axes.width?.stations || []).map((row) => row.asBuiltMm);
+    const heightStationsMm = (axes.height?.stations || []).map((row) => row.asBuiltMm);
     const diagA = steps.find((s) => /diagonal_a$/.test(s.id));
     const diagB = steps.find((s) => /diagonal_b$/.test(s.id));
-    const w = widthMid ? measures[widthMid.id] : null;
-    const h = heightMid ? measures[heightMid.id] : null;
     const da = diagA ? measures[diagA.id] : null;
     const db = diagB ? measures[diagB.id] : null;
-    const widthMm = finiteMm(w?.asBuiltMm);
-    const heightMm = finiteMm(h?.asBuiltMm);
+    const widthMm = widthStationsMm.length ? Math.min(...widthStationsMm) : null;
+    const heightMm = heightStationsMm.length ? Math.min(...heightStationsMm) : null;
     const d1 = finiteMm(da?.asBuiltMm);
     const d2 = finiteMm(db?.asBuiltMm);
     if (widthMm != null && heightMm != null && d1 != null && d2 != null) {
@@ -945,6 +1014,8 @@ export function collectRuleResults(session) {
         evaluateRectangleDiagonalHypothesis({
           widthMm,
           heightMm,
+          widthStationsMm,
+          heightStationsMm,
           d1Mm: d1,
           d2Mm: d2,
           pointsConfirmed: Boolean(da?.planeKind && db?.planeKind && da?.hostWallId),

@@ -409,7 +409,7 @@ const illustrations = {
     <circle cx="335" cy="130" r="8" fill="none" stroke="${MUTED}" stroke-width="2"/>
     <rect x="200" y="280" width="240" height="14" fill="${drawingColor('floor')}"/>
     ${dimV(400, 130, 280, 'altura')}
-    ${label(320, 320, 'Do piso até o centro (ou base) da tomada', { size: 13, fill: MUTED })}
+    ${label(320, 320, 'Do piso acabado até o centro da tomada', { size: 13, fill: MUTED })}
   `),
 
   switch_height: svg(`

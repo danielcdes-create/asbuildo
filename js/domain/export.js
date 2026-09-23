@@ -1,6 +1,7 @@
 import { stripEmbeddedMedia } from './sessionFile.js';
 import { drawingLegendListHtml } from './drawingPalette.js';
 import { projectReportContext, projectSteps } from './surveyProjects.js';
+import { formatNicheReport } from './nicheReport.js';
 import {
   exportSinkAssemblies,
   sinkAssembliesReportHtml,
@@ -338,6 +339,10 @@ export function exportHumanReport(session, steps) {
     `${t('report.date', loc)}: ${session.createdAt}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
     formatSurveyDocumentHeader(session),
+    ...(() => {
+      const niche = formatNicheReport(session);
+      return niche ? ['', niche] : [];
+    })(),
     `Revisão de avaliação: ${evaluation.revisionId}`,
     `Publicação: ${evaluation.publication.labels.join(' · ')}`,
     evaluation.pendencies.length

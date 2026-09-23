@@ -9,6 +9,8 @@
 import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { roundMm } from './consensus.js';
 import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
+import { activeSurveyProject } from './surveyProjects.js';
+import { criticalTreatmentSize } from './openingControl.js';
 import { isStepActive } from './profiles.js';
 import { resolveFaceDrop, resolveFaceHeight, resolveMm } from './proSequence.js';
 import {
@@ -928,39 +930,71 @@ export function computeZoneFit(session, zone, opts = {}) {
   }
 
   if (kind === 'curtain') {
-    // trackWidth = vão + transbordo L + R; usa curtain_N_side_left/right se medidos
-    const measures = session?.measures || {};
-    let leftOverhang = side;
-    let rightOverhang = side;
-    for (const id of widthIds) {
-      const mLeft = String(id).match(/^curtain_(\d+)_/);
-      if (mLeft) {
-        const n = mLeft[1];
-        const L = measureSafeMm(measures[`curtain_${n}_side_left`]);
-        const R = measureSafeMm(measures[`curtain_${n}_side_right`]);
-        if (L != null) leftOverhang = L;
-        if (R != null) rightOverhang = R;
+    const project = session ? activeSurveyProject(session) : null;
+    const treatment =
+      project && (project.kind === 'curtain' || project.kind === 'blind')
+        ? criticalTreatmentSize(
+            /** @type {import('./session.js').Session} */ (session),
+            project
+          )
+        : null;
+    if (treatment && treatment.mounting === 'inside') {
+      if (treatment.widthMm != null) {
+        controllingWidthMm = treatment.widthMm;
+        recommended.trackWidthMm = treatment.widthMm;
+        recommended.widthMm = treatment.widthMm;
+      }
+      if (treatment.heightMm != null) {
+        controllingHeightMm = treatment.heightMm;
+        recommended.dropMm = treatment.heightMm;
+        recommended.heightMm = treatment.heightMm;
+      }
+    } else if (
+      treatment &&
+      (treatment.mounting === 'outside' || treatment.mounting === 'ceiling') &&
+      treatment.widthMm != null
+    ) {
+      controllingWidthMm = treatment.widthMm;
+      recommended.trackWidthMm = treatment.widthMm;
+      recommended.widthMm = treatment.widthMm;
+      const floorClr = baseClear.floorClearanceMm ?? 15;
+      if (controllingHeightMm != null) {
+        recommended.dropMm = roundMm(controllingHeightMm - floorClr);
+        recommended.heightMm = recommended.dropMm;
+      }
+    } else {
+      // trackWidth = vão + transbordo L + R; usa curtain_N_side_left/right se medidos
+      const measures = session?.measures || {};
+      let leftOverhang = side;
+      let rightOverhang = side;
+      for (const id of widthIds) {
+        const mLeft = String(id).match(/^curtain_(\d+)_/);
+        if (mLeft) {
+          const n = mLeft[1];
+          const L = measureSafeMm(measures[`curtain_${n}_side_left`]);
+          const R = measureSafeMm(measures[`curtain_${n}_side_right`]);
+          if (L != null) leftOverhang = L;
+          if (R != null) rightOverhang = R;
+        }
+      }
+      const hostDims =
+        hosted.hostOpening && hosted.hostOpening.dimMeasureIds
+          ? /** @type {Record<string, string>} */ (hosted.hostOpening.dimMeasureIds)
+          : {};
+      const hostLeft = measureSafeMm(measures[hostDims.side_left]);
+      const hostRight = measureSafeMm(measures[hostDims.side_right]);
+      if (hostLeft != null) leftOverhang = hostLeft;
+      if (hostRight != null) rightOverhang = hostRight;
+      if (controllingWidthMm != null) {
+        recommended.trackWidthMm = roundMm(controllingWidthMm + leftOverhang + rightOverhang);
+        recommended.widthMm = recommended.trackWidthMm;
+      }
+      const floorClr = baseClear.floorClearanceMm ?? 15;
+      if (controllingHeightMm != null) {
+        recommended.dropMm = roundMm(controllingHeightMm - floorClr);
+        recommended.heightMm = recommended.dropMm;
       }
     }
-    const hostDims =
-      hosted.hostOpening && hosted.hostOpening.dimMeasureIds
-        ? /** @type {Record<string, string>} */ (hosted.hostOpening.dimMeasureIds)
-        : {};
-    const hostLeft = measureSafeMm(measures[hostDims.side_left]);
-    const hostRight = measureSafeMm(measures[hostDims.side_right]);
-    if (hostLeft != null) leftOverhang = hostLeft;
-    if (hostRight != null) rightOverhang = hostRight;
-    // Também aceita sides já listados em widthIds? Prefer explicit side measures
-    if (controllingWidthMm != null) {
-      recommended.trackWidthMm = roundMm(controllingWidthMm + leftOverhang + rightOverhang);
-      recommended.widthMm = recommended.trackWidthMm;
-    }
-    const floorClr = baseClear.floorClearanceMm ?? 15;
-    if (controllingHeightMm != null) {
-      recommended.dropMm = roundMm(controllingHeightMm - floorClr);
-      recommended.heightMm = recommended.dropMm;
-    }
-    // Folga de profundidade vs projeção do trilho
     if (controllingDepthMm != null) {
       recommended.depthMm = controllingDepthMm;
       const proj =

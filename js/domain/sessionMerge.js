@@ -33,6 +33,7 @@ import { mergeMeasurementPhotoState } from './photoDimensionMerge.js';
 import { mergePhotoOverlays } from './photoOverlay.js';
 import { mergeDesignMmOntoWinner } from './designCompare.js';
 import { unionPlanningZones } from './planningZones.js';
+import { unionPipeRuns, unionReferenceGrids } from './openingControl.js';
 import { unionCeilingPanels, unionSpatialSectors, panelMeasureIds } from './spatialLayout.js';
 import { migrateWallFrontReferences } from './wallFrame.js';
 import { POSITION_AXIS_ORDER, migrateWallPositionAxes } from './wallPosition.js';
@@ -541,6 +542,8 @@ export function mergeSessionBodies(base, other, opts = {}) {
       preferOnTie === 'base'
         ? Boolean(base.proSequenceOpen)
         : Boolean(other.proSequenceOpen ?? base.proSequenceOpen),
+    referenceGrids: unionReferenceGrids(base.referenceGrids, other.referenceGrids),
+    pipeRuns: unionPipeRuns(base.pipeRuns, other.pipeRuns),
     widePhotos,
     widePhotoDataUrl: firstWide?.dataUrl || null,
     widePhotoName: firstWide?.fileName || null,
@@ -569,7 +572,7 @@ export function mergeSessionBodies(base, other, opts = {}) {
   };
 
   return {
-    session: hydrateSession(applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones)), 
+    session: hydrateSession(applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones)),
     mergedMeasureIds,
     conflictIds,
     keptFromBase,

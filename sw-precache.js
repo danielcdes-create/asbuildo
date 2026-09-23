@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '59bae683a0e0eebb',
+  version: 'be63f5e5608d706b',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -131,6 +131,8 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/measurementPhotos.js",
     "./js/domain/measurementReference.js",
     "./js/domain/mediaPolicy.js",
+    "./js/domain/nicheReport.js",
+    "./js/domain/openingControl.js",
     "./js/domain/perimeter.js",
     "./js/domain/photo.js",
     "./js/domain/photoDimensionGeometry.js",
@@ -148,6 +150,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/profiles.js",
     "./js/domain/proPlanView.js",
     "./js/domain/proSequence.js",
+    "./js/domain/rigidBody.js",
     "./js/domain/sampleStrategy.js",
     "./js/domain/session.js",
     "./js/domain/sessionFile.js",

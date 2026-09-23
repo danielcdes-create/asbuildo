@@ -79,13 +79,13 @@ it('canto final, teto, bordas e embutimento resolvem um volume sem alterar as di
   assert.equal(measures[p.x.measureId].asBuiltMm, 500);
 });
 it('todos os novos tipos entram na parede com coleta própria, persistência e remoção completa', () => {
-  for (const [type, spec] of Object.entries(WALL_TECHNICAL_TYPES)) {
+  for (const type of Object.keys(WALL_TECHNICAL_TYPES)) {
     let s = fixture();
     const added = addProOpening(s, type, 'prow_1');
     assert.equal(added.ok, true, type);
     s = added.session;
     const queue = openingMeasureQueue(added.item);
-    assert.equal(queue.length, spec.point ? 3 : 6, type);
+    assert.equal(queue.length, 6, type);
     const generated = new Set(stepsFromProSequence(s).map((step) => step.id));
     assert.ok(
       queue.every((id) => generated.has(id)),
