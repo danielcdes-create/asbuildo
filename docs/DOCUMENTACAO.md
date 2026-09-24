@@ -92,7 +92,7 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
                            └────────────────────┘
 ```
 
-No Escopo, a faixa **Obrigatório para medir** pede obra, nome do local, objectivo, ≥1 foto e o CTA **Continuar a medir**. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
+No Escopo, a faixa **Obrigatório para medir** segue quatro níveis: responsável (texto do aparelho), obra em toque único, abrangência (cômodo isolado ou imóvel inteiro) e estratégia (parede ou trecho, perímetro 360° ou vão/nicho; no imóvel, fila de ambientes isolados ou planta baixa contínua). Nome do local e ≥1 foto continuam obrigatórios. O CTA **Continuar a medir** fica fixo na base. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. A espessura do piso só aparece com contrapiso. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
 
 ### Gate obrigatório (entrar em Medir)
 
@@ -953,7 +953,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 89 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 93 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -986,7 +986,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 89 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 93 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10

@@ -295,7 +295,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
     }
   });
 
-  it('checkboxes “Ainda vai mudar” ficam à esquerda do texto, não em coluna solta', async () => {
+  it('interferências futuras são pílulas de múltipla escolha com alvo ≥44 px', async () => {
     const page = await browser.newPage(MOBILE);
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
@@ -305,27 +305,30 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
         const panel = document.getElementById('survey-document-panel');
         if (panel) panel.open = true;
       });
-      const rows = await page.evaluate(() =>
-        [...document.querySelectorAll('.pending-finishes label')].map((lab) => {
-          const cb = lab.querySelector('input[type="checkbox"]');
-          const text = lab.querySelector('.pending-finish-text');
-          const cbBox = cb.getBoundingClientRect();
-          const txBox = text.getBoundingClientRect();
-          return {
-            id: cb.id,
-            cbW: Math.round(cbBox.width),
-            cbX: Math.round(cbBox.left),
-            textX: Math.round(txBox.left),
-            sameRow: Math.abs(cbBox.top - txBox.top) < 24,
-          };
-        })
-      );
-      assert.equal(rows.length, 5);
-      for (const r of rows) {
-        assert.ok(r.cbW <= 28, `${r.id} checkbox largo demais (${r.cbW}px)`);
-        assert.ok(r.textX > r.cbX + 16, `${r.id}: texto não está à direita da caixa`);
-        assert.ok(r.sameRow, `${r.id}: caixa e texto em linhas diferentes`);
+      const chips = page.locator('#pending-finish-chips .filter-chip');
+      assert.equal(await chips.count(), 5);
+      const layout = await page.evaluate(() => {
+        const grid = document.getElementById('pending-finish-chips');
+        const cs = window.getComputedStyle(grid);
+        return {
+          direction: cs.flexDirection,
+          wrap: cs.flexWrap,
+          heights: [...grid.querySelectorAll('.filter-chip')].map((el) =>
+            Math.round(el.getBoundingClientRect().height)
+          ),
+        };
+      });
+      assert.equal(layout.direction, 'row');
+      assert.equal(layout.wrap, 'wrap');
+      for (const height of layout.heights) {
+        assert.ok(height >= 44, `pílula com ${height}px`);
       }
+      await chips.nth(0).click();
+      await chips.nth(2).click();
+      assert.equal(await page.locator('#pending-finish-floor_finish').isChecked(), true);
+      assert.equal(await page.locator('#pending-finish-electrical').isChecked(), true);
+      assert.equal(await page.locator('#pending-finish-stone').isChecked(), false);
+      await assertNoHorizontalOverflow(page, 'pílulas do escopo');
     } finally {
       await page.close();
     }

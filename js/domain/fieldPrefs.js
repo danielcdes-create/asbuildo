@@ -5,6 +5,7 @@
  */
 
 const EXPERT_MODE_KEY = 'asbuildo_expert_mode_v1';
+const RESPONSIBLE_NAME_KEY = 'asbuildo_responsible_name_v1';
 const WAKE_LOCK_KEY = 'asbuildo_wake_lock_v1';
 const EXPERT_MODE_SUGGESTED_KEY = 'asbuildo_expert_mode_suggested_v1';
 const SUN_MODE_KEY = 'asbuildo_sun_mode_v1';
@@ -187,6 +188,41 @@ export function getLastBackupAt(store) {
     return Number.isFinite(t) ? t : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Nome do responsável guardado neste aparelho. Não é conta nem login.
+ * @param {Storage|null|undefined} [store]
+ * @returns {string}
+ */
+export function getResponsibleName(store) {
+  try {
+    const s = resolveStore(store);
+    const value = s?.getItem(RESPONSIBLE_NAME_KEY);
+    return typeof value === 'string' ? value.trim().slice(0, 80) : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * @param {unknown} name
+ * @param {Storage|null|undefined} [store]
+ * @returns {boolean}
+ */
+export function setResponsibleName(name, store) {
+  try {
+    const s = resolveStore(store);
+    if (!s) return false;
+    const trimmed = String(name ?? '')
+      .trim()
+      .slice(0, 80);
+    if (trimmed) s.setItem(RESPONSIBLE_NAME_KEY, trimmed);
+    else s.removeItem(RESPONSIBLE_NAME_KEY);
+    return true;
+  } catch {
+    return false;
   }
 }
 

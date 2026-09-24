@@ -85,7 +85,7 @@ describe('Escopo zero-friction (390×844)', () => {
       assert.match(library, /Obra › Cômodo › Objectivo/);
       assert.doesNotMatch(library, /Obra\/projeto/);
       assert.match(intro, /Obra › Cômodo › Objectivo/);
-      await page.selectOption('#location-kind', 'work');
+      await page.click('#scope-extent-work');
       const nameLabel = await page.locator('label[for="room-name"]').textContent();
       assert.doesNotMatch(nameLabel, /cômodo/i);
       await page.fill('#room-name', 'Coleta geral');

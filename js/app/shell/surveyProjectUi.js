@@ -14,8 +14,26 @@ import {
   projectReviewWarnings,
 } from '../../domain/surveyProjects.js';
 import { stepsForSession } from '../sessionHelpers.js';
+import { infoTipPair } from '../../ui/infoTips.js';
 
 /** Inline, labelled controls; no modal stack and no horizontal toolbar. */
+function countStepper(id, label, value) {
+  const shown = Math.max(0, Math.min(12, Math.floor(Number(value) || 0)));
+  const safeLabel = String(label)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `<div class="count-stepper">
+      <span class="count-stepper-label" id="${id}-label">${safeLabel}</span>
+      <div class="count-stepper-controls" role="group" aria-labelledby="${id}-label">
+        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="-1" aria-label="Diminuir">−</button>
+        <output id="${id}-value" class="count-stepper-value" for="${id}">${shown}</output>
+        <button type="button" class="count-stepper-btn" data-count-target="${id}" data-count-delta="1" aria-label="Aumentar">+</button>
+      </div>
+      <input id="${id}" class="sr-only" type="text" inputmode="none" tabindex="-1" value="${shown}" />
+    </div>`;
+}
+
 export function createSurveyProjectUi(api) {
   const { $, getSession, store, escapeHtml: esc } = api;
   const tr = (text) => surveyProjectText(text, getSession().settings?.locale);
@@ -52,7 +70,6 @@ export function createSurveyProjectUi(api) {
       steps = projectSteps(session);
     const projects = session.surveyProjects || [p];
     const live = projects.filter((row) => !row.archived);
-    const many = live.length > 1 || projects.some((row) => row.archived);
     const firstSetup =
       p.kind === 'room' && live.length === 1 && !projects.some((row) => row.archived);
     const focusedKinds = Object.fromEntries(
@@ -70,12 +87,60 @@ export function createSurveyProjectUi(api) {
       .join('');
     const projectLabel = (row) =>
       row.id === 'whole' && row.name === PROJECT_KINDS.room ? tr(row.name) : row.name;
+    const organizeHelp = infoTipPair(
+      'survey-project-organize-help',
+      tr('Como organizar os projetos?'),
+      esc(
+        tr(
+          'Obra é o imóvel; cômodo é o local; projeto é o objetivo. As fotos gerais e as medidas do local são compartilhadas. Cada projeto específico tem suas próprias leituras.'
+        )
+      )
+    );
+    const objectiveHelp = infoTipPair(
+      'survey-project-objective-help',
+      tr('Sobre o objetivo'),
+      esc(
+        firstSetup
+          ? tr(
+              'Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.'
+            )
+          : tr(
+              'O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.'
+            )
+      )
+    );
+    const openingsHelp = infoTipPair(
+      'survey-project-openings-help',
+      tr('Sobre vãos e obstáculos'),
+      esc(
+        tr(
+          'Ex.: painel de TV, ar-condicionado, puxadores, móveis ou instalações. Use 0 quando não houver. Diminuir a quantidade oculta os pontos, preservando as leituras.'
+        )
+      )
+    );
+    const ceilingHelp = infoTipPair(
+      'survey-project-ceiling-help',
+      tr('Sobre forro e instalação'),
+      esc(
+        tr(
+          'Meça piso → teto existente e, quando houver, piso → face inferior do forro. Identifique a superfície de fixação, reforço confirmado ou desconhecido, lado do comando/motor, energia e acesso. Gesso sozinho não confirma suporte. Dimensões futuras ficam nas notas como PREVISTO.'
+        )
+      )
+    );
     const roster = projects
       .map((row) => {
-        const open =
+        const label = `${esc(projectLabel(row))}${row.archived ? esc(tr(' (arquivado)')) : ''}`;
+        const kindLabel = tr(PROJECT_KINDS[row.kind]);
+        const showKind =
+          kindLabel.trim().toLocaleLowerCase('pt-BR') !==
+          projectLabel(row).trim().toLocaleLowerCase('pt-BR');
+        const kind = showKind
+          ? `<span class="survey-project-roster-kind">${esc(kindLabel)}</span>`
+          : '';
+        const main =
           row.id === p.id
-            ? `<p class="survey-project-roster-current">${tr('Ativo')}</p>`
-            : `<button type="button" class="secondary survey-project-open" data-project-id="${esc(row.id)}">${tr('Abrir')}</button>`;
+            ? `<div class="survey-project-roster-main" aria-current="true"><p class="survey-project-roster-name">${label}</p>${kind}</div>`
+            : `<button type="button" class="survey-project-roster-main survey-project-open" data-project-id="${esc(row.id)}"><span class="survey-project-roster-name">${label}</span>${kind}</button>`;
         const archive =
           row.id !== 'whole' && !row.archived
             ? `<button type="button" class="secondary survey-project-archive-one" data-project-id="${esc(row.id)}">${tr('Arquivar')}</button>`
@@ -84,30 +149,30 @@ export function createSurveyProjectUi(api) {
           ? `<button type="button" class="secondary survey-project-restore" data-project-id="${esc(row.id)}">${tr('Restaurar')}</button>`
           : '';
         return `<div class="survey-project-roster-row${row.id === p.id ? ' is-active' : ''}${row.archived ? ' is-archived' : ''}" role="listitem">
-          <p class="survey-project-roster-name">${esc(projectLabel(row))}${row.archived ? esc(tr(' (arquivado)')) : ''}</p>
-          <p class="survey-project-roster-kind">${esc(tr(PROJECT_KINDS[row.kind]))}</p>
-          <div class="survey-project-roster-actions">${open}${archive}${restore}</div>
+          ${main}
+          <div class="survey-project-roster-actions">${archive}${restore}</div>
         </div>`;
       })
       .join('');
     host.innerHTML = `<legend class="identity-legend">${tr('Projeto · o que vou levantar')}</legend>
       <div class="survey-project-roster" role="list" aria-label="${esc(tr('Projetos deste local'))}">
-        <p class="survey-project-roster-title">${tr('Projetos deste local')}</p>
+        <div class="heading-with-info survey-project-roster-head">
+          <p class="survey-project-roster-title">${tr('Projetos deste local')}</p>
+          ${organizeHelp.btn}
+        </div>
+        ${organizeHelp.panel}
         ${roster}
       </div>
-      ${
-        many
-          ? `<label for="survey-project-select">${tr('Projeto deste local')}</label>
-      <select id="survey-project-select">${projectOptions}</select>`
-          : `<select id="survey-project-select" hidden>${projectOptions}</select>`
-      }
-      <details class="context-help"><summary>${tr('Como organizar os projetos?')}</summary><p class="help-rule">${tr('Obra é o imóvel; cômodo é o local; projeto é o objetivo. As fotos gerais e as medidas do local são compartilhadas. Cada projeto específico tem suas próprias leituras.')}</p></details>
-      <label for="${firstSetup ? 'survey-project-objective' : 'survey-project-kind-readonly'}">${tr('Objetivo')}</label>
+      <select id="survey-project-select" hidden>${projectOptions}</select>
+      <div class="label-with-info">
+        <label for="${firstSetup ? 'survey-project-objective' : 'survey-project-kind-readonly'}">${tr('Objetivo')}</label>
+        ${objectiveHelp.btn}
+      </div>
+      ${objectiveHelp.panel}
       ${
         firstSetup
-          ? `<select id="survey-project-objective">${options(PROJECT_KINDS, p.kind)}</select>
-      <p class="help-rule">${tr('Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.')}</p>`
-          : `<p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}. ${tr('O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.')}</p>`
+          ? `<select id="survey-project-objective">${options(PROJECT_KINDS, p.kind)}</select>`
+          : `<p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}</p>`
       }
       <label for="survey-project-name">${tr('Nome do projeto')}</label>
       <input type="text" id="survey-project-name" maxlength="160" value="${esc(p.name)}" />
@@ -115,18 +180,18 @@ export function createSurveyProjectUi(api) {
       ${
         steps
           ? `<div class="survey-project-grid">
-        <label>${tr('Portas / janelas no trecho')}<input id="survey-project-openings" type="number" min="0" max="12" step="1" value="${p.openingCount}" /></label>
-        <label>${tr('Obstáculos no trecho')}<input id="survey-project-obstacles" type="number" min="0" max="12" step="1" value="${p.obstacleCount}" /></label>
-      </div><p class="help-rule">${tr('Ex.: painel de TV, ar-condicionado, puxadores, móveis ou instalações. Use 0 quando não houver. Diminuir a quantidade oculta os pontos, preservando as leituras.')}</p>`
+        ${countStepper('survey-project-openings', tr('Portas / janelas no trecho'), p.openingCount)}
+        ${countStepper('survey-project-obstacles', tr('Obstáculos no trecho'), p.obstacleCount)}
+      </div><div class="heading-with-info">${openingsHelp.btn}</div>${openingsHelp.panel}`
           : ''
       }
       ${
         ['curtain', 'blind'].includes(p.kind)
-          ? `<label for="survey-project-ceiling">${tr('Forro e cortineiro')}</label>
+          ? `<div class="label-with-info"><label for="survey-project-ceiling">${tr('Forro e cortineiro')}</label>${ceilingHelp.btn}</div>
+        ${ceilingHelp.panel}
         <select id="survey-project-ceiling">${options(CEILING_KINDS, p.ceiling)}</select>
         <label for="survey-project-mounting">${tr('Instalação prevista')}</label>
-        <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>
-        <p class="help-rule">${tr('Meça piso → teto existente e, quando houver, piso → face inferior do forro. Identifique a superfície de fixação, reforço confirmado ou desconhecido, lado do comando/motor, energia e acesso. Gesso sozinho não confirma suporte. Dimensões futuras ficam nas notas como PREVISTO.')}</p>`
+        <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>`
           : ''
       }
       <label for="survey-project-notes">${tr('Limites, referências e decisões do projeto')}</label>
@@ -217,6 +282,19 @@ export function createSurveyProjectUi(api) {
         } catch (e) {
           $('survey-project-message').textContent = e.message;
         }
+      });
+    });
+    host.querySelectorAll('[data-count-target]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.getAttribute('data-count-target') || '';
+        const input = /** @type {HTMLInputElement|null} */ ($(targetId));
+        if (!input) return;
+        const delta = Number(btn.getAttribute('data-count-delta')) || 0;
+        const next = Math.max(0, Math.min(12, (Number(input.value) || 0) + delta));
+        input.value = String(next);
+        const out = $(`${targetId}-value`);
+        if (out) out.textContent = String(next);
+        input.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
     for (const [id, key] of [

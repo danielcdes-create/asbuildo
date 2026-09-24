@@ -277,10 +277,15 @@
         </button>
         <p id="photo-lightbox-caption" class="photo-lightbox-caption"></p>
         <div id="photo-lightbox-bind-wrap" class="photo-lightbox-bind hidden">
-          <label for="photo-lightbox-bind">Amarrar esta foto a</label>
+          <div class="label-with-info">
+            <label for="photo-lightbox-bind">Esta foto documenta</label>
+            <button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="photo-lightbox-bind-help" aria-label="O que significa documentar um ponto">i</button>
+          </div>
+          <div id="photo-lightbox-bind-help" class="info-tip-panel help-rule hidden" hidden>Escolha o ponto do roteiro que esta foto amplia. A revisão conta a foto na cobertura desse ponto. “O cômodo inteiro” deixa a foto só como visão geral. Isso não preenche leituras.</div>
           <select id="photo-lightbox-bind">
-            <option value="">Cômodo (sem ponto)</option>
+            <option value="">O cômodo inteiro</option>
           </select>
+          <p id="photo-lightbox-bind-status" class="help-rule"></p>
         </div>
       </div>
     </div>
@@ -513,11 +518,16 @@
         </div>
         <p class="intake-required-kicker">Obrigatório para medir</p>
 
-        <!-- Identidade: Obra › Cômodo (antes misturado com "descrição") -->
-        <fieldset class="identity-block" style="margin-top: 0.65rem">
-          <legend class="identity-legend">Onde estou medindo</legend>
+        <section id="scope-level-author" class="scope-level">
+          <p id="scope-author" class="scope-author-line">
+            <span class="scope-kicker" data-i18n="scope.author.kicker">Responsável</span>
+            <strong id="scope-author-name">Responsável não informado</strong>
+          </p>
+        </section>
+
+        <section id="scope-level-work" class="scope-level">
           <div class="label-with-info">
-            <label for="intake-project-select">Obra</label>
+            <h3 id="scope-work-heading" data-i18n="scope.level.work">Obra</h3>
             <button
               type="button"
               class="info-tip-btn"
@@ -534,20 +544,48 @@
             Ex.: Casa Silva, Apt 302. Opcional — cômodos avulsos ficam em “Avulsos”. Use
             <strong>+ Nova obra</strong> na lista de projetos se preferir criar a obra primeiro.
           </div>
-          <div class="identity-project-row">
-            <select id="intake-project-select">
-              <option value="">Avulso (sem obra)</option>
-            </select>
-            <button type="button" class="secondary" id="btn-intake-new-project">+ Obra</button>
+          <div
+            id="scope-work-chips"
+            class="scope-choice-row"
+            role="group"
+            aria-label="Obras recentes"
+          ></div>
+          <select id="intake-project-select" hidden>
+            <option value="">Avulso (sem obra)</option>
+          </select>
+          <button type="button" class="secondary" id="btn-intake-new-project">+ Obra</button>
+        </section>
+
+        <section id="scope-level-extent" class="scope-level">
+          <div class="label-with-info">
+            <h3 id="scope-extent-heading" data-i18n="scope.level.extent">Abrangência</h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-scope-extent"
+              aria-label="Ajuda: abrangência do local"
+            >
+              i
+            </button>
           </div>
-          <label for="location-kind">Abrangência do local</label>
-          <select id="location-kind">
+          <div id="info-scope-extent" class="info-tip-panel help-rule hidden" hidden>
+            <strong>Cômodo isolado</strong> nomeia um local. <strong>Imóvel inteiro</strong> é a
+            coleta geral do imóvel e não mescla cômodos já cadastrados. Nesse caso o nome do local
+            não diz “cômodo”.
+          </div>
+          <div id="scope-extent" class="scope-choice-row" role="group" aria-label="Abrangência do local">
+            <button type="button" id="scope-extent-room" class="scope-choice" aria-pressed="true" data-i18n="scope.extent.room">
+              Cômodo isolado
+            </button>
+            <button type="button" id="scope-extent-work" class="scope-choice" aria-pressed="false" data-i18n="scope.extent.work">
+              Imóvel inteiro
+            </button>
+          </div>
+          <select id="location-kind" hidden>
             <option value="room">Um cômodo / área integrada</option>
             <option value="work">Coleta geral do imóvel · sem dividir em cômodos</option>
           </select>
-          <details class="context-help"><summary>Quando usar coleta geral do imóvel?</summary>
-            <p class="help-rule">Use “Coleta geral do imóvel” para um levantamento sem cadastrar cômodos separados. Para medidas detalhadas por ambiente, cadastre cada cômodo e seus objectivos. Esta opção não mescla cômodos já cadastrados.</p>
-          </details>
           <div class="label-with-info" style="margin-top: 0.55rem">
             <label for="room-name">Nome do cômodo (obrigatório)</label>
             <button
@@ -566,6 +604,11 @@
             Nome curto que aparece no topo e na lista: Cozinha, Salinha, Suíte master… Não confunda
             com o checklist (perfil), que define <em>o que medir</em>.
           </div>
+          <div id="scope-place-tags" class="scope-choice-row" role="group" aria-label="Nomes rápidos do local">
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Suíte">Suíte</button>
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Cozinha">Cozinha</button>
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Fachada">Fachada</button>
+          </div>
           <input
             id="room-name"
             type="text"
@@ -574,9 +617,44 @@
             placeholder="Ex.: Cozinha, Salinha, Banheiro social"
             required
           />
-        </fieldset>
+        </section>
 
-        <fieldset id="survey-project-panel" class="identity-block survey-project-panel"></fieldset>
+        <section id="scope-level-strategy" class="scope-level">
+          <h3 id="scope-strategy-heading" data-i18n="scope.level.strategy">Estratégia</h3>
+          <div
+            id="scope-strategy-focus"
+            class="scope-choice-row scope-strategy-set"
+            role="group"
+            aria-label="Foco do cômodo"
+          >
+            <button type="button" id="scope-focus-wall" class="scope-choice" data-scope-strategy="wall" aria-pressed="false" data-i18n="scope.focus.wall">
+              Parede ou trecho
+            </button>
+            <button type="button" id="scope-focus-perimeter" class="scope-choice" data-scope-strategy="perimeter" aria-pressed="false" data-i18n="scope.focus.perimeter">
+              Perímetro completo (360°)
+            </button>
+            <button type="button" id="scope-focus-niche" class="scope-choice" data-scope-strategy="niche" aria-pressed="false" data-i18n="scope.focus.niche">
+              Vão / nicho
+            </button>
+          </div>
+          <div
+            id="scope-strategy-grouping"
+            class="scope-choice-row scope-strategy-set"
+            role="group"
+            aria-label="Agrupamento do imóvel"
+            hidden
+          >
+            <button type="button" id="scope-group-queue" class="scope-choice" data-scope-strategy="room_queue" aria-pressed="false" data-i18n="scope.group.queue">
+              Fila de ambientes isolados
+            </button>
+            <button type="button" id="scope-group-plan" class="scope-choice" data-scope-strategy="continuous_plan" aria-pressed="false" data-i18n="scope.group.plan">
+              Planta baixa contínua
+            </button>
+          </div>
+          <div id="scope-room-checklist" class="scope-room-checklist" hidden></div>
+        </section>
+
+        <fieldset id="survey-project-panel" class="survey-project-panel scope-level"></fieldset>
         <div class="label-with-info" style="margin-top: 0.75rem">
           <label for="photo-input" data-i18n="label.photos"
             >Fotos amplas do local (obrigatório · até 5)</label
@@ -616,7 +694,9 @@
           class="sr-only"
         />
         <div class="wide-photo-actions">
-          <button type="button" class="secondary" id="btn-photo-camera">Tirar foto</button>
+          <button type="button" id="btn-photo-camera" class="scope-camera-btn" data-i18n="scope.photo.camera">
+            Tirar foto
+          </button>
           <button type="button" class="secondary" id="btn-photo-gallery">
             Escolher da galeria
           </button>
@@ -638,12 +718,17 @@
           role="status"
         ></div>
         <div id="intake-error" class="alert error hidden" role="alert"></div>
-        <button type="button" id="btn-start" data-i18n="form.btn.continueGuide">
-          Continuar a medir
-        </button>
+        <div id="scope-sticky-footer" class="scope-sticky-footer">
+          <button type="button" id="btn-start" data-i18n="form.btn.continueGuide">
+            Continuar a medir
+          </button>
+          <button type="button" id="btn-scope-adjust" class="btn-ghost" data-i18n="scope.adjust">
+            Ajustar depois
+          </button>
+        </div>
 
         <details id="intake-adjust-later">
-          <summary>Ajustar depois</summary>
+          <summary class="scope-adjust-summary">Ajustar depois</summary>
 
         <div class="label-with-info">
           <label for="description" data-i18n="label.description">Notas do local (opcional)</label>
@@ -705,9 +790,9 @@
             <option value="finished">Piso acabado (NPA)</option>
             <option value="mixed">Misto</option>
           </select>
-          <fieldset class="pending-finishes">
+          <fieldset id="pending-finish-chips" class="pending-finishes filter-chip-grid">
             <legend>Ainda vai mudar / instalar</legend>
-            <label for="pending-finish-floor_finish"
+            <label class="filter-chip" for="pending-finish-floor_finish"
               ><input
                 type="checkbox"
                 id="pending-finish-floor_finish"
@@ -715,11 +800,11 @@
               />
               <span class="pending-finish-text">Revestimento de piso</span></label
             >
-            <label for="pending-finish-stone"
+            <label class="filter-chip" for="pending-finish-stone"
               ><input type="checkbox" id="pending-finish-stone" data-pending-finish="stone" />
               <span class="pending-finish-text">Pedra / bancada de pedra</span></label
             >
-            <label for="pending-finish-electrical"
+            <label class="filter-chip" for="pending-finish-electrical"
               ><input
                 type="checkbox"
                 id="pending-finish-electrical"
@@ -727,11 +812,11 @@
               />
               <span class="pending-finish-text">Elétrica / pontos fora do projeto</span></label
             >
-            <label for="pending-finish-tile"
+            <label class="filter-chip" for="pending-finish-tile"
               ><input type="checkbox" id="pending-finish-tile" data-pending-finish="tile" />
               <span class="pending-finish-text">Azulejo / revestimento de parede</span></label
             >
-            <label for="pending-finish-paint"
+            <label class="filter-chip" for="pending-finish-paint"
               ><input type="checkbox" id="pending-finish-paint" data-pending-finish="paint" />
               <span class="pending-finish-text">Pintura</span></label
             >
@@ -742,14 +827,16 @@
             <option value="existing">Piso existente (já é o NPA)</option>
             <option value="pending">Piso acabado ainda não instalado</option>
           </select>
-          <label for="finished-floor-thickness">Espessura do piso acabado prevista (mm)</label>
-          <input
-            id="finished-floor-thickness"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="ex.: 12"
-          />
+          <div id="finished-floor-thickness-field" hidden>
+            <label for="finished-floor-thickness">Espessura do piso acabado prevista (mm)</label>
+            <input
+              id="finished-floor-thickness"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="ex.: 12"
+            />
+          </div>
         </details>
 
         <div
@@ -1119,7 +1206,7 @@
 
         </div>
         <div class="label-with-info">
-          <label for="surveyor">Seu nome (opcional)</label>
+          <label for="surveyor">Responsável neste aparelho</label>
           <button
             type="button"
             class="info-tip-btn"
@@ -1133,7 +1220,8 @@
           </button>
         </div>
         <div id="info-lbl-surveyor" class="info-tip-panel help-rule hidden" hidden>
-          Opcional. Se preencher, o nome aparece no relatório como responsável pela medição.
+          O nome fica neste aparelho e aparece no topo do Escopo. Não é preciso digitá-lo de novo
+          em cada levantamento. Se preencher, entra no relatório como responsável.
         </div>
         <input
           id="surveyor"

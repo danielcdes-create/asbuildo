@@ -510,6 +510,45 @@ export function createLibraryUi(api) {
       if (want && [...sel.options].some((o) => o.value === want)) sel.value = want;
       else sel.value = '';
     }
+    const intakeSelect = /** @type {HTMLSelectElement|null} */ ($('intake-project-select'));
+    renderScopeWorkChips(projects, intakeSelect?.value || '');
+  }
+
+  /**
+   * Obras recentes em toque único. O select fica só como espelho do valor.
+   * @param {Array<{ id: string, name: string }>} projects
+   * @param {string} selectedId
+   */
+  function renderScopeWorkChips(projects, selectedId) {
+    const host = $('scope-work-chips');
+    if (!host) return;
+    host.replaceChildren();
+    const chosen = selectedId || '';
+    const addChip = (id, name) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'scope-choice scope-work-chip';
+      btn.textContent = name;
+      btn.dataset.workId = id;
+      btn.setAttribute('aria-pressed', String(chosen === id));
+      btn.addEventListener('click', () => {
+        const sel = /** @type {HTMLSelectElement|null} */ ($('intake-project-select'));
+        if (!sel) return;
+        sel.value = id;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        host.querySelectorAll('.scope-work-chip').forEach((chip) => {
+          const button = /** @type {HTMLButtonElement} */ (chip);
+          button.setAttribute('aria-pressed', String(button.dataset.workId === id));
+        });
+      });
+      host.appendChild(btn);
+    };
+    addChip('', 'Avulso');
+    for (const project of projects) addChip(project.id, project.name);
+    const pending = pendingNewProject;
+    if (pending && !projects.some((project) => project.id === pending.id)) {
+      addChip(pending.id, pending.name);
+    }
   }
 
   /**

@@ -3,6 +3,8 @@
  * Orquestração de sessão/persist fica no app; esta view preenche o DOM do painel.
  */
 
+import { getResponsibleName, setResponsibleName } from '../domain/fieldPrefs.js';
+import { showsFinishedFloorThickness } from '../domain/scopeFunnel.js';
 import { settingsTooltip, formatStandardsChip } from '../domain/settings.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { formatRoomBox } from '../domain/geometryHints.js';
@@ -114,7 +116,17 @@ export function renderIntakeStage(ctx) {
     /** @type {HTMLTextAreaElement} */ (desc).value = session.basicDescription || '';
   }
   const surveyor = $('surveyor');
-  if (surveyor) /** @type {HTMLInputElement} */ (surveyor).value = session.surveyorName || '';
+  const sessionName = String(session.surveyorName || '').trim();
+  const cachedName = getResponsibleName();
+  const shownName = sessionName || cachedName;
+  if (surveyor && document.activeElement !== surveyor) {
+    /** @type {HTMLInputElement} */ (surveyor).value = shownName;
+  }
+  const author = $('scope-author-name');
+  if (author) {
+    author.textContent = shownName || t('scope.author.unknown', session.settings?.locale);
+  }
+  if (sessionName) setResponsibleName(sessionName);
   fillSurveyDocumentForm($, session);
   const proHint = $('pro-wall-hint');
   if (proHint) {
@@ -196,6 +208,12 @@ export function fillSurveyDocumentForm($, session) {
   if (typeEl) typeEl.value = doc.surveyType || '';
   const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));
   if (floorEl) floorEl.value = doc.workCondition.floor || '';
+  const thicknessField = $('finished-floor-thickness-field');
+  if (thicknessField) {
+    const show = showsFinishedFloorThickness(floorEl?.value || '');
+    thicknessField.hidden = !show;
+    thicknessField.classList.toggle('hidden', !show);
+  }
   const statusEl = /** @type {HTMLSelectElement|null} */ ($('finished-floor-status'));
   if (statusEl) statusEl.value = doc.finishedFloorStatus || '';
   const thickEl = /** @type {HTMLInputElement|null} */ ($('finished-floor-thickness'));

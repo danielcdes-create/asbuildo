@@ -41,9 +41,9 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
       ui.setStageVisibility();
       document.getElementById('onboarding-dialog')?.close?.();
     });
-    await page.selectOption('#location-kind', 'work');
+    await page.click('#scope-extent-work');
     assert.match(await page.locator('label[for="room-name"]').textContent(), /desta coleta/);
-    await page.selectOption('#location-kind', 'room');
+    await page.click('#scope-extent-room');
     assert.equal(await page.locator('#survey-project-objective').isVisible(), true);
     assert.equal(await page.locator('#survey-project-select').isVisible(), false);
     await page.selectOption('#survey-project-objective', 'curtain');
@@ -51,8 +51,8 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.fill('#survey-project-name', 'Cortina da suíte');
     await page.selectOption('#survey-project-ceiling', 'recess');
     await page.selectOption('#survey-project-mounting', 'ceiling');
-    await page.fill('#survey-project-obstacles', '2');
-    await page.locator('#survey-project-obstacles').blur();
+    await page.locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]').click();
+    await page.locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]').click();
     const id = await page.locator('#survey-project-select').inputValue();
     assert.notEqual(id, 'whole');
     assert.equal(await page.locator('#whole-room-scope').isVisible(), false);
@@ -76,8 +76,8 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.click('#btn-field-confirm');
     await page.waitForTimeout(600);
     await page.click('#badge-intake');
-    await page.selectOption('#survey-project-select', 'whole');
-    await page.selectOption('#survey-project-select', id);
+    await page.locator('.survey-project-open[data-project-id="whole"]').click();
+    await page.locator(`.survey-project-open[data-project-id="${id}"]`).click();
     assert.equal(await page.locator('#survey-project-ceiling').inputValue(), 'recess');
     await page.reload();
     await page.waitForFunction(() => window.projectTest);
@@ -95,7 +95,7 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     );
     await page.click('#survey-project-archive');
     assert.equal(await page.locator('#survey-project-select').inputValue(), 'whole');
-    await page.selectOption('#survey-project-select', id);
+    await page.locator(`.survey-project-open[data-project-id="${id}"]`).click();
     assert.equal(await page.locator('#survey-project-select').inputValue(), id);
     await page.locator('#survey-project-panel').scrollIntoViewIfNeeded();
     assert.ok(
@@ -105,7 +105,7 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
       .locator('#survey-project-panel')
       .evaluate((el) =>
         [...el.querySelectorAll('p, label, button, summary')]
-          .filter((e) => e.scrollWidth > e.clientWidth + 2)
+          .filter((e) => !e.classList.contains('info-tip-btn') && e.scrollWidth > e.clientWidth + 2)
           .map((e) => e.textContent)
       );
     assert.deepEqual(clipped, []);

@@ -38,6 +38,7 @@ import { createToastHost } from './toast.js';
 import { createPhotoGalleries } from './photoGalleries.js';
 import { createScopeControls } from './scopeControls.js';
 import { createSurveyProjectUi } from './surveyProjectUi.js';
+import { createScopeFunnelUi } from './scopeFunnelUi.js';
 import { activeSurveyProject } from '../../domain/surveyProjects.js';
 import { createLibraryUi } from './libraryUi.js';
 import { createReviewUi } from './reviewUi.js';
@@ -213,6 +214,8 @@ function escapeHtml(str) {
  * @property {() => void} setStageVisibility
  * @property {() => void} renderIntake
  * @property {() => void} renderSurveyProjects
+ * @property {() => void} [wireScopeFunnel]
+ * @property {() => void} [syncScopeFunnel]
  * @property {() => void} scrollToTop
  * @property {(status: 'saved'|'saving'|'error') => void} [setSaveStatus]
  * @property {() => void} [updateAppChrome]
@@ -437,6 +440,7 @@ export function createDomShell(ctx) {
   Object.assign(api, createLibraryUi(api));
   Object.assign(api, createReviewUi(api));
   Object.assign(api, createGuideHandlers(api));
+  Object.assign(api, createScopeFunnelUi(api));
   Object.assign(api, createAiHandlers(api));
 
   function restoreStepIndexFromSession() {
@@ -893,6 +897,7 @@ export function createDomShell(ctx) {
     applyChromeI18n(document, session?.settings?.locale);
     api.applyCaptureModeToIntake(session.guideViewMode === 'pro' ? 'pro' : 'list');
     api.renderSurveyProjects();
+    api.syncScopeFunnel?.();
   }
   api.renderIntake = renderIntake;
 
@@ -904,6 +909,7 @@ export function createDomShell(ctx) {
     banners.showFileProtocolBanner();
     library.restore();
     guide.restoreStepIndex();
+    api.wireScopeFunnel?.();
     renderIntake();
     setStageVisibility();
     api.updateAppChrome?.();
@@ -1207,6 +1213,7 @@ export function createDomShell(ctx) {
         return;
       }
       closeNewProjectDialog();
+      api.renderLibraryPanel?.();
       const proj = r.project;
       if (!proj) return;
       openNewEnvironmentDialog({

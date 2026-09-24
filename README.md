@@ -234,7 +234,7 @@ asbuildo/
 ├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
-├── js/domain/            # 92 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 93 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
 ├── test/                 # 199 arquivos node:test + Playwright E2E

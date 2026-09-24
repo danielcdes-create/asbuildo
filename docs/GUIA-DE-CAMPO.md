@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-23 (largura fora do vão só com os dois recolhimentos; ocupação mostra o máximo ao lado do mínimo legado).
+**Atualizado:** 2026-09-23 (funil do Escopo em quatro níveis; largura fora do vão só com os dois recolhimentos; ocupação mostra o máximo ao lado do mínimo legado).
 
 ---
 
@@ -94,16 +94,20 @@ Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 
 ### 3.3 Escopo (aba 1)
 
-Duas faixas. A aberta é **Obrigatório para medir**; o resto fica em **Ajustar depois**, fechado.
+Duas faixas. A aberta é **Obrigatório para medir**; o resto fica em **Ajustar depois**, fechado e abaixo do botão principal.
 
-**Obrigatório para medir**
+**Obrigatório para medir** — quatro níveis, do macro para o detalhe:
 
-1. **Onde estou medindo** — obra + nome do local (em coleta geral do imóvel o rótulo não diz “cômodo”).
-2. **Objectivo** — levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana.
-3. **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
-4. CTA **Continuar a medir**.
+1. **Responsável** — texto no topo, preenchido com o nome guardado neste aparelho. Não é um campo vazio a cada levantamento.
+2. **Obra** — toque a obra recente (ou Avulso). O breadcrumb acompanha a escolha.
+3. **Abrangência** — **Cômodo isolado** ou **Imóvel inteiro** (coleta geral do imóvel; o rótulo do nome não diz “cômodo”). No cômodo isolado, nomeie o local ou use Suíte, Cozinha, Fachada.
+4. **Estratégia** — no cômodo: **Parede ou trecho**, **Perímetro completo (360°)** ou **Vão / nicho**. No imóvel: **Fila de ambientes isolados** (cada cômodo continua separado; nada é mesclado nem apagado) ou **Planta baixa contínua** (percurso Profissional desta coleta, sem juntar cômodos já salvos).
 
-**Ajustar depois** (fechado): notas do local, documento do levantamento, como medir (badge + Alterar — o modo já veio do diálogo Novo cômodo), organizar a coleta (**O que medir** no Medir; itens complementares no Profissional) e sugestões pelas fotos / roteiros personalizados. Módulos avançados começam recolhidos; na coleta dá para adicionar o que aparecer.
+**Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. O botão principal é **Tirar foto**. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
+
+O CTA **Continuar a medir** fica fixo na base da tela. Sem nome do local e sem foto, ele não abre o guia.
+
+**Ajustar depois** (fechado): notas do local, documento do levantamento (a espessura do piso só entra depois de contrapiso; o que ainda vai mudar são pílulas; obstáculos usam − e +), como medir (badge + Alterar — o modo já veio do diálogo Novo cômodo), organizar a coleta (**O que medir** no Medir; itens complementares no Profissional) e sugestões pelas fotos / roteiros personalizados. Módulos avançados começam recolhidos; na coleta dá para adicionar o que aparecer.
 
 O croqui da convenção P1…N aparece nos dois modos como exemplo da numeração. A planta real do Profissional usa as paredes coletadas.
 

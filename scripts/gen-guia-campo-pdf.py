@@ -440,29 +440,34 @@ def build():
     story.append(p("3.3 Escopo (aba 1)", "H2Doc"))
     story.append(p(
         "Duas faixas. A aberta é <b>Obrigatório para medir</b>; o resto fica em "
-        "<b>Ajustar depois</b>, fechado."
+        "<b>Ajustar depois</b>, fechado e abaixo do botão principal."
     ))
-    order_intro = p("<b>Obrigatório para medir</b>", "BodyDoc")
+    order_intro = p("<b>Obrigatório para medir</b> — quatro níveis", "BodyDoc")
     order_intro.keepWithNext = True
     story.append(order_intro)
     for i, t in enumerate(
         [
-            "<b>Onde estou medindo</b> - obra + nome do local (em coleta geral do imóvel "
-            "o rótulo não diz “cômodo”).",
-            "<b>Objectivo</b> - levantamento completo, nicho, parede, armário sob a pia, "
-            "cortina ou persiana.",
+            "<b>Responsável</b> - texto no topo, com o nome guardado neste aparelho.",
+            "<b>Obra</b> - toque a obra recente ou Avulso. O breadcrumb acompanha.",
+            "<b>Abrangência</b> - Cômodo isolado ou Imóvel inteiro (coleta geral; "
+            "o rótulo do nome não diz “cômodo”). No cômodo, use o nome ou Suíte, Cozinha, Fachada.",
+            "<b>Estratégia</b> - no cômodo: parede ou trecho, perímetro completo (360°) ou "
+            "vão/nicho. No imóvel: fila de ambientes isolados (não mescla nem apaga cômodos) "
+            "ou planta baixa contínua (percurso Profissional desta coleta).",
             "<b>Fotos amplas</b> (1-5, anti-horário desde a entrada) - "
-            "<b>obrigatório</b> para Medir. Use <b>← / →</b> para ordenar; toque para "
-            "ampliar e use <b>Mais (...)</b> para editar, organizar ou excluir. A edição mantém "
-            "o original. Vale no Escopo e em Medir / Profissional.",
-            "CTA <b>Continuar a medir</b>.",
+            "<b>obrigatório</b> para Medir. O botão principal é <b>Tirar foto</b>. "
+            "Use <b>← / →</b> para ordenar; toque para ampliar e use <b>Mais (...)</b> "
+            "para editar, organizar ou excluir. A edição mantém o original. "
+            "Vale no Escopo e em Medir / Profissional.",
+            "CTA <b>Continuar a medir</b>, fixo na base. Sem nome e sem foto, não abre o guia.",
         ],
         1,
     ):
         story.append(p(f"{i}. {t}", "BulletDoc"))
     story.append(p(
-        "<b>Ajustar depois</b> (fechado): notas do local, documento, como medir "
-        "(badge + Alterar), organizar a coleta e sugestões pelas fotos / roteiros. "
+        "<b>Ajustar depois</b> (fechado): notas do local, documento (espessura do piso "
+        "só depois de contrapiso; interferências futuras em pílulas; obstáculos com − e +), "
+        "como medir (badge + Alterar), organizar a coleta e sugestões pelas fotos / roteiros. "
         "Módulos avançados começam recolhidos."
     ))
     story.append(p(
