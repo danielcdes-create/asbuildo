@@ -159,7 +159,7 @@ instalado.
 
 ## Fluxo em 30 segundos
 
-1. **Obra + cômodo** (nome do cômodo obrigatório) e, ao criar o cômodo, **como medir**: Medir / Profissional.
+1. **Escopo:** responsável (nome deste aparelho), obra, abrangência (cômodo isolado ou imóvel inteiro) e estratégia. Nome do local obrigatório. Ao criar o cômodo, **como medir**: Medir / Profissional.
 2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Medir / Profissional. Notas do local são opcionais.
 3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
 4. **Medir:** 3 leituras por ponto (ou **N/A**). Lista das medidas; ao abrir um ponto, passo a passo. Pro usa percurso livre.

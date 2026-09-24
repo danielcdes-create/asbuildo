@@ -23,6 +23,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Auditoria 21/09 | C01 status de ofício, C02 nome desta coleta, C03 `adopted_value_mm`, C04 README desenhos, C05 fila do D3 |
 | Nota dimensional | Itens 1–12 e bloco posterior (plano da grade, grau A–D, giro da folha, cantos do rebaixo). **NT-MEDIA continua aberto.** Os itens 1–12 da avaliação não se riscam. |
 | Convergência 23/09 | **K01** largura fora do vão/teto sem recolhimento finito não publica mm; **K02** ocupação mostra o máximo ao lado do mínimo legado; **K03** `insufficient_data` não afirma divergência; **K04** frase do residual e nove coleções. |
+| Escopo | Funil de quatro níveis (responsável em cache, obra em toque, abrangência, estratégia). Não é item desta fila. |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 

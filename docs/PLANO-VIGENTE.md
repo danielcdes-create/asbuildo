@@ -32,7 +32,7 @@
 
 ### 0b. Hierarquia UX + modo de medição — ✅ Feito 2026-08-07
 
-Redesenho: **Obra › Cômodo › Objectivo**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo). No Escopo, faixa obrigatória (obra, local, objectivo, foto, CTA) e o resto em **Ajustar depois**. Detalhe: **PLANO-HIERARQUIA-UX.md** · [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário).
+Redesenho: **Obra › Cômodo › Objectivo**. Topbar breadcrumb, home por obra, `roomName`, diálogos de criação (modo na criação do cômodo). No Escopo, faixa obrigatória (obra, local, objectivo, foto, CTA) e o resto em **Ajustar depois**. Desde 23/09/2026 essa faixa é o funil de quatro níveis (responsável, obra, abrangência, estratégia); o comportamento vigente está em [DOCUMENTACAO.md §2](./DOCUMENTACAO.md#2-fluxo-do-usuário) e no [GUIA-DE-CAMPO.md §3.3](./GUIA-DE-CAMPO.md). Detalhe da fase de 07/08: **PLANO-HIERARQUIA-UX.md**.
 
 Gate de regressão (após qualquer mudança):
 
