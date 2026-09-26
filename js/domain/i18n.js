@@ -239,7 +239,7 @@ const STATIC_STRINGS = {
     'pt-BR': 'Perímetro completo (360°)',
     'en-US': 'Full perimeter (360°)',
   },
-  'scope.focus.niche': { 'pt-BR': 'Vão / nicho', 'en-US': 'Opening / niche' },
+  'scope.focus.niche': { 'pt-BR': 'Nicho para guarda-roupa', 'en-US': 'Wardrobe niche' },
   'scope.group.queue': {
     'pt-BR': 'Fila de ambientes isolados',
     'en-US': 'Separate-room queue',

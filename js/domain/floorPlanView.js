@@ -59,7 +59,7 @@ export function unavailableSvg(reason, opts = {}) {
   const pal = drawingTheme(opts.theme);
   const W = opts.width || 360;
   const H = opts.height || 320;
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-msg { fill: ${pal.muted}; font: 12px "Segoe UI", system-ui, sans-serif; }
@@ -209,7 +209,7 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   </foreignObject>`
     : '';
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .fp-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }

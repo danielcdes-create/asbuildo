@@ -79,7 +79,7 @@ export function generateProStarterSketchSvg(opts = {}) {
   const ox = Math.round(W * 0.22);
   const oy = Math.round(H * 0.58);
   const ex = Math.round(W * 0.78);
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
@@ -342,7 +342,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .join('');
   const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }

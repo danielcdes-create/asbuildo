@@ -92,7 +92,7 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
                            └────────────────────┘
 ```
 
-No Escopo, a faixa **Obrigatório para medir** segue quatro níveis: responsável (texto do aparelho), obra em toque único, abrangência (cômodo isolado ou imóvel inteiro) e estratégia (parede ou trecho, perímetro 360° ou vão/nicho; no imóvel, fila de ambientes isolados ou planta baixa contínua). Nome do local e ≥1 foto continuam obrigatórios. O CTA **Continuar a medir** fica fixo na base. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. A espessura do piso só aparece com contrapiso. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
+No Escopo, a faixa **Obrigatório para medir** segue quatro níveis: responsável (texto do aparelho), obra em toque único, abrangência (cômodo isolado ou imóvel inteiro) e estratégia (parede ou trecho, perímetro 360° ou nicho para guarda-roupa; no imóvel, fila de ambientes isolados ou planta baixa contínua). A estratégia de nicho não confirma vão arquitetônico. Nome do local e ≥1 foto continuam obrigatórios. O CTA **Continuar a medir** fica fixo na base. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. A espessura do piso só aparece com contrapiso. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
 
 ### Gate obrigatório (entrar em Medir)
 
@@ -562,7 +562,7 @@ Planta, vista frontal e perfil aparecem no **Medir** e no **Profissional**, no l
 | Frontal | Comprimento × altura (L×H) | Falta comprimento ou altura |
 | Perfil | Altura × profundidade Z (eixo perpendicular do cômodo, profundidade do alvo, rebaixo/peça no Pro) | Falta altura ou Z |
 
-Não inventa mm nem hospedagem de vão do catálogo Medir numa parede. Projeto focado desenha o envelope do alvo, não o retângulo do cômodo inteiro. No celular (390×844) o SVG usa `height: auto` (proporção do `viewBox`); as quatro abas cabem e têm ≥44 px.
+Não inventa mm nem hospedagem de vão do catálogo Medir numa parede. Projeto focado desenha o envelope do alvo, não o retângulo do cômodo inteiro. No celular (390×844) a folha de estilo usa `height: auto` no SVG da revisão para conservar a proporção do `viewBox`; o atributo `height` do SVG não leva o token `auto`. As quatro abas cabem e têm ≥44 px.
 
 Testes: `test/review-drawings.test.js`, `test/review-groups.test.js`, `test/review-groups-browser.test.js`.
 
@@ -813,7 +813,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 
 | Comando | Função |
 |---------|--------|
-| `npm test` | Suite `node:test` — domínio + integração + E2E Playwright (199 arquivos `*.test.js`, concorrência 4). Contagem viva: o próprio comando. |
+| `npm test` | Suite `node:test` — domínio + integração + E2E Playwright (concorrência 4). Contagem viva de `*.test.js`: o próprio comando. |
 | `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Snapshot 19/09/2026: lines 93,36% / branches 79,42% / functions 97,42% |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
 | `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
@@ -1002,7 +1002,7 @@ asbuildo/
 │   ├── guide/*.svg                # 42 ilustrações do guia (geradas por scripts/gen-guide-illustrations.mjs)
 │   └── icon-192.png, icon-512.png # ícones PWA
 │
-├── scripts/                       # Tooling (12 `.mjs` + PDF do guia)
+├── scripts/                       # Tooling (ficheiros `.mjs` + PDF do guia; contagem viva no disco)
 │   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/sync/* + /api/health
 │   ├── sync-store.mjs             #   D-S5: disco `.asbuildo-data/` (library + sessions)
 │   ├── mongo-documents.mjs        #   split/join sessão ↔ docs Atlas (fotos/anotações em `media`; keepPhotoMeta)
@@ -1019,7 +1019,7 @@ asbuildo/
 │   ├── pack-audit-bundle.mjs      #   empacota arquivos de alto sinal p/ revisor externo
 │   └── copy-xai-env-from-xsearch.mjs # utilitário pontual de setup local
 │
-├── test/                          # node:test + Playwright E2E — 101 arquivos *.test.js (§11)
+├── test/                          # node:test + Playwright E2E — contagem viva de *.test.js (§11)
 │
 ├── docs/
 │   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)

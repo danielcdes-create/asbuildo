@@ -37,7 +37,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 
 ## 1. Fila de código (do mais útil em campo para o mais raro)
 
-Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechados. Não misturar com D3/A11Y.
+Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechados. Não misturar com D3/A11Y. AC27-01 a AC27-08 não entram nesta fila. O croqui `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`) é outro `missing_media`, distinto de NT-MEDIA, e também não é ID de execução.
 
 ### R1 — Integridade Pro e sync (P3 da ata total) — ✅ 19/09/2026
 

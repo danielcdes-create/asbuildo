@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-23 (funil do Escopo em quatro níveis; largura fora do vão só com os dois recolhimentos; ocupação mostra o máximo ao lado do mínimo legado).
+**Atualizado:** 2026-09-26 (estratégia **Nicho para guarda-roupa**; em parede e nicho o recomendável vazio aparece como **Recomendável**).
 
 ---
 
@@ -101,7 +101,7 @@ Duas faixas. A aberta é **Obrigatório para medir**; o resto fica em **Ajustar 
 1. **Responsável** — texto no topo, preenchido com o nome guardado neste aparelho. Não é um campo vazio a cada levantamento.
 2. **Obra** — toque a obra recente (ou Avulso). O breadcrumb acompanha a escolha.
 3. **Abrangência** — **Cômodo isolado** ou **Imóvel inteiro** (coleta geral do imóvel; o rótulo do nome não diz “cômodo”). No cômodo isolado, nomeie o local ou use Suíte, Cozinha, Fachada.
-4. **Estratégia** — no cômodo: **Parede ou trecho**, **Perímetro completo (360°)** ou **Vão / nicho**. No imóvel: **Fila de ambientes isolados** (cada cômodo continua separado; nada é mesclado nem apagado) ou **Planta baixa contínua** (percurso Profissional desta coleta, sem juntar cômodos já salvos).
+4. **Estratégia** — no cômodo: **Parede ou trecho**, **Perímetro completo (360°)** ou **Nicho para guarda-roupa**. Essa escolha não confirma vão arquitetônico. No imóvel: **Fila de ambientes isolados** (cada cômodo continua separado; nada é mesclado nem apagado) ou **Planta baixa contínua** (percurso Profissional desta coleta, sem juntar cômodos já salvos).
 
 **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para Medir. O botão principal é **Tirar foto**. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e em Medir / Profissional.
 
@@ -142,7 +142,7 @@ Quatro grupos: **Conferência**, **Desenhos**, **Medidas**, **Exportar**. Só o 
 
 Comece por **Pendências** e **Cobertura fotográfica** (Conferência). A cobertura separa restrições sem prova, vistas recomendadas e etapas cobertas; toque uma linha para voltar à coleta. Ela organiza evidências e não valida a geometria.
 
-Na completude de ofício, **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável — por exemplo diagonais de esquadro e a terceira estação de amostragem em projeto focado. Recomendações não bloqueiam a coleta de campo.
+Na completude de ofício, **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável no catálogo do cômodo. Em parede ou nicho, o recomendável vazio — diagonais de esquadro e a terceira estação de amostragem — aparece como **Recomendável**. Recomendações não bloqueiam a coleta de campo.
 
 No grupo **Desenhos**: planta 2D à escala, vista frontal (comprimento × altura) e vista de perfil (altura × profundidade Z). Vale no **Medir** e no **Profissional**, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com 1 parede ou recorte já medido, o desenho mostra essa geometria; empty só se faltar o eixo daquela vista. Porta/janela do Medir não são posicionadas numa parede — o app não inventa essa hospedagem nem milímetros. No celular as quatro abas cabem na largura e os desenhos mantêm a proporção.
 

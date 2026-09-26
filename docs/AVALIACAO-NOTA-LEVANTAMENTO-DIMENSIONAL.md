@@ -35,7 +35,7 @@ No projeto focado (nicho, parede, pia, cortina, persiana), as estações são me
 
 O que falta é a síntese entre essas estações. `js/domain/floorPlanLayout.js` `resolveProjectEnvelope` chama `firstProjectMm`, que devolve a primeira as-built de `width_1`…`width_3` (e o mesmo para altura e profundidade), não o mínimo, nem o máximo, nem o Δ, nem a frase “converge para o teto”. Cada estação guarda o próprio mínimo de repetição; o nicho não publica um mínimo limitante único.
 
-A profundidade da nota em seis pontos (inferior e superior × esquerda, centro, direita) não existe. São três posições no plano horizontal.
+As seis profundidades de fundo (inferior e superior × esquerda, centro, direita) são obrigatórias só com vão arquitetônico confirmado (`placement` `cavity`). Sem essa confirmação, o fundo fica em `confirm` e não entra como obrigatório. Nicho de marcenaria à frente da parede não ativa essas seis profundidades.
 
 ## (c) Desnível e prumo em mm/m e em ângulo
 

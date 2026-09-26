@@ -34,6 +34,8 @@
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
 | [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
 | [AUDITORIA-CONVERGENCIA-2026-09-23.md](./AUDITORIA-CONVERGENCIA-2026-09-23.md) | 23/09: registo de K01–K04. Remediação no topo; achados originais intactos. Não é a fila |
+| [AUDITORIA-CONVERGENCIA-2026-09-26-1e42828.md](./AUDITORIA-CONVERGENCIA-2026-09-26-1e42828.md) | 26/09 no HEAD `1e42828`. Remediação no topo; achados intactos. Não é a fila |
+| [AUDITORIA-CONVERGENCIA-2026-09-26.md](./AUDITORIA-CONVERGENCIA-2026-09-26.md) | Passagem anterior contra `19a2e83`. Não é evidência do HEAD `1e42828` |
 | [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md) | 2ª passagem 19/09: persistência, D2, CSV/NT-ASB, docs (N1–N20) |
 | [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md) | 3ª passagem 20/09: papel geométrico pia, Escopo duas faixas, Falta/Atenção, progresso vs checklist, planta Pro (N21–N26) |
 | [AUDITORIA-COMPLETA-2026-09-06.md](./AUDITORIA-COMPLETA-2026-09-06.md) | Ata da auditoria pós-§5 (HEAD `84f52c6`; 4 bugs de sync/IA, núcleo as-built sólido) |

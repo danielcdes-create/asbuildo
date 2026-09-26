@@ -354,7 +354,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     }
   }
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalH}" width="100%" height="auto" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalH}" width="100%" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-element-label { fill: ${pal.title}; font: 600 11px "Segoe UI", system-ui, sans-serif; paint-order: stroke; stroke: ${pal.bg}; stroke-width: 3px; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 14px "Segoe UI", system-ui, sans-serif; }
@@ -483,7 +483,7 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const note =
     opts.note ??
     'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" height="auto" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
@@ -532,7 +532,7 @@ export function generateCatalogProfileSvg(env, opts = {}) {
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
   const face = [P(0, 0), P(0, heightMm)];
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 16}" width="100%" height="auto" role="img" aria-label="Vista de perfil ${escapeXml(title)}: ${escapeXml(fmtMm(heightMm))} × ${escapeXml(fmtMm(depthMm))}">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 16}" width="100%" role="img" aria-label="Vista de perfil ${escapeXml(title)}: ${escapeXml(fmtMm(heightMm))} × ${escapeXml(fmtMm(depthMm))}">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
@@ -651,7 +651,7 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
       return `<g data-profile-element="${escapeXml(v.id)}"><rect class="pev-opening" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" style="stroke:${color};fill:${color};fill-opacity:0.35"><title>${escapeXml(v.label)}</title></rect></g>`;
     })
     .join('');
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 8}" width="100%" height="auto" role="img" aria-label="Vista de perfil Parede ${wallItem.order}: ${escapeXml(fmtMm(heightMm))} de altura">
+  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 8}" width="100%" role="img" aria-label="Vista de perfil Parede ${wallItem.order}: ${escapeXml(fmtMm(heightMm))} de altura">
   <style>
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }

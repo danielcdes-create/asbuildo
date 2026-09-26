@@ -459,7 +459,8 @@ def build():
             "<b>Abrangência</b> - Cômodo isolado ou Imóvel inteiro (coleta geral; "
             "o rótulo do nome não diz “cômodo”). No cômodo, use o nome ou Suíte, Cozinha, Fachada.",
             "<b>Estratégia</b> - no cômodo: parede ou trecho, perímetro completo (360°) ou "
-            "vão/nicho. No imóvel: fila de ambientes isolados (não mescla nem apaga cômodos) "
+            "nicho para guarda-roupa. Essa escolha não confirma vão arquitetônico. "
+            "No imóvel: fila de ambientes isolados (não mescla nem apaga cômodos) "
             "ou planta baixa contínua (percurso Profissional desta coleta).",
             "<b>Fotos amplas</b> (1-5, anti-horário desde a entrada) - "
             "<b>obrigatório</b> para Medir. O botão principal é <b>Tirar foto</b>. "
@@ -479,8 +480,9 @@ def build():
     ))
     story.append(p(
         "Na Revisão, <b>Falta (vermelho)</b> é só o obrigatório; <b>Atenção (amarelo)</b> "
-        "é recomendável (diagonais de esquadro e terceira estação em projeto focado) e "
-        "não bloqueia a coleta de campo."
+        "é recomendável no catálogo do cômodo. Em parede ou nicho, o recomendável vazio "
+        "(diagonais de esquadro e a terceira estação) aparece como <b>Recomendável</b> "
+        "e não bloqueia a coleta de campo."
     ))
 
     story.append(p("O croqui da convenção P1…N aparece nos dois modos como exemplo. "
