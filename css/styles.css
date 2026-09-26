@@ -2648,7 +2648,8 @@ footer {
   vertical-align: middle;
 }
 
-.missing-checklist-list .tag-recollect {
+.missing-checklist-list .tag-recollect,
+.missing-checklist-list .tag-stale {
   background: rgba(240, 180, 41, 0.2);
   color: var(--warn);
 }
@@ -2792,7 +2793,8 @@ footer {
   border-radius: 4px;
 }
 
-.free-guide-row .tag-recollect {
+.free-guide-row .tag-recollect,
+.free-guide-row .tag-stale {
   background: rgba(240, 180, 41, 0.2);
   color: var(--warn);
 }
@@ -6105,10 +6107,10 @@ body.sun-mode .drawing-color-legend li span {
 .pro-elevation-pending > strong,
 .pro-elevation-pending button,
 #review-pendencies-list button,
-.free-guide-row:has(.tag-missing, .tag-partial, .tag-recollect)
+.free-guide-row:has(.tag-missing, .tag-partial, .tag-recollect, .tag-stale)
   :is(.tag, .free-guide-row-title, .free-guide-row-value),
 .missing-checklist-list
-  li:has(.tag-missing, .tag-partial, .tag-recollect)
+  li:has(.tag-missing, .tag-partial, .tag-recollect, .tag-stale)
   :is(.tag, .checklist-go-title),
 .step-nav button.point-state-neutral,
 .step-nav button.point-state-later,

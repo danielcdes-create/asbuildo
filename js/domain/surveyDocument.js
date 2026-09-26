@@ -8,7 +8,12 @@ import { sinkAssemblySummary } from './sinkAssembly.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
-import { stageReadiness, withStaleChecks, DATUM_CHECK_IDS } from './interventionChecklist.js';
+import {
+  stageReadiness,
+  withStaleChecks,
+  DATUM_CHECK_IDS,
+  collectionItemReady,
+} from './interventionChecklist.js';
 import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
 import { routeIsCounterClockwise } from './wallFrame.js';
 import { listOpeningWallRuns } from './proSequence.js';
@@ -627,6 +632,8 @@ export function measureReadyForPlanning(m) {
   if (m.notApplicable || m.status === 'absent') return true;
   if (m.needsRecollect) return false;
   if (m.spreadAccepted || m.repeatRuleStatus === 'fail') return false;
+  if (typeof m.pointFunction === 'string' && m.pointFunction.trim() && m.status === 'ok')
+    return true;
   return m.status === 'ok' && m.asBuiltMm != null;
 }
 
@@ -714,18 +721,18 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       },
       ...target.map((step) => {
         const m = session.measures?.[step.id];
-        const blockedNa = step.blocksNa === true && (m?.notApplicable || m?.status === 'absent');
         const dispensed = step.dispensed === true;
         return {
           id: step.id,
           title: dispensed && step.reason ? `${step.title} — ${step.reason}` : step.title,
-          ok: dispensed ? true : blockedNa ? false : measureReadyForPlanning(m),
+          ok: collectionItemReady(step, m, measureReadyForPlanning(m)),
           stepId: step.id,
           required: dispensed ? false : step.required !== false,
           emptyIsAttention: step.emptyIsAttention !== false,
           dispensed,
           resolvedRequirement: step.resolvedRequirement || null,
           stale: step.stale === true,
+          blocksNa: step.blocksNa === true,
         };
       }),
       ...projectReviewWarnings(session).map((title, i) => ({

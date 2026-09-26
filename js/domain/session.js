@@ -87,6 +87,8 @@ import {
  *   missingReason?: string|null,
  *   pointsConfirmed?: boolean,
  *   planeConfirmed?: boolean,
+ *   stationMm?: number|null,
+ *   pointFunction?: string|null,
  * }} MeasureEntry
  * @typedef {{
  *   id: string,
@@ -713,6 +715,7 @@ export {
   removeStepAttachment,
   countSessionAttachments,
   recordTripleMeasure,
+  recordPointFunction,
   patchMeasureMeta,
   acceptSpreadMeasure,
   markMeasureAbsent,

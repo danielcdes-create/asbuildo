@@ -306,6 +306,21 @@ export function projectReviewWarnings(session) {
 }
 
 /** Each position is an independent measured point, with its own three real readings. */
+function stationDescriptor(key, measure) {
+  const axis =
+    /^width_[123]$/.test(key) || key === 'electrical_position'
+      ? 'height'
+      : /^height_[123]$/.test(key)
+        ? 'horizontal'
+        : null;
+  if (!axis) return null;
+  const mm =
+    typeof measure?.stationMm === 'number' && Number.isFinite(measure.stationMm)
+      ? measure.stationMm
+      : null;
+  return { axis, mm };
+}
+
 export function projectSteps(session, project = null) {
   const p = project || activeSurveyProject(session);
   if (!p || p.kind === 'room') return project ? [] : null;
@@ -412,6 +427,23 @@ export function projectSteps(session, project = null) {
       'Regularidade da área',
       'Maior folga observada com régua rígida nas regiões de apoio, fixação e acabamento. A grade 3×3 é opcional e não substitui esta leitura.'
     );
+    if (evaluation?.decisions?.electrical_position) {
+      add(
+        'electrical_position',
+        'Ponto elétrico — posição horizontal',
+        'Do limite esquerdo do trecho ao centro do ponto. A altura real desse ponto entra na estação, em milímetros, e não numa média.'
+      );
+      add(
+        'electrical_plate',
+        'Ponto elétrico — largura do espelho',
+        'Largura medida do espelho. Zero registrado não significa que o ponto não existe.'
+      );
+      add(
+        'electrical_function',
+        'Ponto elétrico — função',
+        'Função conhecida, com o nome do serviço, ou não identificada. Não é uma cota em milímetros e não se inventa.'
+      );
+    }
   }
   if (p.kind === 'sink') {
     triple('stone_underside', 'Altura até a face inferior da pedra', [
@@ -534,6 +566,7 @@ export function projectSteps(session, project = null) {
   return fields.map(([key, title, how]) => {
     const row = evaluation?.decisions?.[key];
     const required = row ? row.required === true : isRequiredProjectField(key);
+    const measure = session?.measures?.[projectMeasureId(p, key)];
     return {
       id: projectMeasureId(p, key),
       kind: 'measure',
@@ -545,7 +578,8 @@ export function projectSteps(session, project = null) {
         : `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
       toolTip:
         'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo. Coordenadas da imagem não viram milímetros.',
-      unit: 'mm',
+      unit: key === 'electrical_function' ? '' : 'mm',
+      station: stationDescriptor(key, measure),
       required,
       countsInProgress: row ? row.countsInProgress !== false : true,
       dispensed: row?.dispensed === true,

@@ -550,7 +550,7 @@ Na revisão, `buildMissingChecklist` lista pontos do escopo em ordem:
 
 N/A conta como resolvido. Cada item **clicável** abre o guia na etapa (`openGuideAtStepId` + `currentStepId`).
 
-Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (amarelo) é `required: false` no catálogo do cômodo (diagonais de esquadro e terceira estação). Recomendações não entram em `fieldMissing` nem bloqueiam `complete`. Em parede e nicho (NT-ASB-LEV-001) a exigência sai do contexto da intervenção: profundidade de vão só com cavidade confirmada; grade 3×3 e diagonais continuam método; recomendável vazio aparece como **Recomendável**, não como Atenção. Item dispensado fica em “Itens dispensados e motivos”.
+Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (amarelo) é `required: false` no catálogo do cômodo (diagonais de esquadro e terceira estação). Recomendações não entram em `fieldMissing` nem bloqueiam `complete`. Em parede e nicho (NT-ASB-LEV-001) a exigência sai do contexto da intervenção: profundidade de vão só com cavidade confirmada; grade 3×3 e diagonais continuam método; recomendável vazio aparece como **Recomendável**, não como Atenção. Item dispensado fica em “Itens dispensados e motivos”. Coluna até o encontro superior exige as alturas desse encontro sem alterar o topo do painel. Faixa de largura e de altura guardam a posição medida da estação. Ponto elétrico afetado é coleta obrigatória (posição, espelho e função) e deixa de bloquear a conclusão quando essa coleta está registrada. Leitura desatualizada não entra como OK; não se aplica num item crítico não entra como feito.
 
 ### 7c. Revisão: desenhos (planta, frontal, perfil)
 

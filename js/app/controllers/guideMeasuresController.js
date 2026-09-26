@@ -7,6 +7,7 @@ import { isCustomMeasureId } from '../../domain/measureIds.js';
 import { faceAppliesToMeasure } from '../../domain/intExt.js';
 import {
   recordTripleMeasure,
+  recordPointFunction,
   acceptSpreadMeasure,
   markMeasureAbsent,
   clearMeasureAbsent,
@@ -160,6 +161,44 @@ export function createGuideMeasuresController(store, deps) {
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
+    if (String(step.id).endsWith('_electrical_function')) {
+      const choice = /** @type {HTMLSelectElement|null} */ ($('point-function'))?.value || '';
+      const knownLabel =
+        /** @type {HTMLInputElement|null} */ ($('point-function-label'))?.value?.trim() || '';
+      const pointFunction =
+        choice === 'unidentified' ? 'unidentified' : choice === 'known' ? knownLabel : '';
+      const recorded = recordPointFunction(
+        state.session,
+        step.id,
+        pointFunction,
+        notesEl?.value ?? ''
+      );
+      if (!recorded.ok) return { ok: false, reason: recorded.reason || 'missing_function' };
+      const previous = state.session;
+      store.setState({ session: recorded.session });
+      const saved = deps.persist();
+      if (saved?.ok === false) {
+        store.setState({ session: previous });
+        return { ok: false, reason: 'storage_failed', stepId: step.id };
+      }
+      return {
+        ok: true,
+        pointFunction: recorded.entry.pointFunction,
+        entry: recorded.session.measures[step.id],
+        stepId: step.id,
+        warnings: [],
+      };
+    }
+    const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
+    /** @type {{ stationMm?: number }} */
+    const stationPatch = {};
+    /** @type {string[]} */
+    const stationWarnings = [];
+    if (stationEl && stationEl.value.trim()) {
+      const parsedStation = parseUserLinear(stationEl.value, state.session.settings);
+      if (parsedStation.ok) stationPatch.stationMm = parsedStation.mm;
+      else stationWarnings.push('A posição da estação não entrou: use um número em milímetros.');
+    }
     const {
       session: next,
       result,
@@ -176,10 +215,11 @@ export function createGuideMeasuresController(store, deps) {
         face,
         instrument: selectedInstrument(),
         acquisition: acquisitionForReadingInputs(state.session, step.id, [r1, r2, r3]),
+        ...stationPatch,
       }
     );
     let session = next;
-    const allWarnings = [...warnings];
+    const allWarnings = [...stationWarnings, ...warnings];
     const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
     const designRaw = designEl?.value?.trim() ?? '';
     if (designRaw === '') {

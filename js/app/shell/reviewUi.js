@@ -147,6 +147,8 @@ export function createReviewUi(api) {
             emptyIsAttention: it.emptyIsAttention !== false,
             resolvedRequirement: it.resolvedRequirement,
             dispensed: it.dispensed === true,
+            stale: it.stale === true,
+            blocksNa: it.blocksNa === true,
           },
           it.ok ? 'ok' : 'missing',
           'Falta'

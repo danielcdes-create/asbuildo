@@ -173,6 +173,8 @@ function measureStatusKind(m) {
   if (m.measureLater || m.status === 'later') return 'later';
   if (m.needsRecollect) return 'recollect';
   if (m.asBuiltMm != null) return 'ok';
+  if (typeof m.pointFunction === 'string' && m.pointFunction.trim() && m.status === 'ok')
+    return 'ok';
   return 'pending';
 }
 
@@ -1067,6 +1069,12 @@ export function exportCadBimJson(session, steps) {
       evidence_ref: m.evidenceRef || null,
       evidence: (m.attachments || []).map((a) => ({ id: a.id, fileName: a.fileName })),
       notes: m.notes || '',
+      ...(typeof m.stationMm === 'number' && Number.isFinite(m.stationMm)
+        ? { station_mm: m.stationMm, station_axis: step.station?.axis || null }
+        : {}),
+      ...(typeof m.pointFunction === 'string' && m.pointFunction.trim()
+        ? { point_function: m.pointFunction }
+        : {}),
       ...(step.resolvedRequirement
         ? {
             requirement: step.resolvedRequirement,
@@ -1080,7 +1088,11 @@ export function exportCadBimJson(session, steps) {
           ? m.customLabel
             ? `${title}: ${formatLinear(m.asBuiltMm, s)}`
             : formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face })
-          : null,
+          : m.pointFunction
+            ? m.pointFunction === 'unidentified'
+              ? 'Função não identificada'
+              : m.pointFunction
+            : null,
     };
   }
 

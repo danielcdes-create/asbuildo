@@ -905,6 +905,24 @@ export function createGuideHandlers(api) {
       msg.classList.remove('hidden');
       return r;
     }
+    if (r.reason === 'missing_function' && msg) {
+      msg.className = 'alert warn';
+      msg.textContent =
+        'Registre a função conhecida ou marque não identificada. Não invente a função.';
+      msg.classList.remove('hidden');
+      return r;
+    }
+    if (r.pointFunction && msg) {
+      msg.className = 'alert success';
+      msg.textContent =
+        r.pointFunction === 'unidentified'
+          ? 'Função registrada como não identificada.'
+          : `Função registrada: ${r.pointFunction}.`;
+      msg.classList.remove('hidden');
+      renderFinalBox(r.entry);
+      renderGuideStep();
+      return r;
+    }
     if (r.reason === 'storage_failed') {
       if (msg) {
         msg.className = 'alert error';

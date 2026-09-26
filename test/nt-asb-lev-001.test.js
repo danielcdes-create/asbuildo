@@ -5,6 +5,7 @@ import {
   hydrateSession,
   markMeasureAbsent,
   markMeasureUnmeasured,
+  recordPointFunction,
   recordTripleMeasure,
   SESSION_SCHEMA_VERSION,
 } from '../js/domain/session.js';
@@ -21,9 +22,12 @@ import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js'
 import { measureProgressForSession } from '../js/app/sessionHelpers.js';
 import { parseUserLinear } from '../js/domain/units.js';
 import {
+  collectionCountsAsDone,
   collectionPresentation,
+  evaluateIntervention,
   exportInterventionChecks,
   legacyDepthReuse,
+  scopeControlsToIntervention,
   separateReferenceFrame,
 } from '../js/domain/interventionChecklist.js';
 
@@ -399,7 +403,10 @@ test('migração legada conserva ids e milímetros e não reclassifica o fundo',
   const file = buildSessionFile(once);
   const back = parseSessionFile(JSON.parse(JSON.stringify(file)));
   assert.equal(back.ok, true);
-  assert.equal(back.session.measures.target_p_walllegacy01_back_depth_lower_left.mystery, 'keep-me');
+  assert.equal(
+    back.session.measures.target_p_walllegacy01_back_depth_lower_left.mystery,
+    'keep-me'
+  );
   assert.equal(back.session.unmappedField.keep, true);
   assert.equal(back.session.fieldSketch.note, 'croqui do painel');
   assert.equal(back.session.measures.target_p_walllegacy01_back_depth_lower_left.asBuiltMm, 480);
@@ -433,4 +440,179 @@ test('pia, cortina, persiana, cômodo e Profissional conservam milímetros', () 
   const hydrated = hydrateSession(room);
   assert.equal(hydrated.guideViewMode, 'pro');
   assert.equal(hydrated.measures.wall_1_length.asBuiltMm, room.measures.wall_1_length.asBuiltMm);
+});
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('segunda troca de datum envelhece de novo o prumo e não a largura', async () => {
+  let s = applyIntervention(wall(), {
+    placement: 'overlay',
+    installMethod: 'adjustable',
+    electrical: 'no',
+    components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
+    baseboard: { present: 'no', action: null, interference: 'no' },
+  });
+  const widthId = projectSteps(s).find((step) => step.id.endsWith('_width_1')).id;
+  const plumbId = projectSteps(s).find((step) => step.id.endsWith('_plumb')).id;
+  s = recordTripleMeasure(s, widthId, 1500, 1500, 1500).session;
+  s = recordTripleMeasure(s, plumbId, 2, 2, 2).session;
+  await wait(20);
+  s = patchSurveyDocument(s, { datum: { originNote: 'canto esquerdo do painel' } });
+  const firstStamp = activeSurveyProject(s).intervention.staleAt;
+  assert.equal(projectSteps(s).find((step) => step.id === plumbId).stale, true);
+  assert.equal(projectSteps(s).find((step) => step.id === widthId).stale, false);
+  await wait(20);
+  s = recordTripleMeasure(s, plumbId, 4, 4, 4).session;
+  assert.equal(projectSteps(s).find((step) => step.id === plumbId).stale, false);
+  assert.equal(s.measures[plumbId].asBuiltMm, 4);
+  await wait(20);
+  s = patchSurveyDocument(s, { datum: { originNote: 'eixo da coluna' } });
+  const secondStamp = activeSurveyProject(s).intervention.staleAt;
+  assert.notEqual(secondStamp, firstStamp);
+  assert.ok(secondStamp >= s.measures[plumbId].updatedAt);
+  assert.equal(projectSteps(s).find((step) => step.id === plumbId).stale, true);
+  assert.equal(projectSteps(s).find((step) => step.id === widthId).stale, false);
+  assert.equal(s.measures[plumbId].asBuiltMm, 4);
+  assert.equal(s.measures[widthId].asBuiltMm, 1500);
+});
+
+test('faixa de largura e de altura guardam a posição real da estação', () => {
+  let s = applyIntervention(wall(), {
+    placement: 'overlay',
+    installMethod: 'adjustable',
+    electrical: 'no',
+    components: [
+      {
+        id: 'panel',
+        role: 'panel',
+        support: 'wall',
+        edges: { left: 'near', right: 'near', top: 'fit', base: 'unknown' },
+      },
+    ],
+    baseboard: { present: 'no', action: null, interference: 'no' },
+  });
+  const width = projectSteps(s).find((step) => step.id.endsWith('_width_2'));
+  const height = projectSteps(s).find((step) => step.id.endsWith('_height_2'));
+  assert.equal(width.required, true);
+  assert.equal(height.required, true);
+  assert.equal(width.station.axis, 'height');
+  assert.equal(width.station.mm, null);
+  assert.equal(height.station.axis, 'horizontal');
+  assert.equal(height.station.mm, null);
+  s = recordTripleMeasure(s, width.id, 2398, 2398, 2398, '', undefined, { stationMm: 812 }).session;
+  s = recordTripleMeasure(s, height.id, 2400, 2400, 2400, '', undefined, {
+    stationMm: 640,
+  }).session;
+  s = recordTripleMeasure(s, width.id, 2399, 2399, 2399).session;
+  const hydrated = hydrateSession(s);
+  assert.equal(hydrated.measures[width.id].asBuiltMm, 2399);
+  assert.equal(hydrated.measures[width.id].stationMm, 812);
+  assert.equal(hydrated.measures[height.id].asBuiltMm, 2400);
+  assert.equal(hydrated.measures[height.id].stationMm, 640);
+  const again = projectSteps(hydrated);
+  assert.equal(again.find((step) => step.id === width.id).station.mm, 812);
+  assert.equal(again.find((step) => step.id === width.id).station.axis, 'height');
+  assert.equal(again.find((step) => step.id === height.id).station.mm, 640);
+  assert.equal(again.find((step) => step.id === height.id).station.axis, 'horizontal');
+});
+
+test('pontos elétricos afetados são uma coleta que se conclui', () => {
+  let s = applyIntervention(wall(), {
+    placement: 'overlay',
+    installMethod: 'adjustable',
+    electrical: 'yes',
+    components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
+    baseboard: { present: 'no', action: null, interference: 'no' },
+  });
+  const steps = projectSteps(s);
+  const electrical = steps.filter((step) => /electrical_/.test(step.id));
+  assert.equal(electrical.length, 3);
+  assert.ok(electrical.every((step) => step.required === true));
+  const open = evaluateIntervention(activeSurveyProject(s), s.measures);
+  assert.equal(open.decisions.electrical_points.resolvedRequirement, 'required');
+  assert.equal(open.decisions.electrical_points.blocksConclusion, true);
+  assert.equal(open.allowsTechnicalConclusion, false);
+  assert.match(open.scopeQuestion, /posição, espelho e função/);
+  const position = steps.find((step) => step.id.endsWith('_electrical_position'));
+  const plate = steps.find((step) => step.id.endsWith('_electrical_plate'));
+  const fn = steps.find((step) => step.id.endsWith('_electrical_function'));
+  assert.equal(position.station.axis, 'height');
+  s = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
+    stationMm: 1100,
+  }).session;
+  s = recordTripleMeasure(s, plate.id, 0, 0, 0).session;
+  const half = evaluateIntervention(activeSurveyProject(s), s.measures);
+  assert.equal(half.allowsTechnicalConclusion, false);
+  s = recordPointFunction(s, fn.id, 'unidentified').session;
+  const hydrated = hydrateSession(s);
+  assert.equal(hydrated.measures[position.id].stationMm, 1100);
+  assert.equal(hydrated.measures[position.id].asBuiltMm, 420);
+  assert.equal(hydrated.measures[plate.id].asBuiltMm, 0);
+  assert.equal(hydrated.measures[fn.id].pointFunction, 'unidentified');
+  assert.equal(hydrated.measures[fn.id].asBuiltMm, null);
+  assert.equal(hydrated.measures[fn.id].status, 'ok');
+  const ready = evaluateIntervention(activeSurveyProject(hydrated), hydrated.measures);
+  assert.equal(ready.decisions.electrical_points.blocksConclusion, false);
+  assert.equal(ready.scopeQuestion, null);
+  assert.equal(ready.allowsTechnicalConclusion, true);
+  assert.equal(ready.fabricationRelease, false);
+  const blocked = markMeasureAbsent(hydrated, position.id, 'não se aplica');
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(blocked), blocked.measures).allowsTechnicalConclusion,
+    false
+  );
+});
+
+test('coluna até o encontro superior exige alturas sem forçar o topo do painel', () => {
+  const draft = scopeControlsToIntervention({
+    placement: 'overlay',
+    sides: 'free',
+    top: 'free',
+    support: 'wall',
+    column: true,
+    installMethod: 'adjustable',
+    electrical: 'no',
+    baseboardPresent: 'no',
+    baseboardInterference: 'no',
+  });
+  assert.equal(draft.components.find((item) => item.role === 'panel').edges.top, 'free');
+  assert.equal(draft.components.find((item) => item.role === 'column').edges.top, 'fit');
+  const s = applyIntervention(wall(), draft);
+  const steps = projectSteps(s);
+  assert.equal(steps.find((step) => step.id.endsWith('_height_1')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('_height_2')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('_height_3')).required, false);
+  const saved = activeSurveyProject(s).intervention.components;
+  assert.equal(saved.find((item) => item.id === 'main').edges.top, 'free');
+  assert.equal(saved.find((item) => item.id === 'column').edges.top, 'fit');
+});
+
+test('leitura desatualizada não é OK e não se aplica crítico não conta como feito', () => {
+  let s = applyIntervention(wall(), {
+    placement: 'overlay',
+    installMethod: 'adjustable',
+    electrical: 'no',
+    components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
+    baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
+  });
+  const surfaceId = projectSteps(s).find((step) => step.id.endsWith('_surface_regularity')).id;
+  const boardId = projectSteps(s).find((step) => step.id.endsWith('_baseboard_height')).id;
+  s = recordTripleMeasure(s, surfaceId, 2, 2, 2).session;
+  s = applyIntervention(s, { installMethod: 'glue' });
+  const surface = projectSteps(s).find((step) => step.id === surfaceId);
+  assert.equal(surface.stale, true);
+  assert.notEqual(collectionPresentation(surface, 'ok').kind, 'ok');
+  assert.equal(collectionPresentation(surface, 'ok').label, 'Desatualizada');
+  assert.equal(collectionCountsAsDone(surface, 'ok'), false);
+  const trade = buildTradeCompleteness(s);
+  assert.equal(trade.items.find((item) => item.id === surfaceId).ok, false);
+  const board = projectSteps(s).find((step) => step.id === boardId);
+  assert.equal(board.blocksNa, true);
+  assert.notEqual(collectionPresentation(board, 'absent').kind, 'absent');
+  assert.equal(collectionCountsAsDone(board, 'absent'), false);
+  s = markMeasureAbsent(s, boardId, 'marquei não se aplica');
+  assert.equal(buildTradeCompleteness(s).items.find((item) => item.id === boardId).ok, false);
+  assert.equal(measureProgressForSession(s).na, 0);
+  const progress = measureProgressForSession(s);
+  assert.equal(progress.measured, 0);
 });

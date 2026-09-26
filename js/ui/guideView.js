@@ -766,6 +766,31 @@ function renderMeasureTradeExtras($, session, step, existing) {
         <option value="top"${cur === 'top' ? ' selected' : ''}>Alto</option>
       </select>`);
   }
+  if (step?.station?.axis) {
+    const cur = existing?.stationMm;
+    const label =
+      step.station.axis === 'height'
+        ? 'Altura real desta estação (mm)'
+        : 'Posição horizontal real desta estação (mm)';
+    bits.push(
+      `<label for="station-mm">${label}</label><input id="station-mm" inputmode="decimal" value="${
+        cur != null && Number.isFinite(Number(cur)) ? escapeAttr(String(cur)) : ''
+      }" />`
+    );
+  }
+  if (/_electrical_function$/.test(id)) {
+    const cur = existing?.pointFunction || '';
+    const known = cur && cur !== 'unidentified';
+    bits.push(`<label for="point-function">Função do ponto</label>
+      <select id="point-function">
+        <option value="">Ainda não registrada</option>
+        <option value="unidentified"${cur === 'unidentified' ? ' selected' : ''}>Não identificada</option>
+        <option value="known"${known ? ' selected' : ''}>Conhecida</option>
+      </select>
+      <label for="point-function-label">Nome da função conhecida</label>
+      <input id="point-function-label" value="${known ? escapeAttr(cur) : ''}" />
+      <p class="help-rule">A função não é uma cota em milímetros. Não identificada é um registro válido.</p>`);
+  }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';
     bits.push(`<label for="plane-kind">Tipo de plano</label>

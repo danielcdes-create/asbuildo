@@ -308,6 +308,37 @@ function baseboardDecision(bb) {
   return confirm('nt-lev.baseboard', 'Confirmar se o rodapé permanece e interfere.');
 }
 
+function finiteRecordedMm(measure) {
+  return Boolean(
+    measure &&
+    !measure.notApplicable &&
+    measure.status !== 'absent' &&
+    !measure.needsRecollect &&
+    measure.status === 'ok' &&
+    typeof measure.asBuiltMm === 'number' &&
+    Number.isFinite(measure.asBuiltMm)
+  );
+}
+
+function electricalCollectionRecorded(project, measures) {
+  const id = project?.id;
+  if (!id || !measures) return false;
+  const position = measures[`target_${id}_electrical_position`];
+  const plate = measures[`target_${id}_electrical_plate`];
+  const fn = measures[`target_${id}_electrical_function`];
+  const height = typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
+  const pointFunction = typeof fn?.pointFunction === 'string' ? fn.pointFunction.trim() : '';
+  return (
+    finiteRecordedMm(position) &&
+    height &&
+    finiteRecordedMm(plate) &&
+    Boolean(fn) &&
+    !fn.notApplicable &&
+    fn.status !== 'absent' &&
+    pointFunction.length > 0
+  );
+}
+
 function checkStale(project, key, measures) {
   const intervention = project?.intervention;
   const ids = intervention?.staleChecks || [];
@@ -473,6 +504,8 @@ export function evaluateIntervention(project, measures = null) {
     );
   }
 
+  const electricalReason =
+    'Há pontos afetados: registrar posição, espelho e função conhecida ou não identificada.';
   if (ctx.electrical === 'unknown') {
     decisions.electrical_points = confirm(
       'nt-lev.electrical',
@@ -484,9 +517,30 @@ export function evaluateIntervention(project, measures = null) {
       'Sem pontos elétricos afetados, confirmado.'
     );
   } else {
-    decisions.electrical_points = confirm(
-      'nt-lev.electrical',
-      'Há pontos afetados: registrar posição, espelho e função conhecida ou não identificada.'
+    const recorded = electricalCollectionRecorded(project, measures);
+    decisions.electrical_points = decision({
+      ruleId: 'nt-lev.electrical',
+      catalogRequirement: 'conditional',
+      resolvedRequirement: 'required',
+      required: false,
+      countsInProgress: false,
+      blocksConclusion: !recorded,
+      blocksNa: !recorded,
+      reason: recorded
+        ? 'Pontos afetados registrados com posição, espelho e função.'
+        : electricalReason,
+    });
+    decisions.electrical_position = req(
+      'nt-lev.electrical.position',
+      'Posição do ponto: distância horizontal e altura real da estação.'
+    );
+    decisions.electrical_plate = req(
+      'nt-lev.electrical.plate',
+      'Espelho do ponto: largura medida. Zero registrado não é ausência.'
+    );
+    decisions.electrical_function = req(
+      'nt-lev.electrical.function',
+      'Função conhecida ou não identificada. Não inventar a função.'
     );
   }
 
@@ -507,7 +561,7 @@ export function evaluateIntervention(project, measures = null) {
     scopeQuestion = decisions.baseboard_height.reason;
   else if (decisions.support_level.resolvedRequirement === 'confirm')
     scopeQuestion = decisions.support_level.reason;
-  else if (decisions.electrical_points.resolvedRequirement === 'confirm')
+  else if (decisions.electrical_points.blocksConclusion)
     scopeQuestion = decisions.electrical_points.reason;
 
   return {
@@ -593,6 +647,10 @@ export function classifyLegacyDepths(session) {
 
 export function withStaleChecks(session, ids, frameId = '') {
   if (!session || !Array.isArray(session.surveyProjects)) return session;
+  const incoming = (Array.isArray(ids) ? ids : []).filter(
+    (id) => typeof id === 'string' && id.length > 0 && id.length < 80
+  );
+  if (!incoming.length && !frameId) return session;
   let changed = false;
   const stamp = new Date().toISOString();
   const surveyProjects = session.surveyProjects.map((project) => {
@@ -601,14 +659,10 @@ export function withStaleChecks(session, ids, frameId = '') {
     const prev = Array.isArray(project.intervention.staleChecks)
       ? project.intervention.staleChecks
       : [];
-    const staleChecks = [...new Set([...prev, ...ids])];
+    const staleChecks = [...new Set([...prev, ...incoming])];
     const referenceFrameId = frameId || project.intervention.referenceFrameId || '';
-    if (
-      staleChecks.length === prev.length &&
-      referenceFrameId === (project.intervention.referenceFrameId || '')
-    ) {
-      return project;
-    }
+    const sameFrame = referenceFrameId === (project.intervention.referenceFrameId || '');
+    if (!incoming.length && sameFrame) return project;
     changed = true;
     return {
       ...project,
@@ -619,6 +673,48 @@ export function withStaleChecks(session, ids, frameId = '') {
   return { ...session, surveyProjects };
 }
 
+/**
+ * Controles do Escopo → contexto da intervenção.
+ * A coluna até o encontro superior tem topo próprio no teto; o painel conserva o topo escolhido.
+ * @param {object} controls
+ */
+export function scopeControlsToIntervention(controls = {}) {
+  const support = oneOf(controls.support, SUPPORTS, 'unknown');
+  const sides = oneOf(controls.sides, EDGES, 'unknown');
+  const top = oneOf(controls.top, EDGES, 'unknown');
+  const edges = { left: sides, right: sides, top, base: 'unknown' };
+  const components = [{ id: 'main', role: 'panel', support, label: '', edges }];
+  if (controls.column) {
+    components.push({
+      id: 'column',
+      role: 'column',
+      support,
+      label: '',
+      edges: { left: sides, right: sides, top: 'fit', base: 'unknown' },
+    });
+  }
+  if (controls.shelves) {
+    components.push({
+      id: 'shelves',
+      role: 'shelves',
+      support: 'wall',
+      label: 'nichos do móvel',
+      edges: { left: 'free', right: 'free', top: 'free', base: 'free' },
+    });
+  }
+  return {
+    placement: oneOf(controls.placement, PLACEMENTS, 'unknown'),
+    installMethod: oneOf(controls.installMethod, INSTALLS, 'unknown'),
+    electrical: oneOf(controls.electrical, TRIS, 'unknown'),
+    components,
+    baseboard: {
+      present: oneOf(controls.baseboardPresent, TRIS, 'unknown'),
+      action: ACTIONS.includes(controls.baseboardAction) ? controls.baseboardAction : null,
+      interference: oneOf(controls.baseboardInterference, TRIS, 'unknown'),
+    },
+  };
+}
+
 export function separateReferenceFrame(session) {
   const frameId = `frame_${Date.now().toString(36)}`;
   return withStaleChecks(session, DATUM_CHECK_IDS, frameId);
@@ -626,6 +722,9 @@ export function separateReferenceFrame(session) {
 
 export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
   if (step?.dispensed) return { kind: 'note', label: 'Dispensado' };
+  if (step?.stale) return { kind: 'stale', label: 'Desatualizada' };
+  if (step?.blocksNa && (state === 'absent' || state === 'na'))
+    return { kind: 'missing', label: pendingLabel };
   if (state === 'ok') return { kind: 'ok', label: 'OK' };
   if (state === 'absent') return { kind: 'absent', label: 'N/A' };
   if (state === 'recollect') return { kind: 'recollect', label: 'Recoleta' };
@@ -635,6 +734,27 @@ export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
     return { kind: 'note', label: 'Recomendável' };
   if (step?.required === false) return { kind: 'attention', label: 'Atenção' };
   return { kind: 'missing', label: pendingLabel };
+}
+
+/** OK e N/A contam como feito. Desatualizado e N/A crítico não contam. */
+export function collectionCountsAsDone(step, state) {
+  const kind = collectionPresentation(step, state).kind;
+  return kind === 'ok' || kind === 'absent';
+}
+
+/**
+ * Pronto para a completude de ofício.
+ * `measureReady` é o veredito da medida sozinha; stale e N/A crítico prevalecem.
+ * @param {object|null|undefined} step
+ * @param {object|null|undefined} measure
+ * @param {boolean} measureReady
+ */
+export function collectionItemReady(step, measure, measureReady = false) {
+  if (step?.dispensed) return true;
+  if (step?.stale) return false;
+  const absent = Boolean(measure?.notApplicable || measure?.status === 'absent');
+  if (step?.blocksNa && absent) return false;
+  return measureReady === true;
 }
 
 export function repeatedReadingSummary(readings, criterionMm = null) {

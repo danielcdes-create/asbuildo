@@ -187,6 +187,10 @@ export function measureProgressForSession(session) {
     total += 1;
     const e = session.measures[m.id];
     if (!e) continue;
+    if (m.stale) {
+      recollect += 1;
+      continue;
+    }
     if (m.blocksNa && (e.notApplicable || e.status === 'absent')) continue;
     const status = classifyMeasureForChecklist(e);
     if (status === 'recollect') recollect++;

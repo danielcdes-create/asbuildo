@@ -14,11 +14,15 @@ import {
   projectReviewWarnings,
   applyIntervention,
 } from '../../domain/surveyProjects.js';
-import { evaluateIntervention, normalizeIntervention } from '../../domain/interventionChecklist.js';
+import {
+  evaluateIntervention,
+  normalizeIntervention,
+  scopeControlsToIntervention,
+} from '../../domain/interventionChecklist.js';
 import { stepsForSession } from '../sessionHelpers.js';
 import { infoTipPair } from '../../ui/infoTips.js';
 
-function interventionPanel(project, tr, esc) {
+function interventionPanel(project, tr, esc, measures = null) {
   if (project.kind !== 'wall' && project.kind !== 'niche') return '';
   const ctx = normalizeIntervention(project.intervention) || {
     placement: 'unknown',
@@ -30,11 +34,11 @@ function interventionPanel(project, tr, esc) {
   const main =
     ctx.components.find((c) => c.role !== 'shelves' && c.role !== 'column') || ctx.components[0];
   const column = ctx.components.find((c) => c.role === 'column');
-  const ready = evaluateIntervention(project);
+  const ready = evaluateIntervention(project, measures);
   const opt = (value, label, selected) =>
     `<option value="${value}" ${selected === value ? 'selected' : ''}>${esc(tr(label))}</option>`;
   const edge = main?.edges?.left || 'unknown';
-  const top = (column || main)?.edges?.top || 'unknown';
+  const top = main?.edges?.top || 'unknown';
   return `<fieldset class="survey-intervention">
       <legend>${tr('Intervenção neste trecho')}</legend>
       <label for="lev-placement">${tr('Onde a intervenção será instalada?')}</label>
@@ -285,7 +289,7 @@ export function createSurveyProjectUi(api) {
         <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>`
           : ''
       }
-      ${interventionPanel(p, tr, esc)}
+      ${interventionPanel(p, tr, esc, session.measures)}
       <label for="survey-project-notes">${tr('Limites, referências e decisões do projeto')}</label>
       <textarea id="survey-project-notes" rows="3" maxlength="4000" placeholder="${tr('Ex.: trecho entre pilar e porta; origem no piso acabado / limite esquerdo. Identifique obstáculos, manutenção e dimensões PREVISTAS.')}">${esc(p.notes)}</textarea>
       ${['curtain', 'blind'].includes(p.kind) ? `<label class="survey-project-check"><input id="survey-project-installation" type="checkbox" ${p.installationVerified ? 'checked' : ''} />${tr(' Conferi e registrei fixação, interferências, comando/energia e manutenção.')}</label>` : ''}
@@ -411,42 +415,23 @@ export function createSurveyProjectUi(api) {
     );
     const saveIntervention = () => {
       if (!$('lev-placement')) return;
-      const support = $('lev-support').value;
-      const sides = $('lev-sides').value;
-      const top = $('lev-top').value;
-      const edges = { left: sides, right: sides, top, base: 'unknown' };
-      const components = [{ id: 'main', role: 'panel', support, label: '', edges }];
-      if ($('lev-column')?.checked) {
-        components.push({
-          id: 'column',
-          role: 'column',
-          support,
-          label: '',
-          edges: { ...edges, top },
-        });
-      }
-      if ($('lev-shelves')?.checked) {
-        components.push({
-          id: 'shelves',
-          role: 'shelves',
-          support: 'wall',
-          label: 'nichos do móvel',
-          edges: { left: 'free', right: 'free', top: 'free', base: 'free' },
-        });
-      }
-      const action = $('lev-bb-action').value;
       commit(
-        applyIntervention(getSession(), {
-          placement: $('lev-placement').value,
-          installMethod: $('lev-install').value,
-          electrical: $('lev-electrical').value,
-          components,
-          baseboard: {
-            present: $('lev-bb-present').value,
-            action: action || null,
-            interference: $('lev-bb-inter').value,
-          },
-        }),
+        applyIntervention(
+          getSession(),
+          scopeControlsToIntervention({
+            placement: $('lev-placement').value,
+            sides: $('lev-sides').value,
+            top: $('lev-top').value,
+            support: $('lev-support').value,
+            column: Boolean($('lev-column')?.checked),
+            shelves: Boolean($('lev-shelves')?.checked),
+            installMethod: $('lev-install').value,
+            electrical: $('lev-electrical').value,
+            baseboardPresent: $('lev-bb-present').value,
+            baseboardAction: $('lev-bb-action').value,
+            baseboardInterference: $('lev-bb-inter').value,
+          })
+        ),
         'lev-placement'
       );
     };

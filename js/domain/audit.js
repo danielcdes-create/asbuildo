@@ -391,7 +391,11 @@ export function auditAndRepairSession(session, opts = {}) {
         spreadMm: null,
         spreadAccepted: false,
       };
-    } else if (e.status === 'ok' && e.asBuiltMm == null) {
+    } else if (
+      e.status === 'ok' &&
+      e.asBuiltMm == null &&
+      !(typeof e.pointFunction === 'string' && e.pointFunction.trim())
+    ) {
       e = { ...e, status: 'pending', needsRecollect: false, notApplicable: false };
     } else if (e.needsRecollect || (e.asBuiltMm == null && e.reading1 != null)) {
       const caps = [e.minMm, e.asBuiltMm, e.reading1, e.reading2, e.reading3].filter(

@@ -13,7 +13,7 @@ import {
 } from '../domain/session.js';
 import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
 import { infoTipPair } from './infoTips.js';
-import { collectionPresentation } from '../domain/interventionChecklist.js';
+import { collectionCountsAsDone, collectionPresentation } from '../domain/interventionChecklist.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
  *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
@@ -181,7 +181,7 @@ export function renderFreeGuideList(ctx) {
           continue;
         }
         shown += 1;
-        if (it.kind === 'ok' || it.kind === 'absent') doneInSection += 1;
+        if (collectionCountsAsDone(step, it.kind)) doneInSection += 1;
         rows.push(row);
       }
       if (!shown) return '';

@@ -519,6 +519,78 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   };
 }
 
+function resolveStationMm(opts, prev) {
+  if (opts && Object.prototype.hasOwnProperty.call(opts, 'stationMm')) {
+    return typeof opts.stationMm === 'number' && Number.isFinite(opts.stationMm)
+      ? opts.stationMm
+      : null;
+  }
+  return typeof prev?.stationMm === 'number' && Number.isFinite(prev.stationMm)
+    ? prev.stationMm
+    : null;
+}
+
+/**
+ * Função de ponto elétrico: texto conhecido ou "unidentified". Não é milímetro.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function normalizePointFunction(value) {
+  if (value === 'unidentified') return 'unidentified';
+  if (typeof value !== 'string') return '';
+  const text = value.trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (!text) return '';
+  if (text.toLowerCase() === 'não identificada' || text.toLowerCase() === 'nao identificada')
+    return 'unidentified';
+  return text;
+}
+
+/**
+ * Grava a função do ponto sem inventar cota. "Não identificada" é registro válido.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @param {unknown} value
+ * @param {string} [notes]
+ */
+export function recordPointFunction(session, measureId, value, notes = '') {
+  const id = resolveCanonicalMeasureId(measureId);
+  const pointFunction = normalizePointFunction(value);
+  if (!pointFunction) return { ok: false, reason: 'missing_function', session };
+  const prev = session.measures?.[id] || session.measures?.[measureId] || {};
+  const entry = {
+    ...emptyMeasureEntry(id, typeof notes === 'string' ? notes : ''),
+    attachments: normalizeAttachments(prev.attachments),
+    instrument: prev.instrument ?? null,
+    pointFunction,
+    status: 'ok',
+    notApplicable: false,
+    measureLater: false,
+    needsRecollect: false,
+    spreadAccepted: false,
+    asBuiltMm: null,
+    safeMm: null,
+    finalMm: null,
+    reading1: null,
+    reading2: null,
+    reading3: null,
+    minMm: null,
+    maxMm: null,
+    meanMm: null,
+    medianMm: null,
+    spreadMm: null,
+    updatedAt: new Date().toISOString(),
+  };
+  const withMeasure = {
+    ...session,
+    measures: { ...(session.measures || {}), [id]: entry },
+  };
+  return {
+    ok: true,
+    session: applyFieldControls(invalidateFrozenDocument(withMeasure, 'reading')),
+    entry,
+  };
+}
+
 export function measureHasRecordedValue(entry) {
   if (!entry) return false;
   if (entry.status === 'unmeasured') return true;
@@ -654,6 +726,11 @@ export function recordTripleMeasure(
     pointsConfirmed: Boolean(opts.pointsConfirmed ?? prev?.pointsConfirmed),
     planeConfirmed: Boolean(opts.planeConfirmed ?? prev?.planeConfirmed),
   };
+  const stationMm = resolveStationMm(opts, prev);
+  if (typeof stationMm === 'number') entry.stationMm = stationMm;
+  if (typeof prev?.pointFunction === 'string' && prev.pointFunction.trim()) {
+    entry.pointFunction = prev.pointFunction;
+  }
 
   const withMeasure = {
     ...session,
@@ -878,7 +955,21 @@ export function isMeasureResolved(entry) {
   if (entry.status === 'unmeasured') return false;
   if (entry.measureLater || entry.status === 'later') return false;
   if (entry.notApplicable || entry.status === 'absent') return true;
+  if (
+    entry.status === 'ok' &&
+    !entry.needsRecollect &&
+    typeof entry.pointFunction === 'string' &&
+    entry.pointFunction.trim()
+  )
+    return true;
   return Number.isFinite(entry.asBuiltMm) && !entry.needsRecollect && entry.status === 'ok';
+}
+
+function checklistKindForStep(step, entry) {
+  let kind = classifyMeasureForChecklist(entry);
+  if (step?.blocksNa && (entry?.notApplicable || entry?.status === 'absent')) kind = 'missing';
+  else if (step?.stale && kind === 'ok') kind = 'recollect';
+  return kind;
 }
 
 /**
@@ -939,7 +1030,7 @@ export function buildMissingChecklist(session, measureSteps) {
     if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
     const sinkField = sinkFields.get(step.id);
-    let kind = Object.values(session.measureConflicts || {}).some((c) => c.measureId === step.id)
+    const kind = Object.values(session.measureConflicts || {}).some((c) => c.measureId === step.id)
       ? 'recollect'
       : sinkField && sinkField.status !== 'measured'
         ? entry?.status === 'recollect'
@@ -947,8 +1038,7 @@ export function buildMissingChecklist(session, measureSteps) {
           : entry
             ? 'partial'
             : 'missing'
-        : classifyMeasureForChecklist(entry);
-    if (step.blocksNa && (entry?.notApplicable || entry?.status === 'absent')) kind = 'missing';
+        : checklistKindForStep(step, entry);
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
     const item = {
       id: step.id,
@@ -1045,7 +1135,7 @@ export function buildFullMeasureChecklist(session, measureSteps) {
     if (step.kind && step.kind !== 'measure') continue;
     if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
-    const kind = classifyMeasureForChecklist(entry);
+    const kind = checklistKindForStep(step, entry);
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
     const priority = kind === 'recollect' ? 0 : kind === 'partial' ? 1 : kind === 'missing' ? 2 : 9;
     const section = step.section || '';
