@@ -175,12 +175,19 @@ export function measureProgressForSession(session) {
   let na = 0;
   let recollect = 0;
   let total = 0;
+  const seenGroups = new Set();
   for (const m of ms) {
+    if (m.countsInProgress === false) continue;
     if (m.required === false) continue;
     if (!isSurveyDebtStep(session, m.id)) continue;
+    if (m.progressGroup) {
+      if (seenGroups.has(m.progressGroup)) continue;
+      seenGroups.add(m.progressGroup);
+    }
     total += 1;
     const e = session.measures[m.id];
     if (!e) continue;
+    if (m.blocksNa && (e.notApplicable || e.status === 'absent')) continue;
     const status = classifyMeasureForChecklist(e);
     if (status === 'recollect') recollect++;
     else if (status === 'absent') na++;

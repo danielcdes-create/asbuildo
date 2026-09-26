@@ -31,6 +31,8 @@ No catálogo do cômodo, as três leituras de certas famílias **são** estaçõ
 
 No projeto focado (nicho, parede, pia, cortina, persiana), as estações são medidas separadas e cada uma pede três leituras do mesmo ponto. `js/domain/surveyProjects.js` `projectSteps`: largura em baixo, meio e alto; altura em esquerda, centro e direita; profundidade em esquerda, centro e direita para nicho, pia e persiana. A terceira estação e as diagonais são recomendadas, não obrigatórias (`RECOMMENDED_PROJECT_FIELD`, `isRequiredProjectField`). Isso não se reabre: é o fechamento N26.
 
+**Atualização 26/09/2026 (NT-ASB-LEV-001).** Em parede e nicho a grade 3×3 e as seis profundidades de fundo deixam de ser obrigação universal. A grade e as diagonais continuam disponíveis; a terceira estação segue recomendável. Profundidade de fundo só é obrigatória com vão arquitetônico confirmado. Nichos de marcenaria à frente da parede não ativam essa profundidade. O motor está em `js/domain/interventionChecklist.js` e é o que `projectSteps` e a exportação leem.
+
 O que falta é a síntese entre essas estações. `js/domain/floorPlanLayout.js` `resolveProjectEnvelope` chama `firstProjectMm`, que devolve a primeira as-built de `width_1`…`width_3` (e o mesmo para altura e profundidade), não o mínimo, nem o máximo, nem o Δ, nem a frase “converge para o teto”. Cada estação guarda o próprio mínimo de repetição; o nicho não publica um mínimo limitante único.
 
 A profundidade da nota em seis pontos (inferior e superior × esquerda, centro, direita) não existe. São três posições no plano horizontal.

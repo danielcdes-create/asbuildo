@@ -12,9 +12,100 @@ import {
   projectSteps,
   sharedMeasurementSignature,
   projectReviewWarnings,
+  applyIntervention,
 } from '../../domain/surveyProjects.js';
+import { evaluateIntervention, normalizeIntervention } from '../../domain/interventionChecklist.js';
 import { stepsForSession } from '../sessionHelpers.js';
 import { infoTipPair } from '../../ui/infoTips.js';
+
+function interventionPanel(project, tr, esc) {
+  if (project.kind !== 'wall' && project.kind !== 'niche') return '';
+  const ctx = normalizeIntervention(project.intervention) || {
+    placement: 'unknown',
+    installMethod: 'unknown',
+    electrical: 'unknown',
+    components: [],
+    baseboard: { present: 'unknown', action: null, interference: 'unknown' },
+  };
+  const main =
+    ctx.components.find((c) => c.role !== 'shelves' && c.role !== 'column') || ctx.components[0];
+  const column = ctx.components.find((c) => c.role === 'column');
+  const ready = evaluateIntervention(project);
+  const opt = (value, label, selected) =>
+    `<option value="${value}" ${selected === value ? 'selected' : ''}>${esc(tr(label))}</option>`;
+  const edge = main?.edges?.left || 'unknown';
+  const top = (column || main)?.edges?.top || 'unknown';
+  return `<fieldset class="survey-intervention">
+      <legend>${tr('Intervenção neste trecho')}</legend>
+      <label for="lev-placement">${tr('Onde a intervenção será instalada?')}</label>
+      <select id="lev-placement">
+        ${opt('unknown', 'Ainda não sei', ctx.placement)}
+        ${opt('overlay', 'À frente da parede', ctx.placement)}
+        ${opt('cavity', 'Dentro de um vão existente', ctx.placement)}
+        ${opt('mixed', 'Combinação', ctx.placement)}
+      </select>
+      <label for="lev-sides">${tr('Bordas esquerda e direita')}</label>
+      <select id="lev-sides">
+        ${opt('unknown', 'Ainda não sei', edge)}
+        ${opt('free', 'Livres', edge)}
+        ${opt('near', 'Próximas de um limite', edge)}
+        ${opt('fit', 'Encaixe ajustado', edge)}
+      </select>
+      <label for="lev-top">${tr('Encontro superior')}</label>
+      <select id="lev-top">
+        ${opt('unknown', 'Ainda não sei', top)}
+        ${opt('free', 'Topo livre', top)}
+        ${opt('near', 'Próximo do teto ou limite', top)}
+        ${opt('fit', 'Encaixe no teto', top)}
+      </select>
+      <label for="lev-support">${tr('Como a parte principal é sustentada?')}</label>
+      <select id="lev-support">
+        ${opt('unknown', 'Ainda não sei', main?.support || 'unknown')}
+        ${opt('wall', 'Na parede', main?.support || 'unknown')}
+        ${opt('floor', 'No piso', main?.support || 'unknown')}
+        ${opt('mixed', 'Parede e piso', main?.support || 'unknown')}
+      </select>
+      <label class="survey-project-check"><input id="lev-column" type="checkbox" ${column ? 'checked' : ''} />${tr(' Há uma coluna até o encontro superior.')}</label>
+      <label class="survey-project-check"><input id="lev-shelves" type="checkbox" ${ctx.components.some((c) => c.role === 'shelves') ? 'checked' : ''} />${tr(' Há nichos do móvel. Isso não cria um vão na parede.')}</label>
+      <label for="lev-install">${tr('Como será instalada?')}</label>
+      <select id="lev-install">
+        ${opt('unknown', 'Ainda não sei', ctx.installMethod)}
+        ${opt('adjustable', 'Estrutura ou trilho com ajuste', ctx.installMethod)}
+        ${opt('glue', 'Colagem direta', ctx.installMethod)}
+        ${opt('direct_fix', 'Fixação direta', ctx.installMethod)}
+        ${opt('apparent_gap', 'Folga aparente', ctx.installMethod)}
+        ${opt('site_scribe', 'Arremate ajustado no local', ctx.installMethod)}
+        ${opt('precut', 'Contorno pré-cortado', ctx.installMethod)}
+      </select>
+      <label for="lev-electrical">${tr('Pontos elétricos afetados')}</label>
+      <select id="lev-electrical">
+        ${opt('unknown', 'Ainda não sei', ctx.electrical)}
+        ${opt('no', 'Não há', ctx.electrical)}
+        ${opt('yes', 'Há, e preciso registrá-los', ctx.electrical)}
+      </select>
+      <label for="lev-bb-present">${tr('Rodapé neste trecho')}</label>
+      <select id="lev-bb-present">
+        ${opt('unknown', 'Ainda não sei', ctx.baseboard.present)}
+        ${opt('yes', 'Permanece ou existe', ctx.baseboard.present)}
+        ${opt('no', 'Não há', ctx.baseboard.present)}
+      </select>
+      <label for="lev-bb-action">${tr('Ação prevista para o rodapé')}</label>
+      <select id="lev-bb-action">
+        ${opt('', 'Ainda não sei', ctx.baseboard.action || '')}
+        ${opt('keep', 'Manter', ctx.baseboard.action || '')}
+        ${opt('remove', 'Remover depois', ctx.baseboard.action || '')}
+        ${opt('alter', 'Alterar', ctx.baseboard.action || '')}
+        ${opt('later', 'Definir depois', ctx.baseboard.action || '')}
+      </select>
+      <label for="lev-bb-inter">${tr('O rodapé interfere no móvel?')}</label>
+      <select id="lev-bb-inter">
+        ${opt('unknown', 'Ainda não sei', ctx.baseboard.interference)}
+        ${opt('yes', 'Interfere', ctx.baseboard.interference)}
+        ${opt('no', 'Não interfere', ctx.baseboard.interference)}
+      </select>
+      ${ready.scopeQuestion ? `<p class="help-rule" id="lev-scope-question">${esc(tr(ready.scopeQuestion))}</p>` : ''}
+    </fieldset>`;
+}
 
 /** Inline, labelled controls; no modal stack and no horizontal toolbar. */
 function countStepper(id, label, value) {
@@ -194,6 +285,7 @@ export function createSurveyProjectUi(api) {
         <select id="survey-project-mounting">${options({ unknown: tr('A definir'), inside: tr('Dentro do vão'), outside: tr('Fora do vão / parede'), ceiling: tr('No teto / cortineiro') }, p.mounting)}</select>`
           : ''
       }
+      ${interventionPanel(p, tr, esc)}
       <label for="survey-project-notes">${tr('Limites, referências e decisões do projeto')}</label>
       <textarea id="survey-project-notes" rows="3" maxlength="4000" placeholder="${tr('Ex.: trecho entre pilar e porta; origem no piso acabado / limite esquerdo. Identifique obstáculos, manutenção e dimensões PREVISTAS.')}">${esc(p.notes)}</textarea>
       ${['curtain', 'blind'].includes(p.kind) ? `<label class="survey-project-check"><input id="survey-project-installation" type="checkbox" ${p.installationVerified ? 'checked' : ''} />${tr(' Conferi e registrei fixação, interferências, comando/energia e manutenção.')}</label>` : ''}
@@ -317,6 +409,62 @@ export function createSurveyProjectUi(api) {
     $('survey-project-installation')?.addEventListener('change', (e) =>
       patch({ installationVerified: e.target.checked }, 'survey-project-installation')
     );
+    const saveIntervention = () => {
+      if (!$('lev-placement')) return;
+      const support = $('lev-support').value;
+      const sides = $('lev-sides').value;
+      const top = $('lev-top').value;
+      const edges = { left: sides, right: sides, top, base: 'unknown' };
+      const components = [{ id: 'main', role: 'panel', support, label: '', edges }];
+      if ($('lev-column')?.checked) {
+        components.push({
+          id: 'column',
+          role: 'column',
+          support,
+          label: '',
+          edges: { ...edges, top },
+        });
+      }
+      if ($('lev-shelves')?.checked) {
+        components.push({
+          id: 'shelves',
+          role: 'shelves',
+          support: 'wall',
+          label: 'nichos do móvel',
+          edges: { left: 'free', right: 'free', top: 'free', base: 'free' },
+        });
+      }
+      const action = $('lev-bb-action').value;
+      commit(
+        applyIntervention(getSession(), {
+          placement: $('lev-placement').value,
+          installMethod: $('lev-install').value,
+          electrical: $('lev-electrical').value,
+          components,
+          baseboard: {
+            present: $('lev-bb-present').value,
+            action: action || null,
+            interference: $('lev-bb-inter').value,
+          },
+        }),
+        'lev-placement'
+      );
+    };
+    for (const id of [
+      'lev-placement',
+      'lev-sides',
+      'lev-top',
+      'lev-support',
+      'lev-column',
+      'lev-shelves',
+      'lev-install',
+      'lev-electrical',
+      'lev-bb-present',
+      'lev-bb-action',
+      'lev-bb-inter',
+    ]) {
+      $(id)?.addEventListener('change', saveIntervention);
+    }
     $('survey-project-add').onclick = () => {
       try {
         const kind = $('survey-project-kind').value;

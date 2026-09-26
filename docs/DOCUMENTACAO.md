@@ -550,7 +550,7 @@ Na revisão, `buildMissingChecklist` lista pontos do escopo em ordem:
 
 N/A conta como resolvido. Cada item **clicável** abre o guia na etapa (`openGuideAtStepId` + `currentStepId`).
 
-Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (amarelo) é `required: false` (diagonais de esquadro e terceira estação em projeto focado). Recomendações não entram em `fieldMissing` nem bloqueiam `complete`.
+Na completude de ofício, **Falta** (vermelho) é obrigatório; **Atenção** (amarelo) é `required: false` no catálogo do cômodo (diagonais de esquadro e terceira estação). Recomendações não entram em `fieldMissing` nem bloqueiam `complete`. Em parede e nicho (NT-ASB-LEV-001) a exigência sai do contexto da intervenção: profundidade de vão só com cavidade confirmada; grade 3×3 e diagonais continuam método; recomendável vazio aparece como **Recomendável**, não como Atenção. Item dispensado fica em “Itens dispensados e motivos”.
 
 ### 7c. Revisão: desenhos (planta, frontal, perfil)
 
@@ -629,7 +629,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 92 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 94 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -953,7 +953,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 93 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 94 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -986,7 +986,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 93 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 94 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10

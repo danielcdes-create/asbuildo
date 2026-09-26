@@ -1,6 +1,7 @@
 import { stripEmbeddedMedia } from './sessionFile.js';
 import { drawingLegendListHtml } from './drawingPalette.js';
-import { projectReportContext, projectSteps } from './surveyProjects.js';
+import { activeSurveyProject, projectReportContext, projectSteps } from './surveyProjects.js';
+import { exportInterventionChecks, interventionReportLines } from './interventionChecklist.js';
 import { formatNicheReport } from './nicheReport.js';
 import {
   exportSinkAssemblies,
@@ -354,6 +355,7 @@ export function exportHumanReport(session, steps) {
       ? [
           `Forro: ${project.ceiling}`,
           `Notas do projeto: ${project.notes || '—'}`,
+          ...interventionReportLines(activeSurveyProject(session), session.measures),
           ...project.warnings.map((w) => `CONFERIR: ${w}`),
         ]
       : []),
@@ -1065,6 +1067,13 @@ export function exportCadBimJson(session, steps) {
       evidence_ref: m.evidenceRef || null,
       evidence: (m.attachments || []).map((a) => ({ id: a.id, fileName: a.fileName })),
       notes: m.notes || '',
+      ...(step.resolvedRequirement
+        ? {
+            requirement: step.resolvedRequirement,
+            requirement_reason: step.reason || '',
+            requirement_stale: step.stale === true,
+          }
+        : {}),
       display: m.notApplicable
         ? 'AUSENTE / N/A'
         : m.asBuiltMm != null
@@ -1118,6 +1127,9 @@ export function exportCadBimJson(session, steps) {
 
   return {
     measureConflicts: stripEmbeddedMedia(session.measureConflicts || {}),
+    ...(session.interventionFacts
+      ? { intervention_checks: exportInterventionChecks(session.interventionFacts) }
+      : {}),
     format: 'asbuildo-cad-bim-v1',
     geometry_scope: projectSteps(session) ? 'shared_location' : 'location',
     hierarchy: {

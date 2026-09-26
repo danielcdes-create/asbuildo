@@ -9,6 +9,7 @@ import {
 import { exportHumanReport } from '../js/domain/export.js';
 import {
   addSurveyProject,
+  applyIntervention,
   projectMeasureId,
   projectSteps,
   updateSurveyProject,
@@ -108,7 +109,29 @@ describe('itens 1 e 3 — síntese das estações e fundo', () => {
     ]) {
       const step = steps.find((row) => row.id.endsWith(`_${place}`));
       assert.ok(step, place);
-      assert.equal(step.required, true);
+      assert.equal(step.required, false, place);
+      assert.equal(step.resolvedRequirement, 'confirm', place);
+    }
+    const cavity = applyIntervention(s, {
+      placement: 'cavity',
+      installMethod: 'adjustable',
+      electrical: 'no',
+      components: [
+        {
+          id: 'box',
+          role: 'other',
+          support: 'wall',
+          edges: { left: 'near', right: 'near', top: 'fit', base: 'near' },
+        },
+      ],
+      baseboard: { present: 'no', action: null, interference: 'no' },
+    });
+    for (const place of ['back_depth_lower_left', 'back_depth_upper_right']) {
+      assert.equal(
+        projectSteps(cavity).find((row) => row.id.endsWith(`_${place}`)).required,
+        true,
+        place
+      );
     }
   });
 

@@ -939,7 +939,7 @@ export function buildMissingChecklist(session, measureSteps) {
     if (!isSurveyDebtStep(session, step.id)) continue;
     const entry = session?.measures?.[step.id];
     const sinkField = sinkFields.get(step.id);
-    const kind = Object.values(session.measureConflicts || {}).some((c) => c.measureId === step.id)
+    let kind = Object.values(session.measureConflicts || {}).some((c) => c.measureId === step.id)
       ? 'recollect'
       : sinkField && sinkField.status !== 'measured'
         ? entry?.status === 'recollect'
@@ -948,6 +948,7 @@ export function buildMissingChecklist(session, measureSteps) {
             ? 'partial'
             : 'missing'
         : classifyMeasureForChecklist(entry);
+    if (step.blocksNa && (entry?.notApplicable || entry?.status === 'absent')) kind = 'missing';
     const title = (entry && displayMeasureTitle(step, entry)) || step.title || step.id;
     const item = {
       id: step.id,

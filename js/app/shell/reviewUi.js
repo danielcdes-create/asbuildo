@@ -20,6 +20,7 @@ import {
   canApproveTechnicalReview,
 } from '../../domain/session.js';
 import { listOpeningSquareProofs } from '../../domain/audit.js';
+import { collectionPresentation } from '../../domain/interventionChecklist.js';
 import {
   exportCadBimText,
   exportCadBimJson,
@@ -140,8 +141,18 @@ export function createReviewUi(api) {
     wrap?.classList.toggle('complete', planningReady);
     list.innerHTML = trade.items
       .map((it) => {
-        const tag = it.ok ? 'ok' : it.required === false ? 'attention' : 'missing';
-        const label = it.ok ? 'OK' : it.required === false ? 'Atenção' : 'Falta';
+        const presented = collectionPresentation(
+          {
+            required: it.required === false ? false : true,
+            emptyIsAttention: it.emptyIsAttention !== false,
+            resolvedRequirement: it.resolvedRequirement,
+            dispensed: it.dispensed === true,
+          },
+          it.ok ? 'ok' : 'missing',
+          'Falta'
+        );
+        const tag = presented.kind;
+        const label = presented.label;
         const go = it.stepId
           ? ` class="checklist-go" data-step-id="${escapeHtml(it.stepId)}" role="button" tabindex="0"`
           : it.intakeField

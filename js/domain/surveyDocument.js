@@ -8,6 +8,7 @@ import { sinkAssemblySummary } from './sinkAssembly.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
 import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
+import { stageReadiness, withStaleChecks, DATUM_CHECK_IDS } from './interventionChecklist.js';
 import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
 import { routeIsCounterClockwise } from './wallFrame.js';
 import { listOpeningWallRuns } from './proSequence.js';
@@ -460,6 +461,11 @@ export function patchSurveyDocument(session, patch) {
   if (session?.frozenRevisionId && Object.prototype.hasOwnProperty.call(patch, 'datum')) {
     nextSession = invalidateFrozenDocument(nextSession, 'datum');
   }
+  if (Object.prototype.hasOwnProperty.call(patch, 'datum')) {
+    const before = JSON.stringify(current.datum || {});
+    const after = JSON.stringify(next.datum || {});
+    if (before !== after) nextSession = withStaleChecks(nextSession, DATUM_CHECK_IDS);
+  }
   return nextSession;
 }
 
@@ -708,12 +714,18 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       },
       ...target.map((step) => {
         const m = session.measures?.[step.id];
+        const blockedNa = step.blocksNa === true && (m?.notApplicable || m?.status === 'absent');
+        const dispensed = step.dispensed === true;
         return {
           id: step.id,
-          title: step.title,
-          ok: measureReadyForPlanning(m),
+          title: dispensed && step.reason ? `${step.title} — ${step.reason}` : step.title,
+          ok: dispensed ? true : blockedNa ? false : measureReadyForPlanning(m),
           stepId: step.id,
-          required: step.required !== false,
+          required: dispensed ? false : step.required !== false,
+          emptyIsAttention: step.emptyIsAttention !== false,
+          dispensed,
+          resolvedRequirement: step.resolvedRequirement || null,
+          stale: step.stale === true,
         };
       }),
       ...projectReviewWarnings(session).map((title, i) => ({
@@ -747,6 +759,19 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     const requiredOpen = items.filter(
       (item) => !item.ok && item.required !== false && item.id !== 'technical_review'
     ).length;
+    const readiness = stageReadiness(p, session.measures);
+    let summaryLine = planningReady
+      ? `Projeto ${p.name}: conferência de campo completa.`
+      : fieldComplete
+        ? `Projeto ${p.name}: coleta de campo completa; pendências críticas impedem aprovação/planejamento.`
+        : `Projeto ${p.name}: ${requiredOpen} pendência(s) de campo/referência${
+            recommendedOpen ? ` · ${recommendedOpen} recomendação(ões)` : ''
+          }.`;
+    if (readiness.adaptive && !readiness.allowsTechnicalConclusion) {
+      summaryLine = readiness.scopeDefined
+        ? `${summaryLine} Conclusão técnica com ressalvas. Isto não libera fabricação.`
+        : `Escopo parcialmente definido. ${summaryLine} Isto não libera fabricação.`;
+    }
     return {
       items,
       complete: fieldComplete,
@@ -754,13 +779,8 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
       status: /** @type {CompletenessStatus} */ (
         planningReady ? 'planning_ready' : fieldComplete ? 'field_complete' : 'draft'
       ),
-      summaryLine: planningReady
-        ? `Projeto ${p.name}: conferência de campo completa.`
-        : fieldComplete
-          ? `Projeto ${p.name}: coleta de campo completa; pendências críticas impedem aprovação/planejamento.`
-          : `Projeto ${p.name}: ${requiredOpen} pendência(s) de campo/referência${
-              recommendedOpen ? ` · ${recommendedOpen} recomendação(ões)` : ''
-            }.`,
+      summaryLine,
+      interventionReadiness: readiness,
     };
   }
   const measures = session?.measures || {};

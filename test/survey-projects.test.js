@@ -14,6 +14,7 @@ import {
   selectSurveyProject,
   restoreSurveyProject,
   updateSurveyProject,
+  applyIntervention,
   projectSteps,
   projectReviewWarnings,
   sharedMeasurementSignature,
@@ -203,7 +204,22 @@ test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam
   const added = addWidePhoto(s, { dataUrl: jpeg, fileName: 'ampla.jpg' });
   assert.equal(added.ok, true);
   s = added.session;
-  const skip = /_(3|diagonal_[ab]|flatness_[1-9]|pipe_pt_[1-3]_(x|y|width|depth))$/;
+  s = applyIntervention(s, {
+    placement: 'cavity',
+    installMethod: 'adjustable',
+    electrical: 'no',
+    components: [
+      {
+        id: 'box',
+        role: 'other',
+        support: 'wall',
+        edges: { left: 'near', right: 'near', top: 'fit', base: 'near' },
+      },
+    ],
+    baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
+  });
+  const skip =
+    /_(3|diagonal_[ab]|flatness_[1-9]|clearance_front|support_level|pipe_pt_[1-3]_(x|y|width|depth))$/;
   for (const step of projectSteps(s)) {
     if (skip.test(step.id)) {
       assert.equal(step.required, false, step.id);

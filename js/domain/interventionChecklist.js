@@ -1,0 +1,819 @@
+/**
+ * NT-ASB-LEV-001 — checklist adaptativo de parede e nicho.
+ * Nomes da nota, no que já existe:
+ *   InterventionContext → surveyProjects[].intervention
+ *   TaskDefinition / exigência resolvida → evaluateIntervention + projectSteps
+ *   Observation → session.measures (milímetros; zero não é ausência)
+ *   Verification desatualizada → intervention.staleChecks + staleAt
+ *   back_depth_* legado → intervention.legacyDepth[campo]
+ *     unclassified | cavity | surface
+ * Não sobe sessionSchemaVersion: a classe da profundidade cabe no projeto.
+ * A grade 3×3 e as diagonais continuam métodos; não são a obrigação universal.
+ * Não há ajuste de superfície por mínimos quadrados nesta entrega.
+ */
+
+const PLACEMENTS = ['overlay', 'cavity', 'mixed', 'unknown'];
+const ROLES = ['panel', 'low_cabinet', 'column', 'shelves', 'other'];
+const SUPPORTS = ['wall', 'floor', 'mixed', 'unknown'];
+const EDGES = ['free', 'near', 'fit', 'unknown'];
+const INSTALLS = [
+  'adjustable',
+  'direct_fix',
+  'glue',
+  'apparent_gap',
+  'site_scribe',
+  'precut',
+  'unknown',
+];
+const TRIS = ['yes', 'no', 'unknown'];
+const ACTIONS = ['keep', 'remove', 'alter', 'later'];
+const LEGACY_DEPTH = /^back_depth_(lower|upper)_(left|center|right)$/;
+
+export const SURFACE_CHECK_IDS = [
+  'surface_regularity',
+  ...Array.from({ length: 9 }, (_, i) => `flatness_${i + 1}`),
+];
+export const DATUM_CHECK_IDS = ['plumb', 'support_level', ...SURFACE_CHECK_IDS];
+
+const oneOf = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+const cleanId = (value) =>
+  typeof value === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(value) ? value : '';
+
+/** @returns {'true'|'false'|'unknown'} */
+export function triAnd(values) {
+  let unknown = false;
+  for (const value of values || []) {
+    if (value === false || value === 'false') return 'false';
+    if (value !== true && value !== 'true') unknown = true;
+  }
+  return unknown ? 'unknown' : 'true';
+}
+
+/** @returns {'true'|'false'|'unknown'} */
+export function triOr(values) {
+  let unknown = false;
+  for (const value of values || []) {
+    if (value === true || value === 'true') return 'true';
+    if (value !== false && value !== 'false') unknown = true;
+  }
+  return unknown ? 'unknown' : 'false';
+}
+
+export function normalizeIntervention(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const components = [];
+  const rawComponents = Array.isArray(raw.components) ? raw.components.slice(0, 12) : [];
+  for (const item of rawComponents) {
+    if (!item || typeof item !== 'object') continue;
+    const edges = item.edges && typeof item.edges === 'object' ? item.edges : {};
+    components.push({
+      id: cleanId(item.id) || `c${components.length + 1}`,
+      role: oneOf(item.role, ROLES, 'other'),
+      support: oneOf(item.support, SUPPORTS, 'unknown'),
+      label: typeof item.label === 'string' ? item.label.trim().slice(0, 80) : '',
+      edges: {
+        left: oneOf(edges.left, EDGES, 'unknown'),
+        right: oneOf(edges.right, EDGES, 'unknown'),
+        top: oneOf(edges.top, EDGES, 'unknown'),
+        base: oneOf(edges.base, EDGES, 'unknown'),
+      },
+    });
+  }
+  const bb = raw.baseboard && typeof raw.baseboard === 'object' ? raw.baseboard : {};
+  const legacyDepth = {};
+  const legacyIn = raw.legacyDepth && typeof raw.legacyDepth === 'object' ? raw.legacyDepth : {};
+  for (const [key, value] of Object.entries(legacyIn)) {
+    if (!LEGACY_DEPTH.test(key)) continue;
+    if (value === 'unclassified' || value === 'cavity' || value === 'surface')
+      legacyDepth[key] = value;
+  }
+  const staleChecks = Array.isArray(raw.staleChecks)
+    ? [...new Set(raw.staleChecks.filter((id) => typeof id === 'string' && id.length < 80))].slice(
+        0,
+        40
+      )
+    : [];
+  return {
+    placement: oneOf(raw.placement, PLACEMENTS, 'unknown'),
+    installMethod: oneOf(raw.installMethod, INSTALLS, 'unknown'),
+    electrical: oneOf(raw.electrical, TRIS, 'unknown'),
+    depthMeaning:
+      raw.depthMeaning === 'surface' || raw.depthMeaning === 'cavity' ? raw.depthMeaning : null,
+    components,
+    baseboard: {
+      present: oneOf(bb.present, TRIS, 'unknown'),
+      action: ACTIONS.includes(bb.action) ? bb.action : null,
+      interference: oneOf(bb.interference, TRIS, 'unknown'),
+    },
+    legacyDepth,
+    staleChecks,
+    staleAt: typeof raw.staleAt === 'string' ? raw.staleAt : '',
+    referenceFrameId:
+      typeof raw.referenceFrameId === 'string' ? raw.referenceFrameId.slice(0, 40) : '',
+  };
+}
+
+export function mergeIntervention(prev, patch = {}) {
+  const base = normalizeIntervention(prev) || normalizeIntervention({});
+  const nextRaw = {
+    ...base,
+    ...patch,
+    baseboard: { ...base.baseboard, ...(patch.baseboard || {}) },
+    components: Object.prototype.hasOwnProperty.call(patch, 'components')
+      ? patch.components
+      : base.components,
+    legacyDepth: { ...base.legacyDepth, ...(patch.legacyDepth || {}) },
+    staleChecks: base.staleChecks,
+    staleAt: base.staleAt,
+    referenceFrameId: base.referenceFrameId,
+  };
+  let next = normalizeIntervention(nextRaw);
+  const methodChanged =
+    Object.prototype.hasOwnProperty.call(patch, 'installMethod') &&
+    base.installMethod !== 'unknown' &&
+    next.installMethod !== base.installMethod;
+  const supportChanged =
+    Object.prototype.hasOwnProperty.call(patch, 'components') &&
+    base.components.some((c) => c.support !== 'unknown') &&
+    JSON.stringify(base.components.map((c) => [c.id, c.support])) !==
+      JSON.stringify(next.components.map((c) => [c.id, c.support]));
+  if (methodChanged || supportChanged) {
+    const stale = [...next.staleChecks];
+    if (methodChanged) stale.push(...SURFACE_CHECK_IDS);
+    if (supportChanged) stale.push('support_level');
+    next = {
+      ...next,
+      staleChecks: [...new Set(stale)],
+      staleAt: new Date().toISOString(),
+    };
+  }
+  return next;
+}
+
+function relevantComponents(ctx) {
+  return ctx.components.filter((c) => c.role !== 'shelves');
+}
+
+/** @returns {'yes'|'no'|'unknown'} */
+function meetingState(components, pick) {
+  if (!components.length) return 'unknown';
+  let meet = false;
+  let unknown = false;
+  for (const component of components) {
+    for (const value of pick(component)) {
+      if (value === 'near' || value === 'fit') meet = true;
+      else if (value !== 'free') unknown = true;
+    }
+  }
+  if (meet) return 'yes';
+  if (unknown) return 'unknown';
+  return 'no';
+}
+
+function supportState(components) {
+  if (!components.length) return 'unknown';
+  let floor = false;
+  let unknown = false;
+  let wall = false;
+  for (const component of components) {
+    if (component.support === 'floor' || component.support === 'mixed') floor = true;
+    else if (component.support === 'wall') wall = true;
+    else unknown = true;
+  }
+  if (floor) return 'floor';
+  if (unknown) return 'unknown';
+  if (wall) return 'wall';
+  return 'unknown';
+}
+
+function decision(partial) {
+  return {
+    ruleId: partial.ruleId,
+    ruleVersion: 1,
+    catalogRequirement: partial.catalogRequirement,
+    resolvedRequirement: partial.resolvedRequirement,
+    required: partial.required === true,
+    countsInProgress: partial.countsInProgress !== false,
+    dispensed: partial.dispensed === true,
+    reason: partial.reason,
+    stale: false,
+    blocksNa: partial.blocksNa === true,
+    blocksConclusion: partial.blocksConclusion === true,
+    emptyIsAttention: false,
+    progressGroup: partial.progressGroup || null,
+  };
+}
+
+const req = (ruleId, reason, extra = {}) =>
+  decision({
+    ruleId,
+    catalogRequirement: extra.catalog || 'required',
+    resolvedRequirement: 'required',
+    required: true,
+    reason,
+    blocksNa: true,
+    progressGroup: extra.progressGroup || null,
+  });
+const recommended = (ruleId, reason, extra = {}) =>
+  decision({
+    ruleId,
+    catalogRequirement: 'recommended',
+    resolvedRequirement: 'recommended',
+    required: false,
+    countsInProgress: false,
+    reason,
+    progressGroup: extra.progressGroup || null,
+  });
+const na = (ruleId, reason) =>
+  decision({
+    ruleId,
+    catalogRequirement: 'conditional',
+    resolvedRequirement: 'not_applicable',
+    required: false,
+    countsInProgress: false,
+    dispensed: true,
+    reason,
+  });
+const confirm = (ruleId, reason) =>
+  decision({
+    ruleId,
+    catalogRequirement: 'conditional',
+    resolvedRequirement: 'confirm',
+    required: false,
+    countsInProgress: false,
+    blocksConclusion: true,
+    reason,
+  });
+
+function bandDecision(state, index, axis) {
+  const third = index === 3;
+  if (third) {
+    return recommended(
+      `nt-lev.${axis}.station3`,
+      'Terceira estação de amostragem. Continua disponível e não entra no obrigatório.'
+    );
+  }
+  if (state === 'yes') {
+    return req(
+      `nt-lev.${axis}.band`,
+      axis === 'width'
+        ? 'Limites laterais do trecho: largura nesta faixa, com a posição real.'
+        : 'Encontro com o teto ou limite superior neste componente: altura nesta posição.'
+    );
+  }
+  if (state === 'no') {
+    if (index === 1) {
+      return req(
+        `nt-lev.${axis}.occupied`,
+        axis === 'width'
+          ? 'Bordas livres: só a largura da região ocupada, não três faixas do cômodo.'
+          : 'Topo livre: altura da intervenção, não três alturas piso-teto.'
+      );
+    }
+    return recommended(
+      `nt-lev.${axis}.extra`,
+      axis === 'width'
+        ? 'Faixa extra. Bordas livres não exigem três larguras.'
+        : 'Posição extra. Topo livre não exige três alturas integrais.'
+    );
+  }
+  return confirm(
+    `nt-lev.${axis}.unknown`,
+    axis === 'width'
+      ? 'Confirmar quais bordas encontram a obra antes de exigir as faixas de largura.'
+      : 'Confirmar se algum componente encontra o teto antes de exigir as alturas.'
+  );
+}
+
+function baseboardDecision(bb) {
+  if (bb.present === 'no') return na('nt-lev.baseboard', 'Ausência de rodapé confirmada.');
+  if (bb.interference === 'no')
+    return na('nt-lev.baseboard', 'Ausência de interferência do rodapé confirmada.');
+  if (bb.action === 'remove' || bb.action === 'later') {
+    return confirm(
+      'nt-lev.baseboard',
+      'Remoção planejada não é remoção executada. Conferir o rodapé antes da instalação.'
+    );
+  }
+  const keep =
+    triAnd([
+      bb.present === 'yes' ? 'true' : bb.present === 'no' ? 'false' : 'unknown',
+      bb.action === 'keep' ? 'true' : 'unknown',
+      bb.interference === 'yes' ? 'true' : bb.interference === 'no' ? 'false' : 'unknown',
+    ]) === 'true';
+  if (keep)
+    return req('nt-lev.baseboard', 'O rodapé permanece e interfere no componente.', {
+      catalog: 'conditional',
+    });
+  return confirm('nt-lev.baseboard', 'Confirmar se o rodapé permanece e interfere.');
+}
+
+function checkStale(project, key, measures) {
+  const intervention = project?.intervention;
+  const ids = intervention?.staleChecks || [];
+  const surface = key === 'surface_regularity' || String(key).startsWith('flatness_');
+  const listed = ids.includes(key) || (surface && ids.includes('surface_regularity'));
+  if (!listed) return false;
+  const at = intervention?.staleAt || '';
+  const entry = measures?.[`target_${project.id}_${key}`];
+  if (entry?.updatedAt && at && String(entry.updatedAt) > at) return false;
+  return true;
+}
+
+/**
+ * @param {{ kind?: string, id?: string, intervention?: object }|null|undefined} project
+ * @param {Record<string, { updatedAt?: string }>|null} [measures]
+ */
+export function evaluateIntervention(project, measures = null) {
+  const adaptive = project?.kind === 'wall' || project?.kind === 'niche';
+  if (!adaptive) {
+    return {
+      adaptive: false,
+      decisions: {},
+      scopeDefined: true,
+      allowsTechnicalConclusion: true,
+      fabricationRelease: false,
+      scopeQuestion: null,
+      staleChecks: [],
+    };
+  }
+  const ctx = normalizeIntervention(project.intervention) || normalizeIntervention({});
+  const parts = relevantComponents(ctx);
+  const sides = meetingState(parts, (c) => [c.edges.left, c.edges.right]);
+  const top = meetingState(parts, (c) => [c.edges.top]);
+  const support = supportState(parts);
+  const cavity = ctx.placement === 'cavity' || ctx.placement === 'mixed';
+  const overlay = ctx.placement === 'overlay' || ctx.placement === 'mixed';
+  /** @type {Record<string, ReturnType<typeof decision>>} */
+  const decisions = {};
+
+  if (ctx.placement === 'unknown') {
+    decisions.placement = confirm(
+      'nt-lev.placement',
+      'Onde a intervenção será instalada? À frente da parede, dentro de um vão, ou uma combinação. Nichos do móvel não respondem esta pergunta.'
+    );
+  }
+
+  for (const [axis, count] of [
+    ['width', 3],
+    ['height', 3],
+  ]) {
+    const state = axis === 'width' ? sides : top;
+    for (let i = 1; i <= count; i++) decisions[`${axis}_${i}`] = bandDecision(state, i, axis);
+  }
+
+  if (project.kind === 'niche') {
+    for (let i = 1; i <= 3; i++) {
+      if (i === 3) {
+        decisions.depth_3 = recommended(
+          'nt-lev.depth.station3',
+          'Terceira profundidade livre. Não entra no obrigatório.'
+        );
+      } else if (cavity) {
+        decisions[`depth_${i}`] = req(
+          'nt-lev.depth',
+          'Vão confirmado: profundidade livre nesta posição.'
+        );
+      } else if (ctx.placement === 'overlay') {
+        decisions[`depth_${i}`] = na(
+          'nt-lev.depth',
+          'Sobreposição sem cavidade: profundidade livre de vão não se aplica.'
+        );
+      } else {
+        decisions[`depth_${i}`] = confirm(
+          'nt-lev.depth',
+          'Confirmar se existe cavidade antes de exigir profundidade livre.'
+        );
+      }
+    }
+  }
+
+  const gridReason =
+    ctx.installMethod === 'glue'
+      ? 'Colagem direta pede detalhar a superfície. A grade 3×3 continua opcional.'
+      : 'A conferência de regularidade é obrigatória no piloto. A grade 3×3 não é o método obrigatório.';
+  if (ctx.placement === 'unknown') {
+    decisions.surface_regularity = confirm('nt-lev.surface', gridReason);
+  } else {
+    decisions.surface_regularity = req('nt-lev.surface', gridReason, { progressGroup: 'surface' });
+  }
+  for (let cell = 1; cell <= 9; cell++) {
+    decisions[`flatness_${cell}`] = recommended('nt-lev.flatness', gridReason, {
+      progressGroup: 'surface',
+    });
+  }
+
+  for (const band of ['lower', 'upper']) {
+    for (const side of ['left', 'center', 'right']) {
+      const key = `back_depth_${band}_${side}`;
+      if (cavity) {
+        decisions[key] = req(
+          'nt-lev.back_depth',
+          'Vão arquitetônico confirmado: profundidade de fundo nesta estação.'
+        );
+      } else if (ctx.placement === 'overlay') {
+        decisions[key] = na(
+          'nt-lev.back_depth',
+          'Parede sobreposta sem cavidade. Profundidade de vão não se aplica. Nichos do móvel não ativam esta medida.'
+        );
+      } else {
+        decisions[key] = confirm(
+          'nt-lev.back_depth',
+          'Confirmar se a intervenção entra num vão. Nichos do móvel não ativam profundidade de fundo.'
+        );
+      }
+    }
+  }
+
+  decisions.diagonal_a = recommended(
+    'nt-lev.diagonal',
+    'Diagonal é um método de conferência. Diagonais iguais não aprovam esquadro.'
+  );
+  decisions.diagonal_b = recommended(
+    'nt-lev.diagonal',
+    'Use os mesmos limites da outra diagonal. Não é obrigação universal.'
+  );
+  decisions.plumb =
+    ctx.placement === 'unknown'
+      ? confirm('nt-lev.plumb', 'Confirmar o contexto antes de cobrar o prumo como conclusão.')
+      : req('nt-lev.plumb', 'Prumo da região crítica: posição, intervalo, sentido e referência.');
+
+  const board = baseboardDecision(ctx.baseboard);
+  decisions.baseboard_height = board;
+  decisions.baseboard_depth = { ...board, ruleId: 'nt-lev.baseboard' };
+
+  if (overlay) {
+    decisions.clearance_front = req(
+      'nt-lev.clearance',
+      'Móvel que avança no ambiente: distância até o obstáculo que limita o uso.'
+    );
+  } else if (ctx.placement === 'cavity') {
+    decisions.clearance_front = recommended(
+      'nt-lev.clearance',
+      'Vão interno: o espaço à frente fica recomendável, não obrigatório.'
+    );
+  } else {
+    decisions.clearance_front = confirm(
+      'nt-lev.clearance',
+      'Confirmar se o móvel avança no ambiente antes de exigir o espaço à frente.'
+    );
+  }
+
+  if (support === 'floor') {
+    decisions.support_level = req(
+      'nt-lev.support',
+      'Há componente no piso: nível nos apoios dessa interface, não uma grade universal.'
+    );
+  } else if (support === 'wall') {
+    decisions.support_level = na('nt-lev.support', 'Nenhum componente confirmado no piso.');
+  } else {
+    decisions.support_level = confirm(
+      'nt-lev.support',
+      'Confirmar como cada parte é sustentada. Apoio no piso de um componente não torna o painel apoiado.'
+    );
+  }
+
+  if (ctx.electrical === 'unknown') {
+    decisions.electrical_points = confirm(
+      'nt-lev.electrical',
+      'Confirmar se há pontos elétricos afetados. Não concluir pela aparência da foto.'
+    );
+  } else if (ctx.electrical === 'no') {
+    decisions.electrical_points = na(
+      'nt-lev.electrical',
+      'Sem pontos elétricos afetados, confirmado.'
+    );
+  } else {
+    decisions.electrical_points = confirm(
+      'nt-lev.electrical',
+      'Há pontos afetados: registrar posição, espelho e função conhecida ou não identificada.'
+    );
+  }
+
+  for (const [key, row] of Object.entries(decisions)) {
+    row.stale = checkStale(project, key, measures);
+  }
+  const staleChecks = Object.entries(decisions)
+    .filter(([, row]) => row.stale)
+    .map(([key]) => key);
+  const blocking = Object.values(decisions).some((row) => row.blocksConclusion && !row.dispensed);
+  const scopeDefined = ctx.placement !== 'unknown' && !blocking;
+  const allowsTechnicalConclusion = scopeDefined && staleChecks.length === 0;
+  let scopeQuestion = null;
+  if (ctx.placement === 'unknown') scopeQuestion = decisions.placement.reason;
+  else if (sides === 'unknown') scopeQuestion = decisions.width_1.reason;
+  else if (top === 'unknown') scopeQuestion = decisions.height_1.reason;
+  else if (decisions.baseboard_height.resolvedRequirement === 'confirm')
+    scopeQuestion = decisions.baseboard_height.reason;
+  else if (decisions.support_level.resolvedRequirement === 'confirm')
+    scopeQuestion = decisions.support_level.reason;
+  else if (decisions.electrical_points.resolvedRequirement === 'confirm')
+    scopeQuestion = decisions.electrical_points.reason;
+
+  return {
+    adaptive: true,
+    decisions,
+    scopeDefined,
+    allowsTechnicalConclusion,
+    fabricationRelease: false,
+    scopeQuestion,
+    staleChecks,
+  };
+}
+
+export function stageReadiness(project, measures = null) {
+  return evaluateIntervention(project, measures);
+}
+
+export function interventionReportLines(project, measures = null) {
+  const ready = stageReadiness(project, measures);
+  if (!ready.adaptive) return [];
+  const lines = [
+    'Checklist adaptativo: a conclusão vale para as regiões e os métodos registrados. Isto não libera fabricação.',
+  ];
+  if (!ready.allowsTechnicalConclusion) {
+    lines.push(
+      ready.scopeDefined
+        ? 'Há verificação desatualizada ou condição pendente. A conclusão técnica fica com ressalvas.'
+        : 'Escopo parcialmente definido.'
+    );
+  }
+  if (ready.scopeQuestion) lines.push(ready.scopeQuestion);
+  return lines;
+}
+
+export function legacyDepthReuse(project, field) {
+  const klass = project?.intervention?.legacyDepth?.[field];
+  if (klass === 'cavity' || klass === 'surface') return { reuse: true, as: klass };
+  return { reuse: false, as: klass === 'unclassified' ? 'unclassified' : null };
+}
+
+/**
+ * Marca back_depth_* sem sentido físico. Não altera milímetros nem duplica ids.
+ * @param {object} session
+ */
+export function classifyLegacyDepths(session) {
+  if (!session || typeof session !== 'object') return session;
+  const projects = Array.isArray(session.surveyProjects) ? session.surveyProjects : null;
+  if (!projects) return session;
+  const measures = session.measures && typeof session.measures === 'object' ? session.measures : {};
+  let changed = false;
+  const surveyProjects = projects.map((project) => {
+    if (!project || (project.kind !== 'wall' && project.kind !== 'niche')) return project;
+    const prev =
+      project.intervention && typeof project.intervention === 'object' ? project.intervention : {};
+    const legacy = {
+      ...(prev.legacyDepth && typeof prev.legacyDepth === 'object' ? prev.legacyDepth : {}),
+    };
+    let local = false;
+    const prefix = `target_${project.id}_`;
+    for (const key of Object.keys(measures)) {
+      if (!key.startsWith(prefix)) continue;
+      const field = key.slice(prefix.length);
+      if (!LEGACY_DEPTH.test(field)) continue;
+      if (
+        legacy[field] === 'unclassified' ||
+        legacy[field] === 'cavity' ||
+        legacy[field] === 'surface'
+      )
+        continue;
+      if (prev.placement === 'cavity' || prev.placement === 'mixed') legacy[field] = 'cavity';
+      else if (prev.placement === 'overlay' && prev.depthMeaning === 'surface')
+        legacy[field] = 'surface';
+      else legacy[field] = 'unclassified';
+      local = true;
+    }
+    if (!local) return project;
+    changed = true;
+    return { ...project, intervention: { ...prev, legacyDepth: legacy } };
+  });
+  if (!changed) return session;
+  return { ...session, surveyProjects };
+}
+
+export function withStaleChecks(session, ids, frameId = '') {
+  if (!session || !Array.isArray(session.surveyProjects)) return session;
+  let changed = false;
+  const stamp = new Date().toISOString();
+  const surveyProjects = session.surveyProjects.map((project) => {
+    if (!project?.intervention) return project;
+    if (project.kind !== 'wall' && project.kind !== 'niche') return project;
+    const prev = Array.isArray(project.intervention.staleChecks)
+      ? project.intervention.staleChecks
+      : [];
+    const staleChecks = [...new Set([...prev, ...ids])];
+    const referenceFrameId = frameId || project.intervention.referenceFrameId || '';
+    if (
+      staleChecks.length === prev.length &&
+      referenceFrameId === (project.intervention.referenceFrameId || '')
+    ) {
+      return project;
+    }
+    changed = true;
+    return {
+      ...project,
+      intervention: { ...project.intervention, staleChecks, staleAt: stamp, referenceFrameId },
+    };
+  });
+  if (!changed) return session;
+  return { ...session, surveyProjects };
+}
+
+export function separateReferenceFrame(session) {
+  const frameId = `frame_${Date.now().toString(36)}`;
+  return withStaleChecks(session, DATUM_CHECK_IDS, frameId);
+}
+
+export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
+  if (step?.dispensed) return { kind: 'note', label: 'Dispensado' };
+  if (state === 'ok') return { kind: 'ok', label: 'OK' };
+  if (state === 'absent') return { kind: 'absent', label: 'N/A' };
+  if (state === 'recollect') return { kind: 'recollect', label: 'Recoleta' };
+  if (state === 'partial') return { kind: 'partial', label: 'Parcial' };
+  if (step?.resolvedRequirement === 'confirm') return { kind: 'note', label: 'Confirmar' };
+  if (step?.required === false && step.emptyIsAttention === false)
+    return { kind: 'note', label: 'Recomendável' };
+  if (step?.required === false) return { kind: 'attention', label: 'Atenção' };
+  return { kind: 'missing', label: pendingLabel };
+}
+
+export function repeatedReadingSummary(readings, criterionMm = null) {
+  const valid = (Array.isArray(readings) ? readings : []).filter(
+    (n) => typeof n === 'number' && Number.isFinite(n)
+  );
+  if (!valid.length)
+    return { medianMm: null, amplitudeMm: null, approved: null, inconclusive: true };
+  const sorted = [...valid].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  const medianMm = sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  const amplitudeMm = Math.max(...valid) - Math.min(...valid);
+  const approved =
+    typeof criterionMm === 'number' && Number.isFinite(criterionMm)
+      ? amplitudeMm <= criterionMm
+      : null;
+  return { medianMm, amplitudeMm, approved, inconclusive: approved == null };
+}
+
+export function fitWidthFromStations(widths) {
+  const valid = (Array.isArray(widths) ? widths : []).filter(
+    (n) => typeof n === 'number' && Number.isFinite(n)
+  );
+  if (!valid.length) return { minObservedMm: null, averagedMm: null };
+  return {
+    minObservedMm: Math.min(...valid),
+    averagedMm: null,
+    reason: 'Posições diferentes não viram média de encaixe.',
+  };
+}
+
+export function sampledWidthEnvelope(input) {
+  const samples = Array.isArray(input?.samples) ? input.samples : [];
+  if (!samples.length) return { ok: false, minObservedMm: null, envelopeMm: null };
+  const widths = samples
+    .map((s) =>
+      Number.isFinite(s.widthMm)
+        ? s.widthMm
+        : Number.isFinite(s.leftMm) && Number.isFinite(s.rightMm)
+          ? s.rightMm - s.leftMm
+          : null
+    )
+    .filter((n) => Number.isFinite(n));
+  const minObservedMm = widths.length ? Math.min(...widths) : null;
+  const coords = samples.every((s) => Number.isFinite(s.leftMm) && Number.isFinite(s.rightMm));
+  if (!coords) return { ok: false, minObservedMm, envelopeMm: null };
+  const envelopeMm =
+    Math.min(...samples.map((s) => s.rightMm)) - Math.max(...samples.map((s) => s.leftMm));
+  return { ok: true, minObservedMm, envelopeMm };
+}
+
+export function circulationClearance({ obstacleMm, closedProjectionMm, openProjectionMm } = {}) {
+  if (![obstacleMm, closedProjectionMm, openProjectionMm].every((n) => Number.isFinite(n))) {
+    return { ok: false, closedMm: null, openMm: null, countedProjectionTwice: false };
+  }
+  return {
+    ok: true,
+    closedMm: obstacleMm - closedProjectionMm,
+    openMm: obstacleMm - openProjectionMm,
+    countedProjectionTwice: false,
+  };
+}
+
+export function diagonalSquareVerdict({ aMm, bMm } = {}) {
+  const equal = Number.isFinite(aMm) && Number.isFinite(bMm) && aMm === bMm;
+  return {
+    equal,
+    approvesSquare: false,
+    reason: 'Diagonais iguais não aprovam esquadro de um quadrilátero.',
+  };
+}
+
+export function zSpanVerdict(zValues) {
+  const values = (Array.isArray(zValues) ? zValues : []).filter((n) => Number.isFinite(n));
+  if (values.length < 2) return { spanMm: null, labeledFlatness: false, inconclusive: true };
+  return {
+    spanMm: Math.max(...values) - Math.min(...values),
+    labeledFlatness: false,
+    inconclusive: false,
+    reason: 'Variação de afastamento pode incluir inclinação. Não é planicidade.',
+  };
+}
+
+export function plumbVerdict({ zTopMm, zBottomMm, verticalMm, reference } = {}) {
+  if (
+    !Number.isFinite(verticalMm) ||
+    verticalMm <= 0 ||
+    !reference ||
+    !Number.isFinite(zTopMm) ||
+    !Number.isFinite(zBottomMm)
+  ) {
+    return { inconclusive: true, ok: false, deltaMm: null };
+  }
+  const deltaMm = zTopMm - zBottomMm;
+  return {
+    inconclusive: false,
+    ok: false,
+    deltaMm,
+    mmPerM: (1000 * deltaMm) / verticalMm,
+    approved: null,
+  };
+}
+
+export function materialLoadVerdict(material) {
+  return {
+    material: typeof material === 'string' ? material : null,
+    infersCapacity: false,
+    infersFastener: false,
+    reason: 'A categoria do material não define carga nem fixador.',
+  };
+}
+
+export function toleranceVerdict(valueMm, criterionMm) {
+  if (typeof valueMm !== 'number' || !Number.isFinite(valueMm)) {
+    return { recorded: false, inconclusive: true, approved: null, valueMm: null };
+  }
+  if (typeof criterionMm !== 'number' || !Number.isFinite(criterionMm)) {
+    return { recorded: true, inconclusive: true, approved: null, valueMm };
+  }
+  return {
+    recorded: true,
+    inconclusive: false,
+    approved: Math.abs(valueMm) <= criterionMm,
+    valueMm,
+  };
+}
+
+export function predictedOpeningHeight({ currentMm, floorRiseMm, ceilingDropMm } = {}) {
+  const current = Number.isFinite(currentMm) ? currentMm : null;
+  if (![currentMm, floorRiseMm, ceilingDropMm].every((n) => Number.isFinite(n))) {
+    return { currentMm: current, predictedMm: null, separate: true };
+  }
+  return {
+    currentMm,
+    predictedMm: currentMm - floorRiseMm - ceilingDropMm,
+    separate: true,
+  };
+}
+
+export function imageUvToMm() {
+  return {
+    mm: null,
+    reason: 'Coordenadas de imagem não viram milímetros sem calibração e método próprios.',
+  };
+}
+
+export function swingCollisionVerdict() {
+  return {
+    approved: false,
+    reason: 'A distância frontal não aprova ausência de colisão de uma porta de giro.',
+  };
+}
+
+export function deviationRecordStatus(value) {
+  if (value == null) return 'unrecorded';
+  if (value === 0) return 'recorded_zero';
+  return 'recorded';
+}
+
+export function exportInterventionChecks(facts = {}) {
+  const f = facts && typeof facts === 'object' ? facts : {};
+  return {
+    repeated: repeatedReadingSummary(f.repeatedMm, f.repeatedCriterionMm),
+    stations: fitWidthFromStations(f.stationWidthsMm),
+    envelope: sampledWidthEnvelope(f.envelope),
+    circulation: circulationClearance(f.circulation || {}),
+    diagonals: diagonalSquareVerdict(f.diagonals || {}),
+    flatness: zSpanVerdict(f.zMm),
+    plumb: plumbVerdict(f.plumb || {}),
+    material: materialLoadVerdict(f.material),
+    tolerance: toleranceVerdict(f.observedMm, f.toleranceCriterionMm),
+    futureHeight: predictedOpeningHeight(f.futureHeight || {}),
+    image: imageUvToMm(f.image),
+    swing: swingCollisionVerdict(),
+    deviation: {
+      missing: deviationRecordStatus(null),
+      zero: deviationRecordStatus(0),
+    },
+    fabricationRelease: false,
+    leastSquaresFlatness: false,
+  };
+}

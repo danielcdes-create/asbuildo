@@ -2,6 +2,7 @@ import { restoreLocalMedia } from './localMediaCodec.js';
 import { normalizeCanonicalMeasureFields } from './sessionMeasures.js';
 import { normalizeSurveyPoints, normalizeSurveyPointConflicts } from './surveyPoints.js';
 import { normalizeProjectState } from './surveyProjects.js';
+import { classifyLegacyDepths } from './interventionChecklist.js';
 import { normalizeGuideViewMode } from './sessionStages.js';
 import {
   BASIC_DESCRIPTION_MAX,
@@ -440,6 +441,17 @@ export function migrateSessionSchema(raw) {
       fixed: true,
     });
     version = SESSION_SCHEMA_VERSION;
+  }
+  const classified = classifyLegacyDepths(session);
+  if (classified !== session) {
+    session = classified;
+    findings.push({
+      code: 'legacy_depth_classified',
+      severity: 'info',
+      message:
+        'Profundidade de fundo legada sem sentido físico confirmado ficou como não classificada. O valor em milímetros foi preservado.',
+      fixed: true,
+    });
   }
   return { session, from, to: version, findings };
 }

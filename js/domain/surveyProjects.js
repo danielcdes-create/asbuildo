@@ -1,5 +1,10 @@
 import { surveyProjectText } from './surveyProjectI18n.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
+import {
+  evaluateIntervention,
+  mergeIntervention,
+  normalizeIntervention,
+} from './interventionChecklist.js';
 /** Projects are purposes within a location. The session owns the physical evidence.
  * IDs, never names or list positions, own project measurements. Room geometry is shared.
  */
@@ -66,6 +71,8 @@ export function normalizeProjectState(source = {}) {
             : undefined,
       currentStepId: clean(raw.currentStepId, 200) || null,
     };
+    const intervention = normalizeIntervention(raw.intervention);
+    if (intervention) p.intervention = intervention;
     const old = byId.get(p.id);
     if (!old || p.updatedAt >= old.updatedAt) byId.set(p.id, p);
   }
@@ -94,6 +101,26 @@ const RECOMMENDED_PROJECT_FIELD =
 
 export function isRequiredProjectField(key) {
   return !RECOMMENDED_PROJECT_FIELD.test(String(key || ''));
+}
+
+/** Contexto confirmado da intervenção. Não altera leituras já gravadas. */
+export function applyIntervention(session, patch = {}) {
+  const p = activeSurveyProject(session);
+  if (!p || (p.kind !== 'wall' && p.kind !== 'niche')) return session;
+  return updateSurveyProject(session, { intervention: mergeIntervention(p.intervention, patch) });
+}
+
+/** Sugestão externa só entra com confirmação e nunca escreve milímetros. */
+export function applySuggestedIntervention(session, patch = {}, opts = {}) {
+  if (opts.confirmed !== true) {
+    return {
+      session,
+      applied: false,
+      reason: 'Sugestão da IA exige confirmação e não altera leituras.',
+    };
+  }
+  const next = applyIntervention(session, patch);
+  return { session: next, applied: true, measures: next.measures };
 }
 
 export function updateSurveyProject(session, patch) {
@@ -282,6 +309,8 @@ export function projectReviewWarnings(session) {
 export function projectSteps(session, project = null) {
   const p = project || activeSurveyProject(session);
   if (!p || p.kind === 'room') return project ? [] : null;
+  const adaptive = p.kind === 'wall' || p.kind === 'niche';
+  const evaluation = adaptive ? evaluateIntervention(p, session?.measures || null) : null;
   const fields = [];
   const add = (key, title, how) => fields.push([key, title, how]);
   const triple = (key, title, positions) =>
@@ -361,7 +390,28 @@ export function projectSteps(session, project = null) {
       'Altura do rodapé',
       'Do piso acabado ao topo do rodapé. Se não houver, marque N/A.'
     );
-    add('baseboard_depth', 'Projeção do rodapé', 'Da face da parede até a borda do rodapé.');
+    add(
+      'baseboard_depth',
+      'Projeção do rodapé',
+      'Da face da parede até a borda do rodapé neste trecho.'
+    );
+  }
+  if (adaptive) {
+    add(
+      'clearance_front',
+      'Espaço à frente',
+      'Da referência na parede até a parte do obstáculo que limita o móvel e a circulação. Registre a direção.'
+    );
+    add(
+      'support_level',
+      'Nível dos apoios',
+      'Com a mesma referência horizontal, a altura do piso em cada apoio previsto, inclusive os dianteiros e traseiros.'
+    );
+    add(
+      'surface_regularity',
+      'Regularidade da área',
+      'Maior folga observada com régua rígida nas regiões de apoio, fixação e acabamento. A grade 3×3 é opcional e não substitui esta leitura.'
+    );
   }
   if (p.kind === 'sink') {
     triple('stone_underside', 'Altura até a face inferior da pedra', [
@@ -481,20 +531,36 @@ export function projectSteps(session, project = null) {
       );
     }
   }
-  return fields.map(([key, title, how]) => ({
-    id: projectMeasureId(p, key),
-    kind: 'measure',
-    section: p.name,
-    title,
-    how,
-    why: `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
-    toolTip:
-      'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo.',
-    unit: 'mm',
-    required: isRequiredProjectField(key),
-    defaultFace: 'int',
-    image: null,
-  }));
+  return fields.map(([key, title, how]) => {
+    const row = evaluation?.decisions?.[key];
+    const required = row ? row.required === true : isRequiredProjectField(key);
+    return {
+      id: projectMeasureId(p, key),
+      kind: 'measure',
+      section: p.name,
+      title,
+      how,
+      why: row?.reason
+        ? `Projeto: ${p.name}. ${row.reason}`
+        : `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
+      toolTip:
+        'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo. Coordenadas da imagem não viram milímetros.',
+      unit: 'mm',
+      required,
+      countsInProgress: row ? row.countsInProgress !== false : true,
+      dispensed: row?.dispensed === true,
+      reason: row?.reason || '',
+      ruleId: row?.ruleId || null,
+      catalogRequirement: row?.catalogRequirement || null,
+      resolvedRequirement: row?.resolvedRequirement || null,
+      stale: row?.stale === true,
+      blocksNa: row?.blocksNa === true,
+      emptyIsAttention: row ? row.emptyIsAttention === true : true,
+      progressGroup: row?.progressGroup || null,
+      defaultFace: 'int',
+      image: null,
+    };
+  });
 }
 
 /** Catálogo de auditoria/export: todos os alvos do local, inclusive arquivados. */

@@ -13,6 +13,7 @@ import {
 } from '../domain/session.js';
 import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
 import { infoTipPair } from './infoTips.js';
+import { collectionPresentation } from '../domain/interventionChecklist.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
  *  Em Modo Profissional viram pergunta "Tem X?" em vez de checklist obrigatório. */
@@ -82,15 +83,6 @@ export function preferredPresenceStepId(kind, sections, fallbackId) {
   return fallbackId;
 }
 
-const KIND_LABEL = {
-  missing: 'Pendente',
-  attention: 'Atenção',
-  recollect: 'Recoleta',
-  partial: 'Parcial',
-  ok: 'OK',
-  absent: 'N/A',
-};
-
 // Achado #8 da auditoria de fluidez: buildFullMeasureChecklist só cobre
 // kind==='measure' (correto — ela é sobre status de medida), então as
 // etapas de segurança/preparação (origem, sentido anti-horário, Int/Ext,
@@ -150,31 +142,61 @@ export function renderFreeGuideList(ctx) {
       </details>`
     : '';
 
+  const renderMeasureRow = (it, step, entry) => {
+    const presented = collectionPresentation(step, it.kind);
+    const value = it.kind === 'ok' && entry?.asBuiltMm != null ? fmt(entry.asBuiltMm) : '';
+    const extra =
+      step?.dispensed && step.reason
+        ? `<span class="free-guide-row-value">${escapeHtml(step.reason)}</span>`
+        : value
+          ? `<span class="free-guide-row-value">${escapeHtml(value)}</span>`
+          : '';
+    return `<li class="free-guide-row" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0">
+        <span class="tag tag-${presented.kind}">${escapeHtml(presented.label)}</span>
+        <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
+        ${extra}
+      </li>`;
+  };
+  const dispensed = [];
+  const recommended = [];
   const sectionsHtml = sections
     .map((sec) => {
-      const doneInSection = sec.items.filter(
-        (it) => it.kind === 'ok' || it.kind === 'absent'
-      ).length;
-      const rows = sec.items
-        .map((it) => {
-          const entry = session.measures[it.id];
-          const step = allSteps.find((s) => s.id === it.id);
-          const kind =
-            it.kind === 'missing' && step?.required === false ? 'attention' : it.kind;
-          const value = it.kind === 'ok' && entry?.asBuiltMm != null ? fmt(entry.asBuiltMm) : '';
-          return `<li class="free-guide-row" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0">
-        <span class="tag tag-${kind}">${KIND_LABEL[kind] || kind}</span>
-        <span class="free-guide-row-title">${escapeHtml(it.title)}</span>
-        ${value ? `<span class="free-guide-row-value">${escapeHtml(value)}</span>` : ''}
-      </li>`;
-        })
-        .join('');
+      const rows = [];
+      let shown = 0;
+      let doneInSection = 0;
+      for (const it of sec.items) {
+        const entry = session.measures[it.id];
+        const step = allSteps.find((s) => s.id === it.id);
+        const row = renderMeasureRow(it, step, entry);
+        if (step?.dispensed) {
+          dispensed.push(row);
+          continue;
+        }
+        if (
+          step?.required === false &&
+          step?.emptyIsAttention === false &&
+          step?.resolvedRequirement !== 'confirm'
+        ) {
+          recommended.push(row);
+          continue;
+        }
+        shown += 1;
+        if (it.kind === 'ok' || it.kind === 'absent') doneInSection += 1;
+        rows.push(row);
+      }
+      if (!shown) return '';
       return `<details class="free-guide-section"${openAttr}>
-        <summary>${escapeHtml(sec.section || 'Outros')} <span class="free-guide-section-count">(${doneInSection}/${sec.items.length})</span></summary>
-        <ul class="free-guide-list-items">${rows}</ul>
+        <summary>${escapeHtml(sec.section || 'Outros')} <span class="free-guide-section-count">(${doneInSection}/${shown})</span></summary>
+        <ul class="free-guide-list-items">${rows.join('')}</ul>
       </details>`;
     })
     .join('');
+  const recommendedHtml = recommended.length
+    ? `<details class="free-guide-section"><summary>Recomendável (${recommended.length})</summary><ul class="free-guide-list-items">${recommended.join('')}</ul></details>`
+    : '';
+  const dispensedHtml = dispensed.length
+    ? `<details class="free-guide-section"><summary>Itens dispensados e motivos (${dispensed.length})</summary><ul class="free-guide-list-items">${dispensed.join('')}</ul></details>`
+    : '';
 
   const emptyHtml = empty ? '<p class="help-rule">Nenhuma medida ativa neste escopo.</p>' : '';
   // Extras ficam todos no seletor "Adicionar medidas opcionais". A antiga
@@ -188,7 +210,9 @@ export function renderFreeGuideList(ctx) {
     emptyHtml +
     presenceHtml +
     (prerequisitesHost ? '' : prerequisitesHtml) +
-    (extrasReady ? sectionsHtml + renderAddElementPanel(ctx, escapeHtml) : '');
+    (extrasReady
+      ? sectionsHtml + recommendedHtml + dispensedHtml + renderAddElementPanel(ctx, escapeHtml)
+      : '');
 
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
   rowHosts.forEach((rowHost) =>
