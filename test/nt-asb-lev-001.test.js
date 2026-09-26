@@ -7,6 +7,7 @@ import {
   markMeasureUnmeasured,
   recordPointFunction,
   recordTripleMeasure,
+  setSessionSettings,
   SESSION_SCHEMA_VERSION,
 } from '../js/domain/session.js';
 import {
@@ -19,7 +20,10 @@ import {
 import { buildTradeCompleteness, patchSurveyDocument } from '../js/domain/surveyDocument.js';
 import { exportCadBimJson, exportHumanReport } from '../js/domain/export.js';
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
-import { measureProgressForSession } from '../js/app/sessionHelpers.js';
+import { measureProgressForSession, stepsForSession } from '../js/app/sessionHelpers.js';
+import { createAppStore } from '../js/app/store.js';
+import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { renderMeasureTradeExtras } from '../js/ui/guideView.js';
 import { parseUserLinear } from '../js/domain/units.js';
 import {
   collectionCountsAsDone,
@@ -514,6 +518,76 @@ test('faixa de largura e de altura guardam a posição real da estação', () =>
   assert.equal(again.find((step) => step.id === width.id).station.axis, 'height');
   assert.equal(again.find((step) => step.id === height.id).station.mm, 640);
   assert.equal(again.find((step) => step.id === height.id).station.axis, 'horizontal');
+});
+
+function stationFieldShown(session, stepId) {
+  const host = {
+    classList: { add() {}, remove() {}, toggle() {} },
+    innerHTML: '',
+  };
+  const step = projectSteps(session).find((item) => item.id === stepId);
+  renderMeasureTradeExtras(
+    (id) => (id === 'measure-trade-extras' ? host : null),
+    session,
+    step,
+    session.measures[stepId]
+  );
+  const match = host.innerHTML.match(/id="station-mm"[^>]*value="([^"]*)"/);
+  assert.ok(match, host.innerHTML);
+  return { value: match[1], html: host.innerHTML };
+}
+
+test('estação em centímetros sobrevive à segunda gravação do formulário', () => {
+  let s = setSessionSettings(
+    applyIntervention(wall(), {
+      placement: 'overlay',
+      installMethod: 'adjustable',
+      electrical: 'no',
+      components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
+      baseboard: { present: 'no', action: null, interference: 'no' },
+    }),
+    { unit: 'cm' }
+  );
+  const width = projectSteps(s).find((step) => step.id.endsWith('_width_1'));
+  s = { ...s, stage: 'guided_measure', currentStepId: width.id };
+  const stepIndex = stepsForSession(s).findIndex((step) => step.id === width.id);
+  const fields = {
+    r1: { value: '140' },
+    r2: { value: '140' },
+    r3: { value: '140' },
+    'measure-notes': { value: '' },
+    'station-mm': { value: '80' },
+  };
+  const store = createAppStore({ session: s, stepIndex });
+  const guide = createGuideMeasuresController(store, {
+    persist: () => ({ ok: true }),
+    $: (id) => fields[id] ?? null,
+  });
+  const first = guide.onSaveMeasure();
+  assert.equal(first.ok, true, first.reason || first.warnings?.join(' '));
+  let session = store.getState().session;
+  assert.equal(session.measures[width.id].asBuiltMm, 1400);
+  assert.equal(session.measures[width.id].stationMm, 800);
+  const shown = stationFieldShown(session, width.id);
+  assert.equal(shown.value, '80');
+  assert.match(shown.html, /Altura real desta estação \(cm\)/);
+  fields['station-mm'].value = shown.value;
+  const second = guide.onSaveMeasure();
+  assert.equal(second.ok, true, second.reason || second.warnings?.join(' '));
+  session = store.getState().session;
+  assert.equal(session.measures[width.id].stationMm, 800);
+  assert.equal(session.measures[width.id].asBuiltMm, 1400);
+  assert.equal(stationFieldShown(session, width.id).value, '80');
+  fields['station-mm'].value = '81,2';
+  const comma = guide.onSaveMeasure();
+  assert.equal(comma.ok, true);
+  session = store.getState().session;
+  assert.equal(session.measures[width.id].stationMm, 812);
+  const commaShown = stationFieldShown(session, width.id);
+  assert.equal(commaShown.value, '81,2');
+  fields['station-mm'].value = commaShown.value;
+  guide.onSaveMeasure();
+  assert.equal(store.getState().session.measures[width.id].stationMm, 812);
 });
 
 test('pontos elétricos afetados são uma coleta que se conclui', () => {

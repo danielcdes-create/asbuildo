@@ -197,7 +197,10 @@ export function createGuideMeasuresController(store, deps) {
     if (stationEl && stationEl.value.trim()) {
       const parsedStation = parseUserLinear(stationEl.value, state.session.settings);
       if (parsedStation.ok) stationPatch.stationMm = parsedStation.mm;
-      else stationWarnings.push('A posição da estação não entrou: use um número em milímetros.');
+      else
+        stationWarnings.push(
+          'A posição da estação não entrou: use um número na unidade do projeto.'
+        );
     }
     const {
       session: next,

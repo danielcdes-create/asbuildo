@@ -711,7 +711,7 @@ function escapeAttr(s) {
     .replace(/"/g, '&quot;');
 }
 
-function renderMeasureTradeExtras($, session, step, existing) {
+export function renderMeasureTradeExtras($, session, step, existing) {
   const host = $('measure-trade-extras');
   if (!host) return;
   const id = step?.id || '';
@@ -767,15 +767,17 @@ function renderMeasureTradeExtras($, session, step, existing) {
       </select>`);
   }
   if (step?.station?.axis) {
-    const cur = existing?.stationMm;
+    const unit = session.settings?.unit || 'mm';
     const label =
       step.station.axis === 'height'
-        ? 'Altura real desta estação (mm)'
-        : 'Posição horizontal real desta estação (mm)';
+        ? `Altura real desta estação (${unit})`
+        : `Posição horizontal real desta estação (${unit})`;
+    const shown = formatWorkUnitInput(existing?.stationMm, {
+      unit: session.settings?.unit,
+      locale: session.settings?.locale,
+    });
     bits.push(
-      `<label for="station-mm">${label}</label><input id="station-mm" inputmode="decimal" value="${
-        cur != null && Number.isFinite(Number(cur)) ? escapeAttr(String(cur)) : ''
-      }" />`
+      `<label for="station-mm">${escapeAttr(label)}</label><input id="station-mm" inputmode="decimal" value="${escapeAttr(shown)}" />`
     );
   }
   if (/_electrical_function$/.test(id)) {
