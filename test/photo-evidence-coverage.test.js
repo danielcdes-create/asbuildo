@@ -30,6 +30,28 @@ test('cobertura distingue restrição sem prova, recomendação e etapa coberta'
   assert.equal(report.rows.find((row) => row.stepId === 'door').recommendedCount, 2);
 });
 
+test('foto ampla ligada ao ponto entra na cobertura desse ponto', () => {
+  const session = createSession();
+  session.measures = {
+    blocked: { status: 'unmeasured', attachments: [], evidenceRef: 'sem acesso' },
+  };
+  session.widePhotos = [
+    {
+      id: 'wide_1',
+      dataUrl:
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      fileName: 'ampla.png',
+      addedAt: '',
+      stepId: 'blocked',
+    },
+  ];
+  const report = buildPhotoEvidenceCoverage(session, [
+    { id: 'blocked', title: 'Ponto inacessível' },
+  ]);
+  assert.equal(report.required, 0);
+  assert.equal(report.rows.find((row) => row.stepId === 'blocked')?.photoCount, 1);
+});
+
 test('etapa geral pendente não vira ruído na revisão', () => {
   const session = createSession();
   session.measures.note = { status: 'pending', attachments: [] };

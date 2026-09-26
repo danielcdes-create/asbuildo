@@ -1,4 +1,5 @@
 import { normalizeAttachments } from './session.js';
+import { listWidePhotos } from './sessionPhotos.js';
 import { buildFieldPhotoGuidance } from './fieldPhotoGuidance.js';
 
 const HIGH_VALUE_KINDS = new Set(['opening', 'sink', 'position']);
@@ -33,29 +34,31 @@ export function buildPhotoEvidenceCoverage(session, steps = []) {
     const entry = session?.measures?.[step.id];
     if (!entry) continue;
     const attachments = normalizeAttachments(entry.attachments);
+    const boundWide = listWidePhotos(session).filter((photo) => photo.stepId === step.id).length;
+    const photoCount = attachments.length + boundWide;
     const plan = buildFieldPhotoGuidance({
       step,
       entry,
-      attachmentCount: attachments.length,
+      attachmentCount: photoCount,
       dimensionCount: dimensionsByStep.get(step.id) || 0,
     });
     let state = null;
     let detail = '';
-    if (entry.status === 'unmeasured' && attachments.length === 0) {
+    if (entry.status === 'unmeasured' && photoCount === 0) {
       state = 'required';
       detail = 'Restrição sem foto vinculada.';
     } else if (
       HIGH_VALUE_KINDS.has(plan.kind) &&
       isCollected(entry) &&
-      attachments.length < plan.recommendedCount
+      photoCount < plan.recommendedCount
     ) {
       state = 'recommended';
-      detail = attachments.length
-        ? `Cobertura parcial: ${attachments.length}/${plan.recommendedCount} vistas.`
+      detail = photoCount
+        ? `Cobertura parcial: ${photoCount}/${plan.recommendedCount} vistas.`
         : `Recomenda-se ${plan.recommendedCount} ${plan.recommendedCount === 1 ? 'vista' : 'vistas'}.`;
-    } else if (attachments.length >= plan.recommendedCount) {
+    } else if (photoCount >= plan.recommendedCount) {
       state = 'covered';
-      detail = `${attachments.length} ${attachments.length === 1 ? 'foto vinculada' : 'fotos vinculadas'}`;
+      detail = `${photoCount} ${photoCount === 1 ? 'foto vinculada' : 'fotos vinculadas'}`;
       const dimensions = dimensionsByStep.get(step.id) || 0;
       if (dimensions)
         detail += ` · ${dimensions} ${dimensions === 1 ? 'cota posicionada' : 'cotas posicionadas'}`;
@@ -67,7 +70,7 @@ export function buildPhotoEvidenceCoverage(session, steps = []) {
         title: step.title || step.id,
         state,
         detail,
-        photoCount: attachments.length,
+        photoCount,
         recommendedCount: plan.recommendedCount,
       });
   }

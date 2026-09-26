@@ -185,17 +185,27 @@ export function createPhotoGalleries(api) {
 
     const targets = listBindablePhotoTargets(stepsForSession(getSession()));
     const current = photo.stepId || '';
-    sel.innerHTML = `<option value="">Cômodo (sem ponto)</option>${targets
+    const status = $('photo-lightbox-bind-status');
+    const describe = (stepId) => {
+      const target = targets.find((row) => row.id === stepId);
+      return target
+        ? `Conta na cobertura de “${target.title}”. Não preenche a medida.`
+        : 'Foto geral do cômodo. Não aponta um ponto do roteiro.';
+    };
+    sel.innerHTML = `<option value="">O cômodo inteiro</option>${targets
       .slice(0, 80)
       .map(
         (t) =>
           `<option value="${String(t.id).replace(/"/g, '&quot;')}"${t.id === current ? ' selected' : ''}>${String(t.title).replace(/</g, '&lt;')}</option>`
       )
       .join('')}`;
+    if (status) status.textContent = describe(current);
     sel.onchange = () => {
+      const stepId = sel.value || null;
       store.setState({
-        session: bindWidePhotoToStep(getSession(), photo.id, sel.value || null),
+        session: bindWidePhotoToStep(getSession(), photo.id, stepId),
       });
+      if (status) status.textContent = describe(stepId || '');
       persistAndSyncPhotos();
     };
   }

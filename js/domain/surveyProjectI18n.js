@@ -3,6 +3,9 @@ const en = {
   'Projeto · o que vou levantar': 'Project · what I will survey',
   'Projeto deste local': 'Project at this location',
   'Como organizar os projetos?': 'How should I organize projects?',
+  'Sobre o objetivo': 'About the purpose',
+  'Sobre vãos e obstáculos': 'About openings and obstacles',
+  'Sobre forro e instalação': 'About the ceiling and mounting',
   'Obra é o imóvel; cômodo é o local; projeto é o objetivo. As fotos gerais e as medidas do local são compartilhadas. Cada projeto específico tem suas próprias leituras.':
     'The property contains locations; each project has a purpose. General photos and location measurements are shared. Each focused project has its own readings.',
   'Nome do projeto': 'Project name',

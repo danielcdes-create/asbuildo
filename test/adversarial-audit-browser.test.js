@@ -105,7 +105,7 @@ test(
       ])
         assert.ok(panel.includes(expected), expected);
       assert.ok(!/Forro|cortineiro|Conferir|Objetivo|Criar projeto/.test(panel));
-      await page.selectOption('#survey-project-select', 'whole');
+      await page.locator('.survey-project-open[data-project-id="whole"]').click();
       const page2 = await ctx.newPage();
       await page2.goto(url, { waitUntil: 'domcontentloaded' });
       await awaitAppReady(page2, { auditGlobal: 'audit' });

@@ -22,6 +22,8 @@ import {
   restorePhotoOverlay,
   resetPhotoOverlay,
   normalizePhotoOverlays,
+  overlayReferenceReady,
+  withReferenceAcceptance,
 } from '../js/domain/photoOverlay.js';
 import { compressPhotoDataUrlPure } from '../js/domain/photo.js';
 const PNG =
@@ -192,4 +194,27 @@ test('foto: rejeita vetores inválidos e compressão não substitui original por
   const result = compressPhotoDataUrlPure(PNG, { maxChars: 10 });
   assert.equal(result.ok, false);
   assert.equal(result.dataUrl, '');
+});
+
+test('aceitar o croqui exige alinhamento e parede e cai quando a parede muda', () => {
+  const quad = [
+    { u: 0, v: 0 },
+    { u: 1, v: 0 },
+    { u: 1, v: 1 },
+    { u: 0, v: 1 },
+  ];
+  const base = createPhotoOverlay('image_1', 100, 100, 'device_a');
+  assert.equal(overlayReferenceReady(base), false);
+  const aligned = {
+    ...base,
+    wallId: 'wall_1',
+    comparison: { originalImageId: 'image_0', sourcePoints: quad, targetPoints: quad },
+  };
+  assert.equal(overlayReferenceReady(aligned), true);
+  const accepted = withReferenceAcceptance(aligned, { ...aligned, referenceAccepted: true });
+  assert.equal(accepted.referenceAccepted, true);
+  const moved = withReferenceAcceptance(accepted, { ...accepted, wallId: 'wall_2' });
+  assert.equal(moved.referenceAccepted, false);
+  const bare = withReferenceAcceptance(base, { ...base, referenceAccepted: true });
+  assert.equal(bare.referenceAccepted, false);
 });

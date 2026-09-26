@@ -234,8 +234,8 @@ test(
       assert.equal(point.accepted, false);
       await editor.getByRole('button', { name: 'Alinhar pelas calibrações', exact: true }).click();
       assert.match(
-        await editor.locator('.po-toolbar strong').textContent(),
-        /alinhamento geométrico/
+        await editor.locator('.po-status').textContent(),
+        /Alinhamento geométrico/
       );
       await editor
         .getByRole('combobox', { name: 'Comparador Original e Croqui' })

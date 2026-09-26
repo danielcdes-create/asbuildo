@@ -12,9 +12,12 @@ import {
   resolveSurveyPointConflict,
 } from '../domain/surveyPoints.js';
 import { exportPhotoOverlay } from './photoOverlayExport.js';
+import { makeInfoTipBtn } from './infoTips.js';
 import {
   createPhotoOverlay,
   normalizePhotoOverlays,
+  overlayReferenceReady,
+  withReferenceAcceptance,
   addOverlayAnnotation,
   restorePhotoOverlay,
   resetPhotoOverlay,
@@ -182,6 +185,7 @@ export async function openPhotoOverlayEditor({
           ),
         };
       }
+      next = withReferenceAcceptance(overlay, next);
       next = { ...next, version: nextPhotoVersion(next.version, writerId, newPhotoId('op')) };
       next = mergePhotoOverlays({ [imageId]: live }, { [imageId]: next })[imageId];
       normalizePhotoOverlays({ [imageId]: next });
@@ -385,8 +389,30 @@ export async function openPhotoOverlayEditor({
   opacity.max = '100';
   opacity.value = '50';
   opacity.setAttribute('aria-label', 'Intensidade da sobreposição');
+  const referenceNote = document.createElement('p');
+  referenceNote.className = 'po-reference-note';
   if (originalSrc) {
-    head.append(comparison, opacity);
+    const compare = document.createElement('div');
+    compare.className = 'po-compare';
+    const compareHead = document.createElement('div');
+    compareHead.className = 'heading-with-info';
+    const compareLabel = document.createElement('p');
+    compareLabel.textContent = 'Conferir croqui e original';
+    const alignHelpId = `po-align-help-${imageId}`;
+    const alignHelp = document.createElement('div');
+    alignHelp.id = alignHelpId;
+    alignHelp.className = 'info-tip-panel help-rule hidden';
+    alignHelp.hidden = true;
+    alignHelp.textContent =
+      'Lado a lado mostra a foto à esquerda e o croqui à direita. Sobreposição usa a barra para ver um por cima do outro. “Alinhar por 4 pares” pede o mesmo canto nas duas imagens, quatro vezes. “Alinhar pelas calibrações” só funciona quando as duas já têm os quatro cantos da mesma parede. “Aceitar como referência” grava que você conferiu esse encaixe; não altera milímetros. Mudar a parede, o alinhamento ou o enquadramento desfaz essa aceitação.';
+    compareHead.append(
+      compareLabel,
+      makeInfoTipBtn(alignHelpId, 'Como alinhar o croqui ao original')
+    );
+    const alignActions = document.createElement('div');
+    alignActions.className = 'po-compare-actions';
+    compare.append(compareHead, alignHelp, comparison, opacity, alignActions, referenceNote);
+    head.append(compare);
     comparison.onchange = () => {
       tool = 'hand';
       alignmentPoints = [];
@@ -405,7 +431,7 @@ export async function openPhotoOverlayEditor({
           'Par 1 de 4: toque um canto no ORIGINAL à esquerda, depois o mesmo canto no CROQUI à direita.'
         );
       },
-      head
+      alignActions
     );
     button(
       'Alinhar pelas calibrações',
@@ -433,15 +459,21 @@ export async function openPhotoOverlayEditor({
         comparison.value = 'overlay';
         say('Alinhamento geométrico calculado pelas duas calibrações. Confira os detalhes.');
       },
-      head
+      alignActions
     );
     button(
       'Aceitar como referência',
-      () => {
-        if (!overlay.wallId) throw new Error('Associe a parede antes de aceitar o croqui.');
-        return persist({ ...overlay, referenceAccepted: true });
+      async () => {
+        if (!overlayReferenceReady(overlay))
+          throw new Error(
+            'Alinhe o croqui ao original e associe a parede ou o projeto. Aceitar não altera as medidas.'
+          );
+        await persist({ ...overlay, referenceAccepted: true });
+        say(
+          'Croqui aceito como referência visual desta parede ou projeto. As leituras de campo não mudam.'
+        );
       },
-      head
+      alignActions
     );
   }
   const manage = document.createElement('details');
@@ -845,6 +877,14 @@ export async function openPhotoOverlayEditor({
     }
     for (const [key, input] of Object.entries(sliders))
       input.value = String(overlay.lens?.[key] || overlay.tone?.[key] || 0);
+    buttons
+      .get('Alinhar por 4 pares')
+      ?.setAttribute('aria-pressed', tool === 'align' ? 'true' : 'false');
+    const accept = buttons.get('Aceitar como referência');
+    if (accept) accept.setAttribute('aria-pressed', overlay.referenceAccepted ? 'true' : 'false');
+    referenceNote.textContent = overlay.referenceAccepted
+      ? 'Referência visual aceita. As medidas de campo continuam as mesmas.'
+      : '';
     pan.x = Math.max(0, Math.min(d.w - d.w / zoom, pan.x));
     pan.y = Math.max(0, Math.min(d.h - d.h / zoom, pan.y));
     svg.setAttribute('viewBox', `${pan.x} ${pan.y} ${d.w / zoom} ${d.h / zoom}`);

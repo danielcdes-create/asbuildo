@@ -32,6 +32,32 @@ export const IDENTITY_PHOTO_VIEW = Object.freeze({
   crop: { u: 0, v: 0, w: 1, h: 1 },
 });
 
+/** Four visual pairs plus a wall or project. Acceptance never writes millimetres. */
+export function overlayReferenceReady(overlay) {
+  const comparison = overlay?.comparison;
+  return Boolean(
+    overlay?.wallId &&
+    Array.isArray(comparison?.sourcePoints) &&
+    comparison.sourcePoints.length === 4 &&
+    Array.isArray(comparison?.targetPoints) &&
+    comparison.targetPoints.length === 4
+  );
+}
+
+/** Drop acceptance when the wall, the alignment, the plane or the framing changes. */
+export function withReferenceAcceptance(previous, next) {
+  if (!previous || !next) return next;
+  const same = (a, b) => stablePhotoJson(a ?? null) === stablePhotoJson(b ?? null);
+  const geometryHeld =
+    (next.wallId || null) === (previous.wallId || null) &&
+    same(next.comparison, previous.comparison) &&
+    same(next.calibration, previous.calibration) &&
+    same(next.view, previous.view);
+  if (!geometryHeld || (next.referenceAccepted && !overlayReferenceReady(next)))
+    return { ...next, referenceAccepted: false };
+  return next;
+}
+
 export function createPhotoOverlay(imageId, width, height, writerId) {
   return {
     id: imageId,
