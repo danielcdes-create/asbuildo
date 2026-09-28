@@ -6,8 +6,10 @@
  *
  * Suporta duas topologias, as únicas com forma reconstruível sem inventar
  * dado que o app não coleta (ângulo/orientação de parede):
- *   - **4 paredes → retângulo** só se |P1−P3|+|P2−P4| ≤ max(10, toleranceMm).
- *     Acima disso: polilinha 90° + `nudgePro` (não inventa o 4.º canto).
+ *   - **4 paredes → retângulo** só se os quatro `mm` são finitos e
+ *     |P1−P3|+|P2−P4| ≤ max(10, toleranceMm). N/A, nunca medido ou
+ *     as-built anulado não herda o lado oposto (`s.mm ?? width` não publica
+ *     comprimento). Acima do limiar: polilinha 90° + `nudgePro`.
  *   - **6 paredes → "L".** Comprimento de parede sozinho não fixa o formato —
  *     o app nunca perguntou "esse canto é reentrante?". A forma é reconstruída
  *     por melhor ajuste entre as 6 rotações possíveis de onde fica o único
@@ -414,11 +416,12 @@ export function buildFloorPlanLayout(session) {
 
   if (wallCount === 4) {
     const [s1, s2, s3, s4] = slots;
-    const width = averageOf(s1.mm, s3.mm);
-    const depth = averageOf(s2.mm, s4.mm);
-    if (width != null && depth != null) {
-      const d13 = s1.mm != null && s3.mm != null ? Math.abs(s1.mm - s3.mm) : 0;
-      const d24 = s2.mm != null && s4.mm != null ? Math.abs(s2.mm - s4.mm) : 0;
+    const fourFinite = [s1, s2, s3, s4].every(
+      (slot) => typeof slot.mm === 'number' && Number.isFinite(slot.mm)
+    );
+    if (fourFinite) {
+      const d13 = Math.abs(s1.mm - s3.mm);
+      const d24 = Math.abs(s2.mm - s4.mm);
       const fitErrorMm = Math.round((d13 + d24) * 10) / 10;
       const maxFit = lShapeMaxFitErrorMm(session);
       if (fitErrorMm > maxFit) {
@@ -426,12 +429,14 @@ export function buildFloorPlanLayout(session) {
         if (!partial.ok) return { ...partial, fitErrorMm, nudgePro: true };
         return { ...partial, fitErrorMm, nudgePro: true, approximate: true };
       }
+      const width = (s1.mm + s3.mm) / 2;
+      const depth = (s2.mm + s4.mm) / 2;
       const points = walkPolygon([width, depth, width, depth], -1);
       const wallsInOrder = [
-        { id: s1.id, n: 1, mm: s1.mm ?? width },
-        { id: s2.id, n: 2, mm: s2.mm ?? depth },
-        { id: s3.id, n: 3, mm: s3.mm ?? width },
-        { id: s4.id, n: 4, mm: s4.mm ?? depth },
+        { id: s1.id, n: 1, mm: s1.mm },
+        { id: s2.id, n: 2, mm: s2.mm },
+        { id: s3.id, n: 3, mm: s3.mm },
+        { id: s4.id, n: 4, mm: s4.mm },
       ];
       return {
         ok: true,

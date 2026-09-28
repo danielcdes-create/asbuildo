@@ -15,6 +15,7 @@ test('assisted replacement previews both files, preserves original and children,
         await import('/js/domain/photoOverlay.js');
       const { openAssistedReplacement, removeOriginalReviewed } =
         await import('/js/ui/photoManagementDialog.js');
+      const { prepareLegacyMedia } = await import('/js/app/adapters/legacyMediaAdapter.js');
       const c = document.createElement('canvas');
       c.width = 160;
       c.height = 100;
@@ -65,7 +66,17 @@ test('assisted replacement previews both files, preserves original and children,
           });
         },
       };
-      openAssistedReplacement({ photo, getSession: () => s, saveSession, writerId: 'device' });
+      window.replacementTest.prepared = 0;
+      openAssistedReplacement({
+        photo,
+        getSession: () => s,
+        saveSession,
+        writerId: 'device',
+        onPrepareLegacy: async (value) => {
+          window.replacementTest.prepared += 1;
+          return prepareLegacyMedia(value);
+        },
+      });
       ctx.fillStyle = 'blue';
       ctx.fillRect(0, 0, 160, 100);
       return c.toDataURL().split(',')[1];
@@ -111,6 +122,7 @@ test('assisted replacement previews both files, preserves original and children,
         originalScale: s.photoOverlays[t.oldId].calibration.lengthMm,
       };
     });
+    assert.ok((await page.evaluate(() => window.replacementTest.prepared)) >= 1);
     assert.equal(state.oldUnchanged, true);
     assert.equal(state.children, 1);
     assert.equal(state.previous, true);

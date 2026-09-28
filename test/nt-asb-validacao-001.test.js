@@ -113,7 +113,7 @@ function syntheticRepeat(session, id, a, b, c) {
 describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
   it('T01: import 2304 preserves summaries; evaluation does not auto-approve', () => {
     const { session, originalWidth } = load2304();
-    const stored = session.measures['target_nicho_2304_width_2'];
+    const stored = session.measures['target_nicho_2304::width_2'];
     assert.equal(stored.asBuiltMm, originalWidth.asBuiltMm);
     assert.equal(stored.meanMm, originalWidth.meanMm);
     assert.equal(stored.reading1, null);
@@ -213,7 +213,7 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
 
   it('T04: adopted 2160 vs mean 2158.7 is not an error', () => {
     const { session } = load2304();
-    const m = session.measures['target_nicho_2304_width_2'];
+    const m = session.measures['target_nicho_2304::width_2'];
     assert.equal(m.asBuiltMm, 2160);
     assert.equal(m.meanMm, 2158.7);
     const ev = evaluateSession(session);
@@ -226,7 +226,7 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
 
   it('T05: baseboard conservative occupancy is max 11 mm, not min 9', () => {
     const { session } = load2304();
-    const m = session.measures['target_nicho_2304_baseboard_depth'];
+    const m = session.measures['target_nicho_2304::baseboard_depth'];
     const cons = conservativeReferenceMm(m, 'obstacle_extent');
     assert.equal(cons.kind, 'max_observed');
     assert.equal(cons.valueMm, 11);
@@ -266,9 +266,9 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
 
   it('T08: plumb 45 mm without direction/base keeps value; dependents pending', () => {
     const { session } = load2304();
-    const r = evaluatePlumbContext(session.measures['target_nicho_2304_plumb'], {
+    const r = evaluatePlumbContext(session.measures['target_nicho_2304::plumb'], {
       session,
-      measureId: 'target_nicho_2304_plumb',
+      measureId: 'target_nicho_2304::plumb',
     });
     assert.equal(r.recordedMm, 45);
     assert.equal(r.dependentsPending, true);
@@ -489,7 +489,7 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
     assert.equal(blocked.ok, false);
     const ok = applyAiWithoutTouchingObservations(session, { summary: 'sugestão' });
     assert.equal(ok.ok, true);
-    assert.equal(ok.session.measures['target_nicho_2304_width_2'].asBuiltMm, 2160);
+    assert.equal(ok.session.measures['target_nicho_2304::width_2'].asBuiltMm, 2160);
     const ai = applyAnalysisToSession(session, {
       summary: 'possível interferência',
       confidence: 0.2,
@@ -497,7 +497,7 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
       omitModules: [],
       suggestedProfileId: null,
     });
-    assert.equal(ai.session.measures['target_nicho_2304_width_2'].asBuiltMm, 2160);
+    assert.equal(ai.session.measures['target_nicho_2304::width_2'].asBuiltMm, 2160);
     const base = recordTripleMeasure(createSession(), 'outlet_1_height', 1000, 1000, 1000).session;
     const local = recordTripleMeasure(base, 'outlet_1_height', 1000, 1001, 1000).session;
     const remote = recordTripleMeasure(base, 'outlet_1_height', 1100, 1100, 1100).session;

@@ -45,9 +45,13 @@ const initial = () => ({
 });
 
 export function normalizeProjectState(source = {}) {
+  const rawProjects = (Array.isArray(source.surveyProjects) ? source.surveyProjects : []).filter(
+    (raw) => raw && safeId(raw.id) && Object.hasOwn(PROJECT_KINDS, raw.kind)
+  );
+  const rawIds = rawProjects.map((raw) => raw.id);
   const byId = new Map();
-  for (const raw of Array.isArray(source.surveyProjects) ? source.surveyProjects : []) {
-    if (!raw || !safeId(raw.id) || !Object.hasOwn(PROJECT_KINDS, raw.kind)) continue;
+  for (const raw of rawProjects) {
+    if (projectIdIsAmbiguousPrefix(raw.id, rawIds)) continue;
     const p = {
       id: raw.id,
       name: clean(raw.name) || PROJECT_KINDS[raw.kind],
@@ -78,14 +82,41 @@ export function normalizeProjectState(source = {}) {
   }
   if (!byId.has('whole')) byId.set('whole', initial());
   const surveyProjects = [...byId.values()];
+  const acceptedIds = surveyProjects.map((p) => p.id);
+  for (const project of surveyProjects) {
+    const renamed = unambiguousLegacyProjectMeasureId(project.currentStepId, acceptedIds);
+    if (renamed) project.currentStepId = renamed;
+  }
   const activeProjectId = surveyProjects.some((p) => p.id === source.activeProjectId && !p.archived)
     ? source.activeProjectId
     : 'whole';
-  return {
+  /** @type {{ surveyProjects: object[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
+  const state = {
     surveyProjects,
     activeProjectId,
     locationKind: source.locationKind === 'work' ? 'work' : 'room',
   };
+  if (source.measures && typeof source.measures === 'object')
+    state.measures = migrateProjectMeasureMap(source.measures, acceptedIds);
+  if (source.measureConflicts && typeof source.measureConflicts === 'object') {
+    /** @type {Record<string, unknown>} */
+    const conflicts = {};
+    for (const [cid, conflict] of Object.entries(source.measureConflicts)) {
+      if (!conflict || typeof conflict !== 'object') {
+        conflicts[cid] = conflict;
+        continue;
+      }
+      const renamed = unambiguousLegacyProjectMeasureId(
+        /** @type {{ measureId?: string }} */ (conflict).measureId,
+        acceptedIds
+      );
+      conflicts[cid] = renamed
+        ? { .../** @type {object} */ (conflict), measureId: renamed }
+        : conflict;
+    }
+    state.measureConflicts = conflicts;
+  }
+  return state;
 }
 
 export function activeSurveyProject(session) {
@@ -93,7 +124,61 @@ export function activeSurveyProject(session) {
   return state.surveyProjects.find((p) => p.id === state.activeProjectId);
 }
 export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
-export const projectMeasureId = (project, field) => `target_${project.id}_${field}`;
+/** Delimitador fora de [A-Za-z0-9_-]: `p_ab` + `c_width` não cola com `p_ab_c` + `width`. */
+export const PROJECT_MEASURE_DELIM = '::';
+export const projectMeasureId = (project, field) => {
+  const id = project && typeof project === 'object' ? project.id : project;
+  return `target_${id}${PROJECT_MEASURE_DELIM}${field}`;
+};
+
+/**
+ * @param {string} id
+ * @param {string[]} ids
+ */
+function projectIdIsAmbiguousPrefix(id, ids) {
+  return ids.some((other) => other !== id && other.startsWith(`${id}_`));
+}
+
+/**
+ * Regrava `target_<id>_<field>` só quando um único id aceite é prefixo inequívoco.
+ * @param {string} key
+ * @param {string[]} ids
+ * @returns {string|null}
+ */
+export function unambiguousLegacyProjectMeasureId(key, ids) {
+  if (typeof key !== 'string' || !key.startsWith('target_') || key.includes(PROJECT_MEASURE_DELIM))
+    return null;
+  const body = key.slice('target_'.length);
+  /** @type {{ id: string, field: string }[]} */
+  const hits = [];
+  for (const id of ids) {
+    const marker = `${id}_`;
+    if (body.startsWith(marker) && body.length > marker.length)
+      hits.push({ id, field: body.slice(marker.length) });
+  }
+  if (hits.length !== 1) return null;
+  return projectMeasureId(hits[0].id, hits[0].field);
+}
+
+/**
+ * @param {Record<string, unknown>|null|undefined} measures
+ * @param {string[]} ids
+ */
+function migrateProjectMeasureMap(measures, ids) {
+  if (!measures || typeof measures !== 'object') return measures;
+  /** @type {Record<string, unknown>} */
+  const next = {};
+  for (const [key, entry] of Object.entries(measures)) {
+    const renamed = unambiguousLegacyProjectMeasureId(key, ids);
+    const id = renamed && !Object.hasOwn(measures, renamed) && !Object.hasOwn(next, renamed) ? renamed : key;
+    if (entry && typeof entry === 'object' && /** @type {{ id?: string }} */ (entry).id === key) {
+      next[id] = { .../** @type {object} */ (entry), id };
+    } else {
+      next[id] = entry;
+    }
+  }
+  return next;
+}
 
 /** Terceira estação, diagonais, grade e pontos da trajetória: recomendável, não obrigatório. */
 const RECOMMENDED_PROJECT_FIELD =

@@ -97,8 +97,8 @@ describe('itens 1 e 3 — síntese das estações e fundo', () => {
     assert.equal(resolveProjectEnvelope(s).lengthMm, 900);
     assert.notEqual(resolveProjectEnvelope(s).lengthMm, kept.asBuiltMm);
     const steps = projectSteps(s);
-    assert.equal(steps.find((step) => step.id.endsWith('_width_3')).required, false);
-    assert.equal(steps.find((step) => step.id.endsWith('_diagonal_a')).required, false);
+    assert.equal(steps.find((step) => step.id.endsWith('::width_3')).required, false);
+    assert.equal(steps.find((step) => step.id.endsWith('::diagonal_a')).required, false);
     for (const place of [
       'back_depth_lower_left',
       'back_depth_lower_center',
@@ -107,7 +107,7 @@ describe('itens 1 e 3 — síntese das estações e fundo', () => {
       'back_depth_upper_center',
       'back_depth_upper_right',
     ]) {
-      const step = steps.find((row) => row.id.endsWith(`_${place}`));
+      const step = steps.find((row) => row.id.endsWith(`::${place}`));
       assert.ok(step, place);
       assert.equal(step.required, false, place);
       assert.equal(step.resolvedRequirement, 'confirm', place);
@@ -128,7 +128,7 @@ describe('itens 1 e 3 — síntese das estações e fundo', () => {
     });
     for (const place of ['back_depth_lower_left', 'back_depth_upper_right']) {
       assert.equal(
-        projectSteps(cavity).find((row) => row.id.endsWith(`_${place}`)).required,
+        projectSteps(cavity).find((row) => row.id.endsWith(`::${place}`)).required,
         true,
         place
       );
@@ -173,9 +173,9 @@ describe('itens 2 e 4 — grade, tubulação e placa', () => {
     assert.equal(Object.hasOwn(s.referenceGrids[0], 'a'), false);
     let guided = niche('Fundo grade');
     const gridProject = guided.surveyProjects.find((row) => row.kind === 'niche');
-    assert.ok(projectSteps(guided).some((step) => step.id.endsWith('_flatness_1')));
+    assert.ok(projectSteps(guided).some((step) => step.id.endsWith('::flatness_1')));
     assert.equal(
-      projectSteps(guided).find((step) => step.id.endsWith('_flatness_1')).required,
+      projectSteps(guided).find((step) => step.id.endsWith('::flatness_1')).required,
       false
     );
     guided = measure(guided, projectMeasureId(gridProject, 'flatness_1'), 4);
@@ -456,7 +456,7 @@ describe('itens 9 a 12 — corpo, montagem, incerteza e relatório', () => {
     s = measure(s, projectMeasureId(project, 'retraction_right'), 150);
     assert.equal(criticalTreatmentSize(s, project).widthMm, null);
     assert.match(
-      projectSteps(s).find((step) => step.id.endsWith('_width_1')).title,
+      projectSteps(s).find((step) => step.id.endsWith('::width_1')).title,
       /não definida/
     );
     assert.doesNotMatch(
@@ -474,7 +474,7 @@ describe('itens 9 a 12 — corpo, montagem, incerteza e relatório', () => {
     assert.equal(inside.heightMm, 1400);
     const insideFit = computeZoneFit(s, createPlanningZone({ kind: 'curtain', label: 'Dentro' }));
     assert.equal(insideFit.recommended.widthMm, 800);
-    assert.match(projectSteps(s).find((step) => step.id.endsWith('_width_1')).title, /vão/);
+    assert.match(projectSteps(s).find((step) => step.id.endsWith('::width_1')).title, /vão/);
     s = updateSurveyProject(s, { mounting: 'outside' });
     const outside = criticalTreatmentSize(
       s,
@@ -491,7 +491,7 @@ describe('itens 9 a 12 — corpo, montagem, incerteza e relatório', () => {
       ).widthMm,
       1050
     );
-    assert.match(projectSteps(s).find((step) => step.id.endsWith('_width_1')).title, /externa/);
+    assert.match(projectSteps(s).find((step) => step.id.endsWith('::width_1')).title, /externa/);
     let unknown = addSurveyProject(createSession(), { name: 'Persiana solta', kind: 'blind' });
     const loose = unknown.surveyProjects.find((row) => row.kind === 'blind');
     unknown = measure(unknown, projectMeasureId(loose, 'width_1'), 1000);

@@ -361,7 +361,7 @@ test('N21 sink occupancy width is obstacle_extent; CSV conservative reference is
   }
   assert.equal(geometricRoleForMeasureId('target_sink1_width_1'), 'clearance');
   let s = addSurveyProject(createSession(), { name: 'Armário sob a pia', kind: 'sink' });
-  const bowlWidth = projectSteps(s).find((st) => st.id.endsWith('_bowl_width'));
+  const bowlWidth = projectSteps(s).find((st) => st.id.endsWith('::bowl_width'));
   assert.ok(bowlWidth, 'focused sink has bowl_width');
   s = recordTripleMeasure(s, bowlWidth.id, 400, 410, 420).session;
   const csv = exportMeasuresCsv(s, [bowlWidth]);

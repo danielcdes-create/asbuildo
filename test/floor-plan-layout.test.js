@@ -97,15 +97,25 @@ describe('buildFloorPlanLayout — retângulo (4 paredes)', () => {
     assert.equal(layout.points[2].y, 2997.5);
   });
 
-  it('só uma parede do par medida: usa o valor único disponível', () => {
+  it('só uma parede do par medida: polilinha parcial, sem copiar o oposto', () => {
     let s = sessionWithWalls(4);
     s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
     s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
-    // wall_3/wall_4 nunca medidas.
     const layout = buildFloorPlanLayout(s);
     assert.equal(layout.ok, true);
-    assert.equal(layout.points[1].x, 4000);
-    assert.equal(layout.points[2].y, 3000);
+    assert.equal(layout.shape, 'polyline');
+    assert.notEqual(layout.closed, true);
+    assert.notEqual(layout.shape, 'rectangle');
+    assert.deepEqual(
+      layout.walls.map((w) => w.n),
+      [1, 2]
+    );
+    assert.equal(layout.walls[0].mm, 4000);
+    assert.equal(layout.walls[1].mm, 3000);
+    assert.equal(
+      layout.walls.some((w) => w.mm === 4000 && w.n === 3),
+      false
+    );
   });
 
   it('só um eixo medido: desenha a parede, sem fechar retângulo inventado', () => {
@@ -120,13 +130,22 @@ describe('buildFloorPlanLayout — retângulo (4 paredes)', () => {
     assert.doesNotMatch(layout.reason || '', /opostas/i);
   });
 
-  it('parede N/A conta como ausente, não como zero', () => {
+  it('parede N/A conta como ausente, não como zero nem como o oposto', () => {
     let s = withWallLengths(sessionWithWalls(4), [4000, 3000, 4000, 3000]);
     s = markMeasureAbsent(s, 'wall_3_length');
     const layout = buildFloorPlanLayout(s);
-    // wall_1 sozinha ainda fecha o retângulo (usa o valor único).
     assert.equal(layout.ok, true);
-    assert.equal(layout.points[1].x, 4000);
+    assert.notEqual(layout.shape, 'rectangle');
+    assert.equal(layout.closed, false);
+    assert.equal(
+      layout.walls.some((w) => w.id === 'wall_3_length'),
+      false
+    );
+    assert.equal(layout.walls.find((w) => w.n === 1).mm, 4000);
+    assert.equal(
+      layout.walls.some((w) => w.mm === 0),
+      false
+    );
   });
 });
 

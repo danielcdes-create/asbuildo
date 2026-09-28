@@ -27,7 +27,8 @@ export function isPlumbDeviationMeasureId(id) {
     typeof id === 'string' &&
     (/^wall_plumb_\d+_delta_x$/.test(id) ||
       /^pro_wall_\d+_plumb_delta(?:_x)?$/.test(id) ||
-      /^target_[A-Za-z0-9_-]+_plumb$/.test(id))
+      /^target_[A-Za-z0-9_-]+_plumb$/.test(id) ||
+      /^target_[A-Za-z0-9_-]+::plumb$/.test(id))
   );
 }
 
@@ -36,7 +37,10 @@ export function isPlumbDeviationMeasureId(id) {
  * @param {string|null|undefined} id
  */
 export function plumbMeasureCollectsMinPosition(id) {
-  return typeof id === 'string' && /^target_[A-Za-z0-9_-]+_plumb$/.test(id);
+  return (
+    typeof id === 'string' &&
+    (/^target_[A-Za-z0-9_-]+_plumb$/.test(id) || /^target_[A-Za-z0-9_-]+::plumb$/.test(id))
+  );
 }
 
 /**
@@ -45,10 +49,14 @@ export function plumbMeasureCollectsMinPosition(id) {
  * @returns {number|null}
  */
 export function focusedPlumbHostHeightMm(measures, measureId) {
-  const m = String(measureId || '').match(/^target_([A-Za-z0-9_-]+)_plumb$/);
+  const m = String(measureId || '').match(/^target_([A-Za-z0-9_-]+)(?:::|_)plumb$/);
   if (!m) return null;
   const heights = [1, 2, 3]
-    .map((n) => measures?.[`target_${m[1]}_height_${n}`]?.asBuiltMm)
+    .map((n) => {
+      const entry =
+        measures?.[`target_${m[1]}::height_${n}`] ?? measures?.[`target_${m[1]}_height_${n}`];
+      return entry?.asBuiltMm;
+    })
     .filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
   if (!heights.length) return null;
   return Math.min(...heights);

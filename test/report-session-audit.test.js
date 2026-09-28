@@ -49,7 +49,7 @@ function nicheSession() {
 }
 
 function plumbStepId(session) {
-  const step = (projectSteps(session) || []).find((st) => st.id.endsWith('_plumb'));
+  const step = (projectSteps(session) || []).find((st) => st.id.endsWith('::plumb'));
   assert.ok(step, 'projeto nicho deve ter passo Desvio de prumo');
   return step.id;
 }
@@ -75,7 +75,7 @@ describe('prumo — proveniência e faixa', () => {
   it('mesmo trio com instrumento + direção ainda calcula 45 mm; fora da faixa não é OK limpo', () => {
     let s = nicheSession();
     const id = plumbStepId(s);
-    const heightId = (projectSteps(s) || []).find((st) => st.id.endsWith('_height_1'))?.id;
+    const heightId = (projectSteps(s) || []).find((st) => st.id.endsWith('::height_1'))?.id;
     s = recordTripleMeasure(s, heightId, 2610, 2610, 2610).session;
     s = recordTripleMeasure(s, id, 45, 45, 45, '', undefined, {
       instrument: 'd9',
@@ -175,8 +175,8 @@ describe('dedupe de raster no relatório', () => {
   it('mesmo sha256/payload não imprime a imagem crua uma terceira vez com nome de arquivo', () => {
     let s = nicheSession();
     const steps = projectSteps(s);
-    const width1 = steps.find((st) => st.id.endsWith('_width_1'));
-    const width2 = steps.find((st) => st.id.endsWith('_width_2'));
+    const width1 = steps.find((st) => st.id.endsWith('::width_1'));
+    const width2 = steps.find((st) => st.id.endsWith('::width_2'));
     s = recordTripleMeasure(s, width1.id, 800, 800, 800).session;
     s = recordTripleMeasure(s, width2.id, 805, 805, 805).session;
     s = addStepAttachment(s, width1.id, { dataUrl: TINY_PNG, fileName: 'baixo.png' }).session;
@@ -205,7 +205,7 @@ describe('dedupe de raster no relatório', () => {
   it('derivativo distinto (overlay) continua ao lado do original', () => {
     let s = nicheSession();
     const steps = projectSteps(s);
-    const width1 = steps.find((st) => st.id.endsWith('_width_1'));
+    const width1 = steps.find((st) => st.id.endsWith('::width_1'));
     s = recordTripleMeasure(s, width1.id, 800, 800, 800).session;
     s = addStepAttachment(s, width1.id, { dataUrl: TINY_PNG, fileName: 'baixo.png' }).session;
     const html = buildIllustratedReportHtml(s, steps, {
@@ -243,7 +243,7 @@ describe('croqui Imagine — referência v9', () => {
 describe('§7 regressão — mapeamentos que não devem mudar', () => {
   it('asBuilt→As-built, safe→Seguro, spread aceito, designMm nulo → —, data continua createdAt', () => {
     let s = nicheSession();
-    const width = (projectSteps(s) || []).find((st) => st.id.endsWith('_width_3'));
+    const width = (projectSteps(s) || []).find((st) => st.id.endsWith('::width_3'));
     s = recordTripleMeasure(s, width.id, 1000, 1000, 1020).session;
     const accepted = acceptSpreadMeasure(s, width.id);
     assert.equal(accepted.ok, true);

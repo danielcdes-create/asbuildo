@@ -2,7 +2,7 @@
 /**
  * Bloco legível do nicho. Só imprime o que a redução devolveu.
  */
-import { activeSurveyProject } from './surveyProjects.js';
+import { activeSurveyProject, projectMeasureId } from './surveyProjects.js';
 import { synthesizeProjectAxes } from './openingControl.js';
 import {
   evaluatePlumbContext,
@@ -39,8 +39,9 @@ export function formatNicheReport(session) {
       lines.push(`  ${station.name}: ${station.asBuiltMm} mm`);
     }
   }
-  const plumbId = `target_${project.id}_plumb`;
-  const plumb = session.measures?.[plumbId];
+  const plumbId = projectMeasureId(project, 'plumb');
+  const legacyPlumbId = `target_${project.id}_plumb`;
+  const plumb = session.measures?.[plumbId] || session.measures?.[legacyPlumbId];
   if (plumb) {
     const ctx = evaluatePlumbContext(plumb, { session, measureId: plumbId });
     if (ctx.publicationText) lines.push(`Prumo: ${ctx.publicationText}`);
@@ -97,7 +98,8 @@ export function formatNicheReport(session) {
   const widthAxis = axes.width;
   const controllingStation = widthAxis?.stations.find((row) => row.name === widthAxis.minStation);
   const widthEntry = controllingStation
-    ? session.measures?.[`target_${project.id}_${controllingStation.field}`]
+    ? session.measures?.[projectMeasureId(project, controllingStation.field)] ||
+      session.measures?.[`target_${project.id}_${controllingStation.field}`]
     : null;
   const uncertainty = evaluateUncertainty(widthEntry || {});
   if (uncertainty.uncertaintyStatus === 'evaluated' && uncertainty.combinedUncertaintyMm != null) {

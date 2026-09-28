@@ -22,6 +22,12 @@ import { openPhotoOverlayEditor } from '../../ui/photoOverlayEditor.js';
 import { stepsForSession } from '../sessionHelpers.js';
 import { createMeasurementPhotoController } from '../controllers/measurementPhotoController.js';
 import { openMeasurementPhotoEditor } from '../../ui/measurementPhotoEditor.js';
+import {
+  buildMeasurementPhotoBackup,
+  composeMeasurementPhoto,
+  downloadMeasurementBlob,
+} from '../adapters/measurementPhotoExportAdapter.js';
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 import { addPhotoDimension, resolveDimensionBinding } from '../../domain/photoDimensions.js';
 import { listBindablePhotoTargets } from '../../domain/surveyDocument.js';
 import { buildFieldPhotoGuidance } from '../../domain/fieldPhotoGuidance.js';
@@ -94,6 +100,9 @@ export function createPhotoGalleries(api) {
         controller: photoController,
         onGenerate: (id) => photoController.generate(id),
         onCorrectMeasure: (id) => api.openGuideAtStepId(id),
+        onDownload: downloadMeasurementBlob,
+        onCompose: composeMeasurementPhoto,
+        onBuildBackup: buildMeasurementPhotoBackup,
         opener,
         onClose: () => {
           unsubscribe();
@@ -325,6 +334,7 @@ export function createPhotoGalleries(api) {
                 getSession,
                 saveSession: photoController.save,
                 writerId: photoController.writerId,
+                onPrepareLegacy: prepareLegacyMedia,
                 onDone: refreshPhotoSurfaces,
               }),
         getSession,

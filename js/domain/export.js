@@ -146,6 +146,13 @@ function publicationSession(session) {
         finalMm: null,
         safeMm: null,
         adoptedValueMm: null,
+        meanMm: null,
+        medianMm: null,
+        minMm: null,
+        maxMm: null,
+        reading1: null,
+        reading2: null,
+        reading3: null,
         notes: 'CONFLITO / CONFLICT: resolver versões antes de liberar a cota. ' + (m.notes || ''),
       };
   }
@@ -1320,6 +1327,36 @@ function dxfCoord(n) {
 }
 
 /**
+ * As-built publicado para desenho. N/A, recoleta e conflito (já anulado) não contam.
+ * @param {import('./session.js').Session} session
+ * @param {string} measureId
+ * @returns {number|null}
+ */
+function publishedPlanMm(session, measureId) {
+  const measure = session?.measures?.[measureId];
+  if (!measure) return null;
+  if (measure.notApplicable || measure.status === 'absent' || measure.needsRecollect) return null;
+  if (typeof measure.notes === 'string' && measure.notes.startsWith('CONFLITO / CONFLICT:'))
+    return null;
+  return measure.asBuiltMm != null && Number.isFinite(measure.asBuiltMm) ? measure.asBuiltMm : null;
+}
+
+/**
+ * @param {string} line
+ * @param {import('./session.js').MeasureEntry|null|undefined} measure
+ */
+function dxfTextWithSpreadRestriction(line, measure) {
+  if (!measure || !(measure.spreadAccepted || measure.repeatRuleStatus === 'fail')) return line;
+  const restriction =
+    measure.spreadException &&
+    typeof measure.spreadException.remainingRestriction === 'string'
+      ? measure.spreadException.remainingRestriction.trim()
+      : '';
+  if (!restriction) return line;
+  return `${line} | ${restriction}`;
+}
+
+/**
  * Segmentos LINE da planta à escala (mm). Pro usa o walk real; Medir usa o
  * mesmo layout da SVG. Não inventa mm nem posiciona vão Medir sem geometria.
  * @param {import('./session.js').Session} session
@@ -1367,13 +1404,16 @@ function collectDxfPlanLines(session) {
   const layout = buildFloorPlanLayout(session);
   if (!layout.ok || !Array.isArray(layout.walls)) return lines;
   for (const wall of layout.walls) {
+    const catalog = typeof wall.id === 'string' && /^wall_\d+_length$/.test(wall.id);
+    const mm = catalog ? publishedPlanMm(session, wall.id) : wall.mm;
+    if (mm == null || !Number.isFinite(mm)) continue;
     lines.push({
       layer: 'WALLS',
       x1: wall.from.x,
       y1: wall.from.y,
       x2: wall.to.x,
       y2: wall.to.y,
-      label: `P${wall.n} ${Math.round(wall.mm)} mm`,
+      label: `P${wall.n} ${Math.round(mm)} mm`,
       mx: wall.midpoint.x,
       my: wall.midpoint.y,
     });
@@ -1503,6 +1543,7 @@ export function exportDxfR12(session, steps) {
     } else {
       line = `[${step.id}] ${title}: as-built=${m.asBuiltMm} mm`;
     }
+    line = dxfTextWithSpreadRestriction(line, m);
     const y = planLines.length ? maxY - row * 250 : -row * 250;
     pushText(scheduleX, y, 100, layer, line);
     row += 1;

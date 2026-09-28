@@ -780,7 +780,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       `<label for="station-mm">${escapeAttr(label)}</label><input id="station-mm" inputmode="decimal" value="${escapeAttr(shown)}" />`
     );
   }
-  if (/_electrical_function$/.test(id)) {
+  if (/::electrical_function$|_electrical_function$/.test(id)) {
     const cur = existing?.pointFunction || '';
     const known = cur && cur !== 'unidentified';
     bits.push(`<label for="point-function">Função do ponto</label>

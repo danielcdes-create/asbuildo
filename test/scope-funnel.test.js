@@ -254,6 +254,36 @@ async function assertFunnelPaint(page) {
   const stuck = await page.locator('#btn-start').boundingBox();
   assert.ok(stuck);
   assert.ok(stuck.y > 640, `Continuar y=${stuck.y}`);
+  const firstPaint = await page.evaluate(() => {
+    const strategy = document.getElementById('scope-level-strategy').getBoundingClientRect();
+    const bar = document.getElementById('scope-sticky-footer').getBoundingClientRect();
+    const panel = document.getElementById('panel-intake');
+    const start = document.getElementById('btn-start');
+    const startBox = start.getBoundingClientRect();
+    const intersects = !(
+      strategy.bottom <= bar.top + 0.5 ||
+      strategy.top >= bar.bottom - 0.5 ||
+      strategy.right <= bar.left ||
+      strategy.left >= bar.right
+    );
+    return {
+      intersects,
+      scrollY: window.scrollY,
+      pad: parseFloat(window.getComputedStyle(panel).paddingBottom),
+      position: window.getComputedStyle(start).position,
+      startHeight: startBox.height,
+      strategyTop: strategy.top,
+      strategyBottom: strategy.bottom,
+      barTop: bar.top,
+      barHeight: bar.height,
+    };
+  });
+  assert.equal(firstPaint.scrollY, 0);
+  assert.equal(firstPaint.intersects, false, JSON.stringify(firstPaint));
+  assert.ok(firstPaint.pad > 110, JSON.stringify(firstPaint));
+  assert.ok(firstPaint.pad >= firstPaint.barHeight, JSON.stringify(firstPaint));
+  assert.equal(firstPaint.position, 'fixed');
+  assert.ok(firstPaint.startHeight >= 48);
   await page.locator('#room-name').evaluate((el) => el.scrollIntoView());
   const stuckAgain = await page.locator('#btn-start').boundingBox();
   assert.ok(Math.abs(stuck.y - stuckAgain.y) < 2);

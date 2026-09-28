@@ -1,7 +1,7 @@
 import { restoreLocalMedia } from './localMediaCodec.js';
 import { normalizeCanonicalMeasureFields } from './sessionMeasures.js';
 import { normalizeSurveyPoints, normalizeSurveyPointConflicts } from './surveyPoints.js';
-import { normalizeProjectState } from './surveyProjects.js';
+import { normalizeProjectState, unambiguousLegacyProjectMeasureId } from './surveyProjects.js';
 import { classifyLegacyDepths } from './interventionChecklist.js';
 import { normalizeGuideViewMode } from './sessionStages.js';
 import {
@@ -535,21 +535,35 @@ export function hydrateSession(raw, opts = {}) {
     opts
   );
   // A auditoria recebe as chaves cruas para detectar/registrar colisões de alias.
-  const measures = source.measures && typeof source.measures === 'object' ? source.measures : {};
+  const projectState = normalizeProjectState(source);
+  const measures =
+    projectState.measures && typeof projectState.measures === 'object'
+      ? projectState.measures
+      : source.measures && typeof source.measures === 'object'
+        ? source.measures
+        : {};
   const referenceGrids = normalizeReferenceGrids(source.referenceGrids);
   const rawStepId =
     typeof source.currentStepId === 'string' && source.currentStepId.trim()
       ? source.currentStepId.trim()
       : null;
+  const currentStepId =
+    unambiguousLegacyProjectMeasureId(
+      rawStepId,
+      (projectState.surveyProjects || []).map((p) => p.id)
+    ) || rawStepId;
   let partial = {
     ...base,
     ...source,
-    ...normalizeProjectState(source),
+    ...projectState,
     ...normalizeMeasurementPhotoState(source),
     photoOverlays: normalizePhotoOverlays(source.photoOverlays),
     surveyPoints: normalizeSurveyPoints(source.surveyPoints),
     surveyPointConflicts: normalizeSurveyPointConflicts(source.surveyPointConflicts),
-    measureConflicts: normalizeMeasureConflicts(source.measureConflicts, source.measures),
+    measureConflicts: normalizeMeasureConflicts(
+      projectState.measureConflicts || source.measureConflicts,
+      measures
+    ),
     settings,
     surveyScope,
     roomType: surveyScope.profileId,
@@ -604,7 +618,7 @@ export function hydrateSession(raw, opts = {}) {
     unitWarnings: Array.isArray(source.unitWarnings) ? source.unitWarnings : [],
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
     auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],
-    currentStepId: rawStepId,
+    currentStepId,
     // D2: wizard e valores inválidos viram list. 'pro' só sobrevive se já
     // era exactamente 'pro' (nunca é fallback). Projecto focado não fica em pro.
     guideViewMode: normalizeGuideViewMode(source.guideViewMode, source),

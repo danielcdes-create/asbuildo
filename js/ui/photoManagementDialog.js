@@ -1,7 +1,6 @@
 import { readAndCompressImageFile } from '../domain/photo.js';
 import { createPhotoOverlay, addOverlayAnnotation } from '../domain/photoOverlay.js';
 import { addAssistedReplacement, deleteOriginalWithChildren } from '../domain/photoManagement.js';
-import { prepareLegacyMedia } from '../app/adapters/legacyMediaAdapter.js';
 /** A native modal provides one reviewable choice for an original and all of its children. */
 export async function chooseOriginalDeletion(session, photo) {
   const children = (session.clarifiedPhotos || []).filter((p) => p.sourceImageId === photo.id);
@@ -51,7 +50,14 @@ export async function removeOriginalReviewed({ photo, getSession, saveSession })
   return true;
 }
 /** Substitute is reviewed alongside the original. Both files keep distinct immutable IDs. */
-export function openAssistedReplacement({ photo, getSession, saveSession, writerId, onDone }) {
+export function openAssistedReplacement({
+  photo,
+  getSession,
+  saveSession,
+  writerId,
+  onDone,
+  onPrepareLegacy,
+}) {
   const origin = getSession().id,
     d = document.createElement('dialog');
   d.className = 'photo-management-dialog';
@@ -113,7 +119,7 @@ export function openAssistedReplacement({ photo, getSession, saveSession, writer
     confirm.disabled = true;
     cancel.disabled = true;
     try {
-      await prepareLegacyMedia(selected.dataUrl);
+      if (typeof onPrepareLegacy === 'function') await onPrepareLegacy(selected.dataUrl);
       if (getSession().id !== origin) throw new Error('O ambiente mudou. Reabra a substituição.');
       const r = addAssistedReplacement(getSession(), photo.id, selected);
       let overlay = createPhotoOverlay(r.imageId, selected.width, selected.height, writerId);

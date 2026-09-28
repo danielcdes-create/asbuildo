@@ -320,12 +320,21 @@ function finiteRecordedMm(measure) {
   );
 }
 
+function projectMeasureKey(id, field) {
+  return `target_${id}::${field}`;
+}
+
+function recordedMeasure(measures, id, field) {
+  if (!measures || !id) return undefined;
+  return measures[projectMeasureKey(id, field)] ?? measures[`target_${id}_${field}`];
+}
+
 function electricalCollectionRecorded(project, measures) {
   const id = project?.id;
   if (!id || !measures) return false;
-  const position = measures[`target_${id}_electrical_position`];
-  const plate = measures[`target_${id}_electrical_plate`];
-  const fn = measures[`target_${id}_electrical_function`];
+  const position = recordedMeasure(measures, id, 'electrical_position');
+  const plate = recordedMeasure(measures, id, 'electrical_plate');
+  const fn = recordedMeasure(measures, id, 'electrical_function');
   const height = typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
   const pointFunction = typeof fn?.pointFunction === 'string' ? fn.pointFunction.trim() : '';
   return (
@@ -346,7 +355,7 @@ function checkStale(project, key, measures) {
   const listed = ids.includes(key) || (surface && ids.includes('surface_regularity'));
   if (!listed) return false;
   const at = intervention?.staleAt || '';
-  const entry = measures?.[`target_${project.id}_${key}`];
+  const entry = recordedMeasure(measures, project.id, key);
   if (entry?.updatedAt && at && String(entry.updatedAt) > at) return false;
   return true;
 }
@@ -620,9 +629,10 @@ export function classifyLegacyDepths(session) {
       ...(prev.legacyDepth && typeof prev.legacyDepth === 'object' ? prev.legacyDepth : {}),
     };
     let local = false;
-    const prefix = `target_${project.id}_`;
+    const prefixes = [`target_${project.id}::`, `target_${project.id}_`];
     for (const key of Object.keys(measures)) {
-      if (!key.startsWith(prefix)) continue;
+      const prefix = prefixes.find((item) => key.startsWith(item));
+      if (!prefix) continue;
       const field = key.slice(prefix.length);
       if (!LEGACY_DEPTH.test(field)) continue;
       if (

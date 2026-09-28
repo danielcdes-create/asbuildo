@@ -104,7 +104,7 @@ describe('fotos cotadas — contratos da nota técnica', () => {
     const steps = projectSteps(s);
     assert.ok(steps.length > 2);
     const widthId = steps[0].id;
-    const heightId = steps.find((step) => step.id.endsWith('_height_1')).id;
+    const heightId = steps.find((step) => step.id.endsWith('::height_1')).id;
     s = recordTripleMeasure(s, widthId, 1200, 1200, 1200).session;
     s = recordTripleMeasure(s, heightId, 2100, 2100, 2100).session;
     s.measurementPhotos = {

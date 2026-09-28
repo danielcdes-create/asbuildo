@@ -535,12 +535,16 @@ export function writeSessionBody(local, key, session) {
       local.setItem(key, serializeLocalMedia(stripped));
       return { ok: true, session: stripped, photoStripped: true };
     } catch (e2) {
+      if (isQuotaExceededError(e2)) {
+        return {
+          ok: false,
+          error:
+            'Espaço do navegador cheio. Apague ambientes antigos ou baixe o arquivo de sessão.',
+        };
+      }
       return {
         ok: false,
-        error:
-          e2 instanceof Error
-            ? e2.message
-            : 'Espaço do navegador cheio. Apague ambientes antigos ou baixe o arquivo de sessão.',
+        error: e2 instanceof Error ? e2.message : 'Falha ao gravar sessão',
       };
     }
   }

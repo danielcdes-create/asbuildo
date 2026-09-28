@@ -154,7 +154,7 @@ describe('K03 hipótese retangular', () => {
 describe('K02 ocupação da cuba', () => {
   it('mínimo legado permanece e o máximo aparece na confirmação, revisão, ajuda e recoleta', () => {
     let s = addSurveyProject(createSession(), { name: 'Armário sob a pia', kind: 'sink' });
-    const bowl = projectSteps(s).find((step) => step.id.endsWith('_bowl_width'));
+    const bowl = projectSteps(s).find((step) => step.id.endsWith('::bowl_width'));
     assert.ok(bowl);
     s = recordTripleMeasure(s, bowl.id, 418, 419, 420).session;
     const entry = s.measures[bowl.id];
@@ -250,7 +250,7 @@ describe('K02 ocupação da cuba', () => {
     assert.match(page, /máximo observado/);
 
     let recollect = addSurveyProject(createSession(), { name: 'Cuba solta', kind: 'sink' });
-    const loose = projectSteps(recollect).find((step) => step.id.endsWith('_bowl_width'));
+    const loose = projectSteps(recollect).find((step) => step.id.endsWith('::bowl_width'));
     recollect = recordTripleMeasure(recollect, loose.id, 400, 410, 420).session;
     const looseEntry = recollect.measures[loose.id];
     assert.equal(looseEntry.needsRecollect, true);

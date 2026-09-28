@@ -2,7 +2,7 @@ import { applyDeletedMedia } from './sessionFile.js';
 import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { mergeSurveyPoints } from './surveyPoints.js';
-import { mergeProjectState } from './surveyProjects.js';
+import { mergeProjectState, unambiguousLegacyProjectMeasureId } from './surveyProjects.js';
 // @ts-check
 /**
  * Merge de corpos de sessão com o mesmo id (multi-aba, D-S2).
@@ -305,6 +305,24 @@ function positionReferences(sequence) {
  *   preferFields — descrição, responsável e settings (default = preferOnTie).
  * @returns {SessionMergeResult}
  */
+/**
+ * @param {Record<string, { measureId?: string }>|null|undefined} conflicts
+ * @param {string[]} projectIds
+ */
+function remapConflictMeasureIds(conflicts, projectIds) {
+  /** @type {Record<string, { measureId?: string }>} */
+  const next = {};
+  for (const [id, conflict] of Object.entries(conflicts || {})) {
+    if (!conflict || typeof conflict !== 'object') {
+      next[id] = conflict;
+      continue;
+    }
+    const renamed = unambiguousLegacyProjectMeasureId(conflict.measureId, projectIds);
+    next[id] = renamed ? { ...conflict, measureId: renamed } : conflict;
+  }
+  return next;
+}
+
 export function mergeSessionBodies(base, other, opts = {}) {
   if (base) base = migrateWallPositionAxes(migrateWallFrontReferences(base));
   if (other) other = migrateWallPositionAxes(migrateWallFrontReferences(other));
@@ -500,22 +518,25 @@ export function mergeSessionBodies(base, other, opts = {}) {
   for (const panel of [...(base.ceilingPanels || []), ...(other.ceilingPanels || [])])
     if (removedPanels.includes(panel.id))
       for (const id of panelMeasureIds(panel)) delete measures[id];
+  const projectState = mergeProjectState(base, other, { ...primaryFields, measures });
   const mergedRaw = {
     ...base,
     ...other,
-    ...mergeProjectState(base, other, primaryFields),
+    ...projectState,
     ...mergeMeasurementPhotoState(base, other),
     ...mergeSurveyPoints(base, other),
     photoOverlays: mergePhotoOverlays(base.photoOverlays, other.photoOverlays),
-    measureConflicts:
+    measureConflicts: remapConflictMeasureIds(
       opts.trackMeasureConflicts === false
         ? { ...base.measureConflicts, ...other.measureConflicts }
         : mergeMeasureRevisions(null, base, other).measureConflicts,
+      (projectState.surveyProjects || []).map((p) => p.id)
+    ),
     mediaTombstones: photoState.mediaTombstones,
     id: base.id || other.id,
     createdAt: base.createdAt || other.createdAt,
     stage,
-    measures,
+    measures: projectState.measures || measures,
     slopes: unionSlopes(base.slopes, other.slopes),
     planningZones: unionPlanningZones(base.planningZones, other.planningZones),
     spatialSectors: unionSpatialSectors(base.spatialSectors, other.spatialSectors),
@@ -531,7 +552,11 @@ export function mergeSessionBodies(base, other, opts = {}) {
     roomName: primaryFields.roomName ?? secondaryFields.roomName,
     surveyorName,
     basicDescription,
-    currentStepId,
+    currentStepId:
+      unambiguousLegacyProjectMeasureId(
+        currentStepId,
+        (projectState.surveyProjects || []).map((p) => p.id)
+      ) || currentStepId,
     proSequence: mergedProSequence,
     proSequenceRemovedIds: mergedRemovedIds,
     proSequenceClosed:

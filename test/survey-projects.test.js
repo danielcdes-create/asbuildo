@@ -106,11 +106,11 @@ test('ceiling cases generate only actual field measurements; future dimensions a
     s = updateSurveyProject(s, { ceiling });
     const ids = projectSteps(s).map((s) => s.id);
     assert.equal(
-      ids.some((id) => id.includes('_recess_')),
+      ids.some((id) => id.includes('::recess_')),
       ceiling === 'recess'
     );
     assert.equal(
-      ids.some((id) => id.includes('_lining_height')),
+      ids.some((id) => id.includes('::lining_height')),
       ['lining', 'recess'].includes(ceiling)
     );
     assert.equal(Object.keys(s.measures).length, 0);
@@ -219,7 +219,7 @@ test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam
     baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
   });
   const skip =
-    /_(3|diagonal_[ab]|flatness_[1-9]|clearance_front|support_level|pipe_pt_[1-3]_(x|y|width|depth))$/;
+    /(?:_|::)(3|diagonal_[ab]|flatness_[1-9]|clearance_front|support_level|pipe_pt_[1-3]_(x|y|width|depth))$/;
   for (const step of projectSteps(s)) {
     if (skip.test(step.id)) {
       assert.equal(step.required, false, step.id);

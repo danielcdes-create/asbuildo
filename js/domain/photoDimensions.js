@@ -234,7 +234,10 @@ export function dimensionMeasureGroups(session, photo) {
   const items = session.proSequence || [],
     owner = items.find((item) => measureIdsOfItem(item).includes(photo.ownerStepId));
   const ownerProject = (session.surveyProjects || []).find(
-    (p) => p.kind !== 'room' && photo.ownerStepId?.startsWith(`target_${p.id}_`)
+    (p) =>
+      p.kind !== 'room' &&
+      (photo.ownerStepId?.startsWith(`target_${p.id}::`) ||
+        photo.ownerStepId?.startsWith(`target_${p.id}_`))
   );
   const related = new Set(
     owner

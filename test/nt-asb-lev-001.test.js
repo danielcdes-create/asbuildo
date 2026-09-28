@@ -66,18 +66,18 @@ test('caso A — painel sobreposto com bordas livres não exige vão, grade nem 
   assert.equal(requiredIds(s, /back_depth_/).length, 0);
   assert.equal(requiredIds(s, /flatness_[1-9]$/).length, 0);
   assert.equal(requiredIds(s, /diagonal_[ab]$/).length, 0);
-  assert.equal(steps.find((step) => step.id.endsWith('_width_1')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_width_2')).required, false);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_1')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_2')).required, false);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_3')).required, false);
-  assert.equal(steps.find((step) => step.id.endsWith('_baseboard_height')).required, false);
-  assert.equal(steps.find((step) => step.id.endsWith('_baseboard_height')).dispensed, true);
-  assert.match(steps.find((step) => step.id.endsWith('_baseboard_height')).reason, /interferência/);
-  assert.equal(steps.find((step) => step.id.endsWith('_clearance_front')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_surface_regularity')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_plumb')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_support_level')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::width_1')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::width_2')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_1')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_2')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_3')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::baseboard_height')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::baseboard_height')).dispensed, true);
+  assert.match(steps.find((step) => step.id.endsWith('::baseboard_height')).reason, /interferência/);
+  assert.equal(steps.find((step) => step.id.endsWith('::clearance_front')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::surface_regularity')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::plumb')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::support_level')).required, false);
   assert.equal(steps.filter((step) => step.progressGroup === 'surface' && step.required).length, 1);
   assert.ok(
     steps.filter((step) => /flatness_/.test(step.id)).every((step) => !step.countsInProgress)
@@ -111,24 +111,24 @@ test('caso B — limites e coluna até o teto; nichos do móvel não pedem fundo
   });
   assert.equal(requiredIds(s, /back_depth_/).length, 0);
   assert.equal(
-    projectSteps(s).find((step) => step.id.endsWith('_back_depth_lower_left')).resolvedRequirement,
+    projectSteps(s).find((step) => step.id.endsWith('::back_depth_lower_left')).resolvedRequirement,
     'not_applicable'
   );
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('_width_1')).required, true);
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('_width_2')).required, true);
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('_height_1')).required, true);
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('_height_2')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::width_1')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::width_2')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::height_1')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::height_2')).required, true);
   assert.equal(
-    projectSteps(s).find((step) => step.id.endsWith('_support_level')).resolvedRequirement,
+    projectSteps(s).find((step) => step.id.endsWith('::support_level')).resolvedRequirement,
     'confirm'
   );
   assert.equal(
-    projectSteps(s).find((step) => step.id.endsWith('_baseboard_height')).resolvedRequirement,
+    projectSteps(s).find((step) => step.id.endsWith('::baseboard_height')).resolvedRequirement,
     'confirm'
   );
   const nicheName = addSurveyProject(createSession(), { name: 'Nichos', kind: 'niche' });
   assert.equal(
-    projectSteps(nicheName).find((step) => step.id.endsWith('_back_depth_lower_left'))
+    projectSteps(nicheName).find((step) => step.id.endsWith('::back_depth_lower_left'))
       .resolvedRequirement,
     'confirm'
   );
@@ -150,7 +150,7 @@ test('caso C — vão confirmado exige as profundidades de fundo', () => {
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
   assert.equal(requiredIds(s, /back_depth_/).length, 6);
-  assert.equal(projectSteps(s).find((step) => step.id.endsWith('_support_level')).required, true);
+  assert.equal(projectSteps(s).find((step) => step.id.endsWith('::support_level')).required, true);
 });
 
 test('caso D — colagem direta mantém leituras e só envelhece a superfície', () => {
@@ -161,10 +161,10 @@ test('caso D — colagem direta mantém leituras e só envelhece a superfície',
     components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
-  const widthId = projectSteps(s).find((step) => step.id.endsWith('_width_1')).id;
-  const flatId = projectSteps(s).find((step) => step.id.endsWith('_flatness_1')).id;
-  const surfaceId = projectSteps(s).find((step) => step.id.endsWith('_surface_regularity')).id;
-  const plumbId = projectSteps(s).find((step) => step.id.endsWith('_plumb')).id;
+  const widthId = projectSteps(s).find((step) => step.id.endsWith('::width_1')).id;
+  const flatId = projectSteps(s).find((step) => step.id.endsWith('::flatness_1')).id;
+  const surfaceId = projectSteps(s).find((step) => step.id.endsWith('::surface_regularity')).id;
+  const plumbId = projectSteps(s).find((step) => step.id.endsWith('::plumb')).id;
   s = recordTripleMeasure(s, widthId, 1400, 1400, 1400).session;
   s = recordTripleMeasure(s, flatId, 4, 4, 4).session;
   s = recordTripleMeasure(s, surfaceId, 2, 2, 2).session;
@@ -260,7 +260,7 @@ test('condição desconhecida não vira conclusão; recomendável não é Atenç
   assert.match(trade.summaryLine, /Escopo parcialmente definido/);
   assert.doesNotMatch(trade.summaryLine, /liberado para fabricação/);
   assert.doesNotMatch(exportHumanReport(s, projectSteps(s)), /liberado para fabricação/);
-  const diagonal = projectSteps(s).find((step) => step.id.endsWith('_diagonal_a'));
+  const diagonal = projectSteps(s).find((step) => step.id.endsWith('::diagonal_a'));
   assert.equal(diagonal.required, false);
   assert.equal(collectionPresentation(diagonal, 'missing').label, 'Recomendável');
   assert.notEqual(collectionPresentation(diagonal, 'missing').kind, 'attention');
@@ -277,14 +277,14 @@ test('condição desconhecida não vira conclusão; recomendável não é Atenç
     components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
     baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
   });
-  const boardId = projectSteps(s).find((step) => step.id.endsWith('_baseboard_height')).id;
+  const boardId = projectSteps(s).find((step) => step.id.endsWith('::baseboard_height')).id;
   s = markMeasureAbsent(s, boardId, 'marquei não se aplica');
   const blocked = buildTradeCompleteness(s).items.find((item) => item.id === boardId);
   assert.equal(blocked.ok, false);
   assert.equal(blocked.required, true);
   const afterNa = measureProgressForSession(s);
   assert.equal(afterNa.na, 0);
-  const plumbId = projectSteps(s).find((step) => step.id.endsWith('_plumb')).id;
+  const plumbId = projectSteps(s).find((step) => step.id.endsWith('::plumb')).id;
   const blockedMeasure = markMeasureUnmeasured(
     s,
     plumbId,
@@ -297,7 +297,7 @@ test('condição desconhecida não vira conclusão; recomendável não é Atenç
   const removal = applyIntervention(s, {
     baseboard: { present: 'yes', action: 'remove', interference: 'yes' },
   });
-  const planned = projectSteps(removal).find((step) => step.id.endsWith('_baseboard_height'));
+  const planned = projectSteps(removal).find((step) => step.id.endsWith('::baseboard_height'));
   assert.equal(planned.resolvedRequirement, 'confirm');
   assert.match(planned.reason, /não é remoção executada/);
 });
@@ -310,8 +310,8 @@ test('datum e referencial invalidam só o dependente; IA não grava leitura', ()
     components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
-  const widthId = projectSteps(s).find((step) => step.id.endsWith('_width_1')).id;
-  const plumbId = projectSteps(s).find((step) => step.id.endsWith('_plumb')).id;
+  const widthId = projectSteps(s).find((step) => step.id.endsWith('::width_1')).id;
+  const plumbId = projectSteps(s).find((step) => step.id.endsWith('::plumb')).id;
   s = recordTripleMeasure(s, widthId, 1500, 1500, 1500).session;
   s = recordTripleMeasure(s, plumbId, 6, 6, 6).session;
   s = patchSurveyDocument(s, { datum: { originNote: 'canto esquerdo do painel' } });
@@ -385,9 +385,9 @@ test('migração legada conserva ids e milímetros e não reclassifica o fundo',
     assert.equal(twice.measures[id].asBuiltMm, once.measures[id].asBuiltMm);
     assert.equal(twice.measures[id].reading1, once.measures[id].reading1);
   }
-  assert.equal(once.measures.target_p_walllegacy01_back_depth_lower_left.asBuiltMm, 480);
-  assert.equal(once.measures.target_p_walllegacy01_back_depth_lower_left.mystery, 'keep-me');
-  assert.equal(twice.measures.target_p_walllegacy01_back_depth_lower_left.mystery, 'keep-me');
+  assert.equal(once.measures['target_p_walllegacy01::back_depth_lower_left'].asBuiltMm, 480);
+  assert.equal(once.measures['target_p_walllegacy01::back_depth_lower_left'].mystery, 'keep-me');
+  assert.equal(twice.measures['target_p_walllegacy01::back_depth_lower_left'].mystery, 'keep-me');
   assert.deepEqual(once.unmappedField, { keep: true });
   assert.equal(once.fieldSketch.note, 'croqui do painel');
   assert.equal(once.widePhotos[0].id, 'ph1');
@@ -408,33 +408,33 @@ test('migração legada conserva ids e milímetros e não reclassifica o fundo',
   const back = parseSessionFile(JSON.parse(JSON.stringify(file)));
   assert.equal(back.ok, true);
   assert.equal(
-    back.session.measures.target_p_walllegacy01_back_depth_lower_left.mystery,
+    back.session.measures['target_p_walllegacy01::back_depth_lower_left'].mystery,
     'keep-me'
   );
   assert.equal(back.session.unmappedField.keep, true);
   assert.equal(back.session.fieldSketch.note, 'croqui do painel');
-  assert.equal(back.session.measures.target_p_walllegacy01_back_depth_lower_left.asBuiltMm, 480);
+  assert.equal(back.session.measures['target_p_walllegacy01::back_depth_lower_left'].asBuiltMm, 480);
   assert.equal(back.session.sessionSchemaVersion, 9);
 });
 
 test('pia, cortina, persiana, cômodo e Profissional conservam milímetros', () => {
   let sink = addSurveyProject(createSession(), { name: 'Sob a pia', kind: 'sink' });
-  const bowl = projectSteps(sink).find((step) => step.id.endsWith('_bowl_width')).id;
+  const bowl = projectSteps(sink).find((step) => step.id.endsWith('::bowl_width')).id;
   sink = recordTripleMeasure(sink, bowl, 540, 541, 540).session;
   assert.equal(hydrateSession(sink).measures[bowl].asBuiltMm, sink.measures[bowl].asBuiltMm);
   assert.equal(projectSteps(sink).find((step) => step.id === bowl).required, true);
 
   let curtain = addSurveyProject(createSession(), { name: 'Cortina', kind: 'curtain' });
-  const clearance = projectSteps(curtain).find((step) => step.id.endsWith('_clearance')).id;
+  const clearance = projectSteps(curtain).find((step) => step.id.endsWith('::clearance')).id;
   curtain = recordTripleMeasure(curtain, clearance, 180, 180, 180).session;
   assert.equal(hydrateSession(curtain).measures[clearance].asBuiltMm, 180);
   assert.equal(
-    projectSteps(curtain).some((step) => step.id.endsWith('_back_depth_lower_left')),
+    projectSteps(curtain).some((step) => step.id.endsWith('::back_depth_lower_left')),
     false
   );
 
   let blind = addSurveyProject(createSession(), { name: 'Persiana', kind: 'blind' });
-  const width = projectSteps(blind).find((step) => step.id.endsWith('_width_1')).id;
+  const width = projectSteps(blind).find((step) => step.id.endsWith('::width_1')).id;
   blind = recordTripleMeasure(blind, width, 900, 900, 900).session;
   assert.equal(hydrateSession(blind).measures[width].asBuiltMm, 900);
 
@@ -456,8 +456,8 @@ test('segunda troca de datum envelhece de novo o prumo e não a largura', async 
     components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
-  const widthId = projectSteps(s).find((step) => step.id.endsWith('_width_1')).id;
-  const plumbId = projectSteps(s).find((step) => step.id.endsWith('_plumb')).id;
+  const widthId = projectSteps(s).find((step) => step.id.endsWith('::width_1')).id;
+  const plumbId = projectSteps(s).find((step) => step.id.endsWith('::plumb')).id;
   s = recordTripleMeasure(s, widthId, 1500, 1500, 1500).session;
   s = recordTripleMeasure(s, plumbId, 2, 2, 2).session;
   await wait(20);
@@ -495,8 +495,8 @@ test('faixa de largura e de altura guardam a posição real da estação', () =>
     ],
     baseboard: { present: 'no', action: null, interference: 'no' },
   });
-  const width = projectSteps(s).find((step) => step.id.endsWith('_width_2'));
-  const height = projectSteps(s).find((step) => step.id.endsWith('_height_2'));
+  const width = projectSteps(s).find((step) => step.id.endsWith('::width_2'));
+  const height = projectSteps(s).find((step) => step.id.endsWith('::height_2'));
   assert.equal(width.required, true);
   assert.equal(height.required, true);
   assert.equal(width.station.axis, 'height');
@@ -548,7 +548,7 @@ test('estação em centímetros sobrevive à segunda gravação do formulário',
     }),
     { unit: 'cm' }
   );
-  const width = projectSteps(s).find((step) => step.id.endsWith('_width_1'));
+  const width = projectSteps(s).find((step) => step.id.endsWith('::width_1'));
   s = { ...s, stage: 'guided_measure', currentStepId: width.id };
   const stepIndex = stepsForSession(s).findIndex((step) => step.id === width.id);
   const fields = {
@@ -607,9 +607,9 @@ test('pontos elétricos afetados são uma coleta que se conclui', () => {
   assert.equal(open.decisions.electrical_points.blocksConclusion, true);
   assert.equal(open.allowsTechnicalConclusion, false);
   assert.match(open.scopeQuestion, /posição, espelho e função/);
-  const position = steps.find((step) => step.id.endsWith('_electrical_position'));
-  const plate = steps.find((step) => step.id.endsWith('_electrical_plate'));
-  const fn = steps.find((step) => step.id.endsWith('_electrical_function'));
+  const position = steps.find((step) => step.id.endsWith('::electrical_position'));
+  const plate = steps.find((step) => step.id.endsWith('::electrical_plate'));
+  const fn = steps.find((step) => step.id.endsWith('::electrical_function'));
   assert.equal(position.station.axis, 'height');
   s = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
     stationMm: 1100,
@@ -653,9 +653,9 @@ test('coluna até o encontro superior exige alturas sem forçar o topo do painel
   assert.equal(draft.components.find((item) => item.role === 'column').edges.top, 'fit');
   const s = applyIntervention(wall(), draft);
   const steps = projectSteps(s);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_1')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_2')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('_height_3')).required, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_1')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_2')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::height_3')).required, false);
   const saved = activeSurveyProject(s).intervention.components;
   assert.equal(saved.find((item) => item.id === 'main').edges.top, 'free');
   assert.equal(saved.find((item) => item.id === 'column').edges.top, 'fit');
@@ -669,8 +669,8 @@ test('leitura desatualizada não é OK e não se aplica crítico não conta como
     components: [{ id: 'panel', role: 'panel', support: 'wall', edges: free }],
     baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
   });
-  const surfaceId = projectSteps(s).find((step) => step.id.endsWith('_surface_regularity')).id;
-  const boardId = projectSteps(s).find((step) => step.id.endsWith('_baseboard_height')).id;
+  const surfaceId = projectSteps(s).find((step) => step.id.endsWith('::surface_regularity')).id;
+  const boardId = projectSteps(s).find((step) => step.id.endsWith('::baseboard_height')).id;
   s = recordTripleMeasure(s, surfaceId, 2, 2, 2).session;
   s = applyIntervention(s, { installMethod: 'glue' });
   const surface = projectSteps(s).find((step) => step.id === surfaceId);

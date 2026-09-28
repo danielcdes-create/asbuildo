@@ -52,7 +52,7 @@ test('ajuda e rótulo do nicho separam recomendável de vão', () => {
   assert.doesNotMatch(page, /Opening \/ niche/);
 
   const wall = beginSurveyProject(createSession(), 'wall');
-  const recommended = projectSteps(wall).find((step) => step.id.endsWith('_diagonal_a'));
+  const recommended = projectSteps(wall).find((step) => step.id.endsWith('::diagonal_a'));
   assert.equal(collectionPresentation(recommended, 'missing').label, 'Recomendável');
   assert.match(help.innerHTML, new RegExp(collectionPresentation(recommended, 'missing').label));
 });
@@ -75,7 +75,7 @@ test('estratégia de nicho grava o kind e deixa o fundo por confirmar', () => {
     backs.filter((step) => step.required).length,
     0
   );
-  const lower = steps.find((step) => step.id.endsWith('_back_depth_lower_left'));
+  const lower = steps.find((step) => step.id.endsWith('::back_depth_lower_left'));
   assert.equal(lower.required, false);
   assert.equal(lower.resolvedRequirement, 'confirm');
 });

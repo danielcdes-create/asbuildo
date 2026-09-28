@@ -13,11 +13,6 @@ import { resolveMeasureConflict } from '../domain/measureConflicts.js';
 import { newPhotoId } from '../domain/measurementPhotos.js';
 import { nextPhotoVersion, resolvePhotoEntityConflict } from '../domain/photoDimensionMerge.js';
 import { linearDimensionGeometry, clientToPhotoPoint } from '../domain/photoDimensionGeometry.js';
-import {
-  composeMeasurementPhoto,
-  downloadMeasurementBlob,
-  buildMeasurementPhotoBackup,
-} from '../app/adapters/measurementPhotoExportAdapter.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgNode = (tag, attrs = {}) => {
@@ -27,7 +22,7 @@ const svgNode = (tag, attrs = {}) => {
 };
 const copy = (value) => JSON.parse(JSON.stringify(value));
 
-/** @param {{photoId:string,getSession:Function,controller:any,opener?:any,onClose?:Function,onGenerate?:Function|null,onCorrectMeasure?:Function|null}} options */
+/** @param {{photoId:string,getSession:Function,controller:any,opener?:any,onClose?:Function,onGenerate?:Function|null,onCorrectMeasure?:Function|null,onDownload?:Function|null,onCompose?:Function|null,onBuildBackup?:Function|null}} options */
 export async function openMeasurementPhotoEditor({
   photoId,
   getSession,
@@ -36,6 +31,9 @@ export async function openMeasurementPhotoEditor({
   onClose = () => {},
   onGenerate = null,
   onCorrectMeasure = null,
+  onDownload = null,
+  onCompose = null,
+  onBuildBackup = null,
 }) {
   const tr = (text) => measurementPhotoText(text, getSession().settings.locale);
   const sessionId = getSession().id;
@@ -360,13 +358,13 @@ export async function openMeasurementPhotoEditor({
     });
   button('Baixar imagem cotada', async () =>
     offerDownload(
-      await composeMeasurementPhoto(current(), photoId, controller.media, { baseId }),
+      await onCompose(current(), photoId, controller.media, { baseId }),
       'foto_cotada.png'
     )
   );
   button('Baixar JPEG cotado', async () =>
     offerDownload(
-      await composeMeasurementPhoto(current(), photoId, controller.media, {
+      await onCompose(current(), photoId, controller.media, {
         format: 'image/jpeg',
         baseId,
       }),
@@ -375,7 +373,7 @@ export async function openMeasurementPhotoEditor({
   );
   button('Exportar somente cotas válidas', async () =>
     offerDownload(
-      await composeMeasurementPhoto(current(), photoId, controller.media, {
+      await onCompose(current(), photoId, controller.media, {
         validOnly: true,
         baseId,
       }),
@@ -384,7 +382,7 @@ export async function openMeasurementPhotoEditor({
   );
   button('Backup editável completo', async () =>
     offerDownload(
-      new Blob([JSON.stringify(await buildMeasurementPhotoBackup(current(), controller.media))], {
+      new Blob([JSON.stringify(await onBuildBackup(current(), controller.media))], {
         type: 'application/json',
       }),
       'sessao_com_fotos.json'
@@ -601,7 +599,7 @@ export async function openMeasurementPhotoEditor({
     saveLink.download = name;
     saveLink.textContent = `${tr('Toque para guardar')} ${name}`;
     saveLink.hidden = false;
-    downloadMeasurementBlob(blob, name);
+    if (typeof onDownload === 'function') onDownload(blob, name);
     status.textContent = tr(
       'Arquivo pronto. Se o download não começou, toque em «Toque para guardar».'
     );

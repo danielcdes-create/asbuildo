@@ -132,10 +132,13 @@ export const DIAGNOSTIC_MAP = {
  */
 export function geometricRoleForMeasureId(measureId) {
   const id = String(measureId || '');
+  // Distância à parede de referência: o vão livre é o mínimo, não a ocupação.
+  if (/beam_.*_to_wall$/.test(id)) return 'clearance';
   if (
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
     /obstacle_.*(?:width|depth|x|y)/.test(id) ||
+    /pipe_pt_[1-3]_(?:width|depth)$/.test(id) ||
     /(?:pipe|trap|bowl|support)_(?:width|depth)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
     /beam_/.test(id) ||

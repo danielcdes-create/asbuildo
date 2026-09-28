@@ -16,7 +16,7 @@ export const PHOTO_LIMITS = Object.freeze({
 });
 export const isPhotoId = (value) =>
   typeof value === 'string' &&
-  /^[A-Za-z0-9._-]{1,160}$/.test(value) &&
+  /^[A-Za-z0-9._:-]{1,160}$/.test(value) &&
   !['__proto__', 'constructor', 'prototype'].includes(value);
 export const newPhotoId = (prefix) => `${prefix}_${globalThis.crypto.randomUUID()}`;
 const record = (v) =>

@@ -161,7 +161,10 @@ export function createGuideMeasuresController(store, deps) {
     const r2 = /** @type {HTMLInputElement|null} */ ($('r2'));
     const r3 = /** @type {HTMLInputElement|null} */ ($('r3'));
     const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
-    if (String(step.id).endsWith('_electrical_function')) {
+    if (
+      String(step.id).endsWith('::electrical_function') ||
+      String(step.id).endsWith('_electrical_function')
+    ) {
       const choice = /** @type {HTMLSelectElement|null} */ ($('point-function'))?.value || '';
       const knownLabel =
         /** @type {HTMLInputElement|null} */ ($('point-function-label'))?.value?.trim() || '';

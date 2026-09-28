@@ -26,6 +26,12 @@ async function fixture(run, options = {}) {
       const { createMeasurementPhotoController } =
         await import('/js/app/controllers/measurementPhotoController.js');
       const { openMeasurementPhotoEditor } = await import('/js/ui/measurementPhotoEditor.js');
+      const {
+        composeMeasurementPhoto,
+        downloadMeasurementBlob,
+        buildMeasurementPhotoBackup,
+      } = await import('/js/app/adapters/measurementPhotoExportAdapter.js');
+      window.editorIo = { downloads: 0, lastName: '' };
       let session = createSession({ profileId: 'essential' });
       session.settings.locale = opts.locale || 'pt-BR';
       let captureMeasureId = 'wall_1_length';
@@ -65,6 +71,13 @@ async function fixture(run, options = {}) {
           getSession: () => session,
           controller,
           onCorrectMeasure: (id) => (window.correctedMeasureId = id),
+          onCompose: composeMeasurementPhoto,
+          onBuildBackup: buildMeasurementPhotoBackup,
+          onDownload: (blob, name) => {
+            window.editorIo.downloads += 1;
+            window.editorIo.lastName = name;
+            return downloadMeasurementBlob(blob, name);
+          },
         });
       const editor = await open();
       window.editorTest = { getSession: () => session, controller, photoId, editor, open };
@@ -455,6 +468,8 @@ test('painel de arquivos: exclusão pede confirmação e export deixa atalho de 
     await save.waitFor();
     assert.match(await save.getAttribute('download'), /foto_cotada\.png/);
     assert.match(await save.textContent(), /Toque para guardar/);
+    assert.equal(await page.evaluate(() => window.editorIo.downloads), 1);
+    assert.match(await page.evaluate(() => window.editorIo.lastName), /foto_cotada\.png/);
   }));
 
 test('editor inicia no topo ao abrir ou trocar a imagem e preserva a posição ao atualizar', async () => {
