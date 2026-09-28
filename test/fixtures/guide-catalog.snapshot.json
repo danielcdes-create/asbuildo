@@ -1017,6 +1017,50 @@
       "defaultFace": "int"
     },
     {
+      "id": "ceiling_drop_1_underside_corner_1",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — cantos da face inferior, canto 1",
+      "why": "Altura do piso acabado até o canto 1 da face inferior do Rebaixo 1. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_1_underside_corner_2",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — cantos da face inferior, canto 2",
+      "why": "Altura do piso acabado até o canto 2 da face inferior do Rebaixo 1. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_1_underside_corner_3",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — cantos da face inferior, canto 3",
+      "why": "Altura do piso acabado até o canto 3 da face inferior do Rebaixo 1. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_1_underside_corner_4",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 1 — cantos da face inferior, canto 4",
+      "why": "Altura do piso acabado até o canto 4 da face inferior do Rebaixo 1. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "ceiling_drop_1_notes",
       "section": "B. Alturas / Rebaixamento",
       "kind": "note",
@@ -1072,6 +1116,50 @@
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_2_underside_corner_1",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — cantos da face inferior, canto 1",
+      "why": "Altura do piso acabado até o canto 1 da face inferior do Rebaixo 2. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_2_underside_corner_2",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — cantos da face inferior, canto 2",
+      "why": "Altura do piso acabado até o canto 2 da face inferior do Rebaixo 2. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_2_underside_corner_3",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — cantos da face inferior, canto 3",
+      "why": "Altura do piso acabado até o canto 3 da face inferior do Rebaixo 2. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_2_underside_corner_4",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 2 — cantos da face inferior, canto 4",
+      "why": "Altura do piso acabado até o canto 4 da face inferior do Rebaixo 2. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
     },
     {
       "id": "ceiling_drop_2_notes",
@@ -1131,6 +1219,50 @@
       "defaultFace": "int"
     },
     {
+      "id": "ceiling_drop_3_underside_corner_1",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — cantos da face inferior, canto 1",
+      "why": "Altura do piso acabado até o canto 1 da face inferior do Rebaixo 3. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_3_underside_corner_2",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — cantos da face inferior, canto 2",
+      "why": "Altura do piso acabado até o canto 2 da face inferior do Rebaixo 3. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_3_underside_corner_3",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — cantos da face inferior, canto 3",
+      "why": "Altura do piso acabado até o canto 3 da face inferior do Rebaixo 3. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_3_underside_corner_4",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 3 — cantos da face inferior, canto 4",
+      "why": "Altura do piso acabado até o canto 4 da face inferior do Rebaixo 3. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
       "id": "ceiling_drop_3_notes",
       "section": "B. Alturas / Rebaixamento",
       "kind": "note",
@@ -1186,6 +1318,50 @@
       "unit": "mm",
       "required": false,
       "defaultFace": "int"
+    },
+    {
+      "id": "ceiling_drop_4_underside_corner_1",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — cantos da face inferior, canto 1",
+      "why": "Altura do piso acabado até o canto 1 da face inferior do Rebaixo 4. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_4_underside_corner_2",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — cantos da face inferior, canto 2",
+      "why": "Altura do piso acabado até o canto 2 da face inferior do Rebaixo 4. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_4_underside_corner_3",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — cantos da face inferior, canto 3",
+      "why": "Altura do piso acabado até o canto 3 da face inferior do Rebaixo 4. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
+    },
+    {
+      "id": "ceiling_drop_4_underside_corner_4",
+      "section": "B. Alturas / Rebaixamento",
+      "kind": "measure",
+      "title": "Rebaixo 4 — cantos da face inferior, canto 4",
+      "why": "Altura do piso acabado até o canto 4 da face inferior do Rebaixo 4. O mínimo e o máximo usam só os cantos medidos e não mudam o corpo rígido do nicho.",
+      "how": "Meça este canto. Não copie a altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.",
+      "toolTip": "D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.",
+      "unit": "mm",
+      "required": false
     },
     {
       "id": "ceiling_drop_4_notes",
@@ -7420,6 +7596,30 @@
       "axis": "Z",
       "fromNPA": false
     },
+    "ceiling_drop_1_underside_corner_1": {
+      "role": "ceiling",
+      "label": "Canto 1 da face inferior, Rebaixo 1",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_1_underside_corner_2": {
+      "role": "ceiling",
+      "label": "Canto 2 da face inferior, Rebaixo 1",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_1_underside_corner_3": {
+      "role": "ceiling",
+      "label": "Canto 3 da face inferior, Rebaixo 1",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_1_underside_corner_4": {
+      "role": "ceiling",
+      "label": "Canto 4 da face inferior, Rebaixo 1",
+      "axis": "Y",
+      "fromNPA": true
+    },
     "ceiling_drop_2_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 2",
@@ -7443,6 +7643,30 @@
       "label": "Larg. em planta Rebaixo 2",
       "axis": "Z",
       "fromNPA": false
+    },
+    "ceiling_drop_2_underside_corner_1": {
+      "role": "ceiling",
+      "label": "Canto 1 da face inferior, Rebaixo 2",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_2_underside_corner_2": {
+      "role": "ceiling",
+      "label": "Canto 2 da face inferior, Rebaixo 2",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_2_underside_corner_3": {
+      "role": "ceiling",
+      "label": "Canto 3 da face inferior, Rebaixo 2",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_2_underside_corner_4": {
+      "role": "ceiling",
+      "label": "Canto 4 da face inferior, Rebaixo 2",
+      "axis": "Y",
+      "fromNPA": true
     },
     "ceiling_drop_3_height_useful": {
       "role": "ceiling",
@@ -7468,6 +7692,30 @@
       "axis": "Z",
       "fromNPA": false
     },
+    "ceiling_drop_3_underside_corner_1": {
+      "role": "ceiling",
+      "label": "Canto 1 da face inferior, Rebaixo 3",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_3_underside_corner_2": {
+      "role": "ceiling",
+      "label": "Canto 2 da face inferior, Rebaixo 3",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_3_underside_corner_3": {
+      "role": "ceiling",
+      "label": "Canto 3 da face inferior, Rebaixo 3",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_3_underside_corner_4": {
+      "role": "ceiling",
+      "label": "Canto 4 da face inferior, Rebaixo 3",
+      "axis": "Y",
+      "fromNPA": true
+    },
     "ceiling_drop_4_height_useful": {
       "role": "ceiling",
       "label": "Pé-dir. sob Rebaixo 4",
@@ -7491,6 +7739,30 @@
       "label": "Larg. em planta Rebaixo 4",
       "axis": "Z",
       "fromNPA": false
+    },
+    "ceiling_drop_4_underside_corner_1": {
+      "role": "ceiling",
+      "label": "Canto 1 da face inferior, Rebaixo 4",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_4_underside_corner_2": {
+      "role": "ceiling",
+      "label": "Canto 2 da face inferior, Rebaixo 4",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_4_underside_corner_3": {
+      "role": "ceiling",
+      "label": "Canto 3 da face inferior, Rebaixo 4",
+      "axis": "Y",
+      "fromNPA": true
+    },
+    "ceiling_drop_4_underside_corner_4": {
+      "role": "ceiling",
+      "label": "Canto 4 da face inferior, Rebaixo 4",
+      "axis": "Y",
+      "fromNPA": true
     },
     "counter_1_length": {
       "role": "length",
@@ -9999,21 +10271,37 @@
     "ceiling_drop_1_drop_depth": "ceiling_drop",
     "ceiling_drop_1_plan_length": "ceiling_drop",
     "ceiling_drop_1_plan_width": "ceiling_drop",
+    "ceiling_drop_1_underside_corner_1": "ceiling_drop",
+    "ceiling_drop_1_underside_corner_2": "ceiling_drop",
+    "ceiling_drop_1_underside_corner_3": "ceiling_drop",
+    "ceiling_drop_1_underside_corner_4": "ceiling_drop",
     "ceiling_drop_1_notes": "ceiling_drop",
     "ceiling_drop_2_height_useful": "ceiling_drop",
     "ceiling_drop_2_drop_depth": "ceiling_drop",
     "ceiling_drop_2_plan_length": "ceiling_drop",
     "ceiling_drop_2_plan_width": "ceiling_drop",
+    "ceiling_drop_2_underside_corner_1": "ceiling_drop",
+    "ceiling_drop_2_underside_corner_2": "ceiling_drop",
+    "ceiling_drop_2_underside_corner_3": "ceiling_drop",
+    "ceiling_drop_2_underside_corner_4": "ceiling_drop",
     "ceiling_drop_2_notes": "ceiling_drop",
     "ceiling_drop_3_height_useful": "ceiling_drop",
     "ceiling_drop_3_drop_depth": "ceiling_drop",
     "ceiling_drop_3_plan_length": "ceiling_drop",
     "ceiling_drop_3_plan_width": "ceiling_drop",
+    "ceiling_drop_3_underside_corner_1": "ceiling_drop",
+    "ceiling_drop_3_underside_corner_2": "ceiling_drop",
+    "ceiling_drop_3_underside_corner_3": "ceiling_drop",
+    "ceiling_drop_3_underside_corner_4": "ceiling_drop",
     "ceiling_drop_3_notes": "ceiling_drop",
     "ceiling_drop_4_height_useful": "ceiling_drop",
     "ceiling_drop_4_drop_depth": "ceiling_drop",
     "ceiling_drop_4_plan_length": "ceiling_drop",
     "ceiling_drop_4_plan_width": "ceiling_drop",
+    "ceiling_drop_4_underside_corner_1": "ceiling_drop",
+    "ceiling_drop_4_underside_corner_2": "ceiling_drop",
+    "ceiling_drop_4_underside_corner_3": "ceiling_drop",
+    "ceiling_drop_4_underside_corner_4": "ceiling_drop",
     "ceiling_drop_4_notes": "ceiling_drop",
     "window_1_sill_height": "window",
     "window_1_opening_height": "window",

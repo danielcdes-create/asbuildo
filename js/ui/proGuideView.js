@@ -360,7 +360,7 @@ function wallExtrasHtml(ctx, wall) {
       'Rebaixo de gesso / forro',
       'Rebaixo',
       wall.ceilingDrop?.depthMeasureId,
-      '4 medidas: início, fim, queda desde o teto alto e profundidade para dentro do ambiente. Largura e altura desde o piso são calculadas.'
+      '8 medidas: início, fim, queda desde o teto alto, profundidade para dentro do ambiente e os quatro cantos da face inferior. Largura e altura desde o piso são calculadas.'
     ),
     wallDetailRow(
       ctx,

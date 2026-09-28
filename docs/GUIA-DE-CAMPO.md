@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-26 (estratégia **Nicho para guarda-roupa**; em parede e nicho o recomendável vazio aparece como **Recomendável**).
+**Atualizado:** 2026-09-27 (rebaixo da parede em oito campos, ponto só com X/Y/Z, obra cancelada sai do seletor).
 
 ---
 
@@ -90,6 +90,8 @@ Com o PC no atalho e o WebAPK aberto o sync é **automático** (sobe ao gravar, 
    - **como medir** (2 cards — ver §4).  
 3. **Criar cômodo**.
 
+Cancelar esse primeiro cômodo (Escape ou Cancelar) apaga só a obra que acabou de ser nomeada, e só se ela ainda não tem cômodo. Uma obra vazia que já estava na biblioteca, aberta pelo botão Cômodo, permanece. Obra que já tem cômodo também permanece; a exclusão explícita só remove a obra quando ela está vazia.
+
 Sem obra: **+ Novo cômodo** / “Cômodo avulso” na empty state.
 
 ### 3.3 Escopo (aba 1)
@@ -115,6 +117,8 @@ O croqui da convenção P1…N aparece nos dois modos como exemplo da numeraçã
 
 - **Medir:** toque o ponto na lista; a coleta abre no topo da tela. **Confirmar** (ou Próxima da lista) abre o próximo ponto. “+ Adicionar elemento” se faltar algo. Preparação e segurança ficam no topo da lista.
 - **Profissional:** percorra o cômodo. “+ Primeira parede” no batente da entrada; a coleta do comprimento abre no topo. Depois de cada trecho o app pergunta se tem porta/janela **nesta parede** e se o próximo trecho vira **à esquerda ou à direita**. Se o cômodo **não fecha** (cozinha em U integrada à sala, L, vão para outro ambiente), toque **Ambiente aberto** — o vão até a entrada não é parede. A planta e a elevação crescem na hora. Pilar/viga/eletros só se existirem (“Não tem” some o pedido).
+- **Rebaixo nesta parede:** início, fim, queda, profundidade e, em seguida, os quatro cantos da face inferior. O contador começa em **1 de 8**. Depois da oitava cota a parede volta, o cartão do rebaixo aparece e **Janela nesta parede** fica visível.
+- **Tomada, interruptor e registro:** a fila automática é só X, Y e Z. Largura, altura e profundidade continuam no item e entram ao tocar **Medir tamanho**. Confirmado o Z, o guia volta à parede e a elevação desenha o ponto.
 - Nos dois modos, páginas e coletas começam **no topo**, sem abrir o teclado automaticamente. Salvar ou atualizar a mesma tela mantém sua posição. Atalhos abrem no início da seção escolhida. Ajuda, diálogos e fotos também reabrem no início do conteúdo.
 - Em **Fotos desta etapa**, toque no **i** para a **Foto recomendada**: vistas conforme o item e cobertura ausente, parcial ou atingida. A recomendação ajuda a documentar; não aprova a medida nem avalia nitidez.
 - Câmera/galeria vinculam a foto à etapa aberta e usam o título da etapa como legenda. Em **NÃO MEDIDO** ou restrição da pia, a referência da foto pode ser preenchida automaticamente; confira o texto antes de registrar.

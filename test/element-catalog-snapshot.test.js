@@ -1,14 +1,15 @@
 /**
  * Rede de segurança do refactor F2 (elementCatalog.js).
  *
- * test/fixtures/guide-catalog.snapshot.json foi gerado UMA VEZ, a partir do
- * catálogo pré-refactor (scripts/gen-catalog-snapshot.mjs), e está
- * CONGELADO daqui em diante. Este teste re-deriva as mesmas 4 coisas a
- * partir dos módulos vivos e compara por igualdade profunda com o fixture.
+ * test/fixtures/guide-catalog.snapshot.json é o retrato de GUIDE_STEPS,
+ * MEASURE_ROLES, COUNTABLE_KINDS e inferModuleFromId. O retrato acompanha
+ * uma mudança consciente de catálogo: cada rebaixo do Medir (ceiling_drop_1
+ * e ceiling_drop_2) inclui os quatro cantos da face inferior, além de
+ * pé-direito, queda e tamanho em planta.
  *
- * Se este teste falhar depois que elementCatalog.js for ligado em
- * guide.js/dimensions.js/profiles.js, o bug está no código novo — nunca no
- * fixture. Não editar o fixture, não afrouxar as asserções abaixo.
+ * Se este teste falhar sem que essa frase de mudança consciente seja
+ * atualizada de novo, o acidente está no código novo — o fixture não se
+ * edita para esconder isso. Não afrouxar as asserções abaixo.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

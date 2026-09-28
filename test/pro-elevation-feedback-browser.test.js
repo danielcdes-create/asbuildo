@@ -124,7 +124,16 @@ describe('Elevação — janela, gesso, pia e bancada no celular', () => {
       await page.click('[data-pro-coach-add-wall]');
       await fillAndConfirm(page, 5000);
       await page.click('[data-wall-detail="ceilingDrop"]');
-      for (const value of [500, 2500, 200, 600]) await fillAndConfirm(page, value);
+      assert.match(await page.locator('#step-counter').textContent(), /1 de 8/);
+      for (const value of [500, 2500, 200, 600, 2600, 2590, 2580, 2570])
+        await fillAndConfirm(page, value);
+      await page.waitForSelector('.pro-turn-picker');
+      assert.equal(await page.locator('[data-opening-on-wall="window"]').isVisible(), true);
+      assert.match(
+        await page.locator('[data-opening-on-wall="window"]').textContent(),
+        /Janela nesta parede/
+      );
+      assert.equal(await page.locator('[data-detail-card="ceilingDrop"]').count(), 1);
       for (const [type, values] of [
         ['window', [1000, 2800, 1000, 1200, 1200, 150, 1697, 1697]],
         ['counter', [500, 2000, 2500, 600, 900, 30]],

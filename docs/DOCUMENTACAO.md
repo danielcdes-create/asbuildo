@@ -443,7 +443,7 @@ caminho pessoal hardcoded.
 **Operações na UI (Home — Projetos e cômodos):**
 
 - Listar por **obra** (grupos) + **avulsos**; empty state ilustrado quando vazio  
-- **+ Nova obra** → em seguida diálogo de **primeiro cômodo** (nome + modo de medição)  
+- **+ Nova obra** → em seguida diálogo de **primeiro cômodo** (nome + modo de medição). Cancelar esse diálogo (Escape ou Cancelar) apaga só a obra que `confirmNewProjectName` acabou de gravar, e só se ela ainda não tem cômodo. Abrir Cômodo numa obra vazia já existente não a remove. Obra que já tem cômodo permanece; a exclusão explícita só remove a obra vazia.  
 - **+ Novo cômodo** (obra opcional, nome, modo) — o atual permanece na lista; grava snapshot leve D-S3  
 - Abrir / renomear cômodo / mover de obra / apagar (menu **⋯**)  
 - Importar / Baixar arquivo de sessão `.json`; o padrão seguro omite toda mídia,

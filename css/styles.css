@@ -3657,7 +3657,48 @@ footer {
 
 /* Escopo: funil em faixas, sem caixas aninhadas. */
 #panel-intake {
-  padding-bottom: 8.75rem;
+  padding-bottom: 14rem;
+}
+
+@media (max-width: 519px) {
+  #panel-intake.card {
+    padding: 0.45rem 0.7rem 14rem;
+  }
+
+  #panel-intake .scope-level {
+    padding-top: 0.28rem;
+    padding-bottom: 0.05rem;
+  }
+
+  #panel-intake .scope-choice {
+    flex: 1 1 6.2rem;
+    min-height: 44px;
+    margin-top: 0;
+    padding: 0.28rem 0.4rem;
+    font-size: 0.8rem;
+    line-height: 1.15;
+  }
+
+  #scope-strategy-focus,
+  #scope-strategy-grouping {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+  }
+
+  #scope-focus-niche {
+    grid-column: 1 / -1;
+  }
+
+  #btn-intake-new-project {
+    margin-top: 0.3rem;
+    min-height: 44px;
+    padding: 0.35rem 0.6rem;
+  }
+
+  #scope-place-block label {
+    margin: 0.25rem 0 0.15rem;
+  }
 }
 
 #panel-intake :where(button, input, select, textarea, label, .scope-level, .filter-chip) {
@@ -3792,9 +3833,14 @@ footer {
 }
 
 .scope-sticky-footer #btn-start {
-  width: 100%;
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(44px + 0.7rem + env(safe-area-inset-bottom));
+  width: auto;
   min-height: 48px;
   margin: 0;
+  z-index: 33;
 }
 
 #panel-intake .btn-ghost {

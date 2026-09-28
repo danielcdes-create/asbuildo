@@ -36,6 +36,7 @@ import {
   walkProSequence,
   PRO_OPENING_TYPE_IDS,
 } from '../../domain/proSequence.js';
+import { WALL_TECHNICAL_TYPES } from '../../domain/wallPosition.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -121,7 +122,10 @@ export function createProSequenceController(store, deps) {
       });
       return { ok: true, item: r.item };
     }
-    const queue = openingMeasureQueue(r.item);
+    const fullQueue = openingMeasureQueue(r.item);
+    const queue = WALL_TECHNICAL_TYPES[typeId]?.point
+      ? fullQueue.filter((id) => /_position_[xyz]$/.test(id))
+      : fullQueue;
     store.setState({ session: r.session, proActiveCreationQueue: queue, proPendingAction: null });
     deps.persist();
     deps.openGuideAtStepId(queue[0]);

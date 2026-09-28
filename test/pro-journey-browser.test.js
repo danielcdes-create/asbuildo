@@ -118,12 +118,12 @@ describe('Jornada profissional — particularidades até a revisão', () => {
       await page.click('[data-pro-coach-add-wall]');
       await fillAndConfirm(page, 4000);
       await page.click('[data-wall-detail="ceilingDrop"]');
-      const dropValues = [100, 3900, 200, 600];
+      const dropValues = [100, 3900, 200, 600, 2600, 2590, 2580, 2570];
       for (const [index, value] of dropValues.entries()) {
-        assert.match(await page.textContent('#step-counter'), new RegExp(index + 1 + ' de 4'));
+        assert.match(await page.textContent('#step-counter'), new RegExp(index + 1 + ' de 8'));
         const reference = page.locator('#pro-drop-reference');
         assert.equal(await reference.isVisible(), true);
-        assert.match(await reference.textContent(), new RegExp('etapa ' + (index + 1) + ' de 4'));
+        assert.match(await reference.textContent(), new RegExp('etapa ' + (index + 1) + ' de 8'));
         const box = await reference.boundingBox();
         const topbar = await page.locator('#app-topbar').boundingBox();
         if (box.y < topbar.y + topbar.height - 1)
@@ -173,6 +173,12 @@ describe('Jornada profissional — particularidades até a revisão', () => {
         .first()
         .screenshot({ path: 'ux-pro-ceiling-drop-mobile.png' });
       await page.waitForSelector('.pro-turn-picker');
+      assert.equal(await page.locator('[data-opening-on-wall="window"]').isVisible(), true);
+      assert.match(
+        await page.locator('[data-opening-on-wall="window"]').textContent(),
+        /Janela nesta parede/
+      );
+      assert.equal(await page.locator('[data-detail-card="ceilingDrop"]').count(), 1);
       await page.click('[data-wall-detail="baseboard"]');
       assert.match(await page.textContent('#step-title'), /rodapé: início/i);
       assert.equal(

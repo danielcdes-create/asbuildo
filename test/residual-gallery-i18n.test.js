@@ -281,6 +281,17 @@ describe('D-C3 i18n chrome en-US', () => {
     assert.match(html, /data-i18n="aria\.lightboxClose"/);
     assert.match(html, /data-i18n="help\.description"/);
     assert.match(html, /data-i18n="aria\.guideNav"/);
+    for (const key of [
+      'aria.documentPoint',
+      'aria.recentWorks',
+      'help.scopeExtent',
+      'aria.scopeExtent',
+      'aria.quickPlaceNames',
+      'aria.roomFocus',
+      'aria.propertyGrouping',
+    ]) {
+      assert.match(html, new RegExp(`data-i18n="${key}"`));
+    }
     const wired = (html.match(/data-i18n-attr="aria-label"/g) || []).length;
     assert.ok(wired >= 33, `esperava ≥33 aria i18n, veio ${wired}`);
     const bare = [...html.matchAll(/aria-label="([^"]+)"/g)].filter((m) => {

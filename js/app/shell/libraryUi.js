@@ -31,6 +31,17 @@ import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPref
 /** Prefill ao encadear "Nova obra" → "Novo cômodo" (efêmero). */
 /** @type {{ id: string, name: string }|null} */
 let pendingNewProject = null;
+/** Só a obra gravada agora por confirmNewProjectName sai no cancelamento. */
+let pendingCreatedByConfirm = false;
+
+/**
+ * @param {{ id: string, name: string }|null} project
+ * @param {boolean} createdNow
+ */
+function setPendingDraft(project, createdNow) {
+  pendingNewProject = project;
+  pendingCreatedByConfirm = Boolean(createdNow && project);
+}
 
 /** Ícones SVG inline (sem dependência de emoji; tema escuro; offline). */
 const ICON = {
@@ -373,9 +384,9 @@ export function createLibraryUi(api) {
    * @param {{ name?: string }|null} [opts]
    */
   function beginNewProjectFlow(opts = null) {
-    pendingNewProject = null;
+    setPendingDraft(null, false);
     if (opts?.name && String(opts.name).trim()) {
-      pendingNewProject = { id: createProjectId(), name: String(opts.name).trim() };
+      setPendingDraft({ id: createProjectId(), name: String(opts.name).trim() }, false);
       api.openNewEnvironmentDialog?.({
         projectId: pendingNewProject.id,
         projectName: pendingNewProject.name,
@@ -392,7 +403,7 @@ export function createLibraryUi(api) {
   function confirmNewProjectName(projectName) {
     const trimmed = String(projectName || '').trim();
     if (!trimmed) return { ok: false, reason: 'name_required' };
-    pendingNewProject = { id: createProjectId(), name: trimmed };
+    setPendingDraft({ id: createProjectId(), name: trimmed }, true);
     store.setState({
       library: ctx.storage.ensureLibraryProject(pendingNewProject.id, trimmed),
     });
@@ -669,14 +680,14 @@ export function createLibraryUi(api) {
         const pid = btn.getAttribute('data-project-id') || '';
         const pname = btn.getAttribute('data-project-name') || '';
         if (pid) {
-          pendingNewProject = { id: pid, name: pname };
+          setPendingDraft({ id: pid, name: pname }, false);
           api.openNewEnvironmentDialog?.({ projectId: pid, projectName: pname });
         }
       });
     });
     list.querySelectorAll('.library-add-room-loose').forEach((btn) => {
       btn.addEventListener('click', () => {
-        pendingNewProject = null;
+        setPendingDraft(null, false);
         api.openNewEnvironmentDialog?.({ projectId: '' });
       });
     });
@@ -1309,7 +1320,7 @@ export function createLibraryUi(api) {
         library: ctx.storage.setLibraryEntryProject(withName.id, pid, pname || pid),
       });
     }
-    pendingNewProject = null;
+    setPendingDraft(null, false);
     store.setState({ session: { ...getSession(), workId: pid || null, workName: pname || '' } });
     api.persist();
     api.resetIllustratedReportState?.();
@@ -1537,7 +1548,22 @@ export function createLibraryUi(api) {
     assignActiveRoomToProject,
     getPendingNewProject: () => pendingNewProject,
     setPendingNewProject: (p) => {
-      pendingNewProject = p;
+      const pending = pendingNewProject;
+      const dropFresh = !p && pendingCreatedByConfirm && pending?.id;
+      if (dropFresh) {
+        const libraryState = store.getState().library || ctx.storage.loadLibrary();
+        const hasRoom = (libraryState.entries || []).some(
+          (entry) => entry.projectId === pending.id
+        );
+        if (!hasRoom) {
+          store.setState({ library: ctx.storage.deleteLibraryProject(pending.id) });
+        }
+      }
+      setPendingDraft(p, false);
+      if (dropFresh) {
+        fillProjectSelects('');
+        renderLibraryPanel();
+      }
     },
     onSyncStatus,
     onSyncPush,

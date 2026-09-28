@@ -6,7 +6,7 @@ A coleta mantém paredes, aberturas e acabamentos no contexto da parede. Ao conf
 
 1. Meça a altura de referência do ambiente; paredes diferentes podem ter altura própria.
 2. Meça uma parede e registre os elementos existentes nela.
-3. Em rebaixos, registre início, fim e queda. Todas as cotas podem ser corrigidas no cartão.
+3. Em rebaixos, registre início, fim, queda, profundidade e os quatro cantos da face inferior. Todas as cotas podem ser corrigidas no cartão. Tomada, interruptor e registro pedem primeiro X, Y e Z; largura, altura e profundidade entram em Medir tamanho.
 4. Em novos rodapés, registre início, fim, altura e projeção, usando o início da parede como origem das duas posições. Zero é válido para um trecho que começa na origem.
 5. Confira a elevação da parede. Portas interrompem o rodapé desenhado quando suas posições e larguras foram medidas.
 6. Termine o percurso como fechado ou aberto e abra “Conferir antes de entregar”. Cada medida pendente abre sua coleta. O botão de revisão usa a revisão e os exportadores existentes.
@@ -27,7 +27,7 @@ Testes de regressão cobrem retorno à parede, posições de rodapé no reload, 
 ## Elevação e conferência de elementos
 
 - A elevação identifica os elementos por números e lista suas cotas, inclusive pendências de posicionamento e conflitos. O desenho não recorta uma abertura para fazê-la caber na parede.
-- Rebaixo de gesso: região destacada, início, fim, queda e altura piso–gesso calculada. Medidas inválidas geram aviso, sem ajuste automático.
+- Rebaixo de gesso: região destacada, início, fim, queda, profundidade e os quatro cantos da face inferior. A altura piso–gesso é calculada. Medidas inválidas geram aviso, sem ajuste automático.
 - Janela: piso ao topo do peitoril (base do vão), altura e largura do vão. O espaço entre topo do vão e teto/gesso é calculado; usa a parte mais baixa do rebaixo que intercepta a janela. Enquanto a posição da janela ou o rebaixo estiverem incompletos, essa relação não é presumida.
 - No cartão da janela, “Conferir topo da janela até teto / gesso” adiciona uma leitura independente. Ela não substitui o cálculo. Diferença superior a 15 mm gera aviso na elevação e na auditoria da revisão.
 - Pia/tanque e bancada podem ser adicionados diretamente à parede, com posição lateral e dimensões. A cuba usa altura da borda e altura externa do corpo; o tampo usa altura superior e espessura. Os retângulos mostram o contorno frontal delimitado pelas medidas, sem presumir formatos curvos, sifões ou armários.

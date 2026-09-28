@@ -219,6 +219,30 @@ it('rebaixo e rodapé têm posição X/Y/Z, referências persistidas e limpeza a
     for (const id of allIds) assert.equal(s.measures[id], undefined);
   }
 });
+it('elemento ponto entra na fila só com X, Y e Z e o tamanho fica para Medir tamanho', () => {
+  for (const type of ['outlet', 'switch', 'gas_valve']) {
+    const store = createAppStore({ session: fixture() });
+    const c = createProSequenceController(store, {
+      persist: () => ({ ok: true }),
+      openGuideAtStepId: () => ({ ok: true }),
+    });
+    const added = c.onHostWallChosen(type, 'prow_1');
+    assert.equal(added.ok, true, type);
+    assert.deepEqual(
+      store.getState().proActiveCreationQueue,
+      ['x', 'y', 'z'].map((axis) => `pro_${type}_1_position_${axis}`),
+      type
+    );
+    assert.deepEqual(added.item.dimMeasureIds, {
+      width: `pro_${type}_1_width`,
+      height: `pro_${type}_1_height`,
+      depth: `pro_${type}_1_depth`,
+    });
+    for (const id of store.getState().proActiveCreationQueue) c.onProStepConfirmed(id);
+    assert.equal(store.getState().proActiveCreationQueue, null);
+    assert.deepEqual(store.getState().proPendingAction, { kind: 'turn', wallItemId: 'prow_1' });
+  }
+});
 it('controller retorna à mesma parede ao confirmar coordenadas e preserva fila ao trocar referência', () => {
   const s = addProOpening(fixture(), 'outlet', 'prow_1').session;
   const store = createAppStore({ session: s });

@@ -243,4 +243,82 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
       await context.close();
     }
   });
+
+  it('Escape e Cancelar apagam obra sem cômodo e conservam obra que já tem cômodo', async () => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.locator('#btn-open-home').click();
+      await page.locator('#btn-new-project').click();
+      await page.locator('#new-project-name').fill('Casa com cômodo');
+      await page.locator('#new-project-name').press('Enter');
+      await page.locator('#new-env-name').fill('Cozinha da casa');
+      await page.locator('#btn-new-env-confirm').click();
+      await page.waitForSelector('#panel-intake:not(.hidden)');
+
+      await page.locator('#btn-open-home').click();
+      await page.locator('.library-add-room-to-project').click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'new-env-name');
+      await page.keyboard.press('Escape');
+      await page.locator('#btn-new-environment').click();
+      assert.match(await page.locator('#new-env-project').textContent(), /Casa com cômodo/);
+      await page.locator('#btn-new-env-cancel').click();
+
+      await page.locator('#btn-new-project').click();
+      await page.locator('#new-project-name').fill('Obra pelo botão');
+      await page.locator('#new-project-name').press('Enter');
+      await page.locator('#btn-new-env-cancel').click();
+      await page.locator('#btn-new-environment').click();
+      const options = await page.locator('#new-env-project').textContent();
+      assert.doesNotMatch(options, /Obra pelo botão/);
+      assert.match(options, /Casa com cômodo/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('Cômodo numa obra vazia já existente não a apaga no Escape nem no Cancelar', async () => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.locator('#btn-open-home').click();
+      await page.locator('#btn-new-project').click();
+      await page.locator('#new-project-name').fill('Obra vazia guardada');
+      await page.locator('#new-project-name').press('Enter');
+      await page.locator('#new-env-name').fill('Sala temporária');
+      await page.locator('#btn-new-env-confirm').click();
+      await page.waitForSelector('#panel-intake:not(.hidden)');
+
+      await page.locator('#btn-open-home').click();
+      const room = page.locator('.library-card', { hasText: 'Sala temporária' });
+      page.once('dialog', (dialog) => dialog.accept());
+      await room.locator('.library-card-menu-btn').click();
+      await room.locator('.library-del').click();
+      const kept = page.locator('.library-project-group', { hasText: 'Obra vazia guardada' });
+      await kept.locator('.library-delete-project').waitFor();
+
+      await kept.locator('.library-add-room-to-project').click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'new-env-name');
+      await page.keyboard.press('Escape');
+      await page.locator('#btn-new-environment').click();
+      assert.match(await page.locator('#new-env-project').textContent(), /Obra vazia guardada/);
+      await page.locator('#btn-new-env-cancel').click();
+
+      await kept.locator('.library-add-room-to-project').click();
+      await page.locator('#btn-new-env-cancel').click();
+      await page.locator('#btn-new-environment').click();
+      assert.match(await page.locator('#new-env-project').textContent(), /Obra vazia guardada/);
+      assert.equal(await kept.locator('.library-delete-project').count(), 1);
+    } finally {
+      await context.close();
+    }
+  });
 });

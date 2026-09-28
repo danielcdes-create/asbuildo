@@ -42,17 +42,17 @@ describe('F1.1/F1.2 — profileIsInertInPro / countProExtraPoints', () => {
     // atualizar este teste conscientemente, não por acidente.
     const expected = {
       essential: 0,
-      generic: 33,
-      kitchen: 49,
-      kitchen_service: 56,
-      laundry: 32,
-      bathroom: 34,
-      living: 44,
-      closet_office: 28,
-      balcony: 42,
-      garage_storage: 39,
-      commercial: 46,
-      gypsum: 19,
+      generic: 41,
+      kitchen: 57,
+      kitchen_service: 64,
+      laundry: 40,
+      bathroom: 42,
+      living: 52,
+      closet_office: 36,
+      balcony: 50,
+      garage_storage: 47,
+      commercial: 54,
+      gypsum: 27,
       window_treatments: 14,
     };
     for (const [id, n] of Object.entries(expected)) {

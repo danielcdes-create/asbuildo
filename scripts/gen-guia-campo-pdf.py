@@ -440,6 +440,9 @@ def build():
         "<b>nome do cômodo</b> (obrigatório - chips Cozinha/Banheiro/…); "
         "<b>como medir</b> (2 cards - ver §4).",
         "<b>Criar cômodo</b>.",
+        "Cancelar esse primeiro cômodo (Escape ou Cancelar) apaga só a obra que acabou de ser nomeada, "
+        "e só se ela ainda não tem cômodo. Uma obra vazia que já estava na biblioteca, aberta por Cômodo, permanece. "
+        "Obra que já tem cômodo também permanece; a exclusão explícita só remove a obra vazia.",
         "Sem obra: <b>+ Novo cômodo</b> / “Cômodo avulso” na empty state.",
     ]:
         story.append(p(f"• {t}", "BulletDoc"))
@@ -493,6 +496,11 @@ def build():
         "<b>Medir:</b> toque o ponto na lista; Confirmar ou Próxima da lista abre o próximo. "
         "“+ Adicionar elemento” se faltar algo.",
         "<b>Profissional:</b> “+ Parede” (comprimento + ângulo) e “+ Abertura” na parede certa.",
+        "<b>Rebaixo nesta parede:</b> início, fim, queda, profundidade e os quatro cantos da face inferior. "
+        "O contador começa em 1 de 8. Depois da oitava cota a parede volta e <b>Janela nesta parede</b> fica visível.",
+        "<b>Tomada, interruptor e registro:</b> a fila automática é só X, Y e Z. "
+        "Largura, altura e profundidade entram em <b>Medir tamanho</b>. "
+        "Confirmado o Z, a elevação desenha o ponto.",
         "Páginas e coletas começam <b>no topo</b>, sem abrir o teclado. Salvar ou atualizar "
         "a mesma tela mantém a posição. Atalhos abrem no início da seção. Ajuda, diálogos "
         "e fotos também reabrem no início do conteúdo.",

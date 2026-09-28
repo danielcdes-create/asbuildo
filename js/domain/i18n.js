@@ -778,6 +778,34 @@ const STATIC_STRINGS = {
     'pt-BR': 'Atalhos das medidas',
     'en-US': 'Measurement shortcuts',
   },
+  'aria.documentPoint': {
+    'pt-BR': 'O que significa documentar um ponto',
+    'en-US': 'What documenting a point means',
+  },
+  'aria.recentWorks': {
+    'pt-BR': 'Obras recentes',
+    'en-US': 'Recent works',
+  },
+  'help.scopeExtent': {
+    'pt-BR': 'Ajuda: abrangência do local',
+    'en-US': 'Help: location extent',
+  },
+  'aria.scopeExtent': {
+    'pt-BR': 'Abrangência do local',
+    'en-US': 'Location extent',
+  },
+  'aria.quickPlaceNames': {
+    'pt-BR': 'Nomes rápidos do local',
+    'en-US': 'Quick place names',
+  },
+  'aria.roomFocus': {
+    'pt-BR': 'Foco do cômodo',
+    'en-US': 'Room focus',
+  },
+  'aria.propertyGrouping': {
+    'pt-BR': 'Agrupamento do imóvel',
+    'en-US': 'Property grouping',
+  },
   'aria.guideModeToggle': {
     'pt-BR': 'Modo de captura',
     'en-US': 'Capture mode',

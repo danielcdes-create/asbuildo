@@ -158,7 +158,16 @@ describe('Posição por referências — celular', () => {
       await page.click('[data-pro-coach-add-wall]');
       await fillAndConfirm(page, 4000);
       await page.click('[data-wall-detail="ceilingDrop"]');
-      for (const value of [0, 2000, 200, 600]) await fillAndConfirm(page, value);
+      assert.match(await page.textContent('#step-counter'), /1 de 8/);
+      for (const value of [0, 2000, 200, 600, 2600, 2590, 2580, 2570])
+        await fillAndConfirm(page, value);
+      await page.waitForSelector('.pro-turn-picker');
+      assert.equal(await page.locator('[data-opening-on-wall="window"]').isVisible(), true);
+      assert.match(
+        await page.locator('[data-opening-on-wall="window"]').textContent(),
+        /Janela nesta parede/
+      );
+      assert.equal(await page.locator('[data-detail-card="ceilingDrop"]').count(), 1);
       await page.locator('[data-detail-card="ceilingDrop"] > summary').click();
       await page.click('[data-start-position][data-position-detail="ceilingDrop"]');
       await fillAndConfirm(page, 300);

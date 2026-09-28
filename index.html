@@ -279,13 +279,13 @@
         <div id="photo-lightbox-bind-wrap" class="photo-lightbox-bind hidden">
           <div class="label-with-info">
             <label for="photo-lightbox-bind">Esta foto documenta</label>
-            <button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="photo-lightbox-bind-help" aria-label="O que significa documentar um ponto">i</button>
+            <button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="photo-lightbox-bind-help" data-i18n="aria.documentPoint" data-i18n-attr="aria-label" aria-label="O que significa documentar um ponto">i</button>
           </div>
           <div id="photo-lightbox-bind-help" class="info-tip-panel help-rule hidden" hidden>Escolha o ponto do roteiro que esta foto amplia. A revisão conta a foto na cobertura desse ponto. “O cômodo inteiro” deixa a foto só como visão geral. Isso não preenche leituras.</div>
           <select id="photo-lightbox-bind">
             <option value="">O cômodo inteiro</option>
           </select>
-          <p id="photo-lightbox-bind-status" class="help-rule"></p>
+          <p id="photo-lightbox-bind-status" class="help-rule" role="status"></p>
         </div>
       </div>
     </div>
@@ -548,6 +548,8 @@
             id="scope-work-chips"
             class="scope-choice-row"
             role="group"
+            data-i18n="aria.recentWorks"
+            data-i18n-attr="aria-label"
             aria-label="Obras recentes"
           ></div>
           <select id="intake-project-select" hidden>
@@ -564,6 +566,8 @@
               class="info-tip-btn"
               aria-expanded="false"
               aria-controls="info-scope-extent"
+              data-i18n="help.scopeExtent"
+              data-i18n-attr="aria-label"
               aria-label="Ajuda: abrangência do local"
             >
               i
@@ -574,7 +578,7 @@
             coleta geral do imóvel e não mescla cômodos já cadastrados. Nesse caso o nome do local
             não diz “cômodo”.
           </div>
-          <div id="scope-extent" class="scope-choice-row" role="group" aria-label="Abrangência do local">
+          <div id="scope-extent" class="scope-choice-row" role="group" data-i18n="aria.scopeExtent" data-i18n-attr="aria-label" aria-label="Abrangência do local">
             <button type="button" id="scope-extent-room" class="scope-choice" aria-pressed="true" data-i18n="scope.extent.room">
               Cômodo isolado
             </button>
@@ -586,6 +590,48 @@
             <option value="room">Um cômodo / área integrada</option>
             <option value="work">Coleta geral do imóvel · sem dividir em cômodos</option>
           </select>
+        </section>
+
+        <section id="scope-level-strategy" class="scope-level">
+          <h3 id="scope-strategy-heading" data-i18n="scope.level.strategy">Estratégia</h3>
+          <div
+            id="scope-strategy-focus"
+            class="scope-choice-row scope-strategy-set"
+            role="group"
+            data-i18n="aria.roomFocus"
+            data-i18n-attr="aria-label"
+            aria-label="Foco do cômodo"
+          >
+            <button type="button" id="scope-focus-wall" class="scope-choice" data-scope-strategy="wall" aria-pressed="false" data-i18n="scope.focus.wall">
+              Parede ou trecho
+            </button>
+            <button type="button" id="scope-focus-perimeter" class="scope-choice" data-scope-strategy="perimeter" aria-pressed="false" data-i18n="scope.focus.perimeter">
+              Perímetro completo (360°)
+            </button>
+            <button type="button" id="scope-focus-niche" class="scope-choice" data-scope-strategy="niche" aria-pressed="false" data-i18n="scope.focus.niche">
+              Nicho para guarda-roupa
+            </button>
+          </div>
+          <div
+            id="scope-strategy-grouping"
+            class="scope-choice-row scope-strategy-set"
+            role="group"
+            data-i18n="aria.propertyGrouping"
+            data-i18n-attr="aria-label"
+            aria-label="Agrupamento do imóvel"
+            hidden
+          >
+            <button type="button" id="scope-group-queue" class="scope-choice" data-scope-strategy="room_queue" aria-pressed="false" data-i18n="scope.group.queue">
+              Fila de ambientes isolados
+            </button>
+            <button type="button" id="scope-group-plan" class="scope-choice" data-scope-strategy="continuous_plan" aria-pressed="false" data-i18n="scope.group.plan">
+              Planta baixa contínua
+            </button>
+          </div>
+          <div id="scope-room-checklist" class="scope-room-checklist" hidden></div>
+        </section>
+
+        <div id="scope-place-block">
           <div class="label-with-info" style="margin-top: 0.55rem">
             <label for="room-name">Nome do cômodo (obrigatório)</label>
             <button
@@ -604,7 +650,7 @@
             Nome curto que aparece no topo e na lista: Cozinha, Salinha, Suíte master… Não confunda
             com o checklist (perfil), que define <em>o que medir</em>.
           </div>
-          <div id="scope-place-tags" class="scope-choice-row" role="group" aria-label="Nomes rápidos do local">
+          <div id="scope-place-tags" class="scope-choice-row" role="group" data-i18n="aria.quickPlaceNames" data-i18n-attr="aria-label" aria-label="Nomes rápidos do local">
             <button type="button" class="scope-choice scope-place-tag" data-place-tag="Suíte">Suíte</button>
             <button type="button" class="scope-choice scope-place-tag" data-place-tag="Cozinha">Cozinha</button>
             <button type="button" class="scope-choice scope-place-tag" data-place-tag="Fachada">Fachada</button>
@@ -617,42 +663,7 @@
             placeholder="Ex.: Cozinha, Salinha, Banheiro social"
             required
           />
-        </section>
-
-        <section id="scope-level-strategy" class="scope-level">
-          <h3 id="scope-strategy-heading" data-i18n="scope.level.strategy">Estratégia</h3>
-          <div
-            id="scope-strategy-focus"
-            class="scope-choice-row scope-strategy-set"
-            role="group"
-            aria-label="Foco do cômodo"
-          >
-            <button type="button" id="scope-focus-wall" class="scope-choice" data-scope-strategy="wall" aria-pressed="false" data-i18n="scope.focus.wall">
-              Parede ou trecho
-            </button>
-            <button type="button" id="scope-focus-perimeter" class="scope-choice" data-scope-strategy="perimeter" aria-pressed="false" data-i18n="scope.focus.perimeter">
-              Perímetro completo (360°)
-            </button>
-            <button type="button" id="scope-focus-niche" class="scope-choice" data-scope-strategy="niche" aria-pressed="false" data-i18n="scope.focus.niche">
-              Nicho para guarda-roupa
-            </button>
-          </div>
-          <div
-            id="scope-strategy-grouping"
-            class="scope-choice-row scope-strategy-set"
-            role="group"
-            aria-label="Agrupamento do imóvel"
-            hidden
-          >
-            <button type="button" id="scope-group-queue" class="scope-choice" data-scope-strategy="room_queue" aria-pressed="false" data-i18n="scope.group.queue">
-              Fila de ambientes isolados
-            </button>
-            <button type="button" id="scope-group-plan" class="scope-choice" data-scope-strategy="continuous_plan" aria-pressed="false" data-i18n="scope.group.plan">
-              Planta baixa contínua
-            </button>
-          </div>
-          <div id="scope-room-checklist" class="scope-room-checklist" hidden></div>
-        </section>
+        </div>
 
         <fieldset id="survey-project-panel" class="survey-project-panel scope-level"></fieldset>
         <div class="label-with-info" style="margin-top: 0.75rem">
