@@ -137,8 +137,10 @@ describe('Escopo — funil na etapa real', () => {
       await page.fill('#new-project-name', '2304');
       await page.click('#btn-new-project-confirm');
       await page.waitForSelector('#new-env-name');
-      await page.click('#btn-new-env-cancel');
-      await page.getByRole('button', { name: '2304', exact: true }).click();
+      // Cancelar apaga a obra recém-nomeada sem cômodo (contrato «Obra cancelada»).
+      // Confirmar o cômodo conserva a obra e deixa o nome na barra.
+      await page.fill('#new-env-name', 'Suíte da obra');
+      await page.click('#btn-new-env-confirm');
       await page.waitForFunction(() =>
         document.getElementById('topbar-project-name')?.textContent?.includes('2304')
       );
