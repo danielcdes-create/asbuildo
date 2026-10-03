@@ -17,7 +17,10 @@
  *
  * Com comprimentos medidos (1 parede, recorte, 3/5 lados), desenha a
  * polilinha as-built a 90° (convenção do catálogo) — não inventa o lado
- * que falta nem fecha um retângulo sem os dois eixos. Empty só quando
+ * que falta nem fecha um retângulo sem os dois eixos. Parede medida sem
+ * antecessor desenhado não parte da origem da parede 1, salvo quando a
+ * cadeia já formou um canto fora dessa origem (parede 3 ausente depois
+ * das paredes 1 e 2). Empty só quando
  * nenhum comprimento de planta existe no projeto ativo. Projetos
  * focados (nicho/parede/pia/cortina/persiana) usam o envelope L×P.
  *
@@ -64,7 +67,7 @@ function lShapeMaxFitErrorMm(session) {
  *       shape: 'rectangle'|'l-shape'|'polyline'|'envelope',
  *       closed?: boolean,
  *       approximate: boolean,
- *       fitErrorMm: number,
+ *       fitErrorMm: number|null,
  *       nudgePro?: boolean,
  *       wallCount: number,
  *       points: PlanPoint[],
@@ -275,12 +278,13 @@ export function resolveProjectEnvelope(session) {
   const slots = listWallSlots(session);
   const measured = slots.filter((s) => s.mm != null);
   const widthPair = averageOf(slots[0]?.mm ?? null, slots[2]?.mm ?? null);
+  // Profundidade do cômodo é só parede 2 ou 4. Parede 3 e width_1 não ocupam o eixo Z.
   const depthPair = averageOf(slots[1]?.mm ?? null, slots[3]?.mm ?? null);
   return {
     kind: 'room',
     label: 'Ambiente',
     lengthMm: widthPair ?? measured[0]?.mm ?? null,
-    depthMm: depthPair ?? (measured.length >= 2 ? measured[1].mm : asBuiltMmOf(session, 'width_1')),
+    depthMm: depthPair,
     heightMm: null,
   };
 }
@@ -355,6 +359,33 @@ function buildEnvelopePlanLayout(env) {
 }
 
 /**
+ * O rumo, se saísse da origem, cairia na mesma reta de uma parede já desenhada
+ * que passa por (0, 0). É o caso das opostas 1 e 3.
+ * @param {number} dx
+ * @param {number} dy
+ * @param {PlanWallSegment} wall
+ */
+function repeatsOriginAxis(dx, dy, wall) {
+  const sdx = wall.to.x - wall.from.x;
+  const sdy = wall.to.y - wall.from.y;
+  if (Math.abs(dx * sdy - dy * sdx) > 1e-4) return false;
+  return Math.abs(wall.from.x * sdy - wall.from.y * sdx) < 1e-4;
+}
+
+/**
+ * O segmento passa por (0, 0). A parede 1, desenhada a partir da origem, sim.
+ * Um trecho seguinte, que já saiu desse ponto, não.
+ * @param {PlanWallSegment} wall
+ */
+function passesThroughOrigin(wall) {
+  const cross = wall.from.x * wall.to.y - wall.from.y * wall.to.x;
+  if (Math.abs(cross) > 1e-4) return false;
+  if (Math.abs(wall.from.x) < 1e-4 && Math.abs(wall.from.y) < 1e-4) return true;
+  if (Math.abs(wall.to.x) < 1e-4 && Math.abs(wall.to.y) < 1e-4) return true;
+  return wall.from.x * wall.to.x + wall.from.y * wall.to.y < 0;
+}
+
+/**
  * Paredes medidas a 90° (convenção do catálogo). Não inventa lados ausentes.
  * @param {{ id: string, n: number, mm: number|null }[]} slots
  * @returns {FloorPlanLayout}
@@ -370,13 +401,24 @@ function buildPartialWallLayout(slots) {
   const walls = [];
   /** @type {PlanPoint[]} */
   const points = [];
+  let placed = false;
+  let chainBroken = false;
   for (const slot of measured) {
     const heading = ((slot.n - 1) * 90) % 360;
     const prev = byN.get(slot.n - 1);
-    const from = prev ? prev.to : { x: 0, y: 0 };
+    const detached = placed && slot.n > 1 && !prev;
     const { dx, dy } = headingVector(heading);
     const mm = /** @type {number} */ (slot.mm);
+    if (detached) {
+      chainBroken = true;
+      // Sem antecessor desenhado e na mesma reta da origem: a LINE não sai.
+      if (walls.some((wall) => repeatsOriginAxis(dx, dy, wall))) continue;
+      // Sem canto fora da origem, a parede solta não fecha a junta em (0, 0).
+      if (!walls.some((wall) => !passesThroughOrigin(wall))) continue;
+    }
+    const from = prev && !detached ? prev.to : { x: 0, y: 0 };
     const to = { x: from.x + dx * mm, y: from.y + dy * mm };
+    /** @type {PlanWallSegment} */
     const seg = {
       id: slot.id,
       n: slot.n,
@@ -388,13 +430,15 @@ function buildPartialWallLayout(slots) {
     byN.set(slot.n, seg);
     walls.push(seg);
     points.push(from, to);
+    placed = true;
   }
   return {
     ok: true,
     shape: 'polyline',
     closed: false,
     approximate: true,
-    fitErrorMm: 0,
+    // Cadeia partida não declara ajuste 0. null não é um milímetro medido.
+    fitErrorMm: chainBroken ? null : 0,
     wallCount: slots.length,
     points,
     walls,

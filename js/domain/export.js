@@ -62,7 +62,12 @@ import {
 } from './surveyDocument.js';
 import { formatSoffitCornerLines } from './openingControl.js';
 import { generateFloorPlanSvg } from './floorPlanView.js';
-import { walkProSequence, interiorAngleFromTurn, OPENING_LABEL } from './proSequence.js';
+import {
+  walkProSequence,
+  interiorAngleFromTurn,
+  OPENING_LABEL,
+  OPENING_WALL_RUN_MM,
+} from './proSequence.js';
 import { wallFaceFrame } from './wallFrame.js';
 import { generateProFloorPlanSvg } from './proPlanView.js';
 import { generateProWallElevationSvg } from './proElevationView.js';
@@ -1387,6 +1392,15 @@ function collectDxfPlanLines(session) {
       if (width == null || !Number.isFinite(width) || width <= 0) continue;
       const host = walk.wallSegments.find((seg) => seg.id === op.hostWallId);
       if (!host) continue;
+      // Intervalo fora da anfitriã não vira LINE. O aviso do walk permanece.
+      if (
+        op.offsetMm == null ||
+        !Number.isFinite(op.offsetMm) ||
+        op.offsetMm < -OPENING_WALL_RUN_MM ||
+        op.offsetMm + width - host.mm > OPENING_WALL_RUN_MM
+      ) {
+        continue;
+      }
       const { along } = wallFaceFrame(host, walk.routeIsCcw);
       lines.push({
         layer: 'OPENINGS',

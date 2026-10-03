@@ -134,6 +134,21 @@ export function geometricRoleForMeasureId(measureId) {
   const id = String(measureId || '');
   // Distância à parede de referência: o vão livre é o mínimo, não a ocupação.
   if (/beam_.*_to_wall$/.test(id)) return 'clearance';
+  // Vão sob o rebaixo e cantos da face inferior, antes de /ceiling_drop/.
+  if (/height_useful$/.test(id) || /underside_corner_[1-4]$/.test(id)) return 'clearance';
+  // Início do trecho: posição. O extremo conservador desse id é o mínimo.
+  if (/ceiling_drop_start$/.test(id)) return 'position';
+  if (/pillar_.*_to_wall(?:_[a-z])?$/.test(id) || /shaft_.*_to_corner$/.test(id))
+    return 'clearance';
+  // Ocupação que o teste genérico de vão classificaria pelo mínimo.
+  if (
+    /ac_unit_.*_(?:width|depth)$/.test(id) ||
+    /shaft_.*_(?:width|depth)$/.test(id) ||
+    /threshold_.*_(?:height|depth)$/.test(id) ||
+    /baseboard_(?:\d+_)?height$/.test(id) ||
+    /cornice_.*_(?:drop|projection)$/.test(id)
+  )
+    return 'obstacle_extent';
   if (
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
@@ -143,6 +158,18 @@ export function geometricRoleForMeasureId(measureId) {
     /pillar_.*(?:width|depth)/.test(id) ||
     /beam_/.test(id) ||
     /ceiling_drop/.test(id)
+  )
+    return 'obstacle_extent';
+  // Corpo, projeção, largura externa e espessura de arremate: o extremo
+  // conservador é o máximo. O vão do fogão e o comprimento/altura do
+  // guarda-corpo continuam no teste de vão, mais abaixo.
+  if (
+    /hood_\d+_(?:width|depth)$/.test(id) ||
+    /fridge_\d+_(?:width|depth|height)$/.test(id) ||
+    /panel_\d+_width$/.test(id) ||
+    /sink_\d+_outer$/.test(id) ||
+    /(?:door|window)_\d+_thickness$/.test(id) ||
+    /railing_\d+_thickness$/.test(id)
   )
     return 'obstacle_extent';
   if (
@@ -188,7 +215,10 @@ export function conservativeReferenceMm(entry, role) {
       label: 'máximo observado',
     };
   }
-  if (role === 'clearance') {
+  if (
+    role === 'clearance' ||
+    (role === 'position' && /ceiling_drop_start$/.test(String(entry?.id || '')))
+  ) {
     return {
       kind: 'min_observed',
       valueMm: minMm,

@@ -623,7 +623,7 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   const idx = segs.findIndex((s) => s.id === wallItem.id);
   const nextSeg =
     idx >= 0 ? segs[idx + 1] || (walkResult.closed && segs.length > 1 ? segs[0] : null) : null;
-  const roomDepthMm = nextSeg?.mm ?? null;
+  const roomDepthMm = nextSeg && nextSegmentPerpendicular(seg, nextSeg) ? nextSeg.mm : null;
   const maxZ = Math.max(0, ...volumes.map((v) => v.z1), roomDepthMm ?? 0);
   if (!(maxZ > 0)) {
     return unavailableSvg(CATALOG_PROFILE_EMPTY_REASON, opts);
@@ -671,6 +671,20 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   )}
   ${volumeRects}
 </svg>`;
+}
+
+/**
+ * O segmento seguinte só vira profundidade do perfil quando o giro é perpendicular.
+ * @param {{ heading?: number }|null|undefined} seg
+ * @param {{ heading?: number, mm?: number }|null|undefined} nextSeg
+ */
+function nextSegmentPerpendicular(seg, nextSeg) {
+  if (!seg || !nextSeg || !Number.isFinite(seg.heading) || !Number.isFinite(nextSeg.heading))
+    return false;
+  let delta = nextSeg.heading - seg.heading;
+  delta = ((delta % 360) + 360) % 360;
+  if (delta > 180) delta -= 360;
+  return Math.abs(Math.abs(delta) - 90) < 0.51;
 }
 
 /** @param {import('./session.js').Session|null|undefined} session */
