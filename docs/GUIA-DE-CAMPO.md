@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-09-27 (rebaixo da parede em oito campos, ponto só com X/Y/Z, obra cancelada sai do seletor).
+**Atualizado:** 2026-10-03 (M02, M03 e M04 fechados: máximo ao lado do mínimo legado no corpo, na projeção, na largura externa e na espessura de arremate; cadeia partida sem junta na origem).
 
 ---
 
@@ -148,7 +148,7 @@ Comece por **Pendências** e **Cobertura fotográfica** (Conferência). A cobert
 
 Na completude de ofício, **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável no catálogo do cômodo. Em parede ou nicho, o recomendável vazio — diagonais de esquadro e a terceira estação de amostragem — aparece como **Recomendável**. Recomendações não bloqueiam a coleta de campo.
 
-No grupo **Desenhos**: planta 2D à escala, vista frontal (comprimento × altura) e vista de perfil (altura × profundidade Z). Vale no **Medir** e no **Profissional**, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com 1 parede ou recorte já medido, o desenho mostra essa geometria; empty só se faltar o eixo daquela vista. Porta/janela do Medir não são posicionadas numa parede — o app não inventa essa hospedagem nem milímetros. No celular as quatro abas cabem na largura e os desenhos mantêm a proporção.
+No grupo **Desenhos**: planta 2D à escala, vista frontal (comprimento × altura) e vista de perfil (altura × profundidade Z). Vale no **Medir** e no **Profissional**, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com 1 parede ou recorte já medido, o desenho mostra essa geometria; empty só se faltar o eixo daquela vista. Porta/janela do Medir não são posicionadas numa parede — o app não inventa essa hospedagem nem milímetros. Uma cadeia partida não assume junta na origem (M04 fechado): se só as paredes 1 e 4 foram medidas, a parede 4 não sai do mesmo canto da parede 1. No celular as quatro abas cabem na largura e os desenhos mantêm a proporção.
 
 Depois confira a tabela, **esquadro dos vãos**, desníveis, export, relatório ilustrado e backup. O painel **Esquadro dos vãos** compara D1 e D2 da porta/janela/corrida (aviso se diferirem mais de 15 mm).
 
@@ -205,7 +205,7 @@ No Escopo e na etapa **Convenção de levantamento** do guia, o croqui SVG mostr
 | **Vãos cortina** | Cortina/persiana/rolo — **não** substitui o módulo Porta |
 | **Esquadro do vão** | Diagonais 1 e 2 da porta/janela/corrida; aviso se \|D1−D2\| > 15 mm. **Não** substitui as diagonais do ambiente |
 | **As-built** | Valor de registro (média ou mediana se outlier) |
-| **Seguro** | Campo legado `safeMm` = mínimo das 3 leituras. Na confirmação, na revisão e na ajuda, a ocupação (obstáculo, como a cuba) mostra o máximo observado ao lado desse mínimo. O mínimo não é o encaixe de toda medida. Relatório: “não usar o mínimo” também quando a ocupação está em recoleta, sem adoptar valor |
+| **Seguro** | Campo legado `safeMm` = mínimo das 3 leituras. Na confirmação, na revisão e na ajuda, a ocupação mostra o máximo observado ao lado desse mínimo. Isso inclui corpo e projeção da coifa, corpo da geladeira, largura externa do quadro, dimensão externa da cuba e espessura de arremate da porta, da janela e do guarda-corpo (M02 e M03 fechados). O vão do fogão continua no mínimo. O mínimo não é o encaixe de toda medida. Relatório: “não usar o mínimo” também quando a ocupação está em recoleta, sem adoptar valor |
 | **Spread** | Máx − mín. No mesmo ponto: se alto → recoleta ou “Aceitar assim mesmo”. Em 3 pontos distintos (pé-direito, parede): variação da obra; o mínimo é o que o móvel precisa caber |
 | **Anotar / editar** | Camada vetorial e ajustes reversíveis sobre uma base preservada; Exportar PNG cria a cópia visível |
 | **Voltar ao original** | Zera enquadramento, lente/tons, alinhamento, calibração e marcas; mantém o arquivo original e a organização |

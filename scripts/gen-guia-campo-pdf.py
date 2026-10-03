@@ -548,7 +548,8 @@ def build():
         p(
             "Comece por Pendências e <b>Cobertura fotográfica</b>: restrições sem prova, "
             "vistas recomendadas e etapas cobertas. A foto organiza evidência; não valida a medida. "
-            "Depois confira tabela, planta/elevações, esquadro, desníveis e export."
+            "Depois confira tabela, planta/elevações, esquadro, desníveis e export. "
+            "M04 está fechado: uma cadeia partida não assume junta na origem."
         )
     )
 
@@ -656,8 +657,11 @@ def build():
                 ["<b>As-built</b>", "Valor de registro (média ou mediana se outlier)"],
                 [
                     "<b>Seguro</b>",
-                    "Mínimo legado das 3 leituras. Em ocupação (obstáculo) a confirmação, a revisão "
+                    "Mínimo legado das 3 leituras. Em ocupação a confirmação, a revisão "
                     "e a ajuda mostram o máximo observado ao lado desse mínimo. "
+                    "M02 e M03 estão fechados: corpo e projeção da coifa, corpo da geladeira, "
+                    "largura externa do quadro, dimensão externa da cuba e espessura de arremate "
+                    "da porta, da janela e do guarda-corpo usam esse máximo. O vão do fogão continua no mínimo. "
                     "O relatório manda não usar o mínimo também na recoleta, sem adoptar valor.",
                 ],
                 [

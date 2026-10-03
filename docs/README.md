@@ -4,7 +4,7 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA (croqui sem bytes). Funil do Escopo e K01–K04 fechados em 23/09/2026. Bloco posterior da nota dimensional feito 22/09/2026 |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — fila de código só NT-MEDIA (croqui sem bytes). M02, M03 e M04 fechados em 03/10/2026: máximo observado ao lado do mínimo legado no corpo, na projeção, na largura externa e na espessura de arremate; cadeia partida sem junta na origem. Funil do Escopo e K01–K04 fechados em 23/09/2026. Bloco posterior da nota dimensional feito 22/09/2026 |
 | [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026
@@ -33,6 +33,8 @@
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
 | [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
+| [AUDITORIA-COERENCIA-MOTOR-2026-10-03.md](./AUDITORIA-COERENCIA-MOTOR-2026-10-03.md) | 03/10: M02–M04. Remediação no topo; matriz intacta. Não é a fila |
+| [AUDITORIA-ADVERSARIAL-2026-10-03.md](./AUDITORIA-ADVERSARIAL-2026-10-03.md) | 03/10: F03-01–F03-08. Remediação no topo; matriz intacta. Não é a fila |
 | [AUDITORIA-CONVERGENCIA-2026-09-23.md](./AUDITORIA-CONVERGENCIA-2026-09-23.md) | 23/09: registo de K01–K04. Remediação no topo; achados originais intactos. Não é a fila |
 | [AUDITORIA-CONVERGENCIA-2026-09-26-1e42828.md](./AUDITORIA-CONVERGENCIA-2026-09-26-1e42828.md) | 26/09 no HEAD `1e42828`. Remediação no topo; achados intactos. Não é a fila |
 | [AUDITORIA-CONVERGENCIA-2026-09-26.md](./AUDITORIA-CONVERGENCIA-2026-09-26.md) | Passagem anterior contra `19a2e83`. Não é evidência do HEAD `1e42828` |

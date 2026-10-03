@@ -24,6 +24,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Nota dimensional | Itens 1–12 e bloco posterior (plano da grade, grau A–D, giro da folha, cantos do rebaixo). **NT-MEDIA continua aberto.** Os itens 1–12 da avaliação não se riscam. |
 | Convergência 23/09 | **K01** largura fora do vão/teto sem recolhimento finito não publica mm; **K02** ocupação mostra o máximo ao lado do mínimo legado; **K03** `insufficient_data` não afirma divergência; **K04** frase do residual e nove coleções. |
 | Escopo | Funil de quatro níveis (responsável em cache, obra em toque, abrangência, estratégia). Não é item desta fila. |
+| Motor 03/10 | **M02, M03 e M04 fechados.** Corpo, projeção e largura externa (coifa, geladeira, quadro) e espessura de arremate (porta, janela, guarda-corpo, dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado. Cadeia de paredes partida não assume junta na origem. Não entram na fila. |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
@@ -75,6 +76,8 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechad
 |----|--------|---------|
 | **D3** | PLANO-VIGENTE §4 | Tolerância base por “perfil de usuário”. Instrumento + “Aceitar assim mesmo” cobrem o caso. **Não fazer** até o dono mandar. |
 | **A11Y-H** | VALIDACAO-CAMPO-A11Y | Gates CI já existem. Falta passada humana: NVDA/JAWS no desktop, TalkBack no S23/WebAPK, VoiceOver se houver iPhone. Sem código pendente só por existir o checklist. |
+| **clar_90812508** | Atlas `missing_media` | `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`). Distinto de NT-MEDIA. Não é ID de execução. Sem raster inventado. |
+| **Avisos `defaultFace`** | `npm run audit` | Família `defaultFace on non-face step` em `ceiling_drop_*_plan_length/width`, `table_*_length/width` e `rug_*_length/width/wall_offset`. Não é ID de execução. Não se retiqueta a face do catálogo para zerar o aviso. |
 | ~~**DXF-PLANTA**~~ | Questionário da ata total | `exportDxfR12` era TEXT sem LINE. | ✅ Planta LINE em mm (Pro=`walkProSequence`, Medir=`buildFloorPlanLayout`) + cotas TEXT. Não inventa mm nem posiciona vão Medir. |
 | ~~**Inserir parede a meio**~~ | Ata total (limitação) | `addProWall` era append-only. | ✅ `insertProWallAfter` + botão «Inserir parede a seguir» na timeline Pro. Compacta `order` 1…n; não apaga medidas. |
 
@@ -82,7 +85,7 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechad
 
 ## 3. Como executar
 
-1. Um ID de cada vez. Fila restante: NT-MEDIA.  
+1. Um ID de cada vez. Fila restante de código: NT-MEDIA. M02, M03 e M04 fechados. D3, a passada humana A11Y, `clar_90812508` e a família `defaultFace` ficam fora da execução.  
 2. Teste no caminho shipped (não reimplementar a função no teste).  
 3. Actualizar [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) e este arquivo (riscar a linha).  
 4. Gate: `npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check`.  

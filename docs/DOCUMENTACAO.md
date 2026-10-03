@@ -558,7 +558,7 @@ Planta, vista frontal e perfil aparecem no **Medir** e no **Profissional**, no l
 
 | Vista | Com mm | Empty |
 |-------|--------|-------|
-| Planta 2D | Retângulo só se 4 paredes e \|P1−P3\|+\|P2−P4\| ≤ max(10, `toleranceMm`); senão polilinha + `nudgePro`. "L" (6) se o residual cabe; polilinha das paredes medidas; percurso Pro (aberto ou fechado); envelope L×P do projeto ativo | Nenhum comprimento de planta medido |
+| Planta 2D | Retângulo só se 4 paredes e \|P1−P3\|+\|P2−P4\| ≤ max(10, `toleranceMm`); senão polilinha + `nudgePro`. "L" (6) se o residual cabe; polilinha das paredes medidas; percurso Pro (aberto ou fechado); envelope L×P do projeto ativo. Cadeia partida não assume junta na origem (M04 fechado): parede medida sem antecessor desenhado não parte do (0, 0) da parede 1 quando a cadeia ainda não saiu desse ponto | Nenhum comprimento de planta medido |
 | Frontal | Comprimento × altura (L×H) | Falta comprimento ou altura |
 | Perfil | Altura × profundidade Z (eixo perpendicular do cômodo, profundidade do alvo, rebaixo/peça no Pro) | Falta altura ou Z |
 
@@ -917,7 +917,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ### Pendências abertas (atualizado 2026-09-02)
 
-**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (NT-MEDIA). Convergência 23/09 **K01–K04 feita**: largura fora do vão ou no teto só com os dois recolhimentos finitos; ocupação mostra o máximo ao lado do mínimo legado; `insufficient_data` da diagonal pede confirmação; frase do residual e nove coleções Mongo. Itens 1–12 da avaliação dimensional não se riscam. Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
+**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (fila de código só NT-MEDIA). **M02, M03 e M04 fechados** em 03/10/2026: corpo, projeção, largura externa e espessura de arremate publicam o máximo observado ao lado do mínimo legado; cadeia de paredes partida não assume junta na origem. Convergência 23/09 **K01–K04 feita**: largura fora do vão ou no teto só com os dois recolhimentos finitos; ocupação mostra o máximo ao lado do mínimo legado; `insufficient_data` da diagonal pede confirmação; frase do residual e nove coleções Mongo. Itens 1–12 da avaliação dimensional não se riscam. Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
 
 | Item | Prioridade |
 |------|------------|

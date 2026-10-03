@@ -18,7 +18,9 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — NT-MEDIA. K01–K04 da convergência de 23/09 fechados. Bloco posterior da nota dimensional feito 22/09/2026 |
+| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — fila de código só NT-MEDIA. M02, M03 e M04 fechados em 03/10/2026. K01–K04 da convergência de 23/09 fechados. Bloco posterior da nota dimensional feito 22/09/2026 |
+
+M02, M03 e M04 estão fechados. Corpo, projeção e largura externa (coifa, geladeira, quadro) e a espessura de arremate (porta, janela, guarda-corpo e a dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado `safeMm`. O vão do fogão continua no mínimo. Uma cadeia de paredes partida não assume junta na origem. A fila de código continua só NT-MEDIA (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916` na sessão `sess_1789684565338_jfga7qq`).
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
