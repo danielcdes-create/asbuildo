@@ -223,7 +223,7 @@ ENV NODE_ENV=production
 ENV PORT=5173
 ENV HOST=127.0.0.1
 ENV ASBUILDO_TAILSCALE_SERVE=0
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=15s --start-period=45s --retries=3 \
   CMD node scripts/check-health.mjs 5173 127.0.0.1 || exit 1
 ENTRYPOINT ["node", "--max-old-space-size=256", "scripts/dev-server.mjs"]
 ```

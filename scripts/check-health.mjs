@@ -9,7 +9,8 @@ const host = String(process.argv[3] || process.env.HOST || '127.0.0.1').trim() |
 
 try {
   const response = await fetch(`http://${host}:${port}/api/health`, {
-    signal: AbortSignal.timeout(15000),
+    headers: { Connection: 'close' },
+    signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
     console.error(`[check-health] HTTP ${response.status}`);
@@ -21,6 +22,7 @@ try {
     process.exit(1);
   }
   console.log(`[check-health] OK ${body.app} v${body.version}`);
+  process.exit(0);
 } catch (error) {
   console.error('[check-health] falha:', error instanceof Error ? error.message : error);
   process.exit(1);
