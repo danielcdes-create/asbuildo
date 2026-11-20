@@ -12,6 +12,8 @@
 import { AXIS_CONVENTION } from './coordinateAxes.js';
 import { WALL_FRONT_CONVENTION } from './wallFrame.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { isLocalMediaRef } from './localMediaCodec.js';
+import { measureEvidenceIssues, withPublicationMeasures } from './measureAvailability.js';
 
 export const SINK_REFERENCE_HELP =
   'Olhando a pia de frente: X cresce da borda esquerda da pedra para a direita; Y sobe do piso acabado de referência do projeto (o mesmo NPA/datum do levantamento); Z sai da face acabada da parede do fundo. Para peças, registre a borda esquerda, a base e o fundo. Centros de furos e conexões são identificados como CENTRO. A posição da pedra na parede é coletada à parte: X na parede = X da pedra na parede + X local da peça. Y mantém o zero no piso e Z na parede. Z negativo indica embutimento. O percurso só numera as paredes.';
@@ -772,6 +774,14 @@ export function sinkAssemblyMeasureRole(id) {
   const { field } = found;
   return {
     role: field.role,
+    geometricRole:
+      field.role === 'position'
+        ? 'position'
+        : ['width', 'height', 'depth', 'thickness'].includes(field.key)
+          ? found.type.kind === 'access'
+            ? 'clearance'
+            : 'obstacle_extent'
+          : 'other',
     label: field.label,
     axis: field.axis,
     fromNPA: field.fromNPA,
@@ -795,7 +805,15 @@ function nonblank(value) {
 }
 function evidenceOf(entry) {
   const attachments = Array.isArray(entry?.attachments)
-    ? entry.attachments.filter((a) => a && nonblank(a.id) && isSafeImageDataUrl(a.dataUrl))
+    ? entry.attachments.filter(
+        (a) =>
+          a &&
+          nonblank(a.id) &&
+          (isSafeImageDataUrl(a.dataUrl) ||
+            isLocalMediaRef(a.dataUrl) ||
+            (typeof a.measurementPhotoId === 'string' &&
+              /^[A-Za-z0-9._-]{1,160}$/.test(a.measurementPhotoId)))
+      )
     : [];
   return { attachments, evidenceRef: nonblank(entry?.evidenceRef) ? entry.evidenceRef.trim() : '' };
 }
@@ -834,7 +852,9 @@ function summarizeField(step, entry) {
     entry.measureLater ||
     entry.status === 'later' ||
     entry.status !== 'ok' ||
-    entry.needsRecollect
+    entry.needsRecollect ||
+    entry.evidenceIssues?.length ||
+    measureEvidenceIssues(entry).length
   )
     return base;
   if (step.kind === 'note') {
@@ -849,7 +869,7 @@ function summarizeField(step, entry) {
   }
   const readings = [entry.reading1, entry.reading2, entry.reading3];
   if (!readings.every((v) => typeof v === 'number' && Number.isFinite(v))) return base;
-  const mm = [entry.asBuiltMm, entry.medianMm, entry.finalMm].find(
+  const mm = [entry.asBuiltMm, entry.finalMm].find(
     (v) => typeof v === 'number' && Number.isFinite(v)
   );
   if (mm == null || (step.sinkRole !== 'position' && mm <= 0)) return base;
@@ -949,9 +969,10 @@ function geometryFindings(groups, openingId, tolerance) {
 
 /** A precision survey is complete only with actual measurements and evidence. */
 export function sinkAssemblySummary(session, opening) {
+  const pubSession = withPublicationMeasures(session);
   const assembly = opening?.sinkAssembly;
   const steps = sinkAssemblySteps(opening);
-  const fields = steps.map((step) => summarizeField(step, session?.measures?.[step.id]));
+  const fields = steps.map((step) => summarizeField(step, pubSession?.measures?.[step.id]));
   const groups = TYPE_DEFINITIONS.map((type) => ({
     kind: type.kind,
     label: type.label,

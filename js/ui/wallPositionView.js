@@ -1,6 +1,6 @@
+// @ts-check
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
-// @ts-check
 import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
 import { findPositionSubject, resolveWallHeightMm } from '../domain/proSequence.js';
 import {
@@ -121,7 +121,9 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
       ctx,
       box,
       height,
-      detail === 'ceilingDrop' ? 'ceiling' : detail || found.item.typeId
+      detail === 'ceilingDrop'
+        ? 'ceiling'
+        : detail || ('typeId' in found.item ? found.item.typeId : 'wall')
     ) +
     '</details>'
   );

@@ -1,0 +1,65 @@
+# Resultado da recuperação — 06/10/2026
+
+**Estado:** 32 IDs de código corrigidos e validados. As 142 regressões adicionais e a suíte completa passaram no mesmo código congelado. OP06 e NT-MEDIA continuam dados-pendentes; os aceites de aparelho/CAD/leitor de tela permanecem separados. O status mutável é a [fila canônica](PLANO-PENDENCIAS.md), com os 33 IDs e critérios no [plano consolidado](PLANO-RECUPERACAO-2026-10-06.md).
+
+## Mudança de comportamento
+
+| Contratos | Resultado implementado | Evidência focal |
+|---|---|---|
+| DG01, DG05, DG06 | Mudança semântica invalida a revisão congelada, preservando seu histórico. Cache importado não autoriza aprovação. Leituras/estatísticas/método contraditórios ficam em quarentena explícita. | [Domínio, 205 casos](../artifacts/recovery-implementation-2026-10-06/domain-implementation/summary.md) |
+| DG02, DG03, DG04, DG07, DG09, DG10 | Derivados usam observações publicáveis; ocupação externa adota o máximo, interferências pertencem à entidade física e segmentos após lacunas mantêm posição desconhecida. Conflitos aparecem nos formatos de saída sem número aprovado. | Mesmo relatório; suíte suplementar de invariantes e controles geométricos |
+| DG08, A-DG01, A-DG02 | UI distingue aquisição registrada de 15 mm e verificação legada de 5 mm, conservando o bloqueio técnico. Folgas/perdas/calços e triângulos inválidos não geram conclusão dimensional válida. | Casos de domínio/UI e nove controles compartilhados em audit/review/probe |
+| SP01–SP08 | Ancestral só avança após aceite local coerente. ACK inválido não avança revisão. Clone copia bytes/hash para o novo namespace; disponibilidade pendente tem journal durável. Deletes e snapshots conservam tombstones; corrupção não vira biblioteca/histórico vazio. | [Sincronização, 30 novos e 186 antigos](../artifacts/recovery-implementation-2026-10-06/sync-implementation/implementation-summary.json), [revisão cruzada](../artifacts/recovery-implementation-2026-10-06/domain-implementation/peer-sync-review.md) |
+| UI-01–UI-07 | Quota impede sucesso da IA e preserva proposta; seleção/editor/BLE obedecem geração e origem; Pro vazio pede coleta; PT/EN preserva texto do usuário; mover cômodo atualiza memória/corpo/índice/breadcrumb. Epoch monotônico invalida resposta antiga também ao reabrir o mesmo ID. | [UI, 21 novos e focais existentes](../artifacts/recovery-implementation-2026-10-06/ui-implementation/implementation-report.md) |
+| OP01–OP05 | Fronteira HTTP mantém o processo vivo; PWA mantém build ativa imutável, verifica SHA-256 e espera rascunhos em todas as abas. A prontidão trava novas interações até adiamento ou reload, por requestId/worker. Limpeza confirma cada store e informa falha parcial sem ressuscitar dados. Dependência vulnerável dispensável removida; checkers e assertions mantidos. | [142 regressões conjuntas](../artifacts/recovery-implementation-2026-10-06/recovery-final.log), [seis controles PWA reais](../artifacts/recovery-implementation-2026-10-06/ui-implementation/pwa-lease-report.md), gates desta execução |
+| OP06 / NT-MEDIA | Referências e fontes conservadas; ausência de bytes formalmente delimitada, sem inventar raster ou reassociar asset por semelhança. | [Preservação e mídia real](PRESERVACAO-E-MIDIA-2026-10-06.md) |
+
+O replay de foto faz PUT/GET somente do asset identificado e exige o hash/ACK committed correspondente. Uma leitura de ACK perdida não autoriza repetir o PUT da sessão. Na revisão cruzada, ACK inválido e falha de commit local foram reproduzidos: o primeiro conserva a base anterior; o segundo força novo 409/reconcile e conserva a edição remota.
+
+A biblioteca aplica o idioma a objetivos, ações, confirmações, backup, recuperação e erros. Nomes/notas e a descrição persistida de cada snapshot permanecem literais; o motivo traduzido vem do código de metadata `reason`. Criar outro cômodo herda somente o idioma vigente. Os ensaios browser cobrem arquivar/restaurar, mover/renomear, nova obra/cômodo e recuperação com textos do usuário em português dentro da UI inglesa.
+
+A limpeza de privacidade foi exercitada também com o PWA instalado. O registro do worker do app é removido e conferido antes da exclusão do cache; erro mantém o cache e informa resultado parcial. Workers alheios não são removidos. O teste real confirmou reabertura com rede, reinstalação da mesma build e novo boot offline, sem ressuscitar o rascunho excluído.
+
+## Validação e preservação
+
+Foram executadas **142 regressões de recuperação, 142 aprovações, zero falhas/cancelamentos/skip/todo**, em 139,72 s. O gate histórico anterior registrava 86 casos, 30 aprovações e 56 falhas; esse resultado foi preservado em sua pasta original. A execução atual acrescenta invariantes de publicação, procedência, tombstone/histórico corrompido, replay de mídia, idioma, limpeza parcial e integridade/readiness do PWA. A passagem intermediária de 136 casos também ficou registrada antes dos seis controles adicionais.
+
+A suíte completa passou em **2.038/2.038 testes**, zero falhas/cancelamentos/skip/todo, em 986,5 s. A execução instrumentada repetiu os mesmos 2.038 casos, também sem falhas/cancelamentos/skip/todo. Cobertura de **js/domain/**: linhas **93,92%**, branches **80,4%** e funções **97,64%**, acima das metas 85/65/80; os 95 arquivos também atenderam aos pisos individuais 50/35/40. Isso não atribui esses percentuais a UI ou persistência. Os **11 gates** passaram: recovery, test, coverage, lint, typecheck, audit, review, probe, formato, manifesto PWA e audit de dependências (**zero vulnerabilidades**). Runtime v24.14.0; manifesto **cf6cffdb1f9eee72**, **219 assets** com SHA-256. [validação final](../artifacts/recovery-implementation-2026-10-06/final-validation.json) e [resumo dos gates](../artifacts/recovery-implementation-2026-10-06/full-gates-summary.json).
+
+A instrumentação Node reporta 95 dos 96 módulos de domínio. `heicPhoto.js` carrega e executa no browser; o teste `heic-photo-browser` da suíte completa valida a decodificação orientada sem upload. Esse módulo fica fora dos percentuais c8 acima.
+
+A integração real com **MongoDB 8.0.32 em replica set local isolado** passou nos 22 controles, incluindo transações/rollback, bytes acima de 16 MiB, asset ACK, retenção do corpo de snapshot excluído, stale PUT 410, reinício/listagem e concorrência. O database `asbuildo_it_*` foi removido pelo finally guardado. O Atlas recusou criar a base temporária por atingir 500 coleções; nenhuma coleção real foi eliminada para contornar essa quota. Binário ZIP oficial, hash verificado, execução apenas em loopback e sem instalação de serviço ([procedimento oficial](https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-windows-zip/)). [Log local](../artifacts/recovery-implementation-2026-10-06/mongo-integration-local.log), [limitação Atlas](../artifacts/recovery-implementation-2026-10-06/mongo-integration.log).
+
+Compatibilidade focal do código final: Node 20.19.0 passou em 85 controles domínio/operação; Node 22.14.0 passou nos 57 controles de domínio. Os logs anteriores de 78 controles e smoke HTTP do CI também foram preservados. Isso não declara execução do CI Ubuntu remoto. A validação completa usou v24.14.0.
+
+Backups verificados: 569 arquivos e os 27 arquivos de dados locais inalterados. A cópia BSON abriu a sessão/foto real e os 13 snapshots em memória isolada. Uma segunda leitura confirmou os mesmos hashes e contagens nas nove coleções reais do Atlas. [Prova antes/depois](../artifacts/recovery-implementation-2026-10-06/source-preservation-after.json). Os PNG/JSON que as suítes antigas regeneram são conservados na nova pasta de evidência; os originais limpos retornam aos mesmos hashes. Mudanças preexistentes e provas históricas continuam preservadas. Os 426 arquivos de fonte/testes conferem com o manifesto congelado, SHA-256 `00c1bc56a27650f50ad07c33dae663a06196cebf8cfe6ba5c421806ac875c311`.
+
+A leitura final após a suíte completa reconfirmou as nove coleções reais inalteradas ([verificação final de consulta](../artifacts/recovery-implementation-2026-10-06/final-atlas-verification.json)). Os 569 backups e 27 arquivos locais foram reconferidos; as 161 evidências da auditoria e 21 da etapa inicial de testes também conservaram todos os hashes.
+
+## Ajustes das fixtures e dos gates
+
+Não houve desativação de checker, strictNullChecks, metas de cobertura ou assertions corretas. As assertions PWA que exigiam reescrever o cache ativo passaram a exigir imutabilidade e integridade, acompanhadas de ensaios de worker real. O texto de produto que dizia voz somente PT foi atualizado para o suporte PT/EN implementado.
+
+Uma fixture antiga de planejamento trazia trio 2395/2395/2395 com estatísticas/as-built incompatíveis. Foi corrigida para 2395/2405/2415, conservando a assertion original de mínimo 2395 e a intenção do controle; a entrada contraditória original ganhou regressões próprias de quarentena. O teste de ativação usa barreira real de statechange do ServiceWorker. O orçamento global das suítes UI foi ampliado para 240 s após uma execução sob carga interromper quatro casos; deadlines das assertions e exigências funcionais foram conservados. A tentativa interrompida permanece no log.
+
+O teste documental do guia verifica que o gerador lê `docs/GUIA-DE-CAMPO.md` e que os mesmos conteúdos continuam nessa fonte. Não exige mais cópias de frases no Python: a duplicação foi removida pelo gerador de fonte única, com renderização e inspeção das sete páginas do PDF. As assertions de conteúdo e de vínculo com a fonte permanecem exigidas.
+
+O auditor Mongo distingue tombstone versionado válido de snapshot ativo, validando o corpo histórico independentemente. Marker malformado e corpo ilegível continuam findings, com dois negativos adicionais; a integração real também confere o auditor após as exclusões.
+
+### Regressões de integração encontradas no fechamento
+
+A rodada intermediária de 2.031 testes passou em 2.027 casos e falhou em quatro; o log integral e o manifesto daquele código foram preservados como diagnóstico. Os painéis de revisão ocultavam a contagem de pendências em escopos válidos sem observações. A correção conserva a contagem e o aviso de coleta vazia, sem mudar as duas fixtures/assertions antigas; um novo negativo confirma Pro vazio PT/EN.
+
+O guard PWA considerava seis modais ocultos como abertos e o callback de adiamento chamava um método inexistente do toast. Ele agora verifica visibilidade dos modais, mantém o bloqueio por comandos pendentes e apresenta status acessível no banner. O checker de aria-label foi corrigido para atributos em várias linhas, com assertions browser dos nomes reais em PT/EN; o atributo acessível continua obrigatório.
+
+A rodada seguinte executou 2.038 testes: 2.036 aprovações e duas falhas, ambas no fluxo de teclado da biblioteca em 390 e 1280 px. A tradução alterara os nomes acessíveis em português de renomear/apagar. Os nomes originais foram restaurados, conservando o catálogo em inglês e o teste antigo sem alterações. O log e o manifesto dessa tentativa também permanecem como diagnóstico; a repetição final da suíte completa passou.
+
+Uma tentativa posterior de recuperação registrou 141 aprovações e um cancelamento por timeout de 30 s no controle de boot V1 offline, enquanto o ensaio Node 20 também rodava. Não houve assertion de conteúdo falhando nesse controle. O mesmo cenário passou em 4,32 s no Node 20; o registro cancelado foi preservado e a passagem integral foi repetida sem outro ensaio de browser simultâneo, sem ampliar esse timeout. A concorrência observada não é tratada como causa demonstrada.
+
+Após corrigir esse guard, um probe de duas abas demonstrou uma leitura `r1=1234` aceita depois do READY e perdida no reload, sem erro de página. Uma trava por `requestId` agora precede o ACK, descarta novos gestos, libera valores/foco no adiamento e mantém bloqueio até navegação. Callback de lease antiga não libera lease nova. O worker reconfere o conjunto de abas antes de ativar. Uma barreira de entrega também reproduziu aprovação de reload posterior à mudança do controlador, deixando as abas em versões distintas; a aprovação e o controlador correto agora são conferidos nos dois eventos. Essa prova não é atribuída ao timeout de uma tentativa anterior sem captura de estado. Esses controles adicionais pertencem a OP02/UI-05/UI-06/OP05, mantendo os mesmos 33 IDs; não encerram mídia real ou homologação física.
+
+## Aceites restantes
+
+OP06 e NT-MEDIA dependem de bytes correspondentes, aparelho/browser de origem ou export anterior. A declaração formal cobre as fontes inspecionadas, sem declarar ausência global. BLE D9 Pro, câmera/galeria nativa, reconhecimento com microfone real, leitores de tela, impressão e interoperabilidade CAD ainda exigem execução em campo com dispositivo e resultado registrados. Fixtures desktop não encerram esses aceites.
+
+O [guia de campo PDF](GUIA-DE-CAMPO.pdf) foi regenerado do Markdown vigente, fonte única do gerador: sete páginas A4 renderizadas e inspecionadas, sem clipping ou sobreposição. [QA e hashes](../artifacts/recovery-implementation-2026-10-06/domain-implementation/pdf-qa.json).

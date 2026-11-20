@@ -2,7 +2,7 @@ import {
   buildMeasurementPhotoBackup,
   downloadMeasurementBlob,
 } from './measurementPhotoExportAdapter.js';
-import { createMeasurementMediaAdapter } from './measurementMediaAdapter.js';
+import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
 /**
  * Adaptador de ficheiros (import/export de sessão).
  */
@@ -54,7 +54,7 @@ export function createFileAdapter(deps = {}) {
       )
         return (async () => {
           const body = JSON.parse(serializeLibraryBackup(sessions, opts)),
-            media = createMeasurementMediaAdapter();
+            media = getDefaultMeasurementMediaAdapter();
           body.measurementMediaAssets = [];
           for (const session of sessions) {
             const envelope = await buildMeasurementPhotoBackup(session, media);
@@ -77,7 +77,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
         return { ok: true };
       } catch (e) {
         return {
@@ -93,7 +93,7 @@ export function createFileAdapter(deps = {}) {
      */
     downloadSessionFile(session, opts = {}) {
       if (opts.includePhoto && Object.keys(session.measurementPhotoAssets || {}).length)
-        return buildMeasurementPhotoBackup(session, createMeasurementMediaAdapter())
+        return buildMeasurementPhotoBackup(session, getDefaultMeasurementMediaAdapter())
           .then((body) => {
             downloadMeasurementBlob(
               new Blob([JSON.stringify(body)], { type: 'application/json' }),
@@ -113,7 +113,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
         return { ok: true };
       } catch (e) {
         return {

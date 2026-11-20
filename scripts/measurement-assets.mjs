@@ -8,13 +8,27 @@ import {
 } from '../js/domain/measurementPhotos.js';
 import { rasterDimensions } from './measurement-photo-jobs.mjs';
 import { mediaDocId, isSafeMongoId } from './mongo-documents.mjs';
+
+/**
+ * Cache efêmero por referência de documento para evitar decodificar 16 MiB
+ * base64 duas vezes seguidas (measurementAssetDocument -> splitMeasurementMedia)
+ * sem adicionar propriedades extras proibidas pelo JSON Schema BSON do MongoDB.
+ * @type {WeakMap<object, Buffer>}
+ */
+export const DECODED_ASSET_BYTES = new WeakMap();
+
+export function decodeDataUrlBase64(dataUrl) {
+  const comma = String(dataUrl || '').indexOf(',');
+  return Buffer.from(comma >= 0 ? dataUrl.slice(comma + 1) : '', 'base64');
+}
+
 export function measurementAssetDocument(sessionId, assetId, body) {
   if (!isSafeMongoId(sessionId) || !isSafeMongoId(assetId) || body?.id !== assetId)
     throw new Error('Identidade do asset inválida.');
   const asset = normalizeMeasurementAsset(body);
   const image = inspectImageDataUrl(body.dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES });
   if (!image.ok) throw new Error('Raster inválido ou acima de 16 MiB.');
-  const bytes = Buffer.from(image.dataUrl.split(',')[1], 'base64'),
+  const bytes = decodeDataUrlBase64(image.dataUrl),
     sha256 = createHash('sha256').update(bytes).digest('hex'),
     dimensions = rasterDimensions(bytes, image.mime);
   if (
@@ -25,7 +39,7 @@ export function measurementAssetDocument(sessionId, assetId, body) {
     dimensions.height !== asset.height
   )
     throw new Error('Hash ou metadados do asset divergentes.');
-  return {
+  const doc = {
     _id: mediaDocId(sessionId, MEASUREMENT_MEDIA_KINDS[asset.kind], assetId),
     sessionId,
     assetId,
@@ -38,7 +52,10 @@ export function measurementAssetDocument(sessionId, assetId, body) {
     addedAt: new Date(asset.createdAt),
     state: 'staged',
   };
+  DECODED_ASSET_BYTES.set(doc, bytes);
+  return doc;
 }
+
 export function checkExpectedRevision(body, previousRevision, _hasNewData) {
   const expected = body?.expectedServerRevision;
   if (!Number.isSafeInteger(expected) || expected < 0)
@@ -58,6 +75,7 @@ export function checkExpectedRevision(body, previousRevision, _hasNewData) {
     };
   return null;
 }
+
 export const hasMeasurementPhotos = hasMeasurementData;
 export const deletedSessionResult = () => ({
   ok: false,

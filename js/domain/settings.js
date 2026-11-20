@@ -1,5 +1,5 @@
-import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
 // @ts-check
+import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
 /**
  * Configurações globais do projeto as-built (unidades, precisão, locale, eixos).
  * Alinhado a SI / ABNT NBR 6492 / práticas de cotagem ISO 129 e BIM.
@@ -108,11 +108,15 @@ export function createProjectSettings(overrides = {}) {
   const objectDimOrder = overrides.objectDimOrder === 'CLA' ? 'CLA' : 'LPA';
   const roomDimOrder = overrides.roomDimOrder === 'LC' ? 'LC' : 'CL';
   const toleranceMm =
-    typeof overrides.toleranceMm === 'number' && overrides.toleranceMm >= 0
+    typeof overrides.toleranceMm === 'number' &&
+    Number.isFinite(overrides.toleranceMm) &&
+    overrides.toleranceMm >= 0
       ? overrides.toleranceMm
       : DEFAULT_TOLERANCE_MM;
   const designToleranceMm =
-    typeof overrides.designToleranceMm === 'number' && overrides.designToleranceMm >= 0
+    typeof overrides.designToleranceMm === 'number' &&
+    Number.isFinite(overrides.designToleranceMm) &&
+    overrides.designToleranceMm >= 0
       ? overrides.designToleranceMm
       : 5;
   const exportUnit = isLinearUnit(overrides.exportUnit) ? overrides.exportUnit : 'mm';
@@ -188,8 +192,19 @@ export function validateProjectSettings(s) {
   if (s.locale != null && s.locale !== 'pt-BR' && s.locale !== 'en-US') {
     errors.push('Locale inválido (pt-BR ou en-US).');
   }
-  if (s.toleranceMm != null && (typeof s.toleranceMm !== 'number' || s.toleranceMm < 0)) {
+  if (
+    s.toleranceMm != null &&
+    (typeof s.toleranceMm !== 'number' || !Number.isFinite(s.toleranceMm) || s.toleranceMm < 0)
+  ) {
     errors.push('Tolerância de recoleta deve ser ≥ 0 mm.');
+  }
+  if (
+    s.designToleranceMm != null &&
+    (typeof s.designToleranceMm !== 'number' ||
+      !Number.isFinite(s.designToleranceMm) ||
+      s.designToleranceMm < 0)
+  ) {
+    errors.push('Tolerância de projeto vs as-built deve ser ≥ 0 mm.');
   }
   if (
     s.materialThicknessMm != null &&

@@ -104,6 +104,33 @@ export function rawSessionFromSyncBody(body, parsedSession) {
   return parsedSession;
 }
 
+/** Old clients cannot safely write the project lifecycle introduced in schema 10.
+ * Legacy files remain importable locally and are migrated before their next sync.
+ * @param {unknown} body
+ */
+export function checkSyncSessionSchema(body) {
+  let envelope = body;
+  if (typeof envelope === 'string') {
+    try {
+      envelope = JSON.parse(envelope);
+    } catch {
+      return null; // The session parser reports invalid JSON.
+    }
+  }
+  if (!isRecord(envelope)) return null;
+  const raw = isRecord(envelope.session) ? envelope.session : envelope;
+  const versions = [raw.sessionSchemaVersion];
+  if (envelope !== raw && Object.hasOwn(envelope, 'sessionSchemaVersion'))
+    versions.push(envelope.sessionSchemaVersion);
+  if (versions.every((version) => version === SESSION_SCHEMA_VERSION)) return null;
+  return {
+    ok: false,
+    status: 409,
+    code: 'CLIENT_UPGRADE_REQUIRED',
+    error: 'Atualize o Asbuildo e abra a sessão na versão atual antes de sincronizar.',
+  };
+}
+
 /** @param {unknown} value */
 function isRecord(value) {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -329,6 +356,7 @@ export function splitSessionForMongo(session, meta = {}) {
     Object.hasOwn(meta, 'projectId') ? meta.projectId || '' : normalized.workId || ''
   ).trim();
   const projectId = isSafeMongoId(projectIdRaw) ? projectIdRaw : null;
+  const summary = entryFromSession(normalized);
   const doc = {
     _id: normalized.id,
     projectId,
@@ -340,7 +368,9 @@ export function splitSessionForMongo(session, meta = {}) {
     stage: normalized.stage || 'intake',
     schemaVersion: Number(normalized.sessionSchemaVersion) || SESSION_SCHEMA_VERSION,
     measureCount: countFilledMeasures(normalized.measures),
-    surveyProjectCount: normalized.surveyProjects.filter((p) => !p.archived).length,
+    locationKind: normalized.locationKind,
+    surveyProjectCount: summary.surveyProjectCount,
+    surveyProjects: summary.surveyProjects,
     hasPhoto: widePhotos.length > 0 || widePhotoDataUrl === '',
     guideViewMode: normalized.guideViewMode || 'list',
     body,
@@ -440,6 +470,7 @@ export function joinSessionFromMongo(sessionDoc, mediaDocs = []) {
  */
 export function libraryEntryFromSessionDoc(sessionDoc) {
   const base = entryFromSession({
+    ...(sessionDoc.body || {}),
     id: sessionDoc._id,
     roomName: sessionDoc.roomName || sessionDoc.title,
     surveyScope: sessionDoc.body?.surveyScope || {
@@ -448,7 +479,8 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     roomType: sessionDoc.roomType,
     stage: sessionDoc.stage,
     measures: sessionDoc.body?.measures || {},
-    surveyProjects: sessionDoc.body?.surveyProjects || [],
+    locationKind: sessionDoc.body?.locationKind || sessionDoc.locationKind,
+    surveyProjects: sessionDoc.body?.surveyProjects || sessionDoc.surveyProjects || [],
   });
   return {
     ...base,
@@ -457,7 +489,7 @@ export function libraryEntryFromSessionDoc(sessionDoc) {
     updatedAt: asIso(sessionDoc.updatedAt),
     stage: sessionDoc.stage || base.stage,
     measureCount: sessionDoc.measureCount ?? base.measureCount,
-    surveyProjectCount: sessionDoc.surveyProjectCount ?? base.surveyProjectCount,
+    surveyProjectCount: base.surveyProjectCount,
     hasPhoto: Boolean(sessionDoc.hasPhoto),
     projectId: sessionDoc.projectId || undefined,
     projectName: sessionDoc.projectName || undefined,
@@ -561,6 +593,7 @@ export function snapshotToMongoDoc(snap) {
  */
 export function snapshotFromMongoDoc(doc) {
   if (!isRecord(doc)) return null;
+  if (doc.deletedSnapshot?.version === 1) return null;
   const normalized = snapshotToMongoDoc({ ...doc, id: doc._id });
   if (!normalized) return null;
   return {

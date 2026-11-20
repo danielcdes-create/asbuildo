@@ -109,6 +109,8 @@ describe('I18N-01 telas principais (Playwright)', () => {
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      await page.click('#pro-btn-add-wall');
+      await page.waitForSelector('#guide-step-view:not(.hidden)', { timeout: 10000 });
       const guideHeading = await page.textContent('#guide-heading');
       assert.match(guideHeading || '', /Measure/i);
       const progress = await page.textContent('#progress-label');
@@ -157,27 +159,27 @@ describe('I18N-01 telas principais (Playwright)', () => {
       });
       await page.waitForSelector('#module-checks .module-check');
       // pt-BR (default) primeiro: confirma baseline antes de trocar.
-      const doorPt = await page.$eval(
-        '#module-checks .module-check[data-module-id="door"] .mod-label',
+      const pillarPt = await page.$eval(
+        '#module-checks .module-check[data-module-id="pillar"] .mod-label',
         (el) => el.textContent
       );
-      assert.match(doorPt || '', /Porta/);
+      assert.match(pillarPt || '', /Pilar/i);
 
       await setLocale(page, 'en-US');
       // cfg-locale agora re-renderiza scopeControls (fix desta auditoria) —
       // não deveria precisar de nenhuma outra ação do usuário.
       await page.waitForFunction(() => {
         const el = document.querySelector(
-          '#module-checks .module-check[data-module-id="door"] .mod-label'
+          '#module-checks .module-check[data-module-id="pillar"] .mod-label'
         );
-        return el && /door/i.test(el.textContent || '');
+        return el && /pillar/i.test(el.textContent || '');
       });
-      const doorEn = await page.$eval(
-        '#module-checks .module-check[data-module-id="door"] .mod-label',
+      const pillarEn = await page.$eval(
+        '#module-checks .module-check[data-module-id="pillar"] .mod-label',
         (el) => el.textContent
       );
-      assert.match(doorEn || '', /Door/i);
-      assert.doesNotMatch(doorEn || '', /Porta/i);
+      assert.match(pillarEn || '', /Pillar/i);
+      assert.doesNotMatch(pillarEn || '', /Pilares/i);
 
       const profileOptionText = await page.$eval(
         '#cfg-profile option[value="essential"]',

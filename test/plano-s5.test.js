@@ -286,11 +286,12 @@ describe('U5 — coifa tem SVG próprio', () => {
   });
 });
 
-describe('U1 — JS/CSS network-first no SW', () => {
-  it('sw.js não faz cache-first de /js/', () => {
+describe('U1 / OP02 — shell íntegro no SW', () => {
+  it('HTML e módulos permanecem na build instalada até ativação completa', () => {
     const sw = readFileSync(join(root, 'sw.js'), 'utf8');
-    assert.match(sw, /function isNetworkFirstStatic/);
-    assert.match(sw, /p\.includes\('\/js\/'\)/);
+    assert.match(sw, /cache\.match\(INDEX_URL\)/);
+    assert.match(sw, /crypto\.subtle\.digest\('SHA-256'/);
+    assert.doesNotMatch(sw.slice(sw.indexOf('async function navigationResponse')), /cache\.put\(/);
   });
 });
 
@@ -312,11 +313,16 @@ describe('U7 — paste de chaves Tuya no aparelho', () => {
   });
 });
 
-describe('U2 — chrome de campo documentado pt-BR only', () => {
-  it('GUIA-DE-CAMPO e DOCUMENTACAO dizem que voz/trena/Pro são pt-BR', () => {
+describe('U2 / UI-06 — idioma de campo documentado', () => {
+  it('GUIA-DE-CAMPO e DOCUMENTACAO dizem que sistema e voz seguem PT/EN', () => {
     const guia = readFileSync(join(root, 'docs/GUIA-DE-CAMPO.md'), 'utf8');
     const doc = readFileSync(join(root, 'docs/DOCUMENTACAO.md'), 'utf8');
-    assert.match(guia, /Chrome de campo \(voz \/ trena \/ Pro\) é pt-BR/);
-    assert.match(doc, /Chrome de campo \(voz, 📡 Trena, badge Pro\) é \*\*pt-BR\*\*/);
+    for (const text of [guia, doc]) {
+      assert.match(text, /reconhecimento de voz seguem o locale \*\*pt-BR\*\* ou \*\*en-US\*\*/);
+      assert.doesNotMatch(
+        text,
+        /pt-BR\*\* mesmo com locale en-US|Chrome de campo \(voz \/ trena \/ Pro\) é pt-BR/
+      );
+    }
   });
 });

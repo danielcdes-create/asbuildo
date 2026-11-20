@@ -28,7 +28,10 @@ import { ensureScope, ensureSettings } from './sessionHelpers.js';
  */
 export function createAppContext(deps = {}) {
   const store = createAppStore();
-  const storage = createStorageAdapter(deps);
+  const storage = createStorageAdapter({
+    local: deps.localStorage,
+    session: deps.sessionStorage,
+  });
   const network = createNetworkAdapter(deps);
   const files = createFileAdapter(deps);
   const customProfiles = createCustomProfilesAdapter({
@@ -53,7 +56,12 @@ export function createAppContext(deps = {}) {
     ensureSession,
     restoreStepIndex: () => guide.restoreStepIndex(),
     confirm: deps.confirm,
-    sessionStorage: deps.sessionStorage !== undefined ? deps.sessionStorage : deps.localStorage,
+    sessionStorage:
+      deps.localStorage !== undefined
+        ? deps.localStorage
+        : deps.sessionStorage !== undefined
+          ? deps.sessionStorage
+          : undefined,
   });
 
   const guide = createGuideMeasuresController(store, {

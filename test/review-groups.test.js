@@ -1,5 +1,5 @@
 /**
- * Revisão em grupos, vocabulário de campo e três desenhos em todos os modos.
+ * Revisão em grupos, vocabulário de campo e desenhos do percurso ou do legado.
  * Drive: HTML enviado, reviewGroups, reviewPanels, planningZonesView, spatialLayoutView.
  */
 import { describe, it } from 'node:test';
@@ -7,17 +7,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSession, recordTripleMeasure } from '../js/domain/session.js';
+import { createSession, hydrateSession, recordTripleMeasure } from '../js/domain/session.js';
 import { addProWall, walkProSequence } from '../js/domain/proSequence.js';
 import {
   generateCatalogWallElevationSvg,
   generateProWallProfileSvg,
   resolveReviewCeilingHeightMm,
 } from '../js/domain/proElevationView.js';
-import {
-  renderProElevationsPanel,
-  renderProfileElevationsPanel,
-} from '../js/ui/reviewPanels.js';
+import { renderProElevationsPanel, renderProfileElevationsPanel } from '../js/ui/reviewPanels.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../js/ui/planningZonesView.js';
 import { renderSpatialLayoutPanel } from '../js/ui/spatialLayoutView.js';
 import { REVIEW_GROUPS, normalizeReviewGroup } from '../js/ui/reviewGroups.js';
@@ -128,7 +125,7 @@ describe('Revisão — vocabulário visível', () => {
 
     const spatial = fakeHost();
     const spatialSession = createSession({ profileId: 'generic' });
-    spatialSession.guideViewMode = 'pro';
+    assert.equal(spatialSession.guideViewMode, 'pro');
     renderSpatialLayoutPanel(spatial, {
       session: spatialSession,
       escapeHtml: (s) => String(s),
@@ -143,10 +140,14 @@ describe('Revisão — vocabulário visível', () => {
   });
 });
 
-describe('Revisão — desenhos por modo', () => {
-  it('Guiado/Lista sem âncora: frontal e perfil visíveis com empty honesto, sem SVG de hospedagem', () => {
-    const s = createSession({ profileId: 'essential' });
-    s.guideViewMode = 'wizard';
+describe('Revisão — desenhos do percurso e do legado', () => {
+  it('legado sem âncora abre em profissional: frontal e perfil visíveis, sem hospedagem', () => {
+    const s = hydrateSession({
+      ...createSession({ profileId: 'essential' }),
+      guideViewMode: 'wizard',
+    });
+    assert.equal(s.guideViewMode, 'pro');
+    assert.deepEqual(s.proSequence, []);
     const front = fakeHost();
     const profile = fakeHost();
     renderProElevationsPanel(front, s);
@@ -160,11 +161,15 @@ describe('Revisão — desenhos por modo', () => {
     assert.doesNotMatch(profile.innerHTML, /<polygon/);
   });
 
-  it('Guiado com uma parede e pé-direito: frontal desenha; perfil empty sem Z', () => {
+  it('legado com comprimento e pé-direito: frontal desenha; perfil empty sem Z', () => {
     let s = createSession({ profileId: 'essential' });
-    s.guideViewMode = 'list';
     s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
     s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
+    s = hydrateSession({ ...s, guideViewMode: 'list' });
+    assert.equal(s.guideViewMode, 'pro');
+    assert.equal(s.proSequence.filter((item) => item.kind === 'wall').length, 0);
+    assert.equal(s.measures.wall_1_length.asBuiltMm, 4000);
+    assert.equal(s.measures.ceiling_center.asBuiltMm, 2700);
     assert.equal(resolveReviewCeilingHeightMm(s), 2700);
     const front = fakeHost();
     const profile = fakeHost();
@@ -172,27 +177,33 @@ describe('Revisão — desenhos por modo', () => {
     renderProfileElevationsPanel(profile, s);
     assert.match(front.innerHTML, /data-catalog-front="1"/);
     assert.match(front.innerHTML, /<polygon/);
+    assert.match(front.innerHTML, /data-catalog-opening-unplaced="1"/);
+    assert.match(front.innerHTML, /vão sem parede hospedeira não fica posicionado/);
+    assert.doesNotMatch(front.innerHTML, /modo Medir|Guiado|Lista livre/);
     assert.doesNotMatch(front.innerHTML, /data-elevation-element/);
     assert.match(profile.innerHTML, /falta profundidade/);
     assert.doesNotMatch(profile.innerHTML, /data-profile-element/);
     assert.doesNotMatch(profile.innerHTML, /âncora do vão/);
   });
 
-  it('Lista com dois eixos e pé-direito: perfil desenha H×Z do cômodo', () => {
+  it('legado com dois comprimentos e pé-direito: perfil desenha H×Z do cômodo', () => {
     let s = createSession({ profileId: 'essential' });
-    s.guideViewMode = 'list';
     s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
     s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
     s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
+    s = hydrateSession({ ...s, guideViewMode: 'list' });
+    assert.equal(s.guideViewMode, 'pro');
+    assert.equal(s.proSequence.filter((item) => item.kind === 'wall').length, 0);
+    assert.equal(s.measures.wall_2_length.asBuiltMm, 3000);
     const profile = fakeHost();
     renderProfileElevationsPanel(profile, s);
     assert.match(profile.innerHTML, /<(polygon|path|line)\b/);
     assert.doesNotMatch(profile.innerHTML, /âncora do vão/);
   });
 
-  it('Profissional com parede medida: frontal e perfil não ficam hidden', () => {
+  it('percurso com parede medida: frontal e perfil não ficam hidden', () => {
     let s = createSession({ profileId: 'essential' });
-    s.guideViewMode = 'pro';
+    assert.equal(s.guideViewMode, 'pro');
     const wall = addProWall(s);
     s = recordTripleMeasure(wall.session, wall.item.lengthMeasureId, 4000, 4000, 4000).session;
     const wall2 = addProWall(s);

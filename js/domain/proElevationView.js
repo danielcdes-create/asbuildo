@@ -1,5 +1,5 @@
-import { drawingColor } from './drawingPalette.js';
 // @ts-check
+import { drawingColor } from './drawingPalette.js';
 /**
  * SVG puro (sem DOM) da elevação/corte de UMA parede do Modo Profissional —
  * sem precedente no app (só existia planta horizontal até aqui). Escopo
@@ -27,9 +27,23 @@ import { openingBoxSize, resolveWallPosition, wallDetailBoxSize } from './wallPo
 import { resolveWallHeightMm, resolveMm } from './proSequence.js';
 import { listWallSlots } from './perimeter.js';
 import { resolveProjectEnvelope } from './floorPlanLayout.js';
+import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
 
-/** @type {Record<string, string>} */
-/** @type {Record<string, string>} */
+/**
+ * @param {unknown} v
+ * @param {number} fallback
+ */
+function safeDim(v, fallback) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+/**
+ * @param {unknown} t
+ * @returns {'dark'|'sun'}
+ */
+function safeTheme(t) {
+  return t === 'sun' ? 'sun' : 'dark';
+}
 
 /** Amplificação visual do desaprumo — sem isso, um Δx real (poucos mm) é invisível na escala da parede inteira. */
 const PLUMB_AMPLIFY = 8;
@@ -72,9 +86,11 @@ const PALETTES = {
  * @returns {string}
  */
 export function generateProWallElevationSvg(session, wallItem, walkResult, opts = {}) {
-  const W = opts.width || 380;
-  const H = opts.height || 260;
-  const pal = PALETTES[opts.theme || 'dark'];
+  session = withPublicationMeasures(session);
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 260);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
 
   const seg = walkResult.wallSegments.find((s) => s.id === wallItem.id);
   if (!seg) {
@@ -354,17 +370,17 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
     }
   }
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalH}" width="100%" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalH}" width="100%" role="img" aria-label="Elevação Parede ${wallItem.order}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-element-label { fill: ${pal.title}; font: 600 11px "Segoe UI", system-ui, sans-serif; paint-order: stroke; stroke: ${pal.bg}; stroke-width: 3px; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 14px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-drop { fill: ${drawingColor('ceiling', opts.theme)}; fill-opacity: 0.65; stroke: ${drawingColor('ceiling', opts.theme)}; stroke-width: 2; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-opening { fill: ${pal.opening}; stroke-width: 2; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-plumb { stroke: ${pal.plumb}; stroke-width: 2; stroke-dasharray: 3 3; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-plumb-label { fill: ${pal.plumbLabel}; font: 600 10px "Segoe UI", system-ui, sans-serif; text-anchor: end; }
+    [data-drawing-theme="${theme}"] .pev-element-label { fill: ${pal.title}; font: 600 11px "Segoe UI", system-ui, sans-serif; paint-order: stroke; stroke: ${pal.bg}; stroke-width: 3px; }
+    [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 14px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-drop { fill: ${drawingColor('ceiling', theme)}; fill-opacity: 0.65; stroke: ${drawingColor('ceiling', theme)}; stroke-width: 2; }
+    [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-opening { fill: ${pal.opening}; stroke-width: 2; }
+    [data-drawing-theme="${theme}"] .pev-plumb { stroke: ${pal.plumb}; stroke-width: 2; stroke-dasharray: 3 3; }
+    [data-drawing-theme="${theme}"] .pev-plumb-label { fill: ${pal.plumbLabel}; font: 600 10px "Segoe UI", system-ui, sans-serif; text-anchor: end; }
   </style>
   <rect class="pev-bg" width="${W}" height="${totalH}" rx="10"/>
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${wallItem.order} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
@@ -376,7 +392,7 @@ export function generateProWallElevationSvg(session, wallItem, walkResult, opts 
   ${surfaceContextLabels(
     'front',
     [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],
-    opts.theme
+    theme
   )}
   ${dropMark}
   ${baseboardMark}
@@ -408,27 +424,16 @@ export function resolveReviewCeilingHeightMm(session) {
     'ceiling_corner_3',
   ];
   for (const id of preferred) {
-    const m = measures[id];
-    if (
-      m?.asBuiltMm != null &&
-      Number.isFinite(m.asBuiltMm) &&
-      !m.needsRecollect &&
-      !m.notApplicable &&
-      m.status !== 'absent'
-    ) {
+    const m = publishableMeasure(session, id);
+    if (m?.asBuiltMm != null && Number.isFinite(m.asBuiltMm) && m.asBuiltMm > 0) {
       return m.asBuiltMm;
     }
   }
-  for (const [id, m] of Object.entries(measures)) {
+  for (const id of Object.keys(measures)) {
     if (!String(id).startsWith('ceiling_')) continue;
     if (/sampling|note|slope|drop/i.test(id)) continue;
-    if (
-      m?.asBuiltMm != null &&
-      Number.isFinite(m.asBuiltMm) &&
-      !m.needsRecollect &&
-      !m.notApplicable &&
-      m.status !== 'absent'
-    ) {
+    const m = publishableMeasure(session, id);
+    if (m?.asBuiltMm != null && Number.isFinite(m.asBuiltMm) && m.asBuiltMm > 0) {
       return m.asBuiltMm;
     }
   }
@@ -462,33 +467,35 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   if (heightMm == null) {
     return unavailableSvg(`${title}: falta altura medida.`, opts);
   }
-  const W = opts.width || 380;
-  const H = opts.height || 260;
-  const pal = PALETTES[opts.theme || 'dark'];
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 260);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
   const lengthMm = slot.mm;
-  const bounds = { minX: 0, minY: 0, maxX: lengthMm, maxY: heightMm, width: lengthMm, height: heightMm };
+  const bounds = {
+    minX: 0,
+    minY: 0,
+    maxX: lengthMm,
+    maxY: heightMm,
+    width: lengthMm,
+    height: heightMm,
+  };
   const titleH = 43;
   const pad = 28;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
-  const outline = [
-    P(0, 0),
-    P(0, heightMm),
-    P(lengthMm, heightMm),
-    P(lengthMm, 0),
-  ]
+  const outline = [P(0, 0), P(0, heightMm), P(lengthMm, heightMm), P(lengthMm, 0)]
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
   const note =
-    opts.note ??
-    'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+    opts.note ?? 'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
+  return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="pev-bg" width="${W}" height="${H + 28}" rx="10"/>
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
@@ -497,7 +504,7 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   ${surfaceContextLabels(
     'front',
     [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],
-    opts.theme
+    theme
   )}
   <text x="12" y="${H + 16}" class="pev-legend">${escapeXml(note)}</text>
 </svg>`;
@@ -517,12 +524,20 @@ export function generateCatalogProfileSvg(env, opts = {}) {
   if (env?.depthMm == null) {
     return unavailableSvg(CATALOG_PROFILE_EMPTY_REASON, opts);
   }
-  const W = opts.width || 380;
-  const H = opts.height || 260;
-  const pal = PALETTES[opts.theme || 'dark'];
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 260);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
   const heightMm = env.heightMm;
   const depthMm = env.depthMm;
-  const bounds = { minX: 0, minY: 0, maxX: depthMm, maxY: heightMm, width: depthMm, height: heightMm };
+  const bounds = {
+    minX: 0,
+    minY: 0,
+    maxX: depthMm,
+    maxY: heightMm,
+    width: depthMm,
+    height: heightMm,
+  };
   const titleH = 43;
   const pad = 28;
   const t = fitTransform(bounds, W, H - titleH, pad);
@@ -532,11 +547,11 @@ export function generateCatalogProfileSvg(env, opts = {}) {
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
   const face = [P(0, 0), P(0, heightMm)];
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 16}" width="100%" role="img" aria-label="Vista de perfil ${escapeXml(title)}: ${escapeXml(fmtMm(heightMm))} × ${escapeXml(fmtMm(depthMm))}">
+  return `<svg data-drawing-theme="${theme}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 16}" width="100%" role="img" aria-label="Vista de perfil ${escapeXml(title)}: ${escapeXml(fmtMm(heightMm))} × ${escapeXml(fmtMm(depthMm))}">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
   </style>
   <rect class="pev-bg" width="${W}" height="${H + 16}" rx="10"/>
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">${escapeXml(title)} · perfil · ${escapeXml(fmtMm(heightMm))} × ${escapeXml(fmtMm(depthMm))}</text>
@@ -546,7 +561,7 @@ export function generateCatalogProfileSvg(env, opts = {}) {
   ${surfaceContextLabels(
     'profile',
     [P(depthMm / 2, 0), P(0, heightMm / 2), P(depthMm / 2, heightMm)],
-    opts.theme
+    theme
   )}
 </svg>`;
 }
@@ -560,9 +575,11 @@ export function generateCatalogProfileSvg(env, opts = {}) {
  * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
  */
 export function generateProWallProfileSvg(session, wallItem, walkResult, opts = {}) {
-  const W = opts.width || 380;
-  const H = opts.height || 260;
-  const pal = PALETTES[opts.theme || 'dark'];
+  session = withPublicationMeasures(session);
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 260);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
   const seg = walkResult.wallSegments.find((s) => s.id === wallItem.id);
   if (!seg) {
     return unavailableSvg(`Parede ${wallItem.order} ainda sem comprimento medido.`, opts);
@@ -594,7 +611,9 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
     if (item.kind !== 'opening' || item.hostWallId !== wallItem.id) continue;
     const size = openingBoxSize(item, session.measures);
     let z0 = 0;
+    /** @type {number|null} */
     let y0 = null;
+    /** @type {number|null} */
     let y1 = null;
     const depth = size.depth;
     if (item.position3d) {
@@ -638,7 +657,12 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   const face = [P(0, 0), P(0, heightMm)];
   const roomSlice =
     roomDepthMm != null && roomDepthMm > 0
-      ? `<polygon class="pev-wall" points="${[P(0, 0), P(0, heightMm), P(roomDepthMm, heightMm), P(roomDepthMm, 0)]
+      ? `<polygon class="pev-wall" points="${[
+          P(0, 0),
+          P(0, heightMm),
+          P(roomDepthMm, heightMm),
+          P(roomDepthMm, 0),
+        ]
           .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
           .join(' ')}"/>`
       : '';
@@ -647,17 +671,17 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
       const top = P(v.z0, v.y1);
       const w = Math.max(1, (v.z1 - v.z0) * shiftedT.scale);
       const h = Math.max(1, (v.y1 - v.y0) * shiftedT.scale);
-      const color = drawingColor(v.typeId, opts.theme);
+      const color = drawingColor(v.typeId, theme);
       return `<g data-profile-element="${escapeXml(v.id)}"><rect class="pev-opening" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" style="stroke:${color};fill:${color};fill-opacity:0.35"><title>${escapeXml(v.label)}</title></rect></g>`;
     })
     .join('');
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 8}" width="100%" role="img" aria-label="Vista de perfil Parede ${wallItem.order}: ${escapeXml(fmtMm(heightMm))} de altura">
+  return `<svg data-drawing-theme="${theme}" data-profile-elevation="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 8}" width="100%" role="img" aria-label="Vista de perfil Parede ${wallItem.order}: ${escapeXml(fmtMm(heightMm))} de altura">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-opening { stroke-width: 2; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2; }
+    [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-opening { stroke-width: 2; }
+    [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2; }
   </style>
   <rect class="pev-bg" width="${W}" height="${H + 8}" rx="10"/>
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">Parede ${wallItem.order} · perfil · ${escapeXml(fmtMm(heightMm))}</text>
@@ -667,7 +691,7 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
   ${surfaceContextLabels(
     'profile',
     [P(Math.max(viewZ, 1) / 2, 0), P(0, heightMm / 2), P(Math.max(viewZ, 1) / 2, heightMm)],
-    opts.theme
+    theme
   )}
   ${volumeRects}
 </svg>`;
@@ -679,7 +703,14 @@ export function generateProWallProfileSvg(session, wallItem, walkResult, opts = 
  * @param {{ heading?: number, mm?: number }|null|undefined} nextSeg
  */
 function nextSegmentPerpendicular(seg, nextSeg) {
-  if (!seg || !nextSeg || !Number.isFinite(seg.heading) || !Number.isFinite(nextSeg.heading))
+  if (
+    !seg ||
+    !nextSeg ||
+    typeof seg.heading !== 'number' ||
+    typeof nextSeg.heading !== 'number' ||
+    !Number.isFinite(seg.heading) ||
+    !Number.isFinite(nextSeg.heading)
+  )
     return false;
   let delta = nextSeg.heading - seg.heading;
   delta = ((delta % 360) + 360) % 360;

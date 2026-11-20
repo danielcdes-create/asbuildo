@@ -45,7 +45,7 @@ const sessionIdPattern = '^[A-Za-z0-9._-]{6,80}$';
 
 // DDL revision is independent from body.sessionSchemaVersion. Do not require a
 // new document field or pin old/future session bodies to today's app version.
-export const MONGO_SCHEMA_REVISION = 6;
+export const MONGO_SCHEMA_REVISION = 7;
 export const VALIDATION_OPTIONS = Object.freeze({
   validationLevel: 'moderate',
   validationAction: 'error',
@@ -58,6 +58,28 @@ const nonnegativeInteger = {
   minimum: 0,
   maximum: Number.MAX_SAFE_INTEGER,
   multipleOf: 1,
+};
+
+// Lifecycle fields are optional so existing project records remain valid until
+// their next ordinary save. The session schema handles historical inference.
+const surveyProjectSchema = {
+  bsonType: 'array',
+  items: {
+    bsonType: 'object',
+    required: ['id', 'name', 'kind', 'archived'],
+    properties: {
+      id: { bsonType: 'string', pattern: '^[a-zA-Z0-9_-]{1,100}$' },
+      name: { bsonType: 'string', maxLength: 160 },
+      kind: { enum: ['room', 'niche', 'wall', 'sink', 'curtain', 'blind'] },
+      archived: { bsonType: 'bool' },
+      status: { enum: ['not_started', 'started', 'in_progress', 'completed'] },
+      startedAt: { bsonType: 'string', maxLength: 40 },
+      completedAt: { bsonType: 'string', maxLength: 40 },
+      statusUpdatedAt: { bsonType: 'string', maxLength: 40 },
+      completionSignature: { bsonType: 'string', maxLength: 80 },
+      ceiling: { enum: ['unknown', 'none', 'lining', 'recess', 'planned'] },
+    },
+  },
 };
 
 export const VALIDATORS = {
@@ -159,6 +181,9 @@ export const VALIDATORS = {
         measureCount: { ...nonnegativeInteger },
         hasPhoto: { bsonType: 'bool' },
         guideViewMode: { enum: ['wizard', 'list', 'pro'] },
+        locationKind: { enum: ['room', 'work'] },
+        surveyProjectCount: { ...nonnegativeInteger },
+        surveyProjects: surveyProjectSchema,
         surveyType: { enum: ['preliminary', 'check', 'final', '', null] },
         surveyRevision: { ...nonnegativeInteger, minimum: 1 },
         body: {
@@ -167,20 +192,7 @@ export const VALIDATORS = {
             guideViewMode: { enum: ['wizard', 'list', 'pro'] },
             locationKind: { enum: ['room', 'work'] },
             activeProjectId: { bsonType: 'string' },
-            surveyProjects: {
-              bsonType: 'array',
-              items: {
-                bsonType: 'object',
-                required: ['id', 'name', 'kind', 'archived'],
-                properties: {
-                  id: { bsonType: 'string', pattern: '^[a-zA-Z0-9_-]{1,100}$' },
-                  name: { bsonType: 'string', maxLength: 160 },
-                  kind: { enum: ['room', 'niche', 'wall', 'sink', 'curtain', 'blind'] },
-                  archived: { bsonType: 'bool' },
-                  ceiling: { enum: ['unknown', 'none', 'lining', 'recess', 'planned'] },
-                },
-              },
-            },
+            surveyProjects: surveyProjectSchema,
             finishedFloorStatus: { enum: ['existing', 'pending', ''] },
             workCondition: {
               bsonType: 'object',

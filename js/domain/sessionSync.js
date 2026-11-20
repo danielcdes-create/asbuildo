@@ -1,5 +1,5 @@
-import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 // @ts-check
+import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 /**
  * Helpers D-S5: token persistido neste aparelho (localStorage) + apply pull.
  * sessionStorage só entra como legado (uma migração).
@@ -7,12 +7,80 @@ import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 
 import { mergeImportedSession } from './sessionLibrary.js';
 import { normalizeDeletedMedia } from './sessionFile.js';
+import { hydrateSession } from './session.js';
+import { withWidePhotos } from './sessionPhotos.js';
 
 export const SYNC_TOKEN_STORAGE_KEY = 'asbuildo_sync_token_v1';
 /** Cômodos apagados neste aparelho — o pull do Atlas não pode ressuscitá-los. */
 export const SYNC_DELETED_SESSIONS_KEY = 'asbuildo_sync_deleted_v1';
 export const SYNC_DELETED_MEDIA_KEY = 'asbuildo_sync_deleted_media_v1';
-const MAX_DELETED_SESSION_IDS = 200;
+export const SYNC_PENDING_DELETIONS_KEY = 'asbuildo_sync_pending_deletions_v1';
+
+/**
+ * A missing key is an empty/legacy state; unreadable evidence is never empty.
+ * @param {Storage|null|undefined} store
+ * @param {string} deletedKey
+ * @param {string} pendingKey
+ */
+export function checkDeletionKeys(store, deletedKey, pendingKey) {
+  const local = resolveStore(store);
+  if (!local)
+    return {
+      ok: true,
+      deleted: /** @type {string[]} */ ([]),
+      pending: /** @type {string[]} */ ([]),
+    };
+  const activeStore = local;
+  try {
+    /** @param {string} key */
+    function read(key) {
+      const raw = activeStore.getItem(key);
+      if (raw === null) return null;
+      const ids = JSON.parse(raw);
+      if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id))
+        throw new Error('Formato de intenções inválido.');
+      return [...new Set(ids)];
+    }
+    const deleted = read(deletedKey) || [];
+    return { ok: true, deleted, pending: read(pendingKey) || deleted };
+  } catch {
+    return {
+      ok: false,
+      deleted: [],
+      pending: [],
+      error:
+        'O registro de exclusões está ilegível. Preserve o armazenamento e recupere as intenções antes de gravar/sincronizar.',
+    };
+  }
+}
+
+export function checkSessionDeletionState(store) {
+  const state = checkDeletionKeys(store, SYNC_DELETED_SESSIONS_KEY, SYNC_PENDING_DELETIONS_KEY);
+  if (!state.ok) return state;
+  try {
+    const raw = resolveStore(store)?.getItem(SYNC_DELETED_MEDIA_KEY);
+    if (raw == null) return state;
+    const media = JSON.parse(raw);
+    if (
+      !media ||
+      typeof media !== 'object' ||
+      Array.isArray(media) ||
+      Object.values(media).some(
+        (rows) =>
+          !Array.isArray(rows) || rows.some((item) => normalizeDeletedMedia([item]).length !== 1)
+      )
+    )
+      throw new Error('Fila de mídia inválida.');
+    return state;
+  } catch {
+    return {
+      ...state,
+      ok: false,
+      error:
+        'O registro de exclusões de mídia está ilegível. Preserve-o antes de gravar/sincronizar.',
+    };
+  }
+}
 
 /**
  * @returns {Storage|null}
@@ -106,7 +174,7 @@ export function loadDeletedSessionIds(store) {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id) => typeof id === 'string' && id).slice(0, MAX_DELETED_SESSION_IDS);
+    return [...new Set(parsed.filter((id) => typeof id === 'string' && id))];
   } catch {
     return [];
   }
@@ -119,10 +187,7 @@ export function loadDeletedSessionIds(store) {
 function writeDeletedSessionIds(ids, store) {
   const local = resolveStore(store);
   if (!local) return { ok: false };
-  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id))].slice(
-    0,
-    MAX_DELETED_SESSION_IDS
-  );
+  const unique = [...new Set(ids.filter((id) => typeof id === 'string' && id))];
   try {
     if (unique.length) local.setItem(SYNC_DELETED_SESSIONS_KEY, JSON.stringify(unique));
     else local.removeItem(SYNC_DELETED_SESSIONS_KEY);
@@ -139,8 +204,59 @@ function writeDeletedSessionIds(ids, store) {
 export function markSessionDeleted(id, store) {
   const sid = String(id || '').trim();
   if (!sid) return { ok: false };
+  const state = checkSessionDeletionState(store);
+  if (!state.ok) return state;
   const next = [sid, ...loadDeletedSessionIds(store).filter((x) => x !== sid)];
-  return writeDeletedSessionIds(next, store);
+  const local = resolveStore(store);
+  if (!local) return { ok: false };
+  const before = local.getItem(SYNC_DELETED_SESSIONS_KEY);
+  const saved = writeDeletedSessionIds(next, local);
+  if (!saved.ok) return saved;
+  try {
+    local.setItem(
+      SYNC_PENDING_DELETIONS_KEY,
+      JSON.stringify([...new Set([sid, ...loadPendingDeletedSessionIds(local)])])
+    );
+    return { ok: true };
+  } catch {
+    try {
+      if (before === null) local.removeItem(SYNC_DELETED_SESSIONS_KEY);
+      else local.setItem(SYNC_DELETED_SESSIONS_KEY, before);
+    } catch {
+      /* Keep the deletion intention recoverable when rollback is unavailable. */
+    }
+    return { ok: false };
+  }
+}
+
+/** Pending commands are not a bounded history. Existing tombstones migrate once. */
+export function loadPendingDeletedSessionIds(store) {
+  const local = resolveStore(store);
+  if (!local) return [];
+  try {
+    const raw = local.getItem(SYNC_PENDING_DELETIONS_KEY);
+    if (raw === null) return loadDeletedSessionIds(local);
+    const ids = JSON.parse(raw);
+    return Array.isArray(ids) ? [...new Set(ids.filter((id) => typeof id === 'string' && id))] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function acknowledgeDeletedSession(id, store) {
+  const local = resolveStore(store);
+  if (!local) return { ok: false };
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) return state;
+  try {
+    local.setItem(
+      SYNC_PENDING_DELETIONS_KEY,
+      JSON.stringify(loadPendingDeletedSessionIds(local).filter((sid) => sid !== id))
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
 }
 
 /**
@@ -150,6 +266,8 @@ export function markSessionDeleted(id, store) {
 export function unmarkSessionDeleted(id, store) {
   const sid = String(id || '').trim();
   if (!sid) return { ok: false };
+  const acknowledged = acknowledgeDeletedSession(sid, store);
+  if (!acknowledged.ok) return acknowledged;
   return writeDeletedSessionIds(
     loadDeletedSessionIds(store).filter((x) => x !== sid),
     store
@@ -205,6 +323,8 @@ export function loadDeletedMedia(id, store) {
 
 /** @param {string} id @param {unknown} removed @param {Storage|null|undefined} [store] */
 export function queueDeletedMedia(id, removed, store) {
+  const state = checkSessionDeletionState(store);
+  if (!state.ok) return state;
   const current = readDeletedMedia(store);
   current[id] = normalizeDeletedMedia([
     ...loadDeletedMedia(id, store),
@@ -224,6 +344,7 @@ export function queueDeletedMedia(id, removed, store) {
  * @param {string} id @param {unknown} acknowledged @param {Storage|null|undefined} [store]
  */
 export function acknowledgeDeletedMedia(id, acknowledged, store) {
+  if (!checkSessionDeletionState(store).ok) return;
   const current = readDeletedMedia(store);
   const keys = new Set(normalizeDeletedMedia(acknowledged).map((item) => JSON.stringify(item)));
   current[id] = loadDeletedMedia(id, store).filter((item) => !keys.has(JSON.stringify(item)));
@@ -246,11 +367,13 @@ export function acknowledgeDeletedMedia(id, acknowledged, store) {
 export function applyPulledSession(localSession, remoteSession, mode) {
   if (mode === 'merge') {
     const merged = mergeImportedSession(localSession, remoteSession);
-    merged.session = {
+    const evidence = mergeEvidencePhotos(null, localSession, remoteSession);
+    const withEvidence = {
       ...merged.session,
-      ...mergeEvidencePhotos(null, localSession, remoteSession),
+      ...evidence,
     };
+    merged.session = withWidePhotos(withEvidence, evidence.widePhotos);
     return merged;
   }
-  return { session: remoteSession, merge: null };
+  return { session: hydrateSession(remoteSession), merge: null };
 }

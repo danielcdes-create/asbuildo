@@ -162,7 +162,7 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
       await page.evaluate(() => window.navigationTest.ctx.store.getState().proPendingAction),
       null
     );
-    for (const mode of ['list']) {
+    for (const mode of ['pro']) {
       await page.evaluate(async (mode) => {
         const { createSession, setWidePhoto, recordTripleMeasure } =
           await import('/js/domain/session.js');
@@ -171,7 +171,7 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
           window.navigationTest.fixture.widePhotos[0].dataUrl
         );
         session = recordTripleMeasure(session, 'wall_1_length', 2555, 2555, 2555).session;
-        session = { ...session, guideViewMode: mode, basicDescription: mode, stage: 'intake' };
+        session = { ...session, guideViewMode: 'pro', basicDescription: mode, stage: 'intake' };
         window.navigationTest.ctx.store.setState({ session });
         window.navigationTest.ui.openGuideAtStepId('wall_1_length');
       }, mode);
@@ -180,7 +180,7 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
       assert.equal(await page.locator('#measure-form').isVisible(), false);
       assert.equal(await page.locator('#final-box').isVisible(), false);
       await page.fill('#free-notes', 'Nota exclusiva da preparação');
-      await page.evaluate(() => window.navigationTest.ui.openGuideAtStepId('wall_2_length'));
+      await page.evaluate(() => window.navigationTest.ui.openGuideAtStepId('pillar_1_width'));
       assert.equal(await page.inputValue('#r1'), '');
       assert.equal(await page.inputValue('#measure-notes'), '');
       assert.equal(
@@ -189,7 +189,7 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
         ),
         'Nota exclusiva da preparação'
       );
-      assert.match(await page.textContent('#step-title'), /Parede 2/);
+      assert.match(await page.textContent('#step-title'), /Pilar 1/);
     }
     await page.screenshot({ path: 'artifacts/navegacao-contexto-isolado.png', fullPage: true });
     assert.deepEqual(errors, []);

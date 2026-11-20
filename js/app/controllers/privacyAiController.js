@@ -46,7 +46,7 @@ export const AI_PIPELINE_MAX_PAYLOAD_BYTES = 4_700_000;
  * @param {import('../store.js').AppStore} store
  * @param {{
  *   network: ReturnType<import('../adapters/networkAdapter.js').createNetworkAdapter>,
- *   persist: () => { ok: boolean },
+ *   persist: () => { ok: boolean, error?: string },
  *   storage?: ReturnType<import('../adapters/storageAdapter.js').createStorageAdapter>,
  *   confirm?: (msg: string) => boolean,
  *   localStorage?: Storage,
@@ -146,7 +146,20 @@ export function createPrivacyAiController(store, deps) {
       session,
       lastAiSuggestedScope: result.after,
     });
-    deps.persist();
+    let saved;
+    try {
+      saved = deps.persist();
+    } catch (error) {
+      saved = { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    if (!saved?.ok) {
+      store.setState({
+        session: state.session,
+        lastAiSuggestedScope: state.lastAiSuggestedScope,
+        lastAiAnalysis: state.lastAiAnalysis,
+      });
+      return { ok: false, reason: 'storage_failed', error: saved?.error };
+    }
     return {
       ok: true,
       diff: result.diff,
@@ -248,6 +261,7 @@ export function createPrivacyAiController(store, deps) {
     if (!consent.ok) return { ok: false, reason: 'consent', consent };
 
     const originSessionId = state.session?.id;
+    const originEpoch = state.sessionEpoch;
     store.setState({
       aiPipelineRunning: true,
       lastAiAnalysis: null,
@@ -271,7 +285,10 @@ export function createPrivacyAiController(store, deps) {
       }
       const data = await res.json().catch(() => ({}));
       const live = store.getState();
-      if (originSessionId && live.session?.id !== originSessionId) {
+      if (
+        originSessionId &&
+        (live.session?.id !== originSessionId || live.sessionEpoch !== originEpoch)
+      ) {
         return {
           ok: false,
           reason: 'session_switched',
@@ -286,7 +303,10 @@ export function createPrivacyAiController(store, deps) {
         // pipeline estava em voo seriam descartadas por este merge baseado
         // em sessão obsoleta (achado #3 da auditoria 2026-07-25).
         await prepareLegacyMedia(clarifiedList);
-        if (store.getState().session.id !== originSessionId)
+        if (
+          store.getState().session.id !== originSessionId ||
+          store.getState().sessionEpoch !== originEpoch
+        )
           throw new Error('O ambiente mudou durante a gravação.');
         const session = setClarifiedPhotosFromPipeline(store.getState().session, clarifiedList);
         store.setState({ session });
@@ -355,13 +375,24 @@ export function createPrivacyAiController(store, deps) {
         canApply: Boolean(lastAiSuggestedScope),
       };
     } catch (e) {
+      if (
+        store.getState().session.id !== originSessionId ||
+        store.getState().sessionEpoch !== originEpoch
+      ) {
+        return {
+          ok: false,
+          reason: 'session_switched',
+          error: t('ai.pipeline.sessionSwitched', locale()),
+        };
+      }
       store.setState({ lastAiAnalysis: null, lastAiSuggestedScope: null });
       return {
         ok: false,
         error: e instanceof Error ? e.message : t('ai.pipeline.failManual', locale()),
       };
     } finally {
-      store.setState({ aiPipelineRunning: false });
+      if (store.getState().sessionEpoch === originEpoch)
+        store.setState({ aiPipelineRunning: false });
     }
   }
 

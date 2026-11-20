@@ -287,6 +287,7 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
       }
     );
     assert.match(nodes['review-pendencies-summary'].textContent, /1 pendência/);
+    assert.match(nodes['review-pendencies-summary'].textContent, /Nenhuma medida coletada/);
     assert.equal(nodes['review-pendencies-list'].children.length, 1);
     const btn = nodes['review-pendencies-list'].children[0].children[0];
     btn.click();
@@ -345,6 +346,7 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
       { escapeHtml: (x) => String(x) }
     );
     assert.match(nodes['review-pendencies-summary'].textContent, /7 pendências/);
+    assert.match(nodes['review-pendencies-summary'].textContent, /Nenhuma medida coletada/);
     // 5 pendências + 1 botão "Ver todas as 7 pendências"
     assert.equal(nodes['review-pendencies-list'].children.length, 6);
     const seeAll = nodes['review-pendencies-list'].children[5].children[0];
@@ -352,6 +354,31 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
     // Clicar não lança mesmo sem #missing-checklist no DOM mockado.
     seeAll.click();
     delete globalThis.document;
+  });
+
+  it('renderReviewPendenciesPanel Pro vazio não anuncia coleta concluída ou pendências fictícias', () => {
+    for (const locale of ['pt-BR', 'en-US']) {
+      const nodes = {
+        'review-pendencies-list': {
+          innerHTML: '',
+          children: [],
+        },
+        'review-pendencies-summary': { textContent: '', classList: { toggle() {} } },
+      };
+      const session = { ...createSession({ settings: { locale } }), guideViewMode: 'pro' };
+      renderReviewPendenciesPanel((id) => nodes[id] || null, session, [], {
+        escapeHtml: (text) => String(text),
+      });
+      assert.match(
+        nodes['review-pendencies-summary'].textContent,
+        locale === 'en-US' ? /No measurements collected/ : /Nenhuma medida coletada/
+      );
+      assert.doesNotMatch(
+        nodes['review-pendencies-summary'].textContent,
+        /coleta completa|coleta concluída|Nenhuma pendência|complete collection|acquisition complete|No pending|\d+ (pendência|pending item)/i
+      );
+      assert.equal(nodes['review-pendencies-list'].children.length, 0);
+    }
   });
 
   it('HTML revisão + expert + wake lock + storage meter + offline', () => {

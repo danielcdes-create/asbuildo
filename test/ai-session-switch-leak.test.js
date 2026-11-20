@@ -62,9 +62,9 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
             ok: true,
             clarified: [],
             analysis: {
-              summary: 'Cozinha com pia e geladeira.',
+              summary: 'Cozinha com pia, geladeira e pilar estrutural.',
               confidence: 0.8,
-              elements: { door: { present: true, count: 2 } },
+              elements: { pillar: { present: true, count: 1 } },
               omitModules: [],
             },
             suggestedScope: null,

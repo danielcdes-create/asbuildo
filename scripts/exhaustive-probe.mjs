@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runRecoveryContractChecks } from './recovery-contracts.mjs';
 import { readAppWiringSource } from '../test/helpers/appWiringSource.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -198,6 +199,8 @@ check('suggest L formatWorkUnit', guide.includes('formatWorkUnitInput'));
 const review = readFileSync('js/ui/reviewView.js', 'utf8');
 check('slope L formatWorkUnit', review.includes('formatWorkUnitInput'));
 
+for (const result of await runRecoveryContractChecks())
+  check(`recovery ${result.name}`, result.ok, result.detail);
 const failed = results.filter((r) => !r.ok);
 console.log(
   JSON.stringify(

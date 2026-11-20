@@ -1,12 +1,12 @@
-import { drawingColor } from '../domain/drawingPalette.js';
 // @ts-check
+import { drawingColor } from '../domain/drawingPalette.js';
 import { sharedWallContacts } from '../domain/spatialElements.js';
 import { fitTransform, toSvg, escapeXml, fmtMm } from '../domain/floorPlanView.js';
 import { planViewOrigin, planOriginSvg } from '../domain/measurementReference.js';
 
 /** @param {any} ctx @param {string} id */
 const wallName = (ctx, id) =>
-  'Parede ' + (ctx.session.proSequence.find((w) => w.id === id)?.order ?? '?');
+  'Parede ' + ((ctx.session.proSequence || []).find((w) => w.id === id)?.order ?? '?');
 /** @param {any} ctx @param {any} source */
 function editButton(ctx, source) {
   return (

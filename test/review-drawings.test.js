@@ -1,13 +1,13 @@
 /**
- * Revisão: planta / frontal / perfil a partir do as-built, em Medir, Pro
- * e em cada tipo de projeto. Drive: funções enviadas, não uma cópia.
+ * Revisão: planta / frontal / perfil a partir do as-built, no percurso
+ * profissional, numa sessão legada hidratada e em cada tipo de projeto.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createSession, recordTripleMeasure } from '../js/domain/session.js';
+import { createSession, hydrateSession, recordTripleMeasure } from '../js/domain/session.js';
 import { addProWall, walkProSequence } from '../js/domain/proSequence.js';
 import {
   PLAN_EMPTY_REASON,
@@ -30,11 +30,7 @@ import {
   renderProElevationsPanel,
   renderProfileElevationsPanel,
 } from '../js/ui/reviewPanels.js';
-import {
-  addSurveyProject,
-  PROJECT_KINDS,
-  projectMeasureId,
-} from '../js/domain/surveyProjects.js';
+import { addSurveyProject, PROJECT_KINDS, projectMeasureId } from '../js/domain/surveyProjects.js';
 import { getMeasureSteps } from '../js/domain/guide.js';
 
 const DRAW = /<(polygon|path|line)\b/i;
@@ -65,7 +61,11 @@ function fakeHost() {
     removeAttribute(name) {
       delete attrs[name];
     },
-    ownerDocument: { getElementById() { return null; } },
+    ownerDocument: {
+      getElementById() {
+        return null;
+      },
+    },
   };
 }
 
@@ -81,18 +81,38 @@ function paint(session) {
 
 function log(name, value) {
   mkdirSync(SCRATCH, { recursive: true });
-  writeFileSync(join(SCRATCH, name), typeof value === 'string' ? value : JSON.stringify(value, null, 2), 'utf8');
+  writeFileSync(
+    join(SCRATCH, name),
+    typeof value === 'string' ? value : JSON.stringify(value, null, 2),
+    'utf8'
+  );
+}
+
+function asLegacyProfessional(session, storedMode) {
+  const opened = hydrateSession({ ...session, guideViewMode: storedMode });
+  if (opened.guideViewMode !== 'pro') throw new Error('legado não abriu em profissional');
+  if ((opened.proSequence || []).some((item) => item && item.kind === 'wall')) {
+    throw new Error('legado sintetizou parede');
+  }
+  return opened;
 }
 
 function withWalls(lengths) {
   let s = createSession({ profileId: 'generic' });
-  s.guideViewMode = 'list';
   for (let i = 0; i < lengths.length; i++) {
     const mm = lengths[i];
     if (mm == null) continue;
     s = recordTripleMeasure(s, `wall_${i + 1}_length`, mm, mm, mm).session;
   }
-  return s;
+  const opened = asLegacyProfessional(s, 'list');
+  for (let i = 0; i < lengths.length; i++) {
+    const mm = lengths[i];
+    if (mm == null) continue;
+    if (opened.measures[`wall_${i + 1}_length`]?.asBuiltMm !== mm) {
+      throw new Error('leitura legada não permaneceu');
+    }
+  }
+  return opened;
 }
 
 function focused(kind, { length = 1800, height = 2600, depth = 600 } = {}) {
@@ -100,7 +120,6 @@ function focused(kind, { length = 1800, height = 2600, depth = 600 } = {}) {
     name: PROJECT_KINDS[kind],
     kind,
   });
-  s.guideViewMode = 'list';
   const p = s.surveyProjects.find((row) => row.kind === kind);
   if (length != null) {
     s = recordTripleMeasure(s, projectMeasureId(p, 'width_1'), length, length, length).session;
@@ -112,18 +131,24 @@ function focused(kind, { length = 1800, height = 2600, depth = 600 } = {}) {
     if (kind === 'curtain') {
       s = recordTripleMeasure(s, projectMeasureId(p, 'clearance'), depth, depth, depth).session;
     } else if (kind === 'wall') {
-      s = recordTripleMeasure(s, projectMeasureId(p, 'baseboard_depth'), depth, depth, depth).session;
+      s = recordTripleMeasure(
+        s,
+        projectMeasureId(p, 'baseboard_depth'),
+        depth,
+        depth,
+        depth
+      ).session;
     } else if (['niche', 'sink', 'blind'].includes(kind)) {
       s = recordTripleMeasure(s, projectMeasureId(p, 'depth_1'), depth, depth, depth).session;
     }
   }
-  return s;
+  return asLegacyProfessional(s, 'wizard');
 }
 
 const report = [];
 
-describe('Revisão — desenhos as-built por modo e tipo de projeto', () => {
-  it('Medir 4 paredes: planta, frontal e perfil com primitiva, sem empty antigo', () => {
+describe('Revisão — desenhos as-built do percurso, do legado e do projeto', () => {
+  it('legado com 4 comprimentos: planta, frontal e perfil com primitiva, sem empty antigo', () => {
     let s = withWalls([4000, 3000, 4000, 3000]);
     s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
     const layout = buildFloorPlanLayout(s);
@@ -135,10 +160,10 @@ describe('Revisão — desenhos as-built por modo e tipo de projeto', () => {
     assert.doesNotMatch(html.plan, OLD_PLAN_EMPTY);
     assert.doesNotMatch(html.front, OLD_FRONT_EMPTY);
     assert.doesNotMatch(html.profile, OLD_PROFILE_EMPTY);
-    report.push({ case: 'medir-4', planOk: layout.ok, shape: layout.shape });
+    report.push({ case: 'legacy-4', planOk: layout.ok, shape: layout.shape });
   });
 
-  it('Medir 1 parede: planta desenha o trecho; 2 paredes + pé-direito fecham frontal e perfil', () => {
+  it('legado com 1 comprimento desenha o trecho; 2 comprimentos e pé-direito fecham frontal e perfil', () => {
     const one = withWalls([4000]);
     const oneHtml = paint(one);
     assert.match(oneHtml.plan, DRAW);
@@ -150,12 +175,12 @@ describe('Revisão — desenhos as-built por modo e tipo de projeto', () => {
     assert.match(twoHtml.front, DRAW);
     assert.match(twoHtml.profile, DRAW);
     assert.doesNotMatch(twoHtml.profile, OLD_PROFILE_EMPTY);
-    report.push({ case: 'medir-1-2', onePlan: /line|polygon|path/i.test(oneHtml.plan) });
+    report.push({ case: 'legacy-1-2', onePlan: /line|polygon|path/i.test(oneHtml.plan) });
   });
 
-  it('Profissional com percurso: planta do walk, frontal e perfil', () => {
+  it('percurso profissional: planta do walk, frontal e perfil', () => {
     let s = createSession({ profileId: 'essential' });
-    s.guideViewMode = 'pro';
+    assert.equal(s.guideViewMode, 'pro');
     const w1 = addProWall(s);
     s = recordTripleMeasure(w1.session, w1.item.lengthMeasureId, 4000, 4000, 4000).session;
     const w2 = addProWall(s);

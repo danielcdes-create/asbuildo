@@ -36,9 +36,21 @@ jobs:
 
         run: npm ci
 
-      - name: Health + server smoke
+      - name: Health + server + sync smoke
 
-        run: node --test test/health-endpoint.test.js test/dev-server-security.test.js
+        run: node --test test/health-endpoint.test.js test/dev-server-security.test.js test/sync-store.test.js test/mongo-store.test.js
+
+      - name: Verify generated PWA manifest
+
+        run: npm run pwa:check
+
+      - name: Audit production/dev dependencies
+
+        run: npm audit --audit-level=moderate
+
+      - name: Python scripts syntax check
+
+        run: python3 -m py_compile scripts/build-vps-package.py scripts/proxy_to_vps.py scripts/gen-guia-campo-pdf.py
 
       - name: Lint (widened scope)
 
@@ -60,7 +72,7 @@ jobs:
 
     runs-on: ubuntu-latest
 
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
 

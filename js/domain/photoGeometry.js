@@ -43,14 +43,18 @@ export function homography(from, to) {
       }
   }
   const h = [...rows.map((r) => r[8]), 1];
-  const denominators = from.map((p) => h[6] * p.u + h[7] * p.v + 1);
+  let denominators = from.map((p) => h[6] * p.u + h[7] * p.v + h[8]);
+  if (denominators.every((n) => n < -1e-8)) {
+    for (let i = 0; i < 9; i++) h[i] = -h[i];
+    denominators = denominators.map((n) => -n);
+  }
   if (denominators.some((n) => n <= 1e-8))
     throw new Error('Perspectiva cruza o horizonte. Refaça os controles.');
   return h;
 }
 export function project(h, p) {
   const d = h[6] * p.u + h[7] * p.v + h[8];
-  if (Math.abs(d) < 1e-10) throw new Error('Ponto no horizonte da projeção.');
+  if (!(d > 1e-8)) throw new Error('Ponto no horizonte da projeção.');
   return { u: (h[0] * p.u + h[1] * p.v + h[2]) / d, v: (h[3] * p.u + h[4] * p.v + h[5]) / d };
 }
 export const WALL_RECT = Object.freeze([
@@ -68,7 +72,9 @@ export function validateLens(lens) {
     !Number.isFinite(lens.k1) ||
     Math.abs(lens.k1) > 0.4 ||
     !Number.isFinite(lens.k2) ||
-    Math.abs(lens.k2) > 0.15
+    Math.abs(lens.k2) > 0.15 ||
+    1 + lens.k1 * 0.5 + lens.k2 * 0.25 <= 0.2 ||
+    1 + 3 * lens.k1 * 0.5 + 5 * lens.k2 * 0.25 < 0.15
   )
     throw new Error('Correção radial inválida.');
 }
@@ -93,7 +99,10 @@ export function uncorrectLensPoint(p, lens, width, height) {
     const r2 = r * r,
       f = 1 + lens.k1 * r2 + lens.k2 * r2 * r2,
       df = 1 + 3 * lens.k1 * r2 + 5 * lens.k2 * r2 * r2;
-    r -= (r * f - rd) / df;
+    if (!(df > 1e-4)) break;
+    const nextR = r - (r * f - rd) / df;
+    if (!Number.isFinite(nextR) || nextR < 0) break;
+    r = nextR;
   }
   return { u: 0.5 + (((x * r) / rd) * scale) / width, v: 0.5 + (((y * r) / rd) * scale) / height };
 }

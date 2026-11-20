@@ -146,7 +146,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      await page.locator('.free-guide-row[data-step-id="wall_1_length"]').click();
+      await page.click('#pro-btn-add-wall');
       await page.waitForSelector('#r1', { timeout: 10000 });
       assert.equal(await page.isVisible('#r1'), true);
 
@@ -228,6 +228,8 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
+      await page.click('#pro-btn-add-wall');
+      await page.waitForSelector('#guide-step-view:not(.hidden)', { timeout: 10000 });
 
       const prog = await page.evaluate(() => {
         const el = document.querySelector('[role="progressbar"]');
@@ -242,7 +244,7 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       assert.ok(prog.now != null && prog.max != null, 'progressbar com aria-valuenow/max');
 
       // Info-tip: abre por toque e fecha por Escape (mão única, sem mouse).
-      const tip = page.locator('#panel-guide .info-tip-btn').first();
+      const tip = page.locator('#panel-guide .info-tip-btn:visible').first();
       await tip.click();
       const alvo = await tip.getAttribute('aria-controls');
       await page.waitForFunction(
@@ -349,7 +351,10 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       );
       await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
-      await page.locator('.free-guide-row[data-step-id="wall_1_length"]').click();
+      await page.locator('.free-guide-add').evaluate((el) => {
+        el.open = true;
+      });
+      await page.locator('.free-guide-add-row[data-count-key="pillar"]').click();
       await page.waitForSelector('#guide-step-view:not(.hidden)');
       await page.waitForFunction(() => {
         const img = document.getElementById('step-image');

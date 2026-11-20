@@ -13,15 +13,14 @@ test('escopo inicial: checklist acessível e croqui presente em Medir e Profissi
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto('http://127.0.0.1:' + server.address().port);
-    for (const mode of ['list', 'pro', 'list']) {
-      await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-' + mode);
-      assert.equal(await page.locator('#scope-advanced').isVisible(), true);
-      assert.equal(await page.locator('#scope-advanced').evaluate((e) => e.open), false);
-      assert.equal(await page.locator('#survey-sketch svg').count(), 1);
-      assert.match(await page.locator('#survey-sketch').textContent(), /P1/);
-      assert.equal(await page.locator('#survey-sketch svg').isVisible(), true);
-    }
+    await openIntakeAdjustLater(page);
+    assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+    assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
+    assert.equal(await page.locator('#scope-advanced').isVisible(), true);
+    assert.equal(await page.locator('#scope-advanced').evaluate((e) => e.open), false);
+    assert.equal(await page.locator('#survey-sketch svg').count(), 1);
+    assert.match(await page.locator('#survey-sketch').textContent(), /P1/);
+    assert.equal(await page.locator('#survey-sketch svg').isVisible(), true);
     await page
       .locator('#survey-sketch')
       .screenshot({ path: 'artifacts/croqui-convencao-inicial.png' });

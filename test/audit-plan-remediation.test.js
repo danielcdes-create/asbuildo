@@ -18,6 +18,7 @@ import {
 import { mergeMeasureRevisions } from '../js/domain/measureConflicts.js';
 import { parseLibraryBackup, LIBRARY_BACKUP_FORMAT } from '../js/domain/sessionFile.js';
 import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { createProSequenceController } from '../js/app/controllers/proSequenceController.js';
 import { createIntakeDraftController } from '../js/app/controllers/intakeDraftController.js';
 import { createGuideHandlers } from '../js/app/shell/guideHandlers.js';
 import { createAppStore } from '../js/app/store.js';
@@ -46,11 +47,13 @@ const png =
 describe('C1 flush de trio completo no hide', () => {
   it('flushCompleteUnsavedMeasure grava trio completo ainda não confirmado', () => {
     const s = createSession();
+    const step = stepsForSession(s).find((x) => x.id === 'pro_ceiling_height_default');
+    assert.ok(step);
     s.stage = 'guided_measure';
-    s.currentStepId = 'wall_1_length';
+    s.currentStepId = step.id;
     const store = createAppStore({
       session: s,
-      stepIndex: stepsForSession(s).findIndex((x) => x.id === s.currentStepId),
+      stepIndex: stepsForSession(s).findIndex((x) => x.id === step.id),
     });
     const inputs = { r1: { value: '3000' }, r2: { value: '3000' }, r3: { value: '3010' } };
     let persisted = 0;
@@ -63,7 +66,7 @@ describe('C1 flush de trio completo no hide', () => {
     });
     const flushed = ctrl.flushCompleteUnsavedMeasure();
     assert.equal(flushed.ok, true);
-    assert.equal(store.getState().session.measures.wall_1_length.asBuiltMm, 3000);
+    assert.equal(store.getState().session.measures[step.id].asBuiltMm, 3000);
     assert.ok(persisted >= 1);
   });
 
@@ -175,7 +178,9 @@ describe('H2 guarda de duplo confirmar', () => {
   it('dois confirms detail=1 no caminho shipped avançam uma etapa, não duas', () => {
     const { api, store, nodes, restoreDocument } = setupGuideConfirmHarness();
     try {
-      const opened = api.guide.openGuideAtStepId('wall_1_length');
+      const step = stepsForSession(store.getState().session).find((x) => x.kind === 'measure');
+      assert.ok(step);
+      const opened = api.guide.openGuideAtStepId(step.id);
       assert.equal(opened.ok, true);
       api.renderGuidePanel();
       nodes.r1.value = '3000';
@@ -184,8 +189,8 @@ describe('H2 guarda de duplo confirmar', () => {
       api.onFieldConfirmDom({ detail: 1 });
       const afterFirst = store.getState().session.currentStepId;
       assert.ok(afterFirst);
-      assert.notEqual(afterFirst, 'wall_1_length');
-      assert.equal(store.getState().session.measures.wall_1_length.asBuiltMm, 3000);
+      assert.notEqual(afterFirst, step.id);
+      assert.equal(store.getState().session.measures[step.id].asBuiltMm, 3000);
       assert.equal(nodes['btn-field-confirm'].disabled, true);
       api.onFieldConfirmDom({ detail: 1 });
       assert.equal(store.getState().session.currentStepId, afterFirst);
@@ -257,12 +262,19 @@ function setupGuideConfirmHarness() {
     querySelectorAll() {
       return [];
     },
-    body: { classList: { toggle() {}, contains() { return false; } } },
+    body: {
+      classList: {
+        toggle() {},
+        contains() {
+          return false;
+        },
+      },
+    },
     createElement(tag) {
       return el(`el-${tag}`);
     },
   };
-  let session = createSession({ profileId: 'essential' });
+  let session = createSession({ profileId: 'kitchen' });
   session = setBasicDescription(session, 'Cozinha H2');
   session = setWidePhoto(session, png, 't.png');
   session = setGuideViewMode(session, 'list');
@@ -347,12 +359,17 @@ function setupGuideConfirmHarness() {
   const nodes = Object.fromEntries(ids.map((id) => [id, el(id)]));
   const $ = (id) => nodes[id] || null;
   const guide = createGuideMeasuresController(store, { $, persist: () => ({ ok: true }) });
+  const proSequence = createProSequenceController(store, {
+    persist: () => ({ ok: true }),
+    openGuideAtStepId: (stepId) => guide.openGuideAtStepId(stepId),
+  });
   const intakeDraft = createIntakeDraftController(store, { $, persist: () => ({ ok: true }) });
   /** @type {any} */
   const api = {
     $,
     store,
     guide,
+    proSequence,
     intakeDraft,
     getSession: () => store.getState().session,
     escapeHtml: (s) => String(s ?? ''),
@@ -469,7 +486,10 @@ describe('H5 hidratação repara later+números e ok vazio', () => {
 describe('H7 teto canônico de texto', () => {
   it('setRoomName/setBasicDescription/hydrate cortam e fazem trim', () => {
     assert.equal(setRoomName(createSession(), '   ').roomName, '');
-    assert.equal(setRoomName(createSession(), 'A'.repeat(ROOM_NAME_MAX + 40)).roomName.length, ROOM_NAME_MAX);
+    assert.equal(
+      setRoomName(createSession(), 'A'.repeat(ROOM_NAME_MAX + 40)).roomName.length,
+      ROOM_NAME_MAX
+    );
     assert.equal(
       setBasicDescription(createSession(), 'n'.repeat(BASIC_DESCRIPTION_MAX + 10)).basicDescription
         .length,
@@ -620,14 +640,16 @@ describe('B5 N/A persist falho reverte e avisa', () => {
   it('later com persist ok:false não grava e mostra mensagem de storage', () => {
     const { api, store, nodes, restoreDocument } = setupGuideConfirmHarness();
     try {
-      const opened = api.guide.openGuideAtStepId('wall_1_length');
+      const step = stepsForSession(store.getState().session).find((x) => x.kind === 'measure');
+      assert.ok(step);
+      const opened = api.guide.openGuideAtStepId(step.id);
       assert.equal(opened.ok, true);
       api.renderGuidePanel();
       nodes['guide-step-view'].dataset.sessionId = store.getState().session.id;
-      nodes['guide-step-view'].dataset.measureId = 'wall_1_length';
+      nodes['guide-step-view'].dataset.measureId = step.id;
       api.persist = () => ({ ok: false });
       api.onNaReasonDom('later');
-      const entry = store.getState().session.measures.wall_1_length;
+      const entry = store.getState().session.measures[step.id];
       assert.ok(!entry || entry.status !== 'later');
       assert.match(nodes['measure-msg'].textContent, /Não foi possível gravar/);
     } finally {
@@ -638,13 +660,15 @@ describe('B5 N/A persist falho reverte e avisa', () => {
   it('absent com persist ok:false não marca N/A', () => {
     const { api, store, nodes, restoreDocument } = setupGuideConfirmHarness();
     try {
-      api.guide.openGuideAtStepId('wall_1_length');
+      const step = stepsForSession(store.getState().session).find((x) => x.kind === 'measure');
+      assert.ok(step);
+      api.guide.openGuideAtStepId(step.id);
       api.renderGuidePanel();
       nodes['guide-step-view'].dataset.sessionId = store.getState().session.id;
-      nodes['guide-step-view'].dataset.measureId = 'wall_1_length';
+      nodes['guide-step-view'].dataset.measureId = step.id;
       api.persist = () => ({ ok: false });
       api.onNaReasonDom('absent');
-      const entry = store.getState().session.measures.wall_1_length;
+      const entry = store.getState().session.measures[step.id];
       assert.ok(!entry || entry.notApplicable !== true);
       assert.match(nodes['measure-msg'].textContent, /Não foi possível gravar/);
     } finally {

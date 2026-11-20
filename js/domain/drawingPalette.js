@@ -1,4 +1,5 @@
 /** Paleta semântica dos desenhos. Temas mantêm a categoria e ajustam contraste. */
+import { systemText } from './uiSystemText.js';
 export const DRAWING_CATEGORIES = Object.freeze({
   wall: { label: 'Parede', dark: '#b5c3d3', sun: '#4b5563' },
   floor: { label: 'Piso', dark: '#6ebfa0', sun: '#27765c' },
@@ -66,8 +67,17 @@ export function drawingTheme(theme = 'dark') {
     : { bg: '#1a2332', text: '#e8eef6', muted: '#8b9cb3', accent: '#3d9cf0', entry: '#3ecf8e' };
 }
 
+function escLegendHtml(v) {
+  return String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 /** Static legend for standalone reports; labels also identify categories in monochrome. */
-export function drawingLegendListHtml(theme = 'dark') {
+export function drawingLegendListHtml(theme = 'dark', locale = 'pt-BR') {
   return (
     '<ul class="drawing-color-legend">' +
     Object.values(DRAWING_CATEGORIES)
@@ -80,7 +90,7 @@ export function drawingLegendListHtml(theme = 'dark') {
           ';--drawing-sun:' +
           c.sun +
           '"></span> ' +
-          c.label +
+          escLegendHtml(systemText(c.label, locale)) +
           '</li>'
       )
       .join('') +

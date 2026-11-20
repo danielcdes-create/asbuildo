@@ -174,10 +174,10 @@ export const GUIDE_STEPS = [
     section: 'Preparação',
     kind: 'setup',
     title: 'Convenção de levantamento (ordem padrão)',
-    why: 'Guiado, Lista e Profissional usam os mesmos eixos e sentidos. O percurso numera as paredes; a vista define o zero das coordenadas.',
-    how: '1) INÍCIO DO PERCURSO: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO — Parede 1, Porta 1, Janela 1… (no Modo Profissional: a ordem é a do percurso que você criar, com ângulo real em cada canto). 3) ORIGEM LOCAL: olhando cada parede de frente pelo interior, X cresce da esquerda para a direita. 4) Y sobe do piso e Z sai da parede em direção à pessoa. O percurso não define o lado da medida. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
+    why: 'O percurso numera as paredes e a vista de frente define o zero das coordenadas. Eixos e sentidos valem em todo o levantamento.',
+    how: '1) INÍCIO DO PERCURSO: batente INTERNO da porta de entrada (ou canto marcado). 2) PLANTA: perímetro ANTI-HORÁRIO na ordem do percurso, com ângulo real em cada canto — Parede 1, Porta 1, Janela 1…. 3) ORIGEM LOCAL: olhando cada parede de frente pelo interior, X cresce da esquerda para a direita. 4) Y sobe do piso e Z sai da parede em direção à pessoa. O percurso não define o lado da medida. 5) Int vs Ext: padrão = Int (Lint/Cint/Aint = cotas de DENTRO, vão livre). Ext (Lext…) = fora/fachada — só se o projeto pedir; use o seletor Int/Ext em cada medida. 6) PISO: grade cantos + 1,0–1,5 m. 7) PRUMO: quinas e meio do pano. 8) 3 leituras por ponto.',
     toolTip:
-      'Fita crepe na origem + setas anti-horárias no croqui (Guiado/Lista). No Profissional, marque a origem e ande o perímetro na ordem real. Seletor Int/Ext em cada medida. Ferramentas: D9 Pro + trena de 5 m.',
+      'Fita crepe na origem e setas anti-horárias no croqui. Marque a origem e ande o perímetro na ordem real. Seletor Int/Ext em cada medida. Ferramentas: D9 Pro + trena de 5 m.',
     unit: null,
     required: false,
   },

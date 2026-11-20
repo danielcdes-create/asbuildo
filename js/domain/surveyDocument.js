@@ -7,7 +7,12 @@
 import { sinkAssemblySummary } from './sinkAssembly.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 import { hasWidePhoto } from './sessionPhotos.js';
-import { activeSurveyProject, projectSteps, projectReviewWarnings } from './surveyProjects.js';
+import {
+  activeSurveyProject,
+  isFocusedProject,
+  projectSteps,
+  projectReviewWarnings,
+} from './surveyProjects.js';
 import {
   stageReadiness,
   withStaleChecks,
@@ -16,7 +21,8 @@ import {
 } from './interventionChecklist.js';
 import { canApproveTechnicalReview, evaluateSession } from './validationEngine.js';
 import { routeIsCounterClockwise } from './wallFrame.js';
-import { listOpeningWallRuns } from './proSequence.js';
+import { listOpeningWallRuns, walkProSequence } from './proSequence.js';
+import { publishableMeasure } from './measureAvailability.js';
 
 /** @typedef {'preliminary'|'check'|'final'} SurveyType */
 /** @typedef {'subfloor'|'finished'|'mixed'} WorkFloorState */
@@ -66,6 +72,11 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   stepId: string|null;
  *   intakeField?: string|null;
  *   required?: boolean;
+ *   emptyIsAttention?: boolean;
+ *   resolvedRequirement?: string;
+ *   dispensed?: boolean;
+ *   stale?: boolean;
+ *   blocksNa?: boolean;
  * }} TradeCompletenessItem
  * @typedef {{
  *   items: TradeCompletenessItem[];
@@ -73,6 +84,7 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   planningReady: boolean;
  *   status: CompletenessStatus;
  *   summaryLine: string;
+ *   interventionReadiness?: ReturnType<typeof stageReadiness>;
  * }} TradeCompleteness
  * @typedef {{
  *   type: string;
@@ -159,10 +171,16 @@ export function normalizeDatum(raw) {
  * @returns {number|null}
  */
 export function normalizeFinishedFloorThicknessMm(raw) {
-  if (raw == null || (typeof raw === 'string' && !raw.trim())) return null;
-  const n = typeof raw === 'number' ? raw : Number(raw);
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null;
+  if (raw == null || typeof raw === 'boolean' || typeof raw === 'object') return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().replace(',', '.');
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 0) return null;
+    return Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null;
+  }
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return null;
+  return Number.isSafeInteger(Math.round(raw)) ? Math.round(raw) : null;
 }
 
 /**
@@ -252,8 +270,10 @@ export function doorLeafSweep(entry) {
 export function listDoorLeafSweeps(session) {
   /** @type {ReturnType<typeof listDoorLeafSweeps>} */
   const out = [];
-  for (const [id, entry] of Object.entries(session?.measures || {})) {
+  for (const id of Object.keys(session?.measures || {})) {
     if (!/^(?:pro_)?door_\d+_width$/.test(id)) continue;
+    const entry = publishableMeasure(session, id);
+    if (!entry) continue;
     out.push({ id, ...doorLeafSweep(entry) });
   }
   return out;
@@ -392,11 +412,12 @@ export function minPositionFromReadings(measureId, p1, p2, p3, minMm) {
 export function listWallHostOptions(session) {
   /** @type {{ id: string, label: string }[]} */
   const out = [];
-  if (session?.guideViewMode === 'pro' && Array.isArray(session.proSequence)) {
-    for (const item of session.proSequence) {
-      if (item && item.kind === 'wall') {
-        out.push({ id: item.id, label: `Parede ${item.order}` });
-      }
+  const proWalls = (Array.isArray(session?.proSequence) ? session.proSequence : []).filter(
+    (item) => item && item.kind === 'wall'
+  );
+  if (!isFocusedProject(session) && proWalls.length) {
+    for (const item of proWalls) {
+      out.push({ id: item.id, label: `Parede ${item.order}` });
     }
     return out;
   }
@@ -422,10 +443,9 @@ export function wallNumberFromHostId(hostWallId) {
 /**
  * @param {import('./session.js').Session|null|undefined} session
  */
-export function shouldSuggestProForWalls(session) {
-  if (!session || session.guideViewMode === 'pro') return false;
-  const qty = Number(session.surveyScope?.quantities?.wall);
-  return Number.isFinite(qty) && qty !== 4;
+/** A coleta é só Profissional: não há outro modo para sugerir. */
+export function shouldSuggestProForWalls(_session) {
+  return false;
 }
 
 /**
@@ -463,8 +483,8 @@ export function patchSurveyDocument(session, patch) {
   }
   /** @type {import('./session.js').Session} */
   let nextSession = { ...session, ...next };
-  if (session?.frozenRevisionId && Object.prototype.hasOwnProperty.call(patch, 'datum')) {
-    nextSession = invalidateFrozenDocument(nextSession, 'datum');
+  if (JSON.stringify(current) !== JSON.stringify(next)) {
+    nextSession = invalidateFrozenDocument(nextSession, 'survey_document');
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'datum')) {
     const before = JSON.stringify(current.datum || {});
@@ -481,7 +501,11 @@ export function patchSurveyDocument(session, patch) {
  * @returns {import('./session.js').Session}
  */
 export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
-  if (!session?.frozenRevisionId) return session;
+  if (!session?.frozenRevisionId) {
+    return session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done'
+      ? { ...session, technicalReviewStatus: 'not_done', documentStatus: 'draft' }
+      : session;
+  }
   const prev = {
     id: session.frozenRevisionId,
     surveyRevision: session.surveyRevision,
@@ -796,14 +820,34 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     doc.datum.originNote.trim() || doc.datum.levelMarkMm != null || doc.datum.originPhotoId
   );
   const hasDiag =
-    Number.isFinite(measures.diagonal_1?.asBuiltMm) &&
-    Number.isFinite(measures.diagonal_2?.asBuiltMm);
+    Number.isFinite(publishableMeasure(session, 'diagonal_1')?.asBuiltMm) &&
+    Number.isFinite(publishableMeasure(session, 'diagonal_2')?.asBuiltMm);
   const closedPro = Boolean(session?.proSequenceClosed);
   const openPro = Boolean(session?.proSequenceOpen) && !closedPro;
-  const proSquareOk = closedPro ? routeIsCounterClockwise(session) : openPro;
+  const proWalk = closedPro || openPro ? walkProSequence(session) : null;
+  const proSquareOk = closedPro
+    ? Boolean(
+        routeIsCounterClockwise(session) &&
+        proWalk?.ok &&
+        proWalk.missingWallCount === 0 &&
+        proWalk.selfIntersections.length === 0 &&
+        proWalk.wallSegments.length >= 3 &&
+        proWalk.closeGapMm != null &&
+        proWalk.closeGapMm <= proWalk.toleranceMm
+      )
+    : Boolean(
+        openPro &&
+        proWalk?.ok &&
+        proWalk.missingWallCount === 0 &&
+        proWalk.selfIntersections.length === 0 &&
+        proWalk.wallSegments.length >= 2
+      );
   const wallHosts = Object.values(measures).some(
     (e) => e && typeof e.hostWallId === 'string' && e.hostWallId
   );
+  const hasProWall =
+    Array.isArray(session?.proSequence) &&
+    session.proSequence.some((it) => it && it.kind === 'wall');
   const surveyor = typeof session?.surveyorName === 'string' && session.surveyorName.trim();
 
   /** @type {TradeCompletenessItem[]} */
@@ -843,7 +887,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
     {
       id: 'hostWall',
       title: 'Vão ou interferência com parede anfitriã',
-      ok: wallHosts || session?.guideViewMode === 'pro',
+      ok: wallHosts || hasProWall,
       stepId: null,
     },
     {

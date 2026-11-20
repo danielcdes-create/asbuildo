@@ -21,6 +21,9 @@ import {
   saveSyncToken,
   loadDeletedSessionIds,
   markSessionDeleted,
+  loadPendingDeletedSessionIds,
+  acknowledgeDeletedSession,
+  checkSessionDeletionState,
   deletedMediaBetween,
   queueDeletedMedia,
   loadDeletedMedia,
@@ -28,6 +31,7 @@ import {
 } from '../../domain/sessionSync.js';
 import { mergeSnapshotLists } from '../../domain/sessionHistory.js';
 import { createOnlineSyncGate } from './onlineSyncGate.js';
+import { uiText, systemError } from '../../domain/uiSystemText.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -59,12 +63,46 @@ export function createLibraryController(store, deps) {
   /** @type {ReturnType<typeof setTimeout>|null} */
   let onlineSyncTimer = null;
 
+  /** @returns {{partial?: boolean, missingAssets?: string[], warning?: string}} */
+  function mediaSyncResult(body, missing = []) {
+    const envelope = body?.envelope || body || {};
+    const ids = [
+      ...new Set([
+        ...missing,
+        ...(envelope.missingAssets || []),
+        ...Object.entries(envelope.measurementMediaAvailability || {})
+          .filter(([, state]) => state !== 'committed')
+          .map(([id]) => id),
+      ]),
+    ];
+    return ids.length
+      ? {
+          partial: true,
+          missingAssets: ids,
+          warning: `Metadados preservados; ${ids.length} imagem(ns) continuam pendentes.`,
+        }
+      : {};
+  }
+
   /**
    * @param {{ online?: boolean }} [opts]
    * @returns {{ ok: boolean, warning?: string, error?: string, photoStripped?: boolean }}
    */
   function persist(opts = {}) {
     let { session } = store.getState();
+    const deletionState = checkSessionDeletionState(tokenStore);
+    const localDeletionState = deps.storage.checkDeletionState?.();
+    if (!deletionState.ok || localDeletionState?.ok === false) {
+      const error =
+        deletionState.error || localDeletionState?.error || 'Registro de exclusões ilegível.';
+      store.setState({ lastStorageError: error });
+      return { ok: false, error };
+    }
+    if (loadDeletedSessionIds(tokenStore).includes(session?.id)) {
+      const error = 'Este cômodo foi excluído. Recupere o rascunho como novo ambiente.';
+      store.setState({ lastStorageError: error });
+      return { ok: false, error };
+    }
     const lib = deps.storage.loadLibrary();
     const alreadyIndexed = Boolean((lib.entries || []).some((e) => e.id === session?.id));
     if (!sessionHasContent(session) && !alreadyIndexed) {
@@ -220,7 +258,23 @@ export function createLibraryController(store, deps) {
     if (!id) return { ok: false, error: 'ID inválido' };
     const state = store.getState();
     if (state.session?.id && state.session.id !== id) {
-      deps.storage.saveSessionToLibrary(state.session);
+      const locale = state.session.settings?.locale;
+      const fallback = uiText(
+        'Não foi possível salvar o cômodo atual. Tente novamente antes de abrir outro.',
+        'Could not save the current room. Try again before opening another one.',
+        locale
+      );
+      try {
+        const saved = deps.storage.saveSessionToLibrary(state.session);
+        // Legacy test doubles may return nothing; a real failure must block navigation.
+        if (saved?.ok === false)
+          return { ok: false, error: systemError(saved.error || fallback, locale) };
+      } catch (cause) {
+        return {
+          ok: false,
+          error: systemError(cause instanceof Error ? cause.message : fallback, locale),
+        };
+      }
     }
     const s = deps.storage.loadSessionById(id);
     if (!s) return { ok: false, error: 'Ambiente não encontrado no navegador.' };
@@ -236,15 +290,27 @@ export function createLibraryController(store, deps) {
    * @returns {{ ok: false, cancelled: true, error?: undefined } | { ok: false, cancelled?: false, error: string } | { ok: true, message: string }}
    */
   function onReindexLibrary() {
+    const locale = store.getState().session?.settings?.locale;
     if (
       !confirmFn(
-        'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.'
+        uiText(
+          'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
+          'Reindex library?\n\nOrphan bodies return to the index; entries without a body are removed. The index is backed up first.',
+          locale
+        )
       )
     ) {
       return { ok: false, cancelled: true };
     }
     const r = deps.storage.reindexOrphanSessionBodies();
-    if (!r.ok) return { ok: false, error: r.error || 'Falha na reindexação.' };
+    if (!r.ok)
+      return {
+        ok: false,
+        error: systemError(
+          r.error || uiText('Falha na reindexação.', 'Could not reindex the library.', locale),
+          locale
+        ),
+      };
     store.setState({
       lastReindexSummary: {
         reindexed: r.reindexed,
@@ -257,48 +323,87 @@ export function createLibraryController(store, deps) {
     if (library.activeId) {
       const s = deps.storage.loadSessionById(library.activeId);
       if (s) {
-        store.setState({ session: deps.ensureSession(s) });
+        const ensured = deps.ensureSession(s);
+        baseline = globalThis.structuredClone(ensured);
+        store.setState({ session: ensured });
         deps.restoreStepIndex();
       }
     }
     return {
       ok: true,
-      message: `Reindexação: +${r.reindexed} órfão(s), −${r.removed} sem corpo, ${r.repairedIds} id(s) alinhado(s).`,
+      message: uiText(
+        `Reindexação: +${r.reindexed} órfão(s), −${r.removed} sem corpo, ${r.repairedIds} id(s) alinhado(s).`,
+        `Reindex: +${r.reindexed} orphan(s), −${r.removed} without a body, ${r.repairedIds} ID(s) aligned.`,
+        locale
+      ),
     };
   }
 
-  function onRestoreSnapshotAsNew(snapshotId) {
+  /** @returns {Promise<{ok: boolean, cancelled?: boolean, error?: string, title?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>} */
+  async function onRestoreSnapshotAsNew(snapshotId) {
+    const locale = store.getState().session?.settings?.locale;
     if (
       !confirmFn(
-        'Restaurar este snapshot como NOVO ambiente?\n\n' +
-          'O ambiente atual permanece na biblioteca. Um snapshot before_restore é criado para desfazer.'
+        uiText(
+          'Restaurar este snapshot como NOVO ambiente?\n\n' +
+            'O ambiente atual permanece na biblioteca. Um snapshot before_restore é criado para desfazer.',
+          'Restore this snapshot as a NEW room?\n\n' +
+            'The current room remains in the library. A before_restore snapshot is created so you can undo.',
+          locale
+        )
       )
     ) {
       return { ok: false, cancelled: true };
     }
     const state = store.getState();
     if (state.session?.id) deps.storage.saveSessionToLibrary(state.session);
-    const r = deps.storage.restoreSnapshotAsNewEnvironment(
+    const r = await deps.storage.restoreSnapshotAsNewEnvironment(
       snapshotId,
       state.session,
       deps.storage.importSessionAsNew
     );
     if (!r.ok || !r.session) {
-      return { ok: false, error: r.error || 'Falha ao restaurar snapshot.' };
+      return {
+        ok: false,
+        error: systemError(
+          r.error ||
+            uiText('Falha ao restaurar snapshot.', 'Could not restore the snapshot.', locale),
+          locale
+        ),
+      };
     }
+    if (store.getState().session !== state.session) {
+      deps.storage.setActiveSessionId(store.getState().session.id);
+      store.setState({ library: deps.storage.loadLibrary() });
+      return {
+        ok: false,
+        cancelled: true,
+        error: uiText(
+          'O ambiente mudou. A restauração foi preservada na biblioteca.',
+          'The room changed. The restored room was preserved in the library.',
+          locale
+        ),
+      };
+    }
+    const ensured = deps.ensureSession(r.session);
+    baseline = globalThis.structuredClone(ensured);
     store.setState({
       library: r.library || deps.storage.loadLibrary(),
-      session: deps.ensureSession(r.session),
+      session: ensured,
     });
     deps.restoreStepIndex();
     return {
       ok: true,
       title: deriveSessionTitle(store.getState().session),
+      warning: r.warning,
+      partial: r.partial,
+      missingAssets: r.missingAssets,
     };
   }
 
   function deleteLibraryEntry(id) {
     const r = deps.storage.deleteSessionFromLibrary(id);
+    if (!r.ok) return r;
     store.setState({ library: r.library });
     if (r.ok !== false) {
       markSessionDeleted(id, tokenStore);
@@ -307,12 +412,16 @@ export function createLibraryController(store, deps) {
     if (r.library.activeId) {
       const s = deps.storage.loadSessionById(r.library.activeId);
       if (s) {
-        store.setState({ session: deps.ensureSession(s) });
+        const ensured = deps.ensureSession(s);
+        baseline = globalThis.structuredClone(ensured);
+        store.setState({ session: ensured });
         deps.restoreStepIndex();
         return { ok: true, kind: 'switched' };
       }
     }
-    store.setState({ session: createSessionWithFirstRunDefaults(), stepIndex: 0 });
+    const fresh = createSessionWithFirstRunDefaults();
+    baseline = globalThis.structuredClone(fresh);
+    store.setState({ session: fresh, stepIndex: 0 });
     return { ok: true, kind: 'new_session' };
   }
 
@@ -324,6 +433,8 @@ export function createLibraryController(store, deps) {
    */
   function setEntryProject(id, projectId, projectName) {
     const library = deps.storage.setLibraryEntryProject(id, projectId, projectName);
+    if (library?.ok === false)
+      return { ok: false, error: library.error || 'Não foi possível mover o cômodo.' };
     store.setState({ library });
     if (store.getState().session.id === id)
       store.setState({
@@ -362,6 +473,7 @@ export function createLibraryController(store, deps) {
   /**
    * @param {File} file
    * @param {{ mode?: 'new'|'replace'|'merge', persistIntakeDraftNow?: () => void }} [opts]
+   * @returns {Promise<{ok: boolean, cancelled?: boolean, error?: string, mode?: string, summary?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function importSessionFile(file, opts = {}) {
     opts.persistIntakeDraftNow?.();
@@ -418,10 +530,11 @@ export function createLibraryController(store, deps) {
         return { ok: false, cancelled: true };
       }
       const merged = deps.storage.mergeImportedSession(session, imported);
+      await deps.storage.copySessionAssets?.(imported, session.id);
       saved = deps.storage.saveSessionToLibrary(merged.session);
     } else {
       if (session?.id) deps.storage.saveSessionToLibrary(session);
-      saved = deps.storage.importSessionAsNew(imported, undefined, { id: targetId });
+      saved = await deps.storage.importSessionAsNew(imported, undefined, { id: targetId });
     }
     if (!saved?.ok) {
       return {
@@ -434,12 +547,19 @@ export function createLibraryController(store, deps) {
       deps.storage.setActiveSessionId(store.getState().session.id);
       return stale();
     }
+    const ensured = deps.ensureSession(saved.session);
+    baseline = globalThis.structuredClone(ensured);
     store.setState({
-      session: deps.ensureSession(saved.session),
+      session: ensured,
       library: saved.library,
     });
     deps.restoreStepIndex();
-    return { ok: true, mode, summary: diff.text };
+    return {
+      ok: true,
+      mode,
+      summary: diff.text,
+      ...mediaSyncResult(saved, saved.missingAssets || []),
+    };
   }
 
   function downloadSessionFile(opts = {}) {
@@ -505,38 +625,65 @@ export function createLibraryController(store, deps) {
    */
   async function restoreLibraryBackup(file) {
     const origin = store.getState().session;
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const read = await deps.files.readTextFile(file);
     if (!read.ok) return { ok: false, error: read.error };
+    if (isWiped()) return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
     const parsed = deps.files.parseLibraryBackup(read.text);
     if (!parsed.ok) return { ok: false, error: parsed.error };
+    let backupObj = {};
+    try {
+      backupObj = JSON.parse(read.text) || {};
+    } catch {
+      backupObj = {};
+    }
+    const mediaAssetsBySession = new Map();
+    if (Array.isArray(backupObj.measurementMediaAssets)) {
+      for (const a of backupObj.measurementMediaAssets) {
+        if (!a?.sessionId) continue;
+        let list = mediaAssetsBySession.get(a.sessionId);
+        if (!list) {
+          list = [];
+          mediaAssetsBySession.set(a.sessionId, list);
+        }
+        list.push(a);
+      }
+    }
     const state = store.getState();
     if (sessionHasContent(state.session)) deps.storage.saveSessionToLibrary(state.session);
     let restored = 0;
     let photoStripped = 0;
     let lastSaved = null;
     for (const s of parsed.sessions) {
+      if (isWiped())
+        return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
       // PRIV-EXIF: mesmo reencode/strip do import de sessão única.
       const clean = await sanitizeSessionMedia(s);
       await prepareLegacyMedia(clean);
+      if (isWiped())
+        return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
       const targetId = 'sess_' + globalThis.crypto.randomUUID();
-      const backup = JSON.parse(read.text);
-      if (backup.measurementMediaAssets) {
+      if (Array.isArray(backupObj.measurementMediaAssets)) {
         try {
           await prepareMeasurementBackupImport(
             {
               session: s,
-              measurementMediaAssets: backup.measurementMediaAssets.filter(
-                (a) => a.sessionId === s.id
-              ),
+              measurementMediaAssets: mediaAssetsBySession.get(s.id) || [],
             },
             targetId
           );
         } catch (error) {
-          return { ok: false, error: error.message };
+          return { ok: false, error: error instanceof Error ? error.message : String(error) };
         }
       }
-      const saved = deps.storage.importSessionAsNew(clean, undefined, { id: targetId });
+      if (isWiped())
+        return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
+      const saved = await deps.storage.importSessionAsNew(clean, undefined, { id: targetId });
       if (!saved?.ok) continue;
+      if (saved.session?.id && Array.isArray(backupObj.measurementMediaAssets)) {
+        await confirmMeasurementBackupImport(saved.session.id);
+      }
       restored += 1;
       lastSaved = saved;
       // Cota estourada: writeSessionBody grava SEM fotos e devolve ok + warning.
@@ -569,8 +716,10 @@ export function createLibraryController(store, deps) {
       return { ok: true, restored, total: parsed.meta.total, photoStripped, background: true };
     }
     const library = deps.storage.loadLibrary();
+    const ensured = deps.ensureSession(lastSaved.session);
+    baseline = globalThis.structuredClone(ensured);
     store.setState({
-      session: deps.ensureSession(lastSaved.session),
+      session: ensured,
       library,
     });
     deps.restoreStepIndex();
@@ -648,6 +797,7 @@ export function createLibraryController(store, deps) {
 
   /**
    * @param {{ includePhoto?: boolean }} [opts]
+   * @returns {Promise<{ok: boolean, id?: string, status?: number, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pushActiveToSync(opts = {}) {
     const token = loadSyncToken(tokenStore);
@@ -702,11 +852,19 @@ export function createLibraryController(store, deps) {
         );
         if (!saved.ok)
           return { ok: false, error: saved.error || 'Não foi possível salvar a reconciliação.' };
-        if (store.getState().session.id === session.id)
-          store.setState({ session: deps.ensureSession(saved.session), library: saved.library });
+        if (store.getState().session.id === session.id) {
+          const ensured = deps.ensureSession(saved.session);
+          baseline = globalThis.structuredClone(ensured);
+          store.setState({ session: ensured, library: saved.library });
+        }
+        await deps.network.acceptSyncBase?.(
+          session.id,
+          body.reconciledSession,
+          body.serverRevision
+        );
       }
       acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
-      return { ok: true, id: body.id };
+      return { ok: true, id: body.id, ...mediaSyncResult(body) };
     } catch {
       return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
@@ -714,6 +872,7 @@ export function createLibraryController(store, deps) {
 
   /**
    * @param {{ mode?: 'new'|'merge', remoteId?: string, includePhoto?: boolean }} [opts]
+   * @returns {Promise<{ok: boolean, cancelled?: boolean, id?: string, mode?: string, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pullFromSync(opts = {}) {
     const origin = store.getState().session;
@@ -756,20 +915,43 @@ export function createLibraryController(store, deps) {
       if (mode === 'merge') {
         if (!session?.id) return { ok: false, error: 'Não há cômodo aberto para mesclar.' };
         const applied = applyPulledSession(session, imported, 'merge');
+        await deps.storage.copySessionAssets?.(imported, session.id);
         saved = deps.storage.saveSessionToLibrary(applied.session);
       } else {
         const applied = applyPulledSession(session, imported, 'new');
-        saved = deps.storage.importSessionAsNew(applied.session);
+        saved = await deps.storage.importSessionAsNew(applied.session);
       }
       if (!saved?.ok) {
         return { ok: false, error: saved?.error || 'Não foi possível gravar o ambiente puxado.' };
       }
+      if (store.getState().session !== origin) {
+        deps.storage.setActiveSessionId(store.getState().session.id);
+        store.setState({ library: deps.storage.loadLibrary() });
+        return {
+          ok: false,
+          cancelled: true,
+          error: 'O ambiente mudou. O download foi preservado na biblioteca.',
+        };
+      }
+      if (mode === 'merge' && imported.id === saved.session.id)
+        await deps.network?.acceptSyncBase?.(
+          imported.id,
+          imported,
+          (body.envelope || body).serverRevision
+        );
+      const ensuredPulled = deps.ensureSession(saved.session);
+      baseline = globalThis.structuredClone(ensuredPulled);
       store.setState({
-        session: deps.ensureSession(saved.session),
+        session: ensuredPulled,
         library: saved.library,
       });
       deps.restoreStepIndex();
-      return { ok: true, mode, id: saved.session.id };
+      return {
+        ok: true,
+        mode,
+        id: saved.session.id,
+        ...mediaSyncResult(body, saved.missingAssets || []),
+      };
     } catch {
       return { ok: false, error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).' };
     }
@@ -791,20 +973,36 @@ export function createLibraryController(store, deps) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
       return { ok: false, offline: true };
     }
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
     if (!token) return { ok: false, error: 'Cole o token de sync.' };
     const status = await fetchSyncStatus();
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!status.ok) return status;
     if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
     const deleted = await flushDeletedSessions();
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!deleted.ok) return deleted;
-    const pushed = await pushLibraryToSync({ includePhoto });
+    let transferMissing = [];
+    try {
+      const retried = await deps.network?.retryMeasurementTransfers?.(token);
+      if (retried?.missing?.length) transferMissing = retried.missing;
+    } catch {
+      /* do not block metadata sync on transient asset transfer error */
+    }
+    if (isWiped()) return { ok: false, cancelled: true };
+    const pushed = await pushLibraryToSync({ includePhoto, startWipe });
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!pushed.ok) return pushed;
-    const pulled = await pullMissingFromSync({ includePhoto: true });
+    const pulled = await pullMissingFromSync({ includePhoto: true, startWipe });
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
-    const snapshots = await syncSnapshots(token);
+    const snapshots = await syncSnapshots(token, startWipe);
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!snapshots.ok) return { ...snapshots, pushed: pushed.pushed, pulled: pulled.pulled };
-    const catalog = await syncCatalog(token);
+    const catalog = await syncCatalog(token, startWipe);
+    if (isWiped()) return { ok: false, cancelled: true };
     if (!catalog.ok) return { ...catalog, pushed: pushed.pushed, pulled: pulled.pulled };
     const latest = await fetchSyncStatus();
     return {
@@ -813,6 +1011,13 @@ export function createLibraryController(store, deps) {
       pushed: pushed.pushed,
       pulled: pulled.pulled,
       entryCount: latest.ok ? latest.entryCount : status.entryCount,
+      ...mediaSyncResult({
+        missingAssets: [
+          ...transferMissing,
+          ...(pushed.missingAssets || []),
+          ...(pulled.missingAssets || []),
+        ],
+      }),
     };
   }
 
@@ -828,7 +1033,7 @@ export function createLibraryController(store, deps) {
       const res = await deps.network.deleteSyncSession(id, { token });
       if (res.ok || res.status === 404) {
         // O tombstone permanece: outra aba/aparelho pode reenviar uma cópia antiga.
-        return { ok: true };
+        return acknowledgeDeletedSession(id, tokenStore);
       }
       return { ok: false, status: res.status };
     } catch {
@@ -837,7 +1042,9 @@ export function createLibraryController(store, deps) {
   }
 
   async function flushDeletedSessions() {
-    const ids = loadDeletedSessionIds(tokenStore);
+    const state = checkSessionDeletionState(tokenStore);
+    if (!state.ok) return { ok: false, error: state.error };
+    const ids = loadPendingDeletedSessionIds(tokenStore);
     for (const id of ids) {
       const deleted = await flushDeletedSession(id);
       if (!deleted.ok) {
@@ -845,6 +1052,13 @@ export function createLibraryController(store, deps) {
       }
     }
     return { ok: true };
+  }
+
+  function cancelScheduledSync() {
+    if (onlineSyncTimer) {
+      cancelTimeout(onlineSyncTimer);
+      onlineSyncTimer = null;
+    }
   }
 
   function scheduleOnlineSync() {
@@ -860,9 +1074,11 @@ export function createLibraryController(store, deps) {
   }
 
   /**
-   * @param {{ includePhoto?: boolean }} [opts]
+   * @param {{ includePhoto?: boolean, startWipe?: number }} [opts]
    */
   async function pushLibraryToSync(opts = {}) {
+    const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
     if (!token) return { ok: false, error: 'Cole o token de sync.' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
@@ -878,7 +1094,9 @@ export function createLibraryController(store, deps) {
       if (entry?.id && entry.id !== activeId) ids.push(entry.id);
     }
     let pushed = 0;
+    const missingAssets = [];
     for (const id of ids) {
+      if (isWiped()) return { ok: false, cancelled: true, pushed };
       if (deleted.has(id)) continue;
       const session =
         id === store.getState().session?.id
@@ -902,6 +1120,7 @@ export function createLibraryController(store, deps) {
           token,
           includePhoto,
         });
+        if (isWiped()) return { ok: false, cancelled: true, pushed };
         const body = await readSyncJson(res);
         if (loadDeletedSessionIds(tokenStore).includes(session.id)) {
           const deletedAfterPut = await flushDeletedSession(session.id);
@@ -940,8 +1159,14 @@ export function createLibraryController(store, deps) {
             };
           if (store.getState().session.id === session.id)
             store.setState({ session: deps.ensureSession(saved.session), library: saved.library });
+          await deps.network.acceptSyncBase?.(
+            session.id,
+            body.reconciledSession,
+            body.serverRevision
+          );
         }
         acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
+        missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         pushed += 1;
       } catch {
         return {
@@ -951,16 +1176,19 @@ export function createLibraryController(store, deps) {
         };
       }
     }
-    return { ok: true, pushed };
+    return { ok: true, pushed, ...mediaSyncResult({ missingAssets }) };
   }
 
   /**
-   * @param {{ includePhoto?: boolean }} [opts]
+   * @param {{ includePhoto?: boolean, startWipe?: number }} [opts]
    */
   async function pullMissingFromSync(opts = {}) {
+    const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
     if (!token) return { ok: false, error: 'Cole o token de sync.' };
     const listed = await fetchSyncLibrary();
+    if (isWiped()) return { ok: false, cancelled: true, pulled: 0 };
     if (!listed.ok) return listed;
     const lib = deps.storage.loadLibrary();
     const have = new Set((lib.entries || []).map((e) => e.id));
@@ -969,6 +1197,7 @@ export function createLibraryController(store, deps) {
       (e) => e?.id && !have.has(e.id) && !deleted.has(e.id)
     );
     let pulled = 0;
+    const missingAssets = [];
     for (const entry of missing) {
       try {
         const res = await deps.network.fetchSyncSession(entry.id, {
@@ -990,11 +1219,18 @@ export function createLibraryController(store, deps) {
         }
         const imported = await sanitizeSessionMedia(parsed.session);
         await prepareLegacyMedia(imported);
+        if (isWiped()) return { ok: false, cancelled: true, pulled };
         if (loadDeletedSessionIds(tokenStore).includes(entry.id)) continue;
         const upsert = deps.storage.upsertSessionInLibrary || deps.storage.saveSessionToLibrary;
         const saved = upsert(imported);
         if (!saved?.ok)
           return { ok: false, error: saved?.error || 'Falha ao gravar o cômodo recebido.', pulled };
+        await deps.network?.acceptSyncBase?.(
+          entry.id,
+          imported,
+          (body.envelope || body).serverRevision
+        );
+        missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         if (entry.title) deps.storage.renameLibraryEntry(imported.id, entry.title);
         if (entry.projectId) {
           deps.storage.setLibraryEntryProject(
@@ -1015,7 +1251,7 @@ export function createLibraryController(store, deps) {
     if (pulled > 0) {
       store.setState({ library: deps.storage.loadLibrary() });
     }
-    return { ok: true, pulled };
+    return { ok: true, pulled, ...mediaSyncResult({ missingAssets }) };
   }
 
   function listRecoverySnapshots() {
@@ -1026,22 +1262,58 @@ export function createLibraryController(store, deps) {
     const r = deps.storage.deleteSessionSnapshot(id);
     const token = loadSyncToken(tokenStore);
     if (r?.ok && token && deps.network?.deleteSyncSnapshot) {
-      void deps.network.deleteSyncSnapshot(id, { token }).catch(() => {});
+      void flushDeletedSnapshot(id, token);
     }
     return r;
   }
 
+  async function flushDeletedSnapshot(id, token) {
+    if (!deps.network?.deleteSyncSnapshot) return { ok: false };
+    try {
+      const res = await deps.network.deleteSyncSnapshot(id, { token });
+      if (!res.ok && res.status !== 404) return { ok: false, status: res.status };
+      return deps.storage.acknowledgeDeletedSnapshot?.(id) || { ok: true };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   /**
    * @param {string} token
+   * @param {number} [startWipe]
    */
-  async function syncSnapshots(token) {
+  async function syncSnapshots(token, startWipe = store.getState().wipeEpoch || 0) {
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     if (!deps.network?.fetchSyncSnapshots || !deps.network?.putSyncSnapshot) return { ok: true };
     if (typeof deps.storage.listSessionSnapshots !== 'function') return { ok: true };
-    const local = deps.storage.listSessionSnapshots();
+    const deletionState = deps.storage.checkSnapshotDeletionState?.();
+    if (deletionState?.ok === false) return { ok: false, error: deletionState.error };
     try {
+      for (const id of deps.storage.loadPendingDeletedSnapshotIds?.() || []) {
+        if (!(await flushDeletedSnapshot(id, token)).ok)
+          return {
+            ok: false,
+            error: 'Exclusão de snapshot pendente. Tente sincronizar novamente.',
+          };
+      }
+      const deleted = new Set(deps.storage.loadDeletedSnapshotIds?.() || []);
+      const local = deps.storage.listSessionSnapshots().filter((snap) => !deleted.has(snap.id));
       for (const snap of local) {
         const res = await deps.network.putSyncSnapshot(snap.id, snap, { token });
         const body = await readSyncJson(res);
+        if (res.status === 410 && body.code === 'SNAPSHOT_DELETED') {
+          const removed = deps.storage.deleteSessionSnapshot(snap.id);
+          if (!removed.ok)
+            return {
+              ok: false,
+              error: removed.error || 'Não foi possível reconhecer a exclusão do snapshot.',
+            };
+          const acknowledged = deps.storage.acknowledgeDeletedSnapshot?.(snap.id);
+          if (acknowledged?.ok === false)
+            return { ok: false, error: 'ACK local da exclusão de snapshot pendente.' };
+          deleted.add(snap.id);
+          continue;
+        }
         if (!res.ok || body.ok !== true || body.id !== snap.id) {
           return {
             ok: false,
@@ -1059,8 +1331,12 @@ export function createLibraryController(store, deps) {
           status: res.status,
         };
       }
-      const merged = mergeSnapshotLists(local, body.items);
+      const merged = mergeSnapshotLists(
+        local.filter((snap) => !deleted.has(snap.id)),
+        body.items.filter((snap) => !deleted.has(snap.id))
+      );
       await prepareLegacyMedia(merged);
+      if (isWiped()) return { ok: false, cancelled: true };
       const saved = deps.storage.replaceSessionSnapshots(merged);
       if (saved?.ok === false)
         return {
@@ -1076,13 +1352,18 @@ export function createLibraryController(store, deps) {
     }
   }
 
-  /** @param {string} token */
-  async function syncCatalog(token) {
+  /**
+   * @param {string} token
+   * @param {number} [startWipe]
+   */
+  async function syncCatalog(token, startWipe = store.getState().wipeEpoch || 0) {
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const profiles = deps.customProfiles;
     if (!profiles || !deps.network?.fetchSyncCatalog || !deps.network?.putSyncCatalog)
       return { ok: true };
     try {
       const listed = await deps.network.fetchSyncCatalog(token);
+      if (isWiped()) return { ok: false, cancelled: true };
       const body = await readSyncJson(listed);
       if (!listed.ok || body.ok !== true || !Array.isArray(body.items)) {
         return {
@@ -1133,6 +1414,7 @@ export function createLibraryController(store, deps) {
     pullFromSync,
     syncOnlineNow,
     scheduleOnlineSync,
+    cancelScheduledSync,
     pullMissingFromSync,
     loadSyncToken: () => loadSyncToken(tokenStore),
     saveSyncToken: (token) => saveSyncToken(token, tokenStore),

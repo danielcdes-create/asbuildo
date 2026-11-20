@@ -259,7 +259,7 @@ describe('mongo-documents', () => {
 
     const { sessionDoc, media } = splitSessionForMongo(session, { title: 'Suíte Pro' });
     assert.equal(sessionDoc.guideViewMode, 'pro');
-    assert.equal(sessionDoc.schemaVersion, 9);
+    assert.equal(sessionDoc.schemaVersion, 10);
     assert.equal(sessionDoc.body.proSequence.length, 3);
     assert.equal(sessionDoc.body.proSequenceClosed, true);
 

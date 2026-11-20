@@ -219,7 +219,8 @@ export function saveTuyaBleCredentials(creds, store) {
  * @param {Storage|null|undefined} store
  */
 function clearAsbuildoStorageKeys(store) {
-  if (!store) return 0;
+  const result = { removed: 0, errors: /** @type {string[]} */ ([]) };
+  if (!store) return result;
   /** @type {string[]} */
   const keys = [];
   try {
@@ -227,11 +228,25 @@ function clearAsbuildoStorageKeys(store) {
       const key = store.key(i);
       if (key?.startsWith(ASBUILDO_STORAGE_PREFIX)) keys.push(key);
     }
-    for (const key of keys) store.removeItem(key);
-    return keys.length;
+    for (const key of keys) {
+      try {
+        store.removeItem(key);
+        if (store.getItem(key) !== null) result.errors.push(key);
+        else result.removed += 1;
+      } catch {
+        result.errors.push(key);
+      }
+    }
+    // Verify again: another tab can write while cleanup is underway.
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(ASBUILDO_STORAGE_PREFIX) && !result.errors.includes(key))
+        result.errors.push(key);
+    }
   } catch {
-    return 0;
+    result.errors.push('storage-unavailable');
   }
+  return result;
 }
 
 /**
@@ -240,6 +255,7 @@ function clearAsbuildoStorageKeys(store) {
  *   local?: Storage|null,
  *   session?: Storage|null,
  *   cacheStorage?: { keys: () => Promise<string[]>, delete: (key: string) => Promise<boolean> }|null,
+ *   serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistration'>|null,
  * }} [stores]
  */
 export async function clearAllAsbuildoData(stores = {}) {
@@ -261,29 +277,89 @@ export async function clearAllAsbuildoData(stores = {}) {
       : typeof globalThis !== 'undefined' && globalThis.caches
         ? globalThis.caches
         : null;
-  const localKeysRemoved = clearAsbuildoStorageKeys(local);
-  const sessionKeysRemoved = clearAsbuildoStorageKeys(session);
+  const serviceWorker =
+    stores.serviceWorker !== undefined
+      ? stores.serviceWorker
+      : (globalThis.navigator?.serviceWorker ?? null);
+  const localResult = clearAsbuildoStorageKeys(local);
+  const sessionResult = clearAsbuildoStorageKeys(session);
+  const localKeysRemoved = localResult.removed;
+  const sessionKeysRemoved = sessionResult.removed;
+  const errors = [
+    ...localResult.errors.map((key) => `localStorage:${key}`),
+    ...sessionResult.errors.map((key) => `sessionStorage:${key}`),
+  ];
   let cachesRemoved = 0;
-  if (cacheStorage) {
+  let serviceWorkerCleared = true;
+  if (cacheStorage && serviceWorker) {
+    try {
+      const registration = await serviceWorker.getRegistration();
+      const worker = registration?.active ?? registration?.waiting ?? registration?.installing;
+      // Reset only this app's registration. An unrelated worker on the same
+      // origin must survive cleanup of the Asbuildo data.
+      if (registration && worker?.scriptURL === new URL('./sw.js', registration.scope).href) {
+        await registration.unregister();
+        const remaining = await serviceWorker.getRegistration();
+        const remainingWorker = remaining?.active ?? remaining?.waiting ?? remaining?.installing;
+        if (
+          remainingWorker?.scriptURL === worker.scriptURL &&
+          remaining?.scope === registration.scope
+        )
+          throw new Error('service-worker-still-registered');
+      }
+    } catch {
+      serviceWorkerCleared = false;
+      errors.push('serviceWorker:registration-not-cleared');
+    }
+  }
+  // An immutable offline build must not lose its cache while its registration
+  // remains authoritative. Report partial cleanup and allow an explicit retry.
+  if (cacheStorage && serviceWorkerCleared) {
     try {
       const names = await cacheStorage.keys();
       for (const name of names) {
         if (!String(name).toLowerCase().startsWith('asbuildo')) continue;
-        if (await cacheStorage.delete(name)) cachesRemoved += 1;
+        try {
+          if (await cacheStorage.delete(name)) cachesRemoved += 1;
+        } catch {
+          errors.push(`cache:${name}`);
+        }
+      }
+      const remaining = await cacheStorage.keys();
+      for (const name of remaining) {
+        if (String(name).toLowerCase().startsWith('asbuildo') && !errors.includes(`cache:${name}`))
+          errors.push(`cache:${name}`);
       }
     } catch {
-      // Storage/Caches pode ser bloqueado em modo privado; chaves já removidas
-      // não devem ser restauradas por causa desta falha.
+      errors.push('cache:list-unavailable');
     }
   }
-  if (globalThis.indexedDB)
-    await new Promise((resolve, reject) => {
-      const request = globalThis.indexedDB.deleteDatabase('asbuildo_measurement_media_v1');
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error);
-      request.onblocked = () =>
-        reject(new Error('Feche as outras abas para apagar o banco de fotos.'));
-    });
+  let indexedDbCleared = !globalThis.indexedDB;
+  if (globalThis.indexedDB) {
+    try {
+      await new Promise((resolve, reject) => {
+        const request = globalThis.indexedDB.deleteDatabase('asbuildo_measurement_media_v1');
+        request.onsuccess = () => resolve(undefined);
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => reject(new Error('indexedDB-blocked'));
+      });
+      indexedDbCleared = true;
+    } catch {
+      errors.push('indexedDB:measurement-media-not-cleared');
+    }
+  }
   forgetLocalMedia();
-  return { localKeysRemoved, sessionKeysRemoved, cachesRemoved };
+  const complete = errors.length === 0 && indexedDbCleared;
+  return {
+    ok: complete,
+    complete,
+    errors,
+    localKeysRemoved,
+    sessionKeysRemoved,
+    cachesRemoved,
+    indexedDbCleared,
+    serviceWorkerCleared,
+    localStorageCleared: localResult.errors.length === 0,
+    sessionStorageCleared: sessionResult.errors.length === 0,
+  };
 }

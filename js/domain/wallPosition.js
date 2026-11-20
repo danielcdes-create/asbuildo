@@ -94,12 +94,11 @@ export function normalizeWallPosition(raw) {
 export function wallPositionIds(position) {
   return position ? POSITION_AXIS_ORDER.map((axis) => position[axis].measureId) : [];
 }
+import { isActiveMeasure } from './measureAvailability.js';
 /** @param {Record<string,any>} measures @param {string|null|undefined} id @returns {number|null} */
 export function positionMm(measures, id) {
-  const entry = id ? measures[id] : null;
-  return entry?.notApplicable || entry?.status === 'absent' || !Number.isFinite(entry?.asBuiltMm)
-    ? null
-    : entry.asBuiltMm;
+  const entry = id && measures ? measures[id] : null;
+  return !isActiveMeasure(entry) || !Number.isFinite(entry?.asBuiltMm) ? null : entry.asBuiltMm;
 }
 /** @param {string} label @param {WallPosition|null|undefined} position @returns {import('./guide.js').GuideStep[]} */
 export function wallPositionSteps(label, position) {

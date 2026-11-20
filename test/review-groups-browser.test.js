@@ -119,10 +119,11 @@ test('revisão navega entre grupos; só o ativo fica no fluxo principal', async 
   });
 });
 
-test('planta + frontal + perfil nos três modos; Guiado sem âncora não finge hospedagem', async () => {
+test('planta, frontal e perfil no percurso e no legado; sem âncora não finge hospedagem', async () => {
   await withPage(async (page) => {
     const report = await page.evaluate(async () => {
-      const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { createSession, hydrateSession, recordTripleMeasure } =
+        await import('/js/domain/session.js');
       const { addProWall } = await import('/js/domain/proSequence.js');
       const { renderFloorPlanPanel, renderProElevationsPanel, renderProfileElevationsPanel } =
         await import('/js/ui/reviewPanels.js');
@@ -159,50 +160,72 @@ test('planta + frontal + perfil nos três modos; Guiado sem âncora não finge h
           profileHtml: h.profile.innerHTML,
           fakeOpening: Boolean(
             h.front.querySelector('[data-elevation-element]') ||
-              h.profile.querySelector('[data-profile-element]')
+            h.profile.querySelector('[data-profile-element]')
           ),
         };
       }
 
-      const wizard = createSession({ profileId: 'essential' });
-      wizard.guideViewMode = 'wizard';
-      const wizardEmpty = paint(wizard);
+      const emptyLegacySession = hydrateSession({
+        ...createSession({ profileId: 'essential' }),
+        guideViewMode: 'wizard',
+      });
+      const emptyLegacy = {
+        ...paint(emptyLegacySession),
+        guideViewMode: emptyLegacySession.guideViewMode,
+        proWalls: (emptyLegacySession.proSequence || []).filter((item) => item.kind === 'wall')
+          .length,
+      };
 
-      let list = createSession({ profileId: 'essential' });
-      list.guideViewMode = 'list';
-      list = recordTripleMeasure(list, 'wall_1_length', 4000, 4000, 4000).session;
-      list = recordTripleMeasure(list, 'wall_2_length', 3000, 3000, 3000).session;
-      list = recordTripleMeasure(list, 'ceiling_center', 2700, 2700, 2700).session;
-      const listPainted = paint(list);
+      let measured = createSession({ profileId: 'essential' });
+      measured = recordTripleMeasure(measured, 'wall_1_length', 4000, 4000, 4000).session;
+      measured = recordTripleMeasure(measured, 'wall_2_length', 3000, 3000, 3000).session;
+      measured = recordTripleMeasure(measured, 'ceiling_center', 2700, 2700, 2700).session;
+      measured = hydrateSession({ ...measured, guideViewMode: 'list' });
+      const measuredLegacy = {
+        ...paint(measured),
+        guideViewMode: measured.guideViewMode,
+        proWalls: (measured.proSequence || []).filter((item) => item.kind === 'wall').length,
+        wallMm: measured.measures.wall_1_length.asBuiltMm,
+        ceilingMm: measured.measures.ceiling_center.asBuiltMm,
+      };
 
       let pro = createSession({ profileId: 'essential' });
-      pro.guideViewMode = 'pro';
       const wall = addProWall(pro);
       pro = recordTripleMeasure(wall.session, wall.item.lengthMeasureId, 3200, 3200, 3200).session;
       pro = recordTripleMeasure(pro, 'pro_ceiling_height_default', 2600, 2600, 2600).session;
-      const proPainted = paint(pro);
+      const proWalk = {
+        ...paint(pro),
+        guideViewMode: pro.guideViewMode,
+        proWalls: (pro.proSequence || []).filter((item) => item.kind === 'wall').length,
+      };
 
-      return { wizardEmpty, listPainted, proPainted };
+      return { emptyLegacy, measuredLegacy, proWalk };
     });
 
-    for (const mode of ['wizardEmpty', 'listPainted', 'proPainted']) {
-      const r = report[mode];
-      assert.equal(r.planExists, true, mode);
-      assert.equal(r.frontExists, true, mode);
-      assert.equal(r.profileExists, true, mode);
-      assert.equal(r.frontHidden, false, mode);
-      assert.equal(r.profileHidden, false, mode);
-      assert.notEqual(r.frontDisplay, 'none', mode);
-      assert.notEqual(r.profileDisplay, 'none', mode);
+    for (const name of ['emptyLegacy', 'measuredLegacy', 'proWalk']) {
+      const r = report[name];
+      assert.equal(r.guideViewMode, 'pro', name);
+      assert.equal(r.planExists, true, name);
+      assert.equal(r.frontExists, true, name);
+      assert.equal(r.profileExists, true, name);
+      assert.equal(r.frontHidden, false, name);
+      assert.equal(r.profileHidden, false, name);
+      assert.notEqual(r.frontDisplay, 'none', name);
+      assert.notEqual(r.profileDisplay, 'none', name);
     }
-    assert.match(report.wizardEmpty.profileHtml, /profundidade \(Z\)|altura medida/);
-    assert.doesNotMatch(report.wizardEmpty.profileHtml, /âncora do vão/);
-    assert.equal(report.wizardEmpty.fakeOpening, false);
-    assert.match(report.listPainted.frontHtml, /data-catalog-front|polygon/i);
-    assert.match(report.listPainted.profileHtml, /<(polygon|path|line)/i);
-    assert.equal(report.listPainted.fakeOpening, false);
-    assert.match(report.proPainted.frontHtml, /<polygon/);
-    assert.match(report.proPainted.profileHtml, /perfil/i);
+    assert.equal(report.emptyLegacy.proWalls, 0);
+    assert.match(report.emptyLegacy.profileHtml, /profundidade \(Z\)|altura medida/);
+    assert.doesNotMatch(report.emptyLegacy.profileHtml, /âncora do vão/);
+    assert.equal(report.emptyLegacy.fakeOpening, false);
+    assert.equal(report.measuredLegacy.proWalls, 0);
+    assert.equal(report.measuredLegacy.wallMm, 4000);
+    assert.equal(report.measuredLegacy.ceilingMm, 2700);
+    assert.match(report.measuredLegacy.frontHtml, /data-catalog-front|polygon/i);
+    assert.match(report.measuredLegacy.profileHtml, /<(polygon|path|line)/i);
+    assert.equal(report.measuredLegacy.fakeOpening, false);
+    assert.equal(report.proWalk.proWalls, 1);
+    assert.match(report.proWalk.frontHtml, /<polygon/);
+    assert.match(report.proWalk.profileHtml, /perfil/i);
     save('review-drawings-modes.log', JSON.stringify(report, null, 2));
   });
 });
@@ -211,9 +234,8 @@ test('títulos visíveis da Revisão não dizem Zona de projeto nem Setor espaci
   await withPage(async (page) => {
     const texts = await page.evaluate(async () => {
       const { applyChromeI18n } = await import('/js/domain/i18n.js');
-      const { renderPlanningZonesPanel, emptyPlanningZoneDraft } = await import(
-        '/js/ui/planningZonesView.js'
-      );
+      const { renderPlanningZonesPanel, emptyPlanningZoneDraft } =
+        await import('/js/ui/planningZonesView.js');
       const { renderSpatialLayoutPanel } = await import('/js/ui/spatialLayoutView.js');
       const { createSession } = await import('/js/domain/session.js');
       document.getElementById('panel-review')?.classList.remove('hidden');
@@ -223,7 +245,6 @@ test('títulos visíveis da Revisão não dizem Zona de projeto nem Setor espaci
       setActiveReviewGroup(panel, 'drawings');
       applyChromeI18n(panel, 'pt-BR');
       const session = createSession({ profileId: 'generic' });
-      session.guideViewMode = 'pro';
       renderPlanningZonesPanel(document.getElementById('planning-zones-panel'), {
         session,
         measureSteps: [],
@@ -242,13 +263,13 @@ test('títulos visíveis da Revisão não dizem Zona de projeto nem Setor espaci
         onSession() {},
       });
       const visible = [];
-      panel.querySelectorAll('h2, h3, strong, [data-review-group-tab], .help-rule, legend, label').forEach(
-        (el) => {
+      panel
+        .querySelectorAll('h2, h3, strong, [data-review-group-tab], .help-rule, legend, label')
+        .forEach((el) => {
           if (el.closest('[hidden]')) return;
           const t = (el.textContent || '').trim();
           if (t) visible.push(t);
-        }
-      );
+        });
       applyChromeI18n(panel, 'en-US');
       const enHeadings = [...panel.querySelectorAll('h3[data-i18n], [data-review-group-tab]')]
         .map((el) => (el.textContent || '').trim())
@@ -320,7 +341,8 @@ test('Revisão 390×844: sem overflow, SVG com proporção do viewBox, abas ≥4
   await withPage(async (page) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(async () => {
-      const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
+      const { createSession, hydrateSession, recordTripleMeasure } =
+        await import('/js/domain/session.js');
       const { renderFloorPlanPanel, renderProElevationsPanel, renderProfileElevationsPanel } =
         await import('/js/ui/reviewPanels.js');
       const { getMeasureSteps } = await import('/js/domain/guide.js');
@@ -333,11 +355,15 @@ test('Revisão 390×844: sem overflow, SVG com proporção do viewBox, abas ≥4
       wireReviewGroupNav(panel);
       setActiveReviewGroup(panel, 'drawings');
       let s = createSession({ profileId: 'essential' });
-      s.guideViewMode = 'list';
       s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
       s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
       s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
-      renderFloorPlanPanel(document.getElementById('floor-plan-panel'), s, getMeasureSteps(s.surveyScope));
+      s = hydrateSession({ ...s, guideViewMode: 'list' });
+      renderFloorPlanPanel(
+        document.getElementById('floor-plan-panel'),
+        s,
+        getMeasureSteps(s.surveyScope)
+      );
       renderProElevationsPanel(document.getElementById('pro-elevations-panel'), s);
       renderProfileElevationsPanel(document.getElementById('review-profile-elevations'), s);
     });

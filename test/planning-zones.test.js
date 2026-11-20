@@ -146,14 +146,26 @@ describe('computeZoneFit — regras de cálculo', () => {
     });
     // force different safe vs asBuilt to prove safeMm wins
     session.measures.wall_1_length = mkMeasure('wall_1_length', 2410, {
+      reading2: 2420,
+      reading3: 2430,
+      maxMm: 2430,
       asBuiltMm: 2420,
       safeMm: 2410,
-      meanMm: 2415,
+      meanMm: 2420,
+      medianMm: 2420,
+      finalMm: 2420,
+      spreadMm: 20,
     });
     session.measures.wall_2_length = mkMeasure('wall_2_length', 2395, {
+      reading2: 2405,
+      reading3: 2415,
+      maxMm: 2415,
       asBuiltMm: 2405,
       safeMm: 2395,
-      meanMm: 2400,
+      meanMm: 2405,
+      medianMm: 2405,
+      finalMm: 2405,
+      spreadMm: 20,
     });
     const z = createPlanningZone({
       kind: 'cabinet',

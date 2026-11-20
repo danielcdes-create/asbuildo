@@ -45,9 +45,7 @@ test('as setas movem fotos amplas no celular', async () => {
     const gallery = page.locator('#wide-photo-gallery');
     assert.equal(await gallery.locator('.photo-reorder-controls').count(), 2);
     assert.deepEqual(
-      await gallery
-        .locator('img')
-        .evaluateAll((images) => images.map((i) => i.dataset.fileName)),
+      await gallery.locator('img').evaluateAll((images) => images.map((i) => i.dataset.fileName)),
       ['primeira.png', 'segunda.png']
     );
 
@@ -56,9 +54,7 @@ test('as setas movem fotos amplas no celular', async () => {
       () => document.querySelector('#wide-photo-gallery img')?.dataset.fileName === 'segunda.png'
     );
     assert.deepEqual(
-      await gallery
-        .locator('img')
-        .evaluateAll((images) => images.map((i) => i.dataset.fileName)),
+      await gallery.locator('img').evaluateAll((images) => images.map((i) => i.dataset.fileName)),
       ['segunda.png', 'primeira.png']
     );
     assert.equal(

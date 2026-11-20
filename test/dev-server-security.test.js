@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
+import fsSync, { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -389,18 +389,43 @@ describe('dev-server AI protection', () => {
     }
   });
 
-  it('loopback serve /api/tuya-ble/credentials (200 se .env existir, senão 404)', async () => {
+  it('loopback serve credenciais sintéticas e retorna 404 quando a fonte está ausente', async (t) => {
+    const envPath = path.join(root, 'tools', 'tuya-recon', '.env');
+    const originalExists = fsSync.existsSync;
+    const originalRead = fsSync.readFileSync;
+    let configured = true;
+    let fixtureReads = 0;
+    const fixture =
+      'TUYA_UUID=synthetic-uuid\nTUYA_LOCAL_KEY=synthetic-key-1234\nTUYA_DEVICE_ID=synthetic-device\n';
+    t.mock.method(fsSync, 'existsSync', (filename) =>
+      path.resolve(String(filename)) === envPath ? configured : originalExists(filename)
+    );
+    t.mock.method(fsSync, 'readFileSync', (filename, ...args) => {
+      if (path.resolve(String(filename)) === envPath) {
+        fixtureReads += 1;
+        return fixture;
+      }
+      assert.notEqual(
+        path.basename(String(filename)),
+        '.env',
+        'Nenhuma credencial real pode ser lida.'
+      );
+      return originalRead(filename, ...args);
+    });
     const server = createAsbuildoServer();
     const origin = await listenRandomLoopback(server);
     try {
       const response = await fetch(`${origin}/api/tuya-ble/credentials`);
-      assert.ok(response.status === 200 || response.status === 404);
-      if (response.status === 200) {
-        const body = await response.json();
-        assert.equal(typeof body.uuid, 'string');
-        assert.equal(typeof body.localKey, 'string');
-        assert.ok(body.localKey.length >= 6);
-      }
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.uuid, 'synthetic-uuid');
+      assert.equal(body.localKey, 'synthetic-key-1234');
+      assert.equal(body.deviceId, 'synthetic-device');
+      assert.equal(fixtureReads, 1);
+      configured = false;
+      const missing = await fetch(`${origin}/api/tuya-ble/credentials`);
+      assert.equal(missing.status, 404);
+      assert.equal(fixtureReads, 1);
     } finally {
       await closeServer(server);
     }
@@ -863,11 +888,31 @@ describe('D-S5 /api/sync token + LAN', () => {
     await fs.rm(tmpRoot, { recursive: true, force: true });
   });
 
-  it('HOST 0.0.0.0 sem token e sem ALLOW_LAN lança', () => {
+  it('HOST 0.0.0.0 sem token e sem ALLOW_LAN lança sem carregar credenciais reais', (t) => {
+    const originalExists = fsSync.existsSync;
+    const originalRead = fsSync.readFileSync;
+    let checkedEnvFiles = 0;
+    let envReadAttempts = 0;
+    t.mock.method(fsSync, 'existsSync', (filename) => {
+      if (path.basename(String(filename)) === '.env') {
+        checkedEnvFiles += 1;
+        return false;
+      }
+      return originalExists(filename);
+    });
+    t.mock.method(fsSync, 'readFileSync', (filename, ...args) => {
+      if (path.basename(String(filename)) === '.env') {
+        envReadAttempts += 1;
+        throw new Error('A fixture não fornece credenciais reais.');
+      }
+      return originalRead(filename, ...args);
+    });
     assert.throws(
       () => startAsbuildoServer({ host: '0.0.0.0', lanMode: false, syncToken: '' }),
       /HOST não permitido/
     );
+    assert.ok(checkedEnvFiles > 0);
+    assert.equal(envReadAttempts, 0);
   });
 
   it('sem token: GET /api/sync/status 200 desligado; library 503; token curto não liga', async () => {

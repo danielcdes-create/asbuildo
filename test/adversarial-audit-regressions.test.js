@@ -131,13 +131,20 @@ test('A04 stale lists retain photos; only explicit tombstones remove them', () =
   assert.equal(withRef.widePhotos[1].id, 'photo2');
 });
 
+function firstGuideMeasure(session) {
+  const step = stepsForSession(session).find((x) => x.kind === 'measure');
+  assert.ok(step);
+  return step;
+}
+
 test('A05 validation success does not report persistence success for save, N/A or spread acceptance', () => {
   const s = createSession();
+  const step = firstGuideMeasure(s);
   s.stage = 'guided_measure';
-  s.currentStepId = 'wall_1_length';
+  s.currentStepId = step.id;
   const store = createAppStore({
     session: s,
-    stepIndex: stepsForSession(s).findIndex((x) => x.id === s.currentStepId),
+    stepIndex: stepsForSession(s).findIndex((x) => x.id === step.id),
   });
   const inputs = { r1: { value: '3000' }, r2: { value: '3000' }, r3: { value: '3000' } };
   const ctrl = createGuideMeasuresController(store, {
@@ -149,7 +156,7 @@ test('A05 validation success does not report persistence success for save, N/A o
   assert.equal(saved.ok, false);
   assert.equal(saved.reason, 'storage_failed');
   assert.equal(ctrl.onMarkAbsent().ok, false);
-  store.setState({ session: recordTripleMeasure(s, 'wall_1_length', 1000, 1001, 1400).session });
+  store.setState({ session: recordTripleMeasure(s, step.id, 1000, 1001, 1400).session });
   const accepted = ctrl.onAcceptSpread();
   assert.equal(accepted.ok, false);
   assert.equal(accepted.reason, 'storage_failed');
@@ -206,10 +213,11 @@ test('A10 missing coverage is an execution/report failure, never NaN percent bel
 });
 
 function failingPersistGuide(session) {
-  const s = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
+  const step = firstGuideMeasure(session);
+  const s = { ...session, stage: 'guided_measure', currentStepId: step.id };
   const store = createAppStore({
     session: s,
-    stepIndex: stepsForSession(s).findIndex((x) => x.id === s.currentStepId),
+    stepIndex: stepsForSession(s).findIndex((x) => x.id === step.id),
     guideListSubview: 'menu',
   });
   const inputs = { r1: { value: '3000' }, r2: { value: '3000' }, r3: { value: '3000' } };
@@ -217,28 +225,28 @@ function failingPersistGuide(session) {
     $: (id) => inputs[id] || null,
     persist: () => ({ ok: false }),
   });
-  return { store, ctrl, before: s };
+  return { store, ctrl, before: s, stepId: step.id };
 }
 
 test('N1 save with storage_failed reverts store (does not leave as-built only in memory)', () => {
-  const { store, ctrl, before } = failingPersistGuide(createSession());
+  const { store, ctrl, before, stepId } = failingPersistGuide(createSession());
   const saved = ctrl.onSaveMeasure();
   assert.equal(saved.ok, false);
   assert.equal(saved.reason, 'storage_failed');
   assert.equal(saved.result.ok, true);
   assert.equal(
-    store.getState().session.measures.wall_1_length?.asBuiltMm,
-    before.measures.wall_1_length?.asBuiltMm
+    store.getState().session.measures[stepId]?.asBuiltMm,
+    before.measures[stepId]?.asBuiltMm
   );
-  assert.notEqual(store.getState().session.measures.wall_1_length?.status, 'ok');
+  assert.notEqual(store.getState().session.measures[stepId]?.status, 'ok');
 });
 
 test('N2 N/A with storage_failed reverts store', () => {
-  const { store, ctrl } = failingPersistGuide(createSession());
+  const { store, ctrl, stepId } = failingPersistGuide(createSession());
   const marked = ctrl.onMarkAbsent();
   assert.equal(marked.ok, false);
   assert.equal(marked.reason, 'storage_failed');
-  const entry = store.getState().session.measures.wall_1_length;
+  const entry = store.getState().session.measures[stepId];
   assert.ok(!entry || entry.notApplicable !== true);
 });
 
@@ -247,12 +255,13 @@ test('N3 openGuideAtStepId with storage_failed reverts navigation and returns ok
   s.stage = 'intake';
   s.roomName = 'Auditoria';
   s.widePhotos = [{ id: 'photo1', dataUrl: png, fileName: 'a.png', addedAt: s.createdAt }];
+  const step = firstGuideMeasure(s);
   const store = createAppStore({ session: s, stepIndex: 0, guideListSubview: 'menu' });
   const ctrl = createGuideMeasuresController(store, {
     $: () => null,
     persist: () => ({ ok: false }),
   });
-  const opened = ctrl.openGuideAtStepId('wall_1_length');
+  const opened = ctrl.openGuideAtStepId(step.id);
   assert.equal(opened.ok, false);
   assert.equal(opened.reason, 'storage_failed');
   assert.equal(store.getState().session.stage, 'intake');
@@ -400,6 +409,6 @@ test('N4 entering Pro with inert profile does not keep generic if mode persist f
   const scope = createScopeControls(api);
   scope.onSetCaptureModeDom('pro');
   const after = store.getState().session;
-  assert.equal(after.guideViewMode, 'list');
+  assert.equal(after.guideViewMode, 'pro');
   assert.equal(after.surveyScope.profileId, 'essential');
 });

@@ -5,6 +5,7 @@ export function composePhotoOverlayCanvas(source, overlay) {
   base.width = source.width;
   base.height = source.height;
   const ctx = base.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D indisponível.');
   ctx.drawImage(adjustPhotoCanvas(source, overlay), 0, 0);
   if (!overlay) return base;
   if (Object.keys(overlay.conflicts || {}).length)
@@ -53,6 +54,7 @@ export function composePhotoOverlayCanvas(source, overlay) {
   out.width = Math.round(r % 2 ? h : w);
   out.height = Math.round(r % 2 ? w : h);
   const target = out.getContext('2d');
+  if (!target) throw new Error('Canvas 2D indisponível.');
   target.translate(out.width / 2, out.height / 2);
   target.rotate((r * Math.PI) / 2);
   target.scale(flip ? -1 : 1, 1);
@@ -66,7 +68,9 @@ export async function exportPhotoOverlay(src, overlay) {
   const source = document.createElement('canvas');
   source.width = image.naturalWidth;
   source.height = image.naturalHeight;
-  source.getContext('2d').drawImage(image, 0, 0);
+  const srcCtx = source.getContext('2d');
+  if (!srcCtx) throw new Error('Canvas 2D indisponível.');
+  srcCtx.drawImage(image, 0, 0);
   const canvas = composePhotoOverlayCanvas(source, overlay);
   return new Promise((resolve, reject) =>
     canvas.toBlob(

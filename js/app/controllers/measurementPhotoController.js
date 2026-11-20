@@ -1,5 +1,5 @@
 import {
-  createMeasurementMediaAdapter,
+  getDefaultMeasurementMediaAdapter,
   dataUrlToBlob,
   inspectMeasurementBlob,
   sha256Bytes,
@@ -36,12 +36,16 @@ export function measurementPhotoWriterId() {
 }
 
 /** Context is captured by the caller before opening the picker; never resolved after an await. */
-/** @param {{getSession:Function,loadSession?:Function|null,saveSession:Function,media?:any,writerId?:string}} options */
+/** @param {{getSession:Function,loadSession?:Function|null,saveSession:Function,media?:any,network?:any,getWipeEpoch?:()=>number,pollIntervalMs?:number,maxPollMs?:number,writerId?:string}} options */
 export function createMeasurementPhotoController({
   getSession,
   loadSession = null,
   saveSession,
-  media = createMeasurementMediaAdapter(),
+  media = getDefaultMeasurementMediaAdapter(),
+  network: injectedNetwork = null,
+  getWipeEpoch = () => 0,
+  pollIntervalMs = 4000,
+  maxPollMs = 120000,
   writerId = measurementPhotoWriterId(),
 }) {
   const generations = new Map();
@@ -133,13 +137,17 @@ export function createMeasurementPhotoController({
     },
     async resumePending() {
       if (!globalThis.navigator?.onLine || !hasAiPhotoConsent()) return;
+      const startWipe = getWipeEpoch();
       for (const intent of await media.listIntents()) {
+        if (getWipeEpoch() !== startWipe) return;
         if (!['queued_offline', 'queued', 'sending', 'running', 'ready'].includes(intent.state))
           continue;
         try {
           await this.generate(intent.id, intent.sessionId);
         } catch (error) {
-          await media.putIntent({ ...intent, error: error.message });
+          if (getWipeEpoch() !== startWipe) return;
+          const msg = error instanceof Error ? error.message : String(error);
+          await media.putIntent({ ...intent, error: msg }).catch(() => {});
         }
       }
     },
@@ -169,12 +177,19 @@ export function createMeasurementPhotoController({
         return previouslyApplied.id;
       }
       if (photo.baseIds.length >= 3) throw new Error('Esta foto já possui duas versões Imagine.');
+      const startWipe = getWipeEpoch();
+      const ensureNotWiped = () => {
+        if (getWipeEpoch() !== startWipe)
+          throw new Error('Operação cancelada após limpeza de dados locais.');
+      };
       const asset = current(sessionId).measurementPhotoAssets[photo.originalAssetId];
       const stored = await media.getAsset(sessionId, asset.id);
+      ensureNotWiped();
       if (!stored) throw new Error('Original indisponível.');
-      const network = createNetworkAdapter(),
+      const network = injectedNetwork || createNetworkAdapter(),
         token = loadSyncToken();
       let intent = await media.getIntent(sessionId, photoId);
+      ensureNotWiped();
       if (!intent || ['failed', 'cancelled', 'ready_for_review'].includes(intent.state))
         intent = {
           id: photoId,
@@ -192,6 +207,7 @@ export function createMeasurementPhotoController({
       }
       if (!hasAiPhotoConsent()) throw new Error('Consentimento revogado.');
       await network.fetchDevSession({ token });
+      ensureNotWiped();
       const response = await network.createMeasurementPhotoJob(
         {
           sessionId,
@@ -203,10 +219,16 @@ export function createMeasurementPhotoController({
         },
         token
       );
-      let job = await response.json();
+      ensureNotWiped();
+      let job = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(job.error || 'Falha ao iniciar geração.');
-      while (['queued', 'sending'].includes(job.state)) {
-        await new Promise((resolve) => setTimeout(resolve, 4000));
+      const pollDeadline = Date.now() + maxPollMs;
+      while (['queued', 'sending', 'running'].includes(job.state)) {
+        if (Date.now() > pollDeadline) {
+          throw new Error('Tempo limite aguardando o croqui da foto.');
+        }
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+        ensureNotWiped();
         if (!hasAiPhotoConsent() || current(sessionId).measurementPhotos[photoId]?.deleted) {
           await network.cancelMeasurementPhotoJob(sessionId, intent.requestId, token);
           throw new Error(
@@ -214,18 +236,22 @@ export function createMeasurementPhotoController({
           );
         }
         const poll = await network.getMeasurementPhotoJob(sessionId, intent.requestId, token);
-        job = await poll.json();
+        ensureNotWiped();
+        job = await poll.json().catch(() => ({}));
         if (!poll.ok) throw new Error(job.error || 'Falha ao consultar croqui.');
         await media.putIntent({ ...intent, state: job.state });
       }
+      ensureNotWiped();
       await media.putIntent({ ...intent, state: job.state });
       if (job.state !== 'ready')
         throw new Error(
           job.error || 'Resultado da geração: ' + job.state + '. Não houve reenvio automático.'
         );
       const result = await network.getMeasurementPhotoJobResult(sessionId, intent.requestId, token);
+      ensureNotWiped();
       if (!result.ok) throw new Error('Resultado indisponível. Tente consultar novamente.');
       const normalized = await compressPhotoDataUrl(await blobToDataUrl(await result.blob()));
+      ensureNotWiped();
       if (!normalized.ok) throw new Error('Não foi possível normalizar o croqui.');
       const blob = dataUrlToBlob(normalized.dataUrl),
         info = await inspectMeasurementBlob(blob),
@@ -251,7 +277,9 @@ export function createMeasurementPhotoController({
           promptVersion: 'measurement-line-drawing-v1',
         },
       };
+      ensureNotWiped();
       await media.putAsset(sessionId, derived, blob);
+      ensureNotWiped();
       const session = current(sessionId),
         latest = session.measurementPhotos[photoId];
       if (!hasAiPhotoConsent() || latest.deleted)
@@ -285,12 +313,18 @@ export function createMeasurementPhotoController({
     },
     /** @param {{sessionId:string,measureId:string,dataUrl:string,fileName:string,attachmentId?:string|null,caption?:string}} options */
     async capture({ sessionId, measureId, dataUrl, fileName, attachmentId = null, caption = '' }) {
+      const startWipe = getWipeEpoch();
+      const ensureNotWiped = () => {
+        if (getWipeEpoch() !== startWipe)
+          throw new Error('Operação cancelada após limpeza de dados locais.');
+      };
       const ownerStepId = resolveCanonicalMeasureId(measureId);
       const identity = attachmentId
         ? await sha256Bytes(
             new TextEncoder().encode(JSON.stringify([sessionId, ownerStepId, attachmentId]))
           )
         : globalThis.crypto.randomUUID();
+      ensureNotWiped();
       const photoId = `mp_${identity}`,
         assetId = `ma_${identity}`;
       if (current(sessionId).measurementPhotos?.[photoId]) return photoId;
@@ -301,6 +335,7 @@ export function createMeasurementPhotoController({
               (a) => a.id === attachmentId
             )?.addedAt || new Date(0).toISOString()
           : new Date().toISOString();
+      ensureNotWiped();
       const asset = { ...info, id: assetId, photoId, kind: 'original', createdAt: now };
       const duplicate = Object.values(current(sessionId).measurementPhotos || {}).find(
         (p) =>
@@ -310,6 +345,7 @@ export function createMeasurementPhotoController({
       );
       if (duplicate && !attachmentId) return duplicate.id;
       await media.putAsset(sessionId, asset, blob);
+      ensureNotWiped();
       const journal = {
         sessionId,
         id: photoId,
@@ -320,6 +356,7 @@ export function createMeasurementPhotoController({
         fileName,
       };
       await media.putJournal(journal);
+      ensureNotWiped();
       const session = current(sessionId),
         previous = session.measures[ownerStepId] || emptyMeasureEntry(ownerStepId);
       const attachments = normalizeAttachments(previous.attachments);

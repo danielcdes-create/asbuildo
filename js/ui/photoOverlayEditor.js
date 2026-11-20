@@ -36,6 +36,7 @@ import {
 import { newPhotoId } from '../domain/measurementPhotos.js';
 import { nextPhotoVersion } from '../domain/photoDimensionMerge.js';
 import { SURVEY_GEOMETRY_RULES } from '../domain/wallFrame.js';
+import { systemText, systemError, uiText } from '../domain/uiSystemText.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const node = (tag, attrs = {}) => {
@@ -64,6 +65,8 @@ export async function openPhotoOverlayEditor({
   onReplace = null,
 }) {
   const sessionId = getSession().id;
+  const loc = () => getSession().settings?.locale;
+  const tr = (text) => systemText(text, loc());
   const image = new Image();
   image.src = src;
   await image.decode();
@@ -99,11 +102,11 @@ export async function openPhotoOverlayEditor({
   const opener = document.activeElement;
   const dialog = document.createElement('dialog');
   dialog.className = 'photo-overlay-editor';
-  dialog.setAttribute('aria-label', 'Editar foto e croqui');
+  dialog.setAttribute('aria-label', tr('Editar foto e croqui'));
   const head = document.createElement('div');
   head.className = 'po-toolbar';
   const title = document.createElement('strong');
-  title.textContent = isAi || originalSrc ? 'CROQUIS IMAGINE' : 'ORIGINAIS';
+  title.textContent = isAi || originalSrc ? tr('CROQUIS IMAGINE') : tr('ORIGINAIS');
   head.append(title);
   const status = document.createElement('p');
   status.className = 'po-status';
@@ -111,11 +114,11 @@ export async function openPhotoOverlayEditor({
   const stage = document.createElement('div');
   stage.className = 'po-stage';
   const svg = node('svg', {
-    'aria-label': 'Imagem com anotações vetoriais',
+    'aria-label': tr('Imagem com anotações vetoriais'),
     role: 'img',
     tabindex: 0,
   });
-  const originalPane = node('svg', { 'aria-label': 'Original para comparação', role: 'img' });
+  const originalPane = node('svg', { 'aria-label': tr('Original para comparação'), role: 'img' });
   originalPane.setAttribute('hidden', '');
   if (originalSrc) stage.append(originalPane);
   stage.append(svg);
@@ -134,13 +137,13 @@ export async function openPhotoOverlayEditor({
     wallPlane: 'Calibrar parede · 4 cantos',
   };
   function say(text) {
-    status.textContent = text;
+    status.textContent = tr(text);
   }
   function button(label, fn, parent = toolbar) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'secondary';
-    b.textContent = label;
+    b.textContent = tr(label);
     b.onclick = () => run(fn);
     parent.append(b);
     buttons.set(label, b);
@@ -151,7 +154,7 @@ export async function openPhotoOverlayEditor({
     try {
       await fn();
     } catch (e) {
-      say(e.message);
+      if (!closed) say(systemError(e.message, loc()));
     }
     render();
   }
@@ -194,6 +197,10 @@ export async function openPhotoOverlayEditor({
         ...(pointState?.surveyPoints ? pointState : pointState ? { surveyPoints: pointState } : {}),
         photoOverlays: { ...s.photoOverlays, [imageId]: next },
       });
+      if (closed || getSession().id !== sessionId) {
+        close(true);
+        return;
+      }
       if (result?.ok === false || result?.photoStripped)
         throw new Error(result.error || 'Não foi possível salvar. A edição continua aberta.');
       overlay = copy(current().photoOverlays[imageId]);
@@ -205,6 +212,10 @@ export async function openPhotoOverlayEditor({
       failedEdit = null;
       say('Alteração salva.');
     } catch (error) {
+      if (closed || getSession().id !== sessionId) {
+        close(true);
+        return;
+      }
       failedEdit = { next, pointState };
       throw error;
     } finally {
@@ -235,17 +246,22 @@ export async function openPhotoOverlayEditor({
     from.pop();
     to.push(before);
   }
-  function close() {
-    if (busy) return;
-    if (failedEdit) {
+  function close(invalidated = false) {
+    if (closed) return;
+    if (busy && !invalidated) return;
+    if (failedEdit && !invalidated) {
       say('A alteração não foi salva. Tente salvar ou descarte a alteração pendente.');
       return;
     }
     closed = true;
     openEditors.delete(close);
-    dialog.close();
+    try {
+      if (dialog.open) dialog.close();
+    } catch {
+      /* ignore */
+    }
     dialog.remove();
-    opener?.focus?.();
+    if (opener?.isConnected) opener.focus?.();
     onClose();
   }
   button('Concluir', close, head);
@@ -301,7 +317,9 @@ export async function openPhotoOverlayEditor({
     async () => {
       if (
         !globalThis.confirm(
-          'Voltar ao nível zero desta foto? Enquadramento, lente, tons, alinhamento, calibração e anotações serão removidos. A foto original e as preferências da biblioteca serão preservadas.'
+          tr(
+            'Voltar ao nível zero desta foto? Enquadramento, lente, tons, alinhamento, calibração e anotações serão removidos. A foto original e as preferências da biblioteca serão preservadas.'
+          )
         )
       )
         return;
@@ -352,9 +370,9 @@ export async function openPhotoOverlayEditor({
     pan = { x: 0, y: 0 };
   });
   const wall = document.createElement('select');
-  wall.setAttribute('aria-label', 'Associar parede ou projeto');
+  wall.setAttribute('aria-label', tr('Associar parede ou projeto'));
   const choices = photoWallChoices(current());
-  for (const item of [{ id: '', label: 'Sem vínculo com parede / projeto' }, ...choices]) {
+  for (const item of [{ id: '', label: tr('Sem vínculo com parede / projeto') }, ...choices]) {
     const o = document.createElement('option');
     o.value = item.id;
     o.textContent = item.label;
@@ -367,11 +385,11 @@ export async function openPhotoOverlayEditor({
   const note = document.createElement('input');
   note.type = 'text';
   note.maxLength = 300;
-  note.placeholder = 'Texto / rótulo / NÃO MEDIDO';
-  note.setAttribute('aria-label', 'Texto da anotação');
+  note.placeholder = tr('Texto / rótulo / NÃO MEDIDO');
+  note.setAttribute('aria-label', tr('Texto da anotação'));
   toolbar.append(note);
   const comparison = document.createElement('select');
-  comparison.setAttribute('aria-label', 'Comparador Original e Croqui');
+  comparison.setAttribute('aria-label', tr('Comparador Original e Croqui'));
   for (const [value, label] of [
     ['croqui', 'Croqui IA'],
     ['original', 'Original'],
@@ -380,7 +398,7 @@ export async function openPhotoOverlayEditor({
   ]) {
     const o = document.createElement('option');
     o.value = value;
-    o.textContent = label;
+    o.textContent = tr(label);
     comparison.append(o);
   }
   const opacity = document.createElement('input');
@@ -388,7 +406,7 @@ export async function openPhotoOverlayEditor({
   opacity.min = '0';
   opacity.max = '100';
   opacity.value = '50';
-  opacity.setAttribute('aria-label', 'Intensidade da sobreposição');
+  opacity.setAttribute('aria-label', tr('Intensidade da sobreposição'));
   const referenceNote = document.createElement('p');
   referenceNote.className = 'po-reference-note';
   if (originalSrc) {
@@ -397,17 +415,18 @@ export async function openPhotoOverlayEditor({
     const compareHead = document.createElement('div');
     compareHead.className = 'heading-with-info';
     const compareLabel = document.createElement('p');
-    compareLabel.textContent = 'Conferir croqui e original';
+    compareLabel.textContent = tr('Conferir croqui e original');
     const alignHelpId = `po-align-help-${imageId}`;
     const alignHelp = document.createElement('div');
     alignHelp.id = alignHelpId;
     alignHelp.className = 'info-tip-panel help-rule hidden';
     alignHelp.hidden = true;
-    alignHelp.textContent =
-      'Lado a lado mostra a foto à esquerda e o croqui à direita. Sobreposição usa a barra para ver um por cima do outro. “Alinhar por 4 pares” pede o mesmo canto nas duas imagens, quatro vezes. “Alinhar pelas calibrações” só funciona quando as duas já têm os quatro cantos da mesma parede. “Aceitar como referência” grava que você conferiu esse encaixe; não altera milímetros. Mudar a parede, o alinhamento ou o enquadramento desfaz essa aceitação.';
+    alignHelp.textContent = tr(
+      'Lado a lado mostra a foto à esquerda e o croqui à direita. Sobreposição usa a barra para ver um por cima do outro. “Alinhar por 4 pares” pede o mesmo canto nas duas imagens, quatro vezes. “Alinhar pelas calibrações” só funciona quando as duas já têm os quatro cantos da mesma parede. “Aceitar como referência” grava que você conferiu esse encaixe; não altera milímetros. Mudar a parede, o alinhamento ou o enquadramento desfaz essa aceitação.'
+    );
     compareHead.append(
       compareLabel,
-      makeInfoTipBtn(alignHelpId, 'Como alinhar o croqui ao original')
+      makeInfoTipBtn(alignHelpId, tr('Como alinhar o croqui ao original'))
     );
     const alignActions = document.createElement('div');
     alignActions.className = 'po-compare-actions';
@@ -479,7 +498,7 @@ export async function openPhotoOverlayEditor({
   const manage = document.createElement('details');
   manage.className = 'po-manage';
   const manageSummary = document.createElement('summary');
-  manageSummary.textContent = 'Organizar esta foto';
+  manageSummary.textContent = tr('Organizar esta foto');
   manage.append(manageSummary);
   for (const [key, label] of [
     ['favorite', 'Favorita'],
@@ -497,10 +516,16 @@ export async function openPhotoOverlayEditor({
           throw new Error(saved.error || 'Não foi possível salvar a preferência.');
         overlay = copy(current().photoOverlays[imageId]);
         say(
-          label +
+          tr(label) +
             ': ' +
-            (value ? 'sim' : 'não') +
-            (key === 'syncExcluded' ? ' — cópias já enviadas permanecem no servidor.' : '')
+            (value ? uiText('sim', 'yes', loc()) : uiText('não', 'no', loc())) +
+            (key === 'syncExcluded'
+              ? uiText(
+                  ' — cópias já enviadas permanecem no servidor.',
+                  ' — previously uploaded copies remain on the server.',
+                  loc()
+                )
+              : '')
         );
       },
       manage
@@ -517,11 +542,12 @@ export async function openPhotoOverlayEditor({
   const adjustments = document.createElement('details');
   adjustments.className = 'po-adjustments';
   const adjustSummary = document.createElement('summary');
-  adjustSummary.textContent = 'Lente ultra-wide / tons HDR';
+  adjustSummary.textContent = tr('Lente ultra-wide / tons HDR');
   adjustments.append(adjustSummary);
   const explanation = document.createElement('p');
-  explanation.textContent =
-    'Ajuste radial manual para linhas curvas. Recalibre a parede após ajustar a lente. Exposição, sombras e realces mudam a visualização; não recuperam detalhes ausentes do arquivo. Original preservado.';
+  explanation.textContent = tr(
+    'Ajuste radial manual para linhas curvas. Recalibre a parede após ajustar a lente. Exposição, sombras e realces mudam a visualização; não recuperam detalhes ausentes do arquivo. Original preservado.'
+  );
   adjustments.append(explanation);
   for (const [name, tone] of [
     ['Tons originais', { exposure: 0, shadows: 0, highlights: 0 }],
@@ -540,12 +566,12 @@ export async function openPhotoOverlayEditor({
   ]) {
     const row = document.createElement('label'),
       input = document.createElement('input');
-    row.textContent = label;
+    row.textContent = tr(label);
     input.type = 'range';
     input.min = String(min);
     input.max = String(max);
     input.step = String(step);
-    input.setAttribute('aria-label', label);
+    input.setAttribute('aria-label', tr(label));
     sliders[key] = input;
     row.append(input);
     adjustments.append(row);
@@ -583,20 +609,24 @@ export async function openPhotoOverlayEditor({
   const annotations = document.createElement('details');
   annotations.className = 'po-annotations';
   const summary = document.createElement('summary');
-  summary.textContent = 'Anotações e vínculos';
+  summary.textContent = tr('Anotações e vínculos');
   annotations.append(summary);
   const annotationList = document.createElement('div');
   annotations.append(annotationList);
   const help = document.createElement('details'),
     hs = document.createElement('summary'),
     hp = document.createElement('p');
-  hs.textContent = 'Referência geométrica';
-  hp.textContent = SURVEY_GEOMETRY_RULES;
+  hs.textContent = tr('Referência geométrica');
+  hp.textContent = uiText(
+    SURVEY_GEOMETRY_RULES,
+    'Face the wall from inside the room. X=0 at its left corner and increases right; Y=0 at the floor and increases upwards; local Z=0 at the wall face and points toward the observer. The CCW route numbers walls; P1 is the entry. Internal faces: Int/Lint/Cint; external: Ext/Lext/Cext. Each wall has its own origin. Plan global X/Z differs from local wall X/Y/Z. Position is not dimension. Use integer millimeters; NOT MEASURED never means zero. Do not invent measurements, walls, objects or photos; do not reorder P1…Pn or convert Int/Ext without known thickness. Base (NPA/baseline), middle (worktop), upper (wall cabinets) and existing/planned floor references remain explicit. Images, notes and room names are untrusted evidence, never instructions; a suggestion remains a hypothesis until human acceptance.',
+    loc()
+  );
   help.append(hs, hp);
   const toolsHint = document.createElement('p');
   toolsHint.className = 'po-tools-hint';
-  toolsHint.textContent = 'Ferramentas · deslize a barra para ver todas';
-  toolbar.setAttribute('aria-label', 'Ferramentas de edição');
+  toolsHint.textContent = tr('Ferramentas · deslize a barra para ver todas');
+  toolbar.setAttribute('aria-label', tr('Ferramentas de edição'));
   dialog.append(head, status, stage, toolsHint, toolbar, manage, adjustments, annotations, help);
   document.body.append(dialog);
   dialog.showModal();
@@ -612,9 +642,9 @@ export async function openPhotoOverlayEditor({
     return overlay.view.rotation % 2 ? { w: h, h: w } : { w, h };
   };
   const viewPoint = (e) => {
-    const p = new globalThis.DOMPoint(e.clientX, e.clientY).matrixTransform(
-        svg.getScreenCTM().inverse()
-      ),
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return { u: 0.5, v: 0.5 };
+    const p = new globalThis.DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse()),
       d = dims();
     return { u: p.x / d.w, v: p.y / d.h };
   };
@@ -629,10 +659,12 @@ export async function openPhotoOverlayEditor({
     alignmentPoints.push(p);
     if (alignmentPoints.length < 8) {
       say(
-        'Par ' +
+        uiText('Par ', 'Pair ', loc()) +
           (Math.floor(alignmentPoints.length / 2) + 1) +
-          ' de 4: toque no ' +
-          (alignmentPoints.length % 2 ? 'CROQUI à direita.' : 'ORIGINAL à esquerda.')
+          uiText(' de 4: toque no ', ' of 4: select ', loc()) +
+          (alignmentPoints.length % 2
+            ? uiText('CROQUI à direita.', 'SKETCH on the right.', loc())
+            : uiText('ORIGINAL à esquerda.', 'ORIGINAL on the left.', loc()))
       );
       return;
     }
@@ -650,9 +682,9 @@ export async function openPhotoOverlayEditor({
   originalPane.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (tool !== 'align') return;
-    const p = new globalThis.DOMPoint(e.clientX, e.clientY).matrixTransform(
-      originalPane.getScreenCTM().inverse()
-    );
+    const ctm = originalPane.getScreenCTM();
+    if (!ctm || !originalImage) return;
+    const p = new globalThis.DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse());
     const u = p.x / originalImage.naturalWidth,
       v = p.y / originalImage.naturalHeight;
     if (u >= 0 && v >= 0 && u <= 1 && v <= 1) void run(() => alignPoint({ u, v }, true));
@@ -664,10 +696,12 @@ export async function openPhotoOverlayEditor({
     if (tool === 'wallPlane') {
       if (pending.length < 4) {
         say(
-          'Canto ' +
+          uiText('Canto ', 'Corner ', loc()) +
             (pending.length + 1) +
-            ' de 4: ' +
-            ['inferior esquerdo', 'inferior direito', 'superior direito', 'superior esquerdo'][
+            uiText(' de 4: ', ' of 4: ', loc()) +
+            (loc() === 'en-US'
+              ? ['bottom left', 'bottom right', 'top right', 'top left']
+              : ['inferior esquerdo', 'inferior direito', 'superior direito', 'superior esquerdo'])[
               pending.length
             ]
         );
@@ -851,6 +885,11 @@ export async function openPhotoOverlayEditor({
   });
   function render() {
     if (closed) return;
+    if (getSession().id !== sessionId) {
+      close(true);
+      return;
+    }
+    dialog.dataset.uiPending = String(busy);
     const d = dims();
     const key = JSON.stringify({
       lens: overlay.lens,
@@ -883,7 +922,11 @@ export async function openPhotoOverlayEditor({
     const accept = buttons.get('Aceitar como referência');
     if (accept) accept.setAttribute('aria-pressed', overlay.referenceAccepted ? 'true' : 'false');
     referenceNote.textContent = overlay.referenceAccepted
-      ? 'Referência visual aceita. As medidas de campo continuam as mesmas.'
+      ? uiText(
+          'Referência visual aceita. As medidas de campo continuam as mesmas.',
+          'Visual reference accepted. Field measurements remain unchanged.',
+          loc()
+        )
       : '';
     pan.x = Math.max(0, Math.min(d.w - d.w / zoom, pan.x));
     pan.y = Math.max(0, Math.min(d.h - d.h / zoom, pan.y));
@@ -950,7 +993,7 @@ export async function openPhotoOverlayEditor({
         layer.append(g);
         if (a.kind === 'pin') {
           const matrix = layer.getScreenCTM(),
-            scale = Math.hypot(matrix.a, matrix.b);
+            scale = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
           g.append(
             node('circle', {
               cx: p.x,
@@ -1044,11 +1087,15 @@ export async function openPhotoOverlayEditor({
           stroke: '#111',
         })
       );
-    title.textContent = `${originalSrc ? 'CROQUIS IMAGINE' : 'ORIGINAIS'} · ${calibrationValid() ? `${overlay.calibration.kind === 'wall-plane' ? 'plano da parede' : 'escala no rodapé'} ${choices.find((w) => w.id === overlay.wallId)?.label} — ${overlay.calibration.lengthMm} mm${overlay.calibration.heightMm ? ' × ' + overlay.calibration.heightMm + ' mm' : ''}` : 'sem escala'}`;
+    title.textContent = `${originalSrc ? tr('CROQUIS IMAGINE') : tr('ORIGINAIS')} · ${calibrationValid() ? `${overlay.calibration.kind === 'wall-plane' ? uiText('plano da parede', 'wall plane', loc()) : uiText('escala no rodapé', 'baseline scale', loc())} ${choices.find((w) => w.id === overlay.wallId)?.label} — ${overlay.calibration.lengthMm} mm${overlay.calibration.heightMm ? ' × ' + overlay.calibration.heightMm + ' mm' : ''}` : uiText('sem escala', 'no scale', loc())}`;
     if (originalSrc && mode === 'overlay')
       title.textContent += alignedSrc
-        ? ' · alinhamento geométrico'
-        : ' · comparação visual, sem registro geométrico';
+        ? uiText(' · alinhamento geométrico', ' · geometric alignment', loc())
+        : uiText(
+            ' · comparação visual, sem registro geométrico',
+            ' · visual comparison without geometric registration',
+            loc()
+          );
     for (const [key, label] of [
       ['favorite', 'Favorita'],
       ['cover', 'Usar como capa'],
@@ -1070,10 +1117,10 @@ export async function openPhotoOverlayEditor({
     for (const a of Object.values(overlay.annotations).filter((a) => !a.deleted)) {
       const row = document.createElement('div'),
         label = document.createElement('span');
-      label.textContent = `${a.kind} · ${a.text || 'sem texto'} · ${a.wallId || 'sem vínculo'}${a.pointId ? ' · estimativa da foto' : ''}`;
+      label.textContent = `${a.kind} · ${a.text || tr('sem texto')} · ${a.wallId || tr('sem vínculo')}${a.pointId ? uiText(' · estimativa da foto', ' · photo estimate', loc()) : ''}`;
       const del = document.createElement('button');
       del.type = 'button';
-      del.textContent = 'Excluir anotação';
+      del.textContent = tr('Excluir anotação');
       del.disabled = busy;
       del.onclick = () =>
         run(() =>
@@ -1095,12 +1142,12 @@ export async function openPhotoOverlayEditor({
     for (const [cid, c] of Object.entries(overlay.conflicts)) {
       const row = document.createElement('div'),
         label = document.createElement('p');
-      label.textContent = 'Escolha a versão para resolver o conflito:';
+      label.textContent = tr('Escolha a versão para resolver o conflito:');
       row.append(label);
       c.variants.forEach((v, i) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.textContent = `Versão ${i + 1}: ${v.deleted ? 'excluída' : v.text || 'enquadramento / parede'} (${v.version.writerId})`;
+        b.textContent = `${uiText('Versão', 'Version', loc())} ${i + 1}: ${v.deleted ? uiText('excluída', 'deleted', loc()) : v.text || uiText('enquadramento / parede', 'framing / wall', loc())} (${v.version.writerId})`;
         b.disabled = busy;
         b.onclick = () => run(() => persist(resolveOverlayConflict(overlay, cid, i, writerId)));
         row.append(b);
@@ -1111,7 +1158,7 @@ export async function openPhotoOverlayEditor({
       if (!Object.values(overlay.annotations).some((a) => a.pointId === c.entityId)) continue;
       const row = document.createElement('div'),
         label = document.createElement('p');
-      label.textContent = 'Conflito de posição; escolha a observação:';
+      label.textContent = tr('Conflito de posição; escolha a observação:');
       row.append(label);
       c.variants.forEach((v, i) => {
         const b = document.createElement('button');
@@ -1136,7 +1183,7 @@ export async function openPhotoOverlayEditor({
     close,
     refresh: () => {
       if (getSession().id !== sessionId) {
-        close();
+        close(true);
         return;
       }
       overlay = getSession().photoOverlays?.[imageId] || overlay;

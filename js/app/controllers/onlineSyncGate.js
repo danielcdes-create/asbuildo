@@ -29,22 +29,22 @@ export function createOnlineSyncGate(run) {
       result = await inflight;
     } finally {
       inflight = null;
-    }
-    if (dirty) {
-      dirty = false;
-      const queued = waiters;
-      waiters = [];
-      const photo = includePhotoQueued;
-      includePhotoQueued = false;
-      const relaunch = syncOnlineNow({ includePhoto: photo });
-      relaunch.then(
-        (next) => {
-          for (const w of queued) w.resolve(next);
-        },
-        (err) => {
-          for (const w of queued) w.reject(err);
-        }
-      );
+      if (dirty || waiters.length > 0) {
+        dirty = false;
+        const queued = waiters;
+        waiters = [];
+        const photo = includePhotoQueued;
+        includePhotoQueued = false;
+        const relaunch = syncOnlineNow({ includePhoto: photo });
+        relaunch.then(
+          (next) => {
+            for (const w of queued) w.resolve(next);
+          },
+          (err) => {
+            for (const w of queued) w.reject(err);
+          }
+        );
+      }
     }
     return result;
   }

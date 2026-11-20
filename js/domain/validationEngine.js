@@ -6,7 +6,7 @@
  * neste arquivo até a typedef ser a fonte única (baseline NT-ASB).
  */
 
-import { DEFAULT_TOLERANCE_MM, roundMm } from './consensus.js';
+import { DEFAULT_TOLERANCE_MM, computeTripleStats, roundMm } from './consensus.js';
 import { parseUserLinear } from './units.js';
 import { DEFAULT_MATERIAL_THICKNESS_MM } from './settings.js';
 import { computeWallPlumb, evaluatePlumbPublication, isPlumbDeviationMeasureId } from './plumb.js';
@@ -14,8 +14,10 @@ import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './audit.js'
 import { parseCountableStep } from './profiles.js';
 import { normalizeSurveyScope } from './profiles.js';
 import { activeSurveyProject, projectSteps } from './surveyProjects.js';
-import { synthesizeProjectAxes } from './openingControl.js';
+import { synthesizeProjectAxes, applyFieldControls } from './openingControl.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
+import { sinkAssemblyMeasureRole } from './sinkAssembly.js';
+import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
 
 export const VALIDATION_RULESET_ID = 'NT-ASB-VALIDACAO-001';
 export const VALIDATION_RULESET_VERSION = '1.0';
@@ -132,6 +134,8 @@ export const DIAGNOSTIC_MAP = {
  */
 export function geometricRoleForMeasureId(measureId) {
   const id = String(measureId || '');
+  const sink = sinkAssemblyMeasureRole(id);
+  if (sink) return sink.geometricRole;
   // Distância à parede de referência: o vão livre é o mínimo, não a ocupação.
   if (/beam_.*_to_wall$/.test(id)) return 'clearance';
   // Vão sob o rebaixo e cantos da face inferior, antes de /ceiling_drop/.
@@ -166,7 +170,15 @@ export function geometricRoleForMeasureId(measureId) {
   if (
     /hood_\d+_(?:width|depth)$/.test(id) ||
     /fridge_\d+_(?:width|depth|height)$/.test(id) ||
-    /panel_\d+_width$/.test(id) ||
+    /washer_\d+_(?:width|depth|height)$/.test(id) ||
+    /panel_\d+_(?:width|height|depth)$/.test(id) ||
+    /pro_electrical_panel_\d+_(?:width|height|depth)$/.test(id) ||
+    /pro_(?:outlet|switch|water_point|gas_point|drain_point)_\d+_(?:width|height|depth)$/.test(
+      id
+    ) ||
+    /pro_sink_\d+_body_(?:height|depth)$/.test(id) ||
+    /pro_counter_\d+_slab_thickness$/.test(id) ||
+    /pro_ceiling_panel_\d+_drop$/.test(id) ||
     /sink_\d+_outer$/.test(id) ||
     /(?:door|window)_\d+_thickness$/.test(id) ||
     /railing_\d+_thickness$/.test(id)
@@ -206,8 +218,8 @@ export function conservativeReferenceMm(entry, role) {
   const readings = [entry?.reading1, entry?.reading2, entry?.reading3].filter(
     (v) => typeof v === 'number' && Number.isFinite(v)
   );
-  const minMm = finiteMm(entry?.minMm) ?? (readings.length ? Math.min(...readings) : null);
-  const maxMm = finiteMm(entry?.maxMm) ?? (readings.length ? Math.max(...readings) : null);
+  const minMm = readings.length ? Math.min(...readings) : finiteMm(entry?.minMm);
+  const maxMm = readings.length ? Math.max(...readings) : finiteMm(entry?.maxMm);
   if (role === 'obstacle_extent') {
     return {
       kind: 'max_observed',
@@ -290,13 +302,14 @@ export function measureLayerView(entry, measureId) {
         : limitation === 'summary_only'
           ? 'importacao_somente_resumo'
           : null;
+  const observedStats = observedCount === 3 ? computeTripleStats(r1, r2, r3) : null;
   const stats = {
     n: observedCount,
-    meanMm: finiteMm(entry?.meanMm),
-    medianMm: finiteMm(entry?.medianMm),
-    minMm: finiteMm(entry?.minMm),
-    maxMm: finiteMm(entry?.maxMm),
-    amplitudeMm: finiteMm(entry?.spreadMm) ?? amplitudeOf(r1, r2, r3),
+    meanMm: observedStats?.meanMm ?? finiteMm(entry?.meanMm),
+    medianMm: observedStats?.medianMm ?? finiteMm(entry?.medianMm),
+    minMm: observedStats?.minMm ?? finiteMm(entry?.minMm),
+    maxMm: observedStats?.maxMm ?? finiteMm(entry?.maxMm),
+    amplitudeMm: observedStats?.spreadMm ?? finiteMm(entry?.spreadMm) ?? amplitudeOf(r1, r2, r3),
   };
   const adoptionMethod = adoptionMethodOf(entry);
   const adoptedValueMm = finiteMm(entry?.adoptedValueMm) ?? finiteMm(entry?.asBuiltMm);
@@ -409,7 +422,9 @@ export function precisionGrade(combinedUncertaintyMm) {
  */
 export function evaluateRepeatRule(entry, opts = {}) {
   const criterion =
-    typeof opts.criterionMm === 'number' && opts.criterionMm >= 0
+    typeof opts.criterionMm === 'number' &&
+    Number.isFinite(opts.criterionMm) &&
+    opts.criterionMm >= 0
       ? opts.criterionMm
       : LEGACY_REPEAT_CRITERION_MM;
   const layers = measureLayerView(entry);
@@ -480,9 +495,13 @@ export function normalizeSpreadException(raw, entry) {
  * }} input
  */
 function positiveStationList(values) {
-  return (Array.isArray(values) ? values : [])
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0);
+  return (Array.isArray(values) ? values : []).filter(
+    (n) => typeof n === 'number' && Number.isFinite(n) && n > 0
+  );
+}
+
+function positiveFiniteInput(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : NaN;
 }
 
 function rectangleDiagonalMessage(status) {
@@ -496,20 +515,34 @@ function rectangleDiagonalMessage(status) {
 }
 
 export function evaluateRectangleDiagonalHypothesis(input) {
-  const widthStations = positiveStationList(input.widthStationsMm);
-  const heightStations = positiveStationList(input.heightStationsMm);
-  const widthMm = widthStations.length ? Math.min(...widthStations) : Number(input.widthMm);
-  const heightMm = heightStations.length ? Math.min(...heightStations) : Number(input.heightMm);
-  const d1Mm = Number(input.d1Mm);
-  const d2Mm = Number(input.d2Mm);
-  const hyp = Math.sqrt(widthMm * widthMm + heightMm * heightMm);
-  const worst = Math.max(Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp));
-  const pointsConfirmed = input.pointsConfirmed === true;
-  const planeConfirmed = input.planeConfirmed === true;
+  const safeInput = input && typeof input === 'object' ? input : {};
+  const widthStations = positiveStationList(safeInput.widthStationsMm);
+  const heightStations = positiveStationList(safeInput.heightStationsMm);
+  const widthMm = widthStations.length
+    ? Math.min(...widthStations)
+    : positiveFiniteInput(safeInput.widthMm);
+  const heightMm = heightStations.length
+    ? Math.min(...heightStations)
+    : positiveFiniteInput(safeInput.heightMm);
+  const d1Mm = positiveFiniteInput(safeInput.d1Mm);
+  const d2Mm = positiveFiniteInput(safeInput.d2Mm);
+  const hasDimensions =
+    Number.isFinite(widthMm) &&
+    Number.isFinite(heightMm) &&
+    Number.isFinite(d1Mm) &&
+    Number.isFinite(d2Mm);
+  const hyp = hasDimensions ? Math.sqrt(widthMm * widthMm + heightMm * heightMm) : NaN;
+  const worst = hasDimensions ? Math.max(Math.abs(d1Mm - hyp), Math.abs(d2Mm - hyp)) : NaN;
+  const pointsConfirmed = safeInput.pointsConfirmed === true;
+  const planeConfirmed = safeInput.planeConfirmed === true;
   const residualFails = Number.isFinite(worst) && worst > OPENING_DIAGONAL_SPREAD_MM;
   /** @type {RuleStatus} */
   const status =
-    pointsConfirmed && planeConfirmed ? (residualFails ? 'fail' : 'pass') : 'insufficient_data';
+    hasDimensions && pointsConfirmed && planeConfirmed
+      ? residualFails
+        ? 'fail'
+        : 'pass'
+      : 'insufficient_data';
   const deltas = {
     d1MinusHypMm: roundMm(d1Mm - hyp),
     d2MinusHypMm: roundMm(d2Mm - hyp),
@@ -545,10 +578,12 @@ export function evaluateRectangleDiagonalHypothesis(input) {
  * @param {{ sidesMm: number[], diagonalsMm: number[] }} input
  */
 export function evaluateQuadrilateralConsistency(input) {
-  const sides = (input.sidesMm || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
-  const diagonals = (input.diagonalsMm || [])
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 0);
+  const sides = (Array.isArray(input?.sidesMm) ? input.sidesMm : []).filter(
+    (n) => typeof n === 'number' && Number.isFinite(n) && n > 0
+  );
+  const diagonals = (Array.isArray(input?.diagonalsMm) ? input.diagonalsMm : []).filter(
+    (n) => typeof n === 'number' && Number.isFinite(n) && n > 0
+  );
   if (sides.length !== 4 || diagonals.length !== 2) {
     return ruleResult({
       ruleId: 'quadrilateral_consistency',
@@ -662,8 +697,9 @@ export function intersectAxisIntervals(intervals) {
   let end = Infinity;
   for (const pair of intervals) {
     if (!pair || pair.length < 2) return null;
-    const a = Math.min(Number(pair[0]), Number(pair[1]));
-    const b = Math.max(Number(pair[0]), Number(pair[1]));
+    if (typeof pair[0] !== 'number' || typeof pair[1] !== 'number') return null;
+    const a = Math.min(pair[0], pair[1]);
+    const b = Math.max(pair[0], pair[1]);
     if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
     start = Math.max(start, a);
     end = Math.min(end, b);
@@ -707,15 +743,16 @@ export function evaluateAlignedEnvelope(intervals) {
 
 /**
  * Interferência confirmada sem dimensões = pendência, sem inventar mm (T10).
- * @param {{ id?: string, confirmed?: boolean, relevant?: boolean, evidence?: string|null, widthMm?: number|null, heightMm?: number|null, depthMm?: number|null, position?: string|null }} entity
+ * @param {{ id?: string, confirmed?: boolean, relevant?: boolean, evidence?: string|null, widthMm?: number|null, heightMm?: number|null, depthMm?: number|null, position?: string|null, inputIds?: string[], missingDimensionIds?: string[] }} entity
  */
 export function evaluateInterference(entity) {
   const confirmed = entity?.confirmed === true;
   const relevant = entity?.relevant !== false;
   const hasGeometry =
-    finiteMm(entity?.widthMm) != null ||
-    finiteMm(entity?.heightMm) != null ||
-    finiteMm(entity?.depthMm) != null;
+    !entity?.missingDimensionIds?.length &&
+    (finiteMm(entity?.widthMm) != null ||
+      finiteMm(entity?.heightMm) != null ||
+      finiteMm(entity?.depthMm) != null);
   /** @type {RuleStatus} */
   let status = 'not_applicable';
   if (confirmed && relevant && !hasGeometry) status = 'fail';
@@ -724,7 +761,11 @@ export function evaluateInterference(entity) {
   return {
     ...ruleResult({
       ruleId: 'interference_geometry',
-      inputIds: [entity?.id || 'interference'],
+      inputIds: entity?.missingDimensionIds?.length
+        ? entity.missingDimensionIds
+        : entity?.inputIds?.length
+          ? entity.inputIds
+          : [entity?.id || 'interference'],
       assumptions: ['existencia_confirmada_pelo_usuario'],
       status: status === 'fail' ? 'insufficient_data' : status,
       severity: confirmed && relevant && !hasGeometry ? 'warn' : 'info',
@@ -763,19 +804,36 @@ export function listInterferencesFromSession(session) {
   for (const [id, m] of Object.entries(session?.measures || {})) {
     if (!/pipe|obstacle|shaft/.test(id)) continue;
     if (!m || m.notApplicable || m.status === 'absent') continue;
-    const already = out.some((e) => e.id === id);
-    if (already) continue;
-    out.push({
-      id,
-      confirmed: m.status === 'ok' || m.status === 'unmeasured' || m.status === 'recollect',
-      relevant: true,
-      evidence: m.evidenceRef || m.notes || null,
-      widthMm: finiteMm(m.asBuiltMm) && /width/.test(id) ? m.asBuiltMm : null,
-      heightMm: null,
-      depthMm: finiteMm(m.asBuiltMm) && /depth/.test(id) ? m.asBuiltMm : null,
-      position: m.notes || null,
-      source: 'measure',
-    });
+    const field = id.match(/_(x|y|z|width|height|depth)$/)?.[1];
+    const entityId = field ? id.slice(0, -(field.length + 1)) : id;
+    let entity = out.find((e) => e.id === entityId);
+    if (!entity) {
+      entity = {
+        id: entityId,
+        confirmed: false,
+        relevant: true,
+        evidence: m.evidenceRef || m.notes || null,
+        widthMm: null,
+        heightMm: null,
+        depthMm: null,
+        position: m.notes || null,
+        source: 'measure',
+        inputIds: [],
+        missingDimensionIds: [],
+      };
+      out.push(entity);
+    }
+    entity.confirmed ||= ['ok', 'unmeasured', 'recollect'].includes(m.status);
+    const active = publishableMeasure(session, id);
+    if (['width', 'height', 'depth'].includes(field)) {
+      entity.inputIds = [...(entity.inputIds || []), id];
+      if (active) {
+        entity[`${field}Mm`] =
+          conservativeReferenceMm(active, 'obstacle_extent').valueMm ?? finiteMm(active.asBuiltMm);
+      } else if (['unmeasured', 'recollect'].includes(m.status)) {
+        entity.missingDimensionIds = [...(entity.missingDimensionIds || []), id];
+      }
+    }
   }
   for (const run of Array.isArray(session?.pipeRuns) ? session.pipeRuns : []) {
     if (!run?.points || run.points.length < 2) continue;
@@ -947,8 +1005,7 @@ export function evaluateProcessStates(session, rules) {
  * @param {object} session
  */
 export function canApproveTechnicalReview(session) {
-  const evaluation =
-    typeof session?.__evaluation === 'object' ? session.__evaluation : evaluateSession(session);
+  const evaluation = evaluateSession(session);
   return {
     ok: evaluation.process.canApprove === true,
     reason: evaluation.process.canApprove ? null : 'critical_pending',
@@ -1008,6 +1065,21 @@ export function collectRuleResults(session) {
   for (const [id, entry] of Object.entries(measures)) {
     if (!entry || entry.notApplicable || entry.status === 'absent' || entry.status === 'later')
       continue;
+    if (entry.evidenceIssues?.length) {
+      rules.push(
+        ruleResult({
+          ruleId: 'observation_consistency',
+          inputIds: [id],
+          assumptions: [],
+          status: 'fail',
+          severity: 'error',
+          criterion: 'estatísticas e adoção correspondem às leituras',
+          criterionSource: 'NT-ASB-VALIDACAO-001 R01/R03',
+          message: `Evidência inconsistente: ${entry.evidenceIssues.join('; ')}. Leituras preservadas para conferência.`,
+          nextAction: 'conferir_observacoes_e_adocao',
+        })
+      );
+    }
     if (entry.sampleMode !== 'spatial') {
       const repeat = evaluateRepeatRule(entry, {
         criterionMm: session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
@@ -1179,6 +1251,7 @@ export function existingSemanticSections(session) {
  * @param {object} session
  */
 export function evaluateSession(session) {
+  session = applyFieldControls(withPublicationMeasures(session));
   const rules = collectRuleResults(session);
   const process = evaluateProcessStates(session, rules);
   const quantities = reportedQuantities(session);

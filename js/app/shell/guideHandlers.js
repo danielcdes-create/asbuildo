@@ -1,8 +1,8 @@
+// @ts-check
 import { formatLinear } from '../../domain/units.js';
 import { formatSafeReadingLine } from '../../domain/export.js';
 import { proWallForMeasure } from '../../domain/proSequence.js';
 import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
-// @ts-check
 /**
  * Guia de medidas: render da etapa + handlers DOM.
  */
@@ -45,6 +45,7 @@ import {
 } from '../../domain/profiles.js';
 import { formatWorkUnitInput, parseUserLinear } from '../../domain/units.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
+import { LEGACY_REPEAT_CRITERION_MM } from '../../domain/validationEngine.js';
 import { sampleModeForMeasureId } from '../../domain/sampleStrategy.js';
 import {
   renderGuideStage,
@@ -53,6 +54,12 @@ import {
 } from '../../ui/guideView.js';
 import { renderFreeGuideList } from '../../ui/freeGuideView.js';
 import { renderProGuideView } from '../../ui/proGuideView.js';
+import { renderFocusedProWallView } from '../../ui/focusedProWallView.js';
+import {
+  activeSurveyProject,
+  beginSurveyProject,
+  isRealSurveyProject,
+} from '../../domain/surveyProjects.js';
 import {
   walkProSequence,
   isProSequenceItemStepId,
@@ -61,6 +68,7 @@ import {
   wallForDetailStep,
 } from '../../domain/proSequence.js';
 import { t, tMeasureLabel, tAxisWord } from '../../domain/i18n.js';
+import { systemText, uiText } from '../../domain/uiSystemText.js';
 import { SURVEYOR_NAME_MAX, clampSurveyText } from '../../domain/textLimits.js';
 import { allowsSignedMeasure, isCustomMeasureId } from '../../domain/measureIds.js';
 import { naReasonNote } from '../../domain/measureField.js';
@@ -138,11 +146,25 @@ export function createGuideHandlers(api) {
       box.classList.remove('absent-box');
       box.classList.add('recollect');
       box.innerHTML =
-        '<div class="value">NÃO MEDIDO</div><p>' +
+        '<div class="value">' +
+        escapeHtml(systemText('NÃO MEDIDO', loc)) +
+        '</div><p>' +
         escapeHtml(entry.unmeasuredReason || '') +
-        '</p><p>Evidência: ' +
-        escapeHtml(entry.evidenceRef || 'Foto anexada nesta etapa') +
-        '</p><p>Restrição registrada. A medida permanece pendente.</p>';
+        '</p><p>' +
+        escapeHtml(uiText('Evidência: ', 'Evidence: ', loc)) +
+        escapeHtml(
+          entry.evidenceRef ||
+            uiText('Foto anexada nesta etapa', 'Photo attached to this step', loc)
+        ) +
+        '</p><p>' +
+        escapeHtml(
+          uiText(
+            'Restrição registrada. A medida permanece pendente.',
+            'Restriction recorded. The measurement remains pending.',
+            loc
+          )
+        ) +
+        '</p>';
       return;
     }
     if (entry.notApplicable || entry.status === 'absent') {
@@ -173,7 +195,10 @@ export function createGuideHandlers(api) {
       const body = spatialRecollect
         ? t('guide.final.recollectSpatial', loc)
         : t('guide.final.recollectBody', loc, {
-            tol: String(s.settings.toleranceMm),
+            tol: String(
+              entry.acquisitionCriterion?.toleranceMm ??
+                resolveSpreadToleranceMm(s.toleranceMm, entry.instrument)
+            ),
           });
       box.innerHTML = `<div class="value">${escapeHtml(t('guide.final.recollectTitle', loc))}</div>
       <div>${escapeHtml(body)}${escapeHtml(band)}</div>`;
@@ -208,6 +233,25 @@ export function createGuideHandlers(api) {
       <div><strong>${escapeHtml(t('guide.final.stats', loc))}</strong> ${escapeHtml(formatTripleStats(entry, s.settings))}</div>
       ${spatialNote}`;
     }
+    if (entry.sampleMode !== 'spatial' && entry.spreadMm != null) {
+      const tolerance =
+        entry.acquisitionCriterion?.toleranceMm ??
+        resolveSpreadToleranceMm(s.toleranceMm, entry.instrument);
+      const acquisition = t('review.acquisition', loc, {
+        tol: String(tolerance),
+        instrument: uiText(
+          entry.instrument === 'tape' ? 'trena' : 'instrumento registrado',
+          entry.instrument === 'tape' ? 'tape measure' : 'recorded instrument',
+          loc
+        ),
+      });
+      const verification = t('review.legacyCriterion', loc, {
+        tol: String(LEGACY_REPEAT_CRITERION_MM),
+      });
+      box.innerHTML += `<p class="help-rule technical-criteria-guide">${escapeHtml(acquisition)}<br>${escapeHtml(verification)}</p>`;
+      if (entry.spreadMm > LEGACY_REPEAT_CRITERION_MM)
+        box.innerHTML += `<p class="help-rule">${escapeHtml(t('review.repeatFail', loc, { spread: String(entry.spreadMm) }))}</p>`;
+    }
   }
 
   function renderGuideStep() {
@@ -224,14 +268,14 @@ export function createGuideHandlers(api) {
     // é sequencial nem tem tamanho fixo) — computado ANTES de renderGuideStage
     // pra usar session.currentStepId já correto (setado por quem navegou
     // até aqui, mesma premissa de hideStepNav abaixo).
-    const isPro = session.guideViewMode === 'pro';
+    const roomWalk = activeSurveyProject(session).kind === 'room';
     const proQueue = store.getState().proActiveCreationQueue;
     const proFieldPosition =
-      isPro && session.currentStepId
+      roomWalk && session.currentStepId
         ? proFieldPositionForStep(session, session.currentStepId)
         : null;
     const proActiveChain =
-      isPro && Array.isArray(proQueue) && proQueue[0] === session.currentStepId;
+      roomWalk && Array.isArray(proQueue) && proQueue[0] === session.currentStepId;
     const out = renderGuideStage({
       $,
       session,
@@ -247,8 +291,7 @@ export function createGuideHandlers(api) {
       // acabou de usar. Some nesses casos; no Guiado continua normal. Modo
       // Profissional entra aqui também (achado P0-4 da auditoria de UX): as
       // faixas do catálogo estático não fazem sentido pra sequência livre.
-      hideStepNav:
-        (session.guideViewMode !== 'pro' && store.getState().guideListSubview === 'form') || isPro,
+      hideStepNav: true,
       proFieldPosition,
       proActiveChain,
       proNextFieldTitle:
@@ -382,59 +425,55 @@ export function createGuideHandlers(api) {
   }
 
   /**
-   * Dispatcher do painel do guia: decide entre lista livre (Modo Livre),
-   * builder sequencial (Modo Profissional) ou formulário de etapa de sempre
-   * (wizard, ou lista/pro com subview 'form' — uma linha/campo foi tocado).
-   * Chamado por setStageVisibility() e por qualquer ação que troque entre
-   * as sub-telas; renderGuideStep() continua fazendo só o formulário, sem
-   * saber que Modo Livre/Profissional existem.
-   *
-   * Modo Profissional NÃO tem troca em runtime pro Guiado/Lista livre (o
-   * percurso livre não cabe no catálogo fixo dos outros 2 modos — decisão
-   * de produto confirmada) — o segmented-control fica escondido por
-   * completo, não só desabilitado.
+   * Painel da coleta. O cômodo usa o percurso profissional mais os pontos
+   * que não são parede/vão. A parede avulsa usa a vista do trecho. Nicho,
+   * pia, cortina e persiana usam a lista de três leituras do próprio projeto.
+   * Não há seletor de modo.
    */
   function renderGuidePanel() {
     guide.restoreStepIndex();
     const session = getSession();
-    const mode = session.guideViewMode === 'pro' ? 'pro' : 'list';
+    const kind = activeSurveyProject(session).kind;
+    const focusedWall = kind === 'wall';
+    const catalogFocus = kind !== 'room' && kind !== 'wall';
     const subview = store.getState().guideListSubview === 'form' ? 'form' : 'menu';
-    const showList = mode === 'list' && subview === 'menu';
-    const showPro = mode === 'pro' && subview === 'menu';
-    const inListForm = mode === 'list' && subview === 'form';
-    const inProForm = mode === 'pro' && subview === 'form';
+    const showRoom = kind === 'room' && subview === 'menu';
+    const showWall = focusedWall && subview === 'menu';
+    const showCatalog = catalogFocus && subview === 'menu';
+    const showMenu = showRoom || showWall || showCatalog;
+    const inForm = subview === 'form';
+    const inRoomForm = kind === 'room' && inForm;
+    const inWallForm = focusedWall && inForm;
 
-    $('guide-mode-toggle-wrap')?.classList.add('hidden');
-    $('guide-mode-toggle-wrap')?.setAttribute('hidden', '');
-
-    // Chip "Modo Profissional" no cabeçalho — único indicador de modo que
-    // sobra quando o segmented-control é escondido (achado P3-1 da
-    // auditoria de UX: nada na tela dizia em que modo o guia estava).
+    const modeToggle = $('guide-mode-toggle-wrap');
+    if (modeToggle) {
+      modeToggle.classList.add('hidden');
+      modeToggle.hidden = true;
+      modeToggle.innerHTML = '';
+    }
     const modeBadge = $('guide-mode-badge');
     if (modeBadge) {
-      modeBadge.classList.toggle('hidden', mode !== 'pro');
-      if (mode === 'pro') modeBadge.textContent = 'Modo Profissional';
+      modeBadge.classList.add('hidden');
+      modeBadge.hidden = true;
+      modeBadge.textContent = '';
     }
 
-    // Modo Profissional mostra a lista não-posicional reaproveitada
-    // (segurança, pé-direito padrão, pilar, MEP, acabamentos, extras) JUNTO
-    // com o builder sequencial — não em vez dele. O builder cobre só o que
-    // é posicional (paredes/aberturas hospedadas), já filtrado fora da
-    // lista reaproveitada (isProSequenceItemStepId).
-    $('pro-other-measures-heading')?.classList.toggle('hidden', !showPro);
-    $('free-guide-prerequisites')?.classList.toggle('hidden', !(showList || showPro));
-    $('free-guide-list')?.classList.toggle('hidden', !(showList || showPro));
-    $('pro-guide-view')?.classList.toggle('hidden', !showPro);
-    $('guide-step-view')?.classList.toggle('hidden', showList || showPro);
+    // O cômodo mostra a lista não-posicional junto do percurso. Parede
+    // avulsa e projeto focado não montam o perímetro do ambiente.
+    $('pro-other-measures-heading')?.classList.toggle('hidden', !showRoom);
+    $('free-guide-prerequisites')?.classList.toggle('hidden', !(showRoom || showCatalog));
+    $('free-guide-list')?.classList.toggle('hidden', !(showRoom || showCatalog));
+    $('pro-guide-view')?.classList.toggle('hidden', !(showRoom || showWall));
+    $('guide-step-view')?.classList.toggle('hidden', showMenu);
 
     // Barra fixa do Modo Profissional (#pro-action-bar) — só aparece no
     // menu do builder e nunca junto de um picker aberto (a única ação
     // válida ali é responder o picker) nem junto de #field-action-bar
     // (achado P0-1 da auditoria de UX: os 3 botões viviam dentro do fluxo
     // normal, a até 4 telas de rolagem com a timeline cheia).
-    const pendingAction = store.getState().proPendingAction;
-    $('panel-guide')?.classList.toggle('pro-wall-context', showPro && Boolean(pendingAction));
-    const showProActionBar = showPro && !pendingAction;
+    const pendingAction = showRoom ? store.getState().proPendingAction : null;
+    $('panel-guide')?.classList.toggle('pro-wall-context', showRoom && Boolean(pendingAction));
+    const showProActionBar = showRoom && !pendingAction;
     const proActionBar = $('pro-action-bar');
     proActionBar?.classList.toggle('hidden', !showProActionBar);
     if (showProActionBar) {
@@ -483,32 +522,34 @@ export function createGuideHandlers(api) {
     // aparecer na tela. Escondidos em QUALQUER sub-tela do modo Lista
     // livre/Profissional, não só na de formulário — nos dois não existe
     // "próxima etapa" linear que faça sentido.
-    $('btn-prev')?.classList.toggle('hidden', mode === 'list' || mode === 'pro');
-    $('btn-next')?.classList.toggle('hidden', mode === 'list' || mode === 'pro');
-    // Chevrons ‹ › da barra de polegar também navegavam o array ESTÁTICO
-    // inteiro em modo pro (achado P0-3 da auditoria de UX: 6 toques em ‹ a
-    // partir de "Parede 4" levavam até "Soleira 1", abandonando a fila de
-    // criação em silêncio) — em modo pro não existe "etapa anterior/
-    // próxima" linear, então somem junto com btn-prev/btn-next.
-    $('btn-field-prev')?.classList.toggle('hidden', mode === 'pro');
-    $('btn-field-next')?.classList.toggle('hidden', mode === 'pro');
+    $('btn-prev')?.classList.add('hidden');
+    $('btn-next')?.classList.add('hidden');
+    // Chevrons do percurso e da parede avulsa não existem. No projeto
+    // focado (nicho, pia, cortina, persiana) a lista ainda avança o campo.
+    const hideFieldChevrons = kind === 'room' || kind === 'wall';
+    $('btn-field-prev')?.classList.toggle('hidden', hideFieldChevrons);
+    $('btn-field-next')?.classList.toggle('hidden', hideFieldChevrons);
     const backBtn = $('btn-back-to-list');
-    backBtn?.classList.toggle('hidden', !(inListForm || inProForm));
-    const ownerWall = inProForm ? proWallForMeasure(session, session.currentStepId) : null;
+    backBtn?.classList.toggle('hidden', !inForm);
+    const ownerWall = inRoomForm ? proWallForMeasure(session, session.currentStepId) : null;
     if (backBtn)
       backBtn.textContent = ownerWall
         ? '◀ Voltar à Parede ' + ownerWall.order
-        : inProForm
-          ? '◀ Voltar à sequência'
-          : '◀ Voltar à lista';
+        : inWallForm
+          ? locale() === 'en-US'
+            ? '◀ Back to this wall'
+            : '◀ Voltar à parede avulsa'
+          : inRoomForm
+            ? '◀ Voltar à sequência'
+            : '◀ Voltar à lista';
     const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
     const wallExtra = currentForExtra ? wallForDetailStep(session, currentForExtra.id) : null;
-    $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inProForm && wallExtra));
+    $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inRoomForm && wallExtra));
     const advanceBtn = /** @type {HTMLButtonElement|null} */ ($('btn-advance-sequence'));
-    advanceBtn?.classList.toggle('hidden', !(inListForm || inProForm));
-    if (advanceBtn && (inListForm || inProForm)) {
+    advanceBtn?.classList.toggle('hidden', !inForm);
+    if (advanceBtn && inForm) {
       const loc = locale();
-      advanceBtn.textContent = inProForm
+      advanceBtn.textContent = inRoomForm
         ? t('guide.nav.advanceSequence', loc)
         : t('guide.nav.advanceList', loc);
       const current = stepsForSession(session)[store.getState().stepIndex];
@@ -520,10 +561,9 @@ export function createGuideHandlers(api) {
     // cálculo de "última etapa do Guiado" (achado #4) fica em
     // renderGuideStep(), chamado abaixo no branch de formulário, que roda
     // de novo com o stepIndex já correto.
-    if (showList || showPro) $('btn-to-review')?.classList.remove('hidden');
+    if (showMenu) $('btn-to-review')?.classList.remove('hidden');
 
-    if (showList) {
-      // Menu da lista: sem formulário — esconde barra de polegar.
+    if (showCatalog) {
       setFieldActionBarVisible(false);
       renderFreeGuideList({
         $,
@@ -537,7 +577,17 @@ export function createGuideHandlers(api) {
         onAddElement: onAddElementDom,
         onPresenceYes: onPresenceYesDom,
       });
-    } else if (showPro) {
+    } else if (showWall) {
+      setFieldActionBarVisible(false);
+      renderFocusedProWallView({
+        $,
+        session,
+        escapeHtml,
+        fmt,
+        onOpenMeasure: onOpenStepFromList,
+        onReview: goToReviewDom,
+      });
+    } else if (showRoom) {
       setFieldActionBarVisible(false);
       renderFreeGuideList({
         $,
@@ -884,7 +934,9 @@ export function createGuideHandlers(api) {
     if (prepareLeaveMeasure().blocked) return;
     const session = getSession();
     const wall =
-      session.guideViewMode === 'pro' ? proWallForMeasure(session, session.currentStepId) : null;
+      activeSurveyProject(session).kind === 'room'
+        ? proWallForMeasure(session, session.currentStepId)
+        : null;
     store.setState({
       guideListSubview: 'menu',
       proActiveCreationQueue: null,
@@ -1102,7 +1154,7 @@ export function createGuideHandlers(api) {
     showVoiceConfirmUi(false);
     const msg = $('voice-reading-msg');
     if (msg) {
-      msg.textContent = 'Leitura por voz cancelada — nada foi gravado.';
+      msg.textContent = systemText('Leitura por voz cancelada — nada foi gravado.', locale());
       msg.classList.remove('hidden');
     }
   }
@@ -1134,7 +1186,11 @@ export function createGuideHandlers(api) {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     }
     if (msg) {
-      msg.textContent = `Leitura confirmada: ${hit.fieldText} (${fmt(hit.mm)}).`;
+      msg.textContent = uiText(
+        `Leitura confirmada: ${hit.fieldText} (${fmt(hit.mm)}).`,
+        `Reading confirmed: ${hit.fieldText} (${fmt(hit.mm)}).`,
+        locale()
+      );
       msg.classList.remove('hidden');
     }
   }
@@ -1167,12 +1223,15 @@ export function createGuideHandlers(api) {
     const msg = $('voice-reading-msg');
     const showVoiceMsg = (text) => {
       if (!msg || !current()) return;
-      msg.textContent = text;
+      msg.textContent = systemText(text, locale());
       msg.classList.remove('hidden');
     };
     if (!hasVoiceCloudConsent()) {
       const ok = window.confirm(
-        'O reconhecimento de voz do Chrome envia o áudio à nuvem Google. Continuar?'
+        systemText(
+          'O reconhecimento de voz do Chrome envia o áudio à nuvem Google. Continuar?',
+          locale()
+        )
       );
       if (!ok) {
         showVoiceMsg('Voz cancelada — o áudio não sai do aparelho sem este consentimento.');
@@ -1198,7 +1257,7 @@ export function createGuideHandlers(api) {
       return;
     }
     activeVoiceRecognition = rec;
-    rec.lang = 'pt-BR';
+    rec.lang = locale() === 'en-US' ? 'en-US' : 'pt-BR';
     rec.interimResults = false;
     rec.maxAlternatives = 3;
     const btn = $('btn-voice-reading');
@@ -1248,13 +1307,23 @@ export function createGuideHandlers(api) {
         }
       }
       if (!hit) {
-        showVoiceMsg(`Não entendi “${alts[0] || ''}” como medida — fale só o número.`);
+        showVoiceMsg(
+          uiText(
+            `Não entendi “${alts[0] || ''}” como medida — fale só o número.`,
+            `Could not understand “${alts[0] || ''}” as a measure — say only the number.`,
+            locale()
+          )
+        );
         return;
       }
       pendingVoiceHit = { mm: hit.mm, fieldText: hit.fieldText };
       showVoiceConfirmUi(true);
       showVoiceMsg(
-        `Entendi ${fmt(hit.mm)} (${hit.fieldText}). Confirme para gravar na leitura vazia.`
+        uiText(
+          `Entendi ${fmt(hit.mm)} (${hit.fieldText}). Confirme para gravar na leitura vazia.`,
+          `Recognized ${fmt(hit.mm)} (${hit.fieldText}). Confirm to fill the empty reading.`,
+          locale()
+        )
       );
     };
     try {
@@ -1270,6 +1339,7 @@ export function createGuideHandlers(api) {
 
   let laserBusy = false;
   let laserListening = false;
+  let laserIntent = 0;
   /** @type {null | (() => void)} */
   let laserUnsub = null;
   /** @type {null | (() => void)} */
@@ -1358,6 +1428,7 @@ export function createGuideHandlers(api) {
     ) {
       lastCollectPinKey = '';
       voiceContextRevision++;
+      if (a.id !== b.id) stopLaserListen();
       pendingVoiceHit = null;
       showVoiceConfirmUi(false);
       const rec = activeVoiceRecognition;
@@ -1453,7 +1524,7 @@ export function createGuideHandlers(api) {
   function showLaserMsg(text) {
     const msg = $('laser-reading-msg');
     if (!msg) return;
-    msg.textContent = text;
+    msg.textContent = systemText(text, locale());
     msg.classList.remove('hidden');
   }
 
@@ -1461,12 +1532,15 @@ export function createGuideHandlers(api) {
     laserListening = on;
     const btn = $('btn-laser-reading');
     btn?.setAttribute('aria-pressed', String(on));
-    if (btn) btn.textContent = on ? '📡 Trena · ligada' : '📡 Trena';
+    if (btn) btn.textContent = systemText(on ? '📡 Trena · ligada' : '📡 Trena', locale());
   }
 
   function stopLaserListen() {
+    laserIntent++;
     laserUnsub?.();
     laserUnsub = null;
+    laserStateUnsub?.();
+    laserStateUnsub = null;
     setLaserListeningUi(false);
   }
 
@@ -1609,12 +1683,17 @@ export function createGuideHandlers(api) {
       return;
     }
     laserBusy = true;
+    const intent = ++laserIntent;
+    const sessionId = getSession().id;
+    const isCurrent = () =>
+      laserIntent === intent && laserListening && getSession().id === sessionId;
     setLaserListeningUi(true);
     try {
       const already = Boolean(laser.isConnected?.());
       if (!already) {
         showLaserMsg('Buscando chaves da trena…');
         const creds = await laser.resolveCredentials();
+        if (!isCurrent()) return;
         if (!creds) {
           stopLaserListen();
           const pasted =
@@ -1636,6 +1715,7 @@ export function createGuideHandlers(api) {
         }
         showLaserMsg('Conectando… aceite o pareamento no Chrome e deixe a trena ligada (LINK).');
         await laser.connect(creds);
+        if (!isCurrent()) return;
       }
       if (typeof laser.onDisconnected === 'function' && !laserDisconnectUnsub) {
         laserDisconnectUnsub = laser.onDisconnected(() => {
@@ -1649,6 +1729,7 @@ export function createGuideHandlers(api) {
       if (typeof laser.subscribeMeasures !== 'function') {
         showLaserMsg('Conectado. Aperte MEASURE na trena.');
         const reading = await laser.waitForMeasure({ timeoutMs: 90000 });
+        if (!isCurrent()) return;
         applyLaserReading(reading);
         stopLaserListen();
         return;
@@ -1664,9 +1745,12 @@ export function createGuideHandlers(api) {
             laser.getCapabilities?.().triggerSingleMeasure === 'verified'
           );
       });
-      laserUnsub = laser.subscribeMeasures(applyLaserReading);
+      laserUnsub = laser.subscribeMeasures((reading) => {
+        if (isCurrent()) applyLaserReading(reading);
+      });
       showLaserMsg('Trena ligada. Aperte MEASURE — as 3 leituras entram sozinhas.');
     } catch (err) {
+      if (!isCurrent()) return;
       stopLaserListen();
       const text = err instanceof Error ? err.message : String(err);
       if (/User cancelled|cancelled|NotFound/i.test(text)) {
@@ -1734,8 +1818,13 @@ export function createGuideHandlers(api) {
     if (!r?.ok || !r?.result?.ok) return;
     fieldConfirmGuard.markAdvanced();
     try {
-      const mode = getSession().guideViewMode;
-      if (mode === 'pro') {
+      const kind = activeSurveyProject(getSession()).kind;
+      if (kind === 'wall') {
+        if (advanceToNextCollectable(step.id)) return;
+        onBackToListDom();
+        return;
+      }
+      if (kind === 'room') {
         // Fila de criação (parede/abertura nova) e picker de giro continuam
         // no controller. Fora disso, avança à próxima coleta — não devolve
         // ao menu da sequência (era preciso "Voltar" só para abrir o próximo).
@@ -1918,7 +2007,9 @@ export function createGuideHandlers(api) {
       acquisition: {
         schemaVersion: 1,
         collectionRevisionId: 'mrev_' + globalThis.crypto.randomUUID(),
-        sampleMode: previous.acquisition?.sampleMode || 'repeat',
+        sampleMode:
+          /** @type {{ sampleMode?: string }|null|undefined} */ (previous.acquisition)
+            ?.sampleMode || 'repeat',
         samples: [],
       },
       reading1: null,
@@ -2275,7 +2366,9 @@ export function createGuideHandlers(api) {
       }
     }
     const saveResult = onSaveMeasureDom();
-    return { blocked: ['missing_custom_label', 'storage_failed'].includes(saveResult?.reason) };
+    return {
+      blocked: ['missing_custom_label', 'storage_failed'].includes(saveResult?.reason || ''),
+    };
   }
 
   /**
@@ -2346,7 +2439,9 @@ export function createGuideHandlers(api) {
       ),
       roomType: session.surveyScope.profileId,
     };
-    const result = advanceFromIntake(session);
+    const result = advanceFromIntake(
+      isRealSurveyProject(session) ? session : beginSurveyProject(session, 'room')
+    );
     const err = $('intake-error');
     if (!result.ok) {
       if (err) {

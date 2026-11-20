@@ -6,21 +6,19 @@
 import { computeFloorLevelness } from './plumb.js';
 import { ROOM_DIM_ORDERS } from './settings.js';
 import { wallQuantity } from './profiles.js';
+import { publishableMeasure } from './measureAvailability.js';
 
 /**
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{ id: string, mm: number, label: string }[]}
  */
 export function listWallAsBuiltForSuggest(session) {
-  const measures = session?.measures || {};
   /** @type {{ id: string, mm: number, label: string }[]} */
   const out = [];
   for (let n = 1; n <= 6; n++) {
     const id = `wall_${n}_length`;
-    const m = measures[id];
-    if (!m || m.notApplicable || m.status === 'absent') continue;
-    if (m.asBuiltMm == null || !Number.isFinite(m.asBuiltMm) || m.asBuiltMm <= 0) continue;
-    if (m.needsRecollect) continue;
+    const m = publishableMeasure(session, id);
+    if (!m || m.asBuiltMm == null || !Number.isFinite(m.asBuiltMm) || m.asBuiltMm <= 0) continue;
     out.push({
       id,
       mm: m.asBuiltMm,
@@ -147,15 +145,15 @@ export function deriveRoomExtents(session) {
   let heightMm = null;
   /** @type {string|undefined} */
   let heightSrc;
-  const center = measures.ceiling_center;
-  if (center?.asBuiltMm != null && !center.needsRecollect) {
+  const center = publishableMeasure(session, 'ceiling_center');
+  if (center?.asBuiltMm != null && Number.isFinite(center.asBuiltMm) && center.asBuiltMm > 0) {
     heightMm = center.asBuiltMm;
     heightSrc = 'ceiling_center';
   } else {
     for (let n = 1; n <= 6; n++) {
       const id = `ceiling_corner_${n}`;
-      const m = measures[id];
-      if (m?.asBuiltMm != null && !m.needsRecollect) {
+      const m = publishableMeasure(session, id);
+      if (m?.asBuiltMm != null && Number.isFinite(m.asBuiltMm) && m.asBuiltMm > 0) {
         heightMm = m.asBuiltMm;
         heightSrc = id;
         break;

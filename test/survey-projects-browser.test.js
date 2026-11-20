@@ -44,15 +44,20 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.click('#scope-extent-work');
     assert.match(await page.locator('label[for="room-name"]').textContent(), /desta coleta/);
     await page.click('#scope-extent-room');
-    assert.equal(await page.locator('#survey-project-objective').isVisible(), true);
+    assert.equal(await page.locator('#survey-project-objective').count(), 0);
     assert.equal(await page.locator('#survey-project-select').isVisible(), false);
-    await page.selectOption('#survey-project-objective', 'curtain');
+    await page.selectOption('#survey-project-kind', 'curtain');
+    await page.click('#survey-project-add');
     assert.equal(await page.locator('#survey-project-name').inputValue(), 'Cortina de tecido');
     await page.fill('#survey-project-name', 'Cortina da suíte');
     await page.selectOption('#survey-project-ceiling', 'recess');
     await page.selectOption('#survey-project-mounting', 'ceiling');
-    await page.locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]').click();
-    await page.locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]').click();
+    await page
+      .locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]')
+      .click();
+    await page
+      .locator('[data-count-target="survey-project-obstacles"][data-count-delta="1"]')
+      .click();
     const id = await page.locator('#survey-project-select').inputValue();
     assert.notEqual(id, 'whole');
     assert.equal(await page.locator('#whole-room-scope').isVisible(), false);
@@ -76,7 +81,11 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.click('#btn-field-confirm');
     await page.waitForTimeout(600);
     await page.click('#badge-intake');
-    await page.locator('.survey-project-open[data-project-id="whole"]').click();
+    await page.locator('#survey-project-create').evaluate((element) => {
+      element.open = true;
+    });
+    await page.selectOption('#survey-project-kind', 'room');
+    await page.click('#survey-project-add');
     await page.locator(`.survey-project-open[data-project-id="${id}"]`).click();
     assert.equal(await page.locator('#survey-project-ceiling').inputValue(), 'recess');
     await page.reload();
@@ -141,7 +150,9 @@ test('Novo cômodo already asks for the survey purpose on the first project', as
     await page.waitForSelector('#new-env-dialog:not(.hidden)');
     await page.fill('#new-env-name', 'Suíte');
     await page.selectOption('#new-env-kind', 'niche');
-    assert.equal(await page.locator('#new-env-mode-pro').isDisabled(), true);
+    assert.equal(await page.locator('#new-env-mode-fieldset').count(), 0);
+    assert.equal(await page.locator('#new-env-mode-pro').count(), 0);
+    assert.equal(await page.locator('#new-env-kind').isVisible(), true);
     await page.click('#btn-new-env-confirm');
     await page.waitForSelector('#panel-intake:not(.hidden)');
     assert.match(await page.locator('#survey-project-kind-readonly').innerText(), /guarda-roupa/i);

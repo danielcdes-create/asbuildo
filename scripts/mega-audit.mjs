@@ -42,6 +42,7 @@ import { exportHumanReport, exportCadBimJson } from '../js/domain/export.js';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runRecoveryContractChecks } from './recovery-contracts.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SAFE_PNG_DATA_URL =
@@ -306,6 +307,9 @@ if (!/escapeHtml\(e\.title\)/.test(app)) fail('library title not escaped');
 if (!/escapeHtml\(entry\.notes\)/.test(uiShell)) warn('entry.notes escape check weak');
 
 // report
+for (const result of await runRecoveryContractChecks()) {
+  if (!result.ok) fail(`recovery ${result.name}: ${result.detail}`);
+}
 const fails = F.filter((x) => x.sev === 'FAIL');
 const warns = F.filter((x) => x.sev === 'WARN');
 const infos = F.filter((x) => x.sev === 'INFO');

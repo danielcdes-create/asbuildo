@@ -11,6 +11,7 @@ import {
 } from '../js/domain/session.js';
 import { exportDxfR12 } from '../js/domain/export.js';
 import { buildFloorPlanLayout } from '../js/domain/floorPlanLayout.js';
+import { addSurveyProject, projectMeasureId } from '../js/domain/surveyProjects.js';
 import {
   addProWall,
   addProOpening,
@@ -132,5 +133,30 @@ describe('DXF-PLANTA — LINE à escala', () => {
     assert.equal(lineCount(dxf), 0);
     assert.match(dxf, /TEXT/);
     assert.match(dxf, /ceiling_1/);
+  });
+
+  it('parede avulsa Pro exporta sua geometria e preserva o percurso do projeto irmão', () => {
+    let s = setGuideViewMode(createSession(), 'pro');
+    const roomWall = addProWall(s);
+    s = recordTripleMeasure(
+      roomWall.session,
+      roomWall.item.lengthMeasureId,
+      9000,
+      9000,
+      9000
+    ).session;
+    const sequence = globalThis.structuredClone(s.proSequence);
+    s = setGuideViewMode(addSurveyProject(s, { kind: 'wall', name: 'Parede da cabeceira' }), 'pro');
+    const widthId = projectMeasureId(s.activeProjectId, 'width_1');
+    s = recordTripleMeasure(s, widthId, 3000, 3000, 3000).session;
+    const layout = buildFloorPlanLayout(s);
+    assert.equal(layout.ok, true);
+    assert.ok(layout.walls.length > 0);
+    const dxf = exportDxfR12(s, [{ id: widthId, kind: 'measure', title: 'Largura da parede' }]);
+    assert.equal(lineCount(dxf), layout.walls.length);
+    assert.match(dxf, /\n11\n3000\n21\n0\n/);
+    assert.doesNotMatch(dxf, /9000/);
+    assert.deepEqual(s.proSequence, sequence);
+    assert.equal(s.measures[roomWall.item.lengthMeasureId].asBuiltMm, 9000);
   });
 });

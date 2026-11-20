@@ -7,9 +7,75 @@ import { serializeLocalMedia, restoreLocalMedia } from './localMediaCodec.js';
 import { hydrateSession } from './session.js';
 import { leanMirrorSession, countFilledMeasures } from './sessionLibrary.js';
 import { resolveRoomName } from './sessionStages.js';
+import { checkDeletionKeys } from './sessionSync.js';
 
 export const SNAPSHOTS_KEY = 'asbuildo_snapshots_v1';
 export const MAX_SNAPSHOTS = 8;
+export const DELETED_SNAPSHOTS_KEY = 'asbuildo_snapshot_deleted_v1';
+export const PENDING_DELETED_SNAPSHOTS_KEY = 'asbuildo_snapshot_pending_deletions_v1';
+export function checkSnapshotDeletionState(store) {
+  const local = resolveStore(store);
+  const state = checkDeletionKeys(local, DELETED_SNAPSHOTS_KEY, PENDING_DELETED_SNAPSHOTS_KEY);
+  if (!state.ok) return state;
+  try {
+    const raw = local?.getItem(SNAPSHOTS_KEY);
+    if (raw === null || raw === undefined) return state;
+    const history = restoreLocalMedia(JSON.parse(raw));
+    if (
+      !history ||
+      typeof history !== 'object' ||
+      !Array.isArray(history.items) ||
+      history.items.some(
+        (item) =>
+          !item ||
+          typeof item.id !== 'string' ||
+          !item.id ||
+          !item.session ||
+          typeof item.session !== 'object' ||
+          Array.isArray(item.session)
+      )
+    )
+      throw new Error('Histórico inválido.');
+    return state;
+  } catch {
+    return {
+      ...state,
+      ok: false,
+      error:
+        'Histórico de snapshots ilegível ou mídia não carregada. Preserve-o e recupere-o antes de gravar/sincronizar.',
+    };
+  }
+}
+
+function deletionIds(key, store) {
+  try {
+    const ids = JSON.parse(resolveStore(store)?.getItem(key) || '[]');
+    return Array.isArray(ids) ? [...new Set(ids.filter((id) => typeof id === 'string' && id))] : [];
+  } catch {
+    return [];
+  }
+}
+export function loadDeletedSnapshotIds(store) {
+  return deletionIds(DELETED_SNAPSHOTS_KEY, store);
+}
+export function loadPendingDeletedSnapshotIds(store) {
+  return deletionIds(PENDING_DELETED_SNAPSHOTS_KEY, store);
+}
+export function acknowledgeDeletedSnapshot(id, store) {
+  const state = checkSnapshotDeletionState(store);
+  if (!state.ok) return state;
+  try {
+    const local = resolveStore(store);
+    if (!local) return { ok: false };
+    local.setItem(
+      PENDING_DELETED_SNAPSHOTS_KEY,
+      JSON.stringify(loadPendingDeletedSnapshotIds(local).filter((sid) => sid !== id))
+    );
+    return { ok: true };
+  } catch {
+    return { ok: false };
+  }
+}
 
 /**
  * @typedef {{
@@ -89,7 +155,8 @@ export function listSessionSnapshots(store) {
     const raw = local.getItem(SNAPSHOTS_KEY);
     if (!raw) return [];
     const data = restoreLocalMedia(JSON.parse(raw));
-    return Array.isArray(data?.items) ? data.items : [];
+    const deleted = new Set(loadDeletedSnapshotIds(local));
+    return Array.isArray(data?.items) ? data.items.filter((item) => !deleted.has(item.id)) : [];
   } catch {
     return [];
   }
@@ -112,8 +179,16 @@ export function listSnapshotSummaries(store) {
 function saveAll(items, store) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível' };
+  const state = checkSnapshotDeletionState(local);
+  if (!state.ok) return { ok: false, error: state.error };
   try {
-    local.setItem(SNAPSHOTS_KEY, serializeLocalMedia({ items: items.slice(0, MAX_SNAPSHOTS) }));
+    const deleted = new Set(loadDeletedSnapshotIds(local));
+    local.setItem(
+      SNAPSHOTS_KEY,
+      serializeLocalMedia({
+        items: items.filter((item) => !deleted.has(item.id)).slice(0, MAX_SNAPSHOTS),
+      })
+    );
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'quota' };
@@ -214,12 +289,44 @@ export function restoreSessionSnapshot(snapshotId, store) {
  * @returns {{ ok: boolean, error?: string }}
  */
 export function deleteSessionSnapshot(snapshotId, store) {
+  const state = checkSnapshotDeletionState(store);
+  if (!state.ok) return { ok: false, error: state.error };
   const items = listSessionSnapshots(store);
   const next = items.filter((s) => s.id !== snapshotId);
   if (next.length === items.length) {
     return { ok: false, error: 'snapshot não encontrado' };
   }
-  return saveAll(next, store);
+  const local = resolveStore(store);
+  if (!local) return { ok: false, error: 'localStorage indisponível' };
+  const before = [DELETED_SNAPSHOTS_KEY, PENDING_DELETED_SNAPSHOTS_KEY].map((key) => [
+    key,
+    local.getItem(key),
+  ]);
+  try {
+    local.setItem(
+      DELETED_SNAPSHOTS_KEY,
+      JSON.stringify([...new Set([snapshotId, ...loadDeletedSnapshotIds(local)])])
+    );
+    local.setItem(
+      PENDING_DELETED_SNAPSHOTS_KEY,
+      JSON.stringify([...new Set([snapshotId, ...loadPendingDeletedSnapshotIds(local)])])
+    );
+    const saved = saveAll(next, local);
+    if (!saved.ok) throw new Error(saved.error);
+    return saved;
+  } catch (cause) {
+    for (const [key, value] of before)
+      try {
+        if (value === null) local.removeItem(key);
+        else local.setItem(key, value);
+      } catch {
+        /* Preserve the remaining intention. */
+      }
+    return {
+      ok: false,
+      error: cause instanceof Error ? cause.message : 'Falha ao excluir snapshot.',
+    };
+  }
 }
 
 /**
@@ -227,7 +334,7 @@ export function deleteSessionSnapshot(snapshotId, store) {
  * @param {string} snapshotId
  * @param {import('./session.js').Session|null|undefined} currentSession
  * @param {(imported: import('./session.js').Session, store?: Storage|null) =>
- *   { ok: boolean, library?: object, session?: import('./session.js').Session, error?: string }} importAsNew
+ *   { ok: boolean, library?: object, session?: import('./session.js').Session, error?: string, warning?: string, partial?: boolean, missingAssets?: string[] } | Promise<{ ok: boolean, library?: object, session?: import('./session.js').Session, error?: string, warning?: string, partial?: boolean, missingAssets?: string[] }>} importAsNew
  * @param {Storage|null|undefined} store
  * @returns {{
  *   ok: boolean,
@@ -235,7 +342,8 @@ export function deleteSessionSnapshot(snapshotId, store) {
  *   library?: object,
  *   undoSnapshotId?: string,
  *   error?: string,
- * }}
+ *   warning?: string, partial?: boolean, missingAssets?: string[],
+ * } | Promise<{ok: boolean, session?: import('./session.js').Session, library?: object, undoSnapshotId?: string, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
  */
 export function restoreSnapshotAsNewEnvironment(snapshotId, currentSession, importAsNew, store) {
   const restored = restoreSessionSnapshot(snapshotId, store);
@@ -252,13 +360,20 @@ export function restoreSnapshotAsNewEnvironment(snapshotId, currentSession, impo
     if (undo.ok) undoSnapshotId = undo.snapshot?.id;
   }
   const saved = importAsNew(restored, store);
-  if (!saved?.ok) {
-    return { ok: false, error: saved?.error || 'Falha ao importar snapshot.' };
+  function finish(saved) {
+    if (!saved?.ok) {
+      return { ok: false, error: saved?.error || 'Falha ao importar snapshot.' };
+    }
+    return {
+      ok: true,
+      session: saved.session,
+      library: saved.library,
+      undoSnapshotId,
+      ...(saved.warning ? { warning: saved.warning } : {}),
+      ...(saved.missingAssets
+        ? { missingAssets: saved.missingAssets, partial: saved.partial }
+        : {}),
+    };
   }
-  return {
-    ok: true,
-    session: saved.session,
-    library: saved.library,
-    undoSnapshotId,
-  };
+  return saved instanceof Promise ? saved.then(finish) : finish(saved);
 }

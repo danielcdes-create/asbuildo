@@ -11,6 +11,7 @@ import { OBJECT_DIM_ORDERS } from './settings.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
 import { faceSymbol, normalizeFace } from './intExt.js';
 import { buildMeasureRoles, buildCountableKinds } from './elementCatalog.js';
+import { isActiveMeasure } from './measureAvailability.js';
 
 /**
  * Max de instâncias de um countKey (do catálogo). Fallback 1 se desconhecido.
@@ -702,15 +703,21 @@ export function formatObjectBox(dims, settings, opts = {}) {
 export function getMeasureAsBuiltMm(measures, id) {
   if (!id || !measures || typeof measures !== 'object') return null;
   const m = measures[id];
-  if (!m || typeof m !== 'object') return null;
-  if (m.notApplicable || m.status === 'absent') return null;
-  // Mesmo guard usado em perimeter.js/geometryHints.js/session.js — uma
-  // leitura marcada para recoleta não é as-built definitivo, mesmo que
-  // asBuiltMm ainda tenha um valor residual (achado médio #1 da auditoria
-  // 2026-07-25).
-  if (m.needsRecollect) return null;
+  if (!isActiveMeasure(m)) return null;
   if (m.asBuiltMm == null || !Number.isFinite(m.asBuiltMm)) return null;
   return m.asBuiltMm;
+}
+
+/**
+ * @param {Record<string, { asBuiltMm?: number|null, maxMm?: number|null }>} measures
+ * @param {string} id
+ * @returns {number|null}
+ */
+function getConservativeObstacleMm(measures, id) {
+  const asBuilt = getMeasureAsBuiltMm(measures, id);
+  if (asBuilt == null) return null;
+  const maxMm = measures?.[id]?.maxMm;
+  return typeof maxMm === 'number' && Number.isFinite(maxMm) ? Math.max(asBuilt, maxMm) : asBuilt;
 }
 
 /**
@@ -718,7 +725,7 @@ export function getMeasureAsBuiltMm(measures, id) {
  * Aceita trecho N (baseboard_N_*) ou legado (baseboard_height/thickness → trecho 1).
  * - toeKickHeightMm = altura do rodapé (sapata / recorte de módulo baixo)
  * - usableDepthReductionMm = espessura/projeção (reduz profundidade útil do móvel)
- * @param {Record<string, { asBuiltMm?: number|null, notApplicable?: boolean, status?: string }>} measures
+ * @param {Record<string, { asBuiltMm?: number|null, maxMm?: number|null, notApplicable?: boolean, status?: string }>} measures
  * @param {{ n?: number }} [opts] — trecho 1..3 (default: agrega todos os preenchidos; se n setado, só esse)
  * @returns {{
  *   heightMm: number|null,
@@ -737,11 +744,11 @@ export function deriveBaseboardCabinetryHints(measures, opts = {}) {
   for (let n = 1; n <= maxBb; n++) {
     if (onlyN != null && n !== onlyN) continue;
     const heightMm =
-      getMeasureAsBuiltMm(measures, `baseboard_${n}_height`) ??
-      (n === 1 ? getMeasureAsBuiltMm(measures, 'baseboard_height') : null);
+      getConservativeObstacleMm(measures, `baseboard_${n}_height`) ??
+      (n === 1 ? getConservativeObstacleMm(measures, 'baseboard_height') : null);
     const projectionMm =
-      getMeasureAsBuiltMm(measures, `baseboard_${n}_thickness`) ??
-      (n === 1 ? getMeasureAsBuiltMm(measures, 'baseboard_thickness') : null);
+      getConservativeObstacleMm(measures, `baseboard_${n}_thickness`) ??
+      (n === 1 ? getConservativeObstacleMm(measures, 'baseboard_thickness') : null);
     if (heightMm == null && projectionMm == null) continue;
     segments.push({ n, heightMm, projectionMm });
   }

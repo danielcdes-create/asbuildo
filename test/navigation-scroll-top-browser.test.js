@@ -29,20 +29,18 @@ for (const width of [390, 1280])
           window.scrollTo(0, document.body.scrollHeight);
           return window.scrollY;
         });
-      for (const mode of ['list', 'pro']) {
-        await page.evaluate(async (mode) => {
+      for (const mode of ['pro']) {
+        await page.evaluate(async (_mode) => {
           const { createSession, setWidePhoto } = await import('/js/domain/session.js');
           const { addProWall } = await import('/js/domain/proSequence.js');
           let s = setWidePhoto(
             createSession({ profileId: 'generic' }),
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
           );
-          s = { ...s, guideViewMode: mode, basicDescription: 'Sala', stage: 'intake' };
-          if (mode === 'pro') s = addProWall(addProWall(s).session).session;
+          s = { ...s, guideViewMode: 'pro', basicDescription: 'Sala', stage: 'intake' };
+          s = addProWall(addProWall(s).session).session;
           window.scrollTest.ctx.store.setState({ session: s });
-          window.scrollTest.ui.openGuideAtStepId(
-            mode === 'pro' ? 'pro_wall_1_length' : 'wall_1_length'
-          );
+          window.scrollTest.ui.openGuideAtStepId('pro_wall_1_length');
         }, mode);
         await top();
         assert.notEqual(await page.evaluate(() => document.activeElement.id), 'r1');
@@ -54,10 +52,7 @@ for (const width of [390, 1280])
           'mesma coleta conserva posição'
         );
         await page.evaluate(
-          (mode) =>
-            window.scrollTest.ui.openGuideAtStepId(
-              mode === 'pro' ? 'pro_wall_2_length' : 'wall_2_length'
-            ),
+          (_mode) => window.scrollTest.ui.openGuideAtStepId('pro_wall_2_length'),
           mode
         );
         await top();

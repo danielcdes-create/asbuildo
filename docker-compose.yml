@@ -1,0 +1,18 @@
+services:
+  asbuildo:
+    build: .
+    container_name: asbuildo-server
+    restart: unless-stopped
+    network_mode: "host"
+    mem_limit: 320m
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      HOST: "127.0.0.1"
+      PORT: "5173"
+      ASBUILDO_TAILSCALE_SERVE: "0"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/.asbuildo-data
+      - ./tools/tuya-recon/.env:/app/tools/tuya-recon/.env:ro

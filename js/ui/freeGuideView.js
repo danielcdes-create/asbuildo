@@ -203,16 +203,19 @@ export function renderFreeGuideList(ctx) {
   // bateria de perguntas "Tem X?" transformava o que era uma possibilidade
   // em uma lista de obrigações e ainda crescia a cada perfil.
   const presenceHtml = '';
-  const extrasReady = !ctx.proMode || sessionHasProWall(session);
+  // Sem parede, o checklist do catálogo espera o percurso. O que já foi
+  // medido continua na lista, e o elemento que aparecer ainda pode ser
+  // acrescentado — não existe outro modo para isso.
+  const recordedInList = sections.some((sec) => sec.items.some((it) => session?.measures?.[it.id]));
+  const showCatalogMeasures = !ctx.proMode || sessionHasProWall(session) || recordedInList;
   const prerequisitesHtml = prepHtml;
   if (prerequisitesHost) prerequisitesHost.innerHTML = prerequisitesHtml;
   host.innerHTML =
-    emptyHtml +
+    (showCatalogMeasures ? emptyHtml : '') +
     presenceHtml +
     (prerequisitesHost ? '' : prerequisitesHtml) +
-    (extrasReady
-      ? sectionsHtml + recommendedHtml + dispensedHtml + renderAddElementPanel(ctx, escapeHtml)
-      : '');
+    (showCatalogMeasures ? sectionsHtml + recommendedHtml + dispensedHtml : '') +
+    renderAddElementPanel(ctx, escapeHtml);
 
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
   rowHosts.forEach((rowHost) =>

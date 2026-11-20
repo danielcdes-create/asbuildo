@@ -11,21 +11,18 @@ import {
   showsFinishedFloorThickness,
   strategyOptionsForExtent,
 } from '../../domain/scopeFunnel.js';
-import {
-  activeSurveyProject,
-  beginSurveyProject,
-  selectSurveyProject,
-} from '../../domain/surveyProjects.js';
+import { activeSurveyProject, isRealSurveyProject } from '../../domain/surveyProjects.js';
 
 /**
- * @param {string} value
+ * @param {unknown} value
  */
 function escapeHtml(value) {
-  return String(value)
+  return String(value ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -66,10 +63,12 @@ export function createScopeFunnelUi(api) {
     work?.setAttribute('aria-pressed', String(extent === 'work'));
     const focus = $('scope-strategy-focus');
     const grouping = $('scope-strategy-grouping');
-    setHidden(focus, extent !== 'room');
+    // Project types are offered only inside the explicit creation form.
+    setHidden(focus, true);
     setHidden(grouping, extent !== 'work');
     setHidden($('scope-place-tags'), extent !== 'room');
     const host = $('scope-level-strategy');
+    setHidden(host, extent !== 'work');
     const chosen = host?.dataset.strategy || '';
     const allowed = strategyOptionsForExtent(extent);
     if (host && chosen && !allowed.includes(chosen)) host.dataset.strategy = '';
@@ -94,7 +93,6 @@ export function createScopeFunnelUi(api) {
     if (surveyor && document.activeElement !== surveyor && !surveyor.value.trim() && shown)
       surveyor.value = shown;
     paintAuthor(surveyor?.value.trim() || shown);
-    if (sessionName) setResponsibleName(sessionName);
   }
 
   function syncFinishedFloorThickness(floorState) {
@@ -142,11 +140,20 @@ export function createScopeFunnelUi(api) {
     try {
       let session = api.getSession();
       const active = activeSurveyProject(session);
-      if (patch.projectKind === 'room') {
-        if (active.id !== 'whole') session = selectSurveyProject(session, 'whole');
-      } else if (!(active.kind === patch.projectKind && active.id !== 'whole')) {
-        session = beginSurveyProject(session, patch.projectKind);
+      if (!isRealSurveyProject(session, active) || active.kind !== patch.projectKind) {
+        const details = /** @type {HTMLDetailsElement|null} */ ($('survey-project-create'));
+        const kind = /** @type {HTMLSelectElement|null} */ ($('survey-project-kind'));
+        if (details) details.open = true;
+        if (kind) {
+          const option = [...kind.options].find((row) => row.value === patch.projectKind);
+          if (option && !option.disabled) kind.value = patch.projectKind;
+        }
+        $('survey-project-new-name')?.focus();
+        return;
       }
+      if (api.prepareLeaveMeasure?.().blocked) return;
+      if (api.intakeDraft.persistIntakeDraftNow()?.ok === false) return;
+      const previous = api.store.getState();
       session = { ...session, locationKind: patch.locationKind };
       api.store.setState({
         session,
@@ -156,9 +163,11 @@ export function createScopeFunnelUi(api) {
         proActiveCreationQueue: null,
       });
       const saved = api.persist();
-      if (saved?.ok === false) return;
+      if (saved?.ok === false) {
+        api.store.setState(previous);
+        return;
+      }
       api.renderIntake();
-      if (patch.guideViewMode) api.onSetCaptureModeDom?.(patch.guideViewMode);
       if (patch.checklist) renderRoomChecklist();
       if (strategy === 'continuous_plan') api.onStartGuide?.();
     } catch (error) {

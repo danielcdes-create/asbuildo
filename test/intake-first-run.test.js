@@ -26,6 +26,16 @@ async function closeServer(server) {
   });
 }
 
+/** A sessão vazia não entra na biblioteca; o nome dispara o persist real. */
+async function readStoredGuideMode(page) {
+  return page.evaluate(async () => {
+    const { loadLibrary, loadSessionById } = await import('/js/domain/sessionLibrary.js');
+    const library = loadLibrary();
+    const session = library.activeId ? loadSessionById(library.activeId) : null;
+    return session?.guideViewMode;
+  });
+}
+
 describe('F1 — primeiro contato enxuto (Playwright)', () => {
   let browser;
   let server;
@@ -42,12 +52,13 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
     await closeServer(server);
   });
 
-  it('primeiro uso (onboarding pendente): sessão nasce em Medir e módulos ficam recolhidos', async () => {
+  it('primeiro uso (onboarding pendente): sessão nasce profissional e módulos ficam recolhidos', async () => {
     const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      const listPressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
-      assert.equal(listPressed, 'true');
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
@@ -58,20 +69,26 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
       // que o intake original.
       const height = await page.evaluate(() => document.body.scrollHeight);
       assert.ok(height < 3400, `intake de primeiro uso com ${height}px (esperado < 3400)`);
+      await page.fill('#room-name', 'Primeiro contato');
+      await page.locator('#room-name').dispatchEvent('change');
+      assert.equal(await readStoredGuideMode(page), 'pro');
     } finally {
       await page.close();
     }
   });
 
-  it('onboarding concluído: sessão nova continua em Medir', async () => {
+  it('onboarding concluído: sessão nova continua profissional', async () => {
     const page = await browser.newPage();
     try {
       await page.addInitScript(() => {
         localStorage.setItem('asbuildo_onboarding_done_v1', '1');
       });
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      const listPressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
-      assert.equal(listPressed, 'true');
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      await page.fill('#room-name', 'Contato seguinte');
+      await page.locator('#room-name').dispatchEvent('change');
+      assert.equal(await readStoredGuideMode(page), 'pro');
     } finally {
       await page.close();
     }

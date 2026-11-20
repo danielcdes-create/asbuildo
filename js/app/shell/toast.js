@@ -36,7 +36,10 @@ export function createToastHost($) {
     const undoBtn = document.createElement('button');
     undoBtn.type = 'button';
     undoBtn.className = 'app-toast-undo';
-    undoBtn.textContent = 'Desfazer';
+    undoBtn.textContent =
+      typeof document !== 'undefined' && document.documentElement?.lang === 'en-US'
+        ? 'Undo'
+        : 'Desfazer';
     undoBtn.addEventListener('click', () => {
       if (hideTimer) clearTimeout(hideTimer);
       host.innerHTML = '';
@@ -51,6 +54,7 @@ export function createToastHost($) {
       host.innerHTML = '';
       host.classList.add('hidden');
     }, timeoutMs);
+    /** @type {any} */ (hideTimer)?.unref?.();
   }
 
   return { showUndoToast };

@@ -1,6 +1,6 @@
+// @ts-check
 import { removeOriginalReviewed, openAssistedReplacement } from '../../ui/photoManagementDialog.js';
 import { reorderWidePhoto } from '../../domain/sessionPhotos.js';
-// @ts-check
 /**
  * Galerias de fotos (wide / clarified / strips / anexos de etapa).
  */
@@ -31,17 +31,24 @@ import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 import { addPhotoDimension, resolveDimensionBinding } from '../../domain/photoDimensions.js';
 import { listBindablePhotoTargets } from '../../domain/surveyDocument.js';
 import { buildFieldPhotoGuidance } from '../../domain/fieldPhotoGuidance.js';
+import { systemHtml, systemText, systemError, uiText } from '../../domain/uiSystemText.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api — bag mutável do shell (métodos resolvidos em tempo de chamada)
+ * @param {{ deferInitialResume?: boolean }} [opts]
  */
-export function createPhotoGalleries(api) {
+export function createPhotoGalleries(api, opts = {}) {
   const { $, store, getSession } = api;
+  const tr = (text) => systemText(text, getSession().settings?.locale);
+  const html = (strings, ...values) =>
+    systemHtml(getSession().settings?.locale)(strings, ...values);
   /** @type {{sessionId:string,measureId:string,caption:string}|null} */
   let captureContext = null;
   const photoController = createMeasurementPhotoController({
     getSession,
     loadSession: (id) => api.ctx?.storage?.loadSessionById(id),
+    network: api.ctx?.network,
+    getWipeEpoch: () => store.getState().wipeEpoch || 0,
     saveSession: (next) => {
       if (getSession().id !== next.id) {
         if (!api.ctx?.storage?.loadSessionById(next.id))
@@ -55,10 +62,13 @@ export function createPhotoGalleries(api) {
       return result;
     },
   });
-  globalThis.addEventListener?.('online', () => {
+  function resumePendingPhotos() {
     void photoController.resumePending().catch(() => {});
+  }
+  globalThis.addEventListener?.('online', () => {
+    resumePendingPhotos();
   });
-  void photoController.resumePending().catch(() => {});
+  if (!opts.deferInitialResume) resumePendingPhotos();
   const galleryUrls = [];
   function isCurrentCollection(sessionId, stepId) {
     const state = store.getState();
@@ -121,7 +131,10 @@ export function createPhotoGalleries(api) {
     } catch (error) {
       const msg = $('measure-msg');
       if (msg && isCurrentCollection(originId, originStepId)) {
-        msg.textContent = error.message;
+        msg.textContent = systemError(
+          error instanceof Error ? error.message : String(error),
+          getSession().settings?.locale
+        );
         msg.classList.remove('hidden');
       }
     }
@@ -201,13 +214,18 @@ export function createPhotoGalleries(api) {
         ? `Conta na cobertura de “${target.title}”. Não preenche a medida.`
         : 'Foto geral do cômodo. Não aponta um ponto do roteiro.';
     };
-    sel.innerHTML = `<option value="">O cômodo inteiro</option>${targets
-      .slice(0, 80)
-      .map(
-        (t) =>
-          `<option value="${String(t.id).replace(/"/g, '&quot;')}"${t.id === current ? ' selected' : ''}>${String(t.title).replace(/</g, '&lt;')}</option>`
-      )
-      .join('')}`;
+    const rootOption = document.createElement('option');
+    rootOption.value = '';
+    rootOption.textContent = tr('O cômodo inteiro');
+    const targetOptions = targets.slice(0, 80).map((target) => {
+      const opt = document.createElement('option');
+      opt.value = String(target.id ?? '');
+      opt.textContent = String(target.title ?? '');
+      opt.selected = target.id === current;
+      return opt;
+    });
+    sel.replaceChildren(rootOption, ...targetOptions);
+    sel.value = current && targetOptions.some((opt) => opt.value === current) ? current : '';
     if (status) status.textContent = describe(current);
     sel.onchange = () => {
       const stepId = sel.value || null;
@@ -235,7 +253,7 @@ export function createPhotoGalleries(api) {
     } catch (error) {
       const msg = $('intake-session-msg');
       if (msg) {
-        msg.textContent = error.message;
+        msg.textContent = systemError(error.message, getSession().settings?.locale);
         msg.classList.remove('hidden');
       }
     }
@@ -281,8 +299,8 @@ export function createPhotoGalleries(api) {
         const photo = listWidePhotos(getSession()).find((p) => p.id === id);
         if (photo) void editGalleryOverlay(photo);
       },
-      ariaPrefix: 'Abrir foto',
-      emptyHtml: '<p class="step-photo-empty">Nenhuma foto ainda.</p>',
+      ariaPrefix: tr('Abrir foto'),
+      emptyHtml: html`<p class="step-photo-empty">Nenhuma foto ainda.</p>`,
       onMove: async (id, targetId) => {
         try {
           await photoController.save(reorderWidePhoto(getSession(), id, targetId));
@@ -290,7 +308,7 @@ export function createPhotoGalleries(api) {
         } catch (error) {
           const msg = $('intake-session-msg');
           if (msg) {
-            msg.textContent = error.message;
+            msg.textContent = systemError(error.message, getSession().settings?.locale);
             msg.classList.remove('hidden');
           }
         }
@@ -327,7 +345,7 @@ export function createPhotoGalleries(api) {
         originalImageId: original?.id || null,
         isAi,
         onReplace: isAi
-          ? null
+          ? undefined
           : () =>
               openAssistedReplacement({
                 photo,
@@ -353,7 +371,7 @@ export function createPhotoGalleries(api) {
     } catch (error) {
       const msg = $('intake-session-msg') || $('measure-msg');
       if (msg) {
-        msg.textContent = error.message;
+        msg.textContent = systemError(error.message, getSession().settings?.locale);
         msg.className = 'alert error';
       }
     }
@@ -363,7 +381,10 @@ export function createPhotoGalleries(api) {
     if (!gallery) return;
     const list = listClarifiedPhotos(getSession());
     const countEl = opts.countId ? $(opts.countId) : null;
-    if (countEl) countEl.textContent = list.length ? `${list.length} croqui(s)` : '';
+    if (countEl)
+      countEl.textContent = list.length
+        ? `${list.length} ${uiText('croqui(s)', 'sketch(es)', getSession().settings?.locale)}`
+        : '';
     const items = buildClarifiedLightboxItems();
     fillPhotoGallery(gallery, list, {
       removable: true,
@@ -373,11 +394,13 @@ export function createPhotoGalleries(api) {
         const photo = listClarifiedPhotos(getSession()).find((p) => p.id === id);
         if (photo) void editGalleryOverlay(photo, true);
       },
-      ariaPrefix: 'Abrir croqui Imagine',
+      ariaPrefix: tr('Abrir croqui Imagine'),
       emptyHtml:
         opts.emptyHtml !== undefined
           ? opts.emptyHtml
-          : '<p class="session-photos-empty">Ainda sem croqui Imagine. Rode “Analisar fotos…” no início.</p>',
+          : html`<p class="session-photos-empty">
+              Ainda sem croqui Imagine. Rode “Analisar fotos…” no início.
+            </p>`,
       onOpen: (idx, el) => {
         $('photo-lightbox-bind-wrap')?.classList.add('hidden');
         openPhotoLightbox(items, idx, el, lightboxHandlersForKind('clarified'));
@@ -411,8 +434,8 @@ export function createPhotoGalleries(api) {
     fillPhotoGallery(gallery, list, {
       removable: true,
       className: 'wide-photo-thumb',
-      ariaPrefix: 'Abrir original',
-      emptyHtml: '<p class="session-photos-empty">Sem fotos originais.</p>',
+      ariaPrefix: tr('Abrir original'),
+      emptyHtml: html`<p class="session-photos-empty">Sem fotos originais.</p>`,
       onOpen: (idx, el) => {
         openPhotoLightbox(items, idx, el, lightboxHandlersForKind('wide'));
         syncPhotoBindSelect(idx);
@@ -432,7 +455,12 @@ export function createPhotoGalleries(api) {
     fillWideGalleryCompact('guide-wide-gallery');
     fillClarifiedGallery('guide-clarified-gallery', {
       emptyHtml: hasWide
-        ? '<div class="session-photos-empty session-photos-empty-action"><p>Ainda sem sugestão da IA para estas fotos.</p><button type="button" class="secondary" data-action="run-ai-pipeline">Analisar fotos agora</button></div>'
+        ? html`<div class="session-photos-empty session-photos-empty-action">
+            <p>Ainda sem sugestão da IA para estas fotos.</p>
+            <button type="button" class="secondary" data-action="run-ai-pipeline">
+              Analisar fotos agora
+            </button>
+          </div>`
         : '',
     });
     $('guide-clarified-group')?.classList.toggle('hidden', !hasClar && !hasWide);
@@ -441,7 +469,12 @@ export function createPhotoGalleries(api) {
     fillWideGalleryCompact('review-wide-gallery');
     fillClarifiedGallery('review-clarified-gallery', {
       emptyHtml: hasWide
-        ? '<div class="session-photos-empty session-photos-empty-action"><p>Ainda sem sugestão da IA para estas fotos.</p><button type="button" class="secondary" data-action="run-ai-pipeline">Analisar fotos agora</button></div>'
+        ? html`<div class="session-photos-empty session-photos-empty-action">
+            <p>Ainda sem sugestão da IA para estas fotos.</p>
+            <button type="button" class="secondary" data-action="run-ai-pipeline">
+              Analisar fotos agora
+            </button>
+          </div>`
         : '',
     });
     $('review-clarified-group')?.classList.toggle('hidden', !hasClar && !hasWide);
@@ -500,7 +533,8 @@ export function createPhotoGalleries(api) {
         renderStepAttachments(stepId);
         recover.textContent = n ? 'Fotos recuperadas' : 'Nenhuma gravação pendente';
       } catch (error) {
-        if (isCurrentCollection(originSessionId, stepId)) recover.textContent = error.message;
+        if (isCurrentCollection(originSessionId, stepId))
+          recover.textContent = systemError(error.message, getSession().settings?.locale);
       } finally {
         if (isCurrentCollection(originSessionId, stepId)) recover.disabled = false;
       }
@@ -609,7 +643,7 @@ export function createPhotoGalleries(api) {
     } catch (error) {
       const msg = $('measure-msg');
       if (msg) {
-        msg.textContent = error.message;
+        msg.textContent = systemError(error.message, getSession().settings?.locale);
         msg.classList.remove('hidden');
       }
     }
@@ -620,8 +654,13 @@ export function createPhotoGalleries(api) {
     const revision = ++uploadRevision;
     captureContext = null;
     if (!context || !files?.length) return;
+    const startWipe = store.getState().wipeEpoch || 0;
+    const sameSession = () =>
+      revision === uploadRevision &&
+      (store.getState().wipeEpoch || 0) === startWipe &&
+      getSession().id === context.sessionId;
     const current = () =>
-      revision === uploadRevision && isCurrentCollection(context.sessionId, context.measureId);
+      sameSession() && isCurrentCollection(context.sessionId, context.measureId);
     const msg = $('measure-msg');
     if (msg && current()) {
       msg.className = 'alert';
@@ -639,22 +678,22 @@ export function createPhotoGalleries(api) {
           maxChars: Math.floor((16 * 1024 * 1024) / 3) * 4,
           maxBytes: 16 * 1024 * 1024,
         });
+        if (!sameSession()) return;
         if (!result.ok) throw new Error(result.error || 'Não foi possível ler a imagem.');
         const photoId = await photoController.capture({
           ...context,
           dataUrl: result.dataUrl,
           fileName: result.fileName,
         });
+        if (!sameSession()) return;
         savedNames.push(result.fileName || file.name || 'foto');
         const binding = { measureId: context.measureId, valueKind: 'asBuilt' };
-        if (
-          getSession().id === context.sessionId &&
-          resolveDimensionBinding(getSession(), binding).ok
-        ) {
+        if (sameSession() && resolveDimensionBinding(getSession(), binding).ok) {
           const added = addPhotoDimension(getSession(), photoId, binding, photoController.writerId);
           await photoController.save(added.session);
         }
       }
+      if (!current()) return;
       const reference = `Foto desta etapa · ${savedNames.join(', ')}`.slice(0, 300);
       let referenceFilled = false;
       if (current()) {
@@ -677,7 +716,10 @@ export function createPhotoGalleries(api) {
     } catch (error) {
       if (msg && current()) {
         msg.className = 'alert error';
-        msg.textContent = error.message;
+        msg.textContent = systemError(
+          error instanceof Error ? error.message : String(error),
+          getSession().settings?.locale
+        );
       }
     } finally {
       if (current()) renderStepAttachments(context.measureId);
@@ -700,5 +742,6 @@ export function createPhotoGalleries(api) {
     renderStepAttachments,
     onAddStepPhotos,
     captureStepPhotoContext,
+    resumePendingPhotos,
   };
 }

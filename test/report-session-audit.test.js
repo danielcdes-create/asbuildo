@@ -19,15 +19,8 @@ import {
   setClarifiedPhotosFromPipeline,
 } from '../js/domain/session.js';
 import { auditAndRepairSession } from '../js/domain/audit.js';
-import {
-  addSurveyProject,
-  beginSurveyProject,
-  projectSteps,
-} from '../js/domain/surveyProjects.js';
-import {
-  isPlumbDeviationMeasureId,
-  plumbMeasureCollectsMinPosition,
-} from '../js/domain/plumb.js';
+import { addSurveyProject, beginSurveyProject, projectSteps } from '../js/domain/surveyProjects.js';
+import { isPlumbDeviationMeasureId, plumbMeasureCollectsMinPosition } from '../js/domain/plumb.js';
 import { buildSessionFile } from '../js/domain/sessionFile.js';
 import { formatSurveyDocumentHeader } from '../js/domain/surveyDocument.js';
 
@@ -35,8 +28,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 const TINY_PNG_PAYLOAD_FRAGMENT = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk';
-const TINY_GIF =
-  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const TINY_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 function nicheSession() {
   return addSurveyProject(
@@ -143,7 +135,9 @@ describe('projeto focado — sem orphan_measure falso', () => {
       },
     };
     const again = auditAndRepairSession(s);
-    assert.ok(again.findings.some((f) => f.code === 'orphan_measure' && /totally_unknown/.test(f.message)));
+    assert.ok(
+      again.findings.some((f) => f.code === 'orphan_measure' && /totally_unknown/.test(f.message))
+    );
   });
 });
 
@@ -157,7 +151,12 @@ describe('i18n do relatório ilustrado', () => {
       finishedFloorStatus: 'existing',
       workCondition: { floor: 'finished', pendingFinishes: [], notes: '' },
     };
-    s = { ...s, surveyProjects: s.surveyProjects.map((p) => (p.id === s.activeProjectId ? { ...p, notes: 'Standard.' } : p)) };
+    s = {
+      ...s,
+      surveyProjects: s.surveyProjects.map((p) =>
+        p.id === s.activeProjectId ? { ...p, notes: 'Standard.' } : p
+      ),
+    };
     const html = buildIllustratedReportHtml(s, projectSteps(s));
     assert.match(html, /Essencial/);
     assert.doesNotMatch(html, /Perfil:\s*essential/);

@@ -8,6 +8,7 @@
 
 import { buildSpatialElements, sharedWallContacts } from './spatialElements.js';
 import { roundMm } from './consensus.js';
+import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
 import { computeWallPlumb, computeFloorLevelness } from './plumb.js';
 import { activeSurveyProject } from './surveyProjects.js';
 import { criticalTreatmentSize } from './openingControl.js';
@@ -220,13 +221,13 @@ export function bindInterventionToHost(zone, host = {}) {
 }
 
 /**
- * Sessão com envelope Pro (paredes na sequência ou modo pro).
- * Essencial/Lista sem percurso não exige âncora (NT-IA-002 §6).
+ * Envelope profissional só existe quando há parede no percurso.
+ * Sessão sem parede — inclusive um Medir antigo já normalizado para
+ * Profissional — não passa a exigir âncora (NT-IA-002 §6).
  * @param {SessionLike|null|undefined} session
  * @returns {boolean}
  */
 export function sessionHasProEnvelope(session) {
-  if (session && session.guideViewMode === 'pro') return true;
   const seq = Array.isArray(session?.proSequence) ? session.proSequence : [];
   return seq.some((it) => it && it.kind === 'wall');
 }
@@ -583,6 +584,23 @@ function collectSafeValues(session, ids) {
   return vals;
 }
 
+function measureMaxAbsMm(m) {
+  if (!m || typeof m !== 'object') return null;
+  if (m.notApplicable || m.status === 'absent') return null;
+  if (m.needsRecollect || m.status === 'recollect' || m.measureLater || m.status === 'later') {
+    return null;
+  }
+  const vals = [m.maxMm, m.minMm, m.asBuiltMm, m.reading1, m.reading2, m.reading3].filter(
+    (v) => typeof v === 'number' && Number.isFinite(v)
+  );
+  if (!vals.length) return null;
+  let best = vals[0];
+  for (const v of vals) {
+    if (Math.abs(v) > Math.abs(best)) best = v;
+  }
+  return best;
+}
+
 /**
  * Resolve wall_plumb_N a partir de plumbRef ('wall_plumb_1' ou id de Δx).
  * @param {SessionLike|null|undefined} session
@@ -591,17 +609,16 @@ function collectSafeValues(session, ids) {
  */
 function resolvePlumb(session, plumbRef) {
   if (!plumbRef || typeof plumbRef !== 'string') return null;
-  const measures = session?.measures || {};
   /** @type {number|null} */
   let n = null;
   const m1 = plumbRef.match(/^wall_plumb_(\d+)(?:_delta_x|_height)?$/);
   if (m1) n = Number(m1[1]);
   else if (/^\d+$/.test(plumbRef)) n = Number(plumbRef);
   if (n == null || !Number.isFinite(n)) return null;
-  const dx = measures[`wall_plumb_${n}_delta_x`];
-  const H = measures[`wall_plumb_${n}_height`];
-  const dxMm = measureSafeMm(dx) ?? (typeof dx?.asBuiltMm === 'number' ? dx.asBuiltMm : null);
-  const hMm = measureSafeMm(H) ?? (typeof H?.asBuiltMm === 'number' ? H.asBuiltMm : null);
+  const dx = publishableMeasure(session, `wall_plumb_${n}_delta_x`);
+  const H = publishableMeasure(session, `wall_plumb_${n}_height`);
+  const dxMm = measureMaxAbsMm(dx);
+  const hMm = measureSafeMm(H);
   if (dxMm == null || hMm == null || hMm <= 0) return null;
   return { deltaXMm: dxMm, heightMm: hMm };
 }
@@ -614,19 +631,24 @@ function resolvePlumb(session, plumbRef) {
  */
 function resolveFloorPair(session, floorPairRef) {
   if (!floorPairRef || typeof floorPairRef !== 'string') return null;
-  const measures = session?.measures || {};
   /** @type {number|null} */
   let n = null;
   const m1 = floorPairRef.match(/^floor_level_(\d+)(?:_h1|_h2|_L)?$/);
   if (m1) n = Number(m1[1]);
   else if (/^\d+$/.test(floorPairRef)) n = Number(floorPairRef);
   if (n == null || !Number.isFinite(n)) return null;
-  const h1 = measures[`floor_level_${n}_h1`];
-  const h2 = measures[`floor_level_${n}_h2`];
-  const L = measures[`floor_level_${n}_L`];
-  const h1Mm = measureSafeMm(h1) ?? (typeof h1?.asBuiltMm === 'number' ? h1.asBuiltMm : null);
-  const h2Mm = measureSafeMm(h2) ?? (typeof h2?.asBuiltMm === 'number' ? h2.asBuiltMm : null);
-  const lengthMm = measureSafeMm(L) ?? (typeof L?.asBuiltMm === 'number' ? L.asBuiltMm : null);
+  const h1 = publishableMeasure(session, `floor_level_${n}_h1`);
+  const h2 = publishableMeasure(session, `floor_level_${n}_h2`);
+  const L = publishableMeasure(session, `floor_level_${n}_L`);
+  const h1Mm =
+    typeof h1?.asBuiltMm === 'number' && Number.isFinite(h1.asBuiltMm)
+      ? h1.asBuiltMm
+      : measureSafeMm(h1);
+  const h2Mm =
+    typeof h2?.asBuiltMm === 'number' && Number.isFinite(h2.asBuiltMm)
+      ? h2.asBuiltMm
+      : measureSafeMm(h2);
+  const lengthMm = measureSafeMm(L);
   if (h1Mm == null || h2Mm == null || lengthMm == null || lengthMm <= 0) return null;
   return { h1Mm, h2Mm, lengthMm };
 }
@@ -644,6 +666,7 @@ function resolveFloorPair(session, floorPairRef) {
  * @returns {ZoneFit}
  */
 export function computeZoneFit(session, zone, opts = {}) {
+  session = withPublicationMeasures(session);
   /** @type {ZoneWarning[]} */
   const warnings = [];
   const kindRaw = zone && typeof zone.kind === 'string' ? zone.kind : 'generic';
@@ -750,6 +773,8 @@ export function computeZoneFit(session, zone, opts = {}) {
   const panel = panelId
     ? normalizeCeilingPanels(session?.ceilingPanels).find((p) => p.id === panelId) || null
     : null;
+  const explicitHeightVals = collectSafeValues(session, stringIdList(zone?.heightIds));
+  const conservativeEnvelope = { conservative: true };
   if (panel && (kind === 'ceiling' || kind === 'cabinet' || kind === 'generic')) {
     const panelWalls = panel.hostFaceIds
       .map((id) => walls.find((w) => w.id === id))
@@ -757,7 +782,8 @@ export function computeZoneFit(session, zone, opts = {}) {
     freeHeight = resolveCeilingPanelFreeHeight(
       /** @type {import('./session.js').Session} */ (session),
       panel,
-      /** @type {import('./proSequence.js').ProWallItem[]} */ (panelWalls)
+      /** @type {import('./proSequence.js').ProWallItem[]} */ (panelWalls),
+      conservativeEnvelope
     );
   } else if (hostWalls.length && (kind === 'cabinet' || kind === 'generic' || kind === 'ceiling')) {
     const segmentId = optionalId(zone?.hostSegmentId);
@@ -767,17 +793,21 @@ export function computeZoneFit(session, zone, opts = {}) {
       freeHeight = resolveHostFreeHeight(
         /** @type {import('./session.js').Session} */ (session),
         /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0]),
-        seg
+        seg,
+        conservativeEnvelope
       );
     } else if (hostWalls.length > 1) {
       freeHeight = resolveMultiFaceFreeHeight(
         /** @type {import('./session.js').Session} */ (session),
-        /** @type {import('./proSequence.js').ProWallItem[]} */ (hostWalls)
+        /** @type {import('./proSequence.js').ProWallItem[]} */ (hostWalls),
+        conservativeEnvelope
       );
     } else {
       freeHeight = resolveHostFreeHeight(
         /** @type {import('./session.js').Session} */ (session),
-        /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0])
+        /** @type {import('./proSequence.js').ProWallItem} */ (hostWalls[0]),
+        undefined,
+        conservativeEnvelope
       );
     }
   }
@@ -839,7 +869,9 @@ export function computeZoneFit(session, zone, opts = {}) {
           'Altura livre desta face está incompleta (variação declarada sem medida local) — não usar o padrão do espaço.',
       });
     } else if (freeHeight.valueMm != null) {
-      controllingHeightMm = freeHeight.valueMm;
+      controllingHeightMm = explicitHeightVals.length
+        ? Math.min(freeHeight.valueMm, ...explicitHeightVals)
+        : freeHeight.valueMm;
     }
   }
 

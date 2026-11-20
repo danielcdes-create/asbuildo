@@ -57,7 +57,7 @@ if (!parsed.XAI_API_KEY && !parsed.GROK_API_KEY) {
   process.exit(1);
 }
 
-fs.writeFileSync(dest, lines.join('\n') + '\n', 'utf8');
+fs.writeFileSync(dest, lines.join('\n') + '\n', { encoding: 'utf8', mode: 0o600 });
 console.log(`[asbuildo] Criado ${dest}`);
 console.log(`[asbuildo] Fonte: ${src}`);
 console.log(

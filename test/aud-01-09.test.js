@@ -70,13 +70,18 @@ describe('AUD-01 planta e DXF sem milímetro fantasma', () => {
   });
 
   it('N/A, lado nunca medido e conflito não herdam o oposto nem viram LINE', () => {
-    const absent = buildFloorPlanLayout(markMeasureAbsent(walls([4000, 3000, 4000, 3000]), 'wall_3_length'));
+    const absent = buildFloorPlanLayout(
+      markMeasureAbsent(walls([4000, 3000, 4000, 3000]), 'wall_3_length')
+    );
     assert.notEqual(absent.shape, 'rectangle');
     assert.equal(
       absent.walls.some((w) => w.id === 'wall_3_length'),
       false
     );
-    const absentDxf = exportDxfR12(markMeasureAbsent(walls([4000, 3000, 4000, 3000]), 'wall_3_length'), wallSteps);
+    const absentDxf = exportDxfR12(
+      markMeasureAbsent(walls([4000, 3000, 4000, 3000]), 'wall_3_length'),
+      wallSteps
+    );
     assert.equal(lineCount(absentDxf), 3);
     assert.doesNotMatch(absentDxf, /\n1\nP3 /);
     assert.match(absentDxf, /\[wall_3_length\][^\n]*N\/A/);
@@ -186,15 +191,19 @@ describe('AUD-04 e AUD-09 papel geométrico', () => {
 
     const beam = recordTripleMeasure(createSession(), 'beam_1_to_wall', 800, 820, 900).session;
     assert.equal(
-      conservativeReferenceMm(beam.measures.beam_1_to_wall, geometricRoleForMeasureId('beam_1_to_wall'))
-        .valueMm,
+      conservativeReferenceMm(
+        beam.measures.beam_1_to_wall,
+        geometricRoleForMeasureId('beam_1_to_wall')
+      ).valueMm,
       800
     );
     const width = recordTripleMeasure(createSession(), 'pipe_pt_1_width', 20, 30, 40).session;
     const depth = recordTripleMeasure(width, 'target_p_x_pipe_pt_1_depth', 20, 30, 40).session;
     assert.equal(
-      conservativeReferenceMm(width.measures.pipe_pt_1_width, geometricRoleForMeasureId('pipe_pt_1_width'))
-        .valueMm,
+      conservativeReferenceMm(
+        width.measures.pipe_pt_1_width,
+        geometricRoleForMeasureId('pipe_pt_1_width')
+      ).valueMm,
       40
     );
     assert.equal(
@@ -263,7 +272,7 @@ describe('AUD-06 chaves de projeto', () => {
         wall_1_length: { asBuiltMm: 1000, status: 'ok' },
       },
     });
-    assert.equal(migrated.sessionSchemaVersion, 9);
+    assert.equal(migrated.sessionSchemaVersion, 10);
     assert.equal(migrated.measures['target_p_sink::width_1'].asBuiltMm, 500);
     assert.equal(migrated.measures.target_p_sink_width_1, undefined);
     assert.equal(migrated.measures.wall_1_length.asBuiltMm, 1000);
@@ -293,8 +302,14 @@ describe('AUD-07 cota cheia', () => {
 
 describe('AUD-08 a view não importa js/app', () => {
   it('editor e diálogo recebem I/O só por callback', () => {
-    const editor = readFileSync(new URL('../js/ui/measurementPhotoEditor.js', import.meta.url), 'utf8');
-    const dialog = readFileSync(new URL('../js/ui/photoManagementDialog.js', import.meta.url), 'utf8');
+    const editor = readFileSync(
+      new URL('../js/ui/measurementPhotoEditor.js', import.meta.url),
+      'utf8'
+    );
+    const dialog = readFileSync(
+      new URL('../js/ui/photoManagementDialog.js', import.meta.url),
+      'utf8'
+    );
     assert.doesNotMatch(editor, /from ['"][^'"]*js\/app/);
     assert.doesNotMatch(dialog, /from ['"][^'"]*js\/app/);
     assert.doesNotMatch(editor, /measurementPhotoExportAdapter/);

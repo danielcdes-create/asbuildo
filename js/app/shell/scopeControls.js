@@ -36,7 +36,6 @@ import {
 } from '../../domain/profiles.js';
 import { GUIDE_STEPS, proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
 import { PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
-import { isFocusedProject } from '../../domain/surveyProjects.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -142,93 +141,33 @@ export function createScopeControls(api) {
   }
 
   /**
-   * Reflete o modo de captura (session.guideViewMode) nos botões do intake
-   * (Medir / Profissional). Módulos avançados começam recolhidos — o perfil
-   * já decide o roteiro; na coleta dá para adicionar o que aparecer.
-   * Só chamado em troca explícita de modo ou repintura inteira do intake.
-   * @param {'list'|'pro'} mode
+   * Repinta o escopo. A coleta é só Profissional; não há botão de modo.
+   * @param {unknown} [_mode]
    */
-  function applyCaptureModeToIntake(mode) {
-    const canonical = mode === 'pro' ? 'pro' : 'list';
-    const listBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-list'));
-    const proBtn = /** @type {HTMLButtonElement|null} */ ($('btn-capture-mode-pro'));
-    listBtn?.setAttribute('aria-pressed', String(canonical === 'list'));
-    proBtn?.setAttribute('aria-pressed', String(canonical === 'pro'));
-    const summary = $('capture-mode-summary');
-    if (summary) {
-      summary.textContent =
-        canonical === 'pro' ? 'Profissional — Alterar' : 'Medir — Alterar';
-      summary.hidden = false;
-      summary.classList.remove('hidden');
-    }
+  function applyCaptureModeToIntake(_mode) {
     const details = /** @type {HTMLDetailsElement|null} */ ($('scope-advanced'));
     if (details) {
       details.open = false;
       details.hidden = false;
       details.classList.remove('hidden');
     }
-    const panel = $('capture-mode-panel');
-    if (panel) {
-      panel.dataset.mode = canonical;
-    }
     renderScopeControls();
   }
 
-  /** @param {'list'|'pro'|string} mode */
-  function onSetCaptureModeDom(mode) {
-    const nextMode = mode === 'pro' ? 'pro' : 'list';
-    if (nextMode === 'pro' && isFocusedProject(getSession())) return;
-    // Sair do Modo Profissional com percurso já inserido esconde TODAS as
-    // paredes/aberturas da sequência (o funil volta ao catálogo estático) —
-    // nada é apagado, mas na tela some tudo, e em campo isso parece perda
-    // total. O guia esconde o seletor em modo pro; o do intake continuava
-    // trocando sem aviso nenhum (achado da revisão adversarial 2026-08-05).
-    const session = api.getSession();
-    const originalSession = session;
-    const temPercurso = Array.isArray(session?.proSequence) && session.proSequence.length > 0;
-    if (session?.guideViewMode === 'pro' && nextMode !== 'pro' && temPercurso) {
-      const ok = window.confirm(
-        `Sair do Modo Profissional?\n\nAs ${session.proSequence.length} entrada(s) do percurso ` +
-          '(paredes, aberturas e suas medidas) NÃO são apagadas, mas somem da tela e da revisão ' +
-          'enquanto você estiver em outro modo.\n\nVoltar para "Profissional" traz tudo de volta.'
-      );
-      if (!ok) return;
-    }
-    // Entrar em Profissional com um perfil que não acrescenta nada nesse
-    // modo (ex.: "essential" — o default do app) trocava sem aviso pra um
-    // escopo de ~0 pontos fora da planta; troca automática pra "generic" +
-    // toast desfazível. Perfil e modo no mesmo persist; falha devolve o original.
-    /** @type {{ prevProfileId: string, prevLabel: string }|null} */
-    let pendingUndo = null;
-    if (nextMode === 'pro') {
-      const scope = session?.surveyScope;
-      if (scope && profileIsInertInPro(scope.profileId)) {
-        const prevProfileId = scope.profileId;
-        const prevLabel =
-          resolveProfileDef(prevProfileId, listCustomProfiles())?.label || prevProfileId;
-        store.setState({ session: setSurveyProfile(api.getSession(), 'generic') });
-        pendingUndo = { prevProfileId, prevLabel };
-      }
-    }
-    const switched = api.guide.onSetGuideViewMode(nextMode);
+  /**
+   * Writer legado. Qualquer argumento persiste Profissional. Não confirma
+   * saída e não troca o perfil: isso fica na criação do cômodo ou da parede.
+   * @param {unknown} [_mode]
+   */
+  function onSetCaptureModeDom(_mode) {
+    const originalSession = api.getSession();
+    const switched = api.guide.onSetGuideViewMode('pro');
     if (switched?.reason === 'storage_failed') {
       store.setState({ session: originalSession });
       api.showStorageFailedMsg?.();
       return;
     }
-    if (pendingUndo) {
-      api.toast?.showUndoToast({
-        message: `O perfil "${pendingUndo.prevLabel}" não acrescenta nada no Modo Profissional — troquei para "Ambiente genérico".`,
-        onUndo: () => {
-          store.setState({
-            session: setSurveyProfile(api.getSession(), pendingUndo.prevProfileId),
-          });
-          api.persist();
-          renderScopeControls();
-        },
-      });
-    }
-    applyCaptureModeToIntake(nextMode);
+    applyCaptureModeToIntake('pro');
   }
 
   function renderSurveySketch(containerId, scope, idPrefix) {
@@ -308,25 +247,15 @@ export function createScopeControls(api) {
     }
     const scope = session.surveyScope;
     const loc = locale();
-    const isPro = session.guideViewMode === 'pro';
+    const isPro = true;
     const english = loc === 'en-US';
-    const mode = session.guideViewMode;
-    const copy =
-      mode === 'pro'
-        ? {
-            label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
-            help: english
-              ? 'Suggests additional checks. Add walls, openings and their details along the route; confirm other items when collecting.'
-              : 'Sugere verificações complementares. Paredes, aberturas e detalhes são adicionados no percurso; os demais itens são confirmados durante a coleta.',
-            ai: english ? 'Suggest additional items' : 'Sugerir itens complementares',
-          }
-        : {
-            label: english ? 'What to measure' : 'O que medir',
-            help: english
-              ? 'Organizes suggested items. Choose and add what exists during collection; suggested counts do not confirm presence.'
-              : 'Organiza os itens sugeridos. Escolha e adicione o que existe durante a coleta; as quantidades sugeridas não confirmam presença.',
-            ai: english ? 'Suggest items to check' : 'Sugerir itens para conferir',
-          };
+    const copy = {
+      label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
+      help: english
+        ? 'Suggests additional checks. Add walls, openings and their details along the route; confirm other items when collecting.'
+        : 'Sugere verificações complementares. Paredes, aberturas e detalhes são adicionados no percurso; os demais itens são confirmados durante a coleta.',
+      ai: english ? 'Suggest additional items' : 'Sugerir itens complementares',
+    };
     const label = $('scope-profile-label');
     if (label) label.textContent = copy.label;
     for (const id of ['scope-mode-help', 'profile-mode-help']) {
@@ -335,7 +264,7 @@ export function createScopeControls(api) {
     }
     const purpose = $('ai-mode-purpose');
     if (purpose) purpose.textContent = copy.ai;
-    fillProfileSelect(scope.profileId || 'generic', isPro);
+    fillProfileSelect(scope.profileId || 'generic', true);
     const cfgProfileEl = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
     if (cfgProfileEl) cfgProfileEl.value = scope.profileId || 'generic';
     const customs = listCustomProfiles();

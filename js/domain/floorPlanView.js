@@ -1,7 +1,8 @@
+// @ts-check
 import { segmentLabelPosition } from './drawingLayout.js';
 import { drawingColor, drawingTheme } from './drawingPalette.js';
 import { planViewOrigin, planOriginSvg } from './measurementReference.js';
-// @ts-check
+import { systemText, uiText } from './uiSystemText.js';
 /**
  * Renderiza `floorPlanLayout.js` como SVG (string pura, sem DOM — mesmo
  * padrão de `surveySketch.js`, por isso mora em `js/domain/` e não em
@@ -42,37 +43,56 @@ export function fitTransform(bounds, w, h, pad) {
 }
 
 /**
- * @param {number} mm
+ * @param {number|null|undefined} mm
  * @returns {string}
  */
 export function fmtMm(mm) {
+  if (typeof mm !== 'number' || !Number.isFinite(mm)) return '—';
   return `${Math.round(mm).toLocaleString('pt-BR')} mm`;
+}
+
+/**
+ * @param {unknown} v
+ * @param {number} fallback
+ */
+function safeDim(v, fallback) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+/**
+ * @param {unknown} t
+ * @returns {'dark'|'sun'}
+ */
+function safeTheme(t) {
+  return t === 'sun' ? 'sun' : 'dark';
 }
 
 /**
  * SVG de "planta indisponível" com o motivo (mesma moldura visual do plano
  * real, para o painel na revisão não pular de layout quando alterna).
  * @param {string} reason
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', locale?: string }} [opts]
  */
 export function unavailableSvg(reason, opts = {}) {
-  const pal = drawingTheme(opts.theme);
-  const W = opts.width || 360;
-  const H = opts.height || 320;
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala indisponível: ${escapeXml(reason)}">
+  reason = systemText(reason, opts.locale);
+  const theme = safeTheme(opts.theme);
+  const pal = drawingTheme(theme);
+  const W = safeDim(opts.width, 360);
+  const H = safeDim(opts.height, 320);
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${uiText('Planta à escala indisponível:', 'Scaled plan unavailable:', opts.locale)} ${escapeXml(reason)}">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-msg { fill: ${pal.muted}; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .fp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .fp-msg { fill: ${pal.muted}; font: 12px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
-  <foreignObject x="16" y="${H / 2 - 30}" width="${W - 32}" height="60">
+  <foreignObject x="16" y="${H / 2 - 30}" width="${Math.max(1, W - 32)}" height="60">
     <div xmlns="http://www.w3.org/1999/xhtml" style="color:${pal.muted};font:12px 'Segoe UI',system-ui,sans-serif;text-align:center">${escapeXml(reason)}</div>
   </foreignObject>
 </svg>`;
 }
 
 /**
- * @param {unknown} v
+ * @param {unknown} theme
  */
 function contextStroke(theme) {
   return theme === 'sun' ? '#ffffff' : '#1a2332';
@@ -124,15 +144,16 @@ export function escapeXml(v) {
  * dá para desenhar ainda).
  * @param {ReturnType<typeof import('./floorPlanLayout.js').buildFloorPlanLayout>} layout
  * @param {{ id: string, title: string, mm: number, notes: string }[]} [openings]
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', idPrefix?: string, positioned?: { id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[] }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', locale?: string, idPrefix?: string, positioned?: { id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[] }} [opts]
  * @returns {string}
  */
 export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   if (!layout.ok) return unavailableSvg(layout.reason, opts);
 
-  const pal = drawingTheme(opts.theme);
-  const W = opts.width || 380;
-  const H = opts.height || 340;
+  const theme = safeTheme(opts.theme);
+  const pal = drawingTheme(theme);
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 340);
 
   const shapeLabel =
     layout.shape === 'l-shape'
@@ -157,7 +178,7 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   const extraOpenings = openings.length - shownOpenings.length;
   const openingsNote = openings.length
     ? `Não posicionados (sem parede associada na coleta): ${shownOpenings
-        .map((o) => `${escapeXml(o.title)} (${escapeXml(fmtMm(o.mm))})`)
+        .map((o) => `${o.title} (${fmtMm(o.mm)})`)
         .join(' · ')}${extraOpenings > 0 ? ` · +${extraOpenings} mais (ver tabela)` : ''}`
     : '';
   const footerLines = [approxNote, openingsNote].filter(Boolean);
@@ -209,23 +230,23 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
   </foreignObject>`
     : '';
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta à escala: ${escapeXml(shapeLabel)}, ${layout.wallCount} paredes">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-label { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; fill: ${pal.text}; font: 700 14px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-entry { fill: ${pal.entry}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-title { fill: ${pal.text}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-open { stroke: ${pal.bg}; stroke-width: 1; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .fp-open-lab { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 3px; fill: ${pal.text}; font: 600 10px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .fp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .fp-room { fill: ${drawingColor('floor', theme)}18; stroke: ${drawingColor('wall', theme)}; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    [data-drawing-theme="${theme}"] .fp-label { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; fill: ${pal.text}; font: 700 14px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .fp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${theme}"] .fp-title { fill: ${pal.text}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .fp-open { stroke: ${pal.bg}; stroke-width: 1; }
+    [data-drawing-theme="${theme}"] .fp-open-lab { paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 3px; fill: ${pal.text}; font: 600 10px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="fp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="fp-title" x="${W / 2}" y="16" text-anchor="middle">Planta à escala · ${shapeLabel}</text>
   <text x="${W / 2}" y="32" text-anchor="middle" fill="${pal.muted}" font-size="10" font-family="Segoe UI,system-ui,sans-serif">Vista de cima · piso · X → · Z ↑ · Y = altura</text>
   ${roomMark}
-  ${surfaceContextLabels('plan', [center], opts.theme)}
+  ${surfaceContextLabels('plan', [center], theme)}
   ${labels.join('\n  ')}
-  ${openingMarks(layout, opts.positioned || [], shiftedT, opts.theme).join('\n  ')}
+  ${openingMarks(layout, opts.positioned || [], shiftedT, theme).join('\n  ')}
   ${planOriginSvg(toSvg(planViewOrigin(layout.points), shiftedT), pal.muted)}
   ${footer}
 </svg>`;

@@ -80,10 +80,10 @@ export function fromMm(mm, unit) {
  * @returns {string}
  */
 export function formatWorkUnitInput(mm, opts = {}) {
-  if (mm == null || !Number.isFinite(Number(mm))) return '';
+  if (typeof mm !== 'number' || !Number.isFinite(mm)) return '';
   const unit = isLinearUnit(opts.unit) ? opts.unit : 'mm';
   const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
-  const v = fromMm(Number(mm), unit);
+  const v = fromMm(mm, unit);
   if (!Number.isFinite(v)) return '';
   if (locale === 'pt-BR' && !Number.isInteger(v)) {
     return String(v).replace('.', ',');

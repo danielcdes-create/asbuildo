@@ -171,8 +171,14 @@ export async function auditMongo(db) {
       if (!indexes.some((index) => sameIndexKey(index.key, expected.key)))
         report.findings.push({ kind: 'missing_index', collection: name, name: expected.name });
     }
-    rows[name] = await collection.find({}).toArray();
+    rows[name] =
+      name === 'mediaChunks'
+        ? await collection.find({}, { projection: { payload: 0 } }).toArray()
+        : await collection.find({}).toArray();
   }
+  const mediaChunksCol = db.collection('mediaChunks');
+  const fetchAssetChunks = async (sessionId, assetId) =>
+    mediaChunksCol.find({ sessionId, assetId }).toArray();
   const sessions = new Map(rows.sessions.filter(isRecord).map((row) => [row._id, row]));
   const media = new Map(rows.media.filter(isRecord).map((row) => [row._id, row]));
   const referenced = new Set();
@@ -195,15 +201,15 @@ export async function auditMongo(db) {
         try {
           const dataUrl =
             row.storage === 'chunks-v1'
-              ? joinMeasurementMedia(
-                  row,
-                  (rows.mediaChunks || []).filter(
-                    (chunk) => chunk.sessionId === row.sessionId && chunk.assetId === row.assetId
-                  )
-                )
+              ? joinMeasurementMedia(row, await fetchAssetChunks(row.sessionId, row.assetId))
               : row.dataUrl;
           bytesHash = createHash('sha256')
-            .update(Buffer.from(String(dataUrl || '').split(',')[1] || '', 'base64'))
+            .update(
+              Buffer.from(
+                String(dataUrl || '').slice(String(dataUrl || '').indexOf(',') + 1),
+                'base64'
+              )
+            )
             .digest('hex');
         } catch {
           bytesHash = '';
@@ -304,12 +310,7 @@ export async function auditMongo(db) {
       report.findings.push({ kind: 'unreferenced_media', id: row._id, sessionId: row.sessionId });
     if (row.storage === 'chunks-v1') {
       try {
-        joinMeasurementMedia(
-          row,
-          (rows.mediaChunks || []).filter(
-            (chunk) => chunk.sessionId === row.sessionId && chunk.assetId === row.assetId
-          )
-        );
+        joinMeasurementMedia(row, await fetchAssetChunks(row.sessionId, row.assetId));
       } catch {
         report.findings.push({ kind: 'invalid_media_bytes', id: row._id });
       }
@@ -383,9 +384,26 @@ export async function auditMongo(db) {
         projectId: session.projectId,
       });
   for (const snapshot of rows.snapshots.filter(isRecord)) {
+    const deletion = snapshot.deletedSnapshot;
+    if (
+      deletion !== undefined &&
+      (!isRecord(deletion) ||
+        deletion.version !== 1 ||
+        !(deletion.deletedAt instanceof Date) ||
+        Number.isNaN(deletion.deletedAt.getTime()) ||
+        typeof deletion.operationId !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          deletion.operationId
+        ))
+    )
+      report.findings.push({ kind: 'malformed_snapshot_tombstone', id: snapshot._id });
     let readable = false;
     try {
-      readable = isRecord(snapshot.session) && Boolean(snapshotFromMongoDoc(snapshot));
+      // A retired snapshot retains its original body as history. Validate that
+      // body independently of the marker that hides it from active readers.
+      readable =
+        isRecord(snapshot.session) &&
+        Boolean(snapshotFromMongoDoc({ ...snapshot, deletedSnapshot: undefined }));
     } catch {
       // Corrupt snapshots should be findings, not stop the remaining audit.
     }

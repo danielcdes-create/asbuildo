@@ -3,7 +3,7 @@
  * Orquestração de sessão/persist fica no app; esta view preenche o DOM do painel.
  */
 
-import { getResponsibleName, setResponsibleName } from '../domain/fieldPrefs.js';
+import { getResponsibleName } from '../domain/fieldPrefs.js';
 import { showsFinishedFloorThickness } from '../domain/scopeFunnel.js';
 import { settingsTooltip, formatStandardsChip } from '../domain/settings.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
@@ -126,15 +126,13 @@ export function renderIntakeStage(ctx) {
   if (author) {
     author.textContent = shownName || t('scope.author.unknown', session.settings?.locale);
   }
-  if (sessionName) setResponsibleName(sessionName);
   fillSurveyDocumentForm($, session);
   const proHint = $('pro-wall-hint');
   if (proHint) {
     if (shouldSuggestProForWalls(session)) {
       proHint.classList.remove('hidden');
       proHint.className = 'alert warn';
-      proHint.textContent =
-        'Este cômodo não é um retângulo de 4 paredes. No Profissional os ângulos reais (L, U, recuo) ficam no documento — o Medir assume 90°.';
+      proHint.textContent = 'Os ângulos reais (L, U, recuo) entram no percurso, parede a parede.';
     } else {
       proHint.classList.add('hidden');
       proHint.textContent = '';
@@ -228,9 +226,10 @@ export function fillSurveyDocumentForm($, session) {
 }
 
 function escapeHtml(s) {
-  return String(s)
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

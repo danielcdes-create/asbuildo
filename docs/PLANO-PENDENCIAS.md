@@ -1,11 +1,35 @@
 # Plano de pendências — Asbuildo
 
 **Status:** aberto — único “próximo trabalho”.  
-**Consolidado em:** 19/09/2026.  
+**Consolidado em:** 06/10/2026 (histórico da fila de 19/09 preservado).\
 **Fonte:** todos os planos e atas já fechados (P1–P3 históricos, PLANO-VIGENTE §1–§9, D2, D-S5, atas 06/09 e 16/09, consistência N1–N26, auditoria total X01–X16).  
 **Não reabre** fase ✅. Contratos: [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md). Histórico de fases: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md). Dívidas riscadas: [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
 
 Este arquivo **substitui** o PLANO-VIGENTE como fila de execução. O vigente fica como arquivo das fases fechadas.
+
+## Fila ativa — auditoria de 06/10/2026
+
+A [auditoria adversarial de convergência](AUDITORIA-ADVERSARIAL-CONVERGENCIA-2026-10-06.md) reproduziu **31 achados principais: 17 P1 e 14 P2**, além de dois advisórios P3. A fila deixou de ser apenas NT-MEDIA. As 32 correções de código estão validadas por reprodução, regressões e gates; a recuperação dos bytes OP06/NT-MEDIA e a homologação física continuam separadas. Os IDs históricos fechados permanecem fechados onde seus casos originais continuam passando.
+
+O [plano de recuperação de 06/10](PLANO-RECUPERACAO-2026-10-06.md) detalha ordem, dependências, preservação de dados, rollback e critérios de aceite desta mesma fila. As não conformidades foram consolidadas nas tabelas do plano com desvio observado, evidência histórica dos 86 testes e aceites por ID, com situação atual de implementação, incluindo DG08/UI, OP05/gates e OP06/dados. Este arquivo continua sendo a autoridade de status; o plano não é um segundo backlog.
+
+| Fase | IDs | Status / saída exigida |
+|---|---|---|
+| 0 — Preservação | Inventário e cópias de cada store/aparelho, bytes/hashes/IDs/revisões | Executado nas origens acessíveis; backups/hash/leitura isolada comprovados; aparelhos de campo ainda não inspecionados |
+| 1 — Perda/autoridade, P1 | SP01, SP04, SP05, DG05, OP01 | Código-validado; edição/exclusão/base/gate/HTTP sob falha reproduzidos e corrigidos |
+| 2 — Revisão/derivados/import, P1 | DG01, DG02, DG06 | Código-validado; observações/publicação/approval ligados à mesma revisão |
+| 3 — Fotos/assíncronos, P1 | SP02, SP03, UI-01, UI-02, UI-03, UI-04 | Código-validado; namespace+hash+availability+ACK e callbacks pela origem |
+| 4 — Geometria/build, P1 | DG03, DG07, OP02 | Código-validado; ocupação correta, lacuna sem posição fictícia e cache íntegro |
+| 5 — Convergências residuais, P2 | SP06, SP07, SP08, DG04, DG08, DG09, DG10, UI-05, UI-06, UI-07, OP03, OP06 | 11 IDs de código validados; pendências executáveis, intenção durável, estados/idioma/chrome coerentes; OP06 dados-pendentes (bytes reais) |
+| 6 — Entrega, P2 | OP04, OP05 | Código-validado; dependência sem advisory e gate completo verde com regressões novas |
+| 7 — Fronteiras, advisórios P3 | A-DG01, A-DG02 | Código-validado; APIs e fronteiras inválidas verificadas sem ampliar produto |
+| Evidência histórica | NT-MEDIA | Continua aberto; ausência no conjunto Atlas vivo não fecha o histórico |
+
+Fechar cada ID somente com reprodução original corrigida, regressão, revisão/patch, evidência de preservação e aceite. O resultado histórico de 1.895 testes não encerra os casos novos. A validação atual passou em 2.038/2.038 testes, 142/142 regressões adicionais incluídas nessa suíte, cobertura e 11 gates no mesmo estado de código ([validação final](../artifacts/recovery-implementation-2026-10-06/final-validation.json)). A ausência real de mídia permanece no relatório Atlas. Câmera/galeria, BLE/voz, A11Y física, CAD e restauração de dados reais têm aceites separados no plano.
+
+Após a auditoria, foram adicionados [testes executáveis de recuperação](TESTES-RECUPERACAO-2026-10-06.md). Os negativos originais permanecem exigindo o comportamento correto; foram acrescentados controles de ACK, replay sem repetir PUT de sessão, corrupção, epochs e atualização íntegra de duas abas. O resultado de 1.895 testes acima é evidência do estado anterior à inclusão; consultar o resultado novo no documento de testes.
+
+Os parágrafos históricos abaixo que descrevem “fila só NT-MEDIA” registravam a situação anterior. A tabela acima prevalece para execução atual; não reintroduz lotes fechados por associação de nomes.
 
 ---
 
@@ -25,6 +49,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 | Convergência 23/09 | **K01** largura fora do vão/teto sem recolhimento finito não publica mm; **K02** ocupação mostra o máximo ao lado do mínimo legado; **K03** `insufficient_data` não afirma divergência; **K04** frase do residual e nove coleções. |
 | Escopo | Funil de quatro níveis (responsável em cache, obra em toque, abrangência, estratégia). Não é item desta fila. |
 | Motor 03/10 | **M02, M03 e M04 fechados.** Corpo, projeção e largura externa (coifa, geladeira, quadro) e espessura de arremate (porta, janela, guarda-corpo, dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado. Cadeia de paredes partida não assume junta na origem. Não entram na fila. |
+| Avisos `defaultFace` | **Fechados.** O carimbo saiu das 28 cotas que a regra já recusa (planta do rebaixo, mesa e tapete). Int/Ext dessas cotas não mudou: continuam sem face. |
 
 **Nunca planejar como bug** (só se o dono pedir um produto diferente):
 
@@ -38,7 +63,7 @@ Fechado e **não** volta para esta lista sem achado novo de campo ou pedido do d
 
 ## 1. Fila de código (do mais útil em campo para o mais raro)
 
-Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechados. Não misturar com D3/A11Y. AC27-01 a AC27-08 não entram nesta fila. O croqui `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`) é outro `missing_media`, distinto de NT-MEDIA, e também não é ID de execução.
+Registro da fila anterior: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechados. A fila atual está na tabela de 06/10 acima. D3 continua fora do produto solicitado; A11Y física é aceite separado. O croqui `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`) é outro `missing_media`, distinto de NT-MEDIA, agora acompanhado por **OP06**. Recuperar somente com bytes reais ou registrar ausência; não inventar raster.
 
 ### R1 — Integridade Pro e sync (P3 da ata total) — ✅ 19/09/2026
 
@@ -76,8 +101,8 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechad
 |----|--------|---------|
 | **D3** | PLANO-VIGENTE §4 | Tolerância base por “perfil de usuário”. Instrumento + “Aceitar assim mesmo” cobrem o caso. **Não fazer** até o dono mandar. |
 | **A11Y-H** | VALIDACAO-CAMPO-A11Y | Gates CI já existem. Falta passada humana: NVDA/JAWS no desktop, TalkBack no S23/WebAPK, VoiceOver se houver iPhone. Sem código pendente só por existir o checklist. |
-| **clar_90812508** | Atlas `missing_media` | `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`). Distinto de NT-MEDIA. Não é ID de execução. Sem raster inventado. |
-| **Avisos `defaultFace`** | `npm run audit` | Família `defaultFace on non-face step` em `ceiling_drop_*_plan_length/width`, `table_*_length/width` e `rug_*_length/width/wall_offset`. Não é ID de execução. Não se retiqueta a face do catálogo para zerar o aviso. |
+| **clar_90812508** | Atlas `missing_media` | Registro histórico, agora acompanhado em **OP06**: `clar_90812508-1c31-4bba-ad5f-45788fd9abd3` (`croqui-imagine-1.jpg`, sessão `sess_1790244835872_zamgk63`). Distinto de NT-MEDIA. Sem raster inventado. |
+| ~~**Avisos `defaultFace`**~~ | `npm run audit` | Família `defaultFace on non-face step`. | ✅ Carimbo retirado de `ceiling_drop_*_plan_length/width`, `table_*_length/width` e `rug_*_length/width/wall_offset`. A regra Int/Ext não foi retiquetada: essas cotas continuam sem face. |
 | ~~**DXF-PLANTA**~~ | Questionário da ata total | `exportDxfR12` era TEXT sem LINE. | ✅ Planta LINE em mm (Pro=`walkProSequence`, Medir=`buildFloorPlanLayout`) + cotas TEXT. Não inventa mm nem posiciona vão Medir. |
 | ~~**Inserir parede a meio**~~ | Ata total (limitação) | `addProWall` era append-only. | ✅ `insertProWallAfter` + botão «Inserir parede a seguir» na timeline Pro. Compacta `order` 1…n; não apaga medidas. |
 
@@ -85,7 +110,7 @@ Ordem rígida se for executar: **R2 (NT-MEDIA)**. R1, X15, R3 e K01–K04 fechad
 
 ## 3. Como executar
 
-1. Um ID de cada vez. Fila restante de código: NT-MEDIA. M02, M03 e M04 fechados. D3, a passada humana A11Y, `clar_90812508` e a família `defaultFace` ficam fora da execução.  
+1. Um ID de cada vez, seguindo as fases da fila ativa de 06/10 e os aceites do plano de recuperação. M02, M03, M04 e a família `defaultFace` continuam fechados nos casos antigos retestados. D3 fica fora do escopo; homologação física/A11Y é aceite separado. NT-MEDIA e OP06 exigem bytes reais para recuperar imagem.
 2. Teste no caminho shipped (não reimplementar a função no teste).  
 3. Actualizar [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) e este arquivo (riscar a linha).  
 4. Gate: `npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run audit && npm run coverage && npm run format:check`.  

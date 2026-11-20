@@ -36,6 +36,10 @@ export function createLaserRemoteController({
   function cancel(message = 'Aquisição cancelada. Reconecte a trena antes de medir novamente.') {
     if (!active || applying) return;
     active.cancelled = true;
+    if (active.timer) {
+      clearInterval(active.timer);
+      active.timer = null;
+    }
     router.cancel();
     active.abort.abort();
     laser.cancelAcquisition?.();
@@ -75,16 +79,37 @@ export function createLaserRemoteController({
       }
       const operationId = 'lop_' + globalThis.crypto.randomUUID();
       router.reserve({ ...target, operationId });
-      const operation = { target, abort: new AbortController(), cancelled: false };
+      const operation = { target, abort: new AbortController(), cancelled: false, timer: null };
       active = operation;
       const timer = setInterval(checkContext, 100);
+      timer?.unref?.();
+      operation.timer = timer;
       onStatus('Medindo… mantenha a trena imóvel, sem apertar seus botões (cerca de 9 s).');
       onChanged();
       try {
         router.markSent(operationId);
-        const reading = await laser.triggerSingleMeasure({
-          operationId,
-          signal: operation.abort.signal,
+        const reading = await new Promise((resolve, reject) => {
+          const onAbort = () => reject(new Error('Aquisição cancelada.'));
+          if (operation.abort.signal.aborted) {
+            onAbort();
+            return;
+          }
+          operation.abort.signal.addEventListener('abort', onAbort, { once: true });
+          Promise.resolve(
+            laser.triggerSingleMeasure({
+              operationId,
+              signal: operation.abort.signal,
+            })
+          ).then(
+            (res) => {
+              operation.abort.signal.removeEventListener('abort', onAbort);
+              resolve(res);
+            },
+            (err) => {
+              operation.abort.signal.removeEventListener('abort', onAbort);
+              reject(err);
+            }
+          );
         });
         if (operation.cancelled) return;
         const result = router.accept({ ...reading, reference: target.reference });

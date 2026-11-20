@@ -1,5 +1,5 @@
-import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 // @ts-check
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 /**
  * Fábrica do shell DOM — orquestra módulos (ARCH-01 / split).
  */
@@ -39,7 +39,11 @@ import { createPhotoGalleries } from './photoGalleries.js';
 import { createScopeControls } from './scopeControls.js';
 import { createSurveyProjectUi } from './surveyProjectUi.js';
 import { createScopeFunnelUi } from './scopeFunnelUi.js';
-import { activeSurveyProject } from '../../domain/surveyProjects.js';
+import {
+  activeSurveyProject,
+  canUseProfessionalProject,
+  isRealSurveyProject,
+} from '../../domain/surveyProjects.js';
 import { createLibraryUi } from './libraryUi.js';
 import { createReviewUi } from './reviewUi.js';
 import { createGuideHandlers } from './guideHandlers.js';
@@ -115,6 +119,7 @@ function escapeHtml(str) {
  * @property {(stepId: string) => void} renderStepAttachments
  * @property {(openPicker?: () => void) => void} captureStepPhotoContext
  * @property {(files: FileList|File[]|null|undefined) => Promise<void>} onAddStepPhotos
+ * @property {() => void} [resumePendingPhotos]
  * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
  * @property {() => void} renderScopeControls
  * @property {(mode: 'list'|'pro') => void} applyCaptureModeToIntake
@@ -171,7 +176,7 @@ function escapeHtml(str) {
  * @property {() => void} [onLaserRemoteMeasureDom]
  * @property {() => void} [onLaserRemoteCancelDom]
  * @property {() => void} [refreshLaserReadingAvailability]
- * @property {() => void} [onFieldConfirmDom]
+ * @property {(ev?: Event) => void} [onFieldConfirmDom]
  * @property {() => void} onMarkAbsentDom
  * @property {(reason: 'absent'|'inaccessible'|'later') => void} [onNaReasonDom]
  * @property {() => void} onClearAbsentDom
@@ -192,6 +197,7 @@ function escapeHtml(str) {
  * @property {() => void} backToIntakeDom
  * @property {() => void} backToGuideDom
  * @property {() => { blocked: boolean }} [autoSaveCurrentMeasureIfNeeded]
+ * @property {() => void} [flushCompleteUnsavedMeasure]
  * @property {() => { blocked: boolean }} [prepareLeaveMeasure]
  * @property {() => void} [onProAddWallDom]
  * @property {() => void} [onProAddOpeningStartDom]
@@ -246,7 +252,41 @@ export function createDomShell(ctx) {
   const { store, library, guide, proSequence, intakeDraft, privacyAi, laser, $ } = ctx;
   const getSession = () => store.getState().session;
   const banners = createBanners($, getSession);
-  const pwa = createPwaShell($, banners);
+  const pwa = createPwaShell($, banners, {
+    pendingMessage: () => t('pwa.preparing', getSession()?.settings?.locale),
+    onDeferred: () => {
+      const banner = $('pwa-update-banner');
+      const message = banner?.querySelector('.multi-tab-banner-text');
+      if (message) message.textContent = t('pwa.updateDeferred', getSession()?.settings?.locale);
+      if (banner) {
+        banner.setAttribute('role', 'status');
+        banners.requestTopBanner('pwa-update-banner');
+      }
+    },
+    beforeUpdate: () => {
+      if (store.getState().aiPipelineRunning) return false;
+      const visibleModal = Array.from(
+        document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')
+      ).some((modal) => {
+        const style = window.getComputedStyle(modal);
+        return (
+          modal.getClientRects().length > 0 &&
+          style.visibility !== 'hidden' &&
+          style.visibility !== 'collapse'
+        );
+      });
+      if (
+        visibleModal ||
+        document.querySelector(
+          '[data-ui-pending="true"], button[aria-busy="true"], #btn-voice-reading[aria-pressed="true"]'
+        )
+      )
+        return false;
+      if (intakeDraft.persistIntakeDraftNow()?.ok === false) return false;
+      if (api.prepareLeaveMeasure?.().blocked) return false;
+      return api.persist()?.ok === true;
+    },
+  });
   const toast = createToastHost($);
 
   // Cast (não checagem estrutural): as chaves restantes de ShellApi só
@@ -353,6 +393,7 @@ export function createDomShell(ctx) {
       'focused-survey-project',
       activeSurveyProject(session).kind !== 'room'
     );
+    document.body.classList.toggle('professional-capable', canUseProfessionalProject(session));
     const title = deriveSessionTitle(session, { locale: loc });
     const envEl = $('topbar-env-name');
     if (envEl) {
@@ -362,7 +403,7 @@ export function createDomShell(ctx) {
     if (targetEl) {
       const project = activeSurveyProject(session);
       targetEl.textContent = project.name;
-      targetEl.hidden = project.id === 'whole';
+      targetEl.hidden = !isRealSurveyProject(session, project);
     }
     const projEl = $('topbar-project-name');
     if (projEl) {
@@ -395,11 +436,16 @@ export function createDomShell(ctx) {
       if (show) {
         const pct = total ? Math.round((done / total) * 100) : 0;
         if (progressBar) progressBar.style.width = `${pct}%`;
-        if (progressText)
-          progressText.textContent = t('chrome.progressShort', loc, {
-            done: String(done),
-            total: String(total),
-          });
+        if (progressText) {
+          progressText.textContent = total
+            ? t('chrome.progressShort', loc, { done: String(done), total: String(total) })
+            : '—';
+          progressText.title = total
+            ? ''
+            : loc === 'en-US'
+              ? 'Measurement scope still needs to be defined.'
+              : 'Escopo de medidas ainda a definir.';
+        }
       }
     }
     api.setSaveStatus?.(saveStatus);
@@ -434,10 +480,10 @@ export function createDomShell(ctx) {
     return r;
   };
 
-  Object.assign(api, createPhotoGalleries(api));
+  Object.assign(api, createPhotoGalleries(api, { deferInitialResume: true }));
   Object.assign(api, createScopeControls(api));
   Object.assign(api, createSurveyProjectUi(api));
-  Object.assign(api, createLibraryUi(api));
+  Object.assign(api, createLibraryUi(api, { deferInitialSync: true }));
   Object.assign(api, createReviewUi(api));
   Object.assign(api, createGuideHandlers(api));
   Object.assign(api, createScopeFunnelUi(api));
@@ -482,11 +528,11 @@ export function createDomShell(ctx) {
     $('panel-intake')?.classList.toggle('hidden', !showSurvey || stage !== 'intake');
     $('panel-guide')?.classList.toggle('hidden', !showSurvey || stage !== 'guided_measure');
     $('panel-review')?.classList.toggle('hidden', !showSurvey || stage !== 'review');
-    for (const [id, on] of [
+    for (const [id, on] of /** @type {Array<[string, boolean]>} */ ([
       ['panel-intake', showSurvey && stage === 'intake'],
       ['panel-guide', showSurvey && stage === 'guided_measure'],
       ['panel-review', showSurvey && stage === 'review'],
-    ]) {
+    ])) {
       if (on) $(id)?.removeAttribute('hidden');
       else $(id)?.setAttribute('hidden', '');
     }
@@ -651,16 +697,9 @@ export function createDomShell(ctx) {
       if (sel) sel.value = opts.projectId || '';
     }
     const kindSel = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'));
-    if (kindSel) kindSel.value = 'room';
-    const defaultMode = opts?.guideViewMode === 'pro' ? 'pro' : 'list';
-    const modeRadio = /** @type {HTMLInputElement|null} */ (
-      document.querySelector(`input[name="new-env-mode"][value="${defaultMode}"]`)
-    );
-    if (modeRadio) modeRadio.checked = true;
-    else {
-      const listRadio = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
-      if (listRadio) listRadio.checked = true;
-    }
+    if (kindSel) kindSel.value = '';
+    const projectName = /** @type {HTMLInputElement|null} */ ($('new-env-project-name'));
+    if (projectName) projectName.value = '';
     syncNewEnvKindWithMode();
     applyChromeI18n(dlg, loc);
     dialogs.show(dlg, {
@@ -673,14 +712,8 @@ export function createDomShell(ctx) {
   }
   function syncNewEnvKindWithMode() {
     const kind = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'))?.value;
-    const focused = Boolean(kind && kind !== 'room');
-    const pro = /** @type {HTMLInputElement|null} */ ($('new-env-mode-pro'));
-    const list = /** @type {HTMLInputElement|null} */ ($('new-env-mode-list'));
-    if (pro) {
-      pro.disabled = focused;
-      pro.closest('label')?.classList.toggle('is-disabled', focused);
-      if (focused && pro.checked && list) list.checked = true;
-    }
+    const nameField = $('new-env-project-name-field');
+    if (nameField) nameField.hidden = !kind;
   }
   api.openNewEnvironmentDialog = openNewEnvironmentDialog;
 
@@ -898,6 +931,13 @@ export function createDomShell(ctx) {
     api.applyCaptureModeToIntake(session.guideViewMode === 'pro' ? 'pro' : 'list');
     api.renderSurveyProjects();
     api.syncScopeFunnel?.();
+    const start = $('btn-start');
+    if (start)
+      start.textContent = isRealSurveyProject(session)
+        ? t('form.btn.continueGuide', session.settings?.locale)
+        : session.settings?.locale === 'en-US'
+          ? 'Start full survey'
+          : 'Iniciar levantamento completo';
   }
   api.renderIntake = renderIntake;
 
@@ -909,6 +949,8 @@ export function createDomShell(ctx) {
     banners.showFileProtocolBanner();
     library.restore();
     guide.restoreStepIndex();
+    api.resumePendingPhotos?.();
+    if (library.loadSyncToken?.()) void api.onSyncStatus?.({ quiet: true });
     api.wireScopeFunnel?.();
     renderIntake();
     setStageVisibility();
@@ -944,6 +986,7 @@ export function createDomShell(ctx) {
     try {
       window.addEventListener('storage', async (ev) => {
         try {
+          if (ev.key !== null && !ctx.storage.shouldReconcileStorageKey(ev.key)) return;
           if (ev.newValue) {
             let value;
             try {
@@ -953,7 +996,7 @@ export function createDomShell(ctx) {
           }
           api.onStorageSync(ev);
         } catch (error) {
-          api.toast?.showToast?.({ message: error.message });
+          banners.showStorageError(error instanceof Error ? error.message : String(error), 'warn');
         }
       });
       window.addEventListener('pagehide', () => {
@@ -1050,12 +1093,20 @@ export function createDomShell(ctx) {
     }
     $('cfg-locale')?.addEventListener('change', () => {
       intakeDraft.queueIntakeDraftPersist('cfg-locale');
-      applyChromeI18n(document, /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value);
+      const nextLoc = /** @type {HTMLSelectElement|null} */ ($('cfg-locale'))?.value;
+      applyChromeI18n(document, nextLoc);
       // module-checks/qty labels não têm data-i18n (são montados via JS a
       // partir do catálogo de perfil/módulo — achado médio #8 da auditoria
       // 2026-07-25); sem este re-render, o checklist de perfil/módulos
       // ficava preso no locale de quando a tela abriu até o próximo toggle.
       api.renderScopeControls();
+      const gloss = $('glossary-settings');
+      if (gloss) renderGlossary(gloss, { compact: false, locale: nextLoc });
+      api.renderPrivacyCenter?.();
+      api.renderRecoveryCenter?.();
+      api.renderLibraryPanel?.();
+      renderStandardsChip($, getSession());
+      api.updateAppChrome?.();
       void api.refreshAiStatus();
     });
     $('cfg-profile')?.addEventListener('change', () => {
@@ -1148,7 +1199,6 @@ export function createDomShell(ctx) {
     );
     $('step-photo-input-gallery')?.addEventListener('change', (ev) => {
       void api.onAddStepPhotos(/** @type {HTMLInputElement} */ (ev.target).files);
-      /** @type {HTMLInputElement} */ (ev.target).value = '';
     });
     $('btn-open-settings')?.addEventListener('click', () => api.openSettingsPanel?.());
     $('btn-open-settings-from-chip')?.addEventListener('click', () => api.openSettingsPanel?.());
@@ -1207,7 +1257,7 @@ export function createDomShell(ctx) {
       const r = api.confirmNewProjectName?.(name);
       if (!r?.ok) {
         if (err) {
-          err.textContent = 'Informe o nome da obra (ex.: Casa Silva).';
+          err.textContent = t('library.newProject.nameRequired', getSession()?.settings?.locale);
           err.classList.remove('hidden');
         }
         return;
@@ -1233,7 +1283,11 @@ export function createDomShell(ctx) {
         /** @type {HTMLElement} */ (ev.target).closest?.('.new-env-chip')
       );
       if (!btn) return;
-      const name = btn.getAttribute('data-name') || '';
+      const suggestion = btn.getAttribute('data-name') || '';
+      const name =
+        suggestion && getSession()?.settings?.locale === 'en-US'
+          ? btn.textContent?.trim() || suggestion
+          : suggestion;
       const input = /** @type {HTMLInputElement|null} */ ($('new-env-name'));
       if (input) {
         input.value = name;
@@ -1251,17 +1305,15 @@ export function createDomShell(ctx) {
           pending && pending.id === projectId
             ? pending.name
             : projSel?.selectedOptions?.[0]?.textContent || '';
-        const modeChecked = /** @type {HTMLInputElement|null} */ (
-          document.querySelector('input[name="new-env-mode"]:checked')
-        );
         const kindSel = /** @type {HTMLSelectElement|null} */ ($('new-env-kind'));
-        const projectKind = kindSel?.value || 'room';
-        const guideViewMode = modeChecked?.value === 'pro' ? 'pro' : 'list';
+        const projectKind = kindSel?.value || null;
         return {
           projectId: projectId || null,
           projectName: projectId ? projectName : null,
-          guideViewMode,
+          guideViewMode: 'pro',
           projectKind,
+          surveyProjectName:
+            /** @type {HTMLInputElement|null} */ ($('new-env-project-name'))?.value || null,
         };
       },
       create: (name, opts) => api.createNewEnvironmentWithName?.(name, opts),
@@ -1290,6 +1342,9 @@ export function createDomShell(ctx) {
     });
     $('btn-onboarding-start')?.addEventListener('click', () => onOnboardingStart());
     $('btn-onboarding-cancel')?.addEventListener('click', () => onOnboardingCancel());
+    document.querySelectorAll('[data-onboarding-cancel]').forEach((el) => {
+      el.addEventListener('click', () => onOnboardingCancel());
+    });
     $('btn-onboarding-open')?.addEventListener('click', () => openOnboardingDialog());
     $('btn-onboarding-skip')?.addEventListener('click', () => onOnboardingSkip());
     // Settings form changes: queue draft + refresh chip when applicable
@@ -1343,8 +1398,6 @@ export function createDomShell(ctx) {
     $('btn-prev')?.addEventListener('click', () => api.onPrevDom());
     $('btn-to-review')?.addEventListener('click', () => api.goToReviewDom());
     $('btn-back-intake')?.addEventListener('click', () => api.backToIntakeDom());
-    $('btn-capture-mode-list')?.addEventListener('click', () => api.onSetCaptureModeDom('list'));
-    $('btn-capture-mode-pro')?.addEventListener('click', () => api.onSetCaptureModeDom('pro'));
     $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());
     $('btn-remove-wall-extra')?.addEventListener('click', () => {
       if (typeof api.onRemoveWallExtraDom === 'function') api.onRemoveWallExtraDom();

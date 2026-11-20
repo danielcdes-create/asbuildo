@@ -6,13 +6,23 @@ import { join } from 'node:path';
 const root = join(import.meta.dirname, '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
 
+function pdfGuideSource() {
+  const generator = read('scripts/gen-guia-campo-pdf.py');
+  // The PDF now shares the actual Markdown source instead of maintaining a
+  // duplicate literal document inside Python. Keep the source wiring guarded.
+  assert.match(generator, /SOURCE = ROOT \/ "docs" \/ "GUIA-DE-CAMPO\.md"/);
+  assert.match(generator, /markdown = SOURCE\.read_text\(encoding="utf-8"\)/);
+  assert.match(generator, /guide_flowables\(markdown\)/);
+  return read('docs/GUIA-DE-CAMPO.md');
+}
+
 test('manual do app e documentos vigentes concordam sobre fotos inteligentes', () => {
   const sources = {
     help: read('js/ui/helpView.js'),
     readme: read('README.md'),
     field: read('docs/GUIA-DE-CAMPO.md'),
     manual: read('docs/DOCUMENTACAO.md'),
-    pdfSource: read('scripts/gen-guia-campo-pdf.py'),
+    pdfSource: pdfGuideSource(),
   };
   for (const [name, text] of Object.entries(sources)) {
     assert.match(text, /Cobertura fotográfica/i, `${name}: falta cobertura fotográfica`);
@@ -44,7 +54,7 @@ test('documentos vigentes não repetem o contrato raster substituído', () => {
 test('GUIA e ajuda descrevem Escopo em duas faixas e Falta vs Atenção', () => {
   const field = read('docs/GUIA-DE-CAMPO.md');
   const help = read('js/ui/helpView.js');
-  const pdfSrc = read('scripts/gen-guia-campo-pdf.py');
+  const pdfSrc = pdfGuideSource();
   for (const [name, text] of [
     ['guia', field],
     ['help', help],
@@ -58,7 +68,7 @@ test('GUIA e ajuda descrevem Escopo em duas faixas e Falta vs Atenção', () => 
   assert.match(field, /\*\*Falta\*\* \(vermelho\).*Atenção/s);
   assert.match(help, /Falta.*vermelho/s);
   assert.match(help, /Atenção.*amarelo/s);
-  assert.match(pdfSrc, /Falta \(vermelho\)/);
+  assert.match(pdfSrc, /\*\*Falta\*\* \(vermelho\)/);
 });
 
 test('README e DOCUMENTACAO não congelam contagem velha de módulos domain/ui', () => {

@@ -22,6 +22,7 @@ let onAnnotate = null;
 let onRemove = null;
 /** @type {Array<{ el: Element, inert: boolean, ariaHidden: string|null, tabIndex: string|null }>} */
 let backgroundState = [];
+let savedBodyOverflow = '';
 /** @type {((ev: KeyboardEvent) => void)|null} */
 let keyHandler = null;
 
@@ -113,12 +114,14 @@ function lightboxStep(delta) {
 export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {}) {
   const list = (items || []).filter((it) => isSafeImageDataUrl(it?.src));
   if (!list.length) return;
+  const alreadyOpen = backgroundState.length > 0;
   lightboxItems = list;
   lightboxIndex = Math.max(0, Math.min(startIndex, list.length - 1));
-  openerElement =
-    opener instanceof HTMLElement
-      ? opener
-      : /** @type {HTMLElement|null} */ (document.activeElement);
+  if (opener instanceof HTMLElement) {
+    openerElement = opener;
+  } else if (!alreadyOpen) {
+    openerElement = /** @type {HTMLElement|null} */ (document.activeElement);
+  }
   onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
   onRemove = typeof opts?.onRemove === 'function' ? opts.onRemove : null;
 
@@ -127,11 +130,14 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
   els.box.hidden = false;
   els.box.classList.remove('hidden');
   refreshLightboxView();
-  lockBackground(document);
-  try {
-    document.body.style.overflow = 'hidden';
-  } catch {
-    /* ignore */
+  if (!alreadyOpen) {
+    lockBackground(document);
+    try {
+      savedBodyOverflow = document.body.style.overflow || '';
+      document.body.style.overflow = 'hidden';
+    } catch {
+      /* ignore */
+    }
   }
   focusInitial(els.box);
 }
@@ -139,6 +145,7 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
 export function closePhotoLightbox() {
   const els = getLightboxElements();
   if (!els.box) return;
+  const wasLocked = backgroundState.length > 0;
   els.box.classList.add('hidden');
   els.box.hidden = true;
   lightboxItems = [];
@@ -146,10 +153,13 @@ export function closePhotoLightbox() {
   onAnnotate = null;
   onRemove = null;
   unlockBackground();
-  try {
-    document.body.style.overflow = '';
-  } catch {
-    /* ignore */
+  if (wasLocked) {
+    try {
+      document.body.style.overflow = savedBodyOverflow;
+      savedBodyOverflow = '';
+    } catch {
+      /* ignore */
+    }
   }
   const restore = openerElement;
   openerElement = null;
@@ -239,6 +249,17 @@ export function wirePhotoLightbox(root = document) {
     if (!box || box.hidden || box.classList.contains('hidden')) return;
 
     if (ev.key === 'Escape') {
+      const openTip = box.querySelector('.info-tip-panel:not(.hidden)');
+      if (openTip) {
+        openTip.classList.add('hidden');
+        openTip.setAttribute('hidden', '');
+        box
+          .querySelectorAll('.info-tip-btn[aria-expanded="true"]')
+          .forEach((b) => b.setAttribute('aria-expanded', 'false'));
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
       ev.preventDefault();
       closePhotoLightbox();
       return;

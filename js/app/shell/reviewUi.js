@@ -1,11 +1,11 @@
+// @ts-check
 import { resolveMeasureConflict } from '../../domain/measureConflicts.js';
 import { composeMeasurementPhoto } from '../adapters/measurementPhotoExportAdapter.js';
 import {
-  createMeasurementMediaAdapter,
+  getDefaultMeasurementMediaAdapter,
   blobToDataUrl,
 } from '../adapters/measurementMediaAdapter.js';
 import { compressPhotoDataUrl } from '../../domain/photo.js';
-// @ts-check
 /**
  * Revisão: checklist, auditoria, export, inclinações.
  */
@@ -18,7 +18,11 @@ import {
   removeSlope,
   displayMeasureTitle,
   canApproveTechnicalReview,
+  evaluateSession,
 } from '../../domain/session.js';
+import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
+import { LEGACY_REPEAT_CRITERION_MM } from '../../domain/validationEngine.js';
+import { instrumentLabel } from '../../domain/export.js';
 import { listOpeningSquareProofs } from '../../domain/audit.js';
 import { collectionPresentation } from '../../domain/interventionChecklist.js';
 import {
@@ -45,7 +49,8 @@ import { wireReviewGroupNav } from '../../ui/reviewGroups.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
-import { applyChromeI18n, t } from '../../domain/i18n.js';
+import { applyChromeI18n, t, localizeGuideStep } from '../../domain/i18n.js';
+import { systemText, systemHtml, systemError, uiText } from '../../domain/uiSystemText.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
 
@@ -54,6 +59,8 @@ import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionH
  */
 export function createReviewUi(api) {
   const { $, store, getSession, escapeHtml, fmt } = api;
+  const loc = () => getSession().settings?.locale;
+  const titleFor = (step, entry) => displayMeasureTitle(localizeGuideStep(step, loc()), entry);
 
   const signatureCanvas = /** @type {HTMLCanvasElement|null} */ ($('signature-pad-canvas'));
   const signaturePad = signatureCanvas ? createSignaturePad({ canvas: signatureCanvas }) : null;
@@ -78,13 +85,14 @@ export function createReviewUi(api) {
   });
 
   function openGuideAtStepId(stepId) {
-    if (api.prepareLeaveMeasure?.().blocked) return;
+    if (api.prepareLeaveMeasure?.().blocked) return { ok: false, reason: 'leave_blocked' };
     const r = api.guide.openGuideAtStepId(stepId);
     if (r?.reason === 'storage_failed') {
       api.showStorageFailedMsg?.();
-      return;
+      return r;
     }
     if (r.ok) api.setStageVisibility();
+    return r;
   }
 
   function renderMissingChecklist() {
@@ -93,25 +101,31 @@ export function createReviewUi(api) {
     const list = $('missing-checklist-list');
     if (!wrap || !summary || !list) return;
     const cl = buildMissingChecklist(getSession(), measureStepsForSession(getSession()));
-    summary.textContent = cl.summaryLine;
-    wrap.classList.toggle('complete', cl.complete);
+    summary.textContent = cl.total
+      ? systemText(cl.summaryLine, loc())
+      : systemText('Escopo sem pontos de medida.', loc());
+    wrap.classList.toggle('complete', cl.total > 0 && cl.complete);
     if (!cl.actionItems.length) {
       list.innerHTML = cl.total
-        ? '<li>Nada pendente — todos os pontos do escopo estão OK ou N/A.</li>'
-        : '<li>Escopo sem pontos de medida.</li>';
+        ? `<li>${escapeHtml(systemText('Nada pendente — todos os pontos do escopo estão OK ou N/A.', loc()))}</li>`
+        : `<li>${escapeHtml(systemText('Escopo sem pontos de medida.', loc()))}</li>`;
       return;
     }
     list.innerHTML = cl.actionItems
       .map((it) => {
         const tag =
           it.kind === 'recollect' ? 'recollect' : it.kind === 'partial' ? 'partial' : 'missing';
-        const label =
-          it.kind === 'recollect' ? 'Recoleta' : it.kind === 'partial' ? 'Parcial' : 'Pendente';
-        return `<li class="checklist-go" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0" aria-label="Abrir no guia: ${escapeHtml(it.title)}">
-        <span class="tag tag-${tag}">${label}</span>
-        <span class="checklist-go-title">${escapeHtml(it.title)}</span>
+        const label = systemText(
+          it.kind === 'recollect' ? 'Recoleta' : it.kind === 'partial' ? 'Parcial' : 'Pendente',
+          loc()
+        );
+        const title = titleFor({ id: it.id, title: it.title }, getSession().measures[it.id]);
+        const openAriaPrefix = uiText('Abrir no guia:', 'Open in guide:', loc());
+        return `<li class="checklist-go" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0" aria-label="${escapeHtml(openAriaPrefix)} ${escapeHtml(it.title)}">
+        <span class="tag tag-${tag}">${escapeHtml(label)}</span>
+        <span class="checklist-go-title">${escapeHtml(title)}</span>
         <code style="font-size:0.75rem;color:var(--muted)">${escapeHtml(it.id)}</code>
-        <span class="checklist-go-hint">→ ir ao guia</span>
+        <span class="checklist-go-hint">${uiText('→ ir ao guia', '→ open guide', loc())}</span>
       </li>`;
       })
       .join('');
@@ -137,8 +151,59 @@ export function createReviewUi(api) {
     const trade = buildTradeCompleteness(session, measureStepsForSession(session));
     const gate = canApproveTechnicalReview(session);
     const planningReady = Boolean(trade.planningReady && gate.ok);
-    summary.textContent = trade.summaryLine;
+    summary.textContent = systemText(trade.summaryLine, loc());
     wrap?.classList.toggle('complete', planningReady);
+    const doc = wrap?.ownerDocument || globalThis.document;
+    if (wrap && doc?.createElement) {
+      let criteria = $('technical-criteria-review');
+      if (!criteria) {
+        criteria = doc.createElement('section');
+        criteria.id = 'technical-criteria-review';
+        wrap.append(criteria);
+      }
+      const loc = session.settings?.locale;
+      const rules = evaluateSession(session).rules.filter(
+        (rule) => rule.ruleId === 'repeat_amplitude' && rule.status !== 'not_applicable'
+      );
+      criteria.hidden = !rules.length;
+      criteria.innerHTML =
+        `<h4>${escapeHtml(t('review.criteria', loc))}</h4>` +
+        rules
+          .map((rule) => {
+            const id = rule.inputIds[0] || '';
+            const entry = id ? session.measures[id] : undefined;
+            const step = measureStepsForSession(session).find((item) => item.id === id) || {
+              id,
+              title: id,
+            };
+            const title = titleFor(step, entry);
+            const acquisition = t('review.acquisition', loc, {
+              tol: String(
+                entry?.acquisitionCriterion?.toleranceMm ??
+                  resolveSpreadToleranceMm(
+                    session.settings?.toleranceMm ?? session.toleranceMm,
+                    entry?.instrument
+                  )
+              ),
+              instrument:
+                instrumentLabel(entry?.instrument, loc) || (loc === 'en-US' ? 'default' : 'padrão'),
+            });
+            const technical = t('review.legacyCriterion', loc, {
+              tol: String(LEGACY_REPEAT_CRITERION_MM),
+            });
+            const action = t(
+              rule.status === 'fail'
+                ? 'review.repeatFail'
+                : rule.status === 'pass'
+                  ? 'review.repeatPass'
+                  : 'review.repeatInsufficient',
+              loc,
+              { spread: String(entry?.spreadMm ?? '—') }
+            );
+            return `<p data-measure-id="${escapeHtml(id)}"><strong>${escapeHtml(title)}</strong><br>${escapeHtml(acquisition)} ${escapeHtml(technical)}<br>${escapeHtml(action)}</p>`;
+          })
+          .join('');
+    }
     list.innerHTML = trade.items
       .map((it) => {
         const presented = collectionPresentation(
@@ -154,13 +219,13 @@ export function createReviewUi(api) {
           'Falta'
         );
         const tag = presented.kind;
-        const label = presented.label;
+        const label = systemText(presented.label, loc());
         const go = it.stepId
           ? ` class="checklist-go" data-step-id="${escapeHtml(it.stepId)}" role="button" tabindex="0"`
           : it.intakeField
             ? ` class="checklist-go" data-intake-id="${escapeHtml(it.intakeField)}" role="button" tabindex="0"`
             : '';
-        return `<li${go}><span class="tag tag-${tag}">${label}</span> <span class="checklist-go-title">${escapeHtml(it.title)}</span></li>`;
+        return `<li${go}><span class="tag tag-${tag}">${escapeHtml(label)}</span> <span class="checklist-go-title">${escapeHtml(systemText(it.title, loc()))}</span></li>`;
       })
       .join('');
     list.querySelectorAll('.checklist-go').forEach((el) => {
@@ -186,8 +251,7 @@ export function createReviewUi(api) {
       if (!name) {
         warn.className = 'alert warn';
         warn.classList.remove('hidden');
-        warn.textContent =
-          'Responsável vazio — preencha “Seu nome” no Escopo para conferência entre visitas.';
+        warn.textContent = t('review.surveyorMissing', session.settings?.locale);
       } else {
         warn.classList.add('hidden');
         warn.textContent = '';
@@ -439,20 +503,53 @@ export function createReviewUi(api) {
         if (dataUrl) signature = { dataUrl, signerName };
       }
       const msg = $('report-pdf-msg');
+      const originId = session.id;
+      const startWipe = store.getState().wipeEpoch || 0;
+      const isStillValid = () =>
+        getSession().id === originId && (store.getState().wipeEpoch || 0) === startWipe;
       const win = window.open('', '_blank');
-      if (!win) {
-        if (msg && getSession().id === session.id) {
-          msg.textContent = 'Permita pop-ups para abrir o relatório.';
+      const closeWinSafely = () => {
+        try {
+          if (win && !win.closed) win.close();
+        } catch {
+          /* ignore */
+        }
+      };
+      const downloadHtmlFallback = (reportHtml) => {
+        const safeRoom = String(session.roomName || session.id || 'levantamento')
+          .replace(/[^\w\-]+/g, '_')
+          .slice(0, 40);
+        const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `asbuildo-relatorio-${safeRoom}.html`;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 2000);
+        /** @type {any} */ (revokeTimer)?.unref?.();
+        if (msg && isStillValid()) {
+          msg.className = 'alert success';
+          msg.textContent = uiText(
+            'Pop-up bloqueado — relatório baixado como arquivo HTML.',
+            'Pop-up blocked — report downloaded as an HTML file.',
+            loc()
+          );
           msg.classList.remove('hidden');
         }
-        return;
-      }
+      };
       const measurementCompositions = [];
       try {
         if (includePhoto) {
-          const media = createMeasurementMediaAdapter();
+          const media = getDefaultMeasurementMediaAdapter();
           for (const p of Object.values(session.measurementPhotos || {})) {
             if (p.deleted) continue;
+            if (!isStillValid()) {
+              closeWinSafely();
+              return;
+            }
             const blob = await composeMeasurementPhoto(session, p.id, media);
             const compressed = await compressPhotoDataUrl(await blobToDataUrl(blob));
             if (!compressed.ok) throw new Error('Falha ao compor foto cotada.');
@@ -464,11 +561,19 @@ export function createReviewUi(api) {
           }
         }
       } catch (error) {
-        win.close();
-        if (msg && getSession().id === session.id) {
-          msg.textContent = error.message;
+        closeWinSafely();
+        if (msg && isStillValid()) {
+          msg.className = 'alert error';
+          msg.textContent = systemError(
+            error instanceof Error ? error.message : String(error),
+            loc()
+          );
           msg.classList.remove('hidden');
         }
+        return;
+      }
+      if (!isStillValid()) {
+        closeWinSafely();
         return;
       }
       const html = buildIllustratedReportHtml(session, ms, {
@@ -479,18 +584,20 @@ export function createReviewUi(api) {
         includeInstallSheets,
         signature,
       });
-      if (!win) {
-        if (msg && getSession().id === session.id) {
-          msg.className = 'alert error';
-          msg.textContent = 'Pop-up bloqueado — permita pop-ups para este site e tente de novo.';
-          msg.classList.remove('hidden');
-        }
+      if (!win || win.closed) {
+        downloadHtmlFallback(html);
         return;
       }
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      if (msg && getSession().id === session.id) {
+      try {
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+      } catch {
+        closeWinSafely();
+        downloadHtmlFallback(html);
+        return;
+      }
+      if (msg && isStillValid()) {
         msg.classList.add('hidden');
         msg.textContent = '';
       }
@@ -513,15 +620,19 @@ export function createReviewUi(api) {
       const cls =
         f.severity === 'error' ? 'audit-err' : f.severity === 'warn' ? 'audit-warn' : 'audit-ok';
       const tag = f.severity === 'error' ? '✗' : f.severity === 'warn' ? '⚠' : f.fixed ? '✓' : '·';
-      return `<div class="${cls}">${tag} ${escapeHtml(f.message)}</div>`;
+      return `<div class="${cls}">${tag} ${escapeHtml(systemText(f.message, loc()))}</div>`;
     });
     panel.innerHTML =
-      `<div style="margin-bottom:0.4rem;color:var(--muted)">Correções automáticas: <strong>${audited.fixedCount || 0}</strong></div>` +
-      (lines.length ? lines.join('') : '<div class="audit-ok">Auditoria OK.</div>');
+      `<div style="margin-bottom:0.4rem;color:var(--muted)">${uiText('Correções automáticas:', 'Automatic corrections:', loc())} <strong>${audited.fixedCount || 0}</strong></div>` +
+      (lines.length
+        ? lines.join('')
+        : `<div class="audit-ok">${systemText('Auditoria OK.', loc())}</div>`);
   }
 
   function renderSlopeUi() {
     const session = getSession();
+    const tr = (text) => systemText(text, loc());
+    const markup = systemHtml(loc());
     ensureSettings(session);
     const pts = listCeilingHeights(session, measureStepsForSession(session));
     const sel1 = /** @type {HTMLSelectElement|null} */ ($('slope-p1'));
@@ -532,14 +643,14 @@ export function createReviewUi(api) {
     if (pts.length === 0) {
       const opt = document.createElement('option');
       opt.value = '';
-      opt.textContent = '(meça pé-direitos no guia primeiro)';
+      opt.textContent = tr('(meça pé-direitos no guia primeiro)');
       sel1.appendChild(opt.cloneNode(true));
       sel2.appendChild(opt);
     } else {
       for (const p of pts) {
         const o1 = document.createElement('option');
         o1.value = p.id;
-        o1.textContent = `${p.label} — ${fmt(p.heightMm)}`;
+        o1.textContent = `${titleFor({ id: p.id, kind: 'measure', title: p.label }, session.measures[p.id])} — ${fmt(p.heightMm)}`;
         sel1.appendChild(o1);
         sel2.appendChild(o1.cloneNode(true));
       }
@@ -548,12 +659,10 @@ export function createReviewUi(api) {
     if (!list) return;
     const slopes = session.slopes || [];
     if (slopes.length === 0) {
-      list.innerHTML =
-        '<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>';
+      list.innerHTML = markup`<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>`;
       return;
     }
-    let html =
-      '<table><thead><tr><th>Par</th><th>Δh</th><th>i%</th><th>Razão</th><th>θ°</th><th>Direção</th><th></th></tr></thead><tbody>';
+    let html = markup`<table><thead><tr><th>Par</th><th>Δh</th><th>i%</th><th>Razão</th><th>θ°</th><th>Direção</th><th></th></tr></thead><tbody>`;
     for (const sl of slopes) {
       html += `<tr>
       <td>${escapeHtml(sl.point1Label)} ↔ ${escapeHtml(sl.point2Label)}</td>
@@ -562,7 +671,7 @@ export function createReviewUi(api) {
       <td>${escapeHtml(String(sl.ratioLabel || ''))}</td>
       <td>${escapeHtml(String(sl.degrees))}°</td>
       <td>${escapeHtml(sl.directionNote || '—')}</td>
-      <td><button type="button" class="secondary slope-del" data-id="${escapeHtml(String(sl.id || ''))}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">Remover</button></td>
+      <td><button type="button" class="secondary slope-del" data-id="${escapeHtml(String(sl.id || ''))}" style="margin:0;padding:0.3rem 0.5rem;font-size:0.75rem">${escapeHtml(tr('Remover'))}</button></td>
     </tr>`;
     }
     html += '</tbody></table>';
@@ -653,7 +762,7 @@ export function createReviewUi(api) {
       renderPlanningZones,
       buildExportText,
       renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
-      displayMeasureTitle,
+      displayMeasureTitle: titleFor,
       openGuideAtStepId: (id) => api.openGuideAtStepId?.(id),
     });
     store.setState({ session: out.session });
@@ -685,9 +794,9 @@ export function createReviewUi(api) {
       el.classList.add('hidden');
       return;
     }
-    el.textContent =
-      `Seus ${entryCount} ambientes existem só neste navegador — limpar os dados do site os apaga. ` +
-      'Baixe um backup em Ajustes → Central de recuperação.';
+    el.textContent = t('review.backupReminder', getSession().settings?.locale, {
+      count: String(entryCount),
+    });
     el.classList.remove('hidden');
   }
 

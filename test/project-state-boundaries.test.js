@@ -12,7 +12,9 @@ import { measureProgressForSession, measureStepsForSession } from '../js/app/ses
 
 test('progresso e checklist concordam para todos os estados, inclusive resíduos de valores antigos', () => {
   const s = createSession({ profileId: 'generic' });
-  const id = measureStepsForSession(s)[0].id;
+  const id = measureStepsForSession(s).find(
+    (m) => m.required !== false && m.countsInProgress !== false
+  ).id;
   for (const entry of [
     { status: 'ok', asBuiltMm: 1200 },
     { status: 'unmeasured', asBuiltMm: 1200 },

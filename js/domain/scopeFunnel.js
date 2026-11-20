@@ -14,9 +14,9 @@ export const ROOM_FOCUS = Object.freeze([
   { id: 'niche', projectKind: 'niche' },
 ]);
 
-/** @type {ReadonlyArray<{ id: 'room_queue'|'continuous_plan', projectKind: 'room', guideViewMode: 'list'|'pro', checklist: boolean }>} */
+/** @type {ReadonlyArray<{ id: 'room_queue'|'continuous_plan', projectKind: 'room', guideViewMode: 'pro', checklist: boolean }>} */
 export const WORK_GROUPING = Object.freeze([
-  { id: 'room_queue', projectKind: 'room', guideViewMode: 'list', checklist: true },
+  { id: 'room_queue', projectKind: 'room', guideViewMode: 'pro', checklist: true },
   { id: 'continuous_plan', projectKind: 'room', guideViewMode: 'pro', checklist: false },
 ]);
 
@@ -56,7 +56,7 @@ export function showsFinishedFloorThickness(floorState) {
  * @returns {{
  *   locationKind: 'room'|'work',
  *   projectKind: ProjectKindId,
- *   guideViewMode: 'list'|'pro'|null,
+ *   guideViewMode: 'pro'|null,
  *   checklist: boolean,
  * }|null}
  */

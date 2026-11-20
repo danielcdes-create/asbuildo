@@ -1,4 +1,5 @@
 // @ts-check
+import { publishableMeasure } from './measureAvailability.js';
 const snap = (value) => (Math.abs(value) < 1e-10 ? 0 : value);
 export const WALL_FRONT_CONVENTION = 'interior-front-left-bottom';
 export const WALL_FRONT_HELP =
@@ -42,10 +43,11 @@ export function routeIsCounterClockwise(session) {
     y = 0,
     heading = 0,
     twiceArea = 0;
-  for (const wall of Array.isArray(session.proSequence) ? session.proSequence : []) {
+  for (const wall of Array.isArray(session?.proSequence) ? session.proSequence : []) {
     if (wall?.kind !== 'wall') continue;
-    const mm = session.measures?.[wall.lengthMeasureId]?.asBuiltMm;
-    if (mm != null && Number.isFinite(mm)) {
+    const pub = publishableMeasure(session, wall.lengthMeasureId);
+    const mm = pub?.asBuiltMm;
+    if (mm != null && Number.isFinite(mm) && mm > 0) {
       const angle = (heading * Math.PI) / 180;
       const nx = x + mm * snap(Math.cos(angle)),
         ny = y + mm * snap(Math.sin(angle));

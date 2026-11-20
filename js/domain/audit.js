@@ -34,13 +34,14 @@ import {
   PRO_TURN_SUM_TOL_DEG,
 } from './proSequence.js';
 import { stepsFromSpatialLayout } from './spatialLayout.js';
-import { allFocusedProjectSteps } from './surveyProjects.js';
+import { allFocusedProjectSteps, isFocusedProject } from './surveyProjects.js';
 import { roundToPrecision } from './units.js';
 import { isLocalMediaRef } from './localMediaCodec.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { normalizeSessionSlopes } from './slope.js';
 import { normalizePlanningZones, stripOrphanZoneMeasureRefs } from './planningZones.js';
 import { hasDurableImagineRef, hasWidePhoto } from './sessionPhotos.js';
+import { isActiveMeasure, measureEvidenceIssues } from './measureAvailability.js';
 
 /**
  * @typedef {{
@@ -90,6 +91,7 @@ export function listOpeningSquareProofs(session) {
   for (const [id, entry] of Object.entries(measures)) {
     const m = id.match(OPENING_DIAGONAL_RE);
     if (!m || !entry || typeof entry !== 'object') continue;
+    const active = isActiveMeasure(entry);
     const type = m[1];
     const n = m[2];
     const which = m[3];
@@ -114,11 +116,13 @@ export function listOpeningSquareProofs(session) {
       d1Id: source === 'pro' ? `pro_${type}_${n}_diagonal_1` : `${type}_${n}_diagonal_1`,
       d2Id: source === 'pro' ? `pro_${type}_${n}_diagonal_2` : `${type}_${n}_diagonal_2`,
     };
-    const val = Number.isFinite(entry.asBuiltMm) ? entry.asBuiltMm : null;
+    const val = active && Number.isFinite(entry.asBuiltMm) ? entry.asBuiltMm : null;
     if (which === '1') prev.d1Mm = val;
     else prev.d2Mm = val;
-    prev.pointsConfirmed = Boolean(prev.pointsConfirmed || entry.pointsConfirmed);
-    prev.planeConfirmed = Boolean(prev.planeConfirmed || entry.planeConfirmed);
+    if (active) {
+      prev.pointsConfirmed = Boolean(prev.pointsConfirmed || entry.pointsConfirmed);
+      prev.planeConfirmed = Boolean(prev.planeConfirmed || entry.planeConfirmed);
+    }
     byKey.set(key, prev);
   }
   const out = [];
@@ -329,6 +333,9 @@ export function auditAndRepairSession(session, opts = {}) {
         asBuiltMm: null,
         safeMm: null,
         finalMm: null,
+        adoptedValueMm: null,
+        adoptionMethod: null,
+        adoptionReason: null,
         reading1: null,
         reading2: null,
         reading3: null,
@@ -342,13 +349,22 @@ export function auditAndRepairSession(session, opts = {}) {
         evidenceRef: typeof e.evidenceRef === 'string' ? e.evidenceRef.trim() || null : null,
       };
     } else if (e.notApplicable || e.status === 'absent') {
-      if (e.asBuiltMm != null || e.finalMm != null || e.reading1 != null || e.needsRecollect) {
+      if (
+        e.asBuiltMm != null ||
+        e.finalMm != null ||
+        e.adoptedValueMm != null ||
+        e.reading1 != null ||
+        e.needsRecollect
+      ) {
         if (autoFix) {
           e = {
             ...e,
             asBuiltMm: null,
             finalMm: null,
             safeMm: null,
+            adoptedValueMm: null,
+            adoptionMethod: null,
+            adoptionReason: null,
             reading1: null,
             reading2: null,
             reading3: null,
@@ -384,6 +400,9 @@ export function auditAndRepairSession(session, opts = {}) {
         asBuiltMm: null,
         safeMm: null,
         finalMm: null,
+        adoptedValueMm: null,
+        adoptionMethod: null,
+        adoptionReason: null,
         minMm: null,
         maxMm: null,
         meanMm: null,
@@ -396,15 +415,29 @@ export function auditAndRepairSession(session, opts = {}) {
       e.asBuiltMm == null &&
       !(typeof e.pointFunction === 'string' && e.pointFunction.trim())
     ) {
-      e = { ...e, status: 'pending', needsRecollect: false, notApplicable: false };
-    } else if (e.needsRecollect || (e.asBuiltMm == null && e.reading1 != null)) {
+      e = {
+        ...e,
+        status: 'pending',
+        needsRecollect: false,
+        notApplicable: false,
+        adoptedValueMm: null,
+      };
+    } else if (
+      e.needsRecollect ||
+      e.status === 'recollect' ||
+      (e.asBuiltMm == null && e.reading1 != null)
+    ) {
       const caps = [e.minMm, e.asBuiltMm, e.reading1, e.reading2, e.reading3].filter(
         (v) => typeof v === 'number' && Number.isFinite(v)
       );
       e = {
         ...e,
         status: 'recollect',
+        needsRecollect: true,
         notApplicable: false,
+        asBuiltMm: null,
+        finalMm: null,
+        adoptedValueMm: null,
         safeMm:
           e.safeMm == null || !Number.isFinite(Number(e.safeMm))
             ? null
@@ -484,6 +517,22 @@ export function auditAndRepairSession(session, opts = {}) {
           });
         }
       }
+    }
+
+    const evidenceIssues = measureEvidenceIssues(e);
+    if (evidenceIssues.length) {
+      e = { ...e, evidenceIssues };
+      findings.push({
+        code: 'measurement_evidence_inconsistent',
+        severity: 'error',
+        detail: id,
+        message: `[${id}] Evidência preservada em quarentena: ${evidenceIssues.join('; ')}.`,
+        fixed: false,
+      });
+    } else if (e.evidenceIssues) {
+      const rest = { ...e };
+      delete rest.evidenceIssues;
+      e = rest;
     }
 
     // Face Int/Ext — nunca em N/A/ausente; default só em medidas “vivas”
@@ -654,9 +703,8 @@ export function auditAndRepairSession(session, opts = {}) {
   // falso-positivo em todo hydrate/auditoria.
   const catalog = opts.catalogSteps || [
     ...GUIDE_STEPS,
-    ...(s.guideViewMode === 'pro'
-      ? [...stepsFromProSequence(s), ...stepsFromSpatialLayout(s)]
-      : []),
+    ...stepsFromProSequence(s),
+    ...stepsFromSpatialLayout(s),
     ...allFocusedProjectSteps(s),
   ];
   for (const id of Object.keys(measures)) {
@@ -721,7 +769,12 @@ export function auditAndRepairSession(session, opts = {}) {
     });
   }
 
-  for (const wall of s.proSequence || []) {
+  // A focused project owns its target_* geometry. Room route diagnostics
+  // stay available when the room survey is selected; they must not become
+  // defects of a sibling wall or niche. Numeric evidence is still audited
+  // throughout the session, and shared evidence has its explicit review.
+  const roomGeometryActive = !isFocusedProject(s);
+  for (const wall of roomGeometryActive ? s.proSequence || [] : []) {
     if (wall.kind !== 'wall' || !wall.baseboard?.startMeasureId || !wall.baseboard.endMeasureId)
       continue;
     const start = s.measures[wall.baseboard.startMeasureId]?.asBuiltMm;
@@ -739,7 +792,9 @@ export function auditAndRepairSession(session, opts = {}) {
       });
     }
   }
-  for (const wall of (s.proSequence || []).filter((it) => it.kind === 'wall')) {
+  for (const wall of (roomGeometryActive ? s.proSequence || [] : []).filter(
+    (it) => it.kind === 'wall'
+  )) {
     const model = buildProElevationModel(s, wall);
     for (const item of model.items)
       for (const issue of item.issues)
@@ -755,7 +810,7 @@ export function auditAndRepairSession(session, opts = {}) {
         message: `Parede ${wall.order} — ${notice}`,
       });
   }
-  for (const row of listOpeningWallRuns(s)) {
+  for (const row of roomGeometryActive ? listOpeningWallRuns(s) : []) {
     if (row.ok) continue;
     const trio = row.offsetMm != null && row.endOffsetMm != null;
     findings.push({
@@ -769,7 +824,7 @@ export function auditAndRepairSession(session, opts = {}) {
     });
   }
 
-  if (s.proSequenceClosed) {
+  if (roomGeometryActive && s.proSequenceClosed) {
     const walk = walkProSequence(s);
     if (walk.turnSumErrorDeg != null && walk.turnSumErrorDeg > PRO_TURN_SUM_TOL_DEG) {
       findings.push({
@@ -860,12 +915,18 @@ export function listFloorLevelResults(measures, maxPairs) {
     typeof maxPairs === 'number' && Number.isFinite(maxPairs) && maxPairs > 0
       ? maxPairs
       : COUNTABLE_KINDS.floor_pair?.max || 4;
+  const activeVal = (entry) =>
+    isActiveMeasure(entry) &&
+    typeof entry?.asBuiltMm === 'number' &&
+    Number.isFinite(entry.asBuiltMm)
+      ? entry.asBuiltMm
+      : null;
   /** @type {object[]} */
   const out = [];
   for (let n = 1; n <= cap; n++) {
-    const h1 = measures[`floor_level_${n}_h1`]?.asBuiltMm;
-    const h2 = measures[`floor_level_${n}_h2`]?.asBuiltMm;
-    const L = measures[`floor_level_${n}_L`]?.asBuiltMm;
+    const h1 = activeVal(measures?.[`floor_level_${n}_h1`]);
+    const h2 = activeVal(measures?.[`floor_level_${n}_h2`]);
+    const L = activeVal(measures?.[`floor_level_${n}_L`]);
     if (h1 == null || h2 == null || L == null) {
       out.push({
         n,
@@ -899,14 +960,20 @@ export function listFloorLevelResults(measures, maxPairs) {
  */
 export function listWallPlumbResults(measures, max) {
   const cap =
-    typeof max === 'number' && Number.isFinite(max) && max > 0
+    typeof max === 'number' && Number.isFinite(max) && maxPairsOrMax(max)
       ? max
       : COUNTABLE_KINDS.wall_plumb?.max || 4;
+  const activeVal = (entry) =>
+    isActiveMeasure(entry) &&
+    typeof entry?.asBuiltMm === 'number' &&
+    Number.isFinite(entry.asBuiltMm)
+      ? entry.asBuiltMm
+      : null;
   /** @type {object[]} */
   const out = [];
   for (let n = 1; n <= cap; n++) {
-    const dx = measures[`wall_plumb_${n}_delta_x`]?.asBuiltMm;
-    const H = measures[`wall_plumb_${n}_height`]?.asBuiltMm;
+    const dx = activeVal(measures?.[`wall_plumb_${n}_delta_x`]);
+    const H = activeVal(measures?.[`wall_plumb_${n}_height`]);
     if (dx == null || H == null) {
       out.push({
         n,
@@ -935,8 +1002,8 @@ export function listWallPlumbResults(measures, max) {
     if (m) proOrders.add(Number(m[1]));
   }
   for (const n of [...proOrders].sort((a, b) => a - b)) {
-    const dx = measures[`pro_wall_${n}_plumb_delta_x`]?.asBuiltMm;
-    const H = measures[`pro_wall_${n}_plumb_height`]?.asBuiltMm;
+    const dx = activeVal(measures?.[`pro_wall_${n}_plumb_delta_x`]);
+    const H = activeVal(measures?.[`pro_wall_${n}_plumb_height`]);
     if (dx == null || H == null) {
       out.push({
         n,
@@ -960,4 +1027,9 @@ export function listWallPlumbResults(measures, max) {
     });
   }
   return out;
+}
+
+/** @param {number} n */
+function maxPairsOrMax(n) {
+  return n > 0;
 }

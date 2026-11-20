@@ -13,12 +13,16 @@ import {
   WALL_TECHNICAL_TYPES,
 } from './wallPosition.js';
 import { fmtMm } from './floorPlanView.js';
+import { withPublicationMeasures } from './measureAvailability.js';
 
 /** Measured geometry plus explicit missing data and consistency checks.
  * @param {import('./session.js').Session} session
  * @param {import('./proSequence.js').ProWallItem} wall
+ * @param {import('./spatialElements.js').SpatialElementsModel} [spatial]
  */
-export function buildProElevationModel(session, wall, spatial = buildSpatialElements(session)) {
+export function buildProElevationModel(session, wall, spatial) {
+  session = withPublicationMeasures(session);
+  spatial = spatial || buildSpatialElements(session);
   const shared = sharedWallContacts(spatial, wall.id);
   const width = resolveMm(session, wall.lengthMeasureId);
   const height = resolveWallHeightMm(session, wall);

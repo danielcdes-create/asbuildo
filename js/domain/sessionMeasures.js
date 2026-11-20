@@ -1,3 +1,4 @@
+// @ts-check
 /** @param {unknown} value @returns {number|null} */
 function canonicalStoredMm(value) {
   if (value == null) return null;
@@ -8,7 +9,17 @@ function canonicalStoredMm(value) {
     throw new Error('Medida canônica inválida: esperado número finito em mm.');
   return Object.is(r, -0) ? 0 : r;
 }
-// @ts-check
+
+/**
+ * @param {string|null|undefined} prevUpdatedAt
+ * @returns {string}
+ */
+function nextMeasureStamp(prevUpdatedAt) {
+  const parsed = typeof prevUpdatedAt === 'string' ? Date.parse(prevUpdatedAt) : NaN;
+  const minNext = Number.isFinite(parsed) ? parsed + 1 : 0;
+  const clamped = Math.min(8_639_999_999_999_999, Math.max(Date.now(), minNext));
+  return new Date(clamped).toISOString();
+}
 /**
  * Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (consenso),
  * N/A, face, anexos de foto, título de exibição e checklist "o que falta".
@@ -17,6 +28,7 @@ function canonicalStoredMm(value) {
 
 import { sinkAssemblySummary } from './sinkAssembly.js';
 import { finalizeTriple, resolveSpreadToleranceMm } from './consensus.js';
+import { measureEvidenceIssues } from './measureAvailability.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 import { createProjectSettings } from './settings.js';
 import { parseTripleToMm } from './units.js';
@@ -24,6 +36,7 @@ import { normalizeAcquisition, manualAcquisition } from './measurementAcquisitio
 import { isCustomMeasureId, resolveCanonicalMeasureId, allowsSignedMeasure } from './measureIds.js';
 import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './intExt.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { isLocalMediaRef } from './localMediaCodec.js';
 import { normalizeDesignMm, normalizeDesignFace, nextDesignFace } from './designCompare.js';
 import {
   minPositionFromReadings,
@@ -155,7 +168,7 @@ export function normalizeAttachments(raw) {
       continue;
     }
     const dataUrlRaw = /** @type {{ dataUrl?: unknown }} */ (a).dataUrl;
-    if (!isSafeImageDataUrl(dataUrlRaw)) continue;
+    if (!isSafeImageDataUrl(dataUrlRaw) && !isLocalMediaRef(dataUrlRaw)) continue;
     const dataUrl = /** @type {string} */ (dataUrlRaw);
     out.push({
       id:
@@ -220,19 +233,23 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
     meanMm: extra.meanMm ?? null,
     medianMm: extra.medianMm ?? null,
     asBuiltMm: canonicalStoredMm(extra.asBuiltMm),
-    safeMm:
-      extra.safeMm == null
+    safeMm: (() => {
+      const safeRaw = canonicalStoredMm(extra.safeMm);
+      return safeRaw == null
         ? null
         : Math.min(
-            canonicalStoredMm(extra.safeMm),
+            safeRaw,
             ...[
               extra.minMm,
               extra.asBuiltMm,
               extra.reading1,
               extra.reading2,
               extra.reading3,
-            ].filter((v) => typeof v === 'number' && Number.isFinite(v))
-          ),
+            ].filter(
+              /** @returns {v is number} */ (v) => typeof v === 'number' && Number.isFinite(v)
+            )
+          );
+    })(),
     finalMm: canonicalStoredMm(extra.finalMm),
     designMm,
     designFace:
@@ -265,6 +282,10 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
       ? { syncResolvedRevisionIds: normalizeResolvedRevisionIds(extra.syncResolvedRevisionIds) }
       : {}),
     ...(extra.acquisition ? { acquisition: normalizeAcquisition(extra.acquisition, extra) } : {}),
+    ...(extra.acquisitionCriterion
+      ? { acquisitionCriterion: normalizeAcquisitionCriterion(extra.acquisitionCriterion) }
+      : {}),
+    ...(extra.evidenceIssues?.length ? { evidenceIssues: [...extra.evidenceIssues] } : {}),
     updatedAt: extra.updatedAt ?? null,
     minPosition: normalizeReadingPosition(extra.minPosition),
     plumbDirection: normalizePlumbDirection(extra.plumbDirection),
@@ -300,6 +321,9 @@ export function emptyMeasureEntry(measureId, notes = '', extra = {}) {
       asBuiltMm: null,
       safeMm: null,
       finalMm: null,
+      adoptedValueMm: null,
+      adoptionMethod: null,
+      adoptionReason: null,
       spreadMm: null,
       notApplicable: false,
       measureLater: false,
@@ -328,15 +352,19 @@ export function setDesignMeasure(session, measureId, designMm) {
     id,
     designMm: mm,
     designFace: nextDesignFace(id, prev, mm),
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev.updatedAt),
   };
-  return {
-    ...session,
-    measures: {
-      ...session.measures,
-      [id]: entry,
+  if (entry.designMm === prev.designMm && entry.designFace === prev.designFace) return session;
+  return invalidateFrozenDocument(
+    {
+      ...session,
+      measures: {
+        ...session.measures,
+        [id]: entry,
+      },
     },
-  };
+    'design_measure'
+  );
 }
 
 /**
@@ -365,21 +393,26 @@ export function displayMeasureTitle(step, entry) {
  */
 export function recordStepNote(session, stepId, notes) {
   const prev = session.measures[stepId] || emptyMeasureEntry(stepId);
-  return applyFieldControls({
-    ...session,
-    measures: {
-      ...session.measures,
-      [stepId]: {
-        ...prev,
-        id: stepId,
-        notes: notes || '',
-        status: 'ok',
-        needsRecollect: false,
-        notApplicable: false,
-        attachments: normalizeAttachments(prev.attachments),
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      {
+        ...session,
+        measures: {
+          ...session.measures,
+          [stepId]: {
+            ...prev,
+            id: stepId,
+            notes: notes || '',
+            status: 'ok',
+            needsRecollect: false,
+            notApplicable: false,
+            attachments: normalizeAttachments(prev.attachments),
+          },
+        },
       },
-    },
-  });
+      'step_note'
+    )
+  );
 }
 
 /**
@@ -430,7 +463,7 @@ export function addStepAttachment(session, stepId, photo) {
       [stepId]: measure,
     },
   };
-  return { session: next, ok: true, attachment };
+  return { session: invalidateFrozenDocument(next, 'step_attachment'), ok: true, attachment };
 }
 
 /**
@@ -444,14 +477,18 @@ export function removeStepAttachment(session, stepId, attachmentId) {
   const prev = session.measures[stepId];
   if (!prev) return session;
   const attachments = normalizeAttachments(prev.attachments).filter((a) => a.id !== attachmentId);
-  return {
-    ...session,
-    mediaTombstones: [
-      ...(session.mediaTombstones || []),
-      { kind: 'attachment', id: attachmentId, stepId },
-    ],
-    measures: { ...session.measures, [stepId]: { ...prev, id: stepId, attachments } },
-  };
+  if (attachments.length === normalizeAttachments(prev.attachments).length) return session;
+  return invalidateFrozenDocument(
+    {
+      ...session,
+      mediaTombstones: [
+        ...(session.mediaTombstones || []),
+        { kind: 'attachment', id: attachmentId, stepId },
+      ],
+      measures: { ...session.measures, [stepId]: { ...prev, id: stepId, attachments } },
+    },
+    'step_attachment'
+  );
 }
 
 /**
@@ -475,14 +512,14 @@ export function countSessionAttachments(session) {
  * Autosave de notas não pode desfazer "Aceitar assim mesmo".
  * @param {import('./session.js').Session} session
  * @param {string} measureId
- * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null }} patch
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, face?: import('./intExt.js').MeasureFace, instrument?: string|null, stationMm?:number|null }} patch
  * @returns {import('./session.js').Session}
  */
 export function patchMeasureMeta(session, measureId, patch = {}) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || session.measures[measureId] || emptyMeasureEntry(id);
   /** @type {import('./session.js').MeasureEntry} */
-  const entry = { ...prev, id, updatedAt: new Date().toISOString() };
+  const entry = { ...prev, id, updatedAt: nextMeasureStamp(prev.updatedAt) };
   if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
     entry.notes =
       typeof patch.notes === 'string' ? clampSurveyText(patch.notes, MEASURE_NOTES_MAX) : '';
@@ -513,10 +550,21 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   if (Object.prototype.hasOwnProperty.call(patch, 'planeKind')) {
     entry.planeKind = normalizePlaneKind(patch.planeKind);
   }
-  return {
-    ...session,
-    measures: { ...session.measures, [id]: entry },
-  };
+  if (Object.prototype.hasOwnProperty.call(patch, 'face'))
+    entry.face = faceAppliesToMeasure(id) ? normalizeFace(patch.face) : null;
+  if (Object.prototype.hasOwnProperty.call(patch, 'instrument'))
+    entry.instrument = patch.instrument;
+  if (Object.prototype.hasOwnProperty.call(patch, 'stationMm'))
+    entry.stationMm = resolveStationMm(patch, prev);
+  const before = { ...prev, updatedAt: null };
+  const after = { ...entry, updatedAt: null };
+  if (JSON.stringify(before) === JSON.stringify(after)) return session;
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      { ...session, measures: { ...session.measures, [id]: entry } },
+      'measure_metadata'
+    )
+  );
 }
 
 function resolveStationMm(opts, prev) {
@@ -556,13 +604,14 @@ export function recordPointFunction(session, measureId, value, notes = '') {
   const id = resolveCanonicalMeasureId(measureId);
   const pointFunction = normalizePointFunction(value);
   if (!pointFunction) return { ok: false, reason: 'missing_function', session };
+  /** @type {Partial<import('./session.js').MeasureEntry>} */
   const prev = session.measures?.[id] || session.measures?.[measureId] || {};
   const entry = {
     ...emptyMeasureEntry(id, typeof notes === 'string' ? notes : ''),
     attachments: normalizeAttachments(prev.attachments),
     instrument: prev.instrument ?? null,
     pointFunction,
-    status: 'ok',
+    status: /** @type {const} */ ('ok'),
     notApplicable: false,
     measureLater: false,
     needsRecollect: false,
@@ -570,6 +619,9 @@ export function recordPointFunction(session, measureId, value, notes = '') {
     asBuiltMm: null,
     safeMm: null,
     finalMm: null,
+    adoptedValueMm: null,
+    adoptionMethod: null,
+    adoptionReason: null,
     reading1: null,
     reading2: null,
     reading3: null,
@@ -578,7 +630,7 @@ export function recordPointFunction(session, measureId, value, notes = '') {
     meanMm: null,
     medianMm: null,
     spreadMm: null,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev.updatedAt),
   };
   const withMeasure = {
     ...session,
@@ -610,7 +662,7 @@ export function measureHasRecordedValue(entry) {
  * @param {number|string} r3
  * @param {string} [notes]
  * @param {string} [customLabel]
- * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null }} [opts]
+ * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, geometricRole?: string|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, stationMm?: number|null }} [opts]
  * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(
@@ -705,8 +757,16 @@ export function recordTripleMeasure(
     customLabel: label,
     face,
     instrument,
+    acquisitionCriterion: {
+      id: 'instrument_repeat_acquisition',
+      version: 1,
+      toleranceMm: tol,
+      baseToleranceMm: session.toleranceMm ?? settings.toleranceMm,
+      instrument,
+      sampleMode,
+    },
     attachments: normalizeAttachments(prev?.attachments),
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev?.updatedAt),
     minPosition:
       minPositionFromReadings(id, p1, p2, p3, result.minMm) ??
       normalizeReadingPosition(opts.minPosition ?? prev?.minPosition),
@@ -804,11 +864,16 @@ export function acceptSpreadMeasure(session, measureId, exception = {}) {
     spreadException,
     repeatRuleStatus: 'fail',
     status: 'ok',
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev.updatedAt),
   };
   return {
     ok: true,
-    session: { ...session, measures: { ...session.measures, [id]: entry } },
+    session: applyFieldControls(
+      invalidateFrozenDocument(
+        { ...session, measures: { ...session.measures, [id]: entry } },
+        'spread_exception'
+      )
+    ),
     entry,
   };
 }
@@ -839,6 +904,9 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     asBuiltMm: null,
     safeMm: null,
     finalMm: null,
+    adoptedValueMm: null,
+    adoptionMethod: null,
+    adoptionReason: null,
     designMm: normalizeDesignMm(prev?.designMm),
     designFace: normalizeDesignFace(prev?.designFace),
     spreadMm: null,
@@ -852,12 +920,17 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     face: null,
     instrument: prev?.instrument ?? null,
     attachments: normalizeAttachments(prev?.attachments),
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev?.updatedAt),
   };
-  return {
-    ...session,
-    measures: { ...session.measures, [id]: entry },
-  };
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      {
+        ...session,
+        measures: { ...session.measures, [id]: entry },
+      },
+      'measure_absent'
+    )
+  );
 }
 
 /**
@@ -898,9 +971,17 @@ export function markMeasureUnmeasured(session, measureId, reason, evidenceRef = 
     swing: prev?.swing,
     plumbDirection: prev?.plumbDirection,
     planeKind: prev?.planeKind,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev?.updatedAt),
   });
-  return { ok: true, session: { ...session, measures: { ...session.measures, [id]: entry } } };
+  return {
+    ok: true,
+    session: applyFieldControls(
+      invalidateFrozenDocument(
+        { ...session, measures: { ...session.measures, [id]: entry } },
+        'measure_unmeasured'
+      )
+    ),
+  };
 }
 
 /**
@@ -937,11 +1018,13 @@ export function clearMeasureAbsent(session, measureId) {
     swing: prev.swing,
     plumbDirection: prev.plumbDirection,
     planeKind: prev.planeKind,
-    updatedAt: new Date().toISOString(),
+    updatedAt: nextMeasureStamp(prev.updatedAt),
   });
   const rest = { ...session.measures, [id]: entry };
   if (measureId !== id) delete rest[measureId];
-  return { ...session, measures: rest };
+  return applyFieldControls(
+    invalidateFrozenDocument({ ...session, measures: rest }, 'measure_clear')
+  );
 }
 
 /**
@@ -1001,7 +1084,7 @@ export function classifyMeasureForChecklist(entry) {
  * Ordem de ação: recoletas → parciais → pendentes (nunca medidos).
  *
  * @param {import('./session.js').Session} session
- * @param {{ id: string, title?: string, kind?: string }[]} measureSteps
+ * @param {{ id: string, title?: string, kind?: string, required?: boolean }[]} measureSteps
  *   passos de medida já filtrados pelo escopo (perfil/módulos/qty)
  * @returns {import('./session.js').MissingChecklist}
  */
@@ -1161,6 +1244,8 @@ function normalizeResolvedRevisionIds(value) {
 /** Hydration boundary: legacy plain numeric strings become integer mm once. */
 export function normalizeCanonicalMeasureFields(entry) {
   const next = { ...entry };
+  if (next.acquisitionCriterion)
+    next.acquisitionCriterion = normalizeAcquisitionCriterion(next.acquisitionCriterion);
   for (const key of ['asBuiltMm', 'safeMm', 'finalMm', 'adoptedValueMm']) {
     if (!(key in next)) continue;
     const raw = next[key];
@@ -1181,6 +1266,9 @@ export function normalizeCanonicalMeasureFields(entry) {
     next.unmeasuredReason = clampSurveyText(next.unmeasuredReason, UNMEASURED_REASON_MAX) || null;
   if (typeof next.evidenceRef === 'string')
     next.evidenceRef = clampSurveyText(next.evidenceRef, EVIDENCE_REF_MAX) || null;
+  const evidenceIssues = measureEvidenceIssues(next);
+  if (evidenceIssues.length) next.evidenceIssues = evidenceIssues;
+  else delete next.evidenceIssues;
   if (next.safeMm != null && Number.isFinite(Number(next.safeMm))) {
     const caps = [next.minMm, next.asBuiltMm, next.reading1, next.reading2, next.reading3].filter(
       (v) => typeof v === 'number' && Number.isFinite(v)
@@ -1189,4 +1277,24 @@ export function normalizeCanonicalMeasureFields(entry) {
     else if (next.asBuiltMm == null) next.safeMm = null;
   }
   return next;
+}
+
+function normalizeAcquisitionCriterion(raw) {
+  if (
+    raw?.id !== 'instrument_repeat_acquisition' ||
+    raw.version !== 1 ||
+    !Number.isFinite(raw.toleranceMm) ||
+    raw.toleranceMm < 0 ||
+    !Number.isFinite(raw.baseToleranceMm) ||
+    raw.baseToleranceMm < 0
+  )
+    return null;
+  return {
+    id: raw.id,
+    version: 1,
+    toleranceMm: raw.toleranceMm,
+    baseToleranceMm: raw.baseToleranceMm,
+    instrument: typeof raw.instrument === 'string' ? raw.instrument : null,
+    sampleMode: raw.sampleMode === 'spatial' ? 'spatial' : 'repeat',
+  };
 }

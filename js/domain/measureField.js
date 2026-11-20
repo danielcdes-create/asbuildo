@@ -12,6 +12,8 @@ import { resolveCanonicalMeasureId } from './measureIds.js';
 import { isSurveyDebtStep, normalizeAttachments } from './sessionMeasures.js';
 import { normalizeDesignMm } from './designCompare.js';
 import { MEASURE_NOTES_MAX, clampSurveyText } from './textLimits.js';
+import { invalidateFrozenDocument } from './surveyDocument.js';
+import { applyFieldControls } from './openingControl.js';
 
 /** @typedef {'pending'|'current'|'done'|'recollect'|'na'|'later'|'unmeasured'} PointMapState */
 
@@ -235,10 +237,15 @@ export function markMeasureLater(session, measureId, notes = '') {
     attachments: normalizeAttachments(prev?.attachments),
     updatedAt: new Date().toISOString(),
   };
-  return {
-    ...session,
-    measures: { ...session.measures, [id]: entry },
-  };
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      {
+        ...session,
+        measures: { ...session.measures, [id]: entry },
+      },
+      'measure_later'
+    )
+  );
 }
 
 /**

@@ -2,6 +2,8 @@
 import { emptyMeasureEntry } from './sessionMeasures.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { isPhotoId, photoContract } from './measurementPhotos.js';
+import { applyFieldControls } from './openingControl.js';
+import { invalidateFrozenDocument } from './surveyDocument.js';
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const equivalent = (a, b) => stablePhotoJson(a) === stablePhotoJson(b);
 const revision = (entry) =>
@@ -33,7 +35,13 @@ export function normalizeMeasureConflicts(raw = {}, measures = {}) {
           {
             id,
             measureId: c.measureId,
-            variants: c.variants.map((entry) => emptyMeasureEntry(c.measureId, entry.notes, entry)),
+            variants: c.variants.map((entry) => {
+              photoContract(
+                entry && typeof entry === 'object' && !Array.isArray(entry),
+                'measureConflict.variant'
+              );
+              return emptyMeasureEntry(c.measureId, entry.notes, entry);
+            }),
           },
         ];
       })
@@ -133,9 +141,14 @@ export function resolveMeasureConflict(session, id, index) {
     throw new Error('Limite de revisões resolvidas: crie um snapshot antes de continuar.');
   const conflicts = { ...session.measureConflicts };
   delete conflicts[id];
-  return {
-    ...session,
-    measures: { ...session.measures, [c.measureId]: entry },
-    measureConflicts: conflicts,
-  };
+  return applyFieldControls(
+    invalidateFrozenDocument(
+      {
+        ...session,
+        measures: { ...session.measures, [c.measureId]: entry },
+        measureConflicts: conflicts,
+      },
+      'measure_conflict_resolution'
+    )
+  );
 }

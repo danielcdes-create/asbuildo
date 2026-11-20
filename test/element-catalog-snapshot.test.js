@@ -5,7 +5,11 @@
  * MEASURE_ROLES, COUNTABLE_KINDS e inferModuleFromId. O retrato acompanha
  * uma mudança consciente de catálogo: cada rebaixo do Medir (ceiling_drop_1
  * e ceiling_drop_2) inclui os quatro cantos da face inferior, além de
- * pé-direito, queda e tamanho em planta.
+ * pé-direito, queda e tamanho em planta. O carimbo defaultFace saiu do
+ * comprimento e da largura em planta do rebaixo, do comprimento e da
+ * largura da mesa e do comprimento, da largura e do afastamento do tapete:
+ * essas cotas não são face Int/Ext. A etapa de convenção deixa de nomear
+ * Guiado, Lista ou Medir como modo de coleta: o percurso é o único fluxo.
  *
  * Se este teste falhar sem que essa frase de mudança consciente seja
  * atualizada de novo, o acidente está no código novo — o fixture não se

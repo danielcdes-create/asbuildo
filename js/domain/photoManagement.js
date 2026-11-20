@@ -67,14 +67,21 @@ export function sessionForPhotoSync(session) {
   for (const p of session.clarifiedPhotos || []) if (hidden.has(p.sourceImageId)) hidden.add(p.id);
   const photos = {};
   for (const [id, p] of Object.entries(session.measurementPhotos || {})) {
-    if (hidden.has(p.originalAssetId)) {
+    if (hidden.has(id) || hidden.has(p.originalAssetId)) {
       hidden.add(id);
+      if (p.originalAssetId) hidden.add(p.originalAssetId);
+      for (const bId of p.baseIds || []) hidden.add(bId);
       for (const a of Object.values(session.measurementPhotoAssets || {}))
-        if (a.photoId === id) hidden.add(a.id);
+        if (
+          a.photoId === id ||
+          a.parentOriginalAssetId === p.originalAssetId ||
+          a.generation?.sourceAssetId === p.originalAssetId
+        )
+          hidden.add(a.id);
     } else
       photos[id] = {
         ...p,
-        baseIds: p.baseIds.filter((id) => !hidden.has(id)),
+        baseIds: p.baseIds.filter((bId) => !hidden.has(bId)),
         activeBaseId: hidden.has(p.activeBaseId) ? p.originalAssetId : p.activeBaseId,
       };
   }
@@ -105,7 +112,11 @@ export function sessionForPhotoSync(session) {
     measurementPhotos: photos,
     measurementPhotoAssets: keep(
       session.measurementPhotoAssets,
-      (a) => !hidden.has(a.id) && !hidden.has(a.parentOriginalAssetId)
+      (a) =>
+        !hidden.has(a.id) &&
+        !hidden.has(a.photoId) &&
+        !hidden.has(a.parentOriginalAssetId) &&
+        !hidden.has(a.generation?.sourceAssetId)
     ),
     photoDimensions: Object.fromEntries(
       Object.entries(session.photoDimensions || {})

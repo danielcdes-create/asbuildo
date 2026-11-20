@@ -101,6 +101,7 @@ export function normalizePhotoOverlays(raw = {}) {
       for (const [aid, a] of Object.entries(o.annotations)) {
         photoContract(
           isPhotoId(aid) &&
+            record(a) &&
             a.id === aid &&
             ['pin', 'arrow', 'box', 'text', 'dimension', 'polyline'].includes(a.kind),
           'annotation.kind'
@@ -172,17 +173,35 @@ export function normalizePhotoOverlays(raw = {}) {
         );
         if (k.kind === 'wall-plane') {
           validateQuad(k.controls);
-          homography(k.controls, WALL_RECT);
-        } else
+          const correctedControls = k.controls.map((q) =>
+            correctLensPoint(q, o.lens, o.width, o.height)
+          );
+          homography(correctedControls, WALL_RECT);
+        } else {
+          const ca = correctLensPoint(k.a, o.lens, o.width, o.height);
+          const cb = correctLensPoint(k.b, o.lens, o.width, o.height);
           photoContract(
-            Math.hypot((k.a.u - k.b.u) * o.width, (k.a.v - k.b.v) * o.height) >= 4,
+            Math.hypot((ca.u - cb.u) * o.width, (ca.v - cb.v) * o.height) >= 4,
             'overlay.calibration.degenerate'
           );
+        }
       }
+      const rawConflicts = o.conflicts ?? {};
       photoContract(
-        record(o.conflicts || {}) && Object.keys(o.conflicts || {}).length <= 1000,
+        record(rawConflicts) && Object.keys(rawConflicts).length <= 1000,
         'overlay.conflicts'
       );
+      for (const [cid, cEntry] of Object.entries(rawConflicts)) {
+        photoContract(
+          isPhotoId(cid) &&
+            record(cEntry) &&
+            isPhotoId(cEntry.entityId) &&
+            Array.isArray(cEntry.variants) &&
+            cEntry.variants.length === 2 &&
+            cEntry.variants.every((v) => record(v) && normalizePhotoVersion(v.version)),
+          'overlay.conflict.entry'
+        );
+      }
       return [
         id,
         {

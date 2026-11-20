@@ -1,15 +1,18 @@
 @echo off
 setlocal EnableExtensions
+chcp 65001 >nul
 cd /d "%~dp0"
 
 set "PORT=5173"
 set "URL=http://127.0.0.1:%PORT%/"
 
-title Asbuildo
+title Asbuildo (Servidor / Relay Tailscale)
 color 07
 echo.
-echo  Asbuildo
-echo  --------
+echo  ==============================================================
+echo   Asbuildo — Guia de As-Built para Marcenaria de Precisao
+echo  ==============================================================
+echo.
 
 where node >nul 2>&1
 if errorlevel 1 (
@@ -20,9 +23,15 @@ if errorlevel 1 (
   exit /b 1
 )
 
+if "%~1"=="--local" (
+  echo  [MODO OFFLINE/LOCAL ATIVADO] Executando dev-server local no Windows...
+  node scripts\dev-server.mjs
+  exit /b %errorlevel%
+)
+
 powershell -NoProfile -Command "try { (New-Object Net.Sockets.TcpClient('127.0.0.1',%PORT%)).Close(); exit 0 } catch { exit 1 }" >nul 2>&1
 if %errorlevel%==0 (
-  echo  Ja estava rodando na porta %PORT%.
+  echo  Tunel ou processo local ja ativo na porta %PORT%.
   node scripts\check-health.mjs %PORT% 127.0.0.1
   if errorlevel 1 (
     echo  Porta ocupada por outro programa. Feche-o e tente de novo.
@@ -30,23 +39,33 @@ if %errorlevel%==0 (
     exit /b 1
   )
   echo  Abrindo %URL%
-  echo  Celular: https://gbp360.tail1093e7.ts.net
   start "" "%URL%"
   echo.
-  echo  Esta janela pode fechar — o servidor ja estava no ar.
+  echo  Esta janela pode fechar — o servidor / tunel ja esta ativo.
   echo.
   pause
   exit /b 0
 )
 
-echo  Logs abaixo (Tailscale, Mongo, token). Nao feche esta janela.
-echo.
+where python >nul 2>&1
+if errorlevel 1 (
+  echo  Python nao encontrado para o relay SSH; iniciando servidor local...
+  node scripts\dev-server.mjs
+  exit /b %errorlevel%
+)
 
-REM Abre o browser quando o health responder, sem esconder esta janela.
-start /b powershell -NoProfile -Command "for ($i=0; $i -lt 60; $i++) { Start-Sleep -Seconds 1; try { $r = Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process '%URL%'; break } } catch {} }"
+where ssh >nul 2>&1
+if errorlevel 1 (
+  echo  Cliente OpenSSH nao encontrado; iniciando servidor local...
+  node scripts\dev-server.mjs
+  exit /b %errorlevel%
+)
 
-node scripts\dev-server.mjs
+echo  Iniciando relay seguro Windows -> VPS (evita split-brain com o Atlas)...
+start /b powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; node scripts\check-health.mjs %PORT% 127.0.0.1 >$null 2>&1; if ($LASTEXITCODE -eq 0) { Start-Process '%URL%'; break } }"
+
+python scripts\proxy_to_vps.py
 echo.
-echo  Servidor encerrou.
+echo  Relay encerrou.
 pause
 exit /b %errorlevel%

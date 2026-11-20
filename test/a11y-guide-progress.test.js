@@ -105,9 +105,10 @@ describe('Modo Profissional — a11y do picker e do chip de modo (achados P0-2/P
     assert.match(html, /id="guide-mode-badge" class="guide-mode-badge hidden"/);
   });
 
-  it('renderGuidePanel só remove o "hidden" do chip quando o modo é pro', () => {
+  it('renderGuidePanel mantém #guide-mode-badge oculto na captura única Profissional', () => {
     assert.match(guideHandlers, /guide-mode-badge/);
-    assert.match(guideHandlers, /modeBadge\.classList\.toggle\('hidden', mode !== 'pro'\)/);
+    assert.match(guideHandlers, /modeBadge\.classList\.add\('hidden'\)/);
+    assert.match(guideHandlers, /modeBadge\.hidden = true/);
   });
 
   it('troca de medida começa no topo sem foco automático no campo', () => {

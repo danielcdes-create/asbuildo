@@ -27,7 +27,8 @@ test('DOM real: conectar, confirmar referência, medir e cancelar pelo botão do
     await page.evaluate(async () => {
       const { createAppContext } = await import('/js/app/createAppContext.js');
       const { createDomShell } = await import('/js/app/shell/domShell.js');
-      const { createSession } = await import('/js/domain/session.js');
+      const { createSession, setWidePhoto } = await import('/js/domain/session.js');
+      const { addProWall } = await import('/js/domain/proSequence.js');
       const { stepsForSession } = await import('/js/app/sessionHelpers.js');
       const { markOnboardingCompleted } = await import('/js/domain/fieldPrefs.js');
       markOnboardingCompleted();
@@ -87,14 +88,22 @@ test('DOM real: conectar, confirmar referência, medir e cancelar pelo botão do
       };
       const ui = createDomShell(ctx);
       ui.wire();
-      const session = {
-        ...createSession({ profileId: 'essential' }),
+      let session = setWidePhoto(
+        createSession({ profileId: 'essential' }),
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+      );
+      session = addProWall(session).session;
+      session = {
+        ...session,
         stage: 'guided_measure',
-        guideViewMode: 'list',
+        guideViewMode: 'pro',
         roomName: 'Cômodo de ensaio D9',
-        currentStepId: 'wall_1_length',
+        basicDescription: 'Cômodo de ensaio D9',
+        currentStepId: 'pro_wall_1_length',
       };
-      const stepIndex = stepsForSession(session).findIndex((step) => step.kind === 'measure');
+      const stepIndex = stepsForSession(session).findIndex(
+        (step) => step.id === 'pro_wall_1_length'
+      );
       ctx.store.setState({ session, stepIndex, guideListSubview: 'form' });
       ui.setStageVisibility();
       window.remoteBrowserTest = {

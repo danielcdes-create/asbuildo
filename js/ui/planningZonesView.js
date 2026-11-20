@@ -4,6 +4,7 @@
  */
 
 import { computeZoneFit, formatZoneReport, DEFAULT_CLEARANCES } from '../domain/planningZones.js';
+import { systemHtml, systemText } from '../domain/uiSystemText.js';
 
 /**
  * @typedef {object} PlanningZoneDraft
@@ -115,6 +116,8 @@ export function renderPlanningZonesPanel(panel, ctx) {
     onEdit,
     onCancelEdit,
   } = ctx;
+  const html = systemHtml(session.settings?.locale);
+  const tr = (text) => systemText(text, session.settings?.locale);
 
   const zones = Array.isArray(session.planningZones) ? session.planningZones : [];
   const collectable = listCollectableMeasures(session, measureSteps);
@@ -124,34 +127,72 @@ export function renderPlanningZonesPanel(panel, ctx) {
     { value: 'curtain', label: 'Cortina/persiana' },
     { value: 'ceiling', label: 'Rebaixo/teto' },
     { value: 'generic', label: 'Genérica' },
-  ];
+  ].map((item) => ({ ...item, label: tr(item.label) }));
 
   const listHtml =
     zones.length === 0
-      ? '<p style="color:var(--muted);font-size:0.9rem">Nenhuma intervenção ainda. O ambiente é o lugar; armário, rebaixo ou persiana ancoram numa parede ou vão já medido — não criam outro cômodo.</p>'
+      ? html`<p style="color:var(--muted);font-size:0.9rem">
+          Nenhuma intervenção ainda. O ambiente é o lugar; armário, rebaixo ou persiana ancoram numa
+          parede ou vão já medido — não criam outro cômodo.
+        </p>`
       : zones
           .map((z) => {
             const fit = computeZoneFit(session, z);
             const report = formatZoneReport(z, fit, fmt);
             const warnCount = (fit.warnings || []).filter((w) => w.severity === 'warn').length;
-            return `<div class="card plumb-card${warnCount ? ' flag' : ''}" style="margin:0.5rem 0;padding:0.75rem" data-zone-id="${escapeHtml(z.id)}">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;justify-content:space-between">
-          <div class="plumb-title"><strong>${escapeHtml(z.label || '(sem rótulo)')}</strong>
-            <span style="color:var(--muted);font-size:0.85rem"> · ${escapeHtml(kindLabel(z.kind))}</span>
-          </div>
-          <div style="display:flex;gap:0.35rem">
-            <button type="button" class="secondary zone-edit" data-id="${escapeHtml(z.id)}" style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px">Editar</button>
-            <button type="button" class="secondary zone-del" data-id="${escapeHtml(z.id)}" style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px">Remover</button>
-          </div>
-        </div>
-        <div class="plumb-meta" style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)">
-          Larg. controlante: <strong>${fit.controllingWidthMm != null ? escapeHtml(fmt(fit.controllingWidthMm)) : '—'}</strong>
-          · Alt. controlante: <strong>${fit.controllingHeightMm != null ? escapeHtml(fmt(fit.controllingHeightMm)) : '—'}</strong>
-          ${fit.plumbLossMm != null ? ` · Prumo: ${escapeHtml(fmt(fit.plumbLossMm))}` : ''}
-          ${fit.floorShimMm != null ? ` · Calço: ${escapeHtml(fmt(fit.floorShimMm))}` : ''}
-        </div>
-        <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
-      </div>`;
+            return html`<div
+              class="card plumb-card${warnCount ? ' flag' : ''}"
+              style="margin:0.5rem 0;padding:0.75rem"
+              data-zone-id="${escapeHtml(z.id)}"
+            >
+              <div
+                style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;justify-content:space-between"
+              >
+                <div class="plumb-title">
+                  <strong>${escapeHtml(z.label || '(sem rótulo)')}</strong>
+                  <span style="color:var(--muted);font-size:0.85rem">
+                    · ${escapeHtml(tr(kindLabel(z.kind)))}</span
+                  >
+                </div>
+                <div style="display:flex;gap:0.35rem">
+                  <button
+                    type="button"
+                    class="secondary zone-edit"
+                    data-id="${escapeHtml(z.id)}"
+                    style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px"
+                  >
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary zone-del"
+                    data-id="${escapeHtml(z.id)}"
+                    style="margin:0;padding:0.35rem 0.6rem;font-size:0.8rem;min-height:44px"
+                  >
+                    Remover
+                  </button>
+                </div>
+              </div>
+              <div
+                class="plumb-meta"
+                style="margin-top:0.35rem;font-size:0.85rem;color:var(--muted)"
+              >
+                Larg. controlante:
+                <strong
+                  >${fit.controllingWidthMm != null ? escapeHtml(fmt(fit.controllingWidthMm)) : '—'}</strong
+                >
+                · Alt. controlante:
+                <strong
+                  >${fit.controllingHeightMm != null ? escapeHtml(fmt(fit.controllingHeightMm)) : '—'}</strong
+                >
+                ${fit.plumbLossMm != null ? html` · Prumo: ${escapeHtml(fmt(fit.plumbLossMm))}` : ''}
+                ${fit.floorShimMm != null ? html` · Calço: ${escapeHtml(fmt(fit.floorShimMm))}` : ''}
+              </div>
+              <pre
+                style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem"
+              >
+${escapeHtml(report)}</pre>
+            </div>`;
           })
           .join('');
 
@@ -160,20 +201,36 @@ export function renderPlanningZonesPanel(panel, ctx) {
   // PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE). O id zone-ms-{name} fica no
   // fieldset para readMulti continuar achando o container.
   const multiSelect = (name, selectedIds, label) => {
+    label = tr(label);
     if (collectable.length === 0) {
-      return `<p style="color:var(--muted);font-size:0.85rem">${escapeHtml(label)}: nenhuma medida coletada ainda.</p>`;
+      return html`<p style="color:var(--muted);font-size:0.85rem">
+        ${escapeHtml(label)}: nenhuma medida coletada ainda.
+      </p>`;
     }
     const rows = collectable
       .map((m) => {
         const checked = selectedIds.includes(m.id) ? ' checked' : '';
-        return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px;font-size:0.9rem;cursor:pointer">
-          <input type="checkbox" value="${escapeHtml(m.id)}"${checked} style="width:1.2rem;height:1.2rem;flex:none" />
-          <span>${escapeHtml(m.title)} <span style="color:var(--muted);font-size:0.75rem">${escapeHtml(m.id)}</span></span>
+        return html`<label
+          style="display:flex;align-items:center;gap:0.5rem;min-height:44px;font-size:0.9rem;cursor:pointer"
+        >
+          <input
+            type="checkbox"
+            value="${escapeHtml(m.id)}"
+            ${checked}
+            style="width:1.2rem;height:1.2rem;flex:none"
+          />
+          <span
+            >${escapeHtml(m.title)}
+            <span style="color:var(--muted);font-size:0.75rem">${escapeHtml(m.id)}</span></span
+          >
         </label>`;
       })
       .join('');
     const scroll = collectable.length > 6 ? 'max-height:220px;overflow-y:auto;' : '';
-    return `<fieldset id="zone-ms-${escapeHtml(name)}" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0;${scroll}">
+    return html`<fieldset
+      id="zone-ms-${escapeHtml(name)}"
+      style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0;${scroll}"
+    >
       <legend style="font-size:0.9rem;padding:0 0.25rem">${escapeHtml(label)}</legend>
       ${rows}
     </fieldset>`;
@@ -184,98 +241,158 @@ export function renderPlanningZonesPanel(panel, ctx) {
   const hostFaceOpts = listHostFaces(session);
   const hostOpeningOpts = listHostOpenings(session);
 
-  const formTitle = draft.editingId ? 'Editar intervenção' : 'Nova intervenção';
-  const formHtml = `
-    <div class="card" style="margin-top:0.75rem;padding:0.75rem;border:1px dashed var(--border, #ccc)">
-      <strong>${escapeHtml(formTitle)}</strong>
-      <div style="display:grid;gap:0.35rem;margin-top:0.5rem">
-        <label for="zone-kind" style="font-size:0.9rem">Tipo</label>
-        <select id="zone-kind" style="min-height:44px;font-size:1rem">
-          ${kindOptions
-            .map(
-              (o) =>
-                `<option value="${o.value}"${draft.kind === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
-            )
-            .join('')}
-        </select>
-        <label for="zone-label" style="font-size:0.9rem">Rótulo</label>
-        <input type="text" id="zone-label" maxlength="120" placeholder="Ex.: Armário da suíte" value="${escapeHtml(draft.label)}" style="min-height:44px;font-size:1rem" />
-        <fieldset id="zone-ms-host-face" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0">
-          <legend style="font-size:0.9rem">Paredes-anfitriãs (multi-âncora)</legend>
-          ${
-            hostFaceOpts.length
-              ? hostFaceOpts
-                  .map((o) => {
-                    const selected =
-                      (draft.hostFaceIds || []).includes(o.value) || draft.hostFaceId === o.value;
-                    return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px"><input type="checkbox" value="${escapeHtml(o.value)}"${selected ? ' checked' : ''} /> ${escapeHtml(o.label)}</label>`;
-                  })
-                  .join('')
-              : '<p style="color:var(--muted);font-size:0.85rem">Nenhuma parede Pro ainda.</p>'
-          }
-        </fieldset>
-        <fieldset id="zone-ms-host-opening" style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0">
-          <legend style="font-size:0.9rem">Vãos-anfitriões (multi-âncora)</legend>
-          ${
-            hostOpeningOpts.length
-              ? hostOpeningOpts
-                  .map((o) => {
-                    const selected =
-                      (draft.hostOpeningIds || []).includes(o.value) ||
-                      draft.hostOpeningId === o.value;
-                    return `<label style="display:flex;align-items:center;gap:0.5rem;min-height:44px"><input type="checkbox" value="${escapeHtml(o.value)}"${selected ? ' checked' : ''} /> ${escapeHtml(o.label)}</label>`;
-                  })
-                  .join('')
-              : '<p style="color:var(--muted);font-size:0.85rem">Nenhum vão Pro ainda.</p>'
-          }
-        </fieldset>
-        <label for="zone-host-panel" style="font-size:0.9rem">Pano de forro</label>
-        <select id="zone-host-panel" style="min-height:44px">
-          <option value="">(nenhum)</option>
-          ${(session.ceilingPanels || [])
-            .map(
-              (p) =>
-                `<option value="${escapeHtml(p.id)}"${draft.hostPanelId === p.id ? ' selected' : ''}>${escapeHtml(p.label || p.id)}</option>`
-            )
-            .join('')}
-        </select>
-        ${multiSelect('width', draft.widthIds, 'Medidas de largura')}
-        ${multiSelect('height', draft.heightIds, 'Medidas de altura')}
-        ${multiSelect('depth', draft.depthIds, 'Medidas de profundidade')}
-        <label for="zone-plumb" style="font-size:0.9rem">Desaprumo (prumo) associado</label>
-        <select id="zone-plumb" style="min-height:44px">
-          <option value="">(nenhum)</option>
-          ${plumbOpts
-            .map(
-              (o) =>
-                `<option value="${escapeHtml(o.value)}"${draft.plumbRef === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
-            )
-            .join('')}
-        </select>
-        <label for="zone-floor" style="font-size:0.9rem">Par de desnível de piso</label>
-        <select id="zone-floor" style="min-height:44px">
-          <option value="">(nenhum)</option>
-          ${floorOpts
-            .map(
-              (o) =>
-                `<option value="${escapeHtml(o.value)}"${draft.floorPairRef === o.value ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
-            )
-            .join('')}
-        </select>
-        ${multiSelect('obstacle', draft.obstacleIds, 'Obstáculos nesta intervenção (tomadas, vigas…)')}
-        <label for="zone-notes" style="font-size:0.9rem">Notas</label>
-        <textarea id="zone-notes" rows="2" maxlength="500" placeholder="Observações para o instalador" style="width:100%;font-size:0.95rem">${escapeHtml(draft.notes)}</textarea>
-        <p style="font-size:0.8rem;color:var(--muted);margin:0.25rem 0 0">
-          Folgas padrão (${escapeHtml(draft.kind)}): lado ${DEFAULT_CLEARANCES[draft.kind]?.sideMm ?? 0} mm · topo ${DEFAULT_CLEARANCES[draft.kind]?.topMm ?? 0} mm · fundo ${DEFAULT_CLEARANCES[draft.kind]?.backMm ?? 0} mm
-        </p>
-        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem">
-          <button type="button" id="zone-save" style="min-height:44px;padding:0.5rem 1rem">${draft.editingId ? 'Salvar alterações' : 'Adicionar intervenção'}</button>
-          ${draft.editingId ? '<button type="button" class="secondary" id="zone-cancel" style="min-height:44px;padding:0.5rem 1rem">Cancelar</button>' : ''}
-        </div>
+  const formTitle = tr(draft.editingId ? 'Editar intervenção' : 'Nova intervenção');
+  const formHtml = html` <div
+    class="card"
+    style="margin-top:0.75rem;padding:0.75rem;border:1px dashed var(--border, #ccc)"
+  >
+    <strong>${escapeHtml(formTitle)}</strong>
+    <div style="display:grid;gap:0.35rem;margin-top:0.5rem">
+      <label for="zone-kind" style="font-size:0.9rem">Tipo</label>
+      <select id="zone-kind" style="min-height:44px;font-size:1rem">
+        ${kindOptions
+          .map(
+            (o) =>
+              html`<option value="${o.value}" ${draft.kind === o.value ? ' selected' : ''}>
+                ${escapeHtml(o.label)}
+              </option>`
+          )
+          .join('')}
+      </select>
+      <label for="zone-label" style="font-size:0.9rem">Rótulo</label>
+      <input
+        type="text"
+        id="zone-label"
+        maxlength="120"
+        placeholder="Ex.: Armário da suíte"
+        value="${escapeHtml(draft.label)}"
+        style="min-height:44px;font-size:1rem"
+      />
+      <fieldset
+        id="zone-ms-host-face"
+        style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0"
+      >
+        <legend style="font-size:0.9rem">Paredes-anfitriãs (multi-âncora)</legend>
+        ${
+          hostFaceOpts.length
+            ? hostFaceOpts
+                .map((o) => {
+                  const selected =
+                    (draft.hostFaceIds || []).includes(o.value) || draft.hostFaceId === o.value;
+                  return html`<label
+                    style="display:flex;align-items:center;gap:0.5rem;min-height:44px"
+                    ><input
+                      type="checkbox"
+                      value="${escapeHtml(o.value)}"
+                      ${selected ? ' checked' : ''}
+                    />
+                    ${escapeHtml(o.label)}</label
+                  >`;
+                })
+                .join('')
+            : html`<p style="color:var(--muted);font-size:0.85rem">Nenhuma parede Pro ainda.</p>`
+        }
+      </fieldset>
+      <fieldset
+        id="zone-ms-host-opening"
+        style="border:1px solid var(--border,#ccc);border-radius:6px;padding:0.25rem 0.6rem;margin:0.4rem 0 0"
+      >
+        <legend style="font-size:0.9rem">Vãos-anfitriões (multi-âncora)</legend>
+        ${
+          hostOpeningOpts.length
+            ? hostOpeningOpts
+                .map((o) => {
+                  const selected =
+                    (draft.hostOpeningIds || []).includes(o.value) ||
+                    draft.hostOpeningId === o.value;
+                  return html`<label
+                    style="display:flex;align-items:center;gap:0.5rem;min-height:44px"
+                    ><input
+                      type="checkbox"
+                      value="${escapeHtml(o.value)}"
+                      ${selected ? ' checked' : ''}
+                    />
+                    ${escapeHtml(o.label)}</label
+                  >`;
+                })
+                .join('')
+            : html`<p style="color:var(--muted);font-size:0.85rem">Nenhum vão Pro ainda.</p>`
+        }
+      </fieldset>
+      <label for="zone-host-panel" style="font-size:0.9rem">Pano de forro</label>
+      <select id="zone-host-panel" style="min-height:44px">
+        <option value="">(nenhum)</option>
+        ${(session.ceilingPanels || [])
+          .map(
+            (p) =>
+              html`<option
+                value="${escapeHtml(p.id)}"
+                ${draft.hostPanelId === p.id ? ' selected' : ''}
+              >
+                ${escapeHtml(p.label || p.id)}
+              </option>`
+          )
+          .join('')}
+      </select>
+      ${multiSelect('width', draft.widthIds, 'Medidas de largura')}
+      ${multiSelect('height', draft.heightIds, 'Medidas de altura')}
+      ${multiSelect('depth', draft.depthIds, 'Medidas de profundidade')}
+      <label for="zone-plumb" style="font-size:0.9rem">Desaprumo (prumo) associado</label>
+      <select id="zone-plumb" style="min-height:44px">
+        <option value="">(nenhum)</option>
+        ${plumbOpts
+          .map(
+            (o) =>
+              html`<option
+                value="${escapeHtml(o.value)}"
+                ${draft.plumbRef === o.value ? ' selected' : ''}
+              >
+                ${escapeHtml(o.label)}
+              </option>`
+          )
+          .join('')}
+      </select>
+      <label for="zone-floor" style="font-size:0.9rem">Par de desnível de piso</label>
+      <select id="zone-floor" style="min-height:44px">
+        <option value="">(nenhum)</option>
+        ${floorOpts
+          .map(
+            (o) =>
+              html`<option
+                value="${escapeHtml(o.value)}"
+                ${draft.floorPairRef === o.value ? ' selected' : ''}
+              >
+                ${escapeHtml(o.label)}
+              </option>`
+          )
+          .join('')}
+      </select>
+      ${multiSelect('obstacle', draft.obstacleIds, 'Obstáculos nesta intervenção (tomadas, vigas…)')}
+      <label for="zone-notes" style="font-size:0.9rem">Notas</label>
+      <textarea
+        id="zone-notes"
+        rows="2"
+        maxlength="500"
+        placeholder="Observações para o instalador"
+        style="width:100%;font-size:0.95rem"
+      >
+${escapeHtml(draft.notes)}</textarea>
+      <p style="font-size:0.8rem;color:var(--muted);margin:0.25rem 0 0">
+        Folgas padrão (${escapeHtml(draft.kind)}): lado
+        ${DEFAULT_CLEARANCES[draft.kind]?.sideMm ?? 0} mm · topo
+        ${DEFAULT_CLEARANCES[draft.kind]?.topMm ?? 0} mm · fundo
+        ${DEFAULT_CLEARANCES[draft.kind]?.backMm ?? 0} mm
+      </p>
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.5rem">
+        <button type="button" id="zone-save" style="min-height:44px;padding:0.5rem 1rem">
+          ${tr(draft.editingId ? 'Salvar alterações' : 'Adicionar intervenção')}
+        </button>
+        ${draft.editingId ? html`<button type="button" class="secondary" id="zone-cancel" style="min-height:44px;padding:0.5rem 1rem">Cancelar</button>` : ''}
       </div>
-    </div>`;
+    </div>
+  </div>`;
 
-  panel.innerHTML = `
+  panel.innerHTML = html`
     <div id="planning-zones-list">${listHtml}</div>
     ${formHtml}
   `;
@@ -295,7 +412,7 @@ export function renderPlanningZonesPanel(panel, ctx) {
   });
 
   const readMulti = (/** @type {string} */ name) => {
-    const box = panel.querySelector(`#zone-ms-${name}`);
+    const box = panel.querySelector(html`#zone-ms-${name}`);
     if (!box) return [];
     return [...box.querySelectorAll('input[type="checkbox"]:checked')].map(
       (i) => /** @type {HTMLInputElement} */ (i).value

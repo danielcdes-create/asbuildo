@@ -1,0 +1,71 @@
+{
+  "date": "2026-10-06",
+  "scope": "Obra -> Comodo -> Projeto com situacao persistida; parede avulsa Profissional",
+  "pwaBuild": "40dff4f68c0fa42d",
+  "pwaAssets": 220,
+  "sessionSchema": 10,
+  "broadRun": {
+    "log": "full-test.log",
+    "tests": 2071,
+    "passed": 2066,
+    "failed": 5,
+    "cancelled": 0,
+    "skipped": 0,
+    "durationMs": 1174450.3567,
+    "note": "Run began before final fixes. All five failing scenarios/files subsequently passed in focused reruns. No second full run."
+  },
+  "focusedReruns": {
+    "adversarialBrowser": {
+      "passed": 1,
+      "result": "Original guarantees passed after updating the obsolete heading expectation; isolated TAP reported by professional_wall."
+    },
+    "documentationAndDxf": {
+      "log": "doc-export-test.log",
+      "passed": 12
+    },
+    "intake": {
+      "log": "intake-final.log",
+      "passed": 5
+    },
+    "pwaMembership": {
+      "log": "pwa-membership-rerun.log",
+      "passed": 1,
+      "result": "Passed with stable build and unchanged assertions/timeouts. Original concurrent timeout did not reproduce; timing/load is an unproven hypothesis."
+    },
+    "wallPosition": {
+      "log": "wall-position-fixed.log",
+      "passed": 5
+    },
+    "mobileAccessibilityAndProfessionalWall": {
+      "log": "topbar-mobile-fixed.log",
+      "passed": 7
+    },
+    "projectLifecycleDomain": {
+      "passed": 22,
+      "result": "Includes independent projects, lifecycle, merge, migration, backup, per-project capture mode and step. Isolated result reported by project_records."
+    },
+    "hierarchyBrowser": {
+      "passed": 2,
+      "viewports": [360, 1440],
+      "result": "Creation, statuses, archive/restore, persistence rollback, reload and cross-room identity/mode; reported by hierarchy_review."
+    }
+  },
+  "gates": {
+    "lint": "passed: lint-final.log",
+    "typecheck": "passed: typecheck-final.log",
+    "format": "passed: format-check-final.log",
+    "pwaManifest": "passed"
+  },
+  "runtime": {
+    "port": 5173,
+    "health": "ok",
+    "backend": "mongo",
+    "diskFallback": false,
+    "localAndPhoneManifestMatchWorkspace": true
+  },
+  "limits": {
+    "physicalPhoneTested": false,
+    "remoteDdlApplied": false,
+    "testWritesToRealAtlas": false
+  }
+}

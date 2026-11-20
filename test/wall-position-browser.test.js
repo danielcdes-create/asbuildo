@@ -6,7 +6,6 @@ import { createSession, optIntoSurveyKind, recordTripleMeasure } from '../js/dom
 import { addProWall } from '../js/domain/proSequence.js';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
-import { openIntakeAdjustLater } from './helpers/intakeAdjustLater.js';
 
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -46,8 +45,6 @@ async function startProGuide(page, origin) {
   await page.waitForFunction(() =>
     document.querySelector('#wide-photo-count')?.textContent?.includes('1')
   );
-  await openIntakeAdjustLater(page);
-  await page.click('#btn-capture-mode-pro');
   await page.click('#btn-start');
   await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
   await page.waitForSelector('#pro-guide-view:not(.hidden)', { timeout: 10000 });
@@ -99,12 +96,16 @@ describe('Posição por referências — celular', () => {
       const reference = page.locator('#pro-drop-reference');
       const box = await reference.boundingBox();
       const topbar = await page.locator('#app-topbar').boundingBox();
+      await page.screenshot({ path: 'ux-position-reference-mobile.png' });
+      assert.match(
+        await page.locator('#btn-open-home-context').getAttribute('aria-label'),
+        /Avulso › E2E Modo Profissional › Levantamento completo/
+      );
       assert.ok(box.y >= topbar.y + topbar.height - 1, 'referências abaixo do cabeçalho');
       assert.ok(
         box.y + box.height < 744,
         'controles cabem na tela antes das leituras: ' + JSON.stringify({ box, topbar })
       );
-      await page.screenshot({ path: 'ux-position-reference-mobile.png' });
       await fillAndConfirm(page, 500);
       assert.match(await reference.textContent(), /Altura \(Y\)/);
       await page.selectOption('#position-reference', 'ceiling');
@@ -246,8 +247,8 @@ describe('Posição por referências — celular', () => {
       await page.close();
     }
   });
-  it('mostra a mesma referência do piso em Medir e Profissional, preservando leituras', async () => {
-    for (const mode of ['list', 'pro']) {
+  it('mostra a mesma referência do piso com e sem parede no percurso, preservando leituras', async () => {
+    for (const withWall of [false, true]) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
@@ -255,12 +256,12 @@ describe('Posição por referências — celular', () => {
         await startProGuide(page, origin);
         let session = optIntoSurveyKind(createSession({ profileId: 'generic' }), 'floor_pair');
         session = recordTripleMeasure(session, 'floor_level_1_L', 1000, 1000, 1000).session;
-        if (mode === 'pro') {
+        if (withWall) {
           session = addProWall(session).session;
           session = recordTripleMeasure(session, 'pro_wall_1_length', 4000, 4000, 4000).session;
         }
         Object.assign(session, {
-          guideViewMode: mode,
+          guideViewMode: 'pro',
           stage: 'guided_measure',
           currentStepId: 'floor_level_1_L',
           basicDescription: 'Referência comum do piso',
@@ -268,19 +269,17 @@ describe('Posição por referências — celular', () => {
           widePhotoName: 'room.png',
         });
         await page.setInputFiles('#session-file-input', {
-          name: 'origem-' + mode + '.json',
+          name: 'origem-' + (withWall ? 'com-parede' : 'sem-parede') + '.json',
           mimeType: 'application/json',
           buffer: Buffer.from(JSON.stringify({ format: 'asbuildo-session-v1', session })),
         });
-        if (mode !== 'wizard') {
-          const row = page.locator('[data-step-id="floor_level_1_L"]').first();
-          await row.waitFor({ state: 'attached' });
-          await row.evaluate((el) => {
-            for (let p = el.parentElement; p; p = p.parentElement)
-              if (p.tagName === 'DETAILS') p.open = true;
-          });
-          await row.click();
-        }
+        const row = page.locator('[data-step-id="floor_level_1_L"]').first();
+        await row.waitFor({ state: 'attached' });
+        await row.evaluate((el) => {
+          for (let p = el.parentElement; p; p = p.parentElement)
+            if (p.tagName === 'DETAILS') p.open = true;
+        });
+        await row.click();
         const ref = page.locator('#measure-origin-reference');
         await ref.waitFor({ state: 'visible' });
         assert.match(await ref.textContent(), /X para a direita e Z para cima/);
@@ -290,16 +289,21 @@ describe('Posição por referências — celular', () => {
           topbar = await page.locator('#app-topbar').boundingBox();
         assert.ok(
           box.y >= topbar.y + topbar.height - 1,
-          'referência visível abaixo do cabeçalho em ' + mode
+          'referência visível abaixo do cabeçalho em ' + (withWall ? 'com-parede' : 'sem-parede')
         );
         assert.ok(
           box.y + box.height < 700,
-          'referência compacta em ' + mode + ': ' + JSON.stringify({ box, topbar })
+          'referência compacta em ' +
+            (withWall ? 'com-parede' : 'sem-parede') +
+            ': ' +
+            JSON.stringify({ box, topbar })
         );
         assert.ok(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
         );
-        await page.screenshot({ path: 'artifacts/origem-piso-' + mode + '.png' });
+        await page.screenshot({
+          path: 'artifacts/origem-piso-' + (withWall ? 'com-parede' : 'sem-parede') + '.png',
+        });
         assert.deepEqual(errors, []);
       } finally {
         await page.close();

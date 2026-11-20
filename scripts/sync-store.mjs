@@ -3,6 +3,7 @@ import { mergeMeasurementPhotoState } from '../js/domain/photoDimensionMerge.js'
  * Store em disco para D-S5 (sync LAN). Sem banco — pasta .asbuildo-data/.
  */
 import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import {
   measurementAssetDocument,
   checkExpectedRevision,
@@ -20,7 +21,11 @@ import {
 import { hydrateSession } from '../js/domain/session.js';
 import { entryFromSession } from '../js/domain/sessionLibrary.js';
 import { unionCustomProfiles } from '../js/domain/profiles.js';
-import { MAX_STORE_SNAPSHOTS, rawSessionFromSyncBody } from './mongo-documents.mjs';
+import {
+  MAX_STORE_SNAPSHOTS,
+  rawSessionFromSyncBody,
+  checkSyncSessionSchema,
+} from './mongo-documents.mjs';
 
 export const DEFAULT_SYNC_DIR = '.asbuildo-data';
 export const SYNC_TOKEN_MIN_LENGTH = 16;
@@ -42,10 +47,47 @@ export function normalizeSyncToken(value) {
   return token.length >= SYNC_TOKEN_MIN_LENGTH ? token : '';
 }
 
+const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+async function atomicWriteText(targetPath, content) {
+  await fs.mkdir(path.dirname(targetPath), { recursive: true });
+  const temp = `${targetPath}.${randomUUID()}.tmp`;
+  let handle = null;
+  try {
+    handle = await fs.open(temp, 'w');
+    await handle.writeFile(content, 'utf8');
+    try {
+      await handle.sync();
+    } catch (syncErr) {
+      if (syncErr?.code !== 'EINVAL' && syncErr?.code !== 'ENOTSUP') throw syncErr;
+    }
+    await handle.close();
+    handle = null;
+
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        await fs.rename(temp, targetPath);
+        return;
+      } catch (err) {
+        lastErr = err;
+        if (!RETRYABLE_RENAME_CODES.has(err?.code) || attempt === 3) break;
+        await new Promise((r) => setTimeout(r, 15 * 2 ** attempt));
+      }
+    }
+    throw lastErr;
+  } catch (err) {
+    if (handle) await handle.close().catch(() => {});
+    await fs.unlink(temp).catch(() => {});
+    throw err;
+  }
+}
+
 /**
  * @param {string} rootDir
+ * @param {{ onDeleteSession?: (id: string) => Promise<void> | void }} [storeOpts]
  */
-export function createSyncStore(rootDir) {
+export function createSyncStore(rootDir, storeOpts = {}) {
   const root = path.resolve(rootDir);
   const sessionsDir = path.join(root, 'sessions');
   const snapshotsDir = path.join(root, 'snapshots');
@@ -54,45 +96,130 @@ export function createSyncStore(rootDir) {
   const assetsDir = path.join(root, 'measurement-assets'),
     tombstonesDir = path.join(root, 'session-tombstones');
   const journalPath = path.join(root, 'session-commit-journal.json');
+  const snapshotTombstonesDir = path.join(root, 'snapshot-tombstones');
   let queue = Promise.resolve();
+
   async function writeJournal(journal) {
-    const temp = journalPath + '.tmp';
-    await fs.writeFile(temp, JSON.stringify(journal));
-    await fs.rename(temp, journalPath);
+    await atomicWriteText(journalPath, JSON.stringify(journal));
   }
+
+  function validateAssetIds(sid, aid) {
+    if (!isSafeSessionId(sid) || !isSafeSessionId(aid)) throw new Error('ID de asset inválido.');
+  }
+  const sessionAssetDir = (sid) => {
+    if (!isSafeSessionId(sid)) throw new Error('ID de sessão inválido.');
+    return path.join(assetsDir, sid);
+  };
+  const assetPath = (sid, aid) => {
+    validateAssetIds(sid, aid);
+    return path.join(assetsDir, sid, `${aid}.json`);
+  };
+  const assetMetaPath = (sid, aid) => {
+    validateAssetIds(sid, aid);
+    return path.join(assetsDir, sid, `${aid}.meta.json`);
+  };
+  const legacyAssetPath = (sid, aid) => {
+    validateAssetIds(sid, aid);
+    return path.join(assetsDir, `${sid}.${aid}.json`);
+  };
+
+  async function readStoredAssetRow(sid, aid) {
+    try {
+      return JSON.parse(await fs.readFile(assetPath(sid, aid), 'utf8'));
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+    const row = JSON.parse(await fs.readFile(legacyAssetPath(sid, aid), 'utf8'));
+    if (row?.sessionId && row.sessionId !== sid) {
+      const notFound = new Error('ENOENT');
+      notFound.code = 'ENOENT';
+      throw notFound;
+    }
+    return row;
+  }
+
+  async function readStoredAssetSha256(sid, aid) {
+    try {
+      const meta = JSON.parse(await fs.readFile(assetMetaPath(sid, aid), 'utf8'));
+      if (meta?.sessionId === sid && meta?.assetId === aid && typeof meta?.sha256 === 'string') {
+        return meta.sha256;
+      }
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+    const stored = await readStoredAssetRow(sid, aid);
+    const verified = measurementAssetDocument(sid, aid, {
+      ...stored.asset,
+      dataUrl: stored.dataUrl,
+    });
+    return verified.sha256;
+  }
+
   async function removeSessionAssets(id) {
-    for (const name of await fs.readdir(assetsDir)) {
-      if (!name.endsWith('.json')) continue;
-      const target = path.join(assetsDir, name);
-      const row = JSON.parse(await fs.readFile(target, 'utf8'));
-      if (row.sessionId === id) await fs.unlink(target);
+    await fs.rm(sessionAssetDir(id), { recursive: true, force: true }).catch(() => {});
+    let entries = [];
+    try {
+      entries = await fs.readdir(assetsDir, { withFileTypes: true });
+    } catch (err) {
+      if (err?.code === 'ENOENT') return;
+      throw err;
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+      if (!entry.name.startsWith(`${id}.`)) continue;
+      const target = path.join(assetsDir, entry.name);
+      try {
+        const row = JSON.parse(await fs.readFile(target, 'utf8'));
+        if (row?.sessionId === id) await fs.unlink(target).catch(() => {});
+      } catch {
+        /* ignore unrelated/corrupt flat file */
+      }
     }
   }
+
   async function recover() {
-    let journal;
+    let rawJournal;
     try {
-      journal = JSON.parse(await fs.readFile(journalPath, 'utf8'));
+      rawJournal = await fs.readFile(journalPath, 'utf8');
     } catch (error) {
       if (error.code === 'ENOENT') return;
       throw error;
     }
+    let journal;
+    try {
+      journal = JSON.parse(rawJournal);
+      if (!journal || typeof journal !== 'object' || !isSafeSessionId(journal.id)) {
+        throw new SyntaxError('Invalid journal structure');
+      }
+    } catch (parseErr) {
+      if (parseErr instanceof SyntaxError) {
+        // Journal truncated before target files were touched: quarantine and continue safely.
+        const corruptPath = `${journalPath}.corrupt.${Date.now()}.json`;
+        await fs
+          .rename(journalPath, corruptPath)
+          .catch(() => fs.unlink(journalPath).catch(() => {}));
+        return;
+      }
+      throw parseErr;
+    }
     if (await isSessionDeleted(journal.id)) {
       await fs.unlink(sessionPath(journal.id)).catch(() => {});
       const library = JSON.parse(journal.library);
-      await writeLibrary({
+      await writeLibraryInternal({
         ...library,
         entries: library.entries.filter((e) => e.id !== journal.id),
         activeId: library.activeId === journal.id ? null : library.activeId,
       });
       await removeSessionAssets(journal.id);
-      await fs.unlink(journalPath);
+      await fs.unlink(journalPath).catch(() => {});
       return;
     }
     if (journal.previous === null) await fs.unlink(sessionPath(journal.id)).catch(() => {});
-    else await fs.writeFile(sessionPath(journal.id), journal.previous);
-    await fs.writeFile(libraryPath, journal.library);
-    await fs.unlink(journalPath);
+    else await atomicWriteText(sessionPath(journal.id), journal.previous);
+    await atomicWriteText(libraryPath, journal.library);
+    await fs.unlink(journalPath).catch(() => {});
   }
+
   function locked(work) {
     const pending = queue.then(async () => {
       await ensureLayout();
@@ -102,29 +229,35 @@ export function createSyncStore(rootDir) {
     queue = pending.catch(() => {});
     return pending;
   }
+
   async function isSessionDeleted(id) {
     if (!isSafeSessionId(id)) return false;
     try {
       await fs.access(path.join(tombstonesDir, id + '.json'));
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw Object.assign(
+        new Error(
+          'Não foi possível consultar a intenção de exclusão. Nenhum dado deve ser regravado.',
+          { cause: error }
+        ),
+        { code: 'DELETION_STATE_UNREADABLE' }
+      );
     }
   }
-  const assetPath = (sid, aid) => {
-    if (!isSafeSessionId(sid) || !isSafeSessionId(aid)) throw new Error('ID de asset inválido.');
-    return path.join(assetsDir, sid + '.' + aid + '.json');
-  };
 
   async function ensureLayout() {
     await fs.mkdir(sessionsDir, { recursive: true });
     await fs.mkdir(assetsDir, { recursive: true });
     await fs.mkdir(tombstonesDir, { recursive: true });
     await fs.mkdir(snapshotsDir, { recursive: true });
+    await fs.mkdir(snapshotTombstonesDir, { recursive: true });
     try {
       await fs.access(libraryPath);
-    } catch {
-      await writeLibrary({ activeId: null, entries: [] });
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await writeLibraryInternal({ activeId: null, entries: [] });
     }
   }
 
@@ -132,20 +265,27 @@ export function createSyncStore(rootDir) {
     await ensureLayout();
     try {
       const raw = JSON.parse(await fs.readFile(libraryPath, 'utf8'));
-      const entries = Array.isArray(raw?.entries) ? raw.entries.filter((e) => e && e.id) : [];
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.entries))
+        throw new Error('Estrutura de índice inválida.');
+      const entries = raw.entries.filter((e) => e && e.id);
       return { activeId: raw?.activeId || null, entries };
-    } catch {
-      return { activeId: null, entries: [] };
+    } catch (cause) {
+      throw Object.assign(
+        new Error(
+          'Índice library.json ilegível. Preserve o arquivo e recupere/reindexe antes de gravar.',
+          { cause }
+        ),
+        { code: 'LIBRARY_CORRUPT' }
+      );
     }
   }
 
-  async function writeLibrary(library) {
-    await fs.mkdir(root, { recursive: true });
+  async function writeLibraryInternal(library) {
     const payload = {
       activeId: library?.activeId || null,
       entries: Array.isArray(library?.entries) ? library.entries : [],
     };
-    await fs.writeFile(libraryPath, JSON.stringify(payload, null, 2), 'utf8');
+    await atomicWriteText(libraryPath, JSON.stringify(payload, null, 2));
     return payload;
   }
 
@@ -164,19 +304,44 @@ export function createSyncStore(rootDir) {
     let raw;
     try {
       raw = await fs.readFile(sessionPath(id), 'utf8');
-    } catch {
-      return { ok: false, error: 'Ambiente não encontrado no PC.', status: 404 };
+    } catch (error) {
+      return error.code === 'ENOENT'
+        ? { ok: false, error: 'Ambiente não encontrado no PC.', status: 404 }
+        : {
+            ok: false,
+            code: 'SESSION_UNREADABLE',
+            error: 'O corpo do cômodo não pôde ser lido.',
+            status: 500,
+          };
     }
     if (await isSessionDeleted(id)) return deletedSessionResult();
     const parsed = parseSessionFile(raw);
     if (!parsed.ok) return { ok: false, error: parsed.error, status: 500 };
     const includePhoto = opts.includePhoto === true;
+    const availability = {};
+    for (const asset of Object.values(parsed.session.measurementPhotoAssets || {})) {
+      try {
+        if (includePhoto) {
+          const stored = await readStoredAssetRow(id, asset.id);
+          const verified = measurementAssetDocument(id, asset.id, {
+            ...stored.asset,
+            dataUrl: stored.dataUrl,
+          });
+          availability[asset.id] = verified.sha256 === asset.sha256 ? 'committed' : 'pending';
+        } else {
+          const sha = await readStoredAssetSha256(id, asset.id);
+          availability[asset.id] = sha === asset.sha256 ? 'committed' : 'pending';
+        }
+      } catch {
+        availability[asset.id] = 'pending';
+      }
+    }
     return {
       ok: true,
       envelope: {
         ...buildSessionFile(parsed.session, { includePhoto }),
         serverRevision: JSON.parse(raw).serverRevision || 0,
-        measurementMediaAvailability: JSON.parse(raw).measurementMediaAvailability || {},
+        measurementMediaAvailability: availability,
       },
     };
   }
@@ -187,13 +352,22 @@ export function createSyncStore(rootDir) {
    */
   async function putSession(body, opts = {}) {
     const parsed = parseSessionFile(body);
-    if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 };
+    if (!parsed.ok)
+      return {
+        ok: false,
+        error: parsed.error,
+        code: parsed.code,
+        status: parsed.code === 'CLIENT_UPGRADE_REQUIRED' ? 409 : 400,
+      };
+    const incompatibleSchema = checkSyncSessionSchema(body);
+    if (incompatibleSchema) return incompatibleSchema;
     const parsedSession = parsed.session;
     if (!isSafeSessionId(parsedSession.id)) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
     }
     await ensureLayout();
     if (await isSessionDeleted(parsedSession.id)) return deletedSessionResult();
+    const library = await readLibrary();
     let rawSession = applyDeletedMedia(
       rawSessionFromSyncBody(body, parsedSession),
       opts.deletedMedia
@@ -210,8 +384,12 @@ export function createSyncStore(rootDir) {
       if (!prevParsed.ok)
         return {
           ok: false,
-          status: 500,
-          error: 'O arquivo do cômodo no PC está inválido. Recupere o backup antes de enviar.',
+          status: prevParsed.code === 'CLIENT_UPGRADE_REQUIRED' ? 409 : 500,
+          code: prevParsed.code,
+          error:
+            prevParsed.code === 'CLIENT_UPGRADE_REQUIRED'
+              ? 'Atualize o servidor Asbuildo antes de alterar esta sessão.'
+              : 'O arquivo do cômodo no PC está inválido. Recupere o backup antes de enviar.',
         };
       previous = prevParsed.session;
     } catch (error) {
@@ -247,8 +425,10 @@ export function createSyncStore(rootDir) {
     };
     for (const asset of Object.values(session.measurementPhotoAssets || {})) {
       try {
-        const row = JSON.parse(await fs.readFile(assetPath(session.id, asset.id), 'utf8'));
-        if (row.sha256 !== asset.sha256) throw new Error('Hash divergente.');
+        const storedSha = await readStoredAssetSha256(session.id, asset.id);
+        if (storedSha !== asset.sha256) {
+          return { ok: false, status: 409, error: 'Asset divergente.' };
+        }
         envelope.measurementMediaAvailability[asset.id] = 'committed';
       } catch (error) {
         if (error.code !== 'ENOENT') throw error;
@@ -260,8 +440,7 @@ export function createSyncStore(rootDir) {
       previous: previousText,
       library: await fs.readFile(libraryPath, 'utf8'),
     });
-    await fs.writeFile(sessionPath(session.id), JSON.stringify(envelope, null, 2), 'utf8');
-    const library = await readLibrary();
+    await atomicWriteText(sessionPath(session.id), JSON.stringify(envelope, null, 2));
     const prev = library.entries.find((e) => e.id === session.id);
     const base = entryFromSession(hydrateSession(session));
     const meta = opts.libraryMeta || {};
@@ -272,9 +451,15 @@ export function createSyncStore(rootDir) {
       projectName: meta.projectName !== undefined ? meta.projectName : prev?.projectName,
     };
     const entries = [entry, ...library.entries.filter((e) => e.id !== session.id)];
-    await writeLibrary({ ...library, entries });
-    await fs.unlink(journalPath);
-    return { ok: true, id: session.id, entry, serverRevision: revision + 1 };
+    await writeLibraryInternal({ ...library, entries });
+    await fs.unlink(journalPath).catch(() => {});
+    return {
+      ok: true,
+      id: session.id,
+      entry,
+      serverRevision: revision + 1,
+      measurementMediaAvailability: envelope.measurementMediaAvailability,
+    };
   }
 
   async function deleteSession(id) {
@@ -301,12 +486,13 @@ export function createSyncStore(rootDir) {
       if (error.code !== 'ENOENT') throw error;
     }
     await removeSessionAssets(id);
+    await storeOpts.onDeleteSession?.(id);
     const library = await readLibrary();
-    await writeLibrary({
+    await writeLibraryInternal({
       activeId: library.activeId === id ? null : library.activeId,
       entries: library.entries.filter((e) => e.id !== id),
     });
-    await fs.unlink(journalPath);
+    await fs.unlink(journalPath).catch(() => {});
     return { ok: true, id };
   }
 
@@ -314,29 +500,51 @@ export function createSyncStore(rootDir) {
     if (!isSafeSessionId(id)) throw new Error('ID de snapshot inválido.');
     return path.join(snapshotsDir, `${id}.json`);
   }
+  async function isSnapshotDeleted(id) {
+    try {
+      await fs.access(path.join(snapshotTombstonesDir, id + '.json'));
+      return true;
+    } catch (error) {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    }
+  }
 
-  async function listSnapshots() {
+  async function listAllActiveSnapshotsSorted() {
     await ensureLayout();
     /** @type {object[]} */
     const items = [];
     let names = [];
     try {
       names = await fs.readdir(snapshotsDir);
-    } catch {
-      return [];
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
     }
     for (const name of names) {
       if (!name.endsWith('.json')) continue;
       try {
         const raw = JSON.parse(await fs.readFile(path.join(snapshotsDir, name), 'utf8'));
-        if (raw && typeof raw === 'object' && raw.id && raw.session) items.push(raw);
+        if (
+          raw &&
+          typeof raw === 'object' &&
+          raw.id &&
+          raw.session &&
+          !(await isSnapshotDeleted(raw.id))
+        )
+          items.push(raw);
       } catch {
         /* arquivo lixo: ignora */
       }
     }
-    return items
-      .sort((a, b) => (Date.parse(b.savedAt || '') || 0) - (Date.parse(a.savedAt || '') || 0))
-      .slice(0, MAX_STORE_SNAPSHOTS);
+    return items.sort(
+      (a, b) => (Date.parse(b.savedAt || '') || 0) - (Date.parse(a.savedAt || '') || 0)
+    );
+  }
+
+  async function listSnapshots() {
+    const items = await listAllActiveSnapshotsSorted();
+    return items.slice(0, MAX_STORE_SNAPSHOTS);
   }
 
   /**
@@ -351,7 +559,20 @@ export function createSyncStore(rootDir) {
       return { ok: false, error: 'Snapshot inválido.', status: 400 };
     }
     await ensureLayout();
-    await fs.writeFile(snapshotPath(id), JSON.stringify(row, null, 2), 'utf8');
+    if (await isSnapshotDeleted(id))
+      return {
+        ok: false,
+        code: 'SNAPSHOT_DELETED',
+        status: 410,
+        error: 'Snapshot excluído; restaure como nova identidade.',
+      };
+    await atomicWriteText(snapshotPath(id), JSON.stringify(row, null, 2));
+    const all = await listAllActiveSnapshotsSorted();
+    for (const excess of all.slice(MAX_STORE_SNAPSHOTS)) {
+      if (excess?.id && excess.id !== id && isSafeSessionId(excess.id)) {
+        await fs.unlink(snapshotPath(excess.id)).catch(() => {});
+      }
+    }
     return { ok: true, id };
   }
 
@@ -361,6 +582,12 @@ export function createSyncStore(rootDir) {
   async function deleteSnapshot(id) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
     await ensureLayout();
+    if (!(await isSnapshotDeleted(id)))
+      await fs.writeFile(
+        path.join(snapshotTombstonesDir, id + '.json'),
+        JSON.stringify({ id, version: 1, deletedAt: new Date().toISOString() }),
+        { flag: 'wx' }
+      );
     try {
       await fs.unlink(snapshotPath(id));
     } catch {
@@ -369,7 +596,7 @@ export function createSyncStore(rootDir) {
     return { ok: true, id };
   }
 
-  async function getCatalog() {
+  async function getCatalogInternal() {
     await ensureLayout();
     try {
       const raw = JSON.parse(await fs.readFile(catalogPath, 'utf8'));
@@ -383,12 +610,12 @@ export function createSyncStore(rootDir) {
   /**
    * @param {{ items?: unknown }} body
    */
-  async function putCatalog(body) {
+  async function putCatalogInternal(body) {
     await ensureLayout();
     const incoming = Array.isArray(body?.items) ? body.items : [];
-    const current = await getCatalog();
+    const current = await getCatalogInternal();
     const items = unionCustomProfiles(current.items, incoming);
-    await fs.writeFile(catalogPath, JSON.stringify({ items }, null, 2), 'utf8');
+    await atomicWriteText(catalogPath, JSON.stringify({ items }, null, 2));
     return { ok: true, items };
   }
 
@@ -401,26 +628,34 @@ export function createSyncStore(rootDir) {
       return { ok: false, status: 400, error: error.message };
     }
     try {
-      const old = JSON.parse(await fs.readFile(assetPath(sid, aid), 'utf8'));
+      const old = await readStoredAssetRow(sid, aid);
       return old.sha256 === row.sha256
-        ? { ok: true, id: aid, state: old.state }
+        ? { ok: true, id: aid, state: old.state, sha256: row.sha256 }
         : { ok: false, status: 409, error: 'Asset imutável.' };
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
+    await fs.mkdir(sessionAssetDir(sid), { recursive: true });
     await fs.writeFile(assetPath(sid, aid), JSON.stringify(row), { flag: 'wx' });
-    return { ok: true, id: aid, state: 'staged' };
+    await atomicWriteText(
+      assetMetaPath(sid, aid),
+      JSON.stringify({ sessionId: sid, assetId: aid, sha256: row.sha256, state: 'staged' })
+    );
+    return { ok: true, id: aid, state: 'staged', sha256: row.sha256 };
   }
+
   async function getMeasurementAsset(sid, aid) {
     if (await isSessionDeleted(sid)) return deletedSessionResult();
     try {
-      const row = JSON.parse(await fs.readFile(assetPath(sid, aid), 'utf8'));
+      const row = await readStoredAssetRow(sid, aid);
+      const verified = measurementAssetDocument(sid, aid, { ...row.asset, dataUrl: row.dataUrl });
       const session = await getSession(sid);
       return {
         ok: true,
         asset: { ...row.asset, dataUrl: row.dataUrl },
         state:
-          session.ok && session.envelope.session.measurementPhotoAssets?.[aid]
+          session.ok &&
+          session.envelope.session.measurementPhotoAssets?.[aid]?.sha256 === verified.sha256
             ? 'committed'
             : 'staged',
       };
@@ -430,6 +665,7 @@ export function createSyncStore(rootDir) {
       throw error;
     }
   }
+
   return {
     root,
     isSessionDeleted,
@@ -437,7 +673,7 @@ export function createSyncStore(rootDir) {
     getMeasurementAsset: (sid, aid) => locked(() => getMeasurementAsset(sid, aid)),
     ensureLayout,
     readLibrary: () => locked(readLibrary),
-    writeLibrary,
+    writeLibrary: (library) => locked(() => writeLibraryInternal(library)),
     getSession: (id, opts) => locked(() => getSession(id, opts)),
     putSession: (body, opts) =>
       locked(async () => {
@@ -445,14 +681,16 @@ export function createSyncStore(rootDir) {
           return await putSession(body, opts);
         } catch (error) {
           await recover();
+          if (error.code === 'LIBRARY_CORRUPT')
+            return { ok: false, status: 503, code: error.code, error: error.message };
           throw error;
         }
       }),
     deleteSession: (id) => locked(() => deleteSession(id)),
-    listSnapshots,
-    putSnapshot,
-    deleteSnapshot,
-    getCatalog,
-    putCatalog,
+    listSnapshots: () => locked(listSnapshots),
+    putSnapshot: (snap) => locked(() => putSnapshot(snap)),
+    deleteSnapshot: (id) => locked(() => deleteSnapshot(id)),
+    getCatalog: () => locked(getCatalogInternal),
+    putCatalog: (body) => locked(() => putCatalogInternal(body)),
   };
 }

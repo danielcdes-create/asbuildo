@@ -497,10 +497,13 @@ export function createLaserAdapter(deps = {}) {
     const stored = loadTuyaBleCredentials(storage);
     if (stored) return stored;
     if (!fetchFn) return null;
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? timers.setTimeout(() => ctrl.abort(), 5000) : null;
     try {
       const res = await fetchFn('/api/tuya-ble/credentials', {
         credentials: 'same-origin',
         cache: 'no-store',
+        ...(ctrl ? { signal: ctrl.signal } : {}),
       });
       if (!res.ok) return null;
       const body = await res.json();
@@ -509,8 +512,13 @@ export function createLaserAdapter(deps = {}) {
       return creds;
     } catch {
       return null;
+    } finally {
+      if (timer !== null) timers.clearTimeout(timer);
     }
   }
+
+  /** @type {Promise<any>|null} */
+  let inflightConnect = null;
 
   return {
     isAvailable: () => isBluetoothAvailable({ bluetooth }),
@@ -660,76 +668,110 @@ export function createLaserAdapter(deps = {}) {
      */
     async connect(creds) {
       if (conn) return conn;
+      if (inflightConnect) return inflightConnect;
       if (!bluetooth || typeof bluetooth.requestDevice !== 'function') {
         throw new Error('Web Bluetooth indisponível neste navegador.');
       }
+      const requestDevice = bluetooth.requestDevice.bind(bluetooth);
       const normalized = normalizeTuyaBleCredentials(creds);
       if (!normalized) throw new Error('Credenciais Tuya BLE incompletas.');
-      const device = await bluetooth.requestDevice({
-        filters: [{ services: [TUYA_BLE_ADV_UUID_STR] }],
-        optionalServices: [TUYA_BLE_GATT_UUID_STR],
-      });
-      const server = await device.gatt.connect();
-      const service = await server.getPrimaryService(TUYA_BLE_GATT_UUID_STR);
-      const notifyChar = await service.getCharacteristic(TUYA_BLE_NOTIFY_UUID_STR);
-      const writeChar = await service.getCharacteristic(TUYA_BLE_WRITE_UUID_STR);
-      const session = createTuyaBleSession(normalized.localKey);
-      const link = createTuyaBleLink({
-        session,
-        randomIv: deps.randomIv,
-        now: deps.now,
-        timers: deps.timers,
-        write: async (bytes) => {
-          if (typeof writeChar.writeValueWithoutResponse === 'function') {
-            await writeChar.writeValueWithoutResponse(bytes);
-          } else {
-            await writeChar.writeValue(bytes);
+      inflightConnect = (async () => {
+        const device = await requestDevice({
+          filters: [{ services: [TUYA_BLE_ADV_UUID_STR] }],
+          optionalServices: [TUYA_BLE_GATT_UUID_STR],
+        });
+        const server = await device.gatt.connect();
+        /** @type {any} */
+        let notifyChar = null;
+        /** @type {any} */
+        let writeChar = null;
+        try {
+          const service = await server.getPrimaryService(TUYA_BLE_GATT_UUID_STR);
+          notifyChar = await service.getCharacteristic(TUYA_BLE_NOTIFY_UUID_STR);
+          writeChar = await service.getCharacteristic(TUYA_BLE_WRITE_UUID_STR);
+        } catch (err) {
+          try {
+            device.gatt?.disconnect?.();
+          } catch {
+            /* best-effort */
           }
-        },
-      });
-      link.onDatapoints((points, frame) => {
-        if (conn?.link === link) observeAcquisition(conn, points, frame);
+          throw err;
+        }
+        const session = createTuyaBleSession(normalized.localKey);
+        const link = createTuyaBleLink({
+          session,
+          randomIv: deps.randomIv,
+          now: deps.now,
+          timers: deps.timers,
+          write: async (bytes) => {
+            if (typeof writeChar.writeValueWithoutResponse === 'function') {
+              await writeChar.writeValueWithoutResponse(bytes);
+            } else {
+              await writeChar.writeValue(bytes);
+            }
+          },
+        });
+        link.onDatapoints((points, frame) => {
+          if (conn?.link === link) observeAcquisition(conn, points, frame);
+          publishState();
+        });
+        const onNotification = (ev) => {
+          const dv = /** @type {DataView|null|undefined} */ (ev?.target?.value);
+          if (!dv || typeof dv.byteLength !== 'number') return;
+          const copy = new Uint8Array(dv.byteLength);
+          copy.set(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+          void link.feed(copy).catch(() => {});
+        };
+        let handshakeActive = true;
+        const onDisconnect = () => {
+          if (handshakeActive) {
+            link.close();
+            return;
+          }
+          if (conn?.device !== device) return;
+          conn.cleanup();
+          conn?.link.close();
+          conn = null;
+          notifyDisconnected();
+        };
+        device.addEventListener('gattserverdisconnected', onDisconnect);
+        const cleanup = () => {
+          notifyChar?.removeEventListener?.('characteristicvaluechanged', onNotification);
+          device.removeEventListener?.('gattserverdisconnected', onDisconnect);
+        };
+        try {
+          notifyChar.addEventListener('characteristicvaluechanged', onNotification);
+          await notifyChar.startNotifications();
+          await link.handshake(normalized);
+          handshakeActive = false;
+        } catch (error) {
+          handshakeActive = false;
+          cleanup();
+          link.close();
+          try {
+            device.gatt?.disconnect?.();
+          } catch {
+            /* best-effort */
+          }
+          throw error;
+        }
+        conn = {
+          device,
+          link,
+          epoch: globalThis.crypto.randomUUID(),
+          cleanup,
+          requiresReconnect: false,
+          remoteFrames: new Set(),
+          usedOperationIds: new Set(),
+        };
         publishState();
-      });
-      const onNotification = (ev) => {
-        const dv = /** @type {DataView} */ (ev.target.value);
-        const copy = new Uint8Array(dv.byteLength);
-        copy.set(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
-        void link.feed(copy).catch(() => {});
-      };
-      notifyChar.addEventListener('characteristicvaluechanged', onNotification);
-      await notifyChar.startNotifications();
-      const onDisconnect = () => {
-        if (conn?.device !== device) return;
-        conn.cleanup();
-        conn?.link.close();
-        conn = null;
-        notifyDisconnected();
-      };
-      device.addEventListener('gattserverdisconnected', onDisconnect);
-      const cleanup = () => {
-        notifyChar.removeEventListener?.('characteristicvaluechanged', onNotification);
-        device.removeEventListener?.('gattserverdisconnected', onDisconnect);
-      };
+        return conn;
+      })();
       try {
-        await link.handshake(normalized);
-      } catch (error) {
-        cleanup();
-        link.close();
-        device.gatt.disconnect();
-        throw error;
+        return await inflightConnect;
+      } finally {
+        inflightConnect = null;
       }
-      conn = {
-        device,
-        link,
-        epoch: globalThis.crypto.randomUUID(),
-        cleanup,
-        requiresReconnect: false,
-        remoteFrames: new Set(),
-        usedOperationIds: new Set(),
-      };
-      publishState();
-      return conn;
     },
 
     /**
@@ -763,18 +805,28 @@ export function createLaserAdapter(deps = {}) {
       return new Promise((resolve, reject) => {
         /** @type {() => void} */
         let off = () => {};
-        const timer = setTimeout(() => {
+        /** @type {() => void} */
+        let offDisconnect = () => {};
+        const cleanupAll = () => {
           off();
+          offDisconnect();
+          timers.clearTimeout(timer);
+        };
+        const timer = timers.setTimeout(() => {
+          cleanupAll();
           reject(new Error('Nenhuma medida chegou. Aperte MEASURE na trena.'));
         }, timeoutMs);
+        offDisconnect = this.onDisconnected(() => {
+          cleanupAll();
+          reject(new Error('Trena desconectada durante a espera por medida.'));
+        });
         try {
           off = this.subscribeMeasures((reading) => {
-            off();
-            clearTimeout(timer);
+            cleanupAll();
             resolve(reading);
           });
         } catch (err) {
-          clearTimeout(timer);
+          cleanupAll();
           reject(err);
         }
       });

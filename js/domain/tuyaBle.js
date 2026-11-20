@@ -112,12 +112,13 @@ export function crc16Modbus(data) {
  * @returns {Uint8Array}
  */
 export function packVarint(value) {
-  if (!Number.isInteger(value) || value < 0) throw new Error('varint inválido');
+  if (!Number.isInteger(value) || value < 0 || value > 0x0fffffff)
+    throw new Error('varint inválido');
   const bytes = [];
-  let n = value;
+  let n = value >>> 0;
   while (true) {
     let curr = n & 0x7f;
-    n >>= 7;
+    n >>>= 7;
     if (n !== 0) curr |= 0x80;
     bytes.push(curr);
     if (n === 0) break;
@@ -271,7 +272,7 @@ export function createReassembler() {
           active = false;
           return null;
         }
-        if (!looksTuyaLength(total.value)) {
+        if (!looksTuyaLength(total.value) || total.next >= data.length) {
           active = false;
           return null;
         }
@@ -341,6 +342,7 @@ export function parseDatapoints(data) {
  */
 export function packDatapoint(id, type, value) {
   const raw = encodeDpValue(type, value);
+  if (raw.length > 255) throw new RangeError('DP payload excede 255 bytes');
   const out = new Uint8Array(3 + raw.length);
   out[0] = id;
   out[1] = type;
@@ -491,8 +493,9 @@ function decodeDpValue(type, raw) {
     case TuyaDpType.BOOL:
       return signedBe(raw) !== 0;
     case TuyaDpType.VALUE:
-    case TuyaDpType.ENUM:
       return signedBe(raw);
+    case TuyaDpType.ENUM:
+      return raw.length ? raw[0] : 0;
     case TuyaDpType.STRING:
       return new TextDecoder().decode(raw);
     default:
@@ -514,9 +517,8 @@ function encodeDpValue(type, value) {
     case TuyaDpType.VALUE:
       return u32be(/** @type {number} */ (value));
     case TuyaDpType.ENUM: {
-      const n = /** @type {number} */ (value);
-      if (n > 0xffff) return u32be(n);
-      if (n > 0xff) return u16be(n);
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 0 || n > 255) throw new RangeError('DP ENUM inválido');
       return Uint8Array.of(n);
     }
     case TuyaDpType.STRING:
@@ -545,13 +547,6 @@ function signedBe(raw) {
 function u32be(n) {
   const out = new Uint8Array(4);
   writeU32be(out, 0, n);
-  return out;
-}
-
-/** @param {number} n */
-function u16be(n) {
-  const out = new Uint8Array(2);
-  writeU16be(out, 0, n);
   return out;
 }
 

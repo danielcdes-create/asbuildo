@@ -4,7 +4,11 @@
 
 | Arquivo | Descrição |
 |---------|-----------|
-| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Único plano aberto** — fila de código só NT-MEDIA (croqui sem bytes). M02, M03 e M04 fechados em 03/10/2026: máximo observado ao lado do mínimo legado no corpo, na projeção, na largura externa e na espessura de arremate; cadeia partida sem junta na origem. Funil do Escopo e K01–K04 fechados em 23/09/2026. Bloco posterior da nota dimensional feito 22/09/2026 |
+| **[PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md)** | **Fila canônica** atualizada em 06/10: 31 achados principais (17 P1, 14 P2), dois advisórios P3 e evidência histórica NT-MEDIA. Lotes antigos fechados preservados |
+| [PLANO-RECUPERACAO-2026-10-06.md](./PLANO-RECUPERACAO-2026-10-06.md) | Ordem, dependências, preservação, rollback e aceites dos 33 IDs; 32 correções de código validadas, mídia real pendente |
+| [TESTES-RECUPERACAO-2026-10-06.md](./TESTES-RECUPERACAO-2026-10-06.md) | Regressões adicionais executáveis, controles positivos, resultados e limites; comando `npm run test:recovery` |
+| [RESULTADO-RECUPERACAO-2026-10-06.md](./RESULTADO-RECUPERACAO-2026-10-06.md) | Implementação, evidência atual de testes/gates e limites da validação |
+| [PRESERVACAO-E-MIDIA-2026-10-06.md](./PRESERVACAO-E-MIDIA-2026-10-06.md) | Backups/hashes, leitura isolada e ausências OP06/NT-MEDIA delimitadas às origens inspecionadas |
 | [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) | Arquivo das fases já fechadas (não é fila de execução) |
 
 ## Atualizações de 13 a 16/09/2026
@@ -33,6 +37,7 @@
 | [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) | Checklist humano (leitor de tela / aparelho em obra) — não é plano de código |
 | [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) | D-S5 — spec (Atlas, auto-sync, token no aparelho) |
 | [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) | Database `asbuildo` no Atlas (projects/sessions/media/snapshots) |
+| [AUDITORIA-ADVERSARIAL-CONVERGENCIA-2026-10-06.md](./AUDITORIA-ADVERSARIAL-CONVERGENCIA-2026-10-06.md) | Auditoria transversal atual, reproduções, resultados vivos, riscos e lacunas de validação |
 | [AUDITORIA-COERENCIA-MOTOR-2026-10-03.md](./AUDITORIA-COERENCIA-MOTOR-2026-10-03.md) | 03/10: M02–M04. Remediação no topo; matriz intacta. Não é a fila |
 | [AUDITORIA-ADVERSARIAL-2026-10-03.md](./AUDITORIA-ADVERSARIAL-2026-10-03.md) | 03/10: F03-01–F03-08. Remediação no topo; matriz intacta. Não é a fila |
 | [AUDITORIA-CONVERGENCIA-2026-09-23.md](./AUDITORIA-CONVERGENCIA-2026-09-23.md) | 23/09: registo de K01–K04. Remediação no topo; achados originais intactos. Não é a fila |

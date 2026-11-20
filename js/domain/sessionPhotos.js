@@ -1,5 +1,5 @@
-import { newPhotoId } from './measurementPhotos.js';
 // @ts-check
+import { newPhotoId } from './measurementPhotos.js';
 /**
  * Fotos da sessão: fotos amplas (intake) + croquis Imagine (pós-IA).
  * Extraído de session.js (achado baixo "god module" da auditoria 2026-07-25).
@@ -38,7 +38,7 @@ export function hasDurableImagineRef(photo) {
     g &&
     typeof g === 'object' &&
     /** @type {{ provider?: unknown }} */ (g).provider === 'xai' &&
-    typeof /** @type {{ promptVersion?: unknown }} */ (g).promptVersion === 'string' &&
+    typeof (/** @type {{ promptVersion?: unknown }} */ (g).promptVersion) === 'string' &&
     /** @type {{ promptVersion: string }} */ (g).promptVersion.length > 0 &&
     typeof hash === 'string' &&
     /^[a-f0-9]{8,64}$/.test(hash)
@@ -51,7 +51,9 @@ export function hasDurableImagineRef(photo) {
  */
 function imagineGenerationRecord(dataUrl, meta = {}) {
   const createdAt =
-    typeof meta.createdAt === 'string' && meta.createdAt ? meta.createdAt : new Date().toISOString();
+    typeof meta.createdAt === 'string' && meta.createdAt
+      ? meta.createdAt
+      : new Date().toISOString();
   return {
     generation: {
       provider: /** @type {const} */ ('xai'),
@@ -63,7 +65,7 @@ function imagineGenerationRecord(dataUrl, meta = {}) {
   };
 }
 
-function isStoredImagePayload(value) {
+export function isStoredImagePayload(value) {
   return isSafeImageDataUrl(value) || isLocalMediaRef(value);
 }
 
@@ -113,10 +115,10 @@ export function normalizeWidePhotos(session) {
     }
   }
   // Legado: uma única widePhotoDataUrl
-  if (out.length === 0 && isSafeImageDataUrl(session?.widePhotoDataUrl)) {
+  if (out.length === 0 && session && isStoredImagePayload(session.widePhotoDataUrl)) {
     out.push({
       id: 'wide_legacy',
-      dataUrl: session.widePhotoDataUrl,
+      dataUrl: /** @type {string} */ (session.widePhotoDataUrl),
       fileName: session.widePhotoName || 'foto-ampla.jpg',
       addedAt: session.createdAt || new Date().toISOString(),
     });
@@ -260,7 +262,7 @@ export function setWidePhoto(session, dataUrl, fileName = null) {
 export function hasWidePhoto(session) {
   if (!session) return false;
   if (listWidePhotos(session).length > 0) return true;
-  return isSafeImageDataUrl(session.widePhotoDataUrl);
+  return isStoredImagePayload(session.widePhotoDataUrl);
 }
 
 /**

@@ -2,6 +2,7 @@ import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from '../domain/coordinateAxes.js'
 import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
 import { SINK_REFERENCE_HELP } from '../domain/sinkAssembly.js';
 import { buildGlossaryHtml } from './glossary.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 
 const TOPICS = [
   {
@@ -9,7 +10,7 @@ const TOPICS = [
     title: '01 · Comece aqui: o que o app faz',
     paragraphs: [
       'O Asbuildo organiza um levantamento em três telas: 1 · Escopo, para identificar o local e escolher o que será medido; 2 · Medir, para registrar leituras, fotos e observações; e 3 · Revisar, com grupos Conferência, Desenhos, Medidas e Exportar, para conferir pendências, desenhos e arquivos de saída.',
-      'O caminho básico é: crie ou abra um cômodo, adicione as fotos amplas, escolha como quer medir, selecione um roteiro, percorra as etapas e resolva as pendências antes de exportar. O app salva o andamento neste navegador enquanto você trabalha.',
+      'O caminho básico é: crie ou abra um cômodo, adicione as fotos amplas, selecione um roteiro, percorra o percurso e resolva as pendências antes de exportar. O app salva o andamento neste navegador enquanto você trabalha.',
       'Use o botão Projetos para trocar de obra ou cômodo, a engrenagem para abrir Ajustes e o botão ? para consultar esta ajuda. Os botões “i” ao lado de campos explicam somente aquele item. Os indicadores 1 · Escopo, 2 · Medir e 3 · Revisar também servem para voltar a uma tela já liberada.',
     ],
   },
@@ -19,7 +20,7 @@ const TOPICS = [
     paragraphs: [
       'A hierarquia é Obra › Cômodo › Objectivo. Obra é a pasta do imóvel do cliente, como “Apartamento Silva”. Cômodo (ou local) é o sítio físico, como Suíte ou Cozinha integrada. Objectivo é o projeto de coleta: guarda-roupa, parede da TV, armário sob a pia, cortina, persiana ou levantamento completo. Um local pode ter vários objectivos, cada um com nome e leituras próprias.',
       'Em Projetos e cômodos, use “Nova obra” para criar um grupo e “Novo cômodo” para iniciar um levantamento. Ao abrir um item existente, o app retoma seus dados salvos. Renomear altera a identificação. Excluir um cômodo remove só esse cômodo; a obra continua, mesmo vazia. Faça backup quando o conteúdo for importante.',
-      'Ao criar um cômodo, você escolhe Medir ou Profissional. Essa escolha pode ser ajustada no Escopo antes da coleta. Criar um novo cômodo não precisa apagar o atual: os ambientes ficam separados na biblioteca.',
+      'Criar um novo cômodo não precisa apagar o atual: os ambientes ficam separados na biblioteca. A coleta do cômodo é o percurso de paredes e ângulos. Nicho, parede, pia, cortina e persiana medem o próprio alvo, com três leituras ou N/A, sem pedir o perímetro do ambiente.',
       'Em “Abrangência do local”, escolha “Coleta geral do imóvel” para um levantamento sem cadastrar ambientes separados. O nome desse local não é “cômodo”. Essa opção não junta automaticamente os cômodos já cadastrados nem calcula uma planta única do imóvel. Para detalhes por ambiente, mantenha cômodos separados.',
       'No Escopo, “Objetivo” é a primeira escolha do projeto: levantamento completo, nicho, parede, armário sob a pia, cortina ou persiana. Isso já vale no primeiro projeto do cômodo, não só no segundo. O diálogo “Novo cômodo” também pede o objetivo. Depois de criado, o objetivo não muda; outro alvo vira um projeto novo. A lista “Projetos deste local”, no Escopo, e a lista sob o cômodo na obra abrem, arquivam e restauram cada um. Arquivar preserva medidas e fotos e não apaga o cômodo, a obra nem os outros projetos. Para restaurar, use Restaurar ou selecione o projeto marcado como arquivado.',
       'Fotos amplas e geometria do cômodo são compartilhadas. As medidas específicas usam identificadores próprios por projeto. Consulte “Medidas compartilhadas do local”; para corrigi-las, abra o levantamento completo. Uma alteração pede nova conferência nos projetos. “Conferi as medidas compartilhadas” reconhece o estado atual, sem copiar leituras. O backup JSON guarda todos os projetos; a tabela de medidas exportada segue o projeto ativo.',
@@ -29,9 +30,9 @@ const TOPICS = [
     id: 'scope',
     title: '03 · Escopo: preparar o levantamento',
     paragraphs: [
-      'No Escopo, a faixa obrigatória segue quatro níveis: o responsável (texto do aparelho, no topo), a obra em toque único, a abrangência (cômodo isolado ou imóvel inteiro) e a estratégia. No cômodo isolado a estratégia é parede ou trecho, perímetro completo (360°) ou nicho para guarda-roupa, com nome do local e atalhos. Essa escolha de nicho não confirma vão arquitetônico. No imóvel inteiro a estratégia é fila de ambientes isolados ou planta baixa contínua — a fila não mescla nem apaga cômodos; a planta contínua abre o percurso Profissional desta coleta. Foto e nome continuam obrigatórios. O botão “Continuar a medir” fica fixo na base. Documento, notas, modo, roteiro e IA ficam em “Ajustar depois”, fechado e visualmente abaixo do botão principal. A espessura do piso só aparece depois de contrapiso. Obstáculos usam − e +. O que ainda vai mudar fica em pílulas. Em “Documento do levantamento”, informe se a visita é preliminar, de conferência ou final, o estado do piso e os acabamentos que ainda vão mudar.',
+      'No Escopo, a faixa obrigatória segue quatro níveis: o responsável (texto do aparelho, no topo), a obra em toque único, a abrangência (cômodo isolado ou imóvel inteiro) e a estratégia. No cômodo isolado a estratégia é parede ou trecho, perímetro completo (360°) ou nicho para guarda-roupa, com nome do local e atalhos. Essa escolha de nicho não confirma vão arquitetônico. No imóvel inteiro a estratégia é fila de ambientes isolados ou planta baixa contínua — a fila não mescla nem apaga cômodos; a planta contínua abre o percurso desta coleta. Foto e nome continuam obrigatórios. O botão “Continuar a medir” fica fixo na base. Documento, notas, roteiro e IA ficam em “Ajustar depois”, fechado e visualmente abaixo do botão principal. A espessura do piso só aparece depois de contrapiso. Obstáculos usam − e +. O que ainda vai mudar fica em pílulas. Em “Documento do levantamento”, informe se a visita é preliminar, de conferência ou final, o estado do piso e os acabamentos que ainda vão mudar.',
       'Adicione de uma a cinco fotos amplas, de preferência começando na entrada e seguindo em sentido anti-horário. As fotos situam o ambiente e podem apoiar sugestões, mas não substituem as medidas. O nome do local e a evidência exigida pela tela liberam a continuação.',
-      'O modo já escolhido ao criar o cômodo aparece como badge; use Alterar em “Ajustar depois” se precisar. Escolha um roteiro inicial, como Essencial, Cozinha, Banheiro, Gesso ou Cortinas. O roteiro liga módulos e quantidades adequados ao uso. Em “Ajustar módulos e quantidades”, você pode incluir, retirar ou repetir itens. “Salvar como roteiro” guarda a combinação para outros cômodos.',
+      'Escolha um roteiro inicial, como Essencial, Cozinha, Banheiro, Gesso ou Cortinas. O roteiro liga módulos e quantidades adequados ao uso. Em “Ajustar módulos e quantidades”, você pode incluir, retirar ou repetir itens. “Salvar como roteiro” guarda a combinação para outros cômodos.',
       'O croqui mostrado no Escopo explica a convenção Parede 1…N; ele ainda não é a planta medida. Confira o resumo e toque em “Continuar a medir”.',
       'Projetos específicos têm coleta direcionada, sem exigir o perímetro inteiro. Em parede ou nicho o roteiro segue a intervenção: um vão confirmado pede profundidade de fundo; nichos do móvel à frente da parede não pedem. A regularidade da superfície continua necessária, e a grade 3×3 e as diagonais são método, não obrigação de todo caso. O rodapé só entra se permanecer e interferir. Uma coluna até o encontro superior pede as alturas desse encontro, mesmo com o topo do painel livre. Cada faixa de largura guarda a altura real da estação, e cada faixa de altura guarda a posição horizontal. Ponto elétrico afetado pede posição, espelho e função conhecida ou não identificada. Leitura desatualizada não fica OK, e não se aplica num item crítico não conta como feito. Sob a pia: espaço livre, face inferior da pedra, cuba, sifão, tubulações e apoios; anote acesso para manutenção. Cada ponto pede três leituras reais; fotos não preenchem essas leituras.',
       'Cortina e persiana: meça largura, pé-direito, portas/janelas, profundidade quando indicada, fixação existente, afastamento e recolhimento. Informe quantos obstáculos existem, incluindo painel de TV, ar-condicionado, puxadores e móveis. A origem é o piso acabado e o limite esquerdo do trecho, visto de frente. Registre posição, largura, altura e projeção dos elementos; inclua a abertura das folhas.',
@@ -42,11 +43,10 @@ const TOPICS = [
   },
   {
     id: 'modes',
-    title: '04 · Medir e Profissional',
+    title: '04 · Medir',
     paragraphs: [
-      'Medir mostra as medidas em uma lista. Toque o ponto que quiser: o formulário traz desenho, explicação, instrumento recomendado e avanço para o próximo. Dá para adicionar paredes, vãos, elementos e medidas extras conforme encontra cada item.',
-      'Profissional constrói o perímetro real durante a coleta. Use “Primeira parede”, acrescente paredes e aberturas e informe os ângulos; depois feche o perímetro ou finalize uma forma aberta, como L, U ou ambiente integrado. O roteiro cobre os itens que ficam fora desse percurso.',
-      'Sair do Profissional esconde o percurso, mas não o apaga. Volte a Profissional para continuar a geometria.',
+      'A tela Medir registra a coleta. No cômodo, use “Primeira parede”, acrescente paredes e aberturas e informe os ângulos; depois feche o perímetro ou finalize uma forma aberta, como L, U ou ambiente integrado. Pontos fora do percurso — pilar, instalações, acabamentos — ficam na lista ao lado.',
+      'Cada ponto da lista aceita três leituras ou N/A. Dá para adicionar o elemento que aparecer. Parede avulsa, nicho, pia, cortina e persiana abrem só os campos daquele alvo, sem exigir o perímetro do cômodo.',
     ],
   },
   {
@@ -62,7 +62,7 @@ const TOPICS = [
     id: 'navigation',
     title: '06 · Como navegar durante a coleta',
     paragraphs: [
-      'Na tela Medir, o topo informa o progresso. Abra um item na lista, registre os campos e use “Voltar à lista” ou “Próxima da lista”. No Profissional, use “Voltar à sequência” para o percurso.',
+      'Na tela Medir, o topo informa o progresso. No percurso do cômodo, use “Voltar à sequência”. Num ponto da lista, registre os campos e use “Voltar à lista” ou “Próxima da lista”.',
       'O desenho e o texto da etapa indicam onde apoiar a trena, qual referência usar e se as leituras são repetições ou posições diferentes. O botão “i” abre a explicação completa. As anotações da etapa são salvas junto com aquele ponto.',
       'Os estados concluído, parcial, pendente, N/A e recoletar ajudam a acompanhar o trabalho. “Ir à revisão” permite conferir o conjunto; “Voltar ao guia” retoma a coleta sem perder o que já foi salvo.',
     ],
@@ -224,8 +224,8 @@ const TOPICS = [
     id: 'drawings',
     title: '21 · Planta, elevações, intervenções e lista de corte',
     paragraphs: [
-      'No grupo Desenhos, a planta 2D, a vista frontal e a vista de perfil aparecem no Medir e no Profissional, no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com comprimento já medido a planta desenha essa geometria — inclusive 1 parede ou recorte. Empty só se faltar o eixo daquela vista; o app não inventa milímetros nem hospedagem de vão. M04 está fechado: uma cadeia partida não assume junta na origem. A parede 4 medida, com as paredes 2 e 3 ausentes, não parte do mesmo canto da parede 1.',
-      'A planta 2D vem do as-built (retângulo, "L", polilinha ou envelope L×P do alvo) e marca o piso. A vista frontal é comprimento × altura, com piso, parede e teto nomeados. A vista de perfil é altura × profundidade Z medida (vão/nicho/projeto ou o eixo perpendicular do cômodo), com a mesma leitura de superfícies. Porta/janela do Medir não são posicionadas numa parede.',
+      'No grupo Desenhos, a planta 2D, a vista frontal e a vista de perfil aparecem no levantamento completo e em projeto focado (nicho, parede, pia, cortina, persiana). Com comprimento já medido a planta desenha essa geometria — inclusive 1 parede ou recorte. Empty só se faltar o eixo daquela vista; o app não inventa milímetros nem hospedagem de vão. M04 está fechado: uma cadeia partida não assume junta na origem. A parede 4 medida, com as paredes 2 e 3 ausentes, não parte do mesmo canto da parede 1.',
+      'A planta 2D vem do as-built (retângulo, "L", polilinha ou envelope L×P do alvo) e marca o piso. A vista frontal é comprimento × altura, com piso, parede e teto nomeados. A vista de perfil é altura × profundidade Z medida (vão/nicho/projeto ou o eixo perpendicular do cômodo), com a mesma leitura de superfícies. Porta ou janela sem parede anfitriã não é posicionada.',
       'Interferências sinalizam volumes que se encontram segundo os dados disponíveis. Elas ajudam a conferir o levantamento, mas não substituem a avaliação técnica da obra. O esquadro compara diagonais de vãos quando os pontos necessários foram medidos.',
       'Intervenções agrupam um armário, rebaixo ou cortina para planejar a instalação. A partir delas, o app pode preparar lista de corte e fichas de instalação. Revise medidas, material, espessura e fita de borda antes de usar esses resultados.',
     ],
@@ -281,23 +281,23 @@ const searchable = (value) =>
 /** Render topics on demand; measurements use the same reference text as the collection UI. */
 export function renderHelpContent(host, locale = 'pt-BR') {
   if (!host) return;
-  host.innerHTML = `<div class="help-axis-card" aria-label="Resumo dos eixos">
-    <span><strong>X →</strong> Lateral</span><span><strong>Y ↑</strong> Altura</span><span><strong>Z</strong> Profundidade</span>
-    <p>Na parede: esquerda · piso · face acabada. Na planta: canto inferior esquerdo, X/Z.</p>
+  host.innerHTML = `<div class="help-axis-card" aria-label="${escapeHtml(uiText('Resumo dos eixos', 'Axis summary', locale))}">
+    <span><strong>X →</strong> ${escapeHtml(uiText('Lateral', 'Horizontal', locale))}</span><span><strong>Y ↑</strong> ${escapeHtml(uiText('Altura', 'Height', locale))}</span><span><strong>Z</strong> ${escapeHtml(uiText('Profundidade', 'Depth', locale))}</span>
+    <p>${escapeHtml(uiText('Na parede: esquerda · piso · face acabada. Na planta: canto inferior esquerdo, X/Z.', 'On a wall: left · floor · finished face. On plan: bottom-left corner, X/Z.', locale))}</p>
   </div>
-  <label for="help-search">Buscar na ajuda</label>
-  <div class="help-search-row"><input id="help-search" type="search" placeholder="Ex.: começar, roteiro, laser, foto, backup" autocomplete="off" aria-controls="help-topics" />
-    <button id="help-search-clear" class="secondary" type="button" hidden>Limpar</button></div>
+  <label for="help-search">${escapeHtml(uiText('Buscar na ajuda', 'Search help', locale))}</label>
+  <div class="help-search-row"><input id="help-search" type="search" placeholder="${escapeHtml(uiText('Ex.: começar, roteiro, laser, foto, backup', 'E.g.: start, profile, laser, photo, backup', locale))}" autocomplete="off" aria-controls="help-topics" />
+    <button id="help-search-clear" class="secondary" type="button" hidden>${escapeHtml(uiText('Limpar', 'Clear', locale))}</button></div>
   <p id="help-search-status" class="help-search-status" role="status" aria-live="polite"></p>
   <div id="help-topics">${TOPICS.map(
     (
       topic,
       index
     ) => `<details class="help-topic" id="help-topic-${topic.id}" ${index === 0 ? 'open' : ''}>
-    <summary>${escapeHtml(topic.title)}</summary><div class="help-topic-body">${topic.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}</div>
+    <summary>${escapeHtml(systemText(topic.title, locale))}</summary><div class="help-topic-body">${topic.paragraphs.map((p) => `<p>${escapeHtml(systemText(p, locale))}</p>`).join('')}</div>
   </details>`
   ).join('')}
-  <details class="help-topic" id="help-topic-glossary"><summary>25 · Glossário: palavras usadas no app</summary>
+  <details class="help-topic" id="help-topic-glossary"><summary>${escapeHtml(uiText('25 · Glossário: palavras usadas no app', '25 · Glossary: terms used in the app', locale))}</summary>
     <div id="glossary-help" class="help-topic-body">${buildGlossaryHtml({ locale })}</div></details></div>`;
   const input = host.querySelector('#help-search');
   const clear = host.querySelector('#help-search-clear');
@@ -319,9 +319,21 @@ export function renderHelpContent(host, locale = 'pt-BR') {
     clear.hidden = !input.value;
     status.textContent = words.length
       ? count
-        ? `${count} de ${topics.length} tópicos encontrados.`
-        : 'Nenhum tópico encontrado. Tente “começar”, “medir”, “foto” ou “backup”.'
-      : `${topics.length} tópicos · Abra um título para consultar.`;
+        ? uiText(
+            `${count} de ${topics.length} tópicos encontrados.`,
+            `${count} of ${topics.length} topics found.`,
+            locale
+          )
+        : uiText(
+            'Nenhum tópico encontrado. Tente “começar”, “medir”, “foto” ou “backup”.',
+            'No topics found. Try “start”, “measure”, “photo”, or “backup”.',
+            locale
+          )
+      : uiText(
+          `${topics.length} tópicos · Abra um título para consultar.`,
+          `${topics.length} topics · Open a heading to read.`,
+          locale
+        );
   };
   input.addEventListener('input', update);
   clear.addEventListener('click', () => {

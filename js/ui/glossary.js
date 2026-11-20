@@ -26,14 +26,15 @@ export function buildGlossaryHtml(opts = {}) {
 }
 
 /**
- * @param {string} s
+ * @param {unknown} s
  */
 function escapeHtml(s) {
-  return String(s)
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**

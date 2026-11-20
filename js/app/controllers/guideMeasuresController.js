@@ -405,6 +405,13 @@ export function createGuideMeasuresController(store, deps) {
 
   function flushCompleteUnsavedMeasure() {
     const state = store.getState();
+    const stepView = $('guide-step-view');
+    if (
+      state.session?.stage !== 'guided_measure' ||
+      (stepView ? stepView.classList.contains('hidden') : false)
+    ) {
+      return { ok: true, skipped: true };
+    }
     const step = stepsForSession(state.session)[state.stepIndex];
     if (!step || step.kind !== 'measure') return { ok: true, skipped: true };
     const r1 = String(/** @type {HTMLInputElement|null} */ ($('r1'))?.value || '').trim();

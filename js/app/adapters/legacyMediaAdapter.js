@@ -1,5 +1,5 @@
 import {
-  createMeasurementMediaAdapter,
+  getDefaultMeasurementMediaAdapter,
   dataUrlToBlob,
   blobToDataUrl,
   sha256Bytes,
@@ -12,8 +12,7 @@ import {
 } from '../../domain/localMediaCodec.js';
 import { isSafeImageDataUrl } from '../../domain/mediaPolicy.js';
 const namespace = 'legacy_library';
-let media;
-const backend = () => (media ||= createMeasurementMediaAdapter());
+const backend = () => getDefaultMeasurementMediaAdapter();
 function strings(value, out = new Set()) {
   if (
     typeof value === 'string' &&
@@ -69,9 +68,12 @@ export async function migrateLegacyMediaStorage(storage = globalThis.localStorag
   const db = adapter || backend();
   let migrated = 0;
   const missing = [];
+  const keys = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (!key?.startsWith('asbuildo_')) continue;
+    if (key?.startsWith('asbuildo_')) keys.push(key);
+  }
+  for (const key of keys) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const before = storage.getItem(key);
       let parsed;

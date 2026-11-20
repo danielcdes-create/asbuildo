@@ -49,7 +49,7 @@ test('foto: vetores, migração idempotente e export/import preservam base e coo
   assert.equal(restored.widePhotos[0].dataUrl, PNG);
   assert.deepEqual(restored.photoOverlays, s.photoOverlays);
   assert.deepEqual(hydrateSession(restored).photoOverlays, restored.photoOverlays);
-  assert.equal(hydrateSession({ ...s, sessionSchemaVersion: 7 }).sessionSchemaVersion, 9);
+  assert.equal(hydrateSession({ ...s, sessionSchemaVersion: 7 }).sessionSchemaVersion, 10);
 });
 test('foto: cantos preservados em recorte, espelhamento, rotação e preview 300px', () => {
   for (const rotation of [0, 1, 2, 3])

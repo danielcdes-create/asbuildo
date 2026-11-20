@@ -21,6 +21,7 @@ import {
 } from './mongo-client.mjs';
 import { ensureMongoSchema, formatMongoSetupError, VALIDATORS } from './ensure-mongo.mjs';
 import { createMongoStore } from './mongo-store.mjs';
+import { snapshotFromMongoDoc } from './mongo-documents.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TINY_PNG =
@@ -248,6 +249,7 @@ async function run() {
     const photoPut = await store.putSession(photoEnvelope);
     assert.equal(photoPut.ok, true, photoPut.error);
     assert.equal(photoPut.serverRevision, 1);
+    assert.equal(photoPut.measurementMediaAvailability[asset.id], 'committed');
     assert.equal((await store.getMeasurementAsset(photoSession.id, asset.id)).state, 'committed');
     const photoRead = await store.getSession(photoSession.id);
     assert.deepEqual(photoRead.envelope.session.photoDimensions, photoSession.photoDimensions);
@@ -310,6 +312,106 @@ async function run() {
       410
     );
     assert.ok((await store.listSnapshots()).some((s) => s.id === 'snap_photo_test'));
+    // SP07: retirement is durable authority in the existing collection, while
+    // the exact historical body remains available for controlled data recovery.
+    const snapshotBeforeDelete = await db
+      .collection('snapshots')
+      .findOne({ _id: 'snap_photo_test' });
+    assert.equal((await store.deleteSnapshot('snap_photo_test')).ok, true);
+    const retiredSnapshot = await db.collection('snapshots').findOne({ _id: 'snap_photo_test' });
+    assert.equal(retiredSnapshot.deletedSnapshot.version, 1);
+    assert.ok(Number.isFinite(Date.parse(retiredSnapshot.deletedSnapshot.deletedAt)));
+    assert.ok(retiredSnapshot.deletedSnapshot.operationId);
+    assert.deepEqual(retiredSnapshot.session, snapshotBeforeDelete.session);
+    assert.ok(retiredSnapshot.savedAt instanceof Date);
+    assert.ok(snapshotBeforeDelete.savedAt instanceof Date);
+    assert.ok(Number.isFinite(retiredSnapshot.savedAt.getTime()));
+    assert.equal(retiredSnapshot.savedAt.getTime(), snapshotBeforeDelete.savedAt.getTime());
+    assert.equal(
+      snapshotFromMongoDoc(retiredSnapshot),
+      null,
+      'Retired snapshot is hidden by the real reader'
+    );
+    const restartedStore = await createMongoStore({ db, client });
+    assert.equal(
+      (await restartedStore.listSnapshots()).some((s) => s.id === 'snap_photo_test'),
+      false
+    );
+    const staleSnapshotPut = await restartedStore.putSnapshot({
+      id: 'snap_photo_test',
+      sessionId: photoSession.id,
+      savedAt: photoStamp,
+      session: photoSession,
+    });
+    assert.equal(staleSnapshotPut.ok, false);
+    assert.equal(staleSnapshotPut.status, 410);
+    assert.equal(staleSnapshotPut.code, 'SNAPSHOT_DELETED');
+    assert.deepEqual(
+      await db.collection('snapshots').findOne({ _id: 'snap_photo_test' }),
+      retiredSnapshot
+    );
+    assert.equal((await restartedStore.deleteSnapshot('snap_photo_test')).ok, true);
+
+    // DELETE of an identity not yet uploaded is still a durable intention.
+    const absentSnapshotId = 'snap_absent_delete_it';
+    assert.equal((await restartedStore.deleteSnapshot(absentSnapshotId)).status, 404);
+    assert.equal(
+      (
+        await restartedStore.putSnapshot({
+          id: absentSnapshotId,
+          sessionId: first.id,
+          savedAt: photoStamp,
+          session: first,
+        })
+      ).status,
+      410
+    );
+    const absentMarker = await db.collection('snapshots').findOne({ _id: absentSnapshotId });
+    assert.equal(absentMarker.deletedSnapshot.version, 1);
+    assert.equal(snapshotFromMongoDoc(absentMarker), null);
+    const activeSnapshotId = 'snap_active_control_it';
+    assert.equal(
+      (
+        await restartedStore.putSnapshot({
+          id: activeSnapshotId,
+          sessionId: tenthsSession.id,
+          savedAt: photoStamp,
+          session: tenthsSession,
+        })
+      ).ok,
+      true
+    );
+    assert.deepEqual(
+      (await restartedStore.listSnapshots()).map((s) => s.id),
+      [activeSnapshotId]
+    );
+
+    const concurrentSnapshotId = 'snap_concurrent_delete_it';
+    const snapshotRace = await Promise.all([
+      restartedStore.putSnapshot({
+        id: concurrentSnapshotId,
+        sessionId: tenthsSession.id,
+        savedAt: photoStamp,
+        session: tenthsSession,
+      }),
+      restartedStore.deleteSnapshot(concurrentSnapshotId),
+    ]);
+    assert.ok(snapshotRace[0].ok || snapshotRace[0].status === 410);
+    assert.ok(snapshotRace[1].ok || snapshotRace[1].status === 404);
+    assert.equal(
+      (await restartedStore.listSnapshots()).some((s) => s.id === concurrentSnapshotId),
+      false
+    );
+    assert.equal(
+      (
+        await restartedStore.putSnapshot({
+          id: concurrentSnapshotId,
+          sessionId: tenthsSession.id,
+          session: tenthsSession,
+        })
+      ).status,
+      410
+    );
     const stagedOnlyId = 'sess_concurrent_staging';
     await store.putMeasurementAsset(stagedOnlyId, asset.id, { ...asset, dataUrl: TINY_PNG });
     const concurrent = await Promise.all([
@@ -371,6 +473,12 @@ async function run() {
           'tombstone',
           'concurrent-upload-delete-before-session',
           'snapshot-preserved',
+          'SP07-snapshot-tombstone-durable-retained-body',
+          'SP07-snapshot-reader-list-filter-restart',
+          'SP07-stale-snapshot-upload-rejected',
+          'SP07-absent-snapshot-delete-intention',
+          'SP07-concurrent-snapshot-upload-delete',
+          'SP03-media-ACK-committed-availability',
           'audit',
         ],
       })

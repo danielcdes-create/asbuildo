@@ -1,6 +1,7 @@
 /** IndexedDB is the only persistent store of new raster bytes. No base64 fallback. */
 import { inspectImageDataUrl } from '../../domain/mediaPolicy.js';
 import { isPhotoId, MAX_MEASUREMENT_IMAGE_BYTES } from '../../domain/measurementPhotos.js';
+import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/sessionSync.js';
 
 export async function sha256Bytes(bytes) {
   return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -18,7 +19,10 @@ export function blobToDataUrl(blob) {
 export function dataUrlToBlob(dataUrl) {
   const inspected = inspectImageDataUrl(dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES });
   if (!inspected.ok) throw new Error('Imagem inválida ou acima do limite persistível.');
-  const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), (c) => c.charCodeAt(0));
+  const comma = dataUrl.indexOf(',');
+  const bin = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: inspected.mime });
 }
 export async function inspectMeasurementBlob(blob) {
@@ -46,7 +50,27 @@ export async function inspectMeasurementBlob(blob) {
     URL.revokeObjectURL(url);
   }
 }
+let sharedDefaultAdapter = null;
+let sharedDefaultIndexedDB = undefined;
+
+export function getDefaultMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) {
+  if (indexedDB && indexedDB === globalThis.indexedDB) {
+    if (!sharedDefaultAdapter || sharedDefaultIndexedDB !== indexedDB) {
+      sharedDefaultIndexedDB = indexedDB;
+      sharedDefaultAdapter = createMeasurementMediaAdapter(indexedDB);
+    }
+    return sharedDefaultAdapter;
+  }
+  return createMeasurementMediaAdapter(indexedDB);
+}
+
 export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) {
+  function assertWritableNamespace(sessionId) {
+    const state = checkSessionDeletionState();
+    if (!state.ok) throw new Error(state.error);
+    if (loadDeletedSessionIds().includes(sessionId))
+      throw new Error('Namespace excluído. Copie a evidência para uma nova identidade.');
+  }
   let opening;
   function open() {
     if (!indexedDB)
@@ -71,6 +95,9 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
           const db = request.result;
           db.onversionchange = () => {
             db.close();
+            opening = null;
+          };
+          db.onclose = () => {
             opening = null;
           };
           resolve(db);
@@ -101,6 +128,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       return operation('syncBases', 'readonly', (s) => s.get(key(sessionId, 'accepted')));
     },
     putSyncBase(sessionId, session, serverRevision) {
+      assertWritableNamespace(sessionId);
       return operation('syncBases', 'readwrite', (s) =>
         s.put({ sessionId, id: 'accepted', session, serverRevision })
       );
@@ -109,6 +137,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       return operation('assets', 'readonly', (s) => s.get(key(sessionId, id)));
     },
     async putLegacyAsset(sessionId, id, blob, sha256) {
+      assertWritableNamespace(sessionId);
       key(sessionId, id);
       if (id !== 'sha_' + sha256)
         throw new Error('ID do original deve corresponder ao hash imutável.');
@@ -119,11 +148,13 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       );
     },
     async putAsset(sessionId, metadata, blob) {
+      assertWritableNamespace(sessionId);
       key(sessionId, metadata.id);
       const actual = await inspectMeasurementBlob(blob);
       for (const field of ['mime', 'width', 'height', 'byteLength', 'sha256'])
         if (actual[field] !== metadata[field]) throw new Error(`Asset divergente: ${field}`);
       const db = await open();
+      assertWritableNamespace(sessionId);
       await new Promise((resolve, reject) => {
         const tx = db.transaction('assets', 'readwrite'),
           store = tx.objectStore('assets');
@@ -141,6 +172,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       });
     },
     putJournal(journal) {
+      assertWritableNamespace(journal.sessionId);
       key(journal.sessionId, journal.id);
       return operation('migrationJournal', 'readwrite', (s) => s.put(journal));
     },
@@ -149,7 +181,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
     },
     async listJournals(sessionId) {
       const all = await operation('migrationJournal', 'readonly', (s) => s.getAll());
-      return all.filter((j) => j.sessionId === sessionId);
+      return sessionId === undefined ? all : all.filter((j) => j.sessionId === sessionId);
     },
     listIntents() {
       return operation('generationIntents', 'readonly', (s) => s.getAll());
@@ -158,6 +190,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       return operation('generationIntents', 'readonly', (s) => s.get(key(sessionId, id)));
     },
     putIntent(intent) {
+      assertWritableNamespace(intent.sessionId);
       key(intent.sessionId, intent.id);
       return operation('generationIntents', 'readwrite', (s) => s.put(intent));
     },

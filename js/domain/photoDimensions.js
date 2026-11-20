@@ -21,21 +21,28 @@ function pushUniqueMeasureSteps(out, seen, steps) {
   }
 }
 
+function sessionHasProWall(session) {
+  return (
+    Array.isArray(session?.proSequence) &&
+    session.proSequence.some((it) => it && it.kind === 'wall')
+  );
+}
+
 /** Linear mm steps of the whole session: focused projects, room catalog, Pro sequence. */
 export function dimensionMeasureCatalog(session) {
   const out = [];
   const seen = new Set();
   pushUniqueMeasureSteps(out, seen, allFocusedProjectSteps(session));
   const base = getMeasureSteps(session.surveyScope);
-  if (session.guideViewMode === 'pro') {
-    pushUniqueMeasureSteps(
-      out,
-      seen,
-      base.filter((s) => !isProPositionalCatalogId(s.id))
-    );
-  } else {
-    pushUniqueMeasureSteps(out, seen, base);
-  }
+  const hasWall = sessionHasProWall(session);
+  pushUniqueMeasureSteps(
+    out,
+    seen,
+    base.filter((step) => {
+      if (!isProPositionalCatalogId(step.id)) return true;
+      return !hasWall && Boolean(session?.measures?.[step.id]);
+    })
+  );
   pushUniqueMeasureSteps(out, seen, stepsFromProSequence(session));
   pushUniqueMeasureSteps(out, seen, stepsFromSpatialLayout(session));
   return out;

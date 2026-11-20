@@ -1,6 +1,7 @@
 // @ts-check
 /** A measured element has one owner. Contacts are derived, never copied into another wall. */
 import { clipToRoom } from './surfaceGeometry.js';
+import { withPublicationMeasures } from './measureAvailability.js';
 import { walkProSequence, resolveMm, resolveWallHeightMm, OPENING_LABEL } from './proSequence.js';
 import { wallFaceFrame, routeIsCounterClockwise, frontSpan, frontOffset } from './wallFrame.js';
 import { openingBoxSize, wallDetailBoxSize, resolveWallPosition } from './wallPosition.js';
@@ -36,8 +37,14 @@ export function wallFootprintSpan(polygon, frame, length) {
 }
 
 /** @param {import('./session.js').Session} session @param {import('./proSequence.js').ProWalkResult} [walk] */
-export function buildSpatialElements(session, walk = walkProSequence(session)) {
-  const walls = (session.proSequence || []).filter((w) => w.kind === 'wall');
+export function buildSpatialElements(session, walk) {
+  session = withPublicationMeasures(session);
+  walk = walk || walkProSequence(session);
+  walk = {
+    ...walk,
+    wallSegments: walk.wallSegments.filter((segment) => segment.positionKnown !== false),
+  };
+  const walls = (session?.proSequence || []).filter((w) => w.kind === 'wall');
   const ccw = routeIsCounterClockwise(session);
   /** @type {SpatialVolume[]} */ const volumes = [];
   /** @type {{key:string,itemId:string,hostWallId:string,detail:string|null,label:string,missing:string[],editMeasureId:string}[]} */ const pending =
@@ -273,16 +280,22 @@ export function buildSpatialElements(session, walk = walkProSequence(session)) {
       wall = walls.find((w) => w.id === placement?.wallId);
     const segment = walk.wallSegments.find((w) => w.id === wall?.id);
     const width = resolveMm(session, panel.planLengthMeasureId),
-      depth = resolveMm(session, panel.planWidthMeasureId),
-      drop = panel.dropMeasureId ? resolveMm(session, panel.dropMeasureId) : null;
+      depth = resolveMm(session, panel.planWidthMeasureId);
     const x = placement ? resolveMm(session, placement.xMeasureId) : null,
       z = placement ? resolveMm(session, placement.zMeasureId) : null;
     const height = wall ? resolveWallHeightMm(session, wall) : null;
+    const rawDrop = panel.dropMeasureId ? resolveMm(session, panel.dropMeasureId) : null;
     const bottom = panel.heightMeasureId
       ? resolveMm(session, panel.heightMeasureId)
-      : height != null && drop != null
-        ? height - drop
+      : height != null && rawDrop != null
+        ? height - rawDrop
         : null;
+    const drop =
+      rawDrop != null
+        ? rawDrop
+        : !panel.dropMeasureId && height != null && bottom != null && height > bottom
+          ? height - bottom
+          : null;
     const owner = {
       key: 'ceiling-panel:' + panel.id,
       itemId: panel.id,
@@ -382,7 +395,11 @@ export function buildSpatialElements(session, walk = walkProSequence(session)) {
       if (span && top - bottom > EPS)
         wallContacts.push({ source, wallId: wall.id, ...span, bottom, top });
     }
-    const pieces = roomKnown ? clipToRoom(source.footprint, walk.points) : [source.footprint];
+    const roomPolygon =
+      walk.closed && walk.closeGapMm != null && walk.closeGapMm <= walk.toleranceMm
+        ? walk.wallSegments.map((s) => s.from)
+        : walk.points;
+    const pieces = roomKnown ? clipToRoom(source.footprint, roomPolygon) : [source.footprint];
     if (source.bottom <= EPS && source.top >= -EPS)
       for (const footprint of pieces)
         horizontalContacts.push({ source, surface: 'floor', height: 0, footprint });

@@ -3,6 +3,7 @@
  */
 
 import { setBasicDescription, setRoomName, setSessionSettings } from '../../domain/session.js';
+import { setResponsibleName } from '../../domain/fieldPrefs.js';
 import { SURVEYOR_NAME_MAX, clampSurveyText } from '../../domain/textLimits.js';
 import { readSettingsFromForm } from '../sessionHelpers.js';
 import { patchSurveyDocument, PENDING_FINISH_IDS } from '../../domain/surveyDocument.js';
@@ -28,37 +29,42 @@ export function createIntakeDraftController(store, deps) {
   function syncIntakeFormToSession(fieldId = null) {
     const state = store.getState();
     let session = state.session;
-    const roomNameEl = /** @type {HTMLInputElement|null} */ ($('room-name'));
-    const description = /** @type {HTMLTextAreaElement|null} */ ($('description'));
-    const surveyor = /** @type {HTMLInputElement|null} */ ($('surveyor'));
-    if (roomNameEl) {
-      session = setRoomName(session, roomNameEl.value);
+    const isCfgOnly = typeof fieldId === 'string' && fieldId.startsWith('cfg-');
+    if (!isCfgOnly) {
+      const roomNameEl = /** @type {HTMLInputElement|null} */ ($('room-name'));
+      const description = /** @type {HTMLTextAreaElement|null} */ ($('description'));
+      const surveyor = /** @type {HTMLInputElement|null} */ ($('surveyor'));
+      if (roomNameEl) {
+        session = setRoomName(session, roomNameEl.value);
+      }
+      if (description) {
+        session = setBasicDescription(session, description.value);
+      }
+      if (surveyor) {
+        const clampedSurveyor = clampSurveyText(surveyor.value, SURVEYOR_NAME_MAX);
+        session = { ...session, surveyorName: clampedSurveyor };
+        if (fieldId === 'surveyor') setResponsibleName(clampedSurveyor);
+      }
+      const typeEl = /** @type {HTMLSelectElement|null} */ ($('survey-type'));
+      const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));
+      const statusEl = /** @type {HTMLSelectElement|null} */ ($('finished-floor-status'));
+      const thickEl = /** @type {HTMLInputElement|null} */ ($('finished-floor-thickness'));
+      const pending = [];
+      for (const id of PENDING_FINISH_IDS) {
+        const cb = /** @type {HTMLInputElement|null} */ ($(`pending-finish-${id}`));
+        if (cb && cb.checked) pending.push(id);
+      }
+      session = patchSurveyDocument(session, {
+        surveyType: typeEl?.value || '',
+        workCondition: {
+          floor: floorEl?.value || '',
+          pendingFinishes: pending,
+          notes: session.workCondition?.notes || '',
+        },
+        finishedFloorStatus: statusEl?.value || '',
+        finishedFloorThicknessMm: thickEl?.value ?? '',
+      });
     }
-    if (description) {
-      session = setBasicDescription(session, description.value);
-    }
-    if (surveyor) {
-      session = { ...session, surveyorName: clampSurveyText(surveyor.value, SURVEYOR_NAME_MAX) };
-    }
-    const typeEl = /** @type {HTMLSelectElement|null} */ ($('survey-type'));
-    const floorEl = /** @type {HTMLSelectElement|null} */ ($('work-floor'));
-    const statusEl = /** @type {HTMLSelectElement|null} */ ($('finished-floor-status'));
-    const thickEl = /** @type {HTMLInputElement|null} */ ($('finished-floor-thickness'));
-    const pending = [];
-    for (const id of PENDING_FINISH_IDS) {
-      const cb = /** @type {HTMLInputElement|null} */ ($(`pending-finish-${id}`));
-      if (cb && cb.checked) pending.push(id);
-    }
-    session = patchSurveyDocument(session, {
-      surveyType: typeEl?.value || '',
-      workCondition: {
-        floor: floorEl?.value || '',
-        pendingFinishes: pending,
-        notes: session.workCondition?.notes || '',
-      },
-      finishedFloorStatus: statusEl?.value || '',
-      finishedFloorThicknessMm: thickEl?.value ?? '',
-    });
     session = setSessionSettings(session, readSettingsFromForm($));
     const intakeDirtyFields = new Set(state.intakeDirtyFields);
     if (fieldId) intakeDirtyFields.add(fieldId);

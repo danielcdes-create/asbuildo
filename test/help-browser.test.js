@@ -62,7 +62,11 @@ describe('Ajuda de medição — conteúdo, busca e acessibilidade', () => {
         assert.match(await page.locator('#help-topic-scope').textContent(), /roteiro inicial/i);
         assert.match(
           await page.locator('#help-topic-modes').textContent(),
-          /Medir.*Profissional/s
+          /Primeira parede[\s\S]*Parede avulsa/
+        );
+        assert.doesNotMatch(
+          await page.locator('#help-topic-modes').textContent(),
+          /Como você vai medir|Sair do Profissional/
         );
         assert.match(await page.locator('#help-topic-ai').textContent(), /consentimento/);
         const captureHelp = await page.locator('#help-topic-capture-tools').textContent();

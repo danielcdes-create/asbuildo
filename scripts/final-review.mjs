@@ -5,6 +5,7 @@ import { createLaserAcquisitionController } from '../js/app/controllers/laserAcq
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runRecoveryContractChecks } from './recovery-contracts.mjs';
 import { GUIDE_STEPS, getMeasureSteps } from '../js/domain/guide.js';
 import {
   createSurveyScope,
@@ -312,6 +313,10 @@ else ok('csv export shape');
 const domains = readdirSync(join(root, 'js/domain')).filter((f) => f.endsWith('.js'));
 ok(`domain modules (${domains.length}): ${domains.sort().join(', ')}`);
 
+for (const result of await runRecoveryContractChecks()) {
+  if (result.ok) ok(`recovery ${result.name}`);
+  else fail(`recovery ${result.name}: ${result.detail}`);
+}
 const fails = findings.filter((x) => x[0] === 'FAIL');
 const warns = findings.filter((x) => x[0] === 'WARN');
 const oks = findings.filter((x) => x[0] === 'OK');

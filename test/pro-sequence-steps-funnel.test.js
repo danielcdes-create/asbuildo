@@ -25,12 +25,22 @@ import {
   PRO_EXCLUDED_COUNT_KEYS,
 } from '../js/domain/proSequence.js';
 
-describe('stepsForSession — sessão não-pro (Guiado/Lista livre) sem mudança de comportamento', () => {
-  it('sessão wizard/list continua vindo do catálogo estático normal', () => {
+describe('stepsForSession — sessão nova sem catálogo posicional vazio', () => {
+  it('não lista parede do catálogo ainda sem leitura e não cria percurso', () => {
     const s = createSession({ profileId: 'essential' });
     const steps = stepsForSession(s);
+    assert.equal(s.guideViewMode, 'pro');
+    assert.ok(!steps.some((st) => st.id === 'wall_1_length'));
+    assert.deepEqual(s.proSequence, []);
+  });
+
+  it('leitura antiga de parede permanece quando não há percurso', () => {
+    let s = createSession({ profileId: 'essential' });
+    s = recordTripleMeasure(s, 'wall_1_length', 3200, 3200, 3200).session;
+    s = { ...s, proSequence: [] };
+    const steps = stepsForSession(s);
     assert.ok(steps.some((st) => st.id === 'wall_1_length'));
-    assert.ok(!steps.some((st) => st.id.startsWith('pro_')));
+    assert.equal(s.proSequence.length, 0);
   });
 });
 
@@ -90,13 +100,13 @@ describe('stepsForSession — Modo Profissional', () => {
     assert.ok(!steps.some((st) => /^diagonal_\d+$/.test(st.id)));
   });
 
-  it('regressão: fora de modo pro (Guiado/Lista livre), soleira/ceiling_center/diagonal continuam no catálogo normal', () => {
-    const s = createSession({ profileId: 'essential' }); // guideViewMode default (não-pro)
+  it('soleira, centro e diagonal sem leitura não entram na sessão nova', () => {
+    const s = createSession({ profileId: 'essential' });
     const steps = stepsForSession(s);
-    assert.ok(steps.some((st) => /^threshold_1_/.test(st.id)));
-    assert.ok(steps.some((st) => st.id === 'ceiling_center'));
-    assert.ok(steps.some((st) => st.id === 'diagonal_1'));
-    assert.ok(steps.some((st) => st.id === 'diagonal_2'));
+    assert.ok(!steps.some((st) => /^threshold_1_/.test(st.id)));
+    assert.ok(!steps.some((st) => st.id === 'ceiling_center'));
+    assert.ok(!steps.some((st) => st.id === 'diagonal_1'));
+    assert.ok(!steps.some((st) => st.id === 'diagonal_2'));
   });
 
   it('inclui uma etapa pro_wall_N_length por parede inserida, na ordem', () => {

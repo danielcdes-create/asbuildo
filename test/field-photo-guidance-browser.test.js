@@ -26,7 +26,10 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
       waitUntil: 'domcontentloaded',
     });
     await page.waitForFunction(() => window.fieldPhotoTest);
-    await page.locator('#btn-onboarding-cancel').click({ force: true }).catch(() => {});
+    await page
+      .locator('#btn-onboarding-cancel')
+      .click({ force: true })
+      .catch(() => {});
     await page.keyboard.press('Escape');
     await page.evaluate(async () => {
       const { createSession, setWidePhoto, emptyMeasureEntry } =

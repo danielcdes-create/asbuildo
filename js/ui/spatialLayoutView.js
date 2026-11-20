@@ -1,4 +1,5 @@
 import { contextHelpHtml } from './contextHelp.js';
+import { systemHtml, systemText } from '../domain/uiSystemText.js';
 /**
  * Revisão: setores, trechos e panos de forro (opt-in). Sem DOM store.
  */
@@ -28,26 +29,32 @@ import {
 export function renderSpatialLayoutPanel(panel, ctx) {
   if (!panel) return;
   const { session, escapeHtml, onSession } = ctx;
+  const html = systemHtml(session.settings?.locale);
+  const tr = (text) => systemText(text, session.settings?.locale);
   const sectors = normalizeSpatialSectors(session.spatialSectors);
   const panels = normalizeCeilingPanels(session.ceilingPanels);
   const walls = (session.proSequence || []).filter((it) => it && it.kind === 'wall');
-  const isPro = session.guideViewMode === 'pro' || walls.length > 0;
-
-  if (!isPro) {
-    panel.innerHTML =
-      '<p style="color:var(--muted);font-size:0.9rem">Área do cômodo, trecho e pano de forro são opt-in do Modo Profissional. O Essencial não pede isto.</p>';
-    return;
-  }
-
   const sectorRows = sectors.length
     ? sectors
         .map(
           (s) =>
-            `<li><strong>${escapeHtml(s.label || s.id)}</strong> <span style="color:var(--muted);font-size:0.8rem">${escapeHtml(s.id)}</span>
-            <button type="button" class="secondary del-sector" data-sec="${escapeHtml(s.id)}" style="min-height:44px;margin-left:0.35rem">Remover</button></li>`
+            html`<li>
+              <strong>${escapeHtml(s.label || s.id)}</strong>
+              <span style="color:var(--muted);font-size:0.8rem">${escapeHtml(s.id)}</span>
+              <button
+                type="button"
+                class="secondary del-sector"
+                data-sec="${escapeHtml(s.id)}"
+                style="min-height:44px;margin-left:0.35rem"
+              >
+                Remover
+              </button>
+            </li>`
         )
         .join('')
-    : '<li style="color:var(--muted)">Nenhuma área extra — o espaço composto continua um só cômodo.</li>';
+    : html`<li style="color:var(--muted)">
+        Nenhuma área extra — o espaço composto continua um só cômodo.
+      </li>`;
 
   const wallRows = walls
     .map((w) => {
@@ -56,29 +63,68 @@ export function renderSpatialLayoutPanel(panel, ctx) {
         .map((seg) => {
           const hOn = Boolean(seg.heightMeasureId);
           const dOn = Boolean(seg.ceilingDrop);
-          return `<div style="margin:0.25rem 0 0 1rem;font-size:0.85rem">
+          return html`<div style="margin:0.25rem 0 0 1rem;font-size:0.85rem">
             Trecho ${seg.order}
-            <button type="button" class="secondary seg-h" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${hOn ? '1' : '0'}" style="min-height:44px;margin-left:0.35rem">${hOn ? 'Remover altura' : '+ Altura'}</button>
-            <button type="button" class="secondary seg-d" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" data-on="${dOn ? '1' : '0'}" style="min-height:44px">${dOn ? 'Remover rebaixo' : '+ Rebaixo'}</button>
-            <button type="button" class="secondary del-seg" data-wall="${escapeHtml(w.id)}" data-seg="${escapeHtml(seg.id)}" style="min-height:44px">Remover trecho</button>
+            <button
+              type="button"
+              class="secondary seg-h"
+              data-wall="${escapeHtml(w.id)}"
+              data-seg="${escapeHtml(seg.id)}"
+              data-on="${hOn ? '1' : '0'}"
+              style="min-height:44px;margin-left:0.35rem"
+            >
+              ${tr(hOn ? 'Remover altura' : '+ Altura')}
+            </button>
+            <button
+              type="button"
+              class="secondary seg-d"
+              data-wall="${escapeHtml(w.id)}"
+              data-seg="${escapeHtml(seg.id)}"
+              data-on="${dOn ? '1' : '0'}"
+              style="min-height:44px"
+            >
+              ${tr(dOn ? 'Remover rebaixo' : '+ Rebaixo')}
+            </button>
+            <button
+              type="button"
+              class="secondary del-seg"
+              data-wall="${escapeHtml(w.id)}"
+              data-seg="${escapeHtml(seg.id)}"
+              style="min-height:44px"
+            >
+              Remover trecho
+            </button>
           </div>`;
         })
         .join('');
-      return `<div class="card" style="padding:0.6rem;margin:0.4rem 0">
+      return html`<div class="card" style="padding:0.6rem;margin:0.4rem 0">
         <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
           <strong>Parede ${w.order}</strong>
-          <label style="font-size:0.85rem">Área
+          <label style="font-size:0.85rem"
+            >Área
             <select class="wall-sector" data-wall="${escapeHtml(w.id)}" style="min-height:44px">
               <option value="">(espaço inteiro)</option>
               ${sectors
                 .map(
                   (s) =>
-                    `<option value="${escapeHtml(s.id)}"${w.sectorId === s.id ? ' selected' : ''}>${escapeHtml(s.label || s.id)}</option>`
+                    html`<option
+                      value="${escapeHtml(s.id)}"
+                      ${w.sectorId === s.id ? ' selected' : ''}
+                    >
+                      ${escapeHtml(s.label || s.id)}
+                    </option>`
                 )
                 .join('')}
             </select>
           </label>
-          <button type="button" class="secondary add-seg" data-wall="${escapeHtml(w.id)}" style="min-height:44px">+ Trecho</button>
+          <button
+            type="button"
+            class="secondary add-seg"
+            data-wall="${escapeHtml(w.id)}"
+            style="min-height:44px"
+          >
+            + Trecho
+          </button>
         </div>
         ${segList}
       </div>`;
@@ -88,53 +134,109 @@ export function renderSpatialLayoutPanel(panel, ctx) {
   const panelRows = panels.length
     ? panels
         .map((p) => {
-          const faces = (p.hostFaceIds || []).join(', ') || 'sem face';
-          return `<div class="card" style="padding:0.6rem;margin:0.4rem 0">
+          const faces = (p.hostFaceIds || []).join(', ') || tr('sem face');
+          return html`<div class="card" style="padding:0.6rem;margin:0.4rem 0">
             <strong>${escapeHtml(p.label || p.id)}</strong>
             <span style="color:var(--muted);font-size:0.85rem"> · faces ${escapeHtml(faces)}</span>
-            ${contextHelpHtml('Como posicionar este pano', '<p>Defina uma parede de referência e meça X, Z, tamanho e queda no guia.</p>')}
-            <label>Parede de referência <select class="pan-reference" data-pan="${escapeHtml(p.id)}"><option value="">Selecione…</option>${walls.map((w) => '<option value="' + escapeHtml(w.id) + '"' + (p.placement?.wallId === w.id ? ' selected' : '') + '>Parede ' + w.order + '</option>').join('')}</select></label>
+            ${contextHelpHtml(tr('Como posicionar este pano'), html`<p>Defina uma parede de referência e meça X, Z, tamanho e queda no guia.</p>`)}
+            <label
+              >Parede de referência
+              <select class="pan-reference" data-pan="${escapeHtml(p.id)}">
+                <option value="">Selecione…</option>
+                ${walls.map((w) => html`<option value="` + escapeHtml(w.id) + '"' + (p.placement?.wallId === w.id ? ' selected' : '') + '>' + tr('Parede') + ' ' + w.order + html`</option>`).join('')}
+              </select></label
+            >
             <div style="margin-top:0.35rem">
-              <button type="button" class="secondary pan-d" data-pan="${escapeHtml(p.id)}" data-on="${p.dropMeasureId ? '1' : '0'}" style="min-height:44px">${p.dropMeasureId ? 'Remover queda' : '+ Queda'}</button>
-              <button type="button" class="secondary pan-h" data-pan="${escapeHtml(p.id)}" data-on="${p.heightMeasureId ? '1' : '0'}" style="min-height:44px">${p.heightMeasureId ? 'Remover altura sob o pano' : '+ Altura sob o pano'}</button>
-              <button type="button" class="secondary del-pan" data-pan="${escapeHtml(p.id)}" style="min-height:44px">Remover pano</button>
+              <button
+                type="button"
+                class="secondary pan-d"
+                data-pan="${escapeHtml(p.id)}"
+                data-on="${p.dropMeasureId ? '1' : '0'}"
+                style="min-height:44px"
+              >
+                ${tr(p.dropMeasureId ? 'Remover queda' : '+ Queda')}
+              </button>
+              <button
+                type="button"
+                class="secondary pan-h"
+                data-pan="${escapeHtml(p.id)}"
+                data-on="${p.heightMeasureId ? '1' : '0'}"
+                style="min-height:44px"
+              >
+                ${tr(p.heightMeasureId ? 'Remover altura sob o pano' : '+ Altura sob o pano')}
+              </button>
+              <button
+                type="button"
+                class="secondary del-pan"
+                data-pan="${escapeHtml(p.id)}"
+                style="min-height:44px"
+              >
+                Remover pano
+              </button>
             </div>
           </div>`;
         })
         .join('')
-    : '<p style="color:var(--muted);font-size:0.9rem">Nenhum pano de forro. Um pano é um retângulo de gesso ancorado em uma ou mais paredes — não é outro cômodo.</p>';
+    : html`<p style="color:var(--muted);font-size:0.9rem">
+        Nenhum pano de forro. Um pano é um retângulo de gesso ancorado em uma ou mais paredes — não
+        é outro cômodo.
+      </p>`;
 
   const faceChecks = walls
     .map(
       (w) =>
-        `<label style="display:flex;align-items:center;gap:0.4rem;min-height:44px"><input type="checkbox" class="pan-face" value="${escapeHtml(w.id)}" /> Parede ${w.order}</label>`
+        html`<label style="display:flex;align-items:center;gap:0.4rem;min-height:44px"
+          ><input type="checkbox" class="pan-face" value="${escapeHtml(w.id)}" /> Parede
+          ${w.order}</label
+        >`
     )
     .join('');
 
-  panel.innerHTML = `
-    <p style="font-size:0.85rem;color:var(--muted);margin:0 0 0.5rem">O ambiente continua um só. Área (Cozinha / Área de Serviço), trecho no meio da parede e pano de forro são opcionais.</p>
+  panel.innerHTML = html`
+    <p style="font-size:0.85rem;color:var(--muted);margin:0 0 0.5rem">
+      O ambiente continua um só. Área (Cozinha / Área de Serviço), trecho no meio da parede e pano
+      de forro são opcionais.
+    </p>
     <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
       <strong>Áreas do cômodo</strong>
-      <ul style="margin:0.35rem 0">${sectorRows}</ul>
+      <ul style="margin:0.35rem 0">
+        ${sectorRows}
+      </ul>
       <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
-        <input id="spatial-sector-label" type="text" maxlength="80" placeholder="Ex.: Cozinha" style="min-height:44px;flex:1" />
-        <button type="button" id="spatial-add-sector" style="min-height:44px">Adicionar área</button>
+        <input
+          id="spatial-sector-label"
+          type="text"
+          maxlength="80"
+          placeholder="Ex.: Cozinha"
+          style="min-height:44px;flex:1"
+        />
+        <button type="button" id="spatial-add-sector" style="min-height:44px">
+          Adicionar área
+        </button>
       </div>
     </div>
     <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
       <strong>Trechos de parede</strong>
-      ${wallRows || '<p style="color:var(--muted)">Insira paredes no Profissional para fatiar um trecho.</p>'}
+      ${wallRows || html`<p style="color:var(--muted)">Insira paredes no Profissional para fatiar um trecho.</p>`}
     </div>
     <div class="card" style="padding:0.75rem">
       <strong>Planta de forro (panos)</strong>
       ${panelRows}
       <div style="margin-top:0.5rem">
-        <input id="spatial-panel-label" type="text" maxlength="80" placeholder="Ex.: Rebaixo sobre a bancada" style="min-height:44px;width:100%" />
+        <input
+          id="spatial-panel-label"
+          type="text"
+          maxlength="80"
+          placeholder="Ex.: Rebaixo sobre a bancada"
+          style="min-height:44px;width:100%"
+        />
         <fieldset style="border:1px solid var(--border,#ccc);border-radius:6px;margin-top:0.35rem">
           <legend style="font-size:0.85rem">Paredes que o pano toca</legend>
-          ${faceChecks || '<p style="color:var(--muted);padding:0.4rem">Sem paredes ainda.</p>'}
+          ${faceChecks || html`<p style="color:var(--muted);padding:0.4rem">Sem paredes ainda.</p>`}
         </fieldset>
-        <button type="button" id="spatial-add-panel" style="min-height:44px;margin-top:0.4rem">Adicionar pano de forro</button>
+        <button type="button" id="spatial-add-panel" style="min-height:44px;margin-top:0.4rem">
+          Adicionar pano de forro
+        </button>
       </div>
     </div>
   `;

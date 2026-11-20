@@ -50,7 +50,7 @@ describe('scopeFunnel — regras puras', () => {
     assert.equal(niche.projectKind, 'niche');
     assert.equal(perimeter.projectKind, 'room');
     assert.equal(queue.checklist, true);
-    assert.equal(queue.guideViewMode, 'list');
+    assert.equal(queue.guideViewMode, 'pro');
     assert.equal(queue.locationKind, 'work');
     assert.equal(plan.guideViewMode, 'pro');
     assert.equal(plan.checklist, false);
@@ -99,7 +99,7 @@ describe('scopeFunnel — regras puras', () => {
 });
 
 describe('Escopo — funil na etapa real', () => {
-  it('duas aberturas no celular: níveis, autoria, barra fixa e escolhas', async () => {
+  it('duas aberturas no celular: autoria, criação de registros, fila, piso e barra fixa', async () => {
     const browser = await chromium.launch({ headless: true });
     const server = createAsbuildoServer();
     await new Promise((resolve, reject) => {
@@ -146,6 +146,7 @@ describe('Escopo — funil na etapa real', () => {
       );
 
       const beforeIds = await libraryIds(page);
+      assert.deepEqual((await currentProjects(page)).projects, []);
       await page.click('#scope-extent-work');
       assert.equal(await page.locator('#scope-strategy-focus').isHidden(), true);
       assert.equal(await page.locator('#scope-strategy-grouping').isVisible(), true);
@@ -154,16 +155,32 @@ describe('Escopo — funil na etapa real', () => {
       assert.equal(grouping.length, 2);
       assert.doesNotMatch(grouping.join(' '), /marcenaria/i);
       await page.click('#scope-group-queue');
+      assert.equal(await page.locator('#survey-project-create').evaluate((el) => el.open), true);
+      assert.equal(await page.inputValue('#survey-project-kind'), 'room');
+      assert.deepEqual((await currentProjects(page)).projects, []);
+      // Strategy prompts explicit creation; choosing it does not invent a project.
+      await page.fill('#survey-project-new-name', 'Levantamento geral 2304');
+      await page.click('#survey-project-add');
+      assert.equal((await currentProjects(page)).projects.length, 1);
+      await page.click('#scope-group-queue');
       await page.waitForSelector('#scope-room-checklist:not([hidden])');
       const afterIds = await libraryIds(page);
       for (const id of beforeIds) assert.ok(afterIds.includes(id), id);
       assert.match(await page.locator('#scope-room-checklist').textContent(), /separado/i);
 
       await page.click('#scope-extent-room');
-      assert.equal(await page.locator('#scope-strategy-focus').isVisible(), true);
+      assert.equal(await page.locator('#scope-strategy-focus').isHidden(), true);
+      assert.equal(await page.locator('#scope-level-strategy').isHidden(), true);
       assert.equal(await page.locator('#scope-strategy-grouping').isHidden(), true);
-      assert.equal(await page.locator('#scope-strategy-focus button').count(), 3);
-      await page.click('#scope-focus-niche');
+      await page.locator('#survey-project-create > summary').click();
+      const beforeChoice = await currentProjects(page);
+      await page.selectOption('#survey-project-kind', 'niche');
+      assert.deepEqual(await currentProjects(page), beforeChoice);
+      await page.fill('#survey-project-new-name', 'Guarda-roupa da suíte');
+      await page.click('#survey-project-add');
+      const niche = await currentProjects(page);
+      assert.equal(niche.projects.length, 2);
+      assert.equal(niche.projects.find((p) => p.id === niche.activeProjectId).kind, 'niche');
       const plus = page.locator(
         '[data-count-target="survey-project-obstacles"][data-count-delta="1"]'
       );
@@ -191,8 +208,24 @@ describe('Escopo — funil na etapa real', () => {
       assert.equal(await page.locator('#pending-finish-paint').isChecked(), false);
 
       await page.click('#scope-extent-work');
+      const beforePlan = await currentProjects(page);
       await page.click('#scope-group-plan');
-      assert.equal(await page.getAttribute('#btn-capture-mode-pro', 'aria-pressed'), 'true');
+      assert.equal(await page.locator('#survey-project-create').evaluate((el) => el.open), true);
+      assert.deepEqual(await currentProjects(page), beforePlan);
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      // Open the existing complete survey, then choose its collection strategy.
+      await page.locator('.survey-project-open[data-project-id="whole"]').click();
+      await page.click('#scope-group-plan');
+      assert.equal(
+        await page.evaluate(async () => {
+          const { loadLibrary, loadSessionById } = await import('/js/domain/sessionLibrary.js');
+          const library = loadLibrary();
+          const session = library.activeId ? loadSessionById(library.activeId) : null;
+          return session?.guideViewMode;
+        }),
+        'pro'
+      );
       assert.equal(await page.locator('#panel-intake').isVisible(), true);
       const stillThere = await libraryIds(page);
       for (const id of beforeIds) assert.ok(stillThere.includes(id), id);
@@ -245,19 +278,24 @@ async function assertFunnelPaint(page) {
   assert.equal(await page.locator('#scope-level-author input').count(), 0);
   assert.equal(await page.inputValue('#surveyor'), 'Ada Campo');
   const tops = await page.evaluate(() =>
-    ['scope-level-author', 'scope-level-work', 'scope-level-extent', 'scope-level-strategy'].map(
+    ['scope-level-author', 'scope-level-work', 'scope-level-extent'].map(
       (id) => document.getElementById(id).getBoundingClientRect().top
     )
   );
-  assert.ok(tops[0] < tops[1] && tops[1] < tops[2] && tops[2] < tops[3]);
-  assert.equal(await page.locator('#scope-strategy-focus').isVisible(), true);
+  assert.ok(tops[0] < tops[1] && tops[1] < tops[2]);
+  assert.equal(await page.locator('#scope-level-strategy').isHidden(), true);
+  assert.equal(await page.locator('#scope-strategy-focus').isHidden(), true);
   assert.equal(await page.locator('#scope-strategy-grouping').isHidden(), true);
+  assert.equal(await page.locator('#survey-project-create').evaluate((el) => el.open), true);
+  assert.equal(await page.locator('form form').count(), 0);
+  assert.equal(await page.getAttribute('#survey-project-add', 'type'), 'button');
+  assert.deepEqual((await currentProjects(page)).projects, []);
 
   const stuck = await page.locator('#btn-start').boundingBox();
   assert.ok(stuck);
   assert.ok(stuck.y > 640, `Continuar y=${stuck.y}`);
   const firstPaint = await page.evaluate(() => {
-    const strategy = document.getElementById('scope-level-strategy').getBoundingClientRect();
+    const strategy = document.getElementById('scope-level-extent').getBoundingClientRect();
     const bar = document.getElementById('scope-sticky-footer').getBoundingClientRect();
     const panel = document.getElementById('panel-intake');
     const start = document.getElementById('btn-start');
@@ -318,5 +356,24 @@ function libraryIds(page) {
     if (!raw) return [];
     const data = JSON.parse(raw);
     return (data.entries || []).map((entry) => entry.id);
+  });
+}
+
+/** Read the actual active body, rather than treating available types as projects. */
+function currentProjects(page) {
+  return page.evaluate(async () => {
+    const { loadLibrary, loadSessionById } = await import('/js/domain/sessionLibrary.js');
+    const { listSurveyProjects } = await import('/js/domain/surveyProjects.js');
+    const library = loadLibrary();
+    const session = library.activeId ? loadSessionById(library.activeId) : null;
+    return {
+      activeProjectId: session?.activeProjectId || 'whole',
+      projects: listSurveyProjects(session || {}).map((p) => ({
+        id: p.id,
+        name: p.name,
+        kind: p.kind,
+        status: p.status,
+      })),
+    };
   });
 }

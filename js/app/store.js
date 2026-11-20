@@ -13,15 +13,12 @@ import {
  * @typedef {import('../domain/sessionLibrary.js').SessionLibrary} SessionLibrary
  * @typedef {import('../domain/aiScope.js').ScopeAnalysis} ScopeAnalysis
  * @typedef {import('../domain/profiles.js').SurveyScope} SurveyScope
- *
- * @typedef {null
- *   | { kind: 'openingType' }
- *   | { kind: 'hostWall', typeId: string }
- *   | { kind: 'turn', wallItemId: string }
- * } ProPendingAction
+ * @typedef {import('../domain/proSequence.js').ProPendingAction} ProPendingAction
  *
  * @typedef {Object} AppState
  * @property {Session} session
+ * @property {number} sessionEpoch Monotonic navigation identity, including returning to a prior ID.
+ * @property {number} wipeEpoch Monotonic counter incremented when local data is wiped.
  * @property {number} stepIndex
  * @property {'menu'|'form'} guideListSubview
  * @property {SessionLibrary} library
@@ -41,6 +38,8 @@ import {
 function createInitialAppState() {
   return {
     session: createSessionWithFirstRunDefaults(),
+    sessionEpoch: 0,
+    wipeEpoch: 0,
     stepIndex: 0,
     // Efêmero: lista vs formulário do Medir unificado (`list`) e do Pro.
     guideListSubview: 'menu',
@@ -73,6 +72,7 @@ function createInitialAppState() {
 export function createAppStore(seed = {}) {
   /** @type {AppState} */
   let state = { ...createInitialAppState(), ...seed };
+  let sessionEpoch = state.sessionEpoch;
 
   /** @type {Set<(state: AppState, prev: AppState) => void>} */
   const listeners = new Set();
@@ -86,9 +86,11 @@ export function createAppStore(seed = {}) {
       state.session.id !== prev.session.id ||
       state.session.activeProjectId !== prev.session.activeProjectId
     ) {
+      sessionEpoch += 1;
       const restored = restoreStepIndexFromSession(state.session);
       state = {
         ...state,
+        sessionEpoch,
         session: restored.session,
         stepIndex: restored.stepIndex,
         guideListSubview: patch.guideListSubview || 'menu',
@@ -96,12 +98,13 @@ export function createAppStore(seed = {}) {
         proActiveCreationQueue: null,
         lastAiAnalysis: null,
         lastAiSuggestedScope: null,
+        aiPipelineRunning: false,
         aiPipelineQueued: false,
         intakeDirtyFields: new Set(),
       };
     } else if (
-      state.session.guideViewMode !== prev.session.guideViewMode ||
-      (prev.session.stage === 'guided_measure' && state.session.stage !== 'guided_measure')
+      prev.session.stage === 'guided_measure' &&
+      state.session.stage !== 'guided_measure'
     ) {
       state = {
         ...state,
@@ -119,11 +122,17 @@ export function createAppStore(seed = {}) {
     return () => listeners.delete(fn);
   }
 
+  /** @param {Partial<AppState>} [patch] */
+  function bumpWipeEpoch(patch = {}) {
+    setState({ ...patch, wipeEpoch: (state.wipeEpoch || 0) + 1 });
+  }
+
   return {
     getState: () => state,
     /** @param {keyof AppState} key */
     get: (key) => state[key],
     setState,
+    bumpWipeEpoch,
     /** @param {Session} session */
     setSession: (session) => setState({ session }),
     /** @param {SessionLibrary} library */
@@ -133,7 +142,11 @@ export function createAppStore(seed = {}) {
     subscribe,
     reset: () => {
       const prev = state;
-      state = createInitialAppState();
+      state = {
+        ...createInitialAppState(),
+        sessionEpoch: ++sessionEpoch,
+        wipeEpoch: (prev.wipeEpoch || 0) + 1,
+      };
       for (const fn of listeners) fn(state, prev);
     },
   };

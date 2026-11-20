@@ -97,7 +97,8 @@ test(
       });
       const panel = await page.locator('#survey-project-panel').innerText();
       for (const expected of [
-        'Project · what I will survey',
+        'Projects at this location',
+        'Open project',
         'Project boundaries, references and decisions',
         'Ceiling lining and curtain recess',
         'I checked the shared location measurements',

@@ -422,6 +422,7 @@ const MIME = {
 const PUBLIC_STATIC_FILES = new Set([
   '/index.html',
   '/manifest.webmanifest',
+  '/asbuildo.ico',
   '/sw.js',
   '/sw-precache.js',
 ]);
@@ -583,7 +584,7 @@ export async function readJsonBody(req, opts = {}) {
   }
 }
 
-function serveStatic(req, res, opts = {}) {
+async function serveStatic(req, res, opts = {}) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     send(res, 405, 'Method not allowed');
     return;
@@ -602,12 +603,14 @@ function serveStatic(req, res, opts = {}) {
   if (urlPath === '/') urlPath = '/index.html';
   const filePath = path.resolve(ROOT, urlPath.slice(1).split('/').join(path.sep));
   let realPath;
+  let stat;
   try {
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    stat = await fs.promises.stat(filePath);
+    if (!stat.isFile()) {
       send(res, 404, 'Not found');
       return;
     }
-    realPath = fs.realpathSync(filePath);
+    realPath = await fs.promises.realpath(filePath);
   } catch {
     send(res, 404, 'Not found');
     return;
@@ -618,17 +621,17 @@ function serveStatic(req, res, opts = {}) {
     return;
   }
   const ext = path.extname(realPath).toLowerCase();
-  const data = fs.readFileSync(realPath);
   const responseHeaders = opts.sessionCookie ? { 'Set-Cookie': opts.sessionCookie } : {};
   if (req.method === 'HEAD') {
     res.writeHead(200, {
-      'Content-Length': data.length,
+      'Content-Length': stat.size,
       'Content-Type': MIME[ext] || 'application/octet-stream',
       ...responseHeaders,
     });
     res.end();
     return;
   }
+  const data = await fs.promises.readFile(realPath);
   send(res, 200, data, {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     ...responseHeaders,
@@ -732,7 +735,12 @@ async function handleApi(req, res, opts = {}) {
       });
       return;
     } catch (error) {
-      sendJson(res, error.status || 400, { ok: false, error: error.message });
+      const isClientErr = error instanceof RequestBodyError || Boolean(error?.expose);
+      const status = isClientErr ? error.status || 400 : 503;
+      const message = isClientErr
+        ? error.message
+        : 'Serviço temporariamente indisponível. Tente novamente.';
+      sendJson(res, status, { ok: false, error: message });
       return;
     }
   }
@@ -941,7 +949,7 @@ export function isSameOriginRequest(req) {
       `[DEBUG-ORIGIN] ${req.method} ${req.url} origin=${JSON.stringify(origin)} host=${JSON.stringify(req.headers.host)} site=${JSON.stringify(site)} mode=${JSON.stringify(mode)} dest=${JSON.stringify(dest)} ua=${JSON.stringify(req.headers['user-agent'])}`
     );
   }
-  if (site === 'cross-site' && !isTopLevelNavigation) {
+  if (site && site !== 'same-origin' && site !== 'none' && !isTopLevelNavigation) {
     return false;
   }
   if (!origin) return true;
@@ -1022,11 +1030,13 @@ async function handleSyncApi(req, res, ctx) {
       let result;
       if (req.method === 'PUT') {
         // 16 MiB binary + base64 expansion and a bounded metadata envelope.
-        const body = await readJsonBody(req, {
-          maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
-          timeoutMs: AI_BODY_TIMEOUT_MS,
+        result = await ctx.withMediaUploadGate(async () => {
+          const body = await readJsonBody(req, {
+            maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
+            timeoutMs: AI_BODY_TIMEOUT_MS,
+          });
+          return ctx.syncStore.putMeasurementAsset(assetMatch[1], assetMatch[2], body);
         });
-        result = await ctx.syncStore.putMeasurementAsset(assetMatch[1], assetMatch[2], body);
       } else if (req.method === 'GET')
         result = await ctx.syncStore.getMeasurementAsset(assetMatch[1], assetMatch[2]);
       else {
@@ -1036,7 +1046,11 @@ async function handleSyncApi(req, res, ctx) {
       sendJson(res, result.ok ? 200 : result.status || 400, result);
       return;
     } catch (error) {
-      sendJson(res, 400, { ok: false, error: error.message });
+      const isBodyErr = error instanceof RequestBodyError;
+      sendJson(res, isBodyErr ? error.status : 503, {
+        ok: false,
+        error: isBodyErr ? error.message : 'Serviço temporariamente indisponível. Tente novamente.',
+      });
       return;
     }
   }
@@ -1162,55 +1176,64 @@ async function handleSyncApi(req, res, ctx) {
       sendJson(res, del.status || 404, { ok: false, error: del.error });
       return;
     }
+    await ctx.measurementPhotoJobs?.purgeSession?.(sessionId).catch(() => {});
     sendJson(res, 200, { ok: true, id: del.id });
     return;
   }
 
   if (req.method === 'PUT') {
-    let body;
-    try {
-      body = await readJsonBody(req, {
-        maxBytes: includePhoto ? SYNC_BODY_MAX_BYTES_MEDIA : SYNC_BODY_MAX_BYTES,
-        timeoutMs: AI_BODY_TIMEOUT_MS,
+    const runPut = async () => {
+      let body;
+      try {
+        body = await readJsonBody(req, {
+          maxBytes: includePhoto ? SYNC_BODY_MAX_BYTES_MEDIA : SYNC_BODY_MAX_BYTES,
+          timeoutMs: AI_BODY_TIMEOUT_MS,
+        });
+      } catch (error) {
+        const status = error instanceof RequestBodyError ? error.status : 400;
+        sendJson(res, status, {
+          ok: false,
+          error: error instanceof Error ? error.message : 'JSON inválido.',
+        });
+        return;
+      }
+      const parsedSession = parseSessionFile(body);
+      if (!parsedSession.ok) {
+        sendJson(res, parsedSession.code === 'CLIENT_UPGRADE_REQUIRED' ? 409 : 400, {
+          ok: false,
+          error: parsedSession.error,
+          code: parsedSession.code,
+        });
+        return;
+      }
+      if (!isSafeSessionId(sessionId) || parsedSession.session.id !== sessionId) {
+        sendJson(res, 400, { ok: false, error: 'ID da URL e da sessão não batem.' });
+        return;
+      }
+      const put = await ctx.syncStore.putSession(body, {
+        libraryMeta: body && typeof body === 'object' ? body.libraryMeta : undefined,
+        pruneMedia: includePhoto,
+        mediaSyncMode: body.mediaSyncMode === 'merge' ? 'merge' : undefined,
+        deletedMedia: normalizeDeletedMedia(body.deletedMedia),
       });
-    } catch (error) {
-      const status = error instanceof RequestBodyError ? error.status : 400;
-      sendJson(res, status, {
-        ok: false,
-        error: error instanceof Error ? error.message : 'JSON inválido.',
-      });
-      return;
-    }
-    const parsedSession = parseSessionFile(body);
-    if (!parsedSession.ok) {
-      sendJson(res, 400, { ok: false, error: parsedSession.error });
-      return;
-    }
-    if (!isSafeSessionId(sessionId) || parsedSession.session.id !== sessionId) {
-      sendJson(res, 400, { ok: false, error: 'ID da URL e da sessão não batem.' });
-      return;
-    }
-    const put = await ctx.syncStore.putSession(body, {
-      libraryMeta: body && typeof body === 'object' ? body.libraryMeta : undefined,
-      pruneMedia: includePhoto,
-      mediaSyncMode: body.mediaSyncMode === 'merge' ? 'merge' : undefined,
-      deletedMedia: normalizeDeletedMedia(body.deletedMedia),
-    });
-    if (!put.ok) {
-      sendJson(res, put.status || 400, {
-        ok: false,
-        error: put.error,
-        code: put.code,
+      if (!put.ok) {
+        sendJson(res, put.status || 400, {
+          ok: false,
+          error: put.error,
+          code: put.code,
+          serverRevision: put.serverRevision,
+        });
+        return;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        id: put.id,
+        entry: put.entry,
         serverRevision: put.serverRevision,
       });
-      return;
-    }
-    sendJson(res, 200, {
-      ok: true,
-      id: put.id,
-      entry: put.entry,
-      serverRevision: put.serverRevision,
-    });
+    };
+    if (includePhoto) await ctx.withMediaUploadGate(runPut);
+    else await runPut();
     return;
   }
 
@@ -1240,11 +1263,12 @@ export function syncTokenFromRequest(req) {
  */
 export function syncTokenMatches(got, expected) {
   if (!expected || expected.length < 16) return false;
-  const a = Buffer.from(String(got || ''));
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
+  const provided = String(got || '');
+  if (!provided) return false;
+  const a = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(expected, 'utf8').digest();
   try {
-    return crypto.timingSafeEqual(a, b);
+    return crypto.timingSafeEqual(a, b) && provided.length === expected.length;
   } catch {
     return false;
   }
@@ -1253,17 +1277,21 @@ export function syncTokenMatches(got, expected) {
 export { normalizeSyncToken, isSafeSessionId };
 
 function sessionCookieOk(req, expected) {
+  if (!expected) return false;
+  const expectedBuf = Buffer.from(expected);
   const cookies = String(req.headers.cookie || '')
     .split(';')
-    .map((part) => part.trim());
-  const raw = cookies.find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  const got = raw ? raw.slice(SESSION_COOKIE.length + 1) : '';
-  if (!got || got.length !== expected.length) return false;
-  try {
-    return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected));
-  } catch {
-    return false;
-  }
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  return cookies.some((raw) => {
+    const got = raw.slice(SESSION_COOKIE.length + 1);
+    if (!got || got.length !== expected.length) return false;
+    try {
+      return crypto.timingSafeEqual(Buffer.from(got), expectedBuf);
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -1297,156 +1325,200 @@ export function createAsbuildoServer(opts = {}) {
   const syncEnabled = Boolean(syncToken);
   const syncLanMode = opts.syncLanMode ?? (lanMode || syncEnabled);
   const syncStore = opts.syncStore || null;
+  const buckets = new Map();
+  let activeAiRequests = 0;
+  let mediaUploadQueue = Promise.resolve();
+  const withMediaUploadGate = (work) => {
+    const task = mediaUploadQueue.then(work);
+    mediaUploadQueue = task.catch(() => {});
+    return task;
+  };
   const measurementPhotoJobs = createMeasurementPhotoJobs(
     path.join(ROOT, '.asbuildo-data', 'measurement-photo-jobs'),
     {
+      maxConcurrent,
+      canStartUpstream: () => activeAiRequests < maxConcurrent,
+      onUpstreamStart: () => {
+        activeAiRequests += 1;
+      },
+      onUpstreamEnd: () => {
+        activeAiRequests = Math.max(0, activeAiRequests - 1);
+      },
       isDeleted: (id) => syncStore?.isSessionDeleted?.(id) || false,
       saveJournal: syncStore?.saveMeasurementPhotoJob,
       loadJournal: syncStore?.loadMeasurementPhotoJob,
     }
   );
-  const buckets = new Map();
-  let activeAiRequests = 0;
 
   return http.createServer(async (req, res) => {
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
-      res.setHeader(name, value);
-    }
-    // Portão geral: loopback sempre; LAN se ALLOW_LAN ou token de sync.
-    if (!isAllowedGeneralPeer(req.socket.remoteAddress, syncLanMode)) {
-      sendJson(res, 403, { ok: false, error: 'Asbuildo aceita somente conexões locais.' });
-      return;
-    }
-    if (!isSameOriginRequest(req)) {
-      sendJson(res, 403, { ok: false, error: 'Origem não permitida.' });
-      return;
-    }
-
-    const url = (req.url || '').split('?')[0];
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-
-    // /api/session e /api/ai/*: LAN HTTP só com ALLOW_LAN. Tailscale Serve
-    // chega como socket loopback + Host *.ts.net — exige o token de sync
-    // (o WebAPK já o tem). Ver docs/D-S5-SYNC-LAN.md.
-    if (url === '/api/session' || url.startsWith('/api/ai')) {
-      if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
-        sendJson(res, 403, {
-          ok: false,
-          error: 'Recurso disponível somente na própria máquina.',
-        });
+    try {
+      for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+        res.setHeader(name, value);
+      }
+      // Portão geral: loopback sempre; LAN se ALLOW_LAN ou token de sync.
+      if (!isAllowedGeneralPeer(req.socket.remoteAddress, syncLanMode)) {
+        sendJson(res, 403, { ok: false, error: 'Asbuildo aceita somente conexões locais.' });
         return;
       }
-      if (!lanMode && !isLoopbackHttpHost(req.headers.host)) {
-        if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
-          sendJson(res, 403, {
-            ok: false,
-            error: 'IA pelo Tailscale exige o token de sync (Home → Sync).',
-          });
-          return;
-        }
-      }
-    }
-
-    if (url === '/api/health') {
-      if (req.method !== 'GET' && req.method !== 'HEAD') {
-        sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      if (!isSameOriginRequest(req)) {
+        sendJson(res, 403, { ok: false, error: 'Origem não permitida.' });
         return;
       }
-      const payload = buildHealthPayload();
-      if (req.method === 'HEAD') {
-        const buf = Buffer.from(JSON.stringify(payload), 'utf8');
-        res.writeHead(200, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Length': buf.length,
-        });
+
+      const url = (req.url || '').split('?')[0];
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
         res.end();
         return;
       }
-      sendJson(res, 200, payload);
-      return;
-    }
 
-    if (url === '/api/session') {
-      if (req.method !== 'GET') {
-        sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+      // /api/session e /api/ai/*: LAN HTTP só com ALLOW_LAN. Tailscale Serve
+      // chega como socket loopback + Host *.ts.net — exige o token de sync
+      // (o WebAPK já o tem). Ver docs/D-S5-SYNC-LAN.md.
+      if (url === '/api/session' || url.startsWith('/api/ai')) {
+        if (!isAllowedGeneralPeer(req.socket.remoteAddress, lanMode)) {
+          sendJson(res, 403, {
+            ok: false,
+            error: 'Recurso disponível somente na própria máquina.',
+          });
+          return;
+        }
+        if (!lanMode && !isLoopbackHttpHost(req.headers.host)) {
+          if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
+            sendJson(res, 403, {
+              ok: false,
+              error: 'IA pelo Tailscale exige o token de sync (Home → Sync).',
+            });
+            return;
+          }
+        }
+      }
+
+      if (url === '/api/health') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+          return;
+        }
+        const payload = buildHealthPayload();
+        if (req.method === 'HEAD') {
+          const buf = Buffer.from(JSON.stringify(payload), 'utf8');
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'Content-Length': buf.length,
+          });
+          res.end();
+          return;
+        }
+        sendJson(res, 200, payload);
         return;
       }
-      sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieFor(req) });
-      return;
-    }
 
-    if (url.startsWith('/api/sync')) {
-      await handleSyncApi(req, res, {
-        syncStore,
-        syncToken,
-        syncEnabled,
-        lanMode,
-        syncLanMode,
-      });
-      return;
-    }
+      if (url === '/api/session') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { ok: false, error: 'Method not allowed' });
+          return;
+        }
+        sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieFor(req) });
+        return;
+      }
 
-    if (url.startsWith('/api/')) {
-      if (url.startsWith('/api/ai') && !sessionCookieOk(req, sessionToken)) {
-        sendJson(res, 401, {
-          ok: false,
-          error: 'Sessão local ausente ou expirada. Reabra o Asbuildo.',
+      if (url.startsWith('/api/sync')) {
+        await handleSyncApi(req, res, {
+          syncStore,
+          syncToken,
+          syncEnabled,
+          lanMode,
+          syncLanMode,
+          withMediaUploadGate,
+          measurementPhotoJobs,
         });
         return;
       }
 
-      if (url.startsWith('/api/ai')) {
-        const key = String(req.socket.remoteAddress || 'local');
-        const t = now();
-        let bucket = buckets.get(key);
-        if (!bucket || t - bucket.startedAt >= rateWindowMs) {
-          bucket = { startedAt: t, count: 0 };
-          buckets.set(key, bucket);
+      if (url.startsWith('/api/')) {
+        if (url.startsWith('/api/ai') && !sessionCookieOk(req, sessionToken)) {
+          sendJson(res, 401, {
+            ok: false,
+            error: 'Sessão local ausente ou expirada. Reabra o Asbuildo.',
+          });
+          return;
         }
-        bucket.count += 1;
-        if (bucket.count > rateLimit) {
-          const retrySeconds = Math.max(
-            1,
-            Math.ceil((rateWindowMs - (t - bucket.startedAt)) / 1000)
-          );
+
+        if (url.startsWith('/api/ai')) {
+          const isJobPoll =
+            req.method === 'GET' && url.startsWith('/api/ai/measurement-photo-jobs/');
+          const t = now();
+          if (buckets.size > 256) {
+            for (const [bKey, bVal] of buckets.entries()) {
+              if (t - bVal.startedAt >= rateWindowMs) buckets.delete(bKey);
+            }
+          }
+          const bucketKey = `${String(req.socket.remoteAddress || 'local')}:${isJobPoll ? 'poll' : 'main'}`;
+          const limit = isJobPoll ? Math.max(rateLimit, 240) : rateLimit;
+          let bucket = buckets.get(bucketKey);
+          if (!bucket || t - bucket.startedAt >= rateWindowMs) {
+            bucket = { startedAt: t, count: 0 };
+            buckets.set(bucketKey, bucket);
+          }
+          bucket.count += 1;
+          if (bucket.count > limit) {
+            const retrySeconds = Math.max(
+              1,
+              Math.ceil((rateWindowMs - (t - bucket.startedAt)) / 1000)
+            );
+            sendJson(
+              res,
+              429,
+              { ok: false, error: 'Muitas requisições locais. Aguarde e tente novamente.' },
+              { 'Retry-After': String(retrySeconds) }
+            );
+            return;
+          }
+        }
+
+        const isAiPost =
+          url.startsWith('/api/ai') &&
+          req.method === 'POST' &&
+          url !== '/api/ai/measurement-photo-jobs';
+        if (isAiPost && activeAiRequests >= maxConcurrent) {
           sendJson(
             res,
             429,
-            { ok: false, error: 'Muitas requisições locais. Aguarde e tente novamente.' },
-            { 'Retry-After': String(retrySeconds) }
+            { ok: false, error: 'Limite de análises simultâneas atingido.' },
+            { 'Retry-After': '1' }
           );
           return;
         }
-      }
-
-      const isAiPost = url.startsWith('/api/ai') && req.method === 'POST';
-      if (isAiPost && activeAiRequests >= maxConcurrent) {
-        sendJson(
-          res,
-          429,
-          { ok: false, error: 'Limite de análises simultâneas atingido.' },
-          { 'Retry-After': '1' }
-        );
+        if (isAiPost) activeAiRequests += 1;
+        try {
+          await handleApi(req, res, { ...opts, measurementPhotoJobs });
+        } finally {
+          if (isAiPost) activeAiRequests = Math.max(0, activeAiRequests - 1);
+        }
         return;
       }
-      if (isAiPost) activeAiRequests += 1;
-      try {
-        await handleApi(req, res, { ...opts, measurementPhotoJobs });
-      } finally {
-        if (isAiPost) activeAiRequests -= 1;
-      }
-      return;
-    }
 
-    const shouldIssueCookie = url === '/' || url === '/index.html';
-    serveStatic(req, res, {
-      sessionCookie: shouldIssueCookie ? cookieFor(req) : null,
-    });
+      const shouldIssueCookie = url === '/' || url === '/index.html';
+      await serveStatic(req, res, {
+        sessionCookie: shouldIssueCookie ? cookieFor(req) : null,
+      });
+    } catch (error) {
+      // A failed request must not escape the asynchronous HTTP callback.
+      // Send no store details, stack or credentials to the client.
+      if (res.destroyed || res.writableEnded) return;
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      const malformed = error instanceof URIError;
+      sendJson(res, malformed ? 400 : 503, {
+        ok: false,
+        error: malformed
+          ? 'Identificador inválido na requisição.'
+          : 'Serviço temporariamente indisponível. Tente novamente.',
+      });
+    }
   });
 }
 

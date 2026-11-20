@@ -26,11 +26,8 @@ async function fixture(run, options = {}) {
       const { createMeasurementPhotoController } =
         await import('/js/app/controllers/measurementPhotoController.js');
       const { openMeasurementPhotoEditor } = await import('/js/ui/measurementPhotoEditor.js');
-      const {
-        composeMeasurementPhoto,
-        downloadMeasurementBlob,
-        buildMeasurementPhotoBackup,
-      } = await import('/js/app/adapters/measurementPhotoExportAdapter.js');
+      const { composeMeasurementPhoto, downloadMeasurementBlob, buildMeasurementPhotoBackup } =
+        await import('/js/app/adapters/measurementPhotoExportAdapter.js');
       window.editorIo = { downloads: 0, lastName: '' };
       let session = createSession({ profileId: 'essential' });
       session.settings.locale = opts.locale || 'pt-BR';

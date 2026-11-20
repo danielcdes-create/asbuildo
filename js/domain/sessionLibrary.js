@@ -1,4 +1,4 @@
-import { serializeLocalMedia } from './localMediaCodec.js';
+import { isLocalMediaRef, serializeLocalMedia } from './localMediaCodec.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 /**
  * Biblioteca de ambientes (várias sessões no localStorage).
@@ -11,10 +11,17 @@ import { mergeMeasureRevisions } from './measureConflicts.js';
 import { hydrateSession } from './session.js';
 import { STORAGE_KEY, LEGACY_SESSION_STORAGE_KEY, parseSessionFile } from './sessionFile.js';
 import { mergeSessionBodies } from './sessionMerge.js';
-import { normalizeProjectState } from './surveyProjects.js';
+import { listSurveyProjects } from './surveyProjects.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { t } from './i18n.js';
 import { WORK_NAME_MAX, clampSurveyText } from './textLimits.js';
+import {
+  loadDeletedSessionIds,
+  markSessionDeleted,
+  SYNC_DELETED_SESSIONS_KEY,
+  SYNC_PENDING_DELETIONS_KEY,
+  checkSessionDeletionState,
+} from './sessionSync.js';
 
 /**
  * Une medidas de um JSON importado na sessão atual (D-S4).
@@ -59,7 +66,7 @@ export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
  *   projectId?: string,
  *   projectName?: string,
  *   surveyProjectCount?: number,
- *   surveyProjects?: Array<{ id: string, name: string, kind: string, archived: boolean }>,
+ *   surveyProjects?: Array<{ id: string, name: string, kind: string, archived: boolean, status?:string, startedAt?:string, completedAt?:string, statusUpdatedAt?:string }>,
  * }} LibraryEntry
  *
  * @typedef {{
@@ -147,11 +154,15 @@ export function entryFromSession(session) {
   // Historical index projectId/projectName identify the work. workId/workName
   // are its portable snapshot, distinct from the session's surveyProjects.
   const measureCount = countFilledMeasures(session?.measures);
-  const surveyProjects = normalizeProjectState(session).surveyProjects.map((p) => ({
+  const surveyProjects = listSurveyProjects(session, { includeArchived: true }).map((p) => ({
     id: p.id,
     name: p.name,
     kind: p.kind,
     archived: p.archived === true,
+    status: p.status,
+    startedAt: p.startedAt,
+    completedAt: p.completedAt,
+    statusUpdatedAt: p.statusUpdatedAt,
   }));
   return {
     id: session.id,
@@ -167,8 +178,11 @@ export function entryFromSession(session) {
     measureCount,
     hasPhoto: Boolean(
       (Array.isArray(session.widePhotos) &&
-        session.widePhotos.some((p) => isSafeImageDataUrl(p?.dataUrl))) ||
-      isSafeImageDataUrl(session.widePhotoDataUrl)
+        session.widePhotos.some(
+          (p) => isSafeImageDataUrl(p?.dataUrl) || isLocalMediaRef(p?.dataUrl)
+        )) ||
+      isSafeImageDataUrl(session.widePhotoDataUrl) ||
+      isLocalMediaRef(session.widePhotoDataUrl)
     ),
   };
 }
@@ -372,6 +386,8 @@ function migrateLegacyToLibrary(store, sessionStore) {
   if (!parsed.ok) return { migrated: false, library: lib };
 
   const session = parsed.session;
+  if (!checkSessionDeletionState(local).ok) return { migrated: false, library: lib };
+  if (loadDeletedSessionIds(local).includes(session.id)) return { migrated: false, library: lib };
   const key = sessionStorageKey(session.id);
   try {
     local.setItem(key, serializeLocalMedia(session));
@@ -408,6 +424,8 @@ function migrateLegacyToLibrary(store, sessionStore) {
 export function loadSessionById(id, store) {
   const local = resolveStore(store);
   if (!local || !id) return null;
+  if (!checkSessionDeletionState(local).ok) return null;
+  if (loadDeletedSessionIds(local).includes(id)) return null;
   try {
     const raw = local.getItem(sessionStorageKey(id));
     if (!raw) return null;
@@ -513,6 +531,17 @@ export function stripSessionPhoto(session) {
  *          | { ok: false, error: string }}
  */
 export function writeSessionBody(local, key, session) {
+  // A write-only sink does not own an authority registry. Keep the legacy
+  // low-level contract by consulting the ambient registry in that case;
+  // an actual Storage reader that throws still fails closed.
+  const authorityStore = typeof local?.getItem === 'function' ? local : undefined;
+  const state = checkSessionDeletionState(authorityStore);
+  if (!state.ok) return { ok: false, error: state.error };
+  if (session?.id && loadDeletedSessionIds(authorityStore).includes(session.id))
+    return {
+      ok: false,
+      error: 'Este cômodo foi excluído; o writer não pode recriar a identidade.',
+    };
   try {
     local.setItem(key, serializeLocalMedia(session));
     return { ok: true, session, photoStripped: false };
@@ -589,6 +618,13 @@ function writeSessionToLibrary(session, store, opts = {}) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível.' };
   if (!session?.id) return { ok: false, error: 'Sessão sem id.' };
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) return { ok: false, error: state.error };
+  if (loadDeletedSessionIds(local).includes(session.id))
+    return {
+      ok: false,
+      error: 'Este cômodo foi excluído. Recupere o rascunho como um novo ambiente.',
+    };
 
   let toWrite = session;
   if (opts.mergeExisting !== false) {
@@ -602,16 +638,28 @@ function writeSessionToLibrary(session, store, opts = {}) {
       };
     }
     if (existing && existing.id === session.id) {
-      const merged = mergeSessionBodies(existing, session, {
-        preferOnTie: 'other',
-        preferFields: 'other',
-        trackMeasureConflicts: false,
-      });
-      toWrite = merged.session;
+      try {
+        const merged = mergeSessionBodies(existing, session, {
+          preferOnTie: 'other',
+          preferFields: 'other',
+          trackMeasureConflicts: false,
+        });
+        toWrite = merged.session;
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Conflito de dados impediu a mesclagem segura deste cômodo.',
+        };
+      }
     }
   }
 
   const bodyKey = sessionStorageKey(session.id);
+  const previousBody = local.getItem(bodyKey);
+  const previousMirror = local.getItem(STORAGE_KEY);
   const workEntry = loadLibrary(local).entries.find((e) => e.id === session.id);
   if (workEntry && opts.preserveExistingProject !== false) {
     toWrite = {
@@ -664,7 +712,20 @@ function writeSessionToLibrary(session, store, opts = {}) {
     projects: lib.projects || [],
   };
   const saved = saveLibrary(next, local);
-  if (!saved.ok) return { ok: false, error: saved.error };
+  if (!saved.ok) {
+    for (const [key, value] of [
+      [bodyKey, previousBody],
+      [STORAGE_KEY, previousMirror],
+    ]) {
+      try {
+        if (value === null) local.removeItem(key);
+        else local.setItem(key, value);
+      } catch {
+        /* Report failure; retain memory and available previous data. */
+      }
+    }
+    return { ok: false, error: saved.error };
+  }
 
   /** @type {{ ok: true, library: SessionLibrary, session: import('./session.js').Session, warning?: string }} */
   const out = { ok: true, library: next, session: savedSession };
@@ -848,12 +909,16 @@ export function reconcileLibraryFromStorage(stores = {}, opts = {}) {
       if (localSess && localSess.id === remote.id) {
         // base = cópia desta aba; other = storage (outra aba gravou)
         // preferStep base = mantém etapa aberta nesta aba; medidas: other no empate
-        merge = mergeSessionBodies(localSess, remote, {
-          preferOnTie: 'other',
-          preferStep: 'base',
-          preferFields: opts.preferLocalFields ? 'base' : 'other',
-        });
-        session = merge.session;
+        try {
+          merge = mergeSessionBodies(localSess, remote, {
+            preferOnTie: 'other',
+            preferStep: 'base',
+            preferFields: opts.preferLocalFields ? 'base' : 'other',
+          });
+          session = merge.session;
+        } catch {
+          session = localSess;
+        }
       } else {
         session = remote;
       }
@@ -926,6 +991,10 @@ export function renameLibraryEntry(id, title, store) {
 export function setLibraryEntryProject(id, projectId, projectName, store) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) return { ...lib, ok: false, error: state.error };
+  if (!local || loadDeletedSessionIds(local).includes(id))
+    return { ...lib, ok: false, error: 'Cômodo excluído ou armazenamento indisponível.' };
   const pid = typeof projectId === 'string' ? projectId.trim() : '';
   const pname = typeof projectName === 'string' ? clampSurveyText(projectName, WORK_NAME_MAX) : '';
   const now = new Date().toISOString();
@@ -965,7 +1034,39 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
     else projects.push({ id: pid, name });
   }
   const next = { ...lib, entries, projects };
-  saveLibrary(next, local);
+  const bodyKey = sessionStorageKey(id);
+  const before = [bodyKey, LIBRARY_KEY, STORAGE_KEY].map((key) => [key, local.getItem(key)]);
+  const body = loadSessionById(id, local);
+  try {
+    if (body) {
+      const wrote = writeSessionBody(local, bodyKey, {
+        ...body,
+        workId: pid || null,
+        workName: pname || (pid ? projects.find((p) => p.id === pid)?.name || pid : ''),
+      });
+      if (!wrote.ok) throw new Error(wrote.error);
+      if (lib.activeId === id) {
+        const mirror = writeSessionBody(local, STORAGE_KEY, leanMirrorSession(wrote.session));
+        if (!mirror.ok) throw new Error(mirror.error);
+      }
+    } else if (local.getItem(bodyKey))
+      throw new Error('Corpo do cômodo ilegível. Nenhum vínculo foi alterado.');
+    const saved = saveLibrary(next, local);
+    if (!saved.ok) throw new Error(saved.error);
+  } catch (cause) {
+    for (const [key, value] of before)
+      try {
+        if (value === null) local.removeItem(key);
+        else local.setItem(key, value);
+      } catch {
+        /* Keep remaining evidence and report incomplete commit. */
+      }
+    return {
+      ...loadLibrary(local),
+      ok: false,
+      error: cause instanceof Error ? cause.message : 'Falha ao mover o cômodo.',
+    };
+  }
   return next;
 }
 
@@ -1037,24 +1138,44 @@ export function deleteLibraryProject(projectId, store) {
 export function deleteSessionFromLibrary(id, store) {
   const local = resolveStore(store);
   if (!local) return { ok: false, error: 'localStorage indisponível.', library: loadLibrary() };
-  try {
-    local.removeItem(sessionStorageKey(id));
-  } catch {
-    /* ignore */
-  }
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) return { ok: false, error: state.error, library: loadLibrary(local) };
   const lib = loadLibrary(local);
   const entries = lib.entries.filter((e) => e.id !== id);
   const activeId = lib.activeId === id ? entries[0]?.id || null : lib.activeId;
   const next = { ...lib, activeId, entries };
-  saveLibrary(next, local);
-  if (activeId) {
-    setActiveSessionId(activeId, local);
-  } else {
-    try {
-      local.removeItem(STORAGE_KEY);
-    } catch {
-      /* ignore */
+  const keys = [
+    sessionStorageKey(id),
+    LIBRARY_KEY,
+    STORAGE_KEY,
+    SYNC_DELETED_SESSIONS_KEY,
+    SYNC_PENDING_DELETIONS_KEY,
+  ];
+  const before = keys.map((key) => [key, local.getItem(key)]);
+  try {
+    if (!markSessionDeleted(id, local).ok)
+      throw new Error('Não foi possível registrar a intenção de exclusão.');
+    const saved = saveLibrary(next, local);
+    if (!saved.ok) throw new Error(saved.error);
+    local.removeItem(sessionStorageKey(id));
+    if (local.getItem(sessionStorageKey(id)) !== null)
+      throw new Error('O corpo do cômodo não foi excluído.');
+    if (activeId) setActiveSessionId(activeId, local);
+    else local.removeItem(STORAGE_KEY);
+  } catch (cause) {
+    for (const [key, value] of before) {
+      try {
+        if (value === null) local.removeItem(key);
+        else local.setItem(key, value);
+      } catch {
+        /* Preserve remaining evidence; never report a partial delete as success. */
+      }
     }
+    return {
+      ok: false,
+      error: cause instanceof Error ? cause.message : 'Falha ao excluir o cômodo.',
+      library: loadLibrary(local),
+    };
   }
   return { ok: true, library: next };
 }
@@ -1147,6 +1268,16 @@ export function reindexOrphanSessionBodies(store) {
     };
   }
   const before = loadLibrary(local);
+  const deletionState = checkSessionDeletionState(local);
+  if (!deletionState.ok)
+    return {
+      ok: false,
+      library: before,
+      reindexed: 0,
+      removed: 0,
+      repairedIds: 0,
+      error: deletionState.error,
+    };
 
   /** @type {Map<string, LibraryEntry>} */
   const byId = new Map();
@@ -1155,6 +1286,10 @@ export function reindexOrphanSessionBodies(store) {
 
   for (const entry of before.entries || []) {
     if (!entry?.id) continue;
+    if (loadDeletedSessionIds(local).includes(entry.id)) {
+      removed += 1;
+      continue;
+    }
     const raw = local.getItem(sessionStorageKey(entry.id));
     if (!raw) {
       removed += 1;
@@ -1172,7 +1307,7 @@ export function reindexOrphanSessionBodies(store) {
       try {
         local.setItem(
           sessionStorageKey(entry.id),
-          JSON.stringify({
+          serializeLocalMedia({
             format: 'asbuildo-session-v1',
             app: 'asbuildo',
             session: sess,
@@ -1205,7 +1340,7 @@ export function reindexOrphanSessionBodies(store) {
     const key = local.key(i);
     if (!key || !key.startsWith(SESSION_PREFIX)) continue;
     const id = key.slice(SESSION_PREFIX.length);
-    if (!id || byId.has(id)) continue;
+    if (!id || byId.has(id) || loadDeletedSessionIds(local).includes(id)) continue;
     const raw = local.getItem(key);
     if (!raw) continue;
     const parsed = parseSessionFile(raw);
@@ -1217,7 +1352,7 @@ export function reindexOrphanSessionBodies(store) {
       try {
         local.setItem(
           key,
-          JSON.stringify({
+          serializeLocalMedia({
             format: 'asbuildo-session-v1',
             app: 'asbuildo',
             session: sess,

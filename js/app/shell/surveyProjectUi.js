@@ -3,7 +3,11 @@ import {
   activeSurveyProject,
   addSurveyProject,
   archiveSurveyProject,
-  beginSurveyProject,
+  completeSurveyProject,
+  isRealSurveyProject,
+  listSurveyProjects,
+  projectLifecycleStatus,
+  reopenSurveyProject,
   selectSurveyProject,
   restoreSurveyProject,
   updateSurveyProject,
@@ -140,7 +144,10 @@ export function createSurveyProjectUi(api) {
       )
       .join('');
   function commit(next, focus, redraw = true) {
-    api.intakeDraft.persistIntakeDraftNow();
+    if (api.prepareLeaveMeasure?.().blocked) return false;
+    const draft = api.intakeDraft.persistIntakeDraftNow();
+    if (draft?.ok === false) return false;
+    const previous = store.getState();
     store.setState({
       session: next,
       stepIndex: 0,
@@ -149,13 +156,18 @@ export function createSurveyProjectUi(api) {
       proActiveCreationQueue: null,
     });
     const result = api.persist();
+    if (!result?.ok) {
+      store.setState(previous);
+      if ($('survey-project-message'))
+        $('survey-project-message').textContent = tr(
+          'Não foi possível salvar. Exporte um backup antes de sair.'
+        );
+      return false;
+    }
     if (redraw) renderSurveyProjects();
     api.updateAppChrome();
-    if (!result.ok)
-      $('survey-project-message').textContent = tr(
-        'Não foi possível salvar. Exporte um backup antes de sair.'
-      );
     if (focus && redraw) $(focus)?.focus();
+    return true;
   }
   function renderSurveyProjects() {
     const host = $('survey-project-panel');
@@ -163,13 +175,10 @@ export function createSurveyProjectUi(api) {
     const session = getSession(),
       p = activeSurveyProject(session),
       steps = projectSteps(session);
-    const projects = session.surveyProjects || [p];
+    const projects = listSurveyProjects(session, { includeArchived: true });
     const live = projects.filter((row) => !row.archived);
-    const firstSetup =
-      p.kind === 'room' && live.length === 1 && !projects.some((row) => row.archived);
-    const focusedKinds = Object.fromEntries(
-      Object.entries(PROJECT_KINDS).filter(([key]) => key !== 'room')
-    );
+    const hasProject = isRealSurveyProject(session, p);
+    const hasWhole = projects.some((row) => row.id === 'whole');
     const shared = Object.entries(session.measures || {}).filter(
       ([id]) => !id.startsWith('target_')
     );
@@ -195,13 +204,9 @@ export function createSurveyProjectUi(api) {
       'survey-project-objective-help',
       tr('Sobre o objetivo'),
       esc(
-        firstSetup
-          ? tr(
-              'Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.'
-            )
-          : tr(
-              'O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.'
-            )
+        tr(
+          'O objetivo é definido ao criar o projeto. Abrir um projeto retoma o mesmo registro e suas medidas.'
+        )
       )
     );
     const openingsHelp = infoTipPair(
@@ -232,10 +237,19 @@ export function createSurveyProjectUi(api) {
         const kind = showKind
           ? `<span class="survey-project-roster-kind">${esc(kindLabel)}</span>`
           : '';
+        const status = projectLifecycleStatus(session, row);
+        const statusLabel = tr(
+          status === 'completed'
+            ? 'Concluído'
+            : status === 'in_progress'
+              ? 'Em andamento'
+              : 'Iniciado'
+        );
+        const statusHtml = `<span class="survey-project-status" data-status="${esc(status)}">${esc(statusLabel)}</span>`;
         const main =
           row.id === p.id
-            ? `<div class="survey-project-roster-main" aria-current="true"><p class="survey-project-roster-name">${label}</p>${kind}</div>`
-            : `<button type="button" class="survey-project-roster-main survey-project-open" data-project-id="${esc(row.id)}"><span class="survey-project-roster-name">${label}</span>${kind}</button>`;
+            ? `<div class="survey-project-roster-main" aria-current="true"><p class="survey-project-roster-name">${label}</p>${kind}${statusHtml}</div>`
+            : `<button type="button" class="survey-project-roster-main survey-project-open" data-project-id="${esc(row.id)}"><span class="survey-project-roster-name">${label}</span>${kind}${statusHtml}</button>`;
         const archive =
           row.id !== 'whole' && !row.archived
             ? `<button type="button" class="secondary survey-project-archive-one" data-project-id="${esc(row.id)}">${tr('Arquivar')}</button>`
@@ -243,32 +257,33 @@ export function createSurveyProjectUi(api) {
         const restore = row.archived
           ? `<button type="button" class="secondary survey-project-restore" data-project-id="${esc(row.id)}">${tr('Restaurar')}</button>`
           : '';
+        const lifecycle = row.archived
+          ? ''
+          : `<button type="button" class="secondary ${status === 'completed' ? 'survey-project-reopen' : 'survey-project-complete'}" data-project-id="${esc(row.id)}">${tr(status === 'completed' ? 'Reabrir' : 'Concluir')}</button>`;
         return `<div class="survey-project-roster-row${row.id === p.id ? ' is-active' : ''}${row.archived ? ' is-archived' : ''}" role="listitem">
           ${main}
-          <div class="survey-project-roster-actions">${archive}${restore}</div>
+          <div class="survey-project-roster-actions">${lifecycle}${archive}${restore}</div>
         </div>`;
       })
       .join('');
-    host.innerHTML = `<legend class="identity-legend">${tr('Projeto · o que vou levantar')}</legend>
+    host.innerHTML = `<legend class="identity-legend">${tr('Projetos deste local')}</legend>
       <div class="survey-project-roster" role="list" aria-label="${esc(tr('Projetos deste local'))}">
         <div class="heading-with-info survey-project-roster-head">
           <p class="survey-project-roster-title">${tr('Projetos deste local')}</p>
           ${organizeHelp.btn}
         </div>
         ${organizeHelp.panel}
-        ${roster}
+        ${roster || `<p class="help-rule survey-project-empty">${tr('Nenhum projeto iniciado neste local. Crie o primeiro projeto abaixo.')}</p>`}
       </div>
-      <select id="survey-project-select" hidden>${projectOptions}</select>
+      <select id="survey-project-select" hidden>${projectOptions || '<option value=""></option>'}</select>
+      <div class="survey-project-editor" ${hasProject ? '' : 'hidden'}>
+      <p class="survey-project-editor-heading">${tr('Projeto aberto')}: <strong>${esc(projectLabel(p))}</strong></p>
       <div class="label-with-info">
-        <label for="${firstSetup ? 'survey-project-objective' : 'survey-project-kind-readonly'}">${tr('Objetivo')}</label>
+        <label for="survey-project-kind-readonly">${tr('Objetivo')}</label>
         ${objectiveHelp.btn}
       </div>
       ${objectiveHelp.panel}
-      ${
-        firstSetup
-          ? `<select id="survey-project-objective">${options(PROJECT_KINDS, p.kind)}</select>`
-          : `<p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}</p>`
-      }
+      <p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}</p>
       <label for="survey-project-name">${tr('Nome do projeto')}</label>
       <input type="text" id="survey-project-name" maxlength="160" value="${esc(p.name)}" />
       <p class="help-rule" id="survey-project-point-summary">${esc(tr(PROJECT_KINDS[p.kind]))}${steps ? ` · ${steps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}` : tr(' · Usa o roteiro e o modo escolhidos abaixo.')}</p>
@@ -302,17 +317,24 @@ export function createSurveyProjectUi(api) {
         <button type="button" class="secondary" id="survey-project-reviewed">${tr('Conferi as medidas compartilhadas do local')}</button>`
           : ''
       }
-      <details id="survey-project-create"><summary>${tr('+ Novo projeto neste local')}</summary>
+      ${p.id !== 'whole' ? `<button type="button" class="secondary" id="survey-project-archive">${tr('Arquivar este projeto')}</button>` : ''}
+      </div>
+      <details id="survey-project-create" ${live.length ? '' : 'open'}><summary>${tr('+ Novo projeto neste local')}</summary>
+        <p class="help-rule">${tr('Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.')}</p>
         <label for="survey-project-kind">${tr('Objetivo')}</label>
-        <select id="survey-project-kind">${options(focusedKinds, 'niche')}</select>
+        <select id="survey-project-kind">${Object.entries(PROJECT_KINDS)
+          .map(
+            ([kind, label]) =>
+              `<option value="${esc(kind)}" ${kind === (hasWhole ? 'wall' : 'room') ? 'selected' : ''} ${kind === 'room' && hasWhole ? 'disabled' : ''}>${esc(tr(label))}${kind === 'room' && hasWhole ? ` — ${tr('já criado')}` : ''}</option>`
+          )
+          .join('')}</select>
         <label for="survey-project-new-name">${tr('Nome do novo projeto')}</label>
         <input type="text" id="survey-project-new-name" maxlength="160" placeholder="${tr('Ex.: Guarda-roupa da suíte')}" />
         <button type="button" id="survey-project-add">${tr('Criar projeto')}</button>
       </details>
-      ${p.id !== 'whole' ? `<button type="button" class="secondary" id="survey-project-archive">${tr('Arquivar este projeto')}</button>` : ''}
       <p id="survey-project-message" role="status" aria-live="polite"></p>`;
     const patch = (changes, focus) => {
-      commit(updateSurveyProject(getSession(), changes), focus, false);
+      if (!commit(updateSurveyProject(getSession(), changes), focus, false)) return;
       const saved = activeSurveyProject(getSession());
       if ($('survey-project-installation'))
         $('survey-project-installation').checked = saved.installationVerified;
@@ -322,6 +344,29 @@ export function createSurveyProjectUi(api) {
         '.survey-project-roster-row.is-active .survey-project-roster-name'
       );
       if (rosterName) rosterName.textContent = saved.name;
+      const headingName = host.querySelector('.survey-project-editor-heading strong');
+      if (headingName) headingName.textContent = saved.name;
+      const activeRow = host.querySelector('.survey-project-roster-row.is-active');
+      const status = projectLifecycleStatus(getSession(), saved);
+      const statusNode = activeRow?.querySelector('.survey-project-status');
+      if (statusNode) {
+        statusNode.setAttribute('data-status', status);
+        statusNode.textContent = tr(
+          status === 'completed'
+            ? 'Concluído'
+            : status === 'in_progress'
+              ? 'Em andamento'
+              : 'Iniciado'
+        );
+      }
+      const lifecycleButton = activeRow?.querySelector(
+        '.survey-project-complete, .survey-project-reopen'
+      );
+      if (lifecycleButton) {
+        lifecycleButton.classList.toggle('survey-project-complete', status !== 'completed');
+        lifecycleButton.classList.toggle('survey-project-reopen', status === 'completed');
+        lifecycleButton.textContent = tr(status === 'completed' ? 'Reabrir' : 'Concluir');
+      }
       if ($('survey-project-warnings'))
         $('survey-project-warnings').textContent = projectReviewWarnings(getSession()).join(' ');
       const currentSteps = projectSteps(getSession());
@@ -329,18 +374,6 @@ export function createSurveyProjectUi(api) {
         $('survey-project-point-summary').textContent =
           `${tr(PROJECT_KINDS[saved.kind])} · ${currentSteps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}`;
     };
-    $('survey-project-objective')?.addEventListener('change', (event) => {
-      const kind = /** @type {HTMLSelectElement} */ (event.target).value;
-      if (kind === 'room') return;
-      try {
-        commit(beginSurveyProject(getSession(), kind), 'survey-project-name');
-        api.renderIntake();
-        $('survey-project-name')?.focus();
-        $('survey-project-name')?.select();
-      } catch (e) {
-        $('survey-project-message').textContent = e.message;
-      }
-    });
     $('survey-project-kind')?.addEventListener('change', () => {
       const name = $('survey-project-new-name');
       const kind = $('survey-project-kind')?.value;
@@ -350,7 +383,7 @@ export function createSurveyProjectUi(api) {
       let next = getSession();
       const archived = next.surveyProjects.find((row) => row.id === id)?.archived;
       if (archived) next = restoreSurveyProject(next, id);
-      commit(selectSurveyProject(next, id), 'survey-project-name');
+      if (!commit(selectSurveyProject(next, id), 'survey-project-name')) return;
       api.renderIntake();
     };
     $('survey-project-select').onchange = (event) => {
@@ -360,10 +393,26 @@ export function createSurveyProjectUi(api) {
     host.querySelectorAll('.survey-project-open').forEach((btn) => {
       btn.addEventListener('click', () => openProject(btn.getAttribute('data-project-id')));
     });
+    host.querySelectorAll('.survey-project-complete, .survey-project-reopen').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        try {
+          const session = getSession();
+          const id = btn.getAttribute('data-project-id');
+          const change =
+            projectLifecycleStatus(session, id) === 'completed'
+              ? reopenSurveyProject
+              : completeSurveyProject;
+          if (commit(change(session, id))) api.renderIntake();
+        } catch (error) {
+          $('survey-project-message').textContent = tr(error.message);
+        }
+      })
+    );
     host.querySelectorAll('.survey-project-restore').forEach((btn) => {
       btn.addEventListener('click', () => {
         try {
-          commit(restoreSurveyProject(getSession(), btn.getAttribute('data-project-id')));
+          if (!commit(restoreSurveyProject(getSession(), btn.getAttribute('data-project-id'))))
+            return;
           api.renderIntake();
         } catch (e) {
           $('survey-project-message').textContent = e.message;
@@ -373,7 +422,8 @@ export function createSurveyProjectUi(api) {
     host.querySelectorAll('.survey-project-archive-one').forEach((btn) => {
       btn.addEventListener('click', () => {
         try {
-          commit(archiveSurveyProject(getSession(), btn.getAttribute('data-project-id')));
+          if (!commit(archiveSurveyProject(getSession(), btn.getAttribute('data-project-id'))))
+            return;
           api.renderIntake();
         } catch (e) {
           $('survey-project-message').textContent = e.message;
@@ -454,12 +504,15 @@ export function createSurveyProjectUi(api) {
       try {
         const kind = $('survey-project-kind').value;
         const typed = $('survey-project-new-name').value;
-        commit(
-          addSurveyProject(getSession(), {
-            name: typed.trim() || PROJECT_KINDS[kind],
-            kind,
-          })
-        );
+        if (
+          !commit(
+            addSurveyProject(getSession(), {
+              name: typed.trim() || PROJECT_KINDS[kind],
+              kind,
+            })
+          )
+        )
+          return;
         api.renderIntake();
         $('survey-project-select')?.focus();
       } catch (e) {
@@ -468,7 +521,8 @@ export function createSurveyProjectUi(api) {
     };
     $('survey-project-archive')?.addEventListener('click', () => {
       try {
-        commit(archiveSurveyProject(getSession(), activeSurveyProject(getSession()).id));
+        if (!commit(archiveSurveyProject(getSession(), activeSurveyProject(getSession()).id)))
+          return;
         api.renderIntake();
         $('survey-project-select')?.focus();
       } catch (e) {
@@ -479,7 +533,7 @@ export function createSurveyProjectUi(api) {
     if (kind) {
       kind.value = session.locationKind || 'room';
       kind.onchange = () => {
-        commit({ ...getSession(), locationKind: kind.value });
+        if (!commit({ ...getSession(), locationKind: kind.value })) return;
         api.renderIntake();
         kind.focus();
       };

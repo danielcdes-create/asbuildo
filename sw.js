@@ -2,7 +2,6 @@
  * Asbuildo — service worker offline-first, versionado pelo conteúdo da build.
  * Nunca cacheia /api/* (proxy xAI).
  */
-/* eslint-disable no-restricted-globals */
 importScripts('./sw-precache.js');
 
 const manifest = self.__ASBUILDO_PRECACHE;
@@ -16,14 +15,55 @@ if (
 }
 const CACHE_PREFIX = 'asbuildo-shell-';
 const CACHE = `${CACHE_PREFIX}${manifest.version}`;
-const PRECACHE = manifest.assets.map(
-  (asset) => new URL(asset, self.registration.scope).href
-);
+const PRECACHE = manifest.assets.map((asset) => new URL(asset, self.registration.scope).href);
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;
+const INSTALL_CONCURRENCY = 16;
+
+async function fetchVerifiedPrecacheAssets() {
+  const responses = new Array(PRECACHE.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < PRECACHE.length) {
+      const index = cursor;
+      cursor += 1;
+      const url = PRECACHE[index];
+      const response = await fetch(new Request(url, { cache: 'reload' }));
+      if (!response.ok) throw new Error('Asset PWA indisponível.');
+      const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer());
+      const actual = Array.from(new Uint8Array(digest), (value) =>
+        value.toString(16).padStart(2, '0')
+      ).join('');
+      if (actual !== manifest.integrity[manifest.assets[index]]) {
+        throw new Error('Asset PWA de outra build.');
+      }
+      responses[index] = response;
+    }
+  }
+  const poolSize = Math.min(INSTALL_CONCURRENCY, PRECACHE.length);
+  await Promise.all(Array.from({ length: poolSize }, () => worker()));
+  return responses;
+}
 
 self.addEventListener('install', (event) => {
-  // Instalação atômica: qualquer asset ausente impede ativar um shell parcial.
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)));
+  // Legacy manifests use addAll's atomic download. Generated manifests also
+  // verify every file before committing, rejecting stale or mixed deploys.
+  event.waitUntil(
+    (async () => {
+      try {
+        const cache = await caches.open(CACHE);
+        if (!manifest.integrity) {
+          await cache.addAll(PRECACHE);
+          return;
+        }
+        const responses = await fetchVerifiedPrecacheAssets();
+        // None of the network bytes can replace the active build during download.
+        await Promise.all(PRECACHE.map((url, index) => cache.put(url, responses[index])));
+      } catch (error) {
+        await caches.delete(CACHE).catch(() => {});
+        throw error;
+      }
+    })()
+  );
 });
 
 self.addEventListener('activate', (event) => {
@@ -41,74 +81,101 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+const pendingReadiness = new Map();
+let preparingUpdate = null;
+
+async function prepareAllClientsForUpdate() {
+  const clients = (
+    await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  ).filter((client) => client.url.startsWith(self.registration.scope));
+  const requestId = crypto.randomUUID();
+  let complete;
+  const ready = new Promise((resolve) => {
+    complete = resolve;
+  });
+  const remaining = new Set(clients.map((client) => client.id));
+  pendingReadiness.set(requestId, { remaining, complete, clients: new Set(remaining) });
+  const timeout = setTimeout(() => complete(false), 10000);
+  try {
+    for (const client of clients) client.postMessage({ type: 'PREPARE_UPDATE', requestId });
+    if (!clients.length) complete(true);
+    if (!(await ready)) {
+      for (const client of clients) client.postMessage({ type: 'UPDATE_DEFERRED', requestId });
+      return false;
+    }
+    const currentClients = (
+      await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    ).filter((client) => client.url.startsWith(self.registration.scope));
+    const originalIds = new Set(clients.map((client) => client.id));
+    if (
+      currentClients.length !== originalIds.size ||
+      currentClients.some((client) => !originalIds.has(client.id))
+    ) {
+      for (const client of clients) client.postMessage({ type: 'UPDATE_DEFERRED', requestId });
+      return false;
+    }
+    for (const client of clients) client.postMessage({ type: 'RELOAD_AFTER_UPDATE', requestId });
+    await self.skipWaiting();
+    return true;
+  } finally {
+    clearTimeout(timeout);
+    pendingReadiness.delete(requestId);
+  }
+}
+
 self.addEventListener('message', (event) => {
+  if (event.data?.type === 'UPDATE_READY') {
+    const pending = pendingReadiness.get(event.data.requestId);
+    if (!pending || !pending.clients.has(event.source?.id)) return;
+    if (event.data.ready !== true) {
+      pending.complete(false);
+      return;
+    }
+    pending.remaining.delete(event.source.id);
+    if (!pending.remaining.size) pending.complete(true);
+    return;
+  }
+  if (event.data?.type === 'REQUEST_UPDATE') {
+    if (!preparingUpdate) {
+      preparingUpdate = prepareAllClientsForUpdate().finally(() => {
+        preparingUpdate = null;
+      });
+    }
+    event.waitUntil(preparingUpdate);
+    return;
+  }
   if (event.data?.type === 'SKIP_WAITING') {
-    self.skipWaiting();
+    // Compatibility for an explicitly managed caller (including deployment
+    // probes). The application itself uses the per-client readiness handshake.
+    event.waitUntil(self.skipWaiting());
   }
 });
 
 async function navigationResponse(request) {
-  const cache = await caches.open(CACHE);
-  try {
-    const response = await fetch(request);
-    if (response?.ok && response.type === 'basic') {
-      let isHtml = false;
-      try {
-        const u = new URL(request.url);
-        const type = response.headers.get('content-type') || '';
-        isHtml =
-          type.includes('text/html') || u.pathname === '/' || u.pathname.endsWith('/index.html');
-      } catch {
-        isHtml = false;
-      }
-      if (isHtml) await cache.put(INDEX_URL, response.clone());
-    }
-    return response;
-  } catch {
-    return (
-      (await cache.match(request)) ||
-      (await cache.match(INDEX_URL)) ||
-      Response.error()
-    );
+  const target = new URL(request.url);
+  const scope = new URL(self.registration.scope);
+  if (target.pathname !== scope.pathname && target.pathname !== new URL(INDEX_URL).pathname) {
+    return staticResponse(request);
   }
-}
-
-/**
- * JS/CSS online = network-first (evita HTML novo + ESM velho enquanto o SW
- * espera "Atualizar"). Imagens/SVG continuam cache-first.
- * @param {URL} url
- */
-function isNetworkFirstStatic(url) {
-  const p = url.pathname;
-  return p.includes('/js/') || p.endsWith('.css') || p.endsWith('.mjs');
+  if (!(await caches.has(CACHE))) return fetch(request);
+  const cache = await caches.open(CACHE);
+  // HTML and its ESM graph belong to this installed build. A waiting update
+  // may only replace them together after its complete precache has installed.
+  return (await cache.match(INDEX_URL)) || Response.error();
 }
 
 async function staticResponse(request) {
+  if (!(await caches.has(CACHE))) return fetch(request);
   const cache = await caches.open(CACHE);
-  let url;
-  try {
-    url = new URL(request.url);
-  } catch {
-    url = null;
-  }
-  if (url && isNetworkFirstStatic(url)) {
-    try {
-      const response = await fetch(request);
-      if (response?.ok && response.type === 'basic') {
-        await cache.put(request, response.clone());
-      }
-      return response;
-    } catch {
-      return (await cache.match(request)) || Response.error();
-    }
-  }
-  const cached = await cache.match(request);
+  const cached = await cache.match(request, { ignoreSearch: true });
   if (cached) return cached;
-  const response = await fetch(request);
-  if (response?.ok && response.type === 'basic') {
-    await cache.put(request, response.clone());
-  }
-  return response;
+  // Never repair a missing build asset with bytes from another deploy.
+  // Requests outside the immutable build graph stay outside its cache.
+  const target = new URL(request.url);
+  target.search = '';
+  target.hash = '';
+  if (PRECACHE.includes(target.href)) return Response.error();
+  return fetch(request);
 }
 
 self.addEventListener('fetch', (event) => {
@@ -128,9 +195,5 @@ self.addEventListener('fetch', (event) => {
   // Same-origin static only
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    req.mode === 'navigate'
-      ? navigationResponse(req)
-      : staticResponse(req)
-  );
+  event.respondWith(req.mode === 'navigate' ? navigationResponse(req) : staticResponse(req));
 });

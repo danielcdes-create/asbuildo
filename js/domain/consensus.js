@@ -71,10 +71,18 @@ export function resolveSpreadToleranceMm(baseToleranceMm, instrument) {
  * @returns {number|null}
  */
 export function parseReadingMm(value, opts = {}) {
-  if (value === null || value === undefined || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.').trim());
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  let n;
+  if (typeof value === 'number') {
+    n = value;
+  } else {
+    const s = value.replace(',', '.').trim();
+    if (!s || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    n = Number(s);
+  }
   if (!Number.isFinite(n) || (!opts.allowNegative && n < 0)) return null;
-  return n;
+  return Object.is(n, -0) ? 0 : n;
 }
 
 /**
@@ -96,7 +104,9 @@ export function roundMm(n) {
 export function hasClearOutlier(sorted, outlierGapMm = DEFAULT_OUTLIER_GAP_MM) {
   if (!sorted || sorted.length !== 3) return false;
   const gap =
-    typeof outlierGapMm === 'number' && outlierGapMm >= 0 ? outlierGapMm : DEFAULT_OUTLIER_GAP_MM;
+    typeof outlierGapMm === 'number' && Number.isFinite(outlierGapMm) && outlierGapMm >= 0
+      ? outlierGapMm
+      : DEFAULT_OUTLIER_GAP_MM;
   const gapLow = sorted[1] - sorted[0];
   const gapHigh = sorted[2] - sorted[1];
   // Extremo baixo outlier: gap baixo grande e alto pequeno
@@ -116,7 +126,9 @@ export function hasClearOutlier(sorted, outlierGapMm = DEFAULT_OUTLIER_GAP_MM) {
  */
 export function computeTripleStats(a, b, c, opts = {}) {
   const outlierGapMm =
-    typeof opts.outlierGapMm === 'number' && opts.outlierGapMm >= 0
+    typeof opts.outlierGapMm === 'number' &&
+    Number.isFinite(opts.outlierGapMm) &&
+    opts.outlierGapMm >= 0
       ? opts.outlierGapMm
       : DEFAULT_OUTLIER_GAP_MM;
 

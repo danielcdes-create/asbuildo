@@ -9,6 +9,7 @@ import { GUIDE_STEPS } from './guide.js';
 import { PROFILES, MODULE_DEFS, QTY_UI, COUNTABLE_KINDS } from './profiles.js';
 import { MEASURE_ROLES } from './dimensions.js';
 import { guideEnFromPt } from './i18n-guide-en.js';
+import { systemText } from './uiSystemText.js';
 
 /** @typedef {'pt-BR'|'en-US'} UiLocale */
 
@@ -46,10 +47,107 @@ export function normalizeUiLocale(locale) {
 
 /** @type {Record<string, { 'pt-BR': string, 'en-US': string }>} */
 const STATIC_STRINGS = {
+  'library.newProject.nameRequired': {
+    'pt-BR': 'Informe o nome da obra (ex.: Casa Silva).',
+    'en-US': 'Enter the property name (e.g. Silva House).',
+  },
+  'library.newProject.placeholder': { 'pt-BR': 'Ex.: Casa Silva', 'en-US': 'E.g. Silva House' },
+  'library.newEnv.placeholder': { 'pt-BR': 'Ex.: Cozinha', 'en-US': 'E.g. Kitchen' },
+  'pwa.updateDeferred': {
+    'pt-BR': 'Atualização adiada. Salve as coletas e feche os editores em todas as abas.',
+    'en-US': 'Update deferred. Save measurements and close editors in every tab.',
+  },
+  'pwa.preparing': {
+    'pt-BR': 'Preparando atualização. A edição está pausada enquanto todas as abas confirmam.',
+    'en-US': 'Preparing update. Editing is paused while all tabs confirm.',
+  },
+  'library.msg.partialMedia': {
+    'pt-BR':
+      'Cômodo recuperado parcialmente: há arquivos de fotos ausentes ou não verificados. Confira as mídias e tente novamente antes de considerar a recuperação completa.',
+    'en-US':
+      'Room partially recovered: some photo files are missing or unverified. Check the media and retry before considering recovery complete.',
+  },
+  'sync.msg.partialMedia': {
+    'pt-BR':
+      'Sincronização parcial: os dados do cômodo foram tratados, mas ainda há arquivos de fotos pendentes ou não verificados. Confira as mídias e tente novamente.',
+    'en-US':
+      'Partial sync: room data was processed, but photo files are still pending or unverified. Check the media and retry.',
+  },
+  'ai.apply.storageFailed': {
+    'pt-BR':
+      'Não foi possível gravar a sugestão. Nada foi aplicado; a proposta continua disponível para tentar novamente.',
+    'en-US':
+      'The suggestion could not be saved. Nothing was applied; the proposal remains available to retry.',
+  },
+  'privacy.clearPartial': {
+    'pt-BR':
+      'Limpeza incompleta. Foram removidas {keys} chaves e {caches} caches, mas alguns dados permanecem. A biblioteca foi conferida com os dados retidos; rascunhos apagados não foram regravados. Tente novamente antes de considerar a exclusão concluída.',
+    'en-US':
+      'Cleanup is incomplete. {keys} keys and {caches} caches were removed, but some data remains. The library was reconciled with retained data; deleted drafts were not rewritten. Retry before considering deletion complete.',
+  },
+  'library.msg.saveFailed': {
+    'pt-BR':
+      'Não foi possível gravar a mudança de obra. O vínculo anterior foi mantido; tente novamente.',
+    'en-US': 'The work-site change could not be saved. The previous link was kept; retry.',
+  },
+  'review.description': { 'pt-BR': 'Descrição:', 'en-US': 'Description:' },
+  'review.pendencies': { 'pt-BR': 'Pendências', 'en-US': 'Pending items' },
+  'review.newRevision': { 'pt-BR': 'Nova versão do levantamento', 'en-US': 'New survey revision' },
+  'review.criteria': {
+    'pt-BR': 'Critérios de coleta e verificação',
+    'en-US': 'Acquisition and verification criteria',
+  },
+  'review.acquisition': {
+    'pt-BR': 'Coleta: tolerância de {tol} mm ({instrument}).',
+    'en-US': 'Acquisition: tolerance {tol} mm ({instrument}).',
+  },
+  'review.legacyCriterion': {
+    'pt-BR': 'Verificação técnica: critério legado de {tol} mm; não é tolerância universal.',
+    'en-US':
+      'Technical verification: legacy criterion {tol} mm; this is not a universal tolerance.',
+  },
+  'review.repeatFail': {
+    'pt-BR':
+      'Spread {spread} mm — recolete entre os mesmos pontos ou revise uma exceção com restrição. A aceitação da coleta não aprova a verificação técnica.',
+    'en-US':
+      'Spread {spread} mm — repeat between the same points or review a restricted exception. Accepted acquisition does not approve technical verification.',
+  },
+  'review.repeatPass': {
+    'pt-BR': 'Spread {spread} mm dentro do critério de repetição.',
+    'en-US': 'Spread {spread} mm within the repeat criterion.',
+  },
+  'review.repeatInsufficient': {
+    'pt-BR': 'Dados insuficientes para verificar a repetição.',
+    'en-US': 'Insufficient data to verify repetition.',
+  },
+  'review.emptyCollection': {
+    'pt-BR': 'Nenhuma medida coletada — adicione os pontos ou paredes antes da revisão final.',
+    'en-US': 'No measurements collected — add points or walls before final review.',
+  },
+  'review.completeCollection': {
+    'pt-BR': 'Nenhuma pendência — coleta completa para exportação final.',
+    'en-US': 'No pending items — acquisition complete for final export.',
+  },
+  'review.pendingCount': { 'pt-BR': '{count} pendências', 'en-US': '{count} pending items' },
+  'review.pendingCountOne': { 'pt-BR': '{count} pendência', 'en-US': '{count} pending item' },
+  'review.seeAllPending': {
+    'pt-BR': 'Ver todas as {count} pendências ↓',
+    'en-US': 'See all {count} pending items ↓',
+  },
+  'review.surveyorMissing': {
+    'pt-BR': 'Responsável vazio — preencha “Seu nome” no Escopo para conferência entre visitas.',
+    'en-US': 'Surveyor missing — fill in “Your name” in Scope for comparison between visits.',
+  },
+  'review.backupReminder': {
+    'pt-BR':
+      'Seus {count} ambientes existem só neste navegador — limpar os dados do site os apaga. Baixe um backup em Ajustes → Central de recuperação.',
+    'en-US':
+      'Your {count} rooms exist only in this browser — clearing site data deletes them. Download a backup in Settings → Recovery center.',
+  },
   'badge.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
   'badge.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
   'badge.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
-  'heading.home': { 'pt-BR': 'Projetos e cômodos', 'en-US': 'Projects and rooms' },
+  'heading.home': { 'pt-BR': 'Obras e cômodos', 'en-US': 'Properties and rooms' },
   'heading.intake': { 'pt-BR': '1 · Escopo', 'en-US': '1 · Scope' },
   'heading.guide': { 'pt-BR': '2 · Medir', 'en-US': '2 · Measure' },
   'heading.review': { 'pt-BR': '3 · Revisar', 'en-US': '3 · Review' },
@@ -507,15 +605,15 @@ const STATIC_STRINGS = {
   },
   'library.btn.openAria': {
     'pt-BR': 'Abrir ambiente {title}',
-    'en-US': 'Open environment {title}',
+    'en-US': 'Open room {title}',
   },
   'library.btn.renameAria': {
     'pt-BR': 'Renomear na lista',
-    'en-US': 'Rename in list',
+    'en-US': 'Rename room',
   },
   'library.btn.deleteAria': {
     'pt-BR': 'Apagar ambiente da biblioteca',
-    'en-US': 'Delete environment from library',
+    'en-US': 'Delete room',
   },
   'library.prompt.rename': {
     'pt-BR': 'Nome do ambiente (só na lista):',
@@ -1298,7 +1396,7 @@ const STATIC_STRINGS = {
   'chrome.settings': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
   'chrome.settingsOpen': { 'pt-BR': 'Abrir ajustes', 'en-US': 'Open settings' },
   'chrome.settingsBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
-  'chrome.homeOpen': { 'pt-BR': 'Ver projetos e cômodos', 'en-US': 'View projects and rooms' },
+  'chrome.homeOpen': { 'pt-BR': 'Ver obras e cômodos', 'en-US': 'View properties and rooms' },
   'chrome.homeBack': { 'pt-BR': '← Voltar', 'en-US': '← Back' },
   'chrome.help': { 'pt-BR': 'Ajuda', 'en-US': 'Help' },
   'chrome.noActiveEnv': { 'pt-BR': 'Sem ambiente', 'en-US': 'No room' },
@@ -1525,7 +1623,7 @@ const STATIC_STRINGS = {
   },
   'report.section.elements': {
     'pt-BR': '--- Elementos (L × P × A / C × L × A) ---',
-    'en-US': '--- Elements (L × W × H / L × W × H) ---',
+    'en-US': '--- Elements (W × D × H / L × W × H) ---',
   },
   'report.section.openingSquare': {
     'pt-BR': '--- Esquadro dos vãos (diagonais da abertura) ---',
@@ -1584,8 +1682,14 @@ const PROFILE_EN = {
   essential: { label: 'Essential (quick field)' },
   generic: { label: 'Generic room (any space)' },
   kitchen_service: { label: 'Kitchen / utility area' },
+  kitchen: { label: 'Kitchen (standalone)' },
+  laundry: { label: 'Laundry / utility room' },
   bathroom: { label: 'Bathroom / powder room' },
   living: { label: 'Living / bedroom / circulation' },
+  closet_office: { label: 'Closet / bedroom / home office' },
+  balcony: { label: 'Balcony / gourmet veranda' },
+  garage_storage: { label: 'Garage / storage / pantry' },
+  commercial: { label: 'Commercial space / office' },
   gypsum: { label: 'Ceiling drop / plaster' },
   window_treatments: { label: 'Curtains / blinds (project)' },
 };
@@ -1650,6 +1754,12 @@ const QTY_EN = {
   ac_unit: 'AC units',
   shaft: 'Shafts',
   panel: 'Electrical panels',
+  appliance_column: 'Oven columns',
+  washer: 'Washers / dryers',
+  hood: 'Range hoods',
+  railing: 'Railings',
+  stair: 'Under-stair openings',
+  shower_box: 'Shower boxes',
   table: 'Tables',
   rug: 'Rugs',
 };
@@ -1680,6 +1790,12 @@ const COUNTABLE_EN = {
   ac_unit: (n) => `AC unit ${n}`,
   shaft: (n) => `Shaft ${n}`,
   panel: (n) => `Electrical panel ${n}`,
+  appliance_column: (n) => `Oven column ${n}`,
+  washer: (n) => `Washer ${n}`,
+  hood: (n) => `Range hood ${n}`,
+  railing: (n) => `Railing ${n}`,
+  stair: (n) => `Under-stair opening ${n}`,
+  shower_box: (n) => `Shower box ${n}`,
   table: (n) => `Table ${n}`,
   rug: (n) => `Rug ${n}`,
 };
@@ -1690,7 +1806,9 @@ const COUNTABLE_EN = {
  */
 function interpolate(template, params = {}) {
   return String(template).replace(/\{(\w+)\}/g, (_, k) =>
-    params[k] != null ? String(params[k]) : `{${k}}`
+    Object.prototype.hasOwnProperty.call(params, k) && params[k] != null
+      ? String(params[k])
+      : `{${k}}`
   );
 }
 
@@ -1831,6 +1949,9 @@ export function t(key, locale, params) {
 export function applyChromeI18n(root, locale) {
   const elRoot = root || (typeof document !== 'undefined' ? document : null);
   if (!elRoot || typeof elRoot.querySelectorAll !== 'function') return 0;
+  elRoot.querySelectorAll('[data-system-text]').forEach((element) => {
+    element.textContent = systemText(element.getAttribute('data-system-text') || '', locale);
+  });
   const loc = normalizeUiLocale(locale);
   // I18N-RT: sincroniza lang do documento com a UI.
   const doc =

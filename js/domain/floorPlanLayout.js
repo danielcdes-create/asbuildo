@@ -34,7 +34,12 @@
 import { listWallSlots } from './perimeter.js';
 import { displayMeasureTitle } from './sessionMeasures.js';
 import { wallNumberFromHostId } from './surveyDocument.js';
-import { activeSurveyProject, isFocusedProject } from './surveyProjects.js';
+import { activeSurveyProject, isFocusedProject, projectMeasureId } from './surveyProjects.js';
+import {
+  publishableMeasure,
+  withPublicationMeasures,
+  measureConflictFor,
+} from './measureAvailability.js';
 import {
   BACK_DEPTH_PLACES,
   DEPTH_STATIONS,
@@ -198,7 +203,7 @@ function buildWallSegments(wallsInOrder, points) {
  * @returns {number|null}
  */
 export function asBuiltMmOf(session, id) {
-  const measure = session?.measures?.[id];
+  const measure = publishableMeasure(session, id);
   if (!measure) return null;
   if (measure.notApplicable || measure.status === 'absent' || measure.needsRecollect) return null;
   return measure.asBuiltMm != null && Number.isFinite(measure.asBuiltMm) ? measure.asBuiltMm : null;
@@ -452,7 +457,20 @@ function buildPartialWallLayout(slots) {
  * @returns {FloorPlanLayout}
  */
 export function buildFloorPlanLayout(session) {
+  session = withPublicationMeasures(session);
   if (session != null && isFocusedProject(session)) {
+    const project = activeSurveyProject(session);
+    const envelopeFields = [...WIDTH_STATIONS, ...DEPTH_STATIONS, ...BACK_DEPTH_PLACES];
+    if (
+      envelopeFields.some(({ field }) =>
+        measureConflictFor(session, projectMeasureId(project, field))
+      )
+    )
+      return {
+        ok: false,
+        reason: 'Conflito nas medidas do envelope; resolva as versões antes de publicar a planta.',
+        wallCount: 0,
+      };
     return buildEnvelopePlanLayout(resolveProjectEnvelope(session));
   }
   const slots = listWallSlots(session);
@@ -463,7 +481,7 @@ export function buildFloorPlanLayout(session) {
     const fourFinite = [s1, s2, s3, s4].every(
       (slot) => typeof slot.mm === 'number' && Number.isFinite(slot.mm)
     );
-    if (fourFinite) {
+    if (fourFinite && s1.mm != null && s2.mm != null && s3.mm != null && s4.mm != null) {
       const d13 = Math.abs(s1.mm - s3.mm);
       const d24 = Math.abs(s2.mm - s4.mm);
       const fitErrorMm = Math.round((d13 + d24) * 10) / 10;
@@ -559,15 +577,13 @@ function averageOf(a, b) {
  * @returns {{ id: string, title: string, mm: number, notes: string }[]}
  */
 export function listUnpositionedOpenings(session, measureSteps) {
-  const measures = session?.measures || {};
   const steps = Array.isArray(measureSteps) ? measureSteps : [];
   /** @type {{ id: string, title: string, mm: number, notes: string }[]} */
   const out = [];
   for (const step of steps) {
     if (!/^(door|window|pillar)_\d+_width$/.test(step?.id || '')) continue;
-    const entry = measures[step.id];
-    if (!entry || entry.notApplicable || entry.status === 'absent') continue;
-    if (entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
+    const entry = publishableMeasure(session, step.id);
+    if (!entry || entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
     if (wallNumberFromHostId(entry.hostWallId)) continue;
     out.push({
       id: step.id,
@@ -586,28 +602,26 @@ export function listUnpositionedOpenings(session, measureSteps) {
  * @returns {{ id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[]}
  */
 export function listPositionedOpenings(session, measureSteps) {
-  const measures = session?.measures || {};
   const steps = Array.isArray(measureSteps) ? measureSteps : [];
   /** @type {{ id: string, title: string, mm: number, wallN: number, offsetMm: number|null, kind: string }[]} */
   const out = [];
   for (const step of steps) {
     const m = /^(door|window|pillar)_(\d+)_width$/.exec(step?.id || '');
     if (!m) continue;
-    const entry = measures[step.id];
-    if (!entry || entry.notApplicable || entry.status === 'absent') continue;
-    if (entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
+    const entry = publishableMeasure(session, step.id);
+    if (!entry || entry.asBuiltMm == null || !Number.isFinite(entry.asBuiltMm)) continue;
     const wallN = wallNumberFromHostId(entry.hostWallId);
     if (!wallN) continue;
     const n = m[2];
     const kind = m[1];
     const offsetId = kind === 'pillar' ? `pillar_${n}_to_wall_a` : `${kind}_${n}_to_corner`;
-    const offset = measures[offsetId]?.asBuiltMm;
+    const offset = publishableMeasure(session, offsetId)?.asBuiltMm;
     out.push({
       id: step.id,
       title: displayMeasureTitle(step, entry),
       mm: entry.asBuiltMm,
       wallN,
-      offsetMm: Number.isFinite(offset) ? offset : null,
+      offsetMm: typeof offset === 'number' && Number.isFinite(offset) ? offset : null,
       kind,
     });
   }

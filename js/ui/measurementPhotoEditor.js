@@ -21,6 +21,12 @@ const svgNode = (tag, attrs = {}) => {
   return node;
 };
 const copy = (value) => JSON.parse(JSON.stringify(value));
+const cssEscape = (value) => {
+  const str = String(value ?? '');
+  return typeof globalThis.CSS?.escape === 'function'
+    ? globalThis.CSS.escape(str)
+    : str.replace(/["\\]/g, '\\$&');
+};
 
 /** @param {{photoId:string,getSession:Function,controller:any,opener?:any,onClose?:Function,onGenerate?:Function|null,onCorrectMeasure?:Function|null,onDownload?:Function|null,onCompose?:Function|null,onBuildBackup?:Function|null}} options */
 export async function openMeasurementPhotoEditor({
@@ -55,23 +61,27 @@ export async function openMeasurementPhotoEditor({
   const undo = [],
     redo = [];
   let view = null,
-    viewportGesture = null;
+    viewportGesture = null,
+    childOverlayEditor = null;
   const pointers = new Map();
   function startViewportGesture() {
     gesture = null;
-    const asset = current().measurementPhotoAssets[baseId];
+    const asset = current().measurementPhotoAssets?.[baseId];
+    const ctm = svg.getScreenCTM();
+    if (!asset || !ctm) return;
     viewportGesture = {
       view: (view || `0 0 ${asset.width} ${asset.height}`).split(' ').map(Number),
       points: [...pointers.values()],
-      inverse: svg.getScreenCTM().inverse(),
+      inverse: ctm.inverse(),
     };
   }
   function moveViewport() {
     const initial = viewportGesture,
       points = [...pointers.values()];
     if (!initial || points.length !== initial.points.length) return;
-    const asset = current().measurementPhotoAssets[baseId],
-      [x, y, w] = initial.view;
+    const asset = current().measurementPhotoAssets?.[baseId];
+    if (!asset) return;
+    const [x, y, w] = initial.view;
     const middle = (ps) => ({
       x: ps.reduce((sum, p) => sum + p.x, 0) / ps.length,
       y: ps.reduce((sum, p) => sum + p.y, 0) / ps.length,
@@ -139,7 +149,7 @@ export async function openMeasurementPhotoEditor({
     try {
       return await action();
     } catch (error) {
-      if (!closed) status.textContent = tr(error.message);
+      if (!closed) status.textContent = tr(error instanceof Error ? error.message : String(error));
     } finally {
       busy = false;
       if (!closed) render();
@@ -236,7 +246,7 @@ export async function openMeasurementPhotoEditor({
     const overlayUrl = URL.createObjectURL(asset.blob),
       originalUrl = original?.blob ? URL.createObjectURL(original.blob) : null;
     try {
-      await openPhotoOverlayEditor({
+      childOverlayEditor = await openPhotoOverlayEditor({
         imageId: baseId,
         src: overlayUrl,
         originalSrc: originalUrl,
@@ -246,12 +256,14 @@ export async function openMeasurementPhotoEditor({
         saveSession: controller.save,
         writerId: controller.writerId,
         onClose: () => {
+          childOverlayEditor = null;
           URL.revokeObjectURL(overlayUrl);
           if (originalUrl) URL.revokeObjectURL(originalUrl);
-          render();
+          if (!closed) render();
         },
       });
     } catch (error) {
+      childOverlayEditor = null;
       URL.revokeObjectURL(overlayUrl);
       if (originalUrl) URL.revokeObjectURL(originalUrl);
       throw error;
@@ -621,17 +633,31 @@ export async function openMeasurementPhotoEditor({
     } else close();
   });
   function close(force = false) {
+    if (closed) return;
     if (busy && !generating && !force) {
       status.textContent = tr('Aguarde a gravação antes de fechar.');
       return;
     }
     closed = true;
     gesture = null;
+    if (childOverlayEditor) {
+      const child = childOverlayEditor;
+      childOverlayEditor = null;
+      try {
+        child.close(true);
+      } catch {
+        /* ignore */
+      }
+    }
     if (url) URL.revokeObjectURL(url);
     if (saveLink.href.startsWith('blob:')) URL.revokeObjectURL(saveLink.href);
-    dialog.close();
+    try {
+      if (dialog.open) dialog.close();
+    } catch {
+      /* ignore */
+    }
     dialog.remove();
-    opener?.focus({ preventScroll: true });
+    opener?.focus?.({ preventScroll: true });
     onClose();
   }
   function selectNextUnusedMeasure() {
@@ -653,8 +679,9 @@ export async function openMeasurementPhotoEditor({
     const dimension = selected ? session.photoDimensions[selected] : null;
     const placement = dimension?.placementsByBaseId[baseId];
     const hasMeasures = [...selector.options].some((option) => option.value);
-    const asset = session.measurementPhotoAssets[baseId];
-    const positioned = placement && linearDimensionGeometry(placement, asset.width, asset.height);
+    const asset = session.measurementPhotoAssets?.[baseId];
+    const positioned =
+      asset && placement && linearDimensionGeometry(placement, asset.width, asset.height);
     const presentation = dimension ? dimensionPresentation(session, dimension, baseId) : null;
     const live = Object.values(session.photoDimensions).filter(
       (d) => d.photoId === photoId && !d.deleted
@@ -772,7 +799,12 @@ export async function openMeasurementPhotoEditor({
       (d) => !d.deleted && d.photoId === photoId
     );
     if (!dimensions.some((d) => d.id === selected)) selected = dimensions[0]?.id || null;
-    const asset = session.measurementPhotoAssets[baseId];
+    const asset = session.measurementPhotoAssets?.[baseId];
+    if (!asset) {
+      svg.replaceChildren();
+      updateControls();
+      return;
+    }
     svg.replaceChildren();
     svg.setAttribute('viewBox', view || `0 0 ${asset.width} ${asset.height}`);
     if (url) svg.append(svgNode('image', { href: url, width: asset.width, height: asset.height }));
@@ -1224,10 +1256,12 @@ export async function openMeasurementPhotoEditor({
         )
       );
       svg
-        .querySelector('[data-dimension="' + selected + '"] [data-handle="' + handle + '"]')
+        .querySelector(
+          '[data-dimension="' + cssEscape(selected) + '"] [data-handle="' + cssEscape(handle) + '"]'
+        )
         ?.focus({ preventScroll: true });
     } catch (error) {
-      status.textContent = tr(error.message);
+      status.textContent = tr(error instanceof Error ? error.message : String(error));
     }
   });
   dialog.showModal();

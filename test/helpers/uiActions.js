@@ -13,7 +13,7 @@ export async function awaitAppReady(page, opts = {}) {
   const auditGlobal = opts.auditGlobal || '';
   await page.waitForFunction(
     (flag) => {
-      if (!document.body) return false;
+      if (!document.body || document.body.hasAttribute('data-app-loading')) return false;
       if (flag && !window[flag]) return false;
       return Boolean(document.getElementById('btn-start') || document.getElementById('panel-home'));
     },
@@ -24,7 +24,6 @@ export async function awaitAppReady(page, opts = {}) {
     const dlg = document.getElementById('onboarding-dialog');
     if (dlg && typeof dlg.close === 'function') dlg.close();
     document.body?.removeAttribute('inert');
-    document.body?.removeAttribute('data-app-loading');
   });
 }
 

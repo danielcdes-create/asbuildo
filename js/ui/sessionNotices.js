@@ -3,12 +3,19 @@
  */
 const dismissed = new Set();
 
-export function sessionNoticeDismissed(key) {
-  return Boolean(key) && dismissed.has(key);
+export function sessionNoticeDismissed(key, sessionId = '') {
+  if (!key) return false;
+  const scoped = sessionId ? `${sessionId}:${key}` : String(key);
+  return dismissed.has(scoped) || dismissed.has(String(key));
 }
 
-export function dismissSessionNotice(key) {
-  if (key) dismissed.add(String(key));
+export function dismissSessionNotice(key, sessionId = '') {
+  if (!key) return;
+  dismissed.add(sessionId ? `${sessionId}:${key}` : String(key));
+}
+
+export function clearDismissedSessionNotices() {
+  dismissed.clear();
 }
 
 /**

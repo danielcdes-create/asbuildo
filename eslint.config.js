@@ -67,9 +67,33 @@ const browserGlobals = {
   TextDecoder: 'readonly',
 };
 
+const swGlobals = {
+  self: 'readonly',
+  caches: 'readonly',
+  crypto: 'readonly',
+  fetch: 'readonly',
+  Request: 'readonly',
+  Response: 'readonly',
+  Headers: 'readonly',
+  URL: 'readonly',
+  importScripts: 'readonly',
+  setTimeout: 'readonly',
+  clearTimeout: 'readonly',
+  console: 'readonly',
+};
+
 export default [
   {
-    ignores: ['node_modules/**', '**/sw.js', 'coverage/**', 'test/fixtures/**'],
+    ignores: ['node_modules/**', '**/sw-precache.js', 'coverage/**', 'test/fixtures/**'],
+  },
+  {
+    files: ['sw.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: swGlobals,
+    },
+    rules: sharedRules,
   },
   {
     files: ['js/domain/**/*.js', 'js/ui/**/*.js', 'js/app.js', 'js/app/**/*.js'],

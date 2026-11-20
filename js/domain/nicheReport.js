@@ -81,12 +81,16 @@ export function formatNicheReport(session) {
   }
   const body = computeFocusedRigidBody(session);
   if (body.ok && body.bodyWidthMm != null) {
+    const uSub =
+      body.uncertaintySubtractedMm != null && body.uncertaintySubtractedMm > 0
+        ? ` − incerteza ${body.uncertaintySubtractedMm} mm`
+        : '';
     lines.push(
-      `Corpo rígido: largura ${body.bodyWidthMm} mm (mínimo ${body.controllingWidthMm} mm − folga esquerda ${body.leftMm} mm − folga direita ${body.rightMm} mm − perda de prumo ${body.plumbLossMm} mm).`
+      `Corpo rígido: largura ${body.bodyWidthMm} mm (mínimo ${body.controllingWidthMm} mm − folga esquerda ${body.leftMm} mm − folga direita ${body.rightMm} mm − perda de prumo ${body.plumbLossMm} mm${uSub}).`
     );
     if (body.bodyHeightMm != null) {
       lines.push(
-        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm).`
+        `Corpo rígido: altura ${body.bodyHeightMm} mm (mínimo ${body.controllingHeightMm} mm − folga superior ${body.topMm} mm − calço de piso ${body.floorShimMm} mm${uSub}).`
       );
     }
     if (body.trimMm != null) {

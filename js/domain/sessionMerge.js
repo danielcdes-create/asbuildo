@@ -1,9 +1,9 @@
+// @ts-check
 import { applyDeletedMedia } from './sessionFile.js';
 import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { mergeSurveyPoints } from './surveyPoints.js';
 import { mergeProjectState, unambiguousLegacyProjectMeasureId } from './surveyProjects.js';
-// @ts-check
 /**
  * Merge de corpos de sessão com o mesmo id (multi-aba, D-S2).
  *
@@ -317,15 +317,27 @@ function remapConflictMeasureIds(conflicts, projectIds) {
       next[id] = conflict;
       continue;
     }
-    const renamed = unambiguousLegacyProjectMeasureId(conflict.measureId, projectIds);
+    const renamed =
+      typeof conflict.measureId === 'string'
+        ? unambiguousLegacyProjectMeasureId(conflict.measureId, projectIds)
+        : null;
     next[id] = renamed ? { ...conflict, measureId: renamed } : conflict;
   }
   return next;
 }
 
+/**
+ * Mescla dois corpos de sessão com o **mesmo** id.
+ * @param {Session|null|undefined} base  cópia local / storage pré-existente
+ * @param {Session|null|undefined} other cópia remota (storage na reconciliação; escrita no save)
+ * @param {{ preferOnTie?: 'base'|'other', preferStep?: 'base'|'other', preferStage?: 'base'|'other', preferFields?: 'base'|'other', trackMeasureConflicts?: boolean }} [opts]
+ * @returns {SessionMergeResult}
+ */
 export function mergeSessionBodies(base, other, opts = {}) {
-  if (base) base = migrateWallPositionAxes(migrateWallFrontReferences(base));
-  if (other) other = migrateWallPositionAxes(migrateWallFrontReferences(other));
+  if (base)
+    base = /** @type {Session} */ (migrateWallPositionAxes(migrateWallFrontReferences(base)));
+  if (other)
+    other = /** @type {Session} */ (migrateWallPositionAxes(migrateWallFrontReferences(other)));
   const preferOnTie = opts.preferOnTie === 'base' ? 'base' : 'other';
   // currentStepId / stage: save usa 'other' (writer); reconcile usa 'base' (aba aberta)
   const preferStep =
@@ -552,11 +564,12 @@ export function mergeSessionBodies(base, other, opts = {}) {
     roomName: primaryFields.roomName ?? secondaryFields.roomName,
     surveyorName,
     basicDescription,
-    currentStepId:
-      unambiguousLegacyProjectMeasureId(
-        currentStepId,
-        (projectState.surveyProjects || []).map((p) => p.id)
-      ) || currentStepId,
+    currentStepId: currentStepId
+      ? unambiguousLegacyProjectMeasureId(
+          currentStepId,
+          (projectState.surveyProjects || []).map((p) => p.id)
+        ) || currentStepId
+      : null,
     proSequence: mergedProSequence,
     proSequenceRemovedIds: mergedRemovedIds,
     proSequenceClosed:
@@ -602,7 +615,11 @@ export function mergeSessionBodies(base, other, opts = {}) {
   };
 
   return {
-    session: hydrateSession(applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones)),
+    session: hydrateSession(
+      /** @type {Partial<Session>} */ (
+        applyDeletedMedia(mergedRaw, mergedRaw.mediaTombstones) || mergedRaw
+      )
+    ),
     mergedMeasureIds,
     conflictIds,
     keptFromBase,

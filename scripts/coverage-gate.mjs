@@ -19,7 +19,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -144,6 +144,22 @@ export function collectTestFiles(dir) {
 }
 
 /**
+ * Filtra as suítes executadas em Node para cobertura V8 de `js/domain/**`
+ * (exclui suítes Playwright de navegador, cuja execução ocorre no Chromium
+ * fora do processo V8 do `c8` e já roda integralmente em `npm test`, além de
+ * `coverage-gate.test.js` que dispara subprocesso recursivo).
+ * @param {string} dir
+ * @returns {string[]}
+ */
+export function collectDomainCoverageTestFiles(dir) {
+  return collectTestFiles(dir).filter((f) => {
+    if (f.endsWith('coverage-gate.test.js')) return false;
+    const src = readFileSync(f, 'utf8');
+    return !/\bfrom\s+['"]playwright['"]/.test(src);
+  });
+}
+
+/**
  * @param {{
  *   projectRoot?: string,
  *   c8Bin?: string | null,
@@ -165,7 +181,7 @@ export function runCoverageGate(opts = {}) {
   const domainDir = join(projectRoot, 'js', 'domain');
   const domainFiles = readdirSync(domainDir).filter((f) => f.endsWith('.js'));
   const testDir = join(projectRoot, 'test');
-  const testFiles = collectTestFiles(testDir);
+  const testFiles = collectDomainCoverageTestFiles(testDir);
 
   const REQUIRED_DOMAIN = [
     'session.js',

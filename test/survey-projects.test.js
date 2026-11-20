@@ -153,7 +153,7 @@ test('library grouping and portable work identity survive move and ungroup', () 
   s = loadSessionById(s.id, storage);
   assert.equal(s.workId, 'obra_1');
   assert.equal(saveSessionToLibrary(s, storage).ok, true);
-  assert.equal(loadLibrary(storage).entries[0].surveyProjectCount, 2);
+  assert.equal(loadLibrary(storage).entries[0].surveyProjectCount, 1);
   setLibraryEntryProject(s.id, null, null, storage);
   assert.equal(saveSessionToLibrary(s, storage).ok, true);
   assert.equal(loadSessionById(s.id, storage).workId, null);
@@ -184,7 +184,9 @@ test('focused completion checks only its target and field references, not the wh
   s = updateSurveyProject(s, { ceiling: 'recess' });
   assert.equal(activeSurveyProject(s).installationVerified, false);
   assert.equal(buildTradeCompleteness(s).complete, false);
-  assert.equal(hydrateSession({ ...s, guideViewMode: 'pro' }).guideViewMode, 'list');
+  assert.equal(hydrateSession({ ...s, guideViewMode: 'pro' }).guideViewMode, 'pro');
+  assert.equal(hydrateSession({ ...s, guideViewMode: 'list' }).guideViewMode, 'pro');
+  assert.equal(hydrateSession({ ...s, guideViewMode: 'list' }).measures.wall_1_length, undefined);
 });
 
 test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam ofício', () => {
@@ -279,10 +281,13 @@ test('arquivar um projeto preserva cômodo, obra, irmãos e leituras', () => {
   setLibraryEntryProject(archivedRight.id, 'obra_1', 'Casa', storage);
   const entry = loadLibrary(storage).entries.find((row) => row.id === archivedRight.id);
   assert.equal(entry.projectId, 'obra_1');
-  assert.equal(entry.surveyProjectCount, 1);
-  assert.equal(entry.surveyProjects.length, 3);
+  assert.equal(entry.surveyProjectCount, 0);
+  assert.equal(entry.surveyProjects.length, 2);
   assert.equal(entry.surveyProjects.find((p) => p.id === left).archived, true);
-  assert.equal(entry.surveyProjects.find((p) => p.id === 'whole').archived, false);
+  assert.equal(
+    entry.surveyProjects.some((p) => p.id === 'whole'),
+    false
+  );
   const stored = loadSessionById(archivedRight.id, storage);
   assert.equal(stored.roomName, 'Suíte');
   assert.equal(stored.workId, 'obra_1');

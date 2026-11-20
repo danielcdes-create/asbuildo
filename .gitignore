@@ -9,7 +9,10 @@ asbuildo-serve.log
 docs/_pdf_preview/
 docs/_dead-code-scan.json
 
-# Pacotes locais de auditoria (npm run audit:pack)
+# Deploy packages and temporary artifacts
+deploy/
+data/
+
 dist/audit-bundle*/
 dist/audit-bundle*.zip
 
@@ -37,8 +40,8 @@ tools/tuya-recon/vendor/
 
 # Secrets — never commit
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 # tinytuya grava API Secret + local_keys dos aparelhos nestes arquivos
 tinytuya.json
 devices.json
@@ -46,6 +49,8 @@ tuya-raw.json
 snapshot.json
 tools/tuya-recon/FOUND_KEYS.txt
 # Capturas HCI / dumps de campo (MAC, ATT) — não versionar
+*.pcap
+*.pcapng
 tools/tuya-recon/ty_*.txt
 tools/tuya-recon/ty_*.csv
 tools/tuya-recon/*.json
@@ -53,6 +58,10 @@ tools/tuya-recon/*.json
 
 # Local scratch (one-off scripts, logs, PDF previews, leaked analyses)
 tmp/
+artifacts/audit-2026-10-06/
+artifacts/plan-consolidation-2026-10-06/
+artifacts/recovery-implementation-2026-10-06/
+artifacts/recovery-tests-2026-10-06/
 
 # Agent/editor attachment dumps (never product)
 .codex-remote-attachments/

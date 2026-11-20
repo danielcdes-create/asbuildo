@@ -3,6 +3,7 @@
  * Só usa asBuiltMm reais — não inventa cotas.
  */
 import { wallQuantity } from './profiles.js';
+import { publishableMeasure } from './measureAvailability.js';
 
 /**
  * Slots canônicos P1…Pn, preservando gaps em vez de comprimir o array.
@@ -19,9 +20,11 @@ export function listWallSlots(session) {
     const absent = Boolean(measure?.notApplicable || measure?.status === 'absent');
     const mm =
       !absent &&
+      Boolean(publishableMeasure(session, id)) &&
       !measure?.needsRecollect &&
       measure?.asBuiltMm != null &&
-      Number.isFinite(measure.asBuiltMm)
+      Number.isFinite(measure.asBuiltMm) &&
+      measure.asBuiltMm > 0
         ? measure.asBuiltMm
         : null;
     slots.push({
@@ -50,12 +53,11 @@ export function listWallLengthsAsBuilt(session) {
  * @returns {{ id: string, mm: number }[]}
  */
 function listWidthSpansAsBuilt(session) {
-  const measures = session?.measures || {};
   /** @type {{ id: string, mm: number }[]} */
   const out = [];
   for (let n = 1; n <= 3; n++) {
     const id = `width_${n}`;
-    const m = measures[id];
+    const m = publishableMeasure(session, id);
     if (!m || m.notApplicable || m.status === 'absent') continue;
     if (m.asBuiltMm == null || !Number.isFinite(m.asBuiltMm)) continue;
     out.push({ id, mm: m.asBuiltMm });
@@ -85,9 +87,14 @@ function listWidthSpansAsBuilt(session) {
  */
 export function analyzePerimeterClosure(session, opts = {}) {
   const toleranceMm =
-    typeof opts.toleranceMm === 'number' && opts.toleranceMm >= 0
+    typeof opts.toleranceMm === 'number' &&
+    Number.isFinite(opts.toleranceMm) &&
+    opts.toleranceMm >= 0
       ? opts.toleranceMm
-      : Math.max(10, Number(session?.toleranceMm) || 5);
+      : Math.max(
+          10,
+          Number.isFinite(Number(session?.toleranceMm)) ? Number(session?.toleranceMm) : 5
+        );
 
   const wallSlots = listWallSlots(session);
   const walls = wallSlots

@@ -546,7 +546,6 @@ const CEILING_DROP_SPEC = {
           dimKey: 'plan_length',
           kind: 'measure',
           required: () => false,
-          defaultFace: 'int',
           image: 'assets/guide/ceiling_plan.svg',
           title: (n) => `Rebaixo ${n} — comprimento em planta`,
           why: (n) =>
@@ -564,7 +563,6 @@ const CEILING_DROP_SPEC = {
           dimKey: 'plan_width',
           kind: 'measure',
           required: () => false,
-          defaultFace: 'int',
           image: 'assets/guide/ceiling_plan.svg',
           title: (n) => `Rebaixo ${n} — largura em planta`,
           why: () =>
@@ -2589,7 +2587,6 @@ const TABLE_SPEC = {
           dimKey: 'length',
           kind: 'measure',
           required: (n) => n === 1,
-          defaultFace: 'int',
           image: 'assets/guide/table.svg',
           title: (n) => `Mesa ${n} — comprimento do tampo`,
           why: () =>
@@ -2608,7 +2605,6 @@ const TABLE_SPEC = {
           dimKey: 'width',
           kind: 'measure',
           required: (n) => n === 1,
-          defaultFace: 'int',
           image: 'assets/guide/table.svg',
           title: (n) => `Mesa ${n} — largura do tampo`,
           why: () => 'Largura do tampo (eixo menor) — com o comprimento fecha a planta da mesa.',
@@ -2692,7 +2688,6 @@ const RUG_SPEC = {
           dimKey: 'length',
           kind: 'measure',
           required: (n) => n === 1,
-          defaultFace: 'int',
           image: 'assets/guide/rug.svg',
           title: (n) => `Tapete ${n} — comprimento`,
           why: () => 'Eixo maior do tapete (ou do vão que ele deve cobrir).',
@@ -2710,7 +2705,6 @@ const RUG_SPEC = {
           dimKey: 'width',
           kind: 'measure',
           required: (n) => n === 1,
-          defaultFace: 'int',
           image: 'assets/guide/rug.svg',
           title: (n) => `Tapete ${n} — largura`,
           why: () => 'Eixo menor — com o comprimento fecha o retângulo no piso.',
@@ -2744,7 +2738,6 @@ const RUG_SPEC = {
           dimKey: 'wall_offset',
           kind: 'measure',
           required: () => false,
-          defaultFace: 'int',
           image: 'assets/guide/rug.svg',
           title: (n) => `Tapete ${n} — distância à parede de referência`,
           why: () =>

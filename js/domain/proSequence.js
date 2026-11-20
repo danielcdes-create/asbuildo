@@ -47,9 +47,15 @@
  * }} ProOpeningItem
  *
  * @typedef {ProWallItem|ProOpeningItem} ProSequenceItem
+ * @typedef {null
+ *   | { kind: 'openingType' }
+ *   | { kind: 'hostWall', typeId: string }
+ *   | { kind: 'turn', wallItemId: string }
+ * } ProPendingAction
  */
 
 import { frontOffset, wallFaceFrame, routeIsCounterClockwise } from './wallFrame.js';
+import { publishableMeasure } from './measureAvailability.js';
 import {
   sinkAssemblyMeasureIds,
   sinkAssemblySteps,
@@ -455,7 +461,8 @@ export function undoLastProItem(session) {
  * @returns {{ turnDeg: number, turnDirection: 'left'|'right' }}
  */
 export function turnFromInteriorAngle(interiorAngleDeg) {
-  const clamped = Math.min(359, Math.max(1, Number(interiorAngleDeg) || 180));
+  const num = Number(interiorAngleDeg);
+  const clamped = Math.min(359, Math.max(1, Number.isFinite(num) ? num : 180));
   const signed = 180 - clamped;
   return {
     turnDeg: Math.min(180, Math.abs(signed)),
@@ -773,7 +780,7 @@ export function reopenProSequence(session) {
 
 /**
  * @typedef {{ x: number, y: number }} ProPoint
- * @typedef {{ id: string, order: number, mm: number, from: ProPoint, to: ProPoint, heading: number, midpoint: ProPoint }} ProWallSegment
+ * @typedef {{ id: string, order: number, mm: number, from: ProPoint, to: ProPoint, heading: number, midpoint: ProPoint, positionKnown?:boolean, coordinateFrame?:string }} ProWallSegment
  * @typedef {{
  *   id: string, typeId: string, hostWallId: string,
  *   offsetMm: number|null, point: ProPoint|null, wallHeading: number,
@@ -796,6 +803,7 @@ export function reopenProSequence(session) {
  *   toleranceMm: number,
  *   missingWallCount: number,
  *   hasInteriorGap: boolean,
+ *   unpositionedWalls: { id: string, order: number, mm: number, heading: number }[],
  *   selfIntersections: { aId: string, bId: string }[],
  *   boundsMm: ProBounds,
  *   perimeterMm: number,
@@ -874,6 +882,7 @@ export function listOpeningWallRuns(session) {
   const out = [];
   for (const item of sequence) {
     if (item.kind !== 'opening') continue;
+    if (item.position3d) continue;
     const wall = wallsById.get(item.hostWallId);
     const widthId =
       item.dimMeasureIds?.width ||
@@ -980,11 +989,52 @@ function pushOpeningHostRun(out, row) {
  */
 export function resolveMm(session, measureId) {
   if (!measureId) return null;
-  const measure = session?.measures?.[measureId];
+  const measure = publishableMeasure(session, measureId);
   if (!measure) return null;
   const absent = Boolean(measure.notApplicable || measure.status === 'absent');
   if (absent || measure.needsRecollect) return null;
   return measure.asBuiltMm != null && Number.isFinite(measure.asBuiltMm) ? measure.asBuiltMm : null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string|null|undefined} measureId
+ * @returns {number|null}
+ */
+export function resolveMinMm(session, measureId) {
+  if (!measureId) return null;
+  const measure = publishableMeasure(session, measureId);
+  if (!measure || measure.notApplicable || measure.status === 'absent' || measure.needsRecollect)
+    return null;
+  const caps = [
+    measure.safeMm,
+    measure.minMm,
+    measure.asBuiltMm,
+    measure.reading1,
+    measure.reading2,
+    measure.reading3,
+  ].filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  return caps.length ? Math.min(...caps) : null;
+}
+
+/**
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {string|null|undefined} measureId
+ * @returns {number|null}
+ */
+export function resolveMaxMm(session, measureId) {
+  if (!measureId) return null;
+  const measure = publishableMeasure(session, measureId);
+  if (!measure || measure.notApplicable || measure.status === 'absent' || measure.needsRecollect)
+    return null;
+  const caps = [
+    measure.maxMm,
+    measure.asBuiltMm,
+    measure.reading1,
+    measure.reading2,
+    measure.reading3,
+  ].filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  return caps.length ? Math.max(...caps) : null;
 }
 
 /**
@@ -1055,17 +1105,39 @@ function segmentsIntersect(p1, p2, p3, p4) {
  * Segmentos não-adjacentes que se cruzam — sinal de que um `turnDirection`
  * está errado em algum canto (o polígono virou uma "borboleta"). Segmentos
  * vizinhos (compartilham vértice por construção) nunca entram na checagem.
+ * No fechamento (`prow_1` × `prow_N` com N ≥ 3), um resíduo sub-tolerância
+ * no vértice inicial/final é ruído normal de laser, não giro invertido.
  * @param {ProWallSegment[]} wallSegments
+ * @param {{ closed?: boolean, toleranceMm?: number }} [opts]
  * @returns {{ aId: string, bId: string }[]}
  */
-export function detectSelfIntersections(wallSegments) {
+export function detectSelfIntersections(wallSegments, opts = {}) {
   /** @type {{ aId: string, bId: string }[]} */
   const out = [];
+  const tol =
+    typeof opts.toleranceMm === 'number' &&
+    Number.isFinite(opts.toleranceMm) &&
+    opts.toleranceMm >= 0
+      ? opts.toleranceMm
+      : 0;
   for (let i = 0; i < wallSegments.length; i++) {
     for (let j = i + 2; j < wallSegments.length; j++) {
       const a = wallSegments[i];
       const b = wallSegments[j];
-      if (segmentsIntersect(a.from, a.to, b.from, b.to)) {
+      if (
+        opts.closed &&
+        i === 0 &&
+        j === wallSegments.length - 1 &&
+        wallSegments.length >= 3 &&
+        distance(b.to, a.from) <= tol
+      ) {
+        continue;
+      }
+      if (
+        a.positionKnown !== false &&
+        b.positionKnown !== false &&
+        segmentsIntersect(a.from, a.to, b.from, b.to)
+      ) {
         out.push({ aId: a.id, bId: b.id });
       }
     }
@@ -1092,7 +1164,10 @@ export function walkProSequence(session) {
     sequence.filter((it) => it.kind === 'opening')
   );
 
-  const wallMm = walls.map((w) => resolveMm(session, w.lengthMeasureId));
+  const wallMm = walls.map((w) => {
+    const v = resolveMm(session, w.lengthMeasureId);
+    return v != null && v > 0 ? v : null;
+  });
   let lastResolvedIndex = -1;
   for (let i = 0; i < wallMm.length; i++) {
     if (wallMm[i] != null) lastResolvedIndex = i;
@@ -1101,6 +1176,10 @@ export function walkProSequence(session) {
   let heading = 0;
   const start = { x: 0, y: 0 };
   let pos = start;
+  let absolutePositionKnown = true;
+  let localPos = { x: 0, y: 0 };
+  let localChain = 0;
+  const unpositionedWalls = [];
   /** @type {ProWallSegment[]} */
   const wallSegments = [];
   let missingWallCount = 0;
@@ -1114,7 +1193,10 @@ export function walkProSequence(session) {
     if (mm == null) {
       missingWallCount++;
       if (i < lastResolvedIndex) hasInteriorGap = true;
-    } else {
+      absolutePositionKnown = false;
+      localPos = { x: 0, y: 0 };
+      localChain++;
+    } else if (absolutePositionKnown) {
       const { dx, dy } = headingVector(heading);
       const from = pos;
       const to = { x: pos.x + dx * mm, y: pos.y + dy * mm };
@@ -1125,10 +1207,29 @@ export function walkProSequence(session) {
         from,
         to,
         heading,
+        positionKnown: true,
+        coordinateFrame: 'route_start',
         midpoint: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 },
       });
       perimeterMm += mm;
       pos = to;
+    } else {
+      perimeterMm += mm;
+      unpositionedWalls.push({ id: wall.id, order: wall.order, mm, heading });
+      const { dx, dy } = headingVector(heading);
+      const to = { x: localPos.x + dx * mm, y: localPos.y + dy * mm };
+      wallSegments.push({
+        id: wall.id,
+        order: wall.order,
+        mm,
+        from: localPos,
+        to,
+        heading,
+        midpoint: { x: (localPos.x + to.x) / 2, y: (localPos.y + to.y) / 2 },
+        positionKnown: false,
+        coordinateFrame: `unpositioned_chain_${localChain}`,
+      });
+      localPos = to;
     }
     // Deflexão avançada SEMPRE, mesmo sem leitura de comprimento — o ângulo
     // é dado independente do comprimento e já foi coletado. Pular isto (bug
@@ -1147,10 +1248,11 @@ export function walkProSequence(session) {
     closed && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
   const openGapMm =
     open && missingWallCount === 0 && wallSegments.length ? distance(pos, start) : null;
-  const selfIntersections = detectSelfIntersections(wallSegments);
+  const selfIntersections = detectSelfIntersections(wallSegments, { closed, toleranceMm });
 
-  const points = wallSegments.map((s) => s.from);
-  if (wallSegments.length) points.push(wallSegments[wallSegments.length - 1].to);
+  const positionedSegments = wallSegments.filter((segment) => segment.positionKnown !== false);
+  const points = positionedSegments.map((s) => s.from);
+  if (positionedSegments.length) points.push(positionedSegments[positionedSegments.length - 1].to);
 
   // Área: polígono fechado (dentro da tolerância) OU ambiente aberto cuja
   // aresta virtual é o vão de integração (U / L / integrado). Borboleta não.
@@ -1166,7 +1268,7 @@ export function walkProSequence(session) {
   const openings = [];
   const ccw = routeIsCounterClockwise(session);
   for (const op of openingItems) {
-    const hostSeg = wallSegments.find((s) => s.id === op.hostWallId);
+    const hostSeg = positionedSegments.find((s) => s.id === op.hostWallId);
     /** @type {Record<string, number|null>} */
     const dimsMm = {};
     for (const [dimKey, id] of Object.entries(op.dimMeasureIds))
@@ -1273,7 +1375,7 @@ export function walkProSequence(session) {
   }
 
   for (const wall of sequenceOf(session).filter((it) => it.kind === 'wall')) {
-    const segment = wallSegments.find((seg) => seg.id === wall.id);
+    const segment = positionedSegments.find((seg) => seg.id === wall.id);
     if (!segment) continue;
     const frame = wallFaceFrame(segment, ccw);
     for (const detail of /** @type {const} */ (['ceilingDrop', 'baseboard'])) {
@@ -1329,7 +1431,7 @@ export function walkProSequence(session) {
     ];
   });
   const boundsMm = computeBounds([...(points.length ? points : [start]), ...footprintPoints]);
-  const ok = wallSegments.length > 0;
+  const ok = positionedSegments.length > 0;
   const turnSumErrorDeg =
     closed && missingWallCount === 0 && wallSegments.length >= 3
       ? Math.abs(Math.abs(signedTurnDeg) - 360)
@@ -1349,6 +1451,7 @@ export function walkProSequence(session) {
     toleranceMm,
     missingWallCount,
     hasInteriorGap,
+    unpositionedWalls,
     selfIntersections,
     boundsMm,
     perimeterMm,
@@ -2001,17 +2104,19 @@ export function stepsFromProSequence(session) {
  * `pro_ceiling_height_default`.
  * @param {import('./session.js').Session|null|undefined} session
  * @param {ProWallItem|null|undefined} wall
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {EnvelopeResolution}
  */
-export function resolveFaceHeight(session, wall) {
+export function resolveFaceHeight(session, wall, opts = {}) {
+  const readHeight = opts.conservative ? resolveMinMm : resolveMm;
   if (wall && typeof wall.heightMeasureId === 'string' && wall.heightMeasureId) {
-    const local = resolveMm(session, wall.heightMeasureId);
+    const local = readHeight(session, wall.heightMeasureId);
     if (local != null) {
       return { valueMm: local, origin: 'local', measureId: wall.heightMeasureId };
     }
     return { valueMm: null, origin: 'incomplete', measureId: wall.heightMeasureId };
   }
-  const inherited = resolveMm(session, PRO_GLOBAL_CEILING_HEIGHT_ID);
+  const inherited = readHeight(session, PRO_GLOBAL_CEILING_HEIGHT_ID);
   if (inherited != null) {
     return {
       valueMm: inherited,
@@ -2028,14 +2133,16 @@ export function resolveFaceHeight(session, wall) {
  * Sem rebaixo local, origem inherited e valor null (teto contínuo).
  * @param {import('./session.js').Session|null|undefined} session
  * @param {ProWallItem|null|undefined} wall
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {EnvelopeResolution}
  */
-export function resolveFaceDrop(session, wall) {
+export function resolveFaceDrop(session, wall, opts = {}) {
   const drop = wall?.ceilingDrop;
   if (!drop || typeof drop.depthMeasureId !== 'string' || !drop.depthMeasureId) {
     return { valueMm: null, origin: 'inherited', measureId: null };
   }
-  const local = resolveMm(session, drop.depthMeasureId);
+  const readDrop = opts.conservative ? resolveMaxMm : resolveMm;
+  const local = readDrop(session, drop.depthMeasureId);
   if (local != null) {
     return { valueMm: local, origin: 'local', measureId: drop.depthMeasureId };
   }
@@ -2064,11 +2171,12 @@ export function resolveWallHeightMm(session, wall) {
  * @typedef {EnvelopeResolution & { heightMm: number|null, dropMm: number }} FaceFreeHeight
  * @param {import('./session.js').Session|null|undefined} session
  * @param {ProWallItem|null|undefined} wall
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {FaceFreeHeight}
  */
-export function resolveFaceFreeHeight(session, wall) {
-  const height = resolveFaceHeight(session, wall);
-  const drop = resolveFaceDrop(session, wall);
+export function resolveFaceFreeHeight(session, wall, opts = {}) {
+  const height = resolveFaceHeight(session, wall, opts);
+  const drop = resolveFaceDrop(session, wall, opts);
   if (height.origin === 'incomplete') {
     return {
       valueMm: null,
@@ -2224,19 +2332,42 @@ function normalizeCornerLengths(raw) {
  * @param {unknown} raw
  * @returns {ProSequenceItem[]}
  */
+const SAFE_PRO_ENTITY_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
+
+function sanitizeProEntityId(raw, fallback) {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (
+    !SAFE_PRO_ENTITY_ID.test(trimmed) ||
+    trimmed === '__proto__' ||
+    trimmed === 'constructor' ||
+    trimmed === 'prototype'
+  ) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export function normalizeProSequence(raw) {
   if (!Array.isArray(raw)) return [];
   /** @type {ProSequenceItem[]} */
   const out = [];
   const seenWallIds = new Set();
   const seenWallOrders = new Set();
+  const seenOpeningIds = new Set();
   const wallIdMap = new Map();
   let dupSeq = 1;
+  let dupOpenSeq = 1;
   for (const it of raw) {
     if (!it || typeof it !== 'object') continue;
     const rec = /** @type {Record<string, unknown>} */ (it);
     if (rec.kind === 'wall' && typeof rec.id === 'string' && Number.isFinite(rec.order)) {
-      let id = rec.id;
+      let order = /** @type {number} */ (rec.order);
+      if (seenWallOrders.has(order)) {
+        order = Math.max(0, ...seenWallOrders) + 1;
+      }
+      seenWallOrders.add(order);
+      let id = sanitizeProEntityId(rec.id, `prow_${order}`);
       if (seenWallIds.has(id)) {
         while (seenWallIds.has(`prow_dup_${dupSeq}`)) dupSeq += 1;
         id = `prow_dup_${dupSeq}`;
@@ -2244,24 +2375,19 @@ export function normalizeProSequence(raw) {
       }
       seenWallIds.add(id);
       if (!wallIdMap.has(rec.id)) wallIdMap.set(rec.id, id);
-      let order = /** @type {number} */ (rec.order);
-      if (seenWallOrders.has(order)) {
-        order = Math.max(0, ...seenWallOrders) + 1;
-      }
-      seenWallOrders.add(order);
       out.push({
         kind: 'wall',
         id,
         order,
-        lengthMeasureId:
-          typeof rec.lengthMeasureId === 'string'
-            ? rec.lengthMeasureId
-            : `pro_wall_${order}_length`,
+        lengthMeasureId: sanitizeProEntityId(rec.lengthMeasureId, `pro_wall_${order}_length`),
         turnDeg: Number.isFinite(rec.turnDeg)
           ? Math.min(180, Math.max(0, /** @type {number} */ (rec.turnDeg)))
           : 90,
         turnDirection: rec.turnDirection === 'right' ? 'right' : 'left',
-        heightMeasureId: typeof rec.heightMeasureId === 'string' ? rec.heightMeasureId : null,
+        heightMeasureId:
+          typeof rec.heightMeasureId === 'string' && SAFE_PRO_ENTITY_ID.test(rec.heightMeasureId)
+            ? rec.heightMeasureId
+            : null,
         ceilingDrop: /** @type {ProWallItem['ceilingDrop']} */ (
           normalizeCeilingDropGroup(/** @type {Record<string,unknown>} */ (rec.ceilingDrop), order)
         ),
@@ -2273,7 +2399,9 @@ export function normalizeProSequence(raw) {
         ),
         baseboard: /** @type {ProWallItem['baseboard']} */ (normalizeBaseboardGroup(rec.baseboard)),
         sectorId:
-          typeof rec.sectorId === 'string' && rec.sectorId.trim() ? rec.sectorId.trim() : null,
+          typeof rec.sectorId === 'string' && SAFE_PRO_ENTITY_ID.test(rec.sectorId.trim())
+            ? rec.sectorId.trim()
+            : null,
         segments: Array.isArray(rec.segments)
           ? /** @type {import('./spatialLayout.js').WallSegment[]} */ (rec.segments)
           : [],
@@ -2290,22 +2418,27 @@ export function normalizeProSequence(raw) {
     ) {
       const order = Number.isFinite(rec.order) ? /** @type {number} */ (rec.order) : 1;
       const typeId = rec.typeId;
-      const hostWallId = wallIdMap.get(rec.hostWallId) || rec.hostWallId;
+      const hostWallId =
+        wallIdMap.get(rec.hostWallId) || sanitizeProEntityId(rec.hostWallId, 'prow_1');
+      let openId = sanitizeProEntityId(rec.id, `proo_${typeId}_${order}`);
+      if (seenOpeningIds.has(openId)) {
+        while (seenOpeningIds.has(`proo_dup_${dupOpenSeq}`)) dupOpenSeq += 1;
+        openId = `proo_dup_${dupOpenSeq}`;
+        dupOpenSeq += 1;
+      }
+      seenOpeningIds.add(openId);
       out.push({
         kind: 'opening',
-        id: rec.id,
+        id: openId,
         typeId: /** @type {ProOpeningItem['typeId']} */ (typeId),
         order,
         hostWallId,
         horizontalOrigin: rec.horizontalOrigin === 'right' ? 'right' : 'left',
-        offsetMeasureId:
-          typeof rec.offsetMeasureId === 'string'
-            ? rec.offsetMeasureId
-            : `pro_${typeId}_${order}_offset`,
-        endOffsetMeasureId:
-          typeof rec.endOffsetMeasureId === 'string'
-            ? rec.endOffsetMeasureId
-            : `pro_${typeId}_${order}_end_offset`,
+        offsetMeasureId: sanitizeProEntityId(rec.offsetMeasureId, `pro_${typeId}_${order}_offset`),
+        endOffsetMeasureId: sanitizeProEntityId(
+          rec.endOffsetMeasureId,
+          `pro_${typeId}_${order}_end_offset`
+        ),
         dimMeasureIds: plateDimsForTechnical(typeId, order, rec.dimMeasureIds),
         position3d: normalizeWallPosition(rec.position3d),
         ...(WALL_TECHNICAL_TYPES[typeId]?.point
@@ -2316,7 +2449,7 @@ export function normalizeProSequence(raw) {
             }
           : {}),
         ...(typeId === 'sink' && rec.sinkAssembly
-          ? { sinkAssembly: normalizeSinkAssembly(rec.sinkAssembly, rec.id) }
+          ? { sinkAssembly: normalizeSinkAssembly(rec.sinkAssembly, openId) }
           : {}),
       });
     }

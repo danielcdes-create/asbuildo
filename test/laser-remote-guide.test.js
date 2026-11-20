@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession, emptyMeasureEntry } from '../js/domain/session.js';
+import { addProWall } from '../js/domain/proSequence.js';
 import { normalizeAcquisition } from '../js/domain/measurementAcquisition.js';
 import { createAppStore } from '../js/app/store.js';
 import { stepsForSession } from '../js/app/sessionHelpers.js';
@@ -60,11 +61,12 @@ function fixture({ values = ['', '', ''], connected = true, reference = 'rear' }
   const inputs = [nodes.r1, nodes.r2, nodes.r3];
   inputs.forEach((input, index) => (input.value = values[index]));
   nodes['laser-reference'].value = reference;
-  const session = {
+  let session = {
     ...createSession({ profileId: 'essential' }),
     stage: 'guided_measure',
-    guideViewMode: 'list',
+    guideViewMode: 'pro',
   };
+  session = addProWall(addProWall(session).session).session;
   const steps = stepsForSession(session);
   const stepIndex = steps.findIndex((step) => step.kind === 'measure');
   assert.ok(stepIndex >= 0, 'fixture has a collectable measurement');

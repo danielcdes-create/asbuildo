@@ -41,7 +41,7 @@ function pointFromEvent(canvas, event) {
 /**
  * Componente de assinatura desenhável em canvas (finger/mouse), efêmero.
  * @param {{ canvas: HTMLCanvasElement }} opts
- * @returns {{ clear: () => void, isEmpty: () => boolean, toDataUrl: () => string|null }}
+ * @returns {{ clear: () => void, isEmpty: () => boolean, toDataUrl: () => string|null, destroy: () => void }}
  */
 export function createSignaturePad({ canvas }) {
   const ctx = canvas.getContext('2d');
@@ -166,5 +166,15 @@ export function createSignaturePad({ canvas }) {
     return isSafeImageDataUrl(dataUrl) ? dataUrl : null;
   }
 
-  return { clear, isEmpty, toDataUrl };
+  function destroy() {
+    canvas.removeEventListener('pointerdown', handlePointerDown);
+    canvas.removeEventListener('pointermove', handlePointerMove);
+    canvas.removeEventListener('pointerup', handlePointerUp);
+    canvas.removeEventListener('pointercancel', handlePointerCancel);
+    canvas.removeEventListener('pointerleave', handlePointerLeave);
+    isDrawing = false;
+    activePointerId = null;
+  }
+
+  return { clear, isEmpty, toDataUrl, destroy };
 }

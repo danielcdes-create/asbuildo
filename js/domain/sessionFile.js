@@ -5,15 +5,23 @@
 
 import { hydrateSession, SESSION_SCHEMA_VERSION } from './session.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
+import { isLocalMediaRef } from './localMediaCodec.js';
 import { resolveCanonicalMeasureId } from './measureIds.js';
 
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_STRIP_DEPTH = 64;
+
 // Strip embedded raster bytes recursively, including conflict variants and snapshots.
-export function stripEmbeddedMedia(value) {
-  if (typeof value === 'string' && /^data:image\//i.test(value.trim())) return '';
-  if (Array.isArray(value)) return value.map(stripEmbeddedMedia);
+export function stripEmbeddedMedia(value, depth = 0) {
+  if (depth > MAX_STRIP_DEPTH) return null;
+  if (typeof value === 'string' && (/^data:image\//i.test(value.trim()) || isLocalMediaRef(value)))
+    return '';
+  if (Array.isArray(value)) return value.map((v) => stripEmbeddedMedia(v, depth + 1));
   if (value && typeof value === 'object')
     return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, stripEmbeddedMedia(item)])
+      Object.entries(value)
+        .filter(([key]) => !FORBIDDEN_KEYS.has(key))
+        .map(([key, item]) => [key, stripEmbeddedMedia(item, depth + 1)])
     );
   return value;
 }
@@ -104,7 +112,8 @@ export function buildSessionFile(session, opts = {}) {
   const includePhoto = opts.includePhoto === true;
   const keepPhotoMeta = opts.keepPhotoMeta === true;
   /** @type {import('./session.js').Session} */
-  let body = session;
+  let body = { ...session };
+  delete body.__evaluation;
   if (!includePhoto && session) {
     const stripBytes = (p) => (p && typeof p === 'object' ? { ...p, dataUrl: '' } : p);
     /** @type {Record<string, import('./session.js').MeasureEntry>} */
@@ -132,6 +141,7 @@ export function buildSessionFile(session, opts = {}) {
     };
   }
   if (!includePhoto) body = stripEmbeddedMedia(body);
+  delete body.__evaluation;
   return {
     format: SESSION_FILE_FORMAT,
     app: 'asbuildo',
@@ -181,10 +191,11 @@ function restorePhotoBytes(incoming, prevById, keepPhotoMeta = false) {
   if (!incoming || typeof incoming !== 'object') return null;
   if (incoming.measurementPhotoId) return { ...incoming, dataUrl: '' };
   const id = typeof incoming.id === 'string' ? incoming.id : '';
-  const dataUrl = isSafeImageDataUrl(incoming.dataUrl)
+  const validPayload = (v) => isSafeImageDataUrl(v) || isLocalMediaRef(v);
+  const dataUrl = validPayload(incoming.dataUrl)
     ? incoming.dataUrl
     : (id && prevById.get(id)?.dataUrl) || null;
-  if (!isSafeImageDataUrl(dataUrl)) {
+  if (!validPayload(dataUrl)) {
     return keepPhotoMeta && id ? { ...prevById.get(id), ...incoming, dataUrl: '' } : null;
   }
   return { ...(id ? prevById.get(id) : {}), ...incoming, dataUrl };

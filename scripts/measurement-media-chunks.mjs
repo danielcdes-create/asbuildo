@@ -1,9 +1,12 @@
 /** Transactional binary chunks keep each BSON document well below Mongo's 16 MiB limit. */
 import { Binary } from 'mongodb';
 import { createHash } from 'node:crypto';
+import { DECODED_ASSET_BYTES, decodeDataUrlBase64 } from './measurement-assets.mjs';
+
 export const MEDIA_CHUNK_BYTES = 4 * 1024 * 1024;
+
 export function splitMeasurementMedia(row) {
-  const bytes = Buffer.from(row.dataUrl.split(',')[1], 'base64');
+  const bytes = DECODED_ASSET_BYTES.get(row) || decodeDataUrlBase64(row.dataUrl);
   const chunks = [];
   for (let offset = 0, seq = 0; offset < bytes.length; offset += MEDIA_CHUNK_BYTES, seq++)
     chunks.push({
@@ -18,6 +21,7 @@ export function splitMeasurementMedia(row) {
     chunks,
   };
 }
+
 export function joinMeasurementMedia(row, chunks) {
   if (row.storage !== 'chunks-v1') return row.dataUrl;
   const ordered = [...chunks].sort((a, b) => a.seq - b.seq);

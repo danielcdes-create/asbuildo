@@ -68,7 +68,13 @@ test('planta, frontal e perfil do percurso Pro e o SVG vazio também omitem heig
 
   let session = createSession({ profileId: 'essential' });
   const first = addProWall(session);
-  session = recordTripleMeasure(first.session, first.item.lengthMeasureId, 3000, 3000, 3000).session;
+  session = recordTripleMeasure(
+    first.session,
+    first.item.lengthMeasureId,
+    3000,
+    3000,
+    3000
+  ).session;
   session = recordTripleMeasure(session, 'pro_ceiling_height_default', 2700, 2700, 2700).session;
   const walk = walkProSequence(session);
   const wall = session.proSequence[0];

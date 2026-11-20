@@ -4,5 +4,6 @@ export async function decodeHeicFile(file) {
   const { heicTo, isHeic } = await import('../../assets/vendor/heic-to.js');
   if (!(await isHeic(file))) throw new Error('Arquivo HEIC inválido.');
   const blob = await heicTo({ blob: file, type: 'image/jpeg', quality: 0.95 });
-  return new File([blob], file.name.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
+  const baseName = typeof file.name === 'string' && file.name ? file.name : 'foto.heic';
+  return new File([blob], baseName.replace(/\.hei[cf]$/i, '.jpg'), { type: 'image/jpeg' });
 }

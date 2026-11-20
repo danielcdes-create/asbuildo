@@ -22,9 +22,7 @@ export const FIELD_CONFIRM_BUSY_MS = 300;
 export function createFieldConfirmGuard(options = {}) {
   const getButton = options.getButton;
   const busyMs =
-    Number.isFinite(options.busyMs) && options.busyMs >= 0
-      ? options.busyMs
-      : FIELD_CONFIRM_BUSY_MS;
+    Number.isFinite(options.busyMs) && options.busyMs >= 0 ? options.busyMs : FIELD_CONFIRM_BUSY_MS;
   let busyUntil = 0;
   let stepShown = true;
   let timer = 0;

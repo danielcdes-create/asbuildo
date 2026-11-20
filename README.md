@@ -8,7 +8,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 ## Documentação
 
-**Obra › Cômodo › Objectivo:** crie levantamentos completos ou projetos de nicho, parede, armário sob pia, cortina e persiana. “Coleta geral do imóvel” permite um levantamento sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
+**Obra › Cômodo › Projeto:** crie trabalhos de medição com nome, objetivo e situação próprios (Iniciado, Em andamento ou Concluído). Abra o registro para retomar suas medidas; Concluir/Reabrir registra a situação. Levantamento completo, nicho, parede, armário sob pia, cortina e persiana são objetivos definidos na criação. Parede avulsa também funciona no Profissional. “Coleta geral do imóvel” permite um levantamento sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
@@ -18,15 +18,15 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
-| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Único plano aberto** — fila de código só NT-MEDIA. M02, M03 e M04 fechados em 03/10/2026. K01–K04 da convergência de 23/09 fechados. Bloco posterior da nota dimensional feito 22/09/2026 |
-
-M02, M03 e M04 estão fechados. Corpo, projeção e largura externa (coifa, geladeira, quadro) e a espessura de arremate (porta, janela, guarda-corpo e a dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado `safeMm`. O vão do fogão continua no mínimo. Uma cadeia de paredes partida não assume junta na origem. A fila de código continua só NT-MEDIA (`clar_fed614e2-07e4-47c9-a81c-78b301c5b916` na sessão `sess_1789684565338_jfga7qq`).
+| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Fila canônica** — auditoria de 06/10: 31 achados principais (17 P1, 14 P2) e dois advisórios P3. [Plano de recuperação](docs/PLANO-RECUPERACAO-2026-10-06.md). Histórico fechado preservado |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
 | **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
 | **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
 | **[tools/tuya-recon/README.md](tools/tuya-recon/README.md)** | Trena D9 Pro por BLE: protocolo, chaves, capturas. **No PWA:** botão 📡 Trena (Chrome PC + WebAPK do celular). HTTPS: Tailscale Serve |
+
+M02, M03 e M04 estão fechados nos caminhos antigos retestados. Corpo, projeção e largura externa (coifa, geladeira, quadro) e a espessura de arremate (porta, janela, guarda-corpo e a dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado `safeMm`. O vão do fogão continua no mínimo; a cadeia Medir partida não assume junta na origem. A [auditoria de 06/10](docs/AUDITORIA-ADVERSARIAL-CONVERGENCIA-2026-10-06.md) encontrou novas divergências em outras namespaces, derivados, sync, fotos, interface e operação. As 32 correções de código foram implementadas e validadas; os resultados finais e a situação por ID constam no plano de recuperação. OP06 e NT-MEDIA permanecem dados-pendentes, com [ausência delimitada e prova de preservação](docs/PRESERVACAO-E-MIDIA-2026-10-06.md).
 
 ---
 
@@ -140,6 +140,7 @@ Requisito: **Node.js 20.19+** (CI valida 20.19 e 22).
 ```bash
 npm run browser:install # uma vez: Chromium dos testes E2E (obrigatório no CI Node 22)
 npm test                 # suite completa (domínio + integração + E2E Playwright)
+npm run test:recovery    # regressões adversariais de 06/10, incluindo invariantes e falhas concorrentes
 npm run audit            # mega-auditoria de consistência
 npm run review
 npm run probe
@@ -150,6 +151,8 @@ npm run pwa:check
 ```
 
 E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI.
+
+As suítes adicionais de [recuperação de 06/10](docs/TESTES-RECUPERACAO-2026-10-06.md) exigem o comportamento correto e também fazem parte de `npm test`. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas. O resultado verde anterior de 1.895 testes pertence ao estado auditado antes dessa inclusão.
 
 O launcher Windows (`start-asbuildo.bat`) — e o atalho **Asbuildo** na área de
 trabalho — sobe o `dev-server` **nesta janela** (logs visíveis: Tailscale, Mongo,
@@ -182,6 +185,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | -------------------- | -------------------------------------------------------- |
 | **Obra**             | Pasta do cliente/endereço (agrupa cômodos)               |
 | **Cômodo**           | Nome curto da unidade de medição (`roomName`)            |
+| **Projeto**          | Trabalho iniciado, com nome, objetivo, medidas e situação próprios |
 | **Como medir**       | Medir / Profissional (workflow)                          |
 | **Checklist**        | Perfil + módulos — o *que* medir, não o nome do lugar    |
 | **Pares no piso**    | 2 pontos no chão + distância (se o piso “anda”)          |
@@ -236,14 +240,14 @@ asbuildo/
 ├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
-├── js/domain/            # 94 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 96 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (94 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (96 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 
@@ -273,4 +277,3 @@ celular na URL `https://….ts.net` do `npm start` (Tailscale) — não
 ## Licença / uso
 
 Projeto privado (`"private": true` no `package.json`). Ajuste conforme a política do repositório.
-

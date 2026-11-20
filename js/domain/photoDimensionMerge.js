@@ -1,10 +1,13 @@
 /** Version vectors for independently editable photo entities. No wall-clock arbitration. */
-export function stablePhotoJson(value) {
-  if (Array.isArray(value)) return `[${value.map(stablePhotoJson).join(',')}]`;
+const MAX_JSON_DEPTH = 64;
+export function stablePhotoJson(value, depth = 0) {
+  if (depth > MAX_JSON_DEPTH) return 'null';
+  if (Array.isArray(value)) return `[${value.map((v) => stablePhotoJson(v, depth + 1)).join(',')}]`;
   if (value && typeof value === 'object')
     return `{${Object.keys(value)
+      .filter((k) => !['__proto__', 'constructor', 'prototype'].includes(k))
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${stablePhotoJson(value[k])}`)
+      .map((k) => `${JSON.stringify(k)}:${stablePhotoJson(value[k], depth + 1)}`)
       .join(',')}}`;
   return JSON.stringify(value);
 }

@@ -22,10 +22,19 @@ import { defaultFaceForMeasure, faceAppliesToMeasure, normalizeFace } from './in
  * @returns {number|null}
  */
 export function normalizeDesignMm(mm) {
-  if (mm === null || mm === undefined || mm === '') return null;
-  const n = typeof mm === 'number' ? mm : Number(String(mm).replace(',', '.'));
+  if (mm === null || mm === undefined) return null;
+  if (typeof mm !== 'number' && typeof mm !== 'string') return null;
+  let n;
+  if (typeof mm === 'number') {
+    n = mm;
+  } else {
+    const s = mm.replace(',', '.').trim();
+    if (!s || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return null;
+    n = Number(s);
+  }
   if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 1000) / 1000;
+  const r = Math.round(n * 1000) / 1000;
+  return Object.is(r, -0) ? 0 : r;
 }
 
 /**

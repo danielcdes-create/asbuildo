@@ -5,6 +5,7 @@
 
 import {
   getXaiConfig,
+  isPrivateOrLocalHostname,
   missingKeyMessage,
   SCOPE_ANALYSIS_SCHEMA_VERSION,
   PINNED_XAI_CHAT_MODEL,
@@ -68,6 +69,7 @@ function allowedBaseUrl(cfg) {
       cfg.customBaseUrl !== true ||
       url.protocol !== 'https:' ||
       !url.hostname ||
+      isPrivateOrLocalHostname(url.hostname) ||
       url.username ||
       url.password ||
       url.search ||
@@ -127,6 +129,7 @@ export async function xaiPostJson(path, body, opts = {}) {
   const url = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
   const res = await f(url, {
     method: 'POST',
+    redirect: 'error',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${cfg.apiKey}`,
@@ -200,13 +203,19 @@ export async function clarifyPhotoToLineDrawing(imageDataUrl, opts = {}) {
     response_format: 'b64_json',
   };
 
+  const isAuthOrRateError = (err) => {
+    const status = /** @type {any} */ (err)?.status;
+    return status === 401 || status === 403 || status === 429;
+  };
   let data;
   try {
     data = await xaiPostJson('/images/edits', body, opts);
   } catch (e1) {
+    if (isAuthOrRateError(e1)) throw e1;
     try {
       data = await xaiPostJson('/images/edits', bodyAlt, opts);
     } catch (e2) {
+      if (isAuthOrRateError(e2)) throw e2;
       // last resort: generations with image field if edits not available
       try {
         data = await xaiPostJson(
@@ -292,7 +301,14 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
     opts
   );
 
-  const text = data?.choices?.[0]?.message?.content || '';
+  const msg = data?.choices?.[0]?.message;
+  if (typeof msg?.refusal === 'string' && msg.refusal.trim()) {
+    throw new Error(`Análise IA recusada pelo modelo: ${msg.refusal.trim()}`);
+  }
+  const rawContent = msg?.content;
+  const text = Array.isArray(rawContent)
+    ? rawContent.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
+    : rawContent || '';
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error('Análise IA sem conteúdo de texto.');
   }

@@ -301,42 +301,46 @@ describe('DATA-04 Central de recuperação', () => {
   });
 });
 
-describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
-  it('sessão nova já abre em "list" (ataca direto o receio de ordem fixa)', () => {
+describe('guideViewMode — só Profissional', () => {
+  it('sessão nova já abre em pro, sem percurso sintetizado', () => {
     const s = createSession({ profileId: 'essential' });
-    assert.equal(s.guideViewMode, 'list');
+    assert.equal(s.guideViewMode, 'pro');
+    assert.deepEqual(s.proSequence, []);
   });
 
-  it('setGuideViewMode normaliza wizard e inválido para "list" (D2)', () => {
+  it('setGuideViewMode grava pro para wizard, list e lixo', () => {
     let s = createSession({ profileId: 'essential' });
     s = setGuideViewMode(s, 'wizard');
-    assert.equal(s.guideViewMode, 'list');
+    assert.equal(s.guideViewMode, 'pro');
     s = setGuideViewMode(s, 'list');
-    assert.equal(s.guideViewMode, 'list');
+    assert.equal(s.guideViewMode, 'pro');
     s = setGuideViewMode(s, /** @type {any} */ ('nonsense'));
-    assert.equal(s.guideViewMode, 'list');
+    assert.equal(s.guideViewMode, 'pro');
+    assert.deepEqual(s.proSequence, []);
   });
 
-  it('hydrateSession preserva guideViewMode="list" salvo explicitamente', () => {
+  it('hydrateSession de sessão pro continua pro', () => {
     const s = createSession({ profileId: 'essential' });
     const h = hydrateSession(s);
-    assert.equal(h.guideViewMode, 'list');
+    assert.equal(h.guideViewMode, 'pro');
   });
 
-  it('hydrateSession de dado legado (sem o campo) cai em "list" (D2)', () => {
+  it('hydrateSession de dado legado (sem o campo) cai em pro sem paredes', () => {
     const legacy = { ...createSession({ profileId: 'essential' }) };
     delete legacy.guideViewMode;
     const h = hydrateSession(legacy);
-    assert.equal(h.guideViewMode, 'list');
+    assert.equal(h.guideViewMode, 'pro');
+    assert.deepEqual(h.proSequence, []);
   });
 
-  it('hydrateSession rejeita valor corrompido como "list" (D2)', () => {
+  it('hydrateSession de valor corrompido cai em pro sem milímetros novos', () => {
     const corrupted = { ...createSession({ profileId: 'essential' }), guideViewMode: 'xyz' };
     const h = hydrateSession(corrupted);
-    assert.equal(h.guideViewMode, 'list');
+    assert.equal(h.guideViewMode, 'pro');
+    assert.deepEqual(h.measures, {});
   });
 
-  it('setGuideViewMode aceita "pro" (Modo Profissional)', () => {
+  it('setGuideViewMode aceita "pro"', () => {
     let s = createSession({ profileId: 'essential' });
     s = setGuideViewMode(s, 'pro');
     assert.equal(s.guideViewMode, 'pro');
@@ -349,15 +353,17 @@ describe('guideViewMode — Modo Livre (D-P6-lite)', () => {
     assert.equal(h.guideViewMode, 'pro');
   });
 
-  it('hydrateSession NUNCA usa "pro" como fallback de valor legado/corrompido', () => {
+  it('hydrateSession de legado ou valor corrompido fica pro e não cria paredes', () => {
     const legacy = { ...createSession({ profileId: 'essential' }) };
     delete legacy.guideViewMode;
-    assert.equal(hydrateSession(legacy).guideViewMode, 'list');
+    assert.equal(hydrateSession(legacy).guideViewMode, 'pro');
+    assert.deepEqual(hydrateSession(legacy).proSequence, []);
     const corrupted = {
       ...createSession({ profileId: 'essential' }),
       guideViewMode: 'professional',
     };
-    assert.equal(hydrateSession(corrupted).guideViewMode, 'list');
+    assert.equal(hydrateSession(corrupted).guideViewMode, 'pro');
+    assert.deepEqual(hydrateSession(corrupted).proSequence, []);
   });
 });
 

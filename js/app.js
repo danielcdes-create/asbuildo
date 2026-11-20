@@ -25,7 +25,16 @@ function showMediaNotice(text, key = 'media-notice') {
 
 async function wire() {
   try {
-    const result = await migrateLegacyMediaStorage();
+    const result = await Promise.race([
+      migrateLegacyMediaStorage(),
+      new Promise((_, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('Tempo limite ao verificar mídia local (banco ocupado).')),
+          8000
+        );
+        timer?.unref?.();
+      }),
+    ]);
     if (result?.missing?.length) {
       showMediaNotice(
         'Algumas fotos deste aparelho não puderam ser recarregadas (original ausente no armazenamento local). As medidas foram preservadas; reanexe as fotos se ainda precisar delas.',
@@ -33,9 +42,10 @@ async function wire() {
       );
     }
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
     showMediaNotice(
       'Migração das fotos pendente: ' +
-        error.message +
+        msg +
         ' Os arquivos anteriores e as medidas foram preservados.',
       'legacy-media-error'
     );

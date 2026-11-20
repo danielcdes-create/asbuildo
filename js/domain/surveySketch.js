@@ -98,11 +98,18 @@ function mid(a, b) {
  * @returns {string}
  */
 export function generateSurveySketchSvg(scope, opts = {}) {
-  const pal = drawingTheme(opts.theme);
+  const theme = opts.theme === 'sun' ? 'sun' : 'dark';
+  const pal = drawingTheme(theme);
   const meta = getSurveySketchMeta(scope);
   const n = meta.walls;
-  const W = opts.width || 320;
-  const H = opts.height || 300;
+  const W =
+    typeof opts.width === 'number' && Number.isFinite(opts.width) && opts.width > 0
+      ? opts.width
+      : 320;
+  const H =
+    typeof opts.height === 'number' && Number.isFinite(opts.height) && opts.height > 0
+      ? opts.height
+      : 300;
   // Unique marker id when multiple croquis exist on the same page (intake + guia).
   const prefix = String(opts.idPrefix || 'sk').replace(/[^a-zA-Z0-9_-]/g, '') || 'sk';
   const markerId = `${prefix}-arrow`;
@@ -183,21 +190,21 @@ export function generateSurveySketchSvg(scope, opts = {}) {
   const entradaY = entradaPos.y + 22;
 
   // Inline SVG fragment (no XML declaration) so it injects cleanly into HTML.
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Croqui esquemático: ${n} paredes, anti-horário desde a entrada">
+  return `<svg data-drawing-theme="${theme}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="100%" role="img" aria-label="Croqui esquemático: ${n} paredes, anti-horário desde a entrada">
   <defs>
     <marker id="${markerId}" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
       <path d="M0,0 L6,3 L0,6 Z" fill="${pal.accent}"/>
     </marker>
   </defs>
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-room { fill: ${drawingColor('floor', opts.theme)}18; stroke: ${drawingColor('wall', opts.theme)}; stroke-width: 2.5; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-label { fill: ${pal.text}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 4px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-caption { fill: ${pal.muted}; font: 11px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-entry { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-arrow-path { fill: none; stroke: ${pal.accent}; stroke-width: 2; marker-end: url(#${markerId}); }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-door { stroke: ${drawingColor('door', opts.theme)}; stroke-width: 4; stroke-linecap: square; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .sk-title { fill: ${pal.text}; font: 600 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .sk-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .sk-room { fill: ${drawingColor('floor', theme)}18; stroke: ${drawingColor('wall', theme)}; stroke-width: 2.5; }
+    [data-drawing-theme="${theme}"] .sk-label { fill: ${pal.text}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 4px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .sk-caption { fill: ${pal.muted}; font: 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .sk-entry { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .sk-arrow-path { fill: none; stroke: ${pal.accent}; stroke-width: 2; marker-end: url(#${markerId}); }
+    [data-drawing-theme="${theme}"] .sk-door { stroke: ${drawingColor('door', theme)}; stroke-width: 4; stroke-linecap: square; }
+    [data-drawing-theme="${theme}"] .sk-title { fill: ${pal.text}; font: 600 12px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="sk-bg" width="${W}" height="${H}" rx="10"/>
   <text class="sk-title" x="${cx}" y="18" text-anchor="middle">Croqui · convenção anti-horária</text>

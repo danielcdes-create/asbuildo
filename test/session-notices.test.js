@@ -17,7 +17,11 @@ function fakeEl() {
     className: '',
     attrs: {},
     removed: false,
-    classList: { add: (c) => { el.className += ' ' + c; } },
+    classList: {
+      add: (c) => {
+        el.className += ' ' + c;
+      },
+    },
     getAttribute: (n) => el.attrs[n],
     setAttribute: (n, v) => {
       el.attrs[n] = v;

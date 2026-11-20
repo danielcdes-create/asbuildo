@@ -3,6 +3,7 @@ import { mergeMeasurementPhotoState } from '../js/domain/photoDimensionMerge.js'
  * Store D-S5 em MongoDB (database `asbuildo`). Mesma interface de sync-store.
  */
 import { buildSessionFile, parseSessionFile } from '../js/domain/sessionFile.js';
+import { SESSION_SCHEMA_VERSION } from '../js/domain/session.js';
 import { isSafeSessionId } from './sync-store.mjs';
 import {
   CATALOG_DOC_ID,
@@ -14,6 +15,7 @@ import {
   libraryFromSessionDocs,
   projectDocFromSessions,
   rawSessionFromSyncBody,
+  checkSyncSessionSchema,
   snapshotFromMongoDoc,
   snapshotToMongoDoc,
   splitSessionForMongo,
@@ -82,6 +84,13 @@ export async function createMongoStore(opts = {}) {
       .find({}, { projection: { body: 0 }, ...mongoOpts })
       .sort({ updatedAt: -1 })
       .toArray();
+    // Older envelopes have no lifecycle summary. Read their bodies only while
+    // they await an ordinary client save; this read never rewrites history.
+    for (let index = 0; index < docs.length; index++) {
+      if (Array.isArray(docs[index].surveyProjects)) continue;
+      const legacy = await sessions.findOne({ _id: docs[index]._id }, mongoOpts);
+      if (legacy) docs[index] = legacy;
+    }
     return libraryFromSessionDocs(docs, null);
   }
 
@@ -155,12 +164,17 @@ export async function createMongoStore(opts = {}) {
     }
     const session = joinSessionFromMongo(sessionDoc, mediaDocs);
     if (!session) return { ok: false, error: 'Documento de sessão ilegível.', status: 500 };
+    const availability = {};
+    for (const asset of Object.values(session.measurementPhotoAssets || {})) {
+      const stored = await media.findOne({ sessionId: id, assetId: asset.id }, mongoOpts);
+      availability[asset.id] = stored?.sha256 === asset.sha256 ? 'committed' : 'pending';
+    }
     return {
       ok: true,
       envelope: {
         ...buildSessionFile(session, { includePhoto: getOpts.includePhoto === true }),
         serverRevision: sessionDoc.serverRevision || 0,
-        measurementMediaAvailability: sessionDoc.measurementMediaAvailability || {},
+        measurementMediaAvailability: availability,
       },
     };
   }
@@ -171,7 +185,15 @@ export async function createMongoStore(opts = {}) {
    */
   async function putSession(body, putOpts = {}, mongoOpts = {}) {
     const parsed = parseSessionFile(body);
-    if (!parsed.ok) return { ok: false, error: parsed.error, status: 400 };
+    if (!parsed.ok)
+      return {
+        ok: false,
+        error: parsed.error,
+        code: parsed.code,
+        status: parsed.code === 'CLIENT_UPGRADE_REQUIRED' ? 409 : 400,
+      };
+    const incompatibleSchema = checkSyncSessionSchema(body);
+    if (incompatibleSchema) return incompatibleSchema;
     const parsedSession = parsed.session;
     if (!isSafeSessionId(parsedSession.id)) {
       return { ok: false, error: 'ID de sessão inválido.', status: 400 };
@@ -181,6 +203,16 @@ export async function createMongoStore(opts = {}) {
     await guardNamespace(rawSession.id, mongoOpts);
     if (await tombstones.findOne({ _id: rawSession.id }, mongoOpts)) return deletedSessionResult();
     const prev = await sessions.findOne({ _id: rawSession.id }, mongoOpts);
+    if (
+      prev?.schemaVersion > SESSION_SCHEMA_VERSION ||
+      prev?.body?.sessionSchemaVersion > SESSION_SCHEMA_VERSION
+    )
+      return {
+        ok: false,
+        status: 409,
+        code: 'CLIENT_UPGRADE_REQUIRED',
+        error: 'Atualize o servidor Asbuildo antes de alterar esta sessão.',
+      };
     deletedMedia = normalizeDeletedMedia([
       ...deletedMedia,
       ...(prev?.body?.mediaTombstones || []),
@@ -194,11 +226,19 @@ export async function createMongoStore(opts = {}) {
       hasMeasurementPhotos(rawSession) || hasMeasurementPhotos(prev?.body)
     );
     if (conflict) return conflict;
-    for (const asset of Object.values(rawSession.measurementPhotoAssets || {})) {
-      const stored = await media.findOne(
-        { sessionId: rawSession.id, assetId: asset.id },
-        mongoOpts
-      );
+    const incomingAssetEntries = Object.values(rawSession.measurementPhotoAssets || {});
+    const incomingAssetIds = incomingAssetEntries.map((a) => a.id).filter(Boolean);
+    const existingAssetsById = new Map();
+    if (incomingAssetIds.length) {
+      const existingAssets = await media
+        .find({ sessionId: rawSession.id, assetId: { $in: incomingAssetIds } }, mongoOpts)
+        .toArray();
+      for (const stored of existingAssets) {
+        if (stored?.assetId) existingAssetsById.set(stored.assetId, stored);
+      }
+    }
+    for (const asset of incomingAssetEntries) {
+      const stored = existingAssetsById.get(asset.id);
       if (stored && stored.sha256 !== asset.sha256)
         return { ok: false, status: 409, error: 'Asset divergente.' };
     }
@@ -240,11 +280,20 @@ export async function createMongoStore(opts = {}) {
     const prevProjectId = prev?.projectId || null;
     split.sessionDoc.serverRevision = revision + 1;
     split.sessionDoc.measurementMediaAvailability = {};
-    for (const asset of Object.values(split.sessionDoc.body.measurementPhotoAssets || {}))
-      split.sessionDoc.measurementMediaAvailability[asset.id] = (await media.findOne(
-        { sessionId: rawSession.id, assetId: asset.id },
-        mongoOpts
-      ))
+    const mergedAssets = Object.values(split.sessionDoc.body.measurementPhotoAssets || {});
+    const missingCheckIds = mergedAssets
+      .map((a) => a.id)
+      .filter((id) => id && !existingAssetsById.has(id));
+    if (missingCheckIds.length) {
+      const extraStored = await media
+        .find({ sessionId: rawSession.id, assetId: { $in: missingCheckIds } }, mongoOpts)
+        .toArray();
+      for (const stored of extraStored) {
+        if (stored?.assetId) existingAssetsById.set(stored.assetId, stored);
+      }
+    }
+    for (const asset of mergedAssets)
+      split.sessionDoc.measurementMediaAvailability[asset.id] = existingAssetsById.has(asset.id)
         ? 'committed'
         : 'pending';
     if (prev) {
@@ -264,12 +313,22 @@ export async function createMongoStore(opts = {}) {
         upsert: true,
         ...mongoOpts,
       });
-    for (const asset of Object.values(rawSession.measurementPhotoAssets || {}))
-      await media.updateOne(
-        { sessionId: rawSession.id, assetId: asset.id },
-        { $set: { state: 'committed' } },
-        mongoOpts
-      );
+    if (incomingAssetIds.length) {
+      if (typeof media.updateMany === 'function') {
+        await media.updateMany(
+          { sessionId: rawSession.id, assetId: { $in: incomingAssetIds } },
+          { $set: { state: 'committed' } },
+          mongoOpts
+        );
+      } else {
+        for (const asset of incomingAssetEntries)
+          await media.updateOne(
+            { sessionId: rawSession.id, assetId: asset.id },
+            { $set: { state: 'committed' } },
+            mongoOpts
+          );
+      }
+    }
     for (const row of split.media) {
       await media.replaceOne({ _id: row._id }, row, { upsert: true, ...mongoOpts });
     }
@@ -312,7 +371,13 @@ export async function createMongoStore(opts = {}) {
     if (nextProjectId) {
       await rebuildOneProject(nextProjectId, split.sessionDoc.projectName, mongoOpts);
     }
-    return { ok: true, id: rawSession.id, entry: split.entry, serverRevision: revision + 1 };
+    return {
+      ok: true,
+      id: rawSession.id,
+      entry: split.entry,
+      serverRevision: revision + 1,
+      measurementMediaAvailability: split.sessionDoc.measurementMediaAvailability,
+    };
   }
 
   async function deleteSession(id, mongoOpts = {}) {
@@ -403,11 +468,11 @@ export async function createMongoStore(opts = {}) {
   }
 
   async function listSnapshots() {
-    const docs = await snapshots
-      .find({})
-      .sort({ savedAt: -1 })
-      .limit(MAX_STORE_SNAPSHOTS)
-      .toArray();
+    const cursor = snapshots.find({ 'deletedSnapshot.version': { $ne: 1 } }).sort({ savedAt: -1 });
+    const docs =
+      typeof cursor.limit === 'function'
+        ? await cursor.limit(MAX_STORE_SNAPSHOTS).toArray()
+        : await cursor.toArray();
     return docs
       .map((d) => snapshotFromMongoDoc(d))
       .filter(Boolean)
@@ -417,20 +482,53 @@ export async function createMongoStore(opts = {}) {
   /**
    * @param {unknown} snap
    */
-  async function putSnapshot(snap) {
+  async function putSnapshot(snap, mongoOpts = {}) {
     const doc = snapshotToMongoDoc(snap);
     if (!doc) return { ok: false, error: 'Snapshot inválido.', status: 400 };
-    await snapshots.replaceOne({ _id: doc._id }, doc, { upsert: true });
+    await guardNamespace(doc._id, mongoOpts);
+    const previous = await snapshots.findOne({ _id: doc._id }, mongoOpts);
+    if (previous?.deletedSnapshot?.version === 1)
+      return {
+        ok: false,
+        code: 'SNAPSHOT_DELETED',
+        status: 410,
+        error: 'Snapshot excluído; restaure como nova identidade.',
+      };
+    await snapshots.replaceOne({ _id: doc._id }, doc, { upsert: true, ...mongoOpts });
     return { ok: true, id: doc._id };
   }
 
   /**
    * @param {string} id
    */
-  async function deleteSnapshot(id) {
+  async function deleteSnapshot(id, mongoOpts = {}) {
     if (!isSafeMongoId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
-    const r = await snapshots.deleteOne({ _id: id });
-    if (!r.deletedCount) return { ok: false, error: 'Snapshot não encontrado.', status: 404 };
+    await guardNamespace(id, mongoOpts);
+    const previous = await snapshots.findOne({ _id: id }, mongoOpts);
+    if (previous?.deletedSnapshot?.version === 1) return { ok: true, id };
+    // Existing bodies remain as history. For an absent ID, retain a versioned
+    // deletion intention; its sentinel body is never returned as a snapshot.
+    const retired =
+      previous ||
+      snapshotToMongoDoc({ id, sessionId: id, session: { id }, reason: 'deleted_identity' });
+    await snapshots.replaceOne(
+      { _id: id },
+      {
+        ...retired,
+        deletedSnapshot: {
+          version: 1,
+          deletedAt: new Date(),
+          operationId: globalThis.crypto.randomUUID(),
+        },
+      },
+      { upsert: true, ...mongoOpts }
+    );
+    if (!previous)
+      return {
+        ok: false,
+        error: 'Snapshot não encontrado; intenção de exclusão preservada.',
+        status: 404,
+      };
     return { ok: true, id };
   }
 
@@ -478,21 +576,38 @@ export async function createMongoStore(opts = {}) {
       }
       await media.replaceOne({ _id: row._id }, row, { upsert: true, ...mongoOpts });
     }
-    return { ok: true, id: assetId, state: existing?.state || row.state };
+    const referenced = await sessions.findOne({ _id: sessionId }, mongoOpts);
+    const state =
+      referenced?.body?.measurementPhotoAssets?.[assetId]?.sha256 === row.sha256
+        ? 'committed'
+        : 'staged';
+    return { ok: true, id: assetId, state, sha256: row.sha256 };
   }
-  async function getMeasurementAsset(sessionId, assetId) {
-    if (await tombstones.findOne({ _id: sessionId })) return deletedSessionResult();
-    const row = await media.findOne({ sessionId, assetId });
+  async function getMeasurementAsset(sessionId, assetId, mongoOpts = {}) {
+    if (await tombstones.findOne({ _id: sessionId }, mongoOpts)) return deletedSessionResult();
+    const row = await media.findOne({ sessionId, assetId }, mongoOpts);
     const dataUrl = row
       ? joinMeasurementMedia(
           row,
           row.storage === 'chunks-v1'
-            ? await db.collection(COLLECTIONS.mediaChunks).find({ sessionId, assetId }).toArray()
+            ? await db
+                .collection(COLLECTIONS.mediaChunks)
+                .find({ sessionId, assetId }, mongoOpts)
+                .toArray()
             : []
         )
       : null;
+    if (row) measurementAssetDocument(sessionId, assetId, { ...row.asset, dataUrl });
+    const referenced = row ? await sessions.findOne({ _id: sessionId }, mongoOpts) : null;
     return row
-      ? { ok: true, asset: { ...row.asset, dataUrl }, state: row.state }
+      ? {
+          ok: true,
+          asset: { ...row.asset, dataUrl },
+          state:
+            referenced?.body?.measurementPhotoAssets?.[assetId]?.sha256 === row.sha256
+              ? 'committed'
+              : 'staged',
+        }
       : { ok: false, status: 404, error: 'Imagem ainda não disponível.' };
   }
   return {
@@ -521,7 +636,7 @@ export async function createMongoStore(opts = {}) {
     },
     putMeasurementAsset: (sid, aid, body) =>
       inTransaction((tx) => putMeasurementAsset(sid, aid, body, tx)),
-    getMeasurementAsset,
+    getMeasurementAsset: (sid, aid) => inTransaction((tx) => getMeasurementAsset(sid, aid, tx)),
     isSessionDeleted: async (id) => Boolean(await tombstones.findOne({ _id: id })),
     db,
     ensureLayout: async () => {},
@@ -534,8 +649,8 @@ export async function createMongoStore(opts = {}) {
     putSession: (body, putOpts = {}) => inTransaction((tx) => putSession(body, putOpts, tx)),
     deleteSession: (id) => inTransaction((tx) => deleteSession(id, tx)),
     listSnapshots,
-    putSnapshot,
-    deleteSnapshot,
+    putSnapshot: (snap) => inTransaction((tx) => putSnapshot(snap, tx)),
+    deleteSnapshot: (id) => inTransaction((tx) => deleteSnapshot(id, tx)),
     getCatalog,
     putCatalog: (body) => inTransaction((tx) => putCatalog(body, tx)),
   };

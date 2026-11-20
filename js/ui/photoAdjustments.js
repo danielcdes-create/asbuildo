@@ -19,13 +19,16 @@ export function warpPhotoCanvas(
   const input = document.createElement('canvas');
   input.width = source.naturalWidth || source.width;
   input.height = source.naturalHeight || source.height;
-  input.getContext('2d').drawImage(source, 0, 0);
-  const pixels = input.getContext('2d').getImageData(0, 0, input.width, input.height).data;
+  const inCtx = input.getContext('2d');
+  if (!inCtx) throw new Error('Canvas 2D indisponível.');
+  inCtx.drawImage(source, 0, 0);
+  const pixels = inCtx.getImageData(0, 0, input.width, input.height).data;
   const out = document.createElement('canvas');
   out.width = width;
   out.height = height;
-  const ctx = out.getContext('2d'),
-    result = ctx.createImageData(width, height),
+  const ctx = out.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D indisponível.');
+  const result = ctx.createImageData(width, height),
     target = result.data;
   for (let y = 0; y < height; y++)
     for (let x = 0; x < width; x++) {
@@ -72,11 +75,14 @@ export function adjustPhotoCanvas(source, overlay, maxEdge = Infinity) {
     canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext('2d').drawImage(source, 0, 0, width, height);
+    const baseCtx = canvas.getContext('2d');
+    if (!baseCtx) throw new Error('Canvas 2D indisponível.');
+    baseCtx.drawImage(source, 0, 0, width, height);
   }
   if (overlay?.tone && Object.values(overlay.tone).some(Boolean)) {
-    const ctx = canvas.getContext('2d'),
-      data = ctx.getImageData(0, 0, width, height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D indisponível.');
+    const data = ctx.getImageData(0, 0, width, height);
     const lut = Array.from({ length: 256 }, (_, i) => toneChannel(i, overlay.tone));
     for (let i = 0; i < data.data.length; i += 4)
       for (let c = 0; c < 3; c++) data.data[i + c] = lut[data.data[i + c]];

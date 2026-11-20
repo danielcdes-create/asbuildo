@@ -19,8 +19,7 @@ import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
 import { projectSteps } from '../domain/surveyProjects.js';
 
 /**
- * Sessão nova no modo Medir unificado (`list`). O argumento `store` fica
- * para compatibilidade (antes o 1.º uso nascia em wizard).
+ * Sessão nova em Profissional. O argumento `store` fica para compatibilidade.
  * @param {Storage|null|undefined} [_store]
  * @returns {import('../domain/session.js').Session}
  */
@@ -67,16 +66,21 @@ export function ensureScope(session) {
 }
 
 /**
- * Funil único de "quais etapas estão ativas agora" — Guiado/Lista livre
- * derivam do catálogo estático (getAllSteps/getMeasureSteps, perfil+módulos+
- * quantidades); Modo Profissional substitui a fatia posicional do catálogo
- * (paredes/larguras/aberturas hospedadas — ver proSequence.js's
- * isProPositionalCatalogId) pelas etapas derivadas da sequência livre. O
- * resto do catálogo (fotos, segurança, MEP solto, acabamentos, pilar,
- * extras) continua vindo do escopo normal nos 3 modos.
+ * Funil único das etapas ativas. O percurso Profissional substitui a fatia
+ * posicional do catálogo quando já existe parede na sequência. Sem percurso,
+ * pontos do catálogo que já têm leitura continuam na lista — nada é
+ * sintetizado. O restante (fotos, segurança, MEP, acabamentos, pilar,
+ * extras) permanece. Projeto focado usa só os campos daquele alvo.
  * @param {import('../domain/session.js').Session} session
  * @param {{ measureOnly?: boolean }} [opts]
  */
+function sessionHasProWall(session) {
+  return (
+    Array.isArray(session?.proSequence) &&
+    session.proSequence.some((it) => it && it.kind === 'wall')
+  );
+}
+
 function resolveStepsForSession(session, opts = {}) {
   const focused = projectSteps(session);
   if (focused) return /** @type {import('../domain/guide.js').GuideStep[]} */ (focused);
@@ -84,10 +88,19 @@ function resolveStepsForSession(session, opts = {}) {
   const base = opts.measureOnly
     ? getMeasureSteps(scoped.surveyScope)
     : getAllSteps(scoped.surveyScope);
-  if (scoped.guideViewMode !== 'pro') return base;
+  const hasWall = sessionHasProWall(scoped);
   const kept = base.filter((s) => !isProPositionalCatalogId(s.id));
+  const recordedLegacy = hasWall
+    ? []
+    : base.filter(
+        (s) => isProPositionalCatalogId(s.id) && scoped.measures && scoped.measures[s.id]
+      );
   const proSteps = [...stepsFromProSequence(scoped), ...stepsFromSpatialLayout(scoped)];
-  return [...kept, ...(opts.measureOnly ? proSteps.filter((s) => s.kind === 'measure') : proSteps)];
+  return [
+    ...kept,
+    ...recordedLegacy,
+    ...(opts.measureOnly ? proSteps.filter((s) => s.kind === 'measure') : proSteps),
+  ];
 }
 
 /**
@@ -224,8 +237,16 @@ export function adjacentCollectableMeasureId(session, currentId, direction) {
  */
 export function readSettingsFromForm($) {
   const precision = Number(/** @type {HTMLSelectElement|null} */ ($('cfg-precision'))?.value);
-  const matRaw = Number(/** @type {HTMLInputElement|null} */ ($('cfg-material-thickness'))?.value);
-  const edgeRaw = Number(/** @type {HTMLInputElement|null} */ ($('cfg-edge-band'))?.value);
+  const matText = String(
+    /** @type {HTMLInputElement|null} */ ($('cfg-material-thickness'))?.value ?? ''
+  ).trim();
+  const edgeText = String(
+    /** @type {HTMLInputElement|null} */ ($('cfg-edge-band'))?.value ?? ''
+  ).trim();
+  const tolText = String(/** @type {HTMLInputElement|null} */ ($('tolerance'))?.value ?? '').trim();
+  const matRaw = matText === '' ? NaN : Number(matText.replace(',', '.'));
+  const edgeRaw = edgeText === '' ? NaN : Number(edgeText.replace(',', '.'));
+  const tolRaw = tolText === '' ? NaN : Number(tolText.replace(',', '.'));
   return {
     unit: /** @type {import('../domain/settings.js').LinearUnit} */ (
       /** @type {HTMLSelectElement|null} */ ($('cfg-unit'))?.value
@@ -241,10 +262,7 @@ export function readSettingsFromForm($) {
         : 'LPA',
     roomDimOrder:
       /** @type {HTMLSelectElement|null} */ ($('cfg-room-order'))?.value === 'LC' ? 'LC' : 'CL',
-    toleranceMm: Math.max(
-      0,
-      Number(/** @type {HTMLInputElement|null} */ ($('tolerance'))?.value) || DEFAULT_TOLERANCE_MM
-    ),
+    toleranceMm: Number.isFinite(tolRaw) ? Math.max(0, tolRaw) : DEFAULT_TOLERANCE_MM,
     materialThicknessMm: Number.isFinite(matRaw) && matRaw >= 0 ? matRaw : undefined,
     edgeBandMm: Number.isFinite(edgeRaw) && edgeRaw >= 0 ? edgeRaw : undefined,
     exportUnit: 'mm',

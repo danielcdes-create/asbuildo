@@ -8,7 +8,6 @@
 import { updateProjectSettings, createProjectSettings } from './settings.js';
 import { auditAndRepairSession } from './audit.js';
 import { hasWidePhoto } from './sessionPhotos.js';
-import { isFocusedProject } from './surveyProjects.js';
 import { BASIC_DESCRIPTION_MAX, ROOM_NAME_MAX, clampSurveyText } from './textLimits.js';
 
 /**
@@ -23,30 +22,26 @@ export function setCurrentStepId(session, stepId) {
 }
 
 /**
- * D2: captura canónica é `list` (Medir unificado) ou `pro`.
- * `wizard` (Guiado linear) é alias legado de `list` — hydrate e writers
- * nunca voltam a gravar wizard.
+ * Captura única: Profissional. `list`, `wizard` e qualquer outro valor
+ * hidratam para `pro`. Não cria paredes, ângulos nem milímetros.
  *
- * @param {unknown} mode
- * @param {import('./session.js').Session|null|undefined} [session]
- * @returns {'list'|'pro'}
+ * @param {unknown} [_mode]
+ * @param {import('./session.js').Session|null|undefined} [_session]
+ * @returns {'pro'}
  */
-export function normalizeGuideViewMode(mode, session) {
-  if (mode === 'pro' && session && !isFocusedProject(session)) return 'pro';
-  if (mode === 'pro' && !session) return 'pro';
-  return 'list';
+export function normalizeGuideViewMode(_mode, _session) {
+  return 'pro';
 }
 
 /**
- * Alterna Medir (`list`) e Profissional (`pro`) — mesma sessão, mesmas
- * medidas. `wizard` grava `list`. Sair de `pro` com percurso já inserido é
- * decisão da UI (scopeControls.js); esta função só grava o valor.
+ * Grava somente Profissional. O argumento legado é ignorado para que nenhum
+ * writer alcance `list` ou `wizard`. Medidas e percurso já gravados ficam.
  * @param {import('./session.js').Session} session
- * @param {'wizard'|'list'|'pro'} mode
+ * @param {unknown} [_mode]
  * @returns {import('./session.js').Session}
  */
-export function setGuideViewMode(session, mode) {
-  return { ...session, guideViewMode: normalizeGuideViewMode(mode, session) };
+export function setGuideViewMode(session, _mode) {
+  return { ...session, guideViewMode: 'pro' };
 }
 
 /**

@@ -58,17 +58,24 @@ async function listFilesRecursive(directory) {
   return [directory];
 }
 
+function stripJsComments(source) {
+  return String(source || '')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/(^|[^:\\])\/\/.*$/gm, '$1 ');
+}
+
 /**
  * @param {string} source
  * @returns {string[]}
  */
 export function localModuleSpecifiers(source) {
+  const cleaned = stripJsComments(source);
   const specs = new Set();
   const staticImport = /\b(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/g;
   const dynamicImport = /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
   for (const expression of [staticImport, dynamicImport]) {
     let match;
-    while ((match = expression.exec(source))) {
+    while ((match = expression.exec(cleaned))) {
       if (match[1]?.startsWith('.')) specs.add(match[1]);
     }
   }
@@ -133,6 +140,17 @@ export async function buildPrecacheManifest(opts = {}) {
   }
   const version = hash.digest('hex').slice(0, 16);
   const assets = relativeFiles.map((relative) => `./${relative}`);
+  const integrity = Object.fromEntries(
+    await Promise.all(
+      relativeFiles.map(async (relative) => [
+        `./${relative}`,
+        crypto
+          .createHash('sha256')
+          .update(await fs.readFile(path.resolve(root, relative)))
+          .digest('hex'),
+      ])
+    )
+  );
   const source = [
     '/* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */',
     'self.__ASBUILDO_PRECACHE = Object.freeze({',
@@ -140,10 +158,15 @@ export async function buildPrecacheManifest(opts = {}) {
     '  assets: Object.freeze([',
     ...assets.map((asset) => `    ${JSON.stringify(asset)},`),
     '  ]),',
+    '  integrity: Object.freeze({',
+    ...Object.entries(integrity).map(
+      ([asset, digest]) => `    ${JSON.stringify(asset)}: ${JSON.stringify(digest)},`
+    ),
+    '  }),',
     '});',
     '',
   ].join('\n');
-  return { root, version, assets, source };
+  return { root, version, assets, integrity, source };
 }
 
 async function main() {

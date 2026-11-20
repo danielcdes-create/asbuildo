@@ -4,8 +4,16 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
 import { clarifyMeasurementPhotoToLineDrawing } from '../js/domain/xaiClient.js';
+
 const safe = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(value);
 const hash = (value) => createHash('sha256').update(value).digest('hex');
+const JOB_TTL_MS = 86_400_000;
+
+function decodeBase64DataUrl(dataUrl) {
+  const comma = String(dataUrl || '').indexOf(',');
+  return Buffer.from(comma >= 0 ? dataUrl.slice(comma + 1) : '', 'base64');
+}
+
 export function rasterDimensions(bytes, mime) {
   if (mime === 'image/webp' && bytes.toString('ascii', 8, 12) === 'WEBP') {
     for (let p = 12; p + 8 <= bytes.length;) {
@@ -43,9 +51,16 @@ export function rasterDimensions(bytes, mime) {
   }
   throw new Error('Formato/dimensões do raster não suportados.');
 }
+
+function clientErr(message, status = 400) {
+  return Object.assign(new Error(message), { status, expose: true });
+}
+
 export function createMeasurementPhotoJobs(rootDir, options = {}) {
   const root = path.resolve(rootDir),
-    running = new Map();
+    running = new Map(),
+    queuedArgs = new Map(),
+    maxConcurrent = Math.max(1, Number(options.maxConcurrent) || 2);
   let queue = Promise.resolve();
   const locked = (fn) => {
     const task = queue.then(fn);
@@ -54,7 +69,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
   };
   const provider = options.provider || clarifyMeasurementPhotoToLineDrawing;
   const filename = (sid, rid, suffix) => {
-    if (!safe(sid) || !safe(rid)) throw new Error('ID de job inválido.');
+    if (!safe(sid) || !safe(rid)) throw clientErr('ID de job inválido.', 400);
     return path.join(root, `${sid}.${rid}.${suffix}`);
   };
   async function write(job) {
@@ -77,9 +92,9 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       throw error;
     }
   }
-  async function removeRasters(job) {
+  async function removeRasters(job, suffixes = ['source', 'result']) {
     await Promise.all(
-      ['source', 'result'].map((suffix) =>
+      suffixes.map((suffix) =>
         fs.unlink(filename(job.sessionId, job.requestId, suffix)).catch((error) => {
           if (error.code !== 'ENOENT') throw error;
         })
@@ -98,15 +113,36 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     promptVersion: 'measurement-line-drawing-v1',
     error: j.error || null,
   });
+
+  function drainNextQueued() {
+    if (running.size >= maxConcurrent) return;
+    for (const [key, entry] of queuedArgs.entries()) {
+      if (running.size >= maxConcurrent) break;
+      if (running.has(key)) continue;
+      queuedArgs.delete(key);
+      start(entry.job, entry.clientOpts);
+    }
+  }
+
   function start(job, clientOpts) {
     const key = job.sessionId + ':' + job.requestId;
-    if (running.has(key) || running.size >= 2) return;
+    if (running.has(key)) return;
+    if (running.size >= maxConcurrent || options.canStartUpstream?.() === false) {
+      queuedArgs.set(key, { job, clientOpts });
+      return;
+    }
+    options.onUpstreamStart?.();
     running.set(key, true);
     // execute catches and journals failures; a journal I/O failure leaves sending for safe recovery.
     void execute(job, clientOpts)
       .catch(() => {})
-      .finally(() => running.delete(key));
+      .finally(() => {
+        running.delete(key);
+        options.onUpstreamEnd?.();
+        drainNextQueued();
+      });
   }
+
   async function execute(job, clientOpts) {
     try {
       const allowed = await locked(async () => {
@@ -127,6 +163,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       const source = await fs.readFile(filename(job.sessionId, job.requestId, 'source'));
       const controller = new AbortController(),
         timeout = setTimeout(() => controller.abort(), 120000);
+      timeout.unref?.();
       let result;
       try {
         const fetchImpl = clientOpts.fetchImpl || fetch;
@@ -139,7 +176,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       }
       const inspected = inspectImageDataUrl(result.dataUrl, { maxBytes: 12 * 1024 * 1024 });
       if (!inspected.ok) throw new Error('Raster inválido.');
-      const bytes = Buffer.from(result.dataUrl.split(',')[1], 'base64'),
+      const bytes = decodeBase64DataUrl(result.dataUrl),
         dimensions = rasterDimensions(bytes, inspected.mime);
       if (
         !dimensions.width ||
@@ -164,7 +201,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           updatedAt: new Date().toISOString(),
         });
         await write(job);
-        await fs.unlink(filename(job.sessionId, job.requestId, 'source')).catch(() => {});
+        await removeRasters(job, ['source']);
       });
     } catch (error) {
       await locked(async () => {
@@ -174,43 +211,78 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           ? 'failed'
           : 'outcome_unknown';
         job.error = 'A geração não foi concluída. Consulte o estado antes de tentar outra geração.';
+        job.updatedAt = new Date().toISOString();
         await write(job);
+        await removeRasters(job, ['source']);
       });
     }
   }
+
   async function status(sid, rid, clientOpts) {
     const j = await read(sid, rid);
-    if (!j) throw Object.assign(new Error('Job não encontrado.'), { status: 404 });
+    if (!j) throw clientErr('Job não encontrado.', 404);
     if (await deleted(sid)) {
       j.state = 'cancelled';
       await write(j);
       await removeRasters(j);
-      throw Object.assign(new Error('Sessão excluída.'), { status: 410 });
+      throw clientErr('Sessão excluída.', 410);
     }
     if (j.state === 'sending' && !running.has(sid + ':' + rid)) {
       j.state = 'outcome_unknown';
+      j.updatedAt = new Date().toISOString();
       await write(j);
+      await removeRasters(jobFromRecord(j, sid, rid), ['source']);
     }
     if (j.state === 'queued') start(j, clientOpts);
-    if (j.state === 'ready' && Date.now() - Date.parse(j.updatedAt) > 86400000) {
+    if (j.state === 'ready' && Date.now() - Date.parse(j.updatedAt) > JOB_TTL_MS) {
       j.state = 'expired';
       await write(j);
       await removeRasters(j);
     }
     return j;
   }
+
+  function jobFromRecord(j, sid, rid) {
+    return {
+      ...j,
+      sessionId: j.sessionId || sid,
+      requestId: j.requestId || rid,
+    };
+  }
+
+  async function purgeSession(sid) {
+    if (!safe(sid)) return;
+    let names = [];
+    try {
+      names = await fs.readdir(root);
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    const prefix = `${sid}.`;
+    for (const name of names) {
+      if (!name.startsWith(prefix)) continue;
+      await fs.unlink(path.join(root, name)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    }
+    for (const key of queuedArgs.keys()) {
+      if (key.startsWith(`${sid}:`)) queuedArgs.delete(key);
+    }
+  }
+
   return {
+    purgeSession: (sid) => locked(() => purgeSession(sid)),
     create(body, clientOpts = {}) {
       return locked(async () => {
         await fs.mkdir(root, { recursive: true });
         for (const field of ['sessionId', 'requestId', 'photoId', 'sourceAssetId'])
-          if (!safe(body[field])) throw new Error('Identidade do job inválida.');
-        if (await deleted(body.sessionId))
-          throw Object.assign(new Error('Sessão excluída.'), { status: 410 });
+          if (!safe(body?.[field])) throw clientErr('Identidade do job inválida.', 400);
+        if (await deleted(body.sessionId)) throw clientErr('Sessão excluída.', 410);
         const inspected = inspectImageDataUrl(body.sourceDataUrl);
-        if (!inspected.ok) throw new Error('Imagem de origem inválida.');
-        const bytes = Buffer.from(body.sourceDataUrl.split(',')[1], 'base64');
-        if (hash(bytes) !== body.sourceSha256) throw new Error('Hash de origem divergente.');
+        if (!inspected.ok) throw clientErr('Imagem de origem inválida.', 400);
+        const bytes = decodeBase64DataUrl(body.sourceDataUrl);
+        if (hash(bytes) !== body.sourceSha256) throw clientErr('Hash de origem divergente.', 400);
         const parameterHash = hash(
           JSON.stringify([
             body.sessionId,
@@ -223,25 +295,49 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
         const existing = await read(body.sessionId, body.requestId);
         if (existing) {
           if (existing.parameterHash !== parameterHash)
-            throw Object.assign(new Error('Request ID reutilizado com outra origem.'), {
-              status: 409,
-            });
+            throw clientErr('Request ID reutilizado com outra origem.', 409);
           return publicJob(await status(body.sessionId, body.requestId, clientOpts));
         }
+        const nowMs = Date.now();
         for (const name of await fs.readdir(root)) {
           if (!name.endsWith('.json')) continue;
-          const j = JSON.parse(await fs.readFile(path.join(root, name), 'utf8'));
+          let j;
+          try {
+            j = JSON.parse(await fs.readFile(path.join(root, name), 'utf8'));
+          } catch {
+            continue;
+          }
+          if (!j || typeof j !== 'object') continue;
+          const jobKey = `${j.sessionId}:${j.requestId}`;
+          if (
+            j.state === 'sending' &&
+            !running.has(jobKey) &&
+            safe(j.sessionId) &&
+            safe(j.requestId)
+          ) {
+            j.state = 'outcome_unknown';
+            j.updatedAt = new Date().toISOString();
+            await write(j).catch(() => {});
+            await removeRasters(j, ['source']).catch(() => {});
+          }
+          if (
+            j.state === 'ready' &&
+            nowMs - (Date.parse(j.updatedAt || '') || 0) > JOB_TTL_MS &&
+            safe(j.sessionId) &&
+            safe(j.requestId)
+          ) {
+            j.state = 'expired';
+            await write(j).catch(() => {});
+            await removeRasters(j).catch(() => {});
+          }
           if (
             j.sessionId === body.sessionId &&
             j.photoId === body.photoId &&
             ['queued', 'sending'].includes(j.state)
           )
-            throw Object.assign(new Error('Já existe uma geração pendente para esta foto.'), {
-              status: 409,
-            });
+            throw clientErr('Já existe uma geração pendente para esta foto.', 409);
         }
-        if (running.size >= 2)
-          throw Object.assign(new Error('Aguarde a geração em andamento.'), { status: 429 });
+        if (running.size >= maxConcurrent) throw clientErr('Aguarde a geração em andamento.', 429);
         const job = {
           sessionId: body.sessionId,
           requestId: body.requestId,
@@ -265,8 +361,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     result(sid, rid) {
       return locked(async () => {
         const j = await status(sid, rid, {});
-        if (j.state !== 'ready')
-          throw Object.assign(new Error('Resultado indisponível.'), { status: 409 });
+        if (j.state !== 'ready') throw clientErr('Resultado indisponível.', 409);
         return { mime: j.resultMime, bytes: await fs.readFile(filename(sid, rid, 'result')) };
       });
     },
@@ -274,6 +369,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       return locked(async () => {
         const j = await read(sid, rid);
         if (!j) return;
+        queuedArgs.delete(`${sid}:${rid}`);
         j.state = 'cancelled';
         await write(j);
         await removeRasters(j);

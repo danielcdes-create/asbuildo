@@ -16,6 +16,20 @@ import { evaluatePlumbContext, evaluateUncertainty } from './validationEngine.js
 export function computeFocusedRigidBody(session, opts = {}) {
   const project = session ? activeSurveyProject(session) : null;
   if (!project || project.kind === 'room') return { ok: false, reason: 'sem_projeto_focado' };
+  if (
+    Object.values(opts).some(
+      (value) =>
+        value != null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    )
+  ) {
+    return {
+      ok: false,
+      reason: 'folgas_invalidas',
+      bodyWidthMm: null,
+      bodyHeightMm: null,
+      bodyDepthMm: null,
+    };
+  }
   const axes = synthesizeProjectAxes(session, project);
   const num = (value, fallback) =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
@@ -63,6 +77,15 @@ export function computeFocusedRigidBody(session, opts = {}) {
     axes.height?.minMm == null ? null : roundMm(axes.height.minMm - topMm - floorShimMm);
   const bodyDepthMm = controllingDepthMm == null ? null : roundMm(controllingDepthMm - backMm);
   const trimMm = axes.width && bodyWidthMm != null ? roundMm(axes.width.maxMm - bodyWidthMm) : null;
+  if ([bodyWidthMm, bodyHeightMm, bodyDepthMm].some((value) => value != null && value <= 0)) {
+    return {
+      ok: false,
+      reason: 'corpo_nao_cabe',
+      bodyWidthMm: null,
+      bodyHeightMm: null,
+      bodyDepthMm: null,
+    };
+  }
   /** @type {{ code: string, message: string }[]} */
   const warnings = [];
   if (axes.width && axes.width.variationMm > 0 && trimMm != null) {

@@ -73,7 +73,10 @@ test('caso A — painel sobreposto com bordas livres não exige vão, grade nem 
   assert.equal(steps.find((step) => step.id.endsWith('::height_3')).required, false);
   assert.equal(steps.find((step) => step.id.endsWith('::baseboard_height')).required, false);
   assert.equal(steps.find((step) => step.id.endsWith('::baseboard_height')).dispensed, true);
-  assert.match(steps.find((step) => step.id.endsWith('::baseboard_height')).reason, /interferência/);
+  assert.match(
+    steps.find((step) => step.id.endsWith('::baseboard_height')).reason,
+    /interferência/
+  );
   assert.equal(steps.find((step) => step.id.endsWith('::clearance_front')).required, true);
   assert.equal(steps.find((step) => step.id.endsWith('::surface_regularity')).required, true);
   assert.equal(steps.find((step) => step.id.endsWith('::plumb')).required, true);
@@ -329,7 +332,7 @@ test('datum e referencial invalidam só o dependente; IA não grava leitura', ()
 });
 
 test('migração legada conserva ids e milímetros e não reclassifica o fundo', () => {
-  assert.equal(SESSION_SCHEMA_VERSION, 9);
+  assert.equal(SESSION_SCHEMA_VERSION, 10);
   const raw = {
     id: 'sess_legacy_wall',
     sessionSchemaVersion: 9,
@@ -413,8 +416,11 @@ test('migração legada conserva ids e milímetros e não reclassifica o fundo',
   );
   assert.equal(back.session.unmappedField.keep, true);
   assert.equal(back.session.fieldSketch.note, 'croqui do painel');
-  assert.equal(back.session.measures['target_p_walllegacy01::back_depth_lower_left'].asBuiltMm, 480);
-  assert.equal(back.session.sessionSchemaVersion, 9);
+  assert.equal(
+    back.session.measures['target_p_walllegacy01::back_depth_lower_left'].asBuiltMm,
+    480
+  );
+  assert.equal(back.session.sessionSchemaVersion, SESSION_SCHEMA_VERSION);
 });
 
 test('pia, cortina, persiana, cômodo e Profissional conservam milímetros', () => {

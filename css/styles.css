@@ -2557,8 +2557,16 @@ footer {
 
 .missing-checklist-list .checklist-go:hover,
 .missing-checklist-list .checklist-go:focus {
-  outline: none;
   background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.missing-checklist-list .checklist-go:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.missing-checklist-list .checklist-go:focus-visible {
+  outline: 2px solid var(--accent, #3d9cf0);
+  outline-offset: 2px;
 }
 
 .checklist-go-hint {
@@ -2766,8 +2774,16 @@ footer {
 
 .free-guide-row:hover,
 .free-guide-row:focus {
-  outline: none;
   background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.free-guide-row:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.free-guide-row:focus-visible {
+  outline: 2px solid var(--accent, #3d9cf0);
+  outline-offset: 2px;
 }
 
 .free-guide-row-title {
@@ -2876,8 +2892,16 @@ footer {
 
 .free-guide-add-row:hover,
 .free-guide-add-row:focus {
-  outline: none;
   background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.free-guide-add-row:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.free-guide-add-row:focus-visible {
+  outline: 2px solid var(--accent, #3d9cf0);
+  outline-offset: 2px;
 }
 
 .free-guide-add-row-label {
@@ -3203,8 +3227,18 @@ footer {
 .pro-picker-row:hover,
 .pro-picker-chip:focus,
 .pro-picker-row:focus {
-  outline: none;
   background: color-mix(in srgb, var(--card, #fff) 70%, #3d9cf0 30%);
+}
+
+.pro-picker-chip:focus:not(:focus-visible),
+.pro-picker-row:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.pro-picker-chip:focus-visible,
+.pro-picker-row:focus-visible {
+  outline: 2px solid var(--accent, #3d9cf0);
+  outline-offset: 2px;
 }
 
 .pro-picker-cancel {
@@ -4245,6 +4279,26 @@ input.sr-only[type='text'] {
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+
+.library-project-identity,
+.library-card-identity {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.1rem;
+}
+
+.library-project-identity {
+  flex: 1 1 5rem;
+}
+
+.library-entity-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .library-project-icon {
@@ -4258,9 +4312,7 @@ input.sr-only[type='text'] {
 }
 
 .library-project-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .library-project-meta {
@@ -4297,12 +4349,65 @@ input.sr-only[type='text'] {
   min-width: 0;
 }
 
+.library-survey-heading {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
 .library-survey-project {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.15rem 0.35rem;
   min-width: 0;
+}
+
+.library-survey-project-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.library-survey-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  align-self: center;
+}
+
+.library-survey-status,
+.survey-project-status {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--surface2);
+}
+
+.library-survey-status[data-status="in_progress"],
+.survey-project-status[data-status="in_progress"] {
+  color: var(--accent);
+}
+
+.library-survey-status[data-status="completed"],
+.survey-project-status[data-status="completed"] {
+  color: var(--ok, #34d399);
+}
+
+.library-survey-empty {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.survey-project-editor-heading {
+  margin: 1rem 0 0;
 }
 
 .library-survey-projects button {
@@ -4315,7 +4420,8 @@ input.sr-only[type='text'] {
   max-width: 100%;
 }
 
-.library-survey-kind {
+.library-survey-kind,
+.library-survey-description {
   grid-column: 1;
   color: var(--muted);
   font-size: 0.72rem;
@@ -6588,8 +6694,9 @@ body.sun-mode .drawing-color-legend li span {
 .survey-project-panel input[type="checkbox"] { width: 1.3rem; min-width: 1.3rem; margin-top: .2rem; }
 .survey-project-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
 .app-topbar-context { flex-wrap: wrap; }
-#topbar-survey-project-name { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
-.focused-survey-project #btn-capture-mode-pro,
+.app-topbar-context > #topbar-env-name { min-width: 0; flex: 1 1 0; }
+#topbar-survey-project-name { flex-basis: 100%; max-width: 100%; white-space: nowrap; }
+.focused-survey-project:not(.professional-capable) #btn-capture-mode-pro { display: none !important; }
 .focused-survey-project .free-guide-add,
 .focused-survey-project #whole-room-scope,
 .focused-survey-project #scope-advanced,

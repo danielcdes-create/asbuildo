@@ -5,8 +5,10 @@ import {
   mergeIntervention,
   normalizeIntervention,
 } from './interventionChecklist.js';
-/** Projects are purposes within a location. The session owns the physical evidence.
+/** Projects are individual surveys within a location; kind selects their scope at creation.
+ * The session owns the physical evidence.
  * IDs, never names or list positions, own project measurements. Room geometry is shared.
+ * @typedef {{id:string,name:string,kind:string,archived:boolean,status:string,startedAt:string,completedAt:string,statusUpdatedAt:string,completionSignature:string,ceiling:string,mounting:string,openingCount:number,obstacleCount:number,notes:string,updatedAt:string,reviewedShared:string,installationVerified:boolean,guideViewMode?:string,currentStepId?:string|null,intervention?:object}} SurveyProject
  */
 export const PROJECT_KINDS = {
   room: 'Levantamento completo',
@@ -23,17 +25,33 @@ export const CEILING_KINDS = {
   recess: 'Cortineiro embutido existente',
   planned: 'Forro / cortineiro futuro',
 };
+export const PROJECT_STATUSES = {
+  started: 'Iniciado',
+  in_progress: 'Em andamento',
+  completed: 'Concluído',
+};
 const safeId = (v) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(v);
 const clean = (v, max = 160) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const count = (v) => Math.max(0, Math.min(12, Math.floor(Number(v) || 0)));
+const stampMs = (value) => {
+  const parsed = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : 0;
+};
 const stamp = (value) => (Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : '');
 const nextStamp = (value) =>
-  new Date(Math.max(Date.now(), (Date.parse(value) || 0) + 1)).toISOString();
+  new Date(Math.min(8_639_999_999_999_999, Math.max(Date.now(), stampMs(value) + 1))).toISOString();
+/** @returns {SurveyProject} */
 const initial = () => ({
   id: 'whole',
   name: PROJECT_KINDS.room,
   kind: 'room',
   archived: false,
+  // Compatibility identity for physical room measures, not a created project.
+  status: 'not_started',
+  startedAt: '',
+  completedAt: '',
+  statusUpdatedAt: '',
+  completionSignature: '',
   ceiling: 'unknown',
   mounting: 'unknown',
   openingCount: 0,
@@ -44,6 +62,129 @@ const initial = () => ({
   installationVerified: false,
 });
 
+const ownsMeasure = (project, id, ids) =>
+  typeof id === 'string' &&
+  (project.kind === 'room'
+    ? !id.startsWith('target_')
+    : id.startsWith(`target_${project.id}${PROJECT_MEASURE_DELIM}`) ||
+      unambiguousLegacyProjectMeasureId(id, ids)?.startsWith(
+        `target_${project.id}${PROJECT_MEASURE_DELIM}`
+      ));
+
+function hasRecordedEvidence(measure) {
+  if (!measure || typeof measure !== 'object') return false;
+  return (
+    ['reading1', 'reading2', 'reading3', 'asBuiltMm', 'designMm', 'stationMm'].some(
+      (field) => typeof measure[field] === 'number' && Number.isFinite(measure[field])
+    ) ||
+    measure.notApplicable === true ||
+    ['ok', 'absent', 'unmeasured', 'later', 'recollect'].includes(measure.status) ||
+    Boolean(clean(measure.notes, 4000) || clean(measure.evidenceRef)) ||
+    (Array.isArray(measure.attachments) && measure.attachments.length > 0)
+  );
+}
+
+function hasProjectEvidence(source, project, ids) {
+  return (
+    Boolean(project.notes || project.reviewedShared || project.installationVerified) ||
+    project.ceiling !== 'unknown' ||
+    project.mounting !== 'unknown' ||
+    project.obstacleCount > 0 ||
+    (project.kind === 'room' && project.openingCount > 0) ||
+    Boolean(project.intervention) ||
+    (project.kind === 'room' &&
+      Array.isArray(source.proSequence) &&
+      source.proSequence.length > 0) ||
+    Object.entries(source.measures || {}).some(
+      ([id, measure]) => ownsMeasure(project, id, ids) && hasRecordedEvidence(measure)
+    ) ||
+    Object.values(source.measureConflicts || {}).some(
+      (conflict) => conflict?.measureId && ownsMeasure(project, conflict.measureId, ids)
+    )
+  );
+}
+
+function hashSignature(value) {
+  const data = stablePhotoJson(value);
+  const hashes = [2166136261, 2246822507, 3266489909, 668265263];
+  for (let i = 0; i < data.length; i++)
+    for (let j = 0; j < hashes.length; j++)
+      hashes[j] = Math.imul(hashes[j] ^ data.charCodeAt(i), 16777619 + 2 * j);
+  return 'v2:' + hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
+}
+
+/** Capture semantics; storage normalization and exporting without raster do not reopen work. */
+function completionEvidence(value) {
+  if (Array.isArray(value)) return value.map(completionEvidence);
+  if (!value || typeof value !== 'object') return value ?? null;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !['updatedAt', 'addedAt', 'dataUrl', 'attachments'].includes(key))
+      .map(([key, item]) => [key, completionEvidence(item)])
+  );
+}
+
+function completionSignature(source, project, ids) {
+  const measures = Object.entries(source.measures || {})
+    .filter(([id]) => ownsMeasure(project, id, ids))
+    .map(([id, measure]) => [
+      unambiguousLegacyProjectMeasureId(id, ids) || id,
+      completionEvidence(measure),
+    ])
+    .sort(([a], [b]) => a.localeCompare(b));
+  return hashSignature({
+    kind: project.kind,
+    ceiling: project.ceiling,
+    mounting: project.mounting,
+    openingCount: project.openingCount,
+    obstacleCount: project.obstacleCount,
+    notes: project.notes,
+    reviewedShared: project.reviewedShared,
+    installationVerified: project.installationVerified,
+    intervention: project.intervention || null,
+    measures,
+    conflicts: completionEvidence(
+      Object.values(source.measureConflicts || {}).filter(
+        (conflict) => conflict?.measureId && ownsMeasure(project, conflict.measureId, ids)
+      )
+    ),
+    ...(project.kind === 'room'
+      ? { proSequence: completionEvidence(source.proSequence || []) }
+      : {}),
+  });
+}
+
+function normalizeProjectLifecycle(source, project, raw, ids) {
+  const evidence = hasProjectEvidence(source, project, ids);
+  const explicit = Object.hasOwn(PROJECT_STATUSES, raw.status) || Boolean(stamp(raw.startedAt));
+  // The old intake let users name the full survey before taking any measurements.
+  // Preserve that deliberate record without interpreting a v10 placeholder as started.
+  const legacyNamed =
+    project.id === 'whole' &&
+    !Object.hasOwn(raw, 'status') &&
+    Boolean(clean(raw.name)) &&
+    clean(raw.name) !== PROJECT_KINDS.room;
+  const real = project.id !== 'whole' || explicit || evidence || legacyNamed;
+  let status = !real
+    ? 'not_started'
+    : raw.status === 'completed'
+      ? 'completed'
+      : evidence || raw.status === 'in_progress'
+        ? 'in_progress'
+        : 'started';
+  const signature = status === 'completed' ? completionSignature(source, project, ids) : '';
+  const previousSignature = clean(raw.completionSignature, 80);
+  if (status === 'completed' && previousSignature && signature !== previousSignature)
+    status = 'in_progress';
+  return {
+    status,
+    startedAt: real ? stamp(raw.startedAt) || stamp(raw.updatedAt) || stamp(source.createdAt) : '',
+    completedAt: stamp(raw.completedAt),
+    statusUpdatedAt: stamp(raw.statusUpdatedAt),
+    completionSignature: previousSignature || signature,
+  };
+}
+
 export function normalizeProjectState(source = {}) {
   const rawProjects = (Array.isArray(source.surveyProjects) ? source.surveyProjects : []).filter(
     (raw) => raw && safeId(raw.id) && Object.hasOwn(PROJECT_KINDS, raw.kind)
@@ -53,6 +194,7 @@ export function normalizeProjectState(source = {}) {
   for (const raw of rawProjects) {
     if (projectIdIsAmbiguousPrefix(raw.id, rawIds)) continue;
     const p = {
+      ...initial(),
       id: raw.id,
       name: clean(raw.name) || PROJECT_KINDS[raw.kind],
       kind: raw.id === 'whole' ? 'room' : raw.kind,
@@ -65,22 +207,20 @@ export function normalizeProjectState(source = {}) {
       updatedAt: stamp(raw.updatedAt),
       reviewedShared: clean(raw.reviewedShared, 20000),
       installationVerified: raw.installationVerified === true,
-      guideViewMode:
-        raw.guideViewMode === 'pro' && (raw.id === 'whole' || raw.kind === 'room')
-          ? 'pro'
-          : raw.guideViewMode === 'list' ||
-              raw.guideViewMode === 'wizard' ||
-              raw.guideViewMode === 'pro'
-            ? 'list'
-            : undefined,
+      guideViewMode: 'pro',
       currentStepId: clean(raw.currentStepId, 200) || null,
     };
     const intervention = normalizeIntervention(raw.intervention);
     if (intervention) p.intervention = intervention;
+    Object.assign(p, normalizeProjectLifecycle(source, p, raw, rawIds));
     const old = byId.get(p.id);
     if (!old || p.updatedAt >= old.updatedAt) byId.set(p.id, p);
   }
-  if (!byId.has('whole')) byId.set('whole', initial());
+  if (!byId.has('whole')) {
+    const whole = initial();
+    Object.assign(whole, normalizeProjectLifecycle(source, whole, {}, [...rawIds, 'whole']));
+    byId.set('whole', whole);
+  }
   const surveyProjects = [...byId.values()];
   const acceptedIds = surveyProjects.map((p) => p.id);
   for (const project of surveyProjects) {
@@ -90,7 +230,7 @@ export function normalizeProjectState(source = {}) {
   const activeProjectId = surveyProjects.some((p) => p.id === source.activeProjectId && !p.archived)
     ? source.activeProjectId
     : 'whole';
-  /** @type {{ surveyProjects: object[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
+  /** @type {{ surveyProjects: SurveyProject[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
   const state = {
     surveyProjects,
     activeProjectId,
@@ -121,9 +261,32 @@ export function normalizeProjectState(source = {}) {
 
 export function activeSurveyProject(session) {
   const state = normalizeProjectState(session);
-  return state.surveyProjects.find((p) => p.id === state.activeProjectId);
+  return state.surveyProjects.find((p) => p.id === state.activeProjectId) || initial();
 }
 export const isFocusedProject = (session) => activeSurveyProject(session).kind !== 'room';
+export const canUseProfessionalProject = (session) =>
+  ['room', 'wall'].includes(activeSurveyProject(session).kind);
+
+export function projectLifecycleStatus(session, projectOrId = session?.activeProjectId) {
+  const id = typeof projectOrId === 'object' ? projectOrId?.id : projectOrId;
+  const state = normalizeProjectState(session);
+  return (
+    state.surveyProjects.find((p) => p.id === (id || state.activeProjectId))?.status ||
+    'not_started'
+  );
+}
+
+export const isRealSurveyProject = (session, projectOrId = session?.activeProjectId) =>
+  projectLifecycleStatus(session, projectOrId) !== 'not_started';
+
+export function listSurveyProjects(session, { includeArchived = false, status = 'all' } = {}) {
+  return normalizeProjectState(session).surveyProjects.filter(
+    (p) =>
+      p.status !== 'not_started' &&
+      (includeArchived || !p.archived) &&
+      (status === 'all' || p.status === status)
+  );
+}
 /** Delimitador fora de [A-Za-z0-9_-]: `p_ab` + `c_width` não cola com `p_ab_c` + `width`. */
 export const PROJECT_MEASURE_DELIM = '::';
 export const projectMeasureId = (project, field) => {
@@ -170,7 +333,8 @@ function migrateProjectMeasureMap(measures, ids) {
   const next = {};
   for (const [key, entry] of Object.entries(measures)) {
     const renamed = unambiguousLegacyProjectMeasureId(key, ids);
-    const id = renamed && !Object.hasOwn(measures, renamed) && !Object.hasOwn(next, renamed) ? renamed : key;
+    const id =
+      renamed && !Object.hasOwn(measures, renamed) && !Object.hasOwn(next, renamed) ? renamed : key;
     if (entry && typeof entry === 'object' && /** @type {{ id?: string }} */ (entry).id === key) {
       next[id] = { .../** @type {object} */ (entry), id };
     } else {
@@ -210,7 +374,7 @@ export function applySuggestedIntervention(session, patch = {}, opts = {}) {
 
 export function updateSurveyProject(session, patch) {
   const state = normalizeProjectState(session);
-  const p = activeSurveyProject(state);
+  const p = state.surveyProjects.find((row) => row.id === state.activeProjectId);
   // Identity and kind are immutable: changing an objective creates a new project.
   const updatedAt = nextStamp(p.updatedAt);
   const next = { ...p, ...patch, id: p.id, kind: p.kind, updatedAt };
@@ -222,6 +386,7 @@ export function updateSurveyProject(session, patch) {
   return {
     ...session,
     ...normalizeProjectState({
+      ...session,
       ...state,
       surveyProjects: state.surveyProjects.map((row) => (row.id === p.id ? next : row)),
     }),
@@ -242,11 +407,19 @@ export function selectSurveyProject(session, id) {
     currentStepId: session.currentStepId,
     guideViewMode: session.guideViewMode,
   });
+  const selected =
+    state.activeProjectId === id
+      ? {
+          ...next,
+          currentStepId: session.currentStepId ?? next.currentStepId,
+          guideViewMode: session.guideViewMode ?? next.guideViewMode,
+        }
+      : next;
   return {
     ...saved,
     activeProjectId: id,
-    currentStepId: next.currentStepId || null,
-    guideViewMode: next.kind === 'room' && next.guideViewMode === 'pro' ? 'pro' : 'list',
+    currentStepId: selected.currentStepId || null,
+    guideViewMode: 'pro',
     stage: 'intake',
   };
 }
@@ -267,6 +440,54 @@ export function restoreSurveyProject(session, id) {
   };
 }
 
+/** Completion is a process decision, distinct from technical approval/completeness. */
+export function completeSurveyProject(session, id = session.activeProjectId) {
+  const state = normalizeProjectState(session);
+  const project = state.surveyProjects.find((p) => p.id === id && !p.archived);
+  if (!project || project.status === 'not_started')
+    throw new Error(
+      surveyProjectText('Abra um projeto iniciado antes de concluí-lo.', session.settings?.locale)
+    );
+  if (project.status === 'completed') return { ...session, ...state };
+  const now = nextStamp(project.statusUpdatedAt || project.updatedAt);
+  const completed = {
+    ...project,
+    status: 'completed',
+    completedAt: now,
+    statusUpdatedAt: now,
+    updatedAt: now,
+    completionSignature: completionSignature(
+      session,
+      project,
+      state.surveyProjects.map((p) => p.id)
+    ),
+  };
+  return {
+    ...session,
+    ...state,
+    surveyProjects: state.surveyProjects.map((p) => (p.id === id ? completed : p)),
+  };
+}
+
+export function reopenSurveyProject(session, id = session.activeProjectId) {
+  const state = normalizeProjectState(session);
+  const project = state.surveyProjects.find((p) => p.id === id && !p.archived);
+  if (!project || project.status === 'not_started')
+    throw new Error(
+      surveyProjectText(
+        'Projeto não pertence a este local ou está arquivado.',
+        session.settings?.locale
+      )
+    );
+  const now = nextStamp(project.statusUpdatedAt || project.updatedAt);
+  const reopened = { ...project, status: 'in_progress', statusUpdatedAt: now, updatedAt: now };
+  return {
+    ...session,
+    ...state,
+    surveyProjects: state.surveyProjects.map((p) => (p.id === id ? reopened : p)),
+  };
+}
+
 /** Archive one project. The room, the work and every sibling project stay. */
 export function archiveSurveyProject(session, id) {
   const state = normalizeProjectState(session);
@@ -281,11 +502,33 @@ export function archiveSurveyProject(session, id) {
     );
   if (found.archived) return { ...session, ...state };
   if (state.activeProjectId === id) {
-    return selectSurveyProject(updateSurveyProject(session, { archived: true }), 'whole');
+    const whole = state.surveyProjects.find((p) => p.id === 'whole');
+    const archived = {
+      ...found,
+      archived: true,
+      currentStepId: session.currentStepId,
+      guideViewMode: session.guideViewMode,
+      updatedAt: nextStamp(found.updatedAt),
+    };
+    // Save the outgoing project's context before choosing the fallback. Normalizing
+    // its archive first would make selectSurveyProject save that context on whole.
+    return {
+      ...session,
+      ...normalizeProjectState({
+        ...session,
+        ...state,
+        activeProjectId: 'whole',
+        surveyProjects: state.surveyProjects.map((p) => (p.id === id ? archived : p)),
+      }),
+      currentStepId: whole.currentStepId || null,
+      guideViewMode: 'pro',
+      stage: 'intake',
+    };
   }
   return {
     ...session,
     ...normalizeProjectState({
+      ...session,
       ...state,
       surveyProjects: state.surveyProjects.map((p) =>
         p.id === id ? { ...p, archived: true, updatedAt: nextStamp(p.updatedAt) } : p
@@ -294,9 +537,12 @@ export function archiveSurveyProject(session, id) {
   };
 }
 
-/** First-purpose choice: keep the full survey, or open a focused project as the active one. */
+/** Explicit start. A room's physical survey is materialized once; focused targets are new records. */
 export function beginSurveyProject(session, kind, name = '') {
-  if (kind === 'room') return selectSurveyProject(session, 'whole');
+  if (kind === 'room') {
+    const whole = normalizeProjectState(session).surveyProjects.find((p) => p.id === 'whole');
+    if (whole.status !== 'not_started') return selectSurveyProject(session, 'whole');
+  }
   return addSurveyProject(session, {
     name: clean(name) || PROJECT_KINDS[kind],
     kind,
@@ -314,14 +560,43 @@ export function addSurveyProject(session, { name, kind }) {
   if (!Object.hasOwn(PROJECT_KINDS, kind))
     throw new Error(surveyProjectText('Escolha um objetivo válido.', session.settings?.locale));
   const state = normalizeProjectState(session);
+  const now = new Date().toISOString();
+  if (kind === 'room') {
+    if (listSurveyProjects(session, { includeArchived: true }).some((p) => p.kind === 'room'))
+      throw new Error(
+        surveyProjectText(
+          'O levantamento completo deste local já foi iniciado. Abra o projeto existente para continuar.',
+          session.settings?.locale
+        )
+      );
+    const started = {
+      ...state.surveyProjects.find((p) => p.id === 'whole'),
+      name: clean(name),
+      status: 'started',
+      startedAt: now,
+      statusUpdatedAt: now,
+      updatedAt: now,
+    };
+    return selectSurveyProject(
+      {
+        ...session,
+        ...state,
+        surveyProjects: state.surveyProjects.map((p) => (p.id === 'whole' ? started : p)),
+      },
+      'whole'
+    );
+  }
   const id = `p_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
   const p = {
     ...initial(),
     id,
     name: clean(name),
     kind,
+    status: 'started',
+    startedAt: now,
+    statusUpdatedAt: now,
     openingCount: ['curtain', 'blind'].includes(kind) ? 1 : 0,
-    updatedAt: new Date().toISOString(),
+    updatedAt: now,
   };
   return selectSurveyProject(
     { ...session, ...state, surveyProjects: [...state.surveyProjects, p] },
@@ -336,35 +611,55 @@ export function mergeProjectState(base, other, writer) {
   const rows = new Map();
   for (const p of [...a.surveyProjects, ...b.surveyProjects]) {
     const old = rows.get(p.id);
-    if (
-      !old ||
-      p.updatedAt > old.updatedAt ||
-      (p.updatedAt === old.updatedAt && JSON.stringify(p) > JSON.stringify(old))
-    )
-      rows.set(p.id, p);
+    const pUpd = stampMs(p.updatedAt);
+    const oUpd = old ? stampMs(old.updatedAt) : 0;
+    const latest =
+      !old || pUpd > oUpd || (pUpd === oUpd && JSON.stringify(p) > JSON.stringify(old)) ? p : old;
+    if (!old) {
+      rows.set(p.id, latest);
+      continue;
+    }
+    // Rename/configuration from a stale tab does not undo explicit completion or reopening.
+    const pStat = stampMs(p.statusUpdatedAt);
+    const oStat = stampMs(old.statusUpdatedAt);
+    const lifecycle =
+      pStat > oStat ||
+      (pStat === oStat &&
+        JSON.stringify([p.status, p.completedAt, p.completionSignature]) >
+          JSON.stringify([old.status, old.completedAt, old.completionSignature]))
+        ? p
+        : old;
+    const startedAt =
+      [p.startedAt, old.startedAt].filter(Boolean).sort((x, y) => stampMs(x) - stampMs(y))[0] || '';
+    rows.set(p.id, {
+      ...latest,
+      startedAt,
+      status: lifecycle.status,
+      completedAt: lifecycle.completedAt,
+      statusUpdatedAt: lifecycle.statusUpdatedAt,
+      completionSignature: lifecycle.completionSignature,
+    });
   }
   return normalizeProjectState({ ...writer, surveyProjects: [...rows.values()] });
 }
 
 /** Shared evidence stays in the room; projects acknowledge the actual values, not a copy. */
 export function sharedMeasurementSignature(session) {
-  const entries = Object.entries(session.measures || {})
-    .filter(([id]) => !id.startsWith('target_'))
+  const entries = Object.entries(session?.measures || {})
+    .filter(
+      ([id, m]) => !id.startsWith('target_') && m && typeof m === 'object' && !Array.isArray(m)
+    )
     .sort(([a], [b]) => a.localeCompare(b));
   if (!entries.length) return '[]';
-  const data = stablePhotoJson([
+  return hashSignature([
     entries.map(([id, m]) => {
       const { updatedAt: _updatedAt, ...evidence } = m;
       return [id, evidence];
     }),
-    Object.values(session.measureConflicts || {}).filter((c) => !c.measureId.startsWith('target_')),
+    Object.values(session?.measureConflicts || {}).filter(
+      (c) => c && typeof c.measureId === 'string' && !c.measureId.startsWith('target_')
+    ),
   ]);
-  // Four independent 32-bit streams: fixed size regardless of survey length.
-  const hashes = [2166136261, 2246822507, 3266489909, 668265263];
-  for (let i = 0; i < data.length; i++)
-    for (let j = 0; j < hashes.length; j++)
-      hashes[j] = Math.imul(hashes[j] ^ data.charCodeAt(i), 16777619 + 2 * j);
-  return 'v2:' + hashes.map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');
 }
 
 export function projectReviewWarnings(session) {
@@ -696,6 +991,9 @@ export function projectReportContext(session) {
     locationKind: normalizeProjectState(session).locationKind,
     projectId: p.id,
     projectName: p.name,
+    status: p.status,
+    startedAt: p.startedAt,
+    completedAt: p.completedAt,
     objective: surveyProjectText(PROJECT_KINDS[p.kind], session.settings?.locale),
     ceiling: surveyProjectText(CEILING_KINDS[p.ceiling], session.settings?.locale),
     mounting: p.mounting,

@@ -169,7 +169,10 @@ describe('F03-02 a F03-04 e F03-08 papel e coluna conservadora', () => {
     const csv = exportMeasuresCsv(wideSession, [
       { id: 'ceiling_drop_1_height_useful', kind: 'measure', title: 'Pé-direito' },
     ]);
-    assert.equal(csvColumn(csv, 'ceiling_drop_1_height_useful', 'conservative_reference_mm'), '2380');
+    assert.equal(
+      csvColumn(csv, 'ceiling_drop_1_height_useful', 'conservative_reference_mm'),
+      '2380'
+    );
     assert.equal(csvColumn(csv, 'ceiling_drop_1_height_useful', 'geometric_role'), 'clearance');
 
     for (const id of [

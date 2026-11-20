@@ -44,9 +44,7 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
       pro.guideViewMode = 'pro';
       const normal = createSession({ profileId: 'generic' });
       const entries = [
-        ...['list'].flatMap((mode) =>
-          GUIDE_STEPS.map((step) => ({ mode, step, session: normal }))
-        ),
+        ...['pro'].flatMap((mode) => GUIDE_STEPS.map((step) => ({ mode, step, session: normal }))),
         ...stepsFromProSequence(pro).map((step) => ({ mode: 'pro', step, session: pro })),
       ];
       const $ = (id) => document.getElementById(id);

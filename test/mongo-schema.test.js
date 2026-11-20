@@ -168,7 +168,7 @@ describe('DDL MongoDB importável e sem acesso à rede nos testes', () => {
       assert.equal(mmFields[key].multipleOf, 0.1, `${key} deve aceitar a grade 0,1 mm`);
       assert.deepEqual(mmFields[key].bsonType, ['int', 'long', 'double', 'null']);
     }
-    assert.equal(ddl.MONGO_SCHEMA_REVISION, 6);
+    assert.equal(ddl.MONGO_SCHEMA_REVISION, 7);
     assert.deepEqual(snapshots.session, { bsonType: 'object' });
     assert.equal(sessions.profileId.bsonType, 'string');
     assert.ok(sessions.projectId.bsonType.includes('null'));

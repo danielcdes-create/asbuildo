@@ -356,7 +356,12 @@ function checkStale(project, key, measures) {
   if (!listed) return false;
   const at = intervention?.staleAt || '';
   const entry = recordedMeasure(measures, project.id, key);
-  if (entry?.updatedAt && at && String(entry.updatedAt) > at) return false;
+  const atMs = typeof at === 'string' ? Date.parse(at) : NaN;
+  const updMs = typeof entry?.updatedAt === 'string' ? Date.parse(entry.updatedAt) : NaN;
+  if (Number.isFinite(updMs) && Number.isFinite(atMs) && updMs > atMs) return false;
+  if (!Number.isFinite(updMs) || !Number.isFinite(atMs)) {
+    if (entry?.updatedAt && at && String(entry.updatedAt) > at) return false;
+  }
   return true;
 }
 
@@ -584,6 +589,7 @@ export function evaluateIntervention(project, measures = null) {
   };
 }
 
+/** @param {object} project @param {Record<string, import('./session.js').MeasureEntry>|null} [measures] */
 export function stageReadiness(project, measures = null) {
   return evaluateIntervention(project, measures);
 }

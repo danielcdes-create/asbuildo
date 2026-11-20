@@ -23,6 +23,8 @@ import { formatWorkUnitInput } from '../domain/units.js';
 import { listReviewPendencies } from '../domain/measureField.js';
 import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
 import { projectReportContext } from '../domain/surveyProjects.js';
+import { t, tMeasureLabel } from '../domain/i18n.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 
 export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {}) {
   const host = $('photo-evidence-list');
@@ -104,23 +106,49 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
   const summary = $('review-pendencies-summary');
   if (!list) return;
   const pend = listReviewPendencies(session, measureSteps);
+  const locale = session.settings?.locale;
+  const emptyCollection = !Object.values(session.measures || {}).some(
+    (entry) => entry?.asBuiltMm != null || entry?.notApplicable || entry?.status === 'absent'
+  );
   const sinkIncomplete = sinkAssemblyReports(session).filter(
     ({ report }) => !report.complete
   ).length;
+  const pendingCount = t(
+    pend.length === 1 ? 'review.pendingCountOne' : 'review.pendingCount',
+    locale,
+    { count: String(pend.length) }
+  );
   if (summary) {
-    summary.classList.toggle('measure-pending', pend.length > 0 || sinkIncomplete > 0);
-    summary.textContent =
-      pend.length === 0 && !sinkIncomplete
-        ? 'Nenhuma pendência — coleta completa para exportação final.'
-        : `${pend.length} pendência${pend.length === 1 ? '' : 's'}${sinkIncomplete ? ' · ' + sinkIncomplete + ' conjunto(s) de pia INCOMPLETO(S)' : ''}`;
+    summary.classList.toggle(
+      'measure-pending',
+      emptyCollection || pend.length > 0 || sinkIncomplete > 0
+    );
+    summary.textContent = emptyCollection
+      ? (pend.length ? pendingCount + ' · ' : '') + t('review.emptyCollection', locale)
+      : pend.length === 0 && !sinkIncomplete
+        ? t('review.completeCollection', locale)
+        : pendingCount +
+          (sinkIncomplete
+            ? locale === 'en-US'
+              ? ` · ${sinkIncomplete} INCOMPLETE sink assembly(s)`
+              : ` · ${sinkIncomplete} conjunto(s) de pia INCOMPLETO(S)`
+            : '');
   }
   list.innerHTML = '';
-  const kindLabel = {
-    recollect: 'Recoletar',
-    later: 'Medir depois',
-    unmeasured: 'NÃO MEDIDO',
-    missing: 'Pendente',
-  };
+  const kindLabel =
+    locale === 'en-US'
+      ? {
+          recollect: 'Recollect',
+          later: 'Measure later',
+          unmeasured: 'NOT MEASURED',
+          missing: 'Pending',
+        }
+      : {
+          recollect: 'Recoletar',
+          later: 'Medir depois',
+          unmeasured: 'NÃO MEDIDO',
+          missing: 'Pendente',
+        };
   // No mobile, listar as 25 pendências aqui triplicava a mesma informação
   // (este painel + "O que falta" + tabela — achado N5 do
   // PLANO-NOVATOS-ROBUSTEZ-EFETIVIDADE). Este painel vira o resumo de ação
@@ -147,7 +175,7 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'review-pendencies-see-all';
-    btn.textContent = `Ver todas as ${pend.length} pendências ↓`;
+    btn.textContent = t('review.seeAllPending', locale, { count: String(pend.length) });
     btn.addEventListener('click', () => {
       document.getElementById('missing-checklist')?.scrollIntoView({ block: 'start' });
     });
@@ -175,8 +203,8 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
  * @property {() => void} renderSessionPhotoStrips
  * @property {(session: object) => { session: object, findings: object[], fixedCount: number }} [runSessionAudit]
  * @property {() => void} [persist]
- * @property {(session: object, measureSteps: object[]) => object[]} [listCeilingHeights] — não usado hoje pela implementação (mantido no tipo por compat)
- * @property {() => object} [ensureSettingsReturn] — não usado hoje pela implementação (mantido no tipo por compat)
+ * @property {(session: object, measureSteps: object[]) => object[]} [listCeilingHeights] - não usado hoje pela implementação (mantido no tipo por compat)
+ * @property {() => object} [ensureSettingsReturn] - não usado hoje pela implementação (mantido no tipo por compat)
  * @property {(step: { id: string, title?: string }, entry: object|null|undefined) => string} [displayMeasureTitle]
  * @property {(stepId: string) => void} [openGuideAtStepId]
  */
@@ -224,7 +252,7 @@ export function renderReviewStage(ctx) {
       const e = session.measures[m.id];
       const tr = document.createElement('tr');
       const role = getMeasureRole(m.id);
-      let status = 'Pendente';
+      let status = systemText('Pendente', s.locale);
       let asBuilt = '—';
       let safe = '—';
       let stats = '—';
@@ -237,22 +265,25 @@ export function renderReviewStage(ctx) {
         if (delta.exceedsTolerance) deltaTxt += ' !';
       }
       const disp = ctx.displayMeasureTitle ? ctx.displayMeasureTitle(m, e) : m.title;
-      const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${role.label}/${role.axis}]` : ''}`;
+      const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${tMeasureLabel(m.id, role.label, s.locale)}/${role.axis}]` : ''}`;
       if (Object.values(session.measureConflicts || {}).some((c) => c.measureId === m.id)) {
-        status = 'CONFLITO / CONFLICT';
-        stats = 'Resolva as versões na revisão.';
+        status = systemText('CONFLITO / CONFLICT', s.locale);
+        stats = systemText('Resolva as versões na revisão.', s.locale);
         deltaTxt = '—';
       } else if (e?.status === 'unmeasured') {
-        status = 'NÃO MEDIDO';
-        stats = (e.unmeasuredReason || '') + ' · ' + (e.evidenceRef || 'Foto anexada');
+        status = systemText('NÃO MEDIDO', s.locale);
+        stats =
+          (e.unmeasuredReason || '') +
+          ' · ' +
+          (e.evidenceRef || systemText('Foto anexada', s.locale));
       } else if (e?.notApplicable || e?.status === 'absent') {
-        status = 'N/A (ausente)';
-        stats = e.notes ? e.notes.slice(0, 40) : 'sem elemento';
+        status = systemText('N/A (ausente)', s.locale);
+        stats = e.notes ? e.notes.slice(0, 40) : systemText('sem elemento', s.locale);
       } else if (e?.measureLater || e?.status === 'later') {
-        status = 'Medir depois';
-        stats = e.notes ? e.notes.slice(0, 40) : 'pendência de campo';
+        status = systemText('Medir depois', s.locale);
+        stats = e.notes ? e.notes.slice(0, 40) : systemText('pendência de campo', s.locale);
       } else if (e?.needsRecollect) {
-        status = 'Recoleta';
+        status = systemText('Recoleta', s.locale);
         stats = e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
       } else if (e?.asBuiltMm != null) {
         status = 'OK';
@@ -280,7 +311,9 @@ export function renderReviewStage(ctx) {
           : '—';
       const tdSpread = document.createElement('td');
       tdSpread.textContent =
-        e?.spreadMm != null ? `${fmt(e.spreadMm)}${e.spreadAccepted ? ' (aceito)' : ''}` : '—';
+        e?.spreadMm != null
+          ? `${fmt(e.spreadMm)}${e.spreadAccepted ? uiText(' (aceito)', ' (accepted)', s.locale) : ''}`
+          : '—';
       if (e?.spreadAccepted) {
         tdSpread.style.color = 'var(--warn, #b45309)';
         tdSpread.style.fontWeight = '600';
@@ -306,8 +339,7 @@ export function renderReviewStage(ctx) {
       enabledModules: enabledModuleSet(session.surveyScope),
     });
     if (!groups.length) {
-      boxes.innerHTML =
-        '<p style="color:var(--muted);font-size:0.9rem">Nenhum elemento com dimensões no escopo atual ainda.</p>';
+      boxes.innerHTML = `<p style="color:var(--muted);font-size:0.9rem">${escapeHtml(systemText('Nenhum elemento com dimensões no escopo atual ainda.', s.locale))}</p>`;
     } else {
       boxes.innerHTML = groups
         .map((g) => {
@@ -335,8 +367,20 @@ export function renderReviewStage(ctx) {
   const rd = $('review-desc');
   if (rd) rd.textContent = session.basicDescription;
   const lsl = $('label-slope-L');
-  if (lsl) lsl.textContent = `Distância horizontal L entre os pontos (${s.unit})`;
-  $('slope-L')?.setAttribute('aria-label', `Distância no chão entre ponto 1 e 2, em ${s.unit}`);
+  if (lsl)
+    lsl.textContent = uiText(
+      `Distância horizontal L entre os pontos (${s.unit})`,
+      `Horizontal distance L between points (${s.unit})`,
+      s.locale
+    );
+  $('slope-L')?.setAttribute(
+    'aria-label',
+    uiText(
+      `Distância no chão entre ponto 1 e 2, em ${s.unit}`,
+      `Floor distance between points 1 and 2, in ${s.unit}`,
+      s.locale
+    )
+  );
 
   // D-G2: sugerir L no formulário de inclinação do teto
   renderSlopeSuggestL($('suggest-l-slope'), session, fmt, escapeHtml);
@@ -394,7 +438,7 @@ function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
       });
       return `<div class="plumb-card${flag ? ' flag' : ''}">
         <div class="plumb-title">Par piso ${row.n}</div>
-        <div class="plumb-meta">h1=${fmt(row.h1Mm)} · h2=${fmt(row.h2Mm)} · L=${fmt(row.lengthMm)}</div>
+        <div class="plumb-meta">h1=${escapeHtml(fmt(row.h1Mm))} · h2=${escapeHtml(fmt(row.h2Mm))} · L=${escapeHtml(fmt(row.lengthMm))}</div>
         <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
       </div>`;
     })
@@ -448,7 +492,7 @@ function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
       });
       return `<div class="plumb-card${flag ? ' flag' : ''}">
         <div class="plumb-title">Desaprumo ${wallLabel}</div>
-        <div class="plumb-meta">Δx=${fmt(row.deltaXMm)} · H=${fmt(row.heightMm)} · <strong>${r.mmPerM} mm/m</strong></div>
+        <div class="plumb-meta">Δx=${escapeHtml(fmt(row.deltaXMm))} · H=${escapeHtml(fmt(row.heightMm))} · <strong>${escapeHtml(String(r.mmPerM))} mm/m</strong></div>
         <pre style="margin:0.4rem 0 0;white-space:pre-wrap;font-family:inherit;font-size:0.85rem">${escapeHtml(report)}</pre>
       </div>`;
     })
@@ -468,11 +512,11 @@ function renderSlopeSuggestL(el, session, fmt, escapeHtml) {
   const sug = suggestHorizontalLFromWalls(session);
   if (!sug.ok) {
     el.className = 'help-rule';
-    el.textContent = sug.message;
+    el.textContent = systemText(sug.message, locale);
     return;
   }
   el.className = 'help-rule';
-  el.innerHTML = `D-G2: preencher L com parede medida (unidade ${escapeHtml(unit)}):
+  el.innerHTML = `${escapeHtml(uiText(`Preencher L com parede medida (unidade ${unit}):`, `Fill L from a measured wall (unit ${unit}):`, locale))}
       ${sug.suggestions
         .slice(0, 3)
         .map(

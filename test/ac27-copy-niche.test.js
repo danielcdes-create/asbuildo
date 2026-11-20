@@ -71,10 +71,7 @@ test('estratégia de nicho grava o kind e deixa o fundo por confirmar', () => {
 
   const steps = projectSteps(session);
   const backs = steps.filter((step) => step.id.includes('back_depth'));
-  assert.equal(
-    backs.filter((step) => step.required).length,
-    0
-  );
+  assert.equal(backs.filter((step) => step.required).length, 0);
   const lower = steps.find((step) => step.id.endsWith('::back_depth_lower_left'));
   assert.equal(lower.required, false);
   assert.equal(lower.resolvedRequirement, 'confirm');

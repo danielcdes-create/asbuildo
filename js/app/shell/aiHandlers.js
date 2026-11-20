@@ -1,14 +1,20 @@
-import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 // @ts-check
+import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 /**
  * Pipeline IA de escopo, consentimento e auto-disparo.
  */
 
 import { addWidePhoto, listWidePhotos, MAX_WIDE_PHOTOS } from '../../domain/session.js';
-import { messageAfterPhotoPersist } from '../../domain/sessionLibrary.js';
+import {
+  messageAfterPhotoPersist,
+  loadLibrary,
+  loadSessionById,
+  entryFromSession,
+} from '../../domain/sessionLibrary.js';
 import { readAndCompressImageFile } from '../../domain/photo.js';
 import { clearAllAsbuildoData } from '../../domain/privacy.js';
 import { t, tModuleLabel, tQtyLabel } from '../../domain/i18n.js';
+import { uiText } from '../../domain/uiSystemText.js';
 import { PRO_EXCLUDED_COUNT_KEYS, PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
 
 /**
@@ -35,13 +41,14 @@ export function createAiHandlers(api) {
     return getSession()?.settings?.locale;
   }
 
-  /** @param {string} s */
+  /** @param {unknown} s */
   function escapeHtml(s) {
     return String(s ?? '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function renderPrivacyCenter() {
@@ -139,7 +146,10 @@ export function createAiHandlers(api) {
     }
     const applied = privacyAi.applyAiSuggestedScope({ confirmed: true, scopeOverride });
     if (!applied.ok) {
-      setAiScopeStatus(t('ai.apply.none', loc), 'status');
+      setAiScopeStatus(
+        t(applied.reason === 'storage_failed' ? 'ai.apply.storageFailed' : 'ai.apply.none', loc),
+        applied.reason === 'storage_failed' ? 'error' : 'status'
+      );
       return applied;
     }
     const descEl = /** @type {HTMLTextAreaElement|null} */ ($('description'));
@@ -193,14 +203,14 @@ export function createAiHandlers(api) {
     scopePanel?.setAttribute('aria-busy', 'true');
     setAiScopeStatus(t('ai.pipeline.running', loc), 'status');
     const originId = getSession().id;
+    const originEpoch = store.getState().sessionEpoch;
     let r;
     try {
       r = await privacyAi.onAiPipeline();
     } finally {
-      scopePanel?.removeAttribute('aria-busy');
+      if (store.getState().sessionEpoch === originEpoch) scopePanel?.removeAttribute('aria-busy');
     }
-    if (getSession().id !== originId) {
-      if (runBtn) runBtn.disabled = false;
+    if (getSession().id !== originId || store.getState().sessionEpoch !== originEpoch) {
       return;
     }
     renderPrivacyCenter();
@@ -276,14 +286,20 @@ export function createAiHandlers(api) {
         hadProManagedQty = true;
         continue;
       }
-      items.push({ key: `module:${id}`, label: `Incluir “${tModuleLabel(id, loc)}”` });
+      items.push({
+        key: `module:${id}`,
+        label: `${uiText('Incluir', 'Include', loc)} “${tModuleLabel(id, loc)}”`,
+      });
     }
     for (const id of diff.turnedOff) {
       if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) {
         hadProManagedQty = true;
         continue;
       }
-      items.push({ key: `module:${id}`, label: `Retirar “${tModuleLabel(id, loc)}”` });
+      items.push({
+        key: `module:${id}`,
+        label: `${uiText('Retirar', 'Remove', loc)} “${tModuleLabel(id, loc)}”`,
+      });
     }
     for (const line of diff.qtyChanged) {
       const kind = line.split(':')[0].trim();
@@ -291,12 +307,20 @@ export function createAiHandlers(api) {
         hadProManagedQty = true;
         continue;
       }
-      items.push({ key: `qty:${kind}`, label: `Quantidade “${tQtyLabel(kind, loc)}” — ${line}` });
+      items.push({
+        key: `qty:${kind}`,
+        label: `${uiText('Quantidade', 'Quantity', loc)} “${tQtyLabel(kind, loc)}” — ${line.split(':').slice(1).join(':').trim()}`,
+      });
     }
     return { items, hadProManagedQty };
   }
 
   store.subscribe((state, previous) => {
+    if (state.sessionEpoch !== previous.sessionEpoch) {
+      $('ai-scope-panel')?.removeAttribute('aria-busy');
+      const run = /** @type {HTMLButtonElement|null} */ ($('btn-ai-pipeline'));
+      if (run) run.disabled = false;
+    }
     if (
       state.session.id !== previous.session.id ||
       state.session.guideViewMode !== previous.session.guideViewMode
@@ -339,7 +363,15 @@ export function createAiHandlers(api) {
     const confirm = /** @type {HTMLButtonElement|null} */ ($('btn-ai-diff-apply'));
     if (confirm) confirm.disabled = items.length === 0;
     const proNoteHtml = hadProManagedQty
-      ? '<p class="help-rule">Em Modo Profissional, paredes e aberturas sugeridas pela IA não são aplicadas — você as insere ao percorrer o ambiente.</p>'
+      ? '<p class="help-rule">' +
+        escapeHtml(
+          uiText(
+            'Em Modo Profissional, paredes e aberturas sugeridas pela IA não são aplicadas — você as insere ao percorrer o ambiente.',
+            'In Professional mode, add the walls and openings as you survey the room; AI proposals do not apply these items.',
+            loc
+          )
+        ) +
+        '</p>'
       : '';
     list.innerHTML =
       proNoteHtml +
@@ -423,12 +455,41 @@ export function createAiHandlers(api) {
   }
 
   async function onPhotoChange(files) {
+    const input = /** @type {HTMLInputElement|null} */ ($('photo-input'));
+    const galleryInput = /** @type {HTMLInputElement|null} */ ($('photo-input-gallery'));
+    if (input?.dataset.uiPending === 'true' || galleryInput?.dataset.uiPending === 'true') return;
+    for (const el of [input, galleryInput]) {
+      if (el) {
+        el.dataset.uiPending = 'true';
+        el.disabled = true;
+      }
+    }
+    try {
+      return await processPhotoChange(files);
+    } finally {
+      for (const el of [input, galleryInput]) {
+        if (el) {
+          el.dataset.uiPending = 'false';
+          el.disabled = false;
+          el.value = '';
+        }
+      }
+    }
+  }
+
+  async function processPhotoChange(files) {
     const list = files ? Array.from(files) : [];
     if (!list.length) return;
     intakeDraft.persistIntakeDraftNow();
     const originId = getSession().id;
     const originStage = getSession().stage;
-    const current = () => getSession().id === originId && getSession().stage === originStage;
+    const originEpoch = store.getState().sessionEpoch;
+    const originWipe = store.getState().wipeEpoch || 0;
+    const current = () =>
+      getSession().id === originId &&
+      getSession().stage === originStage &&
+      store.getState().sessionEpoch === originEpoch &&
+      (store.getState().wipeEpoch || 0) === originWipe;
     const loc = locale();
     const msg = $('intake-session-msg');
     if (msg) {
@@ -456,7 +517,7 @@ export function createAiHandlers(api) {
       try {
         await prepareLegacyMedia(r.dataUrl);
       } catch (error) {
-        lastErr = error.message;
+        lastErr = error instanceof Error ? error.message : String(error);
         break;
       }
       if (!current()) return;
@@ -474,6 +535,7 @@ export function createAiHandlers(api) {
       added += 1;
       if (r.warning) lastWarn = r.warning;
     }
+    if (!current()) return;
     api.renderIntake();
     const save = api.persist();
     if (added > 0) void api.library?.pushActiveToSync?.({ includePhoto: true });
@@ -508,8 +570,6 @@ export function createAiHandlers(api) {
     }
     await refreshAiStatus();
     if (!current()) return;
-    const input = /** @type {HTMLInputElement|null} */ ($('photo-input'));
-    if (input) input.value = '';
     if (added > 0 && shouldAutoRunAiPipeline() && listWidePhotos(getSession()).length > 0) {
       if (msg) {
         msg.textContent = (msg.textContent || '') + t('ai.photo.autoRunning', loc);
@@ -531,20 +591,49 @@ export function createAiHandlers(api) {
       else alert(t('privacy.clearConfirm.mismatch', loc));
       return;
     }
-    const removed = await clearAllAsbuildoData();
+    const originalId = getSession().id;
     intakeDraft.clearIntakeTimer();
+    api.library?.cancelScheduledSync?.();
+    api.ctx?.network?.resetSyncState?.();
+    // Invalidate pending readers/AI before deleting any storage; never restore an in-memory draft.
     store.reset();
-    const auto = /** @type {HTMLInputElement|null} */ ($('ai-auto-pipeline'));
-    if (auto) auto.checked = false;
+    const removed = await clearAllAsbuildoData();
+    api.ctx?.network?.resetSyncState?.();
+    store.bumpWipeEpoch?.();
+    const library = loadLibrary();
+    const retainedEntries = library.entries.filter((entry) => loadSessionById(entry.id));
+    const retained = loadSessionById(library.activeId || originalId);
+    if (retained && !retainedEntries.some((entry) => entry.id === retained.id))
+      retainedEntries.push(entryFromSession(retained));
+    if (retained) store.setState({ session: retained });
+    store.setState({
+      library: { ...library, activeId: retained?.id || null, entries: retainedEntries },
+    });
+    if (removed.complete === true) {
+      const auto = /** @type {HTMLInputElement|null} */ ($('ai-auto-pipeline'));
+      if (auto) auto.checked = false;
+    }
+    if (!retained)
+      store.setState({
+        session: {
+          ...getSession(),
+          settings: { ...getSession().settings, locale: loc === 'en-US' ? 'en-US' : 'pt-BR' },
+        },
+      });
     api.renderIntake();
     api.setStageVisibility();
     renderPrivacyCenter();
     const status = $('privacy-status');
     if (status) {
-      status.textContent = t('privacy.clearDone', loc, {
-        keys: String(removed.localKeysRemoved + removed.sessionKeysRemoved),
-        caches: String(removed.cachesRemoved),
-      });
+      status.className = removed.complete === true ? 'alert success' : 'alert error';
+      status.textContent = t(
+        removed.complete === true ? 'privacy.clearDone' : 'privacy.clearPartial',
+        loc,
+        {
+          keys: String(removed.localKeysRemoved + removed.sessionKeysRemoved),
+          caches: String(removed.cachesRemoved),
+        }
+      );
     }
   }
 

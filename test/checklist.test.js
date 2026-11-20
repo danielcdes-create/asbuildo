@@ -23,7 +23,7 @@ import {
   parseCountableStep,
 } from '../js/domain/profiles.js';
 import { getMeasureSteps } from '../js/domain/guide.js';
-import { measureProgressForSession } from '../js/app/sessionHelpers.js';
+import { measureProgressForSession, measureStepsForSession } from '../js/app/sessionHelpers.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -58,7 +58,10 @@ describe('checklist o que falta (D-P3)', () => {
     assert.equal(cl.total, debtSteps.length);
     assert.equal(cl.actionItems.length, debtSteps.length);
     assert.equal(cl.missing.length, debtSteps.length);
-    assert.equal(measureProgressForSession(s).total, cl.total);
+    assert.equal(
+      measureProgressForSession(s).total,
+      buildMissingChecklist(s, measureStepsForSession(s)).total
+    );
     assert.equal(cl.complete, false);
     assert.match(cl.summaryLine, /Faltam|pendentes/i);
 
@@ -273,7 +276,8 @@ describe('checklist o que falta (D-P3)', () => {
         );
       }
       const progress = measureProgressForSession(s);
-      const debtTotal = steps.filter(
+      const activeSteps = measureStepsForSession(s);
+      const debtTotal = activeSteps.filter(
         (st) => st.required !== false && isSurveyDebtStep(s, st.id)
       ).length;
       assert.equal(progress.total, debtTotal);

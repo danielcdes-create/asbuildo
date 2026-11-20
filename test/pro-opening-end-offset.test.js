@@ -74,7 +74,9 @@ describe('abertura — trecho até o outro canto', () => {
     assert.equal(s.measures[door.item.dimMeasureIds.width].asBuiltMm, 2000);
     assert.equal(s.measures[door.item.offsetMeasureId].asBuiltMm, 100);
     const audited = auditAndRepairSession(s);
-    assert.ok(audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error'));
+    assert.ok(
+      audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error')
+    );
     assert.equal(audited.session.measures[door.item.dimMeasureIds.width].asBuiltMm, 2000);
   });
 
@@ -90,7 +92,9 @@ describe('abertura — trecho até o outro canto', () => {
     assert.equal(runs[0].widthMm, 2000);
     assert.equal(runs[0].wallMm, 1500);
     const audited = auditAndRepairSession(s);
-    assert.ok(audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error'));
+    assert.ok(
+      audited.findings.some((f) => f.code === 'opening_wall_run' && f.severity === 'error')
+    );
     assert.equal(s.measures.door_1_width.asBuiltMm, 2000);
     assert.equal(s.measures.wall_1_length.asBuiltMm, 1500);
   });

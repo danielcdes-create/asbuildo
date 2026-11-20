@@ -7,13 +7,16 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createSession,
+  recordTripleMeasure,
   setGuideViewMode,
   setBasicDescription,
   setWidePhoto,
 } from '../js/domain/session.js';
+import { stepsForSession } from '../js/app/sessionHelpers.js';
 import { createAppStore } from '../js/app/store.js';
 import { createGuideHandlers } from '../js/app/shell/guideHandlers.js';
 import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { createProSequenceController } from '../js/app/controllers/proSequenceController.js';
 import { createIntakeDraftController } from '../js/app/controllers/intakeDraftController.js';
 
 const SAFE_PNG =
@@ -117,8 +120,8 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     globalThis.document = prevDocument;
   });
 
-  function setupHandlers(sessionOverrides = {}) {
-    let session = createSession({ profileId: 'essential' });
+  function setupHandlers(sessionOverrides = {}, profileId = 'essential') {
+    let session = createSession({ profileId });
     session = setBasicDescription(session, 'Cozinha teste barra');
     session = setWidePhoto(session, SAFE_PNG, 't.png');
     session = setGuideViewMode(session, 'list');
@@ -215,6 +218,10 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       $: $,
       persist: () => ({ ok: true }),
     });
+    const proSequence = createProSequenceController(store, {
+      persist: () => ({ ok: true }),
+      openGuideAtStepId: (stepId) => guide.openGuideAtStepId(stepId),
+    });
     const intakeDraft = createIntakeDraftController(store, {
       $: $,
       persist: () => ({ ok: true }),
@@ -224,6 +231,7 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       $,
       store,
       guide,
+      proSequence,
       intakeDraft,
       getSession: () => store.getState().session,
       escapeHtml: (s) => String(s ?? ''),
@@ -244,7 +252,7 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
 
   it('list + menu: field-action-bar hidden; onFieldConfirmDom no-op', () => {
     const { api, store, nodes } = setupHandlers();
-    assert.equal(store.getState().session.guideViewMode, 'list');
+    assert.equal(store.getState().session.guideViewMode, 'pro');
     assert.equal(store.getState().guideListSubview, 'menu');
 
     api.renderGuidePanel();
@@ -266,9 +274,10 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
   });
 
   it('list + form em measure step: field-action-bar visível', () => {
-    const { api, store, nodes } = setupHandlers();
-    // Abre um ponto de medida real do escopo essential
-    const r = api.guide.openGuideAtStepId('wall_1_length');
+    const { api, store, nodes } = setupHandlers({}, 'kitchen');
+    const step = stepsForSession(store.getState().session).find((x) => x.kind === 'measure');
+    assert.ok(step);
+    const r = api.guide.openGuideAtStepId(step.id);
     assert.equal(r.ok, true);
     store.setState({ guideListSubview: 'form' });
 
@@ -284,7 +293,15 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
   });
 
   it('Medir: parede espacial mostra Ponto 1–3, banner e avançar', () => {
-    const { api, nodes } = setupHandlers();
+    const { api, store, nodes } = setupHandlers();
+    const seeded = recordTripleMeasure(
+      store.getState().session,
+      'wall_1_length',
+      3000,
+      3000,
+      3010
+    ).session;
+    store.setState({ session: seeded });
     const opened = api.guide.openGuideAtStepId('wall_1_length');
     assert.equal(opened.ok, true);
     api.renderGuidePanel();
@@ -299,12 +316,15 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     nodes['info-step-didactic'].removeAttribute('hidden');
     assert.equal(nodes['spatial-sample-hint'].classList.contains('hidden'), false);
     assert.equal(nodes['btn-advance-sequence'].classList.contains('hidden'), false);
-    assert.match(nodes['btn-advance-sequence'].textContent, /Próxima da lista/);
+    assert.match(nodes['btn-advance-sequence'].textContent, /Avançar à sequência/);
   });
 
   it('Lista livre: Confirmar avança à próxima coleta (não volta ao menu)', () => {
-    const { api, store, nodes } = setupHandlers();
-    api.guide.openGuideAtStepId('wall_1_length');
+    const { api, store, nodes } = setupHandlers({}, 'kitchen');
+    const step = stepsForSession(store.getState().session).find((x) => x.kind === 'measure');
+    assert.ok(step);
+    const opened = api.guide.openGuideAtStepId(step.id);
+    assert.equal(opened.ok, true);
     api.renderGuidePanel();
     nodes.r1.value = '3000';
     nodes.r2.value = '3000';
@@ -313,6 +333,6 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     assert.equal(store.getState().guideListSubview, 'form');
     const nextId = store.getState().session.currentStepId;
     assert.ok(nextId);
-    assert.notEqual(nextId, 'wall_1_length');
+    assert.notEqual(nextId, step.id);
   });
 });

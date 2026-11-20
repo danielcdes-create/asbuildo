@@ -68,13 +68,13 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
     await closeServer(server);
   });
 
-  it('Medir é o modo padrão: lista visível, sem toggle Guiado', async () => {
+  it('não há seletor de modo: a coleta nasce profissional e a lista complementar aparece', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
-      const pressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
-      assert.equal(pressed, 'true');
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
       assert.equal(await page.locator('#btn-capture-mode-wizard').count(), 0);
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
@@ -88,6 +88,15 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       );
       assert.equal(listHidden, false);
       assert.equal(await page.locator('#guide-mode-toggle-wrap').isVisible(), false);
+      assert.equal(
+        await page.evaluate(async () => {
+          const { loadLibrary, loadSessionById } = await import('/js/domain/sessionLibrary.js');
+          const library = loadLibrary();
+          const session = library.activeId ? loadSessionById(library.activeId) : null;
+          return session?.guideViewMode;
+        }),
+        'pro'
+      );
     } finally {
       await page.close();
     }
@@ -99,11 +108,8 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-pro');
-      const pressed = await page.getAttribute('#btn-capture-mode-pro', 'aria-pressed');
-      assert.equal(pressed, 'true');
-      const listPressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
-      assert.equal(listPressed, 'false');
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
       const detailsOpen = await page.evaluate(
         () => /** @type {HTMLDetailsElement} */ (document.getElementById('scope-advanced')).open
       );
@@ -125,7 +131,7 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       const pillarRow = await page.$('[data-module-id="pillar"]');
       assert.ok(pillarRow);
       const noteText = await page.textContent('#info-modules');
-      assert.match(noteText || '', /Modo Profissional/);
+      assert.match(noteText || '', /percurso/);
     } finally {
       await page.close();
     }
@@ -140,8 +146,8 @@ describe('F1.a — modo de captura escolhido no intake, antes do escopo (Playwri
       await page.waitForSelector('#panel-guide:not(.hidden)', { timeout: 10000 });
       await page.click('#btn-back-intake');
       await page.waitForSelector('#panel-intake:not(.hidden)');
-      const pressed = await page.getAttribute('#btn-capture-mode-list', 'aria-pressed');
-      assert.equal(pressed, 'true');
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
     } finally {
       await page.close();
     }
@@ -171,7 +177,6 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
       // Perfil padrão (essential) não tem o módulo "pillar" ligado.
       await fillIntake(page);
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-list');
       await page.click('#btn-start');
       await page.waitForSelector('#free-guide-list:not(.hidden)', { timeout: 10000 });
 
@@ -207,7 +212,6 @@ describe('F1.b — "+ Adicionar elemento" na Lista livre (Playwright)', () => {
       await page.selectOption('#cfg-profile', 'kitchen_service'); // fridge já ligado, qty 1 (max 2)
       await fillIntake(page);
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-list');
       await page.click('#btn-start');
       await page.waitForSelector('#free-guide-list:not(.hidden)', { timeout: 10000 });
 
@@ -255,37 +259,21 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
     await closeServer(server);
   });
 
-  it('entrar em Profissional com perfil inerte (essential, default) troca sozinho pra "Ambiente genérico" com toast desfazível', async () => {
+  it('perfil essencial permanece selecionado e desabilitado, sem troca automática', async () => {
     const page = await browser.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
-      const before = await page.$eval('#cfg-profile', (el) => el.value);
-      assert.equal(before, 'essential');
-
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-pro');
-      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
-      const toastMsg = await page.textContent('#toast-host .app-toast-msg');
-      assert.match(toastMsg || '', /Essencial/);
-      assert.match(toastMsg || '', /Ambiente genérico/);
-
-      const afterValue = await page.$eval('#cfg-profile', (el) => el.value);
-      assert.equal(afterValue, 'generic');
-
-      // A option "essential" continua no <select>, mas desabilitada com o
-      // motivo no próprio texto — não só o valor selecionado mudou.
+      const value = await page.$eval('#cfg-profile', (el) => el.value);
+      assert.equal(value, 'essential');
       const essentialOpt = await page.$eval('#cfg-profile option[value="essential"]', (el) => ({
         disabled: el.disabled,
         text: el.textContent,
       }));
       assert.equal(essentialOpt.disabled, true);
       assert.match(essentialOpt.text || '', /não se aplica no Profissional/);
-
-      // Desfazer no toast restaura o perfil original.
-      await page.click('#toast-host .app-toast-undo');
-      const restored = await page.$eval('#cfg-profile', (el) => el.value);
-      assert.equal(restored, 'essential');
+      assert.equal(await page.locator('#toast-host .app-toast').count(), 0);
     } finally {
       await page.close();
     }
@@ -299,8 +287,6 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
       assert.equal(await page.$('#cfg-profile-pro-note'), null);
 
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-pro');
-      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
       await page.click('[aria-controls="info-lbl-cfg-profile"]');
       await page.waitForSelector('#info-lbl-cfg-profile:not(.hidden)', { timeout: 5000 });
       const text = await page.textContent('#info-lbl-cfg-profile');
@@ -317,8 +303,6 @@ describe('F1 — gating de perfil × Modo Profissional (Playwright)', () => {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await fillIntake(page);
       await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-pro');
-      await page.waitForSelector('#toast-host .app-toast', { timeout: 5000 });
 
       const wallPlumbRow = await page.$('[data-module-id="wall_plumb"]');
       assert.equal(wallPlumbRow, null, 'wall_plumb deveria estar escondido em modo pro');

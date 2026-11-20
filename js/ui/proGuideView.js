@@ -38,7 +38,17 @@ import {
   pendingOpeningMeasureIds,
 } from '../domain/proSequence.js';
 import { isSurveyDebtStep } from '../domain/session.js';
+import { systemText } from '../domain/uiSystemText.js';
 import { infoTipPair } from './infoTips.js';
+
+function escHtml(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const OPENING_TYPE_LABEL = {
   ...Object.fromEntries(
@@ -71,7 +81,7 @@ function currentSvgTheme() {
  * @property {(s: string) => string} escapeHtml
  * @property {(mm: number|null|undefined) => string} fmt
  * @property {(m2: number|null|undefined) => string} fmtArea
- * @property {import('../app/store.js').ProPendingAction} pendingAction
+ * @property {import('../domain/proSequence.js').ProPendingAction} pendingAction
  * @property {import('../domain/proSequence.js').ProWalkResult} walk
  * @property {ReturnType<typeof buildSpatialElements>} [spatial]
  * @property {() => void} onAddWall
@@ -497,10 +507,10 @@ function technicalPickerHtml(wallId = null) {
         ([type, spec]) =>
           '<button type="button" class="pro-picker-chip" ' +
           (wallId
-            ? 'data-opening-on-wall="' + type + '" data-wall-id="' + wallId + '"'
-            : 'data-type="' + type + '"') +
+            ? 'data-opening-on-wall="' + escHtml(type) + '" data-wall-id="' + escHtml(wallId) + '"'
+            : 'data-type="' + escHtml(type) + '"') +
           '>' +
-          spec.label +
+          escHtml(spec.label) +
           '</button>'
       )
       .join('') +
@@ -511,7 +521,7 @@ function technicalPickerHtml(wallId = null) {
 function renderOpeningTypePicker() {
   const chips = OPENING_TYPES.map(
     (typeId) =>
-      `<button type="button" class="pro-picker-chip" data-type="${typeId}">${OPENING_TYPE_LABEL[typeId]}</button>`
+      `<button type="button" class="pro-picker-chip" data-type="${escHtml(typeId)}">${escHtml(OPENING_TYPE_LABEL[typeId])}</button>`
   ).join('');
   return `<div class="pro-picker" role="group" aria-labelledby="pro-picker-heading">
     <h4 id="pro-picker-heading" tabindex="-1">Que tipo de elemento?</h4>
@@ -587,7 +597,7 @@ function renderTurnPicker(ctx, wallItemId) {
   );
   const openingChips = OPENING_TYPES.map(
     (typeId) =>
-      `<button type="button" class="pro-picker-chip" data-opening-on-wall="${typeId}" data-wall-id="${escapeHtml(wallItemId)}">${OPENING_TYPE_LABEL[typeId]} nesta parede</button>`
+      `<button type="button" class="pro-picker-chip" data-opening-on-wall="${escHtml(typeId)}" data-wall-id="${escapeHtml(wallItemId)}">${escapeHtml(OPENING_TYPE_LABEL[typeId])} nesta parede</button>`
   ).join('');
   const wallForElev = /** @type {import('../domain/proSequence.js').ProWallItem|undefined} */ (
     wall && wall.kind === 'wall' ? wall : undefined
@@ -803,7 +813,7 @@ function renderMain(ctx) {
 
   return `${journeyHtml(ctx)}${coachHtml(ctx)}
   <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
-  ${drawingLegendHtml()}
+  ${drawingLegendHtml(session?.settings?.locale)}
   ${sharedSurfacesHtml(ctx)}
   <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
   <div class="heading-with-info">
@@ -1070,13 +1080,14 @@ function wire(ctx, host) {
  */
 function measureFieldsHtml(ctx, ids) {
   const steps = ctx.steps || stepsFromProSequence(ctx.session);
+  const locale = ctx.session?.settings?.locale;
   return (
     '<div class="pro-measure-fields">' +
     ids
       .map((id) => {
         const step = steps.find((item) => item.id === id);
         const entry = ctx.session.measures[id];
-        const label = step?.title || id;
+        const label = step?.title ? systemText(step.title, locale) : id;
         const value =
           entry?.status === 'recollect'
             ? 'Conferir leitura'
@@ -1132,13 +1143,14 @@ function handoffHtml(ctx) {
   const recheck = pending.filter((step) => ctx.session.measures[step.id]?.status === 'recollect');
   const next = recheck[0] || pending[0];
   const finished = ctx.session.proSequenceClosed || ctx.session.proSequenceOpen;
+  const locale = ctx.session?.settings?.locale;
   const list = pending
     .map(
       (step) =>
         '<li><button type="button" class="pro-chip-edit measure-pending" data-edit-id="' +
         ctx.escapeHtml(step.id) +
         '">' +
-        ctx.escapeHtml(step.title) +
+        ctx.escapeHtml(systemText(step.title, locale)) +
         ' — ' +
         (ctx.session.measures[step.id]?.status === 'recollect' ? 'conferir leitura' : 'medir') +
         '</button></li>'
@@ -1150,23 +1162,21 @@ function handoffHtml(ctx) {
     ' ' +
     pending.length +
     ' medida(s) para conferir.</p><p>O progresso considera as medidas cadastradas. Confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.</p></details>' +
-    (applicable.length
-      ? '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
-        completed +
-        ' de ' +
-        applicable.length +
-        ' medidas cadastradas confirmadas</label><progress id="pro-measure-progress" value="' +
-        completed +
-        '" max="' +
-        applicable.length +
-        '"></progress><p class="' +
-        (pending.length ? 'measure-pending' : '') +
-        '">' +
-        (pending.length - recheck.length) +
-        ' por medir · ' +
-        recheck.length +
-        ' para conferir novamente</p></div>'
-      : '') +
+    '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
+    completed +
+    ' de ' +
+    applicable.length +
+    ' medidas cadastradas confirmadas</label><progress id="pro-measure-progress" value="' +
+    completed +
+    '" max="' +
+    Math.max(applicable.length, 1) +
+    '"></progress><p class="' +
+    (pending.length ? 'measure-pending' : '') +
+    '">' +
+    (pending.length - recheck.length) +
+    ' por medir · ' +
+    recheck.length +
+    ' para conferir novamente</p></div>' +
     (next
       ? '<button type="button" class="pro-resume-next" data-edit-id="' +
         ctx.escapeHtml(next.id) +

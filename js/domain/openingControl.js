@@ -8,6 +8,7 @@ import { roundMm } from './consensus.js';
 import { roundDegrees } from './slope.js';
 import { projectMeasureId } from './surveyProjects.js';
 import { WALL_TECHNICAL_TYPES } from './wallPosition.js';
+import { publishableMeasure } from './measureAvailability.js';
 
 /**
  * @typedef {object} ReferenceGrid
@@ -92,9 +93,8 @@ export function normalizeServiceType(raw) {
  * @returns {number|null}
  */
 function asBuiltOf(session, id) {
-  const measure = session?.measures?.[id];
-  if (!measure || measure.notApplicable || measure.status === 'absent' || measure.needsRecollect)
-    return null;
+  const measure = publishableMeasure(session, id);
+  if (!measure) return null;
   return typeof measure.asBuiltMm === 'number' && Number.isFinite(measure.asBuiltMm)
     ? measure.asBuiltMm
     : null;
@@ -386,8 +386,8 @@ export function reduceSoffitCorners(heightsMm) {
  * @returns {number|null}
  */
 function cornerHeightMm(session, id) {
-  const measure = session?.measures?.[id];
-  if (!measure || measure.notApplicable || measure.status === 'absent') return null;
+  const measure = publishableMeasure(session, id);
+  if (!measure) return null;
   const adopted =
     typeof measure.adoptedValueMm === 'number' && Number.isFinite(measure.adoptedValueMm)
       ? measure.adoptedValueMm
@@ -661,9 +661,18 @@ export function cornerAngleFromLengths(oaMm, obMm, abMm) {
   const oa = Number(oaMm);
   const ob = Number(obMm);
   const ab = Number(abMm);
-  if (!(oa > 0 && ob > 0 && ab > 0))
+  if (
+    ![oa, ob, ab].every((n) => Number.isFinite(n) && n > 0) ||
+    oa + ob <= ab ||
+    oa + ab <= ob ||
+    ob + ab <= oa
+  )
     return { ok: false, reason: 'comprimentos_invalidos', degrees: null };
-  const cos = (oa * oa + ob * ob - ab * ab) / (2 * oa * ob);
+  const scale = Math.max(oa, ob, ab);
+  const a = oa / scale,
+    b = ob / scale,
+    c = ab / scale;
+  const cos = (a * a + b * b - c * c) / (2 * a * b);
   const clamped = Math.min(1, Math.max(-1, cos));
   return {
     ok: true,
@@ -774,20 +783,39 @@ function applyPipeRunsFromMeasures(session) {
     if (!project || project.kind !== 'sink') continue;
     /** @type {PipePoint[]} */
     const points = [];
+    let missingObservedPoint = false;
+    let gap = false;
     for (let n = 1; n <= 3; n++) {
       const xMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_x`);
       const yMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_y`);
-      if (xMm == null || yMm == null) continue;
+      if (xMm == null || yMm == null) {
+        gap = true;
+        if (
+          session.measures?.[projectMeasureId(project, `pipe_pt_${n}_x`)] ||
+          session.measures?.[projectMeasureId(project, `pipe_pt_${n}_y`)]
+        )
+          missingObservedPoint = true;
+        continue;
+      }
+      if (gap) missingObservedPoint = true;
       /** @type {PipePoint} */
       const point = { xMm, yMm };
-      const occupiedWidthMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_width`);
-      const occupiedDepthMm = projectStationAsBuilt(session, project, `pipe_pt_${n}_depth`);
+      const occupiedExtent = (field) => {
+        const entry = publishableMeasure(session, projectMeasureId(project, field));
+        if (!entry) return null;
+        const observations = [entry.reading1, entry.reading2, entry.reading3].filter(
+          (value) => typeof value === 'number' && Number.isFinite(value)
+        );
+        return observations.length ? Math.max(...observations) : (entry.maxMm ?? entry.asBuiltMm);
+      };
+      const occupiedWidthMm = occupiedExtent(`pipe_pt_${n}_width`);
+      const occupiedDepthMm = occupiedExtent(`pipe_pt_${n}_depth`);
       if (occupiedWidthMm != null) point.occupiedWidthMm = occupiedWidthMm;
       if (occupiedDepthMm != null) point.occupiedDepthMm = occupiedDepthMm;
       points.push(point);
     }
     const id = `pipe_${project.id}`;
-    if (points.length < 2) {
+    if (points.length < 2 || missingObservedPoint) {
       next = { ...next, pipeRuns: (next.pipeRuns || []).filter((row) => row.id !== id) };
       continue;
     }

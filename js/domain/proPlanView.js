@@ -1,7 +1,7 @@
+// @ts-check
 import { segmentLabelPosition } from './drawingLayout.js';
 import { drawingColor } from './drawingPalette.js';
 import { planViewOrigin, planOriginSvg } from './measurementReference.js';
-// @ts-check
 /**
  * SVG puro (sem DOM) da planta horizontal do Modo Profissional — desenha o
  * polígono livre (N paredes, ângulos reais) de walkProSequence(), incluindo
@@ -66,6 +66,22 @@ const PALETTES = {
 };
 
 /**
+ * @param {unknown} v
+ * @param {number} fallback
+ */
+function safeDim(v, fallback) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : fallback;
+}
+
+/**
+ * @param {unknown} t
+ * @returns {'dark'|'sun'}
+ */
+function safeTheme(t) {
+  return t === 'sun' ? 'sun' : 'dark';
+}
+
+/**
  * Croqui de partida (zero paredes medidas): origem na entrada + sentido
  * anti-horário. Substitui o placeholder "Nenhuma parede com leitura" — o
  * usuário precisa ver ONDE começar, não um retângulo vazio.
@@ -73,20 +89,21 @@ const PALETTES = {
  * @returns {string}
  */
 export function generateProStarterSketchSvg(opts = {}) {
-  const W = opts.width || 380;
-  const H = opts.height || 300;
-  const pal = PALETTES[opts.theme || 'dark'];
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 300);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
   const ox = Math.round(W * 0.22);
   const oy = Math.round(H * 0.58);
   const ex = Math.round(W * 0.78);
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Comece pela Parede 1 no batente interno da porta de entrada, percurso anti-horário">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-hint { fill: ${pal.footerText}; font: 11px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry { fill: ${pal.entry}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-ghost { stroke: ${pal.label}; stroke-width: 2.5; stroke-dasharray: 7 5; fill: none; stroke-linecap: round; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-arrow { fill: ${pal.label}; }
+    [data-drawing-theme="${theme}"] .pfp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pfp-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pfp-hint { fill: ${pal.footerText}; font: 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pfp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${theme}"] .pfp-ghost { stroke: ${pal.label}; stroke-width: 2.5; stroke-dasharray: 7 5; fill: none; stroke-linecap: round; }
+    [data-drawing-theme="${theme}"] .pfp-arrow { fill: ${pal.label}; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="22" text-anchor="middle">Comece pela Parede 1</text>
@@ -102,13 +119,18 @@ export function generateProStarterSketchSvg(opts = {}) {
 
 /**
  * @param {import('./proSequence.js').ProWalkResult} walkResult
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', spatial?: import('./spatialElements.js').SpatialElementsModel }} [opts]
  * @returns {string}
  */
 export function generateProFloorPlanSvg(walkResult, opts = {}) {
-  const W = opts.width || 380;
-  const H = opts.height || 340;
-  const pal = PALETTES[opts.theme || 'dark'];
+  walkResult = {
+    ...walkResult,
+    wallSegments: walkResult.wallSegments.filter((segment) => segment.positionKnown !== false),
+  };
+  const W = safeDim(opts.width, 380);
+  const H = safeDim(opts.height, 340);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
 
   if (!walkResult.ok) {
     return generateProStarterSketchSvg(opts);
@@ -324,7 +346,7 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
         .map((p) => toSvg(p, shiftedT))
         .map((p) => p.x.toFixed(1) + ',' + p.y.toFixed(1))
         .join(' ');
-      const color = drawingColor(v.typeId, opts.theme);
+      const color = drawingColor(v.typeId, theme);
       return (
         '<polygon class="pfp-element-footprint" data-shared-source="' +
         escapeXml(v.key) +
@@ -342,17 +364,17 @@ export function generateProFloorPlanSvg(walkResult, opts = {}) {
     .join('');
   const shapeLabel = `${walkResult.wallSegments.length} parede(s)`;
 
-  return `<svg data-drawing-theme="${opts.theme || 'dark'}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
+  return `<svg data-drawing-theme="${theme}" data-review-drawing="plan" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Planta livre: ${escapeXml(shapeLabel)}">
   <style>
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-bg { fill: ${pal.bg}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-label { fill: ${pal.title}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry { fill: ${pal.entry}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-entry-dot { fill: ${pal.entry}; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
-    [data-drawing-theme="${opts.theme || 'dark'}"] .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pfp-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pfp-room { fill: ${pal.room}; stroke: ${pal.roomStroke}; stroke-width: 2.5; stroke-linejoin: round; }
+    [data-drawing-theme="${theme}"] .pfp-label { fill: ${pal.title}; paint-order: stroke fill; stroke: ${pal.bg}; stroke-width: 5px; stroke-linejoin: round; font: 700 13px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pfp-entry { fill: ${pal.entry}; }
+    [data-drawing-theme="${theme}"] .pfp-entry-dot { fill: ${pal.entry}; }
+    [data-drawing-theme="${theme}"] .pfp-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pfp-gap { stroke: ${pal.gap}; stroke-width: 2; stroke-dasharray: 4 3; }
+    [data-drawing-theme="${theme}"] .pfp-open-span { stroke: ${pal.entry}; stroke-width: 2.5; stroke-dasharray: 7 5; }
+    [data-drawing-theme="${theme}"] .pfp-open-label { fill: ${pal.entry}; font: 700 11px "Segoe UI", system-ui, sans-serif; }
   </style>
   <rect class="pfp-bg" width="${W}" height="${H}" rx="10"/>
   <text class="pfp-title" x="${W / 2}" y="16" text-anchor="middle">Planta livre · ${shapeLabel}</text>

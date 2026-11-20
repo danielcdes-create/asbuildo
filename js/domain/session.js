@@ -1,5 +1,7 @@
+// @ts-check
 import { restoreLocalMedia } from './localMediaCodec.js';
 import { normalizeCanonicalMeasureFields } from './sessionMeasures.js';
+import { applyFieldControls } from './openingControl.js';
 import { normalizeSurveyPoints, normalizeSurveyPointConflicts } from './surveyPoints.js';
 import { normalizeProjectState, unambiguousLegacyProjectMeasureId } from './surveyProjects.js';
 import { classifyLegacyDepths } from './interventionChecklist.js';
@@ -11,7 +13,6 @@ import {
   WORK_NAME_MAX,
   clampSurveyText,
 } from './textLimits.js';
-// @ts-check
 /**
  * Sessão de as-built: gate foto ampla + descrição → guia de medidas.
  *
@@ -51,6 +52,7 @@ import {
  *   usedMedianForOutlier: boolean,
  *   sampleMode?: 'repeat'|'spatial',
  *   acquisition?: object,
+ *   acquisitionCriterion?: {id:string,version:number,toleranceMm:number,baseToleranceMm:number,instrument:string|null,sampleMode:string}|null,
  *   syncResolvedRevisionIds?: string[],
  *   needsRecollect: boolean,
  *   spreadAccepted?: boolean,
@@ -89,6 +91,7 @@ import {
  *   planeConfirmed?: boolean,
  *   stationMm?: number|null,
  *   pointFunction?: string|null,
+ *   evidenceIssues?: string[],
  * }} MeasureEntry
  * @typedef {{
  *   id: string,
@@ -164,6 +167,8 @@ import {
  *   evaluationRevisionId?: string|null,
  *   previousFrozenRevision?: object|null,
  *   lastInvalidation?: object|null,
+ *   mediaTombstones?: import('./sessionFile.js').DeletedMedia[],
+ *   __evaluation?: object,
  * }} Session
  * @typedef {{
  *   id: string,
@@ -257,7 +262,7 @@ export { isSafeImageDataUrl } from './mediaPolicy.js';
 export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
 
 /** Versão de schema do corpo vivo (localStorage / arquivo). */
-export const SESSION_SCHEMA_VERSION = 9;
+export const SESSION_SCHEMA_VERSION = 10;
 
 /**
  * Migra sessão legada (sem campo ou versão antiga) até a versão atual.
@@ -311,7 +316,8 @@ export function migrateSessionSchema(raw) {
     const rawMeasures =
       session.measures && typeof session.measures === 'object' ? session.measures : {};
     for (const [id, m] of Object.entries(rawMeasures)) {
-      if (!m || typeof m !== 'object') continue;
+      if (!m || typeof m !== 'object' || ['__proto__', 'constructor', 'prototype'].includes(id))
+        continue;
       const design = normalizeDesignMm(
         /** @type {{ designMm?: unknown, projectMm?: unknown }} */ (m).designMm ??
           /** @type {{ projectMm?: unknown }} */ (m).projectMm
@@ -434,6 +440,17 @@ export function migrateSessionSchema(raw) {
     session = { ...session, ...normalizeProjectState(session), sessionSchemaVersion: 9 };
     version = 9;
   }
+  if (version < 10) {
+    session = { ...session, ...normalizeProjectState(session), sessionSchemaVersion: 10 };
+    version = 10;
+    findings.push({
+      code: 'schema_migrated_v10',
+      severity: 'info',
+      message:
+        'Schema 10: projetos iniciados, em andamento e concluídos; levantamento vazio preservado sem contar como projeto.',
+      fixed: true,
+    });
+  }
   if (version !== SESSION_SCHEMA_VERSION) {
     session = { ...session, sessionSchemaVersion: SESSION_SCHEMA_VERSION };
     findings.push({
@@ -503,9 +520,9 @@ export function createSession(opts = {}) {
     unitWarnings: [],
     auditLog: [],
     currentStepId: null,
-    // D2: Medir unificado (lista + formulário). 'wizard' legado hidrata para
-    // 'list'. Profissional continua paralelo.
-    guideViewMode: 'list',
+    // Captura única. Valores legados (`list`, `wizard`, ausente) hidratam para `pro`
+    // sem sintetizar percurso nem milímetros.
+    guideViewMode: 'pro',
     optedSurveyKinds: [],
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
     ...emptySurveyDocument(),
@@ -547,11 +564,12 @@ export function hydrateSession(raw, opts = {}) {
     typeof source.currentStepId === 'string' && source.currentStepId.trim()
       ? source.currentStepId.trim()
       : null;
-  const currentStepId =
-    unambiguousLegacyProjectMeasureId(
-      rawStepId,
-      (projectState.surveyProjects || []).map((p) => p.id)
-    ) || rawStepId;
+  const currentStepId = rawStepId
+    ? unambiguousLegacyProjectMeasureId(
+        rawStepId,
+        (projectState.surveyProjects || []).map((p) => p.id)
+      ) || rawStepId
+    : null;
   let partial = {
     ...base,
     ...source,
@@ -589,15 +607,23 @@ export function hydrateSession(raw, opts = {}) {
     ),
     toleranceMm: settings.toleranceMm,
     measures: Object.fromEntries(
-      Object.entries(measures).map(([id, entry]) => [
-        id,
-        {
-          ...normalizeCanonicalMeasureFields(entry),
-          ...(entry.acquisition
-            ? { acquisition: normalizeAcquisition(entry.acquisition, entry) }
-            : {}),
-        },
-      ])
+      Object.entries(measures)
+        .filter(
+          ([id, entry]) =>
+            entry &&
+            typeof entry === 'object' &&
+            !Array.isArray(entry) &&
+            !['__proto__', 'constructor', 'prototype'].includes(id)
+        )
+        .map(([id, entry]) => [
+          id,
+          {
+            ...normalizeCanonicalMeasureFields(entry),
+            ...(entry.acquisition
+              ? { acquisition: normalizeAcquisition(entry.acquisition, entry) }
+              : {}),
+          },
+        ])
     ),
     slopes: Array.isArray(source.slopes) ? source.slopes : [],
     planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
@@ -619,9 +645,8 @@ export function hydrateSession(raw, opts = {}) {
     stage: source.stage === 'guided_measure' || source.stage === 'review' ? source.stage : 'intake',
     auditLog: Array.isArray(source.auditLog) ? source.auditLog : [],
     currentStepId,
-    // D2: wizard e valores inválidos viram list. 'pro' só sobrevive se já
-    // era exactamente 'pro' (nunca é fallback). Projecto focado não fica em pro.
-    guideViewMode: normalizeGuideViewMode(source.guideViewMode, source),
+    // Qualquer valor legado ou ausente vira Profissional. O percurso gravado não muda.
+    guideViewMode: normalizeGuideViewMode(source.guideViewMode, /** @type {Session} */ (source)),
     optedSurveyKinds: normalizeOptedSurveyKinds(source.optedSurveyKinds),
     widePhotos: Array.isArray(source.widePhotos) ? source.widePhotos : [],
     widePhotoDataUrl: typeof source.widePhotoDataUrl === 'string' ? source.widePhotoDataUrl : null,
@@ -630,6 +655,7 @@ export function hydrateSession(raw, opts = {}) {
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
     ...applySurveyDocument(source),
   };
+  delete partial.__evaluation;
   // EXP-01: revalida slopes antes da auditoria geral.
   const slopeNorm = normalizeSessionSlopes(partial.slopes);
   const zonesNorm = normalizePlanningZones(partial.planningZones);
@@ -667,7 +693,23 @@ export function hydrateSession(raw, opts = {}) {
         ]
       : []),
   ]);
-  return {
+  for (const [id, entry] of Object.entries(synced.measures || {})) {
+    if (!entry.evidenceIssues?.length) continue;
+    if (
+      auditLog.some(
+        (finding) => finding.code === 'measurement_evidence_inconsistent' && finding.detail === id
+      )
+    )
+      continue;
+    auditLog.push({
+      code: 'measurement_evidence_inconsistent',
+      severity: 'error',
+      detail: id,
+      message: `Evidência preservada em quarentena: ${entry.evidenceIssues.join('; ')}.`,
+      fixed: false,
+    });
+  }
+  return applyFieldControls({
     ...synced,
     sessionSchemaVersion: SESSION_SCHEMA_VERSION,
     clarifiedPhotos: normalizeClarifiedPhotos(auditedSession),
@@ -676,7 +718,7 @@ export function hydrateSession(raw, opts = {}) {
       typeof auditedSession.currentStepId === 'string' && auditedSession.currentStepId.trim()
         ? auditedSession.currentStepId.trim()
         : null,
-  };
+  });
 }
 
 /**

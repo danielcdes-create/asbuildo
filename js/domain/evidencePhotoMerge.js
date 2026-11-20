@@ -33,7 +33,19 @@ function mergePhotoSequence(localList, remoteList, ancestorList, aliases) {
   return [...remoteIds, ...localIds.filter((id) => !seen.has(id))];
 }
 
-/** Merge legacy scope evidence by identity/bytes. Overflow is explicit, never truncation. */
+/**
+ * Merge legacy scope evidence by identity/bytes. Overflow is explicit, never truncation.
+ * @param {Partial<import('./session.js').Session>|null|undefined} base
+ * @param {Partial<import('./session.js').Session>} local
+ * @param {Partial<import('./session.js').Session>} remote
+ * @returns {{
+ *   widePhotos: import('./session.js').WidePhoto[],
+ *   clarifiedPhotos: import('./session.js').ClarifiedPhoto[],
+ *   widePhotoDataUrl: string|null,
+ *   widePhotoName: string|null,
+ *   mediaTombstones?: import('./sessionFile.js').DeletedMedia[],
+ * }}
+ */
 export function mergeEvidencePhotos(base, local, remote) {
   const result = {};
   const aliases = new Map();

@@ -42,6 +42,9 @@ export function guideEnFromPt(pt) {
   if (!pt) return pt;
   if (pt === 'Origem das medidas e início do percurso')
     return 'Measurement origin and start of the route';
+  // Match whole authored titles before preserving their technical symbols.
+  const roomDiagonal = /^Diagonal ([12]) do ambiente \(Dint\)$/.exec(pt);
+  if (roomDiagonal) return `Room diagonal ${roomDiagonal[1]} (Dint)`;
   /** @type {string[]} */
   const vault = [];
   const seal = (token) => {
@@ -57,6 +60,9 @@ export function guideEnFromPt(pt) {
 
   /** Frases compostas (ordem: mais longas primeiro). */
   const phrases = [
+    ['Posição ', 'Position '],
+    ['zona ', 'zone '],
+    ['canto ', 'corner '],
     ['Calçado e piso', 'Footwear and floor'],
     ['Pets, escada e objetos', 'Pets, ladder and objects'],
     ['Fotos gerais e croqui', 'General photos and sketch'],
@@ -286,6 +292,17 @@ export function guideEnFromPt(pt) {
     ['não para marcenaria', 'not for cabinetry'],
     ['Perfil para o forro', 'Profile for the soffit'],
     [' Sem corrida de armário', ' Without a cabinet run'],
+    ['Coluna de fornos ', 'Oven column '],
+    ['Máquina de lavar ', 'Washer '],
+    ['Coifa ', 'Range hood '],
+    ['Guarda-corpo ', 'Railing '],
+    ['Escada ', 'Stair '],
+    ['Box ', 'Shower box '],
+    ['pilares', 'pillars'],
+    ['vigas', 'beams'],
+    ['paredes', 'walls'],
+    ['portas', 'doors'],
+    ['janelas', 'windows'],
     ['mesas', 'tables'],
     ['tapetes', 'rugs'],
     ['tapete', 'rug'],
@@ -293,26 +310,26 @@ export function guideEnFromPt(pt) {
     ['gesso', 'plaster'],
   ];
 
-  // Frases mais longas primeiro: uma frase composta (ex. "folga de
-  // profundidade") precisa casar ANTES de uma frase mais curta e genérica
-  // que seja uma substring dela (ex. "profundidade"), senão a genérica
-  // consome o texto primeiro e a composta nunca casa — bug real encontrado
-  // nesta auditoria (a lista manual já não respeitava mais essa ordem em
-  // pelo menos um caso). Também expande cada frase com uma variante
-  // capitalizada (1ª letra maiúscula) — títulos do guia começam com
-  // maiúscula e o dicionário original só cobria a forma minúscula (ex.
-  // "pé-direito" nunca casava com "Pé-direito" no início de um título).
-  /** @type {[string, string][]} */
-  const expandedPhrases = [];
+  // Frases mais longas primeiro e seladas no cofre para impedir re-substituição
+  // e corrupção de substrings dentro de outras palavras (ex. "caixa" em "encaixar").
+  /** @type {[RegExp, string][]} */
+  const expandedRules = [];
+  const rawPairs = /** @type {[string, string][]} */ ([]);
   for (const [from, to] of phrases) {
-    expandedPhrases.push([from, to]);
+    rawPairs.push([from, to]);
     const capFrom = capitalizeFirst(from);
-    if (capFrom !== from) expandedPhrases.push([capFrom, capitalizeFirst(to)]);
+    if (capFrom !== from) rawPairs.push([capFrom, capitalizeFirst(to)]);
   }
-  expandedPhrases.sort((a, b) => b[0].length - a[0].length);
+  rawPairs.sort((a, b) => b[0].length - a[0].length);
+  for (const [from, to] of rawPairs) {
+    const escaped = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const leftBound = /^[\p{L}\p{N}]/u.test(from) ? '(?<![\\p{L}\\p{N}])' : '';
+    const rightBound = /[\p{L}\p{N}]$/u.test(from) ? '(?![\\p{L}\\p{N}])' : '';
+    expandedRules.push([new RegExp(`${leftBound}${escaped}${rightBound}`, 'gu'), to]);
+  }
 
-  for (const [from, to] of expandedPhrases) {
-    s = s.split(from).join(to);
+  for (const [re, to] of expandedRules) {
+    s = s.replace(re, () => seal(to));
   }
 
   s = s.replace(/\x00(\d+)\x00/g, (_, i) => vault[Number(i)] ?? '');

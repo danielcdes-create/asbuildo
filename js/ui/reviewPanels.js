@@ -1,4 +1,6 @@
 import { drawingLegendHtml } from './drawingLegend.js';
+import { systemText } from '../domain/uiSystemText.js';
+import { isFocusedProject } from '../domain/surveyProjects.js';
 import { buildSpatialElements } from '../domain/spatialElements.js';
 /**
  * Painéis da revisão: cota de storage + perímetro (D-P6 / D-S1 / D-G1).
@@ -37,14 +39,15 @@ import {
 } from '../domain/proElevationView.js';
 
 /**
- * @param {string} s
+ * @param {unknown} s
  */
 function escapeHtml(s) {
-  return String(s)
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 /**
@@ -89,6 +92,11 @@ export function renderStorageQuotaBanner(el, store) {
  */
 export function renderPerimeterPanel(el, session) {
   if (!el) return;
+  if (isFocusedProject(session)) {
+    el.innerHTML = '';
+    el.classList.add('hidden');
+    return;
+  }
   const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (proWalls.length) {
     renderProPerimeterPanel(el, session, proWalls);
@@ -169,8 +177,10 @@ function renderProPerimeterPanel(el, session, proWalls) {
 export function renderFloorPlanPanel(el, session, measureSteps) {
   if (!el) return;
   const legend = el.ownerDocument?.getElementById('review-drawing-legend');
-  if (legend) legend.innerHTML = drawingLegendHtml();
-  const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
+  if (legend) legend.innerHTML = drawingLegendHtml(session.settings?.locale);
+  const proWalls = isFocusedProject(session)
+    ? []
+    : (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (proWalls.length) {
     el.innerHTML = generateProFloorPlanSvg(walkProSequence(session), {
       theme: currentSvgTheme(),
@@ -181,13 +191,17 @@ export function renderFloorPlanPanel(el, session, measureSteps) {
   const layout = buildFloorPlanLayout(session);
   const openings = listUnpositionedOpenings(session, measureSteps);
   const positioned = listPositionedOpenings(session, measureSteps);
-  el.innerHTML = generateFloorPlanSvg(layout, openings, { positioned, theme: currentSvgTheme() });
+  el.innerHTML = generateFloorPlanSvg(layout, openings, {
+    positioned,
+    theme: currentSvgTheme(),
+    locale: session.settings?.locale,
+  });
 }
 
 /**
- * Vista frontal de elevação — Profissional (paredes do percurso) ou
- * Medir (retângulo comprimento × pé-direito, sem posicionar vãos).
- * Sempre visível; empty state honesto quando falta geometria.
+ * Vista frontal de elevação. Com paredes no percurso, desenha cada parede.
+ * Sem percurso, desenha o retângulo medido e não posiciona vão sem parede
+ * hospedeira. Sempre visível; empty state honesto quando falta geometria.
  * @param {HTMLElement|null} el
  * @param {import('../domain/session.js').Session} session
  */
@@ -196,7 +210,9 @@ export function renderProElevationsPanel(el, session) {
   el.classList.remove('hidden');
   el.removeAttribute?.('hidden');
   const theme = currentSvgTheme();
-  const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
+  const proWalls = isFocusedProject(session)
+    ? []
+    : (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (proWalls.length) {
     const walk = walkProSequence(session);
     const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
@@ -235,7 +251,7 @@ export function renderProElevationsPanel(el, session) {
   const slots = listCatalogElevationSlots(session).filter((s) => s.mm != null);
   if (env.kind !== 'room') {
     if (env.lengthMm == null || heightMm == null) {
-      el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(CATALOG_FRONT_EMPTY_REASON)}</p>`;
+      el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(systemText(CATALOG_FRONT_EMPTY_REASON, session.settings?.locale))}</p>`;
       return;
     }
     el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-elevation-card">${generateCatalogWallElevationSvg(
@@ -246,7 +262,7 @@ export function renderProElevationsPanel(el, session) {
     return;
   }
   if (!slots.length || heightMm == null) {
-    el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(CATALOG_FRONT_EMPTY_REASON)}</p>`;
+    el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(systemText(CATALOG_FRONT_EMPTY_REASON, session.settings?.locale))}</p>`;
     return;
   }
   const svgs = slots
@@ -256,7 +272,7 @@ export function renderProElevationsPanel(el, session) {
     )
     .join('');
   el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>
-    <p class="help-rule">Porta/janela não entram neste desenho: o modo Medir não amarra o vão a uma parede.</p>`;
+    <p class="help-rule" data-catalog-opening-unplaced="1">Porta e janela não entram neste desenho: um vão sem parede hospedeira não fica posicionado.</p>`;
 }
 
 /**
@@ -270,7 +286,9 @@ export function renderProfileElevationsPanel(el, session) {
   el.classList.remove('hidden');
   el.removeAttribute?.('hidden');
   const theme = currentSvgTheme();
-  const proWalls = (session.proSequence || []).filter((it) => it.kind === 'wall');
+  const proWalls = isFocusedProject(session)
+    ? []
+    : (session.proSequence || []).filter((it) => it.kind === 'wall');
   if (proWalls.length) {
     const walk = walkProSequence(session);
     const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
@@ -289,7 +307,7 @@ export function renderProfileElevationsPanel(el, session) {
   }
   const env = resolveReviewDrawingEnvelope(session);
   if (env.heightMm == null || env.depthMm == null) {
-    el.innerHTML = `<p class="help-rule" data-catalog-profile-empty="1">${escapeHtml(CATALOG_PROFILE_EMPTY_REASON)}</p>`;
+    el.innerHTML = `<p class="help-rule" data-catalog-profile-empty="1">${escapeHtml(systemText(CATALOG_PROFILE_EMPTY_REASON, session.settings?.locale))}</p>`;
     return;
   }
   el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-profile-card">${generateCatalogProfileSvg(

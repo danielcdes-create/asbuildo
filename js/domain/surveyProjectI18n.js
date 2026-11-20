@@ -1,5 +1,21 @@
 /** Project UI catalogue. User-entered content is never translated. */
 const en = {
+  Iniciado: 'Started',
+  'Em andamento': 'In progress',
+  Concluído: 'Completed',
+  Concluir: 'Complete',
+  Reabrir: 'Reopen',
+  'Projeto aberto': 'Open project',
+  'já criado': 'already created',
+  'Nenhum projeto iniciado neste local. Crie o primeiro projeto abaixo.':
+    'No project has been started at this location. Create the first project below.',
+  'Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.':
+    'Choosing the purpose does not create or switch projects. Tap Create project to start this new record.',
+  'O objetivo é definido ao criar o projeto. Abrir um projeto retoma o mesmo registro e suas medidas.':
+    'The purpose is set when creating the project. Opening a project resumes the same record and its measurements.',
+  'Abra um projeto iniciado antes de concluí-lo.': 'Open a started project before completing it.',
+  'O levantamento completo deste local já foi iniciado. Abra o projeto existente para continuar.':
+    'The full survey at this location has already been started. Open the existing project to continue.',
   'Projeto · o que vou levantar': 'Project · what I will survey',
   'Projeto deste local': 'Project at this location',
   'Como organizar os projetos?': 'How should I organize projects?',

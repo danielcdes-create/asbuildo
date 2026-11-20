@@ -291,10 +291,43 @@ function piecesFromZone(zone, fit, thicknessMm, clearanceMm) {
       return { pieces, warnings };
     }
     if (track != null) {
-      pushPiece('trilho', `Trilho — ${zLabel}`, track, thicknessMm, null, 1);
+      const wTrack = positiveMm(clr > 0 ? track - clr : track);
+      if (wTrack != null) {
+        pieces.push({
+          id: `${zone.id}__trilho`,
+          zoneId: zone.id,
+          zoneLabel: zLabel,
+          label: `Trilho — ${zLabel}`,
+          widthMm: wTrack,
+          heightMm: positiveMm(thicknessMm),
+          depthMm: null,
+          qty: 1,
+          thicknessMm,
+          areaM2: 0,
+          edgeBandM: 0,
+          kind,
+        });
+      }
     }
     if (track != null && drop != null) {
-      pushPiece('tecido', `Painel/tecido — ${zLabel}`, track, drop, null, 1);
+      const wFabric = positiveMm(clr > 0 ? track - clr : track);
+      const hFabric = positiveMm(clr > 0 ? drop - clr : drop);
+      if (wFabric != null && hFabric != null) {
+        pieces.push({
+          id: `${zone.id}__tecido`,
+          zoneId: zone.id,
+          zoneLabel: zLabel,
+          label: `Painel/tecido — ${zLabel}`,
+          widthMm: wFabric,
+          heightMm: hFabric,
+          depthMm: null,
+          qty: 1,
+          thicknessMm,
+          areaM2: 0,
+          edgeBandM: 0,
+          kind,
+        });
+      }
     }
   } else if (kind === 'ceiling') {
     // Rebaixo: se houver largura/profundidade controlantes, gera painel

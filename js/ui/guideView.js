@@ -25,6 +25,8 @@ import {
 } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';
 import { formatGuideProgress, localizeGuideStep, t } from '../domain/i18n.js';
+import { tMeasureLabel } from '../domain/i18n.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 import {
   classifyPointMapState,
   pointMapStateClass,
@@ -65,7 +67,11 @@ export function updateGuideProgress($, progress) {
     pct: String(pct),
     profileId,
   };
-  const labelText = formatGuideProgress({ measured, total, na, recollect, profileId }, locale);
+  const scopePending = total === 0;
+  const pendingText = systemText('Escopo de medidas ainda a definir.', locale);
+  const labelText = scopePending
+    ? pendingText
+    : formatGuideProgress({ measured, total, na, recollect, profileId }, locale);
 
   const pl = $('progress-label');
   if (pl) pl.textContent = labelText;
@@ -75,11 +81,15 @@ export function updateGuideProgress($, progress) {
 
   const wrap = $('progress-bar-wrap');
   if (wrap) {
-    wrap.setAttribute('aria-valuenow', String(pct));
-    wrap.setAttribute('aria-valuetext', t('guide.progress.aria', locale, params));
+    if (scopePending) wrap.removeAttribute?.('aria-valuenow');
+    else wrap.setAttribute('aria-valuenow', String(pct));
+    wrap.setAttribute(
+      'aria-valuetext',
+      scopePending ? pendingText : t('guide.progress.aria', locale, params)
+    );
   }
 
-  const announcement = t('guide.progress.live', locale, params);
+  const announcement = scopePending ? pendingText : t('guide.progress.live', locale, params);
   if (announcement !== lastProgressAnnouncement) {
     lastProgressAnnouncement = announcement;
     const live = $('progress-live');
@@ -312,7 +322,7 @@ export function renderGuideStage(ctx) {
     }
   }
   const colorLegend = $('guide-drawing-legend');
-  if (colorLegend) colorLegend.innerHTML = drawingLegendHtml();
+  if (colorLegend) colorLegend.innerHTML = drawingLegendHtml(s.locale);
   const stepInfoPanel = $('info-step-didactic');
   const stepInfoBtn = $('btn-step-info');
   if (stepInfoPanel) {
@@ -353,9 +363,13 @@ export function renderGuideStage(ctx) {
       // do item ao editar avulso pela timeline.
       const p = ctx.proFieldPosition;
       if (!ctx.proActiveChain) {
-        stepLabel = `Editando — ${p.itemLabel}`;
+        stepLabel = `${uiText('Editando', 'Editing', s.locale)} — ${p.itemLabel}`;
       } else if (p.total > 1) {
-        stepLabel = `Campo ${p.index} de ${p.total} — ${p.itemLabel}`;
+        stepLabel = uiText(
+          `Campo ${p.index} de ${p.total} — ${p.itemLabel}`,
+          `Field ${p.index} of ${p.total} — ${p.itemLabel}`,
+          s.locale
+        );
       } else {
         stepLabel = p.itemLabel;
       }
@@ -389,7 +403,10 @@ export function renderGuideStage(ctx) {
   if (nextField) {
     const showNext = Boolean(ctx.proFieldPosition && ctx.proActiveChain && ctx.proNextFieldTitle);
     nextField.hidden = !showNext;
-    nextField.textContent = showNext ? 'Após confirmar esta medida: ' + ctx.proNextFieldTitle : '';
+    nextField.textContent = showNext
+      ? uiText('Após confirmar esta medida: ', 'After confirming this measurement: ', s.locale) +
+        ctx.proNextFieldTitle
+      : '';
   }
 
   const isMeasure = step.kind === 'measure';
@@ -449,7 +466,8 @@ export function renderGuideStage(ctx) {
       faceWrap?.classList.add('hidden');
     }
 
-    let roleText = `${role.label}${role.axis ? ` · ${t('guide.role.axis', s.locale)} ${role.axis}` : ''}`;
+    const roleLabel = tMeasureLabel(step.id, role.label, s.locale);
+    let roleText = `${roleLabel}${role.axis ? ` · ${t('guide.role.axis', s.locale)} ${role.axis}` : ''}`;
     if (role.fromNPA && s.heightsFromNPA) roleText += ` · ${t('guide.role.npa', s.locale)}`;
     if (appliesFace) {
       const f = existing?.face === 'ext' ? 'ext' : 'int';
@@ -462,8 +480,8 @@ export function renderGuideStage(ctx) {
     const rul = $('readings-unit-label');
     if (rul) {
       rul.textContent = spatialFamily
-        ? t('guide.spatial.unitLabel', s.locale, { label: role.label, unit })
-        : t('guide.threeReadings', s.locale, { label: role.label, unit });
+        ? t('guide.spatial.unitLabel', s.locale, { label: roleLabel, unit })
+        : t('guide.threeReadings', s.locale, { label: roleLabel, unit });
     }
     const lr1 = $('label-r1');
     const lr2 = $('label-r2');
@@ -533,9 +551,11 @@ export function renderGuideStage(ctx) {
     if (clearNa) {
       clearNa.classList.toggle('hidden', !(isNa || isLater));
       clearNa.setAttribute('aria-hidden', isNa || isLater ? 'false' : 'true');
-      if (isUnmeasured) clearNa.textContent = 'Retomar medição';
-      else if (isLater) clearNa.textContent = 'Desfazer “medir depois”';
-      else if (isNa) clearNa.textContent = 'Desfazer N/A';
+      if (isUnmeasured)
+        clearNa.textContent = uiText('Retomar medição', 'Resume measurement', s.locale);
+      else if (isLater)
+        clearNa.textContent = uiText('Desfazer “medir depois”', 'Undo “measure later”', s.locale);
+      else if (isNa) clearNa.textContent = uiText('Desfazer N/A', 'Undo N/A', s.locale);
     }
     if (markNa) {
       markNa.disabled = isNa || isLater;
@@ -704,11 +724,12 @@ export function renderGuideStage(ctx) {
  * @param {import('../domain/session.js').MeasureEntry|undefined} existing
  */
 function escapeAttr(s) {
-  return String(s)
+  return String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function renderMeasureTradeExtras($, session, step, existing) {
@@ -841,6 +862,7 @@ function renderSetupDatumFields($, session, step) {
  * @param {{ r1?: string|null, r2?: string|null, r3?: string|null, settings: object, toleranceMm?: number, fmt: (mm: number|null|undefined) => string, locale?: string|null, allowNegative?:boolean, sampleMode?: 'repeat'|'spatial' }} opts
  */
 export function renderLiveMeasurePreview($, opts) {
+  const loc = opts.locale || opts.settings?.locale || 'pt-BR';
   const wrap = $('live-measure-preview');
   const spreadEl = $('live-spread');
   const regEl = $('live-registered');
@@ -885,9 +907,17 @@ export function renderLiveMeasurePreview($, opts) {
         spreadEl.textContent = t('guide.spatial.spreadOk', loc, { spread: String(prev.spreadMm) });
       }
     } else if (warn) {
-      spreadEl.textContent = `spread ${prev.spreadMm} mm — recolete (tol. ${tol} mm)`;
+      spreadEl.textContent = uiText(
+        `spread ${prev.spreadMm} mm — recolete (aquisição ${tol} mm)`,
+        `spread ${prev.spreadMm} mm — recollect (acquisition ${tol} mm)`,
+        loc
+      );
     } else {
-      spreadEl.textContent = `spread ${prev.spreadMm} mm  ✓ dentro da tolerância (${tol})`;
+      spreadEl.textContent = uiText(
+        `spread ${prev.spreadMm} mm  ✓ dentro da tolerância de aquisição (${tol} mm)`,
+        `spread ${prev.spreadMm} mm  ✓ within acquisition tolerance (${tol} mm)`,
+        loc
+      );
     }
   } else {
     spreadEl.textContent = '';
@@ -901,16 +931,27 @@ export function renderLiveMeasurePreview($, opts) {
         : formatLinear(prev.registeredMm, { unit, locale });
     // Recoleta: a média existe, mas ainda não é as-built publicado.
     regEl.textContent = prev.needsRecollect
-      ? `Valor provisório  ${shown}`
-      : `Valor calculado  ${shown}`;
+      ? `${uiText('Valor provisório', 'Provisional value', loc)}  ${shown}`
+      : `${uiText('Valor calculado', 'Calculated value', loc)}  ${shown}`;
     if (methodEl) {
       methodEl.textContent =
         prev.method === 'median'
-          ? 'mediana das 3 (outlier detectado)'
-          : 'média das 3 · mediana se houver outlier';
+          ? uiText('mediana das 3 (outlier detectado)', 'median of 3 (outlier detected)', loc)
+          : uiText(
+              'média das 3 · mediana se houver outlier',
+              'mean of 3 · median when an outlier is present',
+              loc
+            );
     }
   } else {
-    regEl.textContent = prev.filledCount === 2 ? 'Valor calculado  — (aguarde a 3ª leitura)' : '';
+    regEl.textContent =
+      prev.filledCount === 2
+        ? uiText(
+            'Valor calculado  — (aguarde a 3ª leitura)',
+            'Calculated value — (waiting for the third reading)',
+            loc
+          )
+        : '';
     if (methodEl) methodEl.textContent = '';
   }
   if (prev.suspectIndex != null && prev.withinTolerance === false) {

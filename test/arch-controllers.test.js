@@ -23,6 +23,7 @@ import {
   recordTripleMeasure,
 } from '../js/domain/session.js';
 import { ensureScope, ensureSettings, stepsForSession } from '../js/app/sessionHelpers.js';
+import { addSurveyProject } from '../js/domain/surveyProjects.js';
 
 function mockStorage() {
   /** @type {Record<string, string>} */
@@ -98,6 +99,106 @@ describe('ARCH-01 controllers', () => {
     library.restore();
     assert.equal(restored, false);
     assert.ok(store.getState().library);
+  });
+
+  it('abrir outro cômodo só troca após salvar leituras atuais; quota conserva o rascunho e permite retry', () => {
+    const local = mockStorage();
+    const originalSet = local.setItem;
+    let blocked = false;
+    local.setItem = (key, value) => {
+      if (blocked) throw new globalThis.DOMException('Synthetic quota', 'QuotaExceededError');
+      originalSet(key, value);
+    };
+    const actualStorage = createStorageAdapter({ local });
+    let current = addSurveyProject(
+      { ...createSession(), roomName: 'Suíte' },
+      { name: 'Parede da TV', kind: 'wall' }
+    );
+    const measureId = `target_${current.activeProjectId}::width_1`;
+    current = recordTripleMeasure(current, measureId, 1000, 1000, 1000).session;
+    assert.equal(actualStorage.saveSessionToLibrary(current).ok, true);
+    const next = { ...createSession(), roomName: 'Cozinha' };
+    assert.equal(actualStorage.saveSessionToLibrary(next).ok, true);
+    actualStorage.setActiveSessionId(current.id);
+    const draft = recordTripleMeasure(current, measureId, 1100, 1100, 1100).session;
+    const store = createAppStore({
+      session: draft,
+      library: actualStorage.loadLibrary(),
+      stepIndex: 7,
+    });
+    const stateBefore = store.getState();
+    const fingerprint = () =>
+      JSON.stringify(
+        Array.from({ length: local.length }, (_, index) => local.key(index))
+          .sort()
+          .map((key) => [key, local.getItem(key)])
+      );
+    const before = fingerprint();
+    let loads = 0;
+    let switches = 0;
+    let restored = 0;
+    const controller = createLibraryController(store, {
+      storage: {
+        ...actualStorage,
+        loadSessionById: (id) => {
+          loads += 1;
+          return actualStorage.loadSessionById(id);
+        },
+        setActiveSessionId: (id) => {
+          switches += 1;
+          return actualStorage.setActiveSessionId(id);
+        },
+      },
+      files: createFileAdapter(),
+      ensureSession: (session) => session,
+      restoreStepIndex: () => {
+        restored += 1;
+      },
+    });
+    blocked = true;
+    const failure = controller.openLibrarySession(next.id);
+    assert.equal(failure.ok, false);
+    assert.match(failure.error, /Espaço.*cheio/);
+    assert.equal(store.getState(), stateBefore);
+    assert.equal(store.getState().session.measures[measureId].asBuiltMm, 1100);
+    assert.equal(actualStorage.loadSessionById(current.id).measures[measureId].asBuiltMm, 1000);
+    assert.equal(actualStorage.loadLibrary().activeId, current.id);
+    assert.equal(fingerprint(), before);
+    assert.equal(loads, 0);
+    assert.equal(switches, 0);
+    assert.equal(restored, 0);
+    blocked = false;
+    assert.equal(controller.openLibrarySession(next.id).ok, true);
+    assert.equal(store.getState().session.id, next.id);
+    assert.equal(actualStorage.loadSessionById(current.id).measures[measureId].asBuiltMm, 1100);
+    assert.equal(actualStorage.loadLibrary().activeId, next.id);
+    assert.equal(loads, 1);
+    assert.equal(switches, 1);
+    assert.equal(restored, 1);
+  });
+
+  it('abrir outro cômodo retorna erro de save lançado sem trocar ou carregar o destino', () => {
+    const session = { ...createSession(), roomName: 'Suíte' };
+    const store = createAppStore({ session });
+    const controller = createLibraryController(store, {
+      storage: {
+        saveSessionToLibrary: () => {
+          throw new Error('SYNTHETIC_WRITE_FAILURE');
+        },
+        loadSessionById: () => {
+          throw new Error('Destination must not load.');
+        },
+      },
+      files: createFileAdapter(),
+      ensureSession: (value) => value,
+      restoreStepIndex: () => {
+        throw new Error('Navigation must not advance.');
+      },
+    });
+    const result = controller.openLibrarySession('sess_synthetic_destination');
+    assert.equal(result.ok, false);
+    assert.equal(result.error, 'SYNTHETIC_WRITE_FAILURE');
+    assert.equal(store.getState().session, session);
   });
 
   it('privacyAi shouldAutoRunAiPipeline respeita flags', () => {
@@ -348,7 +449,11 @@ describe('ARCH-01 controllers', () => {
       },
       $: () => null,
     });
-    const r = guide.openGuideAtStepId('wall_1_length');
+    const openId = stepsForSession(session).find((step) => step.kind === 'measure')?.id;
+    assert.ok(openId);
+    const missing = guide.openGuideAtStepId('wall_1_length');
+    assert.equal(missing.ok, false);
+    const r = guide.openGuideAtStepId(openId);
     assert.equal(r.ok, true);
     assert.equal(store.getState().session.stage, 'guided_measure');
     // Modo Livre (D-P6-lite): abrir uma etapa por id (seja da Revisão, seja
@@ -359,7 +464,7 @@ describe('ARCH-01 controllers', () => {
     assert.ok(persisted);
   });
 
-  it('guideMeasures onSetGuideViewMode alterna modo, persiste e reseta guideListSubview para "menu"', () => {
+  it('guideMeasures onSetGuideViewMode grava só pro, persiste e reseta guideListSubview para "menu"', () => {
     let session = createSession({ profileId: 'essential' });
     session = setBasicDescription(session, 'Teste');
     const store = createAppStore({ session, stepIndex: 0, guideListSubview: 'form' });
@@ -373,21 +478,25 @@ describe('ARCH-01 controllers', () => {
     });
     const r = guide.onSetGuideViewMode('wizard');
     assert.equal(r.ok, true);
-    assert.equal(r.mode, 'list');
-    assert.equal(store.getState().session.guideViewMode, 'list');
+    assert.equal(r.mode, 'pro');
+    assert.equal(store.getState().session.guideViewMode, 'pro');
     assert.equal(store.getState().guideListSubview, 'menu');
     assert.equal(persistCalls, 1);
 
     guide.onSetGuideViewMode('list');
-    assert.equal(store.getState().session.guideViewMode, 'list');
+    assert.equal(store.getState().session.guideViewMode, 'pro');
     assert.equal(persistCalls, 2);
   });
 
   it('guideMeasures onSaveMeasure: valor de projeto inválido não é mais descartado em silêncio (achado médio #4 auditoria 2026-07-25)', () => {
     let session = createSession({ profileId: 'essential' });
     session = setBasicDescription(session, 'Teste');
-    session = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
-    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === 'wall_1_length');
+    const measureStep = stepsForSession(session).find(
+      (step) => step.kind === 'measure' && step.unit === 'mm'
+    );
+    assert.ok(measureStep);
+    session = { ...session, stage: 'guided_measure', currentStepId: measureStep.id };
+    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === measureStep.id);
     const store = createAppStore({ session, stepIndex: wallStepIndex });
     const fields = {
       r1: { value: '3000' },
@@ -407,14 +516,18 @@ describe('ARCH-01 controllers', () => {
       'deveria haver um aviso visível sobre o valor de projeto inválido'
     );
     // o valor de projeto inválido não deve ter sido persistido como designMm
-    assert.equal(store.getState().session.measures.wall_1_length.designMm ?? null, null);
+    assert.equal(store.getState().session.measures[measureStep.id].designMm ?? null, null);
   });
 
   it('guideMeasures onSaveMeasure: valor de projeto válido é salvo sem warning', () => {
     let session = createSession({ profileId: 'essential' });
     session = setBasicDescription(session, 'Teste');
-    session = { ...session, stage: 'guided_measure', currentStepId: 'wall_1_length' };
-    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === 'wall_1_length');
+    const measureStep = stepsForSession(session).find(
+      (step) => step.kind === 'measure' && step.unit === 'mm'
+    );
+    assert.ok(measureStep);
+    session = { ...session, stage: 'guided_measure', currentStepId: measureStep.id };
+    const wallStepIndex = stepsForSession(session).findIndex((s) => s.id === measureStep.id);
     const store = createAppStore({ session, stepIndex: wallStepIndex });
     const fields = {
       r1: { value: '3000' },
@@ -430,7 +543,7 @@ describe('ARCH-01 controllers', () => {
     const r = guide.onSaveMeasure();
     assert.equal(r.ok, true);
     assert.equal(r.warnings.length, 0);
-    assert.equal(store.getState().session.measures.wall_1_length.designMm, 3000);
+    assert.equal(store.getState().session.measures[measureStep.id].designMm, 3000);
   });
 });
 

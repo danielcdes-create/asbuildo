@@ -33,10 +33,10 @@ import { addProWall, setProWallTurn, closeProSequence } from '../js/domain/proSe
 import { routeIsCounterClockwise } from '../js/domain/wallFrame.js';
 
 describe('survey document v6', () => {
-  it('createSession nasce com documento vazio e schema 9', () => {
+  it('createSession nasce com documento vazio e schema 10', () => {
     const s = createSession();
     assert.equal(s.sessionSchemaVersion, SESSION_SCHEMA_VERSION);
-    assert.equal(SESSION_SCHEMA_VERSION, 9);
+    assert.equal(SESSION_SCHEMA_VERSION, 10);
     const doc = applySurveyDocument(s);
     assert.equal(doc.surveyType, '');
     assert.equal(doc.surveyRevision, 1);
@@ -299,14 +299,14 @@ describe('survey document v6', () => {
     assert.ok(rows.some((r) => r.type === 'beam'));
   });
 
-  it('shouldSuggestProForWalls quando não é retângulo', () => {
+  it('shouldSuggestProForWalls não oferece outro modo', () => {
     let s = createSession();
     s = {
       ...s,
       guideViewMode: 'list',
       surveyScope: { ...s.surveyScope, quantities: { ...s.surveyScope.quantities, wall: 6 } },
     };
-    assert.equal(shouldSuggestProForWalls(s), true);
+    assert.equal(shouldSuggestProForWalls(s), false);
     s = { ...s, guideViewMode: 'pro' };
     assert.equal(shouldSuggestProForWalls(s), false);
   });

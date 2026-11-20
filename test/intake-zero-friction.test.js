@@ -44,10 +44,13 @@ describe('Escopo zero-friction (source)', () => {
     assert.match(later, /id="surveyor"/);
   });
 
-  it('glossário Obra › Cômodo › Objectivo; coleta geral não diz cômodo no rótulo work', () => {
-    assert.match(html, /info-library[\s\S]*Obra › Cômodo › Objectivo/);
-    assert.match(html, /info-intake-intro[\s\S]*Obra › Cômodo › Objectivo/);
-    assert.doesNotMatch(html, /info-library[\s\S]*Obra\/projeto/);
+  it('glossário distingue obra, cômodo e projetos reais; coleta geral mantém rótulo próprio', () => {
+    const libraryHelp = html.match(/<div id="info-library"[^>]*>([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.match(libraryHelp, /Obra identifica o imóvel/);
+    assert.match(libraryHelp, /cômodo guarda seus projetos de medição/);
+    assert.match(libraryHelp, /nome, objetivo e situação próprios/);
+    assert.match(libraryHelp, /Abrir retoma o projeto existente/);
+    assert.doesNotMatch(libraryHelp, /Obra\/projeto|Cômodo › Objectivo/);
     assert.doesNotMatch(html, /<label for="new-env-project">Obra \/ projeto</);
     assert.match(html, /Coleta geral do imóvel/);
     assert.match(
@@ -82,9 +85,18 @@ describe('Escopo zero-friction (390×844)', () => {
       assert.equal(await page.locator('#intake-adjust-later').evaluate((el) => el.open), false);
       const library = await page.locator('#info-library').textContent();
       const intro = await page.locator('#info-intake-intro').textContent();
-      assert.match(library, /Obra › Cômodo › Objectivo/);
+      assert.match(library, /Obra identifica o imóvel/);
+      assert.match(library, /cômodo guarda seus projetos de medição/);
+      assert.match(library, /nome, objetivo e situação próprios/);
       assert.doesNotMatch(library, /Obra\/projeto/);
-      assert.match(intro, /Obra › Cômodo › Objectivo/);
+      assert.match(intro, /Obra[\s\S]*Cômodo[\s\S]*Projeto/i);
+      assert.equal(await page.locator('#scope-strategy-focus').isHidden(), true);
+      assert.equal(await page.locator('#scope-level-strategy').isHidden(), true);
+      assert.equal(await page.locator('form form').count(), 0);
+      assert.equal(await page.getAttribute('#survey-project-add', 'type'), 'button');
+      assert.equal(await page.locator('.survey-project-roster-row').count(), 0);
+      const createHit = await page.locator('#survey-project-add').boundingBox();
+      assert.ok(createHit.height >= 44, `Criar projeto altura ${createHit.height}px`);
       await page.click('#scope-extent-work');
       const nameLabel = await page.locator('label[for="room-name"]').textContent();
       assert.doesNotMatch(nameLabel, /cômodo/i);
@@ -107,15 +119,8 @@ describe('Escopo zero-friction (390×844)', () => {
       assert.ok(removeHit.h >= 44, `× da galeria ${removeHit.h}px`);
       assert.ok(removeHit.w >= 44, `× da galeria largura ${removeHit.w}px`);
       await openIntakeAdjustLater(page);
-      const modeHits = await page.evaluate(() =>
-        ['btn-capture-mode-list', 'btn-capture-mode-pro'].map((id) => {
-          const b = document.getElementById(id).getBoundingClientRect();
-          return { id, h: b.height, w: b.width };
-        })
-      );
-      for (const hit of modeHits) {
-        assert.ok(hit.h >= 44, `${hit.id} altura ${hit.h}px`);
-      }
+      assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+      assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
     } finally {
       await browser.close();
       await new Promise((resolve) => server.close(resolve));

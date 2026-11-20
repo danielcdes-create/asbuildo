@@ -9,9 +9,11 @@ import {
   imageValidationMessage,
   inspectImageDataUrl,
 } from './mediaPolicy.js';
+import { isLocalMediaRef } from './localMediaCodec.js';
 
 /**
- * Remove APP1–APP15 de um JPEG (EXIF/GPS/IPTC/XMP). Mantém SOI + APP0 JFIF + corpo.
+ * Remove APP1–APP15 e COM (0xFFFE) de um JPEG (EXIF/GPS/IPTC/XMP/comentários).
+ * Mantém SOI + APP0 JFIF + corpo. Em caso de truncamento, preserva `bytes` intacto.
  * @param {Uint8Array} bytes
  * @returns {{ bytes: Uint8Array, stripped: boolean }}
  */
@@ -23,31 +25,34 @@ export function stripJpegAppSegments(bytes) {
   const out = [0xff, 0xd8];
   let i = 2;
   let stripped = false;
+  let terminatedCleanly = false;
   while (i < bytes.length - 1) {
     if (bytes[i] !== 0xff) {
       for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
+      terminatedCleanly = true;
       break;
     }
     const marker = bytes[i + 1];
     if (marker === 0xd9 || marker === 0xda) {
       for (let j = i; j < bytes.length; j++) out.push(bytes[j]);
+      terminatedCleanly = true;
       break;
     }
     if (marker === 0x00 || marker === 0xff) {
       i += 1;
       continue;
     }
-    // RST0–RST7 / SOI sem comprimento
-    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0xd8) {
+    // RST0–RST7 / SOI / TEM (0x01) sem comprimento
+    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0xd8 || marker === 0x01) {
       out.push(0xff, marker);
       i += 2;
       continue;
     }
-    if (i + 3 >= bytes.length) break;
+    if (i + 3 >= bytes.length) return { bytes, stripped: false };
     const len = (bytes[i + 2] << 8) | bytes[i + 3];
-    if (len < 2 || i + 2 + len > bytes.length) break;
-    // APP1–APP15: metadados (EXIF, IPTC, XMP…). APP0 (JFIF) permanece.
-    if (marker >= 0xe1 && marker <= 0xef) {
+    if (len < 2 || i + 2 + len > bytes.length) return { bytes, stripped: false };
+    // APP1–APP15 + COM (0xFE): metadados (EXIF, IPTC, XMP, comentários). APP0 (JFIF) permanece.
+    if ((marker >= 0xe1 && marker <= 0xef) || marker === 0xfe) {
       stripped = true;
       i += 2 + len;
       continue;
@@ -55,14 +60,14 @@ export function stripJpegAppSegments(bytes) {
     for (let j = 0; j < 2 + len; j++) out.push(bytes[i + j]);
     i += 2 + len;
   }
-  return { bytes: new Uint8Array(out), stripped };
+  if (!terminatedCleanly) return { bytes, stripped: false };
+  return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
 }
 
 /**
  * Remove chunks ancillary de metadados de um PNG (eXIf, tEXt, zTXt, iTXt,
- * tIME — podem carregar EXIF/GPS/comentários). Mantém IHDR/PLTE/IDAT/IEND e
- * demais chunks críticos intocados. Para no primeiro chunk truncado/corrompido
- * (não mexe no resto — falha segura, não gera PNG inválido).
+ * tIME, caBX — podem carregar EXIF/GPS/C2PA/comentários). Mantém IHDR/PLTE/IDAT/IEND e
+ * demais chunks críticos intocados. Se truncado antes de IEND, devolve `bytes` intacto.
  * @param {Uint8Array} bytes
  * @returns {{ bytes: Uint8Array, stripped: boolean }}
  */
@@ -71,16 +76,17 @@ export function stripPngMetadataChunks(bytes) {
   if (!bytes || bytes.length < 8 || !SIG.every((b, i) => bytes[i] === b)) {
     return { bytes: bytes || new Uint8Array(), stripped: false };
   }
-  const STRIP_TYPES = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME']);
+  const STRIP_TYPES = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt', 'tIME', 'caBX']);
   /** @type {number[]} */
   const out = [...SIG];
   let i = 8;
   let stripped = false;
+  let sawIend = false;
   while (i + 8 <= bytes.length) {
     const len =
       ((bytes[i] << 24) | (bytes[i + 1] << 16) | (bytes[i + 2] << 8) | bytes[i + 3]) >>> 0;
     const chunkEnd = i + 12 + len; // length(4) + type(4) + data(len) + crc(4)
-    if (chunkEnd > bytes.length) break;
+    if (chunkEnd > bytes.length) return { bytes, stripped: false };
     const type = String.fromCharCode(bytes[i + 4], bytes[i + 5], bytes[i + 6], bytes[i + 7]);
     if (STRIP_TYPES.has(type)) {
       stripped = true;
@@ -89,14 +95,18 @@ export function stripPngMetadataChunks(bytes) {
     }
     for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
     i = chunkEnd;
-    if (type === 'IEND') break;
+    if (type === 'IEND') {
+      sawIend = true;
+      break;
+    }
   }
-  return { bytes: new Uint8Array(out), stripped };
+  if (!sawIend) return { bytes, stripped: false };
+  return { bytes: stripped ? new Uint8Array(out) : bytes, stripped };
 }
 
 /**
- * Remove chunks RIFF 'EXIF'/'XMP ' de um WebP. Mantém VP8/VP8L/VP8X/ANIM/etc.
- * Recalcula o tamanho total do RIFF após remover chunks.
+ * Remove chunks RIFF 'EXIF'/'XMP ' de um WebP. Mantém VP8/VP8L/VP8X/ANIM/etc.,
+ * limpa as flags EXIF/XMP em VP8X e recalcula o tamanho total do RIFF.
  * @param {Uint8Array} bytes
  * @returns {{ bytes: Uint8Array, stripped: boolean }}
  */
@@ -118,22 +128,29 @@ export function stripWebpMetadataChunks(bytes) {
   const out = [...bytes.slice(0, 12)];
   let i = 12;
   let stripped = false;
+  let vp8xFlagsOffset = -1;
   while (i + 8 <= bytes.length) {
     const fourcc = String.fromCharCode(bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]);
     const size =
       (bytes[i + 4] | (bytes[i + 5] << 8) | (bytes[i + 6] << 16) | (bytes[i + 7] << 24)) >>> 0;
     const padded = size + (size % 2); // chunks RIFF são alinhados a 2 bytes
     const chunkEnd = i + 8 + padded;
-    if (chunkEnd > bytes.length) break;
+    if (chunkEnd > bytes.length) return { bytes, stripped: false };
     if (STRIP_FOURCC.has(fourcc)) {
       stripped = true;
       i = chunkEnd;
       continue;
     }
+    if (fourcc === 'VP8X' && size >= 10 && vp8xFlagsOffset < 0) {
+      vp8xFlagsOffset = out.length + 8;
+    }
     for (let j = i; j < chunkEnd; j++) out.push(bytes[j]);
     i = chunkEnd;
   }
   if (!stripped) return { bytes, stripped: false };
+  if (vp8xFlagsOffset >= 0 && vp8xFlagsOffset < out.length) {
+    out[vp8xFlagsOffset] &= ~0x0c; // bit 3 = EXIF, bit 2 = XMP
+  }
   const total = out.length - 8;
   out[4] = total & 0xff;
   out[5] = (total >> 8) & 0xff;
@@ -215,13 +232,17 @@ export const MINIMAL_JPEG_DATA_URL =
 
 /**
  * @param {string} dataUrl
- * @returns {Promise<{ width: number, height: number }>}
+ * @returns {Promise<{ img: HTMLImageElement, width: number, height: number }>}
  */
-function probeImage(dataUrl) {
+function loadImage(dataUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () =>
-      resolve({ width: img.naturalWidth || img.width, height: img.naturalHeight || img.height });
+      resolve({
+        img,
+        width: img.naturalWidth || img.width,
+        height: img.naturalHeight || img.height,
+      });
     img.onerror = () => reject(new Error('Imagem inválida'));
     img.src = dataUrl;
   });
@@ -332,7 +353,7 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
   const initialQuality = opts.quality ?? PHOTO_JPEG_QUALITY;
 
   try {
-    const { width: w0, height: h0 } = await probeImage(dataUrl);
+    const { img, width: w0, height: h0 } = await loadImage(dataUrl);
     if (w0 <= 0 || h0 <= 0) {
       const cleaned = stripImageMetadataFromDataUrl(dataUrl);
       return {
@@ -346,13 +367,6 @@ export async function compressPhotoDataUrl(dataUrl, opts = {}) {
         warning: cleaned.stripped ? 'Metadados EXIF/GPS removidos da foto.' : undefined,
       };
     }
-
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error('Falha ao carregar imagem'));
-      i.src = dataUrl;
-    });
 
     // Escada de tentativas cada vez mais agressiva (dimensão + qualidade),
     // não só qualidade: fotos de alto detalhe (textura de madeira, closeups)
@@ -444,6 +458,7 @@ export async function sanitizeSessionMedia(session) {
    */
   async function cleanOne(dataUrl) {
     if (!dataUrl || typeof dataUrl !== 'string') return null;
+    if (isLocalMediaRef(dataUrl)) return dataUrl;
     // An already sanitized base is immutable across sync/import; do not recompress it.
     const inspected = inspectImageDataUrl(dataUrl);
     if (inspected.ok && !stripImageMetadataFromDataUrl(dataUrl).stripped) return dataUrl;
@@ -520,7 +535,10 @@ export function readAndCompressImageFile(file, opts = {}) {
   }
   return new Promise((resolve) => {
     const mime = file?.type === 'image/jpg' ? 'image/jpeg' : String(file?.type || '').toLowerCase();
-    if (!file || !SAFE_IMAGE_MIME_TYPES.includes(mime)) {
+    const allowMagicFallback =
+      (mime === '' || mime === 'application/octet-stream') &&
+      /\.(jpe?g|png|webp|gif)$/i.test(String(file?.name || ''));
+    if (!file || (!SAFE_IMAGE_MIME_TYPES.includes(mime) && !allowMagicFallback)) {
       resolve({
         ok: false,
         error: 'Selecione uma imagem JPEG, PNG, WebP ou GIF.',
@@ -529,8 +547,22 @@ export function readAndCompressImageFile(file, opts = {}) {
     }
     const reader = new FileReader();
     reader.onload = async () => {
-      const raw = String(reader.result || '');
+      let raw = String(reader.result || '');
       try {
+        if (allowMagicFallback) {
+          const comma = raw.indexOf(',');
+          if (comma > 0) {
+            const ext = String(file.name || '').toLowerCase();
+            const guessedMime = ext.endsWith('.png')
+              ? 'image/png'
+              : ext.endsWith('.webp')
+                ? 'image/webp'
+                : ext.endsWith('.gif')
+                  ? 'image/gif'
+                  : 'image/jpeg';
+            raw = `data:${guessedMime};base64,${raw.slice(comma + 1)}`;
+          }
+        }
         const rawInspection = inspectImageDataUrl(raw, {
           maxBytes: Number.MAX_SAFE_INTEGER,
         });

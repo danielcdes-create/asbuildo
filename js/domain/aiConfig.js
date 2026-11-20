@@ -26,6 +26,38 @@ export const PINNED_XAI_BASE_URL = 'https://api.x.ai/v1';
 export const SCOPE_ANALYSIS_SCHEMA_VERSION = 1;
 
 /**
+ * @param {string} hostname
+ * @returns {boolean}
+ */
+export function isPrivateOrLocalHostname(hostname) {
+  const h = String(hostname || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h === '::1' || h === '0:0:0:0:0:0:0:1')
+    return true;
+  if (/^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h) || /^::ffff:/i.test(h)) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4) {
+    const octets = ipv4.slice(1).map(Number);
+    if (octets.some((o) => o > 255)) return true;
+    const [a, b] = octets;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * @param {unknown} raw
  * @returns {string|null}
  */
@@ -35,6 +67,7 @@ function validHttpsBaseUrl(raw) {
     if (
       url.protocol !== 'https:' ||
       !url.hostname ||
+      isPrivateOrLocalHostname(url.hostname) ||
       url.username ||
       url.password ||
       url.search ||
@@ -93,20 +126,28 @@ export function getXaiConfig(env = typeof process !== 'undefined' ? process.env 
  */
 export function parseDotEnv(text) {
   /** @type {Record<string, string>} */
-  const out = {};
+  const out = Object.create(null);
   for (const line of String(text || '').split(/\r?\n/)) {
     const t = line.trim();
     if (!t || t.startsWith('#')) continue;
-    const i = t.indexOf('=');
+    const body = t.startsWith('export ') ? t.slice(7).trim() : t;
+    const i = body.indexOf('=');
     if (i <= 0) continue;
-    const k = t.slice(0, i).trim();
-    let v = t.slice(i + 1).trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    const k = body.slice(0, i).trim();
+    if (!k || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    let v = body.slice(i + 1).trim();
+    if (
+      v.length >= 2 &&
+      ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'")))
+    ) {
       v = v.slice(1, -1);
+    } else {
+      const commentIdx = v.indexOf(' #');
+      if (commentIdx >= 0) v = v.slice(0, commentIdx).trim();
     }
     out[k] = v;
   }
-  return out;
+  return { ...out };
 }
 
 /**

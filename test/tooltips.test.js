@@ -101,16 +101,27 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
   });
 
   it('library usa aria-label (não title) em Abrir/renomear/apagar', () => {
-    assert.match(app, /library-open.*aria-label|aria-label="Abrir ambiente/);
+    assert.match(app, /class="[^"]*\blibrary-open"[^>]*aria-label=/);
     assert.doesNotMatch(app, /library-open[^>]*title=/);
   });
 
   it('hints do Escopo que tinham “i” + texto já aberto ficam só no painel', () => {
-    assert.match(html, /id="capture-mode-summary"[^>]*\bhidden\b/);
+    assert.doesNotMatch(html, /id="capture-mode-summary"/);
+    assert.doesNotMatch(
+      html,
+      /id="btn-capture-mode-list"|id="btn-capture-mode-pro"|Como você vai medir/
+    );
     assert.match(html, /id="ai-scope-status"[^>]*\bhidden\b/);
     assert.match(html, /id="info-lbl-cfg-profile"[\s\S]*?id="profile-desc"/);
     assert.match(html, /id="info-scope"[\s\S]*?id="scope-summary"/);
-    assert.match(html, /id="info-survey-sketch"[\s\S]*?Modo Profissional/);
+    const sketch = html.slice(
+      html.indexOf('id="info-survey-sketch"'),
+      html.indexOf('id="survey-sketch"')
+    );
+    assert.match(sketch, /\bhidden\b/);
+    assert.match(sketch, /exemplo da convenção/);
+    assert.match(sketch, /definidos durante o percurso/);
+    assert.doesNotMatch(sketch, /Modo Profissional|como medir|Guiado|Lista livre|\bMedir\b/);
     assert.match(html, /id="info-readings"[\s\S]*?id="unit-legend-guide"/);
     assert.match(html, /id="info-review-table"[\s\S]*?id="unit-legend-review"/);
     assert.match(

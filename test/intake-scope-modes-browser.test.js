@@ -34,49 +34,45 @@ test('roteiro e sugestões refletem o modo; IA não altera o percurso profission
       ),
       true
     );
-    for (const mode of ['list', 'pro']) {
-      await openIntakeAdjustLater(page);
-      await page.click('#btn-capture-mode-' + mode);
-      assert.equal(await page.locator('#scope-advanced').isVisible(), true);
-      assert.match(
-        await page.textContent('#scope-profile-label'),
-        mode === 'pro' ? /Itens complementares/ : /O que medir/
-      );
-      const before = await page.evaluate(() => {
-        const { ctx } = window.scopeTest;
-        const before = ctx.store.getState().session.surveyScope;
-        const after = window.structuredClone(before);
-        after.modules.door = !before.modules.door;
-        after.quantities.wall = before.quantities.wall + 1;
-        after.quantities.pillar = before.quantities.pillar + 1;
-        after.profileId = 'kitchen';
-        ctx.privacyAi.onAiPipeline = async () => {
-          ctx.store.setState({ lastAiSuggestedScope: after, lastAiAnalysis: null });
-          return { ok: true, canApply: true };
-        };
-        return before;
-      });
-      if (!(await page.locator('#ai-scope-panel').evaluate((e) => e.open)))
-        await page.click('#ai-scope-panel > summary');
-      await page.click('#btn-ai-pipeline');
-      await page.click('#btn-ai-apply');
-      const keys = await page
-        .locator('[data-diff-key]')
-        .evaluateAll((els) => els.map((e) => e.dataset.diffKey));
-      assert.equal(keys.includes('profile'), false);
-      assert.equal(keys.includes('qty:wall'), mode !== 'pro');
-      assert.equal(keys.includes('module:door'), mode !== 'pro');
-      assert.equal(keys.includes('qty:pillar'), true);
-      await page.click('#btn-ai-diff-apply');
-      const after = await page.evaluate(
-        () => window.scopeTest.ctx.store.getState().session.surveyScope
-      );
-      assert.equal(after.profileId, before.profileId);
-      assert.equal(after.quantities.wall, before.quantities.wall + (mode === 'pro' ? 0 : 1));
-      assert.equal(after.modules.door, mode === 'pro' ? before.modules.door : !before.modules.door);
-      assert.equal(after.quantities.pillar, before.quantities.pillar + 1);
-      assert.equal(await page.locator('#btn-ai-apply').isVisible(), false);
-    }
+    await openIntakeAdjustLater(page);
+    assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
+    assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
+    assert.equal(await page.locator('#scope-advanced').isVisible(), true);
+    assert.match(await page.textContent('#scope-profile-label'), /Itens complementares/);
+    const before = await page.evaluate(() => {
+      const { ctx } = window.scopeTest;
+      const before = ctx.store.getState().session.surveyScope;
+      const after = window.structuredClone(before);
+      after.modules.door = !before.modules.door;
+      after.quantities.wall = before.quantities.wall + 1;
+      after.quantities.pillar = before.quantities.pillar + 1;
+      after.profileId = 'kitchen';
+      ctx.privacyAi.onAiPipeline = async () => {
+        ctx.store.setState({ lastAiSuggestedScope: after, lastAiAnalysis: null });
+        return { ok: true, canApply: true };
+      };
+      return before;
+    });
+    if (!(await page.locator('#ai-scope-panel').evaluate((e) => e.open)))
+      await page.click('#ai-scope-panel > summary');
+    await page.click('#btn-ai-pipeline');
+    await page.click('#btn-ai-apply');
+    const keys = await page
+      .locator('[data-diff-key]')
+      .evaluateAll((els) => els.map((e) => e.dataset.diffKey));
+    assert.equal(keys.includes('profile'), false);
+    assert.equal(keys.includes('qty:wall'), false);
+    assert.equal(keys.includes('module:door'), false);
+    assert.equal(keys.includes('qty:pillar'), true);
+    await page.click('#btn-ai-diff-apply');
+    const after = await page.evaluate(
+      () => window.scopeTest.ctx.store.getState().session.surveyScope
+    );
+    assert.equal(after.profileId, before.profileId);
+    assert.equal(after.quantities.wall, before.quantities.wall);
+    assert.equal(after.modules.door, before.modules.door);
+    assert.equal(after.quantities.pillar, before.quantities.pillar + 1);
+    assert.equal(await page.locator('#btn-ai-apply').isVisible(), false);
     await page.click('#ai-scope-panel > summary');
     await page.locator('#scope-profile-label').scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'artifacts/roteiro-inicial-modos.png' });

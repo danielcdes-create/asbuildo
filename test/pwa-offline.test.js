@@ -104,11 +104,11 @@ function createTempStaticServer(directory) {
 }
 
 describe('PWA cache policy', () => {
-  it('JS e CSS usam network-first no service worker', () => {
+  it('o cache da build instalada é imutável fora da instalação', () => {
     const sw = readFileSync(join(root, 'sw.js'), 'utf8');
-    assert.match(sw, /function isNetworkFirstStatic/);
-    assert.match(sw, /p\.includes\(['"]\/js\//);
-    assert.match(sw, /endsWith\(['"]\.css['"]\)/);
+    assert.match(sw, /cache\.addAll\(PRECACHE\)/);
+    assert.match(sw, /cache\.match\(INDEX_URL\)/);
+    assert.doesNotMatch(sw.slice(sw.indexOf('async function navigationResponse')), /cache\.put\(/);
   });
 });
 
@@ -127,6 +127,7 @@ describe('manifesto PWA gerado', () => {
       './manifest.webmanifest',
     ]) {
       assert.ok(built.assets.includes(required), required);
+      assert.match(built.integrity[required], /^[a-f0-9]{64}$/);
     }
   });
 });

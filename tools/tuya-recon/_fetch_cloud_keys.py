@@ -12,6 +12,7 @@ UUID do anuncio (aa8bd016432767c8) e o teste de sanidade.
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -20,8 +21,8 @@ import tinytuya
 HERE = Path(__file__).resolve().parent
 CFG_PATH = HERE / "tinytuya.json"
 ENV_PATH = HERE / ".env"
-ADV_UUID = "aa8bd016432767c8"
-ADV_MAC = "DC:23:52:71:90:FF"
+EXPECTED_UUID = os.environ.get("TUYA_EXPECTED_UUID", "").strip().lower()
+EXPECTED_MAC = os.environ.get("TUYA_EXPECTED_MAC", "").strip().upper().replace(":", "")
 
 # Brasil: conta Smart Life costuma cair em us (America Ocidental).
 # Tentamos as regioes comuns se a primeira vier vazia.
@@ -44,7 +45,7 @@ def summarize(dev: dict) -> str:
     uuid = str(dev.get("uuid") or "")
     has_key = bool(dev.get("key") or dev.get("local_key") or dev.get("localKey"))
     has_id = bool(dev.get("id") or dev.get("devId") or dev.get("device_id"))
-    uuid_match = uuid.lower() == ADV_UUID
+    uuid_match = bool(EXPECTED_UUID and uuid.lower() == EXPECTED_UUID)
     return (
         f"  name={name!r}  cat={cat}  pid={pid}  mac={mac or '-'}  "
         f"id={'yes' if has_id else 'NO'}  key={'yes' if has_key else 'NO'}  "
@@ -59,13 +60,15 @@ def pick_device(devices: list[dict]) -> dict | None:
         uuid = str(dev.get("uuid") or "").lower()
         mac = str(dev.get("mac") or dev.get("mac_addr") or "").upper().replace(":", "")
         name = str(dev.get("name") or "").lower()
-        if uuid == ADV_UUID:
+        if EXPECTED_UUID and uuid == EXPECTED_UUID:
             return dev
-        if mac.replace(":", "") == ADV_MAC.replace(":", ""):
+        if EXPECTED_MAC and mac == EXPECTED_MAC:
             return dev
         if "d9" in name or "trena" in name or "laser" in name or "mile" in name:
             return dev
-    return devices[0]
+    if len(devices) == 1:
+        return devices[0]
+    return None
 
 
 def cloud_for(cfg: dict, region: str) -> tinytuya.Cloud:
@@ -130,11 +133,15 @@ def write_env(dev: dict) -> None:
             f"key={'yes' if local_key else 'NO'})."
         )
 
+    raw_mac = str(dev.get("mac") or dev.get("mac_addr") or os.environ.get("TUYA_EXPECTED_MAC") or "").strip().upper()
+    if len(raw_mac) == 12 and ":" not in raw_mac:
+        raw_mac = ":".join(raw_mac[i : i + 2] for i in range(0, 12, 2))
+
     text = (
         "# Preenchido por _fetch_cloud_keys.py a partir da nuvem Tuya.\n"
         "# Segredo. Nao versionar.\n"
         "\n"
-        f"TUYA_ADDRESS={ADV_MAC}\n"
+        f"TUYA_ADDRESS={raw_mac}\n"
         f"TUYA_UUID={uuid}\n"
         f"TUYA_LOCAL_KEY={local_key}\n"
         f"TUYA_DEVICE_ID={device_id}\n"
@@ -142,6 +149,10 @@ def write_env(dev: dict) -> None:
         f"TUYA_PRODUCT_ID={product_id}\n"
     )
     ENV_PATH.write_text(text, encoding="utf-8")
+    try:
+        os.chmod(ENV_PATH, 0o600)
+    except OSError:
+        pass
     print(
         f"\n.env gravado. uuid_len={len(uuid)} key_len={len(local_key)} "
         f"id_len={len(device_id)} cat={category or '-'} pid={product_id or '-'}"
@@ -159,6 +170,11 @@ def main() -> int:
         last_raw = raw
         if devices:
             chosen = pick_device(devices)
+            if not chosen:
+                sys.exit(
+                    "Mais de um aparelho encontrado na conta Tuya sem correspondencia univoca. "
+                    "Defina TUYA_EXPECTED_UUID ou TUYA_EXPECTED_MAC."
+                )
             print(f"\nescolhido: {summarize(chosen)}")
             write_env(chosen)
             return 0

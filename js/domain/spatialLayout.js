@@ -9,6 +9,8 @@ import {
   resolveFaceDrop,
   resolveFaceFreeHeight,
   resolveFaceHeight,
+  resolveMaxMm,
+  resolveMinMm,
   resolveMm,
 } from './proSequence.js';
 
@@ -560,22 +562,24 @@ export function findSector(session, sectorId) {
  * @param {import('./session.js').Session|null|undefined} session
  * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
  * @param {WallSegment|null|undefined} [segment]
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').EnvelopeResolution}
  */
-export function resolveHostHeight(session, wall, segment) {
+export function resolveHostHeight(session, wall, segment, opts = {}) {
+  const readHeight = opts.conservative ? resolveMinMm : resolveMm;
   if (segment && typeof segment.heightMeasureId === 'string' && segment.heightMeasureId) {
-    const local = resolveMm(session, segment.heightMeasureId);
+    const local = readHeight(session, segment.heightMeasureId);
     if (local != null) {
       return { valueMm: local, origin: 'local', measureId: segment.heightMeasureId };
     }
     return { valueMm: null, origin: 'incomplete', measureId: segment.heightMeasureId };
   }
   if (wall && typeof wall.heightMeasureId === 'string' && wall.heightMeasureId) {
-    return resolveFaceHeight(session, wall);
+    return resolveFaceHeight(session, wall, opts);
   }
   const sector = findSector(session, wall && /** @type {{ sectorId?: string }} */ (wall).sectorId);
   if (sector && sector.defaultHeightMeasureId) {
-    const inherited = resolveMm(session, sector.defaultHeightMeasureId);
+    const inherited = readHeight(session, sector.defaultHeightMeasureId);
     if (inherited != null) {
       return {
         valueMm: inherited,
@@ -584,35 +588,38 @@ export function resolveHostHeight(session, wall, segment) {
       };
     }
   }
-  return resolveFaceHeight(session, wall);
+  return resolveFaceHeight(session, wall, opts);
 }
 
 /**
  * @param {import('./session.js').Session|null|undefined} session
  * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
  * @param {WallSegment|null|undefined} [segment]
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').EnvelopeResolution}
  */
-export function resolveHostDrop(session, wall, segment) {
+export function resolveHostDrop(session, wall, segment, opts = {}) {
+  const readDrop = opts.conservative ? resolveMaxMm : resolveMm;
   if (segment && segment.ceilingDrop && segment.ceilingDrop.depthMeasureId) {
-    const local = resolveMm(session, segment.ceilingDrop.depthMeasureId);
+    const local = readDrop(session, segment.ceilingDrop.depthMeasureId);
     if (local != null) {
       return { valueMm: local, origin: 'local', measureId: segment.ceilingDrop.depthMeasureId };
     }
     return { valueMm: null, origin: 'incomplete', measureId: segment.ceilingDrop.depthMeasureId };
   }
-  return resolveFaceDrop(session, wall);
+  return resolveFaceDrop(session, wall, opts);
 }
 
 /**
  * @param {import('./session.js').Session|null|undefined} session
  * @param {import('./proSequence.js').ProWallItem|null|undefined} wall
  * @param {WallSegment|null|undefined} [segment]
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').FaceFreeHeight}
  */
-export function resolveHostFreeHeight(session, wall, segment) {
-  const height = resolveHostHeight(session, wall, segment);
-  const drop = resolveHostDrop(session, wall, segment);
+export function resolveHostFreeHeight(session, wall, segment, opts = {}) {
+  const height = resolveHostHeight(session, wall, segment, opts);
+  const drop = resolveHostDrop(session, wall, segment, opts);
   if (height.origin === 'incomplete') {
     return {
       valueMm: null,
@@ -656,9 +663,10 @@ export function resolveHostFreeHeight(session, wall, segment) {
  * Min das alturas livres de várias faces. Qualquer declaração vazia ⇒ incompleto.
  * @param {import('./session.js').Session|null|undefined} session
  * @param {import('./proSequence.js').ProWallItem[]} walls
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').FaceFreeHeight}
  */
-export function resolveMultiFaceFreeHeight(session, walls) {
+export function resolveMultiFaceFreeHeight(session, walls, opts = {}) {
   if (!walls.length) {
     return {
       valueMm: null,
@@ -672,14 +680,14 @@ export function resolveMultiFaceFreeHeight(session, walls) {
   const values = [];
   let anyLocal = false;
   for (const wall of walls) {
-    const free = resolveHostFreeHeight(session, wall);
+    const free = resolveHostFreeHeight(session, wall, undefined, opts);
     if (free.origin === 'incomplete') return free;
     if (free.valueMm == null) continue;
     values.push(free.valueMm);
     if (free.origin === 'local') anyLocal = true;
   }
   if (!values.length) {
-    return resolveFaceFreeHeight(session, walls[0]);
+    return resolveFaceFreeHeight(session, walls[0], opts);
   }
   return {
     valueMm: Math.min(...values),
@@ -693,12 +701,14 @@ export function resolveMultiFaceFreeHeight(session, walls) {
 /**
  * @param {import('./session.js').Session|null|undefined} session
  * @param {CeilingPanel|null|undefined} panel
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').EnvelopeResolution}
  */
-export function resolveCeilingPanelDrop(session, panel) {
+export function resolveCeilingPanelDrop(session, panel, opts = {}) {
   if (!panel) return { valueMm: null, origin: 'inherited', measureId: null };
   if (panel.dropMeasureId) {
-    const local = resolveMm(session, panel.dropMeasureId);
+    const readDrop = opts.conservative ? resolveMaxMm : resolveMm;
+    const local = readDrop(session, panel.dropMeasureId);
     if (local != null) return { valueMm: local, origin: 'local', measureId: panel.dropMeasureId };
     return { valueMm: null, origin: 'incomplete', measureId: panel.dropMeasureId };
   }
@@ -709,12 +719,14 @@ export function resolveCeilingPanelDrop(session, panel) {
  * @param {import('./session.js').Session|null|undefined} session
  * @param {CeilingPanel|null|undefined} panel
  * @param {import('./proSequence.js').ProWallItem[]} hostWalls
+ * @param {{ conservative?: boolean }} [opts]
  * @returns {import('./proSequence.js').FaceFreeHeight}
  */
-export function resolveCeilingPanelFreeHeight(session, panel, hostWalls) {
+export function resolveCeilingPanelFreeHeight(session, panel, hostWalls, opts = {}) {
   if (panel && panel.heightMeasureId) {
-    const local = resolveMm(session, panel.heightMeasureId);
-    const drop = resolveCeilingPanelDrop(session, panel);
+    const readHeight = opts.conservative ? resolveMinMm : resolveMm;
+    const local = readHeight(session, panel.heightMeasureId);
+    const drop = resolveCeilingPanelDrop(session, panel, opts);
     if (local == null) {
       return {
         valueMm: null,
@@ -742,8 +754,8 @@ export function resolveCeilingPanelFreeHeight(session, panel, hostWalls) {
       dropMm,
     };
   }
-  const drop = resolveCeilingPanelDrop(session, panel);
-  const multi = resolveMultiFaceFreeHeight(session, hostWalls);
+  const drop = resolveCeilingPanelDrop(session, panel, opts);
+  const multi = resolveMultiFaceFreeHeight(session, hostWalls, opts);
   if (multi.origin === 'incomplete') return multi;
   if (drop.origin === 'incomplete') {
     return { ...multi, valueMm: null, origin: 'incomplete', measureId: drop.measureId };

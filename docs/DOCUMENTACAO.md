@@ -3,7 +3,7 @@
 **Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)  
-**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 9, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
+**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 
 ---
 
@@ -74,9 +74,9 @@ Obra               →  Casa Silva, Apt 302
 
 - **Obra** agrupa cômodos (índice da biblioteca: `projectId` / `projectName`).
 - **Cômodo** é a unidade de medição; o nome **não** é o checklist.
-- **Projeto de coleta** vive em `session.surveyProjects`; `activeProjectId` seleciona o objetivo. Medidas dos alvos são separadas por ID; medidas e fotos gerais são compartilhadas. **Coleta geral do imóvel** (`locationKind: work`) permite um local geral sem subdivisão, mas não agrega sessões existentes. Contrato, persistência, cortineiro e limitações: [HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md).
+- **Projeto de coleta** vive em `session.surveyProjects`; `activeProjectId` identifica o registro aberto. Nome, objetivo definido na criação, situação e medidas pertencem ao projeto. Medidas dos alvos são separadas por ID; medidas e fotos gerais são compartilhadas. **Coleta geral do imóvel** (`locationKind: work`) permite um local geral sem subdivisão, mas não agrega sessões existentes. Contrato, persistência, cortineiro e limitações: [HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md).
 - **Notas do local** (`basicDescription`) são opcionais; legados que só tinham descrição ainda contam como identidade no gate.
-- **Home** (`#panel-home`, logo Asbuildo ou breadcrumb do topo): **Projetos e cômodos** — não fica embutida no Escopo.
+- **Home** (`#panel-home`, logo Asbuildo ou breadcrumb do topo): **Obras e cômodos**, com os projetos de cada cômodo — não fica embutida no Escopo.
 
 Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
 
@@ -84,7 +84,7 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
 0. HOME                      1. ESCOPO                    2. MEDIR                   3. REVISÃO
 ┌──────────────────┐       ┌────────────────────┐       ┌──────────────────┐       ┌────────────────────┐
 │ Obras e cômodos  │       │ Obra + nome local  │       │ 3 leituras / N/A │       │ Tabela as-built    │
-│ + Nova obra      │  →    │ Objectivo          │  →    │ Medir / Pro      │       │ Planta / elevação  │
+│ + Nova obra      │  →    │ Projeto            │  →    │ Medir / Pro      │       │ Planta / elevação  │
 │ + Novo cômodo    │       │ Foto (≥1)          │       │ Int/Ext, anexos  │       │ Desníveis / teto   │
 │ (modo na criação)│       │ CTA Continuar      │       │                  │       │ Auditoria / export │
 └──────────────────┘       │ Ajustar depois     │       └──────────────────┘       └────────────────────┘
@@ -92,7 +92,7 @@ Guia prático de obra: **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)**.
                            └────────────────────┘
 ```
 
-No Escopo, a faixa **Obrigatório para medir** segue quatro níveis: responsável (texto do aparelho), obra em toque único, abrangência (cômodo isolado ou imóvel inteiro) e estratégia (parede ou trecho, perímetro 360° ou nicho para guarda-roupa; no imóvel, fila de ambientes isolados ou planta baixa contínua). A estratégia de nicho não confirma vão arquitetônico. Nome do local e ≥1 foto continuam obrigatórios. O CTA **Continuar a medir** fica fixo na base. Documento, notas, modo, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. A espessura do piso só aparece com contrapiso. O modo já escolhido no diálogo Novo cômodo aparece como badge + Alterar — não se repetem os cards pedagógicos.
+No Escopo, a faixa **Obrigatório para medir** identifica responsável (texto do aparelho), obra e abrangência (cômodo isolado ou imóvel inteiro). O painel de projetos oferece criação explícita por objetivo e abertura dos registros existentes. No imóvel, fila de ambientes isolados ou planta baixa contínua orientam o trabalho sem criar projetos ao escolher uma opção. Nicho não confirma vão arquitetônico. Nome do local e ≥1 foto continuam obrigatórios. O CTA fixo é **Continuar a medir** quando há um projeto, ou **Iniciar levantamento completo** para começar o primeiro levantamento sem usar o formulário de criação. **Como medir** ajusta o modo do projeto aberto, incluindo Profissional para parede avulsa. Documento, notas, roteiro e IA ficam em **Ajustar depois** (`#intake-adjust-later`), fechado. A espessura do piso só aparece com contrapiso. Criar um cômodo permite deixar seu primeiro projeto para depois.
 
 ### Gate obrigatório (entrar em Medir)
 
@@ -129,7 +129,7 @@ A etapa **2. Medir** tem **2 modos** (`session.guideViewMode: 'list'|'pro'`). O 
 | **Escopo** (ajuste) | Em **Ajustar depois** (`#intake-adjust-later`, fechado): badge do modo + Alterar (`#capture-mode-panel`). Não repetir a pedagogia do diálogo. | O roteiro (e o papel do perfil no Pro) dependem do modo |
 | **Medir** | Sem toggle Guiado ⟷ Lista. Pro mostra badge | A lista é o hub; o formulário é passo a passo |
 
-Não misturar modo com nome do cômodo nem com obra — hierarquia: **Obra › Cômodo › Objectivo**. Modo e roteiro configuram a coleta.
+Hierarquia: **Obra › Cômodo › Projeto**. Cada projeto é um registro de trabalho com nome, objetivo, medidas e situação próprios. Escolher o tipo só prepara a criação; **Criar projeto** inicia um novo registro e **Abrir** retoma um existente. A lista mostra **Iniciado**, **Em andamento** e **Concluído**, com ações **Concluir/Reabrir**. É possível criar apenas o cômodo e iniciar seus projetos depois. Modo e roteiro configuram como coletar dentro do registro; **Parede ou trecho** também oferece Profissional, com suas medidas próprias e sem exigir o percurso completo do cômodo. [Contrato de hierarquia](HIERARQUIA-PROJETOS.md).
 
 #### O que cada modo faz
 
@@ -166,7 +166,7 @@ A árvore do produto **não muda**: Obra (opcional) › Espaço/cômodo › Chec
 | Pano de forro (opt-in) | Retângulo de gesso em planta, ancorado em uma ou mais faces |
 | Multi-âncora | `hostFaceIds[]` / `hostOpeningIds[]` — L, trilho em dois vãos, pano entre duas paredes |
 
-**Herança sem mentira:** face sem opt-in herda o padrão do setor (se houver) e depois o do espaço; opt-in ligado e leitura vazia → **incompleto** (não copia o 2620 mm). O Essencial permanece 22 medidas, sem setor/trecho/disciplina. A hierarquia foi introduzida no schema v6; a sessão atual usa **v9**, incluindo fotos cotadas, evidências de aquisição e projetos dentro do cômodo. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
+**Herança sem mentira:** face sem opt-in herda o padrão do setor (se houver) e depois o do espaço; opt-in ligado e leitura vazia → **incompleto** (não copia o 2620 mm). O Essencial permanece 22 medidas, sem setor/trecho/disciplina. A hierarquia foi introduzida no schema v6; a sessão atual usa **v10**, incluindo fotos cotadas, evidências de aquisição e projetos com situação dentro do cômodo. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`.
 
 ---
 
@@ -300,7 +300,7 @@ Ordem das 3 entradas **não altera** o resultado (ordem-invariante).
 
 **Válvula de escape do spread:** com o ponto preso em recoleta e as 3 leituras registradas, o botão **"Aceitar assim mesmo (marcar p/ conferir)"** grava **mediana** como valor adotado, **não altera a amplitude** e registra exceção (motivo, responsável, finalidade, restrição). A regra de repetição **permanece `fail`** — o aceite não vira `pass` nem libera fabricação. Relatório: linha `EXCEÇÃO (regra de repetição permanece fail, não pass)`. CSV/JSON: `spread_accepted` + `spread_exception`. Uma recoleta posterior dentro do critério limpa a flag.
 
-**Leitura por voz (opcional):** `🎤 Falar leitura` reconhece o número e **pede confirmação** antes de preencher r1/r2/r3 (`fillNextEmptyReading`). Chrome envia o áudio à nuvem Google — o app exige opt-in (`asbuildo_voice_cloud_consent_v1`). Chrome de campo (voz, 📡 Trena, badge Pro) é **pt-BR** mesmo com locale en-US.
+**Leitura por voz (opcional):** `🎤 Falar leitura` reconhece o número e **pede confirmação** antes de preencher r1/r2/r3 (`fillNextEmptyReading`). Chrome envia o áudio à nuvem Google — o app exige opt-in (`asbuildo_voice_cloud_consent_v1`). Textos de sistema e reconhecimento de voz seguem o locale **pt-BR** ou **en-US**; nomes e notas do usuário não são traduzidos. A pausa invalida conexões/capturas pendentes e impede que uma leitura tardia preencha o campo.
 
 **Leitura pela trena D9 Pro (opcional):** um toque em `📡 Trena` liga a escuta BLE; cada MEASURE preenche o próximo `r1/r2/r3` vazio (e a etapa seguinte). Toque de novo pausa. DP 9 (`dis_current`, mm) via Web Bluetooth. Protocolo Tuya BLE no domain (`js/domain/tuyaBle.js` — AES-CBC com padding zero, MD5 puro; WebCrypto PKCS#7 quebraria o frame). O adapter (`js/app/adapters/laserAdapter.js`) é o único lugar que toca `navigator.bluetooth` (`0xA201` no filtro, `0x1910` em `optionalServices`; `subscribeMeasures` para a escuta contínua). Chaves em `localStorage` (`asbuildo_tuya_ble_v1`) ou, no PC, `GET /api/tuya-ble/credentials` (socket **e** `Host` de loopback; lê `tools/tuya-recon/.env`). Peer de LAN HTTP e `Host: *.ts.net` (Tailscale Serve) levam **403**. Confirmado no Chrome do PC (2026-08-30) e no Chrome/WebAPK do celular via Tailscale (2026-08-31). No celular exige contexto seguro: URL `https://….ts.net` do `npm start` (Tailscale Serve), não `http://192.168.x.x`. Laboratório e capturas: [tools/tuya-recon/README.md](../tools/tuya-recon/README.md).
 
@@ -440,11 +440,11 @@ caminho pessoal hardcoded.
 
 **Cota (D-S1):** `storageQuota.js` estima bytes das chaves Asbuildo. Soft ~70% / hard ~90% de 5 MiB típico. Banners no intake e na revisão (`#storage-quota-banner*`) + aviso no `persist` quando soft/hard.
 
-**Operações na UI (Home — Projetos e cômodos):**
+**Operações na UI (Home — Obras e cômodos):**
 
 - Listar por **obra** (grupos) + **avulsos**; empty state ilustrado quando vazio  
 - **+ Nova obra** → em seguida diálogo de **primeiro cômodo** (nome + modo de medição). Cancelar esse diálogo (Escape ou Cancelar) apaga só a obra que `confirmNewProjectName` acabou de gravar, e só se ela ainda não tem cômodo. Abrir Cômodo numa obra vazia já existente não a remove. Obra que já tem cômodo permanece; a exclusão explícita só remove a obra vazia.  
-- **+ Novo cômodo** (obra opcional, nome, modo) — o atual permanece na lista; grava snapshot leve D-S3  
+- **+ Novo cômodo** (obra opcional, nome e primeiro projeto opcional) — o atual permanece na lista; grava snapshot leve D-S3. Criar só o cômodo deixa a contagem de projetos em zero; uma foto geral não cria um levantamento. Dentro de cada cômodo, projetos reais têm nome e situação, podem ser abertos, concluídos, reabertos e arquivados sem apagar medidas.  
 - Abrir / renomear cômodo / mover de obra / apagar (menu **⋯**)  
 - Importar / Baixar arquivo de sessão `.json`; o padrão seguro omite toda mídia,
   e a opção “com mídia” é separada e confirmada  
@@ -476,7 +476,7 @@ caminho pessoal hardcoded.
   Também roda automaticamente em todo boot (`bootstrapLibrary`), mas só grava
   backup/índice quando há algo real para corrigir — um boot sem órfãos/reparos
   não sobrescreve o backup nem regrava o storage (fix 2026-07-25).
-- Corpos vivos usam `sessionSchemaVersion` (hoje `9`) com migração idempotente no hydrate (`surveyType` / `workCondition` / `datum` / `completenessStatus` / projetos de coleta / fotos cotadas).
+- Corpos vivos usam `sessionSchemaVersion` (hoje `10`) com migração idempotente no hydrate (`surveyType` / `workCondition` / `datum` / `completenessStatus` / projetos de coleta com situação / fotos cotadas).
 - **Backup de todos os ambientes (fora do browser).** Snapshots e backup de índice
   moram no mesmo `localStorage` — limpar os dados do site apaga tudo junto.
   **"Baixar backup (todos os ambientes)"** gera um único `.json`
@@ -629,7 +629,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 94 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 96 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -641,7 +641,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION` (**9**), `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
+| `session.js` | Núcleo: `SESSION_SCHEMA_VERSION` (**10**), `migrateSessionSchema`, `createSession`, `hydrateSession`, `exportSummaryText`. Reexporta os 5 módulos abaixo — é o único ponto de import para quem consome |
 | `sessionPhotos.js` | Fotos amplas (intake) + croquis Imagine; gate `hasWidePhoto` (data:image) |
 | `sessionScope.js` | Perfil, módulos, quantidades da sessão (`setSurveyProfile`/`Module`/`Quantity`) |
 | `sessionMeasures.js` | Ciclo de vida do ponto de medida: entrada vazia, 3 leituras (triple measure), N/A, face, anexos de foto, checklist "o que falta" — o maior dos 5, mas ainda uma responsabilidade só (`MeasureEntry`) |
@@ -779,7 +779,7 @@ js/app/shell/                 — única camada que toca o DOM de verdade (10 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (30 arquivos)
+### 9.4 Camada `js/ui/` — views puras (31 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
@@ -953,7 +953,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 94 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 96 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -986,7 +986,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 94 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 96 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
