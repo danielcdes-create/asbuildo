@@ -1,0 +1,1028 @@
+use crate::error::AppError;
+use asbuildo_core::{
+    measure_ids::resolve_canonical_measure_id,
+    media::{is_safe_image_data_url, sha256_hex},
+    session::{
+        count_filled_measures, derive_session_title, entry_from_session, hydrate_session,
+        is_safe_session_id, lean_mirror_session, parse_rfc3339_or_now, strip_embedded_media,
+        DeletedMediaItem,
+    },
+    MAX_STEP_ATTACHMENTS, MAX_WIDE_PHOTOS, SESSION_SCHEMA_VERSION,
+};
+use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
+use bson::{doc, spec::BinarySubtype, Binary, Bson, DateTime as BsonDateTime, Document};
+use chrono::Utc;
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashSet};
+
+pub const MONGO_SCHEMA_REVISION: u32 = 7;
+pub const CATALOG_DOC_ID: &str = "custom_profiles";
+pub const MEDIA_CHUNK_BYTES: usize = 4 * 1024 * 1024;
+
+pub const ALL_COLLECTIONS: &[&str] = &[
+    "projects",
+    "sessions",
+    "media",
+    "mediaChunks",
+    "snapshots",
+    "catalog",
+    "sessionTombstones",
+    "sessionMutationGuards",
+    "measurementPhotoJobs",
+];
+
+pub fn media_doc_id(session_id: &str, kind: &str, local_id: &str) -> String {
+    let raw = format!("{session_id}::{kind}::{local_id}");
+    if raw.len() <= 80 {
+        return raw;
+    }
+    let hash12 = &sha256_hex(raw.as_bytes())[..12];
+    let sid48: String = session_id.chars().take(48).collect();
+    let compact = format!("{sid48}::{kind}::{hash12}");
+    compact.chars().take(80).collect()
+}
+
+pub fn attachment_media_doc_id(session_id: &str, step_id: &str, attachment_id: &str) -> String {
+    let pair_json = serde_json::to_string(&(step_id, attachment_id)).unwrap_or_default();
+    media_doc_id(session_id, "att", &pair_json)
+}
+
+pub fn media_reference_ids(session_id: &str, item: &DeletedMediaItem) -> Vec<String> {
+    if !is_safe_session_id(session_id) || item.id.trim().is_empty() {
+        return Vec::new();
+    }
+    if item.kind == "attachment" {
+        let Some(step) = item.step_id.as_deref().filter(|s| !s.trim().is_empty()) else {
+            return Vec::new();
+        };
+        let canon = resolve_canonical_measure_id(step);
+        return vec![
+            attachment_media_doc_id(session_id, canon, &item.id),
+            media_doc_id(session_id, "att", &item.id),
+        ];
+    }
+    if matches!(
+        item.kind.as_str(),
+        "wide" | "clarified" | "legacyWide" | "measurementOriginal" | "measurementImagine"
+    ) {
+        let lid = if item.kind == "legacyWide" {
+            "legacy"
+        } else {
+            item.id.as_str()
+        };
+        return vec![media_doc_id(session_id, &item.kind, lid)];
+    }
+    Vec::new()
+}
+
+fn guess_content_type(data_url: &str) -> String {
+    data_url
+        .strip_prefix("data:")
+        .and_then(|s| s.split([';', ',']).next())
+        .map(|s| s.to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "application/octet-stream".to_string())
+}
+
+fn estimate_data_url_bytes(data_url: &str) -> usize {
+    data_url
+        .split_once(',')
+        .and_then(|(_, b64)| B64_STD.decode(b64.as_bytes()).ok())
+        .map(|b| b.len())
+        .unwrap_or(0)
+}
+
+pub struct SplitSessionMongo {
+    pub session_doc: Document,
+    pub media_docs: Vec<Document>,
+    pub referenced_media_ids: Vec<String>,
+    pub entry: Value,
+}
+
+fn normalize_media_rows_with_stubs(
+    raw: Option<&Value>,
+    prefix: &str,
+    limit: usize,
+) -> Result<Vec<Value>, AppError> {
+    let Some(arr) = raw.and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    let mut by_id: BTreeMap<String, Value> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+
+    for item in arr {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let durl_opt = obj.get("dataUrl").and_then(Value::as_str);
+        let has_bytes = durl_opt.is_some_and(is_safe_image_data_url);
+        let is_stub = obj.get("dataUrl").is_none_or(Value::is_null) || durl_opt == Some("");
+        if !has_bytes && !is_stub {
+            continue;
+        }
+        let supplied_id = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("");
+        if is_stub && supplied_id.is_empty() {
+            continue;
+        }
+        let id = if supplied_id.is_empty() {
+            format!("{prefix}_{}", by_id.len() + 1)
+        } else {
+            supplied_id.to_string()
+        };
+        let durl_str = if has_bytes {
+            durl_opt.unwrap_or("").to_string()
+        } else {
+            String::new()
+        };
+        let fname = obj
+            .get("fileName")
+            .and_then(Value::as_str)
+            .unwrap_or("foto.jpg");
+        let added = parse_rfc3339_or_now(obj.get("addedAt")).to_rfc3339();
+
+        let mut row = Map::new();
+        row.insert("id".into(), json!(id));
+        row.insert("dataUrl".into(), json!(durl_str));
+        row.insert("fileName".into(), json!(fname));
+        row.insert("addedAt".into(), json!(added));
+
+        if prefix == "att" {
+            if let Some(mpid) = obj.get("measurementPhotoId").filter(|v| !v.is_null()) {
+                row.insert("measurementPhotoId".into(), mpid.clone());
+            }
+        } else if prefix == "wide" {
+            let st = obj
+                .get("stepId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| Value::String(s.to_string()))
+                .unwrap_or(Value::Null);
+            row.insert("stepId".into(), st);
+        } else if prefix == "clarified" {
+            let sidx = obj
+                .get("sourceIndex")
+                .and_then(Value::as_i64)
+                .filter(|&i| i >= 0)
+                .map(|i| json!(i))
+                .unwrap_or(Value::Null);
+            let sid = obj
+                .get("sourceImageId")
+                .and_then(Value::as_str)
+                .map(|s| json!(s))
+                .unwrap_or(Value::Null);
+            row.insert("sourceIndex".into(), sidx);
+            row.insert("sourceImageId".into(), sid);
+        }
+
+        if let Some(prev) = by_id.get(&id) {
+            let prev_durl = prev.get("dataUrl").and_then(Value::as_str).unwrap_or("");
+            if !prev_durl.is_empty() && !durl_str.is_empty() && prev_durl != durl_str {
+                return Err(AppError::bad_request(
+                    "ID de mídia repetido com conteúdos diferentes.",
+                ));
+            }
+            if prev_durl.is_empty() && !durl_str.is_empty() {
+                by_id.insert(id, Value::Object(row));
+            }
+        } else {
+            if by_id.len() >= limit {
+                return Err(AppError::bad_request(
+                    "Quantidade de fotos acima do limite da sessão.",
+                ));
+            }
+            order.push(id.clone());
+            by_id.insert(id, Value::Object(row));
+        }
+    }
+
+    Ok(order.into_iter().filter_map(|k| by_id.remove(&k)).collect())
+}
+
+pub fn split_session_for_mongo(
+    raw_session: &Value,
+    library_meta: Option<&Value>,
+) -> Result<SplitSessionMongo, AppError> {
+    let sid = raw_session
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|s| is_safe_session_id(s))
+        .ok_or_else(|| AppError::bad_request("ID de sessão inválido."))?
+        .to_string();
+
+    let wide_stubs =
+        normalize_media_rows_with_stubs(raw_session.get("widePhotos"), "wide", MAX_WIDE_PHOTOS)?;
+    let clarified_stubs = normalize_media_rows_with_stubs(
+        raw_session.get("clarifiedPhotos"),
+        "clarified",
+        MAX_WIDE_PHOTOS,
+    )?;
+
+    let mut att_stubs_by_step: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+    if let Some(m_map) = raw_session.get("measures").and_then(Value::as_object) {
+        for (mkey, mval) in m_map {
+            if let Some(mobj) = mval.as_object() {
+                let atts = normalize_media_rows_with_stubs(
+                    mobj.get("attachments"),
+                    "att",
+                    MAX_STEP_ATTACHMENTS,
+                )?;
+                let canon = resolve_canonical_measure_id(mkey).to_string();
+                att_stubs_by_step.entry(canon).or_default().extend(atts);
+            }
+        }
+    }
+
+    let mut hydrated = hydrate_session(raw_session)?;
+    let mut media_docs = Vec::new();
+    let mut referenced_ids = HashSet::new();
+
+    if let Some(assets) = hydrated
+        .get("measurementPhotoAssets")
+        .and_then(Value::as_object)
+    {
+        for asset in assets.values() {
+            if let Some(aid) = asset.get("id").and_then(Value::as_str) {
+                let kind = if asset.get("kind").and_then(Value::as_str) == Some("original") {
+                    "measurementOriginal"
+                } else {
+                    "measurementImagine"
+                };
+                referenced_ids.insert(media_doc_id(&sid, kind, aid));
+            }
+        }
+    }
+
+    let mut separate_row = |row: &Value, kind: &str, step_id: Option<&str>| -> Value {
+        let Some(mut robj) = row.as_object().cloned() else {
+            return row.clone();
+        };
+        if robj
+            .get("measurementPhotoId")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+        {
+            robj.insert("dataUrl".into(), json!(""));
+            return Value::Object(robj);
+        }
+        let rid = robj.get("id").and_then(Value::as_str).unwrap_or("");
+        let key = if kind == "attachment" {
+            attachment_media_doc_id(&sid, step_id.unwrap_or(""), rid)
+        } else {
+            media_doc_id(&sid, kind, rid)
+        };
+        referenced_ids.insert(key.clone());
+        let durl = robj.get("dataUrl").and_then(Value::as_str).unwrap_or("");
+        if kind == "attachment" && durl.is_empty() {
+            referenced_ids.insert(media_doc_id(&sid, "att", rid));
+        }
+        if !durl.is_empty() && is_safe_image_data_url(durl) {
+            let added_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(robj.get("addedAt")));
+            let step_bson = if kind == "wide" {
+                robj.get("stepId")
+                    .and_then(Value::as_str)
+                    .map(|s| Bson::String(s.to_string()))
+                    .unwrap_or(Bson::Null)
+            } else {
+                step_id
+                    .map(|s| Bson::String(s.to_string()))
+                    .unwrap_or(Bson::Null)
+            };
+            let src_idx = if kind == "clarified" {
+                robj.get("sourceIndex")
+                    .and_then(Value::as_i64)
+                    .map(Bson::Int64)
+                    .unwrap_or(Bson::Null)
+            } else {
+                Bson::Null
+            };
+            media_docs.push(doc! {
+                "_id": key,
+                "sessionId": &sid,
+                "kind": kind,
+                "stepId": step_bson,
+                "fileName": robj.get("fileName").and_then(Value::as_str).unwrap_or("foto.jpg"),
+                "contentType": guess_content_type(durl),
+                "byteLength": estimate_data_url_bytes(durl) as i64,
+                "dataUrl": durl,
+                "addedAt": added_dt,
+                "sourceIndex": src_idx,
+            });
+        }
+        robj.insert("dataUrl".into(), json!(""));
+        Value::Object(robj)
+    };
+
+    let wide_effective = if !wide_stubs.is_empty() {
+        wide_stubs
+    } else {
+        hydrated["widePhotos"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+    };
+    let separated_wide: Vec<Value> = wide_effective
+        .iter()
+        .map(|r| separate_row(r, "wide", None))
+        .collect();
+    let separated_clarified: Vec<Value> = clarified_stubs
+        .iter()
+        .map(|r| separate_row(r, "clarified", None))
+        .collect();
+
+    if let Some(m_map) = hydrated.get_mut("measures").and_then(Value::as_object_mut) {
+        for (mkey, mval) in m_map.iter_mut() {
+            if let Some(mobj) = mval.as_object_mut() {
+                let source_atts = att_stubs_by_step.remove(mkey).unwrap_or_else(|| {
+                    mobj.get("attachments")
+                        .and_then(Value::as_array)
+                        .cloned()
+                        .unwrap_or_default()
+                });
+                let sep_atts: Vec<Value> = source_atts
+                    .iter()
+                    .take(MAX_STEP_ATTACHMENTS)
+                    .map(|a| separate_row(a, "attachment", Some(mkey)))
+                    .collect();
+                mobj.insert("attachments".into(), Value::Array(sep_atts));
+            }
+        }
+    }
+
+    let mut legacy_wide_durl = Value::Null;
+    if separated_wide.is_empty()
+        && raw_session.get("widePhotoDataUrl").and_then(Value::as_str) == Some("")
+    {
+        referenced_ids.insert(media_doc_id(&sid, "legacyWide", "legacy"));
+        legacy_wide_durl = json!("");
+    }
+
+    let summary_entry = entry_from_session(&hydrated);
+    let has_photo = !separated_wide.is_empty() || legacy_wide_durl == json!("");
+
+    if let Some(hobj) = hydrated.as_object_mut() {
+        hobj.insert("widePhotos".into(), Value::Array(separated_wide));
+        hobj.insert("clarifiedPhotos".into(), Value::Array(separated_clarified));
+        hobj.insert("widePhotoDataUrl".into(), legacy_wide_durl);
+        if let Some(mc) = hobj.get("measureConflicts").cloned() {
+            hobj.insert("measureConflicts".into(), strip_embedded_media(&mc, 0));
+        }
+    }
+
+    let meta_obj = library_meta.and_then(Value::as_object);
+    let pid_raw = if let Some(m) = meta_obj.filter(|m| m.contains_key("projectId")) {
+        m.get("projectId").and_then(Value::as_str).unwrap_or("")
+    } else {
+        hydrated.get("workId").and_then(Value::as_str).unwrap_or("")
+    }
+    .trim();
+    let project_id = if is_safe_session_id(pid_raw) {
+        Some(pid_raw.to_string())
+    } else {
+        None
+    };
+    let project_name = if project_id.is_some() {
+        meta_obj
+            .and_then(|m| m.get("projectName"))
+            .and_then(Value::as_str)
+            .or_else(|| hydrated.get("workName").and_then(Value::as_str))
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(120)
+            .collect::<String>()
+    } else {
+        String::new()
+    };
+
+    let title = meta_obj
+        .and_then(|m| m.get("title"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.chars().take(160).collect::<String>())
+        .unwrap_or_else(|| derive_session_title(&hydrated));
+
+    let room_name = hydrated
+        .get("roomName")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(80)
+        .collect::<String>();
+    let room_type = hydrated
+        .get("roomType")
+        .and_then(Value::as_str)
+        .unwrap_or("generic")
+        .to_string();
+    let profile_id = hydrated
+        .get("surveyScope")
+        .and_then(|s| s.get("profileId"))
+        .and_then(Value::as_str)
+        .unwrap_or(&room_type)
+        .to_string();
+    let stage = hydrated
+        .get("stage")
+        .and_then(Value::as_str)
+        .unwrap_or("intake")
+        .to_string();
+    let measure_count = count_filled_measures(hydrated.get("measures")) as i64;
+    let loc_kind = hydrated
+        .get("locationKind")
+        .and_then(Value::as_str)
+        .unwrap_or("room")
+        .to_string();
+    let sp_count = summary_entry
+        .get("surveyProjectCount")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
+    let sp_bson = bson::to_bson(&summary_entry["surveyProjects"]).unwrap_or(Bson::Array(vec![]));
+    let body_bson = bson::to_bson(&hydrated)
+        .map_err(|_| AppError::bad_request("Falha ao converter corpo da sessão para BSON."))?;
+
+    let now_dt = BsonDateTime::now();
+    let created_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(hydrated.get("createdAt")));
+
+    let session_doc = doc! {
+        "_id": &sid,
+        "projectId": match &project_id { Some(p) => Bson::String(p.clone()), None => Bson::Null },
+        "projectName": &project_name,
+        "title": &title,
+        "roomName": &room_name,
+        "roomType": &room_type,
+        "profileId": &profile_id,
+        "stage": &stage,
+        "schemaVersion": SESSION_SCHEMA_VERSION as i32,
+        "measureCount": measure_count,
+        "locationKind": &loc_kind,
+        "surveyProjectCount": sp_count,
+        "surveyProjects": sp_bson,
+        "hasPhoto": has_photo,
+        "guideViewMode": "pro",
+        "body": body_bson,
+        "updatedAt": now_dt,
+        "createdAt": created_dt,
+    };
+
+    let bson_bytes = bson::to_vec(&session_doc)
+        .map_err(|_| AppError::bad_request("Documento BSON inválido."))?;
+    if bson_bytes.len() > 15 * 1024 * 1024 {
+        return Err(AppError::bad_request(
+            "Documento do cômodo excede o limite seguro BSON. Exporte um backup antes de dividir o levantamento.",
+        ));
+    }
+
+    let entry = library_entry_from_session_doc(&session_doc);
+    Ok(SplitSessionMongo {
+        session_doc,
+        media_docs,
+        referenced_media_ids: referenced_ids.into_iter().collect(),
+        entry,
+    })
+}
+
+pub fn join_session_from_mongo(session_doc: &Document, media_docs: &[Document]) -> Option<Value> {
+    let sid = session_doc.get_str("_id").ok()?;
+    if !is_safe_session_id(sid) {
+        return None;
+    }
+    let body_doc = session_doc.get_document("body").ok()?;
+    let mut body_val: Value = bson::from_bson(Bson::Document(body_doc.clone())).ok()?;
+
+    let mut media_by_id: BTreeMap<String, &Document> = BTreeMap::new();
+    for m in media_docs {
+        if m.get_str("sessionId").ok() != Some(sid) {
+            continue;
+        }
+        let Ok(durl) = m.get_str("dataUrl") else {
+            continue;
+        };
+        if !is_safe_image_data_url(durl) {
+            continue;
+        }
+        if let Ok(mid) = m.get_str("_id") {
+            media_by_id.insert(mid.to_string(), m);
+        }
+    }
+
+    let restore = |photo: &Value, kind: &str, step_id: Option<&str>| -> Value {
+        let Some(mut pobj) = photo.as_object().cloned() else {
+            return photo.clone();
+        };
+        let pid = pobj.get("id").and_then(Value::as_str).unwrap_or("");
+        let keys = if kind == "attachment" {
+            vec![
+                attachment_media_doc_id(sid, step_id.unwrap_or(""), pid),
+                media_doc_id(sid, "att", pid),
+            ]
+        } else {
+            vec![media_doc_id(sid, kind, pid)]
+        };
+        for k in keys {
+            if let Some(hit) = media_by_id.get(&k) {
+                if hit.get_str("kind").ok() == Some(kind) {
+                    if kind == "attachment" {
+                        let row_step = hit.get_str("stepId").unwrap_or("");
+                        if resolve_canonical_measure_id(row_step) != step_id.unwrap_or("") {
+                            continue;
+                        }
+                    }
+                    if let Ok(durl) = hit.get_str("dataUrl") {
+                        pobj.insert("dataUrl".into(), json!(durl));
+                        break;
+                    }
+                }
+            }
+        }
+        Value::Object(pobj)
+    };
+
+    if let Some(bobj) = body_val.as_object_mut() {
+        if let Some(warr) = bobj.get("widePhotos").and_then(Value::as_array) {
+            let restored: Vec<Value> = warr.iter().map(|p| restore(p, "wide", None)).collect();
+            bobj.insert("widePhotos".into(), Value::Array(restored));
+        }
+        if let Some(carr) = bobj.get("clarifiedPhotos").and_then(Value::as_array) {
+            let restored: Vec<Value> = carr.iter().map(|p| restore(p, "clarified", None)).collect();
+            bobj.insert("clarifiedPhotos".into(), Value::Array(restored));
+        }
+        if let Some(mmap) = bobj.get_mut("measures").and_then(Value::as_object_mut) {
+            for (mkey, mval) in mmap.iter_mut() {
+                let canon = resolve_canonical_measure_id(mkey).to_string();
+                if let Some(mobj) = mval.as_object_mut() {
+                    if let Some(aarr) = mobj.get("attachments").and_then(Value::as_array) {
+                        let restored: Vec<Value> = aarr
+                            .iter()
+                            .map(|a| restore(a, "attachment", Some(&canon)))
+                            .collect();
+                        mobj.insert("attachments".into(), Value::Array(restored));
+                    }
+                }
+            }
+        }
+
+        bobj.insert("id".into(), json!(sid));
+        match session_doc.get_str("projectId") {
+            Ok(pid) if !pid.is_empty() => {
+                bobj.insert("workId".into(), json!(pid));
+            }
+            _ => {
+                bobj.insert("workId".into(), Value::Null);
+            }
+        }
+        bobj.insert(
+            "workName".into(),
+            json!(session_doc.get_str("projectName").unwrap_or("")),
+        );
+        if let Ok(rn) = session_doc.get_str("roomName") {
+            if !rn.is_empty() {
+                bobj.insert("roomName".into(), json!(rn));
+            }
+        }
+    }
+
+    hydrate_session(&body_val).ok()
+}
+
+pub fn library_entry_from_session_doc(doc: &Document) -> Value {
+    let id = doc.get_str("_id").unwrap_or("").to_string();
+    let title = doc
+        .get_str("title")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Sem nome");
+    let updated_iso = doc
+        .get_datetime("updatedAt")
+        .map(|dt| dt.to_chrono().to_rfc3339())
+        .unwrap_or_else(|_| Utc::now().to_rfc3339());
+    let stage = doc.get_str("stage").unwrap_or("intake");
+    let profile_id = doc
+        .get_str("profileId")
+        .or_else(|_| doc.get_str("roomType"))
+        .unwrap_or("generic");
+    let measure_count = doc
+        .get_i64("measureCount")
+        .or_else(|_| doc.get_i32("measureCount").map(i64::from))
+        .unwrap_or(0);
+    let sp_count = doc
+        .get_i64("surveyProjectCount")
+        .or_else(|_| doc.get_i32("surveyProjectCount").map(i64::from))
+        .unwrap_or(0);
+    let sp_val = doc
+        .get("surveyProjects")
+        .and_then(|b| bson::from_bson::<Value>(b.clone()).ok())
+        .unwrap_or_else(|| json!([]));
+    let has_photo = doc.get_bool("hasPhoto").unwrap_or(false);
+    let server_rev = doc
+        .get_i64("serverRevision")
+        .or_else(|_| doc.get_i32("serverRevision").map(i64::from))
+        .unwrap_or(0);
+
+    let mut out = Map::new();
+    out.insert("id".into(), json!(id));
+    out.insert("title".into(), json!(title));
+    out.insert("profileId".into(), json!(profile_id));
+    out.insert("updatedAt".into(), json!(updated_iso));
+    out.insert("stage".into(), json!(stage));
+    out.insert("measureCount".into(), json!(measure_count));
+    out.insert("surveyProjectCount".into(), json!(sp_count));
+    out.insert("surveyProjects".into(), sp_val);
+    out.insert("hasPhoto".into(), json!(has_photo));
+    out.insert("serverRevision".into(), json!(server_rev));
+
+    if let Ok(pid) = doc.get_str("projectId") {
+        if !pid.is_empty() {
+            out.insert("projectId".into(), json!(pid));
+            out.insert(
+                "projectName".into(),
+                json!(doc.get_str("projectName").unwrap_or(pid)),
+            );
+        }
+    }
+    Value::Object(out)
+}
+
+pub fn project_doc_from_sessions(
+    project_id: &str,
+    project_name: &str,
+    docs: &[Document],
+) -> Document {
+    let mut matching: Vec<&Document> = docs
+        .iter()
+        .filter(|d| d.get_str("projectId").ok() == Some(project_id))
+        .collect();
+    matching.sort_by(|a, b| {
+        let tb = b
+            .get_datetime("updatedAt")
+            .map(|d| d.timestamp_millis())
+            .unwrap_or(0);
+        let ta = a
+            .get_datetime("updatedAt")
+            .map(|d| d.timestamp_millis())
+            .unwrap_or(0);
+        tb.cmp(&ta)
+    });
+
+    let rooms: Vec<Document> = matching
+        .iter()
+        .take(200)
+        .map(|d| {
+            let upd = d
+                .get_datetime("updatedAt")
+                .copied()
+                .unwrap_or_else(|_| BsonDateTime::now());
+            let mc = d
+                .get_i64("measureCount")
+                .or_else(|_| d.get_i32("measureCount").map(i64::from))
+                .unwrap_or(0);
+            doc! {
+                "sessionId": d.get_str("_id").unwrap_or(""),
+                "title": d.get_str("title").unwrap_or(""),
+                "roomName": d.get_str("roomName").unwrap_or(""),
+                "stage": d.get_str("stage").unwrap_or("intake"),
+                "updatedAt": upd,
+                "measureCount": mc,
+                "hasPhoto": d.get_bool("hasPhoto").unwrap_or(false),
+            }
+        })
+        .collect();
+
+    let latest = rooms
+        .first()
+        .and_then(|r| r.get_datetime("updatedAt").ok().copied())
+        .unwrap_or_else(BsonDateTime::now);
+    let oldest = matching
+        .iter()
+        .filter_map(|d| d.get_datetime("createdAt").ok().copied())
+        .min_by_key(|dt| dt.timestamp_millis())
+        .unwrap_or_else(BsonDateTime::now);
+
+    let name_clean: String = project_name.trim().chars().take(120).collect();
+    let final_name = if name_clean.is_empty() {
+        project_id.to_string()
+    } else {
+        name_clean
+    };
+
+    doc! {
+        "_id": project_id,
+        "name": final_name,
+        "roomCount": rooms.len() as i32,
+        "rooms": rooms,
+        "updatedAt": latest,
+        "createdAt": oldest,
+    }
+}
+
+pub fn split_measurement_media_chunks(
+    base_doc_id: &str,
+    session_id: &str,
+    asset_id: &str,
+    bytes: &[u8],
+) -> Vec<Document> {
+    let mut chunks = Vec::new();
+    for (seq, slice) in bytes.chunks(MEDIA_CHUNK_BYTES).enumerate() {
+        chunks.push(doc! {
+            "_id": format!("{base_doc_id}:{seq}"),
+            "sessionId": session_id,
+            "assetId": asset_id,
+            "seq": seq as i32,
+            "payload": Binary {
+                subtype: BinarySubtype::Generic,
+                bytes: slice.to_vec(),
+            },
+        });
+    }
+    chunks
+}
+
+pub fn join_measurement_media_chunks(
+    row: &Document,
+    mut chunks: Vec<Document>,
+) -> Result<String, AppError> {
+    if row.get_str("storage").ok() != Some("chunks-v1") {
+        return row
+            .get_str("dataUrl")
+            .map(str::to_string)
+            .map_err(|_| AppError::service_unavailable("Mídia inválida no Atlas."));
+    }
+    let expected_count = row
+        .get_i64("chunkCount")
+        .or_else(|_| row.get_i32("chunkCount").map(i64::from))
+        .unwrap_or(0) as usize;
+    let sid = row.get_str("sessionId").unwrap_or("");
+    let aid = row.get_str("assetId").unwrap_or("");
+
+    chunks.sort_by_key(|c| {
+        c.get_i32("seq")
+            .map(i64::from)
+            .or_else(|_| c.get_i64("seq"))
+            .unwrap_or(-1)
+    });
+
+    if chunks.len() != expected_count {
+        return Err(AppError::service_unavailable(
+            "Imagem incompleta no Atlas. Tente sincronizar novamente.",
+        ));
+    }
+
+    let mut out_bytes = Vec::new();
+    for (idx, c) in chunks.iter().enumerate() {
+        let seq = c
+            .get_i32("seq")
+            .map(i64::from)
+            .or_else(|_| c.get_i64("seq"))
+            .unwrap_or(-1);
+        if seq != idx as i64
+            || c.get_str("sessionId").ok() != Some(sid)
+            || c.get_str("assetId").ok() != Some(aid)
+        {
+            return Err(AppError::service_unavailable(
+                "Imagem incompleta no Atlas. Tente sincronizar novamente.",
+            ));
+        }
+        let Some(Bson::Binary(bin)) = c.get("payload") else {
+            return Err(AppError::service_unavailable(
+                "Chunk binário ausente no Atlas.",
+            ));
+        };
+        out_bytes.extend_from_slice(&bin.bytes);
+    }
+
+    let expected_len = row
+        .get_i64("byteLength")
+        .or_else(|_| row.get_i32("byteLength").map(i64::from))
+        .unwrap_or(0) as usize;
+    let expected_sha = row.get_str("sha256").unwrap_or("");
+    if out_bytes.len() != expected_len || sha256_hex(&out_bytes) != expected_sha {
+        return Err(AppError::service_unavailable(
+            "Imagem corrompida no Atlas: hash divergente.",
+        ));
+    }
+    let ct = row
+        .get_str("contentType")
+        .unwrap_or("application/octet-stream");
+    Ok(format!("data:{ct};base64,{}", B64_STD.encode(&out_bytes)))
+}
+
+pub fn snapshot_to_mongo_doc(snap: &Value) -> Option<Document> {
+    let obj = snap.as_object()?;
+    let id = obj.get("id").and_then(Value::as_str)?.trim();
+    let session_id = obj.get("sessionId").and_then(Value::as_str)?.trim();
+    if !is_safe_session_id(id) || !is_safe_session_id(session_id) {
+        return None;
+    }
+    let raw_sess = obj.get("session")?;
+    if raw_sess.get("id").and_then(Value::as_str) != Some(session_id) {
+        return None;
+    }
+    let hydrated = hydrate_session(raw_sess).ok()?;
+    let lean = lean_mirror_session(&hydrated);
+    let saved_at = BsonDateTime::from_chrono(parse_rfc3339_or_now(obj.get("savedAt")));
+    let title: String = obj
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .take(120)
+        .collect();
+    let reason: String = obj
+        .get("reason")
+        .and_then(Value::as_str)
+        .unwrap_or("manual")
+        .chars()
+        .take(80)
+        .collect();
+    let desc: String = obj
+        .get("description")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .chars()
+        .take(200)
+        .collect();
+    let mc = count_filled_measures(lean.get("measures")) as i64;
+    let sess_bson = bson::to_bson(&lean).ok()?;
+
+    Some(doc! {
+        "_id": id,
+        "sessionId": session_id,
+        "savedAt": saved_at,
+        "title": title,
+        "reason": reason,
+        "description": desc,
+        "measureCount": mc,
+        "session": sess_bson,
+    })
+}
+
+pub fn snapshot_from_mongo_doc(doc: &Document) -> Option<Value> {
+    if let Ok(del) = doc.get_document("deletedSnapshot") {
+        let ver = del
+            .get_i32("version")
+            .map(i64::from)
+            .or_else(|_| del.get_i64("version"))
+            .unwrap_or(0);
+        if ver == 1 {
+            return None;
+        }
+    }
+    let id = doc.get_str("_id").ok()?;
+    let session_id = doc.get_str("sessionId").ok()?;
+    let saved_iso = doc
+        .get_datetime("savedAt")
+        .map(|d| d.to_chrono().to_rfc3339())
+        .unwrap_or_else(|_| Utc::now().to_rfc3339());
+    let sess_val: Value = bson::from_bson(doc.get("session")?.clone()).ok()?;
+    let hydrated = hydrate_session(&sess_val).ok()?;
+    let lean = lean_mirror_session(&hydrated);
+
+    Some(json!({
+        "id": id,
+        "sessionId": session_id,
+        "savedAt": saved_iso,
+        "title": doc.get_str("title").unwrap_or(""),
+        "reason": doc.get_str("reason").unwrap_or("manual"),
+        "description": doc.get_str("description").unwrap_or(""),
+        "measureCount": count_filled_measures(lean.get("measures")),
+        "session": lean,
+    }))
+}
+
+pub fn collection_validator(name: &str) -> Document {
+    let pat = "^[A-Za-z0-9._-]{6,80}$";
+    let nonneg_int = json!({
+        "bsonType": ["int", "long", "double"],
+        "minimum": 0,
+        "maximum": 9007199254740991_i64,
+        "multipleOf": 1
+    });
+    let schema_json = match name {
+        "mediaChunks" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "sessionId", "assetId", "seq", "payload"],
+                "properties": {
+                    "_id": { "bsonType": "string" },
+                    "sessionId": { "bsonType": "string", "pattern": pat },
+                    "assetId": { "bsonType": "string" },
+                    "seq": { "bsonType": ["int", "long", "double"], "minimum": 0, "maximum": 3, "multipleOf": 1 },
+                    "payload": { "bsonType": "binData" }
+                }
+            }
+        }),
+        "sessionMutationGuards" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "nonce", "updatedAt"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "nonce": { "bsonType": "string" },
+                    "updatedAt": { "bsonType": "date" }
+                }
+            }
+        }),
+        "sessionTombstones" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "deletedAt", "deletionRevision", "operationId"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "deletedAt": { "bsonType": "date" },
+                    "deletionRevision": nonneg_int,
+                    "operationId": { "bsonType": "string" }
+                }
+            }
+        }),
+        "measurementPhotoJobs" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["sessionId", "requestId", "state", "updatedAt"],
+                "properties": {
+                    "sessionId": { "bsonType": "string", "pattern": pat },
+                    "requestId": { "bsonType": "string" },
+                    "state": { "enum": ["queued", "sending", "ready", "failed", "cancelled", "outcome_unknown", "expired"] },
+                    "updatedAt": { "bsonType": "date" }
+                }
+            }
+        }),
+        "projects" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "name", "roomCount", "rooms", "updatedAt", "createdAt"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "name": { "bsonType": "string", "maxLength": 120 },
+                    "roomCount": { "bsonType": ["int", "long", "double"], "minimum": 0, "maximum": 200, "multipleOf": 1 },
+                    "rooms": { "bsonType": "array", "maxItems": 200 },
+                    "updatedAt": { "bsonType": "date" },
+                    "createdAt": { "bsonType": "date" }
+                }
+            }
+        }),
+        "sessions" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "stage", "schemaVersion", "body", "updatedAt", "createdAt"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "projectId": { "bsonType": ["string", "null"], "pattern": pat },
+                    "projectName": { "bsonType": "string", "maxLength": 120 },
+                    "title": { "bsonType": "string", "maxLength": 160 },
+                    "roomName": { "bsonType": "string", "maxLength": 80 },
+                    "stage": { "enum": ["intake", "guided_measure", "review"] },
+                    "schemaVersion": { "bsonType": ["int", "long", "double"], "minimum": 1, "multipleOf": 1 },
+                    "serverRevision": nonneg_int,
+                    "measureCount": nonneg_int,
+                    "hasPhoto": { "bsonType": "bool" },
+                    "guideViewMode": { "enum": ["wizard", "list", "pro"] },
+                    "locationKind": { "enum": ["room", "work"] },
+                    "body": { "bsonType": "object" },
+                    "updatedAt": { "bsonType": "date" },
+                    "createdAt": { "bsonType": "date" }
+                }
+            }
+        }),
+        "media" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "sessionId", "kind", "dataUrl"],
+                "properties": {
+                    "_id": { "bsonType": "string", "maxLength": 80 },
+                    "sessionId": { "bsonType": "string", "pattern": pat },
+                    "kind": { "enum": ["wide", "clarified", "attachment", "legacyWide", "measurementOriginal", "measurementImagine"] },
+                    "dataUrl": { "bsonType": "string" }
+                }
+            }
+        }),
+        "snapshots" => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "sessionId", "savedAt", "session"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "sessionId": { "bsonType": "string", "pattern": pat },
+                    "savedAt": { "bsonType": "date" },
+                    "session": { "bsonType": "object" }
+                }
+            }
+        }),
+        _ => json!({
+            "$jsonSchema": {
+                "bsonType": "object",
+                "required": ["_id", "items", "updatedAt"],
+                "properties": {
+                    "_id": { "bsonType": "string", "pattern": pat },
+                    "items": { "bsonType": "array" },
+                    "updatedAt": { "bsonType": "date" }
+                }
+            }
+        }),
+    };
+    bson::to_document(&schema_json).unwrap_or_default()
+}

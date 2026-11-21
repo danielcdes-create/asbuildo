@@ -265,7 +265,7 @@ describe('I18N-01 lexicon e localização', () => {
   it('formatGuideProgress localiza rótulo', () => {
     const en = formatGuideProgress({ done: 2, total: 5, profileId: 'essential' }, 'en-US');
     assert.match(en, /Completed/i);
-    assert.match(en, /essential/);
+    assert.match(en, /essential/i);
     assert.doesNotMatch(en, /Resolved \(measures or N\/A\)/i);
   });
 

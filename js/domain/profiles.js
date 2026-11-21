@@ -1550,3 +1550,29 @@ export function addScopeElement(scope, countKey) {
   }
   return { scope: nextScope, addedInstance: nextQty, atMax: false };
 }
+
+/**
+ * Infere um perfil embutido inicial a partir do nome/chip do cômodo (F-01).
+ * @param {string|null|undefined} rawName
+ * @returns {string|null}
+ */
+export function inferProfileFromRoomName(rawName) {
+  const s = String(rawName || '')
+    .trim()
+    .toLowerCase();
+  if (!s) return null;
+  if (/cozinha|kitchen/.test(s) && /servi|lavand|laundry/.test(s)) {
+    return 'kitchen_service';
+  }
+  if (/cozinha|kitchen|copa/.test(s)) return 'kitchen';
+  if (/banheiro|lavabo|\bwc\b|bath/.test(s)) return 'bathroom';
+  if (/servi[cç]o|lavand|laundry/.test(s)) return 'laundry';
+  if (/varanda|sacada|gourmet|balcony|fachada/.test(s)) return 'balcony';
+  if (/closet|escrit[oó]rio|home\s*office|\boffice\b/.test(s)) return 'closet_office';
+  if (/garagem|dep[oó]sito|garage|storage/.test(s)) return 'garage_storage';
+  if (/comercial|\bloja\b|commercial/.test(s)) return 'commercial';
+  if (/gesso|forro|sanca/.test(s)) return 'gypsum';
+  if (/cortina|persiana|curtain|blind/.test(s)) return 'window_treatments';
+  if (/sala|quarto|su[ií]te|dormit|corredor|hall|living|bedroom/.test(s)) return 'living';
+  return null;
+}

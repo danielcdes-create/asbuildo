@@ -28,9 +28,14 @@ import {
 } from '../../domain/sessionLibrary.js';
 import { setRoomName, setSurveyProfile } from '../../domain/session.js';
 import { profileIsInertInPro } from '../../domain/guide.js';
-import { isBuiltinProfileId, resolveProfileDef } from '../../domain/profiles.js';
+import {
+  inferProfileFromRoomName,
+  isBuiltinProfileId,
+  resolveProfileDef,
+} from '../../domain/profiles.js';
 import { exportHumanReport } from '../../domain/export.js';
 import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
+import { confirmDialog, confirmThen, promptDialog } from '../../ui/appModal.js';
 
 /** Prefill ao encadear "Nova obra" → "Novo cômodo" (efêmero). */
 /** @type {{ id: string, name: string }|null} */
@@ -146,10 +151,10 @@ export function createLibraryUi(api, opts = {}) {
       });
     });
     host.querySelectorAll('.recovery-delete').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-snap-id');
         if (!id) return;
-        if (!confirm(t('library.confirm.deleteSnapshot', locale()))) return;
+        if (!(await confirmDialog(t('library.confirm.deleteSnapshot', locale())))) return;
         const r = library.deleteRecoverySnapshot(id);
         if (!r.ok) {
           showStorageError(r.error || t('library.msg.deleteSnapshotFail', locale()));
@@ -362,9 +367,10 @@ export function createLibraryUi(api, opts = {}) {
     const openAria = t('library.btn.openAria', loc, { title: e.title });
     const menuId = html`library-actions-${encodeURIComponent(e.id)}`;
     const menuButtonId = html`${menuId}-trigger`;
-    const profileLabel = isBuiltinProfileId(e.profileId)
-      ? t(html`profiles.profile.${e.profileId}.label`, loc)
-      : resolveProfileDef(e.profileId, api.listCustomProfiles?.())?.label || e.profileId;
+    const pid = e.profileId || 'essential';
+    const profileLabel = isBuiltinProfileId(pid)
+      ? t(`profiles.profile.${pid}.label`, loc)
+      : resolveProfileDef(pid, api.listCustomProfiles?.())?.label || pid;
     const updated = relativeUpdatedAt(e.updatedAt);
     const pts = Math.max(0, Math.trunc(Number(e.measureCount) || 0));
     const surveyRows = surveyRowsForEntry(e);
@@ -479,7 +485,7 @@ export function createLibraryUi(api, opts = {}) {
    * Prompt: mover ambiente para projeto existente / novo / sem projeto.
    * @param {string} entryId
    */
-  function onMoveToProject(entryId) {
+  async function onMoveToProject(entryId) {
     const loc = locale();
     const move = (projectId, projectName) => {
       const result = library.setEntryProject(entryId, projectId, projectName);
@@ -501,7 +507,7 @@ export function createLibraryUi(api, opts = {}) {
     const optionLines = projects.map((p, i) => `${i + 1} = ${p.name} (${p.count})`).join('\n');
     const optionsText =
       optionLines || (loc === 'en-US' ? '(no projects yet)' : '(nenhum projeto ainda)');
-    const raw = prompt(
+    const raw = await promptDialog(
       t('library.prompt.moveProject', loc, { options: optionsText }),
       projects.length ? '1' : 'N'
     );
@@ -513,7 +519,7 @@ export function createLibraryUi(api, opts = {}) {
     }
     const upper = choice.toUpperCase();
     if (upper === 'N' || upper === 'NOVO' || upper === 'NEW') {
-      const name = prompt(t('library.prompt.newProject', loc), '');
+      const name = await promptDialog(t('library.prompt.newProject', loc), '');
       if (name == null) return;
       const trimmed = String(name).trim();
       if (!trimmed) return;
@@ -574,9 +580,9 @@ export function createLibraryUi(api, opts = {}) {
    * @param {string} projectId
    * @param {string} currentName
    */
-  function onRenameProject(projectId, currentName) {
+  async function onRenameProject(projectId, currentName) {
     const loc = locale();
-    const name = prompt(t('library.prompt.renameProject', loc), currentName || '');
+    const name = await promptDialog(t('library.prompt.renameProject', loc), currentName || '');
     if (name == null) return;
     const trimmed = String(name).trim();
     if (!trimmed) return;
@@ -771,7 +777,7 @@ export function createLibraryUi(api, opts = {}) {
     }
     fillProjectSelects(active?.projectId || null);
     renderRecoveryCenter();
-    if (entries.length === 0) {
+    if (entries.length === 0 && !(libraryState.projects || []).length) {
       list.innerHTML = html`<div class="library-empty-state">
         <div class="library-empty-art" aria-hidden="true">
           <img src="assets/ui/empty-home.svg" alt="" width="280" height="160" decoding="async" />
@@ -786,10 +792,32 @@ export function createLibraryUi(api, opts = {}) {
       restoreMenuFocus();
       return;
     }
+    const searchQuery = String(
+      /** @type {HTMLInputElement|null} */ ($('library-search'))?.value || ''
+    )
+      .trim()
+      .toLowerCase();
+    const statusFilter =
+      /** @type {HTMLSelectElement|null} */ ($('library-status-filter'))?.value || 'all';
+    const filteredEntries = entries.filter((e) => {
+      if (searchQuery) {
+        const hay = `${e.title || ''} ${e.projectName || ''}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      if (statusFilter === 'completed') {
+        const rows = surveyRowsForEntry(e).filter((r) => !r.archived);
+        return rows.length > 0 && rows.every((r) => r.status === 'completed');
+      }
+      if (statusFilter === 'in_progress') {
+        const rows = surveyRowsForEntry(e).filter((r) => !r.archived);
+        return rows.length === 0 || rows.some((r) => r.status !== 'completed');
+      }
+      return true;
+    });
     const noProjectLabel = tr('Avulsos (sem obra)');
-    const groups = groupEntriesByProject(entries, {
+    const groups = groupEntriesByProject(filteredEntries, {
       noProjectLabel,
-      projects: libraryState.projects,
+      projects: searchQuery || statusFilter !== 'all' ? [] : libraryState.projects,
     });
     // Obras nomeadas primeiro; avulsos por último
     const ordered = [...groups.filter((g) => g.projectId), ...groups.filter((g) => !g.projectId)];
@@ -895,18 +923,18 @@ export function createLibraryUi(api, opts = {}) {
       });
     });
     list.querySelectorAll('.library-delete-project').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const pid = btn.getAttribute('data-project-id');
         const pname = btn.getAttribute('data-project-name') || 'obra';
         if (!pid) return;
         if (
-          !confirm(
+          !(await confirmDialog(
             uiText(
               html`Excluir a obra vazia “${pname}”? Os cômodos não são apagados.`,
               html`Delete empty property “${pname}”? Rooms are kept.`,
               locale()
             )
-          )
+          ))
         )
           return;
         store.setState({ library: ctx.storage.deleteLibraryProject(pid) });
@@ -980,10 +1008,10 @@ export function createLibraryUi(api, opts = {}) {
       );
     });
     list.querySelectorAll('.library-rename').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
         const cur = libraryState.entries.find((e) => e.id === id);
-        const title = prompt(tr('Nome do cômodo:'), cur?.title || '');
+        const title = await promptDialog(tr('Nome do cômodo:'), cur?.title || '');
         if (title == null) return;
         const trimmed = String(title).trim();
         if (!trimmed) return;
@@ -1002,19 +1030,19 @@ export function createLibraryUi(api, opts = {}) {
     list.querySelectorAll('.library-move-project').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-id');
-        if (id) onMoveToProject(id);
+        if (id) void onMoveToProject(id);
       });
     });
     list.querySelectorAll('.library-del').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
         const cur = libraryState.entries.find((e) => e.id === id);
         if (
-          !confirm(
+          !(await confirmDialog(
             t('library.confirm.delete', locale(), {
               title: cur?.title || id || '',
             })
-          )
+          ))
         ) {
           return;
         }
@@ -1140,16 +1168,16 @@ export function createLibraryUi(api, opts = {}) {
    * @param {string|null} projectId
    * @param {string} name
    */
-  function archiveRoomProject(sessionId, projectId, name) {
+  async function archiveRoomProject(sessionId, projectId, name) {
     if (!sessionId || !projectId) return;
     if (
-      !confirm(
+      !(await confirmDialog(
         uiText(
           `Arquivar “${name}”? O cômodo, a obra e os outros projetos permanecem. As medidas deste projeto ficam guardadas.`,
           `Archive “${name}”? The room, property and other projects are kept. This project's measurements remain stored.`,
           locale()
         )
-      )
+      ))
     ) {
       return;
     }
@@ -1305,26 +1333,32 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   function onReindexLibrary() {
-    // As demais ações que recarregam a sessão ativa do storage
-    // (openLibrarySession, onRestoreSnapshotAsNew) persistem o rascunho de
-    // intake em edição primeiro; reindexar biblioteca era a única exceção,
-    // podendo descartar edições não salvas (achado médio #5 da auditoria
-    // 2026-07-25).
     intakeDraft.persistIntakeDraftNow();
-    const r = library.onReindexLibrary();
-    if (!r.ok) {
-      if (!r.cancelled) showStorageError(r.error);
-      return;
-    }
-    api.renderIntake();
-    api.setStageVisibility();
-    renderLibraryPanel();
-    const msg = $('intake-session-msg');
-    if (msg) {
-      msg.className = 'alert success';
-      msg.textContent = r.message;
-      msg.classList.remove('hidden');
-    }
+    const loc = locale();
+    return confirmThen(
+      uiText(
+        'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
+        'Reindex library?\n\nOrphan bodies return to the index; entries without a body are removed. The index is backed up first.',
+        loc
+      ),
+      (ok) => {
+        if (!ok) return;
+        const r = library.onReindexLibrary({ confirmed: true });
+        if (!r.ok) {
+          if (!r.cancelled) showStorageError(r.error);
+          return;
+        }
+        api.renderIntake();
+        api.setStageVisibility();
+        renderLibraryPanel();
+        const msg = $('intake-session-msg');
+        if (msg) {
+          msg.className = 'alert success';
+          msg.textContent = r.message;
+          msg.classList.remove('hidden');
+        }
+      }
+    );
   }
 
   function onStorageSync(ev) {
@@ -1469,13 +1503,13 @@ export function createLibraryUi(api, opts = {}) {
     return r;
   }
 
-  function onDownloadSession(includePhoto = false) {
+  async function onDownloadSession(includePhoto = false) {
     const loc = locale();
-    if (includePhoto && !confirm(t('library.confirm.downloadMedia', loc))) {
+    if (includePhoto && !(await confirmDialog(t('library.confirm.downloadMedia', loc)))) {
       return;
     }
-    const r = library.downloadSessionFile({ includePhoto });
-    return r && typeof r.then === 'function' ? r.then(finish) : finish(r);
+    const r = await library.downloadSessionFile({ includePhoto });
+    return finish(r);
     function finish(r) {
       const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
       if (!msg) return;
@@ -1493,14 +1527,12 @@ export function createLibraryUi(api, opts = {}) {
    * Abre o diálogo de nome obrigatório (+ chips). Confirmação destrutiva
    * do ambiente atual só depois de um nome válido.
    */
-  function onNewSession() {
+  async function onNewSession() {
     if (typeof api.openNewEnvironmentDialog === 'function') {
       api.openNewEnvironmentDialog();
       return;
     }
-    // Fallback sem diálogo (testes mínimos / DOM sem modal)
-    const name =
-      typeof prompt === 'function' ? prompt(t('library.prompt.envName', locale()), '') : '';
+    const name = await promptDialog(t('library.prompt.envName', locale()), '');
     if (name == null) return;
     const trimmed = String(name).trim();
     if (!trimmed) {
@@ -1533,7 +1565,20 @@ export function createLibraryUi(api, opts = {}) {
       return { ok: false, reason: 'storage_failed' };
     const previous = store.getState();
     const session = getSession();
-    if (session?.id) {
+    const alreadyIndexed = Boolean(
+      (previous.library?.entries || []).some((e) => e.id === session?.id)
+    );
+    const hasCurrentContent = Boolean(
+      session &&
+      (alreadyIndexed ||
+        String(session.roomName || '').trim() ||
+        String(session.basicDescription || '').trim() ||
+        session.widePhotoDataUrl ||
+        (Array.isArray(session.widePhotos) && session.widePhotos.length > 0) ||
+        (Array.isArray(session.proSequence) && session.proSequence.length > 0) ||
+        Object.keys(session.measures || {}).length > 0)
+    );
+    if (session?.id && hasCurrentContent) {
       try {
         pushSessionSnapshot(session, { reason: 'before_new_environment' });
       } catch {
@@ -1573,7 +1618,10 @@ export function createLibraryUi(api, opts = {}) {
     // em generic para o intake não abrir com 0 pontos fora da planta.
     // Nicho, pia, cortina e persiana medem os campos do próprio projeto.
     const roomLike = !projectKind || projectKind === 'room' || projectKind === 'wall';
-    if (roomLike && profileIsInertInPro(withName.surveyScope?.profileId)) {
+    const inferredProfile = roomLike ? inferProfileFromRoomName(trimmed) : null;
+    if (inferredProfile && isBuiltinProfileId(inferredProfile)) {
+      withName = setSurveyProfile(withName, inferredProfile);
+    } else if (roomLike && profileIsInertInPro(withName.surveyScope?.profileId)) {
       withName = setSurveyProfile(withName, 'generic');
     }
     // Work and project identity are committed together with the new location.
@@ -1790,7 +1838,7 @@ export function createLibraryUi(api, opts = {}) {
       showSyncMsg('error', errText);
       return { ok: false, error: errText };
     }
-    if (mode === 'merge' && !confirm(t('sync.confirm.merge', locale()))) {
+    if (mode === 'merge' && !(await confirmDialog(t('sync.confirm.merge', locale())))) {
       return { ok: false, cancelled: true };
     }
     const r = await library.pullFromSync({
@@ -1852,6 +1900,16 @@ export function createLibraryUi(api, opts = {}) {
     $('btn-sync-pull-merge')?.addEventListener('click', () => {
       void onSyncPull('merge');
     });
+    const libSearch = $('library-search');
+    if (libSearch && libSearch.dataset.bound !== '1') {
+      libSearch.dataset.bound = '1';
+      libSearch.addEventListener('input', () => renderLibraryPanel());
+    }
+    const libFilter = $('library-status-filter');
+    if (libFilter && libFilter.dataset.bound !== '1') {
+      libFilter.dataset.bound = '1';
+      libFilter.addEventListener('change', () => renderLibraryPanel());
+    }
   }
 
   bindSyncPanel({ runInitialSync: !opts.deferInitialSync });

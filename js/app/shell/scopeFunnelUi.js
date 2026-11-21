@@ -5,6 +5,7 @@
 
 import { getResponsibleName, setResponsibleName } from '../../domain/fieldPrefs.js';
 import { t } from '../../domain/i18n.js';
+import { inferProfileFromRoomName } from '../../domain/profiles.js';
 import {
   keepRoomChecklist,
   scopeStrategyPatch,
@@ -233,6 +234,17 @@ export function createScopeFunnelUi(api) {
       input.value = tag;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      const inferred = inferProfileFromRoomName(tag);
+      const profileSel = /** @type {HTMLSelectElement|null} */ ($('cfg-profile'));
+      const hasMeasures = Object.keys(api.getSession()?.measures || {}).length > 0;
+      if (
+        inferred &&
+        profileSel &&
+        (!hasMeasures || profileSel.value === 'essential' || profileSel.value === 'generic')
+      ) {
+        profileSel.value = inferred;
+        profileSel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     });
     $('surveyor')?.addEventListener('input', () => {
       const value = /** @type {HTMLInputElement|null} */ ($('surveyor'))?.value || '';

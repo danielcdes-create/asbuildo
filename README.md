@@ -32,7 +32,7 @@ M02, M03 e M04 estão fechados nos caminhos antigos retestados. Corpo, projeçã
 
 ## Início rápido
 
-Requisitos: **Node.js 20.19+**.
+Requisitos: **Rust 1.85+ (`cargo`)** para o servidor nativo `asbuildo-server` e **Node.js 20.19+** para suíte de testes / auditoria frontend.
 
 ```bash
 cd asbuildo
@@ -42,9 +42,9 @@ npm start
 
 Abra **http://localhost:5173**
 
-`npm start` sobe o **dev-server** (estáticos + proxy `/api/ai/*` para xAI).
+`npm start` compila e sobe o **`asbuildo-server` em Rust** (`axum` + `tokio` + `mongodb` + `rustls` — estáticos PWA, Sync D-S5 em disco/MongoDB Atlas, fila de fotos e proxy `/api/ai/*` para xAI; fallback legado de desenvolvimento em `npm run start:node`).
 Por segurança, ele aceita conexões somente da própria máquina
-(`localhost`/`127.0.0.1`) e protege o proxy com uma sessão local `HttpOnly`,
+(`localhost`/`127.0.0.1`) ou nós verificados da tailnet, e protege o proxy com uma sessão local `HttpOnly`,
 limite de corpo/imagem, timeout, concorrência, rate limit e headers
 CSP/`nosniff`/anti-frame/Permissions-Policy.
 
@@ -139,7 +139,10 @@ se voltar a acontecer depois de alguma mudança nessa função, é o mesmo padr�
 Requisito: **Node.js 20.19+** (CI valida 20.19 e 22).
 
 ```bash
-npm run browser:install # uma vez: Chromium dos testes E2E (obrigatório no CI Node 22)
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace   # testes unitários + contratos HTTP/Mongo/PWA do servidor Rust
+npm run browser:install  # uma vez: Chromium dos testes E2E (obrigatório no CI Node 22)
 npm test                 # suite completa (domínio + integração + E2E Playwright)
 npm run test:recovery    # regressões adversariais de 06/10, incluindo invariantes e falhas concorrentes
 npm run audit            # mega-auditoria de consistência
@@ -237,13 +240,16 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── index.html          # HTML único da SPA
+├── Cargo.toml          # Workspace Rust v2.0.0 (LTO + strip)
+├── crates/asbuildo-core/ # Crate de domínio puro Rust (sessão, geometria, perfis, mídia, IA)
+├── asbuildo-server/    # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, xAI, fotos, PWA)
+├── index.html          # HTML único da SPA / PWA offline-first
 ├── js/app.js           # Composition root (~44 linhas)
-├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
-├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
+├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM + hashRouter)
+├── js/ui/                # 32 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
 ├── js/domain/            # 97 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
-├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
+├── scripts/              # gates de auditoria, build PWA, empacotador VPS e harness de testes
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```

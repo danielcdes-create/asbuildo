@@ -38,8 +38,8 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
         ? `${report.required} restriction without a photo · ${report.recommended} recommended · ${report.covered} covered`
         : `${report.covered} covered ${report.covered === 1 ? 'step' : 'steps'} · ${report.recommended} recommended`
       : report.required
-        ? `${report.required} restrição sem foto · ${report.recommended} recomendação${report.recommended === 1 ? '' : 'ões'} · ${report.covered} coberta${report.covered === 1 ? '' : 's'}`
-        : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} recomendação${report.recommended === 1 ? '' : 'ões'}`;
+        ? `${report.required} ${report.required === 1 ? 'restrição' : 'restrições'} sem foto · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'} · ${report.covered} coberta${report.covered === 1 ? '' : 's'}`
+        : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'}`;
     summary.classList.toggle('measure-pending', report.required > 0);
   }
   host.replaceChildren();
@@ -246,13 +246,46 @@ export function renderReviewStage(ctx) {
   ctx.renderMissingChecklist();
 
   const tbody = $('review-body');
+  const allMeasureSteps = ctx.measureSteps();
+  let kpiCollected = 0;
+  let kpiPending = 0;
+  let kpiAlert = 0;
+  let kpiStepPhotos = 0;
+  /** @type {Set<string>} */
+  const wallKeys = new Set();
+  const proSeq = Array.isArray(session.proSequence) ? session.proSequence : [];
+  /** @type {Map<string, string>} */
+  const measureToWallMap = new Map();
+  for (const item of proSeq) {
+    if (!item || typeof item !== 'object') continue;
+    if (item.kind === 'wall' && typeof item.order === 'number') {
+      const wKey = `P${item.order}`;
+      if (item.lengthMeasureId) measureToWallMap.set(item.lengthMeasureId, wKey);
+      if (item.heightMeasureId) measureToWallMap.set(item.heightMeasureId, wKey);
+    } else if (item.kind === 'opening' && item.hostWallId) {
+      const hostWall = proSeq.find((w) => w && w.kind === 'wall' && w.id === item.hostWallId);
+      if (hostWall && typeof hostWall.order === 'number') {
+        const wKey = `P${hostWall.order}`;
+        if (item.offsetMeasureId) measureToWallMap.set(item.offsetMeasureId, wKey);
+        if (item.endOffsetMeasureId) measureToWallMap.set(item.endOffsetMeasureId, wKey);
+        for (const dimId of Object.values(item.dimMeasureIds || {})) {
+          if (typeof dimId === 'string') measureToWallMap.set(dimId, wKey);
+        }
+      }
+    }
+  }
+
   if (tbody) {
     tbody.innerHTML = '';
-    for (const m of ctx.measureSteps()) {
+    for (const m of allMeasureSteps) {
       const e = session.measures[m.id];
+      if (Array.isArray(e?.attachments) && e.attachments.length > 0) {
+        kpiStepPhotos += e.attachments.length;
+      }
       const tr = document.createElement('tr');
       const role = getMeasureRole(m.id);
       let status = systemText('Pendente', s.locale);
+      let statusKind = 'pending';
       let asBuilt = '—';
       let safe = '—';
       let stats = '—';
@@ -266,31 +299,66 @@ export function renderReviewStage(ctx) {
       }
       const disp = ctx.displayMeasureTitle ? ctx.displayMeasureTitle(m, e) : m.title;
       const title = `${disp}${role.axis && !isCustomMeasureId(m.id) ? ` [${tMeasureLabel(m.id, role.label, s.locale)}/${role.axis}]` : ''}`;
-      if (Object.values(session.measureConflicts || {}).some((c) => c.measureId === m.id)) {
+      const hasConflict = Object.values(session.measureConflicts || {}).some(
+        (c) => c.measureId === m.id
+      );
+      if (hasConflict) {
         status = systemText('CONFLITO / CONFLICT', s.locale);
+        statusKind = 'danger';
         stats = systemText('Resolva as versões na revisão.', s.locale);
         deltaTxt = '—';
       } else if (e?.status === 'unmeasured') {
         status = systemText('NÃO MEDIDO', s.locale);
+        statusKind = 'warn';
         stats =
           (e.unmeasuredReason || '') +
           ' · ' +
           (e.evidenceRef || systemText('Foto anexada', s.locale));
       } else if (e?.notApplicable || e?.status === 'absent') {
         status = systemText('N/A (ausente)', s.locale);
+        statusKind = 'na';
         stats = e.notes ? e.notes.slice(0, 40) : systemText('sem elemento', s.locale);
       } else if (e?.measureLater || e?.status === 'later') {
         status = systemText('Medir depois', s.locale);
+        statusKind = 'pending';
         stats = e.notes ? e.notes.slice(0, 40) : systemText('pendência de campo', s.locale);
       } else if (e?.needsRecollect) {
         status = systemText('Recoleta', s.locale);
+        statusKind = 'warn';
         stats = e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
       } else if (e?.asBuiltMm != null) {
         status = 'OK';
+        statusKind = 'ok';
         asBuilt = fmt(e.asBuiltMm);
         safe = formatSafeReadingLine(e, m.id, s, session.settings?.locale);
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
+      const hasAlert =
+        hasConflict ||
+        e?.status === 'unmeasured' ||
+        Boolean(e?.needsRecollect) ||
+        Boolean(delta.exceedsTolerance) ||
+        Boolean(e?.spreadAccepted);
+      const isCollected =
+        !hasConflict &&
+        e?.status !== 'unmeasured' &&
+        !e?.needsRecollect &&
+        (e?.asBuiltMm != null || Boolean(e?.notApplicable) || e?.status === 'absent');
+      const rowBucket = hasAlert ? 'alert' : isCollected ? 'collected' : 'pending';
+      if (hasAlert) kpiAlert += 1;
+      if (isCollected) kpiCollected += 1;
+      else if (!hasAlert) kpiPending += 1;
+
+      const directWallMatch =
+        measureToWallMap.get(m.id) ||
+        (() => {
+          const mw = String(m.id || '').match(/^(?:pro_)?wall_(\d+)_/);
+          if (mw) return `P${mw[1]}`;
+          const hw = String(e?.hostWallId || '').match(/^prow_(\d+)$/);
+          return hw ? `P${hw[1]}` : '';
+        })();
+      if (directWallMatch) wallKeys.add(directWallMatch);
+
       const td0 = document.createElement('td');
       const faceTag = e?.face === 'int' ? ' [Int]' : e?.face === 'ext' ? ' [Ext]' : '';
       td0.textContent = title + faceTag;
@@ -326,9 +394,73 @@ export function renderReviewStage(ctx) {
       tdInstrument.textContent = instrumentLabel(e?.instrument, s.locale) || '—';
       const td4 = document.createElement('td');
       td4.textContent = status;
+      if (td4.dataset) td4.dataset.statusKind = statusKind;
+      if (tr.dataset) {
+        tr.dataset.rowBucket = rowBucket;
+        tr.dataset.rowWall = directWallMatch;
+        tr.dataset.rowSearch = `${title} ${faceTag} ${status}`.toLowerCase();
+      }
       tr.append(td0, tdDesign, td1, tdDelta, tdReadings, tdSpread, td2, td3, tdInstrument, td4);
       tbody.appendChild(tr);
     }
+  } else {
+    for (const m of allMeasureSteps) {
+      const e = session.measures[m.id];
+      if (Array.isArray(e?.attachments)) kpiStepPhotos += e.attachments.length;
+      const hasAlert = Boolean(
+        e?.needsRecollect || e?.status === 'unmeasured' || e?.spreadAccepted
+      );
+      const isCollected =
+        !hasAlert && (e?.asBuiltMm != null || Boolean(e?.notApplicable) || e?.status === 'absent');
+      if (hasAlert) kpiAlert += 1;
+      if (isCollected) kpiCollected += 1;
+      else if (!hasAlert) kpiPending += 1;
+    }
+  }
+
+  const kpiStrip = $('review-kpi-strip');
+  if (kpiStrip) {
+    const totalSteps = allMeasureSteps.length;
+    const wideCount = Array.isArray(session.widePhotos)
+      ? session.widePhotos.length
+      : session.widePhotoDataUrl
+        ? 1
+        : 0;
+    const totalPhotos = wideCount + kpiStepPhotos;
+    kpiStrip.innerHTML = `
+      <div class="review-kpi-card" data-kpi="collected">
+        <span class="review-kpi-label">${escapeHtml(uiText('Coletadas', 'Collected', s.locale))}</span>
+        <strong class="review-kpi-value">${kpiCollected}<small>/${totalSteps}</small></strong>
+      </div>
+      <div class="review-kpi-card" data-kpi="pending">
+        <span class="review-kpi-label">${escapeHtml(uiText('Pendentes', 'Pending', s.locale))}</span>
+        <strong class="review-kpi-value">${kpiPending}</strong>
+      </div>
+      <div class="review-kpi-card${kpiAlert > 0 ? ' is-warn' : ''}" data-kpi="alert">
+        <span class="review-kpi-label">${escapeHtml(uiText('Com alerta', 'Alerts', s.locale))}</span>
+        <strong class="review-kpi-value">${kpiAlert}</strong>
+      </div>
+      <div class="review-kpi-card" data-kpi="photos">
+        <span class="review-kpi-label">${escapeHtml(uiText('Fotos registradas', 'Recorded photos', s.locale))}</span>
+        <strong class="review-kpi-value">${totalPhotos}</strong>
+      </div>`;
+  }
+
+  const wallSelect = /** @type {HTMLSelectElement|null} */ ($('review-table-wall-filter'));
+  if (wallSelect && typeof wallSelect.querySelectorAll === 'function') {
+    const prevVal = wallSelect.value || '';
+    const sortedWalls = [...wallKeys].sort(
+      (a, b) => Number(a.replace(/\D+/g, '')) - Number(b.replace(/\D+/g, ''))
+    );
+    wallSelect.innerHTML =
+      `<option value="">${escapeHtml(uiText('Todas as paredes', 'All walls', s.locale))}</option>` +
+      sortedWalls
+        .map(
+          (wk) =>
+            `<option value="${escapeHtml(wk)}"${wk === prevVal ? ' selected' : ''}>${escapeHtml(uiText('Parede', 'Wall', s.locale))} ${escapeHtml(wk.slice(1))}</option>`
+        )
+        .join('');
+    wallSelect.hidden = sortedWalls.length === 0;
   }
 
   const boxes = $('element-boxes');

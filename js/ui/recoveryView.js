@@ -59,19 +59,19 @@ export function renderRecoveryCenterHtml(summaries, opts = {}) {
           </button>
           <button
             type="button"
-            class="danger recovery-delete"
-            data-snap-id="${escapeAttr(s.id)}"
-            aria-label="Apagar snapshot ${escapeAttr(s.title)}"
-          >
-            Apagar
-          </button>
-          <button
-            type="button"
             class="secondary recovery-compare"
             data-snap-id="${escapeAttr(s.id)}"
             aria-label="Comparar ${escapeAttr(s.title)} com a coleta atual"
           >
             Comparar com atual
+          </button>
+          <button
+            type="button"
+            class="danger ghost-danger recovery-delete"
+            data-snap-id="${escapeAttr(s.id)}"
+            aria-label="Apagar snapshot ${escapeAttr(s.title)}"
+          >
+            Apagar
           </button>
         </div>
       </div>`;

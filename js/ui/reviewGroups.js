@@ -64,8 +64,9 @@ export function activeReviewGroup(root) {
 /**
  * Liga os botões do tablist. Idempotente.
  * @param {ParentNode|null|undefined} root
+ * @param {((groupId: ReviewGroupId) => void)|null} [onChange]
  */
-export function wireReviewGroupNav(root) {
+export function wireReviewGroupNav(root, onChange = null) {
   const panel =
     root && 'id' in root && /** @type {HTMLElement} */ (root).id === 'panel-review'
       ? /** @type {HTMLElement} */ (root)
@@ -76,7 +77,8 @@ export function wireReviewGroupNav(root) {
   panel.setAttribute('data-review-groups-wired', '1');
   panel.querySelectorAll('[data-review-group-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      setActiveReviewGroup(panel, btn.getAttribute('data-review-group-tab'));
+      const nextId = setActiveReviewGroup(panel, btn.getAttribute('data-review-group-tab'));
+      onChange?.(nextId);
     });
   });
   const nav = panel.querySelector('#review-group-nav');
@@ -91,7 +93,8 @@ export function wireReviewGroupNav(root) {
         ? (current + 1) % tabs.length
         : (current - 1 + tabs.length) % tabs.length;
     const id = tabs[next].getAttribute('data-review-group-tab');
-    setActiveReviewGroup(panel, id);
+    const nextId = setActiveReviewGroup(panel, id);
+    onChange?.(nextId);
     /** @type {HTMLElement} */ (tabs[next]).focus();
     ev.preventDefault();
   });

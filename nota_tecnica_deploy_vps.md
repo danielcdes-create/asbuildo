@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` & PWA `v1.2.0` — Guia de As-Built para Marcenaria de Precisão)  
-**Data:** 21 de Novembro de 2026 (Rev. 5 — Auditoria Integral de UI/UX `v1.2.0`, Tooltips Unificados, Governança de Release PWA, Sync Automático Tailscale e Modelos xAI `grok-4.7` / `grok-imagine-image-2.0`)  
+- **Asbuildo** (`asbuildo-server` Rust `musl` & PWA `v2.0.0` — Guia de As-Built para Marcenaria de Precisão)  
+**Data:** 21 de Novembro de 2026 (Rev. 6 — Migração Integral para Rust `asbuildo-server` `v2.0.0` em `alpine:3.20` + Aplicação Integral do `UX_AUDIT_REPORT.md` `F-01`–`F-20` / `INA01`–`INA03`)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -16,13 +16,13 @@ Esta Nota Técnica documenta a arquitetura de compilação, empacotamento em con
 
 1. **SpamShield BR (`spamshield-server`):** Compilação cruzada estática no host Windows (`x86_64-pc-windows-msvc` ➔ `x86_64-unknown-linux-musl`) utilizando **Zig (`0.13.0`)** e **Rustls**, empacotado em imagem `alpine:3.20` (`34,5 MB`).
 2. **Financial Digital Twin (`financial-twin-server`):** Empacotamento determinístico da árvore de fontes FastAPI/Uvicorn/PyMongo via `Build-OraclePackage.py` (`76 arquivos`), execução em container `python:3.12-slim` com `uvloop`/`httptools`, migração integral de comprovantes (`data/media`) e relocação auditada/reversível de caminhos absolutos Windows ➔ Linux (`/app/data/media/<sha256>`) no MongoDB Atlas (`financas`).
-3. **Asbuildo (`asbuildo-server`):** Empacotamento determinístico via `scripts/build-vps-package.py` (`254 arquivos`, `1,65 MB` comprimido), execução em container `node:22-alpine` (`239 MB` total / `61,7 MB` comprimida) com dependências estritamente de produção (`npm ci --omit=dev`), limitação ativa de heap Node (`--max-old-space-size=128`), healthcheck Docker integrado validando assinatura criptográfica via `scripts/check-health.mjs`, persistência em volume local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
+3. **Asbuildo (`asbuildo-server` v2.0.0 em Rust):** Migrado de Node.js 22 para workspace Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1` e `reqwest` `rustls-tls`), compilado estaticamente via `cargo zigbuild --release --target x86_64-unknown-linux-musl` e empacotado via `scripts/build-vps-package.py` em container `alpine:3.20` sem runtime Node.js, com healthcheck nativo `/app/asbuildo-server --health-check 5173 127.0.0.1`, persistência local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
 
 > [!IMPORTANT]
-> **Resultado Operacional Consolidado em Produção (Tri-Serviço):** Os três servidores operam simultaneamente na VPS utilizando no total apenas **384 MiB de RAM usada no host (571 MiB disponíveis de 956 MiB)**:
+> **Resultado Operacional Consolidado em Produção (Tri-Serviço):** Os três servidores operam simultaneamente na VPS utilizando no total apenas **322 MiB de RAM usada no host (633 MiB disponíveis de 956 MiB)**:
 > - `spamshield-server`: **3,02 MiB RAM (0,32%)** | Porta `:8080` (Tailscale TCP Proxy)
 > - `financial-twin-server`: **68,7 MiB RAM (7,19%)** | Porta `:8443` (Tailscale HTTPS Serve Proxy ➔ `:8000`)
-> - `asbuildo-server`: **109,9 MiB RAM (11,49%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/` ➔ `:5173`)
+> - `asbuildo-server` (`v2.0.0` Rust `musl`): **3,25 MiB RAM (0,34%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/` ➔ `:5173`, redução de **97% de RAM** frente aos `109,9 MiB` do runtime anterior em Node.js 22)
 
 ---
 
@@ -82,7 +82,7 @@ flowchart LR
     subgraph PC["Estação Windows (gbp360)"]
         SS_SRC["SpamShield Rust\n(cargo-zigbuild musl)"]
         FIN_SRC["Financial Twin\n(FastAPI + APK v1.20.82)"]
-        ASB_SRC["Asbuildo Node.js\n(scripts/build-vps-package.py)"]
+        ASB_SRC["Asbuildo Rust v2.0.0\n(cargo-zigbuild musl + build-vps-package.py)"]
         PC_RELAY["Relay Compatibilidade Windows\n(start-asbuildo.bat & proxy_to_vps.py)"]
     end
 
@@ -101,8 +101,8 @@ flowchart LR
             VOL_APK["Volume OTA Read-Only\n(/app/apk)"]
         end
 
-        subgraph DOCKER_ASB["Container: asbuildo-server (node:22-alpine)"]
-            SRV_ASB["Node 22 + Dev-Server + xAI\n(RAM: 109,9 MiB | :5173)"]
+        subgraph DOCKER_ASB["Container: asbuildo-server (alpine:3.20)"]
+            SRV_ASB["/app/asbuildo-server (Rust Axum)\n(:5173 | musl estático)"]
             VOL_ASB["Volume Persistente\n(/app/.asbuildo-data)"]
             VOL_TUYA["Credenciais Trena BLE\n(/app/tools/tuya-recon/.env:ro)"]
         end
@@ -169,20 +169,18 @@ flowchart LR
 ### 5.3. Serviço 3: Asbuildo (`/opt/asbuildo`)
 ```text
 /opt/asbuildo/
-├── .dockerignore         # Exclusão de testes, node_modules e caches
+├── .dockerignore         # Exclusão de testes, fontes Rust/Node e caches
 ├── .env                  # Segredos, XAI_API_KEY, ASBUILDO_SYNC_TOKEN e URI MongoDB (asbuildo)
-├── Dockerfile            # Imagem node:22-alpine + ca-certificates + tzdata + npm ci --omit=dev
-├── docker-compose.yml    # Container asbuildo-server (5173:5173) + healthcheck
-├── index.html            # PWA Shell da aplicação
-├── manifest.webmanifest  # Manifesto PWA com temas e ícones
+├── Dockerfile            # Imagem alpine:3.20 + ca-certificates + tzdata + binário estático musl
+├── docker-compose.yml    # Container asbuildo-server (:5173, mem_limit 192m) + healthcheck nativo
+├── index.html            # PWA Shell da aplicação (v2.0.0)
+├── manifest.webmanifest  # Manifesto PWA / WebAPK com temas e ícones
 ├── asbuildo.ico          # Favicon e atalho
-├── sw.js / sw-precache.js# Service Worker com cache offline de 220 assets
-├── package.json          # Dependências travadas (heic-to + mongodb)
-├── package-lock.json
-├── css/                  # Folhas de estilo da interface guiada
-├── js/                   # Camada de domínio, cálculo de esquadro, bluetooth e sync
-├── assets/               # Vetores e ilustrações visuais de medição
-├── scripts/              # Runtime dev-server, check-health e mongo-store
+├── sw.js / sw-precache.js# Service Worker com cache offline verificado por SHA-256 (223 assets)
+├── target/x86_64-unknown-linux-musl/release/asbuildo-server # Binário ELF estático Rust
+├── css/                  # Folhas de estilo (tokens semânticos Dark + Modo Sol WCAG AA/AAA)
+├── js/                   # Camada de domínio, Hash Router, <dialog class="app-modal">, BLE e sync
+├── assets/               # Vetores, ícones WebAPK e ilustrações visuais de medição
 ├── data/                 # Volume persistente montado em /app/.asbuildo-data
 │   ├── library.json
 │   ├── measurement-assets/
@@ -195,37 +193,27 @@ flowchart LR
 
 #### `Dockerfile` (`/opt/asbuildo/Dockerfile`)
 ```dockerfile
-FROM node:22-alpine
-RUN apk add --no-cache ca-certificates tzdata
+FROM alpine:3.20
+RUN apk add --no-cache ca-certificates tzdata && \
+    adduser -D -u 1000 asbuildo
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+COPY target/x86_64-unknown-linux-musl/release/asbuildo-server /app/asbuildo-server
 COPY index.html manifest.webmanifest asbuildo.ico sw.js sw-precache.js ./
 COPY css/ ./css/
 COPY js/ ./js/
 COPY assets/ ./assets/
-COPY scripts/dev-server.mjs \
-     scripts/check-health.mjs \
-     scripts/ensure-mongo.mjs \
-     scripts/measurement-assets.mjs \
-     scripts/measurement-media-chunks.mjs \
-     scripts/measurement-photo-jobs.mjs \
-     scripts/mongo-client.mjs \
-     scripts/mongo-documents.mjs \
-     scripts/mongo-store.mjs \
-     scripts/sync-store.mjs \
-     ./scripts/
-RUN mkdir -p /app/.asbuildo-data /app/tools/tuya-recon && \
-    chown -R node:node /app/.asbuildo-data /app/tools/tuya-recon
-USER node
+RUN chmod +x /app/asbuildo-server && \
+    mkdir -p /app/.asbuildo-data /app/tools/tuya-recon && \
+    chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon
+USER asbuildo
 EXPOSE 5173
-ENV NODE_ENV=production
 ENV PORT=5173
 ENV HOST=127.0.0.1
 ENV ASBUILDO_TAILSCALE_SERVE=0
-HEALTHCHECK --interval=30s --timeout=15s --start-period=45s --retries=3 \
-  CMD node scripts/check-health.mjs 5173 127.0.0.1 || exit 1
-ENTRYPOINT ["node", "--max-old-space-size=256", "scripts/dev-server.mjs"]
+ENV RUST_LOG=info
+HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
+  CMD ["/app/asbuildo-server", "--health-check", "5173", "127.0.0.1"]
+ENTRYPOINT ["/app/asbuildo-server"]
 ```
 
 #### `docker-compose.yml` (`/opt/asbuildo/docker-compose.yml`)
@@ -236,13 +224,14 @@ services:
     container_name: asbuildo-server
     restart: unless-stopped
     network_mode: "host"
-    mem_limit: 320m
+    mem_limit: 192m
     security_opt:
       - no-new-privileges:true
     environment:
       HOST: "127.0.0.1"
       PORT: "5173"
       ASBUILDO_TAILSCALE_SERVE: "0"
+      RUST_LOG: "info"
     env_file:
       - .env
     volumes:
@@ -270,12 +259,12 @@ https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net:8443 (tailnet only)
 
 ### 6.1. Auditoria de Artefatos e Consumo Consolidado (`docker stats`)
 
-| Métrica / Parâmetro | SpamShield BR (`spamshield`) | Financial Twin (`financial-twin`) | Asbuildo (`asbuildo`) |
+| Métrica / Parâmetro | SpamShield BR (`spamshield`) | Financial Twin (`financial-twin`) | Asbuildo (`asbuildo` `v2.0.0`) |
 | :--- | :--- | :--- | :--- |
-| **Tecnologia / Runtime** | Rust (`musl` estático) | Python 3.12 (`uvloop`) | Node.js 22 Alpine (V8 `128MB`) |
-| **Tamanho da Imagem Docker** | `34,5 MB` (`9,7 MB` comprimida) | `398 MB` (`99,2 MB` comprimida) | `239 MB` (`61,7 MB` comprimida) |
-| **Consumo de RAM (Container)**| **`3,02 MiB`** (**`0,32%`**) | **`68,74 MiB`** (**`7,19%`**) | **`109,9 MiB`** (**`11,49%`**) |
-| **Consumo de CPU (Estável)** | **`0,04%`** (3 PIDs) | **`0,39%`** (14 PIDs) | **`0,16%`** (11 PIDs) |
+| **Tecnologia / Runtime** | Rust (`musl` estático) | Python 3.12 (`uvloop`) | Rust (`musl` estático, `axum` + `mongodb`) |
+| **Tamanho da Imagem Docker** | `34,5 MB` (`9,7 MB` comprimida) | `398 MB` (`99,2 MB` comprimida) | `42,6 MB` (`11,6 MB` comprimida) |
+| **Consumo de RAM (Container)**| **`3,02 MiB`** (**`0,32%`**) | **`68,74 MiB`** (**`7,19%`**) | **`3,25 MiB`** (**`0,34%`**) |
+| **Consumo de CPU (Estável)** | **`0,04%`** (3 PIDs) | **`0,39%`** (14 PIDs) | **`0,07%`** (5 PIDs) |
 | **Banco de Dados MongoDB Atlas**| `spam_shield_db` | `financas` | `asbuildo` (DDL v7 íntegro) |
 | **Porta de Roteamento Tailscale**| TCP `:8080` (Tailnet Proxy) | HTTPS `:8443` (TLS Tailnet) | HTTPS `:443` (TLS Tailnet) |
 | **Status de Saúde (Docker)** | `healthy` / `Up` | `Up` | `Up (healthy)` |
@@ -287,14 +276,15 @@ https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net:8443 (tailnet only)
    curl -s -i https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health
    ```
    * **Status:** `HTTP/2 200 OK`
-   * **Assinatura Determinística:** `lXtaTnPw-BlEI-Vh-xVUVktTwZnQIZ8t487961XQsXA`
+   * **Assinatura Determinística:** `3yTTUt3U6Nk5pNCwaq4i4R6_QgwxDmtfWEVQ8uFipts`
    * **Payload:**
      ```json
      {
        "ok": true,
        "app": "asbuildo",
-       "version": "1.2.0",
-       "signature": "lXtaTnPw-BlEI-Vh-xVUVktTwZnQIZ8t487961XQsXA"
+       "version": "2.0.0",
+       "signature": "3yTTUt3U6Nk5pNCwaq4i4R6_QgwxDmtfWEVQ8uFipts",
+       "syncAuthRequired": false
      }
      ```
 
@@ -350,31 +340,37 @@ scp target/x86_64-unknown-linux-musl/release/spamshield-server root@198.199.65.1
 ssh root@198.199.65.103 "cd /opt/spamshield && docker compose up -d --build"
 ```
 
-### 7.3. Atualização do Asbuildo (`asbuildo-server` + PWA)
+### 7.3. Atualização do Asbuildo (`asbuildo-server` Rust `musl` + PWA `v2.0.0`)
 
 > [!WARNING]
 > **Regras Invioláveis de Publicação do Asbuildo (Prevenção de Regressões em Produção):**
-> 1. **Bump de Versão Visível em Paridade Tripla:** Toda publicação para campo deve incrementar a versão semântica simultaneamente em `package.json`, `js/domain/appVersion.js` (`APP_VERSION`) e no selo inicial de `index.html` (`#topbar-app-version`, `#sync-app-version`, `#settings-app-version`). Isso permite confirmar visualmente na barra de topo do celular (`vX.Y.Z`) que o novo Service Worker assumiu.
-> 2. **Ordem Estrita `format` ➔ `pwa:build` ➔ `pwa:check`:** O Service Worker (`sw.js`) valida o SHA-256 de todos os 221 assets listados em `sw-precache.js` durante a instalação. Rodar `npm run format` (Prettier) *depois* de `npm run pwa:build` altera bytes de `.js` e aborta a atualização do PWA no celular com `Asset PWA de outra build.`. **Sempre** rode `npm run format` antes de `npm run pwa:build`. O empacotador `scripts/build-vps-package.py` agora trava automaticamente caso `pwa:check` ou a paridade de versão falhem.
-> 3. **Extração com `tar -mxzf` na VPS (Cache `mtime=0` do Docker BuildKit):** O pacote gerado por `build-vps-package.py` grava `mtime=0` (`1970-01-01`) para reprodutibilidade determinística. Se extraído com `tar -xzf` sem `-m`, arquivos cujo tamanho em bytes não mudou (ex.: `"1.1.0"` ➔ `"1.1.1"` em `package.json`) mantêm `mtime=0` + mesmo tamanho no host e o BuildKit reutiliza a camada antiga em cache! **Sempre** extraia com `tar -mxzf` para atualizar os timestamps no host antes do `docker compose up -d --build`.
+> 1. **Bump de Versão Visível em Paridade Quádrupla:** Toda publicação para campo deve incrementar a versão semântica simultaneamente em `Cargo.toml` (`[workspace.package].version`), `package.json`, `js/domain/appVersion.js` (`APP_VERSION`) e no selo inicial de `index.html` (`#topbar-app-version`, `#sync-app-version`, `#settings-app-version`). Isso permite confirmar visualmente na barra de topo do celular (`vX.Y.Z`) que o novo Service Worker e o binário Rust assumiram.
+> 2. **Ordem Estrita `format` ➔ `--build-pwa` ➔ `--build-pwa --check`:** O Service Worker (`sw.js`) valida o SHA-256 de todos os assets listados em `sw-precache.js` durante a instalação. Rodar `npm run format` (Prettier) *depois* de gerar `sw-precache.js` altera bytes de `.js` e aborta a atualização do PWA no celular com `Asset PWA de outra build.`. **Sempre** rode `npm run format` antes de `./target/release/asbuildo-server --build-pwa`. O empacotador `scripts/build-vps-package.py` trava automaticamente caso `--build-pwa --check`, o binário `musl` ou a paridade quádrupla de versão falhem.
+> 3. **Extração com `tar -mxzf` na VPS (Cache `mtime=0` do Docker BuildKit):** O pacote gerado por `build-vps-package.py` grava `mtime=0` (`1970-01-01`) para reprodutibilidade determinística. **Sempre** extraia com `tar -mxzf` para atualizar os timestamps no host antes do `docker compose up -d --build`.
 > 4. **Revalidação HTTP (`Cache-Control: no-cache`) + `ASBUILDO_VPS_SSH`:** O servidor envia `Cache-Control: no-cache` nos estáticos para impedir cache heurístico do navegador sobre `sw.js`/`sw-precache.js`. No PC Windows (`gbp360`), mantenha `ASBUILDO_VPS_SSH=root@198.199.65.103` no `.env` local para o atalho `start-asbuildo.bat` abrir o túnel sem split-brain.
 
 ```powershell
-# 1. Atualizar versão (package.json + js/domain/appVersion.js + index.html), formatar e gerar manifesto PWA íntegro
+# 1. Atualizar versão (Cargo.toml + package.json + js/domain/appVersion.js + index.html), formatar e compilar binários Rust
 cd C:\Users\danie\asbuildo
 npm run format
-npm run pwa:build
-npm run pwa:check
+cargo fmt --all
+cargo build --release -p asbuildo-server
+$env:PATH = "C:\Users\danie\.zig\zig-windows-x86_64-0.13.0;$env:PATH"
+cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl
+
+# 2. Gerar e validar sw-precache.js + qualidade estática
+.\target\release\asbuildo-server.exe --build-pwa
+.\target\release\asbuildo-server.exe --build-pwa --check
 npm run lint
 npm run typecheck
 
-# 2. Gerar pacote determinístico (valida automaticamente versão + integridade do sw-precache.js)
+# 3. Gerar pacote determinístico (inclui binário ELF musl estático + assets PWA verificados)
 npm run vps:pack
 
-# 3. Transferir para a VPS, extrair com -m (atualiza mtime para o Docker BuildKit) e reconstruir o container
+# 4. Transferir para a VPS, extrair com -m (atualiza mtime para o Docker BuildKit) e reconstruir o container alpine:3.20
 scp deploy\packages\asbuildo-vps-latest.tar.gz root@198.199.65.103:/opt/asbuildo/package.tar.gz
 ssh root@198.199.65.103 "cd /opt/asbuildo && tar -mxzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"
 
-# 4. Validar saúde criptográfica, versão ativa e status do container
+# 5. Validar saúde criptográfica, versão ativa e status do container
 ssh root@198.199.65.103 "docker ps -f name=asbuildo-server && curl -s -i https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health"
 ```

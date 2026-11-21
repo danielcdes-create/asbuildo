@@ -96,6 +96,104 @@ export const WIDTH_SPREAD_WARN_MM = 10;
 
 const KINDS = new Set(['cabinet', 'curtain', 'ceiling', 'generic']);
 
+const ZONE_OPENING_KIND_LABELS = Object.freeze({
+  door: 'Porta',
+  window: 'Janela',
+  niche: 'Nicho',
+  curtain: 'Cortina/persiana',
+  sink: 'Pia/tanque',
+  counter: 'Bancada',
+  outlet: 'Tomada',
+  switch: 'Interruptor',
+  water_point: 'Ponto hidráulico',
+  gas_point: 'Ponto de gás',
+  drain: 'Esgoto/ralo',
+  ac_unit: 'Ar-condicionado',
+  electrical_panel: 'Quadro elétrico',
+  shaft: 'Shaft',
+  pillar: 'Pilar',
+  beam: 'Viga',
+});
+
+/**
+ * Converte IDs internos (`prow_1`, `proo_window_1`, `pro_wall_1_ceiling_drop_depth`, etc.)
+ * em rótulos legíveis para relatórios e avisos de intervenções (F-04).
+ * @param {string|null|undefined} rawId
+ * @returns {string}
+ */
+export function humanizeZoneRefId(rawId) {
+  const id = typeof rawId === 'string' ? rawId.trim() : '';
+  if (!id) return '';
+  if (id === 'pro_ceiling_height_default' || id === 'ceiling_height') return 'Pé-direito padrão';
+  const prow = id.match(/^prow_(\d+)$/);
+  if (prow) return `Parede ${prow[1]}`;
+  const proo = id.match(/^proo_([a-z_]+)_(\d+)$/);
+  if (proo) {
+    const kind = ZONE_OPENING_KIND_LABELS[proo[1]] || proo[1].replace(/_/g, ' ');
+    return `${kind} ${proo[2]}`;
+  }
+  const proWallDrop = id.match(/^pro_wall_(\d+)_ceiling_drop_([a-z0-9_]+)$/);
+  if (proWallDrop) {
+    const subMap = {
+      depth: 'queda do gesso',
+      projection: 'profundidade do gesso',
+      start: 'início do gesso',
+      end: 'fim do gesso',
+    };
+    const sub =
+      subMap[/** @type {keyof typeof subMap} */ (proWallDrop[2])] ||
+      proWallDrop[2].replace(/^underside_corner_(\d+)$/, 'canto inferior $1').replace(/_/g, ' ');
+    return `${sub} (Parede ${proWallDrop[1]})`;
+  }
+  const proWallField = id.match(/^pro_wall_(\d+)_([a-z0-9_]+)$/);
+  if (proWallField) {
+    const fieldMap = {
+      length: 'comprimento',
+      height: 'pé-direito',
+      baseboard_height: 'altura do rodapé',
+      plumb_delta: 'desaprumo',
+      plumb_height: 'altura de prumo',
+    };
+    const field =
+      fieldMap[/** @type {keyof typeof fieldMap} */ (proWallField[2])] ||
+      proWallField[2].replace(/_/g, ' ');
+    return `Parede ${proWallField[1]} (${field})`;
+  }
+  const proOpeningField = id.match(
+    /^pro_(door|window|niche|curtain|sink|counter|outlet|switch|water_point|gas_point|drain|ac_unit|electrical_panel|shaft|pillar|beam)_(\d+)(?:_([a-z0-9_]+))?$/
+  );
+  if (proOpeningField) {
+    const kind = ZONE_OPENING_KIND_LABELS[proOpeningField[1]] || proOpeningField[1];
+    const sub = proOpeningField[3];
+    if (!sub) return `${kind} ${proOpeningField[2]}`;
+    const subMap = {
+      sill: 'peitoril',
+      sill_height: 'peitoril',
+      opening_height: 'altura do vão',
+      height: 'altura',
+      opening_width: 'largura do vão',
+      width: 'largura',
+      offset: 'posição desde o canto',
+      top_gap: 'topo até teto/gesso',
+      depth_clearance: 'folga de profundidade',
+      thickness: 'espessura',
+    };
+    const subLabel = subMap[/** @type {keyof typeof subMap} */ (sub)] || sub.replace(/_/g, ' ');
+    return `${subLabel} (${kind} ${proOpeningField[2]})`;
+  }
+  const classicWall = id.match(/^wall_(\d+)_length$/);
+  if (classicWall) return `Parede ${classicWall[1]} (comprimento)`;
+  const classicOutlet = id.match(/^outlet_(\d+)_height$/);
+  if (classicOutlet) return `Tomada ${classicOutlet[1]} (altura)`;
+  const classicPlumb = id.match(/^wall_plumb_(\d+)/);
+  if (classicPlumb) return `Desaprumo ${classicPlumb[1]}`;
+  const classicFloor = id.match(/^floor_level_(\d+)/);
+  if (classicFloor) return `Par de piso ${classicFloor[1]}`;
+  const pan = id.match(/^pan_(\d+)$/);
+  if (pan) return `Pano de forro ${pan[1]}`;
+  return id;
+}
+
 /**
  * @param {unknown} n
  * @param {number} [fallback=0]
@@ -701,8 +799,8 @@ export function computeZoneFit(session, zone, opts = {}) {
       severity: 'warn',
       message:
         kind === 'curtain'
-          ? 'Persiana/cortina no Profissional exige vão-anfitrião (hostOpeningId) — sem âncora a intervenção fica incompleta.'
-          : 'Armário/rebaixo no Profissional exige parede-anfitriã (hostFaceId) — sem âncora a intervenção fica incompleta.',
+          ? 'Persiana/cortina exige um vão-anfitrião selecionado — sem âncora a intervenção fica incompleta.'
+          : 'Armário/rebaixo exige uma parede-anfitriã selecionada — sem âncora a intervenção fica incompleta.',
     });
   }
   if (
@@ -1113,12 +1211,14 @@ export function computeZoneFit(session, zone, opts = {}) {
         : null;
   for (const oid of obstacleIds) {
     const m = measures[oid];
+    const oidLabel =
+      (typeof m?.customLabel === 'string' && m.customLabel.trim()) || humanizeZoneRefId(oid);
     const val = measureSafeMm(m) ?? (typeof m?.asBuiltMm === 'number' ? m.asBuiltMm : null);
     if (val == null) {
       warnings.push({
         code: 'obstacle_no_data',
         severity: 'info',
-        message: `Obstáculo [${oid}] sem medida numérica — confira no local.`,
+        message: `Obstáculo (${oidLabel}) sem medida numérica — confira no local.`,
       });
       continue;
     }
@@ -1127,13 +1227,13 @@ export function computeZoneFit(session, zone, opts = {}) {
       warnings.push({
         code: 'obstacle_in_zone',
         severity: 'warn',
-        message: `Obstáculo [${oid}] com cota ${val} mm na faixa da zona — prever recorte/desvio.`,
+        message: `Obstáculo (${oidLabel}) com cota ${val} mm na faixa da zona — prever recorte/desvio.`,
       });
     } else if (zoneHMax == null) {
       warnings.push({
         code: 'obstacle_listed',
         severity: 'info',
-        message: `Obstáculo [${oid}] listado na zona (cota ${val} mm).`,
+        message: `Obstáculo (${oidLabel}) listado na zona (cota ${val} mm).`,
       });
     }
     // ac_unit / beam na faixa do trilho (cortina)
@@ -1141,7 +1241,7 @@ export function computeZoneFit(session, zone, opts = {}) {
       warnings.push({
         code: 'curtain_track_obstacle',
         severity: 'warn',
-        message: `Possível obstáculo na faixa do trilho: [${oid}].`,
+        message: `Possível obstáculo na faixa do trilho: ${oidLabel}.`,
       });
     }
   }
@@ -1227,11 +1327,11 @@ export function formatZoneReport(zone, fit, fmt) {
   ];
   if (fit.host) {
     const bits = [];
-    if (fit.host.hostFaceId) bits.push(`face ${fit.host.hostFaceId}`);
-    if (fit.host.hostOpeningId) bits.push(`vão ${fit.host.hostOpeningId}`);
-    if (fit.host.sillId) bits.push(`peitoril ${fit.host.sillId}`);
-    if (fit.host.lintelId) bits.push(`verga ${fit.host.lintelId}`);
-    if (fit.host.dropId) bits.push(`rebaixo ${fit.host.dropId}`);
+    if (fit.host.hostFaceId) bits.push(humanizeZoneRefId(fit.host.hostFaceId));
+    if (fit.host.hostOpeningId) bits.push(`vão: ${humanizeZoneRefId(fit.host.hostOpeningId)}`);
+    if (fit.host.sillId) bits.push(`peitoril: ${humanizeZoneRefId(fit.host.sillId)}`);
+    if (fit.host.lintelId) bits.push(`verga: ${humanizeZoneRefId(fit.host.lintelId)}`);
+    if (fit.host.dropId) bits.push(`rebaixo: ${humanizeZoneRefId(fit.host.dropId)}`);
     if (bits.length) lines.push(`  Envelope: ${bits.join(' · ')}`);
     if (fit.host.freeHeightMm != null) {
       const originLabel =

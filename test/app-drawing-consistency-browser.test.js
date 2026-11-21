@@ -80,8 +80,31 @@ test('ordem da revisão, temas isolados e cotas afastadas em retângulos e L nos
         const pts = [...room.points].map((p) => ({ x: p.x, y: p.y }));
         const labels = [...root.querySelectorAll('.fp-label')];
         const clear = labels.every((el, i) => {
-          const b = el.getBBox(),
-            a = pts[i],
+          const raw = el.getBBox();
+          const m = el.transform?.baseVal?.consolidate?.()?.matrix;
+          let b = raw;
+          if (m) {
+            const corners = [
+              [raw.x, raw.y],
+              [raw.x + raw.width, raw.y],
+              [raw.x, raw.y + raw.height],
+              [raw.x + raw.width, raw.y + raw.height],
+            ].map(([px, py]) => ({
+              x: m.a * px + m.c * py + m.e,
+              y: m.b * px + m.d * py + m.f,
+            }));
+            const xs = corners.map((p) => p.x);
+            const ys = corners.map((p) => p.y);
+            const minX = Math.min(...xs);
+            const minY = Math.min(...ys);
+            b = {
+              x: minX,
+              y: minY,
+              width: Math.max(...xs) - minX,
+              height: Math.max(...ys) - minY,
+            };
+          }
+          const a = pts[i],
             c = pts[(i + 1) % pts.length];
           return Math.abs(a.y - c.y) < 0.1
             ? b.y + b.height < a.y - 2 || b.y > a.y + 2

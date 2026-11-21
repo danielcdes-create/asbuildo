@@ -1,4 +1,4 @@
-"""Build a clean, byte-for-byte deterministic source deployment package for Asbuildo VPS deployment.
+"""Build a clean, byte-for-byte deterministic deployment package for Asbuildo VPS deployment (Rust static musl runtime).
 Does not include .env, credentials, tests, dev-only scripts or node_modules.
 """
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,18 +14,7 @@ import re
 import subprocess
 import tarfile
 
-RUNTIME_SCRIPTS = {
-    'check-health.mjs',
-    'dev-server.mjs',
-    'ensure-mongo.mjs',
-    'measurement-assets.mjs',
-    'measurement-media-chunks.mjs',
-    'measurement-photo-jobs.mjs',
-    'mongo-client.mjs',
-    'mongo-documents.mjs',
-    'mongo-store.mjs',
-    'sync-store.mjs',
-}
+MUSL_BIN_REL = Path('target/x86_64-unknown-linux-musl/release/asbuildo-server')
 
 
 def _verify_release_gates(root: Path) -> str:
@@ -32,6 +22,14 @@ def _verify_release_gates(root: Path) -> str:
     pkg_version = str(pkg.get('version') or '').strip()
     if not pkg_version:
         raise ValueError('package.json version is empty.')
+
+    cargo_toml = (root / 'Cargo.toml').read_text(encoding='utf-8')
+    cargo_match = re.search(r'^version\s*=\s*"([^"]+)"', cargo_toml, flags=re.MULTILINE)
+    cargo_version = cargo_match.group(1).strip() if cargo_match else ''
+    if cargo_version != pkg_version:
+        raise ValueError(
+            f'Version mismatch: package.json={pkg_version!r} vs Cargo.toml={cargo_version!r}'
+        )
 
     app_ver_src = (root / 'js' / 'domain' / 'appVersion.js').read_text(encoding='utf-8')
     match = re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)['\"]", app_ver_src)
@@ -43,13 +41,29 @@ def _verify_release_gates(root: Path) -> str:
 
     index_html = (root / 'index.html').read_text(encoding='utf-8')
     expected_badge = f'v{pkg_version}'
-    if f'id="topbar-app-version"' not in index_html or expected_badge not in index_html:
+    if 'id="topbar-app-version"' not in index_html or expected_badge not in index_html:
         raise ValueError(
             f'index.html #topbar-app-version does not contain {expected_badge!r}. Update index.html before packing.'
         )
 
+    musl_bin = root / MUSL_BIN_REL
+    if not musl_bin.is_file():
+        raise FileNotFoundError(
+            f'Missing static Linux musl binary at {MUSL_BIN_REL.as_posix()}. '
+            'Run `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` first.'
+        )
+
+    host_bin_win = root / 'target' / 'release' / 'asbuildo-server.exe'
+    host_bin_unix = root / 'target' / 'release' / 'asbuildo-server'
+    if host_bin_win.is_file():
+        pwa_cmd = [str(host_bin_win), '--build-pwa', '--check']
+    elif host_bin_unix.is_file():
+        pwa_cmd = [str(host_bin_unix), '--build-pwa', '--check']
+    else:
+        pwa_cmd = ['node', 'scripts/build-pwa.mjs', '--check']
+
     pwa_check = subprocess.run(
-        ['node', 'scripts/build-pwa.mjs', '--check'],
+        pwa_cmd,
         cwd=root,
         capture_output=True,
         text=True,
@@ -58,7 +72,7 @@ def _verify_release_gates(root: Path) -> str:
     if pwa_check.returncode != 0:
         detail = (pwa_check.stderr or pwa_check.stdout or '').strip()
         raise RuntimeError(
-            f'PWA precache manifest check failed ({detail}). Run `npm run format && npm run pwa:build` first.'
+            f'PWA precache manifest check failed ({detail}). Run `npm run format && .\\target\\release\\asbuildo-server.exe --build-pwa` first.'
         )
     return pkg_version
 
@@ -68,8 +82,6 @@ def build_package(output: Path, *, force: bool = False) -> dict:
     version = _verify_release_gates(root)
 
     top_files = [
-        'package.json',
-        'package-lock.json',
         'index.html',
         'manifest.webmanifest',
         'asbuildo.ico',
@@ -81,6 +93,7 @@ def build_package(output: Path, *, force: bool = False) -> dict:
     ]
 
     entries = [root / f for f in top_files if (root / f).is_file()]
+    entries.append(root / MUSL_BIN_REL)
 
     for d in ('css', 'js', 'assets'):
         for path in (root / d).rglob('*'):
@@ -88,12 +101,6 @@ def build_package(output: Path, *, force: bool = False) -> dict:
                 if path.suffix in {'.pyc', '.pyo', '.swp'} or '__pycache__' in path.parts:
                     continue
                 entries.append(path)
-
-    for script_name in sorted(RUNTIME_SCRIPTS):
-        script_path = root / 'scripts' / script_name
-        if not script_path.is_file():
-            raise FileNotFoundError(f'Missing required runtime script: scripts/{script_name}')
-        entries.append(script_path)
 
     entries = sorted(set(entries), key=lambda p: p.relative_to(root).as_posix())
 
@@ -122,10 +129,8 @@ def build_package(output: Path, *, force: bool = False) -> dict:
                         info.gid = 0
                         info.uname = ''
                         info.gname = ''
-                        info.mode = 0o644
+                        info.mode = 0o755 if arcname == MUSL_BIN_REL.as_posix() else 0o644
                         total_bytes += len(data)
-                        import io
-
                         archive.addfile(info, io.BytesIO(data))
         os.replace(temp_output, output)
     finally:
@@ -138,6 +143,7 @@ def build_package(output: Path, *, force: bool = False) -> dict:
     return {
         'path': str(output.resolve()),
         'version': version,
+        'runtime': 'rust-x86_64-unknown-linux-musl',
         'files': len(entries),
         'uncompressed_bytes': total_bytes,
         'package_bytes': output.stat().st_size,

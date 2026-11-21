@@ -635,6 +635,7 @@ function renderTurnPicker(ctx, wallItemId) {
     'Percorra no sentido anti-horário (como no croqui). “À esquerda/direita” é olhando no sentido em que você está medindo. Se o cômodo não fecha (U, L, cozinha integrada à sala), toque <strong>Acaba aqui — ambiente aberto</strong> — o vão até a entrada não é parede.'
   );
   return `<div class="pro-picker pro-turn-picker" role="group" aria-labelledby="pro-picker-heading">
+    ${wallStepperHtml(ctx, wallItemId)}
     <div class="heading-with-info">
       <h4 id="pro-picker-heading" tabindex="-1">${ctx.walk.wallSegments.some((segment) => segment.id === wallItemId) ? `Parede ${order} medida. O que vem agora?` : `Parede ${order} · coleta em andamento`}</h4>
       ${turnTip.btn}
@@ -745,6 +746,68 @@ function defaultCeilingHeightHtml(ctx) {
 }
 
 /**
+ * Barra rápida sempre visível para o Pé-direito padrão no topo de `2 · Medir` (F-03),
+ * sem depender de abrir `<details id="pro-room-summary">`.
+ * @param {ProGuideViewCtx} ctx
+ */
+function quickCeilingBarHtml(ctx) {
+  const { session, fmt, escapeHtml } = ctx;
+  const locale = session?.settings?.locale;
+  const mm = session.measures[PRO_GLOBAL_CEILING_HEIGHT_ID]?.asBuiltMm ?? null;
+  const label = systemText('Pé-direito padrão', locale);
+  if (mm == null) {
+    return `<div class="pro-ceiling-quick-bar is-pending" id="pro-ceiling-quick-bar">
+      <div class="pro-ceiling-quick-copy">
+        <strong>${escapeHtml(label)}</strong>
+        <span class="measure-pending">${escapeHtml(systemText('Não definido — necessário para elevações', locale))}</span>
+      </div>
+      <button type="button" class="secondary pro-ceiling-quick-btn" data-ceiling-quick-id="${PRO_GLOBAL_CEILING_HEIGHT_ID}">${escapeHtml(systemText('Definir agora', locale))}</button>
+    </div>`;
+  }
+  return `<div class="pro-ceiling-quick-bar" id="pro-ceiling-quick-bar">
+    <div class="pro-ceiling-quick-copy">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(fmt(mm))}</strong>
+    </div>
+    <button type="button" class="secondary pro-ceiling-quick-btn" data-ceiling-quick-id="${PRO_GLOBAL_CEILING_HEIGHT_ID}">${escapeHtml(systemText('Editar', locale))}</button>
+  </div>`;
+}
+
+/**
+ * Stepper horizontal persistente de paredes (`P1..Pn` + `+ Parede`) em `renderMain`
+ * e `renderTurnPicker`, eliminando a armadilha de contexto (F-07).
+ * @param {ProGuideViewCtx} ctx
+ * @param {string|null} [activeWallId]
+ */
+function wallStepperHtml(ctx, activeWallId = null) {
+  const { session, fmt, escapeHtml } = ctx;
+  const locale = session?.settings?.locale;
+  const walls = /** @type {import('../domain/proSequence.js').ProWallItem[]} */ (
+    (session.proSequence || []).filter((it) => it.kind === 'wall')
+  );
+  if (!walls.length) return '';
+  const finished = Boolean(session.proSequenceClosed || session.proSequenceOpen);
+  const summaryChip = activeWallId
+    ? `<button type="button" class="pro-wall-chip" data-pro-summary>${escapeHtml(systemText('Visão geral', locale))}</button>`
+    : '';
+  const wallChips = walls
+    .map((w) => {
+      const mm = session.measures[w.lengthMeasureId]?.asBuiltMm ?? null;
+      const isCurrent = activeWallId === w.id;
+      const valText = mm != null ? ` · ${escapeHtml(fmt(mm))}` : '';
+      if (activeWallId) {
+        return `<button type="button" class="pro-wall-chip${isCurrent ? ' is-active' : ''}" data-wall-chip-id="${escapeHtml(w.id)}"${isCurrent ? ' aria-current="step"' : ''}>P${w.order}${valText}</button>`;
+      }
+      return `<button type="button" class="pro-wall-chip" data-pro-jump="pro-wall-${w.order}">P${w.order}${valText}</button>`;
+    })
+    .join('');
+  const addChip = !finished
+    ? `<button type="button" class="pro-wall-chip pro-wall-chip-add" data-pro-coach-add-wall>+ ${escapeHtml(systemText('Parede', locale))} ${walls.length + 1}</button>`
+    : '';
+  return `<nav class="pro-wall-stepper" aria-label="${escapeHtml(systemText('Paredes do ambiente', locale))}">${summaryChip}${wallChips}${addChip}</nav>`;
+}
+
+/**
  * Faixa "próximo passo" — o percurso precisa mandar, não a lista de extras.
  * @param {ProGuideViewCtx} ctx
  */
@@ -840,7 +903,8 @@ function renderMain(ctx) {
     'Inicie o percurso no batente interno da porta de entrada, em sentido anti-horário. Para medir cada parede, olhe de frente pelo interior: zero no canto inferior esquerdo. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
   );
 
-  return `${journeyHtml(ctx)}${coachHtml(ctx)}
+  return `${coachHtml(ctx)}
+  ${quickCeilingBarHtml(ctx)}
   <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
   ${drawingLegendHtml(session?.settings?.locale)}
   ${sharedSurfacesHtml(ctx)}
@@ -850,6 +914,7 @@ function renderMain(ctx) {
     ${pathTip.btn}
   </div>
   ${pathTip.panel}
+  ${wallStepperHtml(ctx, null)}
   ${walls.length > 1 ? `<div class="pro-wall-navigation"><label for="pro-wall-select">Ir para uma parede</label><select id="pro-wall-select"><option value="">Selecione a parede…</option>${walls.map((wall) => `<option value="pro-wall-${wall.order}">Parede ${wall.order} · ${ctx.escapeHtml(fmtOrPending(session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null, ctx.fmt))}</option>`).join('')}</select></div>` : ''}
   <ul class="pro-timeline">${rows}</ul>${handoffHtml(ctx)}`;
 }
@@ -943,9 +1008,21 @@ function wire(ctx, host) {
     jumpTo(select.value);
     select.value = '';
   });
-  host
-    .querySelector('[data-pro-summary]')
-    ?.addEventListener('click', () => ctx.onCancelPendingAction());
+  host.querySelectorAll('[data-pro-summary]').forEach((el) => {
+    el.addEventListener('click', () => ctx.onCancelPendingAction());
+  });
+  host.querySelectorAll('[data-wall-chip-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const wallId = el.getAttribute('data-wall-chip-id');
+      if (wallId) ctx.onEditTurn(wallId);
+    });
+  });
+  host.querySelectorAll('[data-ceiling-quick-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-ceiling-quick-id');
+      if (id) ctx.onEditField(id);
+    });
+  });
   host.querySelectorAll('[data-elevation-element], [data-resume-element]').forEach((el) => {
     const open = () => {
       const id =
@@ -1139,18 +1216,6 @@ function measureFieldsHtml(ctx, ids) {
       })
       .join('') +
     '</div>'
-  );
-}
-
-/** @param {ProGuideViewCtx} ctx */
-function journeyHtml(ctx) {
-  const finished = ctx.session.proSequenceClosed || ctx.session.proSequenceOpen;
-  return (
-    '<nav class="pro-journey" aria-label="Etapas do levantamento"><button type="button" class="pro-journey-step" data-pro-jump="pro-room-summary">1 · Referência do ambiente</button><button type="button" class="pro-journey-step" data-pro-jump="pro-percurso-heading"' +
-    (!finished ? ' aria-current="step"' : '') +
-    '>2 · Paredes e elementos</button><button type="button" class="pro-journey-step" data-pro-jump="pro-handoff-heading"' +
-    (finished ? ' aria-current="step"' : '') +
-    '>3 · Conferir e preparar entrega</button></nav>'
   );
 }
 

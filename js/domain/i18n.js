@@ -916,6 +916,34 @@ const STATIC_STRINGS = {
     'pt-BR': 'Agrupamento do imóvel',
     'en-US': 'Property grouping',
   },
+  'aria.librarySearch': {
+    'pt-BR': 'Buscar obra ou cômodo',
+    'en-US': 'Search property or room',
+  },
+  'aria.libraryStageFilter': {
+    'pt-BR': 'Filtrar por etapa',
+    'en-US': 'Filter by stage',
+  },
+  'aria.reviewKpiSummary': {
+    'pt-BR': 'Resumo executivo do levantamento',
+    'en-US': 'Executive survey summary',
+  },
+  'aria.reviewFilterStatus': {
+    'pt-BR': 'Filtrar medidas por situação',
+    'en-US': 'Filter measurements by status',
+  },
+  'aria.reviewFilterWall': {
+    'pt-BR': 'Filtrar por parede',
+    'en-US': 'Filter by wall',
+  },
+  'aria.reviewSearchMeasures': {
+    'pt-BR': 'Buscar na tabela de medidas',
+    'en-US': 'Search measurements table',
+  },
+  'help.firstProject': {
+    'pt-BR': 'Ajuda: Primeiro projeto',
+    'en-US': 'Help: First project',
+  },
   'aria.guideModeToggle': {
     'pt-BR': 'Modo de captura',
     'en-US': 'Capture mode',
@@ -2037,7 +2065,10 @@ export function formatGuideProgress(stats, locale) {
   if (recollect > 0) {
     parts.push(t('guide.progress.recollect', locale, { recollect: String(recollect) }));
   }
-  parts.push(t('guide.progress.profile', locale, { profileId: stats.profileId || '—' }));
+  const rawPid = stats.profileId || '—';
+  const profileKey = `profiles.profile.${rawPid}.label`;
+  const profileLabel = UI_STRINGS[profileKey] ? t(profileKey, locale) : rawPid;
+  parts.push(t('guide.progress.profile', locale, { profileId: profileLabel }));
   return parts.join(' · ');
 }
 

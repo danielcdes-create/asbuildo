@@ -58,7 +58,10 @@ describe('/api/health (OPS-01)', () => {
       assert.equal(body.ok, true);
       assert.equal(body.signature, computeHealthSignature(APP_NAME, APP_VERSION));
       assert.equal(validateHealthPayload(body), true);
-      assert.deepEqual(body, buildHealthPayload());
+      assert.deepEqual(
+        body,
+        buildHealthPayload(APP_VERSION, { syncAuthRequired: Boolean(body.syncAuthRequired) })
+      );
       assert.equal(CLIENT_APP_VERSION, APP_VERSION);
 
       const htmlRes = await fetch(`${origin}/index.html`);

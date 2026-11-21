@@ -1,0 +1,258 @@
+// @ts-check
+/**
+ * Hash Router + History API (F-05): sincroniza o estado de navegação da SPA
+ * com location.hash sem recarregar a página nem perder dados offline:
+ *   #/projects
+ *   #/settings
+ *   #/room/:id/scope
+ *   #/room/:id/measure
+ *   #/room/:id/measure/:stepId
+ *   #/room/:id/review/:tab
+ *
+ * Também intercepta o botão Voltar (popstate) para fechar modais abertos
+ * antes de recuar de subvista ou de estágio.
+ */
+
+import { closeActiveAppModal, hasActiveAppModal } from '../../ui/appModal.js';
+import { activeReviewGroup, normalizeReviewGroup } from '../../ui/reviewGroups.js';
+
+/**
+ * @typedef {{
+ *   view: 'projects'|'settings'|'room',
+ *   roomId?: string,
+ *   stage?: 'scope'|'measure'|'review',
+ *   stepId?: string|null,
+ *   reviewTab?: 'check'|'drawings'|'measures'|'export',
+ * }} RouteState
+ */
+
+/**
+ * Interpreta um hash de URL em RouteState estruturado.
+ * @param {string|null|undefined} rawHash
+ * @returns {RouteState|null}
+ */
+export function parseAppHash(rawHash) {
+  const clean = String(rawHash || '')
+    .trim()
+    .replace(/^#/, '');
+  if (!clean || clean === '/') return null;
+  const pathPart = clean.split('?')[0];
+  const segs = pathPart
+    .split('/')
+    .filter(Boolean)
+    .map((s) => {
+      try {
+        return decodeURIComponent(s);
+      } catch {
+        return s;
+      }
+    });
+
+  if (segs[0] === 'projects') {
+    return { view: 'projects' };
+  }
+  if (segs[0] === 'settings') {
+    return { view: 'settings' };
+  }
+  if (segs[0] === 'room' && segs[1]) {
+    const roomId = segs[1];
+    const stageRaw = segs[2] || 'scope';
+    if (stageRaw === 'measure') {
+      return {
+        view: 'room',
+        roomId,
+        stage: 'measure',
+        stepId: segs[3] || null,
+      };
+    }
+    if (stageRaw === 'review') {
+      return {
+        view: 'room',
+        roomId,
+        stage: 'review',
+        reviewTab: normalizeReviewGroup(segs[3] || 'check'),
+      };
+    }
+    return {
+      view: 'room',
+      roomId,
+      stage: 'scope',
+    };
+  }
+  return null;
+}
+
+/**
+ * Gera o hash canônico para o estado atual.
+ * @param {RouteState} state
+ * @returns {string}
+ */
+export function formatAppHash(state) {
+  if (state.view === 'projects') return '#/projects';
+  if (state.view === 'settings') return '#/settings';
+  const id = encodeURIComponent(state.roomId || 'active');
+  if (state.stage === 'measure') {
+    if (state.stepId) {
+      return `#/room/${id}/measure/${encodeURIComponent(state.stepId)}`;
+    }
+    return `#/room/${id}/measure`;
+  }
+  if (state.stage === 'review') {
+    const tab = normalizeReviewGroup(state.reviewTab || 'check');
+    return `#/room/${id}/review/${tab}`;
+  }
+  return `#/room/${id}/scope`;
+}
+
+/**
+ * Liga o roteador bidirecional ao shell DOM.
+ * @param {{
+ *   $: (id: string) => HTMLElement|null,
+ *   getSession: () => import('../../domain/session.js').Session,
+ *   store: import('../store.js').AppStore,
+ *   isHomeOpen: () => boolean,
+ *   isSettingsOpen: () => boolean,
+ *   openHomeView: () => void,
+ *   closeHomeView: () => void,
+ *   openSettingsPanel: () => void,
+ *   closeSettingsPanel: () => void,
+ *   onStageTabDom: (target: 'intake'|'guided_measure'|'review') => void,
+ *   openRoomById?: (id: string) => boolean,
+ *   openGuideAtStepId?: (stepId: string) => void,
+ *   backToGuideMenu?: () => void,
+ *   setReviewTab?: (tab: string) => void,
+ *   closeOpenShellOverlays?: () => boolean,
+ * }} deps
+ */
+export function createHashRouter(deps) {
+  if (typeof window === 'undefined' || !window.history || !window.location) {
+    return {
+      syncHashFromState: () => {},
+      applyCurrentHash: () => false,
+    };
+  }
+
+  let suppressSync = false;
+  let initialized = false;
+
+  function computeCurrentRoute() {
+    if (deps.isSettingsOpen()) return /** @type {RouteState} */ ({ view: 'settings' });
+    if (deps.isHomeOpen()) return /** @type {RouteState} */ ({ view: 'projects' });
+    const session = deps.getSession();
+    const roomId = session?.id || 'active';
+    if (session?.stage === 'guided_measure') {
+      const state = deps.store.getState();
+      const inStep = state.guideListSubview === 'form' && session.currentStepId;
+      return /** @type {RouteState} */ ({
+        view: 'room',
+        roomId,
+        stage: 'measure',
+        stepId: inStep ? session.currentStepId : null,
+      });
+    }
+    if (session?.stage === 'review') {
+      const reviewPanel = deps.$('panel-review');
+      return /** @type {RouteState} */ ({
+        view: 'room',
+        roomId,
+        stage: 'review',
+        reviewTab: activeReviewGroup(reviewPanel),
+      });
+    }
+    return /** @type {RouteState} */ ({
+      view: 'room',
+      roomId,
+      stage: 'scope',
+    });
+  }
+
+  /**
+   * @param {{ replace?: boolean }} [opts]
+   */
+  function syncHashFromState(opts = {}) {
+    if (suppressSync) return;
+    const targetHash = formatAppHash(computeCurrentRoute());
+    const currentHash = window.location.hash || '';
+    if (currentHash === targetHash) return;
+    try {
+      if (!initialized || opts.replace) {
+        window.history.replaceState(null, '', targetHash);
+      } else {
+        window.history.pushState(null, '', targetHash);
+      }
+      initialized = true;
+    } catch {
+      /* file:// or restricted history */
+    }
+  }
+
+  function applyRoute(route) {
+    if (!route) return false;
+    suppressSync = true;
+    try {
+      if (route.view === 'settings') {
+        if (!deps.isSettingsOpen()) deps.openSettingsPanel();
+        return true;
+      }
+      if (deps.isSettingsOpen()) deps.closeSettingsPanel();
+
+      if (route.view === 'projects') {
+        if (!deps.isHomeOpen()) deps.openHomeView();
+        return true;
+      }
+      if (deps.isHomeOpen()) deps.closeHomeView();
+
+      if (route.roomId && route.roomId !== deps.getSession()?.id) {
+        deps.openRoomById?.(route.roomId);
+      }
+
+      if (route.stage === 'scope') {
+        deps.onStageTabDom('intake');
+      } else if (route.stage === 'measure') {
+        deps.onStageTabDom('guided_measure');
+        if (route.stepId) {
+          deps.openGuideAtStepId?.(route.stepId);
+        } else if (deps.store.getState().guideListSubview === 'form') {
+          deps.backToGuideMenu?.();
+        }
+      } else if (route.stage === 'review') {
+        deps.onStageTabDom('review');
+        if (route.reviewTab) deps.setReviewTab?.(route.reviewTab);
+      }
+      return true;
+    } finally {
+      suppressSync = false;
+      syncHashFromState({ replace: true });
+    }
+  }
+
+  function applyCurrentHash() {
+    const parsed = parseAppHash(window.location.hash);
+    if (!parsed) {
+      syncHashFromState({ replace: true });
+      return false;
+    }
+    initialized = true;
+    return applyRoute(parsed);
+  }
+
+  window.addEventListener('popstate', () => {
+    if (hasActiveAppModal() && closeActiveAppModal()) {
+      syncHashFromState({ replace: true });
+      return;
+    }
+    if (deps.closeOpenShellOverlays?.()) {
+      syncHashFromState({ replace: true });
+      return;
+    }
+    const parsed = parseAppHash(window.location.hash);
+    if (parsed) {
+      applyRoute(parsed);
+    }
+  });
+
+  return {
+    syncHashFromState,
+    applyCurrentHash,
+  };
+}

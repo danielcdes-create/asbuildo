@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
 
-test('pendências têm fonte vermelha em coleta, percurso, elementos e revisão', async () => {
+test('semântica de cores F-11: pendências neutras, recoleta/atenção âmbar e medido azul', async () => {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage();
@@ -17,7 +17,9 @@ test('pendências têm fonte vermelha em coleta, percurso, elementos e revisão'
    <div class="step-nav"><button id="map" class="point-state-neutral">3</button></div>
   </main><section id="panel-review">
    <ul id="review-pendencies-list"><li><button id="review">Recoletar</button></li></ul>
-   <ul class="missing-checklist-list"><li><span class="tag tag-recollect">Recoletar</span><span id="checklist" class="checklist-go-title">Parede</span></li>
+   <ul class="missing-checklist-list">
+   <li><span class="tag tag-missing">Pendente</span><span id="missing_checklist" class="checklist-go-title">Pé-direito</span></li>
+   <li><span class="tag tag-recollect">Recoletar</span><span id="checklist" class="checklist-go-title">Parede</span></li>
    <li><span class="tag tag-attention">Atenção</span><span id="recommended" class="checklist-go-title">Diagonal</span></li></ul>
   </section>`);
     await page.addStyleTag({ content: await readFile('css/styles.css', 'utf8') });
@@ -32,15 +34,17 @@ test('pendências têm fonte vermelha em coleta, percurso, elementos e revisão'
           'sink',
           'map',
           'review',
+          'missing_checklist',
           'checklist',
           'recommended',
         ].map((id) => [id, globalThis.getComputedStyle(document.getElementById(id)).color])
       )
     );
     for (const [id, color] of Object.entries(colors)) {
-      if (id === 'measured') assert.equal(color, 'rgb(61, 156, 240)');
-      else if (id === 'recommended') assert.equal(color, 'rgb(240, 180, 41)', id);
-      else assert.equal(color, 'rgb(240, 113, 120)', id);
+      if (id === 'measured') assert.equal(color, 'rgb(74, 163, 245)', id);
+      else if (id === 'recommended' || id === 'checklist')
+        assert.equal(color, 'rgb(240, 180, 41)', id);
+      else assert.equal(color, 'rgb(159, 176, 199)', id);
     }
   } finally {
     await browser.close();

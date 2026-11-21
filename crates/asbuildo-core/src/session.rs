@@ -1,0 +1,1417 @@
+use crate::{
+    geometry::round_tenth_mm,
+    is_forbidden_key,
+    measure_ids::{migrate_measure_ids, resolve_canonical_measure_id},
+    media::{is_local_media_ref, is_stored_image_payload, raster_content_hash},
+    profiles::{create_survey_scope, normalize_survey_scope},
+    DomainError, MAX_STEP_ATTACHMENTS, MAX_WIDE_PHOTOS, SESSION_SCHEMA_VERSION,
+};
+use chrono::{DateTime, Utc};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
+
+pub const SESSION_FILE_FORMAT: &str = "asbuildo-session-v1";
+pub const SESSION_NOTE: &str = "Arquivo de sessão Asbuildo. Importe no app (Abrir arquivo de sessão) para continuar o levantamento. Não é o relatório CAD/BIM — é o estado completo da sessão.";
+
+pub fn is_safe_session_id(id: &str) -> bool {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9._-]{6,80}$").unwrap())
+        .is_match(id)
+}
+
+pub fn clamp_survey_text(raw: Option<&Value>, max_chars: usize) -> String {
+    raw.and_then(Value::as_str)
+        .map(|s| s.trim().chars().take(max_chars).collect())
+        .unwrap_or_default()
+}
+
+pub fn clean_object_deep(val: &Value, depth: usize) -> Value {
+    if depth > 64 {
+        return val.clone();
+    }
+    match val {
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|v| clean_object_deep(v, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                if !is_forbidden_key(k) {
+                    out.insert(k.clone(), clean_object_deep(v, depth + 1));
+                }
+            }
+            Value::Object(out)
+        }
+        _ => val.clone(),
+    }
+}
+
+pub fn strip_embedded_media(val: &Value, depth: usize) -> Value {
+    if depth > 64 {
+        return Value::Null;
+    }
+    match val {
+        Value::String(s) => {
+            let t = s.trim();
+            if t.len() >= 11 && t[..11].eq_ignore_ascii_case("data:image/") || is_local_media_ref(s)
+            {
+                Value::String(String::new())
+            } else {
+                Value::String(s.clone())
+            }
+        }
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|v| strip_embedded_media(v, depth + 1))
+                .collect(),
+        ),
+        Value::Object(map) => {
+            let mut out = Map::new();
+            for (k, v) in map {
+                if !is_forbidden_key(k) {
+                    out.insert(k.clone(), strip_embedded_media(v, depth + 1));
+                }
+            }
+            Value::Object(out)
+        }
+        _ => val.clone(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DeletedMediaItem {
+    pub kind: String,
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step_id: Option<String>,
+}
+
+pub fn normalize_deleted_media(raw: Option<&Value>) -> Vec<DeletedMediaItem> {
+    let Some(arr) = raw.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for item in arr {
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
+        let Some(kind) = obj.get("kind").and_then(Value::as_str) else {
+            continue;
+        };
+        if !matches!(kind, "wide" | "clarified" | "attachment" | "legacyWide") {
+            continue;
+        }
+        let Some(id) = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty() && s.len() <= 500)
+        else {
+            continue;
+        };
+        if kind == "legacyWide" && id != "wide_legacy" {
+            continue;
+        }
+        let step_id = if kind == "attachment" {
+            let Some(st) = obj
+                .get("stepId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty() && s.len() <= 500)
+            else {
+                continue;
+            };
+            Some(resolve_canonical_measure_id(st).to_string())
+        } else {
+            None
+        };
+        let key = format!("{kind}::{id}::{}", step_id.as_deref().unwrap_or(""));
+        if seen.insert(key) {
+            out.push(DeletedMediaItem {
+                kind: kind.to_string(),
+                id: id.to_string(),
+                step_id,
+            });
+        }
+    }
+    out
+}
+
+pub fn apply_deleted_media(session: &Value, extra_deleted: &[DeletedMediaItem]) -> Value {
+    let Some(mut obj) = session.as_object().cloned() else {
+        return session.clone();
+    };
+    let mut combined = normalize_deleted_media(obj.get("mediaTombstones"));
+    let mut seen: HashSet<String> = combined
+        .iter()
+        .map(|d| {
+            format!(
+                "{}::{}::{}",
+                d.kind,
+                d.id,
+                d.step_id.as_deref().unwrap_or("")
+            )
+        })
+        .collect();
+    for item in extra_deleted {
+        let key = format!(
+            "{}::{}::{}",
+            item.kind,
+            item.id,
+            item.step_id.as_deref().unwrap_or("")
+        );
+        if seen.insert(key) {
+            combined.push(item.clone());
+        }
+    }
+    if combined.is_empty() {
+        return Value::Object(obj);
+    }
+
+    let wide_ids: HashSet<&str> = combined
+        .iter()
+        .filter(|d| d.kind == "wide")
+        .map(|d| d.id.as_str())
+        .collect();
+    let clarified_ids: HashSet<&str> = combined
+        .iter()
+        .filter(|d| d.kind == "clarified")
+        .map(|d| d.id.as_str())
+        .collect();
+    let has_legacy_wide = combined.iter().any(|d| d.kind == "legacyWide");
+
+    let mut wide_changed = false;
+    if let Some(arr) = obj.get_mut("widePhotos").and_then(Value::as_array_mut) {
+        let before = arr.len();
+        arr.retain(|p| {
+            let pid = p.get("id").and_then(Value::as_str).unwrap_or("");
+            !wide_ids.contains(pid)
+        });
+        wide_changed = arr.len() != before;
+    }
+
+    if let Some(arr) = obj.get_mut("clarifiedPhotos").and_then(Value::as_array_mut) {
+        arr.retain(|p| {
+            let pid = p.get("id").and_then(Value::as_str).unwrap_or("");
+            !clarified_ids.contains(pid)
+        });
+    }
+
+    if let Some(measures) = obj.get_mut("measures").and_then(Value::as_object_mut) {
+        for del in combined.iter().filter(|d| d.kind == "attachment") {
+            let Some(target_step) = del.step_id.as_deref() else {
+                continue;
+            };
+            for (mkey, mval) in measures.iter_mut() {
+                if resolve_canonical_measure_id(mkey) == target_step {
+                    if let Some(atts) = mval
+                        .as_object_mut()
+                        .and_then(|m| m.get_mut("attachments"))
+                        .and_then(Value::as_array_mut)
+                    {
+                        atts.retain(|a| {
+                            a.get("id").and_then(Value::as_str) != Some(del.id.as_str())
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    if has_legacy_wide || wide_changed {
+        let first_wide = obj
+            .get("widePhotos")
+            .and_then(Value::as_array)
+            .and_then(|a| a.first())
+            .cloned();
+        if let Some(fw) = first_wide {
+            obj.insert(
+                "widePhotoDataUrl".into(),
+                fw.get("dataUrl").cloned().unwrap_or(Value::Null),
+            );
+            obj.insert(
+                "widePhotoName".into(),
+                fw.get("fileName").cloned().unwrap_or(Value::Null),
+            );
+        } else {
+            obj.insert("widePhotoDataUrl".into(), Value::Null);
+            obj.insert("widePhotoName".into(), Value::Null);
+        }
+    }
+
+    obj.insert(
+        "mediaTombstones".into(),
+        serde_json::to_value(&combined).unwrap_or_else(|_| json!([])),
+    );
+    Value::Object(obj)
+}
+
+pub fn session_lists_media_meta(raw: &Value) -> bool {
+    let has_id = |arr: Option<&Vec<Value>>| {
+        arr.is_some_and(|list| {
+            list.iter().any(|item| {
+                item.get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty())
+            })
+        })
+    };
+    if has_id(raw.get("widePhotos").and_then(Value::as_array))
+        || has_id(raw.get("clarifiedPhotos").and_then(Value::as_array))
+    {
+        return true;
+    }
+    if let Some(measures) = raw.get("measures").and_then(Value::as_object) {
+        for m in measures.values() {
+            if has_id(m.get("attachments").and_then(Value::as_array)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+pub fn should_prune_stored_media(raw_session: &Value, prune_media_flag: bool) -> bool {
+    prune_media_flag || session_lists_media_meta(raw_session)
+}
+
+fn restore_photo_bytes_from_prev(
+    inc: &Value,
+    prev_by_id: &BTreeMap<String, Value>,
+    keep_photo_meta: bool,
+) -> Option<Value> {
+    let mut obj = inc.as_object()?.clone();
+    if obj
+        .get("measurementPhotoId")
+        .and_then(Value::as_str)
+        .is_some_and(|s| !s.is_empty())
+    {
+        obj.insert("dataUrl".into(), Value::String(String::new()));
+        return Some(Value::Object(obj));
+    }
+    let id = obj
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let inc_url = obj.get("dataUrl").and_then(Value::as_str).unwrap_or("");
+    let prev_obj = prev_by_id.get(&id).and_then(Value::as_object);
+    let prev_url = prev_obj
+        .and_then(|p| p.get("dataUrl"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    let chosen = if is_stored_image_payload(inc_url) {
+        Some(inc_url.to_string())
+    } else if is_stored_image_payload(prev_url) {
+        Some(prev_url.to_string())
+    } else {
+        None
+    };
+
+    let mut merged = prev_obj.cloned().unwrap_or_default();
+    for (k, v) in obj {
+        merged.insert(k, v);
+    }
+    match chosen {
+        Some(url) => {
+            merged.insert("dataUrl".into(), Value::String(url));
+            Some(Value::Object(merged))
+        }
+        None if keep_photo_meta && !id.is_empty() => {
+            merged.insert("dataUrl".into(), Value::String(String::new()));
+            Some(Value::Object(merged))
+        }
+        None => None,
+    }
+}
+
+fn merge_photo_array(
+    inc_arr: Option<&Vec<Value>>,
+    prev_arr: Option<&Vec<Value>>,
+    prune: bool,
+    merge: bool,
+    keep_photo_meta: bool,
+    limit: usize,
+) -> Vec<Value> {
+    let mut prev_by_id = BTreeMap::new();
+    if let Some(pa) = prev_arr {
+        for item in pa {
+            if let Some(id) = item
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                prev_by_id.insert(id.to_string(), item.clone());
+            }
+        }
+    }
+
+    if !merge && !prune {
+        if let Some(pa) = prev_arr {
+            if !pa.is_empty() && inc_arr.is_none_or(|ia| ia.is_empty()) {
+                return pa.iter().take(limit).cloned().collect();
+            }
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut seen_ids = HashSet::new();
+    if let Some(ia) = inc_arr {
+        for item in ia {
+            if let Some(restored) =
+                restore_photo_bytes_from_prev(item, &prev_by_id, keep_photo_meta)
+            {
+                if let Some(id) = restored.get("id").and_then(Value::as_str) {
+                    seen_ids.insert(id.to_string());
+                }
+                out.push(restored);
+                if out.len() >= limit {
+                    return out;
+                }
+            }
+        }
+    }
+
+    if merge {
+        if let Some(pa) = prev_arr {
+            for item in pa {
+                let id = item.get("id").and_then(Value::as_str).unwrap_or("");
+                if !id.is_empty() && !seen_ids.contains(id) {
+                    out.push(item.clone());
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn merge_stored_session_media(
+    incoming: &Value,
+    previous: Option<&Value>,
+    prune: bool,
+    merge: bool,
+    keep_photo_meta: bool,
+) -> Value {
+    let Some(prev) = previous else {
+        return incoming.clone();
+    };
+    let Some(mut out) = incoming.as_object().cloned() else {
+        return incoming.clone();
+    };
+
+    let wide = merge_photo_array(
+        out.get("widePhotos").and_then(Value::as_array),
+        prev.get("widePhotos").and_then(Value::as_array),
+        prune,
+        merge,
+        keep_photo_meta,
+        MAX_WIDE_PHOTOS,
+    );
+    out.insert("widePhotos".into(), Value::Array(wide));
+
+    let clarified = merge_photo_array(
+        out.get("clarifiedPhotos").and_then(Value::as_array),
+        prev.get("clarifiedPhotos").and_then(Value::as_array),
+        prune,
+        merge,
+        keep_photo_meta,
+        MAX_WIDE_PHOTOS,
+    );
+    out.insert("clarifiedPhotos".into(), Value::Array(clarified));
+
+    if !prune {
+        if out.get("widePhotoDataUrl").is_none_or(Value::is_null) {
+            if let Some(prev_durl) = prev.get("widePhotoDataUrl") {
+                if !prev_durl.is_null() {
+                    out.insert("widePhotoDataUrl".into(), prev_durl.clone());
+                }
+            }
+        }
+        if out.get("widePhotoName").is_none_or(Value::is_null) {
+            if let Some(prev_name) = prev.get("widePhotoName") {
+                if !prev_name.is_null() {
+                    out.insert("widePhotoName".into(), prev_name.clone());
+                }
+            }
+        }
+    }
+
+    let prev_measures = prev.get("measures").and_then(Value::as_object);
+    let mut measures = out
+        .get("measures")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+
+    for (step_id, mval) in &mut measures {
+        let Some(mobj) = mval.as_object_mut() else {
+            continue;
+        };
+        let prev_atts = prev_measures
+            .and_then(|pm| pm.get(step_id))
+            .and_then(|pm| pm.get("attachments"))
+            .and_then(Value::as_array);
+        let merged_atts = merge_photo_array(
+            mobj.get("attachments").and_then(Value::as_array),
+            prev_atts,
+            prune,
+            merge,
+            keep_photo_meta,
+            MAX_STEP_ATTACHMENTS,
+        );
+        mobj.insert("attachments".into(), Value::Array(merged_atts));
+    }
+
+    if merge {
+        if let Some(pm) = prev_measures {
+            for (step_id, pm_val) in pm {
+                if !measures.contains_key(step_id)
+                    && pm_val
+                        .get("attachments")
+                        .and_then(Value::as_array)
+                        .is_some_and(|a| !a.is_empty())
+                {
+                    measures.insert(step_id.clone(), pm_val.clone());
+                }
+            }
+        }
+    }
+    out.insert("measures".into(), Value::Object(measures));
+    Value::Object(out)
+}
+
+fn parse_canonical_mm(val: Option<&Value>, key: &str) -> Result<Value, DomainError> {
+    let fail = || {
+        DomainError::bad_request(
+            "INVALID_SESSION",
+            format!("Medida canônica inválida: {key}"),
+        )
+    };
+    match val {
+        None | Some(Value::Null) => Ok(Value::Null),
+        Some(Value::String(s)) => {
+            let t = s.trim();
+            if t.is_empty() {
+                return Ok(Value::Null);
+            }
+            static NUM_RE: OnceLock<Regex> = OnceLock::new();
+            if !NUM_RE
+                .get_or_init(|| Regex::new(r"^[+-]?\d+(?:\.\d+)?$").unwrap())
+                .is_match(t)
+            {
+                return Err(fail());
+            }
+            let n: f64 = t.parse().map_err(|_| fail())?;
+            if !n.is_finite() || n.abs() > 9_007_199_254_740_991.0 {
+                return Err(fail());
+            }
+            Ok(json!(round_tenth_mm(n)))
+        }
+        Some(Value::Number(num)) => {
+            let n = num.as_f64().ok_or_else(fail)?;
+            if !n.is_finite() || n.abs() > 9_007_199_254_740_991.0 {
+                return Err(fail());
+            }
+            Ok(json!(round_tenth_mm(n)))
+        }
+        _ => Err(fail()),
+    }
+}
+
+fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
+    static SAFE_PROJ_RE: OnceLock<Regex> = OnceLock::new();
+    let re = SAFE_PROJ_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{1,100}$").unwrap());
+    let valid_kinds = ["room", "niche", "wall", "sink", "curtain", "blind"];
+    let valid_ceilings = ["unknown", "none", "lining", "recess", "planned"];
+
+    let mut raw_list = session_obj
+        .get("surveyProjects")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    if !raw_list
+        .iter()
+        .any(|p| p.get("id").and_then(Value::as_str) == Some("whole"))
+    {
+        raw_list.insert(
+            0,
+            json!({
+                "id": "whole",
+                "name": "Levantamento completo",
+                "kind": "room",
+                "archived": false,
+                "status": "not_started",
+                "ceiling": "unknown"
+            }),
+        );
+    }
+
+    let measures = session_obj.get("measures").and_then(Value::as_object);
+    let has_room_evidence = session_obj
+        .get("proSequence")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty())
+        || measures.is_some_and(|m| {
+            m.iter().any(|(k, v)| {
+                !k.starts_with("target_")
+                    && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
+                        || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
+                        || v.get("status").and_then(Value::as_str).is_some_and(|s| {
+                            matches!(s, "ok" | "absent" | "unmeasured" | "recollect")
+                        }))
+            })
+        });
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for item in raw_list {
+        let Some(pobj) = item.as_object() else {
+            continue;
+        };
+        let Some(id) = pobj
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|s| re.is_match(s))
+        else {
+            continue;
+        };
+        if !seen.insert(id.to_string()) {
+            continue;
+        }
+        let is_whole = id == "whole";
+        let kind = if is_whole {
+            "room"
+        } else {
+            pobj.get("kind")
+                .and_then(Value::as_str)
+                .filter(|k| valid_kinds.contains(k))
+                .unwrap_or("wall")
+        };
+        let name = clamp_survey_text(pobj.get("name"), 160);
+        let name = if name.is_empty() {
+            if is_whole {
+                "Levantamento completo".to_string()
+            } else {
+                id.to_string()
+            }
+        } else {
+            name
+        };
+        let archived = !is_whole
+            && pobj
+                .get("archived")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+        let ceiling = pobj
+            .get("ceiling")
+            .and_then(Value::as_str)
+            .filter(|c| valid_ceilings.contains(c))
+            .unwrap_or("unknown");
+
+        let prefix = format!("target_{id}::");
+        let has_proj_evidence = if is_whole {
+            has_room_evidence
+        } else {
+            measures.is_some_and(|m| {
+                m.iter().any(|(k, v)| {
+                    k.starts_with(&prefix)
+                        && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
+                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true))
+                })
+            }) || ceiling != "unknown"
+        };
+
+        let raw_status = pobj.get("status").and_then(Value::as_str).unwrap_or("");
+        let explicit = matches!(raw_status, "started" | "in_progress" | "completed")
+            || pobj
+                .get("startedAt")
+                .and_then(Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+        let legacy_named =
+            is_whole && !pobj.contains_key("status") && name != "Levantamento completo";
+        let real = !is_whole || explicit || has_proj_evidence || legacy_named;
+
+        let status = if !real {
+            "not_started"
+        } else if raw_status == "completed" {
+            "completed"
+        } else if has_proj_evidence || raw_status == "in_progress" {
+            "in_progress"
+        } else {
+            "started"
+        };
+
+        let mut clean = pobj.clone();
+        clean.insert("id".into(), json!(id));
+        clean.insert("name".into(), json!(name));
+        clean.insert("kind".into(), json!(kind));
+        clean.insert("archived".into(), json!(archived));
+        clean.insert("status".into(), json!(status));
+        clean.insert("ceiling".into(), json!(ceiling));
+        out.push(Value::Object(clean));
+    }
+    out
+}
+
+pub fn list_survey_projects(session: &Value, include_archived: bool) -> Vec<Value> {
+    session
+        .get("surveyProjects")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|p| {
+                    let st = p
+                        .get("status")
+                        .and_then(Value::as_str)
+                        .unwrap_or("not_started");
+                    let arch = p.get("archived").and_then(Value::as_bool).unwrap_or(false);
+                    st != "not_started" && (include_archived || !arch)
+                })
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
+    let cleaned = clean_object_deep(raw, 0);
+    let Some(mut obj) = cleaned.as_object().cloned() else {
+        return Err(DomainError::bad_request(
+            "INVALID_SESSION",
+            "Conteúdo vazio ou não é um objeto JSON.",
+        ));
+    };
+
+    let raw_ver = obj
+        .get("sessionSchemaVersion")
+        .and_then(Value::as_f64)
+        .filter(|n| n.is_finite())
+        .map(|n| n.max(0.0).floor() as u32)
+        .unwrap_or(0);
+    if raw_ver > SESSION_SCHEMA_VERSION {
+        return Err(DomainError::upgrade_required(
+            "Atualize o Asbuildo para abrir esta sessão.",
+        ));
+    }
+
+    let now_iso = Utc::now().to_rfc3339();
+    let id = obj
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("sess_{}", Utc::now().timestamp_millis()));
+    obj.insert("id".into(), Value::String(id));
+    obj.insert("sessionSchemaVersion".into(), json!(SESSION_SCHEMA_VERSION));
+
+    let stage = match obj.get("stage").and_then(Value::as_str) {
+        Some("guided_measure") => "guided_measure",
+        Some("review") => "review",
+        _ => "intake",
+    };
+    obj.insert("stage".into(), json!(stage));
+    obj.insert("guideViewMode".into(), json!("pro"));
+
+    let scope = if let Some(s) = obj.get("surveyScope") {
+        normalize_survey_scope(Some(s))
+    } else {
+        let rt = obj
+            .get("roomType")
+            .and_then(Value::as_str)
+            .unwrap_or("essential");
+        create_survey_scope(rt)
+    };
+    obj.insert("roomType".into(), json!(scope.profile_id));
+    obj.insert(
+        "surveyScope".into(),
+        serde_json::to_value(&scope).unwrap_or_else(|_| json!({})),
+    );
+
+    obj.insert(
+        "roomName".into(),
+        json!(clamp_survey_text(obj.get("roomName"), 80)),
+    );
+    obj.insert(
+        "basicDescription".into(),
+        json!(clamp_survey_text(obj.get("basicDescription"), 4000)),
+    );
+    obj.insert(
+        "surveyorName".into(),
+        json!(clamp_survey_text(obj.get("surveyorName"), 80)),
+    );
+    obj.insert(
+        "workName".into(),
+        json!(clamp_survey_text(obj.get("workName"), 80)),
+    );
+
+    // Normalize measures + canonical fields + alias migration
+    let raw_measures = obj
+        .get("measures")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let migrated_measures = migrate_measure_ids(&raw_measures);
+    let mut normalized_measures = Map::new();
+
+    for (mkey, mval) in migrated_measures {
+        let Some(mut mobj) = mval.as_object().cloned() else {
+            continue;
+        };
+        mobj.insert("id".into(), json!(mkey));
+
+        for ckey in ["asBuiltMm", "safeMm", "finalMm", "adoptedValueMm"] {
+            let parsed = parse_canonical_mm(mobj.get(ckey), ckey)?;
+            mobj.insert(ckey.into(), parsed);
+        }
+
+        let na = mobj
+            .get("notApplicable")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || mobj.get("status").and_then(Value::as_str) == Some("absent");
+        if na {
+            mobj.insert("notApplicable".into(), json!(true));
+            mobj.insert("status".into(), json!("absent"));
+            mobj.insert("face".into(), Value::Null);
+            mobj.insert("asBuiltMm".into(), Value::Null);
+            mobj.insert("safeMm".into(), Value::Null);
+            mobj.insert("finalMm".into(), Value::Null);
+        } else if let Some(as_built) = mobj.get("asBuiltMm").and_then(Value::as_f64) {
+            if mobj.get("finalMm").is_none_or(Value::is_null) {
+                mobj.insert("finalMm".into(), json!(as_built));
+            }
+            let min_mm = mobj
+                .get("minMm")
+                .and_then(Value::as_f64)
+                .unwrap_or(as_built);
+            let cur_safe = mobj.get("safeMm").and_then(Value::as_f64);
+            let capped = match cur_safe {
+                Some(s) => s.min(min_mm).min(as_built),
+                None => min_mm.min(as_built),
+            };
+            mobj.insert("safeMm".into(), json!(round_tenth_mm(capped)));
+        }
+
+        mobj.insert(
+            "notes".into(),
+            json!(clamp_survey_text(mobj.get("notes"), 500)),
+        );
+        normalized_measures.insert(mkey, Value::Object(mobj));
+    }
+    obj.insert("measures".into(), Value::Object(normalized_measures));
+
+    // Normalize widePhotos & clarifiedPhotos
+    let mut wide_out = Vec::new();
+    let mut seen_wide = HashSet::new();
+    if let Some(warr) = obj.get("widePhotos").and_then(Value::as_array) {
+        for (idx, item) in warr.iter().enumerate() {
+            let Some(pobj) = item.as_object() else {
+                continue;
+            };
+            let durl = pobj.get("dataUrl").and_then(Value::as_str).unwrap_or("");
+            if !is_stored_image_payload(durl) {
+                continue;
+            }
+            if !seen_wide.insert(durl.to_string()) {
+                continue;
+            }
+            let pid = pobj
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("wide_{}", idx + 1));
+            let fname = pobj
+                .get("fileName")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("foto-{}.jpg", idx + 1));
+            let added = pobj
+                .get("addedAt")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_string)
+                .unwrap_or_else(|| now_iso.clone());
+            let step_id = pobj
+                .get("stepId")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| Value::String(s.to_string()))
+                .unwrap_or(Value::Null);
+            wide_out.push(json!({
+                "id": pid,
+                "dataUrl": durl,
+                "fileName": fname,
+                "addedAt": added,
+                "stepId": step_id,
+            }));
+            if wide_out.len() >= MAX_WIDE_PHOTOS {
+                break;
+            }
+        }
+    }
+    if wide_out.is_empty() {
+        if let Some(legacy_durl) = obj
+            .get("widePhotoDataUrl")
+            .and_then(Value::as_str)
+            .filter(|s| is_stored_image_payload(s))
+        {
+            let fname = obj
+                .get("widePhotoName")
+                .and_then(Value::as_str)
+                .unwrap_or("foto-ampla.jpg");
+            wide_out.push(json!({
+                "id": "wide_legacy",
+                "dataUrl": legacy_durl,
+                "fileName": fname,
+                "addedAt": obj.get("createdAt").and_then(Value::as_str).unwrap_or(&now_iso),
+                "stepId": Value::Null,
+            }));
+        }
+    }
+    if let Some(first) = wide_out.first().cloned() {
+        obj.insert("widePhotoDataUrl".into(), first["dataUrl"].clone());
+        obj.insert("widePhotoName".into(), first["fileName"].clone());
+    } else if obj.get("widePhotoDataUrl").and_then(Value::as_str) != Some("") {
+        obj.insert("widePhotoDataUrl".into(), Value::Null);
+    }
+    obj.insert("widePhotos".into(), Value::Array(wide_out));
+
+    let mut clarified_out = Vec::new();
+    if let Some(carr) = obj.get("clarifiedPhotos").and_then(Value::as_array) {
+        for (idx, item) in carr.iter().enumerate() {
+            let Some(mut cobj) = item.as_object().cloned() else {
+                continue;
+            };
+            let durl = cobj
+                .get("dataUrl")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let has_durable = cobj
+                .get("generation")
+                .and_then(|g| g.get("provider"))
+                .and_then(Value::as_str)
+                == Some("xai")
+                && cobj
+                    .get("resultHash")
+                    .and_then(Value::as_str)
+                    .is_some_and(|h| h.len() >= 8);
+            if !is_stored_image_payload(&durl) && !has_durable {
+                continue;
+            }
+            if !is_stored_image_payload(&durl) {
+                cobj.insert("dataUrl".into(), json!(""));
+            } else if !cobj.contains_key("resultHash") {
+                cobj.insert("resultHash".into(), json!(raster_content_hash(&durl)));
+            }
+            if !cobj.contains_key("id") {
+                cobj.insert("id".into(), json!(format!("clarified_{}", idx + 1)));
+            }
+            clarified_out.push(Value::Object(cobj));
+            if clarified_out.len() >= MAX_WIDE_PHOTOS {
+                break;
+            }
+        }
+    }
+    obj.insert("clarifiedPhotos".into(), Value::Array(clarified_out));
+
+    let projects = normalize_survey_projects(&obj);
+    obj.insert("surveyProjects".into(), Value::Array(projects));
+
+    if !obj.get("proSequence").is_some_and(Value::is_array) {
+        obj.insert("proSequence".into(), json!([]));
+    }
+    if !obj.get("planningZones").is_some_and(Value::is_array) {
+        obj.insert("planningZones".into(), json!([]));
+    }
+    if !obj.contains_key("locationKind") {
+        obj.insert("locationKind".into(), json!("room"));
+    }
+    if !obj.contains_key("createdAt") {
+        obj.insert("createdAt".into(), json!(now_iso));
+    }
+    obj.remove("__evaluation");
+
+    Ok(Value::Object(obj))
+}
+
+pub fn check_sync_session_schema(body: &Value) -> Option<DomainError> {
+    let obj = body.as_object()?;
+    let raw = obj.get("session").and_then(Value::as_object).unwrap_or(obj);
+    let mut versions = vec![raw.get("sessionSchemaVersion").and_then(Value::as_u64)];
+    if obj.contains_key("session") && obj.contains_key("sessionSchemaVersion") {
+        versions.push(obj.get("sessionSchemaVersion").and_then(Value::as_u64));
+    }
+    if versions
+        .into_iter()
+        .all(|v| v == Some(SESSION_SCHEMA_VERSION as u64))
+    {
+        None
+    } else {
+        Some(DomainError::upgrade_required(
+            "Atualize o Asbuildo e abra a sessão na versão atual antes de sincronizar.",
+        ))
+    }
+}
+
+pub fn parse_session_file_value(data: &Value) -> Result<Value, DomainError> {
+    let Some(obj) = data.as_object() else {
+        return Err(DomainError::bad_request(
+            "INVALID_SESSION",
+            "Conteúdo vazio ou não é um objeto JSON.",
+        ));
+    };
+    let fmt = obj.get("format").and_then(Value::as_str).unwrap_or("");
+    if fmt == SESSION_FILE_FORMAT {
+        let Some(mut sess_obj) = obj.get("session").and_then(Value::as_object).cloned() else {
+            return Err(DomainError::bad_request(
+                "INVALID_SESSION",
+                "Arquivo de sessão sem campo “session”. Exporte de novo pelo Asbuildo.",
+            ));
+        };
+        let Some(sid) = sess_obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+        else {
+            return Err(DomainError::bad_request(
+                "INVALID_SESSION",
+                "Sessão no arquivo sem ID. O Asbuildo não cria identidade silenciosamente durante a importação.",
+            ));
+        };
+        sess_obj.insert("id".into(), Value::String(sid));
+        return hydrate_session(&Value::Object(sess_obj));
+    }
+    if fmt == "asbuildo-library-backup-v1" || fmt == "asbuildo-cad-bim-v1" {
+        return Err(DomainError::bad_request(
+            "INVALID_SESSION",
+            "Formato de arquivo incorreto para importação de sessão individual.",
+        ));
+    }
+
+    let has_session_shape = obj.contains_key("stage")
+        || obj.contains_key("measures")
+        || obj.contains_key("basicDescription");
+    if has_session_shape {
+        let Some(sid) = obj
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+        else {
+            return Err(DomainError::bad_request(
+                "INVALID_SESSION",
+                "Sessão crua sem ID.",
+            ));
+        };
+        let mut cloned = obj.clone();
+        cloned.insert("id".into(), Value::String(sid));
+        return hydrate_session(&Value::Object(cloned));
+    }
+
+    Err(DomainError::bad_request(
+        "INVALID_SESSION",
+        "JSON não reconhecido como sessão Asbuildo. Esperado format “asbuildo-session-v1” ou objeto de sessão.",
+    ))
+}
+
+pub fn parse_session_file_str(raw: &str) -> Result<Value, DomainError> {
+    let val: Value = serde_json::from_str(raw).map_err(|_| {
+        DomainError::bad_request("INVALID_JSON", "Arquivo JSON inválido (não deu para ler).")
+    })?;
+    parse_session_file_value(&val)
+}
+
+pub fn raw_session_from_sync_body(body: &Value, parsed_session: &Value) -> Value {
+    if let Some(mut env_sess) = body
+        .as_object()
+        .and_then(|b| b.get("session"))
+        .and_then(Value::as_object)
+        .cloned()
+    {
+        let sid = env_sess
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                parsed_session
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        env_sess.insert("id".into(), Value::String(sid));
+        return Value::Object(env_sess);
+    }
+    parsed_session.clone()
+}
+
+pub fn build_session_file(session: &Value, include_photo: bool, keep_photo_meta: bool) -> Value {
+    let mut body = session.clone();
+    if let Some(bobj) = body.as_object_mut() {
+        bobj.remove("__evaluation");
+        bobj.insert("sessionSchemaVersion".into(), json!(SESSION_SCHEMA_VERSION));
+
+        if !include_photo {
+            let strip_bytes = |item: &Value| -> Value {
+                if let Some(mut o) = item.as_object().cloned() {
+                    o.insert("dataUrl".into(), json!(""));
+                    Value::Object(o)
+                } else {
+                    item.clone()
+                }
+            };
+
+            if let Some(measures) = bobj.get_mut("measures").and_then(Value::as_object_mut) {
+                for mval in measures.values_mut() {
+                    if let Some(mobj) = mval.as_object_mut() {
+                        let next_atts = mobj
+                            .get("attachments")
+                            .and_then(Value::as_array)
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter(|a| {
+                                        keep_photo_meta
+                                            || a.get("measurementPhotoId")
+                                                .and_then(Value::as_str)
+                                                .is_some_and(|s| !s.is_empty())
+                                    })
+                                    .map(strip_bytes)
+                                    .collect::<Vec<_>>()
+                            })
+                            .unwrap_or_default();
+                        mobj.insert("attachments".into(), Value::Array(next_atts));
+                    }
+                }
+            }
+
+            let prev_wide_url = bobj.get("widePhotoDataUrl").and_then(Value::as_str);
+            bobj.insert(
+                "widePhotoDataUrl".into(),
+                if keep_photo_meta && prev_wide_url.is_some() {
+                    json!("")
+                } else {
+                    Value::Null
+                },
+            );
+
+            let prev_name = bobj
+                .get("widePhotoName")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if !keep_photo_meta {
+                let omitted = if !prev_name.is_empty() {
+                    format!("{prev_name} (foto omitida no arquivo)")
+                } else {
+                    "(foto omitida no arquivo)".to_string()
+                };
+                bobj.insert("widePhotoName".into(), json!(omitted));
+            }
+
+            let next_wide = if keep_photo_meta {
+                bobj.get("widePhotos")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().map(strip_bytes).collect())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            bobj.insert("widePhotos".into(), Value::Array(next_wide));
+
+            let next_clarified = if keep_photo_meta {
+                bobj.get("clarifiedPhotos")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().map(strip_bytes).collect())
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            bobj.insert("clarifiedPhotos".into(), Value::Array(next_clarified));
+
+            body = strip_embedded_media(&Value::Object(bobj.clone()), 0);
+        }
+    }
+
+    json!({
+        "format": SESSION_FILE_FORMAT,
+        "app": crate::APP_NAME,
+        "sessionSchemaVersion": SESSION_SCHEMA_VERSION,
+        "exportedAt": Utc::now().to_rfc3339(),
+        "note": SESSION_NOTE,
+        "session": body,
+    })
+}
+
+pub fn derive_session_title(session: &Value) -> String {
+    let truncate_48 = |s: &str| -> String {
+        let chars: Vec<char> = s.chars().collect();
+        if chars.len() > 48 {
+            let prefix: String = chars[..45].iter().collect();
+            format!("{prefix}…")
+        } else {
+            s.to_string()
+        }
+    };
+
+    if let Some(room) = session
+        .get("roomName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return truncate_48(room);
+    }
+    if let Some(desc) = session
+        .get("basicDescription")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        return truncate_48(desc);
+    }
+    let locale = session
+        .get("settings")
+        .and_then(|s| s.get("locale"))
+        .and_then(Value::as_str)
+        .unwrap_or("pt-BR");
+    if locale == "en-US" {
+        "Unnamed room".to_string()
+    } else {
+        "Sem nome".to_string()
+    }
+}
+
+pub fn count_filled_measures(measures: Option<&Value>) -> usize {
+    let Some(map) = measures.and_then(Value::as_object) else {
+        return 0;
+    };
+    map.values()
+        .filter(|m| {
+            let Some(obj) = m.as_object() else {
+                return false;
+            };
+            let later = obj
+                .get("measureLater")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                || obj.get("status").and_then(Value::as_str) == Some("later");
+            if later {
+                return false;
+            }
+            let has_val = obj.get("asBuiltMm").is_some_and(|v| !v.is_null());
+            let absent = obj
+                .get("notApplicable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+                || obj.get("status").and_then(Value::as_str) == Some("absent");
+            has_val || absent
+        })
+        .count()
+}
+
+pub fn entry_from_session(session: &Value) -> Value {
+    let id = session
+        .get("id")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let active_projects = list_survey_projects(session, false);
+    let all_projects: Vec<Value> = list_survey_projects(session, true)
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id": p["id"],
+                "name": p["name"],
+                "kind": p["kind"],
+                "archived": p.get("archived").and_then(Value::as_bool).unwrap_or(false),
+                "status": p["status"],
+                "startedAt": p.get("startedAt").cloned().unwrap_or(Value::Null),
+                "completedAt": p.get("completedAt").cloned().unwrap_or(Value::Null),
+                "statusUpdatedAt": p.get("statusUpdatedAt").cloned().unwrap_or(Value::Null),
+            })
+        })
+        .collect();
+
+    let has_photo = session
+        .get("widePhotos")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| {
+            arr.iter().any(|p| {
+                p.get("dataUrl")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_stored_image_payload)
+            })
+        })
+        || session
+            .get("widePhotoDataUrl")
+            .and_then(Value::as_str)
+            .is_some_and(is_stored_image_payload);
+
+    let profile_id = session
+        .get("surveyScope")
+        .and_then(|s| s.get("profileId"))
+        .and_then(Value::as_str)
+        .or_else(|| session.get("roomType").and_then(Value::as_str))
+        .unwrap_or("generic");
+
+    let stage = session
+        .get("stage")
+        .and_then(Value::as_str)
+        .unwrap_or("intake");
+
+    let mut out = Map::new();
+    out.insert("id".into(), json!(id));
+    if let Some(wid) = session
+        .get("workId")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+    {
+        let wname = session
+            .get("workName")
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(wid);
+        out.insert("projectId".into(), json!(wid));
+        out.insert("projectName".into(), json!(wname));
+    }
+    out.insert("surveyProjectCount".into(), json!(active_projects.len()));
+    out.insert("surveyProjects".into(), Value::Array(all_projects));
+    out.insert("title".into(), json!(derive_session_title(session)));
+    out.insert("profileId".into(), json!(profile_id));
+    out.insert("updatedAt".into(), json!(Utc::now().to_rfc3339()));
+    out.insert("stage".into(), json!(stage));
+    out.insert(
+        "measureCount".into(),
+        json!(count_filled_measures(session.get("measures"))),
+    );
+    out.insert("hasPhoto".into(), json!(has_photo));
+    Value::Object(out)
+}
+
+pub fn lean_mirror_session(session: &Value) -> Value {
+    let Some(mut obj) = session.as_object().cloned() else {
+        return session.clone();
+    };
+    obj.insert("widePhotoDataUrl".into(), Value::Null);
+    obj.insert("widePhotos".into(), json!([]));
+    obj.insert("clarifiedPhotos".into(), json!([]));
+    if let Some(measures) = obj.get_mut("measures").and_then(Value::as_object_mut) {
+        for mval in measures.values_mut() {
+            if let Some(mobj) = mval.as_object_mut() {
+                mobj.insert("attachments".into(), json!([]));
+            }
+        }
+    }
+    strip_embedded_media(&Value::Object(obj), 0)
+}
+
+pub fn has_measurement_data(session: Option<&Value>) -> bool {
+    let Some(s) = session else {
+        return false;
+    };
+    s.get("measurementPhotos")
+        .and_then(Value::as_object)
+        .is_some_and(|m| !m.is_empty())
+        || s.get("measureConflicts")
+            .and_then(Value::as_object)
+            .is_some_and(|m| !m.is_empty())
+        || s.get("measures")
+            .and_then(Value::as_object)
+            .is_some_and(|m| {
+                m.values()
+                    .any(|e| e.get("acquisition").is_some_and(|a| !a.is_null()))
+            })
+}
+
+pub fn check_expected_revision(body: &Value, previous_revision: u64) -> Option<Value> {
+    let expected = body.get("expectedServerRevision").and_then(Value::as_i64);
+    let Some(exp) = expected.filter(|&n| n >= 0) else {
+        return Some(json!({
+            "ok": false,
+            "status": 409,
+            "code": "CLIENT_UPGRADE_REQUIRED",
+            "error": "Atualize o app e puxe a revisão do cômodo antes de enviar."
+        }));
+    };
+    if exp as u64 != previous_revision {
+        return Some(json!({
+            "ok": false,
+            "status": 409,
+            "code": "VERSION_CONFLICT",
+            "serverRevision": previous_revision,
+            "error": "Outro aparelho alterou esta sessão. Puxe e revise antes de enviar."
+        }));
+    }
+    None
+}
+
+pub fn deleted_session_result() -> Value {
+    json!({
+        "ok": false,
+        "status": 410,
+        "code": "SESSION_DELETED",
+        "error": "Sessão excluída no servidor. Restaure como novo ambiente."
+    })
+}
+
+pub fn parse_rfc3339_or_now(raw: Option<&Value>) -> DateTime<Utc> {
+    raw.and_then(Value::as_str)
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn session_envelope_roundtrip_and_schema_gate() {
+        let raw = json!({
+            "id": "sess_test_12345",
+            "sessionSchemaVersion": 10,
+            "roomName": "Cozinha Gourmet",
+            "stage": "guided_measure",
+            "measures": {
+                "wall_A_length": { "asBuiltMm": 3421, "minMm": 3420, "status": "ok" }
+            }
+        });
+        assert!(check_sync_session_schema(&raw).is_none());
+
+        let old = json!({ "id": "sess_test_12345", "sessionSchemaVersion": 9 });
+        assert_eq!(
+            check_sync_session_schema(&old).unwrap().code(),
+            "CLIENT_UPGRADE_REQUIRED"
+        );
+
+        let hydrated = parse_session_file_value(&raw).unwrap();
+        assert_eq!(hydrated["measures"]["wall_1_length"]["asBuiltMm"], 3421.0);
+        assert_eq!(hydrated["measures"]["wall_1_length"]["safeMm"], 3420.0);
+
+        let env = build_session_file(&hydrated, false, false);
+        let reparsed = parse_session_file_value(&env).unwrap();
+        assert_eq!(reparsed["roomName"], "Cozinha Gourmet");
+        assert_eq!(count_filled_measures(reparsed.get("measures")), 1);
+    }
+}

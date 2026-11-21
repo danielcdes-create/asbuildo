@@ -285,8 +285,8 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         await page.click('#btn-open-home');
         const beforeArchive = await recordState(page);
         const completedProject = beforeArchive.projects.find((project) => project.id === firstId);
-        page.once('dialog', (dialog) => dialog.accept());
         await firstRow.locator('.library-archive-survey').click();
+        await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
         const archived = await recordState(page);
         assert.equal(archived.projects.find((project) => project.id === firstId).archived, true);
         assert.equal(

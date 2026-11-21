@@ -59,8 +59,8 @@ describe('Central de recuperação (DATA-04) no browser', () => {
       const title = await page.textContent('#recovery-list .recovery-item strong');
       assert.match(String(title || ''), /Ambiente recovery E2E|recovery/i);
 
-      page.once('dialog', (d) => d.accept());
       await page.click('#recovery-list .recovery-restore');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForFunction(() =>
         document.querySelector('#intake-session-msg')?.textContent?.includes('Snapshot restaurado')
       );

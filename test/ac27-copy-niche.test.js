@@ -47,7 +47,7 @@ test('ajuda e rótulo do nicho separam recomendável de vão', () => {
   assert.notEqual(en, 'Opening / niche');
 
   const page = readFileSync(join(root, 'index.html'), 'utf8');
-  assert.match(page, /id="scope-focus-niche"[\s\S]{0,240}Nicho para guarda-roupa/);
+  assert.match(page, /value="niche"\s+data-i18n="scope\.focus\.niche">Nicho para guarda-roupa/);
   assert.doesNotMatch(page, /Vão \/ nicho/);
   assert.doesNotMatch(page, /Opening \/ niche/);
 

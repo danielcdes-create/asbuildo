@@ -1,0 +1,351 @@
+use crate::{
+    error::AppError,
+    routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
+    security::{resolve_sync_authorization, SyncAuthMode, AI_BODY_TIMEOUT_MS},
+    store::{PutSessionOpts, SyncBackend, SYNC_BODY_MAX_BYTES, SYNC_BODY_MAX_BYTES_MEDIA},
+};
+use asbuildo_core::{
+    session::{is_safe_session_id, normalize_deleted_media, parse_session_file_value},
+    APP_VERSION,
+};
+use axum::{
+    body::Body,
+    extract::{Path as AxumPath, Query, Request, State},
+    http::{HeaderMap, Method, StatusCode},
+    response::Response,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+use std::time::Duration;
+
+const ASSET_UPLOAD_MAX_BYTES: usize = (16 * 1024 * 1024_usize).div_ceil(3) * 4 + 16_384;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncQuery {
+    pub include_photo: Option<String>,
+}
+
+impl SyncQuery {
+    pub fn include_photo_flag(&self) -> bool {
+        matches!(self.include_photo.as_deref(), Some("1" | "true"))
+    }
+}
+
+fn require_sync_store_and_auth<'a>(
+    state: &'a AppState,
+    peer_ip: std::net::IpAddr,
+    headers: &HeaderMap,
+) -> Result<(&'a SyncBackend, SyncAuthMode), AppError> {
+    if !state.config.sync_enabled {
+        return Err(AppError::service_unavailable(
+            "Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.",
+        ));
+    }
+    let Some(store) = state.sync_store.as_ref() else {
+        return Err(AppError::service_unavailable(
+            "Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.",
+        ));
+    };
+    let Some(mode) = resolve_sync_authorization(
+        peer_ip,
+        headers,
+        &state.config.sync_token,
+        state.config.lan_mode,
+        &state.session_token,
+    ) else {
+        return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
+    };
+    Ok((store, mode))
+}
+
+pub async fn get_sync_status(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let headers = req.headers();
+
+    if !state.config.sync_enabled {
+        return Ok(no_store_json(
+            StatusCode::OK,
+            json!({
+                "ok": true,
+                "syncEnabled": false,
+                "appVersion": APP_VERSION,
+                "lanMode": state.config.lan_mode,
+                "entryCount": 0,
+                "listenHint": "Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env do PC.",
+            }),
+        ));
+    }
+
+    let Some(mode) = resolve_sync_authorization(
+        peer_ip,
+        headers,
+        &state.config.sync_token,
+        state.config.lan_mode,
+        &state.session_token,
+    ) else {
+        return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
+    };
+
+    let mut entry_count = 0usize;
+    if let Some(store) = state.sync_store.as_ref() {
+        let lib = store.read_library().await?;
+        entry_count = lib
+            .get("entries")
+            .and_then(Value::as_array)
+            .map(Vec::len)
+            .unwrap_or(0);
+    }
+
+    let session_auth = mode != SyncAuthMode::Token;
+    let hint = if session_auth {
+        "Conectado ao Atlas automaticamente (sessão segura / Tailscale)."
+    } else {
+        "Pronto para enviar/puxar ambientes neste PC."
+    };
+
+    Ok(no_store_json(
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "syncEnabled": true,
+            "sessionAuth": session_auth,
+            "appVersion": APP_VERSION,
+            "lanMode": state.config.sync_lan_mode,
+            "entryCount": entry_count,
+            "listenHint": hint,
+        }),
+    ))
+}
+
+pub async fn get_sync_library(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, req.headers())?;
+    let library = store.read_library().await?;
+    Ok(no_store_json(
+        StatusCode::OK,
+        json!({ "ok": true, "library": library }),
+    ))
+}
+
+pub async fn get_sync_snapshots(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, req.headers())?;
+    let items = store.list_snapshots().await?;
+    Ok(no_store_json(
+        StatusCode::OK,
+        json!({ "ok": true, "items": items }),
+    ))
+}
+
+pub async fn handle_sync_snapshot_by_id(
+    State(state): State<Arc<AppState>>,
+    AxumPath(snap_id): AxumPath<String>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let method = req.method().clone();
+    let headers = req.headers().clone();
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, &headers)?;
+
+    match method {
+        Method::DELETE => {
+            let del = store.delete_snapshot(&snap_id).await?;
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({ "ok": true, "id": del["id"] }),
+            ))
+        }
+        Method::PUT => {
+            let body = read_json_body(
+                req.into_body(),
+                &headers,
+                SYNC_BODY_MAX_BYTES,
+                Duration::from_millis(state.body_timeout_ms),
+            )
+            .await?;
+            let put = store.put_snapshot(&body).await?;
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({ "ok": true, "id": put["id"] }),
+            ))
+        }
+        _ => Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        )),
+    }
+}
+
+pub async fn handle_sync_catalog(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let method = req.method().clone();
+    let headers = req.headers().clone();
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, &headers)?;
+
+    match method {
+        Method::GET => {
+            let items = store.get_catalog().await?;
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({ "ok": true, "items": items }),
+            ))
+        }
+        Method::PUT => {
+            let body = read_json_body(
+                req.into_body(),
+                &headers,
+                SYNC_BODY_MAX_BYTES,
+                Duration::from_millis(state.body_timeout_ms),
+            )
+            .await?;
+            let normalized_body = if body.is_object() { body } else { json!({}) };
+            let items = store.put_catalog(&normalized_body).await?;
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({ "ok": true, "items": items }),
+            ))
+        }
+        _ => Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        )),
+    }
+}
+
+pub async fn handle_sync_session_by_id(
+    State(state): State<Arc<AppState>>,
+    AxumPath(session_id): AxumPath<String>,
+    Query(query): Query<SyncQuery>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let method = req.method().clone();
+    let headers = req.headers().clone();
+    let include_photo = query.include_photo_flag();
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, &headers)?;
+
+    match method {
+        Method::GET => {
+            let mut env = store.get_session(&session_id, include_photo).await?;
+            if let Some(obj) = env.as_object_mut() {
+                obj.insert("ok".into(), json!(true));
+            }
+            Ok(no_store_json(StatusCode::OK, env))
+        }
+        Method::DELETE => {
+            let del = store.delete_session(&session_id).await?;
+            let _ = state.photo_jobs.purge_session(&session_id).await;
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({ "ok": true, "id": del["id"] }),
+            ))
+        }
+        Method::PUT => {
+            let body_stream: Body = req.into_body();
+            let timeout = Duration::from_millis(state.body_timeout_ms);
+            let run_put = async {
+                let max_bytes = if include_photo {
+                    SYNC_BODY_MAX_BYTES_MEDIA
+                } else {
+                    SYNC_BODY_MAX_BYTES
+                };
+                let body = read_json_body(body_stream, &headers, max_bytes, timeout).await?;
+                let parsed = parse_session_file_value(&body)?;
+                let body_sid = parsed.get("id").and_then(Value::as_str).unwrap_or("");
+                if !is_safe_session_id(&session_id) || body_sid != session_id {
+                    return Err(AppError::bad_request("ID da URL e da sessão não batem."));
+                }
+                let opts = PutSessionOpts {
+                    library_meta: body.get("libraryMeta").cloned(),
+                    prune_media: include_photo,
+                    media_sync_mode: body
+                        .get("mediaSyncMode")
+                        .and_then(Value::as_str)
+                        .filter(|&m| m == "merge")
+                        .map(str::to_string),
+                    deleted_media: normalize_deleted_media(body.get("deletedMedia")),
+                };
+                let put = store.put_session(&body, opts).await?;
+                Ok::<Response, AppError>(no_store_json(
+                    StatusCode::OK,
+                    json!({
+                        "ok": true,
+                        "id": put["id"],
+                        "entry": put["entry"],
+                        "serverRevision": put["serverRevision"],
+                    }),
+                ))
+            };
+
+            if include_photo {
+                let _gate = state.media_upload_gate.lock().await;
+                run_put.await
+            } else {
+                run_put.await
+            }
+        }
+        _ => Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        )),
+    }
+}
+
+pub async fn handle_sync_measurement_asset(
+    State(state): State<Arc<AppState>>,
+    AxumPath((session_id, asset_id)): AxumPath<(String, String)>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let method = req.method().clone();
+    let headers = req.headers().clone();
+    let (store, _) = require_sync_store_and_auth(&state, peer_ip, &headers)?;
+
+    match method {
+        Method::PUT => {
+            let _gate = state.media_upload_gate.lock().await;
+            let body = read_json_body(
+                req.into_body(),
+                &headers,
+                ASSET_UPLOAD_MAX_BYTES,
+                Duration::from_millis(AI_BODY_TIMEOUT_MS),
+            )
+            .await?;
+            let res = store
+                .put_measurement_asset(&session_id, &asset_id, &body)
+                .await?;
+            Ok(no_store_json(StatusCode::OK, res))
+        }
+        Method::GET => {
+            let res = store.get_measurement_asset(&session_id, &asset_id).await?;
+            Ok(no_store_json(StatusCode::OK, res))
+        }
+        _ => Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        )),
+    }
+}
+
+pub async fn sync_fallback(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let _ = require_sync_store_and_auth(&state, peer_ip, req.headers())?;
+    Err(AppError::not_found("Rota de sync desconhecida."))
+}

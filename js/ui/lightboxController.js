@@ -8,6 +8,7 @@ import {
   listLightboxFocusables,
   renderLightboxSlide,
 } from './lightboxView.js';
+import { confirmDialog } from './appModal.js';
 
 /** @typedef {{ src: string, caption: string, id?: string, fileName?: string }} LightboxItem */
 
@@ -229,16 +230,13 @@ export function wirePhotoLightbox(root = document) {
     closePhotoLightbox();
     cb?.(idx, item);
   });
-  getLightboxElements(root).deleteBtn?.addEventListener('click', (ev) => {
+  getLightboxElements(root).deleteBtn?.addEventListener('click', async (ev) => {
     ev.stopPropagation();
     const cb = onRemove;
     const idx = lightboxIndex;
     const item = lightboxItems[idx];
     if (!cb || !item) return;
-    const ok =
-      typeof globalThis.confirm === 'function'
-        ? globalThis.confirm('Excluir esta foto? Não dá para desfazer.')
-        : true;
+    const ok = await confirmDialog('Excluir esta foto? Não dá para desfazer.');
     if (!ok) return;
     closePhotoLightbox();
     cb(idx, item);

@@ -3,7 +3,12 @@
  * Só HTML string + listeners via callbacks do shell — sem store próprio.
  */
 
-import { computeZoneFit, formatZoneReport, DEFAULT_CLEARANCES } from '../domain/planningZones.js';
+import {
+  computeZoneFit,
+  formatZoneReport,
+  humanizeZoneRefId,
+  DEFAULT_CLEARANCES,
+} from '../domain/planningZones.js';
 import { systemHtml, systemText, uiText } from '../domain/uiSystemText.js';
 import { infoTipPair } from './infoTips.js';
 
@@ -82,7 +87,7 @@ function listCollectableMeasures(session, measureSteps) {
     }
     out.push({
       id,
-      title: e.customLabel || id,
+      title: e.customLabel || humanizeZoneRefId(id),
       hasValue: true,
     });
   }
@@ -305,13 +310,15 @@ ${escapeHtml(report)}</pre>
                     const selected =
                       (draft.hostFaceIds || []).includes(o.value) || draft.hostFaceId === o.value;
                     return html`<label
-                      style="display:flex;align-items:center;gap:0.5rem;min-height:44px"
+                      class="touch-check-row"
+                      style="display:flex;align-items:center;gap:0.5rem;min-height:44px;cursor:pointer"
                       ><input
                         type="checkbox"
                         value="${escapeHtml(o.value)}"
+                        style="width:1.2rem;height:1.2rem;flex:none"
                         ${selected ? ' checked' : ''}
                       />
-                      ${escapeHtml(o.label)}</label
+                      <span>${escapeHtml(o.label)}</span></label
                     >`;
                   })
                   .join('')
@@ -333,13 +340,15 @@ ${escapeHtml(report)}</pre>
                       (draft.hostOpeningIds || []).includes(o.value) ||
                       draft.hostOpeningId === o.value;
                     return html`<label
-                      style="display:flex;align-items:center;gap:0.5rem;min-height:44px"
+                      class="touch-check-row"
+                      style="display:flex;align-items:center;gap:0.5rem;min-height:44px;cursor:pointer"
                       ><input
                         type="checkbox"
                         value="${escapeHtml(o.value)}"
+                        style="width:1.2rem;height:1.2rem;flex:none"
                         ${selected ? ' checked' : ''}
                       />
-                      ${escapeHtml(o.label)}</label
+                      <span>${escapeHtml(o.label)}</span></label
                     >`;
                   })
                   .join('')
@@ -483,6 +492,10 @@ ${escapeHtml(draft.notes)}</textarea>
     const hostOpeningIds = readMulti('host-opening');
     const hostPanelVal =
       /** @type {HTMLSelectElement} */ (panel.querySelector('#zone-host-panel'))?.value || '';
+    const builderEl = /** @type {HTMLDetailsElement|null} */ (
+      panel.querySelector('#planning-zone-builder')
+    );
+    if (builderEl) builderEl.open = false;
     onSave({
       id: draft.editingId || undefined,
       kind,

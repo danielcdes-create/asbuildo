@@ -6,6 +6,7 @@
 import { setSurveyModule, setSurveyQuantity, setSurveyProfile } from '../../domain/session.js';
 import { generateSurveySketchSvg } from '../../domain/surveySketch.js';
 import { makeInfoTipBtn } from '../../ui/infoTips.js';
+import { alertDialog, promptDialog } from '../../ui/appModal.js';
 import {
   t,
   tModuleLabel,
@@ -179,14 +180,14 @@ export function createScopeControls(api) {
     });
   }
 
-  function onSaveCustomProfile() {
+  async function onSaveCustomProfile() {
     const session = api.syncEnsure();
     const scope = session.surveyScope;
-    const name = window.prompt('Nome do perfil personalizado:', '');
+    const name = await promptDialog('Nome do perfil personalizado:', '');
     if (name == null) return; // cancelou
     const label = String(name).trim();
     if (!label) {
-      window.alert('Informe um nome para o perfil.');
+      await alertDialog('Informe um nome para o perfil.');
       return;
     }
     const modules = MODULE_IDS.filter((id) => scope.modules?.[id]);
@@ -197,7 +198,7 @@ export function createScopeControls(api) {
       description: `Perfil personalizado: ${label}`,
     });
     if (!saved) {
-      window.alert('Não foi possível salvar o perfil. Verifique o armazenamento local.');
+      await alertDialog('Não foi possível salvar o perfil. Verifique o armazenamento local.');
       return;
     }
     store.setState({

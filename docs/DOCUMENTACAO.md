@@ -1,8 +1,8 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 1.0.x (SPA + dev-server local para IA)  
+**Versão do produto:** 2.0.0 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + UI/UX 2.0)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
-**Stack:** HTML + CSS + JavaScript ESM; Node 20.19+ (`npm start` = estáticos + proxy `/api/ai/*` + `/api/sync/*` opt-in)  
+**Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20`) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 
 ---
@@ -779,12 +779,13 @@ js/app/shell/                 — única camada que toca o DOM de verdade (10 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (31 arquivos)
+### 9.4 Camada `js/ui/` — views puras (32 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
+| `appModal.js` | Diálogo acessível unificado (`<dialog class="app-modal">`) substituindo `confirm`/`prompt`/`alert` nativos e integrado ao botão Voltar (`popstate`) |
 | `intakeView.js` | Render do estágio intake (D-P6) |
 | `guideView.js` | Render do estágio guia de medidas (D-P6) |
 | `reviewView.js` | Render do estágio revisão/export (D-P6) |
@@ -1090,6 +1091,7 @@ asbuildo/
 41. **Desenhos da Revisão em todo modo e projeto (19/09/2026):** planta, frontal e perfil gerados do as-built no Medir e no Profissional, no levantamento completo e em nicho/parede/pia/cortina/persiana. Polilinha parcial e envelope L×P×A; empty só no eixo ausente. Celular sem distorção do `viewBox`. Testes: `test/review-drawings.test.js`. Ver §7c.
 42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Ata: [AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md](./AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md). Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
 43. **Auditoria de consistência 20/09/2026:** largura ocupada de cuba/sifão/tubo/apoio no projeto sob pia passa a `obstacle_extent` (máximo observado, NT-ASB D05); GUIA/PDF alinhados ao Escopo em duas faixas e a **Falta** vs **Atenção**; progresso de campo ignora recomendações como o checklist; planta Pro nomeia o piso como a Medir; contagens de `js/domain` (89) e `js/ui` (30) alinhadas ao tree. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
+44. **Migração para Rust + Redesign Integral UX/UI v2.0.0 (21/11/2026):** backend migrado integralmente para workspace Cargo em Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1`, `reqwest` `rustls-tls`, fila assíncrona de fotos, gerador determinístico `--build-pwa`, healthcheck criptográfico nativo `--health-check` e imagem Docker estática `x86_64-unknown-linux-musl` sobre `alpine:3.20`). Aplicados integralmente os 20 achados do `UX_AUDIT_REPORT.md` (`F-01`–`F-20`) e aposentadoria de código morto (`INA01`–`INA03`): auto-inferência de perfil pelo nome do cômodo, fim de snapshots fantasmas `"Sem nome"`, barra rápida 1-toque de pé-direito padrão, humanização de zonas de projeto, Hash Router bidirecional (`#/projects`, `#/settings`, `#/room/:id/...`) com guarda de `popstate`, clique direto em `3 · Revisar`, stepper horizontal de paredes `P1..Pn`, layout split-pane Desktop `1320px` + KPI strip e tabela filtrável na Revisão, cotas externas paralelas em SVG 2D, semântica neutra de pendências (`--status-pending-fg`), `<dialog class="app-modal">` unificado, contraste WCAG AA/AAA em Dark e Modo Sol (`--accent-fill`), `tabular-nums` universal e supressão de `401` ruidoso no boot sem token. Contagens vivas alinhadas (`97 módulos` em `js/domain`, `32 arquivos` em `js/ui`).
 
 ---
 

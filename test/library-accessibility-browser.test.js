@@ -96,8 +96,9 @@ describe('biblioteca — retomada e menus acessíveis', () => {
         assert.equal(await toggle.evaluate((el) => el === document.activeElement), true);
 
         await toggle.click();
-        page.once('dialog', (dialog) => dialog.accept('Cozinha revisada'));
         await page.keyboard.press('Enter');
+        await page.locator('dialog.app-modal[open] .app-modal-input').fill('Cozinha revisada');
+        await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
         const renamedToggle = card.getByRole('button', {
           name: 'Mais ações para Cozinha revisada',
           exact: true,

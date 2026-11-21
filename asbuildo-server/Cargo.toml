@@ -1,0 +1,31 @@
+[package]
+name = "asbuildo-server"
+version.workspace = true
+edition.workspace = true
+description = "Servidor Rust (Axum + MongoDB + xAI + PWA) do Asbuildo"
+
+[dependencies]
+asbuildo-core = { path = "../crates/asbuildo-core" }
+axum = { version = "0.7", features = ["macros", "json"] }
+base64 = "0.22"
+bson = { version = "2.13", features = ["chrono-0_4"] }
+chrono = { version = "0.4", features = ["serde"] }
+dotenvy = "0.15"
+futures = "0.3"
+http-body-util = "0.1"
+mongodb = "3.1"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "1.0"
+tokio = { version = "1.40", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.6", features = ["compression-gzip", "cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.10", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tempfile = "3"

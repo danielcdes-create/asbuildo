@@ -108,9 +108,12 @@ export function createPrivacyAiController(store, deps) {
     );
   }
 
-  function ensureAiPhotoConsent() {
+  /**
+   * @param {{ confirmed?: boolean }} [opts]
+   */
+  function ensureAiPhotoConsent(opts = {}) {
     if (hasAiPhotoConsent()) return { ok: true, granted: true };
-    const accepted = confirmFn(t('ai.consent.dialog', locale()));
+    const accepted = opts.confirmed === true ? true : confirmFn(t('ai.consent.dialog', locale()));
     if (!accepted) return { ok: false, granted: false, reason: 'denied' };
     const saved = grantAiPhotoConsent();
     if (!saved.ok) return { ok: false, granted: false, error: saved.error };
@@ -257,8 +260,18 @@ export function createPrivacyAiController(store, deps) {
       return { ok: false, reason: 'offline', queued: true };
     }
     store.setState({ aiPipelineQueued: false });
-    const consent = ensureAiPhotoConsent();
-    if (!consent.ok) return { ok: false, reason: 'consent', consent };
+    if (!hasAiPhotoConsent()) {
+      const accepted = await Promise.resolve(confirmFn(t('ai.consent.dialog', locale())));
+      if (!accepted) {
+        return {
+          ok: false,
+          reason: 'consent',
+          consent: { ok: false, granted: false, reason: 'denied' },
+        };
+      }
+      const consent = ensureAiPhotoConsent({ confirmed: true });
+      if (!consent.ok) return { ok: false, reason: 'consent', consent };
+    }
 
     const originSessionId = state.session?.id;
     const originEpoch = state.sessionEpoch;

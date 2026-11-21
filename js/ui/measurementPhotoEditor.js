@@ -1,4 +1,5 @@
 import { measurementPhotoText } from '../domain/i18n.js';
+import { confirmDialog } from './appModal.js';
 import { openPhotoOverlayEditor } from './photoOverlayEditor.js';
 import {
   addPhotoDimension,
@@ -441,9 +442,9 @@ export async function openMeasurementPhotoEditor({
     });
   button('Excluir foto do cômodo', async () => {
     if (
-      !globalThis.confirm(
+      !(await confirmDialog(
         tr('Excluir esta foto do cômodo? As cotas desta foto também saem. Não dá para desfazer.')
-      )
+      ))
     )
       return;
     session = current();
@@ -476,7 +477,7 @@ export async function openMeasurementPhotoEditor({
     const p = session.measurementPhotos[photoId];
     if (baseId === p.originalAssetId)
       throw new Error('O original é preservado. Escolha uma versão do croqui.');
-    if (!globalThis.confirm(tr('Excluir esta versão do croqui? O original permanece.'))) return;
+    if (!(await confirmDialog(tr('Excluir esta versão do croqui? O original permanece.')))) return;
     const removed = baseId;
     const next = {
       ...session,

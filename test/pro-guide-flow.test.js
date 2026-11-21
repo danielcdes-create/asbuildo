@@ -444,14 +444,14 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
     }
   });
 
-  it('não fica troca de modo dentro do guia — segmented-control fica escondido em modo pro', async () => {
+  it('não fica troca de modo dentro do guia — segmented-control aposentado do DOM (INA03)', async () => {
     const page = await browser.newPage();
     try {
       await startProGuide(page, origin);
-      const hidden = await page.evaluate(() =>
-        document.getElementById('guide-mode-toggle-wrap')?.classList.contains('hidden')
+      const removed = await page.evaluate(
+        () => document.getElementById('guide-mode-toggle-wrap') === null
       );
-      assert.equal(hidden, true);
+      assert.equal(removed, true);
     } finally {
       await page.close();
     }

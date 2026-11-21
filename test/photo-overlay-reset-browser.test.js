@@ -61,8 +61,8 @@ test('editor reaberto volta ao nível zero e mantém todo texto legível no celu
     });
 
     const editor = page.locator('.photo-overlay-editor');
-    page.on('dialog', (dialog) => dialog.accept());
     await editor.getByRole('button', { name: 'Voltar ao original', exact: true }).click();
+    await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
     await page.waitForFunction(() => {
       const o = window.resetEditor.get().photoOverlays.reset_photo;
       return o.view.rotation === 0 && !o.lens && !o.tone;

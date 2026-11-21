@@ -347,13 +347,11 @@ describe(
         await page.waitForSelector('#panel-home:not(.hidden)');
         await page.locator('.library-card.active .library-card-menu-btn').click();
         const projectName = 'Obra sintética UI-07';
-        let promptCount = 0;
-        page.on('dialog', async (dialog) => {
-          promptCount++;
-          await dialog.accept(promptCount === 1 ? 'N' : projectName);
-        });
         await page.locator('.library-card.active .library-move-project').click();
-        assert.equal(promptCount, 2, 'o fluxo real cria a obra pela opção N');
+        await page.locator('dialog.app-modal[open] .app-modal-input').fill('N');
+        await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
+        await page.locator('dialog.app-modal[open] .app-modal-input').fill(projectName);
+        await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
         const state = await page.evaluate(async () => {
           const { loadSessionById } = await import('/js/domain/sessionLibrary.js');
           const { ctx } = window.recoveryUi;

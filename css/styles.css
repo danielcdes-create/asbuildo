@@ -14,14 +14,19 @@
   --border: #2d3a4f;
   --text: #e8eef6;
   --muted: #8b9cb3;
-  --accent: #3d9cf0;
-  --accent-dim: #2a6fad;
+  --accent: #4aa3f5;
+  --accent-fill: #1f6feb;
+  --accent-dim: #1b56b5;
+  --btn-primary-fg: #ffffff;
   --ok: #3ecf8e;
   --warn: #f0b429;
   --danger: #f07178;
+  --status-pending-fg: #9fb0c7;
+  --status-pending-bg: rgba(148, 163, 184, 0.16);
+  --status-optional-fg: #7db8f7;
   /* Tokens de estado (Fase 3) — usar só estes para status de ponto/mapa */
-  --state-neutral: var(--muted);
-  --state-active: var(--accent);
+  --state-neutral: var(--status-pending-fg);
+  --state-active: var(--accent-fill);
   --state-ok: var(--ok);
   --state-warn: var(--warn);
   --state-na: #6b7a8f;
@@ -573,11 +578,13 @@ h3 {
   color: var(--muted);
   margin-right: 0.35rem;
   margin-bottom: 0.35rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .badge.active {
-  background: var(--accent-dim);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
 }
 
 .badge.ok {
@@ -729,8 +736,8 @@ button,
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
   margin-top: 0.85rem;
   margin-right: 0.5rem;
 }
@@ -1847,24 +1854,34 @@ body.expert-mode .step-didactic-extra {
    luz direta de obra. Redefine só os tokens de cor: o resto do CSS já lê
    essas variáveis em toda regra, então o tema muda inteiro sem editar
    nenhuma outra declaração. */
+html:has(body.sun-mode) {
+  background: #ffffff;
+  color-scheme: light;
+}
+
 body.sun-mode {
   --bg: #ffffff;
-  --surface: #f4f4f4;
-  --surface2: #e6e6e6;
+  --surface: #f4f6f9;
+  --surface2: #e6ebf2;
   --card: #ffffff;
-  --border: #4a4a4a;
+  --border: #4a5568;
   --text: #0a0a0a;
-  --muted: #333333;
+  --muted: #334155;
   --accent: #0052cc;
+  --accent-fill: #0047b3;
   --accent-dim: #003d99;
+  --btn-primary-fg: #ffffff;
   --ok: #0a7a3d;
   --warn: #8a5200;
   --danger: #b30000;
-  --state-neutral: var(--muted);
-  --state-active: var(--accent);
+  --status-pending-fg: #334155;
+  --status-pending-bg: rgba(51, 65, 85, 0.12);
+  --status-optional-fg: #0052cc;
+  --state-neutral: var(--status-pending-fg);
+  --state-active: var(--accent-fill);
   --state-ok: var(--ok);
   --state-warn: var(--warn);
-  --state-na: #555555;
+  --state-na: #475569;
   --state-danger: var(--danger);
   font-size: 1.15rem;
 }
@@ -1873,13 +1890,31 @@ body.sun-mode .app-topbar {
   background: var(--bg);
 }
 
-body.sun-mode button,
-body.sun-mode .btn {
+body.sun-mode button.secondary {
+  color: var(--text);
+}
+
+body.sun-mode button.danger {
+  background: var(--danger);
   color: #ffffff;
 }
 
-body.sun-mode button.secondary {
-  color: var(--text);
+body.sun-mode .alert.error {
+  background: rgba(179, 0, 0, 0.08);
+  border-color: var(--danger);
+  color: #6b0000;
+}
+
+body.sun-mode .alert.success {
+  background: rgba(10, 122, 61, 0.09);
+  border-color: var(--ok);
+  color: #064e27;
+}
+
+body.sun-mode .alert.warn {
+  background: rgba(138, 82, 0, 0.1);
+  border-color: var(--warn);
+  color: #5c3700;
 }
 
 body.sun-mode .app-topbar-brand-btn,
@@ -1888,8 +1923,7 @@ body.sun-mode .app-topbar-icon-btn {
   color: var(--text);
 }
 
-/* Ghost controls sit on --bg/--surface; the blanket `button { color:#fff }`
-   would paint “i” / Pro chips / × at ~1:1 contrast in sun mode. */
+/* Ghost controls sit on --bg/--surface; keep explicit contrast rules in sun mode. */
 body.sun-mode button.info-tip-btn,
 body.sun-mode .pro-chip-add,
 body.sun-mode .pro-chip-remove,
@@ -2674,6 +2708,8 @@ footer {
   border-radius: 4px;
   margin-right: 0.35rem;
   vertical-align: middle;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .missing-checklist-list .tag-recollect,
@@ -2688,8 +2724,8 @@ footer {
 }
 
 .missing-checklist-list .tag-missing {
-  background: rgba(240, 113, 120, 0.2);
-  color: var(--danger);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
 }
 
 .missing-checklist-list .tag-attention,
@@ -2827,6 +2863,8 @@ footer {
   letter-spacing: 0.02em;
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .free-guide-row .tag-recollect,
@@ -2841,8 +2879,8 @@ footer {
 }
 
 .free-guide-row .tag-missing {
-  background: rgba(240, 113, 120, 0.2);
-  color: var(--danger);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
 }
 
 .free-guide-row .tag-ok {
@@ -3881,8 +3919,8 @@ footer {
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
-  padding: 0.45rem 0.75rem calc(0.45rem + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  padding: calc(48px + 0.85rem) 0.75rem calc(0.45rem + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--bg) 94%, var(--surface));
   border-top: 1px solid var(--border);
   backdrop-filter: blur(8px);
 }
@@ -6281,14 +6319,15 @@ body.sun-mode .drawing-color-legend li span {
   --drawing-chip: var(--drawing-sun);
 }
 
-/* Submedidas ainda pendentes, no contexto da parede ou do elemento. */
+/* Submedidas ainda pendentes, no contexto da parede ou do elemento (F-11: neutro cinza-azulado, não vermelho de erro). */
 .pro-chip-edit.measure-pending,
 .sink-fields button.measure-pending {
-  color: var(--danger);
+  color: var(--status-pending-fg);
+  border-color: var(--border);
 }
 
-/* Pendências: mesma cor de texto em coleta, percurso, elementos e revisão.
-   Status resolvidos e ações primárias conservam suas cores. */
+/* Pendências ainda não medidas: cor neutra consistente (--status-pending-fg).
+   Recoleta e atenção conservam âmbar (--warn); erro permanece em --danger. */
 #panel-guide .measure-pending,
 #panel-review .measure-pending,
 .pro-shared-pending,
@@ -6296,19 +6335,22 @@ body.sun-mode .drawing-color-legend li span {
 .pro-elevation-pending > strong,
 .pro-elevation-pending button,
 #review-pendencies-list button,
-.free-guide-row:has(.tag-missing, .tag-partial, .tag-recollect, .tag-stale)
+.free-guide-row:has(.tag-missing, .tag-partial)
   :is(.tag, .free-guide-row-title, .free-guide-row-value),
 .missing-checklist-list
-  li:has(.tag-missing, .tag-partial, .tag-recollect, .tag-stale)
+  li:has(.tag-missing, .tag-partial)
   :is(.tag, .checklist-go-title),
-.step-nav button.point-state-neutral,
-.step-nav button.point-state-later,
-.step-nav button.point-state-warn {
-  color: var(--danger);
+.step-nav button.point-state-neutral {
+  color: var(--status-pending-fg);
 }
 
-.free-guide-row:has(.tag-attention) :is(.tag, .free-guide-row-title, .free-guide-row-value),
-.missing-checklist-list li:has(.tag-attention) :is(.tag, .checklist-go-title) {
+.free-guide-row:has(.tag-recollect, .tag-stale, .tag-attention)
+  :is(.tag, .free-guide-row-title, .free-guide-row-value),
+.missing-checklist-list
+  li:has(.tag-recollect, .tag-stale, .tag-attention)
+  :is(.tag, .checklist-go-title),
+.step-nav button.point-state-later,
+.step-nav button.point-state-warn {
   color: var(--warn);
 }
 
@@ -6906,4 +6948,585 @@ body:not([data-view='intake']) #onboarding-banner {
   opacity: 0.75;
   text-align: center;
   padding: 0.75rem 1rem 6.5rem;
+}
+
+/* ============================================================================
+   Asbuildo v2.0.0 — UX/UI Overhaul (Ondas P0, P1, P2 & Protótipo Split-Pane)
+   ============================================================================ */
+
+/* F-18: Tipografia numérica tabular universal e alvos de toque >= 44px */
+input[type='number'],
+.readings input,
+#design-mm,
+#slope-L,
+#tolerance,
+#cfg-material-thickness,
+#cfg-edge-band,
+table td,
+.final-box .value,
+.live-registered,
+.live-spread,
+.pro-item-value,
+.review-kpi-value,
+.review-filter-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-consent-label,
+.ai-auto-label,
+.module-check-main,
+.touch-check-row {
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.privacy-consent-label input[type='checkbox'],
+.ai-auto-label input[type='checkbox'],
+.module-check input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent-fill);
+}
+
+/* F-16: Botão destrutivo secundário (ghost-danger) isolado à direita */
+button.ghost-danger {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  margin-left: auto;
+}
+
+button.ghost-danger:hover,
+button.ghost-danger:focus-visible {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.recovery-item-actions {
+  width: 100%;
+  align-items: center;
+}
+
+.recovery-item-actions button {
+  min-height: 44px;
+}
+
+/* F-19: Toast sempre visível acima das barras fixas inferiores */
+body[data-view='intake'] .toast-host {
+  bottom: calc(7.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+body[data-view='guided_measure'] .toast-host {
+  bottom: calc(var(--field-bar-h) + 1.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* F-17: Contraste garantido de controles primários preenchidos em ambos os temas */
+#panel-intake .scope-choice[aria-pressed='true'],
+#panel-intake .filter-chip:has(input:checked),
+.review-group-tab[aria-selected='true'],
+.review-group-tab.active,
+.instrument-chip[aria-pressed='true'],
+#btn-laser-reading[aria-pressed='true'],
+.pro-action-btn:not(.secondary),
+.pro-coach-cta,
+#btn-advance-sequence {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  border-color: var(--accent-fill);
+}
+
+/* F-14: Componente unificado <dialog class="app-modal"> e editores tokenizados */
+dialog.app-modal {
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  width: min(92vw, 440px);
+  max-width: 440px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+dialog.app-modal::backdrop {
+  background: rgba(5, 10, 18, 0.68);
+  backdrop-filter: blur(3px);
+}
+
+.app-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  margin: 0;
+}
+
+.app-modal-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.app-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.app-modal-body p {
+  margin: 0;
+  color: var(--text);
+}
+
+.app-modal-input {
+  margin-top: 0.25rem;
+  min-height: 44px;
+}
+
+.app-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.app-modal-actions button {
+  margin: 0;
+  min-height: 44px;
+  flex: 1 1 8rem;
+}
+
+body.sun-mode .photo-overlay-editor {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body.sun-mode .po-toolbar button {
+  background: var(--surface2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+body.sun-mode .po-toolbar button[aria-pressed='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+
+body.sun-mode .po-status,
+body.sun-mode .po-reference-note,
+body.sun-mode .po-tools-hint {
+  color: var(--muted);
+}
+
+/* F-03: Barra rápida sempre visível de Pé-direito padrão no topo de 2 · Medir */
+.pro-ceiling-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 0.85rem;
+  margin: 0 0 0.75rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.pro-ceiling-quick-bar.is-pending {
+  border-style: dashed;
+}
+
+.pro-ceiling-quick-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.pro-ceiling-quick-btn {
+  margin: 0 !important;
+  min-height: 44px;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.84rem;
+}
+
+/* F-07: Stepper horizontal persistente de paredes (P1..Pn + Resumo + Nova parede) */
+.pro-wall-stepper {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  overflow-x: auto;
+  padding: 0.15rem 0 0.45rem;
+  margin: 0 0 0.55rem;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pro-wall-chip {
+  margin: 0 !important;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pro-wall-chip.is-active,
+.pro-wall-chip[aria-current='step'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  border-color: var(--accent-fill);
+}
+
+.pro-wall-chip-add {
+  border-style: dashed;
+  color: var(--accent);
+}
+
+/* F-09: Toolbar de busca/filtro na Home (Obras e cômodos) */
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.85rem;
+}
+
+.library-search-input {
+  flex: 1 1 14rem;
+  min-height: 44px;
+}
+
+.library-status-select {
+  flex: 0 1 12rem;
+  min-height: 44px;
+}
+
+/* F-09: KPIs executivos e Tabela de medidas filtrável na Revisão */
+.review-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0.65rem 0 0.85rem;
+}
+
+.review-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.review-kpi-card.is-warn {
+  border-color: var(--warn);
+}
+
+.review-kpi-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.review-kpi-value {
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.review-kpi-value small {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 0.15rem;
+}
+
+.review-table-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0.55rem 0 0.75rem;
+}
+
+.review-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.review-filter-pill {
+  margin: 0 !important;
+  min-height: 44px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.review-filter-pill.is-active,
+.review-filter-pill[aria-pressed='true'] {
+  background: var(--accent-fill);
+  color: var(--btn-primary-fg);
+  border-color: var(--accent-fill);
+}
+
+.review-filter-count {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 0.74rem;
+}
+
+body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+.review-table-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.review-table-wall-select {
+  flex: 0 1 12rem;
+  min-height: 44px;
+}
+
+.review-table-search-input {
+  flex: 1 1 14rem;
+  min-height: 44px;
+}
+
+.review-measures-table-wrap {
+  max-height: 68vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+#review-measures-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface2);
+  border-bottom: 2px solid var(--border);
+  white-space: nowrap;
+}
+
+#review-measures-table td[data-status-kind='ok'] {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+#review-measures-table td[data-status-kind='warn'] {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+#review-measures-table td[data-status-kind='danger'] {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+#review-measures-table td[data-status-kind='pending'] {
+  color: var(--status-pending-fg);
+}
+
+#review-measures-table td[data-status-kind='na'] {
+  color: var(--muted);
+}
+
+.review-table-empty-cell {
+  text-align: center;
+  color: var(--muted);
+  padding: 1.25rem !important;
+}
+
+/* F-09: Workspace Adaptativo Tablet (768px+) e Split-Pane Desktop (1100px+) */
+@media (min-width: 768px) {
+  body {
+    max-width: 960px;
+    padding-inline: 1.25rem;
+  }
+
+  .app-topbar {
+    margin-inline: -1.25rem;
+    padding-inline: 1.25rem;
+  }
+
+  .field-action-bar,
+  .pro-action-bar,
+  .scope-sticky-footer {
+    max-width: 960px;
+  }
+
+  .scope-sticky-footer #btn-start {
+    max-width: calc(960px - 1.5rem);
+  }
+
+  .review-kpi-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .review-table-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .review-table-search-row {
+    flex: 1 1 20rem;
+    justify-content: flex-end;
+  }
+}
+
+@media (min-width: 1100px) {
+  body {
+    max-width: 1320px;
+    padding-inline: 1.5rem;
+  }
+
+  .app-topbar {
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+  }
+
+  .field-action-bar,
+  .pro-action-bar {
+    width: min(100%, 1320px);
+    max-width: 1320px;
+  }
+
+  /* 1 · Escopo em 2 colunas: coluna primária de entrada + ajustes laterais */
+  #panel-intake {
+    padding-bottom: 1.5rem;
+  }
+
+  .scope-split-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .scope-primary-col,
+  .scope-secondary-col {
+    min-width: 0;
+  }
+
+  .scope-sticky-footer {
+    position: static;
+    max-width: none;
+    padding: 0.85rem 0 0;
+    margin-top: 1rem;
+    background: transparent;
+    backdrop-filter: none;
+  }
+
+  .scope-sticky-footer #btn-start {
+    position: static;
+    max-width: none;
+    width: 100%;
+  }
+
+  #intake-adjust-later {
+    margin-top: 0;
+    background: color-mix(in srgb, var(--surface2) 45%, var(--surface));
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  #intake-adjust-later > summary.scope-adjust-summary {
+    position: static;
+    width: auto;
+    height: auto;
+    min-height: 44px;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  /* 2 · Medir: Split-Pane com planta 2D à esquerda e percurso/timeline à direita */
+  #pro-guide-view:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(360px, 0.92fr) minmax(0, 1.08fr);
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+
+  #pro-guide-view > .pro-picker {
+    grid-column: 1 / -1;
+  }
+
+  #pro-guide-view > .pro-coach,
+  #pro-guide-view > .pro-ceiling-quick-bar,
+  #pro-guide-view > #pro-plan-preview,
+  #pro-guide-view > .drawing-color-legend,
+  #pro-guide-view > .pro-shared-surfaces,
+  #pro-guide-view > #pro-room-summary {
+    grid-column: 1;
+  }
+
+  #pro-guide-view > .heading-with-info,
+  #pro-guide-view > .info-tip-panel,
+  #pro-guide-view > .pro-wall-stepper,
+  #pro-guide-view > .pro-wall-navigation,
+  #pro-guide-view > .pro-timeline,
+  #pro-guide-view > .pro-handoff {
+    grid-column: 2;
+  }
+
+  #pro-guide-view > .heading-with-info {
+    grid-row: 1;
+    margin-top: 0;
+  }
+
+  /* 3 · Revisar: grid 2 colunas nas cartas de conferência e tabela confortável */
+  #review-group-check {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+
+  #review-group-check > * {
+    margin: 0 !important;
+  }
+
+  #review-measures-table th:first-child,
+  #review-measures-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+  }
+
+  #review-measures-table thead th:first-child {
+    z-index: 3;
+    background: var(--surface2);
+  }
 }

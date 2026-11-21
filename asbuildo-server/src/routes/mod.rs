@@ -1,0 +1,394 @@
+pub mod ai;
+pub mod static_pwa;
+pub mod sync;
+
+use crate::{
+    config::{read_tuya_recon_credentials, AppConfig},
+    error::AppError,
+    security::{
+        apply_security_headers, generate_session_token, is_allowed_general_peer, is_https_request,
+        is_loopback_http_host, is_loopback_ip, is_same_origin_request,
+        is_trusted_tailscale_user_request, session_cookie_value, AiConcurrencyGate, RateLimiter,
+        AI_BODY_MAX_BYTES, AI_BODY_TIMEOUT_MS, AI_MAX_CONCURRENT_DEFAULT, AI_RATE_LIMIT_DEFAULT,
+        AI_RATE_WINDOW_SECS, AI_UPSTREAM_TIMEOUT_MS,
+    },
+    services::{photo_jobs::MeasurementPhotoJobs, xai::XaiClient},
+    store::SyncBackend,
+};
+use asbuildo_core::{build_health_payload, APP_VERSION};
+use axum::{
+    body::Body,
+    extract::{ConnectInfo, Request, State},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{any, get},
+    Router,
+};
+use http_body_util::BodyExt;
+use serde_json::{json, Value};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Mutex as AsyncMutex;
+
+#[derive(Debug, Clone, Copy)]
+pub struct TestPeerIp(pub IpAddr);
+
+pub struct AppState {
+    pub config: AppConfig,
+    pub session_token: String,
+    pub sync_store: Option<SyncBackend>,
+    pub xai_client: XaiClient,
+    pub photo_jobs: MeasurementPhotoJobs,
+    pub ai_gate: Arc<AiConcurrencyGate>,
+    pub rate_limiter: RateLimiter,
+    pub media_upload_gate: AsyncMutex<()>,
+    pub ai_body_max_bytes: usize,
+    pub body_timeout_ms: u64,
+    pub upstream_timeout_ms: u64,
+}
+
+pub struct AppStateOptions {
+    pub session_token: Option<String>,
+    pub sync_store: Option<SyncBackend>,
+    pub xai_client: Option<XaiClient>,
+    pub photo_jobs: Option<MeasurementPhotoJobs>,
+    pub max_concurrent: usize,
+    pub rate_limit: u32,
+    pub rate_window: Duration,
+    pub ai_body_max_bytes: usize,
+    pub body_timeout_ms: u64,
+    pub upstream_timeout_ms: u64,
+}
+
+impl Default for AppStateOptions {
+    fn default() -> Self {
+        Self {
+            session_token: None,
+            sync_store: None,
+            xai_client: None,
+            photo_jobs: None,
+            max_concurrent: AI_MAX_CONCURRENT_DEFAULT,
+            rate_limit: AI_RATE_LIMIT_DEFAULT,
+            rate_window: Duration::from_secs(AI_RATE_WINDOW_SECS),
+            ai_body_max_bytes: AI_BODY_MAX_BYTES,
+            body_timeout_ms: AI_BODY_TIMEOUT_MS,
+            upstream_timeout_ms: AI_UPSTREAM_TIMEOUT_MS,
+        }
+    }
+}
+
+impl AppState {
+    pub fn new(config: AppConfig, opts: AppStateOptions) -> Arc<Self> {
+        let session_token = opts
+            .session_token
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(generate_session_token);
+        let ai_gate = Arc::new(AiConcurrencyGate::new(opts.max_concurrent));
+        let xai_client = opts.xai_client.unwrap_or_default();
+        let jobs_dir = config.sync_dir.join("measurement-photo-jobs");
+        let photo_jobs = opts.photo_jobs.unwrap_or_else(|| {
+            MeasurementPhotoJobs::new(
+                jobs_dir,
+                opts.max_concurrent,
+                ai_gate.clone(),
+                opts.sync_store.clone(),
+                xai_client.clone(),
+            )
+        });
+
+        Arc::new(Self {
+            config,
+            session_token,
+            sync_store: opts.sync_store,
+            xai_client,
+            photo_jobs,
+            ai_gate,
+            rate_limiter: RateLimiter::new(opts.rate_limit, opts.rate_window),
+            media_upload_gate: AsyncMutex::new(()),
+            ai_body_max_bytes: opts.ai_body_max_bytes.max(1),
+            body_timeout_ms: opts.body_timeout_ms.max(1),
+            upstream_timeout_ms: opts.upstream_timeout_ms.max(1),
+        })
+    }
+}
+
+pub fn extract_peer_ip(req: &Request) -> IpAddr {
+    if let Some(TestPeerIp(ip)) = req.extensions().get::<TestPeerIp>() {
+        return *ip;
+    }
+    if let Some(ConnectInfo(addr)) = req.extensions().get::<ConnectInfo<SocketAddr>>() {
+        return addr.ip();
+    }
+    IpAddr::V4(Ipv4Addr::LOCALHOST)
+}
+
+pub fn no_store_json(status: StatusCode, payload: Value) -> Response {
+    let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .body(Body::from(bytes))
+        .unwrap()
+}
+
+pub async fn read_json_body(
+    mut body: Body,
+    headers: &HeaderMap,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<Value, AppError> {
+    if let Some(cl_val) = headers.get(header::CONTENT_LENGTH) {
+        let cl_str = cl_val.to_str().unwrap_or("");
+        let Ok(declared) = cl_str.trim().parse::<usize>() else {
+            return Err(AppError::bad_request_code(
+                "INVALID_CONTENT_LENGTH",
+                "Content-Length inválido.",
+            ));
+        };
+        if declared > max_bytes {
+            return Err(AppError::payload_too_large(max_bytes));
+        }
+    }
+
+    let collect_fut = async {
+        let mut buf = Vec::new();
+        while let Some(frame_res) = body.frame().await {
+            let frame = frame_res
+                .map_err(|_| AppError::bad_request_code("BODY_ABORTED", "Upload interrompido."))?;
+            if let Ok(data) = frame.into_data() {
+                if buf.len() + data.len() > max_bytes {
+                    return Err(AppError::payload_too_large(max_bytes));
+                }
+                buf.extend_from_slice(&data);
+            }
+        }
+        Ok::<Vec<u8>, AppError>(buf)
+    };
+
+    let bytes = tokio::time::timeout(timeout, collect_fut)
+        .await
+        .map_err(|_| {
+            AppError::coded(
+                StatusCode::REQUEST_TIMEOUT,
+                "BODY_TIMEOUT",
+                "Tempo excedido ao receber o corpo.",
+            )
+        })??;
+
+    if bytes.is_empty() {
+        return Ok(json!({}));
+    }
+
+    serde_json::from_slice::<Value>(&bytes)
+        .map_err(|_| AppError::bad_request_code("INVALID_JSON", "JSON inválido."))
+}
+
+async fn security_gate_middleware(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let peer_ip = extract_peer_ip(&req);
+    if !is_allowed_general_peer(peer_ip, state.config.sync_lan_mode) {
+        let mut res =
+            AppError::forbidden("Asbuildo aceita somente conexões locais.").into_response();
+        apply_security_headers(res.headers_mut());
+        return res;
+    }
+    if !is_same_origin_request(req.headers()) {
+        let mut res = AppError::forbidden("Origem não permitida.").into_response();
+        apply_security_headers(res.headers_mut());
+        return res;
+    }
+    if req.method() == Method::OPTIONS {
+        let mut res = Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .body(Body::empty())
+            .unwrap();
+        apply_security_headers(res.headers_mut());
+        return res;
+    }
+
+    let mut res = next.run(req).await;
+    apply_security_headers(res.headers_mut());
+    res
+}
+
+async fn handle_health(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let method = req.method().clone();
+    if method != Method::GET && method != Method::HEAD {
+        return Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        ));
+    }
+    let peer_ip = extract_peer_ip(&req);
+    let sync_auth_required = state.config.sync_enabled
+        && !state.config.lan_mode
+        && !is_trusted_tailscale_user_request(peer_ip, req.headers());
+    let payload = build_health_payload(APP_VERSION, Some(sync_auth_required));
+    let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+
+    if method == Method::HEAD {
+        return Ok(Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::CONTENT_LENGTH, bytes.len().to_string())
+            .body(Body::empty())
+            .unwrap());
+    }
+
+    Ok(Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .body(Body::from(bytes))
+        .unwrap())
+}
+
+async fn handle_session(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    ai::enforce_ai_or_session_network_gate(&state, peer_ip, req.headers())?;
+    if req.method() != Method::GET {
+        return Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        ));
+    }
+    let cookie = session_cookie_value(&state.session_token, is_https_request(req.headers()));
+    let mut res = no_store_json(StatusCode::OK, json!({ "ok": true }));
+    if let Ok(hv) = HeaderValue::from_str(&cookie) {
+        res.headers_mut().insert(header::SET_COOKIE, hv);
+    }
+    Ok(res)
+}
+
+async fn handle_tuya_credentials(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    if req.method() != Method::GET {
+        return Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        ));
+    }
+    let peer_ip = extract_peer_ip(&req);
+    let headers = req.headers();
+    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    let forwarded_host = headers
+        .get("x-forwarded-host")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .unwrap_or("");
+    let forwarded_for = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .unwrap_or("");
+
+    if !is_loopback_ip(peer_ip)
+        || !is_loopback_http_host(host)
+        || !forwarded_for.is_empty()
+        || (!forwarded_host.is_empty() && !is_loopback_http_host(Some(forwarded_host)))
+    {
+        return Err(AppError::forbidden(
+            "Chaves da trena só no próprio PC (localhost).",
+        ));
+    }
+
+    let creds = read_tuya_recon_credentials(&state.config.root_dir);
+    if !creds.configured {
+        return Err(AppError::not_found(
+            "Sem .env em tools/tuya-recon. Rode _fetch_cloud_keys.py.",
+        ));
+    }
+
+    Ok(no_store_json(
+        StatusCode::OK,
+        json!({
+            "uuid": creds.uuid,
+            "localKey": creds.local_key,
+            "deviceId": creds.device_id,
+            "address": creds.address,
+            "category": creds.category,
+            "productId": creds.product_id,
+        }),
+    ))
+}
+
+async fn unknown_api_route(req: Request) -> Result<Response, AppError> {
+    if req.method() != Method::POST {
+        return Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        ));
+    }
+    Err(AppError::not_found("API route not found"))
+}
+
+pub fn build_router(state: Arc<AppState>) -> Router {
+    Router::new()
+        .route("/api/health", any(handle_health))
+        .route("/api/session", any(handle_session))
+        .route("/api/tuya-ble/credentials", any(handle_tuya_credentials))
+        // Sync API
+        .route("/api/sync/status", get(sync::get_sync_status))
+        .route("/api/sync/library", get(sync::get_sync_library))
+        .route("/api/sync/snapshots", get(sync::get_sync_snapshots))
+        .route(
+            "/api/sync/snapshots/:snap_id",
+            any(sync::handle_sync_snapshot_by_id),
+        )
+        .route("/api/sync/catalog", any(sync::handle_sync_catalog))
+        .route(
+            "/api/sync/sessions/:session_id/measurement-assets/:asset_id",
+            any(sync::handle_sync_measurement_asset),
+        )
+        .route(
+            "/api/sync/sessions/:session_id",
+            any(sync::handle_sync_session_by_id),
+        )
+        .route("/api/sync/*rest", any(sync::sync_fallback))
+        // AI Proxy & Measurement Photo Jobs
+        .route("/api/ai/status", get(ai::get_ai_status))
+        .route("/api/ai/clarify", axum::routing::post(ai::post_ai_clarify))
+        .route("/api/ai/analyze", axum::routing::post(ai::post_ai_analyze))
+        .route(
+            "/api/ai/pipeline",
+            axum::routing::post(ai::post_ai_pipeline),
+        )
+        .route(
+            "/api/ai/measurement-photo-jobs",
+            axum::routing::post(ai::create_measurement_photo_job),
+        )
+        .route(
+            "/api/ai/measurement-photo-jobs/:request_id/result",
+            get(ai::get_measurement_photo_job_result),
+        )
+        .route(
+            "/api/ai/measurement-photo-jobs/:request_id",
+            any(ai::handle_measurement_photo_job_by_id),
+        )
+        .route("/api/ai/*rest", any(ai::ai_fallback))
+        .route("/api/*rest", any(unknown_api_route))
+        .fallback(static_pwa::handle_static_pwa)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security_gate_middleware,
+        ))
+        .with_state(state)
+}

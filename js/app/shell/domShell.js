@@ -18,8 +18,9 @@ import {
 import { wireInfoTips } from '../../ui/infoTips.js';
 import { wireSessionNotices } from '../../ui/sessionNotices.js';
 import { createDialogController } from '../../ui/dialogController.js';
-import { wirePhotoLightbox } from '../../ui/lightboxController.js';
-import { wirePhotoAnnotator } from '../../ui/photoAnnotator.js';
+import { closePhotoLightbox, wirePhotoLightbox } from '../../ui/lightboxController.js';
+import { setActiveReviewGroup } from '../../ui/reviewGroups.js';
+import { createHashRouter } from './hashRouter.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
 import { APP_VERSION, formatAppVersionBadge } from '../../domain/appVersion.js';
 import {
@@ -243,6 +244,7 @@ function escapeHtml(str) {
  * @property {(p: { id: string, name: string }|null) => void} [setPendingNewProject]
  * @property {() => void} [openHelpDrawer]
  * @property {() => void} [closeHelpDrawer]
+ * @property {() => void} [syncHashFromState]
  */
 
 /**
@@ -596,6 +598,7 @@ export function createDomShell(ctx) {
     if (showSurvey && stage === 'review') api.renderReview();
     api.syncWakeLockForStage?.();
     api.updateAppChrome?.();
+    hashRouter.syncHashFromState();
     const pageKey = getSession().id + '|' + document.body.dataset.view;
     if (pageKey !== lastPageKey) {
       lastPageKey = pageKey;
@@ -662,7 +665,8 @@ export function createDomShell(ctx) {
       return;
     }
     if (target === 'review') {
-      if (reviewTabTargetFromStage(stage) === 'guided_measure') {
+      if (stage === 'intake') intakeDraft.persistIntakeDraftNow();
+      if (reviewTabTargetFromStage(stage, getSession()) === 'guided_measure') {
         api.onStartGuide?.();
         return;
       }
@@ -670,6 +674,64 @@ export function createDomShell(ctx) {
     }
   }
   api.onStageTabDom = onStageTabDom;
+
+  function closeOpenShellOverlays() {
+    const lightbox = $('photo-lightbox');
+    if (lightbox && !lightbox.hidden && !lightbox.classList.contains('hidden')) {
+      closePhotoLightbox();
+      return true;
+    }
+    const help = $('help-drawer');
+    if (help && !help.hidden) {
+      closeHelpDrawer();
+      return true;
+    }
+    const newEnv = $('new-env-dialog');
+    if (newEnv && !newEnv.hidden && !newEnv.classList.contains('hidden')) {
+      closeNewEnvironmentDialog();
+      return true;
+    }
+    const newProj = $('new-project-dialog');
+    if (newProj && !newProj.hidden && !newProj.classList.contains('hidden')) {
+      closeNewProjectDialog();
+      return true;
+    }
+    const onboard = $('onboarding-dialog');
+    if (onboard && !onboard.hidden && !onboard.classList.contains('hidden')) {
+      onOnboardingCancel();
+      return true;
+    }
+    return false;
+  }
+
+  const hashRouter = createHashRouter({
+    $,
+    getSession,
+    store,
+    isHomeOpen: () => homeOpen,
+    isSettingsOpen: () => settingsPanelOpen,
+    openHomeView,
+    closeHomeView,
+    openSettingsPanel,
+    closeSettingsPanel,
+    onStageTabDom,
+    openRoomById: (id) => {
+      if (!id || id === getSession()?.id) return true;
+      const entries = store.getState().library?.entries || [];
+      if (entries.some((e) => e.id === id)) {
+        api.openLibrarySession?.(id);
+        return true;
+      }
+      return false;
+    },
+    openGuideAtStepId: (stepId) => api.openGuideAtStepId?.(stepId),
+    backToGuideMenu: () => api.onBackToListDom?.(),
+    setReviewTab: (tab) => {
+      setActiveReviewGroup($('panel-review'), tab);
+    },
+    closeOpenShellOverlays,
+  });
+  api.syncHashFromState = () => hashRouter.syncHashFromState();
 
   function openSettingsPanel() {
     if (api.prepareLeaveMeasure?.().blocked) return;
@@ -987,6 +1049,7 @@ export function createDomShell(ctx) {
     api.wireScopeFunnel?.();
     renderIntake();
     setStageVisibility();
+    hashRouter.applyCurrentHash();
     api.updateAppChrome?.();
     document.body?.classList.toggle('expert-mode', isExpertModeEnabled());
     document.body?.classList.toggle('sun-mode', isSunModeEnabled());
@@ -1081,7 +1144,6 @@ export function createDomShell(ctx) {
     });
     $('btn-clear-all-data')?.addEventListener('click', () => void api.onClearAllLocalData());
     wirePhotoLightbox(document);
-    wirePhotoAnnotator(document);
     pwa.registerPwa();
     void api.refreshAiStatus();
     api.renderClarifiedGalleries();

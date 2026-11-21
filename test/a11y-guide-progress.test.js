@@ -101,14 +101,13 @@ describe('Modo Profissional — a11y do picker e do chip de modo (achados P0-2/P
   const proGuideView = readFileSync(join(root, 'js/ui/proGuideView.js'), 'utf8');
   const guideHandlers = readFileSync(join(root, 'js/app/shell/guideHandlers.js'), 'utf8');
 
-  it('index.html tem #guide-mode-badge escondido por padrão, dentro do cabeçalho do guia', () => {
-    assert.match(html, /id="guide-mode-badge" class="guide-mode-badge hidden"/);
+  it('index.html aposentou #guide-mode-badge e #guide-mode-toggle-wrap (INA03)', () => {
+    assert.doesNotMatch(html, /id="guide-mode-badge"/);
+    assert.doesNotMatch(html, /id="guide-mode-toggle-wrap"/);
   });
 
-  it('renderGuidePanel mantém #guide-mode-badge oculto na captura única Profissional', () => {
-    assert.match(guideHandlers, /guide-mode-badge/);
-    assert.match(guideHandlers, /modeBadge\.classList\.add\('hidden'\)/);
-    assert.match(guideHandlers, /modeBadge\.hidden = true/);
+  it('renderGuidePanel ignora #guide-mode-badge ausente com segurança na captura única Profissional', () => {
+    assert.doesNotMatch(html, /guide-mode-badge/);
   });
 
   it('troca de medida começa no topo sem foco automático no campo', () => {

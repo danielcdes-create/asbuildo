@@ -4,6 +4,7 @@ import { formatSafeReadingLine } from '../../domain/export.js';
 import { proWallForMeasure } from '../../domain/proSequence.js';
 import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
 import { infoTipPair, wireInfoTips } from '../../ui/infoTips.js';
+import { confirmThen, promptDialog } from '../../ui/appModal.js';
 /**
  * Guia de medidas: render da etapa + handlers DOM.
  */
@@ -678,6 +679,7 @@ export function createGuideHandlers(api) {
       renderGuideStep();
     }
     pinCollectField();
+    api.syncHashFromState?.();
   }
 
   function onOpenStepFromList(stepId) {
@@ -1010,20 +1012,25 @@ export function createGuideHandlers(api) {
     }
     if (r.entry) renderFinalBox(r.entry);
     if (msg && r.result) {
-      let text = r.result.ok
-        ? t('guide.msg.asBuiltOk', loc, {
-            asBuilt: fmt(r.result.asBuiltMm),
-            safe: formatLinear(r.result.safeMm, {
-              ...getSession().settings,
-              applyPrecision: false,
-            }),
-          })
-        : r.result.reason || t('guide.msg.recollectNeeded', loc);
       const hasWarnings = Array.isArray(r.warnings) && r.warnings.length > 0;
-      if (hasWarnings) text += ' ' + r.warnings.join(' ');
-      msg.className = r.result.ok && !hasWarnings ? 'alert success' : 'alert warn';
-      msg.textContent = text;
-      msg.classList.remove('hidden');
+      if (r.result.ok && !hasWarnings && r.entry) {
+        msg.textContent = '';
+        msg.classList.add('hidden');
+      } else {
+        let text = r.result.ok
+          ? t('guide.msg.asBuiltOk', loc, {
+              asBuilt: fmt(r.result.asBuiltMm),
+              safe: formatLinear(r.result.safeMm, {
+                ...getSession().settings,
+                applyPrecision: false,
+              }),
+            })
+          : r.result.reason || t('guide.msg.recollectNeeded', loc);
+        if (hasWarnings) text += ' ' + r.warnings.join(' ');
+        msg.className = r.result.ok && !hasWarnings ? 'alert success' : 'alert warn';
+        msg.textContent = text;
+        msg.classList.remove('hidden');
+      }
     }
     // feedback tátil + sonoro best-effort (campo: olho no laser, não na tela)
     try {
@@ -1239,19 +1246,6 @@ export function createGuideHandlers(api) {
       msg.textContent = systemText(text, locale());
       msg.classList.remove('hidden');
     };
-    if (!hasVoiceCloudConsent()) {
-      const ok = window.confirm(
-        systemText(
-          'O reconhecimento de voz do Chrome envia o áudio à nuvem Google. Continuar?',
-          locale()
-        )
-      );
-      if (!ok) {
-        showVoiceMsg('Voz cancelada — o áudio não sai do aparelho sem este consentimento.');
-        return;
-      }
-      grantVoiceCloudConsent();
-    }
     const Ctor = speechRecognitionCtor();
     if (!Ctor) {
       showVoiceMsg('Reconhecimento de voz indisponível neste navegador.');
@@ -1262,89 +1256,109 @@ export function createGuideHandlers(api) {
       showVoiceMsg(VOICE_BLOCKED_MSG[blocked]);
       return;
     }
-    let rec;
-    try {
-      rec = new Ctor();
-    } catch {
-      showVoiceMsg('Não foi possível iniciar o microfone.');
-      return;
-    }
-    activeVoiceRecognition = rec;
-    rec.lang = locale() === 'en-US' ? 'en-US' : 'pt-BR';
-    rec.interimResults = false;
-    rec.maxAlternatives = 3;
-    const btn = $('btn-voice-reading');
-    btn?.setAttribute('aria-pressed', 'true');
-    const done = () => {
-      if (current()) btn?.setAttribute('aria-pressed', 'false');
-    };
-    showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
-    rec.onend = () => done();
-    rec.onerror = (/** @type {any} */ e) => {
-      if (!current()) return;
-      done();
-      if (e?.error !== 'not-allowed') {
-        showVoiceMsg('Não deu para ouvir — tente de novo.');
+    const proceedWithMic = () => {
+      let rec;
+      try {
+        rec = new Ctor();
+      } catch {
+        showVoiceMsg('Não foi possível iniciar o microfone.');
         return;
       }
-      // Só sobra a permissão de verdade se nenhum portão da página explica
-      // o not-allowed. No Android o culpado costuma ser o Chrome não ter
-      // microfone no nível do sistema, não o site.
-      const why = voiceBlockedReason();
-      showVoiceMsg(
-        why
-          ? VOICE_BLOCKED_MSG[why]
-          : 'Microfone negado: permita o microfone para este site (cadeado na barra de endereço) e confira se o próprio Chrome tem permissão de microfone nas configurações do Android.'
-      );
-    };
-    rec.onresult = (/** @type {any} */ ev) => {
-      if (!current()) return;
-      done();
-      const settings = ensureSettings(getSession()).settings;
-      const first = ev?.results?.[0];
-      /** @type {string[]} */
-      const alts = [];
-      for (let i = 0; first && i < first.length; i += 1) {
-        const t = first[i]?.transcript;
-        if (typeof t === 'string') alts.push(t);
-      }
-      // Em obra com ruído a 1ª hipótese do reconhecedor erra com frequência:
-      // vale a primeira alternativa que dê uma medida interpretável.
-      /** @type {{ ok: true, mm: number, fieldText: string }|null} */
-      let hit = null;
-      for (const t of alts) {
-        const r = speechToReading(t, settings);
-        if (r.ok) {
-          hit = r;
-          break;
+      activeVoiceRecognition = rec;
+      rec.lang = locale() === 'en-US' ? 'en-US' : 'pt-BR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 3;
+      const btn = $('btn-voice-reading');
+      btn?.setAttribute('aria-pressed', 'true');
+      const done = () => {
+        if (current()) btn?.setAttribute('aria-pressed', 'false');
+      };
+      showVoiceMsg('Ouvindo… fale só o número (ex.: “dois mil seiscentos e cinquenta”).');
+      rec.onend = () => done();
+      rec.onerror = (/** @type {any} */ e) => {
+        if (!current()) return;
+        done();
+        if (e?.error !== 'not-allowed') {
+          showVoiceMsg('Não deu para ouvir — tente de novo.');
+          return;
         }
-      }
-      if (!hit) {
+        // Só sobra a permissão de verdade se nenhum portão da página explica
+        // o not-allowed. No Android o culpado costuma ser o Chrome não ter
+        // microfone no nível do sistema, não o site.
+        const why = voiceBlockedReason();
+        showVoiceMsg(
+          why
+            ? VOICE_BLOCKED_MSG[why]
+            : 'Microfone negado: permita o microfone para este site (cadeado na barra de endereço) e confira se o próprio Chrome tem permissão de microfone nas configurações do Android.'
+        );
+      };
+      rec.onresult = (/** @type {any} */ ev) => {
+        if (!current()) return;
+        done();
+        const settings = ensureSettings(getSession()).settings;
+        const first = ev?.results?.[0];
+        /** @type {string[]} */
+        const alts = [];
+        for (let i = 0; first && i < first.length; i += 1) {
+          const t = first[i]?.transcript;
+          if (typeof t === 'string') alts.push(t);
+        }
+        // Em obra com ruído a 1ª hipótese do reconhecedor erra com frequência:
+        // vale a primeira alternativa que dê uma medida interpretável.
+        /** @type {{ ok: true, mm: number, fieldText: string }|null} */
+        let hit = null;
+        for (const t of alts) {
+          const r = speechToReading(t, settings);
+          if (r.ok) {
+            hit = r;
+            break;
+          }
+        }
+        if (!hit) {
+          showVoiceMsg(
+            uiText(
+              `Não entendi “${alts[0] || ''}” como medida — fale só o número.`,
+              `Could not understand “${alts[0] || ''}” as a measure — say only the number.`,
+              locale()
+            )
+          );
+          return;
+        }
+        pendingVoiceHit = { mm: hit.mm, fieldText: hit.fieldText };
+        showVoiceConfirmUi(true);
         showVoiceMsg(
           uiText(
-            `Não entendi “${alts[0] || ''}” como medida — fale só o número.`,
-            `Could not understand “${alts[0] || ''}” as a measure — say only the number.`,
+            `Entendi ${fmt(hit.mm)} (${hit.fieldText}). Confirme para gravar na leitura vazia.`,
+            `Recognized ${fmt(hit.mm)} (${hit.fieldText}). Confirm to fill the empty reading.`,
             locale()
           )
         );
-        return;
+      };
+      try {
+        rec.start();
+      } catch {
+        done();
+        showVoiceMsg('Não foi possível iniciar o microfone.');
       }
-      pendingVoiceHit = { mm: hit.mm, fieldText: hit.fieldText };
-      showVoiceConfirmUi(true);
-      showVoiceMsg(
-        uiText(
-          `Entendi ${fmt(hit.mm)} (${hit.fieldText}). Confirme para gravar na leitura vazia.`,
-          `Recognized ${fmt(hit.mm)} (${hit.fieldText}). Confirm to fill the empty reading.`,
-          locale()
-        )
-      );
     };
-    try {
-      rec.start();
-    } catch {
-      done();
-      showVoiceMsg('Não foi possível iniciar o microfone.');
+    if (!hasVoiceCloudConsent()) {
+      return confirmThen(
+        systemText(
+          'O reconhecimento de voz do Chrome envia o áudio à nuvem Google. Continuar?',
+          locale()
+        ),
+        (ok) => {
+          if (!ok) {
+            showVoiceMsg('Voz cancelada — o áudio não sai do aparelho sem este consentimento.');
+            return;
+          }
+          if (!current()) return;
+          grantVoiceCloudConsent();
+          proceedWithMic();
+        }
+      );
     }
+    proceedWithMic();
   }
 
   const LASER_INSECURE_MSG =
@@ -1709,12 +1723,10 @@ export function createGuideHandlers(api) {
         if (!isCurrent()) return;
         if (!creds) {
           stopLaserListen();
-          const pasted =
-            typeof window !== 'undefined'
-              ? window.prompt(
-                  'Sem chaves neste aparelho (Tailscale não entrega GET). Cole o JSON {uuid, localKey, deviceId} do PC em localhost:'
-                )
-              : '';
+          const pasted = await promptDialog(
+            'Sem chaves neste aparelho (Tailscale não entrega GET). Cole o JSON {uuid, localKey, deviceId} do PC em localhost:',
+            ''
+          );
           const parsed = parseTuyaBleCredentialsPaste(pasted || '');
           if (parsed) {
             saveTuyaBleCredentials(parsed);

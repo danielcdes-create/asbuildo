@@ -602,6 +602,15 @@ export function renderGuideStage(ctx) {
       sampleMode: spatialFamily ? SAMPLE_SPATIAL : 'repeat',
       allowNegative: allowsSignedMeasure(step.id),
     });
+    if (
+      existing &&
+      existing.reading1 != null &&
+      existing.reading2 != null &&
+      existing.reading3 != null &&
+      !$('final-box')?.classList.contains('hidden')
+    ) {
+      $('live-measure-preview')?.classList.add('hidden');
+    }
 
     // D-G2: sugerir L a partir de parede (passos L de piso ou id *_L)
     renderSuggestLPanel($('suggest-l-panel'), session, step.id, fmt, escapeHtml, {

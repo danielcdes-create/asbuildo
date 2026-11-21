@@ -253,12 +253,18 @@ export function goToReview(session) {
 }
 
 /**
- * Aba Revisar a partir do Escopo não pula segurança/convenção (C6).
+ * Aba Revisar a partir do Escopo abre direto quando o gate mínimo já foi
+ * satisfeito (F-06); caso falte foto ou nome, delega ao guia para acionar o
+ * feedback do gate sem pular a validação (C6).
  * @param {'intake'|'guided_measure'|'review'|string|null|undefined} stage
+ * @param {import('./session.js').Session|null|undefined} [session]
  * @returns {'guided_measure'|'review'}
  */
-export function reviewTabTargetFromStage(stage) {
-  return stage === 'intake' ? 'guided_measure' : 'review';
+export function reviewTabTargetFromStage(stage, session = null) {
+  if (stage === 'intake') {
+    return session && canContinueSurvey(session) ? 'review' : 'guided_measure';
+  }
+  return 'review';
 }
 
 /**

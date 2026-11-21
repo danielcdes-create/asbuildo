@@ -223,11 +223,11 @@ test('home administers several projects without removing the room or the work', 
       1
     );
     assert.equal(await kitchen.count(), 1);
-    page.once('dialog', (dialog) => dialog.accept());
     await suite
       .locator('.library-survey-project', { hasText: 'Nicho esquerdo' })
       .locator('.library-archive-survey')
       .click();
+    await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
     await suite.locator('.library-restore-survey').waitFor();
     assert.match(await work.locator('.library-project-name').innerText(), /Casa Silva/);
     assert.equal(await kitchen.count(), 1);

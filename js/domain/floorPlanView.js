@@ -219,7 +219,10 @@ export function generateFloorPlanSvg(layout, openings = [], opts = {}) {
       label,
       { width: W, top: titleH, bottom: H - footerH }
     );
-    return `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle" class="fp-label">${escapeXml(label)}</text>`;
+    const rot = pos.angleDeg
+      ? ` transform="rotate(${pos.angleDeg.toFixed(1)} ${pos.x.toFixed(1)} ${pos.y.toFixed(1)})"`
+      : '';
+    return `<text x="${pos.x.toFixed(1)}" y="${pos.y.toFixed(1)}"${rot} text-anchor="middle" dominant-baseline="middle" class="fp-label">${escapeXml(label)}</text>`;
   });
 
   const footer = footerLines.length

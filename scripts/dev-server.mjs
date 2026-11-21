@@ -96,13 +96,20 @@ export function validateHealthPayload(payload) {
   return body.signature === computeHealthSignature(APP_NAME, body.version);
 }
 
-/** @returns {{ ok: true, app: string, version: string, signature: string }} */
-export function buildHealthPayload(version = APP_VERSION) {
+/**
+ * @param {string} [version]
+ * @param {{ syncAuthRequired?: boolean }} [opts]
+ * @returns {{ ok: true, app: string, version: string, signature: string, syncAuthRequired?: boolean }}
+ */
+export function buildHealthPayload(version = APP_VERSION, opts = {}) {
   return {
     ok: true,
     app: APP_NAME,
     version,
     signature: computeHealthSignature(APP_NAME, version),
+    ...(typeof opts.syncAuthRequired === 'boolean'
+      ? { syncAuthRequired: opts.syncAuthRequired }
+      : {}),
   };
 }
 const PORT = Number(process.env.PORT || 5173);
@@ -1456,7 +1463,8 @@ export function createAsbuildoServer(opts = {}) {
           sendJson(res, 405, { ok: false, error: 'Method not allowed' });
           return;
         }
-        const payload = buildHealthPayload();
+        const syncAuthRequired = syncEnabled && !lanMode && !isTrustedTailscaleUserRequest(req);
+        const payload = buildHealthPayload(APP_VERSION, { syncAuthRequired });
         if (req.method === 'HEAD') {
           const buf = Buffer.from(JSON.stringify(payload), 'utf8');
           res.writeHead(200, {

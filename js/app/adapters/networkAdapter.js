@@ -107,7 +107,16 @@ export function createNetworkAdapter(deps = {}) {
           transientBases.set(id, { session, serverRevision }),
       };
   return {
-    /** @returns {Promise<Response>} */
+    /**
+     * @returns {Promise<Response>}
+     */
+    fetchHealth: () =>
+      fetchWithTimeout('/api/health', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+      }),
+
     /**
      * @param {{ token?: string }} [opts]
      * @returns {Promise<Response>}

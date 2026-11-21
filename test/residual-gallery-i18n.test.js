@@ -287,7 +287,6 @@ describe('D-C3 i18n chrome en-US', () => {
       'help.scopeExtent',
       'aria.scopeExtent',
       'aria.quickPlaceNames',
-      'aria.roomFocus',
       'aria.propertyGrouping',
     ]) {
       assert.match(html, new RegExp(`data-i18n="${key}"`));

@@ -287,11 +287,13 @@ export function createLibraryController(store, deps) {
   }
 
   /**
+   * @param {{ confirmed?: boolean }} [opts]
    * @returns {{ ok: false, cancelled: true, error?: undefined } | { ok: false, cancelled?: false, error: string } | { ok: true, message: string }}
    */
-  function onReindexLibrary() {
+  function onReindexLibrary(opts = {}) {
     const locale = store.getState().session?.settings?.locale;
     if (
+      opts.confirmed !== true &&
       !confirmFn(
         uiText(
           'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
@@ -343,7 +345,7 @@ export function createLibraryController(store, deps) {
   async function onRestoreSnapshotAsNew(snapshotId) {
     const locale = store.getState().session?.settings?.locale;
     if (
-      !confirmFn(
+      !(await confirmFn(
         uiText(
           'Restaurar este snapshot como NOVO ambiente?\n\n' +
             'O ambiente atual permanece na biblioteca. Um snapshot before_restore é criado para desfazer.',
@@ -351,7 +353,7 @@ export function createLibraryController(store, deps) {
             'The current room remains in the library. A before_restore snapshot is created so you can undo.',
           locale
         )
-      )
+      ))
     ) {
       return { ok: false, cancelled: true };
     }
@@ -511,9 +513,9 @@ export function createLibraryController(store, deps) {
         };
       }
       if (
-        !confirmFn(
+        !(await confirmFn(
           `SUBSTITUIR o ambiente aberto sem mesclar?\n\n${diff.text}\n\nOs ${diff.absentFromFile} ponto(s) ausentes no arquivo serão removidos. Esta ação mantém o mesmo ID.`
-        )
+        ))
       ) {
         return { ok: false, cancelled: true };
       }
@@ -523,9 +525,9 @@ export function createLibraryController(store, deps) {
         return { ok: false, error: 'Não há ambiente aberto para mesclar.' };
       }
       if (
-        !confirmFn(
+        !(await confirmFn(
           `MESCLAR o arquivo no ambiente aberto?\n\n${diff.text}\n\nPontos ausentes no arquivo serão preservados; em conflito vence a entrada mais completa/recente.`
-        )
+        ))
       ) {
         return { ok: false, cancelled: true };
       }
@@ -751,6 +753,22 @@ export function createLibraryController(store, deps) {
   async function fetchSyncStatus() {
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     const token = loadSyncToken(tokenStore);
+    if (!token && !sessionSyncAuthorized && typeof deps.network.fetchHealth === 'function') {
+      try {
+        const healthRes = await deps.network.fetchHealth();
+        const healthBody = await readSyncJson(healthRes);
+        if (healthRes.ok && healthBody.syncAuthRequired === true) {
+          return {
+            ok: false,
+            authRequired: true,
+            error: 'Informe o token de sync (≥ 16 caracteres) para conectar ao servidor.',
+            status: 401,
+          };
+        }
+      } catch {
+        // Fallback to /api/sync/status if /api/health probe is unavailable
+      }
+    }
     try {
       const res = await deps.network.fetchSyncStatus(token);
       const body = await readSyncJson(res);

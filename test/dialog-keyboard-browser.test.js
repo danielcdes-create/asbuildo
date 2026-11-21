@@ -299,9 +299,9 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
 
       await page.locator('#btn-open-home').click();
       const room = page.locator('.library-card', { hasText: 'Sala temporária' });
-      page.once('dialog', (dialog) => dialog.accept());
       await room.locator('.library-card-menu-btn').click();
       await room.locator('.library-del').click();
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       const kept = page.locator('.library-project-group', { hasText: 'Obra vazia guardada' });
       await kept.locator('.library-delete-project').waitFor();
 

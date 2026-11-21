@@ -15,6 +15,7 @@ import { readAndCompressImageFile } from '../../domain/photo.js';
 import { clearAllAsbuildoData } from '../../domain/privacy.js';
 import { t, tModuleLabel, tQtyLabel } from '../../domain/i18n.js';
 import { uiText } from '../../domain/uiSystemText.js';
+import { alertDialog, promptDialog } from '../../ui/appModal.js';
 import { PRO_EXCLUDED_COUNT_KEYS, PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
 
 /**
@@ -602,12 +603,12 @@ export function createAiHandlers(api) {
     // Destrutivo real (irreversível) — exige DIGITAR "ASBUILDO", não só um
     // clique de confirm() (§8 da UX spec: --state-danger/confirmação forte
     // exclusiva de ação destrutiva de verdade).
-    const typed = prompt(t('privacy.clearConfirm', loc));
+    const typed = await promptDialog(t('privacy.clearConfirm', loc), '');
     if (typed == null) return;
     if (typed.trim() !== 'ASBUILDO') {
       const status = $('privacy-status');
       if (status) status.textContent = t('privacy.clearConfirm.mismatch', loc);
-      else alert(t('privacy.clearConfirm.mismatch', loc));
+      else await alertDialog(t('privacy.clearConfirm.mismatch', loc));
       return;
     }
     const originalId = getSession().id;

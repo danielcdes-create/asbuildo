@@ -71,8 +71,6 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
           }),
         })
       );
-      page.on('dialog', (d) => d.accept());
-
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
       await page.fill('#room-name', 'Room A com sugestao de IA');
       await page.setInputFiles('#photo-input', {
@@ -86,6 +84,7 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
       await openIntakeAdjustLater(page);
       await page.click('#ai-scope-panel > summary');
       await page.click('#btn-ai-pipeline');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForFunction(
         () => document.getElementById('btn-ai-apply')?.disabled === false,
         { timeout: 5000 }

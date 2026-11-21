@@ -30,6 +30,7 @@ import {
   recordTripleMeasure,
   reviewTabTargetFromStage,
   setDesignMeasure,
+  setWidePhoto,
 } from '../js/domain/session.js';
 import { setSurveyQuantity } from '../js/domain/sessionScope.js';
 import { mergeSessionBodies, unionProSequence } from '../js/domain/sessionMerge.js';
@@ -203,16 +204,30 @@ describe('C5 — merge Pro por id (união)', () => {
   });
 });
 
-describe('C6 — aba Revisar no Escopo vai ao guia', () => {
-  it('reviewTabTargetFromStage(intake) = guided_measure', () => {
+describe('C6 — aba Revisar no Escopo respeita prontidão do levantamento (F-06)', () => {
+  it('reviewTabTargetFromStage vai direto para review quando pronto e para guided_measure quando falta escopo', () => {
     assert.equal(reviewTabTargetFromStage('intake'), 'guided_measure');
+    const emptySession = createSession({ profileId: 'essential' });
+    emptySession.roomName = '';
+    assert.equal(reviewTabTargetFromStage('intake', emptySession), 'guided_measure');
+    let readySession = createSession({ profileId: 'essential' });
+    readySession.roomName = 'Sala';
+    readySession = setWidePhoto(
+      readySession,
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'sala.png'
+    );
+    assert.equal(reviewTabTargetFromStage('intake', readySession), 'review');
     assert.equal(reviewTabTargetFromStage('guided_measure'), 'review');
     assert.equal(reviewTabTargetFromStage('review'), 'review');
   });
 
-  it('onStageTabDom usa reviewTabTargetFromStage', () => {
+  it('onStageTabDom usa reviewTabTargetFromStage(stage, getSession())', () => {
     const shell = readFileSync(join(root, 'js/app/shell/domShell.js'), 'utf8');
-    assert.match(shell, /reviewTabTargetFromStage\(stage\) === 'guided_measure'/);
+    assert.match(
+      shell,
+      /reviewTabTargetFromStage\(stage,\s*getSession\(\)\)\s*===\s*'guided_measure'/
+    );
     assert.match(shell, /api\.onStartGuide/);
   });
 });

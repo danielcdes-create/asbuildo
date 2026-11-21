@@ -248,13 +248,12 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
       assert.equal(await card.locator('.library-open-survey[data-project-id="whole"]').count(), 0);
       assert.match(await card.locator('.library-card-meta').innerText(), /4 survey projects/);
       assert.match(await card.locator('.library-card-meta').innerText(), /edited just now/);
-      const confirms = [];
-      page.on('dialog', (dialog) => {
-        confirms.push(dialog.message());
-        void dialog.accept();
-      });
       await card.locator(`[data-project-id="${fixture.wallId}"].library-archive-survey`).click();
-      assert.match(confirms.pop(), /^Archive “Parede ou trecho”\?/);
+      const archiveMsg = await page
+        .locator('dialog.app-modal[open]')
+        .getAttribute('data-modal-message');
+      assert.match(archiveMsg, /^Archive “Parede ou trecho”\?/);
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await card.locator(`[data-project-id="${fixture.wallId}"].library-restore-survey`).click();
       assert.equal(
         await card.locator(`[data-project-id="${fixture.wallId}"].library-open-survey`).innerText(),
@@ -274,17 +273,23 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         description: window.recoveryUi.ctx.store.getState().session.basicDescription,
       }));
       await page.click('#btn-open-home');
-      const messages = [],
-        answers = ['N', 'Obra da suíte — não traduzir', 'Sala do João'];
-      page.on('dialog', (dialog) => {
-        messages.push(dialog.message());
-        void dialog.accept(answers.shift() || '');
-      });
       const card = page.locator(`.library-card[data-id="${original.id}"]`);
       await card.locator('.library-card-menu-btn').click();
       await card.locator('.library-move-project').click();
-      assert.match(messages.shift(), /^Move.*project/i);
-      assert.match(messages.shift(), /New project|New property/);
+      assert.match(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        /^Move.*project/i
+      );
+      await page.locator('dialog.app-modal[open] .app-modal-input').fill('N');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
+      assert.match(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        /New project|New property/
+      );
+      await page
+        .locator('dialog.app-modal[open] .app-modal-input')
+        .fill('Obra da suíte — não traduzir');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       assert.equal(
         await page.locator('.library-project-name').innerText(),
         'Obra da suíte — não traduzir'
@@ -294,7 +299,12 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
       await card.locator('.library-card-menu-btn').click();
       assert.match(await card.locator('.library-del').innerText(), /Delete/);
       await card.locator('.library-rename').click();
-      assert.equal(messages.shift(), 'Room name:');
+      assert.equal(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        'Room name:'
+      );
+      await page.locator('dialog.app-modal[open] .app-modal-input').fill('Sala do João');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       const final = await page.evaluate(async (id) => {
         const { loadSessionById } = await import('/js/domain/sessionLibrary.js');
         return {
@@ -307,7 +317,6 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         assert.equal(value.workName, 'Obra da suíte — não traduzir');
         assert.equal(value.basicDescription, original.description);
       }
-      assert.equal(answers.length, 0);
       assert.deepEqual(errors, []);
     }));
 
@@ -419,17 +428,24 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         await page.locator('#backup-msg').innerText(),
         /Não|Falha|arquivo|ambiente/
       );
-      const prompts = [];
-      page.on('dialog', (dialog) => {
-        prompts.push(dialog.message());
-        void dialog.dismiss();
-      });
       await recovery.locator('.recovery-restore').first().click();
-      assert.match(prompts.pop(), /^Restore this snapshot as a NEW/);
+      assert.match(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        /^Restore this snapshot as a NEW/
+      );
+      await page.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       await recovery.locator('.recovery-delete').first().click();
-      assert.match(prompts.pop(), /^Delete this snapshot/);
+      assert.match(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        /^Delete this snapshot/
+      );
+      await page.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       await page.click('#btn-reindex-library');
-      assert.match(prompts.pop(), /^Reindex library/);
+      assert.match(
+        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
+        /^Reindex library/
+      );
+      await page.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       assert.deepEqual(errors, []);
     }));
 
@@ -447,8 +463,9 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         };
       });
       await page.click('#btn-open-settings');
-      page.on('dialog', (dialog) => dialog.accept('ASBUILDO'));
       await page.click('#btn-clear-all-data');
+      await page.locator('dialog.app-modal[open] .app-modal-input').fill('ASBUILDO');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForFunction(() =>
         document.querySelector('#privacy-status')?.textContent.includes('Cleanup is incomplete')
       );

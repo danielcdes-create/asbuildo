@@ -4,13 +4,14 @@ services:
     container_name: asbuildo-server
     restart: unless-stopped
     network_mode: "host"
-    mem_limit: 320m
+    mem_limit: 192m
     security_opt:
       - no-new-privileges:true
     environment:
       HOST: "127.0.0.1"
       PORT: "5173"
       ASBUILDO_TAILSCALE_SERVE: "0"
+      RUST_LOG: "info"
     env_file:
       - .env
     volumes:

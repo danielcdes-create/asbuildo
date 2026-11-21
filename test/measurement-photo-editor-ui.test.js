@@ -451,8 +451,8 @@ test('painel de arquivos: exclusão pede confirmação e export deixa atalho de 
     assert.equal(await button(page, 'Usar este fundo').isDisabled(), true);
     assert.equal(await button(page, 'Excluir versão do croqui').isDisabled(), true);
     assert.equal(await button(page, 'Anotar / recortar / calibrar').isEnabled(), true);
-    page.once('dialog', (dialog) => dialog.dismiss());
     await button(page, 'Excluir foto do cômodo').click();
+    await page.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
     assert.equal(await page.locator('dialog.measurement-photo-editor').count(), 1);
     await button(page, 'Adicionar cota').click();
     await page.waitForFunction(

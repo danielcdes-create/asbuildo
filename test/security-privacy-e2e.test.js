@@ -110,16 +110,16 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
       await page.waitForSelector('#btn-ai-pipeline');
       assert.equal(await page.isChecked('[data-module="counter"]'), false);
 
-      page.once('dialog', (dialog) => dialog.dismiss());
       await page.click('#btn-ai-pipeline');
+      await page.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       await page.waitForFunction(() =>
         document.querySelector('#ai-scope-status')?.textContent?.includes('Análise bloqueada')
       );
       assert.equal(upstreamCalls, 0);
       assert.equal(await page.isChecked('#ai-photo-consent'), false);
 
-      page.once('dialog', (dialog) => dialog.accept());
       await page.click('#btn-ai-pipeline');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForSelector('#ai-scope-summary:not(.hidden)').catch(async (error) => {
         throw new Error(
           error.message + '\nSTATUS: ' + (await page.textContent('#ai-scope-status'))
@@ -150,11 +150,12 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
         await caches.open('asbuildo-e2e-private');
         await caches.open('foreign-cache');
       });
-      page.once('dialog', (dialog) => dialog.accept('ASBUILDO'));
       // Privacidade / limpar dados mora em ⚙ Ajustes (Fase 1 UI)
       await page.click('#btn-open-settings');
       await page.waitForSelector('#panel-settings:not(.hidden)');
       await page.click('#btn-clear-all-data');
+      await page.locator('dialog.app-modal[open] .app-modal-input').fill('ASBUILDO');
+      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForFunction(() =>
         document.querySelector('#privacy-status')?.textContent?.includes('Limpeza concluída')
       );

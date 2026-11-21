@@ -14,6 +14,7 @@ import { createPrivacyAiController } from './controllers/privacyAiController.js'
 import { createGuideMeasuresController } from './controllers/guideMeasuresController.js';
 import { createProSequenceController } from './controllers/proSequenceController.js';
 import { ensureScope, ensureSettings } from './sessionHelpers.js';
+import { confirmDialog } from '../ui/appModal.js';
 
 /**
  * @param {{
@@ -55,7 +56,9 @@ export function createAppContext(deps = {}) {
     customProfiles,
     ensureSession,
     restoreStepIndex: () => guide.restoreStepIndex(),
-    confirm: deps.confirm,
+    confirm:
+      deps.confirm ??
+      (typeof HTMLDialogElement !== 'undefined' ? (msg) => confirmDialog(msg) : undefined),
     sessionStorage:
       deps.localStorage !== undefined
         ? deps.localStorage
@@ -83,7 +86,9 @@ export function createAppContext(deps = {}) {
     network,
     persist: () => library.persist(),
     storage,
-    confirm: deps.confirm,
+    confirm:
+      deps.confirm ??
+      (typeof HTMLDialogElement !== 'undefined' ? (msg) => confirmDialog(msg) : undefined),
     localStorage: deps.localStorage,
   });
 

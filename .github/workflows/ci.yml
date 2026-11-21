@@ -10,6 +10,44 @@ on:
 
 jobs:
 
+  rust-backend:
+
+    name: Rust Workspace (fmt + clippy + test + release)
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+        with:
+
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cargo fmt check
+
+        run: cargo fmt --all -- --check
+
+      - name: Cargo clippy (-D warnings)
+
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Cargo test
+
+        run: cargo test --workspace
+
+      - name: Build release binary & verify PWA precache
+
+        run: |
+          cargo build --release -p asbuildo-server
+          ./target/release/asbuildo-server --build-pwa --check
+
   smoke-node-min:
 
     name: Smoke (Node 20.19)

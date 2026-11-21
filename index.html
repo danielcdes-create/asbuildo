@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v1.2.0</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.0.0</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -301,89 +301,9 @@
       </div>
     </div>
 
-    <!-- Editor de marcação (anotação) sobre foto -->
-    <div
-      id="photo-annotator"
-      class="photo-lightbox hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="photo-annotator-heading"
-      hidden
-      tabindex="-1"
-    >
-      <div
-        class="photo-lightbox-backdrop"
-        data-annotator-close
-        tabindex="-1"
-        aria-hidden="true"
-      ></div>
-      <div class="photo-lightbox-panel photo-annotator-panel">
-        <button
-          type="button"
-          class="photo-lightbox-close"
-          data-annotator-close
-          data-i18n="aria.annotatorClose"
-          data-i18n-attr="aria-label"
-          aria-label="Fechar editor de marcação"
-        >
-          ×
-        </button>
-        <div class="heading-with-info">
-          <h3 id="photo-annotator-heading">Marcar na foto</h3>
-          <button
-            type="button"
-            class="info-tip-btn"
-            aria-expanded="false"
-            aria-controls="info-annotator"
-            data-i18n="help.annotator"
-            data-i18n-attr="aria-label"
-            aria-label="Ajuda: Marcar na foto"
-          >
-            i
-          </button>
-        </div>
-        <div id="info-annotator" class="info-tip-panel help-rule hidden" hidden>
-          Marcação rápida de campo (seta, círculo, texto curto) — não é edição geral de imagem. O
-          resultado é salvo como uma <strong>nova foto</strong>, sem sobrescrever a original.
-        </div>
-        <div class="photo-annotator-toolbar" style="display: flex; gap: 0.5rem; flex-wrap: wrap">
-          <button type="button" class="secondary" id="pa-tool-arrow" aria-pressed="true">
-            ↗ Seta
-          </button>
-          <button type="button" class="secondary" id="pa-tool-circle" aria-pressed="false">
-            ◯ Circulo
-          </button>
-          <button type="button" class="secondary" id="pa-tool-text" aria-pressed="false">
-            T Texto
-          </button>
-          <button type="button" class="secondary" id="pa-undo">↶ Desfazer</button>
-        </div>
-        <canvas
-          id="photo-annotator-canvas"
-          style="
-            max-width: 100%;
-            max-height: 50vh;
-            width: auto;
-            height: auto;
-            background: #1a1a1a;
-            border-radius: 8px;
-            touch-action: none;
-            cursor: crosshair;
-            display: block;
-          "
-        ></canvas>
-        <div class="photo-annotator-actions">
-          <button type="button" id="pa-save">Salvar marcacao (nova foto)</button>
-          <button type="button" class="secondary" id="pa-cancel">
-            <span data-system-text="Cancelar">Cancelar</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
     <!-- Landmark principal: o leitor de tela pula o cabeçalho e cai direto no
          conteúdo (PLANO-VALIDACAO-CAMPO-A11Y §2). Overlays (lightbox,
-         anotador, diálogos) ficam FORA: são irmãos do body que o
+         diálogos) ficam FORA: são irmãos do body que o
          lockBackground() precisa marcar como inert. -->
     <main id="app-main">
       <!-- HOME (Obra › Cômodo) -->
@@ -431,6 +351,29 @@
             </svg>
             <span data-i18n="form.btn.newEnvironment">Novo cômodo</span>
           </button>
+        </div>
+        <div id="library-toolbar" class="library-toolbar">
+          <input
+            type="search"
+            id="library-search"
+            class="library-search-input"
+            placeholder="Buscar obra ou cômodo…"
+            data-i18n="aria.librarySearch"
+            data-i18n-attr="aria-label"
+            aria-label="Buscar obra ou cômodo"
+          />
+          <select
+            id="library-status-filter"
+            class="library-status-select"
+            data-i18n="aria.libraryStageFilter"
+            data-i18n-attr="aria-label"
+            aria-label="Filtrar por etapa"
+          >
+            <option value="all" data-system-text="Todas as etapas">Todas as etapas</option>
+            <option value="intake" data-i18n="library.stage.intake">início</option>
+            <option value="guided_measure" data-i18n="library.stage.guide">medindo</option>
+            <option value="review" data-i18n="library.stage.review">revisão</option>
+          </select>
         </div>
         <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
         <div id="home-session-msg" class="alert hidden" role="status"></div>
@@ -516,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v1.2.0</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.0.0</p>
         </section>
       </section>
 
@@ -543,7 +486,9 @@
           <strong>otimizada</strong> neste aparelho. <br /><br />
           Tudo fica neste navegador. Backup: <strong>arquivo de sessão (.json)</strong>.
         </div>
-        <p class="intake-required-kicker">Obrigatório para medir</p>
+        <div class="scope-split-grid">
+        <div class="scope-primary-col">
+        <p class="intake-required-kicker"><span data-system-text="Obrigatório para medir">Obrigatório para medir</span></p>
 
         <section id="scope-level-author" class="scope-level scope-level--author">
           <p id="scope-author" class="scope-author-line">
@@ -649,47 +594,8 @@
           </select>
         </section>
 
-        <section id="scope-level-strategy" class="scope-level">
+        <section id="scope-level-strategy" class="scope-level" hidden>
           <h3 id="scope-strategy-heading" data-i18n="scope.level.strategy">Estratégia</h3>
-          <div
-            id="scope-strategy-focus"
-            class="scope-choice-row scope-strategy-set"
-            role="group"
-            data-i18n="aria.roomFocus"
-            data-i18n-attr="aria-label"
-            aria-label="Foco do cômodo"
-          >
-            <button
-              type="button"
-              id="scope-focus-wall"
-              class="scope-choice"
-              data-scope-strategy="wall"
-              aria-pressed="false"
-              data-i18n="scope.focus.wall"
-            >
-              Parede ou trecho
-            </button>
-            <button
-              type="button"
-              id="scope-focus-perimeter"
-              class="scope-choice"
-              data-scope-strategy="perimeter"
-              aria-pressed="false"
-              data-i18n="scope.focus.perimeter"
-            >
-              Perímetro completo (360°)
-            </button>
-            <button
-              type="button"
-              id="scope-focus-niche"
-              class="scope-choice"
-              data-scope-strategy="niche"
-              aria-pressed="false"
-              data-i18n="scope.focus.niche"
-            >
-              Nicho para guarda-roupa
-            </button>
-          </div>
           <div
             id="scope-strategy-grouping"
             class="scope-choice-row scope-strategy-set"
@@ -725,7 +631,7 @@
 
         <div id="scope-place-block">
           <div class="label-with-info" style="margin-top: 0.55rem">
-            <label for="room-name">Nome do cômodo (obrigatório)</label>
+            <label for="room-name"><span data-system-text="Nome do cômodo (obrigatório)">Nome do cômodo (obrigatório)</span></label>
             <button
               type="button"
               class="info-tip-btn"
@@ -750,14 +656,20 @@
             data-i18n-attr="aria-label"
             aria-label="Nomes rápidos do local"
           >
-            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Suíte">
-              Suíte
-            </button>
             <button type="button" class="scope-choice scope-place-tag" data-place-tag="Cozinha">
-              Cozinha
+              <span data-system-text="Cozinha">Cozinha</span>
+            </button>
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Banheiro">
+              <span data-system-text="Banheiro">Banheiro</span>
+            </button>
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Suíte">
+              <span data-system-text="Suíte">Suíte</span>
+            </button>
+            <button type="button" class="scope-choice scope-place-tag" data-place-tag="Sala">
+              <span data-system-text="Sala">Sala</span>
             </button>
             <button type="button" class="scope-choice scope-place-tag" data-place-tag="Fachada">
-              Fachada
+              <span data-system-text="Fachada">Fachada</span>
             </button>
           </div>
           <input
@@ -819,7 +731,7 @@
             Tirar foto
           </button>
           <button type="button" class="secondary" id="btn-photo-gallery">
-            Escolher da galeria
+            <span data-system-text="Escolher da galeria">Escolher da galeria</span>
           </button>
           <span id="wide-photo-count" class="wide-photo-count" aria-live="polite">0 / 5</span>
         </div>
@@ -843,7 +755,8 @@
             Ajustar depois
           </button>
         </div>
-
+        </div>
+        <div class="scope-secondary-col">
         <details id="intake-adjust-later">
           <summary class="scope-adjust-summary">
             <span data-i18n="scope.adjust">Ajustar depois</span>
@@ -991,7 +904,7 @@
             </div>
 
             <div class="label-with-info">
-              <label id="scope-profile-label" for="cfg-profile">Roteiro inicial</label>
+              <label id="scope-profile-label" for="cfg-profile"><span data-system-text="Roteiro inicial">Roteiro inicial</span></label>
               <button
                 type="button"
                 class="info-tip-btn"
@@ -1268,7 +1181,7 @@
             </div>
           </div>
           <div class="label-with-info">
-            <label for="surveyor">Responsável neste aparelho</label>
+            <label for="surveyor"><span data-system-text="Responsável neste aparelho">Responsável neste aparelho</span></label>
             <button
               type="button"
               class="info-tip-btn"
@@ -1316,6 +1229,8 @@
             </button>
           </div>
         </details>
+        </div>
+        </div>
       </section>
 
       <!-- GUIDE -->
@@ -1328,7 +1243,6 @@
       >
         <div class="heading-with-info">
           <h2 id="guide-heading" data-i18n="heading.guide">2 · Medir</h2>
-          <span id="guide-mode-badge" class="guide-mode-badge hidden"></span>
           <button
             type="button"
             class="info-tip-btn"
@@ -1348,7 +1262,6 @@
           avulsa, nicho, pia, cortina e persiana medem o próprio alvo, sem exigir o perímetro do
           cômodo.
         </div>
-        <div id="guide-mode-toggle-wrap" class="hidden" hidden></div>
         <div id="guide-progress" aria-labelledby="progress-label">
           <p id="progress-label">Medidas aceitas: 0/0</p>
           <div
@@ -1418,7 +1331,7 @@
           id="pro-other-measures-heading"
           class="pro-other-measures-heading heading-with-info hidden"
         >
-          <h3>Outras medidas</h3>
+          <h3><span data-system-text="Medidas gerais do ambiente (fora das paredes)">Medidas gerais do ambiente (fora das paredes)</span></h3>
           <button
             type="button"
             class="info-tip-btn"
@@ -2079,7 +1992,7 @@
           <!-- Destino (aba Revisar), não "próximo passo" — separado da navegação
              linear acima (achado §3.4 da UX spec). -->
           <div class="guide-nav-review">
-            <button type="button" id="btn-to-review">Ir à revisão →</button>
+            <button type="button" id="btn-to-review"><span data-system-text="Ir à revisão →">Ir à revisão →</span></button>
           </div>
           <div class="guide-nav-exit">
             <button
@@ -2178,6 +2091,13 @@
         <p>
           <strong data-i18n="review.description">Descrição:</strong> <span id="review-desc"></span>
         </p>
+        <div
+          id="review-kpi-strip"
+          class="review-kpi-strip"
+          data-i18n="aria.reviewKpiSummary"
+          data-i18n-attr="aria-label"
+          aria-label="Resumo executivo do levantamento"
+        ></div>
         <div
           id="review-group-nav"
           class="review-group-nav"
@@ -2606,7 +2526,74 @@
             as-built − projeto, quando houver cota de projeto.
             <p id="unit-legend-review" style="margin: 0.55rem 0 0"></p>
           </div>
-          <div class="table-wrap">
+          <div id="review-table-toolbar" class="review-table-toolbar">
+            <div
+              class="review-filter-pills"
+              role="group"
+              data-i18n="aria.reviewFilterStatus"
+              data-i18n-attr="aria-label"
+              aria-label="Filtrar medidas por situação"
+            >
+              <button
+                type="button"
+                class="review-filter-pill is-active"
+                data-review-filter="all"
+                aria-pressed="true"
+              >
+                <span data-system-text="Todas">Todas</span>
+                <span class="review-filter-count" data-filter-count>0</span>
+              </button>
+              <button
+                type="button"
+                class="review-filter-pill"
+                data-review-filter="collected"
+                aria-pressed="false"
+              >
+                <span data-system-text="Coletadas">Coletadas</span>
+                <span class="review-filter-count" data-filter-count>0</span>
+              </button>
+              <button
+                type="button"
+                class="review-filter-pill"
+                data-review-filter="pending"
+                aria-pressed="false"
+              >
+                <span data-system-text="Pendentes">Pendentes</span>
+                <span class="review-filter-count" data-filter-count>0</span>
+              </button>
+              <button
+                type="button"
+                class="review-filter-pill"
+                data-review-filter="alert"
+                aria-pressed="false"
+              >
+                <span data-system-text="Com alerta">Com alerta</span>
+                <span class="review-filter-count" data-filter-count>0</span>
+              </button>
+            </div>
+            <div class="review-table-search-row">
+              <select
+                id="review-table-wall-filter"
+                class="review-table-wall-select"
+                data-i18n="aria.reviewFilterWall"
+                data-i18n-attr="aria-label"
+                aria-label="Filtrar por parede"
+                hidden
+              >
+                <option value="">Todas as paredes</option>
+              </select>
+              <input
+                type="search"
+                id="review-table-search"
+                class="review-table-search-input"
+                placeholder="Buscar medida ou parede…"
+                data-i18n="aria.reviewSearchMeasures"
+                data-i18n-attr="aria-label"
+                aria-label="Buscar na tabela de medidas"
+              />
+            </div>
+          </div>
+          <div class="table-wrap review-measures-table-wrap">
             <table id="review-measures-table">
               <thead>
                 <tr>
@@ -2908,7 +2895,7 @@
            esse fica melhor lido como "exportação avançada", não como mais
            uma opção igual às outras. -->
           <div class="heading-with-info">
-            <h3>Relatório ilustrado (PDF)</h3>
+            <h3><span data-system-text="Relatório ilustrado (PDF)">Relatório ilustrado (PDF)</span></h3>
             <button
               type="button"
               class="info-tip-btn"
@@ -3046,39 +3033,21 @@
             planta LINE em mm mais lista TEXT de cotas. JSON CAD = dados de medidas (não reabre o
             levantamento — use o arquivo de sessão para isso).
           </div>
-          <div class="label-with-info">
-            <label for="export-mode">Formato</label>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-lbl-export-mode"
-              data-i18n="help.exportMode"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Formato"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-lbl-export-mode" class="info-tip-panel help-rule hidden" hidden>
-            Relatório legível = leitura humana. CAD/BIM = lista técnica em mm. CSV = planilha. DXF =
-            planta LINE em mm mais lista TEXT de cotas. JSON = dados para sistemas (não reabre o
-            levantamento — use o arquivo de sessão para isso).
-          </div>
+          <label for="export-mode"><span data-system-text="Formato">Formato</span></label>
           <select id="export-mode">
-            <option value="human" selected>Relatório legível (pt-BR / locale do projeto)</option>
-            <option value="csv">CSV de medidas (Excel / planilha, mm)</option>
-            <option value="dxf">DXF R12 (planta LINE + cotas TEXT, mm)</option>
-            <option value="cad">CAD/BIM texto (preferência mm, labels explícitos)</option>
-            <option value="json">JSON estruturado (CAD/BIM — não é sessão)</option>
-            <option value="cutlist">Lista de corte (peças + material, intervenções)</option>
-            <option value="install">Fichas de instalação (por intervenção)</option>
+            <option value="human" selected data-system-text="Relatório legível (pt-BR / locale do projeto)">Relatório legível (pt-BR / locale do projeto)</option>
+            <option value="csv" data-system-text="CSV de medidas (Excel / planilha, mm)">CSV de medidas (Excel / planilha, mm)</option>
+            <option value="dxf" data-system-text="DXF R12 (planta LINE + cotas TEXT, mm)">DXF R12 (planta LINE + cotas TEXT, mm)</option>
+            <option value="cad" data-system-text="CAD/BIM texto (preferência mm, labels explícitos)">CAD/BIM texto (preferência mm, labels explícitos)</option>
+            <option value="json" data-system-text="JSON estruturado (CAD/BIM — não é sessão)">JSON estruturado (CAD/BIM — não é sessão)</option>
+            <option value="cutlist" data-system-text="Lista de corte (peças + material, intervenções)">Lista de corte (peças + material, intervenções)</option>
+            <option value="install" data-system-text="Fichas de instalação (por intervenção)">Fichas de instalação (por intervenção)</option>
           </select>
           <textarea id="export-text" rows="14" readonly></textarea>
-          <button type="button" id="btn-copy-export">Copiar exportação</button>
-          <button type="button" class="secondary" id="btn-refresh-export">Atualizar texto</button>
+          <button type="button" id="btn-copy-export"><span data-system-text="Copiar exportação">Copiar exportação</span></button>
+          <button type="button" class="secondary" id="btn-refresh-export"><span data-system-text="Atualizar texto">Atualizar texto</span></button>
           <button type="button" class="secondary" id="btn-survey-pack">
-            Baixar pacote do levantamento
+            <span data-system-text="Baixar pacote do levantamento">Baixar pacote do levantamento</span>
           </button>
           <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
         </div>
@@ -3094,7 +3063,7 @@
           </button>
           <button
             type="button"
-            class="danger"
+            class="secondary"
             id="btn-new"
             data-i18n="form.btn.newEnvironmentReview"
           >
@@ -3116,7 +3085,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v1.2.0</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.0.0</p>
 
         <h3 data-i18n="settings.measurement">Padrões de medição</h3>
         <div class="heading-with-info">
@@ -3144,7 +3113,7 @@
         </div>
 
         <div class="label-with-info">
-          <label for="cfg-unit">Unidade de trabalho (exibição e entrada)</label>
+          <label for="cfg-unit"><span data-system-text="Unidade de trabalho (exibição e entrada)">Unidade de trabalho (exibição e entrada)</span></label>
           <button
             type="button"
             class="info-tip-btn"
@@ -3404,19 +3373,19 @@
           aria-labelledby="field-ux-heading"
           style="margin-top: 1.25rem"
         >
-          <h3 id="field-ux-heading">Campo e tela</h3>
+          <h3 id="field-ux-heading"><span data-system-text="Campo e tela">Campo e tela</span></h3>
           <label class="privacy-consent-label" for="cfg-expert-mode">
             <input type="checkbox" id="cfg-expert-mode" />
-            <span>Modo experiente (oculta didática Por quê / Ferramenta)</span>
+            <span data-system-text="Modo experiente (oculta didática Por quê / Ferramenta)">Modo experiente (oculta didática Por quê / Ferramenta)</span>
           </label>
           <label class="privacy-consent-label" for="cfg-wake-lock" style="margin-top: 0.5rem">
             <input type="checkbox" id="cfg-wake-lock" />
-            <span>Manter tela acesa durante a coleta</span>
+            <span data-system-text="Manter tela acesa durante a coleta">Manter tela acesa durante a coleta</span>
           </label>
           <p id="wake-lock-status" class="help-rule" role="status"></p>
           <label class="privacy-consent-label" for="cfg-sun-mode" style="margin-top: 0.5rem">
             <input type="checkbox" id="cfg-sun-mode" />
-            <span>Modo sol (alto contraste + fonte maior, para luz direta)</span>
+            <span data-system-text="Modo sol (alto contraste + fonte maior, para luz direta)">Modo sol (alto contraste + fonte maior, para luz direta)</span>
           </label>
         </section>
 
@@ -3796,7 +3765,7 @@
             class="info-tip-btn"
             aria-expanded="false"
             aria-controls="new-env-kind-help"
-            data-system-text="Ajuda: Primeiro projeto"
+            data-i18n="help.firstProject"
             data-i18n-attr="aria-label"
             aria-label="Ajuda: Primeiro projeto"
           >
@@ -3944,7 +3913,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v1.2.0</footer>
+    <footer class="app-footer">Asbuildo v2.0.0</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

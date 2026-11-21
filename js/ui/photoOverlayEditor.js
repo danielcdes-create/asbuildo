@@ -13,6 +13,7 @@ import {
 } from '../domain/surveyPoints.js';
 import { exportPhotoOverlay } from './photoOverlayExport.js';
 import { makeInfoTipBtn, wireInfoTips } from './infoTips.js';
+import { confirmDialog } from './appModal.js';
 import {
   createPhotoOverlay,
   normalizePhotoOverlays,
@@ -316,11 +317,11 @@ export async function openPhotoOverlayEditor({
     'Voltar ao original',
     async () => {
       if (
-        !globalThis.confirm(
+        !(await confirmDialog(
           tr(
             'Voltar ao nível zero desta foto? Enquadramento, lente, tons, alinhamento, calibração e anotações serão removidos. A foto original e as preferências da biblioteca serão preservadas.'
           )
-        )
+        ))
       )
         return;
       const points = { ...current().surveyPoints };

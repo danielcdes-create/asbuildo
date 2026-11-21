@@ -1,0 +1,876 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Protótipo de Redesenho UX/UI — Asbuildo (Proposta Arquitetural)</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #17202b;
+      --surface-elevated: #202c3b;
+      --border: #2d3d52;
+      --text: #edf2f8;
+      --muted: #93a4bc;
+      /* Corrigido WCAG AA >= 4.6:1 com texto branco #ffffff */
+      --primary: #1f6feb;
+      --primary-hover: #2b7bf5;
+      --accent-text: #58a6ff;
+      /* Separação semântica: Pendente (neutro/azul) != Recoleta (âmbar) != Erro (vermelho) */
+      --state-ok: #3ecf8e;
+      --state-pending: #8b9cb3;
+      --state-warn: #f0b429;
+      --state-danger: #f07178;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body.sun-mode {
+      --bg: #ffffff;
+      --surface: #f5f7fa;
+      --surface-elevated: #e8ecf2;
+      --border: #4a5568;
+      --text: #0a0e14;
+      --muted: #2d3748;
+      --primary: #0047b3;
+      --primary-hover: #003a94;
+      --accent-text: #0047b3;
+      --state-ok: #0a7a3d;
+      --state-pending: #4a5568;
+      --state-warn: #8a5200;
+      --state-danger: #b30000;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    /* Topbar Consolidada Responsiva (max 1320px em Desktop, compacta em Mobile) */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 92%, var(--surface));
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 0.55rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem 1rem;
+    }
+    .context-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-height: 44px;
+      padding: 0.35rem 0.75rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .context-pill:hover { border-color: var(--accent-text); }
+    .context-brand {
+      font-weight: 800;
+      color: var(--accent-text);
+      padding-right: 0.45rem;
+      border-right: 1px solid var(--border);
+    }
+    .context-trail {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .context-sub { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+
+    .stage-nav {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .stage-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 650;
+      padding: 0.42rem 0.9rem;
+      min-height: 38px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .stage-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .topbar-right {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .save-pill {
+      font-size: 0.78rem;
+      color: var(--state-ok);
+      font-variant-numeric: tabular-nums;
+      padding: 0.25rem 0.5rem;
+    }
+    .icon-btn {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    @media (max-width: 767px) {
+      .topbar-inner { padding: 0.45rem 0.75rem; gap: 0.45rem; }
+      .context-pill { flex: 1 1 100%; width: 100%; }
+      .topbar-right { margin-left: 0; width: 100%; justify-content: flex-end; display: none; }
+      .stage-nav { order: 3; width: 100%; justify-content: space-between; }
+      .stage-tab { flex: 1; min-width: 0; justify-content: center; padding-inline: 0.35rem; min-height: 40px; font-size: 0.8rem; }
+      .save-pill { display: none; }
+      .card { padding: 0.85rem 0.9rem; }
+    }
+
+    /* Container Adaptativo: 1320px em Desktop, 100% em Mobile */
+    .workspace {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 1.15rem 1rem 5.5rem;
+    }
+    .proto-banner {
+      margin-bottom: 1rem;
+      padding: 0.55rem 0.9rem;
+      border-radius: var(--radius-md);
+      border: 1px dashed var(--accent-text);
+      background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.82rem;
+    }
+    .proto-screen { display: none; }
+    .proto-screen.active { display: block; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.1rem 1.2rem;
+    }
+    .card + .card { margin-top: 1rem; }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 0.85rem;
+    }
+    .card-head h2, .card-head h3 { margin: 0; font-size: 1.05rem; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-height: 44px;
+      padding: 0.55rem 1rem;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      font: inherit;
+      font-size: 0.9rem;
+      font-weight: 650;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--primary); color: #ffffff; }
+    .btn-secondary { background: var(--surface-elevated); color: var(--text); border-color: var(--border); }
+
+    /* TELA 0: HOME / OBRAS (Busca + Filtro + Hierarquia Limpa) */
+    .home-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      margin-bottom: 1rem;
+    }
+    .search-input {
+      flex: 1 1 260px;
+      min-height: 44px;
+      padding: 0.55rem 0.85rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+    }
+    .work-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 1rem;
+    }
+    @media (max-width: 500px) { .work-grid { grid-template-columns: 1fr; } }
+    .room-card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.9rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .room-card.is-active { border-color: var(--accent-text); }
+    .proj-pills { display: flex; flex-direction: column; gap: 0.35rem; }
+    .proj-pill {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.45rem 0.65rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+    }
+
+    /* TELA 1: ESCOPO ENXUTO (2 Colunas no Desktop, Checklist de Prontidão claro) */
+    .intake-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+    @media (max-width: 920px) { .intake-grid { grid-template-columns: minmax(0, 1fr); } }
+    .field-row { margin-bottom: 0.85rem; }
+    .field-row label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 0.3rem; color: var(--muted); }
+    .field-row input, .field-row select {
+      width: 100%;
+      min-height: 44px;
+      padding: 0.55rem 0.75rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+    }
+    .photo-slots {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+    }
+    @media (max-width: 500px) { .photo-slots { grid-template-columns: repeat(3, 1fr); } }
+    .photo-slot {
+      aspect-ratio: 4/3;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--border);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+      padding: 0.3rem;
+    }
+    .photo-slot.filled {
+      border-style: solid;
+      border-color: var(--state-ok);
+      background: color-mix(in srgb, var(--state-ok) 12%, var(--surface-elevated));
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* TELA 2: COLETA SPLIT-PANE (Esquerda: Percurso + Form 3 Leituras; Direita: Planta + Elevação Fixas) */
+    .measure-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(360px, 0.95fr);
+      gap: 1.15rem;
+      align-items: start;
+    }
+    .measure-canvas-pane {
+      position: sticky;
+      top: 4.5rem;
+    }
+    @media (max-width: 960px) {
+      .measure-split { grid-template-columns: minmax(0, 1fr); }
+      .measure-canvas-pane { position: static; order: -1; }
+    }
+    .wall-stepper {
+      display: flex;
+      gap: 0.4rem;
+      overflow-x: auto;
+      padding-bottom: 0.4rem;
+      margin-bottom: 0.85rem;
+    }
+    .wall-chip {
+      padding: 0.4rem 0.7rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      font-size: 0.82rem;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .wall-chip.done { border-color: color-mix(in srgb, var(--state-ok) 55%, var(--border)); }
+    .wall-chip.current { border-color: var(--accent-text); background: color-mix(in srgb, var(--primary) 20%, var(--surface)); font-weight: 700; }
+
+    .readings-trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.5rem;
+      margin: 0.75rem 0;
+    }
+    .readings-trio input {
+      width: 100%;
+      min-height: 50px;
+      padding: 0.5rem 0.65rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+      font-size: 1.1rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+    }
+    .consensus-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.65rem 0.85rem;
+      border-radius: var(--radius-md);
+      background: color-mix(in srgb, var(--state-ok) 12%, var(--bg));
+      border: 1px solid color-mix(in srgb, var(--state-ok) 45%, var(--border));
+      font-variant-numeric: tabular-nums;
+      font-size: 0.88rem;
+    }
+
+    /* TELA 3: REVISÃO FULL-WIDTH ANALÍTICA */
+    .review-kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    @media (max-width: 720px) { .review-kpis { grid-template-columns: repeat(2, 1fr); } }
+    .rkpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 0.75rem 0.9rem;
+    }
+    .rkpi strong { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+    .rkpi span { font-size: 0.78rem; color: var(--muted); }
+
+    .data-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); }
+    table.pro-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      font-variant-numeric: tabular-nums;
+    }
+    .pro-table th, .pro-table td {
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    .pro-table th { background: var(--surface-elevated); color: var(--muted); position: sticky; top: 0; }
+    .pro-table td:first-child, .pro-table th:first-child {
+      position: sticky;
+      left: 0;
+      background: var(--surface);
+      z-index: 1;
+      font-weight: 600;
+    }
+    .pro-table th:first-child { background: var(--surface-elevated); z-index: 2; }
+    .badge-status {
+      display: inline-block;
+      padding: 0.14rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+    }
+    .badge-ok { background: rgba(62,207,142,0.16); color: var(--state-ok); }
+    .badge-warn { background: rgba(240,180,41,0.18); color: var(--state-warn); }
+    .badge-pending { background: rgba(139,156,179,0.18); color: var(--state-pending); }
+
+    .mobile-bottom-bar {
+      display: none;
+    }
+    @media (max-width: 767px) {
+      .desktop-confirm-btn { display: none; }
+      .mobile-bottom-bar {
+        display: flex;
+        gap: 0.5rem;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 35;
+        padding: 0.6rem 0.75rem calc(0.6rem + env(safe-area-inset-bottom));
+        background: color-mix(in srgb, var(--bg) 96%, var(--surface));
+        border-top: 1px solid var(--border);
+      }
+      body.screenshot-mode .mobile-bottom-bar {
+        position: static;
+        margin-top: 0.85rem;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border);
+      }
+      .mobile-bottom-bar .btn { flex: 1; min-width: 0; font-size: 0.85rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="context-pill" data-goto="home" title="Trocar Obra, Cômodo ou Projeto">
+        <span class="context-brand">Asbuildo</span>
+        <span class="context-trail">Residencial Aurora › Cozinha Gourmet <span class="context-sub">· Levantamento completo</span></span>
+        <span aria-hidden="true">▾</span>
+      </button>
+
+      <nav class="stage-nav" aria-label="Etapas do levantamento">
+        <button type="button" class="stage-tab" data-goto="intake">1 · Escopo</button>
+        <button type="button" class="stage-tab active" data-goto="measure">2 · Medir (14/18)</button>
+        <button type="button" class="stage-tab" data-goto="review">3 · Revisar</button>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="save-pill">✓ Salvo · Sync OK</span>
+        <button type="button" class="icon-btn" id="btn-sun" aria-label="Alternar Modo Sol" title="Alternar Modo Sol">☀</button>
+        <button type="button" class="icon-btn" aria-label="Ajustes">⚙</button>
+        <button type="button" class="icon-btn" aria-label="Ajuda">?</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="proto-banner">
+      <span><strong>Protótipo Funcional da Nova Arquitetura (Fase 5):</strong> Layout adaptativo (1320px split-pane no Desktop · coluna ergonômica no Mobile), rota sincronizada na URL e hierarquia semântica limpa.</span>
+      <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.78rem" data-goto="home">Ver 0 · Home</button>
+        <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.78rem" data-goto="intake">Ver 1 · Escopo</button>
+        <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.78rem" data-goto="measure">Ver 2 · Medir</button>
+        <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.78rem" data-goto="review">Ver 3 · Revisar</button>
+      </div>
+    </div>
+
+    <!-- 0. HOME / BIBLIOTECA REDESENHADA -->
+    <section class="proto-screen" id="screen-home">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Obras, Locais e Projetos</h2>
+            <p style="margin:0.15rem 0 0;font-size:0.85rem;color:var(--muted)">2 obras · 4 locais · Sincronizado há 2 min (Atlas)</p>
+          </div>
+          <div style="display:flex;gap:0.5rem">
+            <button type="button" class="btn btn-secondary">+ Nova Obra</button>
+            <button type="button" class="btn btn-primary">+ Novo Cômodo</button>
+          </div>
+        </div>
+        <div class="home-toolbar">
+          <input type="search" class="search-input" placeholder="Filtrar por obra, cômodo ou projeto (ex.: Cozinha, Cortina)…" />
+          <select class="search-input" style="flex:0 1 200px">
+            <option>Todas as situações</option>
+            <option>Em andamento (3)</option>
+            <option>Concluídos (2)</option>
+          </select>
+        </div>
+
+        <h3 style="margin:0 0 0.6rem;font-size:0.92rem;color:var(--accent-text)">📁 Residencial Aurora — Apt 802 (2 locais)</h3>
+        <div class="work-grid">
+          <div class="room-card is-active">
+            <div style="display:flex;justify-content:space-between;align-items:start">
+              <div>
+                <span style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;font-weight:700">Cômodo · Ativo</span>
+                <div style="font-size:1.02rem;font-weight:700">Cozinha Gourmet</div>
+              </div>
+              <span class="badge-status badge-ok">14/18 medidas</span>
+            </div>
+            <div class="proj-pills">
+              <div class="proj-pill">
+                <span><strong>Levantamento completo</strong> · 4 paredes</span>
+                <button type="button" class="btn btn-primary" style="min-height:32px;padding:0.2rem 0.65rem;font-size:0.78rem" data-goto="measure">Continuar →</button>
+              </div>
+              <div class="proj-pill">
+                <span>Parede da Bancada <small style="color:var(--muted)">(Parede)</small></span>
+                <span class="badge-status badge-pending">Iniciado</span>
+              </div>
+              <div class="proj-pill">
+                <span>Cortina da Janela <small style="color:var(--muted)">(Cortina)</small></span>
+                <span class="badge-status badge-ok">Concluído</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="room-card">
+            <div style="display:flex;justify-content:space-between;align-items:start">
+              <div>
+                <span style="font-size:0.72rem;color:var(--muted);text-transform:uppercase;font-weight:700">Cômodo</span>
+                <div style="font-size:1.02rem;font-weight:700">Banheiro Suíte</div>
+              </div>
+              <span class="badge-status badge-warn">1 recoleta</span>
+            </div>
+            <div class="proj-pills">
+              <div class="proj-pill">
+                <span>Gabinete sob bancada <small style="color:var(--muted)">(Pia)</small></span>
+                <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.65rem;font-size:0.78rem" data-goto="measure">Abrir</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. ESCOPO ENXUTO (SEM SOBREPOSIÇÃO DE RODAPÉ DUPLO) -->
+    <section class="proto-screen" id="screen-intake">
+      <div class="intake-grid">
+        <div class="card">
+          <div class="card-head">
+            <h2>1 · Identidade e Fotos Obrigatórias</h2>
+            <span class="badge-status badge-ok">Pronto p/ medir ✓</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem">
+            <div class="field-row">
+              <label>Obra</label>
+              <select><option>Residencial Aurora — Apt 802</option></select>
+            </div>
+            <div class="field-row">
+              <label>Abrangência</label>
+              <select><option>Cômodo isolado</option><option>Coleta geral do imóvel</option></select>
+            </div>
+          </div>
+          <div class="field-row">
+            <label>Nome do cômodo (obrigatório)</label>
+            <input type="text" value="Cozinha Gourmet" />
+          </div>
+          <div class="field-row">
+            <label>Fotos amplas anti-horárias desde a entrada (2 / 5 registradas)</label>
+            <div class="photo-slots">
+              <div class="photo-slot filled">Foto 1<br/><small>Entrada / P1</small></div>
+              <div class="photo-slot filled">Foto 2<br/><small>Bancada / P2</small></div>
+              <div class="photo-slot">+ Câmera<br/><small>Parede 3</small></div>
+              <div class="photo-slot">+ Galeria<br/><small>Parede 4</small></div>
+              <div class="photo-slot">+ Extra</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:1rem">
+            <button type="button" class="btn btn-primary" style="flex:1" data-goto="measure">Continuar a medir (Levantamento completo) →</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Projetos deste local (3)</h3>
+              <button type="button" class="btn btn-secondary" style="min-height:36px;padding:0.25rem 0.7rem;font-size:0.8rem">+ Novo projeto</button>
+            </div>
+            <div class="proj-pills">
+              <div class="proj-pill" style="border-color:var(--accent-text)">
+                <div><strong>Levantamento completo</strong><br/><small style="color:var(--muted)">Percurso 360° + itens complementares (Cozinha)</small></div>
+                <span class="badge-status badge-ok">Ativo</span>
+              </div>
+              <div class="proj-pill">
+                <div><strong>Parede da Bancada</strong><br/><small style="color:var(--muted)">Parede avulsa · 8 pontos</small></div>
+                <button type="button" class="btn btn-secondary" style="min-height:32px;padding:0.2rem 0.6rem;font-size:0.78rem">Selecionar</button>
+              </div>
+              <div class="proj-pill">
+                <div><strong>Cortina da Janela</strong><br/><small style="color:var(--muted)">Cortineiro embutido existente</small></div>
+                <span class="badge-status badge-ok">Concluído</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Configurações Complementares (Opcionais)</h3>
+            </div>
+            <p style="margin:0 0 0.65rem;font-size:0.84rem;color:var(--muted)">Responsável: <strong>Arq. Marina Costa</strong> · Visita Final · Piso: Contrapiso (previsto 14 mm) · Padrão: <code>mm · tol 5 mm</code></p>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+              <button type="button" class="btn btn-secondary" style="font-size:0.82rem">Documento &amp; Piso</button>
+              <button type="button" class="btn btn-secondary" style="font-size:0.82rem">Roteiro: Cozinha (11 módulos)</button>
+              <button type="button" class="btn btn-secondary" style="font-size:0.82rem">✨ Sugestões IA (2 prontas)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. COLETA EM WORKSPACE SPLIT-PANE (DESKTOP) / EMPILHADO COMPACTO (MOBILE) -->
+    <section class="proto-screen active" id="screen-measure">
+      <div class="measure-split">
+        <!-- Coluna Esquerda: Navegação rápida do percurso + Coleta de 3 leituras sem perder contexto -->
+        <div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem">
+              <span style="font-size:0.8rem;font-weight:700;color:var(--accent-text)">PERCURSO DO AMBIENTE · PÉ-DIREITO PADRÃO: 2.621 mm</span>
+              <span class="badge-status badge-ok">Perímetro fechado (Δ 2 mm)</span>
+            </div>
+            <div class="wall-stepper">
+              <span class="wall-chip done">P1 · 3.421 mm (Janela + Pia)</span>
+              <span class="wall-chip current">P2 · Janela 1 (Largura)</span>
+              <span class="wall-chip done">P3 · 3.421 mm</span>
+              <span class="wall-chip done">P4 · 2.849 mm</span>
+              <span class="wall-chip">+ Elemento</span>
+            </div>
+
+            <div style="border-top:1px solid var(--border);padding-top:0.9rem">
+              <div style="display:flex;justify-content:space-between;align-items:start;gap:0.5rem">
+                <div>
+                  <span class="badge-status badge-pending" style="margin-bottom:0.25rem">Amostragem Espacial · Vão Livre (Int)</span>
+                  <h2 style="margin:0;font-size:1.18rem">Janela 1 (Parede 1) — Largura interna do vão</h2>
+                  <p style="margin:0.2rem 0 0;font-size:0.84rem;color:var(--muted)">Meça face a face interna em <strong>3 alturas</strong> (base no peitoril, meio e topo junto à verga).</p>
+                </div>
+                <button type="button" class="btn btn-secondary" style="min-height:36px;padding:0.25rem 0.65rem;font-size:0.8rem">📡 D9 Pro</button>
+              </div>
+
+              <div class="readings-trio">
+                <div>
+                  <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:0.2rem">1 · Base (mm)</label>
+                  <input type="text" value="1202" aria-label="Leitura 1 Base" />
+                </div>
+                <div>
+                  <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:0.2rem">2 · Meio (mm)</label>
+                  <input type="text" value="1200" aria-label="Leitura 2 Meio" />
+                </div>
+                <div>
+                  <label style="display:block;font-size:0.75rem;color:var(--muted);margin-bottom:0.2rem">3 · Topo (mm)</label>
+                  <input type="text" value="1198" aria-label="Leitura 3 Topo" />
+                </div>
+              </div>
+
+              <div class="consensus-bar">
+                <div><strong>As-built adotado:</strong> 1.200 mm (média)</div>
+                <div><strong>Vão seguro (mín):</strong> 1.198 mm · Spread: 4 mm ✓</div>
+              </div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.9rem">
+                <button type="button" class="btn btn-primary desktop-confirm-btn" style="flex:2">Confirmar e próximo ponto →</button>
+                <button type="button" class="btn btn-secondary" style="flex:1">📷 Anexar / Cotar foto (1)</button>
+                <button type="button" class="btn btn-secondary" style="flex:1">N/A · Restrição</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head" style="margin-bottom:0.4rem">
+              <h3>Itens Complementares fora das Paredes (2 pendentes)</h3>
+              <span style="font-size:0.8rem;color:var(--muted)">Cor neutra p/ não medidos</span>
+            </div>
+            <div class="proj-pills">
+              <div class="proj-pill">
+                <span>Pilar estrutural P1 — Seção L × P</span>
+                <span class="badge-status badge-ok">240 × 380 mm</span>
+              </div>
+              <div class="proj-pill">
+                <span>Nicho de Geladeira — Largura livre</span>
+                <span class="badge-status badge-pending">Pendente (0/3)</span>
+              </div>
+              <div class="proj-pill">
+                <span>Tomada Bancada #1 — Altura eixo (NPA)</span>
+                <span class="badge-status badge-warn">Spread aceito c/ ressalva</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coluna Direita (Sticky no Desktop): Planta 2D + Elevação da Parede Ativa sempre visíveis! -->
+        <aside class="measure-canvas-pane">
+          <div class="card">
+            <div class="card-head" style="margin-bottom:0.5rem">
+              <h3>Geometria ao Vivo · Parede 1</h3>
+              <div style="display:flex;gap:0.35rem">
+                <span class="badge-status badge-ok">Planta + Elevação</span>
+              </div>
+            </div>
+            <svg viewBox="0 0 440 250" style="width:100%;height:auto;background:#101720;border-radius:8px;border:1px solid var(--border);display:block">
+              <!-- Planta 2D à esquerda -->
+              <text x="18" y="24" fill="#93a4bc" font-size="11" font-weight="700">PLANTA 2D (CCW · 9,75 m²)</text>
+              <rect x="26" y="44" width="165" height="135" fill="rgba(62,207,142,0.05)" stroke="#b5c3d3" stroke-width="3" />
+              <line x1="26" y1="179" x2="191" y2="179" stroke="#58a6ff" stroke-width="5" />
+              <line x1="82" y1="179" x2="142" y2="179" stroke="#71d7e6" stroke-width="6" />
+              <text x="86" y="198" fill="#edf2f8" font-size="11" font-weight="700">P1 · 3.421 mm</text>
+              <text x="64" y="116" fill="#3ecf8e" font-size="11">✓ Fecho Δ 2 mm</text>
+
+              <!-- Elevação Frontal P1 à direita -->
+              <text x="226" y="24" fill="#93a4bc" font-size="11" font-weight="700">ELEVAÇÃO FRONTAL · P1</text>
+              <rect x="226" y="44" width="190" height="145" fill="rgba(88,166,255,0.04)" stroke="#b5c3d3" stroke-width="2.5" />
+              <!-- Rebaixo gesso -->
+              <rect x="226" y="44" width="190" height="16" fill="rgba(196,151,237,0.35)" stroke="#c497ed" stroke-width="1.5" />
+              <!-- Janela selecionada -->
+              <rect x="282" y="78" width="76" height="52" fill="rgba(113,215,230,0.22)" stroke="#71d7e6" stroke-width="2.5" />
+              <text x="292" y="108" fill="#71d7e6" font-size="11" font-weight="700">1.200 mm</text>
+              <!-- Bancada / Pia -->
+              <rect x="242" y="142" width="156" height="47" fill="rgba(223,180,121,0.18)" stroke="#dfb479" stroke-width="2" />
+              <text x="262" y="170" fill="#dfb479" font-size="10">Bancada + Cuba</text>
+              <text x="226" y="212" fill="#93a4bc" font-size="11">H livre s/ gesso: 2.440 mm · NPA 0</text>
+            </svg>
+          </div>
+        </aside>
+      </div>
+
+      <div class="mobile-bottom-bar">
+        <button type="button" class="btn btn-secondary">◀ Percurso</button>
+        <button type="button" class="btn btn-primary">Confirmar (1.200 mm) →</button>
+      </div>
+    </section>
+
+    <!-- 3. REVISÃO FULL-WIDTH (TABELA 10 COLUNAS LEGÍVEL + PRIMEIRA COLUNA STICKY) -->
+    <section class="proto-screen" id="screen-review">
+      <div class="review-kpis">
+        <div class="rkpi"><strong style="color:var(--state-ok)">14 / 18</strong><span>Medidas resolvidas (78%)</span></div>
+        <div class="rkpi"><strong style="color:var(--state-warn)">1</strong><span>Exceção de spread p/ conferir</span></div>
+        <div class="rkpi"><strong>3 / 3</strong><span>Cobertura fotográfica crítica</span></div>
+        <div class="rkpi"><strong style="color:var(--state-ok)">Δ 2 mm</strong><span>Fechamento poligonal (CCW)</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>3 · Conferência Unificada &amp; Tabela As-Built (Largura Total 1320px)</h2>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+            <button type="button" class="btn btn-secondary">Exportar DXF / CSV / JSON ▾</button>
+            <button type="button" class="btn btn-primary">Gerar Relatório Ilustrado (PDF)</button>
+          </div>
+        </div>
+        <div class="data-table-wrap">
+          <table class="pro-table">
+            <thead>
+              <tr>
+                <th>Ponto / Elemento</th>
+                <th>Projeto</th>
+                <th>As-Built</th>
+                <th>Δ Proj.</th>
+                <th>Leituras (1 · 2 · 3)</th>
+                <th>Spread</th>
+                <th>Ref. Conservadora</th>
+                <th>Instrumento</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Parede 1 · Comprimento (Int)</td>
+                <td>3.400 mm</td>
+                <td><strong>3.421 mm</strong></td>
+                <td>+21 mm</td>
+                <td>3420 · 3422 · 3421</td>
+                <td>2 mm</td>
+                <td>3.420 mm (mín vão)</td>
+                <td>D9 Pro</td>
+                <td><span class="badge-status badge-ok">OK</span></td>
+              </tr>
+              <tr>
+                <td>Pé-direito padrão (NPA → laje)</td>
+                <td>2.600 mm</td>
+                <td><strong>2.621 mm</strong></td>
+                <td>+21 mm</td>
+                <td>2620 · 2622 · 2621</td>
+                <td>2 mm</td>
+                <td>2.620 mm (mín vão)</td>
+                <td>D9 Pro</td>
+                <td><span class="badge-status badge-ok">OK</span></td>
+              </tr>
+              <tr>
+                <td>Janela 1 (P1) · Largura interna</td>
+                <td>1.200 mm</td>
+                <td><strong>1.200 mm</strong></td>
+                <td>0 mm</td>
+                <td>1202 · 1200 · 1198</td>
+                <td>4 mm</td>
+                <td>1.198 mm (mín vão)</td>
+                <td>D9 Pro</td>
+                <td><span class="badge-status badge-ok">OK</span></td>
+              </tr>
+              <tr>
+                <td>Tomada Bancada #1 · Altura NPA</td>
+                <td>1.100 mm</td>
+                <td><strong>1.102 mm</strong></td>
+                <td>+2 mm</td>
+                <td>1100 · 1124 · 1102</td>
+                <td>24 mm</td>
+                <td>Mediana c/ exceção</td>
+                <td>D9 Pro</td>
+                <td><span class="badge-status badge-warn">Conferir spread</span></td>
+              </tr>
+              <tr>
+                <td>Nicho Geladeira · Largura livre</td>
+                <td>850 mm</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+                <td><span class="badge-status badge-pending">Pendente</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showScreen(name) {
+      document.querySelectorAll('.proto-screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById('screen-' + name) || document.getElementById('screen-measure');
+      target.classList.add('active');
+      document.querySelectorAll('.stage-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-goto') === name);
+      });
+      if (location.hash !== '#/' + name) {
+        history.pushState({ screen: name }, '', '#/' + name);
+      }
+    }
+    document.querySelectorAll('[data-goto]').forEach(btn => {
+      btn.addEventListener('click', () => showScreen(btn.getAttribute('data-goto')));
+    });
+    window.addEventListener('popstate', () => {
+      const h = location.hash.replace(/^#\//, '') || 'measure';
+      showScreen(h);
+    });
+    document.getElementById('btn-sun').addEventListener('click', () => {
+      document.body.classList.toggle('sun-mode');
+    });
+    if (location.hash.startsWith('#/')) {
+      showScreen(location.hash.slice(2));
+    }
+  </script>
+</body>
+</html>

@@ -71,6 +71,13 @@ export function createReviewUi(api) {
     if (state.session.id === previous.session.id) return;
     resetPlanningZoneDraft();
     resetIllustratedReportState();
+    reviewTableFilter = 'all';
+    reviewTableQuery = '';
+    reviewTableWall = '';
+    const searchInput = /** @type {HTMLInputElement|null} */ ($('review-table-search'));
+    if (searchInput) searchInput.value = '';
+    const wallSelect = /** @type {HTMLSelectElement|null} */ ($('review-table-wall-filter'));
+    if (wallSelect) wallSelect.value = '';
     for (const id of ['slope-L', 'slope-dir']) {
       const input = /** @type {HTMLInputElement|null} */ ($(id));
       if (input) input.value = '';
@@ -741,7 +748,120 @@ export function createReviewUi(api) {
     );
   }
 
-  wireReviewGroupNav($('panel-review'));
+  let reviewTableFilter = 'all';
+  let reviewTableQuery = '';
+  let reviewTableWall = '';
+
+  function applyReviewTableFilters() {
+    const tbody = $('review-body');
+    const toolbar = $('review-table-toolbar');
+    if (!tbody || typeof tbody.querySelectorAll !== 'function') return;
+    const rows = /** @type {HTMLTableRowElement[]} */ ([...tbody.querySelectorAll('tr')]);
+    let countAll = 0;
+    let countCollected = 0;
+    let countPending = 0;
+    let countAlert = 0;
+    let visibleCount = 0;
+    const q = reviewTableQuery.trim().toLowerCase();
+
+    for (const row of rows) {
+      if (row.id === 'review-table-empty-row') continue;
+      countAll += 1;
+      const bucket = row.dataset?.rowBucket || 'pending';
+      if (bucket === 'collected') countCollected += 1;
+      else if (bucket === 'alert') countAlert += 1;
+      else countPending += 1;
+
+      const matchBucket =
+        reviewTableFilter === 'all' ||
+        (reviewTableFilter === 'collected' && bucket === 'collected') ||
+        (reviewTableFilter === 'pending' && bucket === 'pending') ||
+        (reviewTableFilter === 'alert' && bucket === 'alert');
+      const matchWall = !reviewTableWall || (row.dataset?.rowWall || '') === reviewTableWall;
+      const hay = row.dataset?.rowSearch || (row.textContent || '').toLowerCase();
+      const matchQuery = !q || hay.includes(q);
+      const show = matchBucket && matchWall && matchQuery;
+      row.hidden = !show;
+      row.classList.toggle('hidden', !show);
+      if (show) visibleCount += 1;
+    }
+
+    if (toolbar) {
+      toolbar.querySelectorAll('[data-review-filter]').forEach((btn) => {
+        const key = btn.getAttribute('data-review-filter') || 'all';
+        const active = key === reviewTableFilter;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        const badge = btn.querySelector('[data-filter-count]');
+        if (badge) {
+          const n =
+            key === 'collected'
+              ? countCollected
+              : key === 'pending'
+                ? countPending
+                : key === 'alert'
+                  ? countAlert
+                  : countAll;
+          badge.textContent = String(n);
+        }
+      });
+    }
+
+    let emptyRow = /** @type {HTMLTableRowElement|null} */ (
+      tbody.querySelector('#review-table-empty-row')
+    );
+    if (visibleCount === 0 && countAll > 0) {
+      if (!emptyRow) {
+        emptyRow = document.createElement('tr');
+        emptyRow.id = 'review-table-empty-row';
+        const td = document.createElement('td');
+        td.colSpan = 10;
+        td.className = 'review-table-empty-cell';
+        emptyRow.appendChild(td);
+        tbody.appendChild(emptyRow);
+      }
+      const td = emptyRow.querySelector('td');
+      if (td) {
+        td.textContent = uiText(
+          'Nenhuma medida corresponde ao filtro atual.',
+          'No measurements match the current filter.',
+          loc()
+        );
+      }
+      emptyRow.hidden = false;
+      emptyRow.classList.remove('hidden');
+    } else if (emptyRow) {
+      emptyRow.hidden = true;
+      emptyRow.classList.add('hidden');
+    }
+  }
+
+  function wireReviewTableToolbar() {
+    const toolbar = $('review-table-toolbar');
+    if (!toolbar || toolbar.getAttribute('data-wired') === '1') return;
+    toolbar.setAttribute('data-wired', '1');
+    toolbar.querySelectorAll('[data-review-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        reviewTableFilter = btn.getAttribute('data-review-filter') || 'all';
+        applyReviewTableFilters();
+      });
+    });
+    const search = /** @type {HTMLInputElement|null} */ ($('review-table-search'));
+    search?.addEventListener('input', () => {
+      reviewTableQuery = search.value || '';
+      applyReviewTableFilters();
+    });
+    const wallSel = /** @type {HTMLSelectElement|null} */ ($('review-table-wall-filter'));
+    wallSel?.addEventListener('change', () => {
+      reviewTableWall = wallSel.value || '';
+      applyReviewTableFilters();
+    });
+  }
+
+  wireReviewGroupNav($('panel-review'), () => {
+    api.syncHashFromState?.();
+  });
+  wireReviewTableToolbar();
 
   function renderReview() {
     const session = getSession();
@@ -772,6 +892,8 @@ export function createReviewUi(api) {
     renderInterferences();
     renderOpeningSquareProofs();
     renderMeasureConflicts();
+    wireReviewTableToolbar();
+    applyReviewTableFilters();
   }
 
   /**
