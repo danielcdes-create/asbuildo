@@ -411,20 +411,20 @@ body[data-view='review'] .app-tagline {
   gap: 0.5rem;
 }
 
+#panel-home #btn-home-back {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: start;
+}
+
 #panel-home #home-heading {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 2;
 }
 
 #panel-home .settings-header .info-tip-btn {
   grid-column: 2;
-  grid-row: 1;
-}
-
-#panel-home #btn-home-back {
-  grid-column: 1 / -1;
   grid-row: 2;
-  justify-self: start;
 }
 
 /* Chip de padrões (somente leitura no Escopo) */
@@ -622,10 +622,14 @@ label {
   margin: 0.75rem 0 0.35rem;
 }
 
+input:not([type]),
 input[type='text'],
 input[type='password'],
 input[type='search'],
 input[type='number'],
+input[type='tel'],
+input[type='email'],
+input[type='url'],
 input[type='file'],
 select,
 textarea {
@@ -684,6 +688,27 @@ input[type='file'].sr-only {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 0.5rem;
+}
+
+.readings input {
+  padding-inline: 0.55rem;
+}
+
+@media (max-width: 440px) {
+  .readings input::placeholder {
+    font-size: 0.78rem;
+  }
+}
+
+.laser-remote-capabilities {
+  margin-top: 0.65rem;
+}
+
+.laser-remote-capabilities > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
 }
 
 .readings label {
@@ -1924,11 +1949,17 @@ body.sun-mode .app-topbar-icon-btn {
 }
 
 /* Ghost controls sit on --bg/--surface; keep explicit contrast rules in sun mode. */
-body.sun-mode button.info-tip-btn,
+body.sun-mode button.info-tip-btn:not([aria-expanded='true']),
 body.sun-mode .pro-chip-add,
 body.sun-mode .pro-chip-remove,
 body.sun-mode .pro-item-remove-opening {
   color: var(--muted);
+}
+
+body.sun-mode button.info-tip-btn[aria-expanded='true'] {
+  color: var(--btn-primary-fg);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
 }
 body.sun-mode .pro-chip-edit {
   color: var(--accent);
@@ -2162,9 +2193,21 @@ th {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex: 1 1 auto;
   gap: 0.35rem 0.45rem;
   margin: 0;
   min-width: 0;
+}
+
+legend.heading-with-info {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.session-photos-strip-head > .info-tip-panel,
+.clarified-head > .info-tip-panel,
+.step-attachments-head > .info-tip-panel {
+  flex: 1 1 100%;
 }
 
 .heading-with-info > :not(.info-tip-btn):not(.info-tip-panel):not(.step-att-count),
@@ -2241,10 +2284,10 @@ button.info-tip-btn {
   outline: none;
 }
 
-.info-tip-btn[aria-expanded='true'] {
-  color: var(--bg, #0f1419);
-  background: var(--accent);
-  border-color: var(--accent);
+button.info-tip-btn[aria-expanded='true'] {
+  color: var(--btn-primary-fg, #0f1419);
+  background: var(--accent-fill, var(--accent));
+  border-color: var(--accent-fill, var(--accent));
 }
 
 .info-tip-panel {
@@ -2258,11 +2301,13 @@ button.info-tip-btn {
   line-height: 1.45;
 }
 
-.heading-with-info > .info-tip-panel {
+.heading-with-info > .info-tip-panel,
+.label-with-info > .info-tip-panel {
   flex: 1 1 100%;
 }
 
-.info-tip-panel.hidden {
+.info-tip-panel.hidden,
+.info-tip-panel[hidden] {
   display: none !important;
 }
 
@@ -5009,6 +5054,7 @@ input.sr-only[type='text'] {
 .survey-document-panel input:not([type='checkbox']):not([type='radio']),
 .setup-datum-fields input:not([type='checkbox']):not([type='radio']),
 .measure-trade-extras select,
+.measure-trade-extras input:not([type='checkbox']):not([type='radio']),
 .photo-lightbox-bind select {
   width: 100%;
   min-height: 44px;
@@ -6706,6 +6752,9 @@ body.sun-mode .drawing-color-legend li span {
     flex-direction: column;
   }
   #panel-guide.is-collecting > .heading-with-info {
+    order: -3;
+  }
+  #panel-guide.is-collecting > #info-guide-mode {
     order: -2;
   }
   #panel-guide.is-collecting > #guide-step-view {
@@ -7057,6 +7106,7 @@ dialog.app-modal::backdrop {
   backdrop-filter: blur(3px);
 }
 
+.app-modal-panel,
 .app-modal-form {
   display: flex;
   flex-direction: column;
@@ -7471,50 +7521,36 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
   }
 
   /* 2 · Medir: Split-Pane com planta 2D à esquerda e percurso/timeline à direita */
-  #pro-guide-view:not(.hidden) {
+  #pro-guide-view:not(.hidden):has(> .pro-col-work) {
     display: grid;
     grid-template-columns: minmax(360px, 0.92fr) minmax(0, 1.08fr);
     column-gap: 1.5rem;
     align-items: start;
   }
 
-  #pro-guide-view > .pro-picker {
-    grid-column: 1 / -1;
+  #pro-guide-view > .pro-col-visual,
+  #pro-guide-view > .pro-col-work {
+    min-width: 0;
   }
 
-  #pro-guide-view > .pro-coach,
-  #pro-guide-view > .pro-ceiling-quick-bar,
-  #pro-guide-view > #pro-plan-preview,
-  #pro-guide-view > .drawing-color-legend,
-  #pro-guide-view > .pro-shared-surfaces,
-  #pro-guide-view > #pro-room-summary {
-    grid-column: 1;
-  }
-
-  #pro-guide-view > .heading-with-info,
-  #pro-guide-view > .info-tip-panel,
-  #pro-guide-view > .pro-wall-stepper,
-  #pro-guide-view > .pro-wall-navigation,
-  #pro-guide-view > .pro-timeline,
-  #pro-guide-view > .pro-handoff {
-    grid-column: 2;
-  }
-
-  #pro-guide-view > .heading-with-info {
-    grid-row: 1;
+  #pro-guide-view > .pro-col-work > .heading-with-info:first-child .pro-section-heading {
     margin-top: 0;
   }
 
   /* 3 · Revisar: grid 2 colunas nas cartas de conferência e tabela confortável */
-  #review-group-check {
+  #review-group-check:not(.hidden):not([hidden]) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
     align-items: start;
   }
 
-  #review-group-check > * {
+  #review-group-check:not(.hidden):not([hidden]) > * {
     margin: 0 !important;
+  }
+
+  #review-group-check > :is(#measure-conflicts, #storage-quota-banner-review, #backup-reminder) {
+    grid-column: 1 / -1;
   }
 
   #review-measures-table th:first-child,

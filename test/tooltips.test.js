@@ -296,4 +296,44 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       globalThis.HTMLElement = prevHTMLElement;
     }
   });
+
+  it('nenhum info-tip-panel estático fica separado do botão “i” por inputs, figuras ou formulários', () => {
+    const btnRe = /<button\b[^>]*class="[^"]*\binfo-tip-btn\b[^"]*"[^>]*>/g;
+    for (const m of html.matchAll(btnRe)) {
+      const ctrl = m[0].match(/aria-controls="([^"]+)"/)?.[1];
+      assert.ok(ctrl, `botão sem aria-controls: ${m[0]}`);
+      const panelIdx = html.indexOf(`id="${ctrl}"`);
+      assert.ok(panelIdx > m.index, `painel #${ctrl} deve vir após o botão acionador`);
+      const between = html.slice(m.index + m[0].length, panelIdx);
+      assert.doesNotMatch(
+        between,
+        /<(?:input|select|textarea|figure)\b|id="measure-origin-reference"|id="unmeasured-form"/,
+        `painel #${ctrl} está destacado do botão “i” por controles intermediários`
+      );
+    }
+  });
+
+  it('todos os <input> em index.html e js/ui/*.js declaram type= explícito e CSS cobre temas/mobile', () => {
+    const checkInputs = (src, label) => {
+      for (const m of src.matchAll(/<input\b[^>]*>/g)) {
+        assert.match(m[0], /\btype=['"][^'"]+['"]/, `${label} possui <input> sem type=: ${m[0]}`);
+      }
+    };
+    checkInputs(html, 'index.html');
+    const uiDir = join(root, 'js', 'ui');
+    for (const file of readdirSync(uiDir)) {
+      if (!file.endsWith('.js')) continue;
+      checkInputs(readFileSync(join(uiDir, file), 'utf8'), `js/ui/${file}`);
+    }
+    assert.match(
+      css,
+      /#panel-guide\.is-collecting\s*>\s*#info-guide-mode\s*\{\s*order:\s*-2;/,
+      '#info-guide-mode deve permanecer junto ao cabeçalho 2 · Medir na coleta mobile'
+    );
+    assert.match(
+      css,
+      /body\.sun-mode\s+button\.info-tip-btn\[aria-expanded='true'\]/,
+      'Modo Sol deve preservar contraste do botão “i” expandido'
+    );
+  });
 });

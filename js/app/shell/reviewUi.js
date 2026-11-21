@@ -700,7 +700,10 @@ export function createReviewUi(api) {
       panel.id = 'measure-conflicts';
       anchor.before(panel);
     }
-    panel.innerHTML = Object.values(getSession().measureConflicts || {})
+    const conflicts = Object.values(getSession().measureConflicts || {});
+    panel.hidden = !conflicts.length;
+    panel.classList.toggle('hidden', !conflicts.length);
+    panel.innerHTML = conflicts
       .map(
         (c) =>
           '<p class="alert warn">Conflito de medida: ' +

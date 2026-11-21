@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { validateHealthPayload } from '../scripts/dev-server.mjs';
+import { APP_VERSION } from '../js/domain/appVersion.js';
 
 const root = join(import.meta.dirname, '..');
 const PNG_1X1 = Buffer.from(
@@ -119,7 +120,7 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
     const health = await res.json();
     assert.equal(health.ok, true);
     assert.equal(health.app, 'asbuildo');
-    assert.equal(health.version, '2.0.0');
+    assert.equal(health.version, APP_VERSION);
     assert.equal(health.syncAuthRequired, true);
     assert.equal(validateHealthPayload(health), true);
 
@@ -275,6 +276,19 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
       assert.equal(await desktop.evaluate(() => window.location.hash), '#/projects');
       assert.equal(await desktop.locator('#library-search').count(), 1);
 
+      // Tooltip de Obras e cômodos abre imediatamente abaixo do título #home-heading
+      await desktop.click('#panel-home .settings-header .info-tip-btn');
+      const homeTipGap = await desktop.evaluate(() => {
+        const h = document.getElementById('home-heading')?.getBoundingClientRect();
+        const p = document.getElementById('info-library')?.getBoundingClientRect();
+        return h && p && p.height > 0 ? p.top - h.bottom : 999;
+      });
+      assert.ok(
+        homeTipGap >= -2 && homeTipGap < 36,
+        `gap inválido em #info-library: ${homeTipGap}`
+      );
+      await desktop.click('#panel-home .settings-header .info-tip-btn');
+
       await desktop.click('#btn-open-settings');
       await desktop.waitForSelector('#panel-settings:not(.hidden)');
       assert.equal(await desktop.evaluate(() => window.location.hash), '#/settings');
@@ -282,26 +296,62 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
       await desktop.goBack();
       await desktop.waitForSelector('#panel-home:not(.hidden)');
 
-      // F-14: modal unificado <dialog class="app-modal"> (ex.: Reindexar em Ajustes)
+      // F-14: modal unificado <dialog class="app-modal"> (ex.: Reindexar em Ajustes) com padding
       await desktop.click('#btn-open-settings');
       await desktop.click('#btn-reindex-library');
       assert.equal(await desktop.locator('dialog.app-modal[open]').count(), 1);
+      const modalPaddingOk = await desktop.evaluate(() => {
+        const panel = document.querySelector('dialog.app-modal[open] .app-modal-panel');
+        return panel ? parseFloat(globalThis.getComputedStyle(panel).paddingTop) >= 12 : false;
+      });
+      assert.equal(modalPaddingOk, true);
       await desktop.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       assert.equal(await desktop.locator('dialog.app-modal[open]').count(), 0);
 
-      // F-17: Modo Sol sem botões fantasma branco-sobre-branco
+      // F-17: Modo Sol sem botões fantasma branco-sobre-branco + botão “i” ativo legível
       await desktop.check('#cfg-sun-mode');
+      await desktop.locator('#panel-settings .info-tip-btn').first().click();
       const sunContrastOk = await desktop.evaluate(() => {
         const btn = document.getElementById('btn-reindex-library');
-        if (!btn) return false;
+        const activeTipBtn = document.querySelector(
+          '#panel-settings .info-tip-btn[aria-expanded="true"]'
+        );
+        if (!btn || !activeTipBtn) return false;
         const st = globalThis.getComputedStyle(btn);
-        return document.body.classList.contains('sun-mode') && st.color !== 'rgb(255, 255, 255)';
+        const tipSt = globalThis.getComputedStyle(activeTipBtn);
+        return (
+          document.body.classList.contains('sun-mode') &&
+          st.color !== 'rgb(255, 255, 255)' &&
+          tipSt.color !== tipSt.backgroundColor
+        );
       });
       assert.equal(sunContrastOk, true);
+      await desktop.locator('#panel-settings .info-tip-btn').first().click();
       if (screenshotDir) {
         await desktop.screenshot({ path: join(screenshotDir, 'desktop-sunmode-1440.png') });
       }
       await desktop.uncheck('#cfg-sun-mode');
+
+      // Split-pane Desktop 2 · Medir: Percurso (i) abre #info-pro-path colado ao título na coluna 2
+      await desktop.click('#btn-settings-back');
+      await desktop.click('#btn-home-back');
+      await desktop.click('#badge-guide');
+      await desktop.waitForSelector('#pro-guide-view:not(.hidden)');
+      await desktop.click('#pro-guide-view [aria-controls="info-pro-path"]');
+      const proPathTipGap = await desktop.evaluate(() => {
+        const btn = document
+          .querySelector('#pro-guide-view [aria-controls="info-pro-path"]')
+          ?.getBoundingClientRect();
+        const panel = document.getElementById('info-pro-path')?.getBoundingClientRect();
+        return btn && panel && panel.height > 0 ? panel.top - btn.bottom : 999;
+      });
+      assert.ok(
+        proPathTipGap >= 0 && proPathTipGap < 36,
+        `#info-pro-path deslocado no grid desktop: ${proPathTipGap}`
+      );
+      if (screenshotDir) {
+        await desktop.screenshot({ path: join(screenshotDir, 'desktop-pro-guide-1440.png') });
+      }
 
       assert.deepEqual(pageErrors, []);
     } finally {
@@ -390,6 +440,83 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
 
       if (screenshotDir) {
         await mobile.screenshot({ path: join(screenshotDir, 'mobile-pro-guide-390.png') });
+      }
+
+      // Projeto focado "Painel TV" (kind=wall) em mobile 390x844: valida os 2 cenários reportados em campo
+      await mobile.click('#btn-open-home');
+      await mobile.click('#btn-new-environment');
+      await mobile.fill('#new-env-name', 'Suíte');
+      await mobile.selectOption('#new-env-kind', 'wall');
+      await mobile.fill('#new-env-project-name', 'Painel TV');
+      await mobile.click('#btn-new-env-confirm');
+      await mobile.waitForSelector('#panel-intake:not(.hidden)');
+      await mobile.setInputFiles('#photo-input', {
+        name: 'painel-tv.png',
+        mimeType: 'image/png',
+        buffer: PNG_1X1,
+      });
+      await mobile.waitForFunction(() =>
+        document.querySelector('#wide-photo-count')?.textContent?.includes('1')
+      );
+      await mobile.click('#btn-start');
+      await mobile.waitForSelector('#pro-focused-wall');
+      await mobile.click('#pro-focused-wall [data-focused-wall-measure]');
+      await mobile.waitForSelector('#panel-guide.is-collecting #step-title');
+
+      // 1) Botão “i” de "2 · Medir" abre #info-guide-mode logo abaixo do título na viewport mobile
+      await mobile.click('#panel-guide > .heading-with-info .info-tip-btn');
+      const guideModeTip = await mobile.evaluate(() => {
+        const btn = document
+          .querySelector('#panel-guide > .heading-with-info .info-tip-btn')
+          ?.getBoundingClientRect();
+        const panel = document.getElementById('info-guide-mode')?.getBoundingClientRect();
+        return btn && panel
+          ? {
+              height: panel.height,
+              gap: panel.top - btn.bottom,
+              inViewport: panel.top >= 0 && panel.bottom <= window.innerHeight,
+            }
+          : null;
+      });
+      assert.ok(guideModeTip && guideModeTip.height > 20);
+      assert.ok(
+        guideModeTip.gap >= 0 && guideModeTip.gap < 36,
+        `#info-guide-mode fora de ordem no flex mobile: gap=${guideModeTip.gap}`
+      );
+      assert.equal(guideModeTip.inViewport, true);
+      if (screenshotDir) {
+        await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-guide-tip.png') });
+      }
+
+      // 2) Botão “i” da etapa (#btn-step-info) abre #info-step-didactic colado ao título, sem duplicar referência nem legenda sem desenho
+      await mobile.click('#btn-step-info');
+      const stepTipCheck = await mobile.evaluate(() => {
+        const btn = document.getElementById('btn-step-info')?.getBoundingClientRect();
+        const panel = document.getElementById('info-step-didactic')?.getBoundingClientRect();
+        const refEl = document.getElementById('measure-origin-reference');
+        const legendEl = document.getElementById('guide-drawing-legend');
+        const stationInput = document.getElementById('station-mm');
+        const stationBg = stationInput
+          ? globalThis.getComputedStyle(stationInput).backgroundColor
+          : '';
+        return {
+          gap: btn && panel ? panel.top - btn.bottom : 999,
+          panelVisible: Boolean(panel && panel.height > 20),
+          duplicateRefHidden: Boolean(refEl?.classList.contains('hidden')),
+          legendHiddenWithoutArt: Boolean(legendEl?.classList.contains('hidden')),
+          stationThemed: Boolean(stationInput && stationBg !== 'rgb(255, 255, 255)'),
+        };
+      });
+      assert.equal(stepTipCheck.panelVisible, true);
+      assert.ok(
+        stepTipCheck.gap >= 0 && stepTipCheck.gap < 36,
+        `#info-step-didactic destacado do título: gap=${stepTipCheck.gap}`
+      );
+      assert.equal(stepTipCheck.duplicateRefHidden, true);
+      assert.equal(stepTipCheck.legendHiddenWithoutArt, true);
+      assert.equal(stepTipCheck.stationThemed, true);
+      if (screenshotDir) {
+        await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-step-tip.png') });
       }
 
       assert.deepEqual(mobileErrors, []);

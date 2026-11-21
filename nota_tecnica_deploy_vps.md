@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` Rust `musl` & PWA `v2.0.0` — Guia de As-Built para Marcenaria de Precisão)  
-**Data:** 21 de Novembro de 2026 (Rev. 6 — Migração Integral para Rust `asbuildo-server` `v2.0.0` em `alpine:3.20` + Aplicação Integral do `UX_AUDIT_REPORT.md` `F-01`–`F-20` / `INA01`–`INA03`)  
+- **Asbuildo** (`asbuildo-server` Rust `musl` & PWA `v2.0.1` — Guia de As-Built para Marcenaria de Precisão)  
+**Data:** 21 de Novembro de 2026 (Rev. 7 — Migração Integral para Rust `asbuildo-server` `v2.0.1` em `alpine:3.20` + Revisão Integral de UI/UX, Tooltips Adjacentes, Grid Desktop e Inputs Tematizados)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -276,14 +276,14 @@ https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net:8443 (tailnet only)
    curl -s -i https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health
    ```
    * **Status:** `HTTP/2 200 OK`
-   * **Assinatura Determinística:** `3yTTUt3U6Nk5pNCwaq4i4R6_QgwxDmtfWEVQ8uFipts`
+   * **Assinatura Determinística:** `1kT7vUWddqYZi_3mW-srXp70jieYblfoReIJqem2zwY`
    * **Payload:**
      ```json
      {
        "ok": true,
        "app": "asbuildo",
-       "version": "2.0.0",
-       "signature": "3yTTUt3U6Nk5pNCwaq4i4R6_QgwxDmtfWEVQ8uFipts",
+       "version": "2.0.1",
+       "signature": "1kT7vUWddqYZi_3mW-srXp70jieYblfoReIJqem2zwY",
        "syncAuthRequired": false
      }
      ```

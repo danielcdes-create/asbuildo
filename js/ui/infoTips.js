@@ -21,6 +21,68 @@ function cssEscape(value) {
   return str.replace(/["\\]/g, '\\$&');
 }
 
+/**
+ * Garante que o painel recém-aberto não fique encoberto por barras fixas
+ * inferiores (#field-action-bar, #pro-action-bar, .scope-sticky-footer) nem
+ * pelo topo fixo (#app-topbar), preservando o botão acionador na tela.
+ * @param {HTMLElement} btn
+ * @param {Element} panel
+ * @param {Document|null|undefined} doc
+ */
+function ensureOpenTipVisible(btn, panel, doc) {
+  if (
+    typeof window === 'undefined' ||
+    typeof panel?.getBoundingClientRect !== 'function' ||
+    typeof btn?.getBoundingClientRect !== 'function'
+  ) {
+    return;
+  }
+  const rect = panel.getBoundingClientRect();
+  if (rect.height <= 0 && rect.width <= 0) return;
+
+  const scroller = panel.closest?.('.app-dialog-panel, .photo-lightbox-panel, dialog.app-modal');
+  if (scroller && typeof scroller.getBoundingClientRect === 'function') {
+    const sRect = scroller.getBoundingClientRect();
+    if (rect.bottom > sRect.bottom - 12 && typeof scroller.scrollBy === 'function') {
+      const btnRect = btn.getBoundingClientRect();
+      const maxDown = Math.max(0, btnRect.top - (sRect.top + 8));
+      const delta = Math.min(rect.bottom - (sRect.bottom - 12), maxDown);
+      if (delta > 4) scroller.scrollBy(0, delta);
+    }
+    return;
+  }
+
+  const viewH = window.innerHeight || 0;
+  if (viewH <= 0 || typeof window.scrollBy !== 'function') return;
+
+  const topbar = doc?.getElementById?.('app-topbar');
+  const topRect = topbar?.getBoundingClientRect?.();
+  const viewTop = topRect && topRect.height > 0 ? Math.max(0, topRect.bottom) + 8 : 8;
+
+  let bottomInset = 12;
+  for (const sel of ['#field-action-bar', '#pro-action-bar', '.scope-sticky-footer']) {
+    const bar = doc?.querySelector?.(sel);
+    if (!bar || bar.classList?.contains('hidden') || bar.hasAttribute?.('hidden')) continue;
+    const st = globalThis.getComputedStyle?.(bar);
+    if (st && st.position !== 'fixed' && st.position !== 'sticky') continue;
+    const br = bar.getBoundingClientRect?.();
+    if (br && br.height > 0 && br.top < viewH) {
+      bottomInset = Math.max(bottomInset, viewH - br.top + 12);
+    }
+  }
+  const viewBottom = viewH - bottomInset;
+  if (viewBottom <= viewTop) return;
+
+  const btnRect = btn.getBoundingClientRect();
+  if (rect.bottom > viewBottom) {
+    const maxScrollDown = Math.max(0, btnRect.top - viewTop);
+    const delta = Math.min(rect.bottom - viewBottom, maxScrollDown);
+    if (delta > 4) window.scrollBy(0, delta);
+  } else if (rect.top < viewTop) {
+    window.scrollBy(0, rect.top - viewTop);
+  }
+}
+
 function closePanelAndResetButtons(panel, doc) {
   panel.classList.add('hidden');
   panel.setAttribute('hidden', '');
@@ -112,6 +174,7 @@ export function wireInfoTips(root = document) {
       btn.setAttribute('aria-expanded', 'true');
       const moduleRow = btn.closest('.module-check');
       if (moduleRow) moduleRow.classList.add('module-check--info-open');
+      ensureOpenTipVisible(btn, panel, doc);
     } else {
       closePanelAndResetButtons(panel, doc);
       btn.setAttribute('aria-expanded', 'false');

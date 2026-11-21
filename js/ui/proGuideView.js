@@ -903,20 +903,24 @@ function renderMain(ctx) {
     'Inicie o percurso no batente interno da porta de entrada, em sentido anti-horário. Para medir cada parede, olhe de frente pelo interior: zero no canto inferior esquerdo. Depois de cada parede: porta/janela neste trecho e se o próximo vira à esquerda ou à direita. Cômodo fechado = volta à entrada. Cômodo aberto (U, L, integrado) = termine o percurso; o vão até a entrada não é parede.'
   );
 
-  return `${coachHtml(ctx)}
-  ${quickCeilingBarHtml(ctx)}
-  <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
-  ${drawingLegendHtml(session?.settings?.locale)}
-  ${sharedSurfacesHtml(ctx)}
-  <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
-  <div class="heading-with-info">
-    <h3 id="pro-percurso-heading" class="pro-section-heading" tabindex="-1">Percurso</h3>
-    ${pathTip.btn}
+  return `<div class="pro-col-visual">
+    ${coachHtml(ctx)}
+    ${quickCeilingBarHtml(ctx)}
+    <div id="pro-plan-preview" class="pro-plan-preview">${planSvg(ctx, 340, 280)}</div>
+    ${drawingLegendHtml(session?.settings?.locale)}
+    ${sharedSurfacesHtml(ctx)}
+    <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
   </div>
-  ${pathTip.panel}
-  ${wallStepperHtml(ctx, null)}
-  ${walls.length > 1 ? `<div class="pro-wall-navigation"><label for="pro-wall-select">Ir para uma parede</label><select id="pro-wall-select"><option value="">Selecione a parede…</option>${walls.map((wall) => `<option value="pro-wall-${wall.order}">Parede ${wall.order} · ${ctx.escapeHtml(fmtOrPending(session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null, ctx.fmt))}</option>`).join('')}</select></div>` : ''}
-  <ul class="pro-timeline">${rows}</ul>${handoffHtml(ctx)}`;
+  <div class="pro-col-work">
+    <div class="heading-with-info">
+      <h3 id="pro-percurso-heading" class="pro-section-heading" tabindex="-1">Percurso</h3>
+      ${pathTip.btn}
+    </div>
+    ${pathTip.panel}
+    ${wallStepperHtml(ctx, null)}
+    ${walls.length > 1 ? `<div class="pro-wall-navigation"><label for="pro-wall-select">Ir para uma parede</label><select id="pro-wall-select"><option value="">Selecione a parede…</option>${walls.map((wall) => `<option value="pro-wall-${wall.order}">Parede ${wall.order} · ${ctx.escapeHtml(fmtOrPending(session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null, ctx.fmt))}</option>`).join('')}</select></div>` : ''}
+    <ul class="pro-timeline">${rows}</ul>${handoffHtml(ctx)}
+  </div>`;
 }
 
 /**

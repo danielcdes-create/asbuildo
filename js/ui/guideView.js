@@ -255,8 +255,15 @@ export function renderGuideStage(ctx) {
   if (referenceEl) {
     const specialized =
       findPositionMeasure(session, step.id) || /^pro_wall_\d+_ceiling_drop_/.test(step.id);
-    const reference = specialized ? null : measurementReference(stepRaw);
+    const rawReference = specialized ? null : measurementReference(stepRaw);
+    const duplicatesHow =
+      Boolean(rawReference) &&
+      !rawReference.details &&
+      String(rawReference.text || '').trim() === String(stepRaw.how || '').trim();
+    const reference = duplicatesHow ? null : rawReference;
     referenceEl.classList.toggle('hidden', !reference);
+    if (!reference) referenceEl.setAttribute('hidden', '');
+    else referenceEl.removeAttribute('hidden');
     referenceEl.style?.setProperty(
       'scroll-margin-top',
       (ctx.$('app-topbar')?.getBoundingClientRect?.().height || 0) + 12 + 'px'
@@ -322,8 +329,12 @@ export function renderGuideStage(ctx) {
       spatialHint.classList.add('hidden');
     }
   }
+  const hasStepDrawing = Boolean(step.image) || step.id === 'setup_survey_convention';
   const colorLegend = $('guide-drawing-legend');
-  if (colorLegend) colorLegend.innerHTML = drawingLegendHtml(s.locale);
+  if (colorLegend) {
+    colorLegend.innerHTML = hasStepDrawing ? drawingLegendHtml(s.locale) : '';
+    colorLegend.classList.toggle('hidden', !hasStepDrawing);
+  }
   const stepInfoPanel = $('info-step-didactic');
   const stepInfoBtn = $('btn-step-info');
   if (stepInfoPanel) {
@@ -818,7 +829,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       locale: session.settings?.locale,
     });
     bits.push(
-      `<label for="station-mm">${escapeAttr(label)}</label><input id="station-mm" inputmode="decimal" value="${escapeAttr(shown)}" />`
+      `<label for="station-mm">${escapeAttr(label)}</label><input id="station-mm" type="text" inputmode="decimal" value="${escapeAttr(shown)}" />`
     );
   }
   if (/::electrical_function$|_electrical_function$/.test(id)) {
@@ -836,7 +847,7 @@ export function renderMeasureTradeExtras($, session, step, existing) {
         <option value="known"${known ? ' selected' : ''}>Conhecida</option>
       </select>
       <label for="point-function-label">Nome da função conhecida</label>
-      <input id="point-function-label" value="${known ? escapeAttr(cur) : ''}" />`);
+      <input id="point-function-label" type="text" value="${known ? escapeAttr(cur) : ''}" />`);
   }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';
