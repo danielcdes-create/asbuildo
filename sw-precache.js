@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'f0dc0c7d440bb903',
+  version: '69ecb4391f88de44',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -281,8 +281,8 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/vendor/heic-to.js": "c189220a7a1e87559758a48ab4700e55629fb23a4cb57489e1e8970be1b9d018",
     "./assets/vendor/heic-to.LICENSE": "dbd7222d8026e5d6ca6991d1e6a205de927f300840433c2e90a60644a9980c75",
     "./assets/vendor/README.md": "db22bb5f3d31c65be2f08a6222c6a92a0d94d3c133b61ebd2480a425e7deba41",
-    "./css/styles.css": "1f7f303a5bdd57076a68157bce896b01f84e6c861e8df6a8c6f1043313bf88a0",
-    "./index.html": "ab6a212969e56e20df8c72a67eae73c6170ed53df775f7e264acceef3edd09d2",
+    "./css/styles.css": "9b11d4d0e987b6b2ffc82d120762bac66a5d96d29e5e80a80dadc9bbbaf4eb60",
+    "./index.html": "5294bb9a719c7a2e745f33cd53b88368390d80dad58a9a5b609352fb3fe9ec89",
     "./js/app.js": "4c76d9832224e37d474929f55084b05bf74d8daef41892367d17090737fbd814",
     "./js/app/adapters/customProfilesAdapter.js": "0a8cecb7c786a9a120ae41d249fd3557dcbc2cad775455609406cebab235a225",
     "./js/app/adapters/fileAdapter.js": "b92de51ef63b277ce894f1ea75ccb95979aa1fbf1e2879334dac7923e2584bc8",
@@ -324,7 +324,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/aiConfig.js": "9e0a8a7b48f592794f806dc55dd4ee84272995b1c87e7af97f22ecbc6a777250",
     "./js/domain/aiPrompts.js": "587111443b13fb4df7e1731138a7262006cd9ef382cbd8afc0c68a2ad96bbb55",
     "./js/domain/aiScope.js": "e8bd61c6c306ff30f91ca5326ee0344b9f97e31f9cfc8ab993885399480ad94d",
-    "./js/domain/appVersion.js": "c816f9c05d5c0351801bcd199a1eed4018a0189d833f3783cccb98cefde98a80",
+    "./js/domain/appVersion.js": "8925ef14338d4cf4a04dc29c0c67f6b48d333a1b843ff2eab4663989701c61df",
     "./js/domain/audit.js": "04bc8fcd4b90d643486248ecaa907bb05f19cce651fe1ccf57b07f602fd13f39",
     "./js/domain/consensus.js": "583eca0252fb707adab56a0aa8dad05eb4ce33e174763a44db58b0ff7c73e567",
     "./js/domain/coordinateAxes.js": "f14579f00fcb9d6cf26328c41ddb11f7d99f17fc60773ca21a0f8cd0c0089a3b",
@@ -424,7 +424,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/ui/focusedProWallView.js": "1a5b0af496e245c41334625dcaed30fb05608ea10f67809baf62312b279637c1",
     "./js/ui/freeGuideView.js": "1fc0f08c789ae16d590fc38a9ee4781f68d61a1b2387e90b8eb5ee08c7c7a4aa",
     "./js/ui/glossary.js": "6de6c8ed77106efdd91601b3d82eb8e95e0bfba8efb56ee0e2b043dbcd900539",
-    "./js/ui/guideView.js": "7a2049f10c87f897ccdd0841f28bbd8580c8db57261211a9fbd1c96738f82fe8",
+    "./js/ui/guideView.js": "38acb5893f54f0a5426c187edd8ba2ef6a0ac6205056ff0a03eab255f155463b",
     "./js/ui/helpView.js": "041158d05c7b5f32e7bf40940bef371c6ffc706088014d6504f0810a3c73985c",
     "./js/ui/infoTips.js": "849528101d3e005611fe539427ef04a312dd5372eb3ab68f33227c6b4d46d373",
     "./js/ui/intakeView.js": "b433c108a941fa7b81f1a62e4ab4b99f3d273cd43ecf5600f5dd2f8b3f8f586b",

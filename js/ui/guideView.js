@@ -820,16 +820,29 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   }
   if (step?.station?.axis) {
     const unit = session.settings?.unit || 'mm';
-    const label =
-      step.station.axis === 'height'
-        ? `Altura real desta estação (${unit})`
-        : `Posição horizontal real desta estação (${unit})`;
+    const isElectricalPosition = /::electrical_position$|_electrical_position$/.test(id);
+    const isHeightAxis = step.station.axis === 'height';
+    const baseLabel = isHeightAxis
+      ? `Altura real desta estação (${unit})`
+      : `Posição horizontal real desta estação (${unit})`;
+    const label = `${baseLabel} · ${isElectricalPosition ? 'obrigatório' : 'opcional'}`;
+    const placeholder = isElectricalPosition
+      ? 'ex.: 1100 / 110cm (do piso ao centro)'
+      : isHeightAxis
+        ? 'ex.: 150 / 15cm (altura onde mediu)'
+        : 'ex.: 1100 / 110cm (distância da esquerda)';
+    const tipBody = isElectricalPosition
+      ? 'Altura do piso acabado até o centro deste ponto elétrico. As 3 leituras acima medem a distância horizontal a partir da borda esquerda; este campo registra a altura real do ponto.'
+      : isHeightAxis
+        ? 'Opcional. Anote a que altura do piso acabado você posicionou a trena ou o laser para tirar as 3 leituras de largura acima (ex.: 150 mm acima do rodapé). Se não precisar registrar a cota exata da faixa, deixe em branco.'
+        : 'Opcional. Anote a que distância da borda esquerda do trecho você posicionou a trena ou o laser para tirar as 3 leituras de altura acima. Se não precisar registrar a cota exata da faixa, deixe em branco.';
+    const stationTip = infoTipPair('info-station-mm', `Ajuda: ${baseLabel}`, tipBody);
     const shown = formatWorkUnitInput(existing?.stationMm, {
       unit: session.settings?.unit,
       locale: session.settings?.locale,
     });
     bits.push(
-      `<label for="station-mm">${escapeAttr(label)}</label><input id="station-mm" type="text" inputmode="decimal" value="${escapeAttr(shown)}" />`
+      `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />`
     );
   }
   if (/::electrical_function$|_electrical_function$/.test(id)) {

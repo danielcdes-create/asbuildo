@@ -576,7 +576,14 @@ test('estação em centímetros sobrevive à segunda gravação do formulário',
   assert.equal(session.measures[width.id].stationMm, 800);
   const shown = stationFieldShown(session, width.id);
   assert.equal(shown.value, '80');
-  assert.match(shown.html, /Altura real desta estação \(cm\)/);
+  assert.match(shown.html, /Altura real desta estação \(cm\) · opcional/);
+  assert.match(shown.html, /aria-controls="info-station-mm"/);
+  assert.match(shown.html, /id="info-station-mm"/);
+  assert.match(shown.html, /placeholder="ex\.: 150 \/ 15cm \(altura onde mediu\)"/);
+  const heightStep = projectSteps(session).find((step) => step.id.endsWith('::height_1'));
+  const heightShown = stationFieldShown(session, heightStep.id);
+  assert.match(heightShown.html, /Posição horizontal real desta estação \(cm\) · opcional/);
+  assert.match(heightShown.html, /placeholder="ex\.: 1100 \/ 110cm \(distância da esquerda\)"/);
   fields['station-mm'].value = shown.value;
   const second = guide.onSaveMeasure();
   assert.equal(second.ok, true, second.reason || second.warnings?.join(' '));
@@ -617,6 +624,9 @@ test('pontos elétricos afetados são uma coleta que se conclui', () => {
   const plate = steps.find((step) => step.id.endsWith('::electrical_plate'));
   const fn = steps.find((step) => step.id.endsWith('::electrical_function'));
   assert.equal(position.station.axis, 'height');
+  const posStation = stationFieldShown(s, position.id);
+  assert.match(posStation.html, /Altura real desta estação \(mm\) · obrigatório/);
+  assert.match(posStation.html, /id="info-station-mm"/);
   s = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
     stationMm: 1100,
   }).session;

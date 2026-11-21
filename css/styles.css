@@ -6330,6 +6330,10 @@ input.sr-only[type='text'] {
 #panel-guide .measure-trade-extras {
   display: grid;
   gap: 8px;
+  margin-top: 0.75rem;
+}
+#panel-guide .measure-trade-extras > .info-tip-panel {
+  margin: 0;
 }
 #panel-guide .measure-trade-extras.hidden {
   display: none;

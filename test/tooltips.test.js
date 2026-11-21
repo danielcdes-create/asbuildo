@@ -335,5 +335,9 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       /body\.sun-mode\s+button\.info-tip-btn\[aria-expanded='true'\]/,
       'Modo Sol deve preservar contraste do botão “i” expandido'
     );
+    assert.ok(
+      html.indexOf('id="measure-trade-extras"') > html.indexOf('id="r3"'),
+      '#measure-trade-extras deve ficar abaixo das 3 leituras (#r1..#r3)'
+    );
   });
 });

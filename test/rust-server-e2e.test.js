@@ -495,7 +495,10 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
         const panel = document.getElementById('info-step-didactic')?.getBoundingClientRect();
         const refEl = document.getElementById('measure-origin-reference');
         const legendEl = document.getElementById('guide-drawing-legend');
+        const r1Rect = document.getElementById('r1')?.getBoundingClientRect();
         const stationInput = document.getElementById('station-mm');
+        const stationRect = stationInput?.getBoundingClientRect();
+        const stationLabel = document.querySelector('label[for="station-mm"]')?.textContent || '';
         const stationBg = stationInput
           ? globalThis.getComputedStyle(stationInput).backgroundColor
           : '';
@@ -505,6 +508,8 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
           duplicateRefHidden: Boolean(refEl?.classList.contains('hidden')),
           legendHiddenWithoutArt: Boolean(legendEl?.classList.contains('hidden')),
           stationThemed: Boolean(stationInput && stationBg !== 'rgb(255, 255, 255)'),
+          stationBelowReadings: Boolean(r1Rect && stationRect && stationRect.top > r1Rect.bottom),
+          stationMarkedOptional: /opcional/i.test(stationLabel),
         };
       });
       assert.equal(stepTipCheck.panelVisible, true);
@@ -515,6 +520,28 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
       assert.equal(stepTipCheck.duplicateRefHidden, true);
       assert.equal(stepTipCheck.legendHiddenWithoutArt, true);
       assert.equal(stepTipCheck.stationThemed, true);
+      assert.equal(stepTipCheck.stationBelowReadings, true);
+      assert.equal(stepTipCheck.stationMarkedOptional, true);
+
+      // 3) Botão “i” da estação abre #info-station-mm logo abaixo do rótulo
+      await mobile.click('.info-tip-btn[aria-controls="info-station-mm"]');
+      const stationTipCheck = await mobile.evaluate(() => {
+        const btn = document
+          .querySelector('.info-tip-btn[aria-controls="info-station-mm"]')
+          ?.getBoundingClientRect();
+        const panel = document.getElementById('info-station-mm')?.getBoundingClientRect();
+        return btn && panel
+          ? {
+              visible: panel.height > 20,
+              gap: panel.top - btn.bottom,
+            }
+          : null;
+      });
+      assert.ok(stationTipCheck && stationTipCheck.visible);
+      assert.ok(
+        stationTipCheck.gap >= 0 && stationTipCheck.gap < 36,
+        `#info-station-mm fora de posição: gap=${stationTipCheck.gap}`
+      );
       if (screenshotDir) {
         await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-step-tip.png') });
       }
