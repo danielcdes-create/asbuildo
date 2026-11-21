@@ -31,7 +31,6 @@ export function markDismissibleNotice(el, key) {
   }
   el.dataset.sessionDismiss = key;
   el.classList.add('session-dismissible');
-  if (!el.getAttribute('title')) el.setAttribute('title', 'Toque para ocultar nesta sessão');
   if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
   return el;
 }

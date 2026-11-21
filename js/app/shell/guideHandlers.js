@@ -3,6 +3,7 @@ import { formatLinear } from '../../domain/units.js';
 import { formatSafeReadingLine } from '../../domain/export.js';
 import { proWallForMeasure } from '../../domain/proSequence.js';
 import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
+import { infoTipPair, wireInfoTips } from '../../ui/infoTips.js';
 /**
  * Guia de medidas: render da etapa + handlers DOM.
  */
@@ -179,6 +180,7 @@ export function createGuideHandlers(api) {
       return;
     }
     box.classList.remove('absent-box');
+    const step = stepsForSession(getSession())[store.getState().stepIndex];
     if (entry.needsRecollect || entry.asBuiltMm == null) {
       box.classList.add('recollect');
       const band =
@@ -188,10 +190,8 @@ export function createGuideHandlers(api) {
               max: fmt(entry.maxMm),
             })
           : '';
-      const stepNow = stepsForSession(getSession())[store.getState().stepIndex];
       const spatialRecollect =
-        (entry.sampleMode || (stepNow ? sampleModeForMeasureId(stepNow.id) : 'repeat')) ===
-        'spatial';
+        (entry.sampleMode || (step ? sampleModeForMeasureId(step.id) : 'repeat')) === 'spatial';
       const body = spatialRecollect
         ? t('guide.final.recollectSpatial', loc)
         : t('guide.final.recollectBody', loc, {
@@ -207,7 +207,6 @@ export function createGuideHandlers(api) {
       const method = entry.usedMedianForOutlier
         ? t('guide.final.methodMedian', loc)
         : t('guide.final.methodMean', loc);
-      const step = stepsForSession(getSession())[store.getState().stepIndex];
       const labeled =
         step && step.kind === 'measure'
           ? formatLabeledMeasure(step.id, entry.asBuiltMm, s.settings, {
@@ -248,9 +247,15 @@ export function createGuideHandlers(api) {
       const verification = t('review.legacyCriterion', loc, {
         tol: String(LEGACY_REPEAT_CRITERION_MM),
       });
-      box.innerHTML += `<p class="help-rule technical-criteria-guide">${escapeHtml(acquisition)}<br>${escapeHtml(verification)}</p>`;
+      const criteriaTip = infoTipPair(
+        `info-final-criteria-${step?.id || 'cur'}`,
+        t('review.criteria', loc),
+        `${escapeHtml(acquisition)}<br>${escapeHtml(verification)}`
+      );
+      box.innerHTML += `<div class="label-with-info final-criteria-row"><span>${escapeHtml(t('review.criteria', loc))}</span>${criteriaTip.btn}</div>${criteriaTip.panel}`;
       if (entry.spreadMm > LEGACY_REPEAT_CRITERION_MM)
-        box.innerHTML += `<p class="help-rule">${escapeHtml(t('review.repeatFail', loc, { spread: String(entry.spreadMm) }))}</p>`;
+        box.innerHTML += `<p class="help-rule" role="status">${escapeHtml(t('review.repeatFail', loc, { spread: String(entry.spreadMm) }))}</p>`;
+      wireInfoTips(box);
     }
   }
 
@@ -530,18 +535,26 @@ export function createGuideHandlers(api) {
     $('btn-field-prev')?.classList.toggle('hidden', hideFieldChevrons);
     $('btn-field-next')?.classList.toggle('hidden', hideFieldChevrons);
     const backBtn = $('btn-back-to-list');
+    const topBackBtn = $('btn-step-top-back');
     backBtn?.classList.toggle('hidden', !inForm);
+    topBackBtn?.classList.toggle('hidden', !inForm);
     const ownerWall = inRoomForm ? proWallForMeasure(session, session.currentStepId) : null;
-    if (backBtn)
-      backBtn.textContent = ownerWall
-        ? '◀ Voltar à Parede ' + ownerWall.order
-        : inWallForm
-          ? locale() === 'en-US'
-            ? '◀ Back to this wall'
-            : '◀ Voltar à parede avulsa'
-          : inRoomForm
-            ? '◀ Voltar à sequência'
+    const isEn = locale() === 'en-US';
+    const backText = ownerWall
+      ? (isEn ? '◀ Back to Wall ' : '◀ Voltar à Parede ') + ownerWall.order
+      : inWallForm
+        ? isEn
+          ? '◀ Back to this wall'
+          : '◀ Voltar à parede avulsa'
+        : inRoomForm
+          ? isEn
+            ? '◀ Back to sequence'
+            : '◀ Voltar à sequência'
+          : isEn
+            ? '◀ Back to list'
             : '◀ Voltar à lista';
+    if (backBtn) backBtn.textContent = backText;
+    if (topBackBtn) topBackBtn.textContent = backText;
     const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
     const wallExtra = currentForExtra ? wallForDetailStep(session, currentForExtra.id) : null;
     $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inRoomForm && wallExtra));

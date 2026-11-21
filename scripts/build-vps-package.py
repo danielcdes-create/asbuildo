@@ -9,6 +9,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import subprocess
 import tarfile
 
 RUNTIME_SCRIPTS = {
@@ -25,8 +27,45 @@ RUNTIME_SCRIPTS = {
 }
 
 
+def _verify_release_gates(root: Path) -> str:
+    pkg = json.loads((root / 'package.json').read_text(encoding='utf-8'))
+    pkg_version = str(pkg.get('version') or '').strip()
+    if not pkg_version:
+        raise ValueError('package.json version is empty.')
+
+    app_ver_src = (root / 'js' / 'domain' / 'appVersion.js').read_text(encoding='utf-8')
+    match = re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)['\"]", app_ver_src)
+    client_version = match.group(1).strip() if match else ''
+    if client_version != pkg_version:
+        raise ValueError(
+            f'Version mismatch: package.json={pkg_version!r} vs js/domain/appVersion.js={client_version!r}'
+        )
+
+    index_html = (root / 'index.html').read_text(encoding='utf-8')
+    expected_badge = f'v{pkg_version}'
+    if f'id="topbar-app-version"' not in index_html or expected_badge not in index_html:
+        raise ValueError(
+            f'index.html #topbar-app-version does not contain {expected_badge!r}. Update index.html before packing.'
+        )
+
+    pwa_check = subprocess.run(
+        ['node', 'scripts/build-pwa.mjs', '--check'],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if pwa_check.returncode != 0:
+        detail = (pwa_check.stderr or pwa_check.stdout or '').strip()
+        raise RuntimeError(
+            f'PWA precache manifest check failed ({detail}). Run `npm run format && npm run pwa:build` first.'
+        )
+    return pkg_version
+
+
 def build_package(output: Path, *, force: bool = False) -> dict:
     root = Path(__file__).resolve().parents[1]
+    version = _verify_release_gates(root)
 
     top_files = [
         'package.json',
@@ -98,6 +137,7 @@ def build_package(output: Path, *, force: bool = False) -> dict:
 
     return {
         'path': str(output.resolve()),
+        'version': version,
         'files': len(entries),
         'uncompressed_bytes': total_bytes,
         'package_bytes': output.stat().st_size,

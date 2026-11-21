@@ -116,14 +116,15 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
   quem pode _chamar_ o proxy muda.
 - **Sync (Atlas, D-S5):** cada aparelho trabalha offline: índice e corpo da sessão ficam no
   `localStorage`; originais/assets das fotos de medição ficam no IndexedDB.
-  Com o PC no atalho + Tailscale, o WebAPK **sincroniza sozinho** com o Atlas
-  (sobe ao gravar, baixa o que falta na Home). `ASBUILDO_SYNC_TOKEN` (≥ 16) e
-  `MONGO_URI` no `.env` do PC (`npm run mongo:ensure`; db **`asbuildo`**, não o
-  do Cruzeiro). Token colado **uma vez** (Home → **Sync (Atlas)**). Botões
-  Enviar/Puxar só para forçar. Medidas sobem sem JPEG; **Anotar/Excluir**
-  sobe ou apaga a mídia na hora (qualquer modo). Sem URI, fallback
-  `.asbuildo-data/`. Sem `ALLOW_LAN`, o token sozinho abre o PWA + `/api/sync/*`;
-  o proxy IA continua só no PC. Ritual: [docs/GUIA-DE-CAMPO.md §2](docs/GUIA-DE-CAMPO.md).
+  Na VPS / Tailscale Serve (`https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/`), a identidade
+  verificada da tailnet (`Tailscale-User-Login`) e o cookie `HttpOnly; SameSite=Strict` autenticam
+  o Sync **automaticamente**, sem precisar colar token manualmente no celular (o campo de token
+  permanece como fallback para LAN tradicional). O WebAPK **sincroniza sozinho** com o Atlas
+  (sobe ao gravar, baixa o que falta na Home). Botões Enviar/Puxar ficam só para forçar.
+  Medidas sobem sem JPEG; **Anotar/Excluir/Croqui Imagine** sobe ou apaga a mídia na hora.
+  Runbook completo de publicação na VPS e travas de integridade PWA (`format` ➔ `pwa:build` ➔ `vps:pack` + `tar -mxzf`):
+  **[nota_tecnica_deploy_vps.md](nota_tecnica_deploy_vps.md)**.
+  Ritual: [docs/GUIA-DE-CAMPO.md §2](docs/GUIA-DE-CAMPO.md).
   Modelo: [docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md).
 
 **Achado de campo (Android 16 / Chrome 150, 2026-08-09):** um WebAPK instalado pode
@@ -240,14 +241,14 @@ asbuildo/
 ├── js/app.js           # Composition root (~44 linhas)
 ├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM)
 ├── js/ui/                # views puras — intake/guia/revisão + lightbox + anotador + recuperação + layout espacial
-├── js/domain/            # 96 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 97 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # dev-server, sync-store, gates de auditoria, build PWA
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (96 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (97 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

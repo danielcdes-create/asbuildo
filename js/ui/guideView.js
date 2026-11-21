@@ -1,5 +1,6 @@
 import { drawingLegendHtml } from './drawingLegend.js';
 import { contextHelpHtml } from './contextHelp.js';
+import { infoTipPair } from './infoTips.js';
 /**
  * View do estágio guia de medidas (D-P6).
  * Lógica de navegação/persist no app; preenchimento do passo + D-G2/G5 aqui.
@@ -467,15 +468,25 @@ export function renderGuideStage(ctx) {
     }
 
     const roleLabel = tMeasureLabel(step.id, role.label, s.locale);
-    let roleText = `${roleLabel}${role.axis ? ` · ${t('guide.role.axis', s.locale)} ${role.axis}` : ''}`;
-    if (role.fromNPA && s.heightsFromNPA) roleText += ` · ${t('guide.role.npa', s.locale)}`;
+    const roleParts = [];
+    if (role.axis) roleParts.push(`${t('guide.role.axis', s.locale)} ${role.axis}`);
+    if (role.fromNPA && s.heightsFromNPA) roleParts.push(t('guide.role.npa', s.locale));
     if (appliesFace) {
       const f = existing?.face === 'ext' ? 'ext' : 'int';
-      roleText += ` · ${t('guide.role.face', s.locale)} ${faceSymbol(f, { role: role.role }) || f}`;
+      roleParts.push(
+        `${t('guide.role.face', s.locale)} ${faceSymbol(f, { role: role.role }) || f}`
+      );
     }
-    roleText += ` · ${t('guide.role.axes', s.locale, { x: s.axisXLabel, y: s.axisYLabel, z: s.axisZLabel })}`;
     const mrl = $('measure-role-label');
-    if (mrl) mrl.textContent = roleText;
+    if (mrl) mrl.textContent = roleParts.length ? roleParts.join(' · ') : roleLabel;
+    const axesLegend = $('axes-legend-guide');
+    if (axesLegend) {
+      axesLegend.textContent = t('guide.role.axes', s.locale, {
+        x: s.axisXLabel,
+        y: s.axisYLabel,
+        z: s.axisZLabel,
+      });
+    }
     // Unidade mostrada 1× (não repetida nos 3 campos — achado §4.d da UX spec).
     const rul = $('readings-unit-label');
     if (rul) {
@@ -804,15 +815,19 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   if (/::electrical_function$|_electrical_function$/.test(id)) {
     const cur = existing?.pointFunction || '';
     const known = cur && cur !== 'unidentified';
-    bits.push(`<label for="point-function">Função do ponto</label>
+    const fnTip = infoTipPair(
+      'info-point-function',
+      'Ajuda: Função do ponto',
+      'A função não é uma cota em milímetros. Não identificada é um registro válido.'
+    );
+    bits.push(`<div class="label-with-info"><label for="point-function">Função do ponto</label>${fnTip.btn}</div>${fnTip.panel}
       <select id="point-function">
         <option value="">Ainda não registrada</option>
         <option value="unidentified"${cur === 'unidentified' ? ' selected' : ''}>Não identificada</option>
         <option value="known"${known ? ' selected' : ''}>Conhecida</option>
       </select>
       <label for="point-function-label">Nome da função conhecida</label>
-      <input id="point-function-label" value="${known ? escapeAttr(cur) : ''}" />
-      <p class="help-rule">A função não é uma cota em milímetros. Não identificada é um registro válido.</p>`);
+      <input id="point-function-label" value="${known ? escapeAttr(cur) : ''}" />`);
   }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';

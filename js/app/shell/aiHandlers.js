@@ -71,21 +71,9 @@ export function createAiHandlers(api) {
    * @param {string} [text]
    * @param {'idle'|'status'|'alert'|'error'|'success'} [kind]
    */
-  function setAiScopeStatus(text, kind = 'status') {
-    const el = $('ai-scope-status');
-    if (!el) return;
+  function setAiScopeStatus(text, kind = 'status', opts = {}) {
     const msg = String(text || '').trim();
-    if (!msg || kind === 'idle') {
-      el.textContent = '';
-      el.className = 'help-rule hidden';
-      el.hidden = true;
-      el.classList.add('hidden');
-      return;
-    }
-    el.textContent = msg;
-    el.hidden = false;
-    el.classList.remove('hidden');
-    el.className =
+    const className =
       kind === 'error'
         ? 'alert error'
         : kind === 'success'
@@ -93,13 +81,29 @@ export function createAiHandlers(api) {
           : kind === 'alert'
             ? 'alert warn'
             : 'help-rule';
-    el.setAttribute('role', 'status');
+    const ids = opts.intakeOnly ? ['ai-scope-status'] : ['ai-scope-status', 'guide-ai-status'];
+    for (const id of ['ai-scope-status', 'guide-ai-status']) {
+      const el = $(id);
+      if (!el) continue;
+      if (!msg || kind === 'idle' || !ids.includes(id)) {
+        el.textContent = '';
+        el.className = 'help-rule hidden';
+        el.hidden = true;
+        el.classList.add('hidden');
+        continue;
+      }
+      el.textContent = msg;
+      el.hidden = false;
+      el.classList.remove('hidden');
+      el.className = className;
+      el.setAttribute('role', 'status');
+    }
   }
 
   async function refreshAiStatus() {
     const r = await privacyAi.refreshAiStatus();
     if (r.lanBlocked || r.aiProxyAvailable === false) {
-      setAiScopeStatus(r.message, 'alert');
+      setAiScopeStatus(r.message, 'alert', { intakeOnly: true });
       return;
     }
     setAiScopeStatus('', 'idle');
@@ -197,8 +201,21 @@ export function createAiHandlers(api) {
     const summary = $('ai-scope-summary');
     const applyBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-apply'));
     const runBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ai-pipeline'));
+    const actionBtns = /** @type {HTMLButtonElement[]} */ (
+      typeof document !== 'undefined'
+        ? [...document.querySelectorAll('button[data-action="run-ai-pipeline"]')]
+        : []
+    );
+    const setBusyButtons = (busy) => {
+      if (runBtn) runBtn.disabled = busy;
+      for (const b of actionBtns) {
+        b.disabled = busy;
+        if (busy) b.setAttribute('aria-busy', 'true');
+        else b.removeAttribute('aria-busy');
+      }
+    };
     const loc = locale();
-    if (runBtn) runBtn.disabled = true;
+    setBusyButtons(true);
     const scopePanel = $('ai-scope-panel');
     scopePanel?.setAttribute('aria-busy', 'true');
     setAiScopeStatus(t('ai.pipeline.running', loc), 'status');
@@ -209,6 +226,7 @@ export function createAiHandlers(api) {
       r = await privacyAi.onAiPipeline();
     } finally {
       if (store.getState().sessionEpoch === originEpoch) scopePanel?.removeAttribute('aria-busy');
+      setBusyButtons(false);
     }
     if (getSession().id !== originId || store.getState().sessionEpoch !== originEpoch) {
       return;
@@ -246,6 +264,7 @@ export function createAiHandlers(api) {
     if (r.ok) {
       api.renderClarifiedGalleries();
       api.renderSessionPhotoStrips();
+      void api.library?.pushActiveToSync?.({ includePhoto: true });
       if (summary && r.summaryLines) {
         summary.textContent = r.summaryLines.join('\n');
         summary.classList.remove('hidden');

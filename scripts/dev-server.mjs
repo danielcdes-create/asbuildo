@@ -137,7 +137,7 @@ export const AI_BODY_MAX_BYTES = 5 * 1024 * 1024;
 // cliente terminar de enviar derruba a conexão (o fetch do celular via
 // "Failed to fetch" em vez de um erro tratado) — achado 2026-08-08.
 export const AI_BODY_TIMEOUT_MS = 30_000;
-export const AI_UPSTREAM_TIMEOUT_MS = 120_000;
+export const AI_UPSTREAM_TIMEOUT_MS = 180_000;
 export const AI_MAX_CONCURRENT = 2;
 export const AI_RATE_LIMIT = 30;
 export const AI_RATE_WINDOW_MS = 60_000;
@@ -251,6 +251,20 @@ export function isTailscaleHost(host) {
     .replace(/^\[|\]$/g, '')
     .split(':')[0];
   return hostname.endsWith('.ts.net');
+}
+
+/**
+ * Pedido autenticado pelo `tailscaled` local via `tailscale serve` (somente
+ * tailnet, nunca Funnel público): socket loopback + Host `*.ts.net` +
+ * `Tailscale-User-Login` injetado pelo daemon (que limpa headers `Tailscale-*`
+ * vindos de fora).
+ * @param {import('http').IncomingMessage} req
+ */
+export function isTrustedTailscaleUserRequest(req) {
+  if (!isLoopbackAddress(req?.socket?.remoteAddress)) return false;
+  if (!isTailscaleHost(req?.headers?.host)) return false;
+  if (req?.headers?.['tailscale-funnel-request']) return false;
+  return Boolean(String(req?.headers?.['tailscale-user-login'] || '').trim());
 }
 
 /**
@@ -621,7 +635,10 @@ async function serveStatic(req, res, opts = {}) {
     return;
   }
   const ext = path.extname(realPath).toLowerCase();
-  const responseHeaders = opts.sessionCookie ? { 'Set-Cookie': opts.sessionCookie } : {};
+  const responseHeaders = {
+    'Cache-Control': 'no-cache',
+    ...(opts.sessionCookie ? { 'Set-Cookie': opts.sessionCookie } : {}),
+  };
   if (req.method === 'HEAD') {
     res.writeHead(200, {
       'Content-Length': stat.size,
@@ -975,6 +992,9 @@ export function isSameOriginRequest(req) {
  *   syncEnabled: boolean,
  *   lanMode: boolean,
  *   syncLanMode: boolean,
+ *   sessionToken: string,
+ *   withMediaUploadGate?: <T>(work: () => Promise<T>) => Promise<T>,
+ *   measurementPhotoJobs?: ReturnType<typeof createMeasurementPhotoJobs>,
  * }} ctx
  */
 async function handleSyncApi(req, res, ctx) {
@@ -987,13 +1007,15 @@ async function handleSyncApi(req, res, ctx) {
       sendJson(res, 200, {
         ok: true,
         syncEnabled: false,
+        appVersion: APP_VERSION,
         lanMode: ctx.lanMode,
         entryCount: 0,
         listenHint: 'Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env do PC.',
       });
       return;
     }
-    if (!syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
+    const auth = resolveSyncAuthorization(req, ctx);
+    if (!auth.ok) {
       sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
       return;
     }
@@ -1002,12 +1024,17 @@ async function handleSyncApi(req, res, ctx) {
       const library = await ctx.syncStore.readLibrary();
       entryCount = library.entries.length;
     }
+    const sessionAuth = auth.mode !== 'token';
     sendJson(res, 200, {
       ok: true,
       syncEnabled: true,
+      sessionAuth,
+      appVersion: APP_VERSION,
       lanMode: ctx.syncLanMode,
       entryCount,
-      listenHint: 'Pronto para enviar/puxar ambientes neste PC.',
+      listenHint: sessionAuth
+        ? 'Conectado ao Atlas automaticamente (sessão segura / Tailscale).'
+        : 'Pronto para enviar/puxar ambientes neste PC.',
     });
     return;
   }
@@ -1019,7 +1046,7 @@ async function handleSyncApi(req, res, ctx) {
     });
     return;
   }
-  if (!syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
+  if (!resolveSyncAuthorization(req, ctx).ok) {
     sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
     return;
   }
@@ -1295,6 +1322,32 @@ function sessionCookieOk(req, expected) {
 }
 
 /**
+ * Autorização das rotas `/api/sync/*`:
+ * 1) Token explícito (`Authorization: Bearer` ou `X-Asbuildo-Sync-Token`), ou
+ * 2) Identidade Tailscale Serve verificada pelo daemon local (`Tailscale-User-Login`, sem Funnel), ou
+ * 3) Em modo rede confiável (`lanMode`), sessão same-origin autenticada por cookie `HttpOnly; SameSite=Strict`.
+ * @param {import('http').IncomingMessage} req
+ * @param {{ syncToken: string, lanMode?: boolean, sessionToken?: string }} ctx
+ * @returns {{ ok: boolean, mode: 'token' | 'tailscale' | 'session' | null }}
+ */
+export function resolveSyncAuthorization(req, ctx) {
+  if (syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
+    return { ok: true, mode: 'token' };
+  }
+  if (isTrustedTailscaleUserRequest(req)) {
+    return { ok: true, mode: 'tailscale' };
+  }
+  if (
+    Boolean(ctx.lanMode) &&
+    !req.headers?.['tailscale-funnel-request'] &&
+    sessionCookieOk(req, ctx.sessionToken || '')
+  ) {
+    return { ok: true, mode: 'session' };
+  }
+  return { ok: false, mode: null };
+}
+
+/**
  * @param {{
  *   sessionToken?: string,
  *   bodyMaxBytes?: number,
@@ -1383,7 +1436,11 @@ export function createAsbuildoServer(opts = {}) {
           });
           return;
         }
-        if (!lanMode && !isLoopbackHttpHost(req.headers.host)) {
+        if (
+          !lanMode &&
+          !isLoopbackHttpHost(req.headers.host) &&
+          !isTrustedTailscaleUserRequest(req)
+        ) {
           if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
             sendJson(res, 403, {
               ok: false,
@@ -1430,6 +1487,7 @@ export function createAsbuildoServer(opts = {}) {
           syncEnabled,
           lanMode,
           syncLanMode,
+          sessionToken,
           withMediaUploadGate,
           measurementPhotoJobs,
         });

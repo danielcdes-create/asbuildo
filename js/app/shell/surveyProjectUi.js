@@ -43,6 +43,11 @@ function interventionPanel(project, tr, esc, measures = null) {
     `<option value="${value}" ${selected === value ? 'selected' : ''}>${esc(tr(label))}</option>`;
   const edge = main?.edges?.left || 'unknown';
   const top = main?.edges?.top || 'unknown';
+  const shelvesHelp = infoTipPair(
+    'lev-shelves-help',
+    tr('Sobre nichos do móvel'),
+    esc(tr('Isso não cria um vão na parede.'))
+  );
   return `<fieldset class="survey-intervention">
       <legend>${tr('Intervenção neste trecho')}</legend>
       <label for="lev-placement">${tr('Onde a intervenção será instalada?')}</label>
@@ -74,7 +79,11 @@ function interventionPanel(project, tr, esc, measures = null) {
         ${opt('mixed', 'Parede e piso', main?.support || 'unknown')}
       </select>
       <label class="survey-project-check"><input id="lev-column" type="checkbox" ${column ? 'checked' : ''} />${tr(' Há uma coluna até o encontro superior.')}</label>
-      <label class="survey-project-check"><input id="lev-shelves" type="checkbox" ${ctx.components.some((c) => c.role === 'shelves') ? 'checked' : ''} />${tr(' Há nichos do móvel. Isso não cria um vão na parede.')}</label>
+      <div class="label-with-info">
+        <label class="survey-project-check"><input id="lev-shelves" type="checkbox" ${ctx.components.some((c) => c.role === 'shelves') ? 'checked' : ''} />${tr(' Há nichos do móvel.')}</label>
+        ${shelvesHelp.btn}
+      </div>
+      ${shelvesHelp.panel}
       <label for="lev-install">${tr('Como será instalada?')}</label>
       <select id="lev-install">
         ${opt('unknown', 'Ainda não sei', ctx.installMethod)}
@@ -206,7 +215,11 @@ export function createSurveyProjectUi(api) {
       esc(
         tr(
           'O objetivo é definido ao criar o projeto. Abrir um projeto retoma o mesmo registro e suas medidas.'
-        )
+        ) +
+          ' ' +
+          (steps
+            ? tr('pontos de coleta. Não exige medir o perímetro inteiro.')
+            : tr(' · Usa o roteiro e o modo escolhidos abaixo.').replace(/^\s*·\s*/, ''))
       )
     );
     const openingsHelp = infoTipPair(
@@ -224,6 +237,24 @@ export function createSurveyProjectUi(api) {
       esc(
         tr(
           'Meça piso → teto existente e, quando houver, piso → face inferior do forro. Identifique a superfície de fixação, reforço confirmado ou desconhecido, lado do comando/motor, energia e acesso. Gesso sozinho não confirma suporte. Dimensões futuras ficam nas notas como PREVISTO.'
+        )
+      )
+    );
+    const sharedHelp = infoTipPair(
+      'survey-project-shared-help',
+      tr('Sobre medidas compartilhadas'),
+      esc(
+        tr(
+          'Para corrigir estas medidas, selecione “Levantamento completo”. Os outros projetos verão a alteração e pedirão nova conferência. As medidas deste projeto ficam em “2 · Medir”.'
+        )
+      )
+    );
+    const createHelp = infoTipPair(
+      'survey-project-create-help',
+      tr('Sobre criar projeto'),
+      esc(
+        tr(
+          'Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.'
         )
       )
     );
@@ -251,7 +282,7 @@ export function createSurveyProjectUi(api) {
             ? `<div class="survey-project-roster-main" aria-current="true"><p class="survey-project-roster-name">${label}</p>${kind}${statusHtml}</div>`
             : `<button type="button" class="survey-project-roster-main survey-project-open" data-project-id="${esc(row.id)}"><span class="survey-project-roster-name">${label}</span>${kind}${statusHtml}</button>`;
         const archive =
-          row.id !== 'whole' && !row.archived
+          row.id !== 'whole' && !row.archived && row.id !== p.id
             ? `<button type="button" class="secondary survey-project-archive-one" data-project-id="${esc(row.id)}">${tr('Arquivar')}</button>`
             : '';
         const restore = row.archived
@@ -266,13 +297,10 @@ export function createSurveyProjectUi(api) {
         </div>`;
       })
       .join('');
-    host.innerHTML = `<legend class="identity-legend">${tr('Projetos deste local')}</legend>
+    const warningText = projectReviewWarnings(session).map(esc).join(' ');
+    host.innerHTML = `<legend class="identity-legend heading-with-info"><span>${tr('Projetos deste local')}</span>${organizeHelp.btn}</legend>
+      ${organizeHelp.panel}
       <div class="survey-project-roster" role="list" aria-label="${esc(tr('Projetos deste local'))}">
-        <div class="heading-with-info survey-project-roster-head">
-          <p class="survey-project-roster-title">${tr('Projetos deste local')}</p>
-          ${organizeHelp.btn}
-        </div>
-        ${organizeHelp.panel}
         ${roster || `<p class="help-rule survey-project-empty">${tr('Nenhum projeto iniciado neste local. Crie o primeiro projeto abaixo.')}</p>`}
       </div>
       <select id="survey-project-select" hidden>${projectOptions || '<option value=""></option>'}</select>
@@ -286,13 +314,13 @@ export function createSurveyProjectUi(api) {
       <p id="survey-project-kind-readonly" class="help-rule survey-project-kind-fixed">${esc(tr(PROJECT_KINDS[p.kind]))}</p>
       <label for="survey-project-name">${tr('Nome do projeto')}</label>
       <input type="text" id="survey-project-name" maxlength="160" value="${esc(p.name)}" />
-      <p class="help-rule" id="survey-project-point-summary">${esc(tr(PROJECT_KINDS[p.kind]))}${steps ? ` · ${steps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}` : tr(' · Usa o roteiro e o modo escolhidos abaixo.')}</p>
+      <p class="help-rule" id="survey-project-point-summary">${esc(tr(PROJECT_KINDS[p.kind]))}${steps ? ` · ${steps.length} ${tr('pontos de coleta')}` : ''}</p>
       ${
         steps
-          ? `<div class="survey-project-grid">
+          ? `<div class="label-with-info"><span class="field-group-label">${tr('Vãos e obstáculos no trecho')}</span>${openingsHelp.btn}</div>${openingsHelp.panel}<div class="survey-project-grid">
         ${countStepper('survey-project-openings', tr('Portas / janelas no trecho'), p.openingCount)}
         ${countStepper('survey-project-obstacles', tr('Obstáculos no trecho'), p.obstacleCount)}
-      </div><div class="heading-with-info">${openingsHelp.btn}</div>${openingsHelp.panel}`
+      </div>`
           : ''
       }
       ${
@@ -311,17 +339,21 @@ export function createSurveyProjectUi(api) {
       ${
         steps
           ? `<details><summary>${tr('Medidas compartilhadas do local (')}${shared.length})</summary>
+        <div class="label-with-info" style="margin-top:0.35rem"><span>${tr('Medidas compartilhadas do local (')}${shared.length})</span>${sharedHelp.btn}</div>
+        ${sharedHelp.panel}
         <ul>${shared.map(([id, m]) => `<li>${esc(m.customLabel || roomSteps.find((step) => step.id === id)?.title || id)}: ${esc(m.asBuiltMm == null ? tr('Não medido / pendente') : api.fmt(m.asBuiltMm))} · ${esc(m.status || 'pending')}</li>`).join('')}</ul>
-        <p class="help-rule">${tr('Para corrigir estas medidas, selecione “Levantamento completo”. Os outros projetos verão a alteração e pedirão nova conferência. As medidas deste projeto ficam em “2 · Medir”.')}</p>
-        </details><p class="help-rule" id="survey-project-warnings">${projectReviewWarnings(session).map(esc).join(' ')}</p>
+        </details><p class="help-rule${warningText ? '' : ' hidden'}" id="survey-project-warnings">${warningText}</p>
         <button type="button" class="secondary" id="survey-project-reviewed">${tr('Conferi as medidas compartilhadas do local')}</button>`
           : ''
       }
       ${p.id !== 'whole' ? `<button type="button" class="secondary" id="survey-project-archive">${tr('Arquivar este projeto')}</button>` : ''}
       </div>
       <details id="survey-project-create" ${live.length ? '' : 'open'}><summary>${tr('+ Novo projeto neste local')}</summary>
-        <p class="help-rule">${tr('Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.')}</p>
-        <label for="survey-project-kind">${tr('Objetivo')}</label>
+        <div class="label-with-info">
+          <label for="survey-project-kind">${tr('Objetivo')}</label>
+          ${createHelp.btn}
+        </div>
+        ${createHelp.panel}
         <select id="survey-project-kind">${Object.entries(PROJECT_KINDS)
           .map(
             ([kind, label]) =>
@@ -367,12 +399,16 @@ export function createSurveyProjectUi(api) {
         lifecycleButton.classList.toggle('survey-project-reopen', status === 'completed');
         lifecycleButton.textContent = tr(status === 'completed' ? 'Reabrir' : 'Concluir');
       }
-      if ($('survey-project-warnings'))
-        $('survey-project-warnings').textContent = projectReviewWarnings(getSession()).join(' ');
+      const warnEl = $('survey-project-warnings');
+      if (warnEl) {
+        const nextWarn = projectReviewWarnings(getSession()).join(' ');
+        warnEl.textContent = nextWarn;
+        warnEl.classList.toggle('hidden', !nextWarn);
+      }
       const currentSteps = projectSteps(getSession());
-      if (currentSteps)
+      if (currentSteps && $('survey-project-point-summary'))
         $('survey-project-point-summary').textContent =
-          `${tr(PROJECT_KINDS[saved.kind])} · ${currentSteps.length} ${tr('pontos de coleta. Não exige medir o perímetro inteiro.')}`;
+          `${tr(PROJECT_KINDS[saved.kind])} · ${currentSteps.length} ${tr('pontos de coleta')}`;
     };
     $('survey-project-kind')?.addEventListener('change', () => {
       const name = $('survey-project-new-name');

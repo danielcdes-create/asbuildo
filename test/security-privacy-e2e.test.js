@@ -68,9 +68,16 @@ describe('privacidade e aplicação explícita da IA no browser', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           );
         }
-        if (String(url).endsWith('/chat/completions')) {
+        if (String(url).endsWith('/responses') || String(url).endsWith('/chat/completions')) {
           return new Response(
             JSON.stringify({
+              status: 'completed',
+              output: [
+                {
+                  type: 'message',
+                  content: [{ type: 'output_text', text: JSON.stringify(analysis) }],
+                },
+              ],
               choices: [{ message: { content: JSON.stringify(analysis) } }],
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }

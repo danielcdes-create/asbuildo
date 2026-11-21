@@ -12,7 +12,7 @@ import {
   resolveSurveyPointConflict,
 } from '../domain/surveyPoints.js';
 import { exportPhotoOverlay } from './photoOverlayExport.js';
-import { makeInfoTipBtn } from './infoTips.js';
+import { makeInfoTipBtn, wireInfoTips } from './infoTips.js';
 import {
   createPhotoOverlay,
   normalizePhotoOverlays,
@@ -543,12 +543,20 @@ export async function openPhotoOverlayEditor({
   adjustments.className = 'po-adjustments';
   const adjustSummary = document.createElement('summary');
   adjustSummary.textContent = tr('Lente ultra-wide / tons HDR');
-  adjustments.append(adjustSummary);
-  const explanation = document.createElement('p');
+  const adjustHead = document.createElement('div');
+  adjustHead.className = 'label-with-info';
+  const adjustLabel = document.createElement('span');
+  adjustLabel.textContent = tr('Lente ultra-wide / tons HDR');
+  const adjustHelpId = `po-lens-help-${imageId}`;
+  const explanation = document.createElement('div');
+  explanation.id = adjustHelpId;
+  explanation.className = 'info-tip-panel help-rule hidden';
+  explanation.hidden = true;
   explanation.textContent = tr(
     'Ajuste radial manual para linhas curvas. Recalibre a parede após ajustar a lente. Exposição, sombras e realces mudam a visualização; não recuperam detalhes ausentes do arquivo. Original preservado.'
   );
-  adjustments.append(explanation);
+  adjustHead.append(adjustLabel, makeInfoTipBtn(adjustHelpId, tr('Lente ultra-wide / tons HDR')));
+  adjustments.append(adjustSummary, adjustHead, explanation);
   for (const [name, tone] of [
     ['Tons originais', { exposure: 0, shadows: 0, highlights: 0 }],
     ['Detalhes em sombra', { exposure: 0.2, shadows: 0.6, highlights: 0 }],
@@ -623,11 +631,9 @@ export async function openPhotoOverlayEditor({
     loc()
   );
   help.append(hs, hp);
-  const toolsHint = document.createElement('p');
-  toolsHint.className = 'po-tools-hint';
-  toolsHint.textContent = tr('Ferramentas · deslize a barra para ver todas');
   toolbar.setAttribute('aria-label', tr('Ferramentas de edição'));
-  dialog.append(head, status, stage, toolsHint, toolbar, manage, adjustments, annotations, help);
+  dialog.append(head, status, stage, toolbar, manage, adjustments, annotations, help);
+  wireInfoTips(dialog);
   document.body.append(dialog);
   dialog.showModal();
   openEditors.add(close);

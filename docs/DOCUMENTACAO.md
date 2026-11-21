@@ -629,7 +629,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 96 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 97 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -986,7 +986,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 96 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 97 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10

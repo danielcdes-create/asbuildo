@@ -256,6 +256,67 @@ describe('libraryController push/pull contra /api/sync', () => {
     assert.match(r.error, /token/i);
   });
 
+  it('sincroniza sem token manual quando autenticado pela sessão (lanMode + renovação de cookie)', async () => {
+    const subRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-sync-sess-'));
+    const subStore = createSyncStore(subRoot);
+    const subServer = createAsbuildoServer({
+      lanMode: true,
+      sessionToken: 'vps-session-cookie-secret',
+      syncToken: TOKEN,
+      syncStore: subStore,
+    });
+    await new Promise((resolve, reject) => {
+      subServer.once('error', reject);
+      subServer.listen(0, '127.0.0.1', resolve);
+    });
+    const subOrigin = `http://127.0.0.1:${subServer.address().port}`;
+    let cookieJar = '';
+    try {
+      const local = mockStorage();
+      const emptyTokenStore = mockStorage();
+      const storage = createStorageAdapter({ local });
+      const store = createAppStore();
+      const network = createNetworkAdapter({
+        fetch: async (url, init = {}) => {
+          const headers = new Headers(init.headers || {});
+          if (cookieJar && !headers.has('Cookie')) headers.set('Cookie', cookieJar);
+          const res = await fetch(new URL(String(url), subOrigin), { ...init, headers });
+          const setCookie = res.headers.get('set-cookie');
+          if (setCookie) cookieJar = setCookie.split(';')[0];
+          return res;
+        },
+      });
+      const library = createLibraryController(store, {
+        storage,
+        files: {
+          downloadSessionFile: () => ({ ok: true }),
+          readTextFile: async () => ({ ok: false }),
+          parseSessionFile: () => ({ ok: false }),
+        },
+        network,
+        sessionStorage: emptyTokenStore,
+        ensureSession: (s) => ensureScope(ensureSettings(s)),
+        restoreStepIndex: () => {},
+        confirm: () => true,
+        onlineSyncDelayMs: -1,
+      });
+      let session = setBasicDescription(createSession(), 'Celular Tailscale');
+      session = recordTripleMeasure(session, 'wall_1_length', 2650, 2650, 2650).session;
+      storage.saveSessionToLibrary(session);
+      store.setState({ session, library: storage.loadLibrary() });
+
+      const pushed = await library.pushActiveToSync({ includePhoto: false });
+      assert.equal(pushed.ok, true, pushed.error);
+      const status = await library.fetchSyncStatus();
+      assert.equal(status.ok, true);
+      assert.equal(status.sessionAuth, true);
+      assert.equal(status.entryCount, 1);
+    } finally {
+      await new Promise((resolve) => subServer.close(() => resolve()));
+      await fs.rm(subRoot, { recursive: true, force: true });
+    }
+  });
+
   it('syncOnlineNow envia o ativo e puxa cômodos ausentes com o mesmo id', async () => {
     const a = makeController();
     let session = setBasicDescription(createSession(), 'Obra Atlas');

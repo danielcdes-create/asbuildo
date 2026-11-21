@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` & PWA `v1.0.0` — Guia de As-Built para Marcenaria de Precisão)  
-**Data:** 29 de Outubro de 2026  
+- **Asbuildo** (`asbuildo-server` & PWA `v1.2.0` — Guia de As-Built para Marcenaria de Precisão)  
+**Data:** 21 de Novembro de 2026 (Rev. 5 — Auditoria Integral de UI/UX `v1.2.0`, Tooltips Unificados, Governança de Release PWA, Sync Automático Tailscale e Modelos xAI `grok-4.7` / `grok-imagine-image-2.0`)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -293,7 +293,7 @@ https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net:8443 (tailnet only)
      {
        "ok": true,
        "app": "asbuildo",
-       "version": "1.0.0",
+       "version": "1.2.0",
        "signature": "lXtaTnPw-BlEI-Vh-xVUVktTwZnQIZ8t487961XQsXA"
      }
      ```
@@ -304,9 +304,16 @@ https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net:8443 (tailnet only)
    * **Cookie de Sessão:** `asbuildo_ai_session=...; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800; Secure`
    * **Permissions-Policy:** `camera=(self), geolocation=(), microphone=(self), bluetooth=(self), payment=(), usb=()` *(Permite Web Bluetooth da trena D9 Pro sem warnings)*.
 
-3. **Verificação de Autorização de Sync D-S5 (`GET /api/sync/catalog`):**
-   * Sem token: `HTTP/2 401 Unauthorized` (`{"ok":false,"error":"Token de sync ausente ou inválido."}`)
-   * Com `X-Asbuildo-Sync-Token`: `HTTP/2 200 OK` (`{"ok":true,"items":[]}`)
+3. **Verificação de Autorização de Sync D-S5 (`GET /api/sync/status` & `GET /api/sync/catalog`):**
+   * Sem token e fora de Tailscale/sessão autenticada: `HTTP 401 Unauthorized` (`{"ok":false,"error":"Token de sync ausente ou inválido."}`)
+   * Via **Tailscale Serve (`tailnet only`, header `Tailscale-User-Login` injetado pelo `tailscaled`, recusando `Tailscale-Funnel-Request`)** ou sessão autenticada `HttpOnly; SameSite=Strict` em modo confiável (`ASBUILDO_ALLOW_LAN=1`): `HTTP/2 200 OK` (`"sessionAuth": true`) — sincroniza automaticamente no celular/WebAPK sem exigir colar token manualmente.
+   * Com `X-Asbuildo-Sync-Token` / `Bearer`: `HTTP/2 200 OK` (mantido para LAN tradicional e scripts CLI).
+
+4. **Modelos e Governança xAI (`/opt/asbuildo/.env`):**
+   * `XAI_BASE_URL=https://api.x.ai/v1`
+   * `XAI_MODEL=grok-4.7` (via `POST /v1/responses` com `store: false`, `reasoning: { effort: "low" }`, visão `input_image` e `text.format` `json_schema` estrito — mesmo contrato operacional do Cogniva `api-rust-core`)
+   * `XAI_IMAGE_MODEL=grok-imagine-image-2.0` (`POST /v1/images/edits` com `image: { url, type: "image_url" }` para geração de croqui técnico linear B&W)
+   * Em falhas do endpoint Imagine, o pipeline de escopo usa a foto original apenas para o modelo de visão, **nunca** persistindo a foto crua em `session.clarifiedPhotos` (`Croquis Imagine`).
 
 4. **Bloqueio de IP Público Externo (`http://198.199.65.103:5173/api/health`):**
    * `HTTP/1.1 403 Forbidden` (`{"ok":false,"error":"Asbuildo aceita somente conexões locais."}`)
@@ -344,16 +351,30 @@ ssh root@198.199.65.103 "cd /opt/spamshield && docker compose up -d --build"
 ```
 
 ### 7.3. Atualização do Asbuildo (`asbuildo-server` + PWA)
+
+> [!WARNING]
+> **Regras Invioláveis de Publicação do Asbuildo (Prevenção de Regressões em Produção):**
+> 1. **Bump de Versão Visível em Paridade Tripla:** Toda publicação para campo deve incrementar a versão semântica simultaneamente em `package.json`, `js/domain/appVersion.js` (`APP_VERSION`) e no selo inicial de `index.html` (`#topbar-app-version`, `#sync-app-version`, `#settings-app-version`). Isso permite confirmar visualmente na barra de topo do celular (`vX.Y.Z`) que o novo Service Worker assumiu.
+> 2. **Ordem Estrita `format` ➔ `pwa:build` ➔ `pwa:check`:** O Service Worker (`sw.js`) valida o SHA-256 de todos os 221 assets listados em `sw-precache.js` durante a instalação. Rodar `npm run format` (Prettier) *depois* de `npm run pwa:build` altera bytes de `.js` e aborta a atualização do PWA no celular com `Asset PWA de outra build.`. **Sempre** rode `npm run format` antes de `npm run pwa:build`. O empacotador `scripts/build-vps-package.py` agora trava automaticamente caso `pwa:check` ou a paridade de versão falhem.
+> 3. **Extração com `tar -mxzf` na VPS (Cache `mtime=0` do Docker BuildKit):** O pacote gerado por `build-vps-package.py` grava `mtime=0` (`1970-01-01`) para reprodutibilidade determinística. Se extraído com `tar -xzf` sem `-m`, arquivos cujo tamanho em bytes não mudou (ex.: `"1.1.0"` ➔ `"1.1.1"` em `package.json`) mantêm `mtime=0` + mesmo tamanho no host e o BuildKit reutiliza a camada antiga em cache! **Sempre** extraia com `tar -mxzf` para atualizar os timestamps no host antes do `docker compose up -d --build`.
+> 4. **Revalidação HTTP (`Cache-Control: no-cache`) + `ASBUILDO_VPS_SSH`:** O servidor envia `Cache-Control: no-cache` nos estáticos para impedir cache heurístico do navegador sobre `sw.js`/`sw-precache.js`. No PC Windows (`gbp360`), mantenha `ASBUILDO_VPS_SSH=root@198.199.65.103` no `.env` local para o atalho `start-asbuildo.bat` abrir o túnel sem split-brain.
+
 ```powershell
-# 1. Gerar pacote determinístico limpo no Windows
+# 1. Atualizar versão (package.json + js/domain/appVersion.js + index.html), formatar e gerar manifesto PWA íntegro
 cd C:\Users\danie\asbuildo
-$pkg = "deploy\packages\asbuildo-vps-$(Get-Date -Format 'yyyyMMdd-HHmmss').tar.gz"
-python scripts\build-vps-package.py --output $pkg
+npm run format
+npm run pwa:build
+npm run pwa:check
+npm run lint
+npm run typecheck
 
-# 2. Transferir para a VPS e reconstruir o container
-scp $pkg root@198.199.65.103:/opt/asbuildo/package.tar.gz
-ssh root@198.199.65.103 "cd /opt/asbuildo && tar -xzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"
+# 2. Gerar pacote determinístico (valida automaticamente versão + integridade do sw-precache.js)
+npm run vps:pack
 
-# 3. Validar a integridade e saúde do serviço
+# 3. Transferir para a VPS, extrair com -m (atualiza mtime para o Docker BuildKit) e reconstruir o container
+scp deploy\packages\asbuildo-vps-latest.tar.gz root@198.199.65.103:/opt/asbuildo/package.tar.gz
+ssh root@198.199.65.103 "cd /opt/asbuildo && tar -mxzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"
+
+# 4. Validar saúde criptográfica, versão ativa e status do container
 ssh root@198.199.65.103 "docker ps -f name=asbuildo-server && curl -s -i https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health"
 ```

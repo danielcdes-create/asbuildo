@@ -1,6 +1,7 @@
 // @ts-check
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
+import { infoTipPair } from './infoTips.js';
 import { WALL_FRONT_HELP } from '../domain/wallFrame.js';
 import { findPositionSubject, resolveWallHeightMm } from '../domain/proSequence.js';
 import {
@@ -111,11 +112,23 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
     (position.referenceMigrated &&
     position.x.reference === 'end' &&
     positionMm(ctx.session.measures, position.x.measureId) != null
-      ? '<button type="button" class="pro-chip-edit" data-adopt-front-left' +
-        data +
-        '>Minha leitura de ' +
-        e(ctx.fmt(positionMm(ctx.session.measures, position.x.measureId))) +
-        ' partiu da esquerda</button><p>Ajusta o lado e a borda correspondentes, mantendo as leituras.</p>'
+      ? (() => {
+          const adoptTip = infoTipPair(
+            'info-adopt-left-' + e(itemId) + '-' + e(detail || 'main'),
+            'Ajuda: referência pela esquerda',
+            'Ajusta o lado e a borda correspondentes, mantendo as leituras.'
+          );
+          return (
+            '<div class="label-with-info"><button type="button" class="pro-chip-edit" data-adopt-front-left' +
+            data +
+            '>Minha leitura de ' +
+            e(ctx.fmt(positionMm(ctx.session.measures, position.x.measureId))) +
+            ' partiu da esquerda</button>' +
+            adoptTip.btn +
+            '</div>' +
+            adoptTip.panel
+          );
+        })()
       : '') +
     sideViewHtml(
       ctx,
@@ -123,13 +136,14 @@ export function wallPositionCardHtml(ctx, itemId, detail = null) {
       height,
       detail === 'ceilingDrop'
         ? 'ceiling'
-        : detail || ('typeId' in found.item ? found.item.typeId : 'wall')
+        : detail || ('typeId' in found.item ? found.item.typeId : 'wall'),
+      itemId
     ) +
     '</details>'
   );
 }
 /** @param {any} ctx @param {ReturnType<typeof resolveWallPosition>} box @param {number|null} wallHeight */
-function sideViewHtml(ctx, box, wallHeight, typeId) {
+function sideViewHtml(ctx, box, wallHeight, typeId, itemId = 'pos') {
   const theme =
     typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
       ? 'sun'
@@ -158,6 +172,13 @@ function sideViewHtml(ctx, box, wallHeight, typeId) {
     base = p(y, z);
   const rect =
     depth != null && h != null && depth > 0 && h > 0 && box.base.z != null && box.base.y != null;
+  const sideTip = infoTipPair(
+    'info-side-view-' + ctx.escapeHtml(itemId),
+    'Ajuda: Vista lateral',
+    rect
+      ? 'Contorno em escala; o círculo destaca peças pequenas.'
+      : 'Símbolo de posição; tamanho da peça ainda não medido.'
+  );
   const shape = rect
     ? '<rect x="' +
       base.x.toFixed(1) +
@@ -178,7 +199,11 @@ function sideViewHtml(ctx, box, wallHeight, typeId) {
       color +
       '"/>';
   return (
-    '<div class="pro-position-side"><strong>Vista lateral · profundidade e altura</strong><svg viewBox="0 0 320 220" role="img" aria-label="Posição lateral em relação à face da parede e ao piso"><line x1="' +
+    '<div class="pro-position-side"><div class="label-with-info"><strong>Vista lateral · profundidade e altura</strong>' +
+    sideTip.btn +
+    '</div>' +
+    sideTip.panel +
+    '<svg viewBox="0 0 320 220" role="img" aria-label="Posição lateral em relação à face da parede e ao piso"><line x1="' +
     floor.x.toFixed(1) +
     '" y1="' +
     floor.y.toFixed(1) +
@@ -213,11 +238,7 @@ function sideViewHtml(ctx, box, wallHeight, typeId) {
     ctx.escapeHtml(ctx.fmt(box.target.z)) +
     ' · Piso → alvo: ' +
     ctx.escapeHtml(ctx.fmt(box.target.y)) +
-    '.</p><p>' +
-    (rect
-      ? 'Contorno em escala; o círculo destaca peças pequenas.'
-      : 'Símbolo de posição; tamanho da peça ainda não medido.') +
-    '</p></div>'
+    '.</p></div>'
   );
 }
 /** Reference choices are shown beside the readings, including on small screens. @param {any} found @param {(s:string)=>string} escapeHtml */

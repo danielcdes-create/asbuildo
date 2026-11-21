@@ -19,8 +19,8 @@
  */
 
 /** Contrato estável (D-AI1) — defaults pinados do produto. */
-export const PINNED_XAI_CHAT_MODEL = 'grok-4-fast';
-export const PINNED_XAI_IMAGE_MODEL = 'grok-imagine-image';
+export const PINNED_XAI_CHAT_MODEL = 'grok-4.7';
+export const PINNED_XAI_IMAGE_MODEL = 'grok-imagine-image-2.0';
 export const PINNED_XAI_BASE_URL = 'https://api.x.ai/v1';
 /** Versão do schema de análise de escopo esperado pelo merge. */
 export const SCOPE_ANALYSIS_SCHEMA_VERSION = 1;

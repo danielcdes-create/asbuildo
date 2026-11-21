@@ -296,7 +296,9 @@ export function createPrivacyAiController(store, deps) {
         };
       }
 
-      const clarifiedList = Array.isArray(data.clarified) ? data.clarified : [];
+      const clarifiedList = (Array.isArray(data.clarified) ? data.clarified : []).filter(
+        (c) => !c?.error
+      );
       if (clarifiedList.length) {
         // Usa o estado ATUAL (não `state`, capturado antes do await de rede
         // acima) — do contrário, edições feitas pelo usuário enquanto o

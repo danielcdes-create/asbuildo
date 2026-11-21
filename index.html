@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v1.2.0</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -40,6 +40,7 @@
           <span id="topbar-survey-project-name" class="app-topbar-env"
             ><span data-system-text="Levantamento completo">Levantamento completo</span></span
           >
+          <span class="app-topbar-chevron" aria-hidden="true">▾</span>
         </button>
         <div id="topbar-progress-wrap" class="app-topbar-progress" hidden>
           <div class="app-topbar-progress-track" aria-hidden="true">
@@ -119,10 +120,6 @@
         </button>
       </div>
     </header>
-    <p class="tagline app-tagline">
-      Guia de as-built para leigos · marcenaria de precisão ·
-      <strong>Mileseey D9 Pro</strong> + <strong>trena de 5&nbsp;m</strong>
-    </p>
 
     <div id="file-protocol-banner" class="hidden">
       Você abriu via <code>file://</code>. Módulos ES podem ser bloqueados pelo navegador. No
@@ -476,31 +473,50 @@
             </button>
           </div>
           <p id="sync-status" class="help-rule" role="status"></p>
-          <label for="sync-remote-id" data-i18n="sync.remoteLabel">Ambiente no PC</label>
-          <select id="sync-remote-id">
-            <option value="" data-i18n="sync.remoteEmpty">Conferir status para listar</option>
-          </select>
-          <label class="privacy-consent-label" for="sync-include-photo" style="margin-top: 0.5rem">
-            <input type="checkbox" id="sync-include-photo" />
-            <span data-i18n="sync.includePhoto">Incluir fotos (até 16 MB)</span>
-          </label>
-          <div class="session-file-bar" style="margin-top: 0.65rem">
-            <button type="button" id="btn-sync-push" data-i18n="sync.push">
-              Enviar ambiente ativo
-            </button>
-            <button type="button" class="secondary" id="btn-sync-pull-new" data-i18n="sync.pullNew">
-              Puxar como novo
-            </button>
-            <button
-              type="button"
-              class="secondary"
-              id="btn-sync-pull-merge"
-              data-i18n="sync.pullMerge"
-            >
-              Puxar e mesclar no ativo
-            </button>
-          </div>
+          <details class="sync-manual-details">
+            <summary>
+              <span data-system-text="Transferência manual (enviar / puxar)"
+                >Transferência manual (enviar / puxar)</span
+              >
+            </summary>
+            <div class="sync-manual-body">
+              <label for="sync-remote-id" data-i18n="sync.remoteLabel">Ambiente no PC</label>
+              <select id="sync-remote-id">
+                <option value="" data-i18n="sync.remoteEmpty">Conferir status para listar</option>
+              </select>
+              <label
+                class="privacy-consent-label"
+                for="sync-include-photo"
+                style="margin-top: 0.5rem"
+              >
+                <input type="checkbox" id="sync-include-photo" />
+                <span data-i18n="sync.includePhoto">Incluir fotos (até 16 MB)</span>
+              </label>
+              <div class="session-file-bar" style="margin-top: 0.65rem">
+                <button type="button" id="btn-sync-push" data-i18n="sync.push">
+                  Enviar ambiente ativo
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  id="btn-sync-pull-new"
+                  data-i18n="sync.pullNew"
+                >
+                  Puxar como novo
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  id="btn-sync-pull-merge"
+                  data-i18n="sync.pullMerge"
+                >
+                  Puxar e mesclar no ativo
+                </button>
+              </div>
+            </div>
+          </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
+          <p id="sync-app-version" class="app-version-meta">Versão v1.2.0</p>
         </section>
       </section>
 
@@ -522,20 +538,28 @@
         </div>
         <div id="info-intake-intro" class="info-tip-panel help-rule hidden" hidden>
           <span data-system-text="Hierarquia: Obra › Cômodo › Projeto. Cada projeto é um trabalho de medição com nome, objetivo e situação próprios. Crie um novo projeto ou abra um já iniciado para continuar suas medidas.">Hierarquia: Obra › Cômodo › Projeto. Cada projeto é um trabalho de medição com nome, objetivo e situação próprios. Crie um novo projeto ou abra um já iniciado para continuar suas medidas.</span>
-          Foto + nome liberam o guia. A IA opcional só
+          Foto + nome liberam o guia (Mileseey D9 Pro + trena de 5&nbsp;m). A IA opcional só
           <strong>sugere</strong> módulos — nunca inventa mm nem aplica sozinha. A foto é
           <strong>otimizada</strong> neste aparelho. <br /><br />
           Tudo fica neste navegador. Backup: <strong>arquivo de sessão (.json)</strong>.
         </div>
         <p class="intake-required-kicker">Obrigatório para medir</p>
 
-        <section id="scope-level-author" class="scope-level">
+        <section id="scope-level-author" class="scope-level scope-level--author">
           <p id="scope-author" class="scope-author-line">
             <span class="scope-kicker" data-i18n="scope.author.kicker">Responsável</span>
             <strong id="scope-author-name"
               ><span data-i18n="scope.author.unknown">Responsável não informado</span></strong
             >
           </p>
+          <button
+            type="button"
+            id="btn-edit-author"
+            class="secondary btn-compact scope-author-edit"
+            data-system-text="Definir"
+          >
+            Definir
+          </button>
         </section>
 
         <section id="scope-level-work" class="scope-level">
@@ -1368,8 +1392,21 @@
               <div id="guide-wide-gallery" class="wide-photo-gallery compact"></div>
             </div>
             <div class="session-photos-group" id="guide-clarified-group">
-              <span class="session-photos-label">Croquis Imagine</span>
+              <div class="session-photos-group-head">
+                <span class="session-photos-label">Croquis Imagine</span>
+                <button
+                  type="button"
+                  class="secondary session-photos-regen-btn hidden"
+                  id="btn-guide-regenerate-imagine"
+                  data-action="run-ai-pipeline"
+                  data-i18n="guide.regenerateImagine"
+                  hidden
+                >
+                  ↻ Gerar croqui técnico
+                </button>
+              </div>
               <div id="guide-clarified-gallery" class="ai-clarified-gallery compact"></div>
+              <p id="guide-ai-status" class="help-rule hidden" role="status" hidden></p>
             </div>
           </div>
         </div>
@@ -1426,8 +1463,17 @@
             hidden
             style="margin: 0.5rem 0"
           ></div>
-          <p class="badge" id="step-section">Seção</p>
-          <p id="step-counter" style="color: var(--muted); font-size: 0.85rem; margin: 0"></p>
+          <div class="step-meta-bar">
+            <p class="badge" id="step-section">Seção</p>
+            <p id="step-counter" class="step-counter-inline"></p>
+            <button
+              type="button"
+              class="secondary btn-compact step-top-back hidden"
+              id="btn-step-top-back"
+            >
+              <span data-system-text="← Voltar">← Voltar</span>
+            </button>
+          </div>
           <div class="heading-with-info">
             <h3 id="step-title">Título</h3>
             <button
@@ -1533,7 +1579,8 @@
             <div id="info-readings" class="info-tip-panel help-rule hidden" hidden>
               Três leituras do <strong>mesmo</strong> vão. Valores na unidade do projeto ou com
               sufixo (<code>mm</code>, <code>cm</code>, <code>m</code>).
-              <p id="unit-legend-guide" style="margin: 0.55rem 0 0"></p>
+              <p id="axes-legend-guide" style="margin: 0.45rem 0 0"></p>
+              <p id="unit-legend-guide" style="margin: 0.45rem 0 0"></p>
             </div>
             <div id="face-wrap" class="face-wrap hidden">
               <div class="label-with-info">
@@ -1631,7 +1678,28 @@
             <p id="laser-reading-msg" class="help-rule hidden" role="status"></p>
             <details class="laser-remote-capabilities">
               <summary>Medir com a D9 Pro pelo app</summary>
-              <label for="laser-reference">Referência conferida no visor da trena</label>
+              <div class="label-with-info">
+                <label for="laser-reference">Referência conferida no visor da trena</label>
+                <button
+                  type="button"
+                  class="info-tip-btn"
+                  aria-expanded="false"
+                  aria-controls="info-laser-remote"
+                  data-i18n="help.laserRemote"
+                  data-i18n-attr="aria-label"
+                  aria-label="Ajuda: Medir com a trena pelo app"
+                >
+                  i
+                </button>
+              </div>
+              <div id="info-laser-remote" class="info-tip-panel help-rule hidden" hidden>
+                <p id="laser-remote-help"></p>
+                <p>
+                  Apoie e aponte para o ponto indicado. Ao tocar em medir, confirme que está pronto.
+                  Mantenha a trena imóvel e não aperte seus botões durante os cerca de 9 segundos da
+                  aquisição. O app não oferece desligamento físico do laser.
+                </p>
+              </div>
               <select id="laser-reference">
                 <option value="unknown">Selecione a referência</option>
                 <option value="rear">Traseira</option>
@@ -1641,15 +1709,6 @@
               <p id="laser-remote-status" class="help-rule" role="status">
                 Conecte a trena pelo botão 📡 Trena.
               </p>
-              <details class="context-help">
-                <summary>ⓘ Como medir com a trena</summary>
-                <p id="laser-remote-help" class="help-rule"></p>
-                <p class="help-rule">
-                  Apoie e aponte para o ponto indicado. Ao tocar em medir, confirme que está pronto.
-                  Mantenha a trena imóvel e não aperte seus botões durante os cerca de 9 segundos da
-                  aquisição.
-                </p>
-              </details>
               <button
                 type="button"
                 id="btn-laser-measure"
@@ -1662,7 +1721,7 @@
                 Cancelar aquisição
               </button>
               <p id="laser-emission-state" class="help-rule" role="status">
-                Emissão: estado desconhecido. O app não oferece desligamento do laser.
+                Emissão: estado desconhecido.
               </p>
             </details>
             <!-- Preview ao vivo: spread + valor registrado (antes de confirmar) -->
@@ -1812,7 +1871,24 @@
               </button>
             </div>
             <div id="unmeasured-form" class="unmeasured-form hidden">
-              <strong>NÃO MEDIDO · documentar restrição</strong>
+              <div class="label-with-info">
+                <strong>NÃO MEDIDO · documentar restrição</strong>
+                <button
+                  type="button"
+                  class="info-tip-btn"
+                  aria-expanded="false"
+                  aria-controls="info-unmeasured-form"
+                  data-i18n="help.unmeasuredReason"
+                  data-i18n-attr="aria-label"
+                  aria-label="Ajuda: Documentar restrição"
+                >
+                  i
+                </button>
+              </div>
+              <div id="info-unmeasured-form" class="info-tip-panel help-rule hidden" hidden>
+                Anexe uma foto em “Fotos desta etapa” ou identifique abaixo uma foto/ponto já
+                registrado. A medida continuará pendente.
+              </div>
               <label for="unmeasured-reason">Por que não foi possível medir?</label>
               <textarea
                 id="unmeasured-reason"
@@ -1826,10 +1902,6 @@
                 maxlength="300"
                 placeholder="Ex.: Foto 03, detalhe A — borda oculta"
               />
-              <p>
-                Anexe uma foto em “Fotos desta etapa” ou identifique acima uma foto/ponto já
-                registrado. A medida continuará pendente.
-              </p>
               <button type="button" class="secondary" id="btn-save-unmeasured">
                 Registrar NÃO MEDIDO
               </button>
@@ -1887,13 +1959,28 @@
               <input id="datum-level-mm" type="text" inputmode="decimal" autocomplete="off" />
             </div>
             <div id="sink-note-evidence-wrap" class="hidden">
-              <label for="sink-note-evidence">Referência de foto / ponto já registrado</label>
+              <div class="label-with-info">
+                <label for="sink-note-evidence">Referência de foto / ponto já registrado</label>
+                <button
+                  type="button"
+                  class="info-tip-btn"
+                  aria-expanded="false"
+                  aria-controls="info-sink-note-evidence"
+                  data-i18n="help.sinkEvidence"
+                  data-i18n-attr="aria-label"
+                  aria-label="Ajuda: Referência de evidência"
+                >
+                  i
+                </button>
+              </div>
+              <div id="info-sink-note-evidence" class="info-tip-panel help-rule hidden" hidden>
+                Você também pode anexar as fotos desta etapa abaixo.
+              </div>
               <input
                 id="sink-note-evidence"
                 maxlength="300"
                 placeholder="Ex.: Foto 02 — vista inferior, MF-01"
               />
-              <p>Você também pode anexar as fotos desta etapa abaixo.</p>
               <button type="button" id="btn-sink-note-continue" class="primary">
                 Salvar e continuar componente
               </button>
@@ -2354,6 +2441,26 @@
             data-review-drawing="profile"
           ></div>
 
+          <div class="heading-with-info" style="margin-top: 0.75rem">
+            <h3 data-i18n="heading.review.spatialLayout">Área do cômodo, trecho e forro</h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-spatial-layout"
+              data-i18n="help.spatialLayout"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Área do cômodo, trecho e forro"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
+            Área do cômodo (Cozinha / Área de Serviço), trecho no meio da parede e pano de gesso em
+            planta. O ambiente continua um só; nomes com “+” não viram área sozinhos.
+          </div>
+          <div id="spatial-layout-panel" class="card" style="margin-bottom: 1rem"></div>
+
           <div class="heading-with-info">
             <h3 data-i18n="heading.review.interventions">
               Intervenções (armário, rebaixo, cortina)
@@ -2376,25 +2483,6 @@
             dado novo aqui. Âncora em uma ou mais paredes/vãos ou num pano de forro — não cria outro
             cômodo.
           </div>
-          <div class="label-with-info" style="margin-top: 0.75rem">
-            <strong data-i18n="heading.review.spatialLayout">Área do cômodo, trecho e forro</strong>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-spatial-layout"
-              data-i18n="help.spatialLayout"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Área do cômodo, trecho e forro"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
-            Área do cômodo (Cozinha / Área de Serviço), trecho no meio da parede e pano de gesso em
-            planta. Nomes com “+” não viram área sozinhos.
-          </div>
-          <div id="spatial-layout-panel" class="card" style="margin-bottom: 1rem"></div>
           <div id="planning-zones-panel" class="card" style="margin-bottom: 1rem"></div>
         </div>
         <div
@@ -2995,7 +3083,7 @@
           <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
         </div>
 
-        <div>
+        <div class="review-footer-actions">
           <button
             type="button"
             class="secondary"
@@ -3028,6 +3116,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
+        <p id="settings-app-version" class="app-version-meta">Versão v1.2.0</p>
 
         <h3 data-i18n="settings.measurement">Padrões de medição</h3>
         <div class="heading-with-info">
@@ -3516,8 +3605,12 @@
           style="margin-top: 1.25rem"
           aria-labelledby="glossary-settings-heading"
         >
-          <h3 id="glossary-settings-heading"><span data-i18n="glossary.title">Glossário</span></h3>
-          <div id="glossary-settings" class="asbuildo-glossary-host help-rule"></div>
+          <details class="settings-glossary-details">
+            <summary id="glossary-settings-heading">
+              <span data-i18n="glossary.title">Glossário</span>
+            </summary>
+            <div id="glossary-settings" class="asbuildo-glossary-host help-rule"></div>
+          </details>
         </section>
       </section>
 
@@ -3692,11 +3785,31 @@
           placeholder="Ex.: Cozinha"
         />
 
-        <label for="new-env-kind"
-          ><span data-system-text="Primeiro projeto (opcional)"
-            >Primeiro projeto (opcional)</span
-          ></label
-        >
+        <div class="label-with-info">
+          <label for="new-env-kind"
+            ><span data-system-text="Primeiro projeto (opcional)"
+              >Primeiro projeto (opcional)</span
+            ></label
+          >
+          <button
+            type="button"
+            class="info-tip-btn"
+            aria-expanded="false"
+            aria-controls="new-env-kind-help"
+            data-system-text="Ajuda: Primeiro projeto"
+            data-i18n-attr="aria-label"
+            aria-label="Ajuda: Primeiro projeto"
+          >
+            i
+          </button>
+        </div>
+        <div id="new-env-kind-help" class="info-tip-panel help-rule hidden" hidden>
+          <span
+            data-system-text="Você pode criar só o cômodo agora. Os projetos serão iniciados quando você os criar ou começar a medição."
+            >Você pode criar só o cômodo agora. Os projetos serão iniciados quando você os criar ou
+            começar a medição.</span
+          >
+        </div>
         <select id="new-env-kind">
           <option value="" data-system-text="Criar o projeto depois">Criar o projeto depois</option>
           <option value="room" data-system-text="Levantamento completo">
@@ -3708,13 +3821,6 @@
           <option value="curtain" data-system-text="Cortina de tecido">Cortina de tecido</option>
           <option value="blind" data-system-text="Persiana">Persiana</option>
         </select>
-        <p id="new-env-kind-help" class="help-rule">
-          <span
-            data-system-text="Você pode criar só o cômodo agora. Os projetos serão iniciados quando você os criar ou começar a medição."
-            >Você pode criar só o cômodo agora. Os projetos serão iniciados quando você os criar ou
-            começar a medição.</span
-          >
-        </p>
         <div id="new-env-project-name-field" hidden>
           <label for="new-env-project-name" data-system-text="Nome do primeiro projeto"
             >Nome do primeiro projeto</label
@@ -3764,11 +3870,6 @@
             ×
           </button>
         </div>
-        <p id="help-drawer-intro" class="help-rule">
-          Este guia explica o app desde o começo: criar um cômodo, preparar o roteiro, medir,
-          trabalhar com fotos, revisar, exportar e fazer backup. Abra os tópicos na ordem ou use a
-          busca. O botão <strong>i</strong> ao lado de cada campo explica somente aquela etapa.
-        </p>
         <div id="help-content"></div>
         <button type="button" class="secondary help-close-bottom" data-help-close>
           <span data-i18n="chrome.helpClose">Fechar ajuda</span>
@@ -3843,10 +3944,7 @@
       </div>
     </div>
 
-    <footer>
-      Asbuildo · as-built real + seguro para marcenaria · faces acabadas · 3 leituras → média
-      (mediana se outlier) + mínimo controlante · min–máx sempre
-    </footer>
+    <footer class="app-footer">Asbuildo v1.2.0</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

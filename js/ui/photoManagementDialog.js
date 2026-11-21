@@ -2,6 +2,7 @@ import { readAndCompressImageFile } from '../domain/photo.js';
 import { createPhotoOverlay, addOverlayAnnotation } from '../domain/photoOverlay.js';
 import { addAssistedReplacement, deleteOriginalWithChildren } from '../domain/photoManagement.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
+import { makeInfoTipBtn, wireInfoTips } from './infoTips.js';
 let dialogCounter = 0;
 
 function closeAndRemoveDialog(d, opener) {
@@ -87,14 +88,21 @@ export function openAssistedReplacement({
     d = document.createElement('dialog');
   d.className = 'photo-management-dialog';
   const titleId = `photo-mgmt-repl-title-${++dialogCounter}`;
+  const headRow = document.createElement('div');
+  headRow.className = 'heading-with-info';
   const title = document.createElement('h3');
   title.id = titleId;
   title.textContent = tr('Adicionar foto substituta');
   d.setAttribute('aria-labelledby', titleId);
-  const explanation = document.createElement('p');
+  const replHelpId = `photo-mgmt-repl-help-${dialogCounter}`;
+  const explanation = document.createElement('div');
+  explanation.id = replHelpId;
+  explanation.className = 'info-tip-panel help-rule hidden';
+  explanation.hidden = true;
   explanation.textContent = tr(
     'O original e seus croquis serão preservados para comparação. A substituta terá outro ID e precisará de nova calibração.'
   );
+  headRow.append(title, makeInfoTipBtn(replHelpId, tr('Adicionar foto substituta')));
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = 'image/*,.heic,.heif';
@@ -228,7 +236,8 @@ export function openAssistedReplacement({
       closeAndRemoveDialog(d, opener);
     }
   };
-  d.append(title, explanation, input, preview, label, status, cancel, confirm);
+  d.append(headRow, explanation, input, preview, label, status, cancel, confirm);
+  wireInfoTips(d);
   document.body.append(d);
   d.showModal();
 }

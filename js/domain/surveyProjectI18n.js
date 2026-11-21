@@ -140,6 +140,13 @@ const en = {
   'O rodapé interfere no móvel?': 'Does the baseboard interfere with the furniture?',
   Interfere: 'It interferes',
   'Não interfere': 'It does not interfere',
+  'pontos de coleta': 'collection points',
+  'Vãos e obstáculos no trecho': 'Openings and obstacles in this section',
+  'Sobre medidas compartilhadas': 'About shared measurements',
+  'Sobre criar projeto': 'About creating a project',
+  ' Há nichos do móvel.': ' There are furniture niches.',
+  'Sobre nichos do móvel': 'About furniture niches',
+  'Isso não cria um vão na parede.': 'That does not create a wall cavity.',
 };
 export function surveyProjectText(text, locale) {
   return locale === 'en-US' ? (en[text] ?? text) : text;

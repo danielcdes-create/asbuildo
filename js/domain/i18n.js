@@ -218,6 +218,18 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Cobertura fotográfica',
     'en-US': 'Help: Photo coverage',
   },
+  'help.laserRemote': {
+    'pt-BR': 'Ajuda: Medir com a trena pelo app',
+    'en-US': 'Help: Measure with the laser meter in the app',
+  },
+  'help.unmeasuredReason': {
+    'pt-BR': 'Ajuda: Documentar restrição',
+    'en-US': 'Help: Document restriction',
+  },
+  'help.sinkEvidence': {
+    'pt-BR': 'Ajuda: Referência de evidência',
+    'en-US': 'Help: Evidence reference',
+  },
   'photoEvidence.info': {
     'pt-BR':
       'Confere se restrições e etapas importantes têm vistas vinculadas. É uma lista de evidências para revisão: fotos e cotas visuais não validam nem substituem as três leituras de campo. Toque numa linha para voltar à etapa.',
@@ -1450,6 +1462,26 @@ const STATIC_STRINGS = {
     'en-US': 'Online: saved to Atlas. Offline: this device only, uploads later.',
   },
   'sync.tokenLabel': { 'pt-BR': 'Token de sync', 'en-US': 'Sync token' },
+  'sync.tokenAutoPlaceholder': {
+    'pt-BR': 'Autenticado automaticamente (Tailscale / sessão)',
+    'en-US': 'Authenticated automatically (Tailscale / session)',
+  },
+  'sync.status.sessionAuth': {
+    'pt-BR': 'Conectado ao Atlas automaticamente — {count} ambiente(s).',
+    'en-US': 'Connected to Atlas automatically — {count} room(s).',
+  },
+  'chrome.appVersion': {
+    'pt-BR': 'Versão v{version}',
+    'en-US': 'Version v{version}',
+  },
+  'chrome.appVersionBuild': {
+    'pt-BR': 'Versão v{version} · build {build}',
+    'en-US': 'Version v{version} · build {build}',
+  },
+  'guide.regenerateImagine': {
+    'pt-BR': '↻ Gerar croqui técnico',
+    'en-US': '↻ Generate technical sketch',
+  },
   'sync.statusBtn': { 'pt-BR': 'Conferir status', 'en-US': 'Check status' },
   'sync.remoteLabel': { 'pt-BR': 'Ambiente no PC', 'en-US': 'Room on the PC' },
   'sync.remoteEmpty': {

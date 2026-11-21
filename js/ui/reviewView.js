@@ -519,10 +519,13 @@ function renderSlopeSuggestL(el, session, fmt, escapeHtml) {
   el.innerHTML = `${escapeHtml(uiText(`Preencher L com parede medida (unidade ${unit}):`, `Fill L from a measured wall (unit ${unit}):`, locale))}
       ${sug.suggestions
         .slice(0, 3)
-        .map(
-          (s) =>
-            `<button type="button" class="secondary slope-suggest-l" data-mm="${s.mm}" style="margin:0.15rem;padding:0.3rem 0.5rem;font-size:0.75rem">${escapeHtml(fmt(s.mm))} (${escapeHtml(s.wallId)})</button>`
-        )
+        .map((s) => {
+          const wallMatch = String(s.wallId || '').match(/(?:^|_)wall_(\d+)/);
+          const wallLabel = wallMatch
+            ? `${uiText('Parede', 'Wall', locale)} ${wallMatch[1]}`
+            : s.wallId;
+          return `<button type="button" class="secondary slope-suggest-l" data-mm="${s.mm}" style="margin:0.15rem;padding:0.3rem 0.5rem;font-size:0.75rem">${escapeHtml(fmt(s.mm))} (${escapeHtml(wallLabel)})</button>`;
+        })
         .join('')}`;
   el.querySelectorAll('.slope-suggest-l').forEach((btn) => {
     btn.addEventListener('click', () => {

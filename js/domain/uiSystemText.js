@@ -473,6 +473,18 @@ const EN = {
     '3/3 readings filled. Confirm the step or clear the reading to repeat.',
   'Confira e selecione a referência no visor da trena.':
     'Check and select the reference shown on the laser display.',
+  'Transferência manual (enviar / puxar)': 'Manual transfer (push / pull)',
+  Definir: 'Set',
+  Editar: 'Edit',
+  '← Voltar': '← Back',
+  'Ajuda: Primeiro projeto': 'Help: First project',
+  'Ajuda: Como usar a ajuda': 'Help: How to use help',
+  'Ajuda: Medir com a trena pelo app': 'Help: Measure with the laser from the app',
+  'Ajuda: Documentar restrição': 'Help: Document restriction',
+  'Ajuda: Referência de evidência': 'Help: Evidence reference',
+  'Configurar áreas, trechos e panos de forro': 'Configure areas, wall runs and ceiling panels',
+  '+ Nova intervenção': '+ New intervention',
+  'Editar intervenção': 'Edit intervention',
 };
 export const SYSTEM_MESSAGE_TRANSLATIONS = Object.freeze(EN);
 

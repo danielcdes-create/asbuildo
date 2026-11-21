@@ -1,12 +1,13 @@
 import { describe, it } from 'node:test';
 import { readAppWiringSource } from './helpers/appWiringSource.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { QTY_UI, MODULE_DEFS } from '../js/domain/profiles.js';
 import { settingsTooltip } from '../js/domain/settings.js';
 import { createProjectSettings } from '../js/domain/settings.js';
+import { wireInfoTips } from '../js/ui/infoTips.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const html = readFileSync(join(root, 'index.html'), 'utf8');
@@ -146,10 +147,7 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       'suggest-l-slope',
       'glossary-intake',
       'glossary-guide',
-      'glossary-settings',
       'glossary-help',
-      'help-drawer-intro',
-      'new-env-kind-help',
     ]);
     // Closed disclosure bodies are intentionally not visible hints.
     const stripped = html
@@ -170,5 +168,132 @@ describe('ajuda no padrão “i” (sem tooltip nativo title)', () => {
       leftover.push(id || attrs.trim().slice(0, 80));
     }
     assert.deepEqual(leftover, [], `help-rule visível sem ser “i”: ${leftover.join(' | ')}`);
+  });
+
+  it('módulos de UI e shell não geram atributos title= nativos nem cursor: help', () => {
+    const dirs = [join(root, 'js/ui'), join(root, 'js/app/shell')];
+    const offenders = [];
+    for (const dir of dirs) {
+      for (const file of readdirSync(dir)) {
+        if (!file.endsWith('.js')) continue;
+        const src = readFileSync(join(dir, file), 'utf8');
+        if (/\stitle=|\.title\s*=|setAttribute\(\s*['"]title['"]/.test(src)) {
+          offenders.push(file);
+        }
+      }
+    }
+    assert.deepEqual(offenders, [], `title= nativo encontrado em: ${offenders.join(', ')}`);
+    assert.doesNotMatch(css, /cursor:\s*help/, 'não deve restar cursor: help no CSS');
+  });
+
+  it('wireInfoTips garante um único painel aberto por vez e fecha ao clicar fora ou pressionar Escape', () => {
+    function makeNode(id, classes = []) {
+      const set = new Set(classes);
+      const attrs = new Map();
+      const listeners = new Map();
+      return {
+        id,
+        classList: {
+          add: (...cs) => cs.forEach((c) => set.add(c)),
+          remove: (...cs) => cs.forEach((c) => set.delete(c)),
+          contains: (c) => set.has(c),
+          toggle: (c, force) => {
+            const next = force === undefined ? !set.has(c) : Boolean(force);
+            if (next) set.add(c);
+            else set.delete(c);
+            return next;
+          },
+        },
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        getAttribute: (k) => attrs.get(k) ?? null,
+        removeAttribute: (k) => attrs.delete(k),
+        hasAttribute: (k) => attrs.has(k),
+        closest: () => null,
+        addEventListener: (type, fn) => {
+          const list = listeners.get(type) || [];
+          list.push(fn);
+          listeners.set(type, list);
+        },
+        dispatch: (type, ev) => {
+          for (const fn of listeners.get(type) || []) fn(ev);
+        },
+      };
+    }
+
+    const panelA = makeNode('tip-a', ['info-tip-panel', 'hidden']);
+    panelA.setAttribute('hidden', '');
+    const panelB = makeNode('tip-b', ['info-tip-panel', 'hidden']);
+    panelB.setAttribute('hidden', '');
+
+    const prevHTMLElement = globalThis.HTMLElement;
+    class MockHTMLElement {}
+    globalThis.HTMLElement = /** @type {any} */ (MockHTMLElement);
+    try {
+      const btnA = Object.assign(new MockHTMLElement(), makeNode('btn-a', ['info-tip-btn']));
+      btnA.setAttribute('aria-controls', 'tip-a');
+      btnA.setAttribute('aria-expanded', 'false');
+      btnA.closest = (sel) => (sel === '.info-tip-btn' ? btnA : null);
+
+      const btnB = Object.assign(new MockHTMLElement(), makeNode('btn-b', ['info-tip-btn']));
+      btnB.setAttribute('aria-controls', 'tip-b');
+      btnB.setAttribute('aria-expanded', 'false');
+      btnB.closest = (sel) => (sel === '.info-tip-btn' ? btnB : null);
+
+      const outside = Object.assign(new MockHTMLElement(), makeNode('outside', []));
+      outside.closest = () => null;
+
+      const doc = makeNode('doc');
+      doc.getElementById = (id) => (id === 'tip-a' ? panelA : id === 'tip-b' ? panelB : null);
+      doc.querySelectorAll = (sel) => {
+        if (sel === '.info-tip-panel') return [panelA, panelB];
+        if (sel.includes('tip-a')) return [btnA];
+        if (sel.includes('tip-b')) return [btnB];
+        return [];
+      };
+
+      wireInfoTips(/** @type {any} */ (doc));
+
+      // Abre A
+      doc.dispatch('click', {
+        target: btnA,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(panelA.classList.contains('hidden'), false);
+      assert.equal(btnA.getAttribute('aria-expanded'), 'true');
+
+      // Abre B -> fecha A automaticamente
+      doc.dispatch('click', {
+        target: btnB,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(panelA.classList.contains('hidden'), true);
+      assert.equal(btnA.getAttribute('aria-expanded'), 'false');
+      assert.equal(panelB.classList.contains('hidden'), false);
+      assert.equal(btnB.getAttribute('aria-expanded'), 'true');
+
+      // Clique fora -> fecha B
+      doc.dispatch('click', {
+        target: outside,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(panelB.classList.contains('hidden'), true);
+      assert.equal(btnB.getAttribute('aria-expanded'), 'false');
+
+      // Reabre A e fecha com Escape
+      doc.dispatch('click', {
+        target: btnA,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      assert.equal(panelA.classList.contains('hidden'), false);
+      doc.dispatch('keydown', { key: 'Escape' });
+      assert.equal(panelA.classList.contains('hidden'), true);
+      assert.equal(btnA.getAttribute('aria-expanded'), 'false');
+    } finally {
+      globalThis.HTMLElement = prevHTMLElement;
+    }
   });
 });

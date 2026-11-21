@@ -3,6 +3,7 @@ import { drawingColor } from '../domain/drawingPalette.js';
 import { sharedWallContacts } from '../domain/spatialElements.js';
 import { fitTransform, toSvg, escapeXml, fmtMm } from '../domain/floorPlanView.js';
 import { planViewOrigin, planOriginSvg } from '../domain/measurementReference.js';
+import { infoTipPair } from './infoTips.js';
 
 /** @param {any} ctx @param {string} id */
 const wallName = (ctx, id) =>
@@ -76,14 +77,22 @@ export function sharedWallHtml(ctx, wall) {
     )
     .join('');
   if (!rows && !outgoing && !pending) return '';
+  const wallSharedTip = infoTipPair(
+    'info-shared-wall-' + e(wall.id),
+    'Ajuda: elementos compartilhados',
+    'Ao editar ou remover o original, todas as vistas acompanham. Uma marca compartilhada não acrescenta outro elemento ao levantamento.'
+  );
   return (
     '<details class="pro-shared-elements context-help" aria-label="Compartilhamento da ' +
     e(wallName(ctx, wall.id)) +
-    '"><summary>ⓘ Um cadastro · várias superfícies</summary>' +
+    '"><summary>Um cadastro · várias superfícies</summary><div class="label-with-info"><span>Vínculos ativos</span>' +
+    wallSharedTip.btn +
+    '</div>' +
+    wallSharedTip.panel +
     outgoing +
     (rows ? '<ul>' + rows + '</ul>' : '') +
     pending +
-    '<p class="help-rule">Ao editar ou remover o original, todas as vistas acompanham. Uma marca compartilhada não acrescenta outro elemento ao levantamento.</p></details>'
+    '</details>'
   );
 }
 
@@ -127,15 +136,13 @@ export function surfaceContactsSvg(ctx, surface) {
         escapeXml(c.source.editMeasureId) +
         '" tabindex="0" role="button" aria-label="Editar ' +
         escapeXml(c.source.label) +
-        '" d="' +
+        ' (' +
+        escapeXml(fmtMm(c.height)) +
+        ')" d="' +
         path +
         '" fill="' +
         color +
-        '" fill-opacity="0.5"><title>' +
-        escapeXml(c.source.label) +
-        ' · ' +
-        escapeXml(fmtMm(c.height)) +
-        '</title></path>'
+        '" fill-opacity="0.5"></path>'
       );
     })
     .join('');
@@ -166,6 +173,11 @@ export function surfaceContactsSvg(ctx, surface) {
 export function sharedSurfacesHtml(ctx) {
   if (!ctx.spatial?.volumes.length && !ctx.spatial?.pending.length) return '';
   const e = ctx.escapeHtml;
+  const surfacesTip = infoTipPair(
+    'info-shared-surfaces',
+    'Ajuda: Piso e teto compartilhados',
+    'Contatos calculados pela posição e pelo volume de cada cadastro. O teto usa a altura medida da parede de origem; diferenças de nível devem ser conferidas por setor.'
+  );
   const sections = /** @type {('floor'|'ceiling')[]} */ (['floor', 'ceiling'])
     .map((surface) => {
       const contacts = ctx.spatial.horizontalContacts.filter((c) => c.surface === surface);
@@ -193,7 +205,10 @@ export function sharedSurfacesHtml(ctx) {
     })
     .join('');
   return (
-    '<details class="pro-shared-surfaces"><summary>Piso e teto · elementos compartilhados</summary><p>Contatos calculados pela posição e pelo volume de cada cadastro. O teto usa a altura medida da parede de origem; diferenças de nível devem ser conferidas por setor.</p>' +
+    '<details class="pro-shared-surfaces"><summary>Piso e teto · elementos compartilhados</summary><div class="label-with-info" style="margin-top:0.35rem"><span>Contatos em planta</span>' +
+    surfacesTip.btn +
+    '</div>' +
+    surfacesTip.panel +
     ctx.spatial.notices.map((n) => '<p class="alert warn">' + e(n) + '</p>').join('') +
     ctx.spatial.pending
       .filter((p) => !p.hostWallId)

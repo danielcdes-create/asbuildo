@@ -464,6 +464,12 @@ export function createPhotoGalleries(api, opts = {}) {
         : '',
     });
     $('guide-clarified-group')?.classList.toggle('hidden', !hasClar && !hasWide);
+    const regenBtn = $('btn-guide-regenerate-imagine');
+    if (regenBtn) {
+      const showRegen = hasWide && hasClar;
+      regenBtn.hidden = !showRegen;
+      regenBtn.classList.toggle('hidden', !showRegen);
+    }
     const stripR = $('session-photos-strip-review');
     if (stripR) stripR.classList.toggle('hidden', !hasWide && !hasClar);
     fillWideGalleryCompact('review-wide-gallery');
@@ -517,13 +523,17 @@ export function createPhotoGalleries(api, opts = {}) {
     let recover = /** @type {HTMLButtonElement|null} */ (
       wrap.querySelector('[data-recover-photos]')
     );
+    const loc = getSession().settings?.locale;
     if (!recover) {
       recover = document.createElement('button');
       recover.type = 'button';
+      recover.className = 'secondary btn-compact photo-recover-btn';
       recover.dataset.recoverPhotos = 'true';
       wrap.append(recover);
+    } else {
+      recover.className = 'secondary btn-compact photo-recover-btn';
     }
-    recover.textContent = 'Recuperar fotos pendentes';
+    recover.textContent = loc === 'en-US' ? 'Recover pending photos' : 'Recuperar fotos pendentes';
     recover.disabled = false;
     recover.onclick = async () => {
       recover.disabled = true;
@@ -531,7 +541,14 @@ export function createPhotoGalleries(api, opts = {}) {
         const n = await photoController.recover(originSessionId);
         if (!isCurrentCollection(originSessionId, stepId)) return;
         renderStepAttachments(stepId);
-        recover.textContent = n ? 'Fotos recuperadas' : 'Nenhuma gravação pendente';
+        const curLoc = getSession().settings?.locale;
+        recover.textContent = n
+          ? curLoc === 'en-US'
+            ? 'Photos recovered'
+            : 'Fotos recuperadas'
+          : curLoc === 'en-US'
+            ? 'No pending recordings'
+            : 'Nenhuma gravação pendente';
       } catch (error) {
         if (isCurrentCollection(originSessionId, stepId))
           recover.textContent = systemError(error.message, getSession().settings?.locale);

@@ -1,5 +1,6 @@
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
+import { infoTipPair } from './infoTips.js';
 /** Coleta progressiva do conjunto da pia, sem sugerir dimensões de projeto. */
 import {
   SINK_COMPONENT_TYPES,
@@ -116,7 +117,12 @@ export function sinkAssemblyHtml(ctx, opening) {
             if (!spec) return '';
             const presence = assembly.presence[kind] || 'unknown';
             const components = assembly.components.filter((c) => c.kind === kind);
-            return `<section class="sink-kind"><div class="sink-kind-head"><strong>${e(spec.label)}</strong>${kind === 'stone' ? '' : `<label>Presença<select aria-label="Presença: ${e(spec.label)}" data-sink-presence="${kind}" data-sink-id="${id}"><option value="unknown"${presence === 'unknown' ? ' selected' : ''}>A verificar</option><option value="present"${presence === 'present' ? ' selected' : ''}>Existe</option><option value="absent"${presence === 'absent' ? ' selected' : ''}>NÃO EXISTE</option></select></label>`}</div>${contextHelpHtml('Como conferir: ' + spec.label, '<p>' + e(spec.description) + '</p>')}
+            const specTip = infoTipPair(
+              `info-sink-${id}-${kind}`,
+              `Como conferir: ${spec.label}`,
+              e(spec.description)
+            );
+            return `<section class="sink-kind"><div class="sink-kind-head"><div class="label-with-info"><strong>${e(spec.label)}</strong>${specTip.btn}</div>${kind === 'stone' ? '' : `<label>Presença<select aria-label="Presença: ${e(spec.label)}" data-sink-presence="${kind}" data-sink-id="${id}"><option value="unknown"${presence === 'unknown' ? ' selected' : ''}>A verificar</option><option value="present"${presence === 'present' ? ' selected' : ''}>Existe</option><option value="absent"${presence === 'absent' ? ' selected' : ''}>NÃO EXISTE</option></select></label>`}</div>${specTip.panel}
         ${presence === 'present' ? components.map(componentHtml).join('') + (spec.multiple ? action('add', 'Adicionar outra peça / ponto', kind) : '') : `<p class="sink-presence-status">${presence === 'absent' ? 'Ausência registrada. Nenhuma medida presumida.' : 'Confirme a presença no local. Se não conseguir verificar, mantenha a pendência.'}</p>`}
       </section>`;
           })
@@ -132,7 +138,7 @@ function sinkReferenceSvg() {
     typeof document !== 'undefined' && document.body?.classList.contains('sun-mode')
       ? 'sun'
       : 'dark';
-  return `<svg class="sink-reference-svg" viewBox="0 0 380 240" role="img" aria-label="Esquema de identificação, sem escala. X parte da esquerda da pedra; Y parte do piso; Z parte da parede."><title>Esquema de referência · não representa medidas coletadas</title><g fill="none" stroke="currentColor" stroke-width="2"><path stroke="${drawingColor('floor', theme)}" d="M30 209H360"/><path stroke="${drawingColor('counter', theme)}" d="M55 75H326V86H55Z"/><path stroke="${drawingColor('plumbing', theme)}" d="M151 86V113Q194 136 237 113V86 M196 125V161Q220 177 221 151"/><path stroke="${drawingColor('structure', theme)}" d="M76 87V150L122 87 M303 87V150L256 87 M211 163H236V209H211Z"/><path d="M55 209V180M55 209H106 M51 186L55 180L59 186 M100 205L106 209L100 213"/></g><g fill="currentColor" font-size="12" font-family="system-ui"><text x="55" y="68">Pedra</text><text x="180" y="103">Cuba</text><text x="79" y="167">MF-01</text><text x="280" y="167">MF-02</text><text x="159" y="150">Sifão</text><text x="239" y="191">Shaft</text><text x="43" y="225">0</text><text x="110" y="213">X →</text><text x="35" y="170">Y ↑</text><text x="45" y="23">Frente · olhando pelo interior</text><text x="45" y="42">Z: da parede para a frente da peça</text></g></svg>`;
+  return `<svg class="sink-reference-svg" viewBox="0 0 380 240" role="img" aria-label="Esquema de identificação, sem escala. X parte da esquerda da pedra; Y parte do piso; Z parte da parede."><g fill="none" stroke="currentColor" stroke-width="2"><path stroke="${drawingColor('floor', theme)}" d="M30 209H360"/><path stroke="${drawingColor('counter', theme)}" d="M55 75H326V86H55Z"/><path stroke="${drawingColor('plumbing', theme)}" d="M151 86V113Q194 136 237 113V86 M196 125V161Q220 177 221 151"/><path stroke="${drawingColor('structure', theme)}" d="M76 87V150L122 87 M303 87V150L256 87 M211 163H236V209H211Z"/><path d="M55 209V180M55 209H106 M51 186L55 180L59 186 M100 205L106 209L100 213"/></g><g fill="currentColor" font-size="12" font-family="system-ui"><text x="55" y="68">Pedra</text><text x="180" y="103">Cuba</text><text x="79" y="167">MF-01</text><text x="280" y="167">MF-02</text><text x="159" y="150">Sifão</text><text x="239" y="191">Shaft</text><text x="43" y="225">0</text><text x="110" y="213">X →</text><text x="35" y="170">Y ↑</text><text x="45" y="23">Frente · olhando pelo interior</text><text x="45" y="42">Z: da parede para a frente da peça</text></g></svg>`;
 }
 
 export function bindSinkAssemblyEvents(host, ctx) {

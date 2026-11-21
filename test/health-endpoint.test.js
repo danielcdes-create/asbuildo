@@ -15,6 +15,10 @@ import {
   createAsbuildoServer,
   validateHealthPayload,
 } from '../scripts/dev-server.mjs';
+import {
+  APP_VERSION as CLIENT_APP_VERSION,
+  formatAppVersionBadge,
+} from '../js/domain/appVersion.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -55,6 +59,17 @@ describe('/api/health (OPS-01)', () => {
       assert.equal(body.signature, computeHealthSignature(APP_NAME, APP_VERSION));
       assert.equal(validateHealthPayload(body), true);
       assert.deepEqual(body, buildHealthPayload());
+      assert.equal(CLIENT_APP_VERSION, APP_VERSION);
+
+      const htmlRes = await fetch(`${origin}/index.html`);
+      assert.equal(htmlRes.status, 200);
+      assert.equal(htmlRes.headers.get('cache-control'), 'no-cache');
+      const html = await htmlRes.text();
+      assert.ok(
+        html.includes(`id="topbar-app-version"`) &&
+          html.includes(formatAppVersionBadge(APP_VERSION)),
+        'index.html deve exibir a versão atual na barra de topo'
+      );
     } finally {
       await closeServer(server);
     }

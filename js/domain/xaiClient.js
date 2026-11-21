@@ -189,6 +189,7 @@ export async function clarifyPhotoToLineDrawing(imageDataUrl, opts = {}) {
     prompt,
     image: {
       url: safeImageDataUrl,
+      type: 'image_url',
     },
     // some APIs accept image as string data URI
     n: 1,
@@ -269,31 +270,40 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
   const urls = requireSafeImages(imageDataUrls);
   const profileHint = normalizeProfileHint(opts.profileHint);
 
+  /** @type {Array<{ type: 'input_text', text: string } | { type: 'input_image', image_url: string }>} */
   const content = [
-    { type: 'text', text: buildAnalysisUserPrompt({ imageCount: urls.length, profileHint }) },
+    { type: 'input_text', text: buildAnalysisUserPrompt({ imageCount: urls.length, profileHint }) },
   ];
   for (const u of urls) {
     content.push({
-      type: 'image_url',
-      image_url: { url: u },
+      type: 'input_image',
+      image_url: u,
     });
   }
 
-  // D-AI1: modelo pinado via getXaiConfig; schema version no system prompt
+  // D-AI1: modelo pinado via getXaiConfig; schema version no system prompt.
+  // Usa /v1/responses com reasoning.effort="low" (padrão Cogniva 2.3.0),
+  // evitando exaustão de tempo de raciocínio do grok-4.7 no schema amplo.
   const systemPrompt =
     buildAnalysisSystemPrompt() +
     `\n\n[asbuildo schemaVersion=${cfg.schemaVersion ?? SCOPE_ANALYSIS_SCHEMA_VERSION}]`;
 
   const data = await xaiPostJson(
-    '/chat/completions',
+    '/responses',
     {
       model: cfg.chatModel,
-      temperature: 0,
-      response_format: {
-        type: 'json_schema',
-        json_schema: { name: 'asbuildo_scope', strict: true, schema: SCOPE_ANALYSIS_SCHEMA },
+      store: false,
+      max_output_tokens: 4096,
+      reasoning: { effort: 'low' },
+      text: {
+        format: {
+          type: 'json_schema',
+          name: 'asbuildo_scope',
+          strict: true,
+          schema: SCOPE_ANALYSIS_SCHEMA,
+        },
       },
-      messages: [
+      input: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content },
       ],
@@ -301,14 +311,32 @@ export async function analyzeLineDrawingsForScope(imageDataUrls, opts = {}) {
     opts
   );
 
-  const msg = data?.choices?.[0]?.message;
-  if (typeof msg?.refusal === 'string' && msg.refusal.trim()) {
-    throw new Error(`Análise IA recusada pelo modelo: ${msg.refusal.trim()}`);
+  let text = '';
+  if (Array.isArray(data?.output)) {
+    for (const item of data.output) {
+      if (item?.type !== 'message' || !Array.isArray(item.content)) continue;
+      for (const part of item.content) {
+        if (part?.type === 'refusal' && typeof part.refusal === 'string' && part.refusal.trim()) {
+          throw new Error(`Análise IA recusada pelo modelo: ${part.refusal.trim()}`);
+        }
+        if (
+          (part?.type === 'output_text' || part?.type === 'text') &&
+          typeof part.text === 'string'
+        ) {
+          text += (text ? '\n' : '') + part.text;
+        }
+      }
+    }
+  } else {
+    const msg = data?.choices?.[0]?.message;
+    if (typeof msg?.refusal === 'string' && msg.refusal.trim()) {
+      throw new Error(`Análise IA recusada pelo modelo: ${msg.refusal.trim()}`);
+    }
+    const rawContent = msg?.content;
+    text = Array.isArray(rawContent)
+      ? rawContent.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
+      : rawContent || '';
   }
-  const rawContent = msg?.content;
-  const text = Array.isArray(rawContent)
-    ? rawContent.map((part) => (typeof part?.text === 'string' ? part.text : '')).join('')
-    : rawContent || '';
   if (typeof text !== 'string' || !text.trim()) {
     throw new Error('Análise IA sem conteúdo de texto.');
   }

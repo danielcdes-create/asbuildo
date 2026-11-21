@@ -782,21 +782,7 @@ export function createLibraryUi(api, opts = {}) {
           <li><span class="library-empty-step-n">2</span> Adicione o primeiro cômodo</li>
           <li><span class="library-empty-step-n">3</span> Abra a coleta e meça</li>
         </ol>
-        <div class="home-primary-actions">
-          <button type="button" class="library-start-project btn-with-icon">
-            ${ICON.plus}<span>Nova obra</span>
-          </button>
-          <button type="button" class="secondary library-start-room btn-with-icon">
-            ${ICON.room}<span>Cômodo avulso</span>
-          </button>
-        </div>
       </div>`;
-      list
-        .querySelector('.library-start-project')
-        ?.addEventListener('click', () => api.openNewProjectDialog?.());
-      list
-        .querySelector('.library-start-room')
-        ?.addEventListener('click', () => api.openNewEnvironmentDialog?.());
       restoreMenuFocus();
       return;
     }
@@ -1697,29 +1683,56 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   /**
-   * @param {{ quiet?: boolean }} [opts]
+   * @param {HTMLInputElement|null} tokenInput
+   * @returns {{ ok: boolean, error?: string }}
+   */
+  function persistManualSyncToken(tokenInput) {
+    if (!tokenInput) return { ok: true };
+    const raw = tokenInput.value.trim();
+    if (!raw) {
+      const existing = library.loadSyncToken?.() || '';
+      if (existing) tokenInput.value = existing;
+      else library.saveSyncToken?.('');
+      return { ok: true };
+    }
+    const res = library.saveSyncToken?.(raw);
+    if (res && res.ok === false) return res;
+    return { ok: true };
+  }
+
+  /**
+   * @param {{ quiet?: boolean, silentIfUnauthenticated?: boolean }} [opts]
    */
   async function onSyncStatus(opts = {}) {
     const quiet = opts.quiet === true;
+    const silentIfUnauthenticated = opts.silentIfUnauthenticated === true;
     const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    if (tokenInput) {
-      if (!tokenInput.value) {
-        const saved = library.loadSyncToken?.() || '';
-        if (saved) tokenInput.value = saved;
-      }
-      library.saveSyncToken?.(tokenInput.value);
+    const savedBefore = persistManualSyncToken(tokenInput);
+    if (!savedBefore.ok) {
+      const statusEl = $('sync-status');
+      const errText = savedBefore.error || t('sync.msg.fail', locale());
+      if (statusEl) statusEl.textContent = systemError(errText, locale());
+      if (!quiet) showSyncMsg('error', errText);
+      return { ok: false, error: errText };
     }
     const statusEl = $('sync-status');
     const r = await library.fetchSyncStatus();
     if (!r.ok) {
+      if (silentIfUnauthenticated) return r;
       if (statusEl)
         statusEl.textContent = systemError(r.error || t('sync.msg.fail', locale()), locale());
       if (!quiet) showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
       return r;
     }
+    if (silentIfUnauthenticated && !r.syncEnabled) return r;
     const loc = locale();
+    if (tokenInput && r.syncEnabled && r.sessionAuth && !tokenInput.value) {
+      tokenInput.placeholder = t('sync.tokenAutoPlaceholder', loc);
+    }
     const statusText = r.syncEnabled
-      ? t('sync.status.on', loc, { count: String(r.entryCount ?? 0) })
+      ? t(r.sessionAuth ? 'sync.status.sessionAuth' : 'sync.status.on', loc, {
+          count: String(r.entryCount ?? 0),
+        })
       : t('sync.status.off', loc);
     if (statusEl) statusEl.textContent = statusText;
     if (r.syncEnabled) {
@@ -1747,7 +1760,12 @@ export function createLibraryUi(api, opts = {}) {
 
   async function onSyncPush() {
     const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    const savedToken = persistManualSyncToken(tokenInput);
+    if (!savedToken.ok) {
+      const errText = savedToken.error || t('sync.msg.fail', locale());
+      showSyncMsg('error', errText);
+      return { ok: false, error: errText };
+    }
     const r = await library.pushActiveToSync({ includePhoto: includePhotoChecked() });
     if (!r.ok) {
       showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
@@ -1766,7 +1784,12 @@ export function createLibraryUi(api, opts = {}) {
    */
   async function onSyncPull(mode) {
     const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    if (tokenInput) library.saveSyncToken?.(tokenInput.value);
+    const savedToken = persistManualSyncToken(tokenInput);
+    if (!savedToken.ok) {
+      const errText = savedToken.error || t('sync.msg.fail', locale());
+      showSyncMsg('error', errText);
+      return { ok: false, error: errText };
+    }
     if (mode === 'merge' && !confirm(t('sync.confirm.merge', locale()))) {
       return { ok: false, cancelled: true };
     }
@@ -1810,7 +1833,16 @@ export function createLibraryUi(api, opts = {}) {
     $('btn-sync-status')?.addEventListener('click', () => {
       void onSyncStatus();
     });
-    if (saved && panelOpts.runInitialSync !== false) void onSyncStatus({ quiet: true });
+    if (panelOpts.runInitialSync !== false) {
+      if (saved) {
+        void onSyncStatus({ quiet: true });
+      } else if (
+        typeof window !== 'undefined' &&
+        (window.location?.protocol === 'http:' || window.location?.protocol === 'https:')
+      ) {
+        void onSyncStatus({ quiet: true, silentIfUnauthenticated: true });
+      }
+    }
     $('btn-sync-push')?.addEventListener('click', () => {
       void onSyncPush();
     });

@@ -124,7 +124,6 @@ export function createReviewUi(api) {
         return `<li class="checklist-go" data-step-id="${escapeHtml(it.id)}" role="button" tabindex="0" aria-label="${escapeHtml(openAriaPrefix)} ${escapeHtml(it.title)}">
         <span class="tag tag-${tag}">${escapeHtml(label)}</span>
         <span class="checklist-go-title">${escapeHtml(title)}</span>
-        <code style="font-size:0.75rem;color:var(--muted)">${escapeHtml(it.id)}</code>
         <span class="checklist-go-hint">${uiText('→ ir ao guia', '→ open guide', loc())}</span>
       </li>`;
       })

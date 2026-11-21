@@ -21,6 +21,7 @@ import { createDialogController } from '../../ui/dialogController.js';
 import { wirePhotoLightbox } from '../../ui/lightboxController.js';
 import { wirePhotoAnnotator } from '../../ui/photoAnnotator.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
+import { APP_VERSION, formatAppVersionBadge } from '../../domain/appVersion.js';
 import {
   ensureScope,
   ensureSettings,
@@ -386,7 +387,38 @@ export function createDomShell(ctx) {
     else el.textContent = t('chrome.saveStatus.saved', loc);
   };
 
+  let detectedBuildId = '';
+  if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+    caches
+      .keys()
+      .then((keys) => {
+        const match = keys.find((k) => k.startsWith('asbuildo-shell-'));
+        if (match) {
+          detectedBuildId = match.slice('asbuildo-shell-'.length, 'asbuildo-shell-'.length + 8);
+          renderAppVersionMeta();
+        }
+      })
+      .catch(() => {});
+  }
+
+  function renderAppVersionMeta() {
+    const loc = getSession()?.settings?.locale;
+    const badge = $('topbar-app-version');
+    if (badge) {
+      badge.textContent = formatAppVersionBadge(APP_VERSION);
+      badge.removeAttribute('title');
+    }
+    const label = detectedBuildId
+      ? t('chrome.appVersionBuild', loc, { version: APP_VERSION, build: detectedBuildId })
+      : t('chrome.appVersion', loc, { version: APP_VERSION });
+    for (const id of ['sync-app-version', 'settings-app-version']) {
+      const el = $(id);
+      if (el) el.textContent = label;
+    }
+  }
+
   api.updateAppChrome = () => {
+    renderAppVersionMeta();
     const session = getSession();
     const loc = session?.settings?.locale;
     document.body.classList.toggle(
@@ -422,6 +454,11 @@ export function createDomShell(ctx) {
         .filter(Boolean)
         .join(' › ');
       ctxBtn.setAttribute('aria-label', `${trail} — abrir lista`);
+      ctxBtn.classList.toggle('is-active', Boolean(homeOpen && !settingsPanelOpen));
+    }
+    const settingsBtn = $('btn-open-settings');
+    if (settingsBtn) {
+      settingsBtn.classList.toggle('is-active', Boolean(settingsPanelOpen));
     }
     const progressWrap = $('topbar-progress-wrap');
     const progressBar = $('topbar-progress-bar');
@@ -440,11 +477,7 @@ export function createDomShell(ctx) {
           progressText.textContent = total
             ? t('chrome.progressShort', loc, { done: String(done), total: String(total) })
             : '—';
-          progressText.title = total
-            ? ''
-            : loc === 'en-US'
-              ? 'Measurement scope still needs to be defined.'
-              : 'Escopo de medidas ainda a definir.';
+          progressText.removeAttribute('title');
         }
       }
     }
@@ -1399,6 +1432,7 @@ export function createDomShell(ctx) {
     $('btn-to-review')?.addEventListener('click', () => api.goToReviewDom());
     $('btn-back-intake')?.addEventListener('click', () => api.backToIntakeDom());
     $('btn-back-to-list')?.addEventListener('click', () => api.onBackToListDom());
+    $('btn-step-top-back')?.addEventListener('click', () => api.onBackToListDom());
     $('btn-remove-wall-extra')?.addEventListener('click', () => {
       if (typeof api.onRemoveWallExtraDom === 'function') api.onRemoveWallExtraDom();
     });

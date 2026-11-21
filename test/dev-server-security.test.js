@@ -74,8 +74,15 @@ function rawGet(origin, path, headers) {
   const url = new URL(path, origin);
   return new Promise((resolve, reject) => {
     const req = http.request(url, { method: 'GET', headers }, (res) => {
-      res.resume();
-      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers }));
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () =>
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString('utf8'),
+        })
+      );
     });
     req.on('error', reject);
     req.end();
@@ -953,6 +960,49 @@ describe('D-S5 /api/sync token + LAN', () => {
         headers: { 'X-Asbuildo-Sync-Token': TOKEN },
       });
       assert.equal(alt.status, 200);
+
+      const tsAuthed = await rawGet(origin, '/api/sync/status', {
+        Host: 'ubuntu-vps.tailxyz.ts.net',
+        Origin: 'https://ubuntu-vps.tailxyz.ts.net',
+        'X-Forwarded-Proto': 'https',
+        'Tailscale-User-Login': 'daniel@example.com',
+      });
+      assert.equal(tsAuthed.status, 200);
+      assert.equal(JSON.parse(tsAuthed.body).sessionAuth, true);
+
+      const tsFunnelRejected = await rawGet(origin, '/api/sync/status', {
+        Host: 'ubuntu-vps.tailxyz.ts.net',
+        Origin: 'https://ubuntu-vps.tailxyz.ts.net',
+        'X-Forwarded-Proto': 'https',
+        'Tailscale-User-Login': 'daniel@example.com',
+        'Tailscale-Funnel-Request': '?1',
+      });
+      assert.equal(tsFunnelRejected.status, 401);
+    } finally {
+      await closeServer(server);
+    }
+  });
+
+  it('lanMode + cookie de sessão autentica sync sem token manual', async () => {
+    const server = createAsbuildoServer({
+      lanMode: true,
+      sessionToken: 'trusted-session-cookie-secret',
+      syncToken: TOKEN,
+      syncStore,
+    });
+    const origin = await listenRandomLoopback(server);
+    try {
+      const noCookie = await fetch(`${origin}/api/sync/status`);
+      assert.equal(noCookie.status, 401);
+
+      const cookie = await openLocalSession(origin);
+      const authed = await fetch(`${origin}/api/sync/status`, {
+        headers: { Cookie: cookie },
+      });
+      assert.equal(authed.status, 200);
+      const body = await authed.json();
+      assert.equal(body.syncEnabled, true);
+      assert.equal(body.sessionAuth, true);
     } finally {
       await closeServer(server);
     }

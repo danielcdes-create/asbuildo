@@ -740,9 +740,11 @@ export function createLibraryController(store, deps) {
     return body && typeof body === 'object' ? body : {};
   }
 
+  let sessionSyncAuthorized = false;
+
   /**
    * @returns {Promise<
-   *   | { ok: true, syncEnabled: boolean, entryCount: number, listenHint: string, lanMode: boolean }
+   *   | { ok: true, syncEnabled: boolean, sessionAuth?: boolean, appVersion?: string, entryCount: number, listenHint: string, lanMode: boolean }
    *   | { ok: false, error: string, status?: number }
    * >}
    */
@@ -753,14 +755,20 @@ export function createLibraryController(store, deps) {
       const res = await deps.network.fetchSyncStatus(token);
       const body = await readSyncJson(res);
       if (res.status === 401) {
+        sessionSyncAuthorized = false;
         return { ok: false, error: body.error || 'Token de sync inválido.', status: 401 };
       }
       if (!res.ok) {
         return { ok: false, error: body.error || `Sync HTTP ${res.status}`, status: res.status };
       }
+      const syncEnabled = Boolean(body.syncEnabled);
+      const sessionAuth = Boolean(body.sessionAuth);
+      sessionSyncAuthorized = syncEnabled && sessionAuth;
       return {
         ok: true,
-        syncEnabled: Boolean(body.syncEnabled),
+        syncEnabled,
+        sessionAuth,
+        appVersion: typeof body.appVersion === 'string' ? body.appVersion : '',
         entryCount: Number(body.entryCount) || 0,
         listenHint: typeof body.listenHint === 'string' ? body.listenHint : '',
         lanMode: Boolean(body.lanMode),
@@ -774,6 +782,23 @@ export function createLibraryController(store, deps) {
   }
 
   /**
+   * @param {string} [missingTokenError]
+   * @returns {Promise<{ ok: true, token: string } | { ok: false, error: string, status?: number }>}
+   */
+  async function resolveSyncCredentials(missingTokenError = 'Cole o token de sync.') {
+    const token = loadSyncToken(tokenStore);
+    if (token || sessionSyncAuthorized) return { ok: true, token };
+    const status = await fetchSyncStatus();
+    if (status.ok && status.syncEnabled && status.sessionAuth) {
+      return { ok: true, token: '' };
+    }
+    if (!status.ok && status.status === 401) {
+      return { ok: false, error: status.error, status: 401 };
+    }
+    return { ok: false, error: missingTokenError };
+  }
+
+  /**
    * @returns {Promise<
    *   | { ok: true, library: { entries?: Array<{ id: string, title?: string, projectName?: string }> } }
    *   | { ok: false, error: string, status?: number }
@@ -781,8 +806,9 @@ export function createLibraryController(store, deps) {
    */
   async function fetchSyncLibrary() {
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
-    const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    const auth = await resolveSyncCredentials('Cole o token de sync.');
+    if (!auth.ok) return auth;
+    const { token } = auth;
     try {
       const res = await deps.network.fetchSyncLibrary(token);
       const body = await readSyncJson(res);
@@ -800,9 +826,10 @@ export function createLibraryController(store, deps) {
    * @returns {Promise<{ok: boolean, id?: string, status?: number, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pushActiveToSync(opts = {}) {
-    const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync (mesmo do .env do PC).' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    const auth = await resolveSyncCredentials('Cole o token de sync (mesmo do .env do PC).');
+    if (!auth.ok) return auth;
+    const { token } = auth;
     const persisted = persist({ online: false });
     if (!persisted.ok) return persisted;
     const session = store.getState().session;
@@ -876,9 +903,10 @@ export function createLibraryController(store, deps) {
    */
   async function pullFromSync(opts = {}) {
     const origin = store.getState().session;
-    const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync (mesmo do .env do PC).' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
+    const auth = await resolveSyncCredentials('Cole o token de sync (mesmo do .env do PC).');
+    if (!auth.ok) return auth;
+    const { token } = auth;
     const mode = opts.mode === 'merge' ? 'merge' : 'new';
     let remoteId = String(opts.remoteId || '').trim();
     if (!remoteId) {
@@ -975,12 +1003,13 @@ export function createLibraryController(store, deps) {
     }
     const startWipe = store.getState().wipeEpoch || 0;
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
-    const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    let token = loadSyncToken(tokenStore);
     const status = await fetchSyncStatus();
     if (isWiped()) return { ok: false, cancelled: true };
     if (!status.ok) return status;
     if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
+    token = loadSyncToken(tokenStore);
+    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
     const deleted = await flushDeletedSessions();
     if (isWiped()) return { ok: false, cancelled: true };
     if (!deleted.ok) return deleted;
@@ -1028,7 +1057,8 @@ export function createLibraryController(store, deps) {
    */
   async function flushDeletedSession(id) {
     const token = loadSyncToken(tokenStore);
-    if (!token || !deps.network?.deleteSyncSession) return { ok: false };
+    if ((!token && !sessionSyncAuthorized) || !deps.network?.deleteSyncSession)
+      return { ok: false };
     try {
       const res = await deps.network.deleteSyncSession(id, { token });
       if (res.ok || res.status === 404) {
@@ -1065,7 +1095,7 @@ export function createLibraryController(store, deps) {
     const delay = deps.onlineSyncDelayMs;
     const ms = delay === undefined ? 1500 : delay;
     if (ms < 0) return;
-    if (!loadSyncToken(tokenStore)) return;
+    if (!loadSyncToken(tokenStore) && !sessionSyncAuthorized) return;
     if (onlineSyncTimer) cancelTimeout(onlineSyncTimer);
     onlineSyncTimer = scheduleTimeout(() => {
       onlineSyncTimer = null;
@@ -1080,7 +1110,7 @@ export function createLibraryController(store, deps) {
     const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     const persisted = persist({ online: false });
     if (!persisted.ok) return persisted;
@@ -1186,7 +1216,7 @@ export function createLibraryController(store, deps) {
     const startWipe = opts.startWipe ?? (store.getState().wipeEpoch || 0);
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const token = loadSyncToken(tokenStore);
-    if (!token) return { ok: false, error: 'Cole o token de sync.' };
+    if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
     const listed = await fetchSyncLibrary();
     if (isWiped()) return { ok: false, cancelled: true, pulled: 0 };
     if (!listed.ok) return listed;
@@ -1261,7 +1291,7 @@ export function createLibraryController(store, deps) {
   function deleteRecoverySnapshot(id) {
     const r = deps.storage.deleteSessionSnapshot(id);
     const token = loadSyncToken(tokenStore);
-    if (r?.ok && token && deps.network?.deleteSyncSnapshot) {
+    if (r?.ok && (token || sessionSyncAuthorized) && deps.network?.deleteSyncSnapshot) {
       void flushDeletedSnapshot(id, token);
     }
     return r;

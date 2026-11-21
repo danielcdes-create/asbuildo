@@ -282,18 +282,25 @@ function elevationHtml(ctx, wall) {
       measureFieldsHtml(ctx, wallMeasureIds) +
       '</div>'
     : '';
+  const elevTip = model.items.length
+    ? infoTipPair(
+        'info-pro-elev-' + wall.order,
+        'Ajuda: Elevação da Parede ' + wall.order,
+        'Toque no número de um elemento no desenho para abrir sua coleta.'
+      )
+    : null;
   return (
     '<div class="pro-elevation-preview" aria-label="Elevação da Parede ' +
     wall.order +
-    '"><div class="pro-elevation-heading">Parede ' +
+    '"><div class="heading-with-info pro-elevation-heading"><span>Parede ' +
     wall.order +
-    ' · vista de frente</div>' +
+    ' · vista de frente</span>' +
+    (elevTip ? elevTip.btn : '') +
+    '</div>' +
+    (elevTip ? elevTip.panel : '') +
     svg +
     ceilingDropSummaryHtml(ctx, wall, model) +
     sharedWallHtml(ctx, wall) +
-    (model.items.length
-      ? '<p class="pro-elevation-help">Toque no número de um elemento para abrir sua coleta.</p>'
-      : '') +
     (pending
       ? '<div class="pro-elevation-pending"><strong>Elementos com medidas pendentes</strong><div>' +
         model.items
@@ -327,11 +334,11 @@ function elevationHtml(ctx, wall) {
  * @param {ProGuideViewCtx} ctx
  * @param {import('../domain/proSequence.js').ProWallItem} wall
  */
-function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisplay, hint) {
+function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisplay, _hint) {
   const { escapeHtml } = ctx;
   const enabled = detail === 'height' ? Boolean(wall.heightMeasureId) : Boolean(wall[detail]);
   if (!enabled) {
-    return `<button type="button" class="pro-chip-add" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}" title="${escapeHtml(hint)}">+ ${escapeHtml(addLabel)}</button>`;
+    return `<button type="button" class="pro-chip-add" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}">+ ${escapeHtml(addLabel)}</button>`;
   }
   const ids = wallDetailMeasureIds(wall, detail);
   const fields = measureFieldsHtml(ctx, ids);
@@ -393,6 +400,14 @@ function wallExtrasHtml(ctx, wall) {
   ].join('');
 }
 
+function wallExtrasHelpPair(panelId) {
+  return infoTipPair(
+    panelId,
+    'Ajuda: detalhes desta parede',
+    'Adicione só o que existir nesta parede e confira o desenho depois de medir: <strong>Pé-direito</strong> (altura só desta face, se diferir do padrão); <strong>Rebaixo</strong> (8 medidas de início, fim, queda, profundidade e cantos); <strong>Rodapé</strong> (só se esta parede tiver); <strong>Prumo</strong> (se a parede inclina).'
+  );
+}
+
 /**
  * @param {ProGuideViewCtx} ctx
  * @param {import('../domain/proSequence.js').ProWallItem} wall
@@ -403,6 +418,7 @@ function renderWallRow(ctx, wall, isLast, openings = []) {
   const lengthMm = session.measures[wall.lengthMeasureId]?.asBuiltMm ?? null;
   const turnText = cornerText(wall.turnDeg, wall.turnDirection);
   const extras = wallExtrasHtml(ctx, wall);
+  const extrasTip = wallExtrasHelpPair(`info-pro-wall-extras-${wall.order}`);
   const openingAdds = OPENING_TYPES.map(
     (typeId) =>
       `<button type="button" class="pro-chip-add" data-opening-on-wall="${typeId}" data-wall-id="${escapeHtml(wall.id)}">+ ${escapeHtml(OPENING_TYPE_LABEL[typeId])}</button>`
@@ -421,6 +437,8 @@ function renderWallRow(ctx, wall, isLast, openings = []) {
       </summary>
       <div class="pro-item-body">
         ${elevationHtml(ctx, wall)}
+        <div class="label-with-info"><span>Detalhes e elementos</span>${extrasTip.btn}</div>
+        ${extrasTip.panel}
         <div class="pro-item-extras">${extras}${openingAdds}${technicalPickerHtml(wall.id)}</div>
         ${nestedOpenings}
         <div class="pro-item-actions">
@@ -467,6 +485,13 @@ function renderOpeningRow(ctx, opening, hostWall, isLast) {
         .join(' · ')
     : dimsText;
   const endBit = endOffsetMm != null ? ` · ${escapeHtml(fmt(endOffsetMm))} até o outro canto` : '';
+  const legacySinkTip = opening.sinkAssembly
+    ? infoTipPair(
+        `info-legacy-sink-${escapeHtml(opening.id)}`,
+        'Ajuda: medições anteriores da pia',
+        'As medidas abaixo pertencem à coleta simples anterior. A coleta detalhada identifica cada componente separadamente.'
+      )
+    : null;
   return `<li>
     <details class="pro-item pro-item-opening" data-item-id="${escapeHtml(opening.id)}" ${isLast || opening.sinkAssembly ? 'open' : ''}>
       <summary class="pro-item-summary">
@@ -476,7 +501,7 @@ function renderOpeningRow(ctx, opening, hostWall, isLast) {
       </summary>
       <div class="pro-item-body">
         ${sinkAssemblyHtml(ctx, opening)}
-        ${opening.sinkAssembly ? '<details><summary>Medições anteriores da pia (registro preservado)</summary><p>As medidas abaixo pertencem à coleta simples anterior. A coleta detalhada identifica cada componente separadamente.</p>' : ''}
+        ${opening.sinkAssembly && legacySinkTip ? `<details><summary>Medições anteriores da pia (registro preservado)</summary><div class="label-with-info"><span>Registro simples</span>${legacySinkTip.btn}</div>${legacySinkTip.panel}` : ''}
         ${opening.sinkAssembly ? '' : wallPositionCardHtml(ctx, opening.id)}
         ${opening.sinkAssembly ? '' : '<button type="button" class="pro-chip-edit" data-element-size="' + escapeHtml(opening.id) + '">Medir tamanho / profundidade da peça</button>'}
         ${opening.sinkAssembly ? (dimsText ? '<p>' + escapeHtml(dimsText) + '</p>' : '<p>Sem medidas anteriores.</p>') : measureFieldsHtml(ctx, Object.values(opening.dimMeasureIds))}
@@ -603,6 +628,7 @@ function renderTurnPicker(ctx, wallItemId) {
     wall && wall.kind === 'wall' ? wall : undefined
   );
   const extras = wallForElev ? wallExtrasHtml(ctx, wallForElev) : '';
+  const turnExtrasTip = wallExtrasHelpPair(`info-pro-turn-extras-${escapeHtml(wallItemId)}`);
   const turnTip = infoTipPair(
     'info-pro-turn',
     'Ajuda: esquerda, direita e ambiente aberto',
@@ -622,8 +648,11 @@ function renderTurnPicker(ctx, wallItemId) {
     </nav>
     <details class="pro-location"><summary>Ver localização na planta</summary><div class="pro-plan-preview">${planSvg(ctx, 320, 220)}</div></details>
     ${wallForElev ? elevationHtml(ctx, wallForElev) : ''}
-    <details class="context-help"><summary>ⓘ O que cadastrar nesta parede</summary><p class="pro-wall-extras-hint">Adicione só o que existir nesta parede. Confira o desenho depois de medir.</p></details>
-    <h5 id="pro-wall-details" class="pro-picker-sub pro-nav-target" tabindex="-1">Nesta parede, ligue só o que existir:</h5>
+    <div class="heading-with-info">
+      <h5 id="pro-wall-details" class="pro-picker-sub pro-nav-target" tabindex="-1">Nesta parede, ligue só o que existir:</h5>
+      ${turnExtrasTip.btn}
+    </div>
+    ${turnExtrasTip.panel}
     <div class="pro-item-extras">${extras}</div>
     <h5 id="pro-wall-elements" class="pro-picker-sub pro-nav-target" tabindex="-1">Adicionar elemento nesta parede</h5>
     <ul class="pro-wall-openings">${openingsHere.map((o) => renderOpeningRow(ctx, o, wallForElev, false)).join('')}</ul>
@@ -817,7 +846,7 @@ function renderMain(ctx) {
   ${sharedSurfacesHtml(ctx)}
   <details id="pro-room-summary" class="pro-room-summary context-help"><summary>Resumo do ambiente</summary>${countLineHtml(ctx)}${defaultCeilingHeightHtml(ctx)}</details>
   <div class="heading-with-info">
-    <h3 class="pro-section-heading">Percurso</h3>
+    <h3 id="pro-percurso-heading" class="pro-section-heading" tabindex="-1">Percurso</h3>
     ${pathTip.btn}
   </div>
   ${pathTip.panel}
@@ -1117,11 +1146,11 @@ function measureFieldsHtml(ctx, ids) {
 function journeyHtml(ctx) {
   const finished = ctx.session.proSequenceClosed || ctx.session.proSequenceOpen;
   return (
-    '<nav class="pro-journey" aria-label="Etapas do levantamento"><span>1 · Referência do ambiente</span><span' +
+    '<nav class="pro-journey" aria-label="Etapas do levantamento"><button type="button" class="pro-journey-step" data-pro-jump="pro-room-summary">1 · Referência do ambiente</button><button type="button" class="pro-journey-step" data-pro-jump="pro-percurso-heading"' +
     (!finished ? ' aria-current="step"' : '') +
-    '>2 · Paredes e elementos</span><span' +
+    '>2 · Paredes e elementos</button><button type="button" class="pro-journey-step" data-pro-jump="pro-handoff-heading"' +
     (finished ? ' aria-current="step"' : '') +
-    '>3 · Conferir e preparar entrega</span></nav>'
+    '>3 · Conferir e preparar entrega</button></nav>'
   );
 }
 
@@ -1156,12 +1185,19 @@ function handoffHtml(ctx) {
         '</button></li>'
     )
     .join('');
-  return (
-    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><h3 id="pro-handoff-heading">Conferência</h3><details id="pro-handoff-help" class="context-help"><summary>O que conferir antes de entregar</summary><p>' +
+  const handoffTip = infoTipPair(
+    'pro-handoff-help',
+    'O que conferir antes de entregar',
     (finished ? 'Percurso encerrado.' : 'Ainda falta encerrar o percurso como fechado ou aberto.') +
-    ' ' +
-    pending.length +
-    ' medida(s) para conferir.</p><p>O progresso considera as medidas cadastradas. Confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.</p></details>' +
+      ' ' +
+      pending.length +
+      ' medida(s) para conferir. O progresso considera as medidas cadastradas; confira também se todos os elementos do ambiente foram incluídos e revise os avisos nos desenhos.'
+  );
+  return (
+    '<section class="pro-handoff" aria-labelledby="pro-handoff-heading"><div class="heading-with-info"><h3 id="pro-handoff-heading" tabindex="-1">Conferência</h3>' +
+    handoffTip.btn +
+    '</div>' +
+    handoffTip.panel +
     '<div class="pro-collection-progress"><label for="pro-measure-progress">' +
     completed +
     ' de ' +
@@ -1191,7 +1227,7 @@ function handoffHtml(ctx) {
         ')</summary><ul class="pro-pending-list">' +
         list +
         '</ul></details>'
-      : '<p>As medidas cadastradas estão preenchidas. Confira se todos os elementos existentes foram incluídos.</p>') +
+      : '') +
     '<button type="button" class="' +
     (next ? 'secondary' : '') +
     '" data-pro-review>Revisar desenhos e preparar as-built</button></section>'

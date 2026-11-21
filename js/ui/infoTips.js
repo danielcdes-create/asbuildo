@@ -21,6 +21,54 @@ function cssEscape(value) {
   return str.replace(/["\\]/g, '\\$&');
 }
 
+function closePanelAndResetButtons(panel, doc) {
+  panel.classList.add('hidden');
+  panel.setAttribute('hidden', '');
+  const pid = panel.id;
+  if (pid && typeof doc?.querySelectorAll === 'function') {
+    doc
+      .querySelectorAll(`.info-tip-btn[aria-controls="${cssEscape(pid)}"]`)
+      .forEach((b) => b.setAttribute('aria-expanded', 'false'));
+  }
+  const wrap = panel.closest?.(
+    '.heading-with-info, .label-with-info, .module-qty-head, .module-check, .module-check-panels'
+  );
+  wrap?.querySelectorAll?.('.info-tip-btn')?.forEach((b) => {
+    const ctrl = b.getAttribute('aria-controls');
+    if (!ctrl || ctrl === pid) b.setAttribute('aria-expanded', 'false');
+  });
+  const modRow = panel.closest?.('.module-check');
+  if (modRow) {
+    const anyOpen = [...modRow.querySelectorAll('.info-tip-panel')].some(
+      (p) => !p.classList.contains('hidden') && !p.hasAttribute('hidden')
+    );
+    if (!anyOpen) modRow.classList.remove('module-check--info-open');
+  }
+}
+
+/**
+ * Fecha todos os painéis `.info-tip-panel` abertos, exceto `exceptPanel` (se informado).
+ * @param {ParentNode} scopeRoot
+ * @param {Element|null} [exceptPanel]
+ * @param {Document} [doc]
+ * @param {Node|null} [clickTarget]
+ */
+export function closeOpenInfoTips(
+  scopeRoot,
+  exceptPanel = null,
+  doc = document,
+  clickTarget = null
+) {
+  if (!scopeRoot || typeof scopeRoot.querySelectorAll !== 'function') return;
+  scopeRoot.querySelectorAll('.info-tip-panel').forEach((p) => {
+    if (p === exceptPanel) return;
+    if (p.classList.contains('hidden') && p.hasAttribute('hidden')) return;
+    const keepGroup = clickTarget ? p.closest?.('#step-attachments-wrap') : null;
+    if (keepGroup && keepGroup.contains?.(clickTarget)) return;
+    closePanelAndResetButtons(p, doc);
+  });
+}
+
 /**
  * @param {HTMLElement|Document} [root]
  */
@@ -33,9 +81,14 @@ export function wireInfoTips(root = document) {
   );
 
   root.addEventListener('click', (ev) => {
-    const t = /** @type {HTMLElement} */ (ev.target);
+    const t = /** @type {HTMLElement|null} */ (ev.target);
     const btn = t?.closest?.('.info-tip-btn');
-    if (!btn || !(btn instanceof HTMLElement)) return;
+    if (!btn || !(btn instanceof HTMLElement)) {
+      if (!t?.closest?.('.info-tip-panel')) {
+        closeOpenInfoTips(root, null, doc, t);
+      }
+      return;
+    }
     if (root !== doc && root instanceof HTMLElement && !root.contains(btn)) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -51,53 +104,25 @@ export function wireInfoTips(root = document) {
     if (!panel) return;
     const willOpen = panel.classList.contains('hidden') || panel.hasAttribute('hidden');
 
-    const moduleRow = btn.closest('.module-check');
-    if (willOpen && moduleRow) {
-      moduleRow.querySelectorAll('.info-tip-panel').forEach((p) => {
-        if (p === panel) return;
-        p.classList.add('hidden');
-        p.setAttribute('hidden', '');
-        const pid = p.id;
-        if (!pid) return;
-        moduleRow
-          .querySelectorAll(`.info-tip-btn[aria-controls="${cssEscape(pid)}"]`)
-          .forEach((b) => b.setAttribute('aria-expanded', 'false'));
-      });
-      moduleRow.classList.add('module-check--info-open');
-    } else if (!willOpen && moduleRow) {
-      const stillOpen = [...moduleRow.querySelectorAll('.info-tip-panel')].some(
-        (p) => p !== panel && !p.classList.contains('hidden')
-      );
-      if (!stillOpen) moduleRow.classList.remove('module-check--info-open');
+    if (willOpen) {
+      closeOpenInfoTips(doc || root, panel, doc);
+      if (root !== doc) closeOpenInfoTips(root, panel, doc);
+      panel.classList.remove('hidden');
+      panel.removeAttribute('hidden');
+      btn.setAttribute('aria-expanded', 'true');
+      const moduleRow = btn.closest('.module-check');
+      if (moduleRow) moduleRow.classList.add('module-check--info-open');
+    } else {
+      closePanelAndResetButtons(panel, doc);
+      btn.setAttribute('aria-expanded', 'false');
     }
-
-    panel.classList.toggle('hidden', !willOpen);
-    if (willOpen) panel.removeAttribute('hidden');
-    else {
-      panel.setAttribute('hidden', '');
-      if (moduleRow) {
-        const any = [...moduleRow.querySelectorAll('.info-tip-panel')].some(
-          (p) => !p.classList.contains('hidden')
-        );
-        if (!any) moduleRow.classList.remove('module-check--info-open');
-      }
-    }
-    btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
   });
 
   if (doc && typeof doc.addEventListener === 'function' && !wiredDocs.has(doc)) {
     wiredDocs.add(doc);
     doc.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Escape') return;
-      doc.querySelectorAll('.info-tip-panel:not(.hidden)').forEach((panel) => {
-        panel.classList.add('hidden');
-        panel.setAttribute('hidden', '');
-        const id = panel.id;
-        if (!id) return;
-        doc
-          .querySelectorAll(`.info-tip-btn[aria-controls="${cssEscape(id)}"]`)
-          .forEach((b) => b.setAttribute('aria-expanded', 'false'));
-      });
+      closeOpenInfoTips(doc, null, doc);
     });
   }
 }

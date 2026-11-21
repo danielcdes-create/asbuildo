@@ -23,8 +23,8 @@ const PNG_DATA_URL = `data:image/png;base64,${PNG_BASE64}`;
 const BASE_CONFIG = {
   apiKey: 'test-key',
   baseUrl: 'https://api.x.ai/v1',
-  chatModel: 'grok-4-fast',
-  imageModel: 'grok-imagine-image',
+  chatModel: 'grok-4.7',
+  imageModel: 'grok-imagine-image-2.0',
   configured: true,
   schemaVersion: 1,
   customBaseUrl: false,
@@ -161,11 +161,15 @@ describe('parseImageEditResponse', () => {
 
 describe('clarifyPhotoToLineDrawing — fallback triplo de endpoint', () => {
   it('1ª tentativa (images/edits) funciona direto', async () => {
-    const fetchImpl = async () =>
-      jsonResponse(200, { data: [{ b64_json: PNG_BASE64, mime_type: 'image/png' }] });
+    let sentBody = null;
+    const fetchImpl = async (_url, init) => {
+      sentBody = JSON.parse(String(init?.body || '{}'));
+      return jsonResponse(200, { data: [{ b64_json: PNG_BASE64, mime_type: 'image/png' }] });
+    };
     const r = await clarifyPhotoToLineDrawing(PNG_DATA_URL, { config: BASE_CONFIG, fetchImpl });
     assert.equal(r.dataUrl, PNG_DATA_URL);
     assert.equal(r.model, BASE_CONFIG.imageModel);
+    assert.deepEqual(sentBody?.image, { url: PNG_DATA_URL, type: 'image_url' });
   });
 
   it('1ª falha, 2ª (bodyAlt) funciona', async () => {
@@ -222,19 +226,32 @@ describe('clarifyPhotoToLineDrawing — fallback triplo de endpoint', () => {
 });
 
 describe('analyzeLineDrawingsForScope', () => {
-  it('sucesso: extrai e normaliza o JSON do texto da resposta', async () => {
-    const fetchImpl = async () =>
-      jsonResponse(200, {
-        choices: [
+  it('sucesso: usa /responses com reasoning.effort="low" e extrai output_text', async () => {
+    let calledUrl = '';
+    let sentBody = null;
+    const fetchImpl = async (url, init) => {
+      calledUrl = String(url);
+      sentBody = JSON.parse(String(init?.body || '{}'));
+      return jsonResponse(200, {
+        status: 'completed',
+        output: [
           {
-            message: {
-              content:
-                '{"summary":"Cozinha ampla","confidence":0.7,"elements":{"door":{"present":true,"count":1,"notes":""}},"omitModules":[],"suggestedProfileId":null}',
-            },
+            type: 'message',
+            content: [
+              {
+                type: 'output_text',
+                text: '{"summary":"Cozinha ampla","confidence":0.7,"elements":{"door":{"present":true,"count":1,"notes":""}},"omitModules":[],"suggestedProfileId":null}',
+              },
+            ],
           },
         ],
       });
+    };
     const r = await analyzeLineDrawingsForScope([PNG_DATA_URL], { config: BASE_CONFIG, fetchImpl });
+    assert.equal(calledUrl, 'https://api.x.ai/v1/responses');
+    assert.deepEqual(sentBody?.reasoning, { effort: 'low' });
+    assert.equal(sentBody?.store, false);
+    assert.equal(sentBody?.text?.format?.type, 'json_schema');
     assert.equal(r.analysis.summary, 'Cozinha ampla');
     assert.equal(r.analysis.elements.door.present, true);
     assert.equal(r.model, BASE_CONFIG.chatModel);
@@ -362,5 +379,40 @@ describe('runPhotoScopePipeline', () => {
     assert.equal(r.ok, false);
     assert.match(r.error, /chat indisponível/);
     assert.equal(r.clarified.length, 1);
+  });
+
+  it('privacyAiController não grava foto original de fallback (c.error) em clarifiedPhotos', async () => {
+    const { createAppStore } = await import('../js/app/store.js');
+    const { createSession, addWidePhoto } = await import('../js/domain/session.js');
+    const { createPrivacyAiController } =
+      await import('../js/app/controllers/privacyAiController.js');
+    let session = createSession();
+    const added = addWidePhoto(session, { dataUrl: PNG_DATA_URL, fileName: 'orig.png' });
+    assert.equal(added.ok, true);
+    session = added.session;
+    const store = createAppStore({ session });
+    const mem = new Map();
+    const ls = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+    };
+    const ctl = createPrivacyAiController(store, {
+      localStorage: /** @type {any} */ (ls),
+      confirm: () => true,
+      persist: () => ({ ok: true }),
+      network: /** @type {any} */ ({
+        fetchAiPipeline: async () =>
+          jsonResponse(502, {
+            ok: false,
+            error: 'credits exhausted',
+            clarified: [{ sourceIndex: 0, dataUrl: PNG_DATA_URL, url: null, error: 'HTTP 403' }],
+            analysis: null,
+          }),
+      }),
+    });
+    const res = await ctl.onAiPipeline();
+    assert.equal(res.ok, false);
+    assert.equal(store.getState().session.clarifiedPhotos.length, 0);
   });
 });

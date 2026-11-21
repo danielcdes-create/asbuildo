@@ -49,8 +49,11 @@ const lines = [
 for (const k of keys) {
   if (parsed[k]) lines.push(`${k}=${parsed[k]}`);
 }
+if (!parsed.XAI_MODEL) {
+  lines.push('XAI_MODEL=grok-4.7');
+}
 if (!parsed.XAI_IMAGE_MODEL) {
-  lines.push('XAI_IMAGE_MODEL=grok-imagine-image');
+  lines.push('XAI_IMAGE_MODEL=grok-imagine-image-2.0');
 }
 if (!parsed.XAI_API_KEY && !parsed.GROK_API_KEY) {
   console.error(`[asbuildo] ${src} não tem XAI_API_KEY.`);

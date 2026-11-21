@@ -1,5 +1,6 @@
 import { drawingLegendHtml } from './drawingLegend.js';
-import { systemText } from '../domain/uiSystemText.js';
+import { infoTipPair } from './infoTips.js';
+import { systemText, uiText } from '../domain/uiSystemText.js';
 import { isFocusedProject } from '../domain/surveyProjects.js';
 import { buildSpatialElements } from '../domain/spatialElements.js';
 /**
@@ -213,6 +214,7 @@ export function renderProElevationsPanel(el, session) {
   const proWalls = isFocusedProject(session)
     ? []
     : (session.proSequence || []).filter((it) => it.kind === 'wall');
+  const loc = session.settings?.locale;
   if (proWalls.length) {
     const walk = walkProSequence(session);
     const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
@@ -227,9 +229,20 @@ export function renderProElevationsPanel(el, session) {
         return `Parede ${w.order}: ${heightTxt} (${origin})${freeTxt}`;
       })
       .join(' · ');
-    const originBlock = `<p class="help-rule" data-envelope-origin="1">${originLines}</p>`;
+    const originTip = infoTipPair(
+      'info-review-envelope-origin',
+      uiText('Ajuda: origem do pé-direito', 'Help: ceiling height source', loc),
+      `<span data-envelope-origin="1">${escapeHtml(originLines)}</span>`
+    );
+    const originBlock = `<div class="label-with-info"><span>${escapeHtml(uiText('Origem das alturas', 'Height sources', loc))}</span>${originTip.btn}</div>${originTip.panel}`;
     if (!withHeight.length) {
-      el.innerHTML = `${originBlock}<p class="alert warn">Vista frontal indisponível: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.</p>`;
+      el.innerHTML = `${originBlock}<p class="alert warn">${escapeHtml(
+        uiText(
+          `Vista frontal indisponível: falta o pé-direito padrão do ambiente (ou um pé-direito próprio por parede). Meça no guia para gerar ${proWalls.length === 1 ? 'a elevação' : `as ${proWalls.length} elevações`}.`,
+          `Front elevation unavailable: missing room default ceiling height (or wall-specific height). Measure it in the guide to render ${proWalls.length === 1 ? 'the elevation' : `all ${proWalls.length} elevations`}.`,
+          loc
+        )
+      )}</p>`;
       return;
     }
     const svgs = withHeight
@@ -239,9 +252,13 @@ export function renderProElevationsPanel(el, session) {
       )
       .join('');
     const missingLine = withoutHeight.length
-      ? `<p class="help-rule">Sem elevação ainda: ${withoutHeight
-          .map((w) => `Parede ${w.order}`)
-          .join(', ')} (falta pé-direito — nem próprio, nem o padrão do ambiente).</p>`
+      ? `<p class="help-rule">${escapeHtml(
+          uiText(
+            `Sem elevação ainda: ${withoutHeight.map((w) => `Parede ${w.order}`).join(', ')} (falta pé-direito).`,
+            `Elevation pending: ${withoutHeight.map((w) => `Wall ${w.order}`).join(', ')} (missing ceiling height).`,
+            loc
+          )
+        )}</p>`
       : '';
     el.innerHTML = `${originBlock}<div class="pro-elevations-grid">${svgs}</div>${missingLine}`;
     return;
@@ -271,8 +288,19 @@ export function renderProElevationsPanel(el, session) {
         `<div class="pro-elevation-card">${generateCatalogWallElevationSvg(slot, heightMm, { theme })}</div>`
     )
     .join('');
+  const unplacedTip = infoTipPair(
+    'info-catalog-unplaced',
+    uiText('Ajuda: vãos na vista frontal', 'Help: openings in front view', loc),
+    `<span data-catalog-opening-unplaced="1">${escapeHtml(
+      uiText(
+        'Porta e janela não entram neste desenho: um vão sem parede hospedeira não fica posicionado.',
+        'Doors and windows are omitted here: an opening without a host wall is not positioned.',
+        loc
+      )
+    )}</span>`
+  );
   el.innerHTML = `<div class="pro-elevations-grid">${svgs}</div>
-    <p class="help-rule" data-catalog-opening-unplaced="1">Porta e janela não entram neste desenho: um vão sem parede hospedeira não fica posicionado.</p>`;
+    <div class="label-with-info" style="margin-top:0.35rem"><span>${escapeHtml(uiText('Sobre vãos nesta vista', 'About openings in this view', loc))}</span>${unplacedTip.btn}</div>${unplacedTip.panel}`;
 }
 
 /**
@@ -286,6 +314,7 @@ export function renderProfileElevationsPanel(el, session) {
   el.classList.remove('hidden');
   el.removeAttribute?.('hidden');
   const theme = currentSvgTheme();
+  const loc = session.settings?.locale;
   const proWalls = isFocusedProject(session)
     ? []
     : (session.proSequence || []).filter((it) => it.kind === 'wall');
@@ -293,7 +322,13 @@ export function renderProfileElevationsPanel(el, session) {
     const walk = walkProSequence(session);
     const withHeight = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
     if (!withHeight.length) {
-      el.innerHTML = `<p class="alert warn">Vista de perfil indisponível: falta o pé-direito da parede ou o padrão do ambiente.</p>`;
+      el.innerHTML = `<p class="alert warn">${escapeHtml(
+        uiText(
+          'Vista de perfil indisponível: falta o pé-direito da parede ou o padrão do ambiente.',
+          'Profile view unavailable: missing wall ceiling height or room default.',
+          loc
+        )
+      )}</p>`;
       return;
     }
     const svgs = withHeight

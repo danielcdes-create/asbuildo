@@ -10,7 +10,7 @@ import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/s
 
 const DEFAULT_META_TIMEOUT_MS = 15000;
 const DEFAULT_DATA_TIMEOUT_MS = 60000;
-const DEFAULT_AI_TIMEOUT_MS = 95000;
+const DEFAULT_AI_TIMEOUT_MS = 180000;
 
 /**
  * @param {Response} response
@@ -65,9 +65,35 @@ export function createNetworkAdapter(deps = {}) {
     return headers;
   }
 
+  /**
+   * Quando não há token manual (ex.: PWA instalado no Tailscale com shell em
+   * cache offline), renova o cookie `asbuildo_ai_session` uma vez em 401.
+   * @param {() => Promise<Response>} sendFn
+   * @param {string} [token]
+   * @returns {Promise<Response>}
+   */
+  async function withSessionCookieRefresh(sendFn, token) {
+    const first = await sendFn();
+    if (first.status !== 401 || String(token || '').trim()) return first;
+    try {
+      const refreshed = await fetchWithTimeout('/api/session', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(''),
+      });
+      return refreshed.ok ? sendFn() : first;
+    } catch {
+      return first;
+    }
+  }
+
   const media = getDefaultMeasurementMediaAdapter();
   const photoTransfer = createMeasurementPhotoTransfer({
-    fetchFn: (url, init) => fetchWithTimeout(url, init, DEFAULT_DATA_TIMEOUT_MS),
+    fetchFn: (url, init) =>
+      withSessionCookieRefresh(
+        () => fetchWithTimeout(url, init, DEFAULT_DATA_TIMEOUT_MS),
+        /** @type {Record<string, string>|undefined} */ (init?.headers)?.['X-Asbuildo-Sync-Token']
+      ),
     headers: syncHeaders,
     media,
   });
@@ -198,22 +224,30 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     fetchSyncStatus: (token) =>
-      fetchWithTimeout('/api/sync/status', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout('/api/sync/status', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: syncHeaders(token),
+          }),
+        token
+      ),
 
     /**
      * @param {string} token
      * @returns {Promise<Response>}
      */
     fetchSyncLibrary: (token) =>
-      fetchWithTimeout('/api/sync/library', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout('/api/sync/library', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: syncHeaders(token),
+          }),
+        token
+      ),
 
     /**
      * @param {string} id
@@ -222,14 +256,18 @@ export function createNetworkAdapter(deps = {}) {
      */
     fetchSyncSession: async (id, opts) => {
       const q = opts.includePhoto ? '?includePhoto=1' : '';
-      const response = await fetchWithTimeout(
-        `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
-        {
-          credentials: 'same-origin',
-          cache: 'no-store',
-          headers: syncHeaders(opts.token),
-        },
-        DEFAULT_DATA_TIMEOUT_MS
+      const response = await withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
+            {
+              credentials: 'same-origin',
+              cache: 'no-store',
+              headers: syncHeaders(opts.token),
+            },
+            DEFAULT_DATA_TIMEOUT_MS
+          ),
+        opts.token
       );
       if (response.ok) {
         const body = await readJsonSafe(response.clone());
@@ -284,15 +322,19 @@ export function createNetworkAdapter(deps = {}) {
       };
       const q = opts.includePhoto ? '?includePhoto=1' : '';
       const send = (payload) =>
-        fetchWithTimeout(
-          `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
-          {
-            method: 'PUT',
-            credentials: 'same-origin',
-            headers: { ...syncHeaders(opts.token), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...payload, session: sessionForPhotoSync(payload.session) }),
-          },
-          DEFAULT_DATA_TIMEOUT_MS
+        withSessionCookieRefresh(
+          () =>
+            fetchWithTimeout(
+              `/api/sync/sessions/${encodeURIComponent(id)}${q}`,
+              {
+                method: 'PUT',
+                credentials: 'same-origin',
+                headers: { ...syncHeaders(opts.token), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...payload, session: sessionForPhotoSync(payload.session) }),
+              },
+              DEFAULT_DATA_TIMEOUT_MS
+            ),
+          opts.token
         );
       let response = await send(body),
         reconciledSession = null;
@@ -401,22 +443,30 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     deleteSyncSession: (id, opts) =>
-      fetchWithTimeout(`/api/sync/sessions/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: syncHeaders(opts.token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(`/api/sync/sessions/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: syncHeaders(opts.token),
+          }),
+        opts.token
+      ),
 
     /**
      * @param {string} token
      * @returns {Promise<Response>}
      */
     fetchSyncSnapshots: (token) =>
-      fetchWithTimeout('/api/sync/snapshots', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout('/api/sync/snapshots', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: syncHeaders(token),
+          }),
+        token
+      ),
 
     /**
      * @param {string} id
@@ -425,29 +475,33 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     putSyncSnapshot: (id, body, opts) =>
-      fetchWithTimeout(
-        `/api/sync/snapshots/${encodeURIComponent(id)}`,
-        {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: {
-            ...syncHeaders(opts.token),
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            ...body,
-            ...(body.session ? { session: sessionForPhotoSync(body.session) } : {}),
-            ...(body.snapshot?.session
-              ? {
-                  snapshot: {
-                    ...body.snapshot,
-                    session: sessionForPhotoSync(body.snapshot.session),
-                  },
-                }
-              : {}),
-          }),
-        },
-        DEFAULT_DATA_TIMEOUT_MS
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            `/api/sync/snapshots/${encodeURIComponent(id)}`,
+            {
+              method: 'PUT',
+              credentials: 'same-origin',
+              headers: {
+                ...syncHeaders(opts.token),
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                ...body,
+                ...(body.session ? { session: sessionForPhotoSync(body.session) } : {}),
+                ...(body.snapshot?.session
+                  ? {
+                      snapshot: {
+                        ...body.snapshot,
+                        session: sessionForPhotoSync(body.snapshot.session),
+                      },
+                    }
+                  : {}),
+              }),
+            },
+            DEFAULT_DATA_TIMEOUT_MS
+          ),
+        opts.token
       ),
 
     /**
@@ -456,22 +510,30 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     deleteSyncSnapshot: (id, opts) =>
-      fetchWithTimeout(`/api/sync/snapshots/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'same-origin',
-        headers: syncHeaders(opts.token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(`/api/sync/snapshots/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: syncHeaders(opts.token),
+          }),
+        opts.token
+      ),
 
     /**
      * @param {string} token
      * @returns {Promise<Response>}
      */
     fetchSyncCatalog: (token) =>
-      fetchWithTimeout('/api/sync/catalog', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(token),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout('/api/sync/catalog', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: syncHeaders(token),
+          }),
+        token
+      ),
 
     /**
      * @param {object} body
@@ -479,14 +541,18 @@ export function createNetworkAdapter(deps = {}) {
      * @returns {Promise<Response>}
      */
     putSyncCatalog: (body, opts) =>
-      fetchWithTimeout('/api/sync/catalog', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: {
-          ...syncHeaders(opts.token),
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(body),
-      }),
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout('/api/sync/catalog', {
+            method: 'PUT',
+            credentials: 'same-origin',
+            headers: {
+              ...syncHeaders(opts.token),
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          }),
+        opts.token
+      ),
   };
 }

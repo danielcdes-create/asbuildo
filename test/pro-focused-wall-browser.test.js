@@ -155,11 +155,16 @@ test('Professional single wall: collect, switch siblings, reload and review on m
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
     );
+    assert.equal(await page.locator('#info-focused-wall').isVisible(), false);
+    await page.locator('#pro-focused-wall .info-tip-btn').click();
+    assert.equal(await page.locator('#info-focused-wall').isVisible(), true);
+    await page.locator('#pro-focused-wall .info-tip-btn').click();
+    assert.equal(await page.locator('#info-focused-wall').isVisible(), false);
     assert.deepEqual(
       await page
         .locator('#pro-focused-wall')
         .evaluate((wall) =>
-          [...wall.querySelectorAll('button, summary, strong, span')]
+          [...wall.querySelectorAll('button:not(.info-tip-btn), summary, strong, span')]
             .filter((element) => element.scrollWidth > element.clientWidth + 2)
             .map((element) => element.textContent)
         ),

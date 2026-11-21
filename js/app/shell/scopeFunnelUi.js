@@ -49,8 +49,20 @@ export function createScopeFunnelUi(api) {
   }
 
   function paintAuthor(name) {
+    const shown = String(name || '').trim();
     const el = $('scope-author-name');
-    if (el) el.textContent = authorLabel(name);
+    if (el) el.textContent = authorLabel(shown);
+    const editBtn = $('btn-edit-author');
+    if (editBtn) {
+      const loc = locale();
+      editBtn.textContent = shown
+        ? loc === 'en-US'
+          ? 'Edit'
+          : 'Editar'
+        : loc === 'en-US'
+          ? 'Set'
+          : 'Definir';
+    }
   }
 
   /**
@@ -230,6 +242,13 @@ export function createScopeFunnelUi(api) {
     $('work-floor')?.addEventListener('change', () => {
       const floor = /** @type {HTMLSelectElement|null} */ ($('work-floor'))?.value || '';
       syncFinishedFloorThickness(floor);
+    });
+    $('btn-edit-author')?.addEventListener('click', () => {
+      const details = /** @type {HTMLDetailsElement|null} */ ($('intake-adjust-later'));
+      if (details) details.open = true;
+      const surveyor = /** @type {HTMLInputElement|null} */ ($('surveyor'));
+      surveyor?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      surveyor?.focus();
     });
     $('btn-scope-adjust')?.addEventListener('click', () => {
       const details = /** @type {HTMLDetailsElement|null} */ ($('intake-adjust-later'));

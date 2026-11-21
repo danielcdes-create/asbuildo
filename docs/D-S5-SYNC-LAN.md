@@ -46,7 +46,11 @@ flowchart LR
 
 - Default: `HOST=127.0.0.1` + rejeitar remote não-loopback.
 - Bind `0.0.0.0` se **`ALLOW_LAN=1` ou** token de sync ≥ 16.
-- `/api/sync/*`: `Authorization: Bearer <token>` ou `X-Asbuildo-Sync-Token` (timing-safe). Sem token no servidor: `GET /api/sync/status` → 200 `{ syncEnabled: false }`; outras rotas → 503. Token errado → 401.
+- `/api/sync/*`: aceita:
+  1. `Authorization: Bearer <token>` ou `X-Asbuildo-Sync-Token` (timing-safe);
+  2. Identidade **Tailscale Serve** verificada pelo `tailscaled` local (`Tailscale-User-Login` em socket loopback + `Host: *.ts.net`, bloqueando `Tailscale-Funnel-Request`);
+  3. Em modo confiável (`ASBUILDO_ALLOW_LAN=1`), sessão same-origin autenticada por cookie `HttpOnly; SameSite=Strict` (com renovação transparente via `/api/session` quando o PWA abre do cache offline).
+  Sem token configurado no servidor: `GET /api/sync/status` → 200 `{ syncEnabled: false }`; outras rotas → 503. Não autorizado → 401.
 - Token-only: estáticos + `/api/health` + `/api/sync/*` na LAN; `/api/ai/*` e `/api/session` **403** de non-loopback.
 - `ALLOW_LAN=1`: também `/api/ai/*` e `/api/session` na LAN (decisão 2026-08-01). A chave xAI não sai do servidor.
 - PUT: ID da URL tem de bater com `session.id`; body cap 8 MB (16 MB com `includePhoto=1`).

@@ -125,6 +125,11 @@ export function createPwaShell($, banners, options = {}) {
         });
       });
       window.addEventListener('online', () => registration.update().catch(() => {}));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          registration.update().catch(() => {});
+        }
+      });
       $('pwa-update-apply')?.addEventListener('click', async () => {
         if (preparingUpdate) return;
         const waiting = pendingPwaRegistration?.waiting;
