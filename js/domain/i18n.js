@@ -362,7 +362,7 @@ const STATIC_STRINGS = {
     'en-US': 'Queue for this work. Each room stays separate; nothing is merged or deleted.',
   },
   'scope.checklist.unnamed': { 'pt-BR': 'Este cômodo', 'en-US': 'This room' },
-  'form.btn.backIntake': { 'pt-BR': '← Voltar ao início', 'en-US': '← Back to start' },
+  'form.btn.backIntake': { 'pt-BR': '←\u00A0Voltar ao início', 'en-US': '←\u00A0Back to start' },
   'form.btn.backGuide': { 'pt-BR': 'Voltar ao guia', 'en-US': 'Back to guide' },
   'form.btn.newEnvironment': { 'pt-BR': 'Novo cômodo', 'en-US': 'New room' },
   'form.btn.newEnvironmentReview': { 'pt-BR': 'Novo ambiente', 'en-US': 'New environment' },
@@ -1396,12 +1396,12 @@ const STATIC_STRINGS = {
     'en-US': 'safe (furniture) = minimum {safe}',
   },
   'guide.nav.advanceSequence': {
-    'pt-BR': 'Avançar à sequência ▶',
-    'en-US': 'Next in sequence ▶',
+    'pt-BR': 'Avançar à sequência\u00A0→',
+    'en-US': 'Next in sequence\u00A0→',
   },
   'guide.nav.advanceList': {
-    'pt-BR': 'Próxima da lista ▶',
-    'en-US': 'Next in list ▶',
+    'pt-BR': 'Próxima da lista\u00A0→',
+    'en-US': 'Next in list\u00A0→',
   },
   'guide.final.spatialNote': {
     'pt-BR': 'Variação entre 3 pontos: {spread} mm — o móvel precisa caber no mínimo.',

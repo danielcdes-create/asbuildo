@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.0.2</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.0.3</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -459,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.0.2</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.0.3</p>
         </section>
       </section>
 
@@ -1297,8 +1297,7 @@
               </button>
             </div>
             <div id="info-photos-guide" class="info-tip-panel help-rule hidden" hidden>
-              Originais e croquis pós-Imagine. Toque o título para ampliar. Clique numa miniatura
-              para abrir em tela cheia.
+              Originais e croquis pós-Imagine. Clique numa miniatura para abrir em tela cheia.
             </div>
           </div>
           <div class="session-photos-strip-body">
@@ -1984,29 +1983,33 @@
             <button type="button" class="secondary" id="btn-prev">Anterior</button>
             <button type="button" id="btn-next">Próxima etapa</button>
             <button type="button" class="secondary hidden" id="btn-back-to-list">
-              ◀ Voltar à lista
+              ←&#160;Voltar à lista
             </button>
             <button type="button" class="secondary hidden" id="btn-remove-wall-extra">
               Remover extra desta parede
             </button>
             <button type="button" class="hidden" id="btn-advance-sequence">
-              Avançar à sequência ▶
+              Avançar à sequência&#160;→
             </button>
           </div>
-          <!-- Destino (aba Revisar), não "próximo passo" — separado da navegação
-             linear acima (achado §3.4 da UX spec). -->
-          <div class="guide-nav-review">
-            <button type="button" id="btn-to-review"><span data-system-text="Ir à revisão →">Ir à revisão →</span></button>
-          </div>
-          <div class="guide-nav-exit">
-            <button
-              type="button"
-              class="btn-exit-guide"
-              id="btn-back-intake"
-              data-i18n="form.btn.backIntake"
-            >
-              ← Voltar ao início
-            </button>
+          <!-- Destinos de etapa (1 · Escopo à esquerda | 3 · Revisar à direita),
+             visualmente separados da navegação entre pontos acima (§3.4 UX spec). -->
+          <div class="guide-nav-secondary">
+            <div class="guide-nav-exit">
+              <button
+                type="button"
+                class="btn-exit-guide"
+                id="btn-back-intake"
+                data-i18n="form.btn.backIntake"
+              >
+                ←&#160;Voltar ao início
+              </button>
+            </div>
+            <div class="guide-nav-review">
+              <button type="button" id="btn-to-review">
+                <span data-system-text="Ir à revisão →">Ir à revisão →</span>
+              </button>
+            </div>
           </div>
         </nav>
 
@@ -3089,7 +3092,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.0.2</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.0.3</p>
 
         <h3 data-i18n="settings.measurement">Padrões de medição</h3>
         <div class="heading-with-info">
@@ -3917,7 +3920,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.0.2</footer>
+    <footer class="app-footer">Asbuildo v2.0.3</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

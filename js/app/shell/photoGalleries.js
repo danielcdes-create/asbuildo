@@ -146,15 +146,6 @@ export function createPhotoGalleries(api, opts = {}) {
     if (btn) {
       ev.preventDefault();
       void api.onAiPipeline?.();
-      return;
-    }
-    const stripHead = t?.closest?.('#session-photos-strip-guide .session-photos-strip-head');
-    if (stripHead && !t.closest?.('.info-tip-btn, .info-tip-panel')) {
-      const strip = stripHead.closest('.session-photos-strip');
-      const panel = $('panel-guide');
-      if (panel?.classList.contains('is-collecting') && strip) {
-        strip.classList.toggle('is-expanded');
-      }
     }
   });
 

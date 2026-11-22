@@ -882,23 +882,44 @@ button.danger {
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
 }
 
 .guide-nav-main,
-.guide-nav-review,
-.guide-nav-exit {
+.guide-nav-secondary {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 0.5rem;
   width: 100%;
 }
 
+.guide-nav-secondary:empty {
+  display: none;
+}
+
+@media (max-width: 340px) {
+  .guide-nav-main,
+  .guide-nav-secondary {
+    flex-wrap: wrap;
+  }
+}
+
 .guide-nav button {
   margin: 0;
   min-height: 48px;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   box-sizing: border-box;
+}
+
+.guide-nav button.hidden {
+  display: none !important;
 }
 
 .guide-nav-main button:not(.hidden) {
@@ -908,14 +929,15 @@ button.danger {
 }
 
 #btn-advance-sequence {
-  background: var(--accent);
-  color: #fff;
-  border: 1px solid transparent;
-  font-weight: 700;
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--accent-dim);
+  font-weight: 600;
 }
 
-#btn-advance-sequence:hover {
-  filter: brightness(1.06);
+#btn-advance-sequence:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface2));
 }
 
 #btn-advance-sequence:disabled {
@@ -924,11 +946,39 @@ button.danger {
   filter: none;
 }
 
-/* "Ir à revisão" é destino (aba Revisar), não "próximo passo" — visualmente
-   separado da navegação linear acima (achado §3.4 da UX spec). */
-.guide-nav-review {
-  padding-top: 0.55rem;
+/* Destinos de etapa (1 · Escopo à esquerda | 3 · Revisar à direita),
+   separados simetricamente da navegação linear acima (§3.4 UX spec). */
+.guide-nav-secondary {
+  padding-top: 0.6rem;
   border-top: 1px dashed var(--border);
+}
+
+.guide-nav-exit,
+.guide-nav-review {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  padding: 0;
+  border: 0;
+}
+
+.guide-nav-exit:has(> button.hidden),
+.guide-nav-review:has(> button.hidden) {
+  display: none;
+}
+
+.guide-nav-secondary:has(> .guide-nav-exit > button.hidden):has(> .guide-nav-review > button.hidden) {
+  display: none;
+}
+
+.guide-nav-review button,
+.guide-nav-exit .btn-exit-guide {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 46px;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
 
 .guide-nav-review button {
@@ -942,9 +992,6 @@ button.danger {
 }
 
 .guide-nav-exit .btn-exit-guide {
-  padding: 0.55rem 0.75rem;
-  font-size: 0.9rem;
-  font-weight: 600;
   background: transparent;
   color: var(--muted);
   border: 1px solid var(--border);
@@ -1076,47 +1123,76 @@ button.danger {
 
 .wide-photo-order {
   position: absolute;
-  top: 0.25rem;
-  left: 0.25rem;
-  z-index: 1;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3rem;
+  top: 4px;
+  left: 4px;
+  z-index: 2;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 0.35rem;
   border-radius: 999px;
-  background: rgba(15, 20, 25, 0.82);
+  background: rgba(15, 20, 25, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   color: var(--accent);
   font-size: 0.72rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  pointer-events: none;
 }
 
 .wide-photo-remove {
   position: absolute;
-  top: -0.7rem;
-  right: -0.7rem;
-  z-index: 1;
+  top: 0;
+  right: 0;
+  z-index: 2;
   margin: 0;
-  /* achado de auditoria mobile: ~20x18px original, no canto de uma miniatura
-     também clicável (zoom-in) — risco real de apagar a foto por engano em
-     vez de abrir. Alvo de toque decente sem cobrir demais a miniatura. */
+  /* Alvo de toque real ≥44x44px ancorado dentro do canto da miniatura, com
+     selo circular de 24x24px em ::before (simétrico ao índice 1 no canto oposto)
+     para não transbordar nem ser cortado por contêineres. */
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 44px;
+  height: 44px;
   min-width: 44px;
   min-height: 44px;
-  padding: 0;
-  font-size: 0.85rem;
-  line-height: 1.1;
-  border-radius: 6px;
-  background: rgba(15, 20, 25, 0.75);
-  color: var(--text);
-  border: 1px solid var(--border);
+  padding: 4px 4px 16px 16px;
+  box-sizing: border-box;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  border-radius: 0 8px 0 12px;
+  background: transparent;
+  color: #fff;
+  border: 0;
 }
 
-.wide-photo-remove:hover {
+.wide-photo-remove::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(15, 20, 25, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  z-index: -1;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.wide-photo-remove:hover::before,
+.wide-photo-remove:focus-visible::before {
   background: var(--danger);
+  border-color: var(--danger);
+}
+
+.wide-photo-remove:hover,
+.wide-photo-remove:focus-visible {
+  background: transparent;
   color: #1a1010;
 }
 
@@ -1149,8 +1225,8 @@ button.danger {
 }
 
 .session-photos-strip {
-  margin: 0.65rem 0 0.85rem;
-  padding: 0.65rem 0.75rem;
+  margin: 0.75rem 0 0.85rem;
+  padding: 0.75rem 0.85rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface2) 55%, transparent);
@@ -1163,85 +1239,93 @@ button.danger {
 .session-photos-strip-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.35rem 0.75rem;
-  margin-bottom: 0.45rem;
+  gap: 0.4rem 0.75rem;
+  margin-bottom: 0.65rem;
 }
 
 .session-photos-strip-body {
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
+  gap: 0.75rem;
 }
 
-/* Coleta em andamento: miniaturas compactas na horizontal (originais + croquis
-   Imagine visíveis sem roubar a viewport do campo r1). */
-#panel-guide.is-collecting .session-photos-strip {
-  margin: 0.35rem 0;
-  padding: 0.4rem 0.65rem;
-}
-
-#panel-guide.is-collecting .session-photos-strip-head {
-  margin-bottom: 0.35rem;
-  cursor: pointer;
-}
-
-#panel-guide.is-collecting .session-photos-strip-body {
+.session-photos-group {
   display: flex;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  gap: 0.55rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
-#panel-guide.is-collecting .session-photos-group {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.3rem;
-  flex: 0 0 auto;
-}
-
-#panel-guide.is-collecting .session-photos-label {
-  margin: 0;
-  font-size: 0.62rem;
-  white-space: nowrap;
-}
-
-#panel-guide.is-collecting .wide-photo-gallery,
-#panel-guide.is-collecting .ai-clarified-gallery {
-  margin: 0;
-  flex-wrap: nowrap;
-  gap: 0.3rem;
-}
-
-#panel-guide.is-collecting .wide-photo-gallery.compact .wide-photo-thumb,
-#panel-guide.is-collecting .ai-clarified-gallery.compact .wide-photo-thumb {
-  width: 5.75rem;
-  height: 5.75rem;
-}
-
-#panel-guide.is-collecting .session-photos-empty,
-#panel-guide.is-collecting .session-photos-empty-action {
+.session-photos-group.hidden {
   display: none;
 }
 
-#panel-guide.is-collecting .session-photos-strip.is-expanded .session-photos-strip-body {
-  flex-wrap: wrap;
+.session-photos-group:not(.hidden) + .session-photos-group:not(.hidden) {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--border);
 }
 
-#panel-guide.is-collecting
-  .session-photos-strip.is-expanded
-  .wide-photo-gallery.compact
-  .wide-photo-thumb,
-#panel-guide.is-collecting
-  .session-photos-strip.is-expanded
-  .ai-clarified-gallery.compact
-  .wide-photo-thumb {
-  width: 5.75rem;
-  height: 5.75rem;
+.session-photos-strip .session-photos-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.session-photos-strip .session-photos-group-head .session-photos-label {
+  margin-bottom: 0;
+}
+
+.session-photos-strip .session-photos-regen-btn {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  margin: 0;
+  padding: 0.32rem 0.65rem;
+  min-height: 36px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.session-photos-strip .wide-photo-gallery,
+.session-photos-strip .ai-clarified-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+@media (min-width: 640px) {
+  .session-photos-strip-body:has(> .session-photos-group:not(.hidden) + .session-photos-group:not(.hidden)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: start;
+  }
+  .session-photos-strip-body:has(> .session-photos-group:not(.hidden) + .session-photos-group:not(.hidden))
+    > .session-photos-group:not(.hidden)
+    + .session-photos-group:not(.hidden) {
+    padding-top: 0;
+    border-top: 0;
+    padding-left: 1rem;
+    border-left: 1px solid var(--border);
+  }
+}
+
+#panel-guide.is-collecting .session-photos-strip {
+  margin: 0.65rem 0;
+  padding: 0.75rem 0.85rem;
+}
+
+#panel-guide.is-collecting .session-photos-empty,
+#panel-guide.is-collecting .session-photos-empty-action,
+#panel-guide.is-collecting #guide-clarified-group:has(.session-photos-empty) {
+  display: none;
 }
 
 #panel-guide.is-collecting .step-image-wrap {
@@ -1269,12 +1353,12 @@ button.danger {
 
 .session-photos-group .session-photos-label {
   display: block;
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 700;
   color: var(--muted);
-  margin-bottom: 0.25rem;
+  margin: 0;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.04em;
 }
 
 .session-photos-empty {
@@ -1976,6 +2060,13 @@ body.sun-mode .pro-chip-edit {
 .step-photo-actions button {
   margin: 0 !important;
   min-height: 48px;
+  padding: 0.55rem 0.65rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   flex: 1 1 0;
   min-width: 0;
 }
@@ -6920,8 +7011,12 @@ body:not([data-view='intake']) #onboarding-banner {
 }
 
 .photo-recover-btn {
-  margin-top: 0.45rem;
-  font-size: 0.8rem;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.55rem;
+  font-size: 0.82rem;
   color: var(--muted);
 }
 
@@ -7086,8 +7181,7 @@ body[data-view='guided_measure'] .toast-host {
 .instrument-chip[aria-pressed='true'],
 #btn-laser-reading[aria-pressed='true'],
 .pro-action-btn:not(.secondary),
-.pro-coach-cta,
-#btn-advance-sequence {
+.pro-coach-cta {
   background: var(--accent-fill);
   color: var(--btn-primary-fg);
   border-color: var(--accent-fill);

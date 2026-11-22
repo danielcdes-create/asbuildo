@@ -542,18 +542,18 @@ export function createGuideHandlers(api) {
     const ownerWall = inRoomForm ? proWallForMeasure(session, session.currentStepId) : null;
     const isEn = locale() === 'en-US';
     const backText = ownerWall
-      ? (isEn ? '◀ Back to Wall ' : '◀ Voltar à Parede ') + ownerWall.order
+      ? (isEn ? '←\u00A0Back to Wall ' : '←\u00A0Voltar à Parede ') + ownerWall.order
       : inWallForm
         ? isEn
-          ? '◀ Back to this wall'
-          : '◀ Voltar à parede avulsa'
+          ? '←\u00A0Back to wall'
+          : '←\u00A0Voltar à parede'
         : inRoomForm
           ? isEn
-            ? '◀ Back to sequence'
-            : '◀ Voltar à sequência'
+            ? '←\u00A0Back to sequence'
+            : '←\u00A0Voltar à sequência'
           : isEn
-            ? '◀ Back to list'
-            : '◀ Voltar à lista';
+            ? '←\u00A0Back to list'
+            : '←\u00A0Voltar à lista';
     if (backBtn) backBtn.textContent = backText;
     if (topBackBtn) topBackBtn.textContent = backText;
     const currentForExtra = stepsForSession(session)[store.getState().stepIndex];

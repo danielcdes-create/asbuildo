@@ -542,8 +542,114 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
         stationTipCheck.gap >= 0 && stationTipCheck.gap < 36,
         `#info-station-mm fora de posição: gap=${stationTipCheck.gap}`
       );
+
+      // 4) Simetria e contenção do rodapé de navegação (.guide-nav) e da faixa "Fotos do ambiente" (Originais + Croquis Imagine)
+      const tinyPngDataUrl = 'data:image/png;base64,' + PNG_1X1.toString('base64');
+      await mobile.route('**/api/ai/pipeline', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            clarified: [
+              {
+                id: 'clar_test_1',
+                sourceIndex: 0,
+                fileName: 'croqui-painel.png',
+                dataUrl: tinyPngDataUrl,
+              },
+            ],
+            analysis: null,
+            suggestedScope: null,
+          }),
+        });
+      });
+      await mobile.evaluate(async () => {
+        const { grantAiPhotoConsent } = await import('/js/domain/privacy.js');
+        grantAiPhotoConsent();
+        document.getElementById('btn-ai-pipeline')?.click();
+      });
+      await mobile.waitForSelector('#guide-clarified-gallery .wide-photo-thumb');
+
+      const footerCheck = await mobile.evaluate(() => {
+        const backBtn = document.getElementById('btn-back-to-list');
+        const advBtn = document.getElementById('btn-advance-sequence');
+        const exitBtn = document.getElementById('btn-back-intake');
+        const revBtn = document.getElementById('btn-to-review');
+        const strip = document.getElementById('session-photos-strip-guide');
+        const regenBtn = document.getElementById('btn-guide-regenerate-imagine');
+        const thumb = document.querySelector('#guide-wide-gallery .wide-photo-thumb');
+        const rem = document.querySelector('#guide-wide-gallery .wide-photo-remove');
+        const clarThumb = document.querySelector('#guide-clarified-gallery .wide-photo-thumb');
+        if (
+          !backBtn ||
+          !advBtn ||
+          !exitBtn ||
+          !revBtn ||
+          !strip ||
+          !regenBtn ||
+          !thumb ||
+          !rem ||
+          !clarThumb
+        )
+          return null;
+        const bRect = backBtn.getBoundingClientRect();
+        const aRect = advBtn.getBoundingClientRect();
+        const eRect = exitBtn.getBoundingClientRect();
+        const rRect = revBtn.getBoundingClientRect();
+        const sRect = strip.getBoundingClientRect();
+        const rgRect = regenBtn.getBoundingClientRect();
+        const tRect = thumb.getBoundingClientRect();
+        const ctRect = clarThumb.getBoundingClientRect();
+        const rmRect = rem.getBoundingClientRect();
+        return {
+          backText: (backBtn.textContent || '').trim(),
+          advText: (advBtn.textContent || '').trim(),
+          row1SameTop: Math.abs(bRect.top - aRect.top) <= 1,
+          row1SameHeight: Math.abs(bRect.height - aRect.height) <= 1,
+          row1SymWidth: Math.abs(bRect.width - aRect.width) <= 2,
+          row2SameTop: Math.abs(eRect.top - rRect.top) <= 1,
+          row2SameHeight: Math.abs(eRect.height - rRect.height) <= 1,
+          row2SymWidth: Math.abs(eRect.width - rRect.width) <= 2,
+          exitLeftOfReview: eRect.left < rRect.left,
+          thumbsAlignedLeft: Math.abs(tRect.left - ctRect.left) <= 2,
+          regenInsideStrip:
+            rgRect.width > 40 && rgRect.right <= sRect.right + 1 && rgRect.left >= sRect.left - 1,
+          removeInsideThumb:
+            rmRect.top >= tRect.top - 1 &&
+            rmRect.right <= tRect.right + 1 &&
+            rmRect.width >= 44 &&
+            rmRect.height >= 44,
+          noPageOverflow: document.documentElement.scrollWidth <= window.innerWidth,
+        };
+      });
+      assert.ok(footerCheck, 'rodapé e miniaturas presentes no guia mobile');
+      assert.doesNotMatch(footerCheck.backText, /[◀▶]|avulsa/i);
+      assert.doesNotMatch(footerCheck.advText, /[◀▶]/);
+      assert.equal(footerCheck.row1SameTop, true);
+      assert.equal(footerCheck.row1SameHeight, true);
+      assert.equal(footerCheck.row1SymWidth, true);
+      assert.equal(footerCheck.row2SameTop, true);
+      assert.equal(footerCheck.row2SameHeight, true);
+      assert.equal(footerCheck.row2SymWidth, true);
+      assert.equal(footerCheck.exitLeftOfReview, true);
+      assert.equal(footerCheck.thumbsAlignedLeft, true);
+      assert.equal(footerCheck.regenInsideStrip, true);
+      assert.equal(footerCheck.removeInsideThumb, true);
+      assert.equal(footerCheck.noPageOverflow, true);
+
       if (screenshotDir) {
         await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-step-tip.png') });
+        await mobile.evaluate(() => {
+          const el = document.getElementById('step-attachments-wrap');
+          if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 76);
+        });
+        await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-photos-strip.png') });
+        await mobile.evaluate(() => {
+          const el = document.getElementById('session-photos-strip-guide');
+          if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 76);
+        });
+        await mobile.screenshot({ path: join(screenshotDir, 'mobile-painel-tv-footer.png') });
       }
 
       assert.deepEqual(mobileErrors, []);
