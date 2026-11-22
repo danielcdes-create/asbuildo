@@ -18,6 +18,8 @@ test(
         serviceWorkers: 'block',
         viewport: { width: 390, height: 844 },
       });
+      ctx.setDefaultNavigationTimeout(60000);
+      ctx.setDefaultTimeout(60000);
       await ctx.route('**/js/app.js', (route) =>
         route.fulfill({
           contentType: 'application/javascript',

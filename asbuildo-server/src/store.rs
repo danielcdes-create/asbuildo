@@ -142,4 +142,18 @@ impl SyncBackend {
             Self::Mongo(s) => s.load_measurement_photo_job(session_id, request_id).await,
         }
     }
+
+    pub async fn purge_photo_job_journals(&self, session_id: &str) -> Result<(), AppError> {
+        match self {
+            Self::Disk(_) => Ok(()),
+            Self::Mongo(s) => s.purge_measurement_photo_jobs(session_id).await,
+        }
+    }
+
+    pub async fn ping_ready(&self) -> bool {
+        match self {
+            Self::Disk(_) => true,
+            Self::Mongo(s) => s.ping().await,
+        }
+    }
 }

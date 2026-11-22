@@ -60,6 +60,13 @@ const nonnegativeInteger = {
   multipleOf: 1,
 };
 
+const signedInteger = {
+  bsonType: ['int', 'long', 'double'],
+  minimum: -Number.MAX_SAFE_INTEGER,
+  maximum: Number.MAX_SAFE_INTEGER,
+  multipleOf: 1,
+};
+
 // Lifecycle fields are optional so existing project records remain valid until
 // their next ordinary save. The session schema handles historical inference.
 const surveyProjectSchema = {
@@ -205,9 +212,9 @@ export const VALIDATORS = {
                 bsonType: 'object',
                 required: ['id', 'wallId', 'x', 'y', 'z', 'source', 'accepted', 'version'],
                 properties: {
-                  x: { ...nonnegativeInteger },
-                  y: { ...nonnegativeInteger },
-                  z: { ...nonnegativeInteger },
+                  x: { ...signedInteger },
+                  y: { ...signedInteger },
+                  z: { ...signedInteger },
                   source: { enum: ['photo'] },
                   accepted: { enum: [false] },
                 },

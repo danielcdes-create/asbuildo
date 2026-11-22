@@ -401,6 +401,16 @@ impl Drop for AiPermit<'_> {
     }
 }
 
+pub struct OwnedAiPermit {
+    gate: std::sync::Arc<AiConcurrencyGate>,
+}
+
+impl Drop for OwnedAiPermit {
+    fn drop(&mut self) {
+        self.gate.active.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 impl AiConcurrencyGate {
     pub fn new(max_concurrent: usize) -> Self {
         Self {
@@ -425,9 +435,57 @@ impl AiConcurrencyGate {
         }
     }
 
+    pub fn try_acquire_owned(self: &std::sync::Arc<Self>) -> Option<OwnedAiPermit> {
+        let mut cur = self.active.load(Ordering::SeqCst);
+        loop {
+            if cur >= self.max_concurrent {
+                return None;
+            }
+            match self
+                .active
+                .compare_exchange(cur, cur + 1, Ordering::SeqCst, Ordering::SeqCst)
+            {
+                Ok(_) => return Some(OwnedAiPermit { gate: self.clone() }),
+                Err(actual) => cur = actual,
+            }
+        }
+    }
+
     pub fn can_start(&self) -> bool {
         self.active.load(Ordering::SeqCst) < self.max_concurrent
     }
+}
+
+pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
+    if is_trusted_tailscale_user_request(peer_ip, headers) {
+        if let Some(login) = headers
+            .get("tailscale-user-login")
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return format!("ts:{login}");
+        }
+    }
+    if peer_ip.is_loopback() {
+        for val in headers.get_all(header::COOKIE) {
+            if let Ok(raw) = val.to_str() {
+                for part in raw.split(';') {
+                    if let Some(tok) = part.trim().strip_prefix(&format!("{SESSION_COOKIE_NAME}="))
+                    {
+                        if !tok.is_empty() {
+                            let digest = Sha256::digest(tok.as_bytes());
+                            return format!(
+                                "{peer_ip}:{:02x}{:02x}{:02x}{:02x}",
+                                digest[0], digest[1], digest[2], digest[3]
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    peer_ip.to_string()
 }
 
 #[cfg(test)]
@@ -451,15 +509,16 @@ mod tests {
     #[test]
     fn tailscale_auth_requires_loopback_ts_host_user_login_and_no_funnel() {
         let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
-        let pub_ip = IpAddr::V4(Ipv4Addr::new(198, 199, 65, 103));
+        let pub_ip = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10));
         let mut h = HeaderMap::new();
-        h.insert(header::HOST, "my-vps.tail1093e7.ts.net".parse().unwrap());
+        h.insert(header::HOST, "seu-servidor.tailnet.ts.net".parse().unwrap());
         h.insert(
             "tailscale-user-login",
-            "daniel@example.com".parse().unwrap(),
+            "usuario@example.com".parse().unwrap(),
         );
         assert!(is_trusted_tailscale_user_request(lo, &h));
         assert!(!is_trusted_tailscale_user_request(pub_ip, &h));
+        assert_eq!(rate_limit_subject_key(lo, &h), "ts:usuario@example.com");
 
         h.insert("tailscale-funnel-request", "?1".parse().unwrap());
         assert!(!is_trusted_tailscale_user_request(lo, &h));
@@ -470,7 +529,7 @@ mod tests {
         let lo = IpAddr::V4(Ipv4Addr::LOCALHOST);
         let lan = IpAddr::V4(Ipv4Addr::new(192, 168, 1, 50));
         let cgnat = IpAddr::V4(Ipv4Addr::new(100, 101, 23, 111));
-        let public = IpAddr::V4(Ipv4Addr::new(198, 199, 65, 103));
+        let public = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10));
 
         assert!(is_allowed_general_peer(lo, false));
         assert!(!is_allowed_general_peer(lan, false));

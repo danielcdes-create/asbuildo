@@ -48,6 +48,56 @@ jobs:
           cargo build --release -p asbuildo-server
           ./target/release/asbuildo-server --build-pwa --check
 
+  rust-tauri:
+
+    name: Tauri Native Workspace (fmt + test)
+
+    runs-on: windows-latest
+
+    timeout-minutes: 20
+
+    steps:
+
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+        with:
+
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+        with:
+
+          workspaces: src-tauri
+
+      - uses: actions/setup-node@v4
+
+        with:
+
+          node-version: "22"
+
+          cache: npm
+
+          cache-dependency-path: package-lock.json
+
+      - name: Stage dist-tauri
+
+        run: node scripts/stage-tauri-dist.mjs
+
+      - name: Cargo fmt check (src-tauri)
+
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
+      - name: Cargo clippy (-D warnings, src-tauri)
+
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Cargo test (src-tauri)
+
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib
+
   smoke-node-min:
 
     name: Smoke (Node 20.19)
@@ -129,6 +179,10 @@ jobs:
       - name: Install locked dependencies
 
         run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
 
       - name: Install Playwright Chromium
 

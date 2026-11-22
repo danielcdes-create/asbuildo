@@ -209,7 +209,17 @@ async fn main() -> ExitCode {
                 SyncBackend::Mongo(mongo)
             }
             Err(err) => {
-                warn!("[asbuildo] MongoDB indisponível ({err}); usando .asbuildo-data/");
+                if !config.allow_disk_fallback {
+                    error!(
+                        "[asbuildo] falha crítica ao conectar ao MongoDB configurado ({err}). \
+                         Abortando para evitar split-brain. Defina ASBUILDO_ALLOW_DISK_FALLBACK=1 \
+                         apenas se desejar operar temporariamente em disco local."
+                    );
+                    return ExitCode::FAILURE;
+                }
+                warn!(
+                    "[asbuildo] MongoDB indisponível ({err}); fallback explícito em .asbuildo-data/"
+                );
                 SyncBackend::Disk(DiskStore::new(&config.sync_dir))
             }
         }

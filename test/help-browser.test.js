@@ -1,4 +1,5 @@
 import { after, before, describe, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
@@ -133,10 +134,11 @@ describe('Ajuda de medição — conteúdo, busca e acessibilidade', () => {
         };
         await assertFits();
         await page.screenshot({
-          path:
+          path: testScreenshotPath(
             viewport.width === 390
               ? 'artifacts/ajuda-medidas-celular.png'
-              : 'artifacts/ajuda-medidas-desktop.png',
+              : 'artifacts/ajuda-medidas-desktop.png'
+          ),
         });
 
         if (viewport.width === 390) {
@@ -144,7 +146,7 @@ describe('Ajuda de medição — conteúdo, busca e acessibilidade', () => {
           await photoEditorTopic.locator('summary').click();
           await photoEditorTopic.scrollIntoViewIfNeeded();
           await page.screenshot({
-            path: 'artifacts/ajuda-editor-fotos-celular.png',
+            path: testScreenshotPath('artifacts/ajuda-editor-fotos-celular.png'),
           });
           await photoEditorTopic.locator('summary').click();
         }

@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.1</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.2</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -459,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.1</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.2</p>
         </section>
       </section>
 
@@ -3092,7 +3092,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.1</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.2</p>
 
         <section
           id="settings-native-ota"
@@ -3101,49 +3101,87 @@
           style="margin-bottom: 1.25rem"
         >
           <div class="heading-with-info">
-            <h3 id="native-ota-heading">Aplicativo nativo e atualização OTA</h3>
+            <h3 id="native-ota-heading" data-i18n="settings.nativeOta.heading">
+              Aplicativo nativo e atualização OTA
+            </h3>
             <button
               type="button"
               class="info-tip-btn"
               aria-expanded="false"
               aria-controls="info-native-ota"
+              data-i18n="help.nativeOta"
+              data-i18n-attr="aria-label"
               aria-label="Ajuda: Aplicativo nativo e atualização OTA"
             >
               i
             </button>
           </div>
-          <div id="info-native-ota" class="info-tip-panel help-rule hidden" hidden>
-            Execução nativa em janela própria no Windows (<code>.exe</code>) e aplicativo nativo
-            instalável no Android (<code>.apk</code> assinado), com persistência atômica, BLE nativo
-            da trena Mileseey D9 Pro em Rust (zero Chrome) e atualização OTA verificada por SHA-256
-            via Tailscale na VPS.
+          <div
+            id="info-native-ota"
+            class="info-tip-panel help-rule hidden"
+            hidden
+            data-i18n="settings.nativeOta.info"
+          >
+            Execução nativa em janela própria no Windows (.exe) e aplicativo nativo instalável no
+            Android (.apk assinado), com persistência atômica, BLE nativo da trena Mileseey D9 Pro
+            em Rust (zero Chrome) e atualização OTA verificada por SHA-256 via Tailscale na VPS.
           </div>
-          <p id="native-runtime-badge" class="help-rule" role="status">
+          <p
+            id="native-runtime-badge"
+            class="help-rule"
+            role="status"
+            data-i18n="settings.nativeOta.runtimeChecking"
+          >
             Modo de execução: verificando ambiente…
           </p>
           <div id="native-server-url-wrap" class="hidden" hidden style="margin-top: 0.5rem">
-            <label for="cfg-native-server-url">Servidor Tailscale / VPS (Sync, IA e OTA)</label>
+            <label for="cfg-native-server-url" data-i18n="settings.nativeOta.serverLabel"
+              >Servidor Tailscale / VPS (Sync, IA e OTA)</label
+            >
             <input
               id="cfg-native-server-url"
               type="url"
               autocomplete="off"
-              placeholder="https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net"
+              placeholder="https://seu-servidor.tailnet.ts.net"
             />
           </div>
           <div
             class="session-file-bar"
             style="margin-top: 0.5rem; flex-wrap: wrap; gap: 0.4rem"
           >
-            <button type="button" class="secondary hidden" id="btn-native-save-url" hidden>
+            <button
+              type="button"
+              class="secondary hidden"
+              id="btn-native-save-url"
+              hidden
+              data-i18n="settings.nativeOta.saveServer"
+            >
               Salvar servidor
             </button>
-            <button type="button" class="secondary hidden" id="btn-native-fullscreen" hidden>
+            <button
+              type="button"
+              class="secondary hidden"
+              id="btn-native-fullscreen"
+              hidden
+              data-i18n="settings.nativeOta.fullscreen"
+            >
               Alternar tela cheia (F11)
             </button>
-            <button type="button" class="secondary" id="btn-ota-check">
+            <button
+              type="button"
+              class="secondary"
+              id="btn-ota-check"
+              data-i18n="settings.nativeOta.checkBtn"
+            >
               Verificar atualização OTA
             </button>
-            <button type="button" class="hidden" id="btn-ota-install" hidden>
+            <button
+              type="button"
+              class="hidden"
+              id="btn-ota-install"
+              hidden
+              data-i18n="settings.nativeOta.installBtn"
+            >
               Baixar e instalar APK verificado
             </button>
             <a
@@ -3151,6 +3189,7 @@
               class="btn-like secondary"
               href="/apk"
               download="asbuildo.apk"
+              data-i18n="settings.nativeOta.downloadApk"
               >Baixar APK Android</a
             >
             <a
@@ -3158,6 +3197,7 @@
               class="btn-like secondary"
               href="/exe"
               download="asbuildo-windows-x64.exe"
+              data-i18n="settings.nativeOta.downloadExe"
               >Baixar Windows .exe</a
             >
           </div>
@@ -3990,7 +4030,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.1</footer>
+    <footer class="app-footer">Asbuildo v2.1.2</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

@@ -491,6 +491,16 @@ pub fn merge_stored_session_media(
     Value::Object(out)
 }
 
+pub const MAX_SAFE_CANONICAL_MM: f64 = 900_719_925_474_099.0;
+
+pub fn dt_rfc3339_millis_z(dt: chrono::DateTime<Utc>) -> String {
+    dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+pub fn now_rfc3339_millis_z() -> String {
+    dt_rfc3339_millis_z(Utc::now())
+}
+
 fn parse_canonical_mm(val: Option<&Value>, key: &str) -> Result<Value, DomainError> {
     let fail = || {
         DomainError::bad_request(
@@ -513,14 +523,14 @@ fn parse_canonical_mm(val: Option<&Value>, key: &str) -> Result<Value, DomainErr
                 return Err(fail());
             }
             let n: f64 = t.parse().map_err(|_| fail())?;
-            if !n.is_finite() || n.abs() > 9_007_199_254_740_991.0 {
+            if !n.is_finite() || n.abs() > MAX_SAFE_CANONICAL_MM {
                 return Err(fail());
             }
             Ok(json!(round_tenth_mm(n)))
         }
         Some(Value::Number(num)) => {
             let n = num.as_f64().ok_or_else(fail)?;
-            if !n.is_finite() || n.abs() > 9_007_199_254_740_991.0 {
+            if !n.is_finite() || n.abs() > MAX_SAFE_CANONICAL_MM {
                 return Err(fail());
             }
             Ok(json!(round_tenth_mm(n)))
@@ -660,6 +670,22 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
         clean.insert("archived".into(), json!(archived));
         clean.insert("status".into(), json!(status));
         clean.insert("ceiling".into(), json!(ceiling));
+        for (opt_key, max_chars) in [
+            ("startedAt", 40_usize),
+            ("completedAt", 40_usize),
+            ("statusUpdatedAt", 40_usize),
+            ("completionSignature", 80_usize),
+        ] {
+            match clean.get(opt_key).and_then(Value::as_str).map(str::trim) {
+                Some(s) if !s.is_empty() => {
+                    let truncated: String = s.chars().take(max_chars).collect();
+                    clean.insert(opt_key.into(), json!(truncated));
+                }
+                _ => {
+                    clean.remove(opt_key);
+                }
+            }
+        }
         out.push(Value::Object(clean));
     }
     out
@@ -706,7 +732,7 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
         ));
     }
 
-    let now_iso = Utc::now().to_rfc3339();
+    let now_iso = now_rfc3339_millis_z();
     let id = obj
         .get("id")
         .and_then(Value::as_str)
@@ -775,6 +801,10 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
         for ckey in ["asBuiltMm", "safeMm", "finalMm", "adoptedValueMm"] {
             let parsed = parse_canonical_mm(mobj.get(ckey), ckey)?;
             mobj.insert(ckey.into(), parsed);
+        }
+        if mobj.contains_key("designMm") {
+            let parsed = parse_canonical_mm(mobj.get("designMm"), "designMm")?;
+            mobj.insert("designMm".into(), parsed);
         }
 
         let na = mobj
@@ -1157,7 +1187,7 @@ pub fn build_session_file(session: &Value, include_photo: bool, keep_photo_meta:
         "format": SESSION_FILE_FORMAT,
         "app": crate::APP_NAME,
         "sessionSchemaVersion": SESSION_SCHEMA_VERSION,
-        "exportedAt": Utc::now().to_rfc3339(),
+        "exportedAt": now_rfc3339_millis_z(),
         "note": SESSION_NOTE,
         "session": body,
     })
@@ -1240,16 +1270,38 @@ pub fn entry_from_session(session: &Value) -> Value {
     let all_projects: Vec<Value> = list_survey_projects(session, true)
         .into_iter()
         .map(|p| {
-            json!({
-                "id": p["id"],
-                "name": p["name"],
-                "kind": p["kind"],
-                "archived": p.get("archived").and_then(Value::as_bool).unwrap_or(false),
-                "status": p["status"],
-                "startedAt": p.get("startedAt").cloned().unwrap_or(Value::Null),
-                "completedAt": p.get("completedAt").cloned().unwrap_or(Value::Null),
-                "statusUpdatedAt": p.get("statusUpdatedAt").cloned().unwrap_or(Value::Null),
-            })
+            let mut row = Map::new();
+            row.insert("id".into(), p["id"].clone());
+            row.insert("name".into(), p["name"].clone());
+            row.insert("kind".into(), p["kind"].clone());
+            row.insert(
+                "archived".into(),
+                json!(p.get("archived").and_then(Value::as_bool).unwrap_or(false)),
+            );
+            row.insert("status".into(), p["status"].clone());
+            for opt_key in [
+                "startedAt",
+                "completedAt",
+                "statusUpdatedAt",
+                "completionSignature",
+            ] {
+                if let Some(s) = p
+                    .get(opt_key)
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    row.insert(opt_key.into(), json!(s));
+                }
+            }
+            if let Some(c) = p
+                .get("ceiling")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                row.insert("ceiling".into(), json!(c));
+            }
+            Value::Object(row)
         })
         .collect();
 
@@ -1299,7 +1351,7 @@ pub fn entry_from_session(session: &Value) -> Value {
     out.insert("surveyProjects".into(), Value::Array(all_projects));
     out.insert("title".into(), json!(derive_session_title(session)));
     out.insert("profileId".into(), json!(profile_id));
-    out.insert("updatedAt".into(), json!(Utc::now().to_rfc3339()));
+    out.insert("updatedAt".into(), json!(now_rfc3339_millis_z()));
     out.insert("stage".into(), json!(stage));
     out.insert(
         "measureCount".into(),
@@ -1413,5 +1465,54 @@ mod tests {
         let reparsed = parse_session_file_value(&env).unwrap();
         assert_eq!(reparsed["roomName"], "Cozinha Gourmet");
         assert_eq!(count_filled_measures(reparsed.get("measures")), 1);
+    }
+
+    #[test]
+    fn survey_projects_omit_null_lifecycle_fields_and_normalize_design_mm_and_z_timestamps() {
+        let raw = json!({
+            "id": "sess_ddl7_parity",
+            "sessionSchemaVersion": 10,
+            "roomName": "Sala DDL7",
+            "stage": "guided_measure",
+            "surveyProjects": [{
+                "id": "proj_niche_1",
+                "name": "Nicho TV",
+                "kind": "niche",
+                "archived": false,
+                "status": "in_progress",
+                "startedAt": null,
+                "completedAt": null,
+                "statusUpdatedAt": "2026-11-22T12:00:00.000Z"
+            }],
+            "measures": {
+                "wall_1_length": {
+                    "asBuiltMm": 2500.04,
+                    "designMm": 2500.06,
+                    "status": "ok"
+                }
+            }
+        });
+        let hydrated = hydrate_session(&raw).unwrap();
+        assert_eq!(hydrated["measures"]["wall_1_length"]["designMm"], 2500.1);
+        let sp_niche = hydrated["surveyProjects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "proj_niche_1")
+            .unwrap();
+        assert!(sp_niche.get("startedAt").is_none());
+        assert!(sp_niche.get("completedAt").is_none());
+        assert_eq!(sp_niche["statusUpdatedAt"], "2026-11-22T12:00:00.000Z");
+
+        let entry = entry_from_session(&hydrated);
+        let esp_niche = entry["surveyProjects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == "proj_niche_1")
+            .unwrap();
+        assert!(esp_niche.get("startedAt").is_none());
+        assert!(esp_niche.get("completedAt").is_none());
+        assert!(entry["updatedAt"].as_str().unwrap().ends_with('Z'));
     }
 }

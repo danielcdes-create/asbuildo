@@ -35,7 +35,7 @@ import {
   getRelatedProfileSuggestion,
   getRelatedModuleSuggestion,
 } from '../../domain/profiles.js';
-import { GUIDE_STEPS, proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
+import { proExtraCatalog, profileIsInertInPro } from '../../domain/guide.js';
 import { PRO_MANAGED_MODULE_IDS } from '../../domain/proSequence.js';
 
 /**
@@ -248,7 +248,6 @@ export function createScopeControls(api) {
     }
     const scope = session.surveyScope;
     const loc = locale();
-    const isPro = true;
     const english = loc === 'en-US';
     const copy = {
       label: english ? 'Additional items (optional)' : 'Itens complementares (opcional)',
@@ -285,11 +284,9 @@ export function createScopeControls(api) {
       // janelas" no checklist — em modo pro nada disso vem daqui (achado
       // P1-5 da auditoria de UX). A ressalva vai neste texto, não num hint
       // solto: o “i” de #info-lbl-cfg-profile explica o papel do perfil.
-      desc.textContent = isPro
-        ? english
-          ? `${base} — in Professional mode, add walls and openings along the route. This checklist covers additional items.`
-          : `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`
-        : base;
+      desc.textContent = english
+        ? `${base} — in Professional mode, add walls and openings along the route. This checklist covers additional items.`
+        : `${base} — em Modo Profissional, paredes, larguras e aberturas não vêm deste checklist: você as insere ao percorrer o ambiente no guia.`;
     }
     const delBtn = /** @type {HTMLButtonElement|null} */ ($('btn-delete-custom-profile'));
     if (delBtn) {
@@ -342,7 +339,7 @@ export function createScopeControls(api) {
     // é 'curtain' (singular); os dois nomes coexistem no catálogo por razões
     // históricas (ver profiles.js MODULE_DEFS vs elementCatalog.js CURTAIN_SPEC).
     for (const id of MODULE_IDS) {
-      if (isPro && PRO_MANAGED_MODULE_IDS.includes(id)) continue;
+      if (PRO_MANAGED_MODULE_IDS.includes(id)) continue;
       const def = MODULE_DEFS[id];
       const row = document.createElement('div');
       row.className = 'module-check';
@@ -402,7 +399,7 @@ export function createScopeControls(api) {
       // F1.5).
       const PRO_DEAD_COUNT_KEYS = new Set(['wall', 'width', 'ceiling_drop']);
       const keys = (def.countKeys || (def.countKey ? [def.countKey] : [])).filter(
-        (k) => !(isPro && PRO_DEAD_COUNT_KEYS.has(k))
+        (k) => !PRO_DEAD_COUNT_KEYS.has(k)
       );
       if (keys.length) {
         const qtyGroup = document.createElement('div');
@@ -472,36 +469,12 @@ export function createScopeControls(api) {
       row.appendChild(panels);
       box.appendChild(row);
     }
-    const catalogForCount = isPro ? proExtraCatalog() : GUIDE_STEPS;
-    const n = countActiveMeasures(catalogForCount, scope);
+    const n = countActiveMeasures(proExtraCatalog(), scope);
     const sum = $('scope-summary');
     if (sum) {
-      if (isPro) {
-        // Em modo pro, quantities.wall/door/window ficam no valor padrão do
-        // perfil mas NÃO refletem a sequência real (que só existe depois de
-        // entrar no guia) — mostrar "4 parede(s)" aqui seria inventar um
-        // número. O resumo some quantos "pontos numéricos" viriam do resto
-        // do escopo (fotos/segurança/MEP/pilar/acabamentos/extras), sem
-        // contar paredes/aberturas.
-        sum.textContent = english
-          ? `~${n} additional measurement points (photos, safety, MEP, columns, finishes and extras). Add the actual walls and openings along the route.`
-          : `~${n} pontos numéricos fora da planta (fotos, segurança, MEP, pilar, acabamentos, extras). Paredes e aberturas: quantas o ambiente tiver, definidas ao percorrer no guia.`;
-      } else {
-        const q = scope.quantities || {};
-        const bits = [];
-        // "largura" é dimensão (medida por vão de parede), não objeto contável —
-        // fica embutida na contagem de pontos (~N), não listada ao lado de
-        // porta/janela (achado §3.2 da UX spec: não misturar dimensão com módulo).
-        if (scope.modules.core) bits.push(`${q.wall || 1} ${english ? 'wall(s)' : 'parede(s)'}`);
-        if (scope.modules.door) bits.push(`${q.door || 1} ${english ? 'door(s)' : 'porta(s)'}`);
-        if (scope.modules.window)
-          bits.push(`${q.window || 1} ${english ? 'window(s)' : 'janela(s)'}`);
-        if (scope.modules.extras)
-          bits.push(`${q.custom || 1} ${english ? 'extra(s)' : 'extra(s)'}`);
-        sum.textContent = english
-          ? `~${n} measurement points${bits.length ? ` · ${bits.join(', ')}` : ''}. Counterclockwise from the entrance; heights from finished floor level. A photo does not automatically define the checklist.`
-          : `~${n} pontos numéricos${bits.length ? ` · ${bits.join(', ')}` : ''}. Numeração anti-horária desde a entrada; alturas do NPA↑. Foto ≠ lista automática.`;
-      }
+      sum.textContent = english
+        ? `~${n} additional measurement points (photos, safety, MEP, columns, finishes and extras). Add the actual walls and openings along the route.`
+        : `~${n} pontos numéricos fora da planta (fotos, segurança, MEP, pilar, acabamentos, extras). Paredes e aberturas: quantas o ambiente tiver, definidas ao percorrer no guia.`;
     }
     renderSurveySketch('survey-sketch', scope, 'intake');
   }

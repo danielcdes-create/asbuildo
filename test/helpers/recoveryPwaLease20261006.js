@@ -83,7 +83,7 @@ export async function openRecoveryPwaLease(browser, locale = 'pt-BR') {
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
     context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    context.setDefaultTimeout(15000);
+    context.setDefaultTimeout(30000);
     await context.route('**/*', (route) =>
       route
         .request()

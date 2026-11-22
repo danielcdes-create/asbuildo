@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -71,7 +72,9 @@ test('editor vetorial: toque, parede, desfazer, recorte e reabertura sem alterar
     assert.equal(after.wallId, 'wall_1');
     assert.equal(after.view.rotation, 1);
     assert.equal(await page.locator('[data-annotation-id]').count(), 1);
-    await page.screenshot({ path: 'artifacts/auditoria-editor-vetorial-mobile.png' });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/auditoria-editor-vetorial-mobile.png'),
+    });
     const overflow = await page.evaluate(
       () => document.querySelector('.photo-overlay-editor').scrollWidth > window.innerWidth + 1
     );

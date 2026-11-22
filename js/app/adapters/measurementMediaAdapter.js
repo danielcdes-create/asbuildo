@@ -279,9 +279,39 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
       key(intent.sessionId, intent.id);
       return operation('generationIntents', 'readwrite', (s) => s.put(intent));
     },
+    async deleteAsset(sessionId, id) {
+      const k = key(sessionId, id);
+      if (indexedDB) {
+        await operation('assets', 'readwrite', (s) => s.delete(k));
+      }
+      if (mirrorNative) {
+        await tauriInvoke('asbuildo_media_delete_asset', { sessionId, assetId: id });
+      }
+    },
+    async deleteSessionAssets(sessionId) {
+      if (!isPhotoId(sessionId)) throw new Error('Namespace de foto inválido.');
+      if (indexedDB) {
+        for (const name of ['assets', 'generationIntents', 'migrationJournal', 'syncBases']) {
+          const rows = await operation(name, 'readonly', (s) => s.getAll());
+          for (const row of rows || []) {
+            if (row?.sessionId === sessionId && row?.id) {
+              await operation(name, 'readwrite', (s) => s.delete([sessionId, row.id]));
+            }
+          }
+        }
+      }
+      if (mirrorNative || (!indexedDB && isTauriNativeRuntime())) {
+        await tauriInvoke('asbuildo_media_delete_session_assets', { sessionId });
+      }
+    },
     async clear() {
-      for (const name of ['assets', 'generationIntents', 'migrationJournal', 'syncBases'])
-        await operation(name, 'readwrite', (s) => s.clear());
+      if (indexedDB) {
+        for (const name of ['assets', 'generationIntents', 'migrationJournal', 'syncBases'])
+          await operation(name, 'readwrite', (s) => s.clear());
+      }
+      if (mirrorNative) {
+        await tauriInvoke('asbuildo_storage_clear');
+      }
     },
   };
 }

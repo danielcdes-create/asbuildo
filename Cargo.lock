@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-core"
-version = "2.1.1"
+version = "2.1.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -55,14 +55,13 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-server"
-version = "2.1.1"
+version = "2.1.2"
 dependencies = [
  "asbuildo-core",
  "axum",
  "base64 0.22.1",
  "bson",
  "chrono",
- "dotenvy",
  "futures",
  "http-body-util",
  "mongodb",
@@ -580,12 +579,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
-
-[[package]]
-name = "dotenvy"
-version = "0.15.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
 name = "either"

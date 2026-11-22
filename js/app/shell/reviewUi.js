@@ -319,20 +319,24 @@ export function createReviewUi(api) {
     api.updateAppChrome?.();
   }
 
-  function onSurveyPackDom() {
+  async function onSurveyPackDom() {
     const session = api.syncEnsure();
     const text = buildSurveyPackText(session, measureStepsForSession(session));
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const fileName = `asbuildo-levantamento-${session.roomName || session.id}-v${session.surveyRevision || 1}.txt`;
     if (isTauriNativeRuntime()) {
-      void tauriExportBlob(blob, fileName).catch(() => {});
-      return;
+      return await tauriExportBlob(blob, fileName).catch((e) => ({
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      }));
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = fileName;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    const revokeTimer = setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    /** @type {any} */ (revokeTimer)?.unref?.();
+    return { ok: true };
   }
 
   function buildExportText() {
@@ -391,8 +395,14 @@ export function createReviewUi(api) {
       session: getSession(),
       escapeHtml,
       onSession: (next) => {
+        const prev = getSession();
         store.setState({ session: next });
-        api.persist();
+        const saved = api.persist();
+        if (saved?.ok === false) {
+          store.setState({ session: prev });
+          api.banners?.showStorageError?.(saved.error);
+          return;
+        }
         renderSpatialLayout();
         renderPlanningZones();
       },
@@ -413,6 +423,7 @@ export function createReviewUi(api) {
       },
       onSave: (partial) => {
         const sessionNow = getSession();
+        const prevDraft = planningZoneDraft;
         const zones = normalizePlanningZones(sessionNow.planningZones);
         const partialRec = /** @type {Record<string, unknown>} */ (partial || {});
         const zone = createPlanningZone({
@@ -445,11 +456,18 @@ export function createReviewUi(api) {
           });
         }
         planningZoneDraft = emptyPlanningZoneDraft();
-        api.persist();
+        const saved = api.persist();
+        if (saved?.ok === false) {
+          store.setState({ session: sessionNow });
+          planningZoneDraft = prevDraft;
+          api.banners?.showStorageError?.(saved.error);
+          return;
+        }
         renderReview();
       },
       onDelete: (zoneId) => {
         const sessionNow = getSession();
+        const prevDraft = planningZoneDraft;
         const next = normalizePlanningZones(sessionNow.planningZones).filter(
           (z) => z.id !== zoneId
         );
@@ -457,7 +475,13 @@ export function createReviewUi(api) {
         if (planningZoneDraft.editingId === zoneId) {
           planningZoneDraft = emptyPlanningZoneDraft();
         }
-        api.persist();
+        const saved = api.persist();
+        if (saved?.ok === false) {
+          store.setState({ session: sessionNow });
+          planningZoneDraft = prevDraft;
+          api.banners?.showStorageError?.(saved.error);
+          return;
+        }
         renderReview();
       },
       onEdit: (zoneId) => {
@@ -532,21 +556,40 @@ export function createReviewUi(api) {
           /* ignore */
         }
       };
-      const downloadHtmlFallback = (reportHtml) => {
+      const downloadHtmlFallback = async (reportHtml) => {
         const safeRoom = String(session.roomName || session.id || 'levantamento')
           .replace(/[^\w\-]+/g, '_')
           .slice(0, 40);
+        const fileName = `asbuildo-relatorio-${safeRoom}.html`;
         const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `asbuildo-relatorio-${safeRoom}.html`;
-        a.rel = 'noopener';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 2000);
-        /** @type {any} */ (revokeTimer)?.unref?.();
+        if (nativeRuntime) {
+          const exported = await tauriExportBlob(blob, fileName).catch(
+            /** @returns {{ ok: boolean, cancelled?: boolean, error?: string }} */
+            (e) => ({
+              ok: false,
+              error: e instanceof Error ? e.message : String(e),
+            })
+          );
+          if (!exported?.ok) {
+            if (!exported?.cancelled && msg && isStillValid()) {
+              msg.className = 'alert error';
+              msg.textContent = systemError(exported?.error || 'Falha ao salvar relatório.', loc());
+              msg.classList.remove('hidden');
+            }
+            return;
+          }
+        } else {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = fileName;
+          a.rel = 'noopener';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 4000);
+          /** @type {any} */ (revokeTimer)?.unref?.();
+        }
         if (msg && isStillValid()) {
           msg.className = 'alert success';
           msg.textContent = uiText(
@@ -602,10 +645,26 @@ export function createReviewUi(api) {
         signature,
       });
       if (nativeRuntime) {
-        await tauriPresentIllustratedReport(
+        const res = await tauriPresentIllustratedReport(
           `Asbuildo — ${session.roomName || session.id || 'Relatório'}`,
           html
         );
+        if (res?.ok === false) {
+          if (msg && isStillValid()) {
+            msg.className = 'alert error';
+            msg.textContent = systemError(
+              res.error ||
+                uiText(
+                  'Não foi possível abrir o relatório ilustrado.',
+                  'Could not open the illustrated report.',
+                  loc()
+                ),
+              loc()
+            );
+            msg.classList.remove('hidden');
+          }
+          return;
+        }
         if (msg && isStillValid()) {
           msg.className = 'alert success';
           msg.textContent = uiText(
@@ -618,16 +677,36 @@ export function createReviewUi(api) {
         return;
       }
       if (!win || win.closed) {
-        downloadHtmlFallback(html);
+        await downloadHtmlFallback(html);
         return;
       }
       try {
         win.document.open();
         win.document.write(html);
         win.document.close();
+        const printBtn = win.document.querySelector?.('button.no-print');
+        printBtn?.addEventListener?.('click', () => {
+          try {
+            win.focus?.();
+            win.print?.();
+          } catch {
+            /* ignore */
+          }
+        });
+        const autoPrintTimer = setTimeout(() => {
+          try {
+            if (!win.closed) {
+              win.focus?.();
+              win.print?.();
+            }
+          } catch {
+            /* ignore */
+          }
+        }, 250);
+        /** @type {any} */ (autoPrintTimer)?.unref?.();
       } catch {
         closeWinSafely();
-        downloadHtmlFallback(html);
+        await downloadHtmlFallback(html);
         return;
       }
       if (msg && isStillValid()) {
@@ -711,8 +790,14 @@ export function createReviewUi(api) {
     list.innerHTML = html;
     list.querySelectorAll('.slope-del').forEach((btn) => {
       btn.addEventListener('click', () => {
-        store.setState({ session: removeSlope(getSession(), btn.getAttribute('data-id') || '') });
-        api.persist();
+        const prev = getSession();
+        store.setState({ session: removeSlope(prev, btn.getAttribute('data-id') || '') });
+        const saved = api.persist();
+        if (saved?.ok === false) {
+          store.setState({ session: prev });
+          api.banners?.showStorageError?.(saved.error);
+          return;
+        }
         renderReview();
       });
     });

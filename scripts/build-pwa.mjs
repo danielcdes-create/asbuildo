@@ -123,6 +123,8 @@ export async function buildPrecacheManifest(opts = {}) {
     files.add(absolute);
   }
   for (const asset of await listFilesRecursive(path.resolve(root, 'assets'))) {
+    const lowerName = path.basename(asset).toLowerCase();
+    if (lowerName.endsWith('.md') || lowerName.endsWith('.license')) continue;
     files.add(asset);
   }
 
@@ -169,22 +171,31 @@ export async function buildPrecacheManifest(opts = {}) {
   return { root, version, assets, integrity, source };
 }
 
+export async function checkPrecacheManifest({ root = SCRIPT_ROOT } = {}) {
+  const built = await buildPrecacheManifest({ root: path.resolve(root) });
+  const output = path.join(built.root, 'sw-precache.js');
+  const current = await fs.readFile(output, 'utf8').catch(() => '');
+  if (current !== built.source) {
+    throw new Error('[pwa] sw-precache.js desatualizado. Execute: npm run pwa:build');
+  }
+  return built;
+}
+
 async function main() {
   const rootArg = cliValue('--root');
-  const built = await buildPrecacheManifest({
-    root: rootArg ? path.resolve(rootArg) : SCRIPT_ROOT,
-  });
-  const output = path.join(built.root, 'sw-precache.js');
+  const targetRoot = rootArg ? path.resolve(rootArg) : SCRIPT_ROOT;
   if (process.argv.includes('--check')) {
-    const current = await fs.readFile(output, 'utf8').catch(() => '');
-    if (current !== built.source) {
-      console.error('[pwa] sw-precache.js desatualizado. Execute: npm run pwa:build');
+    try {
+      const built = await checkPrecacheManifest({ root: targetRoot });
+      console.log(`[pwa] manifesto OK: ${built.version} (${built.assets.length} assets)`);
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
       process.exitCode = 1;
-      return;
     }
-    console.log(`[pwa] manifesto OK: ${built.version} (${built.assets.length} assets)`);
     return;
   }
+  const built = await buildPrecacheManifest({ root: targetRoot });
+  const output = path.join(built.root, 'sw-precache.js');
   await fs.writeFile(output, built.source, 'utf8');
   console.log(
     `[pwa] gerado ${path.relative(built.root, output)}: ${built.version} (${built.assets.length} assets)`

@@ -74,10 +74,7 @@ export function createScopeFunnelUi(api) {
     const work = /** @type {HTMLButtonElement|null} */ ($('scope-extent-work'));
     room?.setAttribute('aria-pressed', String(extent === 'room'));
     work?.setAttribute('aria-pressed', String(extent === 'work'));
-    const focus = $('scope-strategy-focus');
     const grouping = $('scope-strategy-grouping');
-    // Project types are offered only inside the explicit creation form.
-    setHidden(focus, true);
     setHidden(grouping, extent !== 'work');
     setHidden($('scope-place-tags'), extent !== 'room');
     const host = $('scope-level-strategy');
@@ -85,7 +82,7 @@ export function createScopeFunnelUi(api) {
     const chosen = host?.dataset.strategy || '';
     const allowed = strategyOptionsForExtent(extent);
     if (host && chosen && !allowed.includes(chosen)) host.dataset.strategy = '';
-    for (const id of ['wall', 'perimeter', 'niche', 'room_queue', 'continuous_plan']) {
+    for (const id of ['room_queue', 'continuous_plan']) {
       const btn = document.querySelector(`[data-scope-strategy="${id}"]`);
       btn?.setAttribute('aria-pressed', String(host?.dataset.strategy === id));
     }
@@ -150,6 +147,7 @@ export function createScopeFunnelUi(api) {
     if (!patch) return;
     const host = $('scope-level-strategy');
     if (host) host.dataset.strategy = strategy;
+    syncExtentControls(extent);
     try {
       let session = api.getSession();
       const active = activeSurveyProject(session);

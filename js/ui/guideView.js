@@ -120,10 +120,10 @@ export function updateGuideProgress($, progress) {
  * @property {(stepId: string) => void} renderStepAttachments
  * @property {() => void} renderSessionPhotoStrips
  * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
- * @property {(session: object, steps: ({id:string}[]|string[])) => object} clampCurrentStepId
- * @property {(session: object, id: string|null) => object} setCurrentStepId
- * @property {(session: object) => boolean} canContinueSurvey
- * @property {(step: object, entry: object|null|undefined) => string} displayMeasureTitle
+ * @property {(session: import('../domain/session.js').Session, steps: ({id:string}[]|string[]|null|undefined)) => import('../domain/session.js').Session} clampCurrentStepId
+ * @property {(session: import('../domain/session.js').Session, id: string|null|undefined) => import('../domain/session.js').Session} setCurrentStepId
+ * @property {(session: import('../domain/session.js').Session) => boolean} canContinueSurvey
+ * @property {(step: { id: string, title?: string }, entry: import('../domain/session.js').MeasureEntry|null|undefined) => string} displayMeasureTitle
  * @property {() => void} [renderGuideStep] — re-render após navegação por atalho (preferível a globalThis)
  * @property {() => { blocked: boolean }} [prepareLeaveMeasure]
  * @property {boolean} [hideStepNav] — Modo Livre/Profissional: etapa aberta pela lista/sequência já tem sua própria navegação

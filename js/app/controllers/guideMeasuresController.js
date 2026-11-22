@@ -3,7 +3,7 @@
  */
 
 import { acquisitionForReadingInputs } from './readingEvidence.js';
-import { isCustomMeasureId } from '../../domain/measureIds.js';
+import { isCustomMeasureId, allowsSignedMeasure } from '../../domain/measureIds.js';
 import { faceAppliesToMeasure } from '../../domain/intExt.js';
 import {
   recordTripleMeasure,
@@ -16,8 +16,9 @@ import {
   setGuideViewMode,
   canContinueSurvey,
   setDesignMeasure,
+  patchMeasureMeta,
 } from '../../domain/session.js';
-import { parseUserLinear } from '../../domain/units.js';
+import { parseUserLinear, parseTripleToMm } from '../../domain/units.js';
 import { t } from '../../domain/i18n.js';
 import {
   stepsForSession,
@@ -418,6 +419,56 @@ export function createGuideMeasuresController(store, deps) {
     const r2 = String(/** @type {HTMLInputElement|null} */ ($('r2'))?.value || '').trim();
     const r3 = String(/** @type {HTMLInputElement|null} */ ($('r3'))?.value || '').trim();
     if (!r1 || !r2 || !r3) return { ok: true, skipped: true };
+
+    const entry = state.session.measures?.[step.id];
+    if (
+      entry?.status === 'ok' &&
+      entry.reading1 != null &&
+      entry.reading2 != null &&
+      entry.reading3 != null
+    ) {
+      const settings = state.session.settings;
+      const parsed = parseTripleToMm(r1, r2, r3, {
+        ...(settings || {}),
+        allowNegative: allowsSignedMeasure(step.id),
+      });
+      if (
+        parsed.ok &&
+        parsed.mm[0] === entry.reading1 &&
+        parsed.mm[1] === entry.reading2 &&
+        parsed.mm[2] === entry.reading3
+      ) {
+        const notesEl = /** @type {HTMLTextAreaElement|null} */ ($('measure-notes'));
+        const designEl = /** @type {HTMLInputElement|null} */ ($('design-mm'));
+        const nextNotes = notesEl ? notesEl.value : (entry.notes ?? '');
+        let nextDesignMm = entry.designMm ?? null;
+        if (designEl) {
+          const designRaw = designEl.value.trim();
+          if (designRaw === '') nextDesignMm = null;
+          else {
+            const parsedDesign = parseUserLinear(designRaw, settings);
+            if (parsedDesign.ok) nextDesignMm = parsedDesign.mm;
+          }
+        }
+        if (nextNotes === (entry.notes ?? '') && nextDesignMm === (entry.designMm ?? null)) {
+          return { ok: true, skipped: true };
+        }
+        const previous = state.session;
+        store.setState({
+          session: patchMeasureMeta(state.session, step.id, {
+            notes: nextNotes,
+            designMm: nextDesignMm,
+          }),
+        });
+        const saved = deps.persist();
+        if (saved?.ok === false) {
+          store.setState({ session: previous });
+          return { ok: false, reason: 'storage_failed', stepId: step.id };
+        }
+        return { ok: true, skipped: true };
+      }
+    }
+
     return onSaveMeasure();
   }
 

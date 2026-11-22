@@ -2,7 +2,7 @@
 //! Garante escrita write-temp-fsync-rename sem depender da volatilidade de armazenamento de navegador.
 
 use crate::{
-    media::raster_dimensions,
+    media::{is_photo_id, raster_dimensions},
     ota::sha256_hex_lower,
     session::{clean_object_deep, hydrate_session, is_safe_session_id},
     tuya_ble::TuyaCredentials,
@@ -15,9 +15,117 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use uuid::Uuid;
 
-pub const DEFAULT_VPS_TAILSCALE_URL: &str = "https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net";
+pub const DEFAULT_VPS_TAILSCALE_URL: &str = "https://seu-servidor.tailnet.ts.net";
+
+fn is_session_kv_key(key: &str) -> bool {
+    key.starts_with("asbuildo_sess_")
+        || key == "asbuildo_session_v1"
+        || key.starts_with("asbuildo_session_v1:")
+}
+
+fn is_valid_native_asset_id(asset_id: &str) -> bool {
+    is_photo_id(asset_id) && asset_id != "." && asset_id != ".."
+}
+
+fn safe_asset_file_stem(asset_id: &str) -> String {
+    if asset_id.len() <= 80 && !asset_id.contains(':') {
+        return asset_id.to_string();
+    }
+    let prefix: String = asset_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .take(40)
+        .collect();
+    let digest = &sha256_hex_lower(asset_id.as_bytes())[..16];
+    format!("{prefix}_{digest}")
+}
+
+/// Valida estritamente a origem base do servidor nativo (`https://<host>[:port]` ou `http://` apenas em loopback exato).
+pub fn normalize_allowed_native_server_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Ok(DEFAULT_VPS_TAILSCALE_URL.to_string());
+    }
+    if trimmed.contains('@')
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+        || trimmed.contains('\\')
+        || trimmed.bytes().any(|b| b.is_ascii_whitespace())
+    {
+        return Err(
+            "URL do servidor contém credenciais, query ou caracteres inválidos.".to_string(),
+        );
+    }
+    let (scheme, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
+        ("https", r)
+    } else if let Some(r) = trimmed.strip_prefix("http://") {
+        ("http", r)
+    } else {
+        return Err(
+            "URL do servidor deve usar https:// (Tailscale) ou http://127.0.0.1 em loopback."
+                .to_string(),
+        );
+    };
+    if rest.is_empty() || rest.contains('/') {
+        return Err("Informe apenas a origem do servidor (sem subcaminho).".to_string());
+    }
+    let (host, port_opt) = if let Some(after_bracket) = rest.strip_prefix('[') {
+        let Some((ipv6_host, tail)) = after_bracket.split_once(']') else {
+            return Err("Host IPv6 inválido na URL do servidor.".to_string());
+        };
+        let port = if let Some(p_str) = tail.strip_prefix(':') {
+            let p: u16 = p_str
+                .parse()
+                .map_err(|_| "Porta inválida na URL do servidor.".to_string())?;
+            if p == 0 {
+                return Err("Porta inválida na URL do servidor.".to_string());
+            }
+            Some(p)
+        } else if tail.is_empty() {
+            None
+        } else {
+            return Err("Autoridade inválida na URL do servidor.".to_string());
+        };
+        (format!("[{}]", ipv6_host.to_ascii_lowercase()), port)
+    } else if let Some((h, p_str)) = rest.split_once(':') {
+        if p_str.contains(':') {
+            return Err("Host IPv6 deve estar entre colchetes.".to_string());
+        }
+        let p: u16 = p_str
+            .parse()
+            .map_err(|_| "Porta inválida na URL do servidor.".to_string())?;
+        if p == 0 {
+            return Err("Porta inválida na URL do servidor.".to_string());
+        }
+        (h.to_ascii_lowercase(), Some(p))
+    } else {
+        (rest.to_ascii_lowercase(), None)
+    };
+
+    if host.is_empty()
+        || (!host.starts_with('[')
+            && !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')))
+    {
+        return Err("Hostname inválido na URL do servidor.".to_string());
+    }
+
+    if scheme == "http" && !matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]") {
+        return Err(
+            "Conexões HTTP sem TLS são permitidas exclusivamente em loopback (127.0.0.1, localhost ou [::1])."
+                .to_string(),
+        );
+    }
+
+    Ok(match port_opt {
+        Some(p) => format!("{scheme}://{host}:{p}"),
+        None => format!("{scheme}://{host}"),
+    })
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -119,13 +227,24 @@ impl NativeLocalStore {
                 .map_err(|e| format!("Falha ao gravar arquivo temporário: {e}"))?;
             let _ = file.sync_all();
         }
-        fs::rename(&tmp, target).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!(
-                "Falha ao promover gravação atômica em {}: {e}",
-                target.display()
-            )
-        })
+        let mut last_err = None;
+        for attempt in 0..4 {
+            match fs::rename(&tmp, target) {
+                Ok(()) => return Ok(()),
+                Err(e) => {
+                    last_err = Some(e);
+                    if attempt < 3 {
+                        std::thread::sleep(Duration::from_millis(15));
+                    }
+                }
+            }
+        }
+        let _ = fs::remove_file(&tmp);
+        Err(format!(
+            "Falha ao promover gravação atômica em {}: {}",
+            target.display(),
+            last_err.map(|e| e.to_string()).unwrap_or_default()
+        ))
     }
 
     fn read_kv_unlocked(&self) -> BTreeMap<String, String> {
@@ -143,40 +262,41 @@ impl NativeLocalStore {
 
     /// Lê todo o mapa KV persistido no disco nativo para hidratar o shell imediatamente antes do boot.
     pub fn load_all_kv(&self) -> BTreeMap<String, String> {
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.read_kv_unlocked()
     }
 
-    /// Grava uma chave KV. Para chaves de sessão (`asbuildo_session_v1:*`), valida o JSON e
+    /// Grava uma chave KV. Para chaves de sessão (`asbuildo_sess_*` / `asbuildo_session_v1*`), valida o JSON e
     /// garante integridade estrutural via `asbuildo_core::session::hydrate_session` sem descartar campos extras da UI.
     pub fn set_kv(&self, key: &str, value: &str) -> Result<(), String> {
         if key.is_empty() || key.len() > 256 {
             return Err("Chave de armazenamento inválida.".to_string());
         }
-        if key.starts_with("asbuildo_session_v1:") {
+        if is_session_kv_key(key) {
             let parsed: Value = serde_json::from_str(value)
                 .map_err(|e| format!("JSON de sessão inválido recusado pelo asbuildo-core: {e}"))?;
             let cleaned = clean_object_deep(&parsed, 0);
-            let _ = hydrate_session(&cleaned);
+            hydrate_session(&cleaned).map_err(|e| format!("Sessão inválida recusada: {e}"))?;
         }
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut map = self.read_kv_unlocked();
         map.insert(key.to_string(), value.to_string());
         self.write_kv_unlocked(&map)
     }
 
     pub fn set_kv_batch(&self, entries: BTreeMap<String, String>) -> Result<(), String> {
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut map = self.read_kv_unlocked();
         for (k, v) in entries {
             if k.is_empty() || k.len() > 256 {
                 continue;
             }
-            if k.starts_with("asbuildo_session_v1:") {
-                if let Ok(parsed) = serde_json::from_str::<Value>(&v) {
-                    let cleaned = clean_object_deep(&parsed, 0);
-                    let _ = hydrate_session(&cleaned);
-                } else {
+            if is_session_kv_key(&k) {
+                let Ok(parsed) = serde_json::from_str::<Value>(&v) else {
+                    continue;
+                };
+                let cleaned = clean_object_deep(&parsed, 0);
+                if hydrate_session(&cleaned).is_err() {
                     continue;
                 }
             }
@@ -186,7 +306,7 @@ impl NativeLocalStore {
     }
 
     pub fn remove_kv(&self, key: &str) -> Result<(), String> {
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut map = self.read_kv_unlocked();
         if map.remove(key).is_some() {
             self.write_kv_unlocked(&map)?;
@@ -195,8 +315,9 @@ impl NativeLocalStore {
     }
 
     pub fn clear_all_data(&self) -> Result<(), String> {
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.write_kv_unlocked(&BTreeMap::new())?;
+        let _ = fs::remove_file(self.config_path());
         let _ = fs::remove_dir_all(self.root.join("measurement-assets"));
         let _ = fs::remove_dir_all(self.root.join("sync-bases"));
         fs::create_dir_all(self.root.join("measurement-assets"))
@@ -207,17 +328,13 @@ impl NativeLocalStore {
     }
 
     pub fn load_config(&self) -> NativeClientConfig {
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(raw) = fs::read_to_string(self.config_path()) else {
             return NativeClientConfig::default();
         };
         let mut cfg = serde_json::from_str::<NativeClientConfig>(&raw).unwrap_or_default();
-        let trimmed = cfg.server_url.trim().trim_end_matches('/').to_string();
-        cfg.server_url = if trimmed.is_empty() {
-            DEFAULT_VPS_TAILSCALE_URL.to_string()
-        } else {
-            trimmed
-        };
+        cfg.server_url = normalize_allowed_native_server_url(&cfg.server_url)
+            .unwrap_or_else(|_| DEFAULT_VPS_TAILSCALE_URL.to_string());
         cfg
     }
 
@@ -225,26 +342,11 @@ impl NativeLocalStore {
         &self,
         mut config: NativeClientConfig,
     ) -> Result<NativeClientConfig, String> {
-        let trimmed = config.server_url.trim().trim_end_matches('/').to_string();
-        if !trimmed.is_empty()
-            && !trimmed.starts_with("https://")
-            && !trimmed.starts_with("http://127.0.0.1")
-            && !trimmed.starts_with("http://localhost")
-        {
-            return Err(
-                "URL do servidor deve usar https:// (Tailscale) ou http://127.0.0.1 em loopback."
-                    .to_string(),
-            );
-        }
-        config.server_url = if trimmed.is_empty() {
-            DEFAULT_VPS_TAILSCALE_URL.to_string()
-        } else {
-            trimmed
-        };
+        config.server_url = normalize_allowed_native_server_url(&config.server_url)?;
         config.sync_token = config.sync_token.trim().to_string();
         config.tuya_credentials = config.tuya_credentials.and_then(TuyaCredentials::normalize);
 
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let bytes = serde_json::to_vec_pretty(&config)
             .map_err(|e| format!("Falha ao serializar native_config: {e}"))?;
         Self::atomic_write_bytes(&self.config_path(), &bytes)?;
@@ -258,10 +360,11 @@ impl NativeLocalStore {
         mime_type: &str,
         base64_bytes: &str,
     ) -> Result<StoredMediaAssetMeta, String> {
-        if !is_safe_session_id(asset_id) {
+        if !is_valid_native_asset_id(asset_id) {
             return Err("ID de asset inválido.".to_string());
         }
         let dir = self.asset_dir(session_id)?;
+        let stem = safe_asset_file_stem(asset_id);
         let raw_bytes = B64_STD
             .decode(base64_bytes.trim().as_bytes())
             .map_err(|_| "Base64 de imagem inválido.".to_string())?;
@@ -272,6 +375,7 @@ impl NativeLocalStore {
             "image/jpeg" | "image/jpg" => "image/jpeg",
             "image/png" => "image/png",
             "image/webp" => "image/webp",
+            "image/gif" => "image/gif",
             _ => return Err("Formato de imagem de medição não suportado.".to_string()),
         };
         let (width, height) = raster_dimensions(&raw_bytes, norm_mime).unwrap_or((1, 1));
@@ -286,9 +390,9 @@ impl NativeLocalStore {
             sha256,
         };
 
-        let _guard = self.lock.lock().unwrap();
-        let bin_path = dir.join(format!("{asset_id}.bin"));
-        let meta_path = dir.join(format!("{asset_id}.meta.json"));
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let bin_path = dir.join(format!("{stem}.bin"));
+        let meta_path = dir.join(format!("{stem}.meta.json"));
         Self::atomic_write_bytes(&bin_path, &raw_bytes)?;
         let meta_bytes = serde_json::to_vec_pretty(&meta)
             .map_err(|e| format!("Falha ao serializar metadados de mídia: {e}"))?;
@@ -301,13 +405,14 @@ impl NativeLocalStore {
         session_id: &str,
         asset_id: &str,
     ) -> Result<Option<StoredMediaAssetPayload>, String> {
-        if !is_safe_session_id(asset_id) {
+        if !is_valid_native_asset_id(asset_id) {
             return Err("ID de asset inválido.".to_string());
         }
         let dir = self.asset_dir(session_id)?;
-        let _guard = self.lock.lock().unwrap();
-        let bin_path = dir.join(format!("{asset_id}.bin"));
-        let meta_path = dir.join(format!("{asset_id}.meta.json"));
+        let stem = safe_asset_file_stem(asset_id);
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let bin_path = dir.join(format!("{stem}.bin"));
+        let meta_path = dir.join(format!("{stem}.meta.json"));
         let Ok(raw_bytes) = fs::read(&bin_path) else {
             return Ok(None);
         };
@@ -324,19 +429,20 @@ impl NativeLocalStore {
     }
 
     pub fn delete_media_asset(&self, session_id: &str, asset_id: &str) -> Result<(), String> {
-        if !is_safe_session_id(asset_id) {
+        if !is_valid_native_asset_id(asset_id) {
             return Err("ID de asset inválido.".to_string());
         }
         let dir = self.asset_dir(session_id)?;
-        let _guard = self.lock.lock().unwrap();
-        let _ = fs::remove_file(dir.join(format!("{asset_id}.bin")));
-        let _ = fs::remove_file(dir.join(format!("{asset_id}.meta.json")));
+        let stem = safe_asset_file_stem(asset_id);
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = fs::remove_file(dir.join(format!("{stem}.bin")));
+        let _ = fs::remove_file(dir.join(format!("{stem}.meta.json")));
         Ok(())
     }
 
     pub fn delete_session_assets(&self, session_id: &str) -> Result<(), String> {
         let dir = self.asset_dir(session_id)?;
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let _ = fs::remove_dir_all(dir);
         Ok(())
     }
@@ -353,7 +459,7 @@ impl NativeLocalStore {
             "session": clean_object_deep(session, 0),
             "serverRevision": server_revision,
         });
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let bytes = serde_json::to_vec(&payload)
             .map_err(|e| format!("Falha ao serializar sync base: {e}"))?;
         Self::atomic_write_bytes(&path, &bytes)
@@ -361,7 +467,7 @@ impl NativeLocalStore {
 
     pub fn get_sync_base(&self, session_id: &str) -> Result<Option<Value>, String> {
         let path = self.sync_base_path(session_id)?;
-        let _guard = self.lock.lock().unwrap();
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let Ok(raw) = fs::read_to_string(path) else {
             return Ok(None);
         };
@@ -403,6 +509,55 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(loaded.base64_bytes, png_b64);
+
+        // Real session key `asbuildo_sess_*`, colon asset IDs, GIF media, URL prefix attacks, and full privacy wipe
+        assert!(store.set_kv("asbuildo_sess_bad", "{invalid-json").is_err());
+        store
+            .set_kv(
+                "asbuildo_sess_002",
+                r#"{"id":"sess_002","roomName":"Sala","measures":{}}"#,
+            )
+            .unwrap();
+
+        let gif_b64 = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+        store
+            .put_media_asset("sess_002", "wall_1:photo_01", "image/gif", gif_b64)
+            .unwrap();
+        assert!(store
+            .get_media_asset("sess_002", "wall_1:photo_01")
+            .unwrap()
+            .is_some());
+
+        assert!(normalize_allowed_native_server_url("http://127.0.0.1.evil.example").is_err());
+        assert!(normalize_allowed_native_server_url("http://localhost@evil.example").is_err());
+        assert_eq!(
+            normalize_allowed_native_server_url("http://127.0.0.1:5173/").unwrap(),
+            "http://127.0.0.1:5173"
+        );
+
+        store
+            .save_config(NativeClientConfig {
+                server_url: "https://vps.tailnet.ts.net".to_string(),
+                sync_token: "0123456789abcdef0123456789abcdef".to_string(),
+                tuya_credentials: Some(TuyaCredentials {
+                    uuid: "uuid_1".to_string(),
+                    local_key: "1234567890abcdef".to_string(),
+                    device_id: "dev_1".to_string(),
+                    configured: true,
+                    ..Default::default()
+                }),
+            })
+            .unwrap();
+
+        store.clear_all_data().unwrap();
+        assert!(store.load_all_kv().is_empty());
+        assert!(store
+            .get_media_asset("sess_002", "wall_1:photo_01")
+            .unwrap()
+            .is_none());
+        let wiped_cfg = store.load_config();
+        assert!(wiped_cfg.sync_token.is_empty());
+        assert!(wiped_cfg.tuya_credentials.is_none());
 
         let _ = fs::remove_dir_all(&tmp);
     }

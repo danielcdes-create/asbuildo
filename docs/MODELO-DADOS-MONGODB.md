@@ -1,12 +1,12 @@
 # Modelo de dados MongoDB — Asbuildo
 
-Revisado em 17/09/2026. O banco de produção é `asbuildo`; os scripts aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial deve ser registrada em logs ou relatórios.
+Revisado em 22/11/2026 (`v2.1.2`). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
 
-O aplicativo trabalha primeiro no `localStorage`. O navegador acessa o servidor Node por `/api/sync/*`, autenticado pelo token de sincronização; somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento alternativo em `.asbuildo-data/` são armazenamentos distintos. O servidor usa disco se não conseguir conectar ao MongoDB na inicialização; isso não transfere automaticamente os dados do disco para o Atlas.
+O aplicativo trabalha primeiro localmente (`localStorage` + `IndexedDB` no navegador/PWA, ou `NativeLocalStore` atômico nos apps nativos Tauri v2). O cliente acessa `/api/sync/*` no `asbuildo-server` (autenticado via identidade verificada `Tailscale-User-Login` ou `X-Asbuildo-Sync-Token`); somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento em `.asbuildo-data/` são armazenamentos distintos. Quando `MONGO_URI` está configurada, o `asbuildo-server` recusa fallback silencioso em disco no boot (prevenindo *split-brain*, salvo `ASBUILDO_ALLOW_DISK_FALLBACK=1` explícito); sem `MONGO_URI`, opera em `.asbuildo-data/`.
 
 ## Coleções e consultas
 
-Schema de sessão 9: o corpo de `sessions` contém `locationKind`, `surveyProjects` e `activeProjectId`. A coleção histórica `projects` e os campos `projectId/projectName` continuam representando **obras**. Os projetos de coleta são filhos da sessão; não são documentos dessa coleção. `workId/workName` acompanham a sessão como identificação portátil. Veja o [contrato de hierarquia](./HIERARQUIA-PROJETOS.md), inclusive união por ID, arquivamento e escopo de medidas.
+Schema de sessão **10** (evoluído do schema 9): o corpo de `sessions` contém `locationKind`, `surveyProjects` (com situação e datas opcionais omitidas quando nulas) e `activeProjectId`. A coleção histórica `projects` e os campos `projectId/projectName` continuam representando **obras**. Os projetos de coleta são filhos da sessão; não são documentos dessa coleção. `workId/workName` acompanham a sessão como identificação portátil. Veja o [contrato de hierarquia](./HIERARQUIA-PROJETOS.md), inclusive união por ID, arquivamento e escopo de medidas.
 
 | Coleção | Conteúdo | Consulta principal | Índices além de `_id` |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@ Não existe uma coleção `library`: a Home consulta `sessions` com projeção q
 }
 ```
 
-O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. A fonte completa dos cômodos continua sendo `sessions`. `createdAt` da obra é o menor `createdAt` dos cômodos; a reconstrução não avança essa data, remove resumos sem cômodos e atualiza as duas obras quando um cômodo muda de projeto. O resumo é derivado, e não deve ser editado diretamente.
+O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. A fonte completa dos cômodos continua sendo `sessions`. `createdAt` da obra é o menor `createdAt` dos cômodos; quando o último cômodo é removido ou movido para outra obra, o resumo da obra permanece com `roomCount: 0` e `rooms: []` (sem apagar a obra vazia) e atualiza as duas obras envolvidas. O resumo é derivado, e não deve ser editado diretamente.
 
 ### Cômodo — `sessions`
 
@@ -44,8 +44,8 @@ O resumo embute até 200 cômodos; `roomCount` representa esse resumo limitado. 
   projectId, projectName, title,
   roomName, roomType, profileId,
   stage: 'intake' | 'guided_measure' | 'review',
-  schemaVersion: 9,
-  measureCount, hasPhoto, guideViewMode,
+  schemaVersion: 10,
+  measureCount, hasPhoto, guideViewMode: 'pro',
   body: { /* sessão normalizada, com referências de imagens e sem bytes */ },
   createdAt, updatedAt // BSON Date
 }
@@ -116,11 +116,11 @@ O aparelho mantém os IDs dos cômodos excluídos para impedir a importação au
 
 **Concorrência vigente:** `expectedServerRevision` condiciona o PUT à revisão lida. `writeLibrary` (rename obra/título) filtra a mesma `serverRevision` e faz `$inc` — rename obsoleto após um PUT que avançou a revisão conflita (`VERSION_CONFLICT`), não last-write-wins só em `_id`. Em divergência, o cliente reconcilia o documento e preserva variantes em `measureConflicts`, que exigem resolução explícita na Revisão. `splitSessionForMongo` aplica `stripEmbeddedMedia` nessas variantes: o body Atlas não contém `data:image`. A união de fotos por ID respeita tombstones; ausência numa cópia antiga não exclui mídia. Transações mantêm corpo, mídia e índices consistentes.
 
-`mediaChunks` é coleção obrigatória (DDL 6): fotos cotadas >750 KB vão a blocos de 4 MiB, índice único `{ sessionId, assetId, seq }`. Sem a coleção, o PUT de asset 16 MiB não tem sítio. Instalar o DDL no `asbuildo` só depois do IT em `asbuildo_it_*` com as-built `1002.3`.
+`mediaChunks` é coleção obrigatória (introduzida no DDL 6 e mantida no DDL 7): fotos cotadas >750 KB vão a blocos de 4 MiB, índice único `{ sessionId, assetId, seq }`. Sem a coleção, o PUT de asset 16 MiB não tem sítio. Instalar o DDL no `asbuildo` só depois do IT em `asbuildo_it_*` com as-built `1002.3`.
 
 ## Validação e auditoria
 
-A revisão DDL 6 (`MONGO_SCHEMA_REVISION` em `scripts/ensure-mongo.mjs`) define validadores para as nove coleções (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`). Datas do envelope são BSON Date, contagens são inteiros não negativos (`multipleOf: 1`), versões são inteiros positivos, e as medidas em mm (`asBuiltMm`, `safeMm`, `finalMm`, `designMm`) usam a grade 0,1 (`multipleOf: 0.1`, BSON Double/int/long). Os corpos de sessão e snapshot permanecem objetos flexíveis para permitir evolução e migrações pelo domínio. Não há Decimal128.
+A revisão **DDL 7** (evoluída da DDL 6; `MONGO_SCHEMA_REVISION = 7` em `scripts/ensure-mongo.mjs` e `asbuildo-server/src/mongo_docs.rs`) define validadores idênticos 1:1 para as nove coleções (`projects`, `sessions`, `media`, `mediaChunks`, `snapshots`, `catalog`, `sessionTombstones`, `sessionMutationGuards`, `measurementPhotoJobs`). Datas do envelope são BSON Date, contagens são inteiros não negativos (`multipleOf: 1`), coordenadas de `surveyPoints` aceitam inteiros seguros assinados (`±MAX_SAFE_INTEGER`), versões são inteiros positivos, e as medidas em mm (`asBuiltMm`, `safeMm`, `finalMm`, `designMm`) usam a grade 0,1 (`multipleOf: 0.1`, BSON Double/int/long). Não há Decimal128.
 
 A política é `validationLevel: moderate` e `validationAction: error`. Nessa política, documentos antigos que já eram inválidos podem ser atualizados sem satisfazer o novo validador; por isso instalar o DDL não certifica a base existente. A [documentação oficial de validação](https://www.mongodb.com/docs/manual/core/schema-validation/specify-validation-level/) explica essa diferença. A auditoria verifica os documentos existentes separadamente e cruza as referências entre coleções.
 
@@ -139,11 +139,11 @@ npm start
 
 Além do caderno offline, ficam no aparelho o cômodo ativo, token de sync, chaves BLE, consentimentos de IA/voz, preferências de campo e filas de exclusão. Credenciais e preferências locais não fazem parte das coleções. Tombstones de sessão também têm representação central, descrita abaixo.
 
-Código principal: `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-client.mjs`, `scripts/ensure-mongo.mjs`, `scripts/audit-mongo.mjs`. Contrato de sincronização: `js/domain/sessionFile.js`, `js/domain/sessionSync.js`, `js/app/controllers/libraryController.js` e `scripts/sync-store.mjs`.
+Código principal: `asbuildo-server/src/db.rs`, `asbuildo-server/src/mongo_docs.rs`, `scripts/mongo-documents.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-client.mjs`, `scripts/ensure-mongo.mjs`, `scripts/audit-mongo.mjs`. Contrato de sincronização: `crates/asbuildo-core/src/session.rs`, `js/domain/sessionFile.js`, `js/domain/sessionSync.js`, `js/app/controllers/libraryController.js` e `asbuildo-server/src/disk_store.rs`.
 
-## Contrato atual de fotos cotadas (sessão schema 9 / DDL 6)
+## Contrato atual de fotos cotadas (sessão schema 10 / DDL 7)
 
-Fotos cotadas foram introduzidas no schema 7; projetos elevaram o schema da sessão para 9. O DDL é uma versão independente.
+Fotos cotadas foram introduzidas no schema 7 (DDL 6); projetos e ciclo de vida elevaram o schema da sessão para 10 e os validadores para DDL 7. O DDL é uma versão independente.
 
 A implementação de fotos cotadas amplia o conjunto para nove coleções. `sessionTombstones` guarda exclusões permanentes; `measurementPhotoJobs` guarda apenas o journal de geração; `sessionMutationGuards` serializa mutações do namespace na mesma transação, inclusive upload anterior à criação da sessão. Não contém comandos BLE ou credenciais. O raster transitório de IA permanece em arquivo privado no servidor.
 

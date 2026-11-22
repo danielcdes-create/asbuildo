@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
 
-const ASSET_UPLOAD_MAX_BYTES: usize = (16 * 1024 * 1024_usize).div_ceil(3) * 4 + 16_384;
+pub const ASSET_UPLOAD_MAX_BYTES: usize = (16 * 1024 * 1024_usize).div_ceil(3) * 4 + 16_384;
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -257,46 +257,45 @@ pub async fn handle_sync_session_by_id(
         Method::PUT => {
             let body_stream: Body = req.into_body();
             let timeout = Duration::from_millis(state.body_timeout_ms);
-            let run_put = async {
-                let max_bytes = if include_photo {
-                    SYNC_BODY_MAX_BYTES_MEDIA
-                } else {
-                    SYNC_BODY_MAX_BYTES
-                };
-                let body = read_json_body(body_stream, &headers, max_bytes, timeout).await?;
-                let parsed = parse_session_file_value(&body)?;
-                let body_sid = parsed.get("id").and_then(Value::as_str).unwrap_or("");
-                if !is_safe_session_id(&session_id) || body_sid != session_id {
-                    return Err(AppError::bad_request("ID da URL e da sessão não batem."));
-                }
-                let opts = PutSessionOpts {
-                    library_meta: body.get("libraryMeta").cloned(),
-                    prune_media: include_photo,
-                    media_sync_mode: body
-                        .get("mediaSyncMode")
-                        .and_then(Value::as_str)
-                        .filter(|&m| m == "merge")
-                        .map(str::to_string),
-                    deleted_media: normalize_deleted_media(body.get("deletedMedia")),
-                };
-                let put = store.put_session(&body, opts).await?;
-                Ok::<Response, AppError>(no_store_json(
-                    StatusCode::OK,
-                    json!({
-                        "ok": true,
-                        "id": put["id"],
-                        "entry": put["entry"],
-                        "serverRevision": put["serverRevision"],
-                    }),
-                ))
+            let max_bytes = if include_photo {
+                SYNC_BODY_MAX_BYTES_MEDIA
+            } else {
+                SYNC_BODY_MAX_BYTES
+            };
+            let body = read_json_body(body_stream, &headers, max_bytes, timeout).await?;
+            let parsed = parse_session_file_value(&body)?;
+            let body_sid = parsed.get("id").and_then(Value::as_str).unwrap_or("");
+            if !is_safe_session_id(&session_id) || body_sid != session_id {
+                return Err(AppError::bad_request("ID da URL e da sessão não batem."));
+            }
+            let opts = PutSessionOpts {
+                library_meta: body.get("libraryMeta").cloned(),
+                prune_media: include_photo,
+                media_sync_mode: body
+                    .get("mediaSyncMode")
+                    .and_then(Value::as_str)
+                    .filter(|&m| m == "merge")
+                    .map(str::to_string),
+                deleted_media: normalize_deleted_media(body.get("deletedMedia")),
             };
 
-            if include_photo {
+            let put = if include_photo {
                 let _gate = state.media_upload_gate.lock().await;
-                run_put.await
+                store.put_session(&body, opts).await?
             } else {
-                run_put.await
-            }
+                store.put_session(&body, opts).await?
+            };
+
+            Ok(no_store_json(
+                StatusCode::OK,
+                json!({
+                    "ok": true,
+                    "id": put["id"],
+                    "entry": put["entry"],
+                    "serverRevision": put["serverRevision"],
+                    "measurementMediaAvailability": put["measurementMediaAvailability"],
+                }),
+            ))
         }
         _ => Err(AppError::status_msg(
             StatusCode::METHOD_NOT_ALLOWED,
@@ -317,7 +316,6 @@ pub async fn handle_sync_measurement_asset(
 
     match method {
         Method::PUT => {
-            let _gate = state.media_upload_gate.lock().await;
             let body = read_json_body(
                 req.into_body(),
                 &headers,
@@ -325,6 +323,7 @@ pub async fn handle_sync_measurement_asset(
                 Duration::from_millis(AI_BODY_TIMEOUT_MS),
             )
             .await?;
+            let _gate = state.media_upload_gate.lock().await;
             let res = store
                 .put_measurement_asset(&session_id, &asset_id, &body)
                 .await?;
@@ -349,6 +348,11 @@ pub async fn get_sync_tuya_credentials(
         return Err(AppError::status_msg(
             StatusCode::METHOD_NOT_ALLOWED,
             "Method not allowed",
+        ));
+    }
+    if !state.config.sync_enabled {
+        return Err(AppError::service_unavailable(
+            "Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.",
         ));
     }
     let peer_ip = extract_peer_ip(&req);

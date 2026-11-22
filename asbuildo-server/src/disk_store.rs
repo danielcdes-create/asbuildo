@@ -688,7 +688,7 @@ impl DiskStore {
         let tomb_path = self.tombstones_dir().join(format!("{session_id}.json"));
         let tomb = json!({
             "id": session_id,
-            "deletedAt": Utc::now().to_rfc3339(),
+            "deletedAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             "operationId": Uuid::new_v4().to_string(),
         });
         Self::atomic_write_text(&tomb_path, &tomb.to_string()).await?;
@@ -823,7 +823,7 @@ impl DiskStore {
             let tomb = json!({
                 "id": snap_id,
                 "version": 1,
-                "deletedAt": Utc::now().to_rfc3339(),
+                "deletedAt": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             });
             Self::atomic_write_text(&tp, &tomb.to_string()).await?;
         }

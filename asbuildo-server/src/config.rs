@@ -10,10 +10,11 @@ pub const DEFAULT_SYNC_DIR: &str = ".asbuildo-data";
 pub const SYNC_TOKEN_MIN_LENGTH: usize = 16;
 pub const MONGO_DB_DEFAULT: &str = "asbuildo";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TuyaCredentials {
     pub uuid: String,
+    #[serde(skip_serializing)]
     pub local_key: String,
     pub device_id: String,
     pub address: String,
@@ -22,7 +23,26 @@ pub struct TuyaCredentials {
     pub configured: bool,
 }
 
-#[derive(Debug, Clone)]
+impl std::fmt::Debug for TuyaCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let masked = if self.local_key.is_empty() {
+            ""
+        } else {
+            "[REDACTED]"
+        };
+        f.debug_struct("TuyaCredentials")
+            .field("uuid", &self.uuid)
+            .field("local_key", &masked)
+            .field("device_id", &self.device_id)
+            .field("address", &self.address)
+            .field("category", &self.category)
+            .field("product_id", &self.product_id)
+            .field("configured", &self.configured)
+            .finish()
+    }
+}
+
+#[derive(Clone)]
 pub struct AppConfig {
     pub root_dir: PathBuf,
     pub host: String,
@@ -32,11 +52,43 @@ pub struct AppConfig {
     pub sync_token: String,
     pub sync_enabled: bool,
     pub sync_dir: PathBuf,
+    pub apk_dir: Option<PathBuf>,
     pub tailscale_serve: bool,
     pub mongo_uri: Option<String>,
     pub mongo_direct_uri: Option<String>,
     pub mongo_db: String,
+    pub allow_disk_fallback: bool,
     pub xai: XaiConfig,
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let masked_token = if self.sync_token.is_empty() {
+            ""
+        } else {
+            "[REDACTED]"
+        };
+        f.debug_struct("AppConfig")
+            .field("root_dir", &self.root_dir)
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("lan_mode", &self.lan_mode)
+            .field("sync_lan_mode", &self.sync_lan_mode)
+            .field("sync_token", &masked_token)
+            .field("sync_enabled", &self.sync_enabled)
+            .field("sync_dir", &self.sync_dir)
+            .field("apk_dir", &self.apk_dir)
+            .field("tailscale_serve", &self.tailscale_serve)
+            .field("mongo_uri", &self.mongo_uri.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "mongo_direct_uri",
+                &self.mongo_direct_uri.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("mongo_db", &self.mongo_db)
+            .field("allow_disk_fallback", &self.allow_disk_fallback)
+            .field("xai", &self.xai)
+            .finish()
+    }
 }
 
 pub fn normalize_sync_token(raw: Option<&str>) -> String {
@@ -194,6 +246,19 @@ impl AppConfig {
             merged_env.get("ASBUILDO_SYNC_DIR").map(String::as_str),
         );
 
+        let apk_dir = merged_env
+            .get("ASBUILDO_APK_DIR")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(|raw| {
+                let candidate = PathBuf::from(raw);
+                if candidate.is_absolute() {
+                    candidate
+                } else {
+                    root_dir.join(candidate)
+                }
+            });
+
         let tailscale_serve = merged_env
             .get("ASBUILDO_TAILSCALE_SERVE")
             .map(|s| s.trim() != "0")
@@ -219,6 +284,11 @@ impl AppConfig {
         )
         .map_err(str::to_string)?;
 
+        let allow_disk_fallback = merged_env
+            .get("ASBUILDO_ALLOW_DISK_FALLBACK")
+            .map(|s| s.trim() == "1")
+            .unwrap_or(false);
+
         let xai = get_xai_config(&merged_env);
 
         Ok(Self {
@@ -230,10 +300,12 @@ impl AppConfig {
             sync_token,
             sync_enabled,
             sync_dir,
+            apk_dir,
             tailscale_serve,
             mongo_uri,
             mongo_direct_uri,
             mongo_db,
+            allow_disk_fallback,
             xai,
         })
     }
@@ -242,6 +314,69 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn debug_redacts_all_secrets_in_config_xai_and_tuya_credentials() {
+        let xai = XaiConfig {
+            api_key: Some("xai-super-secret-api-key-999".to_string()),
+            base_url: "https://api.x.ai/v1".to_string(),
+            chat_model: "grok-4.7".to_string(),
+            image_model: "grok-imagine-image-2.0".to_string(),
+            configured: true,
+            schema_version: 1,
+            custom_base_url: false,
+            config_warning: None,
+        };
+        let cfg = AppConfig {
+            root_dir: PathBuf::from("."),
+            host: "127.0.0.1".to_string(),
+            port: 5173,
+            lan_mode: false,
+            sync_lan_mode: true,
+            sync_token: "sync-secret-token-value-123456".to_string(),
+            sync_enabled: true,
+            sync_dir: PathBuf::from(".asbuildo-data"),
+            apk_dir: None,
+            tailscale_serve: false,
+            mongo_uri: Some(
+                "mongodb+srv://admin:ultra_secret_pw@cluster0.exemplo.mongodb.net/".to_string(),
+            ),
+            mongo_direct_uri: Some("mongodb://admin:ultra_secret_pw@host:27017/".to_string()),
+            mongo_db: "asbuildo".to_string(),
+            allow_disk_fallback: false,
+            xai: xai.clone(),
+        };
+        let server_tuya = TuyaCredentials {
+            uuid: "u1".to_string(),
+            local_key: "tuya_secret_local_key".to_string(),
+            device_id: "d1".to_string(),
+            address: "".to_string(),
+            category: "ce".to_string(),
+            product_id: "p1".to_string(),
+            configured: true,
+        };
+        let core_tuya = asbuildo_core::tuya_ble::TuyaCredentials {
+            uuid: "u1".to_string(),
+            local_key: "core_secret_local_key".to_string(),
+            device_id: "d1".to_string(),
+            address: "".to_string(),
+            category: "ce".to_string(),
+            product_id: "p1".to_string(),
+            configured: true,
+        };
+
+        let dbg_cfg = format!("{cfg:?}");
+        assert!(dbg_cfg.contains("[REDACTED]"));
+        assert!(!dbg_cfg.contains("xai-super-secret-api-key-999"));
+        assert!(!dbg_cfg.contains("sync-secret-token-value-123456"));
+        assert!(!dbg_cfg.contains("ultra_secret_pw"));
+
+        let json_xai = serde_json::to_string(&xai).unwrap();
+        assert!(!json_xai.contains("xai-super-secret-api-key-999"));
+
+        assert!(!format!("{server_tuya:?}").contains("tuya_secret_local_key"));
+        assert!(!format!("{core_tuya:?}").contains("core_secret_local_key"));
+    }
 
     #[test]
     fn db_name_rejects_foreign_databases_and_accepts_asbuildo_family() {

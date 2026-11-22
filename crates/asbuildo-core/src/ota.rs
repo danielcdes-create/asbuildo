@@ -31,6 +31,18 @@ pub fn sha256_hex_lower(bytes: &[u8]) -> String {
     out
 }
 
+pub fn is_safe_ota_version_name(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    !trimmed.is_empty()
+        && trimmed.len() <= 40
+        && !trimmed.starts_with('.')
+        && !trimmed.ends_with('.')
+        && !trimmed.contains("..")
+        && trimmed
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'+'))
+}
+
 pub fn parse_ota_manifest_json(
     raw_json: &str,
     default_download_path: &str,
@@ -65,17 +77,24 @@ pub fn parse_ota_manifest_json(
         .ok_or("version_code ausente ou inválido.")?;
     let version_name = name
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or("version_name ausente ou vazio.")?
+        .filter(|s| is_safe_ota_version_name(s))
+        .ok_or("version_name ausente ou contém caracteres proibidos.")?
         .to_string();
 
-    let sha256 = val
-        .get("sha256")
-        .or_else(|| val.get("sha256_checksum"))
-        .and_then(Value::as_str)
-        .map(|s| s.trim().to_ascii_lowercase())
-        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .unwrap_or_default();
+    let raw_sha_field = val.get("sha256").or_else(|| val.get("sha256_checksum"));
+    let sha256 = match raw_sha_field {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) if s.trim().is_empty() => String::new(),
+        Some(Value::String(s)) => {
+            let low = s.trim().to_ascii_lowercase();
+            if low.len() == 64 && low.bytes().all(|b| b.is_ascii_hexdigit()) {
+                low
+            } else {
+                return Err("Campo sha256 inválido no manifesto OTA (esperado 64 hex).".to_string());
+            }
+        }
+        _ => return Err("Campo sha256 inválido no manifesto OTA.".to_string()),
+    };
 
     let size_bytes = val.get("size_bytes").and_then(Value::as_u64).unwrap_or(0);
     let signer_sha256 = val
@@ -140,6 +159,24 @@ pub fn verify_binary_against_manifest(
     verified.size_bytes = actual_size;
     verified.sha256 = actual_sha;
     Ok(verified)
+}
+
+/// Verificação estrita no cliente nativo: exige obrigatoriamente `size_bytes > 0` e `sha256` (64 hex)
+/// presentes no manifesto remoto, impedindo bypass quando o manifesto omite hash.
+pub fn verify_client_ota_binary_strict(
+    binary_bytes: &[u8],
+    manifest: &OtaReleaseManifest,
+) -> Result<OtaReleaseManifest, String> {
+    if !is_safe_ota_version_name(&manifest.version_name) {
+        return Err("version_name inválido no manifesto OTA.".to_string());
+    }
+    if manifest.size_bytes == 0 {
+        return Err("Manifesto OTA sem size_bytes válido.".to_string());
+    }
+    if manifest.sha256.len() != 64 || !manifest.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Manifesto OTA sem checksum SHA-256 obrigatório.".to_string());
+    }
+    verify_binary_against_manifest(binary_bytes, manifest)
 }
 
 pub fn build_ota_info_json(manifest: &OtaReleaseManifest, artifact_kind: &str) -> Value {
@@ -213,5 +250,28 @@ mod tests {
         let mut corrupted = fake_apk.to_vec();
         corrupted[5] ^= 0xFF;
         assert!(verify_binary_against_manifest(&corrupted, &parsed).is_err());
+        assert!(verify_client_ota_binary_strict(fake_apk, &parsed).is_ok());
+
+        // Reject path traversal in version_name and missing sha256 in strict client verification
+        let traversal = json!({
+            "version_code": 20102,
+            "version_name": "../../files/native_config.json",
+            "size_bytes": fake_apk.len(),
+            "sha256": sha,
+        })
+        .to_string();
+        assert!(parse_ota_manifest_json(&traversal, "/apk").is_err());
+
+        let missing_sha = OtaReleaseManifest {
+            version_code: 20102,
+            version_name: "2.1.2".to_string(),
+            size_bytes: fake_apk.len() as u64,
+            sha256: String::new(),
+            signer_sha256: None,
+            published_at: None,
+            source_commit: None,
+            download_path: "/apk".to_string(),
+        };
+        assert!(verify_client_ota_binary_strict(fake_apk, &missing_sha).is_err());
     }
 }

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { chromium } from 'playwright';
@@ -152,7 +153,10 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
         document.getElementById('measure-form').scrollIntoView({ block: 'start' });
         return true;
       }, fragment);
-      if (found) await page.screenshot({ path: `artifacts/percurso-${label}-mobile.png` });
+      if (found)
+        await page.screenshot({
+          path: testScreenshotPath(`artifacts/percurso-${label}-mobile.png`),
+        });
     }
     assert.deepEqual(errors, []);
     console.log(

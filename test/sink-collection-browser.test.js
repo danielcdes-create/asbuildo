@@ -1,4 +1,5 @@
 import { before, after, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -222,7 +223,7 @@ it('pia no celular: referências XYZ, NÃO MEDIDO com evidência e notas persist
       el.open = true;
     });
     await collection.screenshot({
-      path: 'artifacts/pia-coleta-detalhada.png',
+      path: testScreenshotPath('artifacts/pia-coleta-detalhada.png'),
       style: '#app-topbar,#pro-action-bar,#field-action-bar{visibility:hidden!important}',
     });
     assert.ok(
@@ -283,7 +284,7 @@ it('pia no celular: alinhamento da pedra e do frontão usa a parede atual sem re
       true
     );
     await reference.screenshot({
-      path: 'artifacts/pia-vinculo-parede.png',
+      path: testScreenshotPath('artifacts/pia-vinculo-parede.png'),
       style: '#app-topbar,#pro-action-bar,#field-action-bar{visibility:hidden!important}',
     });
   } finally {

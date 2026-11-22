@@ -65,7 +65,33 @@ def _terminate_child(proc: subprocess.Popen | None) -> None:
         proc.wait(timeout=2)
 
 
-def main() -> int:
+def _parse_port(raw: str, label: str) -> int | None:
+    try:
+        port = int(raw)
+    except ValueError:
+        print(
+            f'[asbuildo-relay] Porta {label} invalida ({raw!r}). Informe um inteiro entre 1 e 65535.',
+            file=sys.stderr,
+        )
+        return None
+    if not (1 <= port <= 65535):
+        print(
+            f'[asbuildo-relay] Porta {label} fora da faixa permitida ({port}). Use 1..65535.',
+            file=sys.stderr,
+        )
+        return None
+    return port
+
+
+def _is_valid_ssh_target(target: str) -> bool:
+    if not target or target.startswith('-') or any(ch.isspace() for ch in target):
+        return False
+    return all(ord(ch) >= 32 and ch not in {'\x7f', ';', '|', '&', '`', '$'} for ch in target)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = argv if argv is not None else sys.argv[1:]
+    check_only = '--check-config' in args
     dotenv = _read_local_dotenv()
     ssh_target = _cfg(dotenv, 'ASBUILDO_VPS_SSH')
     if not ssh_target:
@@ -82,8 +108,21 @@ def main() -> int:
         )
         return 1
 
-    local_port = int(_cfg(dotenv, 'ASBUILDO_LOCAL_PORT', '5173'))
-    remote_port = int(_cfg(dotenv, 'ASBUILDO_REMOTE_PORT', '5173'))
+    if not _is_valid_ssh_target(ssh_target):
+        print(
+            f'[asbuildo-relay] Destino SSH recusado ({ssh_target!r}). '
+            'Nao inicie com "-" nem inclua espacos ou metacaracteres.',
+            file=sys.stderr,
+        )
+        return 1
+
+    local_port = _parse_port(_cfg(dotenv, 'ASBUILDO_LOCAL_PORT', '5173'), 'local')
+    remote_port = _parse_port(_cfg(dotenv, 'ASBUILDO_REMOTE_PORT', '5173'), 'remota')
+    if local_port is None or remote_port is None:
+        return 1
+
+    if check_only:
+        return 0
 
     if _port_in_use(local_port):
         print(
@@ -107,6 +146,7 @@ def main() -> int:
         '-N',
         '-L',
         f'127.0.0.1:{local_port}:127.0.0.1:{remote_port}',
+        '--',
         ssh_target,
     ]
 
@@ -119,23 +159,41 @@ def main() -> int:
     signal.signal(signal.SIGINT, _handle_stop)
     if hasattr(signal, 'SIGTERM'):
         signal.signal(signal.SIGTERM, _handle_stop)
+    if hasattr(signal, 'SIGBREAK'):
+        signal.signal(signal.SIGBREAK, _handle_stop)
 
     print(
         f'[asbuildo-relay] Iniciando tunel seguro para {ssh_target} '
         f'(127.0.0.1:{local_port} -> 127.0.0.1:{remote_port})...'
     )
     backoff = 3.0
+    fast_failures = 0
     try:
         while True:
+            if _port_in_use(local_port):
+                print(
+                    f'[asbuildo-relay] Porta local 127.0.0.1:{local_port} assumida por outro processo. Encerrando relay.',
+                    file=sys.stderr,
+                )
+                return 1
             started = time.monotonic()
             proc = subprocess.Popen(cmd)
             try:
-                proc.wait()
+                exit_code = proc.wait()
             finally:
                 _terminate_child(proc)
             elapsed = time.monotonic() - started
             if elapsed >= 30.0:
                 backoff = 3.0
+                fast_failures = 0
+            elif exit_code == 255 and elapsed < 5.0:
+                fast_failures += 1
+                if fast_failures >= 5:
+                    print(
+                        '[asbuildo-relay] 5 falhas rapidas consecutivas no SSH (verifique chave/autenticacao ou Tailscale). Abortando.',
+                        file=sys.stderr,
+                    )
+                    return 1
             print(f'[asbuildo-relay] Conexao encerrada. Reconectando em {int(backoff)}s...')
             time.sleep(backoff)
             backoff = min(30.0, backoff * 2.0)

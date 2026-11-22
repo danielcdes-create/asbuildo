@@ -164,6 +164,19 @@ impl IntoResponse for AppError {
                 server_revision,
                 retry_after_secs,
             } => {
+                if status.is_server_error() {
+                    tracing::error!(
+                        status = status.as_u16(),
+                        code = code.unwrap_or("-"),
+                        "{message}"
+                    );
+                } else if status.is_client_error() && status != StatusCode::NOT_FOUND {
+                    tracing::warn!(
+                        status = status.as_u16(),
+                        code = code.unwrap_or("-"),
+                        "{message}"
+                    );
+                }
                 let mut obj = json!({
                     "ok": false,
                     "error": message,
@@ -184,7 +197,10 @@ impl IntoResponse for AppError {
                 res
             }
             AppError::Database(err) => {
-                tracing::error!("MongoDB error (sanitized from client): {:?}", err);
+                tracing::error!(
+                    error_kind = ?err.kind,
+                    "MongoDB error (sanitized from client)"
+                );
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     [(header::CACHE_CONTROL, "no-store")],

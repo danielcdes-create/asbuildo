@@ -108,16 +108,25 @@ export function createPrivacyAiController(store, deps) {
     );
   }
 
+  function finishGrantAiPhotoConsent() {
+    const saved = grantAiPhotoConsent();
+    if (!saved.ok) return { ok: false, granted: false, error: saved.error };
+    return { ok: true, granted: true };
+  }
+
   /**
    * @param {{ confirmed?: boolean }} [opts]
    */
   function ensureAiPhotoConsent(opts = {}) {
     if (hasAiPhotoConsent()) return { ok: true, granted: true };
     const accepted = opts.confirmed === true ? true : confirmFn(t('ai.consent.dialog', locale()));
+    if (accepted && typeof (/** @type {any} */ (accepted).then) === 'function') {
+      return /** @type {Promise<boolean>} */ (accepted).then((ok) =>
+        ok ? finishGrantAiPhotoConsent() : { ok: false, granted: false, reason: 'denied' }
+      );
+    }
     if (!accepted) return { ok: false, granted: false, reason: 'denied' };
-    const saved = grantAiPhotoConsent();
-    if (!saved.ok) return { ok: false, granted: false, error: saved.error };
-    return { ok: true, granted: true };
+    return finishGrantAiPhotoConsent();
   }
 
   /**
@@ -190,7 +199,7 @@ export function createPrivacyAiController(store, deps) {
       if (res.status === 401) {
         const sessionResponse = await deps.network.fetchDevSession({ token: syncToken() });
         if (sessionResponse.ok) {
-          res = await deps.network.fetchAiStatus();
+          res = await deps.network.fetchAiStatus({ token: syncToken() });
         }
       }
       if (res.status === 403) {

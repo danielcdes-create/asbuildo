@@ -3,18 +3,21 @@ services:
     build: .
     container_name: asbuildo-server
     restart: unless-stopped
-    network_mode: "host"
+    ports:
+      - "127.0.0.1:5173:5173"
     mem_limit: 192m
     security_opt:
       - no-new-privileges:true
     environment:
-      HOST: "127.0.0.1"
+      HOST: "0.0.0.0"
       PORT: "5173"
       ASBUILDO_TAILSCALE_SERVE: "0"
       RUST_LOG: "info"
     env_file:
       - .env
+    # Nota de permissões: o container executa como UID/GID 1000 (`asbuildo`).
+    # Garanta `mkdir -p data apk tools/tuya-recon && chown -R 1000:1000 data` no host.
     volumes:
       - ./data:/app/.asbuildo-data
-      - ./tools/tuya-recon/.env:/app/tools/tuya-recon/.env:ro
+      - ./tools/tuya-recon:/app/tools/tuya-recon:ro
       - ./apk:/app/apk:ro

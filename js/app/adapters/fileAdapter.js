@@ -64,15 +64,16 @@ export function createFileAdapter(deps = {}) {
           const blob = new Blob([JSON.stringify(body)], { type: 'application/json' });
           if (blob.size > MAX_SESSION_IMPORT_BYTES)
             throw new Error('Backup acima do limite de importação de 150 MiB.');
-          downloadMeasurementBlob(blob, libraryBackupFileName());
-          return { ok: true };
+          return await downloadMeasurementBlob(blob, libraryBackupFileName());
         })().catch((error) => ({ ok: false, error: error.message }));
       try {
         const text = serializeLibraryBackup(sessions, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
         if (!deps.document && isTauriNativeRuntime()) {
-          void tauriExportBlob(blob, libraryBackupFileName()).catch(() => {});
-          return { ok: true };
+          return tauriExportBlob(blob, libraryBackupFileName()).catch((e) => ({
+            ok: false,
+            error: e instanceof Error ? e.message : 'Falha ao gerar backup',
+          }));
         }
         const url = URL.createObjectURL(blob);
         const a = doc.createElement('a');
@@ -99,20 +100,21 @@ export function createFileAdapter(deps = {}) {
     downloadSessionFile(session, opts = {}) {
       if (opts.includePhoto && Object.keys(session.measurementPhotoAssets || {}).length)
         return buildMeasurementPhotoBackup(session, getDefaultMeasurementMediaAdapter())
-          .then((body) => {
+          .then((body) =>
             downloadMeasurementBlob(
               new Blob([JSON.stringify(body)], { type: 'application/json' }),
               sessionFileName(session)
-            );
-            return { ok: true };
-          })
+            )
+          )
           .catch((error) => ({ ok: false, error: error.message }));
       try {
         const text = serializeSessionFile(session, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
         if (!deps.document && isTauriNativeRuntime()) {
-          void tauriExportBlob(blob, sessionFileName(session)).catch(() => {});
-          return { ok: true };
+          return tauriExportBlob(blob, sessionFileName(session)).catch((e) => ({
+            ok: false,
+            error: e instanceof Error ? e.message : 'Falha ao gerar arquivo',
+          }));
         }
         const url = URL.createObjectURL(blob);
         const a = doc.createElement('a');

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Permissões padrão para a janela principal e pré-visualização de relatórios do Asbuildo","local":true,"windows":["main","report-*"],"permissions":["core:default"]}}
+{"default":{"identifier":"default","description":"Permissões padrão restritas exclusivamente à janela principal do Asbuildo","local":true,"windows":["main"],"permissions":["core:default"]}}

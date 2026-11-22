@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -45,7 +46,9 @@ test('revisão mostra cobertura fotográfica legível e retorna à etapa', async
     assert.equal(await page.evaluate(() => window.openedEvidenceStep), 'door');
     const overflow = await panel.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     assert.equal(overflow, false);
-    await page.screenshot({ path: 'artifacts/cobertura-fotografica-revisao-mobile.png' });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/cobertura-fotografica-revisao-mobile.png'),
+    });
   } finally {
     if (browser) await browser.close();
     await new Promise((resolve) => server.close(resolve));

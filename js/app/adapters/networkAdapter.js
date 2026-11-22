@@ -203,29 +203,41 @@ export function createNetworkAdapter(deps = {}) {
       return refreshed.ok ? send() : first;
     },
     getMeasurementPhotoJob: (sessionId, requestId, token) =>
-      fetchWithTimeout(
-        '/api/ai/measurement-photo-jobs/' +
-          encodeURIComponent(requestId) +
-          '?sessionId=' +
-          encodeURIComponent(sessionId),
-        { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) }
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/measurement-photo-jobs/' +
+              encodeURIComponent(requestId) +
+              '?sessionId=' +
+              encodeURIComponent(sessionId),
+            { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) }
+          ),
+        token
       ),
     getMeasurementPhotoJobResult: (sessionId, requestId, token) =>
-      fetchWithTimeout(
-        '/api/ai/measurement-photo-jobs/' +
-          encodeURIComponent(requestId) +
-          '/result?sessionId=' +
-          encodeURIComponent(sessionId),
-        { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) },
-        DEFAULT_DATA_TIMEOUT_MS
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/measurement-photo-jobs/' +
+              encodeURIComponent(requestId) +
+              '/result?sessionId=' +
+              encodeURIComponent(sessionId),
+            { credentials: 'same-origin', cache: 'no-store', headers: syncHeaders(token) },
+            DEFAULT_DATA_TIMEOUT_MS
+          ),
+        token
       ),
     cancelMeasurementPhotoJob: (sessionId, requestId, token) =>
-      fetchWithTimeout(
-        '/api/ai/measurement-photo-jobs/' +
-          encodeURIComponent(requestId) +
-          '?sessionId=' +
-          encodeURIComponent(sessionId),
-        { method: 'DELETE', credentials: 'same-origin', headers: syncHeaders(token) }
+      withSessionCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/measurement-photo-jobs/' +
+              encodeURIComponent(requestId) +
+              '?sessionId=' +
+              encodeURIComponent(sessionId),
+            { method: 'DELETE', credentials: 'same-origin', headers: syncHeaders(token) }
+          ),
+        token
       ),
 
     /**

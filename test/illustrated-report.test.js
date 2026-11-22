@@ -434,4 +434,13 @@ describe('buildIllustratedReportHtml — assinatura/confirmação do cliente', (
     assert.ok(!html.includes('not-a-real-data-url'));
     assert.ok(!html.includes('<h2>Confirmação do cliente</h2>'));
   });
+
+  it('AUD-06: HTML gerado não contém <script> nem onclick= inline (100% compatível com CSP script-src self)', () => {
+    const s = newSession();
+    const steps = getMeasureSteps(s.surveyScope);
+    const html = buildIllustratedReportHtml(s, steps);
+    assert.ok(!html.toLowerCase().includes('<script'));
+    assert.ok(!html.toLowerCase().includes('onclick='));
+    assert.ok(html.includes('<button type="button" class="no-print">'));
+  });
 });

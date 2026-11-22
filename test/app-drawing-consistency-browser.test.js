@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -131,7 +132,10 @@ test('ordem da revisão, temas isolados e cotas afastadas em retângulos e L nos
       assert.ok(r.colors, r.id + ' paleta divergente');
       assert.ok(r.halo, r.id + ' texto sem halo');
     }
-    await page.screenshot({ path: 'artifacts/consistencia-app-plantas.png', fullPage: true });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/consistencia-app-plantas.png'),
+      fullPage: true,
+    });
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

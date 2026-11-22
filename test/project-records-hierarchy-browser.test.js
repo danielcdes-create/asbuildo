@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { testScreenshotDir } from './helpers/screenshotPath.js';
 import { mkdir } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { startRecoveryUiServer } from './helpers/recoveryUi20261006.js';
 
-const ARTIFACTS = 'artifacts/project-records-2026-10-06';
+const ARTIFACTS = testScreenshotDir('artifacts/project-records-2026-10-06');
 const PHOTO = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64'

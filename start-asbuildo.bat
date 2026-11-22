@@ -9,7 +9,7 @@ set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
 set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
 set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
 
-title Asbuildo v2.1.0 (Aplicativo Nativo Windows / Rust)
+title Asbuildo v2.1.2 (Aplicativo Nativo Windows / Rust)
 color 07
 
 if "%~1"=="" (
@@ -25,7 +25,7 @@ if "%~1"=="" (
 
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.1.0 — Servidor / Relay Auxiliar em Rust
+echo   Asbuildo v2.1.2 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 
@@ -81,6 +81,15 @@ if errorlevel 1 (
   )
   cargo run --release -p asbuildo-server
   exit /b %errorlevel%
+)
+
+echo  Validando configuracao do relay SSH...
+python scripts\proxy_to_vps.py --check-config
+if errorlevel 1 (
+  echo.
+  echo  Falha na configuracao do relay SSH. Verifique o .env ou use --local.
+  pause
+  exit /b 1
 )
 
 echo  Iniciando relay seguro Windows -> VPS (evita split-brain com o Atlas)...

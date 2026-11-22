@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -154,7 +155,9 @@ test(
         await page.getByRole('button', { name: 'Tentar salvar', exact: true }).count(),
         0
       );
-      await page.screenshot({ path: 'artifacts/auditoria-pino-calibrado-mobile.png' });
+      await page.screenshot({
+        path: testScreenshotPath('artifacts/auditoria-pino-calibrado-mobile.png'),
+      });
       await page.evaluate(() => window.calibratedTest.fail(true));
       await page.getByRole('button', { name: 'Rotacionar 90°', exact: true }).click();
       assert.match(await page.locator('.po-status').textContent(), /Falha simulada/);

@@ -21,6 +21,8 @@ let openerElement = null;
 let onAnnotate = null;
 /** @type {((index: number, item: { src: string, caption: string, id?: string }) => void)|null} */
 let onRemove = null;
+/** @type {((blob: Blob, name: string) => Promise<any> | any)|null} */
+let onDownload = null;
 /** @type {Array<{ el: Element, inert: boolean, ariaHidden: string|null, tabIndex: string|null }>} */
 let backgroundState = [];
 let savedBodyOverflow = '';
@@ -110,6 +112,7 @@ function lightboxStep(delta) {
  * @param {{
  *   onAnnotate?: (index: number, item: { src: string, caption: string, id?: string }) => void,
  *   onRemove?: (index: number, item: { src: string, caption: string, id?: string }) => void,
+ *   onDownload?: (blob: Blob, name: string) => unknown,
  * }} [opts]
  */
 export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {}) {
@@ -125,6 +128,7 @@ export function openPhotoLightbox(items, startIndex = 0, opener = null, opts = {
   }
   onAnnotate = typeof opts?.onAnnotate === 'function' ? opts.onAnnotate : null;
   onRemove = typeof opts?.onRemove === 'function' ? opts.onRemove : null;
+  onDownload = typeof opts?.onDownload === 'function' ? opts.onDownload : null;
 
   const els = getLightboxElements();
   if (!els.box) return;
@@ -153,6 +157,7 @@ export function closePhotoLightbox() {
   lightboxIndex = 0;
   onAnnotate = null;
   onRemove = null;
+  onDownload = null;
   unlockBackground();
   if (wasLocked) {
     try {
@@ -186,9 +191,24 @@ function downloadCurrentImage() {
       .replace(/\.(?:jpe?g|png|webp|gif|heic|heif|avif)$/i, '')
       .replace(/^[.\s]+|[.\s]+$/g, '')
       .slice(0, 120) || 'imagem-asbuildo';
+  const fileName = `${base}.${extensions[image.mime]}`;
+  if (typeof onDownload === 'function') {
+    const commaIdx = image.dataUrl.indexOf(',');
+    if (commaIdx > 0) {
+      try {
+        const raw = globalThis.atob(image.dataUrl.slice(commaIdx + 1));
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+        void onDownload(new Blob([bytes], { type: image.mime }), fileName);
+        return;
+      } catch {
+        /* fallback to <a download> */
+      }
+    }
+  }
   const link = document.createElement('a');
   link.href = image.dataUrl;
-  link.download = `${base}.${extensions[image.mime]}`;
+  link.download = fileName;
   link.hidden = true;
   getLightboxElements().box?.appendChild(link);
   link.click();

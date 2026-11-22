@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -78,7 +79,7 @@ test('editor de fotos: captura IndexedDB, cotas independentes, reabertura e back
     await page.waitForFunction(
       () => Object.keys(window.photoTest.getSession().photoDimensions).length === 2
     );
-    await page.screenshot({ path: 'artifacts/fotos-cotadas-mobile.png' });
+    await page.screenshot({ path: testScreenshotPath('artifacts/fotos-cotadas-mobile.png') });
     await page.getByRole('button', { name: 'Excluir cota', exact: true }).click();
     await page.getByRole('button', { name: 'Desfazer', exact: true }).click();
     const state = await page.evaluate(() =>

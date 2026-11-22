@@ -502,7 +502,7 @@ pub fn normalize_custom_profile(raw: &Value) -> Option<Value> {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .unwrap_or_else(|| Utc::now().to_rfc3339());
+        .unwrap_or_else(|| Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
 
     let mut result = Map::new();
     result.insert("id".to_string(), Value::String(id));

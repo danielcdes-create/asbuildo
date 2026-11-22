@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {
   applyAndroidSafeInsets,
   base64ToUint8,
+  bootstrapTauriNativeRuntime,
   createTauriNativeLaserAdapter,
+  flushNativeStorageQueue,
   isAndroidNativeApk,
   isTauriNativeRuntime,
+  resetTauriBridgeStateForTests,
   syncAndroidSafeInsets,
+  tauriDownloadAndInstallOtaApk,
   tauriNativeFetch,
   tauriToggleFullscreen,
+  tauriWipeAllLocalData,
   uint8ToBase64,
 } from '../js/app/adapters/tauriNativeBridge.js';
 
@@ -264,5 +269,155 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
         globalThis.document = prevDocument;
       }
     }
+  });
+
+  it('serializa mutações NativeLocalStore em fila FIFO e trata kv_store.json como fonte de verdade', async () => {
+    resetTauriBridgeStateForTests();
+    const prevLocalStorage = globalThis.localStorage;
+    /** @type {string[]} */
+    const order = [];
+
+    class FakeStorage {
+      constructor() {
+        /** @type {Record<string, string>} */
+        this._m = {
+          asbuildo_stale: 'stale_browser_value',
+          asbuildo_only_web: 'migrate_me',
+        };
+      }
+      getItem(k) {
+        return Object.prototype.hasOwnProperty.call(this._m, k) ? this._m[k] : null;
+      }
+      setItem(k, v) {
+        this._m[String(k)] = String(v);
+      }
+      removeItem(k) {
+        delete this._m[String(k)];
+      }
+      clear() {
+        this._m = {};
+      }
+      key(i) {
+        return Object.keys(this._m)[i] ?? null;
+      }
+      get length() {
+        return Object.keys(this._m).length;
+      }
+    }
+
+    const fakeLs = new FakeStorage();
+    globalThis.localStorage = /** @type {any} */ (fakeLs);
+    globalThis.window = /** @type {any} */ ({
+      localStorage: fakeLs,
+      addEventListener: () => {},
+      __TAURI__: {
+        core: {
+          invoke: async (cmd, args) => {
+            if (cmd === 'asbuildo_storage_bootstrap') {
+              return { asbuildo_stale: 'authoritative_rust_value' };
+            }
+            if (cmd === 'asbuildo_get_native_config') {
+              return {
+                server_url: 'https://seu-servidor.tailnet.ts.net',
+                sync_token: 'tok_from_rust_123456',
+              };
+            }
+            if (cmd === 'asbuildo_storage_set' && args.value === 'v1') {
+              await new Promise((r) => setTimeout(r, 25));
+            }
+            order.push(`${cmd}:${args?.key || ''}:${args?.value || ''}`);
+            return { ok: true };
+          },
+        },
+      },
+    });
+
+    try {
+      await bootstrapTauriNativeRuntime();
+      assert.equal(fakeLs.getItem('asbuildo_stale'), 'authoritative_rust_value');
+      assert.equal(fakeLs.getItem('asbuildo_sync_token_v1'), 'tok_from_rust_123456');
+
+      fakeLs.setItem('asbuildo_sess_1', 'v1');
+      fakeLs.setItem('asbuildo_sess_1', 'v2');
+      fakeLs.removeItem('asbuildo_sess_1');
+      await tauriWipeAllLocalData();
+      await flushNativeStorageQueue();
+
+      const tail = order.slice(-4);
+      assert.deepEqual(tail, [
+        'asbuildo_storage_set:asbuildo_sess_1:v1',
+        'asbuildo_storage_set:asbuildo_sess_1:v2',
+        'asbuildo_storage_remove:asbuildo_sess_1:',
+        'asbuildo_privacy_wipe_all::',
+      ]);
+    } finally {
+      resetTauriBridgeStateForTests();
+      if (prevLocalStorage === undefined) {
+        delete (/** @type {any} */ (globalThis).localStorage);
+      } else {
+        globalThis.localStorage = prevLocalStorage;
+      }
+    }
+  });
+
+  it('tauriNativeFetch respeita cancelamento imediato via AbortSignal em voo', async () => {
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: {
+        core: {
+          invoke: () => new Promise(() => {}),
+        },
+      },
+    });
+    const ac = new AbortController();
+    const p = tauriNativeFetch('/api/sync/status', { signal: ac.signal });
+    setTimeout(() => ac.abort(), 15);
+    await assert.rejects(p, (err) => err?.name === 'AbortError');
+  });
+
+  it('tauriDownloadAndInstallOtaApk fixa hash/versionCode contra TOCTOU e envia assinante ao Android', async () => {
+    /** @type {any[]} */
+    const calls = [];
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: {
+        core: {
+          invoke: async (cmd, args) => {
+            calls.push({ cmd, args });
+            return {
+              fileName: 'asbuildo-2.2.0.apk',
+              fullPath: '/cache/ota/asbuildo-2.2.0.apk',
+              versionName: '2.2.0',
+              versionCode: 20200,
+              sizeBytes: 1024,
+              sha256: 'a'.repeat(64),
+              signerSha256: 'BB'.repeat(32),
+            };
+          },
+        },
+      },
+      __ASBUILDO_ANDROID__: {
+        installStagedOtaApk: (fileName, sha256, signerSha256, versionCode) => {
+          calls.push({ androidInstall: { fileName, sha256, signerSha256, versionCode } });
+          return JSON.stringify({ ok: true });
+        },
+      },
+    });
+
+    const out = await tauriDownloadAndInstallOtaApk({
+      sha256: 'a'.repeat(64),
+      versionCode: 20200,
+    });
+    assert.equal(out.ok, true);
+    assert.deepEqual(calls[0], {
+      cmd: 'asbuildo_ota_stage_apk',
+      args: { expectedSha256: 'a'.repeat(64), expectedVersionCode: 20200 },
+    });
+    assert.deepEqual(calls[1], {
+      androidInstall: {
+        fileName: 'asbuildo-2.2.0.apk',
+        sha256: 'a'.repeat(64),
+        signerSha256: 'BB'.repeat(32),
+        versionCode: 20200,
+      },
+    });
   });
 });

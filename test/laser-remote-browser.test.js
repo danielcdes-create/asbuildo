@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -170,7 +171,7 @@ test('DOM real: conectar, confirmar referência, medir e cancelar pelo botão do
       return { x: control.x, y: top.y, width: control.width, height: control.bottom - top.y + 4 };
     });
     await page.screenshot({
-      path: 'artifacts/ensaio-d9-xai/controle-remoto-app.png',
+      path: testScreenshotPath('artifacts/ensaio-d9-xai/controle-remoto-app.png'),
       clip,
     });
 

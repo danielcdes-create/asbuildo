@@ -31,15 +31,17 @@ async function wire() {
   if (isTauriNativeRuntime()) {
     await bootstrapTauriNativeRuntime();
   }
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let bootTimer = null;
   try {
     const result = await Promise.race([
       migrateLegacyMediaStorage(),
       new Promise((_, reject) => {
-        const timer = setTimeout(
+        bootTimer = setTimeout(
           () => reject(new Error('Tempo limite ao verificar mídia local (banco ocupado).')),
           8000
         );
-        timer?.unref?.();
+        /** @type {any} */ (bootTimer)?.unref?.();
       }),
     ]);
     if (result?.missing?.length) {
@@ -56,6 +58,8 @@ async function wire() {
         ' Os arquivos anteriores e as medidas foram preservados.',
       'legacy-media-error'
     );
+  } finally {
+    if (bootTimer !== null) clearTimeout(bootTimer);
   }
   ui.wire();
 }

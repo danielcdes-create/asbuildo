@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -70,7 +71,9 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
     assert.match(await guidance.textContent(), /NÃO MEDIDO: fotografe a restrição/i);
     assert.equal(await page.locator('#unmeasured-form').isVisible(), true);
     await guidance.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: 'artifacts/foto-inteligente-orientacao-mobile.png' });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/foto-inteligente-orientacao-mobile.png'),
+    });
 
     const image = Buffer.from(
       await page.evaluate(() => {
@@ -111,7 +114,9 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
     assert.match(await page.inputValue('#unmeasured-evidence'), /Foto desta etapa/);
     assert.match(await page.locator('#measure-msg').textContent(), /referência da restrição/i);
     await guidance.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: 'artifacts/foto-inteligente-campo-mobile.png' });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/foto-inteligente-campo-mobile.png'),
+    });
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

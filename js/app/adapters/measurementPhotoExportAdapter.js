@@ -18,10 +18,9 @@ export async function buildMeasurementPhotoBackup(session, media) {
   }
   return { ...buildSessionFile(session, { includePhoto: true }), measurementMediaAssets: assets };
 }
-export function downloadMeasurementBlob(blob, name) {
+export async function downloadMeasurementBlob(blob, name) {
   if (isTauriNativeRuntime()) {
-    void tauriExportBlob(blob, name, { share: false }).catch(() => {});
-    return;
+    return await tauriExportBlob(blob, name, { share: false });
   }
   const url = URL.createObjectURL(blob),
     a = document.createElement('a');
@@ -32,7 +31,8 @@ export function downloadMeasurementBlob(blob, name) {
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
+  return { ok: true };
 }
 export async function composeMeasurementPhoto(
   session,

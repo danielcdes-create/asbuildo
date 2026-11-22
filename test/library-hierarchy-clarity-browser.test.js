@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { testScreenshotDir } from './helpers/screenshotPath.js';
 import { mkdir } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
 import { chromium } from 'playwright';
 import { startRecoveryUiServer } from './helpers/recoveryUi20261006.js';
 
-const ARTIFACTS = 'artifacts/hierarchy-clarity-2026-10-06';
+const ARTIFACTS = testScreenshotDir('artifacts/hierarchy-clarity-2026-10-06');
 
 describe('library hierarchy clarity without changing saved evidence', { timeout: 180000 }, () => {
   let server, browser;

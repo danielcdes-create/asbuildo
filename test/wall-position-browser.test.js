@@ -1,5 +1,6 @@
 /** Fluxos XYZ e rebaixo no navegador móvel, com medidas reais e conferência das vistas. */
 import { after, before, describe, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createSession, optIntoSurveyKind, recordTripleMeasure } from '../js/domain/session.js';
@@ -96,7 +97,7 @@ describe('Posição por referências — celular', () => {
       const reference = page.locator('#pro-drop-reference');
       const box = await reference.boundingBox();
       const topbar = await page.locator('#app-topbar').boundingBox();
-      await page.screenshot({ path: 'ux-position-reference-mobile.png' });
+      await page.screenshot({ path: testScreenshotPath('ux-position-reference-mobile.png') });
       assert.match(
         await page.locator('#btn-open-home-context').getAttribute('aria-label'),
         /Avulso › E2E Modo Profissional › Levantamento completo/
@@ -127,7 +128,7 @@ describe('Posição por referências — celular', () => {
       assert.equal(await page.locator('[data-elevation-element="proo_outlet_1"] rect').count(), 1);
       await item.locator(':scope > summary').click();
       await item.locator('.pro-position-card > summary').click();
-      await item.screenshot({ path: 'ux-position-element-mobile.png' });
+      await item.screenshot({ path: testScreenshotPath('ux-position-element-mobile.png') });
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
       );
@@ -235,7 +236,7 @@ describe('Posição por referências — celular', () => {
       assert.equal(await item.locator('[data-adopt-front-left]').count(), 0);
       await page
         .locator('#pro-wall-1 .pro-elevation-preview > svg')
-        .screenshot({ path: 'artifacts/painel-parede-1-corrigido.png' });
+        .screenshot({ path: testScreenshotPath('artifacts/painel-parede-1-corrigido.png') });
       await item.locator('[data-edit-id="pro_electrical_panel_1_position_x"]').click();
       assert.equal(await page.inputValue('#r1'), '112');
       assert.equal(await page.inputValue('#r2'), '114');
@@ -302,7 +303,10 @@ describe('Posição por referências — celular', () => {
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
         );
         await page.screenshot({
-          path: 'artifacts/origem-piso-' + (withWall ? 'com-parede' : 'sem-parede') + '.png',
+          path:
+            testScreenshotPath('artifacts/origem-piso-') +
+            (withWall ? 'com-parede' : 'sem-parede') +
+            '.png',
         });
         assert.deepEqual(errors, []);
       } finally {
@@ -363,7 +367,7 @@ describe('Posição por referências — celular', () => {
           )
         )
       );
-      await page.screenshot({ path: 'artifacts/origens-plantas.png' });
+      await page.screenshot({ path: testScreenshotPath('artifacts/origens-plantas.png') });
     } finally {
       await page.close();
     }

@@ -94,6 +94,20 @@ fn asbuildo_storage_clear(state: State<'_, TauriAppState>) -> Result<(), String>
 }
 
 #[tauri::command]
+async fn asbuildo_privacy_wipe_all(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+) -> Result<Value, String> {
+    state.ble.disconnect(&app).await;
+    state.store.clear_all_data()?;
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        let _ = fs::remove_dir_all(cache_dir.join("ota"));
+        let _ = fs::remove_dir_all(cache_dir.join("reports"));
+    }
+    Ok(json!({ "ok": true }))
+}
+
+#[tauri::command]
 fn asbuildo_media_put_asset(
     state: State<'_, TauriAppState>,
     session_id: String,
@@ -165,11 +179,15 @@ fn asbuildo_get_native_config(state: State<'_, TauriAppState>) -> NativeClientCo
 #[tauri::command]
 fn asbuildo_set_native_config(
     state: State<'_, TauriAppState>,
-    server_url: String,
+    server_url: Option<String>,
     sync_token: Option<String>,
 ) -> Result<Value, String> {
     let mut current = state.store.load_config();
-    current.server_url = server_url;
+    if let Some(url) = server_url {
+        if !url.trim().is_empty() {
+            current.server_url = url;
+        }
+    }
     if let Some(tok) = sync_token {
         current.sync_token = tok;
     }
@@ -360,21 +378,30 @@ async fn asbuildo_open_report_window(
             .map_err(|e| format!("Falha ao preparar relatório ilustrado: {e}"))?;
 
         let label = format!("report-{}", Uuid::new_v4().simple());
-        let init_js = format!(
-            "document.open();document.write({});document.close();",
-            serde_json::to_string(&html).unwrap_or_else(|_| "\"\"".to_string())
-        );
-
-        WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+        let blank_url =
+            tauri::Url::parse("about:blank").map_err(|e| format!("URL inválida: {e}"))?;
+        let win = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(blank_url))
             .title(if title.trim().is_empty() {
                 "Asbuildo — Relatório Ilustrado"
             } else {
                 title.trim()
             })
             .inner_size(1120.0, 860.0)
-            .initialization_script(&init_js)
             .build()
             .map_err(|e| format!("Falha ao abrir janela nativa do relatório: {e}"))?;
+
+        let render_js = format!(
+            "(function(){{document.open();document.write({});document.close();var b=document.querySelector('button.no-print');if(b){{b.addEventListener('click',function(){{window.print();}});}}}})();",
+            serde_json::to_string(&html).unwrap_or_else(|_| "\"\"".to_string())
+        );
+        win.eval(&render_js)
+            .map_err(|e| format!("Falha ao renderizar relatório ilustrado: {e}"))?;
+
+        let win_for_print = win.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let _ = win_for_print.print();
+        });
 
         Ok(json!({
             "ok": true,
@@ -398,12 +425,32 @@ async fn asbuildo_ota_check(state: State<'_, TauriAppState>) -> Result<OtaCheckR
 async fn asbuildo_ota_stage_apk(
     app: AppHandle,
     state: State<'_, TauriAppState>,
+    expected_sha256: Option<String>,
+    expected_version_code: Option<i64>,
 ) -> Result<OtaStagedApk, String> {
     let cache_dir = app
         .path()
         .app_cache_dir()
-        .map_err(|e| format!("Diretório de cache Android indisponível: {e}"))?;
-    state.http.download_verified_ota_apk(&cache_dir).await
+        .map_err(|e| format!("Diretório de cache indisponível: {e}"))?;
+    let mut staged = state
+        .http
+        .download_verified_ota_apk(
+            &cache_dir,
+            expected_sha256.as_deref(),
+            expected_version_code,
+        )
+        .await?;
+
+    #[cfg(target_os = "windows")]
+    if let Ok(dl_dir) = app.path().download_dir() {
+        let _ = fs::create_dir_all(&dl_dir);
+        let dest = dl_dir.join(format!("asbuildo-windows-x64-{}.exe", staged.version_name));
+        if fs::copy(&staged.full_path, &dest).is_ok() {
+            staged.full_path = dest.to_string_lossy().to_string();
+        }
+    }
+
+    Ok(staged)
 }
 
 #[tauri::command]
@@ -452,6 +499,7 @@ pub fn run() {
             asbuildo_storage_set_batch,
             asbuildo_storage_remove,
             asbuildo_storage_clear,
+            asbuildo_privacy_wipe_all,
             asbuildo_media_put_asset,
             asbuildo_media_get_asset,
             asbuildo_media_delete_asset,

@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -327,7 +328,9 @@ test('criação por controles, pontas por toque, arraste, teclado, confirmar, ex
       ),
       1
     );
-    await page.screenshot({ path: 'artifacts/editor-cotas-mobile-revisado.png' });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/editor-cotas-mobile-revisado.png'),
+    });
     await button(page, 'Fechar').click();
     await page.evaluate(() => window.editorTest.open());
     assert.equal((await dimension(page)).id, d.id);

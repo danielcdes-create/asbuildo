@@ -720,7 +720,7 @@ async function handleApi(req, res, opts = {}) {
           return;
         }
         const body = await readJsonBody(req, {
-          maxBytes: AI_BODY_MAX_BYTES,
+          maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
           timeoutMs: AI_BODY_TIMEOUT_MS,
         });
         sendJson(res, 202, { ok: true, ...(await measurementPhotoJobs.create(body, clientOpts)) });
@@ -1216,21 +1216,21 @@ async function handleSyncApi(req, res, ctx) {
   }
 
   if (req.method === 'PUT') {
+    let body;
+    try {
+      body = await readJsonBody(req, {
+        maxBytes: includePhoto ? SYNC_BODY_MAX_BYTES_MEDIA : SYNC_BODY_MAX_BYTES,
+        timeoutMs: AI_BODY_TIMEOUT_MS,
+      });
+    } catch (error) {
+      const status = error instanceof RequestBodyError ? error.status : 400;
+      sendJson(res, status, {
+        ok: false,
+        error: error instanceof Error ? error.message : 'JSON inválido.',
+      });
+      return;
+    }
     const runPut = async () => {
-      let body;
-      try {
-        body = await readJsonBody(req, {
-          maxBytes: includePhoto ? SYNC_BODY_MAX_BYTES_MEDIA : SYNC_BODY_MAX_BYTES,
-          timeoutMs: AI_BODY_TIMEOUT_MS,
-        });
-      } catch (error) {
-        const status = error instanceof RequestBodyError ? error.status : 400;
-        sendJson(res, status, {
-          ok: false,
-          error: error instanceof Error ? error.message : 'JSON inválido.',
-        });
-        return;
-      }
       const parsedSession = parseSessionFile(body);
       if (!parsedSession.ok) {
         sendJson(res, parsedSession.code === 'CLIENT_UPGRADE_REQUIRED' ? 409 : 400, {
@@ -1264,6 +1264,7 @@ async function handleSyncApi(req, res, ctx) {
         id: put.id,
         entry: put.entry,
         serverRevision: put.serverRevision,
+        measurementMediaAvailability: put.measurementMediaAvailability,
       });
     };
     if (includePhoto) await ctx.withMediaUploadGate(runPut);

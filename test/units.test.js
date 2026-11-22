@@ -130,6 +130,23 @@ describe('units SI — conversão e arredondamento', () => {
     assert.equal(r.mm, 2650);
   });
 
+  it('parseUserLinear pt-BR unidade mm assinada: "-1.250" e "+1.250" preservam milhar (-1250 / +1250 mm)', () => {
+    const neg = parseUserLinear('-1.250', {
+      defaultUnit: 'mm',
+      locale: 'pt-BR',
+      allowNegative: true,
+    });
+    assert.equal(neg.ok, true);
+    assert.equal(neg.mm, -1250);
+    const pos = parseUserLinear('+1.250', {
+      defaultUnit: 'mm',
+      locale: 'pt-BR',
+      allowNegative: true,
+    });
+    assert.equal(pos.ok, true);
+    assert.equal(pos.mm, 1250);
+  });
+
   it('parseTripleToMm com unidade do projeto cm', () => {
     const r = parseTripleToMm('100', '100,5', '99,5', { unit: 'cm', locale: 'pt-BR' });
     assert.equal(r.ok, true);

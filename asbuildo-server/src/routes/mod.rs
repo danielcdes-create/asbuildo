@@ -32,6 +32,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex as AsyncMutex;
+use tower_http::trace::TraceLayer;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy)]
 pub struct TestPeerIp(pub IpAddr);
@@ -192,21 +194,47 @@ pub async fn read_json_body(
         .map_err(|_| AppError::bad_request_code("INVALID_JSON", "JSON inválido."))
 }
 
+fn sanitize_request_id(raw: Option<&HeaderValue>) -> String {
+    if let Some(val) = raw.and_then(|h| h.to_str().ok()) {
+        let trimmed = val.trim();
+        if (8..=64).contains(&trimmed.len())
+            && trimmed
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        {
+            return trimmed.to_string();
+        }
+    }
+    Uuid::new_v4().to_string()
+}
+
 async fn security_gate_middleware(
     State(state): State<Arc<AppState>>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
+    let request_id = sanitize_request_id(req.headers().get("x-request-id"));
+    if let Ok(hv) = HeaderValue::from_str(&request_id) {
+        req.headers_mut().insert("x-request-id", hv);
+    }
+
+    let attach_headers = |res: &mut Response| {
+        apply_security_headers(res.headers_mut());
+        if let Ok(hv) = HeaderValue::from_str(&request_id) {
+            res.headers_mut().insert("x-request-id", hv);
+        }
+    };
+
     let peer_ip = extract_peer_ip(&req);
     if !is_allowed_general_peer(peer_ip, state.config.sync_lan_mode) {
         let mut res =
             AppError::forbidden("Asbuildo aceita somente conexões locais.").into_response();
-        apply_security_headers(res.headers_mut());
+        attach_headers(&mut res);
         return res;
     }
     if !is_same_origin_request(req.headers()) {
         let mut res = AppError::forbidden("Origem não permitida.").into_response();
-        apply_security_headers(res.headers_mut());
+        attach_headers(&mut res);
         return res;
     }
     if req.method() == Method::OPTIONS {
@@ -214,12 +242,12 @@ async fn security_gate_middleware(
             .status(StatusCode::NO_CONTENT)
             .body(Body::empty())
             .unwrap();
-        apply_security_headers(res.headers_mut());
+        attach_headers(&mut res);
         return res;
     }
 
     let mut res = next.run(req).await;
-    apply_security_headers(res.headers_mut());
+    attach_headers(&mut res);
     res
 }
 
@@ -234,6 +262,42 @@ async fn handle_health(
             "Method not allowed",
         ));
     }
+
+    let store_kind = state
+        .sync_store
+        .as_ref()
+        .map(SyncBackend::kind)
+        .unwrap_or("none");
+    if let Some(store) = state.sync_store.as_ref() {
+        let healthy = tokio::time::timeout(Duration::from_secs(2), store.ping_ready())
+            .await
+            .unwrap_or(false);
+        if !healthy {
+            tracing::error!(store = store_kind, "Healthcheck store ping failed");
+            let err_body = json!({
+                "ok": false,
+                "app": "asbuildo",
+                "version": APP_VERSION,
+                "code": "DATABASE_UNAVAILABLE",
+                "error": "Armazenamento de sincronização indisponível."
+            });
+            let bytes = serde_json::to_vec(&err_body).unwrap_or_else(|_| b"{}".to_vec());
+            return Ok(Response::builder()
+                .status(StatusCode::SERVICE_UNAVAILABLE)
+                .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
+                .header(header::CACHE_CONTROL, "no-store")
+                .header("x-asbuildo-store", store_kind)
+                .header("x-asbuildo-store-healthy", "false")
+                .header(header::CONTENT_LENGTH, bytes.len().to_string())
+                .body(if method == Method::HEAD {
+                    Body::empty()
+                } else {
+                    Body::from(bytes)
+                })
+                .unwrap());
+        }
+    }
+
     let peer_ip = extract_peer_ip(&req);
     let sync_auth_required = state.config.sync_enabled
         && !state.config.lan_mode
@@ -241,23 +305,19 @@ async fn handle_health(
     let payload = build_health_payload(APP_VERSION, Some(sync_auth_required));
     let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
 
-    if method == Method::HEAD {
-        return Ok(Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
-            .header(header::CACHE_CONTROL, "no-store")
-            .header(header::CONTENT_LENGTH, bytes.len().to_string())
-            .body(Body::empty())
-            .unwrap());
-    }
-
-    Ok(Response::builder()
+    let builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
-        .header(header::CONTENT_LENGTH, bytes.len().to_string())
-        .body(Body::from(bytes))
-        .unwrap())
+        .header("x-asbuildo-store", store_kind)
+        .header("x-asbuildo-store-healthy", "true")
+        .header(header::CONTENT_LENGTH, bytes.len().to_string());
+
+    if method == Method::HEAD {
+        return Ok(builder.body(Body::empty()).unwrap());
+    }
+
+    Ok(builder.body(Body::from(bytes)).unwrap())
 }
 
 async fn handle_session(
@@ -403,6 +463,21 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/ai/*rest", any(ai::ai_fallback))
         .route("/api/*rest", any(unknown_api_route))
         .fallback(static_pwa::handle_static_pwa)
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<_>| {
+                let req_id = request
+                    .headers()
+                    .get("x-request-id")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("-");
+                tracing::info_span!(
+                    "http_request",
+                    method = %request.method(),
+                    path = %request.uri().path(),
+                    request_id = %req_id
+                )
+            }),
+        )
         .layer(middleware::from_fn_with_state(
             state.clone(),
             security_gate_middleware,

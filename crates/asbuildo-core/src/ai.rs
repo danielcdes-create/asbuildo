@@ -196,9 +196,10 @@ pub fn scope_analysis_schema() -> Value {
     })
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct XaiConfig {
+    #[serde(skip_serializing)]
     pub api_key: Option<String>,
     pub base_url: String,
     pub chat_model: String,
@@ -207,6 +208,21 @@ pub struct XaiConfig {
     pub schema_version: u32,
     pub custom_base_url: bool,
     pub config_warning: Option<String>,
+}
+
+impl std::fmt::Debug for XaiConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("XaiConfig")
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .field("base_url", &self.base_url)
+            .field("chat_model", &self.chat_model)
+            .field("image_model", &self.image_model)
+            .field("configured", &self.configured)
+            .field("schema_version", &self.schema_version)
+            .field("custom_base_url", &self.custom_base_url)
+            .field("config_warning", &self.config_warning)
+            .finish()
+    }
 }
 
 pub fn is_private_or_local_hostname(hostname: &str) -> bool {

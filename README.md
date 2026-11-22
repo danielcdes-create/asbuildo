@@ -66,7 +66,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.1`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.2`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -91,7 +91,7 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
 
 - **HTTPS via Tailscale Serve (recomendado para campo / Web Bluetooth / PWA):**
   `npm start` tenta `tailscale serve --bg 5173` e imprime
-  `https://<seu-pc>.ts.net` (neste PC: **https://gbp360.tail1093e7.ts.net**).
+  `https://<seu-pc>.ts.net` (ex.: `https://estacao-pc.tailnet.ts.net`).
   Abra **essa** URL no Chrome do celular com o app Tailscale ligado (PC e
   telefone na mesma tailnet; Serve precisa estar habilitado na conta).
   Certificado válido, sem instalar CA. Web Bluetooth e "Instalar app"
@@ -132,7 +132,7 @@ Por padrão o servidor só aceita a própria máquina. Duas formas de abrir no c
   quem pode _chamar_ o proxy muda.
 - **Sync (Atlas, D-S5):** cada aparelho trabalha offline: índice e corpo da sessão ficam no
   `localStorage`; originais/assets das fotos de medição ficam no IndexedDB.
-  Na VPS / Tailscale Serve (`https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/`), a identidade
+  Na VPS / Tailscale Serve (`https://seu-servidor.tailnet.ts.net/`), a identidade
   verificada da tailnet (`Tailscale-User-Login`) e o cookie `HttpOnly; SameSite=Strict` autenticam
   o Sync **automaticamente**, sem precisar colar token manualmente no celular (o campo de token
   permanece como fallback para LAN tradicional). O WebAPK **sincroniza sozinho** com o Atlas
@@ -174,21 +174,17 @@ E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-
 
 As suítes adicionais de [recuperação de 06/10](docs/TESTES-RECUPERACAO-2026-10-06.md) exigem o comportamento correto e também fazem parte de `npm test`. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas. O resultado verde anterior de 1.895 testes pertence ao estado auditado antes dessa inclusão.
 
-O launcher Windows (`start-asbuildo.bat`) — e o atalho **Asbuildo** na área de
-trabalho — sobe o `dev-server` **nesta janela** (logs visíveis: Tailscale, Mongo,
-token). Não feche enquanto o celular sincroniza. Porta ocupada por outro
-processo é rejeitada (`/api/health`). Tailscale Serve liga se o CLI estiver
-instalado.
+O launcher Windows (`start-asbuildo.bat` `v2.1.2`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
 
 ---
 
 ## Fluxo em 30 segundos
 
-1. **Escopo:** responsável (nome deste aparelho), obra, abrangência (cômodo isolado ou imóvel inteiro) e estratégia. Nome do local obrigatório. Ao criar o cômodo, **como medir**: Medir / Profissional.
-2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Vale no Escopo e em Medir / Profissional. Notas do local são opcionais.
-3. **Checklist** (perfil/módulos; no Escopo o modo ainda pode ser ajustado no painel compacto *antes* do checklist).
-4. **Medir:** 3 leituras por ponto (ou **N/A**). Lista das medidas; ao abrir um ponto, passo a passo. Pro usa percurso livre.
-5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta, vista frontal e perfil (Medir e Profissional), auditoria, export e **arquivo de sessão sem mídia por padrão**.
+1. **Escopo:** responsável (nome deste aparelho), obra, abrangência (cômodo isolado ou coleta geral do imóvel) e objetivo do projeto em **Projetos deste local**. Nome do local obrigatório.
+2. **Fotos amplas** (1–5, anti-horário desde a entrada) — JPEG/PNG/WebP/GIF válidos. Use **← / →** para ordenar; toque a miniatura para ampliar e use **⋯** para editar ou organizar. A edição salva camadas e ajustes reversíveis, mantendo o original. Notas do local são opcionais.
+3. **Checklist complementar** (perfil/módulos em **Ajustar depois**).
+4. **Medir:** 3 leituras por ponto (ou **N/A**). Levantamento completo usa o percurso Profissional de paredes, ângulos e aberturas + itens complementares; projetos específicos (`wall`, `niche`, `sink`, `curtain`, `blind`) abrem diretamente os campos do alvo.
+5. **Revisão:** pendências, **cobertura fotográfica**, tabela, desníveis, planta, vista frontal e perfil, auditoria, export e **arquivo de sessão sem mídia por padrão**.
 
 IA é opcional: antes do primeiro envio, o app pede consentimento explícito para
 enviar fotos à xAI. O opt-in automático pode rodar a análise ao adicionar foto,
@@ -206,7 +202,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | **Obra**             | Pasta do cliente/endereço (agrupa cômodos)               |
 | **Cômodo**           | Nome curto da unidade de medição (`roomName`)            |
 | **Projeto**          | Trabalho iniciado, com nome, objetivo, medidas e situação próprios |
-| **Como medir**       | Medir / Profissional (workflow)                          |
+| **Modo de captura**  | Profissional unificado (percurso de paredes/ângulos em `room`, ou lista focalizada do alvo) |
 | **Checklist**        | Perfil + módulos — o *que* medir, não o nome do lugar    |
 | **Pares no piso**    | 2 pontos no chão + distância (se o piso “anda”)          |
 | **Paredes p/ prumo** | Trecho de parede para ver se “cai” (não é pano de prato) |
@@ -256,7 +252,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.1 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.2 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)

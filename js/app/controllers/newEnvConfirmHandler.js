@@ -11,9 +11,9 @@ import { createFieldConfirmGuard } from './fieldConfirmGuard.js';
  *   now?: () => number,
  *   getName?: () => string,
  *   getCreateOpts?: () => object,
- *   create: (name: string, opts: object) => { ok?: boolean, reason?: string } | void,
+ *   create: (name: string, opts: object) => { ok?: boolean, reason?: string, error?: string } | void,
  *   onMissingName?: () => void,
- *   onCreateFailed?: (result: { ok: false, reason?: string }) => void,
+ *   onCreateFailed?: (result: { ok: false, reason?: string, error?: string }) => void,
  *   onSuccess?: (result: object) => void,
  * }} options
  */

@@ -3,9 +3,16 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
+import { isPhotoId, MAX_MEASUREMENT_IMAGE_BYTES } from '../js/domain/measurementPhotos.js';
 import { clarifyMeasurementPhotoToLineDrawing } from '../js/domain/xaiClient.js';
 
-const safe = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(value);
+const MAX_MEASUREMENT_PIXELS = 16_000_000;
+
+const safeSession = (value) => typeof value === 'string' && /^[A-Za-z0-9._-]{6,80}$/.test(value);
+const safeStem = (rid) =>
+  /^[A-Za-z0-9._-]{1,80}$/.test(rid) && !rid.includes('..')
+    ? rid
+    : `${rid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}_${hash(rid).slice(0, 24)}`;
 const hash = (value) => createHash('sha256').update(value).digest('hex');
 const JOB_TTL_MS = 86_400_000;
 
@@ -69,8 +76,8 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
   };
   const provider = options.provider || clarifyMeasurementPhotoToLineDrawing;
   const filename = (sid, rid, suffix) => {
-    if (!safe(sid) || !safe(rid)) throw clientErr('ID de job inválido.', 400);
-    return path.join(root, `${sid}.${rid}.${suffix}`);
+    if (!safeSession(sid) || !isPhotoId(rid)) throw clientErr('ID de job inválido.', 400);
+    return path.join(root, `${sid}.${safeStem(rid)}.${suffix}`);
   };
   async function write(job) {
     const file = filename(job.sessionId, job.requestId, 'json'),
@@ -251,7 +258,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
   }
 
   async function purgeSession(sid) {
-    if (!safe(sid)) return;
+    if (!safeSession(sid)) return;
     let names = [];
     try {
       names = await fs.readdir(root);
@@ -276,12 +283,23 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     create(body, clientOpts = {}) {
       return locked(async () => {
         await fs.mkdir(root, { recursive: true });
-        for (const field of ['sessionId', 'requestId', 'photoId', 'sourceAssetId'])
-          if (!safe(body?.[field])) throw clientErr('Identidade do job inválida.', 400);
+        if (!safeSession(body?.sessionId)) throw clientErr('Identidade do job inválida.', 400);
+        for (const field of ['requestId', 'photoId', 'sourceAssetId'])
+          if (!isPhotoId(body?.[field])) throw clientErr('Identidade do job inválida.', 400);
         if (await deleted(body.sessionId)) throw clientErr('Sessão excluída.', 410);
-        const inspected = inspectImageDataUrl(body.sourceDataUrl);
+        const inspected = inspectImageDataUrl(body.sourceDataUrl, {
+          maxBytes: MAX_MEASUREMENT_IMAGE_BYTES,
+        });
         if (!inspected.ok) throw clientErr('Imagem de origem inválida.', 400);
         const bytes = decodeBase64DataUrl(body.sourceDataUrl);
+        const dims = rasterDimensions(bytes, inspected.mime);
+        if (
+          !dims ||
+          dims.width < 1 ||
+          dims.height < 1 ||
+          dims.width * dims.height > MAX_MEASUREMENT_PIXELS
+        )
+          throw clientErr('Dimensões de imagem inválidas.', 400);
         if (hash(bytes) !== body.sourceSha256) throw clientErr('Hash de origem divergente.', 400);
         const parameterHash = hash(
           JSON.stringify([
@@ -312,8 +330,8 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           if (
             j.state === 'sending' &&
             !running.has(jobKey) &&
-            safe(j.sessionId) &&
-            safe(j.requestId)
+            safeSession(j.sessionId) &&
+            isPhotoId(j.requestId)
           ) {
             j.state = 'outcome_unknown';
             j.updatedAt = new Date().toISOString();
@@ -323,8 +341,8 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           if (
             j.state === 'ready' &&
             nowMs - (Date.parse(j.updatedAt || '') || 0) > JOB_TTL_MS &&
-            safe(j.sessionId) &&
-            safe(j.requestId)
+            safeSession(j.sessionId) &&
+            isPhotoId(j.requestId)
           ) {
             j.state = 'expired';
             await write(j).catch(() => {});

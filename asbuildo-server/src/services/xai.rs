@@ -5,7 +5,10 @@ use asbuildo_core::{
         parse_image_edit_response, scope_analysis_schema, valid_https_base_url, XaiConfig,
         PINNED_XAI_BASE_URL, SCOPE_ANALYSIS_SCHEMA_VERSION,
     },
-    media::{image_validation_message, inspect_image_data_url, MAX_SAFE_IMAGE_BYTES},
+    media::{
+        image_validation_message, inspect_image_data_url, raster_dimensions,
+        MAX_MEASUREMENT_IMAGE_BYTES, MAX_MEASUREMENT_PIXELS, MAX_SAFE_IMAGE_BYTES,
+    },
     profiles::builtin_profile_modules,
 };
 use futures::StreamExt;
@@ -525,7 +528,17 @@ impl XaiClient {
             .filter(|k| cfg.configured && !k.is_empty())
             .ok_or_else(|| XaiError::coded("XAI_NOT_CONFIGURED", missing_key_message()))?;
         let base_url = self.allowed_base_url(cfg)?;
-        let safe_input = Self::require_safe_image(data_url)?;
+        let inspected = inspect_image_data_url(data_url, MAX_MEASUREMENT_IMAGE_BYTES)
+            .map_err(|e| XaiError::coded("INVALID_IMAGE", image_validation_message(&e)))?;
+        let (w, h) = raster_dimensions(&inspected.bytes, &inspected.mime)
+            .map_err(|_| XaiError::coded("INVALID_IMAGE", "Dimensões de imagem inválidas."))?;
+        if w == 0 || h == 0 || (w as u64) * (h as u64) > MAX_MEASUREMENT_PIXELS {
+            return Err(XaiError::coded(
+                "INVALID_IMAGE",
+                "Dimensões de imagem inválidas.",
+            ));
+        }
+        let safe_input = inspected.data_url;
 
         let body = json!({
             "model": cfg.image_model,

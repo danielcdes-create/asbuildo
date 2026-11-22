@@ -36,6 +36,7 @@ import {
 import { exportHumanReport } from '../../domain/export.js';
 import { shouldSuggestExpertMode, setLastBackupAt } from '../../domain/fieldPrefs.js';
 import { confirmDialog, confirmThen, promptDialog } from '../../ui/appModal.js';
+import { isTauriNativeRuntime, tauriExportBlob } from '../adapters/tauriNativeBridge.js';
 
 /** Prefill ao encadear "Nova obra" → "Novo cômodo" (efêmero). */
 /** @type {{ id: string, name: string }|null} */
@@ -212,7 +213,15 @@ export function createLibraryUi(api, opts = {}) {
    * @param {string} text
    */
   function showLibraryMsg(kind, text) {
-    const msg = $('intake-session-msg') || $('session-file-msg') || $('copy-msg');
+    const homePanel = $('panel-home');
+    const homeVisible = Boolean(
+      homePanel && !homePanel.hidden && !homePanel.classList.contains('hidden')
+    );
+    const msg =
+      (homeVisible ? $('home-session-msg') : null) ||
+      $('intake-session-msg') ||
+      $('session-file-msg') ||
+      $('copy-msg');
     if (!msg) return;
     msg.className = `alert ${kind === 'error' ? 'error' : kind === 'warn' ? 'error' : 'success'}`;
     msg.textContent = kind === 'error' ? systemError(text, locale()) : text;
@@ -601,7 +610,7 @@ export function createLibraryUi(api, opts = {}) {
    * @param {string} projectId
    * @param {string} projectName
    */
-  function onExportProject(projectId, projectName) {
+  async function onExportProject(projectId, projectName) {
     const loc = locale();
     const libraryState = store.getState().library;
     const entries = (libraryState.entries || []).filter((e) => e.projectId === projectId);
@@ -628,18 +637,30 @@ export function createLibraryUi(api, opts = {}) {
     const text = `${header}\n${parts.join('\n\n==========\n\n')}\n`;
     try {
       const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
       const safe = String(projectName || 'projeto')
         .replace(/[^\w\-]+/g, '_')
         .slice(0, 40);
-      a.href = url;
-      a.download = `asbuildo-projeto-${safe}.txt`;
-      a.rel = 'noopener';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      const fileName = `asbuildo-projeto-${safe}.txt`;
+      if (isTauriNativeRuntime()) {
+        const exported = await tauriExportBlob(blob, fileName);
+        if (!exported?.ok) {
+          if (!exported?.cancelled) {
+            showLibraryMsg('error', exported?.error || t('library.msg.projectExportFail', loc));
+          }
+          return;
+        }
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        a.rel = 'noopener';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 4000);
+        /** @type {any} */ (revokeTimer)?.unref?.();
+      }
       showLibraryMsg(
         'success',
         t('library.msg.projectExportOk', loc, {
@@ -803,6 +824,13 @@ export function createLibraryUi(api, opts = {}) {
       if (searchQuery) {
         const hay = `${e.title || ''} ${e.projectName || ''}`.toLowerCase();
         if (!hay.includes(searchQuery)) return false;
+      }
+      if (
+        statusFilter === 'intake' ||
+        statusFilter === 'guided_measure' ||
+        statusFilter === 'review'
+      ) {
+        return (e.stage || 'intake') === statusFilter;
       }
       if (statusFilter === 'completed') {
         const rows = surveyRowsForEntry(e).filter((r) => !r.archived);
@@ -1343,20 +1371,26 @@ export function createLibraryUi(api, opts = {}) {
       ),
       (ok) => {
         if (!ok) return;
-        const r = library.onReindexLibrary({ confirmed: true });
-        if (!r.ok) {
-          if (!r.cancelled) showStorageError(r.error);
-          return;
+        const raw = library.onReindexLibrary({ confirmed: true });
+        const applyResult = (r) => {
+          if (!r?.ok) {
+            if (!r?.cancelled) showStorageError(r?.error);
+            return;
+          }
+          api.renderIntake();
+          api.setStageVisibility();
+          renderLibraryPanel();
+          const msg = $('intake-session-msg');
+          if (msg) {
+            msg.className = 'alert success';
+            msg.textContent = r.message || '';
+            msg.classList.remove('hidden');
+          }
+        };
+        if (raw && typeof (/** @type {any} */ (raw).then) === 'function') {
+          return /** @type {Promise<any>} */ (raw).then(applyResult);
         }
-        api.renderIntake();
-        api.setStageVisibility();
-        renderLibraryPanel();
-        const msg = $('intake-session-msg');
-        if (msg) {
-          msg.className = 'alert success';
-          msg.textContent = r.message;
-          msg.classList.remove('hidden');
-        }
+        applyResult(raw);
       }
     );
   }
@@ -1436,8 +1470,9 @@ export function createLibraryUi(api, opts = {}) {
     const r = library.downloadLibraryBackup({ includeMedia });
     return r && typeof r.then === 'function' ? r.then(finish) : finish(r);
     function finish(r) {
-      if (!r.ok) {
-        showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+      if (!r?.ok) {
+        if (r?.cancelled) return r;
+        showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
         return r;
       }
       setLastBackupAt(new Date().toISOString());
@@ -1511,15 +1546,17 @@ export function createLibraryUi(api, opts = {}) {
     const r = await library.downloadSessionFile({ includePhoto });
     return finish(r);
     function finish(r) {
+      if (r?.cancelled) return r;
       const msg = $('session-file-msg') || $('intake-session-msg') || $('copy-msg');
-      if (!msg) return;
-      msg.className = r.ok ? 'alert success' : 'alert error';
-      msg.textContent = r.ok
+      if (!msg) return r;
+      msg.className = r?.ok ? 'alert success' : 'alert error';
+      msg.textContent = r?.ok
         ? includePhoto
           ? t('library.msg.downloadedMedia', loc)
           : t('library.msg.downloadedSafe', loc)
-        : systemError(r.error || t('library.msg.downloadFail', loc), loc);
+        : systemError(r?.error || t('library.msg.downloadFail', loc), loc);
       msg.classList.remove('hidden');
+      return r;
     }
   }
 
@@ -1544,12 +1581,11 @@ export function createLibraryUi(api, opts = {}) {
 
   /**
    * Cria sessão nova com nome de cômodo, obra opcional e objetivo do projeto.
-   * A coleta é sempre Profissional. O argumento legado `guideViewMode` é ignorado.
+   * A coleta é sempre Profissional.
    * @param {string} roomName
    * @param {{
    *   projectId?: string|null,
    *   projectName?: string|null,
-   *   guideViewMode?: string|null,
    *   projectKind?: string|null,
    *   surveyProjectName?: string|null,
    * }} [projectOpts]

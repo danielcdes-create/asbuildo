@@ -123,9 +123,11 @@ describe('hasClearOutlier / computeTripleStats', () => {
 });
 
 describe('parseReadingMm / formatMm', () => {
-  it('parseReadingMm rejeita negativos e NaN', () => {
+  it('parseReadingMm rejeita negativos, NaN e valores fora do teto seguro (1e308)', () => {
     assert.equal(parseReadingMm(-1), null);
     assert.equal(parseReadingMm('abc'), null);
+    assert.equal(parseReadingMm(1e308), null);
+    assert.equal(parseReadingMm('1e308'), null);
     assert.equal(parseReadingMm(0), 0);
   });
 

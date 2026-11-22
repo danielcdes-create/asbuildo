@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -118,7 +119,10 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
           .map((e) => e.textContent)
       );
     assert.deepEqual(clipped, []);
-    await page.screenshot({ path: 'artifacts/hierarquia-projeto-celular.png', fullPage: true });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/hierarquia-projeto-celular.png'),
+      fullPage: true,
+    });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

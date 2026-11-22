@@ -199,7 +199,7 @@ export function createTuyaBleLink(opts) {
       if (i >= 0) {
         const [w] = waiters.splice(i, 1);
         timers.clearTimeout(w.timer);
-        w.reject(error);
+        w.reject(error instanceof Error ? error : new Error(String(error)));
       }
       throw error;
     }

@@ -45,10 +45,12 @@ fn test_config(sync_dir: PathBuf, sync_token: &str, lan_mode: bool) -> AppConfig
         sync_token: sync_token.to_string(),
         sync_enabled,
         sync_dir,
+        apk_dir: None,
         tailscale_serve: false,
         mongo_uri: None,
         mongo_direct_uri: None,
         mongo_db: "asbuildo_test".to_string(),
+        allow_disk_fallback: false,
         xai: XaiConfig {
             api_key: Some("xai-test-key-for-mock".to_string()),
             base_url: PINNED_XAI_BASE_URL.to_string(),
@@ -101,6 +103,13 @@ async fn health_webapk_navigation_and_static_allowlist_contracts() {
         .await
         .unwrap();
     assert!(res.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+    assert!(res.headers().contains_key("x-request-id"));
+    assert_eq!(
+        res.headers()
+            .get("x-asbuildo-store")
+            .and_then(|v| v.to_str().ok()),
+        Some("disk")
+    );
     let (status, body) = read_json(res).await;
     assert_eq!(status, StatusCode::OK);
     assert!(validate_health_payload(&body));
@@ -221,7 +230,7 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
                 Request::builder()
                     .method(Method::GET)
                     .uri("/api/sync/status")
-                    .header(header::HOST, "vps.tail1093e7.ts.net")
+                    .header(header::HOST, "vps.tailnet.ts.net")
                     .header("tailscale-user-login", "daniel@example.com")
                     .body(Body::empty())
                     .unwrap(),
@@ -264,6 +273,10 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
     .await;
     assert_eq!(p_status, StatusCode::OK);
     assert_eq!(p_json["serverRevision"], 1);
+    assert!(
+        p_json.get("measurementMediaAvailability").is_some(),
+        "PUT /api/sync/sessions/:id must return measurementMediaAvailability"
+    );
 
     // Unreachable local MongoDB returns sanitized 503 DATABASE_UNAVAILABLE without leaking URI
     let unreachable = MongoStore::unreachable_local_for_tests("asbuildo_test").await;
@@ -275,6 +288,24 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
         },
     );
     let mongo_app = build_router(mongo_state);
+    let (mh_status, mh_json) = read_json(
+        mongo_app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/health")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(mh_status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(mh_json["code"], "DATABASE_UNAVAILABLE");
+
     let (m_status, m_json) = read_json(
         mongo_app
             .oneshot(
@@ -448,6 +479,7 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
     assert!(ready, "measurement photo job should transition to ready");
 
     let bin_res = app
+        .clone()
         .oneshot(
             Request::builder()
                 .method(Method::GET)
@@ -466,6 +498,52 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
     );
     let out_bytes = bin_res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(out_bytes.as_ref(), png_bytes.as_slice());
+
+    // 3. Large (> 1.1 MiB) measurement photo + IDs with `:` and `.` succeed (AUD-07)
+    let mut large_png = Vec::with_capacity(png_bytes.len() + 1_150_000);
+    // Insert a valid PNG zTXt/ancillary chunk before IEND so magic + IHDR dimensions remain valid
+    let iend_pos = png_bytes.len() - 12;
+    large_png.extend_from_slice(&png_bytes[..iend_pos]);
+    let pad_len: u32 = 1_150_000;
+    large_png.extend_from_slice(&pad_len.to_be_bytes());
+    large_png.extend_from_slice(b"caSH"); // ancillary safe-to-copy chunk
+    large_png.extend(std::iter::repeat_n(0x41_u8, pad_len as usize));
+    large_png.extend_from_slice(&[0_u8; 4]); // CRC placeholder
+    large_png.extend_from_slice(&png_bytes[iend_pos..]);
+    let large_sha = {
+        let d = Sha256::digest(&large_png);
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let large_durl = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&large_png)
+    );
+    let large_job_req = json!({
+        "sessionId": "sess_job_01",
+        "requestId": "req_large:v1.0",
+        "photoId": "mp_cam:2026.11",
+        "sourceAssetId": "ma_cam:2026.11",
+        "sourceSha256": large_sha,
+        "sourceDataUrl": large_durl,
+    });
+    let (lj_status, lj_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(large_job_req.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(lj_status, StatusCode::ACCEPTED, "got body: {lj_body}");
+    assert_eq!(lj_body["ok"], true);
 }
 
 #[tokio::test]

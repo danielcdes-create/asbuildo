@@ -4,6 +4,7 @@
  * Zero dependência de Chrome, abas, barra de endereço ou Web Bluetooth.
  */
 
+import { APP_VERSION } from '../../domain/appVersion.js';
 import {
   loadTuyaBleCredentials,
   normalizeTuyaBleCredentials,
@@ -181,14 +182,67 @@ export async function blobToRawBase64(blob) {
 }
 
 let storageBootstrapped = false;
+/** @type {Promise<any>} */
+let storageWriteChain = Promise.resolve();
+/** @type {string | null} */
+let lastNativeStorageError = null;
+
+/**
+ * Enfileira mutações de `NativeLocalStore` estritamente em ordem FIFO.
+ * @template T
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+function enqueueStorageMutation(task) {
+  const run = storageWriteChain.then(task, task);
+  storageWriteChain = run.then(
+    () => {
+      lastNativeStorageError = null;
+    },
+    (err) => {
+      lastNativeStorageError = err instanceof Error ? err.message : String(err);
+    }
+  );
+  return run;
+}
+
+export function flushNativeStorageQueue() {
+  return storageWriteChain;
+}
+
+export function getLastNativeStorageError() {
+  return lastNativeStorageError;
+}
+
+/**
+ * Apaga atomicamente todos os dados locais nativos (`kv_store.json`, mídias, `sync-bases`,
+ * `native_config.json` e caches OTA/relatórios) após drenar a fila FIFO pendente.
+ * @returns {Promise<{ ok: boolean }>}
+ */
+export async function tauriWipeAllLocalData() {
+  if (!isTauriNativeRuntime()) return { ok: true };
+  const res = await enqueueStorageMutation(() => tauriInvoke('asbuildo_privacy_wipe_all'));
+  return { ok: res?.ok !== false };
+}
+
+/** @internal Usado apenas em testes unitários para reexecutar o bootstrap nativo. */
+export function resetTauriBridgeStateForTests() {
+  storageBootstrapped = false;
+  storageWriteChain = Promise.resolve();
+  lastNativeStorageError = null;
+}
 
 /**
  * Hidrata `localStorage` a partir do `NativeLocalStore` em Rust (`AppLocalData/kv_store.json`)
- * e instala espelhamento write-through atômico em todas as chaves `asbuildo*`.
+ * tratando `kv_store.json` como fonte de verdade e instalando escrita FIFO atômica.
  */
 export async function bootstrapTauriNativeRuntime() {
   if (!isTauriNativeRuntime() || storageBootstrapped) return;
   storageBootstrapped = true;
+
+  if (typeof window !== 'undefined') {
+    /** @type {any} */ (window).__ASBUILDO_TAURI_WIPE_ALL__ = tauriWipeAllLocalData;
+  }
 
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.nativeApp = 'true';
@@ -220,12 +274,60 @@ export async function bootstrapTauriNativeRuntime() {
     }
   }
 
+  const hasWebStorage = typeof window !== 'undefined' && typeof localStorage !== 'undefined';
+  const proto = hasWebStorage ? Object.getPrototypeOf(localStorage) : null;
+  const origSet = proto?.__asbuildoOrigSetItem || (proto ? proto.setItem : null);
+
+  if (proto && !proto.__asbuildoTauriPatched) {
+    const rawSet = proto.setItem;
+    const rawRemove = proto.removeItem;
+    const rawClear = proto.clear;
+
+    Object.defineProperty(proto, '__asbuildoTauriPatched', {
+      value: true,
+      enumerable: false,
+    });
+    Object.defineProperty(proto, '__asbuildoOrigSetItem', {
+      value: rawSet,
+      enumerable: false,
+    });
+
+    proto.setItem = function patchedSetItem(key, value) {
+      const strKey = String(key);
+      const strVal = String(value);
+      rawSet.call(this, strKey, strVal);
+      if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+        void enqueueStorageMutation(() =>
+          tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal })
+        ).catch(() => {});
+      }
+    };
+
+    proto.removeItem = function patchedRemoveItem(key) {
+      const strKey = String(key);
+      rawRemove.call(this, strKey);
+      if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+        void enqueueStorageMutation(() =>
+          tauriInvoke('asbuildo_storage_remove', { key: strKey })
+        ).catch(() => {});
+      }
+    };
+
+    proto.clear = function patchedClear() {
+      rawClear.call(this);
+      if (this === window.localStorage) {
+        void enqueueStorageMutation(() => tauriInvoke('asbuildo_storage_clear')).catch(() => {});
+      }
+    };
+  }
+
   try {
     const persisted = await tauriInvoke('asbuildo_storage_bootstrap');
-    if (persisted && typeof persisted === 'object' && typeof localStorage !== 'undefined') {
+    if (persisted && typeof persisted === 'object' && hasWebStorage) {
       for (const [k, v] of Object.entries(persisted)) {
-        if (typeof v === 'string' && localStorage.getItem(k) === null) {
-          localStorage.setItem(k, v);
+        if (typeof v === 'string') {
+          if (origSet) origSet.call(localStorage, k, v);
+          else localStorage.setItem(k, v);
         }
       }
       /** @type {Record<string, string>} */
@@ -238,49 +340,27 @@ export async function bootstrapTauriNativeRuntime() {
         }
       }
       if (Object.keys(missingInRust).length > 0) {
-        void tauriInvoke('asbuildo_storage_set_batch', { entries: missingInRust }).catch(() => {});
+        await enqueueStorageMutation(() =>
+          tauriInvoke('asbuildo_storage_set_batch', { entries: missingInRust })
+        );
       }
     }
-  } catch {
-    /* Mantém operação local mesmo se o bootstrap falhar */
-  }
-
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    const proto = Object.getPrototypeOf(localStorage);
-    if (proto && !proto.__asbuildoTauriPatched) {
-      const origSet = proto.setItem;
-      const origRemove = proto.removeItem;
-      const origClear = proto.clear;
-
-      Object.defineProperty(proto, '__asbuildoTauriPatched', {
-        value: true,
-        enumerable: false,
-      });
-
-      proto.setItem = function patchedSetItem(key, value) {
-        const strKey = String(key);
-        const strVal = String(value);
-        origSet.call(this, strKey, strVal);
-        if (this === window.localStorage && strKey.startsWith('asbuildo')) {
-          void tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal }).catch(() => {});
-        }
-      };
-
-      proto.removeItem = function patchedRemoveItem(key) {
-        const strKey = String(key);
-        origRemove.call(this, strKey);
-        if (this === window.localStorage && strKey.startsWith('asbuildo')) {
-          void tauriInvoke('asbuildo_storage_remove', { key: strKey }).catch(() => {});
-        }
-      };
-
-      proto.clear = function patchedClear() {
-        origClear.call(this);
-        if (this === window.localStorage) {
-          void tauriInvoke('asbuildo_storage_clear').catch(() => {});
-        }
-      };
+    if (hasWebStorage) {
+      const cfg = await tauriInvoke('asbuildo_get_native_config').catch(() => null);
+      const localToken = (localStorage.getItem('asbuildo_sync_token_v1') || '').trim();
+      const nativeToken = typeof cfg?.sync_token === 'string' ? cfg.sync_token.trim() : '';
+      if (nativeToken && !localToken) {
+        if (origSet) origSet.call(localStorage, 'asbuildo_sync_token_v1', nativeToken);
+        else localStorage.setItem('asbuildo_sync_token_v1', nativeToken);
+      } else if (localToken && !nativeToken) {
+        await tauriInvoke('asbuildo_set_native_config', {
+          serverUrl: null,
+          syncToken: localToken,
+        }).catch(() => {});
+      }
     }
+  } catch (err) {
+    lastNativeStorageError = err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -347,7 +427,11 @@ export async function tauriNativeFetch(input, init = {}) {
   }
 
   const bodyBase64 = await encodeFetchBodyBase64(init.body);
-  const res = await tauriInvoke('asbuildo_http_request', {
+  if (init.signal?.aborted) {
+    throw new globalThis.DOMException('Requisição cancelada.', 'AbortError');
+  }
+
+  const invokePromise = tauriInvoke('asbuildo_http_request', {
     request: {
       url: urlStr,
       method: init.method || 'GET',
@@ -356,6 +440,24 @@ export async function tauriNativeFetch(input, init = {}) {
       timeoutMs: urlStr.includes('/api/ai/') ? 185000 : 65000,
     },
   });
+
+  let res;
+  if (init.signal) {
+    let onAbort = () => {};
+    const abortPromise = new Promise((_, reject) => {
+      onAbort = () => {
+        reject(new globalThis.DOMException('Requisição cancelada.', 'AbortError'));
+      };
+      init.signal?.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      res = await Promise.race([invokePromise, abortPromise]);
+    } finally {
+      init.signal.removeEventListener('abort', onAbort);
+    }
+  } else {
+    res = await invokePromise;
+  }
 
   const rawBytes = base64ToUint8(res.bodyBase64 || '');
   const respHeaders = new Headers();
@@ -512,6 +614,9 @@ export function createTauriNativeLaserAdapter(deps = {}) {
     };
   }
 
+  /** @type {Promise<any>} */
+  let bleNotifyChain = Promise.resolve();
+
   function ensureNativeEventsWired() {
     if (eventsWired) return;
     const tauri = getTauriGlobal();
@@ -528,11 +633,14 @@ export function createTauriNativeLaserAdapter(deps = {}) {
           else waiter.reject(new Error(payload.error || 'Falha ao conectar BLE no Android.'));
         }
       } else if (kind === 'ble-notify' && payload?.base64) {
-        void tauriInvoke('asbuildo_ble_feed_raw_notify', {
-          base64Chunk: payload.base64,
-        }).catch(() => {});
+        const b64Chunk = String(payload.base64);
+        bleNotifyChain = bleNotifyChain
+          .then(() => tauriInvoke('asbuildo_ble_feed_raw_notify', { base64Chunk: b64Chunk }))
+          .catch(() => {});
       } else if (kind === 'ble-disconnected') {
-        void tauriInvoke('asbuildo_ble_notify_raw_disconnected').catch(() => {});
+        bleNotifyChain = bleNotifyChain
+          .then(() => tauriInvoke('asbuildo_ble_notify_raw_disconnected'))
+          .catch(() => {});
       }
     });
 
@@ -581,19 +689,45 @@ export function createTauriNativeLaserAdapter(deps = {}) {
         android.disconnectBle();
       }
     });
+
+    void tauriInvoke('asbuildo_ble_get_state')
+      .then((initial) => {
+        if (initial && typeof initial === 'object') publishState(initial);
+      })
+      .catch(() => {});
   }
 
   /**
    * @param {string} addressHint
+   * @param {number} [timeoutMs]
    */
-  function connectAndroidGattRadio(addressHint) {
+  function connectAndroidGattRadio(addressHint, timeoutMs = 20000) {
     const android = getAndroidBridge();
     if (!android || typeof android.connectD9Ble !== 'function') {
       return Promise.reject(new Error('Ponte BLE Android indisponível.'));
     }
     const callbackId = `ble_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     return new Promise((resolve, reject) => {
-      pendingAndroidConnects.set(callbackId, { resolve, reject });
+      const timer = setTimeout(() => {
+        if (pendingAndroidConnects.delete(callbackId)) {
+          try {
+            android.disconnectBle?.();
+          } catch {
+            /* best-effort */
+          }
+          reject(new Error('Tempo esgotado ao conectar à trena via Bluetooth no Android.'));
+        }
+      }, timeoutMs);
+      pendingAndroidConnects.set(callbackId, {
+        resolve: (val) => {
+          clearTimeout(timer);
+          resolve(val);
+        },
+        reject: (err) => {
+          clearTimeout(timer);
+          reject(err);
+        },
+      });
       android.connectD9Ble(callbackId, String(addressHint || ''));
     });
   }
@@ -611,8 +745,11 @@ export function createTauriNativeLaserAdapter(deps = {}) {
         const resolved = await tauriInvoke('asbuildo_ble_resolve_credentials');
         const norm = normalizeTuyaBleCredentials(resolved);
         if (norm) {
-          saveTuyaBleCredentials(norm, storage);
-          return norm;
+          const withAddr = resolved?.address
+            ? { ...norm, address: String(resolved.address) }
+            : norm;
+          saveTuyaBleCredentials(withAddr, storage);
+          return withAddr;
         }
       } catch {
         /* fallback manual */
@@ -695,22 +832,31 @@ export function createTauriNativeLaserAdapter(deps = {}) {
       ensureNativeEventsWired();
       const normalized = normalizeTuyaBleCredentials(creds);
       if (!normalized) throw new Error('Credenciais Tuya BLE incompletas.');
-      await tauriInvoke('asbuildo_ble_save_credentials', { credentials: normalized }).catch(
-        () => {}
-      );
 
+      let discoveredAddress = String(/** @type {any} */ (creds)?.address || '').trim();
       let androidReady = false;
       if (isAndroidNativeApk()) {
-        await connectAndroidGattRadio(/** @type {any} */ (creds)?.address || '');
+        const radio = await connectAndroidGattRadio(discoveredAddress);
+        if (radio?.address) {
+          discoveredAddress = String(radio.address).trim();
+        }
         androidReady = true;
       }
 
+      const fullCreds = {
+        ...normalized,
+        address: discoveredAddress,
+        configured: true,
+      };
+      if (discoveredAddress) {
+        saveTuyaBleCredentials(fullCreds, storage);
+      }
+      await tauriInvoke('asbuildo_ble_save_credentials', { credentials: fullCreds }).catch(
+        () => {}
+      );
+
       const state = await tauriInvoke('asbuildo_ble_connect', {
-        credentials: {
-          ...normalized,
-          address: String(/** @type {any} */ (creds)?.address || ''),
-          configured: true,
-        },
+        credentials: fullCreds,
         androidBridgeReady: androidReady,
       });
       publishState(state);
@@ -753,14 +899,39 @@ export async function tauriGetNativeConfig() {
 }
 
 /**
- * @param {string} serverUrl
+ * @param {string | null} serverUrl
  * @param {string} [syncToken]
  */
 export async function tauriSaveNativeConfig(serverUrl, syncToken) {
   return tauriInvoke('asbuildo_set_native_config', {
-    serverUrl,
+    serverUrl: serverUrl || null,
     syncToken: syncToken !== undefined ? syncToken : null,
   });
+}
+
+/**
+ * Espelha alterações do token de sync feitas na Home para `native_config.json`.
+ * @param {string} syncToken
+ */
+export async function tauriSyncNativeToken(syncToken) {
+  if (!isTauriNativeRuntime()) return null;
+  return tauriInvoke('asbuildo_set_native_config', {
+    serverUrl: null,
+    syncToken: String(syncToken ?? '').trim(),
+  });
+}
+
+/**
+ * @param {string} semver
+ * @returns {number}
+ */
+function semverToVersionCode(semver) {
+  const clean = String(semver || '')
+    .trim()
+    .replace(/^v/i, '')
+    .split('-')[0];
+  const [maj = 0, min = 0, pat = 0] = clean.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  return maj * 10000 + min * 100 + pat;
 }
 
 export async function tauriCheckOtaUpdate() {
@@ -768,24 +939,41 @@ export async function tauriCheckOtaUpdate() {
     const res = await fetch('/api/apk/info', { cache: 'no-store' });
     if (!res.ok) return { ok: false, available: false, updateAvailable: false };
     const info = await res.json();
+    const currentVersionCode = semverToVersionCode(APP_VERSION);
+    const remoteCode = Number(info.version_code) || semverToVersionCode(info.version_name);
     return {
       ok: true,
       available: true,
-      updateAvailable: false,
+      updateAvailable: remoteCode > currentVersionCode,
+      currentVersionName: APP_VERSION,
+      currentVersionCode,
       remoteVersionName: info.version_name,
-      remoteVersionCode: info.version_code,
+      remoteVersionCode: remoteCode,
       sizeBytes: info.size_bytes,
       sha256: info.sha256,
+      signerSha256: info.signer_sha256 || null,
     };
   }
   return tauriInvoke('asbuildo_ota_check');
 }
 
-export async function tauriDownloadAndInstallOtaApk() {
-  const staged = await tauriInvoke('asbuildo_ota_stage_apk');
+/**
+ * @param {{ sha256?: string | null, versionCode?: number | null }} [expected]
+ */
+export async function tauriDownloadAndInstallOtaApk(expected = {}) {
+  const staged = await tauriInvoke('asbuildo_ota_stage_apk', {
+    expectedSha256: expected?.sha256 || null,
+    expectedVersionCode:
+      typeof expected?.versionCode === 'number' ? Math.trunc(expected.versionCode) : null,
+  });
   const android = getAndroidBridge();
   if (android && typeof android.installStagedOtaApk === 'function') {
-    const raw = android.installStagedOtaApk(staged.fileName);
+    const raw = android.installStagedOtaApk(
+      String(staged.fileName || ''),
+      String(staged.sha256 || ''),
+      String(staged.signerSha256 || ''),
+      Number(staged.versionCode) || 0
+    );
     const parsed = JSON.parse(raw);
     return { ...parsed, staged };
   }

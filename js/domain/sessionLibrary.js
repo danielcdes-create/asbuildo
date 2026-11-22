@@ -14,7 +14,7 @@ import { mergeSessionBodies } from './sessionMerge.js';
 import { listSurveyProjects } from './surveyProjects.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { t } from './i18n.js';
-import { WORK_NAME_MAX, clampSurveyText } from './textLimits.js';
+import { ROOM_NAME_MAX, WORK_NAME_MAX, clampSurveyText } from './textLimits.js';
 import {
   loadDeletedSessionIds,
   markSessionDeleted,
@@ -968,14 +968,21 @@ export function setActiveSessionId(id, store) {
 export function renameLibraryEntry(id, title, store) {
   const local = resolveStore(store);
   const lib = loadLibrary(local);
-  const t = String(title || '').trim() || 'Ambiente';
-  const entries = lib.entries.map((e) =>
-    e.id === id ? { ...e, title: t, updatedAt: new Date().toISOString() } : e
-  );
+  const t = clampSurveyText(String(title || ''), ROOM_NAME_MAX) || 'Ambiente';
+  const nowIso = new Date().toISOString();
+  const entries = lib.entries.map((e) => (e.id === id ? { ...e, title: t, updatedAt: nowIso } : e));
   const next = { ...lib, entries };
   saveLibrary(next, local);
-  // Título do índice; o body da sessão (roomName) é atualizado pela UI ao renomear
-  // o cômodo ativo (libraryUi → setRoomName + persist).
+  if (local && id) {
+    const existing = loadSessionById(id, local);
+    if (existing) {
+      writeSessionBody(local, sessionStorageKey(id), {
+        ...existing,
+        roomName: t,
+        updatedAt: nowIso,
+      });
+    }
+  }
   return next;
 }
 

@@ -323,7 +323,7 @@ describe('U7 — paste de chaves Tuya no aparelho', () => {
   it('isLoopbackHttpHost recusa Host Tailscale (GET credentials 403)', () => {
     assert.equal(isLoopbackHttpHost('localhost:5173'), true);
     assert.equal(isLoopbackHttpHost('127.0.0.1:5173'), true);
-    assert.equal(isLoopbackHttpHost('gbp360.tail1093e7.ts.net'), false);
+    assert.equal(isLoopbackHttpHost('estacao-pc.tailnet.ts.net'), false);
     assert.equal(isLoopbackHttpHost('danie-pc.tailxyz.ts.net'), false);
   });
 });

@@ -256,6 +256,7 @@ function clearAsbuildoStorageKeys(store) {
  *   session?: Storage|null,
  *   cacheStorage?: { keys: () => Promise<string[]>, delete: (key: string) => Promise<boolean> }|null,
  *   serviceWorker?: Pick<ServiceWorkerContainer, 'getRegistration'>|null,
+ *   nativeWipe?: (() => Promise<{ ok?: boolean } | void>) | null,
  * }} [stores]
  */
 export async function clearAllAsbuildoData(stores = {}) {
@@ -349,7 +350,37 @@ export async function clearAllAsbuildoData(stores = {}) {
     }
   }
   forgetLocalMedia();
-  const complete = errors.length === 0 && indexedDbCleared;
+
+  const resolvedNativeWipe =
+    stores.nativeWipe !== undefined
+      ? stores.nativeWipe
+      : typeof globalThis.window !== 'undefined'
+        ? /** @type {any} */ (globalThis.window).__ASBUILDO_TAURI_WIPE_ALL__ ||
+          /** @type {any} */ (
+            globalThis.window.__TAURI__?.core?.invoke
+              ? () =>
+                  /** @type {any} */ (globalThis.window).__TAURI__.core.invoke(
+                    'asbuildo_privacy_wipe_all'
+                  )
+              : null
+          )
+        : null;
+
+  let nativeCleared = true;
+  if (typeof resolvedNativeWipe === 'function') {
+    try {
+      const wipeRes = await resolvedNativeWipe();
+      if (wipeRes && typeof wipeRes === 'object' && wipeRes.ok === false) {
+        nativeCleared = false;
+        errors.push('nativeStore:wipe-failed');
+      }
+    } catch {
+      nativeCleared = false;
+      errors.push('nativeStore:wipe-failed');
+    }
+  }
+
+  const complete = errors.length === 0 && indexedDbCleared && nativeCleared;
   return {
     ok: complete,
     complete,
@@ -358,6 +389,7 @@ export async function clearAllAsbuildoData(stores = {}) {
     sessionKeysRemoved,
     cachesRemoved,
     indexedDbCleared,
+    nativeCleared,
     serviceWorkerCleared,
     localStorageCleared: localResult.errors.length === 0,
     sessionStorageCleared: sessionResult.errors.length === 0,

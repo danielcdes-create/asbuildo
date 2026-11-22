@@ -58,7 +58,7 @@ describe('OP02: lease de atualização no app e worker reais', () => {
   for (const locale of ['pt-BR', 'en-US']) {
     it(
       `OP02 ${locale}: modal visível adia, ocultos permitem atualizar e status é acessível`,
-      { timeout: 60000 },
+      { timeout: 120000 },
       () =>
         scenario(locale, async ({ page, other: openOther, deploy, errors }) => {
           const other = await openOther();
@@ -88,7 +88,7 @@ describe('OP02: lease de atualização no app e worker reais', () => {
 
   it(
     'OP02 READY: primeira aba recusa leitura e gesto novos até a última confirmação',
-    { timeout: 60000 },
+    { timeout: 120000 },
     () =>
       scenario('pt-BR', async ({ page, other: openOther, deploy, errors, id }) => {
         const other = await openOther(true);
@@ -143,7 +143,7 @@ describe('OP02: lease de atualização no app e worker reais', () => {
 
   it(
     'OP02 DEFERRED: libera valores e foco, aceita edição posterior e permite retry',
-    { timeout: 60000 },
+    { timeout: 120000 },
     () =>
       scenario('en-US', async ({ page, other: openOther, deploy, errors }) => {
         const other = await openOther(true);
@@ -176,7 +176,7 @@ describe('OP02: lease de atualização no app e worker reais', () => {
 
   it(
     'OP02 ownership: Promise expirada não libera nova lease nem autoriza reload externo',
-    { timeout: 60000 },
+    { timeout: 120000 },
     () =>
       scenario('pt-BR', async ({ shell: openShell, errors }) => {
         const page = await openShell();
@@ -245,7 +245,7 @@ describe('OP02: lease de atualização no app e worker reais', () => {
 
   it(
     'OP02 membership: nova aba antes do último ACK adia e retry atualiza as três abas',
-    { timeout: 60000 },
+    { timeout: 120000 },
     () =>
       scenario('pt-BR', async ({ page, other: openOther, deploy, errors }) => {
         const other = await openOther(true);

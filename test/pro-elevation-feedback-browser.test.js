@@ -6,6 +6,7 @@
  * sem bloquear.
  */
 import { after, before, describe, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -218,7 +219,7 @@ describe('Elevação — janela, gesso, pia e bancada no celular', () => {
         true
       );
       await drawing.evaluate((el) => el.scrollIntoView({ block: 'start' }));
-      await drawing.screenshot({ path: 'elevacao-conferencia-celular.png' });
+      await drawing.screenshot({ path: testScreenshotPath('elevacao-conferencia-celular.png') });
       await continueAfterOpening(page);
       await page.click('[data-pro-review]');
       await page.waitForSelector('#panel-review:not(.hidden)');

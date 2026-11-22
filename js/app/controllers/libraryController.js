@@ -32,6 +32,8 @@ import {
 import { mergeSnapshotLists } from '../../domain/sessionHistory.js';
 import { createOnlineSyncGate } from './onlineSyncGate.js';
 import { uiText, systemError } from '../../domain/uiSystemText.js';
+import { getDefaultMeasurementMediaAdapter } from '../adapters/measurementMediaAdapter.js';
+import { tauriSyncNativeToken } from '../adapters/tauriNativeBridge.js';
 
 /**
  * @param {import('../store.js').AppStore} store
@@ -287,23 +289,9 @@ export function createLibraryController(store, deps) {
   }
 
   /**
-   * @param {{ confirmed?: boolean }} [opts]
-   * @returns {{ ok: false, cancelled: true, error?: undefined } | { ok: false, cancelled?: false, error: string } | { ok: true, message: string }}
+   * @param {string | undefined} locale
    */
-  function onReindexLibrary(opts = {}) {
-    const locale = store.getState().session?.settings?.locale;
-    if (
-      opts.confirmed !== true &&
-      !confirmFn(
-        uiText(
-          'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
-          'Reindex library?\n\nOrphan bodies return to the index; entries without a body are removed. The index is backed up first.',
-          locale
-        )
-      )
-    ) {
-      return { ok: false, cancelled: true };
-    }
+  function finishReindexLibrary(locale) {
     const r = deps.storage.reindexOrphanSessionBodies();
     if (!r.ok)
       return {
@@ -339,6 +327,31 @@ export function createLibraryController(store, deps) {
         locale
       ),
     };
+  }
+
+  /**
+   * @param {{ confirmed?: boolean }} [opts]
+   */
+  function onReindexLibrary(opts = {}) {
+    const locale = store.getState().session?.settings?.locale;
+    if (opts.confirmed !== true) {
+      const confirmed = confirmFn(
+        uiText(
+          'Reindexar biblioteca?\n\nCorpos órfãos voltam ao índice; entradas sem corpo são removidas. Um backup do índice é gravado antes.',
+          'Reindex library?\n\nOrphan bodies return to the index; entries without a body are removed. The index is backed up first.',
+          locale
+        )
+      );
+      if (confirmed && typeof (/** @type {any} */ (confirmed).then) === 'function') {
+        return /** @type {Promise<boolean>} */ (confirmed).then((ok) =>
+          ok ? finishReindexLibrary(locale) : { ok: false, cancelled: true }
+        );
+      }
+      if (!confirmed) {
+        return { ok: false, cancelled: true };
+      }
+    }
+    return finishReindexLibrary(locale);
   }
 
   /** @returns {Promise<{ok: boolean, cancelled?: boolean, error?: string, title?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>} */
@@ -409,6 +422,9 @@ export function createLibraryController(store, deps) {
     store.setState({ library: r.library });
     if (r.ok !== false) {
       markSessionDeleted(id, tokenStore);
+      void getDefaultMeasurementMediaAdapter()
+        .deleteSessionAssets(id)
+        .catch(() => {});
       void flushDeletedSession(id);
     }
     if (r.library.activeId) {
@@ -1093,11 +1109,15 @@ export function createLibraryController(store, deps) {
     const state = checkSessionDeletionState(tokenStore);
     if (!state.ok) return { ok: false, error: state.error };
     const ids = loadPendingDeletedSessionIds(tokenStore);
+    let hasPendingError = false;
     for (const id of ids) {
       const deleted = await flushDeletedSession(id);
       if (!deleted.ok) {
-        return { ok: false, error: 'Exclusão remota pendente. Tente sincronizar novamente.' };
+        hasPendingError = true;
       }
+    }
+    if (hasPendingError) {
+      return { ok: false, error: 'Exclusão remota pendente. Tente sincronizar novamente.' };
     }
     return { ok: true };
   }
@@ -1143,6 +1163,8 @@ export function createLibraryController(store, deps) {
     }
     let pushed = 0;
     const missingAssets = [];
+    /** @type {{ error: string, status?: number } | null} */
+    let firstFailure = null;
     for (const id of ids) {
       if (isWiped()) return { ok: false, cancelled: true, pushed };
       if (deleted.has(id)) continue;
@@ -1172,22 +1194,21 @@ export function createLibraryController(store, deps) {
         const body = await readSyncJson(res);
         if (loadDeletedSessionIds(tokenStore).includes(session.id)) {
           const deletedAfterPut = await flushDeletedSession(session.id);
-          if (!deletedAfterPut.ok) {
-            return {
-              ok: false,
+          if (!deletedAfterPut.ok && !firstFailure) {
+            firstFailure = {
               error: 'Exclusão remota pendente. Tente sincronizar novamente.',
-              pushed,
             };
           }
           continue;
         }
         if (!res.ok || body.ok !== true || body.id !== session.id) {
-          return {
-            ok: false,
-            error: body.error || `Falha ao enviar (${res.status}).`,
-            status: res.status,
-            pushed,
-          };
+          if (!firstFailure) {
+            firstFailure = {
+              error: body.error || `Falha ao enviar (${res.status}).`,
+              status: res.status,
+            };
+          }
+          continue;
         }
         if (body.reconciledSession) {
           const saved = deps.storage.replaceSessionInLibrary(
@@ -1199,12 +1220,14 @@ export function createLibraryController(store, deps) {
               body.reconciledSession
             )
           );
-          if (!saved.ok)
-            return {
-              ok: false,
-              error: saved.error || 'Não foi possível salvar a reconciliação.',
-              pushed,
-            };
+          if (!saved.ok) {
+            if (!firstFailure) {
+              firstFailure = {
+                error: saved.error || 'Não foi possível salvar a reconciliação.',
+              };
+            }
+            continue;
+          }
           if (store.getState().session.id === session.id)
             store.setState({ session: deps.ensureSession(saved.session), library: saved.library });
           await deps.network.acceptSyncBase?.(
@@ -1217,12 +1240,20 @@ export function createLibraryController(store, deps) {
         missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         pushed += 1;
       } catch {
-        return {
-          ok: false,
-          error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
-          pushed,
-        };
+        if (!firstFailure) {
+          firstFailure = {
+            error: 'Servidor de sync não alcançado (atalho Asbuildo / Tailscale).',
+          };
+        }
       }
+    }
+    if (firstFailure) {
+      return {
+        ok: false,
+        ...firstFailure,
+        pushed,
+        ...mediaSyncResult({ missingAssets }),
+      };
     }
     return { ok: true, pushed, ...mediaSyncResult({ missingAssets }) };
   }
@@ -1465,6 +1496,12 @@ export function createLibraryController(store, deps) {
     cancelScheduledSync,
     pullMissingFromSync,
     loadSyncToken: () => loadSyncToken(tokenStore),
-    saveSyncToken: (token) => saveSyncToken(token, tokenStore),
+    saveSyncToken: (token) => {
+      const res = saveSyncToken(token, tokenStore);
+      if (res?.ok !== false) {
+        void tauriSyncNativeToken(loadSyncToken(tokenStore)).catch(() => {});
+      }
+      return res;
+    },
   };
 }

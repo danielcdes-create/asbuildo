@@ -53,7 +53,7 @@ Cada passo extra na obra é um ponto de falha. O setup é **uma vez na oficina**
 **Tablet e celular (mesmo ritual)**
 
 1. Tailscale na mesma conta, ligado.
-2. Chrome → `https://gbp360.tail1093e7.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).
+2. Chrome → `https://estacao-pc.tailnet.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).
 3. Instalar o app (WebAPK). Origem nova = reinstalar.
 4. Abrir o **ícone Asbuildo**, Home → **Sync (Atlas)**, colar o token **uma vez**. Fica gravado neste aparelho. Cole de novo só se limpar os dados do site.
 

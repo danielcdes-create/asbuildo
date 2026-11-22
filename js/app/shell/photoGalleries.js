@@ -27,6 +27,7 @@ import {
   composeMeasurementPhoto,
   downloadMeasurementBlob,
 } from '../adapters/measurementPhotoExportAdapter.js';
+import { isTauriNativeRuntime } from '../adapters/tauriNativeBridge.js';
 import { prepareLegacyMedia } from '../adapters/legacyMediaAdapter.js';
 import { addPhotoDimension, resolveDimensionBinding } from '../../domain/photoDimensions.js';
 import { listBindablePhotoTargets } from '../../domain/surveyDocument.js';
@@ -70,6 +71,34 @@ export function createPhotoGalleries(api, opts = {}) {
   });
   if (!opts.deferInitialResume) resumePendingPhotos();
   const galleryUrls = [];
+  function revokeGalleryUrls() {
+    for (const url of galleryUrls) URL.revokeObjectURL(url);
+    galleryUrls.length = 0;
+  }
+  store.subscribe((state, previous) => {
+    if (state.session.stage !== 'guided_measure' || state.session.id !== previous.session.id) {
+      revokeGalleryUrls();
+    }
+  });
+  function showGalleryError(error) {
+    const stage = getSession()?.stage;
+    const msg =
+      (stage === 'guided_measure'
+        ? $('measure-msg')
+        : stage === 'review'
+          ? $('copy-msg')
+          : $('intake-session-msg')) ||
+      $('intake-session-msg') ||
+      $('measure-msg') ||
+      $('copy-msg');
+    if (!msg) return;
+    msg.className = 'alert error';
+    msg.textContent = systemError(
+      error instanceof Error ? error.message : String(error),
+      getSession()?.settings?.locale
+    );
+    msg.classList.remove('hidden');
+  }
   function isCurrentCollection(sessionId, stepId) {
     const state = store.getState();
     return (
@@ -242,15 +271,12 @@ export function createPhotoGalleries(api, opts = {}) {
         void api.library?.pushActiveToSync?.({ includePhoto: true });
       }
     } catch (error) {
-      const msg = $('intake-session-msg');
-      if (msg) {
-        msg.textContent = systemError(error.message, getSession().settings?.locale);
-        msg.classList.remove('hidden');
-      }
+      showGalleryError(error);
     }
   }
   function lightboxHandlersForKind(kind) {
     return {
+      onDownload: isTauriNativeRuntime() ? downloadMeasurementBlob : undefined,
       onAnnotate: (index) => {
         if (kind === 'wide') onAnnotateWidePhoto(index);
         else onAnnotateClarifiedPhoto(index);
@@ -297,11 +323,7 @@ export function createPhotoGalleries(api, opts = {}) {
           await photoController.save(reorderWidePhoto(getSession(), id, targetId));
           refreshPhotoSurfaces();
         } catch (error) {
-          const msg = $('intake-session-msg');
-          if (msg) {
-            msg.textContent = systemError(error.message, getSession().settings?.locale);
-            msg.classList.remove('hidden');
-          }
+          showGalleryError(error);
         }
       },
       onOpen: (idx, el) => {
@@ -335,6 +357,7 @@ export function createPhotoGalleries(api, opts = {}) {
         originalSrc: original?.dataUrl || null,
         originalImageId: original?.id || null,
         isAi,
+        onDownload: isTauriNativeRuntime() ? downloadMeasurementBlob : undefined,
         onReplace: isAi
           ? undefined
           : () =>
@@ -360,11 +383,7 @@ export function createPhotoGalleries(api, opts = {}) {
       }
       unsubscribe = store.subscribe(() => editor.refresh());
     } catch (error) {
-      const msg = $('intake-session-msg') || $('measure-msg');
-      if (msg) {
-        msg.textContent = systemError(error.message, getSession().settings?.locale);
-        msg.className = 'alert error';
-      }
+      showGalleryError(error);
     }
   }
   function fillClarifiedGallery(galleryId, opts = {}) {
@@ -542,14 +561,16 @@ export function createPhotoGalleries(api, opts = {}) {
             : 'Nenhuma gravação pendente';
       } catch (error) {
         if (isCurrentCollection(originSessionId, stepId))
-          recover.textContent = systemError(error.message, getSession().settings?.locale);
+          recover.textContent = systemError(
+            error instanceof Error ? error.message : String(error),
+            getSession().settings?.locale
+          );
       } finally {
         if (isCurrentCollection(originSessionId, stepId)) recover.disabled = false;
       }
     };
     if (maxEl) maxEl.textContent = String(MAX_STEP_ATTACHMENTS);
-    for (const url of galleryUrls) URL.revokeObjectURL(url);
-    galleryUrls.length = 0;
+    revokeGalleryUrls();
     const list = normalizeAttachments(getSession().measures[stepId]?.attachments);
     if (countEl) countEl.textContent = `${list.length}/${MAX_STEP_ATTACHMENTS}`;
     const photoIds = new Set(
@@ -583,6 +604,7 @@ export function createPhotoGalleries(api, opts = {}) {
           return;
         }
         openPhotoLightbox(items, idx, el, {
+          onDownload: isTauriNativeRuntime() ? downloadMeasurementBlob : undefined,
           onAnnotate: (index) => onAnnotateStepAttachment(stepId, index),
           onRemove: (_index, item) => {
             if (!item?.id || !isCurrentCollection(originSessionId, stepId)) return;
@@ -651,7 +673,10 @@ export function createPhotoGalleries(api, opts = {}) {
     } catch (error) {
       const msg = $('measure-msg');
       if (msg) {
-        msg.textContent = systemError(error.message, getSession().settings?.locale);
+        msg.textContent = systemError(
+          error instanceof Error ? error.message : String(error),
+          getSession().settings?.locale
+        );
         msg.classList.remove('hidden');
       }
     }

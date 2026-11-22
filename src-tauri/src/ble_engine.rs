@@ -7,7 +7,7 @@ use asbuildo_core::tuya_ble::{
 };
 #[cfg(not(target_os = "windows"))]
 use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
-use chrono::Utc;
+use chrono::{Local, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -17,7 +17,7 @@ use std::sync::{
 };
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
-use tokio::sync::{oneshot, Mutex};
+use tokio::sync::{mpsc, oneshot, Mutex};
 use uuid::Uuid;
 
 #[cfg(target_os = "windows")]
@@ -75,7 +75,7 @@ impl RawTransport {
 struct PendingWaiter {
     response_to: u32,
     expected_code: Option<u16>,
-    sender: oneshot::Sender<TuyaBleFrame>,
+    sender: oneshot::Sender<Result<TuyaBleFrame, String>>,
 }
 
 struct RemoteAcquisitionOp {
@@ -112,6 +112,7 @@ struct ActiveConnection {
 #[derive(Clone)]
 pub struct NativeBleEngine {
     inner: Arc<Mutex<Option<ActiveConnection>>>,
+    write_lock: Arc<Mutex<()>>,
 }
 
 impl Default for NativeBleEngine {
@@ -124,6 +125,7 @@ impl NativeBleEngine {
     pub fn new() -> Self {
         Self {
             inner: Arc::new(Mutex::new(None)),
+            write_lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -209,8 +211,9 @@ impl NativeBleEngine {
             "Credenciais Tuya BLE incompletas (uuid, localKey, deviceId).".to_string()
         })?;
 
-        // Se já estiver conectado e íntegro, retorna estado atual
-        {
+        // No Windows, se já estiver conectado e íntegro, retorna estado atual.
+        // Quando `android_bridge_ready` é verdadeiro, uma nova conexão GATT Android acabou de ser aberta e exige handshake completo.
+        if !android_bridge_ready {
             let guard = self.inner.lock().await;
             if let Some(existing) = guard.as_ref() {
                 if existing.handshake_complete && !existing.requires_reconnect {
@@ -229,16 +232,18 @@ impl NativeBleEngine {
             let _ = android_bridge_ready;
             let engine_notify = self.clone();
             let app_notify = app.clone();
+            let (chunk_tx, mut chunk_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+            tauri::async_runtime::spawn(async move {
+                while let Some(bytes) = chunk_rx.recv().await {
+                    let _ = engine_notify.feed_incoming_bytes(&app_notify, &bytes).await;
+                }
+            });
             let engine_disc = self.clone();
             let app_disc = app.clone();
             let winrt = WinRtBleConnection::connect_d9(
                 &creds.address,
                 move |bytes| {
-                    let eng = engine_notify.clone();
-                    let ah = app_notify.clone();
-                    tauri::async_runtime::spawn(async move {
-                        let _ = eng.feed_incoming_bytes(&ah, &bytes).await;
-                    });
+                    let _ = chunk_tx.send(bytes);
                 },
                 move || {
                     let eng = engine_disc.clone();
@@ -382,6 +387,7 @@ impl NativeBleEngine {
             (fragments, transport_clone, seq_num, conn.latest_frame_seq)
         };
 
+        let _write_guard = self.write_lock.lock().await;
         for frag in &fragments {
             transport.write_fragment(frag).await?;
         }
@@ -394,8 +400,8 @@ impl NativeBleEngine {
         data: Vec<u8>,
         timeout_ms: u64,
     ) -> Result<TuyaBleFrame, String> {
-        let (tx, rx) = oneshot::channel::<TuyaBleFrame>();
-        let seq_num = {
+        let (tx, rx) = oneshot::channel::<Result<TuyaBleFrame, String>>();
+        let (seq_num, fragments, transport_clone) = {
             let mut guard = self.inner.lock().await;
             let conn = guard.as_mut().ok_or("Trena BLE não conectada.")?;
             let seq_num = conn.seq.fetch_add(1, Ordering::SeqCst);
@@ -424,7 +430,11 @@ impl NativeBleEngine {
                     RawTransport::AndroidWebViewBridge(a.clone())
                 }
             };
-            drop(guard);
+            (seq_num, fragments, transport_clone)
+        };
+
+        {
+            let _write_guard = self.write_lock.lock().await;
             for frag in &fragments {
                 if let Err(err) = transport_clone.write_fragment(frag).await {
                     let mut g2 = self.inner.lock().await;
@@ -434,11 +444,11 @@ impl NativeBleEngine {
                     return Err(err);
                 }
             }
-            seq_num
-        };
+        }
 
         match tokio::time::timeout(Duration::from_millis(timeout_ms), rx).await {
-            Ok(Ok(frame)) => Ok(frame),
+            Ok(Ok(Ok(frame))) => Ok(frame),
+            Ok(Ok(Err(disc_err))) => Err(disc_err),
             _ => {
                 let mut guard = self.inner.lock().await;
                 if let Some(conn) = guard.as_mut() {
@@ -450,8 +460,8 @@ impl NativeBleEngine {
     }
 
     pub async fn feed_incoming_bytes(&self, app: &AppHandle, chunk: &[u8]) -> Result<(), String> {
-        let mut auto_time_ack: Option<u32> = None;
-        let mut auto_dp_ack: Option<u32> = None;
+        let mut auto_time_ack: Option<(u32, u16)> = None;
+        let mut auto_dp_ack: Option<(u32, u16)> = None;
         let mut emit_reading: Option<Value> = None;
         let mut state_to_emit: Option<BleDeviceStatePayload> = None;
 
@@ -469,13 +479,25 @@ impl NativeBleEngine {
 
             conn.latest_frame_seq = conn.latest_frame_seq.max(frame.seq);
 
-            if frame.code == TuyaBleCode::Time1Req as u16 && frame.response_to == 0 {
-                auto_time_ack = Some(frame.seq);
+            if (frame.code == TuyaBleCode::Time1Req as u16
+                || frame.code == TuyaBleCode::Time2Req as u16)
+                && frame.response_to == 0
+            {
+                auto_time_ack = Some((frame.seq, frame.code));
             }
 
-            if frame.code == TuyaBleCode::ReceiveDp as u16 && frame.response_to == 0 {
-                auto_dp_ack = Some(frame.seq);
-                let points = parse_datapoints(&frame.data).unwrap_or_default();
+            if (frame.code == TuyaBleCode::ReceiveDp as u16
+                || frame.code == TuyaBleCode::ReceiveTimeDp as u16)
+                && frame.response_to == 0
+            {
+                auto_dp_ack = Some((frame.seq, frame.code));
+                let dp_slice =
+                    if frame.code == TuyaBleCode::ReceiveTimeDp as u16 && frame.data.len() >= 13 {
+                        &frame.data[13..]
+                    } else {
+                        frame.data.as_slice()
+                    };
+                let points = parse_datapoints(dp_slice).unwrap_or_default();
                 let summary = summarize_laser_datapoints(&points);
                 if let Some(u) = summary.unit_raw {
                     conn.unit_raw = Some(u);
@@ -523,29 +545,27 @@ impl NativeBleEngine {
                         .is_none_or(|c| c == frame.code);
                 if matches {
                     let waiter = conn.waiters.remove(idx);
-                    let _ = waiter.sender.send(frame.clone());
+                    let _ = waiter.sender.send(Ok(frame.clone()));
                 } else {
                     idx += 1;
                 }
             }
         }
 
-        if let Some(req_seq) = auto_time_ack {
+        if let Some((req_seq, req_code)) = auto_time_ack {
             let now_ms = Utc::now().timestamp_millis();
-            let offset_west_min = 180; // BRT UTC-3 default
+            let offset_west_min = Local::now().offset().utc_minus_local() / 60;
             let _ = self
                 .send_frame_raw(
                     req_seq,
-                    TuyaBleCode::Time1Req as u16,
+                    req_code,
                     build_time1_payload(now_ms, offset_west_min),
                 )
                 .await;
         }
 
-        if let Some(dp_seq) = auto_dp_ack {
-            let _ = self
-                .send_frame_raw(dp_seq, TuyaBleCode::ReceiveDp as u16, Vec::new())
-                .await;
+        if let Some((dp_seq, dp_code)) = auto_dp_ack {
+            let _ = self.send_frame_raw(dp_seq, dp_code, Vec::new()).await;
         }
 
         if let Some(st) = state_to_emit {
@@ -820,6 +840,11 @@ impl NativeBleEngine {
             guard.take()
         };
         if let Some(mut conn) = prev {
+            for waiter in conn.waiters.drain(..) {
+                let _ = waiter
+                    .sender
+                    .send(Err("Trena BLE desconectada.".to_string()));
+            }
             Self::fail_active_op_locked(&mut conn, "Trena desconectada durante a aquisição.");
             conn.transport.close();
             let st = Self::snapshot_state(None);
@@ -830,5 +855,87 @@ impl NativeBleEngine {
 
     pub async fn handle_transport_disconnected(&self, app: &AppHandle) {
         self.disconnect(app).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn fifo_channel_and_write_lock_preserve_multi_fragment_frame_order() {
+        let mut session = TuyaBleSession::new("abcdef1234567890").unwrap();
+        let _ = session.absorb_device_info(&[0x33_u8; 46]).unwrap();
+        let big_payload = vec![0x42_u8; 85];
+        let iv = [0x11_u8; 16];
+        let frame = TuyaBleFrame {
+            seq: 1,
+            response_to: 0,
+            code: TuyaBleCode::ReceiveDp as u16,
+            data: big_payload.clone(),
+        };
+        let encoded = session.encrypt_frame(&frame, &iv).unwrap();
+        let fragments = fragment_gatt(&encoded, 3, TUYA_BLE_GATT_MTU);
+        assert!(fragments.len() >= 5, "expected at least 5 20-byte chunks");
+
+        // 1. FIFO mpsc preserves strict chunk sequence across async receiver
+        let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        for frag in &fragments {
+            tx.send(frag.clone()).unwrap();
+        }
+        drop(tx);
+
+        let mut reassembler = GattReassembler::new();
+        let mut completed = Vec::new();
+        while let Some(chunk) = rx.recv().await {
+            if let Some(packet) = reassembler.feed(&chunk) {
+                completed.push(packet);
+            }
+        }
+        assert_eq!(completed.len(), 1);
+        let (_, decoded) = session.decrypt_message(&completed[0]).unwrap();
+        assert_eq!(decoded.code, TuyaBleCode::ReceiveDp as u16);
+        assert_eq!(decoded.data, big_payload);
+
+        // 2. write_lock prevents concurrent multi-fragment frames from interleaving
+        let write_lock = Arc::new(Mutex::new(()));
+        let wire_log: Arc<Mutex<Vec<(u8, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+
+        let wl1 = write_lock.clone();
+        let log1 = wire_log.clone();
+        let t1 = tokio::spawn(async move {
+            let _g = wl1.lock().await;
+            for idx in 0..5 {
+                tokio::task::yield_now().await;
+                log1.lock().await.push((1, idx));
+            }
+        });
+
+        let wl2 = write_lock.clone();
+        let log2 = wire_log.clone();
+        let t2 = tokio::spawn(async move {
+            let _g = wl2.lock().await;
+            for idx in 0..5 {
+                tokio::task::yield_now().await;
+                log2.lock().await.push((2, idx));
+            }
+        });
+
+        t1.await.unwrap();
+        t2.await.unwrap();
+
+        let recorded = wire_log.lock().await.clone();
+        assert_eq!(recorded.len(), 10);
+        let first_frame_id = recorded[0].0;
+        for (i, (frame_id, frag_idx)) in recorded.iter().take(5).enumerate() {
+            assert_eq!(*frame_id, first_frame_id);
+            assert_eq!(*frag_idx, i);
+        }
+        let second_frame_id = recorded[5].0;
+        assert_ne!(first_frame_id, second_frame_id);
+        for (i, (frame_id, frag_idx)) in recorded.iter().skip(5).enumerate() {
+            assert_eq!(*frame_id, second_frame_id);
+            assert_eq!(*frag_idx, i);
+        }
     }
 }

@@ -378,7 +378,7 @@ describe('dev-server AI protection', () => {
     assert.equal(isLoopbackHttpHost('127.0.0.1:5173'), true);
     assert.equal(isLoopbackHttpHost('[::1]:5173'), true);
     assert.equal(isLoopbackHttpHost('danie-pc.tailxyz.ts.net'), false);
-    assert.equal(isLoopbackHttpHost('gbp360.tail1093e7.ts.net'), false);
+    assert.equal(isLoopbackHttpHost('estacao-pc.tailnet.ts.net'), false);
     assert.equal(isLoopbackHttpHost('192.168.0.7:5173'), false);
     assert.equal(isLoopbackHttpHost(''), false);
   });

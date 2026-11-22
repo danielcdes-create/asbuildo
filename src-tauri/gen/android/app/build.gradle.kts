@@ -28,8 +28,8 @@ android {
         applicationId = "com.asbuildo.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "20101").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "2.1.1")
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "20102").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "2.1.2")
     }
     signingConfigs {
         if (hasReleaseKeystore) {

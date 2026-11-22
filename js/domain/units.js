@@ -136,8 +136,8 @@ export function normalizeDecimalString(raw, locale = 'pt-BR', unit = 'mm') {
     s = s.replace(/\./g, '').replace(',', '.');
   } else if (s.includes(',')) {
     s = s.replace(',', '.');
-  } else if (unit === 'mm' && /^\d{1,3}(\.\d{3})+$/.test(s)) {
-    // milhar sem vírgula decimal: 2.650 → 2650; 1.234.567 → 1234567
+  } else if (unit === 'mm' && /^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) {
+    // milhar sem vírgula decimal: 2.650 → 2650; -1.250 → -1250; 1.234.567 → 1234567
     // (em pt-BR o decimal é vírgula; grupos de 3 após ponto = milhar, não 2.65)
     s = s.replace(/\./g, '');
   }
@@ -207,7 +207,7 @@ export function parseUserLinear(input, opts = {}) {
       };
     }
     const mm = canonicalInputMm(toMm(input, defaultUnit));
-    if (!Number.isFinite(mm) || Math.abs(mm) > Number.MAX_SAFE_INTEGER) return invalidLength();
+    if (!Number.isFinite(mm) || Math.abs(mm) > MAX_SAFE_LINEAR_MM) return invalidLength();
     return {
       ok: true,
       valueInUnit: input,
@@ -284,7 +284,7 @@ export function parseUserLinear(input, opts = {}) {
   }
 
   const mm = canonicalInputMm(toMm(n, unit));
-  if (!Number.isFinite(mm) || Math.abs(mm) > Number.MAX_SAFE_INTEGER) return invalidLength();
+  if (!Number.isFinite(mm) || Math.abs(mm) > MAX_SAFE_LINEAR_MM) return invalidLength();
   return {
     ok: true,
     valueInUnit: n,
@@ -295,6 +295,8 @@ export function parseUserLinear(input, opts = {}) {
     warning,
   };
 }
+
+export const MAX_SAFE_LINEAR_MM = 900_719_925_474_099;
 
 /** Grade canônica de armazenamento: 0,1 mm (frações como 0,4 mm). Arredondamento de exibição não entra aqui. */
 export function canonicalInputMm(value) {

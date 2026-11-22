@@ -1,4 +1,10 @@
-import { isTauriNativeRuntime } from '../adapters/tauriNativeBridge.js';
+function isTauriNativeRuntime() {
+  return Boolean(
+    typeof window !== 'undefined' &&
+    /** @type {any} */ (window).__TAURI__ &&
+    typeof (/** @type {any} */ (window).__TAURI__.core?.invoke) === 'function'
+  );
+}
 
 /**
  * Registo PWA / service worker.
@@ -51,13 +57,15 @@ export function createPwaShell($, banners, options = {}) {
     const children = new Map();
     const notice = document.createElement('div');
     notice.dataset.pwaUpdateLease = 'true';
+    notice.setAttribute('popover', 'manual');
     notice.setAttribute('role', 'status');
     notice.setAttribute('aria-live', 'polite');
     notice.setAttribute('aria-atomic', 'true');
     notice.tabIndex = -1;
     notice.textContent = options.pendingMessage?.() || 'Preparing update…';
     notice.style.cssText =
-      'position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:24px;' +
+      'position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;' +
+      'z-index:2147483647;display:grid;place-items:center;padding:24px;' +
       'background:rgba(15,23,42,.96);color:#fff;text-align:center;font:600 18px/1.5 system-ui;';
     const freezeChild = (child) => {
       if (!(child instanceof HTMLElement) || child === notice || children.has(child)) return;
@@ -66,6 +74,11 @@ export function createPwaShell($, banners, options = {}) {
     };
     Array.from(document.body.children).forEach(freezeChild);
     document.body.appendChild(notice);
+    try {
+      /** @type {any} */ (notice).showPopover?.();
+    } catch {
+      /* fallback z-index for browsers/JSDOM without Popover API */
+    }
     notice.focus({ preventScroll: true });
     const observer = new window.MutationObserver(() =>
       Array.from(document.body.children).forEach(freezeChild)

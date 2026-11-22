@@ -6,6 +6,7 @@
  * sem bloquear.
  */
 import { after, before, describe, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -141,7 +142,7 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.equal(separated, true);
       await page
         .locator('#pro-plan-preview')
-        .screenshot({ path: 'artifacts/parede-unica-cota-legivel.png' });
+        .screenshot({ path: testScreenshotPath('artifacts/parede-unica-cota-legivel.png') });
       assert.equal(
         await page.locator('#free-guide-prerequisites .free-guide-prep').isVisible(),
         true
@@ -168,9 +169,11 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       assert.equal(await handoff.locator('details').first().getAttribute('open'), null);
       assert.equal(await handoff.locator('[data-pro-review]').getAttribute('class'), 'secondary');
       await page.locator('.pro-item-extras').first().scrollIntoViewIfNeeded();
-      await page.screenshot({ path: 'artifacts/pro-layout-wall-mobile.png' });
+      await page.screenshot({ path: testScreenshotPath('artifacts/pro-layout-wall-mobile.png') });
       await handoff.scrollIntoViewIfNeeded();
-      await page.screenshot({ path: 'artifacts/pro-layout-handoff-mobile.png' });
+      await page.screenshot({
+        path: testScreenshotPath('artifacts/pro-layout-handoff-mobile.png'),
+      });
       assert.equal(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true
@@ -191,7 +194,10 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
       await addWallDefault(page, 4000);
       await page.click('#pro-btn-add-wall');
       await fillAndConfirm(page, 3000);
-      await page.screenshot({ path: 'ux-pro-wall-shortcuts-mobile.png', fullPage: false });
+      await page.screenshot({
+        path: testScreenshotPath('ux-pro-wall-shortcuts-mobile.png'),
+        fullPage: false,
+      });
       for (const id of ['pro-wall-details', 'pro-wall-elements', 'pro-wall-next']) {
         await page.locator(`[data-pro-jump="${id}"]`).focus();
         await page.keyboard.press('Enter');
@@ -217,7 +223,10 @@ describe('Modo Profissional — fluxo completo no guia (Playwright)', () => {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
       );
       await page.selectOption('#pro-wall-select', 'pro-wall-1');
-      await page.screenshot({ path: 'ux-pro-navigation-mobile.png', fullPage: false });
+      await page.screenshot({
+        path: testScreenshotPath('ux-pro-navigation-mobile.png'),
+        fullPage: false,
+      });
     } finally {
       await page.close();
     }

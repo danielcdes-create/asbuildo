@@ -68,7 +68,8 @@ fn enforce_ai_session_and_rate_limit(
             "Sessão local ausente ou expirada. Reabra o Asbuildo.",
         ));
     }
-    let bucket_key = format!("{peer_ip}:{}", if is_job_poll { "poll" } else { "main" });
+    let subject = crate::security::rate_limit_subject_key(peer_ip, headers);
+    let bucket_key = format!("{subject}:{}", if is_job_poll { "poll" } else { "main" });
     if let Err(retry_secs) = state.rate_limiter.check(&bucket_key, is_job_poll) {
         return Err(AppError::rate_limited(
             retry_secs,
@@ -377,7 +378,7 @@ pub async fn create_measurement_photo_job(
     let body = read_json_body(
         req.into_body(),
         &headers,
-        state.ai_body_max_bytes,
+        crate::routes::sync::ASSET_UPLOAD_MAX_BYTES,
         Duration::from_millis(state.body_timeout_ms),
     )
     .await?;

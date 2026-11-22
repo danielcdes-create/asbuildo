@@ -131,15 +131,24 @@ try {
         if (!$unsignedApk) {
             throw "Nenhum APK de release produzido em $apkOutputsDir"
         }
+        $zipalign = Join-Path $sdkPath 'build-tools\36.0.0\zipalign.exe'
+        $inputToSign = $unsignedApk.FullName
+        if (Test-Path -LiteralPath $zipalign) {
+            $alignedTmp = Join-Path $unsignedApk.DirectoryName 'app-arm64-release-aligned.apk'
+            if (Test-Path -LiteralPath $alignedTmp) { Remove-Item -LiteralPath $alignedTmp -Force }
+            & $zipalign -p -f 4 $unsignedApk.FullName $alignedTmp
+            if ($LASTEXITCODE -ne 0) { throw "Falha ao alinhar APK com zipalign ($LASTEXITCODE)" }
+            $inputToSign = $alignedTmp
+        }
         $apksignerSign = Join-Path $sdkPath 'build-tools\36.0.0\apksigner.bat'
         $signedTmp = Join-Path $unsignedApk.DirectoryName 'app-arm64-release-signed.apk'
         & $apksignerSign sign `
             --ks $env:ASBUILDO_KEYSTORE_PATH `
-            --ks-pass "pass:$($env:ASBUILDO_KEYSTORE_PASSWORD)" `
+            --ks-pass env:ASBUILDO_KEYSTORE_PASSWORD `
             --ks-key-alias $env:ASBUILDO_KEY_ALIAS `
-            --key-pass "pass:$($env:ASBUILDO_KEY_PASSWORD)" `
+            --key-pass env:ASBUILDO_KEY_PASSWORD `
             --out $signedTmp `
-            $unsignedApk.FullName
+            $inputToSign
         if ($LASTEXITCODE -ne 0) { throw "Falha ao assinar APK com apksigner ($LASTEXITCODE)" }
         $builtApk = Get-Item -LiteralPath $signedTmp
     }

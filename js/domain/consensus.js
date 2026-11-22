@@ -64,6 +64,8 @@ export function resolveSpreadToleranceMm(baseToleranceMm, instrument) {
   return instrument === 'tape' ? Math.max(base * 3, 15) : base;
 }
 
+export const MAX_SAFE_READING_MM = 900_719_925_474_099;
+
 /**
  * Valida e normaliza uma leitura numérica em mm.
  * @param {unknown} value
@@ -81,7 +83,8 @@ export function parseReadingMm(value, opts = {}) {
     if (!s || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(s)) return null;
     n = Number(s);
   }
-  if (!Number.isFinite(n) || (!opts.allowNegative && n < 0)) return null;
+  if (!Number.isFinite(n) || Math.abs(n) > MAX_SAFE_READING_MM || (!opts.allowNegative && n < 0))
+    return null;
   return Object.is(n, -0) ? 0 : n;
 }
 

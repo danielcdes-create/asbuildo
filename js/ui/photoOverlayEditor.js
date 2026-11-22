@@ -52,7 +52,7 @@ export function closePhotoOverlayEditors() {
 }
 
 /** Full-screen field editor. Only the byte-free overlay is saved after each gesture. */
-/** @param {{imageId:string,src:string,originalSrc?:string|null,originalImageId?:string|null,isAi?:boolean,getSession:Function,saveSession:Function,writerId:string,onReplace?:Function,onClose?:Function}} options */
+/** @param {{imageId:string,src:string,originalSrc?:string|null,originalImageId?:string|null,isAi?:boolean,getSession:Function,saveSession:Function,writerId:string,onReplace?:Function,onClose?:Function,onDownload?:((blob:Blob,name:string)=>Promise<any>|any)|null}} options */
 export async function openPhotoOverlayEditor({
   imageId,
   src,
@@ -64,6 +64,7 @@ export async function openPhotoOverlayEditor({
   writerId,
   onClose = () => {},
   onReplace = null,
+  onDownload = null,
 }) {
   const sessionId = getSession().id;
   const loc = () => getSession().settings?.locale;
@@ -286,12 +287,17 @@ export async function openPhotoOverlayEditor({
         src,
         projectSurveyPoints(overlay, current(), { forExport: true })
       );
+      const fileName = `${imageId}-anotado.png`;
+      if (typeof onDownload === 'function') {
+        await onDownload(blob, fileName);
+        return;
+      }
       const url = URL.createObjectURL(blob),
         link = document.createElement('a');
       link.href = url;
-      link.download = `${imageId}-anotado.png`;
+      link.download = fileName;
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
     },
     head
   );

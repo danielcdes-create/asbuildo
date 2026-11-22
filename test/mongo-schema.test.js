@@ -163,6 +163,9 @@ describe('DDL MongoDB importável e sem acesso à rede nos testes', () => {
     assert.equal(sessions.body.bsonType, 'object');
     assert.ok(sessions.body.properties.photoOverlays);
     assert.ok(sessions.body.properties.measures);
+    const ptX = sessions.body.properties.surveyPoints.additionalProperties.properties.x;
+    assert.equal(ptX.minimum, -Number.MAX_SAFE_INTEGER);
+    assert.equal(ptX.maximum, Number.MAX_SAFE_INTEGER);
     const mmFields = sessions.body.properties.measures.additionalProperties.properties;
     for (const key of ['asBuiltMm', 'safeMm', 'finalMm', 'designMm']) {
       assert.equal(mmFields[key].multipleOf, 0.1, `${key} deve aceitar a grade 0,1 mm`);

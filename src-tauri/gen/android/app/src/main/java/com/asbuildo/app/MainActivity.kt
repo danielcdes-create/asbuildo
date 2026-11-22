@@ -5,10 +5,13 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.WebView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class MainActivity : TauriActivity() {
   override val handleBackNavigation: Boolean = true
@@ -19,12 +22,27 @@ class MainActivity : TauriActivity() {
   private var latestBottomPx: Int = 0
   private var latestLeftPx: Int = 0
   private var latestRightPx: Int = 0
+  private val blePermCallbacks = ConcurrentLinkedQueue<(Map<String, Boolean>) -> Unit>()
+  private lateinit var blePermLauncher: ActivityResultLauncher<Array<String>>
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    blePermLauncher =
+      registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val cb = blePermCallbacks.poll()
+        cb?.invoke(result)
+      }
     applyImmersiveFullscreen()
     super.onCreate(savedInstanceState)
     applyImmersiveFullscreen()
     wireWindowInsets()
+  }
+
+  fun requestBlePermissionsQueued(
+    perms: Array<String>,
+    callback: (Map<String, Boolean>) -> Unit
+  ) {
+    blePermCallbacks.add(callback)
+    blePermLauncher.launch(perms)
   }
 
   override fun onResume() {
@@ -115,7 +133,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
-    androidBridge?.disconnectBle()
+    androidBridge?.onHostDestroy()
     androidBridge = null
     appWebView = null
     super.onDestroy()

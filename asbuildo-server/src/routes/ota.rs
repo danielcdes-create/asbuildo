@@ -12,15 +12,57 @@ use axum::{
     http::{header, Method, StatusCode},
     response::Response,
 };
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
+use tokio::io::AsyncReadExt;
+use tokio::sync::Semaphore;
+
+const STREAM_CHUNK_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct OtaCacheKey {
+    manifest_path: PathBuf,
+    manifest_len: u64,
+    manifest_mtime_ns: u128,
+    binary_path: PathBuf,
+    binary_len: u64,
+    binary_mtime_ns: u128,
+    default_download_path: String,
+}
+
+fn ota_manifest_cache() -> &'static Mutex<HashMap<OtaCacheKey, OtaReleaseManifest>> {
+    static CACHE: OnceLock<Mutex<HashMap<OtaCacheKey, OtaReleaseManifest>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn ota_verify_semaphore() -> &'static Semaphore {
+    static SEM: OnceLock<Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| Semaphore::new(2))
+}
+
+fn mtime_nanos(meta: &std::fs::Metadata) -> u128 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
 
 fn candidate_ota_dirs(state: &AppState) -> Vec<PathBuf> {
     if let Some(explicit) = &state.ota_dir {
         return vec![explicit.clone()];
     }
     let mut dirs = Vec::new();
-    if let Ok(env_dir) = std::env::var("ASBUILDO_APK_DIR") {
+    if let Some(cfg_dir) = state
+        .config
+        .apk_dir
+        .as_ref()
+        .filter(|p| !p.as_os_str().is_empty())
+    {
+        dirs.push(cfg_dir.clone());
+    } else if let Ok(env_dir) = std::env::var("ASBUILDO_APK_DIR") {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {
             dirs.push(PathBuf::from(trimmed));
@@ -31,54 +73,107 @@ fn candidate_ota_dirs(state: &AppState) -> Vec<PathBuf> {
     dirs
 }
 
-async fn load_verified_artifact(
+async fn resolve_verified_artifact(
     dirs: &[PathBuf],
     binary_names: &[&str],
     manifest_names: &[&str],
     default_download_path: &str,
-) -> Result<(Vec<u8>, OtaReleaseManifest), AppError> {
+) -> Result<(PathBuf, OtaReleaseManifest), AppError> {
     let mut found_any_manifest = false;
     let mut last_integrity_error: Option<String> = None;
 
     for dir in dirs {
-        let mut manifest_path: Option<PathBuf> = None;
+        let mut manifest_entry: Option<(PathBuf, std::fs::Metadata)> = None;
         for mname in manifest_names {
             let p = dir.join(mname);
-            if tokio::fs::metadata(&p).await.is_ok_and(|m| m.is_file()) {
-                manifest_path = Some(p);
-                break;
+            if let Ok(meta) = tokio::fs::metadata(&p).await {
+                if meta.is_file() {
+                    manifest_entry = Some((p, meta));
+                    break;
+                }
             }
         }
-        let Some(mpath) = manifest_path else {
+        let Some((mpath, mmeta)) = manifest_entry else {
             continue;
         };
         found_any_manifest = true;
 
-        let raw_manifest = tokio::fs::read_to_string(&mpath)
-            .await
-            .map_err(|_| AppError::service_unavailable("Manifesto OTA indisponível."))?;
-        let parsed = parse_ota_manifest_json(&raw_manifest, default_download_path)
-            .map_err(|e| AppError::service_unavailable(&e))?;
-
-        let mut binary_path: Option<PathBuf> = None;
+        let mut binary_entry: Option<(PathBuf, std::fs::Metadata)> = None;
         for bname in binary_names {
             let p: PathBuf = Path::new(dir).join(bname);
-            if tokio::fs::metadata(&p).await.is_ok_and(|m| m.is_file()) {
-                binary_path = Some(p);
-                break;
+            if let Ok(meta) = tokio::fs::metadata(&p).await {
+                if meta.is_file() {
+                    binary_entry = Some((p, meta));
+                    break;
+                }
             }
         }
-        let Some(bpath) = binary_path else {
+        let Some((bpath, bmeta)) = binary_entry else {
             last_integrity_error =
                 Some("Pacote binário OTA ausente para o manifesto publicado.".to_string());
             continue;
         };
 
+        let cache_key = OtaCacheKey {
+            manifest_path: mpath.clone(),
+            manifest_len: mmeta.len(),
+            manifest_mtime_ns: mtime_nanos(&mmeta),
+            binary_path: bpath.clone(),
+            binary_len: bmeta.len(),
+            binary_mtime_ns: mtime_nanos(&bmeta),
+            default_download_path: default_download_path.to_string(),
+        };
+
+        if let Ok(guard) = ota_manifest_cache().lock() {
+            if let Some(cached) = guard.get(&cache_key) {
+                return Ok((bpath, cached.clone()));
+            }
+        }
+
+        let _permit = ota_verify_semaphore()
+            .acquire()
+            .await
+            .map_err(|_| AppError::service_unavailable("Verificação OTA indisponível."))?;
+
+        if let Ok(guard) = ota_manifest_cache().lock() {
+            if let Some(cached) = guard.get(&cache_key) {
+                return Ok((bpath, cached.clone()));
+            }
+        }
+
+        let raw_manifest = tokio::fs::read_to_string(&mpath)
+            .await
+            .map_err(|_| AppError::service_unavailable("Manifesto OTA indisponível."))?;
+        let parsed = match parse_ota_manifest_json(&raw_manifest, default_download_path) {
+            Ok(p) => p,
+            Err(e) => {
+                last_integrity_error = Some(e);
+                continue;
+            }
+        };
+
+        if parsed.size_bytes > 0 && bmeta.len() != parsed.size_bytes {
+            last_integrity_error = Some(format!(
+                "Tamanho do binário OTA ({}) difere do manifesto ({}).",
+                bmeta.len(),
+                parsed.size_bytes
+            ));
+            continue;
+        }
+
         let bytes = tokio::fs::read(&bpath)
             .await
             .map_err(|_| AppError::service_unavailable("Falha ao ler binário OTA."))?;
         match verify_binary_against_manifest(&bytes, &parsed) {
-            Ok(verified) => return Ok((bytes, verified)),
+            Ok(verified) => {
+                if let Ok(mut guard) = ota_manifest_cache().lock() {
+                    if guard.len() >= 16 {
+                        guard.clear();
+                    }
+                    guard.insert(cache_key, verified.clone());
+                }
+                return Ok((bpath, verified));
+            }
             Err(err) => {
                 last_integrity_error = Some(err);
             }
@@ -98,6 +193,29 @@ async fn load_verified_artifact(
     ))
 }
 
+async fn stream_file_body(path: &Path) -> Result<(u64, Body), AppError> {
+    let file = tokio::fs::File::open(path)
+        .await
+        .map_err(|_| AppError::service_unavailable("Falha ao abrir binário OTA."))?;
+    let meta = file
+        .metadata()
+        .await
+        .map_err(|_| AppError::service_unavailable("Falha ao inspecionar binário OTA."))?;
+    let len = meta.len();
+    let stream = futures::stream::unfold(file, |mut f| async move {
+        let mut buf = vec![0u8; STREAM_CHUNK_BYTES];
+        match f.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok::<Vec<u8>, std::io::Error>(buf), f))
+            }
+            Err(e) => Some((Err(e), f)),
+        }
+    });
+    Ok((len, Body::from_stream(stream)))
+}
+
 pub async fn get_apk_info(
     State(state): State<Arc<AppState>>,
     req: Request,
@@ -109,7 +227,7 @@ pub async fn get_apk_info(
         ));
     }
     let dirs = candidate_ota_dirs(&state);
-    let (_bytes, verified) = load_verified_artifact(
+    let (_bpath, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
         &[
@@ -146,7 +264,7 @@ pub async fn download_apk(
         ));
     }
     let dirs = candidate_ota_dirs(&state);
-    let (bytes, verified) = load_verified_artifact(
+    let (bpath, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
         &[
@@ -170,13 +288,19 @@ pub async fn download_apk(
             format!("attachment; filename=\"{filename}\""),
         )
         .header(header::CACHE_CONTROL, "no-store")
-        .header("x-content-sha256", &verified.sha256)
-        .header(header::CONTENT_LENGTH, bytes.len().to_string());
+        .header("x-content-sha256", &verified.sha256);
 
     if method == Method::HEAD {
-        return Ok(builder.body(Body::empty()).unwrap());
+        return Ok(builder
+            .header(header::CONTENT_LENGTH, verified.size_bytes.to_string())
+            .body(Body::empty())
+            .unwrap());
     }
-    Ok(builder.body(Body::from(bytes)).unwrap())
+    let (len, stream_body) = stream_file_body(&bpath).await?;
+    Ok(builder
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(stream_body)
+        .unwrap())
 }
 
 pub async fn get_exe_info(
@@ -190,7 +314,7 @@ pub async fn get_exe_info(
         ));
     }
     let dirs = candidate_ota_dirs(&state);
-    let (_bytes, verified) = load_verified_artifact(
+    let (_bpath, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-windows-x64.exe", "asbuildo.exe"],
         &["exe-info.json", "asbuildo-windows-x64.manifest.json"],
@@ -223,7 +347,7 @@ pub async fn download_exe(
         ));
     }
     let dirs = candidate_ota_dirs(&state);
-    let (bytes, verified) = load_verified_artifact(
+    let (bpath, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-windows-x64.exe", "asbuildo.exe"],
         &["exe-info.json", "asbuildo-windows-x64.manifest.json"],
@@ -243,11 +367,17 @@ pub async fn download_exe(
             format!("attachment; filename=\"{filename}\""),
         )
         .header(header::CACHE_CONTROL, "no-store")
-        .header("x-content-sha256", &verified.sha256)
-        .header(header::CONTENT_LENGTH, bytes.len().to_string());
+        .header("x-content-sha256", &verified.sha256);
 
     if method == Method::HEAD {
-        return Ok(builder.body(Body::empty()).unwrap());
+        return Ok(builder
+            .header(header::CONTENT_LENGTH, verified.size_bytes.to_string())
+            .body(Body::empty())
+            .unwrap());
     }
-    Ok(builder.body(Body::from(bytes)).unwrap())
+    let (len, stream_body) = stream_file_body(&bpath).await?;
+    Ok(builder
+        .header(header::CONTENT_LENGTH, len.to_string())
+        .body(stream_body)
+        .unwrap())
 }

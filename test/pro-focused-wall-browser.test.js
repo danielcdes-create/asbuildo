@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -170,7 +171,10 @@ test('Professional single wall: collect, switch siblings, reload and review on m
         ),
       []
     );
-    await page.screenshot({ path: 'artifacts/pro-single-wall-mobile.png', fullPage: true });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/pro-single-wall-mobile.png'),
+      fullPage: true,
+    });
     await page.locator('[data-focused-wall-review]').click();
     await page.waitForSelector('#panel-review:not(.hidden)');
     assert.ok(

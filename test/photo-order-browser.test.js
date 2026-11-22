@@ -1,4 +1,5 @@
 import { after, before, test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -69,7 +70,7 @@ test('as setas movem fotos amplas no celular', async () => {
         .isDisabled(),
       true
     );
-    await page.screenshot({ path: 'artifacts/fotos-ordem-mobile.png' });
+    await page.screenshot({ path: testScreenshotPath('artifacts/fotos-ordem-mobile.png') });
   } finally {
     await page.close();
   }

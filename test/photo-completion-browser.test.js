@@ -1,4 +1,5 @@
 import { before, after, test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -241,7 +242,7 @@ test(
         await editor.locator('[aria-label="Original para comparação"]').isVisible(),
         true
       );
-      await page.screenshot({ path: 'artifacts/parede-comparador-mobile.png' });
+      await page.screenshot({ path: testScreenshotPath('artifacts/parede-comparador-mobile.png') });
       await editor.locator('.po-adjustments > summary').click();
       const lens = editor.getByRole('slider', { name: 'Curvatura da lente', exact: true });
       await lens.fill('0.2');

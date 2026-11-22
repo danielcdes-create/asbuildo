@@ -1,8 +1,8 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.0.0 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + UI/UX 2.0)  
+**Versão do produto:** 2.1.2 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)  
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
-**Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20`) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
+**Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 
 ---
@@ -117,32 +117,20 @@ Toda dica contextual (Home, Escopo, Medir, Revisão, Ajustes e diálogos) fica n
 Se o elemento não existe no trecho (ex.: sem rodapé), use **Sem este elemento / N/A**.  
 Não se inventa zero. A auditoria limpa números e face se o storage estiver inconsistente.
 
-### Modo de captura: Medir ou Profissional
+### Modo de captura unificado (Profissional + projetos focados)
 
-A etapa **2. Medir** tem **2 modos** (`session.guideViewMode: 'list'|'pro'`). O modo é **workflow** (como coletar), não identidade da obra/cômodo nem o checklist em si. **D2 (19/09/2026):** Guiado e Lista livre foram unificados em **Medir** (`list`). O valor legado `'wizard'` hidrata para `'list'`.
+A etapa **2. Medir** opera com `session.guideViewMode: 'pro'` unificado no schema (`'list'`, `'wizard'` e valores legados hidratam automaticamente para `'pro'` em `sessionStages.js`). O fluxo de coleta adapta-se automaticamente ao objetivo do projeto ativo em `session.surveyProjects`:
+- **Levantamento completo (`room`)**: abre o percurso Profissional de paredes, ângulos e aberturas hospedadas, mais a lista de itens complementares ao lado.
+- **Parede ou trecho (`wall`)**: abre a vista dedicada da parede avulsa (`focusedProWallView.js`) sobre os IDs `target_<projectId>::<field>`, sem exigir percurso do cômodo.
+- **Projetos específicos (`niche`, `sink`, `curtain`, `blind`)**: abrem diretamente a lista focalizada de pontos do alvo (`freeGuideView.js`), sem exigir perímetro do ambiente.
 
-#### Onde se define (UX 2026-08-07; D2 19/09/2026)
-
-| Momento | UI | Papel |
-|---------|-----|--------|
-| **Criar cômodo** (primário) | Diálogo **Novo cômodo** → “Como você vai medir?” (2 cards: Medir / Profissional) | Compromisso ao nascer o ambiente |
-| **Escopo** (ajuste) | Em **Ajustar depois** (`#intake-adjust-later`, fechado): badge do modo + Alterar (`#capture-mode-panel`). Não repetir a pedagogia do diálogo. | O roteiro (e o papel do perfil no Pro) dependem do modo |
-| **Medir** | Sem toggle Guiado ⟷ Lista. Pro mostra badge | A lista é o hub; o formulário é passo a passo |
-
-Hierarquia: **Obra › Cômodo › Projeto**. Cada projeto é um registro de trabalho com nome, objetivo, medidas e situação próprios. Escolher o tipo só prepara a criação; **Criar projeto** inicia um novo registro e **Abrir** retoma um existente. A lista mostra **Iniciado**, **Em andamento** e **Concluído**, com ações **Concluir/Reabrir**. É possível criar apenas o cômodo e iniciar seus projetos depois. Modo e roteiro configuram como coletar dentro do registro; **Parede ou trecho** também oferece Profissional, com suas medidas próprias e sem exigir o percurso completo do cômodo. [Contrato de hierarquia](HIERARQUIA-PROJETOS.md).
-
-#### O que cada modo faz
-
-- **Medir** (`list`): lista de etapas (`js/ui/freeGuideView.js`) + “+ Adicionar elemento”; card de Segurança/Preparação no topo. Ao abrir um ponto, o formulário é o mesmo passo a passo ilustrado (Confirmar / Próxima da lista). Default de sessão nova.
-- **Profissional**: percurso livre (N paredes, ângulos reais) + aberturas hospedadas; planta e elevação ao vivo. Depois de cada parede o app pergunta: tem porta/janela **neste trecho**? o próximo encontra outro **à esquerda ou à direita**? O cômodo **não precisa fechar**: **Ambiente aberto** (U, L, integrado) trata o vão até a entrada como integração, não como parede. O checklist do Escopo só cobre o que fica **fora** do percurso — e no guia isso vira “Tem X neste cômodo?” (sem pilar? “Não tem”).
+Hierarquia: **Obra › Cômodo › Projeto**. Cada projeto é um registro de trabalho com nome, objetivo, medidas e situação próprios (**Iniciado**, **Em andamento** e **Concluído**, com ações **Concluir/Reabrir**). Escolher o tipo só prepara a criação; **Criar projeto** inicia um novo registro e **Abrir** retoma um existente. É possível criar apenas o cômodo e iniciar seus projetos depois. [Contrato de hierarquia](HIERARQUIA-PROJETOS.md).
 
 Nos dois modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
 
 **Editar, organizar e excluir fotos** vale em qualquer modo. Vetores e ajustes permanecem separados da base. Favorita, capa e exclusão individual dos próximos envios não alteram os pixels. A substituição assistida cria outra identidade e preserva a anterior. Ao excluir um original com croquis, o diálogo decide se os filhos são mantidos ou excluídos; tombstones impedem ressurreição por merge.
 
-**Profissional** é caminho paralelo: sair com percurso inserido pede confirmação (`onSetCaptureModeDom`); dados não são apagados, mas somem da tela até voltar ao Pro.
-
-**Default:** sessão nova → **Medir** (`list`). `'wizard'` e valor inválido hidratam para `'list'` — nunca para `'pro'`.
+**Default:** toda sessão opera em `guideViewMode: 'pro'` (`'list'`, `'wizard'` e valores legados hidratam automaticamente para `'pro'`).
 
 Detalhes de implementação relevantes para manutenção futura:
 
@@ -352,7 +340,7 @@ legados inseguros geram o finding `unsafe_attachment_stripped` e o corpo reparad
 
 ## 6b. Pipeline IA de escopo (opcional)
 
-Requer `npm start` (dev-server) e `asbuildo/.env` com `XAI_API_KEY`.
+Requer `npm start` (`asbuildo-server` em Rust; fallback legado `npm run start:node`) e `asbuildo/.env` com `XAI_API_KEY`.
 Antes do primeiro envio de fotos, a UI exige consentimento explícito e persistido localmente.
 
 | Etapa | O que faz | API / módulo |
@@ -376,28 +364,24 @@ Antes do primeiro envio de fotos, a UI exige consentimento explícito e persisti
 - `mep` = tomada **ou** interruptor (só se as chaves forem citadas).  
 - **core** permanece ligado.
 
-**Proxy:** `scripts/dev-server.mjs` expõe `/api/ai/status|clarify|analyze|pipeline`.
+**Proxy:** `asbuildo-server` (`asbuildo-server/src/routes/ai.rs` + `scripts/dev-server.mjs`) expõe `/api/ai/status|clarify|analyze|pipeline` e `/api/ai/measurement-photo-jobs` (suportando fotos cotadas até 16 MiB).
 Por padrão o listener aceita somente **localhost / 127.0.0.1 / ::1**. Com
-**modo LAN** ligado (`ASBUILDO_ALLOW_LAN=1`, achado de auditoria mobile
-2026-07-26 — usar o app no celular de campo sem cabo USB), estáticos,
+**modo LAN** ligado (`ASBUILDO_ALLOW_LAN=1`), estáticos,
 `/api/health`, `/api/session` e **`/api/ai/*`** passam a aceitar peers na
 mesma rede local (`isPrivateLanAddress` — faixas RFC 1918 + link-local, nunca
-IP público). **Decisão do usuário (2026-08-01):** liberar `/api/ai/*` na LAN
-mesmo sem token — trade-off aceito conscientemente para uso pessoal em rede
-própria/confiável (era `isLoopbackAddress` puro e sem exceção antes disso; ver
-histórico da decisão em `docs/D-S5-SYNC-LAN.md`). Fora do modo LAN, o socket deve ser loopback; o acesso via Tailscale Serve
-(Host externo, como `*.ts.net`) exige o token de sincronização. As rotas IA exigem sessão same-origin
-em cookie `HttpOnly` e aplicam limite de corpo, timeout, concorrência e rate
-limit. Imagens remotas e `profileHint` fora dos IDs reais de `PROFILES` são
+IP público). Fora do modo LAN, o socket deve ser loopback; o acesso via Tailscale Serve
+(`https://*.ts.net`) aceita identidade verificada `Tailscale-User-Login` (recusando `Tailscale-Funnel-Request`) ou exige o token de sincronização. As rotas IA exigem sessão same-origin
+em cookie `HttpOnly` e aplicam limite de corpo, timeout, concorrência (`OwnedAiPermit`) e rate
+limit chaveado por identidade. Imagens remotas e `profileHint` fora dos IDs reais de `PROFILES` são
 rejeitados antes do upstream. A chave **não** vai ao browser — o proxy nunca
-expõe `XAI_API_KEY` na resposta, só repassa a chamada. Todas as respostas
+expõe `XAI_API_KEY` na resposta nem em `Debug`/logs. Todas as respostas
 recebem CSP (`self`, ESM/SW, `data:` apenas para imagem), `nosniff`,
-`Referrer-Policy`, bloqueio de frame e `Permissions-Policy`
+`Referrer-Policy`, bloqueio de frame, `X-Request-Id` e `Permissions-Policy`
 (`camera=(self), microphone=(self), bluetooth=(self)`).
 
 **HTTPS no celular (Tailscale Serve, confirmado 2026-08-31):** `npm start`
-tenta `tailscale serve --bg <porta>` e imprime `https://<pc>.ts.net` (neste
-PC: `https://gbp360.tail1093e7.ts.net`). O Node continua em HTTP no loopback;
+tenta `tailscale serve --bg <porta>` e imprime `https://<seu-pc>.ts.net` (ex.:
+`https://estacao-pc.tailnet.ts.net`). O servidor escuta em HTTP no loopback;
 o daemon Tailscale termina TLS. O browser do telefone manda
 `Origin: https://….ts.net` — `isSameOriginRequest` compara o **host** (http
 ou https), não força `http://${host}` (isso barrava o celular com "Origem não
@@ -817,11 +801,11 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `npm test` | Suite `node:test` — domínio + integração + E2E Playwright (concorrência 4). Contagem viva de `*.test.js`: o próprio comando. |
 | `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Snapshot 19/09/2026: lines 93,36% / branches 79,42% / functions 97,42% |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
-| `npm run typecheck` | `tsc --noEmit` sobre os arquivos com `// @ts-check` (rollout incremental — `jsconfig.check.json`, `strictNullChecks` ligado desde 2026-07-26) |
+| `npm run typecheck` | `tsc --noEmit` sobre `jsconfig.json` + todos os 57 arquivos com `// @ts-check` em modo estrito (`jsconfig.check.json`) |
 | `npm run audit` | `scripts/mega-audit.mjs` — auditoria de consistência (catálogo, faces, IDs) |
 | `npm run review` | `scripts/final-review.mjs` — revisão estrutural (wiring, HTML, contagem de módulos) |
 | `npm run probe` | `scripts/exhaustive-probe.mjs` — integridade pós-mudança (domain + wiring + PWA) |
-| `npm run pwa:check` | Confere se `sw-precache.js` está sincronizado com o grafo ESM real (`scripts/build-pwa.mjs --check`) |
+| `npm run pwa:check` | Confere se `sw-precache.js` está sincronizado com o grafo ESM real (`scripts/build-pwa.mjs --check` e `asbuildo-server --build-pwa --check`) |
 
 Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam o próprio código-fonte** (ex.: `mega-audit`/`final-review`/`exhaustive-probe` fazem `readdirSync('js/domain')` e comparam contra expectativas, então a contagem de módulos deste documento e a delas nunca diverge por muito tempo sem um teste quebrar). Relatórios de auditoria externa datados foram removidos do tree (só histórico git); a fila aberta está em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md); o arquivo das fases fechadas é [PLANO-VIGENTE.md](./PLANO-VIGENTE.md); dívidas riscadas em [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
 
@@ -829,11 +813,11 @@ Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam 
 
 | Item | Detalhe |
 |------|---------|
-| `npm start` | Serve estático + proxy IA em `:5173`; `GET /api/health` assinado (OPS-01); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` (MongoDB `asbuildo` se `MONGO_URI`, senão `.asbuildo-data/`) |
-| `npm run mongo:ensure` | Cria db `asbuildo` + coleções/índices/validadores no Atlas |
-| `node scripts/check-health.mjs [port]` | Valida health local (usado por `start-asbuildo.bat`) |
-| **CI** | `.github/workflows/ci.yml` — smoke Node **20.19** + suite completa Node **22** |
-| **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*` sempre bypassa o cache) |
+| `npm start` | Compila e inicia `asbuildo-server` em Rust em `:5173`; `GET /api/health` assinado (OPS-01 + prontidão do store); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` (MongoDB `asbuildo` com fail-fast se `MONGO_URI`, senão `.asbuildo-data/`) |
+| `npm run mongo:ensure` | Cria db `asbuildo` + coleções/índices/validadores DDL v7 no Atlas |
+| `asbuildo-server --health-check` / `node scripts/check-health.mjs [port]` | Valida health local (usado por `Dockerfile` e `start-asbuildo.bat`) |
+| **CI** | `.github/workflows/ci.yml` — workspace Rust (`asbuildo-core` + `asbuildo-server`), workspace Tauri (`src-tauri`), smoke Node **20.19** e suite completa Node **22** |
+| **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs` / `asbuildo-server --build-pwa`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*`, `/apk` e `/exe` sempre bypassam o cache) |
 
 ### 9.8 Como iniciar
 
@@ -843,7 +827,7 @@ npm start
 # http://localhost:5173
 ```
 
-Windows: `start-asbuildo.bat` (atalho **Asbuildo** — janela **visível** com logs; não feche).  
+Windows: `start-asbuildo.bat` (abre o executável nativo `asbuildo-windows-x64.exe` quando disponível, ou conecta o túnel SSH `scripts/proxy_to_vps.py` / inicia `asbuildo-server` local com `--local`).  
 **Não** use `file://` para desenvolvimento — módulos ES podem ser bloqueados.
 
 Sync (D-S5): `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16). Token colado **uma vez** (Home → **Sync (Atlas)**). Com o PC no ar o PWA sobe/baixa sozinho. Persistência: `MONGO_URI` + `npm run mongo:ensure` (db `asbuildo`) ou pasta `.asbuildo-data/`. Ritual: [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md). Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
@@ -954,7 +938,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 96 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 97 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/

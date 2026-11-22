@@ -7,11 +7,12 @@ use crate::{
 use asbuildo_core::{
     ai::XaiConfig,
     media::{
-        inspect_image_data_url, raster_dimensions, MAX_MEASUREMENT_PIXELS, MAX_SAFE_IMAGE_BYTES,
+        inspect_image_data_url, is_photo_id, raster_dimensions, MAX_MEASUREMENT_IMAGE_BYTES,
+        MAX_MEASUREMENT_PIXELS,
     },
+    session::{is_safe_session_id, now_rfc3339_millis_z},
 };
 use chrono::{DateTime, Utc};
-use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -19,7 +20,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex as StdMutex, OnceLock};
+use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as AsyncMutex;
 use uuid::Uuid;
 
@@ -36,10 +37,22 @@ pub type JobProviderFn = Arc<
         + Sync,
 >;
 
-fn is_safe_job_id(val: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^[A-Za-z0-9_-]{6,80}$").unwrap())
-        .is_match(val)
+fn safe_request_file_stem(rid: &str) -> String {
+    if rid
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        && !rid.contains("..")
+        && rid.len() <= 80
+    {
+        return rid.to_string();
+    }
+    let digest = sha256_hex(rid.as_bytes());
+    let prefix: String = rid
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .take(24)
+        .collect();
+    format!("{prefix}_{}", &digest[..24])
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -175,10 +188,14 @@ impl MeasurementPhotoJobs {
     }
 
     fn job_path(&self, sid: &str, rid: &str, suffix: &str) -> Result<PathBuf, AppError> {
-        if !is_safe_job_id(sid) || !is_safe_job_id(rid) {
+        if !is_safe_session_id(sid) || !is_photo_id(rid) {
             return Err(AppError::bad_request("ID de job inválido."));
         }
-        Ok(self.inner.root_dir.join(format!("{sid}.{rid}.{suffix}")))
+        let rid_stem = safe_request_file_stem(rid);
+        Ok(self
+            .inner
+            .root_dir
+            .join(format!("{sid}.{rid_stem}.{suffix}")))
     }
 
     async fn is_deleted(&self, sid: &str) -> Result<bool, AppError> {
@@ -191,10 +208,11 @@ impl MeasurementPhotoJobs {
     async fn write_record(&self, job: &JobRecord) -> Result<(), AppError> {
         tokio::fs::create_dir_all(&self.inner.root_dir).await?;
         let file = self.job_path(&job.session_id, &job.request_id, "json")?;
+        let rid_stem = safe_request_file_stem(&job.request_id);
         let temp = self.inner.root_dir.join(format!(
             "{}.{}.{}.tmp",
             job.session_id,
-            job.request_id,
+            rid_stem,
             Uuid::new_v4()
         ));
         let serialized = serde_json::to_vec(job)
@@ -270,7 +288,7 @@ impl MeasurementPhotoJobs {
             rt.running.insert(key.clone());
         }
 
-        let Some(_permit_check) = self.inner.ai_gate.try_acquire() else {
+        let Some(owned_permit) = self.inner.ai_gate.try_acquire_owned() else {
             let mut rt = self.inner.runtime.lock().unwrap();
             rt.running.remove(&key);
             if !rt.queued_map.contains_key(&key) {
@@ -279,13 +297,12 @@ impl MeasurementPhotoJobs {
             rt.queued_map.insert(key, QueuedEntry { job, cfg });
             return;
         };
-        drop(_permit_check);
 
         let this = self.clone();
         tokio::spawn(async move {
-            let permit = this.inner.ai_gate.try_acquire();
+            let _permit = owned_permit;
             this.execute_job(job, cfg).await;
-            drop(permit);
+            drop(_permit);
             this.finish_and_drain(&key);
         });
     }
@@ -329,7 +346,7 @@ impl MeasurementPhotoJobs {
                     return Ok(false);
                 }
                 job.state = "sending".to_string();
-                job.updated_at = Utc::now().to_rfc3339();
+                job.updated_at = now_rfc3339_millis_z();
                 self.write_record(&job).await?;
                 Ok(true)
             }
@@ -394,7 +411,7 @@ impl MeasurementPhotoJobs {
                         job.result_mime = Some(result_mime);
                         job.model_requested = Some(model_req);
                         job.model_returned = model_ret;
-                        job.updated_at = Utc::now().to_rfc3339();
+                        job.updated_at = now_rfc3339_millis_z();
                         let _ = self.write_record(&job).await;
                         let _ = self
                             .remove_rasters(&job.session_id, &job.request_id, &["source"])
@@ -421,7 +438,7 @@ impl MeasurementPhotoJobs {
                     "A geração não foi concluída. Consulte o estado antes de tentar outra geração."
                         .to_string(),
                 );
-                job.updated_at = Utc::now().to_rfc3339();
+                job.updated_at = now_rfc3339_millis_z();
                 let _ = self.write_record(&job).await;
                 let _ = self
                     .remove_rasters(&job.session_id, &job.request_id, &["source"])
@@ -448,7 +465,7 @@ impl MeasurementPhotoJobs {
         let key = format!("{sid}:{rid}");
         if j.state == "sending" && !self.is_running(&key) {
             j.state = "outcome_unknown".to_string();
-            j.updated_at = Utc::now().to_rfc3339();
+            j.updated_at = now_rfc3339_millis_z();
             self.write_record(&j).await?;
             self.remove_rasters(sid, rid, &["source"]).await?;
         }
@@ -474,17 +491,22 @@ impl MeasurementPhotoJobs {
         let _guard = self.inner.io_lock.lock().await;
         tokio::fs::create_dir_all(&self.inner.root_dir).await?;
 
-        let get_str = |k: &str| {
+        let session_id = body
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .filter(|s| is_safe_session_id(s))
+            .map(str::to_string);
+        let get_photo_id = |k: &str| {
             body.get(k)
                 .and_then(Value::as_str)
-                .filter(|s| is_safe_job_id(s))
+                .filter(|s| is_photo_id(s))
                 .map(str::to_string)
         };
         let (Some(session_id), Some(request_id), Some(photo_id), Some(source_asset_id)) = (
-            get_str("sessionId"),
-            get_str("requestId"),
-            get_str("photoId"),
-            get_str("sourceAssetId"),
+            session_id,
+            get_photo_id("requestId"),
+            get_photo_id("photoId"),
+            get_photo_id("sourceAssetId"),
         ) else {
             return Err(AppError::bad_request("Identidade do job inválida."));
         };
@@ -497,8 +519,13 @@ impl MeasurementPhotoJobs {
             .get("sourceDataUrl")
             .and_then(Value::as_str)
             .unwrap_or("");
-        let inspected = inspect_image_data_url(source_data_url, MAX_SAFE_IMAGE_BYTES)
+        let inspected = inspect_image_data_url(source_data_url, MAX_MEASUREMENT_IMAGE_BYTES)
             .map_err(|_| AppError::bad_request("Imagem de origem inválida."))?;
+        let (w, h) = raster_dimensions(&inspected.bytes, &inspected.mime)
+            .map_err(|_| AppError::bad_request("Dimensões de imagem inválidas."))?;
+        if w == 0 || h == 0 || (w as u64) * (h as u64) > MAX_MEASUREMENT_PIXELS {
+            return Err(AppError::bad_request("Dimensões de imagem inválidas."));
+        }
 
         let source_sha256 = body
             .get("sourceSha256")
@@ -546,17 +573,17 @@ impl MeasurementPhotoJobs {
             let job_key = format!("{}:{}", j.session_id, j.request_id);
             if j.state == "sending"
                 && !self.is_running(&job_key)
-                && is_safe_job_id(&j.session_id)
-                && is_safe_job_id(&j.request_id)
+                && is_safe_session_id(&j.session_id)
+                && is_photo_id(&j.request_id)
             {
                 j.state = "outcome_unknown".to_string();
-                j.updated_at = Utc::now().to_rfc3339();
+                j.updated_at = now_rfc3339_millis_z();
                 let _ = self.write_record(&j).await;
                 let _ = self
                     .remove_rasters(&j.session_id, &j.request_id, &["source"])
                     .await;
             }
-            if j.state == "ready" && is_safe_job_id(&j.session_id) && is_safe_job_id(&j.request_id)
+            if j.state == "ready" && is_safe_session_id(&j.session_id) && is_photo_id(&j.request_id)
             {
                 let expired = DateTime::parse_from_rfc3339(&j.updated_at)
                     .map(|dt| (Utc::now() - dt.with_timezone(&Utc)).num_seconds() > JOB_TTL_SECS)
@@ -593,7 +620,7 @@ impl MeasurementPhotoJobs {
             parameter_hash,
             mime: inspected.mime,
             state: "queued".to_string(),
-            updated_at: Utc::now().to_rfc3339(),
+            updated_at: now_rfc3339_millis_z(),
             result_mime: None,
             model_requested: None,
             model_returned: None,
@@ -658,8 +685,11 @@ impl MeasurementPhotoJobs {
 
     pub async fn purge_session(&self, sid: &str) -> Result<(), AppError> {
         let _guard = self.inner.io_lock.lock().await;
-        if !is_safe_job_id(sid) {
+        if !is_safe_session_id(sid) {
             return Ok(());
+        }
+        if let Some(store) = &self.inner.store {
+            let _ = store.purge_photo_job_journals(sid).await;
         }
         {
             let mut rt = self.inner.runtime.lock().unwrap();

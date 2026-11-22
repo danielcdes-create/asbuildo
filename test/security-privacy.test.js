@@ -226,4 +226,30 @@ describe('consentimento e limpeza de privacidade', () => {
     assert.equal(loaded?.uuid, 'aa8bd016432767c8');
     assert.ok(store.getItem(TUYA_BLE_CREDS_KEY));
   });
+
+  it('clearAllAsbuildoData aguarda wipe nativo Tauri e reporta falha parcial se o wipe nativo falhar', async () => {
+    let wiped = 0;
+    const okRes = await clearAllAsbuildoData({
+      local: mockStorage({ asbuildo_sess_1: '{}' }),
+      session: mockStorage(),
+      cacheStorage: { keys: async () => [], delete: async () => false },
+      nativeWipe: async () => {
+        wiped += 1;
+        return { ok: true };
+      },
+    });
+    assert.equal(wiped, 1);
+    assert.equal(okRes.complete, true);
+    assert.equal(okRes.nativeCleared, true);
+
+    const failRes = await clearAllAsbuildoData({
+      local: mockStorage({ asbuildo_sess_1: '{}' }),
+      session: mockStorage(),
+      cacheStorage: { keys: async () => [], delete: async () => false },
+      nativeWipe: async () => ({ ok: false }),
+    });
+    assert.equal(failRes.complete, false);
+    assert.equal(failRes.nativeCleared, false);
+    assert.ok(failRes.errors.includes('nativeStore:wipe-failed'));
+  });
 });

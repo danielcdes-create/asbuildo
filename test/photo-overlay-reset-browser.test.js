@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -77,7 +78,7 @@ test('editor reaberto volta ao nível zero e mantém todo texto legível no celu
       Object.values(reset.annotations).every((annotation) => annotation.deleted),
       true
     );
-    await editor.screenshot({ path: 'artifacts/editor-nivel-zero-mobile.png' });
+    await editor.screenshot({ path: testScreenshotPath('artifacts/editor-nivel-zero-mobile.png') });
     assert.equal(reset.library.favorite, true);
     assert.equal(reset.library.syncExcluded, true);
 

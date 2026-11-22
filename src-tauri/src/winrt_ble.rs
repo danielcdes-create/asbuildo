@@ -14,7 +14,7 @@ use windows::{
             BluetoothLEAdvertisementReceivedEventArgs, BluetoothLEAdvertisementWatcher,
             BluetoothLEScanningMode,
         },
-        BluetoothConnectionStatus, BluetoothLEDevice,
+        BluetoothCacheMode, BluetoothConnectionStatus, BluetoothLEDevice,
         GenericAttributeProfile::{
             GattCharacteristic, GattClientCharacteristicConfigurationDescriptorValue,
             GattCommunicationStatus, GattDeviceService, GattValueChangedEventArgs, GattWriteOption,
@@ -73,7 +73,7 @@ impl WinRtBleConnection {
                 .map_err(|e| format!("Não foi possível abrir a trena BLE no Windows: {e}"))?;
 
             let services_res = device
-                .GetGattServicesForUuidAsync(gatt_guid)
+                .GetGattServicesForUuidWithCacheModeAsync(gatt_guid, BluetoothCacheMode::Uncached)
                 .map_err(|e| format!("Falha ao consultar serviço GATT 0x1910: {e}"))?
                 .get()
                 .map_err(|e| format!("Trena não respondeu à descoberta GATT: {e}"))?;
@@ -93,7 +93,10 @@ impl WinRtBleConnection {
             let service = services.GetAt(0).map_err(|e| e.to_string())?;
 
             let notify_res = service
-                .GetCharacteristicsForUuidAsync(ble_uuid16_guid(TUYA_BLE_NOTIFY_UUID))
+                .GetCharacteristicsForUuidWithCacheModeAsync(
+                    ble_uuid16_guid(TUYA_BLE_NOTIFY_UUID),
+                    BluetoothCacheMode::Uncached,
+                )
                 .map_err(|e| e.to_string())?
                 .get()
                 .map_err(|e| e.to_string())?;
@@ -104,7 +107,10 @@ impl WinRtBleConnection {
             let notify_char = notify_chars.GetAt(0).map_err(|e| e.to_string())?;
 
             let write_res = service
-                .GetCharacteristicsForUuidAsync(ble_uuid16_guid(TUYA_BLE_WRITE_UUID))
+                .GetCharacteristicsForUuidWithCacheModeAsync(
+                    ble_uuid16_guid(TUYA_BLE_WRITE_UUID),
+                    BluetoothCacheMode::Uncached,
+                )
                 .map_err(|e| e.to_string())?
                 .get()
                 .map_err(|e| e.to_string())?;
@@ -213,7 +219,14 @@ impl WinRtBleConnection {
     pub fn close(&self) {
         let _ = self.notify_char.RemoveValueChanged(self.notify_token);
         let _ = self.device.RemoveConnectionStatusChanged(self.status_token);
+        let _ = self._service.Close();
         let _ = self.device.Close();
+    }
+}
+
+impl Drop for WinRtBleConnection {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -261,8 +274,10 @@ async fn scan_for_d9_address(
                 }
             }
             if matched {
-                if let Some(sender) = tx_cb.lock().unwrap().take() {
-                    let _ = sender.send(addr);
+                if let Ok(mut guard) = tx_cb.lock() {
+                    if let Some(sender) = guard.take() {
+                        let _ = sender.send(addr);
+                    }
                 }
             }
             Ok(())

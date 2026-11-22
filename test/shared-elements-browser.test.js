@@ -1,4 +1,5 @@
 import { before, after, it } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -73,7 +74,7 @@ it('celular: editar pela parede afetada atualiza o original, planta e teto; remo
       1
     );
     await wall.locator('.pro-elevation-preview').screenshot({
-      path: 'artifacts/rebaixo-compartilhado-parede-1.png',
+      path: testScreenshotPath('artifacts/rebaixo-compartilhado-parede-1.png'),
       style: '#app-topbar,#pro-action-bar,#field-action-bar{visibility:hidden!important}',
     });
     await reveal(contact().locator('button'));
@@ -96,7 +97,7 @@ it('celular: editar pela parede afetada atualiza o original, planta e teto; remo
     await surfaces.locator(':scope > summary').click();
     assert.ok((await surfaces.locator('[data-shared-source="prow_2:ceilingDrop"]').count()) > 0);
     await surfaces.screenshot({
-      path: 'artifacts/rebaixo-compartilhado-piso-teto.png',
+      path: testScreenshotPath('artifacts/rebaixo-compartilhado-piso-teto.png'),
       style: '#app-topbar,#pro-action-bar,#field-action-bar{visibility:hidden!important}',
     });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));

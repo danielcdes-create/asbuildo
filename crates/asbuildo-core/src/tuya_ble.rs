@@ -142,7 +142,7 @@ pub fn verified_d9_profile(
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct TuyaCredentials {
     pub uuid: String,
@@ -156,6 +156,25 @@ pub struct TuyaCredentials {
     pub product_id: String,
     #[serde(default)]
     pub configured: bool,
+}
+
+impl std::fmt::Debug for TuyaCredentials {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let masked_key = if self.local_key.is_empty() {
+            ""
+        } else {
+            "[REDACTED]"
+        };
+        f.debug_struct("TuyaCredentials")
+            .field("uuid", &self.uuid)
+            .field("local_key", &masked_key)
+            .field("device_id", &self.device_id)
+            .field("address", &self.address)
+            .field("category", &self.category)
+            .field("product_id", &self.product_id)
+            .field("configured", &self.configured)
+            .finish()
+    }
 }
 
 impl TuyaCredentials {

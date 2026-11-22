@@ -800,4 +800,107 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     assert.equal(after.ok, true);
     assert.equal(after.wallSegments.length, 1);
   });
+
+  it('AUD-10: onReindexLibrary e ensureAiPhotoConsent aguardam Promise<boolean> de confirmDialog antes de mutar', async () => {
+    const ls = mockStorage();
+    const storage = createStorageAdapter({ localStorage: ls });
+    const session = createSession({ profileId: 'essential' });
+    const store = createAppStore({ session });
+    let reindexCalls = 0;
+    const libCtrl = createLibraryController(store, {
+      storage: {
+        ...storage,
+        reindexOrphanSessionBodies: () => {
+          reindexCalls += 1;
+          return { ok: true, reindexed: 1, removed: 0, repairedIds: 0, library: { entries: [] } };
+        },
+      },
+      files: createFileAdapter(),
+      ensureSession: (s) => s,
+      restoreStepIndex: () => {},
+      confirm: () => Promise.resolve(false),
+    });
+    const resReindex = await libCtrl.onReindexLibrary();
+    assert.equal(resReindex.ok, false);
+    assert.equal(resReindex.cancelled, true);
+    assert.equal(reindexCalls, 0);
+
+    const previousLocalStorage = globalThis.localStorage;
+    globalThis.localStorage = ls;
+    try {
+      const privacy = createPrivacyAiController(store, {
+        network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
+        persist: () => ({ ok: true }),
+        localStorage: ls,
+        confirm: () => Promise.resolve(false),
+      });
+      const resConsent = await privacy.ensureAiPhotoConsent();
+      assert.equal(resConsent.ok, false);
+      assert.equal(resConsent.granted, false);
+      assert.equal(ls.getItem('asbuildo_ai_photo_consent_v1'), null);
+    } finally {
+      globalThis.localStorage = previousLocalStorage;
+    }
+  });
+
+  it('AUD-11: flushCompleteUnsavedMeasure preserva spreadAccepted=true quando as 3 leituras do DOM não mudaram', () => {
+    const store = createAppStore({ session: createSession({ profileId: 'essential' }) });
+    const { proSeq } = makeProSequenceController(store);
+    proSeq.onAddWall();
+    const wallId = store.getState().session.proSequence[0].id;
+    proSeq.onHostWallChosen('door', wallId);
+
+    let session = { ...store.getState().session, stage: 'guided_measure' };
+    const allSteps = stepsForSession(session);
+    const stepIndex = allSteps.findIndex((s) => s.id === 'pro_door_1_diagonal_1');
+    assert.ok(stepIndex >= 0);
+    const step = allSteps[stepIndex];
+    session = recordTripleMeasure(session, step.id, 2100, 2130, 2095).session;
+    assert.equal(session.measures[step.id].status, 'recollect');
+
+    const domMap = {
+      'guide-step-view': {
+        classList: { contains: () => false },
+        dataset: { sessionId: session.id, measureId: step.id },
+      },
+      r1: { value: '2100' },
+      r2: { value: '2130' },
+      r3: { value: '2095' },
+      'measure-notes': { value: '' },
+      'design-mm': { value: '' },
+    };
+    store.setState({ session, stepIndex });
+    let persists = 0;
+    const guide = createGuideMeasuresController(store, {
+      persist: () => {
+        persists += 1;
+        return { ok: true };
+      },
+      $: (id) => /** @type {any} */ (domMap[id] || null),
+    });
+
+    const accepted = guide.onAcceptSpread();
+    assert.equal(accepted.ok, true);
+    assert.equal(store.getState().session.measures[step.id].status, 'ok');
+    assert.equal(store.getState().session.measures[step.id].spreadAccepted, true);
+    persists = 0;
+
+    const flushed = guide.flushCompleteUnsavedMeasure();
+    assert.equal(flushed.ok, true);
+    assert.equal(flushed.skipped, true);
+    assert.equal(persists, 0);
+    assert.equal(store.getState().session.measures[step.id].status, 'ok');
+    assert.equal(store.getState().session.measures[step.id].spreadAccepted, true);
+  });
+
+  it('AUD-17: renameLibraryEntry sincroniza roomName no corpo salvo de cômodo inativo', () => {
+    const ls = mockStorage();
+    const storage = createStorageAdapter({ local: ls });
+    const inactive = { ...createSession({ profileId: 'essential' }), roomName: 'Quarto Antigo' };
+    storage.saveSessionToLibrary(inactive);
+    storage.renameLibraryEntry(inactive.id, 'Suíte Master Renovada');
+    const reloaded = storage.loadSessionById(inactive.id);
+    assert.ok(reloaded);
+    assert.equal(reloaded.roomName, 'Suíte Master Renovada');
+  });
 });

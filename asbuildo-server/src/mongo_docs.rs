@@ -3,15 +3,14 @@ use asbuildo_core::{
     measure_ids::resolve_canonical_measure_id,
     media::{is_safe_image_data_url, sha256_hex},
     session::{
-        count_filled_measures, derive_session_title, entry_from_session, hydrate_session,
-        is_safe_session_id, lean_mirror_session, parse_rfc3339_or_now, strip_embedded_media,
-        DeletedMediaItem,
+        count_filled_measures, derive_session_title, dt_rfc3339_millis_z, entry_from_session,
+        hydrate_session, is_safe_session_id, lean_mirror_session, now_rfc3339_millis_z,
+        parse_rfc3339_or_now, strip_embedded_media, DeletedMediaItem,
     },
     MAX_STEP_ATTACHMENTS, MAX_WIDE_PHOTOS, SESSION_SCHEMA_VERSION,
 };
 use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
 use bson::{doc, spec::BinarySubtype, Binary, Bson, DateTime as BsonDateTime, Document};
-use chrono::Utc;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
@@ -143,7 +142,7 @@ fn normalize_media_rows_with_stubs(
             .get("fileName")
             .and_then(Value::as_str)
             .unwrap_or("foto.jpg");
-        let added = parse_rfc3339_or_now(obj.get("addedAt")).to_rfc3339();
+        let added = dt_rfc3339_millis_z(parse_rfc3339_or_now(obj.get("addedAt")));
 
         let mut row = Map::new();
         row.insert("id".into(), json!(id));
@@ -599,8 +598,8 @@ pub fn library_entry_from_session_doc(doc: &Document) -> Value {
         .unwrap_or("Sem nome");
     let updated_iso = doc
         .get_datetime("updatedAt")
-        .map(|dt| dt.to_chrono().to_rfc3339())
-        .unwrap_or_else(|_| Utc::now().to_rfc3339());
+        .map(|dt| dt_rfc3339_millis_z(dt.to_chrono()))
+        .unwrap_or_else(|_| now_rfc3339_millis_z());
     let stage = doc.get_str("stage").unwrap_or("intake");
     let profile_id = doc
         .get_str("profileId")
@@ -610,14 +609,47 @@ pub fn library_entry_from_session_doc(doc: &Document) -> Value {
         .get_i64("measureCount")
         .or_else(|_| doc.get_i32("measureCount").map(i64::from))
         .unwrap_or(0);
-    let sp_count = doc
-        .get_i64("surveyProjectCount")
-        .or_else(|_| doc.get_i32("surveyProjectCount").map(i64::from))
-        .unwrap_or(0);
-    let sp_val = doc
-        .get("surveyProjects")
-        .and_then(|b| bson::from_bson::<Value>(b.clone()).ok())
-        .unwrap_or_else(|| json!([]));
+    let (sp_count, sp_val) = if let Some(b) = doc.get("surveyProjects") {
+        let parsed = bson::from_bson::<Value>(b.clone()).unwrap_or_else(|_| json!([]));
+        let count = doc
+            .get_i64("surveyProjectCount")
+            .or_else(|_| doc.get_i32("surveyProjectCount").map(i64::from))
+            .unwrap_or_else(|_| {
+                parsed
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter(|p| {
+                                p.get("status").and_then(Value::as_str) != Some("not_started")
+                                    && p.get("archived").and_then(Value::as_bool) != Some(true)
+                            })
+                            .count() as i64
+                    })
+                    .unwrap_or(0)
+            });
+        (count, parsed)
+    } else if let Ok(body_doc) = doc.get_document("body") {
+        let body_val = bson::from_bson::<Value>(Bson::Document(body_doc.clone()))
+            .ok()
+            .and_then(|v| hydrate_session(&v).ok());
+        if let Some(ref hyd) = body_val {
+            let derived = entry_from_session(hyd);
+            (
+                derived
+                    .get("surveyProjectCount")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0),
+                derived
+                    .get("surveyProjects")
+                    .cloned()
+                    .unwrap_or_else(|| json!([])),
+            )
+        } else {
+            (0, json!([]))
+        }
+    } else {
+        (0, json!([]))
+    };
     let has_photo = doc.get_bool("hasPhoto").unwrap_or(false);
     let server_rev = doc
         .get_i64("serverRevision")
@@ -876,8 +908,8 @@ pub fn snapshot_from_mongo_doc(doc: &Document) -> Option<Value> {
     let session_id = doc.get_str("sessionId").ok()?;
     let saved_iso = doc
         .get_datetime("savedAt")
-        .map(|d| d.to_chrono().to_rfc3339())
-        .unwrap_or_else(|_| Utc::now().to_rfc3339());
+        .map(|d| dt_rfc3339_millis_z(d.to_chrono()))
+        .unwrap_or_else(|_| now_rfc3339_millis_z());
     let sess_val: Value = bson::from_bson(doc.get("session")?.clone()).ok()?;
     let hydrated = hydrate_session(&sess_val).ok()?;
     let lean = lean_mirror_session(&hydrated);
@@ -894,15 +926,48 @@ pub fn snapshot_from_mongo_doc(doc: &Document) -> Option<Value> {
     }))
 }
 
-pub fn collection_validator(name: &str) -> Document {
+pub fn collection_validator_json(name: &str) -> Value {
     let pat = "^[A-Za-z0-9._-]{6,80}$";
+    let max_safe = 9007199254740991_i64;
     let nonneg_int = json!({
         "bsonType": ["int", "long", "double"],
         "minimum": 0,
-        "maximum": 9007199254740991_i64,
+        "maximum": max_safe,
         "multipleOf": 1
     });
-    let schema_json = match name {
+    let signed_int = json!({
+        "bsonType": ["int", "long", "double"],
+        "minimum": -max_safe,
+        "maximum": max_safe,
+        "multipleOf": 1
+    });
+    let survey_project_schema = json!({
+        "bsonType": "array",
+        "items": {
+            "bsonType": "object",
+            "required": ["id", "name", "kind", "archived"],
+            "properties": {
+                "id": { "bsonType": "string", "pattern": "^[a-zA-Z0-9_-]{1,100}$" },
+                "name": { "bsonType": "string", "maxLength": 160 },
+                "kind": { "enum": ["room", "niche", "wall", "sink", "curtain", "blind"] },
+                "archived": { "bsonType": "bool" },
+                "status": { "enum": ["not_started", "started", "in_progress", "completed"] },
+                "startedAt": { "bsonType": "string", "maxLength": 40 },
+                "completedAt": { "bsonType": "string", "maxLength": 40 },
+                "statusUpdatedAt": { "bsonType": "string", "maxLength": 40 },
+                "completionSignature": { "bsonType": "string", "maxLength": 80 },
+                "ceiling": { "enum": ["unknown", "none", "lining", "recess", "planned"] }
+            }
+        }
+    });
+    let mm_rule = json!({
+        "bsonType": ["int", "long", "double", "null"],
+        "multipleOf": 0.1,
+        "minimum": -max_safe,
+        "maximum": max_safe
+    });
+
+    match name {
         "mediaChunks" => json!({
             "$jsonSchema": {
                 "bsonType": "object",
@@ -959,35 +1024,126 @@ pub fn collection_validator(name: &str) -> Document {
                     "_id": { "bsonType": "string", "pattern": pat },
                     "name": { "bsonType": "string", "maxLength": 120 },
                     "roomCount": { "bsonType": ["int", "long", "double"], "minimum": 0, "maximum": 200, "multipleOf": 1 },
-                    "rooms": { "bsonType": "array", "maxItems": 200 },
+                    "rooms": {
+                        "bsonType": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "bsonType": "object",
+                            "required": ["sessionId"],
+                            "properties": {
+                                "sessionId": { "bsonType": "string", "pattern": pat },
+                                "title": { "bsonType": "string", "maxLength": 160 },
+                                "roomName": { "bsonType": "string", "maxLength": 80 },
+                                "stage": { "enum": ["intake", "guided_measure", "review"] },
+                                "updatedAt": { "bsonType": "date" },
+                                "measureCount": nonneg_int,
+                                "hasPhoto": { "bsonType": "bool" }
+                            }
+                        }
+                    },
                     "updatedAt": { "bsonType": "date" },
                     "createdAt": { "bsonType": "date" }
                 }
             }
         }),
-        "sessions" => json!({
-            "$jsonSchema": {
+        "sessions" => {
+            let survey_points_schema = json!({
                 "bsonType": "object",
-                "required": ["_id", "stage", "schemaVersion", "body", "updatedAt", "createdAt"],
+                "additionalProperties": {
+                    "bsonType": "object",
+                    "required": ["id", "wallId", "x", "y", "z", "source", "accepted", "version"],
+                    "properties": {
+                        "x": signed_int,
+                        "y": signed_int,
+                        "z": signed_int,
+                        "source": { "enum": ["photo"] },
+                        "accepted": { "enum": [false] }
+                    }
+                }
+            });
+            let photo_overlays_schema = json!({
+                "bsonType": "object",
+                "additionalProperties": {
+                    "bsonType": "object",
+                    "required": ["id", "width", "height", "view", "annotations", "version"],
+                    "properties": {
+                        "id": { "bsonType": "string" },
+                        "width": { "bsonType": ["int", "long", "double"], "minimum": 1, "maximum": 32000, "multipleOf": 1 },
+                        "height": { "bsonType": ["int", "long", "double"], "minimum": 1, "maximum": 32000, "multipleOf": 1 },
+                        "wallId": { "bsonType": ["string", "null"] },
+                        "view": { "bsonType": "object" },
+                        "calibration": { "bsonType": ["object", "null"] },
+                        "annotations": { "bsonType": "object" },
+                        "version": { "bsonType": "object" }
+                    }
+                }
+            });
+            let measures_schema = json!({
+                "bsonType": "object",
+                "additionalProperties": {
+                    "bsonType": "object",
+                    "properties": {
+                        "asBuiltMm": mm_rule,
+                        "safeMm": mm_rule,
+                        "finalMm": mm_rule,
+                        "designMm": mm_rule
+                    }
+                }
+            });
+            let body_schema = json!({
+                "bsonType": "object",
                 "properties": {
-                    "_id": { "bsonType": "string", "pattern": pat },
-                    "projectId": { "bsonType": ["string", "null"], "pattern": pat },
-                    "projectName": { "bsonType": "string", "maxLength": 120 },
-                    "title": { "bsonType": "string", "maxLength": 160 },
-                    "roomName": { "bsonType": "string", "maxLength": 80 },
-                    "stage": { "enum": ["intake", "guided_measure", "review"] },
-                    "schemaVersion": { "bsonType": ["int", "long", "double"], "minimum": 1, "multipleOf": 1 },
-                    "serverRevision": nonneg_int,
-                    "measureCount": nonneg_int,
-                    "hasPhoto": { "bsonType": "bool" },
                     "guideViewMode": { "enum": ["wizard", "list", "pro"] },
                     "locationKind": { "enum": ["room", "work"] },
-                    "body": { "bsonType": "object" },
-                    "updatedAt": { "bsonType": "date" },
-                    "createdAt": { "bsonType": "date" }
+                    "activeProjectId": { "bsonType": "string" },
+                    "surveyProjects": survey_project_schema,
+                    "finishedFloorStatus": { "enum": ["existing", "pending", ""] },
+                    "workCondition": {
+                        "bsonType": "object",
+                        "properties": { "floor": { "enum": ["subfloor", "finished", "mixed", ""] } }
+                    },
+                    "widePhotos": { "bsonType": "array", "maxItems": 5 },
+                    "surveyPoints": survey_points_schema,
+                    "finishedFloorThicknessMm": {
+                        "bsonType": ["int", "long", "double", "null"],
+                        "minimum": 0,
+                        "maximum": max_safe,
+                        "multipleOf": 1
+                    },
+                    "photoOverlays": photo_overlays_schema,
+                    "measures": measures_schema
                 }
-            }
-        }),
+            });
+            json!({
+                "$jsonSchema": {
+                    "bsonType": "object",
+                    "required": ["_id", "stage", "schemaVersion", "body", "updatedAt", "createdAt"],
+                    "properties": {
+                        "_id": { "bsonType": "string", "pattern": pat },
+                        "projectId": { "bsonType": ["string", "null"], "pattern": pat },
+                        "projectName": { "bsonType": "string", "maxLength": 120 },
+                        "title": { "bsonType": "string", "maxLength": 160 },
+                        "roomName": { "bsonType": "string", "maxLength": 80 },
+                        "roomType": { "bsonType": "string" },
+                        "profileId": { "bsonType": "string" },
+                        "stage": { "enum": ["intake", "guided_measure", "review"] },
+                        "schemaVersion": { "bsonType": ["int", "long", "double"], "minimum": 1, "maximum": max_safe, "multipleOf": 1 },
+                        "serverRevision": nonneg_int,
+                        "measureCount": nonneg_int,
+                        "hasPhoto": { "bsonType": "bool" },
+                        "guideViewMode": { "enum": ["wizard", "list", "pro"] },
+                        "locationKind": { "enum": ["room", "work"] },
+                        "surveyProjectCount": nonneg_int,
+                        "surveyProjects": survey_project_schema,
+                        "surveyType": { "enum": ["preliminary", "check", "final", "", null] },
+                        "surveyRevision": { "bsonType": ["int", "long", "double"], "minimum": 1, "maximum": max_safe, "multipleOf": 1 },
+                        "body": body_schema,
+                        "updatedAt": { "bsonType": "date" },
+                        "createdAt": { "bsonType": "date" }
+                    }
+                }
+            })
+        }
         "media" => json!({
             "$jsonSchema": {
                 "bsonType": "object",
@@ -996,7 +1152,18 @@ pub fn collection_validator(name: &str) -> Document {
                     "_id": { "bsonType": "string", "maxLength": 80 },
                     "sessionId": { "bsonType": "string", "pattern": pat },
                     "kind": { "enum": ["wide", "clarified", "attachment", "legacyWide", "measurementOriginal", "measurementImagine"] },
-                    "dataUrl": { "bsonType": "string" }
+                    "stepId": { "bsonType": ["string", "null"] },
+                    "fileName": { "bsonType": "string" },
+                    "contentType": { "bsonType": "string" },
+                    "byteLength": nonneg_int,
+                    "dataUrl": { "bsonType": "string" },
+                    "addedAt": { "bsonType": "date" },
+                    "sourceIndex": {
+                        "bsonType": ["int", "long", "double", "null"],
+                        "minimum": 0,
+                        "maximum": max_safe,
+                        "multipleOf": 1
+                    }
                 }
             }
         }),
@@ -1008,6 +1175,10 @@ pub fn collection_validator(name: &str) -> Document {
                     "_id": { "bsonType": "string", "pattern": pat },
                     "sessionId": { "bsonType": "string", "pattern": pat },
                     "savedAt": { "bsonType": "date" },
+                    "title": { "bsonType": "string" },
+                    "reason": { "bsonType": "string" },
+                    "description": { "bsonType": "string" },
+                    "measureCount": nonneg_int,
                     "session": { "bsonType": "object" }
                 }
             }
@@ -1023,6 +1194,36 @@ pub fn collection_validator(name: &str) -> Document {
                 }
             }
         }),
-    };
-    bson::to_document(&schema_json).unwrap_or_default()
+    }
+}
+
+pub fn collection_validator(name: &str) -> Document {
+    bson::to_document(&collection_validator_json(name)).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ddl7_validators_include_strict_body_signed_survey_points_and_design_mm() {
+        for &name in ALL_COLLECTIONS {
+            let v = collection_validator_json(name);
+            assert!(
+                v.get("$jsonSchema").is_some(),
+                "missing $jsonSchema for {name}"
+            );
+            let doc = collection_validator(name);
+            assert!(doc.contains_key("$jsonSchema"));
+        }
+        let sessions = &collection_validator_json("sessions")["$jsonSchema"]["properties"];
+        let pts = &sessions["body"]["properties"]["surveyPoints"]["additionalProperties"]
+            ["properties"]["x"];
+        assert_eq!(pts["minimum"], -9007199254740991_i64);
+        assert_eq!(pts["maximum"], 9007199254740991_i64);
+
+        let design_mm = &sessions["body"]["properties"]["measures"]["additionalProperties"]
+            ["properties"]["designMm"];
+        assert_eq!(design_mm["multipleOf"], 0.1);
+    }
 }

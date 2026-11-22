@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -23,7 +24,7 @@ test('escopo inicial: checklist acessível e croqui presente em Medir e Profissi
     assert.equal(await page.locator('#survey-sketch svg').isVisible(), true);
     await page
       .locator('#survey-sketch')
-      .screenshot({ path: 'artifacts/croqui-convencao-inicial.png' });
+      .screenshot({ path: testScreenshotPath('artifacts/croqui-convencao-inicial.png') });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -189,8 +189,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Nunca interceptar API (proxy IA / status)
-  if (url.pathname.includes('/api/')) return;
+  // Nunca interceptar API (proxy IA / status) nem pacotes binários OTA
+  if (
+    url.pathname.includes('/api/') ||
+    url.pathname === '/apk' ||
+    url.pathname === '/asbuildo.apk' ||
+    url.pathname === '/exe' ||
+    url.pathname === '/asbuildo.exe'
+  ) {
+    return;
+  }
 
   // Same-origin static only
   if (url.origin !== self.location.origin) return;

@@ -162,6 +162,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.click('#btn-open-home');
       await page.waitForSelector('#btn-home-back, #library-list', { timeout: 5000 });
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
       const start = page.locator('#btn-start');
       if (await start.isVisible().catch(() => false)) {
         await start.click();
@@ -651,6 +652,7 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       assert.equal(await page.inputValue('#design-mm'), '2000');
       assert.equal(await page.locator('#final-box').isVisible(), false);
       await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
       if (await page.locator('#btn-start').isVisible()) await page.click('#btn-start');
       await page.waitForSelector('#panel-guide:not(.hidden)');
       await openMeasure(page, 'custom_1');

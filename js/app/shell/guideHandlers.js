@@ -452,19 +452,6 @@ export function createGuideHandlers(api) {
     const inRoomForm = kind === 'room' && inForm;
     const inWallForm = focusedWall && inForm;
 
-    const modeToggle = $('guide-mode-toggle-wrap');
-    if (modeToggle) {
-      modeToggle.classList.add('hidden');
-      modeToggle.hidden = true;
-      modeToggle.innerHTML = '';
-    }
-    const modeBadge = $('guide-mode-badge');
-    if (modeBadge) {
-      modeBadge.classList.add('hidden');
-      modeBadge.hidden = true;
-      modeBadge.textContent = '';
-    }
-
     // O cômodo mostra a lista não-posicional junto do percurso. Parede
     // avulsa e projeto focado não montam o perímetro do ambiente.
     $('pro-other-measures-heading')?.classList.toggle('hidden', !showRoom);

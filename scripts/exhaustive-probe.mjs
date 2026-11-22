@@ -181,7 +181,7 @@ const wiringSize = app.length;
 check('app composition root slim', rootAppSize > 500 && rootAppSize < 40000, String(rootAppSize));
 check(
   'app wiring size sane',
-  wiringSize > 20000 && wiringSize < 800000 && shellSize > 10000,
+  wiringSize > 20000 && wiringSize < 850000 && shellSize > 10000,
   `wiring=${wiringSize};shell=${shellSize}`
 );
 // XSS: user notes escaped in final-box

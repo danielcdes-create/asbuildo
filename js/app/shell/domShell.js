@@ -22,6 +22,7 @@ import { closePhotoLightbox, wirePhotoLightbox } from '../../ui/lightboxControll
 import { setActiveReviewGroup } from '../../ui/reviewGroups.js';
 import { createHashRouter } from './hashRouter.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
+import { systemError, uiText } from '../../domain/uiSystemText.js';
 import { APP_VERSION, formatAppVersionBadge } from '../../domain/appVersion.js';
 import {
   ensureScope,
@@ -112,13 +113,14 @@ function escapeHtml(str) {
  * @property {ReturnType<typeof import('./pwa.js').createPwaShell>} pwa
  * @property {ReturnType<typeof import('./toast.js').createToastHost>} toast
  * @property {(str: unknown) => string} escapeHtml
- * @property {(mm: number) => string} fmt
+ * @property {(mm: number|null|undefined) => string} fmt
  * @property {(m2: number|null|undefined) => string} fmtArea
+ * @property {() => void} [flushNoteAutosave]
  * @property {() => import('../../domain/session.js').Session} syncEnsure
  * @property {() => void} refreshStorageQuotaBanners
  * @property {() => void} [renderStorageMeter]
  * @property {() => void} [syncOfflineBanner]
- * @property {(opts?: { online?: boolean }) => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object, skipped?: boolean }} persist
+ * @property {(opts?: { online?: boolean, lightweight?: boolean }) => { ok: boolean, warning?: string, error?: string, photoStripped?: boolean, storageResult?: object, skipped?: boolean }} persist
  * @property {() => void} [showStorageFailedMsg]
  * @property {() => Array<{ src: string, caption: string }>} buildWideLightboxItems
  * @property {() => Array<{ src: string, caption: string }>} buildClarifiedLightboxItems
@@ -241,9 +243,9 @@ function escapeHtml(str) {
  * @property {() => void} openHomeView
  * @property {() => void} closeHomeView
  * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
- * @property {(opts?: { projectId?: string, projectName?: string, guideViewMode?: 'list'|'pro' }|null) => void} [openNewEnvironmentDialog]
+ * @property {(opts?: { projectId?: string, projectName?: string }|null) => void} [openNewEnvironmentDialog]
  * @property {() => void} [openNewProjectDialog]
- * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null, guideViewMode?: 'list'|'pro'|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
+ * @property {(name: string, opts?: { projectId?: string|null, projectName?: string|null }) => { ok: boolean, reason?: string }} [createNewEnvironmentWithName]
  * @property {(opts?: { name?: string }|null) => void} [beginNewProjectFlow]
  * @property {(projectName: string) => { ok: boolean, reason?: string, project?: { id: string, name: string } }} [confirmNewProjectName]
  * @property {(projectId: string, projectName?: string) => void} [assignActiveRoomToProject]
@@ -507,7 +509,7 @@ export function createDomShell(ctx) {
     }
     if (r.warning) {
       banners.showStorageError(r.warning, 'warn');
-    } else {
+    } else if (!opts?.lightweight) {
       try {
         const est = ctx.storage.estimateAsbuildoStorage();
         const pressure = ctx.storage.evaluateStoragePressure(est.bytes);
@@ -517,8 +519,10 @@ export function createDomShell(ctx) {
         /* private mode */
       }
     }
-    api.refreshStorageQuotaBanners();
-    api.renderLibraryPanel();
+    if (!opts?.lightweight) {
+      api.refreshStorageQuotaBanners();
+      api.renderLibraryPanel();
+    }
     api.setSaveStatus?.('saved');
     api.updateAppChrome?.();
     return r;
@@ -685,6 +689,15 @@ export function createDomShell(ctx) {
   api.onStageTabDom = onStageTabDom;
 
   function closeOpenShellOverlays() {
+    for (const dialog of document.querySelectorAll('dialog[open]')) {
+      if (dialog.id === 'app-modal-dialog') continue;
+      try {
+        /** @type {HTMLDialogElement} */ (dialog).close();
+        return true;
+      } catch {
+        /* ignore */
+      }
+    }
     const lightbox = $('photo-lightbox');
     if (lightbox && !lightbox.hidden && !lightbox.classList.contains('hidden')) {
       closePhotoLightbox();
@@ -782,7 +795,7 @@ export function createDomShell(ctx) {
   api.closeSettingsPanel = closeSettingsPanel;
 
   /**
-   * @param {{ projectId?: string, projectName?: string, guideViewMode?: 'list'|'pro' }|null} [opts]
+   * @param {{ projectId?: string, projectName?: string }|null} [opts]
    */
   function openNewEnvironmentDialog(opts = null) {
     const dlg = $('new-env-dialog');
@@ -1032,7 +1045,7 @@ export function createDomShell(ctx) {
       refreshStorageQuotaBanners: api.refreshStorageQuotaBanners,
     });
     applyChromeI18n(document, session?.settings?.locale);
-    api.applyCaptureModeToIntake(session.guideViewMode === 'pro' ? 'pro' : 'list');
+    api.applyCaptureModeToIntake('pro');
     api.renderSurveyProjects();
     api.syncScopeFunnel?.();
     const start = $('btn-start');
@@ -1051,8 +1064,8 @@ export function createDomShell(ctx) {
     const urlInput = /** @type {HTMLInputElement|null} */ ($('cfg-native-server-url'));
     const saveUrlBtn = $('btn-native-save-url');
     const fullscreenBtn = $('btn-native-fullscreen');
-    const checkBtn = $('btn-ota-check');
-    const installBtn = $('btn-ota-install');
+    const checkBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ota-check'));
+    const installBtn = /** @type {HTMLButtonElement|null} */ ($('btn-ota-install'));
     const apkLink = $('link-download-apk');
     const exeLink = $('link-download-exe');
     const statusEl = $('native-ota-status');
@@ -1077,6 +1090,12 @@ export function createDomShell(ctx) {
         installBtn?.classList.remove('hidden');
         installBtn?.removeAttribute('hidden');
         if (fullscreenBtn) fullscreenBtn.textContent = 'Tela cheia imersiva';
+      } else if (installBtn) {
+        installBtn.textContent = uiText(
+          'Baixar atualização verificada (.exe)',
+          'Download verified update (.exe)',
+          getSession()?.settings?.locale
+        );
       }
 
       void tauriGetRuntimeInfo()
@@ -1099,10 +1118,13 @@ export function createDomShell(ctx) {
         'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.';
     }
 
+    /** @type {{ sha256?: string | null, versionCode?: number | null } | null} */
+    let lastOtaCheck = null;
+
     saveUrlBtn?.addEventListener('click', async () => {
       const nextUrl = String(urlInput?.value || '').trim();
       try {
-        const res = await tauriSaveNativeConfig(nextUrl);
+        const res = await tauriSaveNativeConfig(nextUrl, library.loadSyncToken?.() || '');
         if (urlInput && res?.serverUrl) urlInput.value = res.serverUrl;
         setStatus(`Servidor nativo salvo: ${res?.serverUrl || nextUrl}`);
         void api.refreshAiStatus();
@@ -1126,21 +1148,30 @@ export function createDomShell(ctx) {
       }
     });
 
+    let otaBusy = false;
     checkBtn?.addEventListener('click', async () => {
+      if (otaBusy) return;
+      otaBusy = true;
+      if (checkBtn) checkBtn.disabled = true;
       setStatus('Consultando manifesto OTA na VPS…');
       try {
         const res = await tauriCheckOtaUpdate();
         if (!res?.ok || !res.available) {
-          setStatus(res?.error || 'Nenhum pacote APK publicado no servidor no momento.');
+          lastOtaCheck = null;
+          setStatus(res?.error || 'Nenhum pacote OTA publicado no servidor no momento.');
           return;
         }
+        lastOtaCheck = {
+          sha256: res.sha256 || null,
+          versionCode: typeof res.remoteVersionCode === 'number' ? res.remoteVersionCode : null,
+        };
         const mb = res.sizeBytes ? (res.sizeBytes / (1024 * 1024)).toFixed(1) : '?';
         const shaShort = String(res.sha256 || '').slice(0, 12);
         if (res.updateAvailable) {
           setStatus(
             `Nova versão OTA disponível: v${res.remoteVersionName} (build ${res.remoteVersionCode}, ${mb} MB, SHA-256 ${shaShort}…).`
           );
-          if (isAndroidNativeApk()) {
+          if (isTauriNativeRuntime()) {
             installBtn?.classList.remove('hidden');
             installBtn?.removeAttribute('hidden');
           }
@@ -1151,22 +1182,33 @@ export function createDomShell(ctx) {
         }
       } catch (err) {
         setStatus(err instanceof Error ? err.message : String(err));
+      } finally {
+        otaBusy = false;
+        if (checkBtn) checkBtn.disabled = false;
       }
     });
 
     installBtn?.addEventListener('click', async () => {
-      setStatus('Baixando APK e validando integridade SHA-256…');
+      if (otaBusy) return;
+      otaBusy = true;
+      if (installBtn) installBtn.disabled = true;
+      setStatus('Baixando pacote OTA e validando integridade SHA-256…');
       try {
-        const res = await tauriDownloadAndInstallOtaApk();
+        const res = await tauriDownloadAndInstallOtaApk(lastOtaCheck || {});
         if (res?.ok) {
           setStatus(
-            `APK v${res.staged?.versionName || ''} verificado (SHA-256 OK). Confirme a instalação no Android.`
+            isAndroidNativeApk()
+              ? `APK v${res.staged?.versionName || ''} verificado (SHA-256 OK). Confirme a instalação no Android.`
+              : `Instalador v${res.staged?.versionName || ''} verificado (SHA-256 OK): ${res.staged?.fullPath || ''}`
           );
         } else {
-          setStatus(res?.error || 'Não foi possível iniciar a instalação do APK.');
+          setStatus(res?.error || 'Não foi possível iniciar a instalação do pacote OTA.');
         }
       } catch (err) {
         setStatus(err instanceof Error ? err.message : String(err));
+      } finally {
+        otaBusy = false;
+        if (installBtn) installBtn.disabled = false;
       }
     });
   }
@@ -1203,6 +1245,7 @@ export function createDomShell(ctx) {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'hidden') {
           intakeDraft.persistIntakeDraftNow();
+          api.flushNoteAutosave?.();
           api.flushCompleteUnsavedMeasure?.();
           return;
         }
@@ -1232,6 +1275,7 @@ export function createDomShell(ctx) {
       });
       window.addEventListener('pagehide', () => {
         intakeDraft.persistIntakeDraftNow();
+        api.flushNoteAutosave?.();
         api.flushCompleteUnsavedMeasure?.();
       });
     } catch {
@@ -1541,7 +1585,6 @@ export function createDomShell(ctx) {
         return {
           projectId: projectId || null,
           projectName: projectId ? projectName : null,
-          guideViewMode: 'pro',
           projectKind,
           surveyProjectName:
             /** @type {HTMLInputElement|null} */ ($('new-env-project-name'))?.value || null,
@@ -1555,10 +1598,14 @@ export function createDomShell(ctx) {
           err.classList.remove('hidden');
         }
       },
-      onCreateFailed: () => {
+      onCreateFailed: (res) => {
         const err = $('new-env-error');
         if (err) {
-          err.textContent = t('library.msg.envNameRequired', getSession()?.settings?.locale);
+          const loc = getSession()?.settings?.locale;
+          err.textContent =
+            res?.reason === 'storage_failed'
+              ? systemError(res?.error || t('err.storageSave', loc), loc)
+              : t('library.msg.envNameRequired', loc);
           err.classList.remove('hidden');
         }
       },

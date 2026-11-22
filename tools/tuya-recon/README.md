@@ -5,10 +5,10 @@ na trena. Esta pasta é o laboratório (recon, chaves, capturas). O app já usa
 o resultado.
 
 > **Status (2026-08-31):** Gates 0–2, Fase 3 e Fase 4 **fechados**. Trena no
-> PWA (Chrome do PC **e** Chrome/WebAPK do S23). HTTPS =
-> `https://gbp360.tail1093e7.ts.net` (Tailscale Serve). Um toque em
+> PWA (Chrome do PC **e** Chrome/WebAPK do S23) e nativa nos apps Tauri v2 (`v2.1.2`). HTTPS =
+> `https://estacao-pc.tailnet.ts.net` (Tailscale Serve). Um toque em
 > **📡 Trena** deixa a escuta ligada; cada MEASURE preenche o próximo
-> `r1/r2/r3`. O protocolo continua em `js/domain/tuyaBle.js` (lint, teste,
+> `r1/r2/r3`. O protocolo continua em `js/domain/tuyaBle.js` e `crates/asbuildo-core/src/tuya_ble.rs` (lint, teste,
 > coverage e precache).
 
 ---
@@ -33,7 +33,7 @@ Quatro caminhos independentes chegaram no mesmo schema:
 2. **`dump.py` no PC** (30/08/2026 ~21:56 BRT) — handshake + 9 MEASURE ao vivo.
 3. **Asbuildo no Chrome do PC** (`http://localhost:5173`, botão **📡 Trena**) —
    confirmado 30/08: MEASURE preenche `r1/r2/r3`.
-4. **Asbuildo no Chrome / WebAPK do celular** (`https://gbp360.tail1093e7.ts.net`)
+4. **Asbuildo no Chrome / WebAPK do celular** (`https://estacao-pc.tailnet.ts.net`)
    — confirmado 31/08: mesmo botão, escuta contínua.
 
 Números: [`ty_medidas_decifradas.txt`](ty_medidas_decifradas.txt). Dump ATT
@@ -450,7 +450,7 @@ Não há UART `55 AA` no ar. Isso é MCU↔módulo, abaixo do BLE.
 | 2026-08-30 21:56 | Fase 2: `dump.py` no PC lê 9 MEASURE ao vivo. **Gate 2 fechado** |
 | 2026-08-30 | Fase 3: `tuyaBle.js` + `laserReading.js` + `laserAdapter.js` + botão **📡 Trena**. Confirmado no Chrome do PC |
 | 2026-08-30 | Fase 4 (código): `npm start` liga Tailscale Serve; `isSameOriginRequest` aceita `https://*.ts.net` |
-| 2026-08-31 | Fase 4 (campo): Tailscale no PC + S23; Serve em `https://gbp360.tail1093e7.ts.net`; WebAPK + MEASURE no Chrome do telefone |
+| 2026-08-31 | Fase 4 (campo): Tailscale no PC + S23; Serve em `https://estacao-pc.tailnet.ts.net`; WebAPK + MEASURE no Chrome do telefone |
 | 2026-08-31 | Escuta contínua: um toque em **📡 Trena** (`subscribeMeasures`); cada MEASURE preenche o próximo `r1/r2/r3` |
 
 Estimativa original (~55–60% de ler a medida) está obsoleta. PC e celular

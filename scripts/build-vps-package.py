@@ -46,6 +46,33 @@ def _verify_release_gates(root: Path) -> str:
             f'index.html #topbar-app-version does not contain {expected_badge!r}. Update index.html before packing.'
         )
 
+    tauri_conf_path = root / 'src-tauri' / 'tauri.conf.json'
+    if tauri_conf_path.is_file():
+        tauri_conf = json.loads(tauri_conf_path.read_text(encoding='utf-8'))
+        tauri_ver = str(tauri_conf.get('version') or '').strip()
+        if tauri_ver != pkg_version:
+            raise ValueError(
+                f'Version mismatch: package.json={pkg_version!r} vs src-tauri/tauri.conf.json={tauri_ver!r}'
+            )
+
+    tauri_cargo_path = root / 'src-tauri' / 'Cargo.toml'
+    if tauri_cargo_path.is_file():
+        tauri_cargo = tauri_cargo_path.read_text(encoding='utf-8')
+        tm = re.search(r'^version\s*=\s*"([^"]+)"', tauri_cargo, flags=re.MULTILINE)
+        tauri_cargo_ver = tm.group(1).strip() if tm else ''
+        if tauri_cargo_ver != pkg_version:
+            raise ValueError(
+                f'Version mismatch: package.json={pkg_version!r} vs src-tauri/Cargo.toml={tauri_cargo_ver!r}'
+            )
+
+    bat_path = root / 'start-asbuildo.bat'
+    if bat_path.is_file():
+        bat_src = bat_path.read_text(encoding='utf-8')
+        if expected_badge not in bat_src:
+            raise ValueError(
+                f'start-asbuildo.bat does not reference {expected_badge!r}. Update start-asbuildo.bat before packing.'
+            )
+
     musl_bin = root / MUSL_BIN_REL
     if not musl_bin.is_file():
         raise FileNotFoundError(

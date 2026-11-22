@@ -16,7 +16,9 @@ import android.bluetooth.le.ScanSettings
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -35,8 +37,11 @@ import android.webkit.WebViewClient
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import java.io.File
+import java.security.MessageDigest
 import java.util.ArrayDeque
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 class AsbuildoAndroidBridge(
@@ -53,15 +58,46 @@ class AsbuildoAndroidBridge(
     @Volatile private var activeGatt: BluetoothGatt? = null
     @Volatile private var writeCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var activeScanCallback: ScanCallback? = null
+    @Volatile private var activeScanTimeoutRunnable: Runnable? = null
+    @Volatile private var activeConnectTimeoutRunnable: Runnable? = null
+    @Volatile private var activeWriteTimeoutRunnable: Runnable? = null
     @Volatile private var safeTopPx: Int = 0
     @Volatile private var safeBottomPx: Int = 0
     @Volatile private var safeLeftPx: Int = 0
     @Volatile private var safeRightPx: Int = 0
     @Volatile private var displayDensity: Float = 1f
+    private val bleLock = Any()
     private val writeLock = Any()
     private val writeQueue = ArrayDeque<ByteArray>()
     private var writeInFlight = false
     private var printWebViewRef: WebView? = null
+
+    private fun isActivityAlive(): Boolean {
+        return !activity.isFinishing && !activity.isDestroyed
+    }
+
+    private fun isTrustedWebViewOrigin(): Boolean {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            val url = (webView.url ?: "").lowercase()
+            return url.startsWith("https://tauri.localhost") ||
+                url.startsWith("http://tauri.localhost") ||
+                url.startsWith("tauri://localhost")
+        }
+        var trusted = false
+        val latch = CountDownLatch(1)
+        mainHandler.post {
+            try {
+                val url = (webView.url ?: "").lowercase()
+                trusted = url.startsWith("https://tauri.localhost") ||
+                    url.startsWith("http://tauri.localhost") ||
+                    url.startsWith("tauri://localhost")
+            } finally {
+                latch.countDown()
+            }
+        }
+        latch.await(2, TimeUnit.SECONDS)
+        return trusted
+    }
 
     fun updateSafeInsets(topPx: Int, bottomPx: Int, leftPx: Int, rightPx: Int, density: Float) {
         safeTopPx = topPx.coerceAtLeast(0)
@@ -85,6 +121,7 @@ class AsbuildoAndroidBridge(
     private fun pushSafeInsetsToWebView() {
         val payloadJson = buildSafeInsetsJson()
         mainHandler.post {
+            if (!isActivityAlive()) return@post
             webView.evaluateJavascript(
                 """
                 (function(ins) {
@@ -107,18 +144,21 @@ class AsbuildoAndroidBridge(
 
     @JavascriptInterface
     fun getSafeInsetsJson(): String {
+        if (!isTrustedWebViewOrigin()) return "{}"
         return buildSafeInsetsJson()
     }
 
     @JavascriptInterface
     fun enforceFullscreen() {
+        if (!isTrustedWebViewOrigin()) return
         mainHandler.post {
-            activity.applyImmersiveFullscreen()
+            if (isActivityAlive()) activity.applyImmersiveFullscreen()
         }
     }
 
     private fun dispatchToJs(kind: String, payloadJson: String) {
         mainHandler.post {
+            if (!isActivityAlive()) return@post
             val escapedKind = JSONObject.quote(kind)
             webView.evaluateJavascript(
                 "window.__ASBUILDO_ON_ANDROID_EVENT__ && window.__ASBUILDO_ON_ANDROID_EVENT__($escapedKind, $payloadJson);",
@@ -146,10 +186,12 @@ class AsbuildoAndroidBridge(
 
     @JavascriptInterface
     fun connectD9Ble(callbackId: String, addressHint: String) {
+        if (!isTrustedWebViewOrigin()) return
         val perms = requiredBlePermissions()
         if (!hasAllPermissions(perms)) {
             mainHandler.post {
-                activity.requestPermissions(perms) { _ ->
+                if (!isActivityAlive()) return@post
+                activity.requestBlePermissionsQueued(perms) { _ ->
                     if (hasAllPermissions(perms)) {
                         startBleScanAndConnect(callbackId, addressHint)
                     } else {
@@ -164,182 +206,239 @@ class AsbuildoAndroidBridge(
             }
             return
         }
-        startBleScanAndConnect(callbackId, addressHint)
+        mainHandler.post {
+            if (isActivityAlive()) startBleScanAndConnect(callbackId, addressHint)
+        }
     }
 
     @SuppressLint("MissingPermission")
     private fun startBleScanAndConnect(callbackId: String, addressHint: String) {
-        disconnectBle()
-        val btManager = activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val adapter: BluetoothAdapter? = btManager?.adapter
-        if (adapter == null || !adapter.isEnabled) {
-            val err = JSONObject()
-                .put("callbackId", callbackId)
-                .put("ok", false)
-                .put("error", "Ligue o Bluetooth do celular antes de conectar a trena D9 Pro.")
-                .toString()
-            dispatchToJs("ble-connect-result", err)
-            return
-        }
-
-        val scanner = adapter.bluetoothLeScanner
-        if (scanner == null) {
-            val err = JSONObject()
-                .put("callbackId", callbackId)
-                .put("ok", false)
-                .put("error", "Scanner BLE indisponível neste aparelho Android.")
-                .toString()
-            dispatchToJs("ble-connect-result", err)
-            return
-        }
-
-        val normalizedHint = addressHint.trim().uppercase()
-        var settled = false
-        val settleLock = Any()
-
-        val stopScanSafely = { cb: ScanCallback ->
-            try {
-                scanner.stopScan(cb)
-            } catch (_: Throwable) {
-            }
-            if (activeScanCallback === cb) {
-                activeScanCallback = null
-            }
-        }
-
-        val scanCb = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val dev = result.device ?: return
-                val devAddr = (dev.address ?: "").uppercase()
-                val uuids = result.scanRecord?.serviceUuids ?: emptyList()
-                val matchesUuid = uuids.contains(ParcelUuid(advUuid)) || uuids.contains(ParcelUuid(gattServiceUuid))
-                val matchesHint = normalizedHint.length == 17 && devAddr == normalizedHint
-                if (!matchesUuid && !matchesHint) return
-
-                synchronized(settleLock) {
-                    if (settled) return
-                    settled = true
+        synchronized(bleLock) {
+            disconnectBleInternal(notifyDisconnect = false)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                val locMgr = activity.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                val locEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    locMgr?.isLocationEnabled == true
+                } else {
+                    true
                 }
-                stopScanSafely(this)
-                connectDeviceGatt(dev, callbackId)
+                if (!locEnabled) {
+                    val err = JSONObject()
+                        .put("callbackId", callbackId)
+                        .put("ok", false)
+                        .put("error", "Ative a Localização do Android (exigida pelo sistema em Android ≤ 11 para scan BLE).")
+                        .toString()
+                    dispatchToJs("ble-connect-result", err)
+                    return
+                }
             }
 
-            override fun onScanFailed(errorCode: Int) {
-                synchronized(settleLock) {
-                    if (settled) return
-                    settled = true
-                }
-                stopScanSafely(this)
+            val btManager = activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            val adapter: BluetoothAdapter? = btManager?.adapter
+            if (adapter == null || !adapter.isEnabled) {
                 val err = JSONObject()
                     .put("callbackId", callbackId)
                     .put("ok", false)
-                    .put("error", "Falha ao escanear BLE no Android (código $errorCode).")
+                    .put("error", "Ligue o Bluetooth do celular antes de conectar a trena D9 Pro.")
                     .toString()
                 dispatchToJs("ble-connect-result", err)
+                return
             }
-        }
 
-        activeScanCallback = scanCb
-        val settings = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-            .build()
-        scanner.startScan(null, settings, scanCb)
-
-        mainHandler.postDelayed({
-            var timedOut = false
-            synchronized(settleLock) {
-                if (!settled) {
-                    settled = true
-                    timedOut = true
-                }
-            }
-            if (timedOut) {
-                stopScanSafely(scanCb)
+            val scanner = adapter.bluetoothLeScanner
+            if (scanner == null) {
                 val err = JSONObject()
                     .put("callbackId", callbackId)
                     .put("ok", false)
-                    .put("error", "Trena Mileseey D9 Pro (0xA201) não encontrada. Ligue a trena com o ícone Bluetooth ativo.")
+                    .put("error", "Scanner BLE indisponível neste aparelho Android.")
                     .toString()
                 dispatchToJs("ble-connect-result", err)
+                return
             }
-        }, 12_000L)
+
+            val normalizedHint = addressHint.trim().uppercase()
+            var settled = false
+            val settleLock = Any()
+
+            val stopScanSafely = { cb: ScanCallback ->
+                activeScanTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                activeScanTimeoutRunnable = null
+                try {
+                    scanner.stopScan(cb)
+                } catch (_: Throwable) {
+                }
+                if (activeScanCallback === cb) {
+                    activeScanCallback = null
+                }
+            }
+
+            val scanCb = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult) {
+                    val dev = result.device ?: return
+                    val devAddr = (dev.address ?: "").uppercase()
+                    val uuids = result.scanRecord?.serviceUuids ?: emptyList()
+                    val matchesUuid = uuids.contains(ParcelUuid(advUuid)) || uuids.contains(ParcelUuid(gattServiceUuid))
+                    val matchesHint = normalizedHint.length == 17 && devAddr == normalizedHint
+                    if (!matchesUuid && !matchesHint) return
+
+                    synchronized(settleLock) {
+                        if (settled) return
+                        settled = true
+                    }
+                    stopScanSafely(this)
+                    connectDeviceGatt(dev, callbackId)
+                }
+
+                override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                    for (r in results) {
+                        onScanResult(ScanSettings.CALLBACK_TYPE_ALL_MATCHES, r)
+                    }
+                }
+
+                override fun onScanFailed(errorCode: Int) {
+                    synchronized(settleLock) {
+                        if (settled) return
+                        settled = true
+                    }
+                    stopScanSafely(this)
+                    val err = JSONObject()
+                        .put("callbackId", callbackId)
+                        .put("ok", false)
+                        .put("error", "Falha ao escanear BLE no Android (código $errorCode).")
+                        .toString()
+                    dispatchToJs("ble-connect-result", err)
+                }
+            }
+
+            activeScanCallback = scanCb
+            val settings = ScanSettings.Builder()
+                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                .build()
+            scanner.startScan(null, settings, scanCb)
+
+            val timeoutRunnable = Runnable {
+                var timedOut = false
+                synchronized(settleLock) {
+                    if (!settled) {
+                        settled = true
+                        timedOut = true
+                    }
+                }
+                if (timedOut) {
+                    stopScanSafely(scanCb)
+                    val err = JSONObject()
+                        .put("callbackId", callbackId)
+                        .put("ok", false)
+                        .put("error", "Trena Mileseey D9 Pro (0xA201) não encontrada. Ligue a trena com o ícone Bluetooth ativo.")
+                        .toString()
+                    dispatchToJs("ble-connect-result", err)
+                }
+            }
+            activeScanTimeoutRunnable = timeoutRunnable
+            mainHandler.postDelayed(timeoutRunnable, 12_000L)
+        }
     }
 
     @SuppressLint("MissingPermission")
     private fun connectDeviceGatt(device: BluetoothDevice, callbackId: String) {
+        val stateLock = Any()
         var handshakeReported = false
+
+        val clearConnectTimer = {
+            activeConnectTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            activeConnectTimeoutRunnable = null
+        }
+
+        val failConnectOnce = { gatt: BluetoothGatt?, msg: String ->
+            clearConnectTimer()
+            cleanupGatt(gatt, notifyDisconnect = false)
+            var shouldReport = false
+            synchronized(stateLock) {
+                if (!handshakeReported) {
+                    handshakeReported = true
+                    shouldReport = true
+                }
+            }
+            if (shouldReport) {
+                val err = JSONObject()
+                    .put("callbackId", callbackId)
+                    .put("ok", false)
+                    .put("error", msg)
+                    .toString()
+                dispatchToJs("ble-connect-result", err)
+            }
+        }
+
+        val succeedConnectOnce = {
+            clearConnectTimer()
+            var shouldReport = false
+            synchronized(stateLock) {
+                if (!handshakeReported) {
+                    handshakeReported = true
+                    shouldReport = true
+                }
+            }
+            if (shouldReport) {
+                val ok = JSONObject()
+                    .put("callbackId", callbackId)
+                    .put("ok", true)
+                    .put("address", device.address ?: "")
+                    .toString()
+                dispatchToJs("ble-connect-result", ok)
+            }
+        }
+
         val gattCallback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
-                    gatt.discoverServices()
-                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                    cleanupGatt(gatt)
-                    if (!handshakeReported) {
-                        handshakeReported = true
-                        val err = JSONObject()
-                            .put("callbackId", callbackId)
-                            .put("ok", false)
-                            .put("error", "Conexão GATT encerrada pela trena (status $status).")
-                            .toString()
-                        dispatchToJs("ble-connect-result", err)
+                    if (!gatt.discoverServices()) {
+                        failConnectOnce(gatt, "Falha ao iniciar descoberta de serviços GATT.")
+                    }
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED || status != BluetoothGatt.GATT_SUCCESS) {
+                    val alreadyHandshook = synchronized(stateLock) { handshakeReported }
+                    if (!alreadyHandshook) {
+                        failConnectOnce(gatt, "Conexão GATT encerrada pela trena (status $status).")
                     } else {
-                        dispatchToJs("ble-disconnected", "{}")
+                        clearConnectTimer()
+                        cleanupGatt(gatt, notifyDisconnect = true)
                     }
                 }
             }
 
             override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
-                    cleanupGatt(gatt)
-                    if (!handshakeReported) {
-                        handshakeReported = true
-                        val err = JSONObject()
-                            .put("callbackId", callbackId)
-                            .put("ok", false)
-                            .put("error", "Falha ao descobrir serviços GATT na trena ($status).")
-                            .toString()
-                        dispatchToJs("ble-connect-result", err)
-                    }
+                    failConnectOnce(gatt, "Falha ao descobrir serviços GATT na trena ($status).")
                     return
                 }
                 val service = gatt.getService(gattServiceUuid)
                 val notifyChar = service?.getCharacteristic(notifyCharUuid)
                 val writeChar = service?.getCharacteristic(writeCharUuid)
                 if (service == null || notifyChar == null || writeChar == null) {
-                    cleanupGatt(gatt)
-                    if (!handshakeReported) {
-                        handshakeReported = true
-                        val err = JSONObject()
-                            .put("callbackId", callbackId)
-                            .put("ok", false)
-                            .put("error", "Serviço Tuya 0x1910 / características 0x2B10-0x2B11 ausentes.")
-                            .toString()
-                        dispatchToJs("ble-connect-result", err)
-                    }
+                    failConnectOnce(gatt, "Serviço Tuya 0x1910 / características 0x2B10-0x2B11 ausentes.")
                     return
                 }
 
                 activeGatt = gatt
                 writeCharacteristic = writeChar
-                gatt.setCharacteristicNotification(notifyChar, true)
+                if (!gatt.setCharacteristicNotification(notifyChar, true)) {
+                    failConnectOnce(gatt, "Android recusou setCharacteristicNotification em 0x2B10.")
+                    return
+                }
                 val descriptor = notifyChar.getDescriptor(cccdUuid)
                 if (descriptor != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                    val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        gatt.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0
                     } else {
                         @Suppress("DEPRECATION")
                         descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                         @Suppress("DEPRECATION")
                         gatt.writeDescriptor(descriptor)
                     }
-                } else if (!handshakeReported) {
-                    handshakeReported = true
-                    val ok = JSONObject()
-                        .put("callbackId", callbackId)
-                        .put("ok", true)
-                        .put("address", device.address ?: "")
-                        .toString()
-                    dispatchToJs("ble-connect-result", ok)
+                    if (!started) {
+                        failConnectOnce(gatt, "Falha ao gravar descritor CCCD 0x2902.")
+                    }
+                } else {
+                    succeedConnectOnce()
                 }
             }
 
@@ -348,27 +447,13 @@ class AsbuildoAndroidBridge(
                 descriptor: BluetoothGattDescriptor,
                 status: Int
             ) {
-                if (handshakeReported) return
-                handshakeReported = true
                 if (status == BluetoothGatt.GATT_SUCCESS) {
-                    val ok = JSONObject()
-                        .put("callbackId", callbackId)
-                        .put("ok", true)
-                        .put("address", device.address ?: "")
-                        .toString()
-                    dispatchToJs("ble-connect-result", ok)
+                    succeedConnectOnce()
                 } else {
-                    cleanupGatt(gatt)
-                    val err = JSONObject()
-                        .put("callbackId", callbackId)
-                        .put("ok", false)
-                        .put("error", "Falha ao ativar CCCD Notify na trena ($status).")
-                        .toString()
-                    dispatchToJs("ble-connect-result", err)
+                    failConnectOnce(gatt, "Falha ao ativar CCCD Notify na trena ($status).")
                 }
             }
 
-            // Android 13+ (API 33+) callback
             override fun onCharacteristicChanged(
                 gatt: BluetoothGatt,
                 characteristic: BluetoothGattCharacteristic,
@@ -381,7 +466,6 @@ class AsbuildoAndroidBridge(
                 }
             }
 
-            // Android 8..12 callback
             @Deprecated("Deprecated in API 33")
             override fun onCharacteristicChanged(
                 gatt: BluetoothGatt,
@@ -403,17 +487,29 @@ class AsbuildoAndroidBridge(
                 characteristic: BluetoothGattCharacteristic,
                 status: Int
             ) {
-                drainNextWrite()
+                drainNextWrite(status == BluetoothGatt.GATT_SUCCESS)
             }
         }
 
         mainHandler.post {
-            device.connectGatt(activity, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            if (!isActivityAlive()) return@post
+            val gatt = device.connectGatt(activity, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            if (gatt == null) {
+                failConnectOnce(null, "Android não conseguiu abrir cliente BluetoothGatt.")
+                return@post
+            }
+            activeGatt = gatt
+            val connTimer = Runnable {
+                failConnectOnce(gatt, "Tempo esgotado ao negociar GATT com a trena D9 Pro.")
+            }
+            activeConnectTimeoutRunnable = connTimer
+            mainHandler.postDelayed(connTimer, 15_000L)
         }
     }
 
     @JavascriptInterface
     fun writeBleBase64(base64Chunk: String): Boolean {
+        if (!isTrustedWebViewOrigin()) return false
         val bytes = try {
             Base64.decode(base64Chunk.trim(), Base64.DEFAULT)
         } catch (_: Throwable) {
@@ -423,28 +519,40 @@ class AsbuildoAndroidBridge(
             writeQueue.addLast(bytes)
             if (!writeInFlight) {
                 writeInFlight = true
-                pumpWriteLocked()
+                pumpWriteLocked(retryAttempt = 0)
             }
         }
         return true
     }
 
-    private fun drainNextWrite() {
+    private fun clearWriteWatchdogLocked() {
+        activeWriteTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeWriteTimeoutRunnable = null
+    }
+
+    private fun drainNextWrite(previousSucceeded: Boolean) {
         synchronized(writeLock) {
+            clearWriteWatchdogLocked()
+            if (!previousSucceeded) {
+                writeQueue.clear()
+                writeInFlight = false
+                return
+            }
             if (writeQueue.isEmpty()) {
                 writeInFlight = false
                 return
             }
-            pumpWriteLocked()
+            pumpWriteLocked(retryAttempt = 0)
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun pumpWriteLocked() {
+    private fun pumpWriteLocked(retryAttempt: Int) {
         val gatt = activeGatt
         val ch = writeCharacteristic
-        val next = writeQueue.pollFirst()
+        val next = writeQueue.peekFirst()
         if (gatt == null || ch == null || next == null) {
+            clearWriteWatchdogLocked()
             writeQueue.clear()
             writeInFlight = false
             return
@@ -468,34 +576,67 @@ class AsbuildoAndroidBridge(
         } catch (_: Throwable) {
             false
         }
-        if (!dispatched) {
+        if (dispatched) {
+            writeQueue.pollFirst()
+            clearWriteWatchdogLocked()
+            val watchdog = Runnable {
+                synchronized(writeLock) {
+                    if (writeInFlight) {
+                        writeQueue.clear()
+                        writeInFlight = false
+                    }
+                }
+            }
+            activeWriteTimeoutRunnable = watchdog
+            mainHandler.postDelayed(watchdog, 5_000L)
+        } else if (retryAttempt < 4) {
+            mainHandler.postDelayed({
+                synchronized(writeLock) {
+                    if (writeInFlight) {
+                        pumpWriteLocked(retryAttempt = retryAttempt + 1)
+                    }
+                }
+            }, 25L)
+        } else {
+            clearWriteWatchdogLocked()
+            writeQueue.clear()
             writeInFlight = false
         }
     }
 
     @SuppressLint("MissingPermission")
-    private fun cleanupGatt(gatt: BluetoothGatt?) {
+    private fun cleanupGatt(gatt: BluetoothGatt?, notifyDisconnect: Boolean) {
+        val hadActiveGatt: Boolean
         synchronized(writeLock) {
+            clearWriteWatchdogLocked()
             writeQueue.clear()
             writeInFlight = false
         }
         writeCharacteristic = null
-        if (activeGatt === gatt) {
+        val target = gatt ?: activeGatt
+        hadActiveGatt = target != null
+        if (activeGatt === target || gatt == null) {
             activeGatt = null
         }
         try {
-            gatt?.disconnect()
+            target?.disconnect()
         } catch (_: Throwable) {
         }
         try {
-            gatt?.close()
+            target?.close()
         } catch (_: Throwable) {
+        }
+        if (notifyDisconnect && hadActiveGatt) {
+            dispatchToJs("ble-disconnected", "{}")
         }
     }
 
     @SuppressLint("MissingPermission")
-    @JavascriptInterface
-    fun disconnectBle() {
+    private fun disconnectBleInternal(notifyDisconnect: Boolean) {
+        activeScanTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeScanTimeoutRunnable = null
+        activeConnectTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        activeConnectTimeoutRunnable = null
         activeScanCallback?.let { cb ->
             try {
                 val btManager = activity.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -504,26 +645,155 @@ class AsbuildoAndroidBridge(
             }
             activeScanCallback = null
         }
-        cleanupGatt(activeGatt)
+        cleanupGatt(activeGatt, notifyDisconnect = notifyDisconnect)
     }
 
     @JavascriptInterface
-    fun installStagedOtaApk(fileName: String): String {
+    fun disconnectBle() {
+        if (!isTrustedWebViewOrigin()) return
+        synchronized(bleLock) {
+            disconnectBleInternal(notifyDisconnect = true)
+        }
+    }
+
+    fun onHostDestroy() {
+        synchronized(bleLock) {
+            disconnectBleInternal(notifyDisconnect = true)
+        }
+        mainHandler.removeCallbacksAndMessages(null)
+        printWebViewRef?.let { old ->
+            try {
+                old.stopLoading()
+                old.destroy()
+            } catch (_: Throwable) {
+            }
+        }
+        printWebViewRef = null
+    }
+
+    private fun sha256HexLower(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun extractCertDigestsUpper(pkgInfo: PackageInfo?): Set<String> {
+        if (pkgInfo == null) return emptySet()
+        val out = mutableSetOf<String>()
+        val md = MessageDigest.getInstance("SHA-256")
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = pkgInfo.signingInfo
+            if (signingInfo == null) emptyArray()
+            else if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners
+            else signingInfo.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures ?: emptyArray()
+        }
+        for (sig in sigs) {
+            if (sig != null) {
+                md.reset()
+                val digest = md.digest(sig.toByteArray()).joinToString("") { "%02X".format(it) }
+                out.add(digest)
+            }
+        }
+        return out
+    }
+
+    @JavascriptInterface
+    fun installStagedOtaApk(
+        fileName: String,
+        expectedSha256: String,
+        expectedSignerSha256: String,
+        expectedVersionCode: Long
+    ): String {
+        if (!isTrustedWebViewOrigin()) {
+            return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
+        }
         val cleanName = fileName.trim()
         if (cleanName.isEmpty() || cleanName.contains("/") || cleanName.contains("\\") || cleanName.contains("..")) {
             return JSONObject().put("ok", false).put("error", "Nome de pacote OTA inválido.").toString()
         }
-        val apkFile = File(File(activity.cacheDir, "ota"), cleanName)
-        if (!apkFile.isFile || apkFile.length() <= 0L) {
+        val otaDir = File(activity.cacheDir, "ota")
+        val apkFile = File(otaDir, cleanName)
+        if (!apkFile.isFile || apkFile.length() <= 0L || apkFile.parentFile?.canonicalPath != otaDir.canonicalPath) {
             return JSONObject().put("ok", false).put("error", "Pacote APK verificado não encontrado em cache.").toString()
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${activity.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            activity.startActivity(settingsIntent)
+        val cleanSha = expectedSha256.trim().lowercase()
+        if (cleanSha.length != 64 || sha256HexLower(apkFile) != cleanSha) {
+            return JSONObject().put("ok", false).put("error", "Integridade SHA-256 do APK em cache falhou.").toString()
+        }
+
+        val pm = activity.packageManager
+        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+        } ?: return JSONObject().put("ok", false).put("error", "Arquivo APK inválido ou não assinado.").toString()
+
+        if (archiveInfo.packageName != activity.packageName) {
+            return JSONObject().put("ok", false).put("error", "Identificador de pacote APK divergente bloqueado.").toString()
+        }
+
+        val installedInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageInfo(
+                activity.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNATURES)
+        }
+
+        val archiveVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) archiveInfo.longVersionCode else {
+            @Suppress("DEPRECATION")
+            archiveInfo.versionCode.toLong()
+        }
+        val currentVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) installedInfo.longVersionCode else {
+            @Suppress("DEPRECATION")
+            installedInfo.versionCode.toLong()
+        }
+        if (archiveVersionCode <= currentVersionCode || (expectedVersionCode > 0L && archiveVersionCode != expectedVersionCode)) {
+            return JSONObject().put("ok", false).put("error", "Downgrade ou divergência de versionCode bloqueada.").toString()
+        }
+
+        val archiveSigners = extractCertDigestsUpper(archiveInfo)
+        val installedSigners = extractCertDigestsUpper(installedInfo)
+        if (archiveSigners.isEmpty() || (installedSigners.isNotEmpty() && archiveSigners.intersect(installedSigners).isEmpty())) {
+            return JSONObject().put("ok", false).put("error", "Assinatura criptográfica do APK não confere com o app instalado.").toString()
+        }
+        val expectedSigUpper = expectedSignerSha256.trim().uppercase()
+        if (expectedSigUpper.isNotEmpty() && !archiveSigners.contains(expectedSigUpper)) {
+            return JSONObject().put("ok", false).put("error", "Certificado do APK diverge de signer_sha256 do manifesto.").toString()
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !pm.canRequestPackageInstalls()) {
+            mainHandler.post {
+                if (!isActivityAlive()) return@post
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activity.startActivity(settingsIntent)
+            }
             return JSONObject()
                 .put("ok", false)
                 .put("needsPermission", true)
@@ -537,12 +807,15 @@ class AsbuildoAndroidBridge(
                 "${activity.packageName}.fileprovider",
                 apkFile
             )
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            mainHandler.post {
+                if (!isActivityAlive()) return@post
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                activity.startActivity(installIntent)
             }
-            activity.startActivity(installIntent)
             JSONObject().put("ok", true).toString()
         } catch (t: Throwable) {
             JSONObject()
@@ -554,14 +827,28 @@ class AsbuildoAndroidBridge(
 
     @JavascriptInterface
     fun printHtmlReport(title: String, html: String): String {
+        if (!isTrustedWebViewOrigin()) {
+            return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
+        }
         val jobTitle = title.trim().ifEmpty { "Asbuildo — Relatório Ilustrado" }
         mainHandler.post {
+            if (!isActivityAlive()) return@post
+            printWebViewRef?.let { old ->
+                try {
+                    old.stopLoading()
+                    old.destroy()
+                } catch (_: Throwable) {
+                }
+            }
             val printWebView = WebView(activity)
             printWebView.settings.javaScriptEnabled = false
             printWebView.settings.loadsImagesAutomatically = true
             printWebViewRef = printWebView
+            var printed = false
             printWebView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (printed || !isActivityAlive()) return
+                    printed = true
                     val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
                     if (printManager != null) {
                         val adapter = view.createPrintDocumentAdapter(jobTitle)
@@ -580,6 +867,9 @@ class AsbuildoAndroidBridge(
 
     @JavascriptInterface
     fun saveToDownloads(fileName: String, mimeType: String, base64Data: String, share: Boolean): String {
+        if (!isTrustedWebViewOrigin()) {
+            return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
+        }
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_").trim().ifEmpty { "asbuildo-export.json" }
         val mime = mimeType.trim().ifEmpty { "application/octet-stream" }
         return try {
@@ -606,12 +896,16 @@ class AsbuildoAndroidBridge(
             }
 
             if (share && savedUri != null) {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = mime
-                    putExtra(Intent.EXTRA_STREAM, savedUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val uriToShare = savedUri
+                mainHandler.post {
+                    if (!isActivityAlive()) return@post
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = mime
+                        putExtra(Intent.EXTRA_STREAM, uriToShare)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    activity.startActivity(Intent.createChooser(shareIntent, safeName))
                 }
-                activity.startActivity(Intent.createChooser(shareIntent, safeName))
             }
             JSONObject()
                 .put("ok", true)
@@ -627,7 +921,9 @@ class AsbuildoAndroidBridge(
 
     @JavascriptInterface
     fun setKeepScreenOn(enabled: Boolean) {
+        if (!isTrustedWebViewOrigin()) return
         mainHandler.post {
+            if (!isActivityAlive()) return@post
             if (enabled) {
                 activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             } else {

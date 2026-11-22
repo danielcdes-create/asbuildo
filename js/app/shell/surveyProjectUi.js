@@ -152,7 +152,7 @@ export function createSurveyProjectUi(api) {
           `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(tr(label))}</option>`
       )
       .join('');
-  function commit(next, focus, redraw = true) {
+  function commit(next, focus, redraw = true, persistOpts = undefined) {
     if (api.prepareLeaveMeasure?.().blocked) return false;
     const draft = api.intakeDraft.persistIntakeDraftNow();
     if (draft?.ok === false) return false;
@@ -164,7 +164,7 @@ export function createSurveyProjectUi(api) {
       proPendingAction: null,
       proActiveCreationQueue: null,
     });
-    const result = api.persist();
+    const result = api.persist(persistOpts);
     if (!result?.ok) {
       store.setState(previous);
       if ($('survey-project-message'))
@@ -365,8 +365,8 @@ export function createSurveyProjectUi(api) {
         <button type="button" id="survey-project-add">${tr('Criar projeto')}</button>
       </details>
       <p id="survey-project-message" role="status" aria-live="polite"></p>`;
-    const patch = (changes, focus) => {
-      if (!commit(updateSurveyProject(getSession(), changes), focus, false)) return;
+    const patch = (changes, focus, persistOpts = undefined) => {
+      if (!commit(updateSurveyProject(getSession(), changes), focus, false, persistOpts)) return;
       const saved = activeSurveyProject(getSession());
       if ($('survey-project-installation'))
         $('survey-project-installation').checked = saved.installationVerified;
@@ -479,6 +479,8 @@ export function createSurveyProjectUi(api) {
         input.dispatchEvent(new Event('change', { bubbles: true }));
       });
     });
+    /** @type {Map<string, ReturnType<typeof setTimeout>>} */
+    const inputTimers = new Map();
     for (const [id, key] of [
       ['name', 'name'],
       ['notes', 'notes'],
@@ -489,8 +491,38 @@ export function createSurveyProjectUi(api) {
     ]) {
       const el = $(`survey-project-${id}`);
       if (el) {
-        el.onchange = () => patch({ [key]: el.value }, el.id);
-        if (['name', 'notes'].includes(key)) el.oninput = () => patch({ [key]: el.value }, el.id);
+        const flushDeferredChrome = () => {
+          const pending = inputTimers.get(key);
+          if (!pending) return;
+          clearTimeout(pending);
+          inputTimers.delete(key);
+          api.refreshStorageQuotaBanners();
+          api.renderLibraryPanel();
+          void api.library?.syncOnlineNow?.({ includePhoto: false });
+        };
+        el.onchange = () => {
+          const hadPending = inputTimers.has(key);
+          flushDeferredChrome();
+          if (!hadPending) patch({ [key]: el.value }, el.id);
+        };
+        if (['name', 'notes'].includes(key)) {
+          el.onblur = () => {
+            flushDeferredChrome();
+          };
+          el.oninput = () => {
+            patch({ [key]: el.value }, el.id, { online: false, lightweight: true });
+            const prev = inputTimers.get(key);
+            if (prev) clearTimeout(prev);
+            const timer = setTimeout(() => {
+              inputTimers.delete(key);
+              api.refreshStorageQuotaBanners();
+              api.renderLibraryPanel();
+              void api.library?.syncOnlineNow?.({ includePhoto: false });
+            }, 250);
+            /** @type {any} */ (timer)?.unref?.();
+            inputTimers.set(key, timer);
+          };
+        }
       }
     }
     $('survey-project-reviewed')?.addEventListener('click', () =>

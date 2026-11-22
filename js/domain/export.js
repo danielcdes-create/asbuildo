@@ -1526,9 +1526,9 @@ export function exportDxfR12(session, steps) {
   };
 
   const planLines = collectDxfPlanLines(session);
-  let minX = 0,
-    maxX = 0,
-    maxY = 0;
+  let minX = planLines.length ? Infinity : 0,
+    maxX = planLines.length ? -Infinity : 0,
+    maxY = planLines.length ? -Infinity : 0;
   for (const ln of planLines) {
     minX = Math.min(minX, ln.x1, ln.x2);
     maxX = Math.max(maxX, ln.x1, ln.x2);
@@ -2215,7 +2215,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 </style>
 </head>
 <body>
-  <button class="no-print" onclick="window.print()">Imprimir / Salvar como PDF</button>
+  <button type="button" class="no-print">Imprimir / Salvar como PDF</button>
   ${watermarkHtml}
   ${coverHtml}
   ${measuresHtml}
@@ -2233,7 +2233,6 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   ${photosHtml}
   ${signatureHtml}
   ${footerHtml}
-  <script>window.addEventListener('load',function(){setTimeout(function(){window.print();},250);});</script>
 </body>
 </html>`;
 }

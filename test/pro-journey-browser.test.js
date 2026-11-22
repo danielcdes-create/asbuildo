@@ -1,4 +1,5 @@
 import { drawingColor } from '../js/domain/drawingPalette.js';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 /**
  * Modo Profissional — fluxo completo no guia real (Playwright), mesmo
  * padrão de test/capture-mode-flow.test.js: inserir paredes com ângulos
@@ -124,7 +125,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
         const box = await reference.boundingBox();
         const topbar = await page.locator('#app-topbar').boundingBox();
         if (box.y < topbar.y + topbar.height - 1)
-          await page.screenshot({ path: 'ux-pro-ceiling-reference-debug.png' });
+          await page.screenshot({ path: testScreenshotPath('ux-pro-ceiling-reference-debug.png') });
         assert.ok(
           box.y >= topbar.y + topbar.height - 1,
           'referência y=' +
@@ -137,7 +138,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
         assert.ok(box.y + box.height < 844, 'referência inteira visível no celular');
         if (index === 2) {
           assert.match(await reference.textContent(), /VERTICAL.*teto alto.*face inferior/);
-          await page.screenshot({ path: 'ux-pro-ceiling-collect-mobile.png' });
+          await page.screenshot({ path: testScreenshotPath('ux-pro-ceiling-collect-mobile.png') });
         }
         if (index === 3) assert.match(await reference.textContent(), /HORIZONTAL.*parede.*borda/);
         await fillAndConfirm(page, value);
@@ -168,7 +169,7 @@ describe('Jornada profissional — particularidades até a revisão', () => {
       await page
         .locator('.pro-elevation-preview')
         .first()
-        .screenshot({ path: 'ux-pro-ceiling-drop-mobile.png' });
+        .screenshot({ path: testScreenshotPath('ux-pro-ceiling-drop-mobile.png') });
       await page.waitForSelector('.pro-turn-picker');
       assert.equal(await page.locator('[data-opening-on-wall="window"]').isVisible(), true);
       assert.match(
@@ -217,7 +218,10 @@ describe('Jornada profissional — particularidades até a revisão', () => {
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         true
       );
-      await page.screenshot({ path: 'ux-profissional-celular.png', fullPage: true });
+      await page.screenshot({
+        path: testScreenshotPath('ux-profissional-celular.png'),
+        fullPage: true,
+      });
       await continueAfterOpening(page);
       const measureLayout = await page.evaluate(() => {
         const panel = document.getElementById('panel-guide');

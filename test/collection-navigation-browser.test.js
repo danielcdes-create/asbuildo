@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -191,7 +192,10 @@ test('navegação real isola paredes, mensagens, voz atrasada e foto concluída 
       );
       assert.match(await page.textContent('#step-title'), /Pilar 1/);
     }
-    await page.screenshot({ path: 'artifacts/navegacao-contexto-isolado.png', fullPage: true });
+    await page.screenshot({
+      path: testScreenshotPath('artifacts/navegacao-contexto-isolado.png'),
+      fullPage: true,
+    });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

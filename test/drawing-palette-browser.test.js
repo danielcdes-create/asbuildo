@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -104,7 +105,10 @@ test('cores por categoria coincidem na planta, elevação e contatos de piso/tet
         checks.every((c) => c[1] && c[2]),
         JSON.stringify(checks)
       );
-      await page.screenshot({ path: `artifacts/paleta-desenhos-${theme}.png`, fullPage: true });
+      await page.screenshot({
+        path: testScreenshotPath(`artifacts/paleta-desenhos-${theme}.png`),
+        fullPage: true,
+      });
     }
   } finally {
     await browser.close();

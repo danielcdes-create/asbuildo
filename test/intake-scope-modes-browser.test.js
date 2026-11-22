@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
@@ -75,7 +76,7 @@ test('roteiro e sugestões refletem o modo; IA não altera o percurso profission
     assert.equal(await page.locator('#btn-ai-apply').isVisible(), false);
     await page.click('#ai-scope-panel > summary');
     await page.locator('#scope-profile-label').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: 'artifacts/roteiro-inicial-modos.png' });
+    await page.screenshot({ path: testScreenshotPath('artifacts/roteiro-inicial-modos.png') });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

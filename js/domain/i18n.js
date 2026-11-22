@@ -1211,6 +1211,10 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: outras medidas',
     'en-US': 'Help: other measurements',
   },
+  'help.nativeOta': {
+    'pt-BR': 'Ajuda: Aplicativo nativo e atualização OTA',
+    'en-US': 'Help: Native app and OTA updates',
+  },
   'privacy.heading': { 'pt-BR': 'Central de privacidade', 'en-US': 'Privacy center' },
   'privacy.consent': {
     'pt-BR': 'Autorizo o envio das fotos selecionadas à xAI para gerar análises de escopo.',
@@ -1442,6 +1446,48 @@ const STATIC_STRINGS = {
   'chrome.noActiveEnv': { 'pt-BR': 'Sem ambiente', 'en-US': 'No room' },
   'chrome.progressShort': { 'pt-BR': '{done}/{total}', 'en-US': '{done}/{total}' },
   'settings.heading': { 'pt-BR': 'Ajustes', 'en-US': 'Settings' },
+  'settings.nativeOta.heading': {
+    'pt-BR': 'Aplicativo nativo e atualização OTA',
+    'en-US': 'Native app & OTA updates',
+  },
+  'settings.nativeOta.info': {
+    'pt-BR':
+      'Execução nativa em janela própria no Windows (.exe) e aplicativo nativo instalável no Android (.apk assinado), com persistência atômica, BLE nativo da trena Mileseey D9 Pro em Rust (zero Chrome) e atualização OTA verificada por SHA-256 via Tailscale na VPS.',
+    'en-US':
+      'Native standalone window on Windows (.exe) and installable native app on Android (signed .apk), with atomic persistence, native Rust BLE for the Mileseey D9 Pro laser meter (zero Chrome) and SHA-256 verified OTA updates over Tailscale on your VPS.',
+  },
+  'settings.nativeOta.runtimeChecking': {
+    'pt-BR': 'Modo de execução: verificando ambiente…',
+    'en-US': 'Runtime mode: checking environment…',
+  },
+  'settings.nativeOta.serverLabel': {
+    'pt-BR': 'Servidor Tailscale / VPS (Sync, IA e OTA)',
+    'en-US': 'Tailscale / VPS server (Sync, AI & OTA)',
+  },
+  'settings.nativeOta.saveServer': {
+    'pt-BR': 'Salvar servidor',
+    'en-US': 'Save server',
+  },
+  'settings.nativeOta.fullscreen': {
+    'pt-BR': 'Alternar tela cheia (F11)',
+    'en-US': 'Toggle fullscreen (F11)',
+  },
+  'settings.nativeOta.checkBtn': {
+    'pt-BR': 'Verificar atualização OTA',
+    'en-US': 'Check OTA update',
+  },
+  'settings.nativeOta.installBtn': {
+    'pt-BR': 'Baixar e instalar APK verificado',
+    'en-US': 'Download & install verified APK',
+  },
+  'settings.nativeOta.downloadApk': {
+    'pt-BR': 'Baixar APK Android',
+    'en-US': 'Download Android APK',
+  },
+  'settings.nativeOta.downloadExe': {
+    'pt-BR': 'Baixar Windows .exe',
+    'en-US': 'Download Windows .exe',
+  },
   'settings.measurement': {
     'pt-BR': 'Padrões de medição',
     'en-US': 'Measurement standards',

@@ -217,6 +217,17 @@ pub fn build_precache_manifest(root: &Path) -> Result<PrecacheManifest, String> 
     }
 
     for asset in list_files_recursive(&root_norm.join("assets")) {
+        let skip = asset
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(|name| {
+                let lower = name.to_ascii_lowercase();
+                lower.ends_with(".md") || lower.ends_with(".license")
+            })
+            .unwrap_or(false);
+        if skip {
+            continue;
+        }
         files.insert(asset);
     }
 
