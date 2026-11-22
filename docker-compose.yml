@@ -3,13 +3,12 @@ services:
     build: .
     container_name: asbuildo-server
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5173:5173"
+    network_mode: "host"
     mem_limit: 192m
     security_opt:
       - no-new-privileges:true
     environment:
-      HOST: "0.0.0.0"
+      HOST: "127.0.0.1"
       PORT: "5173"
       ASBUILDO_TAILSCALE_SERVE: "0"
       RUST_LOG: "info"

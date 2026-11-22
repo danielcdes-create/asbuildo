@@ -733,7 +733,7 @@ class AsbuildoAndroidBridge(
         }
 
         val pm = activity.packageManager
-        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val archiveInfo: PackageInfo = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             pm.getPackageArchiveInfo(
                 apkFile.absolutePath,
                 PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
@@ -744,7 +744,7 @@ class AsbuildoAndroidBridge(
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
-        } ?: return JSONObject().put("ok", false).put("error", "Arquivo APK inválido ou não assinado.").toString()
+        }) ?: return JSONObject().put("ok", false).put("error", "Arquivo APK inválido ou não assinado.").toString()
 
         if (archiveInfo.packageName != activity.packageName) {
             return JSONObject().put("ok", false).put("error", "Identificador de pacote APK divergente bloqueado.").toString()
