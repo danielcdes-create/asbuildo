@@ -8,6 +8,11 @@ import { createNetworkAdapter } from './adapters/networkAdapter.js';
 import { createFileAdapter } from './adapters/fileAdapter.js';
 import { createCustomProfilesAdapter } from './adapters/customProfilesAdapter.js';
 import { createLaserAdapter } from './adapters/laserAdapter.js';
+import {
+  createTauriNativeLaserAdapter,
+  isTauriNativeRuntime,
+  tauriNativeFetch,
+} from './adapters/tauriNativeBridge.js';
 import { createIntakeDraftController } from './controllers/intakeDraftController.js';
 import { createLibraryController } from './controllers/libraryController.js';
 import { createPrivacyAiController } from './controllers/privacyAiController.js';
@@ -33,16 +38,21 @@ export function createAppContext(deps = {}) {
     local: deps.localStorage,
     session: deps.sessionStorage,
   });
-  const network = createNetworkAdapter(deps);
+  const nativeRuntime = isTauriNativeRuntime();
+  const effectiveFetch = deps.fetch ?? (nativeRuntime ? tauriNativeFetch : undefined);
+  const network = createNetworkAdapter({ ...deps, fetch: effectiveFetch });
   const files = createFileAdapter(deps);
   const customProfiles = createCustomProfilesAdapter({
     local: deps.localStorage,
   });
-  const laser = createLaserAdapter({
-    bluetooth: deps.bluetooth,
-    fetch: deps.fetch,
-    localStorage: deps.localStorage,
-  });
+  const laser =
+    nativeRuntime && !deps.bluetooth
+      ? createTauriNativeLaserAdapter({ localStorage: deps.localStorage })
+      : createLaserAdapter({
+          bluetooth: deps.bluetooth,
+          fetch: effectiveFetch,
+          localStorage: deps.localStorage,
+        });
   const $ = deps.$ ?? ((id) => (deps.document ?? document).getElementById(id));
 
   function ensureSession(session) {

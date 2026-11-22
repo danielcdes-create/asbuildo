@@ -8,6 +8,8 @@ test
 artifacts
 docs
 dist
+dist-tauri
+src-tauri
 scripts
 crates
 asbuildo-server

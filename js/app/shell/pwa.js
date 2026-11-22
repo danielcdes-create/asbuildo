@@ -1,3 +1,5 @@
+import { isTauriNativeRuntime } from '../adapters/tauriNativeBridge.js';
+
 /**
  * Registo PWA / service worker.
  */
@@ -107,7 +109,7 @@ export function createPwaShell($, banners, options = {}) {
   }
 
   async function registerPwa() {
-    if (registered) return;
+    if (registered || isTauriNativeRuntime()) return;
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     registered = true;
     try {

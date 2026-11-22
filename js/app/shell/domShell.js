@@ -69,6 +69,15 @@ import {
   evaluateStoragePressure,
   formatStorageBytes,
 } from '../../domain/storageQuota.js';
+import {
+  isAndroidNativeApk,
+  isTauriNativeRuntime,
+  tauriCheckOtaUpdate,
+  tauriDownloadAndInstallOtaApk,
+  tauriGetRuntimeInfo,
+  tauriSaveNativeConfig,
+  tauriToggleFullscreen,
+} from '../adapters/tauriNativeBridge.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -1036,6 +1045,132 @@ export function createDomShell(ctx) {
   }
   api.renderIntake = renderIntake;
 
+  function wireNativeOtaSettings() {
+    const badgeEl = $('native-runtime-badge');
+    const urlWrap = $('native-server-url-wrap');
+    const urlInput = /** @type {HTMLInputElement|null} */ ($('cfg-native-server-url'));
+    const saveUrlBtn = $('btn-native-save-url');
+    const fullscreenBtn = $('btn-native-fullscreen');
+    const checkBtn = $('btn-ota-check');
+    const installBtn = $('btn-ota-install');
+    const apkLink = $('link-download-apk');
+    const exeLink = $('link-download-exe');
+    const statusEl = $('native-ota-status');
+
+    const setStatus = (msg) => {
+      if (statusEl) statusEl.textContent = String(msg || '');
+    };
+
+    if (isTauriNativeRuntime()) {
+      urlWrap?.classList.remove('hidden');
+      urlWrap?.removeAttribute('hidden');
+      saveUrlBtn?.classList.remove('hidden');
+      saveUrlBtn?.removeAttribute('hidden');
+      fullscreenBtn?.classList.remove('hidden');
+      fullscreenBtn?.removeAttribute('hidden');
+      apkLink?.classList.add('hidden');
+      apkLink?.setAttribute('hidden', '');
+      exeLink?.classList.add('hidden');
+      exeLink?.setAttribute('hidden', '');
+
+      if (isAndroidNativeApk()) {
+        installBtn?.classList.remove('hidden');
+        installBtn?.removeAttribute('hidden');
+        if (fullscreenBtn) fullscreenBtn.textContent = 'Tela cheia imersiva';
+      }
+
+      void tauriGetRuntimeInfo()
+        .then((info) => {
+          if (!info) return;
+          if (badgeEl) {
+            const label =
+              info.platform === 'android'
+                ? `Modo nativo Android APK (${info.arch}) · BLE nativo Rust ativo (zero Chrome)`
+                : `Modo nativo Windows EXE (${info.arch}) · BLE nativo WinRT/Rust ativo (zero Chrome)`;
+            badgeEl.textContent = label;
+          }
+          if (urlInput && info.serverUrl) {
+            urlInput.value = info.serverUrl;
+          }
+        })
+        .catch(() => {});
+    } else if (badgeEl) {
+      badgeEl.textContent =
+        'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.';
+    }
+
+    saveUrlBtn?.addEventListener('click', async () => {
+      const nextUrl = String(urlInput?.value || '').trim();
+      try {
+        const res = await tauriSaveNativeConfig(nextUrl);
+        if (urlInput && res?.serverUrl) urlInput.value = res.serverUrl;
+        setStatus(`Servidor nativo salvo: ${res?.serverUrl || nextUrl}`);
+        void api.refreshAiStatus();
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    fullscreenBtn?.addEventListener('click', async () => {
+      try {
+        const isFull = await tauriToggleFullscreen();
+        setStatus(
+          isAndroidNativeApk()
+            ? 'Tela cheia imersiva reforçada no Android.'
+            : isFull
+              ? 'Modo tela cheia ativado (F11 para alternar).'
+              : 'Modo janela ativado (F11 para tela cheia).'
+        );
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    checkBtn?.addEventListener('click', async () => {
+      setStatus('Consultando manifesto OTA na VPS…');
+      try {
+        const res = await tauriCheckOtaUpdate();
+        if (!res?.ok || !res.available) {
+          setStatus(res?.error || 'Nenhum pacote APK publicado no servidor no momento.');
+          return;
+        }
+        const mb = res.sizeBytes ? (res.sizeBytes / (1024 * 1024)).toFixed(1) : '?';
+        const shaShort = String(res.sha256 || '').slice(0, 12);
+        if (res.updateAvailable) {
+          setStatus(
+            `Nova versão OTA disponível: v${res.remoteVersionName} (build ${res.remoteVersionCode}, ${mb} MB, SHA-256 ${shaShort}…).`
+          );
+          if (isAndroidNativeApk()) {
+            installBtn?.classList.remove('hidden');
+            installBtn?.removeAttribute('hidden');
+          }
+        } else {
+          setStatus(
+            `Aplicativo atualizado: servidor publica v${res.remoteVersionName} (${mb} MB, SHA-256 ${shaShort}…).`
+          );
+        }
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+
+    installBtn?.addEventListener('click', async () => {
+      setStatus('Baixando APK e validando integridade SHA-256…');
+      try {
+        const res = await tauriDownloadAndInstallOtaApk();
+        if (res?.ok) {
+          setStatus(
+            `APK v${res.staged?.versionName || ''} verificado (SHA-256 OK). Confirme a instalação no Android.`
+          );
+        } else {
+          setStatus(res?.error || 'Não foi possível iniciar a instalação do APK.');
+        }
+      } catch (err) {
+        setStatus(err instanceof Error ? err.message : String(err));
+      }
+    });
+  }
+
   function wire() {
     if (document.body?.hasAttribute('data-app-loading')) {
       document.body.removeAttribute('inert');
@@ -1143,6 +1278,7 @@ export function createDomShell(ctx) {
       api.renderPrivacyCenter();
     });
     $('btn-clear-all-data')?.addEventListener('click', () => void api.onClearAllLocalData());
+    wireNativeOtaSettings();
     wirePhotoLightbox(document);
     pwa.registerPwa();
     void api.refreshAiStatus();

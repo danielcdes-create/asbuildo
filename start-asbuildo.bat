@@ -6,12 +6,26 @@ cd /d "%~dp0"
 set "PORT=5173"
 set "URL=http://127.0.0.1:%PORT%/"
 set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
+set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
+set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
 
-title Asbuildo v2.0.0 (Rust Server / Relay Tailscale)
+title Asbuildo v2.1.0 (Aplicativo Nativo Windows / Rust)
 color 07
+
+if "%~1"=="" (
+  if exist "%NATIVE_EXE_ART%" (
+    start "" "%NATIVE_EXE_ART%"
+    exit /b 0
+  )
+  if exist "%NATIVE_EXE_TAURI%" (
+    start "" "%NATIVE_EXE_TAURI%"
+    exit /b 0
+  )
+)
+
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.0.0 — Guia de As-Built em Rust
+echo   Asbuildo v2.1.0 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 

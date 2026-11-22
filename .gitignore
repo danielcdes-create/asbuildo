@@ -67,6 +67,20 @@ artifacts/recovery-tests-2026-10-06/
 # Agent/editor attachment dumps (never product)
 .codex-remote-attachments/
 
+# Tauri staged frontend & build artifacts
+dist-tauri/
+src-tauri/gen/android/.gradle/
+src-tauri/gen/android/.kotlin/
+src-tauri/gen/android/build/
+src-tauri/gen/android/app/build/
+src-tauri/gen/android/app/src/main/jniLibs/
+src-tauri/gen/android/local.properties
+artifacts/*.apk
+artifacts/*.exe
+artifacts/*-info.json
+artifacts/*.manifest.json
+artifacts/candidate/
+
 # OS / editor
 Thumbs.db
 desktop.ini

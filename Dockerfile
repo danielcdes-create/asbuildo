@@ -13,8 +13,8 @@ COPY js/ ./js/
 COPY assets/ ./assets/
 
 RUN chmod +x /app/asbuildo-server && \
-    mkdir -p /app/.asbuildo-data /app/tools/tuya-recon && \
-    chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon
+    mkdir -p /app/.asbuildo-data /app/tools/tuya-recon /app/apk && \
+    chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon /app/apk
 
 USER asbuildo
 

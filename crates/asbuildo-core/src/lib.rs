@@ -1,9 +1,12 @@
 pub mod ai;
 pub mod geometry;
+pub mod local_store;
 pub mod measure_ids;
 pub mod media;
+pub mod ota;
 pub mod profiles;
 pub mod session;
+pub mod tuya_ble;
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};

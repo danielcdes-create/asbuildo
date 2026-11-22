@@ -341,6 +341,54 @@ pub async fn handle_sync_measurement_asset(
     }
 }
 
+pub async fn get_sync_tuya_credentials(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    if req.method() != Method::GET {
+        return Err(AppError::status_msg(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed",
+        ));
+    }
+    let peer_ip = extract_peer_ip(&req);
+    let headers = req.headers();
+    let Some(mode) = resolve_sync_authorization(
+        peer_ip,
+        headers,
+        &state.config.sync_token,
+        false, // nunca autoriza por cookie de LAN aberta; exige Tailscale Serve autenticado ou Token de Sync
+        &state.session_token,
+    ) else {
+        return Err(AppError::unauthorized(
+            "Token de sync ou identidade Tailscale ausente.",
+        ));
+    };
+    if !matches!(mode, SyncAuthMode::Tailscale | SyncAuthMode::Token) {
+        return Err(AppError::unauthorized(
+            "Autorização insuficiente para credenciais da trena.",
+        ));
+    }
+    let creds = crate::config::read_tuya_recon_credentials(&state.config.root_dir);
+    if !creds.configured {
+        return Err(AppError::not_found(
+            "Credenciais da trena D9 Pro não configuradas em tools/tuya-recon/.env.",
+        ));
+    }
+    Ok(no_store_json(
+        StatusCode::OK,
+        json!({
+            "ok": true,
+            "uuid": creds.uuid,
+            "localKey": creds.local_key,
+            "deviceId": creds.device_id,
+            "address": creds.address,
+            "category": creds.category,
+            "productId": creds.product_id,
+        }),
+    ))
+}
+
 pub async fn sync_fallback(
     State(state): State<Arc<AppState>>,
     req: Request,

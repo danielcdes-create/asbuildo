@@ -263,6 +263,13 @@ let wakeLockSentinel = null;
  */
 export async function requestWakeLock() {
   try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof (/** @type {any} */ (window).__ASBUILDO_ANDROID__?.setKeepScreenOn) === 'function'
+    ) {
+      /** @type {any} */ (window).__ASBUILDO_ANDROID__.setKeepScreenOn(true);
+      return { ok: true, active: true };
+    }
     if (typeof navigator === 'undefined' || !navigator.wakeLock?.request) {
       return { ok: false, active: false, error: 'unsupported' };
     }
@@ -287,6 +294,12 @@ export async function requestWakeLock() {
  */
 export async function releaseWakeLock() {
   try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof (/** @type {any} */ (window).__ASBUILDO_ANDROID__?.setKeepScreenOn) === 'function'
+    ) {
+      /** @type {any} */ (window).__ASBUILDO_ANDROID__.setKeepScreenOn(false);
+    }
     if (wakeLockSentinel) {
       await wakeLockSentinel.release();
       wakeLockSentinel = null;

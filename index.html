@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.0.3</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.1</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -459,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.0.3</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.1</p>
         </section>
       </section>
 
@@ -3092,7 +3092,77 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.0.3</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.1</p>
+
+        <section
+          id="settings-native-ota"
+          class="settings-native-ota"
+          aria-labelledby="native-ota-heading"
+          style="margin-bottom: 1.25rem"
+        >
+          <div class="heading-with-info">
+            <h3 id="native-ota-heading">Aplicativo nativo e atualização OTA</h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-native-ota"
+              aria-label="Ajuda: Aplicativo nativo e atualização OTA"
+            >
+              i
+            </button>
+          </div>
+          <div id="info-native-ota" class="info-tip-panel help-rule hidden" hidden>
+            Execução nativa em janela própria no Windows (<code>.exe</code>) e aplicativo nativo
+            instalável no Android (<code>.apk</code> assinado), com persistência atômica, BLE nativo
+            da trena Mileseey D9 Pro em Rust (zero Chrome) e atualização OTA verificada por SHA-256
+            via Tailscale na VPS.
+          </div>
+          <p id="native-runtime-badge" class="help-rule" role="status">
+            Modo de execução: verificando ambiente…
+          </p>
+          <div id="native-server-url-wrap" class="hidden" hidden style="margin-top: 0.5rem">
+            <label for="cfg-native-server-url">Servidor Tailscale / VPS (Sync, IA e OTA)</label>
+            <input
+              id="cfg-native-server-url"
+              type="url"
+              autocomplete="off"
+              placeholder="https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net"
+            />
+          </div>
+          <div
+            class="session-file-bar"
+            style="margin-top: 0.5rem; flex-wrap: wrap; gap: 0.4rem"
+          >
+            <button type="button" class="secondary hidden" id="btn-native-save-url" hidden>
+              Salvar servidor
+            </button>
+            <button type="button" class="secondary hidden" id="btn-native-fullscreen" hidden>
+              Alternar tela cheia (F11)
+            </button>
+            <button type="button" class="secondary" id="btn-ota-check">
+              Verificar atualização OTA
+            </button>
+            <button type="button" class="hidden" id="btn-ota-install" hidden>
+              Baixar e instalar APK verificado
+            </button>
+            <a
+              id="link-download-apk"
+              class="btn-like secondary"
+              href="/apk"
+              download="asbuildo.apk"
+              >Baixar APK Android</a
+            >
+            <a
+              id="link-download-exe"
+              class="btn-like secondary"
+              href="/exe"
+              download="asbuildo-windows-x64.exe"
+              >Baixar Windows .exe</a
+            >
+          </div>
+          <p id="native-ota-status" class="help-rule" role="status"></p>
+        </section>
 
         <h3 data-i18n="settings.measurement">Padrões de medição</h3>
         <div class="heading-with-info">
@@ -3920,7 +3990,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.0.3</footer>
+    <footer class="app-footer">Asbuildo v2.1.1</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

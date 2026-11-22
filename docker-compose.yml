@@ -17,3 +17,4 @@ services:
     volumes:
       - ./data:/app/.asbuildo-data
       - ./tools/tuya-recon/.env:/app/tools/tuya-recon/.env:ro
+      - ./apk:/app/apk:ro

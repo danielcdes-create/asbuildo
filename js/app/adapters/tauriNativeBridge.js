@@ -1,0 +1,797 @@
+// @ts-check
+/**
+ * Ponte nativa Tauri v2 (Windows .exe + Android .apk) apoiada em `asbuildo-core` (Rust).
+ * Zero dependência de Chrome, abas, barra de endereço ou Web Bluetooth.
+ */
+
+import {
+  loadTuyaBleCredentials,
+  normalizeTuyaBleCredentials,
+  saveTuyaBleCredentials,
+} from '../../domain/privacy.js';
+
+/**
+ * @returns {any | null}
+ */
+function getTauriGlobal() {
+  if (typeof window === 'undefined') return null;
+  const w = /** @type {any} */ (window);
+  return w.__TAURI__?.core?.invoke ? w.__TAURI__ : null;
+}
+
+/**
+ * @returns {any | null}
+ */
+function getAndroidBridge() {
+  if (typeof window === 'undefined') return null;
+  const w = /** @type {any} */ (window);
+  return w.__ASBUILDO_ANDROID__ || null;
+}
+
+export function isTauriNativeRuntime() {
+  return Boolean(getTauriGlobal());
+}
+
+export function isAndroidNativeApk() {
+  return Boolean(getTauriGlobal() && getAndroidBridge());
+}
+
+/** @type {Set<(kind: string, payload: any) => void>} */
+const androidEventListeners = new Set();
+let androidGlobalBridgeInstalled = false;
+
+function ensureAndroidGlobalEventRouter() {
+  if (androidGlobalBridgeInstalled || typeof window === 'undefined') return;
+  androidGlobalBridgeInstalled = true;
+  /** @type {any} */ (window).__ASBUILDO_ON_ANDROID_EVENT__ = (kind, payload) => {
+    if (kind === 'safe-insets' && payload) {
+      applyAndroidSafeInsets(payload);
+    }
+    for (const fn of androidEventListeners) {
+      try {
+        fn(kind, payload);
+      } catch {
+        /* listeners independentes */
+      }
+    }
+  };
+}
+
+/**
+ * Converte insets físicos da janela Android (cutout da câmera + barras visíveis)
+ * para pixels CSS e injeta em `:root` (`--native-safe-*`).
+ * @param {{ topPx?: number, bottomPx?: number, leftPx?: number, rightPx?: number, density?: number }} insets
+ */
+export function applyAndroidSafeInsets(insets) {
+  if (!insets || typeof document === 'undefined' || !document.documentElement) return null;
+  const dpr =
+    (typeof window !== 'undefined' && Number(window.devicePixelRatio) > 0
+      ? Number(window.devicePixelRatio)
+      : Number(insets.density)) || 1;
+  const top = Math.max(0, Math.ceil((Number(insets.topPx) || 0) / dpr));
+  const bottom = Math.max(0, Math.ceil((Number(insets.bottomPx) || 0) / dpr));
+  const left = Math.max(0, Math.ceil((Number(insets.leftPx) || 0) / dpr));
+  const right = Math.max(0, Math.ceil((Number(insets.rightPx) || 0) / dpr));
+  const style = document.documentElement.style;
+  style.setProperty('--native-safe-top', `${top}px`);
+  style.setProperty('--native-safe-bottom', `${bottom}px`);
+  style.setProperty('--native-safe-left', `${left}px`);
+  style.setProperty('--native-safe-right', `${right}px`);
+  return { top, bottom, left, right };
+}
+
+/**
+ * Sincroniza imediatamente o modo tela cheia imersiva e os insets de recorte (ex.: S23 Ultra) no Android.
+ */
+export function syncAndroidSafeInsets() {
+  const android = getAndroidBridge();
+  if (!android) return null;
+  try {
+    if (typeof android.enforceFullscreen === 'function') {
+      android.enforceFullscreen();
+    }
+    if (typeof android.getSafeInsetsJson === 'function') {
+      const raw = android.getSafeInsetsJson();
+      if (raw) {
+        return applyAndroidSafeInsets(JSON.parse(raw));
+      }
+    }
+  } catch {
+    /* best-effort */
+  }
+  return null;
+}
+
+/**
+ * Alterna tela cheia nativa no Windows (.exe) ou reforça tela cheia imersiva no Android (.apk).
+ * @param {boolean} [force]
+ * @returns {Promise<boolean>}
+ */
+export async function tauriToggleFullscreen(force) {
+  const android = getAndroidBridge();
+  if (android && typeof android.enforceFullscreen === 'function') {
+    syncAndroidSafeInsets();
+    return true;
+  }
+  if (isTauriNativeRuntime()) {
+    return Boolean(
+      await tauriInvoke('asbuildo_toggle_fullscreen', {
+        force: typeof force === 'boolean' ? force : null,
+      })
+    );
+  }
+  if (typeof document !== 'undefined' && document.fullscreenEnabled) {
+    if (document.fullscreenElement && force !== true) {
+      await document.exitFullscreen().catch(() => {});
+      return false;
+    }
+    if (!document.fullscreenElement && force !== false) {
+      await document.documentElement.requestFullscreen().catch(() => {});
+      return Boolean(document.fullscreenElement);
+    }
+  }
+  return false;
+}
+
+/**
+ * @param {string} cmd
+ * @param {Record<string, any>} [args]
+ * @returns {Promise<any>}
+ */
+export async function tauriInvoke(cmd, args = {}) {
+  const tauri = getTauriGlobal();
+  if (!tauri) throw new Error('Runtime Tauri nativo indisponível.');
+  return tauri.core.invoke(cmd, args);
+}
+
+/**
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function uint8ToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const sub = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...sub);
+  }
+  return btoa(binary);
+}
+
+/**
+ * @param {string} b64
+ * @returns {Uint8Array}
+ */
+export function base64ToUint8(b64) {
+  const bin = atob(b64 || '');
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+/**
+ * @param {Blob} blob
+ * @returns {Promise<string>}
+ */
+export async function blobToRawBase64(blob) {
+  const buf = await blob.arrayBuffer();
+  return uint8ToBase64(new Uint8Array(buf));
+}
+
+let storageBootstrapped = false;
+
+/**
+ * Hidrata `localStorage` a partir do `NativeLocalStore` em Rust (`AppLocalData/kv_store.json`)
+ * e instala espelhamento write-through atômico em todas as chaves `asbuildo*`.
+ */
+export async function bootstrapTauriNativeRuntime() {
+  if (!isTauriNativeRuntime() || storageBootstrapped) return;
+  storageBootstrapped = true;
+
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.dataset.nativeApp = 'true';
+    document.documentElement.dataset.nativePlatform = isAndroidNativeApk() ? 'android' : 'desktop';
+  }
+
+  ensureAndroidGlobalEventRouter();
+  syncAndroidSafeInsets();
+
+  if (typeof window !== 'undefined') {
+    if (isAndroidNativeApk()) {
+      window.addEventListener('resize', () => {
+        syncAndroidSafeInsets();
+      });
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            syncAndroidSafeInsets();
+          }
+        });
+      }
+    } else {
+      window.addEventListener('keydown', (ev) => {
+        if (ev.key === 'F11') {
+          ev.preventDefault();
+          void tauriToggleFullscreen().catch(() => {});
+        }
+      });
+    }
+  }
+
+  try {
+    const persisted = await tauriInvoke('asbuildo_storage_bootstrap');
+    if (persisted && typeof persisted === 'object' && typeof localStorage !== 'undefined') {
+      for (const [k, v] of Object.entries(persisted)) {
+        if (typeof v === 'string' && localStorage.getItem(k) === null) {
+          localStorage.setItem(k, v);
+        }
+      }
+      /** @type {Record<string, string>} */
+      const missingInRust = {};
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('asbuildo') && !(k in persisted)) {
+          const val = localStorage.getItem(k);
+          if (val !== null) missingInRust[k] = val;
+        }
+      }
+      if (Object.keys(missingInRust).length > 0) {
+        void tauriInvoke('asbuildo_storage_set_batch', { entries: missingInRust }).catch(() => {});
+      }
+    }
+  } catch {
+    /* Mantém operação local mesmo se o bootstrap falhar */
+  }
+
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    const proto = Object.getPrototypeOf(localStorage);
+    if (proto && !proto.__asbuildoTauriPatched) {
+      const origSet = proto.setItem;
+      const origRemove = proto.removeItem;
+      const origClear = proto.clear;
+
+      Object.defineProperty(proto, '__asbuildoTauriPatched', {
+        value: true,
+        enumerable: false,
+      });
+
+      proto.setItem = function patchedSetItem(key, value) {
+        const strKey = String(key);
+        const strVal = String(value);
+        origSet.call(this, strKey, strVal);
+        if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+          void tauriInvoke('asbuildo_storage_set', { key: strKey, value: strVal }).catch(() => {});
+        }
+      };
+
+      proto.removeItem = function patchedRemoveItem(key) {
+        const strKey = String(key);
+        origRemove.call(this, strKey);
+        if (this === window.localStorage && strKey.startsWith('asbuildo')) {
+          void tauriInvoke('asbuildo_storage_remove', { key: strKey }).catch(() => {});
+        }
+      };
+
+      proto.clear = function patchedClear() {
+        origClear.call(this);
+        if (this === window.localStorage) {
+          void tauriInvoke('asbuildo_storage_clear').catch(() => {});
+        }
+      };
+    }
+  }
+}
+
+/**
+ * @param {BodyInit | null | undefined} body
+ * @returns {Promise<string | null>}
+ */
+async function encodeFetchBodyBase64(body) {
+  if (body == null) return null;
+  if (typeof body === 'string') {
+    return uint8ToBase64(new TextEncoder().encode(body));
+  }
+  if (body instanceof Uint8Array) {
+    return uint8ToBase64(body);
+  }
+  if (body instanceof ArrayBuffer) {
+    return uint8ToBase64(new Uint8Array(body));
+  }
+  if (typeof Blob !== 'undefined' && body instanceof Blob) {
+    return blobToRawBase64(body);
+  }
+  return uint8ToBase64(new TextEncoder().encode(String(body)));
+}
+
+/**
+ * `fetch` nativo via `reqwest` (`rustls-tls`) no backend Rust do Tauri.
+ * Evita bloqueios de CORS / cookies `SameSite=Strict` e opera direto sobre a malha Tailscale.
+ *
+ * @param {RequestInfo | URL} input
+ * @param {RequestInit} [init]
+ * @returns {Promise<Response>}
+ */
+export async function tauriNativeFetch(input, init = {}) {
+  const urlStr =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : String(input?.url || '');
+
+  const isApiOrRemote =
+    urlStr.startsWith('/api/') ||
+    urlStr === '/apk' ||
+    urlStr === '/exe' ||
+    urlStr.startsWith('https://') ||
+    urlStr.startsWith('http://127.0.0.1') ||
+    urlStr.startsWith('http://localhost');
+
+  if (!isTauriNativeRuntime() || !isApiOrRemote) {
+    return globalThis.fetch(input, init);
+  }
+
+  if (init.signal?.aborted) {
+    throw new globalThis.DOMException('Requisição cancelada.', 'AbortError');
+  }
+
+  /** @type {Record<string, string>} */
+  const headers = {};
+  if (init.headers) {
+    const h = new Headers(init.headers);
+    h.forEach((v, k) => {
+      headers[k] = v;
+    });
+  }
+
+  const bodyBase64 = await encodeFetchBodyBase64(init.body);
+  const res = await tauriInvoke('asbuildo_http_request', {
+    request: {
+      url: urlStr,
+      method: init.method || 'GET',
+      headers,
+      bodyBase64,
+      timeoutMs: urlStr.includes('/api/ai/') ? 185000 : 65000,
+    },
+  });
+
+  const rawBytes = base64ToUint8(res.bodyBase64 || '');
+  const respHeaders = new Headers();
+  for (const [k, v] of Object.entries(res.headers || {})) {
+    if (typeof v === 'string') {
+      try {
+        respHeaders.set(k, v);
+      } catch {
+        /* ignora header restrito */
+      }
+    }
+  }
+  const status = Number(res.status) || 200;
+  const nullBodyStatus = status === 204 || status === 205 || status === 304;
+  const bodyBuffer = new ArrayBuffer(rawBytes.byteLength);
+  new Uint8Array(bodyBuffer).set(rawBytes);
+  return new Response(nullBodyStatus ? null : bodyBuffer, {
+    status,
+    headers: respHeaders,
+  });
+}
+
+/**
+ * Exporta um `Blob` usando o diálogo nativo do Windows (`rfd`) ou `MediaStore.Downloads` no Android.
+ * @param {Blob} blob
+ * @param {string} fileName
+ * @param {{ share?: boolean }} [opts]
+ * @returns {Promise<{ ok: boolean, cancelled?: boolean, path?: string, error?: string }>}
+ */
+export async function tauriExportBlob(blob, fileName, opts = {}) {
+  const b64 = await blobToRawBase64(blob);
+  const android = getAndroidBridge();
+  if (android && typeof android.saveToDownloads === 'function') {
+    const raw = android.saveToDownloads(
+      fileName,
+      blob.type || 'application/octet-stream',
+      b64,
+      Boolean(opts.share)
+    );
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { ok: true };
+    }
+  }
+  return tauriInvoke('asbuildo_export_file', {
+    fileName,
+    base64Data: b64,
+  });
+}
+
+/**
+ * Abre o relatório ilustrado HTML/SVG para impressão/PDF nativa (Android `PrintManager` ou janela dedicada Windows).
+ * @param {string} title
+ * @param {string} html
+ * @returns {Promise<{ ok: boolean, error?: string }>}
+ */
+export async function tauriPresentIllustratedReport(title, html) {
+  const android = getAndroidBridge();
+  if (android && typeof android.printHtmlReport === 'function') {
+    const raw = android.printHtmlReport(title, html);
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return { ok: true };
+    }
+  }
+  return tauriInvoke('asbuildo_open_report_window', { title, html });
+}
+
+/**
+ * Define wake-lock nativo no Android quando disponível.
+ * @param {boolean} enabled
+ */
+export function tauriSetKeepScreenOn(enabled) {
+  const android = getAndroidBridge();
+  if (android && typeof android.setKeepScreenOn === 'function') {
+    try {
+      android.setKeepScreenOn(Boolean(enabled));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Adaptador BLE nativo da trena Mileseey D9 Pro apoiado em `asbuildo-core::tuya_ble` (Rust).
+ * Preserva 100% do contrato de `createLaserAdapter` sem usar `navigator.bluetooth` do Chrome.
+ *
+ * @param {{ localStorage?: Storage | null }} [deps]
+ */
+export function createTauriNativeLaserAdapter(deps = {}) {
+  const storage = deps.localStorage;
+  const stateListeners = new Set();
+  const readingListeners = new Set();
+  /** @type {(() => void)[]} */
+  const disconnectListeners = [];
+
+  let cachedState = {
+    connected: false,
+    requestedLaserState: null,
+    observedLaserState: 'unknown',
+    unitRaw: null,
+    firmware: null,
+    protocol: null,
+    hardware: null,
+    connectionEpoch: null,
+    requiresReconnect: false,
+    acquisitionPhase: 'idle',
+    capabilities: {
+      receiveDistance: 'verified',
+      setLaserEmission: 'unverified',
+      triggerSingleMeasure: 'unverified',
+      remoteReference: 'unverified',
+      protocolProfileId: 'd9-tuya-v1',
+      evidenceId: null,
+      firmware: null,
+      protocol: null,
+      hardware: null,
+    },
+  };
+
+  let eventsWired = false;
+  /** @type {Map<string, { resolve: Function, reject: Function }>} */
+  const pendingAndroidConnects = new Map();
+
+  function publishState(next) {
+    if (next && typeof next === 'object') {
+      cachedState = { ...cachedState, ...next };
+    }
+    const snapshot = getPublicDeviceState();
+    for (const fn of stateListeners) {
+      try {
+        fn(snapshot);
+      } catch {
+        /* independentes */
+      }
+    }
+  }
+
+  function getPublicDeviceState() {
+    return {
+      requestedLaserState: cachedState.requestedLaserState ?? null,
+      observedLaserState: cachedState.observedLaserState ?? 'unknown',
+      unitRaw: cachedState.unitRaw ?? null,
+      firmware: cachedState.firmware ?? null,
+      protocol: cachedState.protocol ?? null,
+      hardware: cachedState.hardware ?? null,
+      connectionEpoch: cachedState.connectionEpoch ?? null,
+      requiresReconnect: Boolean(cachedState.requiresReconnect),
+      acquisitionPhase: cachedState.acquisitionPhase ?? 'idle',
+    };
+  }
+
+  function ensureNativeEventsWired() {
+    if (eventsWired) return;
+    const tauri = getTauriGlobal();
+    if (!tauri?.event?.listen) return;
+    eventsWired = true;
+
+    ensureAndroidGlobalEventRouter();
+    androidEventListeners.add((kind, payload) => {
+      if (kind === 'ble-connect-result' && payload?.callbackId) {
+        const waiter = pendingAndroidConnects.get(payload.callbackId);
+        if (waiter) {
+          pendingAndroidConnects.delete(payload.callbackId);
+          if (payload.ok) waiter.resolve(payload);
+          else waiter.reject(new Error(payload.error || 'Falha ao conectar BLE no Android.'));
+        }
+      } else if (kind === 'ble-notify' && payload?.base64) {
+        void tauriInvoke('asbuildo_ble_feed_raw_notify', {
+          base64Chunk: payload.base64,
+        }).catch(() => {});
+      } else if (kind === 'ble-disconnected') {
+        void tauriInvoke('asbuildo_ble_notify_raw_disconnected').catch(() => {});
+      }
+    });
+
+    void tauri.event.listen('asbuildo://ble-state', (ev) => {
+      if (ev?.payload) publishState(ev.payload);
+    });
+
+    void tauri.event.listen('asbuildo://ble-reading', (ev) => {
+      const reading = ev?.payload;
+      if (!reading?.ok) return;
+      for (const fn of readingListeners) {
+        try {
+          fn(reading);
+        } catch {
+          /* independentes */
+        }
+      }
+    });
+
+    void tauri.event.listen('asbuildo://ble-disconnected', () => {
+      publishState({
+        connected: false,
+        connectionEpoch: null,
+        acquisitionPhase: 'idle',
+      });
+      for (const fn of disconnectListeners.slice()) {
+        try {
+          fn();
+        } catch {
+          /* independentes */
+        }
+      }
+    });
+
+    void tauri.event.listen('asbuildo://android-ble-write', (ev) => {
+      const b64 = ev?.payload?.base64;
+      const android = getAndroidBridge();
+      if (b64 && android && typeof android.writeBleBase64 === 'function') {
+        android.writeBleBase64(b64);
+      }
+    });
+
+    void tauri.event.listen('asbuildo://android-ble-close', () => {
+      const android = getAndroidBridge();
+      if (android && typeof android.disconnectBle === 'function') {
+        android.disconnectBle();
+      }
+    });
+  }
+
+  /**
+   * @param {string} addressHint
+   */
+  function connectAndroidGattRadio(addressHint) {
+    const android = getAndroidBridge();
+    if (!android || typeof android.connectD9Ble !== 'function') {
+      return Promise.reject(new Error('Ponte BLE Android indisponível.'));
+    }
+    const callbackId = `ble_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    return new Promise((resolve, reject) => {
+      pendingAndroidConnects.set(callbackId, { resolve, reject });
+      android.connectD9Ble(callbackId, String(addressHint || ''));
+    });
+  }
+
+  return {
+    isAvailable: () => true,
+
+    async resolveCredentials() {
+      const local = loadTuyaBleCredentials(storage);
+      if (local) {
+        void tauriInvoke('asbuildo_ble_save_credentials', { credentials: local }).catch(() => {});
+        return local;
+      }
+      try {
+        const resolved = await tauriInvoke('asbuildo_ble_resolve_credentials');
+        const norm = normalizeTuyaBleCredentials(resolved);
+        if (norm) {
+          saveTuyaBleCredentials(norm, storage);
+          return norm;
+        }
+      } catch {
+        /* fallback manual */
+      }
+      return null;
+    },
+
+    isConnected: () => Boolean(cachedState.connected),
+
+    subscribeDeviceState(fn) {
+      ensureNativeEventsWired();
+      stateListeners.add(fn);
+      fn(getPublicDeviceState());
+      return () => stateListeners.delete(fn);
+    },
+
+    subscribeReadingEvents(fn) {
+      return this.subscribeMeasures(fn);
+    },
+
+    getCapabilities: () => ({ ...(cachedState.capabilities || {}) }),
+
+    getDeviceState: getPublicDeviceState,
+
+    async setLaserEmission() {
+      throw new Error('Controle de emissão aguarda ensaio físico documentado.');
+    },
+
+    /** @param {{ operationId?: string, signal?: AbortSignal }} [options] */
+    async triggerSingleMeasure({ operationId, signal } = {}) {
+      ensureNativeEventsWired();
+      if (signal?.aborted) throw new Error('Aquisição cancelada.');
+      const onAbort = () => {
+        void tauriInvoke('asbuildo_ble_cancel_acquisition').catch(() => {});
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        return await tauriInvoke('asbuildo_ble_trigger_single_measure', {
+          operationId: String(operationId || ''),
+        });
+      } finally {
+        signal?.removeEventListener('abort', onAbort);
+      }
+    },
+
+    cancelAcquisition() {
+      void tauriInvoke('asbuildo_ble_cancel_acquisition').catch(() => {});
+      publishState({ requiresReconnect: true, acquisitionPhase: 'idle' });
+      return { cancelled: true, physicalStopConfirmed: false };
+    },
+
+    onDisconnected(fn) {
+      ensureNativeEventsWired();
+      disconnectListeners.push(fn);
+      return () => {
+        const idx = disconnectListeners.indexOf(fn);
+        if (idx >= 0) disconnectListeners.splice(idx, 1);
+      };
+    },
+
+    async disconnect() {
+      const android = getAndroidBridge();
+      if (android && typeof android.disconnectBle === 'function') {
+        try {
+          android.disconnectBle();
+        } catch {
+          /* best-effort */
+        }
+      }
+      await tauriInvoke('asbuildo_ble_disconnect').catch(() => {});
+      publishState({
+        connected: false,
+        connectionEpoch: null,
+        acquisitionPhase: 'idle',
+      });
+    },
+
+    /** @param {import('../../domain/privacy.js').TuyaBleCredentials} creds */
+    async connect(creds) {
+      ensureNativeEventsWired();
+      const normalized = normalizeTuyaBleCredentials(creds);
+      if (!normalized) throw new Error('Credenciais Tuya BLE incompletas.');
+      await tauriInvoke('asbuildo_ble_save_credentials', { credentials: normalized }).catch(
+        () => {}
+      );
+
+      let androidReady = false;
+      if (isAndroidNativeApk()) {
+        await connectAndroidGattRadio(/** @type {any} */ (creds)?.address || '');
+        androidReady = true;
+      }
+
+      const state = await tauriInvoke('asbuildo_ble_connect', {
+        credentials: {
+          ...normalized,
+          address: String(/** @type {any} */ (creds)?.address || ''),
+          configured: true,
+        },
+        androidBridgeReady: androidReady,
+      });
+      publishState(state);
+      return state;
+    },
+
+    subscribeMeasures(fn) {
+      ensureNativeEventsWired();
+      if (!cachedState.connected) throw new Error('Trena não conectada.');
+      readingListeners.add(fn);
+      return () => readingListeners.delete(fn);
+    },
+
+    async readSingleMeasure(opts = {}) {
+      const timeoutMs = opts.timeoutMs ?? 60000;
+      return new Promise((resolve, reject) => {
+        let unsub = () => {};
+        const timer = setTimeout(() => {
+          unsub();
+          reject(new Error('Tempo esgotado aguardando leitura da trena D9 Pro.'));
+        }, timeoutMs);
+        unsub = this.subscribeMeasures((reading) => {
+          clearTimeout(timer);
+          unsub();
+          resolve(reading);
+        });
+      });
+    },
+  };
+}
+
+export async function tauriGetRuntimeInfo() {
+  if (!isTauriNativeRuntime()) return null;
+  return tauriInvoke('asbuildo_runtime_info');
+}
+
+export async function tauriGetNativeConfig() {
+  if (!isTauriNativeRuntime()) return null;
+  return tauriInvoke('asbuildo_get_native_config');
+}
+
+/**
+ * @param {string} serverUrl
+ * @param {string} [syncToken]
+ */
+export async function tauriSaveNativeConfig(serverUrl, syncToken) {
+  return tauriInvoke('asbuildo_set_native_config', {
+    serverUrl,
+    syncToken: syncToken !== undefined ? syncToken : null,
+  });
+}
+
+export async function tauriCheckOtaUpdate() {
+  if (!isTauriNativeRuntime()) {
+    const res = await fetch('/api/apk/info', { cache: 'no-store' });
+    if (!res.ok) return { ok: false, available: false, updateAvailable: false };
+    const info = await res.json();
+    return {
+      ok: true,
+      available: true,
+      updateAvailable: false,
+      remoteVersionName: info.version_name,
+      remoteVersionCode: info.version_code,
+      sizeBytes: info.size_bytes,
+      sha256: info.sha256,
+    };
+  }
+  return tauriInvoke('asbuildo_ota_check');
+}
+
+export async function tauriDownloadAndInstallOtaApk() {
+  const staged = await tauriInvoke('asbuildo_ota_stage_apk');
+  const android = getAndroidBridge();
+  if (android && typeof android.installStagedOtaApk === 'function') {
+    const raw = android.installStagedOtaApk(staged.fileName);
+    const parsed = JSON.parse(raw);
+    return { ...parsed, staged };
+  }
+  return {
+    ok: true,
+    staged,
+    desktopSaved: true,
+  };
+}

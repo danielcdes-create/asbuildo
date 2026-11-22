@@ -4,6 +4,7 @@ import { dimensionPresentation } from '../../domain/photoDimensions.js';
 import { linearDimensionGeometry } from '../../domain/photoDimensionGeometry.js';
 import { buildSessionFile } from '../../domain/sessionFile.js';
 import { blobToDataUrl } from './measurementMediaAdapter.js';
+import { isTauriNativeRuntime, tauriExportBlob } from './tauriNativeBridge.js';
 
 export async function buildMeasurementPhotoBackup(session, media) {
   const assets = [];
@@ -18,6 +19,10 @@ export async function buildMeasurementPhotoBackup(session, media) {
   return { ...buildSessionFile(session, { includePhoto: true }), measurementMediaAssets: assets };
 }
 export function downloadMeasurementBlob(blob, name) {
+  if (isTauriNativeRuntime()) {
+    void tauriExportBlob(blob, name, { share: false }).catch(() => {});
+    return;
+  }
   const url = URL.createObjectURL(blob),
     a = document.createElement('a');
   a.href = url;

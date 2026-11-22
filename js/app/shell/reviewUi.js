@@ -6,6 +6,11 @@ import {
   blobToDataUrl,
 } from '../adapters/measurementMediaAdapter.js';
 import { compressPhotoDataUrl } from '../../domain/photo.js';
+import {
+  isTauriNativeRuntime,
+  tauriExportBlob,
+  tauriPresentIllustratedReport,
+} from '../adapters/tauriNativeBridge.js';
 /**
  * Revisão: checklist, auditoria, export, inclinações.
  */
@@ -318,9 +323,14 @@ export function createReviewUi(api) {
     const session = api.syncEnsure();
     const text = buildSurveyPackText(session, measureStepsForSession(session));
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const fileName = `asbuildo-levantamento-${session.roomName || session.id}-v${session.surveyRevision || 1}.txt`;
+    if (isTauriNativeRuntime()) {
+      void tauriExportBlob(blob, fileName).catch(() => {});
+      return;
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `asbuildo-levantamento-${session.roomName || session.id}-v${session.surveyRevision || 1}.txt`;
+    a.download = fileName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
@@ -513,7 +523,8 @@ export function createReviewUi(api) {
       const startWipe = store.getState().wipeEpoch || 0;
       const isStillValid = () =>
         getSession().id === originId && (store.getState().wipeEpoch || 0) === startWipe;
-      const win = window.open('', '_blank');
+      const nativeRuntime = isTauriNativeRuntime();
+      const win = nativeRuntime ? null : window.open('', '_blank');
       const closeWinSafely = () => {
         try {
           if (win && !win.closed) win.close();
@@ -590,6 +601,22 @@ export function createReviewUi(api) {
         includeInstallSheets,
         signature,
       });
+      if (nativeRuntime) {
+        await tauriPresentIllustratedReport(
+          `Asbuildo — ${session.roomName || session.id || 'Relatório'}`,
+          html
+        );
+        if (msg && isStillValid()) {
+          msg.className = 'alert success';
+          msg.textContent = uiText(
+            'Relatório ilustrado aberto na impressão / PDF nativa.',
+            'Illustrated report opened in native print / PDF.',
+            loc()
+          );
+          msg.classList.remove('hidden');
+        }
+        return;
+      }
       if (!win || win.closed) {
         downloadHtmlFallback(html);
         return;

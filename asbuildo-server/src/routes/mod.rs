@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod ota;
 pub mod static_pwa;
 pub mod sync;
 
@@ -39,6 +40,7 @@ pub struct AppState {
     pub config: AppConfig,
     pub session_token: String,
     pub sync_store: Option<SyncBackend>,
+    pub ota_dir: Option<std::path::PathBuf>,
     pub xai_client: XaiClient,
     pub photo_jobs: MeasurementPhotoJobs,
     pub ai_gate: Arc<AiConcurrencyGate>,
@@ -52,6 +54,7 @@ pub struct AppState {
 pub struct AppStateOptions {
     pub session_token: Option<String>,
     pub sync_store: Option<SyncBackend>,
+    pub ota_dir: Option<std::path::PathBuf>,
     pub xai_client: Option<XaiClient>,
     pub photo_jobs: Option<MeasurementPhotoJobs>,
     pub max_concurrent: usize,
@@ -67,6 +70,7 @@ impl Default for AppStateOptions {
         Self {
             session_token: None,
             sync_store: None,
+            ota_dir: None,
             xai_client: None,
             photo_jobs: None,
             max_concurrent: AI_MAX_CONCURRENT_DEFAULT,
@@ -102,6 +106,7 @@ impl AppState {
             config,
             session_token,
             sync_store: opts.sync_store,
+            ota_dir: opts.ota_dir,
             xai_client,
             photo_jobs,
             ai_gate,
@@ -345,8 +350,20 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/health", any(handle_health))
         .route("/api/session", any(handle_session))
         .route("/api/tuya-ble/credentials", any(handle_tuya_credentials))
+        // OTA Distribution (Android APK + Windows EXE)
+        .route("/api/apk/info", any(ota::get_apk_info))
+        .route("/api/v1/apk/info", any(ota::get_apk_info))
+        .route("/apk", any(ota::download_apk))
+        .route("/asbuildo.apk", any(ota::download_apk))
+        .route("/api/exe/info", any(ota::get_exe_info))
+        .route("/exe", any(ota::download_exe))
+        .route("/asbuildo.exe", any(ota::download_exe))
         // Sync API
         .route("/api/sync/status", get(sync::get_sync_status))
+        .route(
+            "/api/sync/tuya-ble-credentials",
+            any(sync::get_sync_tuya_credentials),
+        )
         .route("/api/sync/library", get(sync::get_sync_library))
         .route("/api/sync/snapshots", get(sync::get_sync_snapshots))
         .route(

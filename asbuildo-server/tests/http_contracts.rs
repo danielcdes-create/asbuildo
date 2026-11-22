@@ -467,3 +467,115 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
     let out_bytes = bin_res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(out_bytes.as_ref(), png_bytes.as_slice());
 }
+
+#[tokio::test]
+async fn ota_apk_and_exe_routes_verify_sha256_and_block_tampered_binaries() {
+    let dir = tempdir().unwrap();
+    let ota_dir = dir.path().join("ota");
+    std::fs::create_dir_all(&ota_dir).unwrap();
+
+    let cfg = test_config(
+        dir.path().to_path_buf(),
+        "sync_secret_token_1234567890",
+        false,
+    );
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            ota_dir: Some(ota_dir.clone()),
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state);
+
+    // 1. Before publishing OTA artifacts -> 404
+    let (s404, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/apk/info")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(s404, StatusCode::NOT_FOUND);
+
+    // 2. Publish verified APK + apk-info.json -> 200 OK on /api/apk/info, /api/v1/apk/info, and /apk
+    let apk_bytes = b"PK\x03\x04asbuildo-tauri-android-arm64-apk";
+    let apk_sha = asbuildo_core::ota::sha256_hex_lower(apk_bytes);
+    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), apk_bytes).unwrap();
+    std::fs::write(
+        ota_dir.join("apk-info.json"),
+        json!({
+            "version_code": 20100,
+            "version_name": "2.1.0",
+            "size_bytes": apk_bytes.len(),
+            "sha256": apk_sha,
+            "signer_sha256": "11223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF",
+            "download_path": "/apk"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let (info_status, info_json) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/v1/apk/info")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(info_status, StatusCode::OK);
+    assert_eq!(info_json["version_code"], 20100);
+    assert_eq!(info_json["sha256"], apk_sha);
+    assert_eq!(info_json["sha256_checksum"], apk_sha);
+
+    let dl_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/apk")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dl_res.status(), StatusCode::OK);
+    assert_eq!(
+        dl_res.headers().get(header::CONTENT_TYPE).unwrap(),
+        "application/vnd.android.package-archive"
+    );
+    let dl_bytes = dl_res.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(dl_bytes.as_ref(), apk_bytes);
+
+    // 3. Tamper APK bytes -> 503 SERVICE_UNAVAILABLE
+    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), b"PK\x03\x04corrupted").unwrap();
+    let (tamper_status, _) = read_json(
+        app.oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/apk")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(tamper_status, StatusCode::SERVICE_UNAVAILABLE);
+}

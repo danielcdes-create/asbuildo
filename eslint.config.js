@@ -84,7 +84,14 @@ const swGlobals = {
 
 export default [
   {
-    ignores: ['node_modules/**', '**/sw-precache.js', 'coverage/**', 'test/fixtures/**'],
+    ignores: [
+      'node_modules/**',
+      '**/sw-precache.js',
+      'coverage/**',
+      'test/fixtures/**',
+      'dist-tauri/**',
+      'src-tauri/**',
+    ],
   },
   {
     files: ['sw.js'],

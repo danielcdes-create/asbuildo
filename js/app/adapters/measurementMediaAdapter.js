@@ -2,6 +2,12 @@
 import { inspectImageDataUrl } from '../../domain/mediaPolicy.js';
 import { isPhotoId, MAX_MEASUREMENT_IMAGE_BYTES } from '../../domain/measurementPhotos.js';
 import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/sessionSync.js';
+import {
+  base64ToUint8,
+  blobToRawBase64,
+  isTauriNativeRuntime,
+  tauriInvoke,
+} from './tauriNativeBridge.js';
 
 export async function sha256Bytes(bytes) {
   return Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes)), (b) =>
@@ -65,6 +71,9 @@ export function getDefaultMeasurementMediaAdapter(indexedDB = globalThis.indexed
 }
 
 export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) {
+  const mirrorNative = Boolean(
+    indexedDB && indexedDB === globalThis.indexedDB && isTauriNativeRuntime()
+  );
   function assertWritableNamespace(sessionId) {
     const state = checkSessionDeletionState();
     if (!state.ok) throw new Error(state.error);
@@ -124,17 +133,68 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
     return [sessionId, id];
   }
   return {
-    getSyncBase(sessionId) {
-      return operation('syncBases', 'readonly', (s) => s.get(key(sessionId, 'accepted')));
+    async getSyncBase(sessionId) {
+      const idbVal = await operation('syncBases', 'readonly', (s) =>
+        s.get(key(sessionId, 'accepted'))
+      );
+      if (idbVal || !mirrorNative) return idbVal;
+      try {
+        const rustVal = await tauriInvoke('asbuildo_media_get_sync_base', { sessionId });
+        if (rustVal?.session) {
+          return {
+            sessionId,
+            id: 'accepted',
+            session: rustVal.session,
+            serverRevision: rustVal.serverRevision,
+          };
+        }
+      } catch {
+        /* fallback */
+      }
+      return undefined;
     },
-    putSyncBase(sessionId, session, serverRevision) {
+    async putSyncBase(sessionId, session, serverRevision) {
       assertWritableNamespace(sessionId);
-      return operation('syncBases', 'readwrite', (s) =>
+      const res = await operation('syncBases', 'readwrite', (s) =>
         s.put({ sessionId, id: 'accepted', session, serverRevision })
       );
+      if (mirrorNative) {
+        void tauriInvoke('asbuildo_media_put_sync_base', {
+          sessionId,
+          session,
+          serverRevision,
+        }).catch(() => {});
+      }
+      return res;
     },
-    getAsset(sessionId, id) {
-      return operation('assets', 'readonly', (s) => s.get(key(sessionId, id)));
+    async getAsset(sessionId, id) {
+      const found = await operation('assets', 'readonly', (s) => s.get(key(sessionId, id)));
+      if (found || !mirrorNative) return found;
+      try {
+        const payload = await tauriInvoke('asbuildo_media_get_asset', {
+          sessionId,
+          assetId: id,
+        });
+        if (payload?.base64Bytes && payload?.meta) {
+          const bytes = base64ToUint8(payload.base64Bytes);
+          const buf = new ArrayBuffer(bytes.byteLength);
+          new Uint8Array(buf).set(bytes);
+          const blob = new Blob([buf], { type: payload.meta.mimeType });
+          return {
+            sessionId,
+            id,
+            blob,
+            mime: payload.meta.mimeType,
+            width: payload.meta.width,
+            height: payload.meta.height,
+            byteLength: payload.meta.byteLength,
+            sha256: payload.meta.sha256,
+          };
+        }
+      } catch {
+        /* fallback */
+      }
+      return undefined;
     },
     async putLegacyAsset(sessionId, id, blob, sha256) {
       assertWritableNamespace(sessionId);
@@ -143,9 +203,22 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
         throw new Error('ID do original deve corresponder ao hash imutável.');
       if ((await sha256Bytes(await blob.arrayBuffer())) !== sha256)
         throw new Error('Hash do original divergente.');
-      return operation('assets', 'readwrite', (store) =>
+      const res = await operation('assets', 'readwrite', (store) =>
         store.put({ sessionId, id, blob, sha256, mime: blob.type, byteLength: blob.size })
       );
+      if (mirrorNative) {
+        void blobToRawBase64(blob)
+          .then((base64Bytes) =>
+            tauriInvoke('asbuildo_media_put_asset', {
+              sessionId,
+              assetId: id,
+              mimeType: blob.type,
+              base64Bytes,
+            })
+          )
+          .catch(() => {});
+      }
+      return res;
     },
     async putAsset(sessionId, metadata, blob) {
       assertWritableNamespace(sessionId);
@@ -170,6 +243,18 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
           store.put({ ...metadata, sessionId, blob });
         };
       });
+      if (mirrorNative) {
+        void blobToRawBase64(blob)
+          .then((base64Bytes) =>
+            tauriInvoke('asbuildo_media_put_asset', {
+              sessionId,
+              assetId: metadata.id,
+              mimeType: metadata.mime || blob.type,
+              base64Bytes,
+            })
+          )
+          .catch(() => {});
+      }
     },
     putJournal(journal) {
       assertWritableNamespace(journal.sessionId);

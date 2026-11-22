@@ -66,7 +66,23 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Usar no celular (campo)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.1`)
+
+Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
+
+- **Windows Nativo (`.exe` · `x86_64`)**: `artifacts/asbuildo-windows-x64.exe` — janela própria em **Full Screen** (alternância via **`F11`** ou botão em `⚙ Ajustes`), persistência atômica local em Rust (`NativeLocalStore`), BLE GATT nativo via **WinRT (`windows 0.58`)** para a trena Mileseey D9 Pro (`0x1910` / `0x2B10` / `0x2B11`), diálogo nativo `rfd` para exportação e janela dedicada de impressão do relatório ilustrado.
+- **Android Nativo (`.apk` assinado · `arm64-v8a`, `compileSdk/targetSdk 36`)**: `artifacts/asbuildo-arm64.apk` — **Full Screen imersivo real** (`WindowInsetsControllerCompat` ocultando barra de status/relógio/bateria e barra inferior com gesto transitório), injeção em tempo real dos insets físicos do recorte de câmera (ex.: Samsung Galaxy S23 Ultra / One UI 9) em `--native-safe-*`, redimensionamento automático sobre o teclado (`IME`), scanner/GATT BLE nativo (`BluetoothLeScanner` + fila serializada `BluetoothGatt`), `PrintManager` PDF A4, `MediaStore.Downloads` e instalador OTA interno via `FileProvider`.
+- **Distribuição OTA Verificada por SHA-256 na VPS (`asbuildo-server`)**: rotas `/api/apk/info`, `/api/v1/apk/info`, `/apk`, `/api/exe/info` e `/exe` validam tamanho exato e hash SHA-256 em disco antes de servir os binários; `/api/sync/tuya-ble-credentials` entrega as credenciais da trena somente a pares autenticados na malha Tailscale ou via `X-Asbuildo-Sync-Token`.
+
+```powershell
+# Compilar Windows .exe nativo + manifesto SHA-256
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+
+# Compilar e assinar Android .apk (arm64-v8a) + verificação aapt/apksigner + manifesto SHA-256
+powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1
+```
+
+### Usar no celular via navegador / PWA (alternativa sem APK)
 
 **Ritual de obra (PC, tablet e celular):** uma vez na oficina — atalho **Asbuildo** no PC, WebAPK na URL Tailscale, token de sync colado uma vez. Toda visita: kit + atalho + ícone. Detalhe: [docs/GUIA-DE-CAMPO.md §2](docs/GUIA-DE-CAMPO.md).
 
@@ -240,16 +256,17 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml          # Workspace Rust v2.0.0 (LTO + strip)
-├── crates/asbuildo-core/ # Crate de domínio puro Rust (sessão, geometria, perfis, mídia, IA)
-├── asbuildo-server/    # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, xAI, fotos, PWA)
-├── index.html          # HTML único da SPA / PWA offline-first
-├── js/app.js           # Composition root (~44 linhas)
-├── js/app/              # store · adapters (storage/rede/arquivo) · controllers · shell (DOM + hashRouter)
+├── Cargo.toml            # Workspace Rust v2.1.1 (LTO + strip)
+├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
+├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
+├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
+├── index.html            # HTML único da SPA / Shell nativo e PWA offline-first
+├── js/app.js             # Composition root (~89 linhas)
+├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
 ├── js/ui/                # 32 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
 ├── js/domain/            # 97 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
-├── scripts/              # gates de auditoria, build PWA, empacotador VPS e harness de testes
+├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```

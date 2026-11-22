@@ -1,4 +1,8 @@
 import { migrateLegacyMediaStorage } from './app/adapters/legacyMediaAdapter.js';
+import {
+  bootstrapTauriNativeRuntime,
+  isTauriNativeRuntime,
+} from './app/adapters/tauriNativeBridge.js';
 /**
  * Asbuildo — composition root (ARCH-01).
  * Intake → medidas guiadas → revisão / export SI.
@@ -24,6 +28,9 @@ function showMediaNotice(text, key = 'media-notice') {
 }
 
 async function wire() {
+  if (isTauriNativeRuntime()) {
+    await bootstrapTauriNativeRuntime();
+  }
   try {
     const result = await Promise.race([
       migrateLegacyMediaStorage(),
@@ -66,6 +73,7 @@ if (document.readyState === 'loading') {
  * de tentar automaticamente.
  */
 function enableImmersiveFullscreen() {
+  if (isTauriNativeRuntime()) return;
   const installed =
     window.matchMedia?.('(display-mode: standalone)').matches ||
     window.matchMedia?.('(display-mode: fullscreen)').matches;

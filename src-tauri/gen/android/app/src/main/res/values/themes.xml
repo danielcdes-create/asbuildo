@@ -1,0 +1,10 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme: Immersive Full Screen + Cutout support -->
+    <style name="Theme.asbuildo_tauri" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/asbuildo_bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="p">shortEdges</item>
+    </style>
+</resources>

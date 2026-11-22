@@ -5,6 +5,7 @@ import { proWallForMeasure } from '../../domain/proSequence.js';
 import { createFieldConfirmGuard } from '../controllers/fieldConfirmGuard.js';
 import { infoTipPair, wireInfoTips } from '../../ui/infoTips.js';
 import { confirmThen, promptDialog } from '../../ui/appModal.js';
+import { isTauriNativeRuntime } from '../adapters/tauriNativeBridge.js';
 /**
  * Guia de medidas: render da etapa + handlers DOM.
  */
@@ -1684,7 +1685,11 @@ export function createGuideHandlers(api) {
    * o próximo r1/r2/r3 vazio (também na etapa seguinte). Toque de novo pausa.
    */
   async function onLaserReadingDom() {
-    if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    if (
+      !isTauriNativeRuntime() &&
+      typeof window !== 'undefined' &&
+      window.isSecureContext === false
+    ) {
       showLaserMsg(LASER_INSECURE_MSG);
       return;
     }
@@ -1738,7 +1743,11 @@ export function createGuideHandlers(api) {
           );
           return;
         }
-        showLaserMsg('Conectando… aceite o pareamento no Chrome e deixe a trena ligada (LINK).');
+        showLaserMsg(
+          isTauriNativeRuntime()
+            ? 'Conectando via BLE nativo… deixe a trena D9 Pro ligada (ícone Bluetooth ativo).'
+            : 'Conectando… aceite o pareamento no Chrome e deixe a trena ligada (LINK).'
+        );
         await laser.connect(creds);
         if (!isCurrent()) return;
       }

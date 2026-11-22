@@ -3,6 +3,7 @@ import {
   downloadMeasurementBlob,
 } from './measurementPhotoExportAdapter.js';
 import { getDefaultMeasurementMediaAdapter } from './measurementMediaAdapter.js';
+import { isTauriNativeRuntime, tauriExportBlob } from './tauriNativeBridge.js';
 /**
  * Adaptador de ficheiros (import/export de sessão).
  */
@@ -69,6 +70,10 @@ export function createFileAdapter(deps = {}) {
       try {
         const text = serializeLibraryBackup(sessions, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+        if (!deps.document && isTauriNativeRuntime()) {
+          void tauriExportBlob(blob, libraryBackupFileName()).catch(() => {});
+          return { ok: true };
+        }
         const url = URL.createObjectURL(blob);
         const a = doc.createElement('a');
         a.href = url;
@@ -105,6 +110,10 @@ export function createFileAdapter(deps = {}) {
       try {
         const text = serializeSessionFile(session, opts);
         const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+        if (!deps.document && isTauriNativeRuntime()) {
+          void tauriExportBlob(blob, sessionFileName(session)).catch(() => {});
+          return { ok: true };
+        }
         const url = URL.createObjectURL(blob);
         const a = doc.createElement('a');
         a.href = url;

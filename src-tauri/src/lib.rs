@@ -1,0 +1,481 @@
+pub mod ble_engine;
+pub mod http_bridge;
+#[cfg(target_os = "windows")]
+pub mod winrt_ble;
+
+use asbuildo_core::{
+    local_store::{
+        NativeClientConfig, NativeLocalStore, StoredMediaAssetMeta, StoredMediaAssetPayload,
+    },
+    ota::version_code_from_semver,
+    tuya_ble::TuyaCredentials,
+    APP_VERSION,
+};
+use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
+use ble_engine::{BleDeviceStatePayload, NativeBleEngine};
+use http_bridge::{
+    NativeHttpBridge, NativeHttpRequest, NativeHttpResponse, OtaCheckResult, OtaStagedApk,
+};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, State};
+#[cfg(not(mobile))]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
+#[cfg(not(mobile))]
+use uuid::Uuid;
+
+pub struct TauriAppState {
+    pub store: Arc<NativeLocalStore>,
+    pub http: NativeHttpBridge,
+    pub ble: NativeBleEngine,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeInfo {
+    pub platform: &'static str,
+    pub arch: &'static str,
+    pub app_version: &'static str,
+    pub version_code: i64,
+    pub server_url: String,
+    pub sync_token_configured: bool,
+    pub ble_available: bool,
+    pub native_store_path: String,
+}
+
+#[tauri::command]
+fn asbuildo_runtime_info(state: State<'_, TauriAppState>) -> RuntimeInfo {
+    let cfg = state.store.load_config();
+    RuntimeInfo {
+        platform: std::env::consts::OS,
+        arch: std::env::consts::ARCH,
+        app_version: APP_VERSION,
+        version_code: version_code_from_semver(APP_VERSION),
+        server_url: cfg.server_url,
+        sync_token_configured: !cfg.sync_token.is_empty(),
+        ble_available: true,
+        native_store_path: state.store.root_path().to_string_lossy().to_string(),
+    }
+}
+
+#[tauri::command]
+fn asbuildo_storage_bootstrap(state: State<'_, TauriAppState>) -> BTreeMap<String, String> {
+    state.store.load_all_kv()
+}
+
+#[tauri::command]
+fn asbuildo_storage_set(
+    state: State<'_, TauriAppState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    state.store.set_kv(&key, &value)
+}
+
+#[tauri::command]
+fn asbuildo_storage_set_batch(
+    state: State<'_, TauriAppState>,
+    entries: BTreeMap<String, String>,
+) -> Result<(), String> {
+    state.store.set_kv_batch(entries)
+}
+
+#[tauri::command]
+fn asbuildo_storage_remove(state: State<'_, TauriAppState>, key: String) -> Result<(), String> {
+    state.store.remove_kv(&key)
+}
+
+#[tauri::command]
+fn asbuildo_storage_clear(state: State<'_, TauriAppState>) -> Result<(), String> {
+    state.store.clear_all_data()
+}
+
+#[tauri::command]
+fn asbuildo_media_put_asset(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+    asset_id: String,
+    mime_type: String,
+    base64_bytes: String,
+) -> Result<StoredMediaAssetMeta, String> {
+    state
+        .store
+        .put_media_asset(&session_id, &asset_id, &mime_type, &base64_bytes)
+}
+
+#[tauri::command]
+fn asbuildo_media_get_asset(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+    asset_id: String,
+) -> Result<Option<StoredMediaAssetPayload>, String> {
+    state.store.get_media_asset(&session_id, &asset_id)
+}
+
+#[tauri::command]
+fn asbuildo_media_delete_asset(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+    asset_id: String,
+) -> Result<(), String> {
+    state.store.delete_media_asset(&session_id, &asset_id)
+}
+
+#[tauri::command]
+fn asbuildo_media_delete_session_assets(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+) -> Result<(), String> {
+    state.store.delete_session_assets(&session_id)
+}
+
+#[tauri::command]
+fn asbuildo_media_put_sync_base(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+    session: Value,
+    server_revision: i64,
+) -> Result<(), String> {
+    state
+        .store
+        .put_sync_base(&session_id, &session, server_revision)
+}
+
+#[tauri::command]
+fn asbuildo_media_get_sync_base(
+    state: State<'_, TauriAppState>,
+    session_id: String,
+) -> Result<Option<Value>, String> {
+    state.store.get_sync_base(&session_id)
+}
+
+#[tauri::command]
+fn asbuildo_get_native_config(state: State<'_, TauriAppState>) -> NativeClientConfig {
+    let mut cfg = state.store.load_config();
+    // Não expõe local_key crua na leitura genérica de config de UI
+    if let Some(creds) = cfg.tuya_credentials.as_mut() {
+        creds.local_key = String::new();
+    }
+    cfg
+}
+
+#[tauri::command]
+fn asbuildo_set_native_config(
+    state: State<'_, TauriAppState>,
+    server_url: String,
+    sync_token: Option<String>,
+) -> Result<Value, String> {
+    let mut current = state.store.load_config();
+    current.server_url = server_url;
+    if let Some(tok) = sync_token {
+        current.sync_token = tok;
+    }
+    let saved = state.store.save_config(current)?;
+    Ok(json!({
+        "ok": true,
+        "serverUrl": saved.server_url,
+        "syncTokenConfigured": !saved.sync_token.is_empty(),
+    }))
+}
+
+#[tauri::command]
+async fn asbuildo_http_request(
+    state: State<'_, TauriAppState>,
+    request: NativeHttpRequest,
+) -> Result<NativeHttpResponse, String> {
+    state.http.execute(request).await
+}
+
+#[tauri::command]
+async fn asbuildo_ble_resolve_credentials(
+    state: State<'_, TauriAppState>,
+) -> Result<Option<TuyaCredentials>, String> {
+    Ok(state.http.resolve_tuya_credentials().await)
+}
+
+#[tauri::command]
+fn asbuildo_ble_save_credentials(
+    state: State<'_, TauriAppState>,
+    credentials: TuyaCredentials,
+) -> Result<Value, String> {
+    let valid = credentials
+        .normalize()
+        .ok_or_else(|| "Credenciais Tuya BLE inválidas.".to_string())?;
+    let mut cfg = state.store.load_config();
+    cfg.tuya_credentials = Some(valid);
+    state.store.save_config(cfg)?;
+    Ok(json!({ "ok": true }))
+}
+
+#[tauri::command]
+async fn asbuildo_ble_connect(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+    credentials: TuyaCredentials,
+    #[allow(unused_variables)] android_bridge_ready: Option<bool>,
+) -> Result<BleDeviceStatePayload, String> {
+    state
+        .ble
+        .connect_windows_or_prepare_android(app, credentials, android_bridge_ready.unwrap_or(false))
+        .await
+}
+
+#[tauri::command]
+async fn asbuildo_ble_disconnect(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+) -> Result<(), String> {
+    state.ble.disconnect(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn asbuildo_ble_get_state(
+    state: State<'_, TauriAppState>,
+) -> Result<BleDeviceStatePayload, String> {
+    Ok(state.ble.get_state().await)
+}
+
+#[tauri::command]
+async fn asbuildo_ble_trigger_single_measure(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+    operation_id: String,
+) -> Result<Value, String> {
+    state.ble.trigger_single_measure(&app, operation_id).await
+}
+
+#[tauri::command]
+async fn asbuildo_ble_cancel_acquisition(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+) -> Result<Value, String> {
+    Ok(state.ble.cancel_acquisition(&app).await)
+}
+
+#[tauri::command]
+async fn asbuildo_ble_feed_raw_notify(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+    base64_chunk: String,
+) -> Result<(), String> {
+    let bytes = B64_STD
+        .decode(base64_chunk.trim().as_bytes())
+        .map_err(|_| "Pacote BLE base64 inválido.".to_string())?;
+    state.ble.feed_incoming_bytes(&app, &bytes).await
+}
+
+#[tauri::command]
+async fn asbuildo_ble_notify_raw_disconnected(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+) -> Result<(), String> {
+    state.ble.handle_transport_disconnected(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn asbuildo_export_file(
+    app: AppHandle,
+    file_name: String,
+    base64_data: String,
+) -> Result<Value, String> {
+    let safe_name: String = file_name
+        .chars()
+        .map(|c| {
+            if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let safe_name = if safe_name.trim().is_empty() {
+        "asbuildo-export.dat".to_string()
+    } else {
+        safe_name
+    };
+
+    let bytes = B64_STD
+        .decode(base64_data.trim().as_bytes())
+        .map_err(|_| "Conteúdo de exportação base64 inválido.".to_string())?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = &app;
+        let picked = tokio::task::spawn_blocking(move || {
+            rfd::FileDialog::new().set_file_name(&safe_name).save_file()
+        })
+        .await
+        .map_err(|e| format!("Falha ao abrir diálogo Salvar do Windows: {e}"))?;
+
+        let Some(target) = picked else {
+            return Ok(json!({ "ok": false, "cancelled": true }));
+        };
+        fs::write(&target, &bytes)
+            .map_err(|e| format!("Falha ao gravar arquivo em {}: {e}", target.display()))?;
+        Ok(json!({
+            "ok": true,
+            "path": target.to_string_lossy().to_string(),
+        }))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let base_dir = app
+            .path()
+            .download_dir()
+            .or_else(|_| app.path().app_local_data_dir())
+            .map_err(|e| format!("Diretório de exportação indisponível: {e}"))?;
+        let _ = fs::create_dir_all(&base_dir);
+        let target = base_dir.join(&safe_name);
+        fs::write(&target, &bytes).map_err(|e| format!("Falha ao gravar arquivo: {e}"))?;
+        Ok(json!({
+            "ok": true,
+            "path": target.to_string_lossy().to_string(),
+        }))
+    }
+}
+
+#[tauri::command]
+async fn asbuildo_open_report_window(
+    app: AppHandle,
+    title: String,
+    html: String,
+) -> Result<Value, String> {
+    #[cfg(not(mobile))]
+    {
+        let dist_dir = app
+            .path()
+            .app_cache_dir()
+            .map_err(|e| format!("Cache indisponível: {e}"))?
+            .join("reports");
+        fs::create_dir_all(&dist_dir)
+            .map_err(|e| format!("Falha ao preparar pasta de relatórios: {e}"))?;
+        let report_file = dist_dir.join("relatorio-ativo.html");
+        fs::write(&report_file, html.as_bytes())
+            .map_err(|e| format!("Falha ao preparar relatório ilustrado: {e}"))?;
+
+        let label = format!("report-{}", Uuid::new_v4().simple());
+        let init_js = format!(
+            "document.open();document.write({});document.close();",
+            serde_json::to_string(&html).unwrap_or_else(|_| "\"\"".to_string())
+        );
+
+        WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
+            .title(if title.trim().is_empty() {
+                "Asbuildo — Relatório Ilustrado"
+            } else {
+                title.trim()
+            })
+            .inner_size(1120.0, 860.0)
+            .initialization_script(&init_js)
+            .build()
+            .map_err(|e| format!("Falha ao abrir janela nativa do relatório: {e}"))?;
+
+        Ok(json!({
+            "ok": true,
+            "path": report_file.to_string_lossy().to_string(),
+        }))
+    }
+
+    #[cfg(mobile)]
+    {
+        let _ = (&app, &title, &html);
+        Err("No Android use a ponte nativa PrintManager.".to_string())
+    }
+}
+
+#[tauri::command]
+async fn asbuildo_ota_check(state: State<'_, TauriAppState>) -> Result<OtaCheckResult, String> {
+    Ok(state.http.check_ota_update().await)
+}
+
+#[tauri::command]
+async fn asbuildo_ota_stage_apk(
+    app: AppHandle,
+    state: State<'_, TauriAppState>,
+) -> Result<OtaStagedApk, String> {
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("Diretório de cache Android indisponível: {e}"))?;
+    state.http.download_verified_ota_apk(&cache_dir).await
+}
+
+#[tauri::command]
+fn asbuildo_toggle_fullscreen(app: AppHandle, force: Option<bool>) -> Result<bool, String> {
+    #[cfg(not(mobile))]
+    {
+        let win = app
+            .get_webview_window("main")
+            .ok_or_else(|| "Janela principal não encontrada.".to_string())?;
+        let current = win.is_fullscreen().unwrap_or(false);
+        let next = force.unwrap_or(!current);
+        win.set_fullscreen(next)
+            .map_err(|e| format!("Falha ao alternar tela cheia: {e}"))?;
+        Ok(next)
+    }
+
+    #[cfg(mobile)]
+    {
+        let _ = (&app, force);
+        Ok(true)
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .setup(|app| {
+            let data_dir = app
+                .path()
+                .app_local_data_dir()
+                .expect("falha ao resolver diretório AppLocalData do Asbuildo");
+            let store = Arc::new(
+                NativeLocalStore::new(data_dir)
+                    .expect("falha ao inicializar NativeLocalStore do asbuildo-core"),
+            );
+            let http = NativeHttpBridge::new(store.clone())
+                .expect("falha ao inicializar NativeHttpBridge");
+            let ble = NativeBleEngine::new();
+            app.manage(TauriAppState { store, http, ble });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            asbuildo_runtime_info,
+            asbuildo_storage_bootstrap,
+            asbuildo_storage_set,
+            asbuildo_storage_set_batch,
+            asbuildo_storage_remove,
+            asbuildo_storage_clear,
+            asbuildo_media_put_asset,
+            asbuildo_media_get_asset,
+            asbuildo_media_delete_asset,
+            asbuildo_media_delete_session_assets,
+            asbuildo_media_put_sync_base,
+            asbuildo_media_get_sync_base,
+            asbuildo_get_native_config,
+            asbuildo_set_native_config,
+            asbuildo_http_request,
+            asbuildo_ble_resolve_credentials,
+            asbuildo_ble_save_credentials,
+            asbuildo_ble_connect,
+            asbuildo_ble_disconnect,
+            asbuildo_ble_get_state,
+            asbuildo_ble_trigger_single_measure,
+            asbuildo_ble_cancel_acquisition,
+            asbuildo_ble_feed_raw_notify,
+            asbuildo_ble_notify_raw_disconnected,
+            asbuildo_export_file,
+            asbuildo_open_report_window,
+            asbuildo_ota_check,
+            asbuildo_ota_stage_apk,
+            asbuildo_toggle_fullscreen,
+        ])
+        .run(tauri::generate_context!())
+        .expect("falha ao iniciar aplicativo nativo Asbuildo");
+}

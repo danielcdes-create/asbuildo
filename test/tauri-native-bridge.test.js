@@ -1,0 +1,268 @@
+import { describe, it, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  applyAndroidSafeInsets,
+  base64ToUint8,
+  createTauriNativeLaserAdapter,
+  isAndroidNativeApk,
+  isTauriNativeRuntime,
+  syncAndroidSafeInsets,
+  tauriNativeFetch,
+  tauriToggleFullscreen,
+  uint8ToBase64,
+} from '../js/app/adapters/tauriNativeBridge.js';
+
+function makeMockStorage() {
+  /** @type {Record<string, string>} */
+  const data = {};
+  return {
+    getItem: (k) => (k in data ? data[k] : null),
+    setItem: (k, v) => {
+      data[k] = String(v);
+    },
+    removeItem: (k) => {
+      delete data[k];
+    },
+    clear: () => {
+      for (const k of Object.keys(data)) delete data[k];
+    },
+    key: (i) => Object.keys(data)[i] ?? null,
+    get length() {
+      return Object.keys(data).length;
+    },
+  };
+}
+
+describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
+  const prevWindow = globalThis.window;
+
+  afterEach(() => {
+    if (prevWindow === undefined) {
+      delete (/** @type {any} */ (globalThis).window);
+    } else {
+      globalThis.window = prevWindow;
+    }
+  });
+
+  it('codifica e decodifica payloads binários base64 de forma exata', () => {
+    const sample = new Uint8Array([0, 1, 2, 118, 127, 128, 254, 255]);
+    const encoded = uint8ToBase64(sample);
+    const decoded = base64ToUint8(encoded);
+    assert.deepEqual(Array.from(decoded), Array.from(sample));
+  });
+
+  it('tauriNativeFetch roteia /api/* via comando Rust sem enviar cabeçalhos CORS de navegador', async () => {
+    /** @type {any[]} */
+    const invoked = [];
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: {
+        core: {
+          invoke: async (cmd, args) => {
+            invoked.push({ cmd, args });
+            const jsonBytes = new TextEncoder().encode(
+              JSON.stringify({ ok: true, app: 'asbuildo', version: '2.1.0' })
+            );
+            return {
+              status: 200,
+              ok: true,
+              headers: { 'content-type': 'application/json; charset=utf-8' },
+              bodyBase64: uint8ToBase64(jsonBytes),
+            };
+          },
+        },
+      },
+    });
+
+    assert.equal(isTauriNativeRuntime(), true);
+    assert.equal(isAndroidNativeApk(), false);
+
+    const res = await tauriNativeFetch('/api/sync/status', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Asbuildo-Sync-Token': 'secret_sync_token_1234',
+      },
+      body: JSON.stringify({ probe: 1 }),
+    });
+    assert.equal(res.status, 200);
+    const parsed = await res.json();
+    assert.equal(parsed.ok, true);
+    assert.equal(invoked.length, 1);
+    assert.equal(invoked[0].cmd, 'asbuildo_http_request');
+    assert.equal(invoked[0].args.request.url, '/api/sync/status');
+    assert.equal(invoked[0].args.request.method, 'POST');
+  });
+
+  it('createTauriNativeLaserAdapter preserva o contrato de BLE da trena D9 Pro via eventos Rust', async () => {
+    /** @type {Record<string, Function>} */
+    const listeners = {};
+    /** @type {string[]} */
+    const calls = [];
+
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: {
+        core: {
+          invoke: async (cmd, args) => {
+            calls.push(cmd);
+            if (cmd === 'asbuildo_ble_resolve_credentials') {
+              return {
+                uuid: 'd9-uuid-01',
+                localKey: 'key1234567890abc',
+                deviceId: 'dev_d9_pro_01',
+                address: 'AA:BB:CC:11:22:33',
+                configured: true,
+              };
+            }
+            if (cmd === 'asbuildo_ble_connect') {
+              return {
+                connected: true,
+                observedLaserState: 'unknown',
+                unitRaw: 118,
+                firmware: '4.2',
+                protocol: '3.3',
+                hardware: '1.0',
+                connectionEpoch: 'epoch_rust_01',
+                requiresReconnect: false,
+                acquisitionPhase: 'idle',
+                capabilities: {
+                  receiveDistance: 'verified',
+                  setLaserEmission: 'unverified',
+                  triggerSingleMeasure: 'verified',
+                  remoteReference: 'unverified',
+                  protocolProfileId: 'd9-tuya-4.2-3.3-1.0',
+                  evidenceId: 'd9-field-2026-09-13-ten-cycles',
+                },
+              };
+            }
+            if (cmd === 'asbuildo_ble_trigger_single_measure') {
+              return {
+                ok: true,
+                mm: 3450,
+                operationId: args.operationId,
+                trigger: 'app',
+                correlation: 'verified-cycle',
+                instrumentModel: 'Mileseey D9 Pro',
+              };
+            }
+            return { ok: true };
+          },
+        },
+        event: {
+          listen: async (eventName, fn) => {
+            listeners[eventName] = fn;
+            return () => {
+              delete listeners[eventName];
+            };
+          },
+        },
+      },
+    });
+
+    const storage = makeMockStorage();
+    const laser = createTauriNativeLaserAdapter({ localStorage: /** @type {any} */ (storage) });
+    assert.equal(laser.isAvailable(), true);
+    assert.equal(laser.isConnected(), false);
+
+    const creds = await laser.resolveCredentials();
+    assert.ok(creds);
+    assert.equal(creds.uuid, 'd9-uuid-01');
+
+    await laser.connect(creds);
+    assert.equal(laser.isConnected(), true);
+    assert.equal(laser.getCapabilities().triggerSingleMeasure, 'verified');
+
+    /** @type {any[]} */
+    const measures = [];
+    const unsub = laser.subscribeMeasures((r) => measures.push(r));
+    listeners['asbuildo://ble-reading']?.({
+      payload: { ok: true, mm: 2785, connectionEpoch: 'epoch_rust_01', frameSeq: 4 },
+    });
+    assert.equal(measures.length, 1);
+    assert.equal(measures[0].mm, 2785);
+    unsub();
+
+    const remote = await laser.triggerSingleMeasure({ operationId: 'op_wall_1' });
+    assert.equal(remote.mm, 3450);
+    assert.equal(remote.correlation, 'verified-cycle');
+
+    await laser.disconnect();
+    assert.equal(laser.isConnected(), false);
+    assert.ok(calls.includes('asbuildo_ble_disconnect'));
+  });
+
+  it('sincroniza insets do recorte da câmera (S23 Ultra) e alterna fullscreen nativo', async () => {
+    /** @type {Record<string, string>} */
+    const cssProps = {};
+    const prevDocument = globalThis.document;
+    globalThis.document = /** @type {any} */ ({
+      documentElement: {
+        dataset: {},
+        style: {
+          setProperty: (k, v) => {
+            cssProps[k] = v;
+          },
+        },
+      },
+    });
+
+    try {
+      let enforcedCount = 0;
+      globalThis.window = /** @type {any} */ ({
+        devicePixelRatio: 3.375,
+        __TAURI__: {
+          core: {
+            invoke: async (cmd, args) => {
+              if (cmd === 'asbuildo_toggle_fullscreen') {
+                return args.force ?? true;
+              }
+              return { ok: true };
+            },
+          },
+        },
+        __ASBUILDO_ANDROID__: {
+          enforceFullscreen: () => {
+            enforcedCount += 1;
+          },
+          getSafeInsetsJson: () =>
+            JSON.stringify({
+              topPx: 98,
+              bottomPx: 0,
+              leftPx: 0,
+              rightPx: 0,
+              density: 3.375,
+            }),
+        },
+      });
+
+      const applied = syncAndroidSafeInsets();
+      assert.deepEqual(applied, { top: 30, bottom: 0, left: 0, right: 0 });
+      assert.equal(cssProps['--native-safe-top'], '30px');
+      assert.equal(cssProps['--native-safe-bottom'], '0px');
+      assert.equal(enforcedCount, 1);
+
+      const landscape = applyAndroidSafeInsets({
+        topPx: 0,
+        bottomPx: 0,
+        leftPx: 98,
+        rightPx: 0,
+        density: 3.375,
+      });
+      assert.deepEqual(landscape, { top: 0, bottom: 0, left: 30, right: 0 });
+      assert.equal(cssProps['--native-safe-left'], '30px');
+
+      const androidFull = await tauriToggleFullscreen();
+      assert.equal(androidFull, true);
+      assert.equal(enforcedCount, 2);
+
+      delete (/** @type {any} */ (globalThis.window).__ASBUILDO_ANDROID__);
+      const winFull = await tauriToggleFullscreen(false);
+      assert.equal(winFull, false);
+    } finally {
+      if (prevDocument === undefined) {
+        delete (/** @type {any} */ (globalThis).document);
+      } else {
+        globalThis.document = prevDocument;
+      }
+    }
+  });
+});

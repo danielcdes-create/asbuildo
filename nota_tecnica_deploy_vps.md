@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` Rust `musl` & PWA `v2.0.3` — Guia de As-Built para Marcenaria de Precisão)  
-**Data:** 21 de Novembro de 2026 (Rev. 9 — `asbuildo-server` `v2.0.3` em `alpine:3.20` + Simetria de Fotos do Ambiente, Selo de Remoção Contido e Rodapé de Navegação 2×2)  
+- **Asbuildo** (`asbuildo-server` Rust `musl` `v2.1.1` + Aplicativo Nativo Tauri v2 `.exe` Windows & `.apk` Android OTA Build `20101` — Full Screen Imersivo + Zero Chrome)  
+**Data:** 22 de Novembro de 2026 (Rev. 11 — `asbuildo` `v2.1.1`: Full Screen imersivo nativo no Android/One UI 9 + Windows, injeção de insets do recorte da câmera no Galaxy S23 Ultra, eliminação de vazios inferiores e distribuição OTA `20101` na VPS)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -173,14 +173,21 @@ flowchart LR
 ├── .env                  # Segredos, XAI_API_KEY, ASBUILDO_SYNC_TOKEN e URI MongoDB (asbuildo)
 ├── Dockerfile            # Imagem alpine:3.20 + ca-certificates + tzdata + binário estático musl
 ├── docker-compose.yml    # Container asbuildo-server (:5173, mem_limit 192m) + healthcheck nativo
-├── index.html            # PWA Shell da aplicação (v2.0.0)
+├── index.html            # Shell unificado Tauri v2 + PWA da aplicação (v2.1.1)
 ├── manifest.webmanifest  # Manifesto PWA / WebAPK com temas e ícones
 ├── asbuildo.ico          # Favicon e atalho
-├── sw.js / sw-precache.js# Service Worker com cache offline verificado por SHA-256 (223 assets)
+├── sw.js / sw-precache.js# Service Worker com cache offline verificado por SHA-256 (224 assets)
 ├── target/x86_64-unknown-linux-musl/release/asbuildo-server # Binário ELF estático Rust
-├── css/                  # Folhas de estilo (tokens semânticos Dark + Modo Sol WCAG AA/AAA)
-├── js/                   # Camada de domínio, Hash Router, <dialog class="app-modal">, BLE e sync
-├── assets/               # Vetores, ícones WebAPK e ilustrações visuais de medição
+├── css/                  # Folhas de estilo (Full Screen flex 100dvh + --safe-* + Dark/Modo Sol WCAG)
+├── js/                   # Domínio, tauriNativeBridge.js, Hash Router, <dialog class="app-modal">, BLE e sync
+├── assets/               # Vetores, ícones e ilustrações visuais de medição
+├── apk/                  # Volume OTA Read-Only montado em /app/apk (:ro)
+│   ├── asbuildo-arm64.apk               # APK Android assinado v2.1.1 (versionCode 20101)
+│   ├── apk-info.json                    # Manifesto OTA Android (SHA-256 + signer_sha256)
+│   ├── asbuildo-arm64.manifest.json
+│   ├── asbuildo-windows-x64.exe         # Executável nativo Windows x64 v2.1.1
+│   ├── exe-info.json                    # Manifesto OTA Windows (SHA-256 + size_bytes)
+│   └── asbuildo-windows-x64.manifest.json
 ├── data/                 # Volume persistente montado em /app/.asbuildo-data
 │   ├── library.json
 │   ├── measurement-assets/
@@ -203,8 +210,8 @@ COPY css/ ./css/
 COPY js/ ./js/
 COPY assets/ ./assets/
 RUN chmod +x /app/asbuildo-server && \
-    mkdir -p /app/.asbuildo-data /app/tools/tuya-recon && \
-    chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon
+    mkdir -p /app/.asbuildo-data /app/tools/tuya-recon /app/apk && \
+    chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon /app/apk
 USER asbuildo
 EXPOSE 5173
 ENV PORT=5173
@@ -237,7 +244,16 @@ services:
     volumes:
       - ./data:/app/.asbuildo-data
       - ./tools/tuya-recon/.env:/app/tools/tuya-recon/.env:ro
+      - ./apk:/app/apk:ro
 ```
+
+#### 5.3.1. Arquitetura Nativa Tauri v2 e Full Screen Imersivo (`v2.1.0` ➔ `v2.1.1`)
+- **Núcleo compartilhado `crates/asbuildo-core`:** expandido com `tuya_ble.rs` (criptografia Tuya BLE v3 MD5 + AES-128-CBC + CRC16-Modbus, fragmentação/remontagem GATT 20 B, validação de datapoints DP8 `118` mm / DP9 / DP10 e disparo remoto `D9_COMMAND_PROFILE`), `local_store.rs` (`NativeLocalStore` atômico em `AppLocalData` para `kv_store.json`, `measurement-assets/` e `sync-bases/`) e `ota.rs` (verificação estrita de manifesto, tamanho e SHA-256).
+- **Aplicativo Nativo Windows (`src-tauri/` ➔ `asbuildo-windows-x64.exe`):** inicializa em **Full Screen** (`"fullscreen": true`, alternável por `F11` / comando `asbuildo_toggle_fullscreen`), utiliza transporte BLE GATT nativo via **WinRT (`windows 0.58`)** sem Web Bluetooth, HTTP via `reqwest` (`rustls-tls`) direto na malha Tailscale e diálogo nativo `rfd`.
+- **Aplicativo Nativo Android (`src-tauri/gen/android/` ➔ `asbuildo-arm64.apk`, `compileSdk = 36`, `targetSdk = 36`):**
+  - `MainActivity.kt` aplica **Full Screen imersivo real** (`WindowCompat.setDecorFitsSystemWindows(window, false)`, `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` e `WindowInsetsControllerCompat.hide(WindowInsetsCompat.Type.systemBars())` com `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE`), eliminando a sobreposição com relógio, bateria e alertas da One UI 9 (Android 17).
+  - `ViewCompat.setOnApplyWindowInsetsListener` lê o recorte físico da câmera (`displayCutout`, ex.: furo central do Samsung Galaxy S23 Ultra), barras visíveis eventuais e teclado (`ime`), redimensiona o `paddingBottom` da `WebView` quando o teclado abre e injeta `--native-safe-top/bottom/left/right` em pixels CSS via `AsbuildoAndroidBridge.kt` + `tauriNativeBridge.js`.
+  - Layout flexível `min-height: 100dvh` em `css/styles.css` elimina os `168+ CSS px` de espaço vazio na base da tela, mantendo compatibilidade integral com as barras fixas de `1 · Escopo` e `2 · Medir`.
 
 ### 5.4. Roteamento Consolidado do Tailscale Serve na VPS (`tailscale serve status`)
 ```text
@@ -340,20 +356,28 @@ scp target/x86_64-unknown-linux-musl/release/spamshield-server root@198.199.65.1
 ssh root@198.199.65.103 "cd /opt/spamshield && docker compose up -d --build"
 ```
 
-### 7.3. Atualização do Asbuildo (`asbuildo-server` Rust `musl` + PWA `v2.0.0`)
+### 7.3. Atualização do Asbuildo (`asbuildo-server` Rust `musl` + Tauri v2 `.exe` Windows + `.apk` Android OTA `v2.1.1`)
 
 > [!WARNING]
 > **Regras Invioláveis de Publicação do Asbuildo (Prevenção de Regressões em Produção):**
-> 1. **Bump de Versão Visível em Paridade Quádrupla:** Toda publicação para campo deve incrementar a versão semântica simultaneamente em `Cargo.toml` (`[workspace.package].version`), `package.json`, `js/domain/appVersion.js` (`APP_VERSION`) e no selo inicial de `index.html` (`#topbar-app-version`, `#sync-app-version`, `#settings-app-version`). Isso permite confirmar visualmente na barra de topo do celular (`vX.Y.Z`) que o novo Service Worker e o binário Rust assumiram.
-> 2. **Ordem Estrita `format` ➔ `--build-pwa` ➔ `--build-pwa --check`:** O Service Worker (`sw.js`) valida o SHA-256 de todos os assets listados em `sw-precache.js` durante a instalação. Rodar `npm run format` (Prettier) *depois* de gerar `sw-precache.js` altera bytes de `.js` e aborta a atualização do PWA no celular com `Asset PWA de outra build.`. **Sempre** rode `npm run format` antes de `./target/release/asbuildo-server --build-pwa`. O empacotador `scripts/build-vps-package.py` trava automaticamente caso `--build-pwa --check`, o binário `musl` ou a paridade quádrupla de versão falhem.
-> 3. **Extração com `tar -mxzf` na VPS (Cache `mtime=0` do Docker BuildKit):** O pacote gerado por `build-vps-package.py` grava `mtime=0` (`1970-01-01`) para reprodutibilidade determinística. **Sempre** extraia com `tar -mxzf` para atualizar os timestamps no host antes do `docker compose up -d --build`.
-> 4. **Revalidação HTTP (`Cache-Control: no-cache`) + `ASBUILDO_VPS_SSH`:** O servidor envia `Cache-Control: no-cache` nos estáticos para impedir cache heurístico do navegador sobre `sw.js`/`sw-precache.js`. No PC Windows (`gbp360`), mantenha `ASBUILDO_VPS_SSH=root@198.199.65.103` no `.env` local para o atalho `start-asbuildo.bat` abrir o túnel sem split-brain.
+> 1. **Bump de Versão Visível em Paridade Quíntupla:** Toda publicação para campo deve incrementar a versão semântica simultaneamente em `Cargo.toml` (`[workspace.package].version`), `package.json`, `js/domain/appVersion.js` (`APP_VERSION`), `src-tauri/tauri.conf.json` (`version` + `bundle.android.versionCode`) e nos selos iniciais de `index.html` (`#topbar-app-version`, `#sync-app-version`, `#settings-app-version`, `.app-footer`).
+> 2. **Ordem Estrita `format` ➔ `--build-pwa` ➔ `--build-pwa --check`:** **Sempre** rode `npm run format` antes de `./target/release/asbuildo-server --build-pwa`. O empacotador `scripts/build-vps-package.py` trava automaticamente caso `--build-pwa --check`, o binário `musl` ou a paridade de versão falhem.
+> 3. **Extração com `tar -mxzf` na VPS (Cache `mtime=0` do Docker BuildKit):** **Sempre** extraia com `tar -mxzf` para atualizar os timestamps no host antes do `docker compose up -d --build`.
+> 4. **Assinatura Persistente Android OTA (`C:\Users\danie\.asbuildo-release-keys\`):** O script `scripts/build-android.ps1` assina o `asbuildo-arm64.apk` com certificado RSA 4096 bits persistente (`Signer SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`) e bloqueia rotações acidentais de certificado. Na VPS, `/opt/asbuildo/apk` é montado `:ro` em `/app/apk`, e as rotas `/api/apk/info`, `/api/v1/apk/info`, `/apk`, `/api/exe/info` e `/exe` validam criptograficamente tamanho e SHA-256 antes de servir os pacotes.
+
+#### Artefatos Nativos Publicados (`v2.1.1` — Build `20101`)
+| Artefato | Caminho Local / Rota OTA Tailscale | Tamanho | SHA-256 Verificado |
+| :--- | :--- | :--- | :--- |
+| **Android APK Nativo (`arm64-v8a`)** | `artifacts/asbuildo-arm64.apk` ➔ `https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/apk` | `15.063.324 B` (`14,4 MiB`) | `84b90fe84609d0a611cc92263e3b45a28d0041e4ba4ef85d8e20c029ba6f547d` |
+| **Windows EXE Nativo (`x86_64`)** | `artifacts/asbuildo-windows-x64.exe` ➔ `https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/exe` | `9.453.056 B` (`9,0 MiB`) | `124726615a005bbfafffa1d9452a70aab9d7397bbf3d63a24bd1864ddc6387c8` |
+| **Servidor Linux Estático (`musl`)** | `/opt/asbuildo` (`asbuildo-server` em `alpine:3.20`) | `4,77 MiB RAM` | `GET /api/health` sig `FmSBQPLvbZKj4aae7wXgiwNy59rD1k4HIwLdfy2KMYs` |
 
 ```powershell
-# 1. Atualizar versão (Cargo.toml + package.json + js/domain/appVersion.js + index.html), formatar e compilar binários Rust
+# 1. Atualizar versão (Cargo.toml + package.json + js/domain/appVersion.js + src-tauri/tauri.conf.json + index.html), formatar e compilar binários Rust
 cd C:\Users\danie\asbuildo
 npm run format
 cargo fmt --all
+cargo fmt --manifest-path src-tauri/Cargo.toml --all
 cargo build --release -p asbuildo-server
 $env:PATH = "C:\Users\danie\.zig\zig-windows-x86_64-0.13.0;$env:PATH"
 cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl
@@ -364,13 +388,18 @@ cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl
 npm run lint
 npm run typecheck
 
-# 3. Gerar pacote determinístico (inclui binário ELF musl estático + assets PWA verificados)
+# 3. Compilar executável nativo Windows (.exe) e APK Android assinado (.apk) via Tauri v2
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1
+
+# 4. Gerar pacote determinístico do servidor e implantar na VPS
 npm run vps:pack
-
-# 4. Transferir para a VPS, extrair com -m (atualiza mtime para o Docker BuildKit) e reconstruir o container alpine:3.20
 scp deploy\packages\asbuildo-vps-latest.tar.gz root@198.199.65.103:/opt/asbuildo/package.tar.gz
-ssh root@198.199.65.103 "cd /opt/asbuildo && tar -mxzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"
+ssh root@198.199.65.103 "cd /opt/asbuildo && mkdir -p apk && tar -mxzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"
 
-# 5. Validar saúde criptográfica, versão ativa e status do container
-ssh root@198.199.65.103 "docker ps -f name=asbuildo-server && curl -s -i https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health"
+# 5. Publicar pacotes OTA verificados (.apk + .exe + manifestos SHA-256) na VPS
+scp artifacts\asbuildo-arm64.apk artifacts\apk-info.json artifacts\asbuildo-arm64.manifest.json artifacts\asbuildo-windows-x64.exe artifacts\exe-info.json artifacts\asbuildo-windows-x64.manifest.json root@198.199.65.103:/opt/asbuildo/apk/
+
+# 6. Validar saúde criptográfica, manifesto OTA e status do container
+ssh root@198.199.65.103 "docker ps -f name=asbuildo-server && curl -s https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/health && echo '' && curl -s https://ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net/api/apk/info"
 ```
