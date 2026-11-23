@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { buildHealthPayload } from '../../scripts/dev-server.mjs';
 import { seedRecoveryUiSession } from './recoveryUi20261006.js';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -47,9 +48,20 @@ export async function openRecoveryPwaLease(browser, locale = 'pt-BR') {
       'Content-Type',
       MIME[path.extname(name === '/' ? '/index.html' : name)] || 'text/plain'
     );
-    if (name.startsWith('/api/')) {
+    if (name === '/api/health') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ ok: true, configured: false, enabled: false, available: false }));
+      res.end(JSON.stringify(buildHealthPayload(undefined, { syncAuthRequired: false })));
+    } else if (name.startsWith('/api/')) {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          ok: true,
+          syncEnabled: false,
+          configured: false,
+          enabled: false,
+          available: false,
+        })
+      );
     } else if (name === '/sw.js') res.end(worker);
     else if (name === '/lease-shell.html') {
       res.setHeader('Content-Type', 'text/html');

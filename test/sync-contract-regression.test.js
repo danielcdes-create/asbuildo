@@ -62,7 +62,14 @@ function client(
   const network = {
     fetchSyncStatus: async () => json({ ok: true, syncEnabled: true, entryCount: 0 }),
     fetchSyncLibrary: async () => json({ ok: true, library: { entries: [] } }),
-    putSyncSession: async (id) => json({ ok: true, id }),
+    putSyncSession: async (id) =>
+      json({
+        ok: true,
+        id,
+        serverRevision: 1,
+        entry: { id, serverRevision: 1 },
+        measurementMediaAvailability: {},
+      }),
     deleteSyncSession: async (id) => json({ ok: true, id }),
     ...overrides,
   };

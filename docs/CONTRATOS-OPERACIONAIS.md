@@ -1,6 +1,6 @@
-# Contratos operacionais vigentes — atualização 22/11/2026 (`v2.1.2`)
+# Contratos operacionais vigentes — atualização 22/11/2026 (`v2.1.3`)
 
-Esta matriz é normativa para o estado vigente após as auditorias de 16/09, NT-ASB-VALIDACAO-001 (18/09), 06/10 e a remediação completa de 22/11/2026 (`v2.1.2`). Auditorias e registros datados descrevem o estado observado na data; não substituem estes contratos. NT-ASB-VALIDACAO-001 prevalece sobre o aceite-spread→`pass` e o “seguro”=mínimo universal da matriz de 17/09.
+Esta matriz é normativa para o estado vigente após as auditorias de 16/09, NT-ASB-VALIDACAO-001 (18/09), 06/10 e as remediações completas de 22/11/2026 (`v2.1.2` / `v2.1.3`). Auditorias e registros datados descrevem o estado observado na data; não substituem estes contratos. NT-ASB-VALIDACAO-001 prevalece sobre o aceite-spread→`pass` e o “seguro”=mínimo universal da matriz de 17/09.
 
 | Área | Contrato vigente | Implementação / validação |
 |---|---|---|

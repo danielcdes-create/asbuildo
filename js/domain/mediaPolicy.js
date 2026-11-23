@@ -7,6 +7,7 @@
  */
 
 export const MAX_SAFE_IMAGE_BYTES = 750_000;
+export const MAX_MEASUREMENT_IMAGE_BYTES = 16 * 1024 * 1024;
 
 export const SAFE_IMAGE_MIME_TYPES = Object.freeze([
   'image/jpeg',
@@ -166,11 +167,16 @@ export function isSafeImageDataUrl(value, opts = {}) {
 /**
  * Mensagem de validação apropriada para UI/API.
  * @param {ReturnType<typeof inspectImageDataUrl>} result
+ * @param {{ maxBytes?: number }} [opts]
  */
-export function imageValidationMessage(result) {
+export function imageValidationMessage(result, opts = {}) {
   if (!('reason' in result)) return '';
   if (result.reason === 'image_too_large') {
-    return `Imagem excede o limite de ${MAX_SAFE_IMAGE_BYTES} bytes.`;
+    const limit =
+      Number.isFinite(opts.maxBytes) && Number(opts.maxBytes) >= 0
+        ? Number(opts.maxBytes)
+        : MAX_SAFE_IMAGE_BYTES;
+    return `Imagem excede o limite de ${limit} bytes.`;
   }
   return 'Imagem inválida. Use somente JPEG, PNG, WebP ou GIF em data URL base64 válida.';
 }

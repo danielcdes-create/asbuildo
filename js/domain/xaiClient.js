@@ -19,7 +19,12 @@ import {
 } from './aiPrompts.js';
 import { parseAnalysisResponse, SCOPE_ANALYSIS_SCHEMA } from './aiScope.js';
 import { PROFILES } from './profiles.js';
-import { imageValidationMessage, inspectImageDataUrl, isSafeImageDataUrl } from './mediaPolicy.js';
+import {
+  imageValidationMessage,
+  inspectImageDataUrl,
+  isSafeImageDataUrl,
+  MAX_MEASUREMENT_IMAGE_BYTES,
+} from './mediaPolicy.js';
 
 export { SCOPE_ANALYSIS_SCHEMA_VERSION, PINNED_XAI_CHAT_MODEL, PINNED_XAI_IMAGE_MODEL };
 
@@ -87,12 +92,13 @@ function allowedBaseUrl(cfg) {
 
 /**
  * @param {unknown} value
+ * @param {{ maxBytes?: number }} [opts]
  * @returns {string}
  */
-function requireSafeImage(value) {
-  const inspected = inspectImageDataUrl(value);
+function requireSafeImage(value, opts = {}) {
+  const inspected = inspectImageDataUrl(value, opts);
   if (!inspected.ok) {
-    const error = new Error(imageValidationMessage(inspected));
+    const error = new Error(imageValidationMessage(inspected, opts));
     /** @type {any} */ (error).code = 'INVALID_IMAGE';
     throw error;
   }
@@ -429,7 +435,10 @@ export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
     body: JSON.stringify({
       model: cfg.imageModel,
       prompt: MEASUREMENT_LINE_DRAWING_PROMPT_V1,
-      image: { url: requireSafeImage(dataUrl), type: 'image_url' },
+      image: {
+        url: requireSafeImage(dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES }),
+        type: 'image_url',
+      },
       n: 1,
       response_format: 'b64_json',
     }),

@@ -257,7 +257,11 @@ describe('mongo-store CRUD', () => {
 
     const del = await store.deleteSession(session.id);
     assert.equal(del.ok, true);
-    const missing = await store.getSession(session.id);
+    const deleted = await store.getSession(session.id);
+    assert.equal(deleted.ok, false);
+    assert.equal(deleted.status, 410);
+    assert.equal(deleted.code, 'SESSION_DELETED');
+    const missing = await store.getSession('sess_never_existed_0000');
     assert.equal(missing.ok, false);
     assert.equal(missing.status, 404);
     const empty = await store.readLibrary();

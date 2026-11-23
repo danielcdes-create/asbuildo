@@ -258,13 +258,13 @@ describe('F6 library projects', () => {
     const ctrl = createLibraryController(appStore, {
       storage,
       files: {
-        downloadSessionFile: () => ({ ok: true }),
+        downloadSessionFile: async () => ({ ok: true }),
         readTextFile: async () => ({ ok: false }),
         parseSessionFile: () => ({ ok: false }),
       },
       ensureSession: (x) => x,
       restoreStepIndex: () => {},
-      confirm: () => true,
+      confirm: async () => true,
     });
 
     const pid = storage.createProjectId();

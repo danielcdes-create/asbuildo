@@ -9,11 +9,7 @@ import { settingsTooltip, formatStandardsChip } from '../domain/settings.js';
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { formatRoomBox } from '../domain/geometryHints.js';
 import { t } from '../domain/i18n.js';
-import {
-  applySurveyDocument,
-  PENDING_FINISH_IDS,
-  shouldSuggestProForWalls,
-} from '../domain/surveyDocument.js';
+import { applySurveyDocument, PENDING_FINISH_IDS } from '../domain/surveyDocument.js';
 
 /**
  * Preenche controles de Ajustes (ids estáveis cfg-* / tolerance) a partir da sessão.
@@ -129,14 +125,8 @@ export function renderIntakeStage(ctx) {
   fillSurveyDocumentForm($, session);
   const proHint = $('pro-wall-hint');
   if (proHint) {
-    if (shouldSuggestProForWalls(session)) {
-      proHint.classList.remove('hidden');
-      proHint.className = 'alert warn';
-      proHint.textContent = 'Os ângulos reais (L, U, recuo) entram no percurso, parede a parede.';
-    } else {
-      proHint.classList.add('hidden');
-      proHint.textContent = '';
-    }
+    proHint.classList.add('hidden');
+    proHint.textContent = '';
   }
   // Controles de config global moram em Ajustes; ainda preenchemos os ids
   // (mesmo DOM) para o formulário de Ajustes e o chip refletirem a sessão.

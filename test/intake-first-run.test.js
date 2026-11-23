@@ -102,27 +102,39 @@ describe('F1 — primeiro contato enxuto (Playwright)', () => {
       await page.waitForSelector('#onboarding-banner:not(.hidden)');
       // Simula a chegada de um banner de prioridade maior (multi-aba) pela
       // mesma via real: um evento de storage vindo "de outra aba".
-      await page.evaluate(() => {
-        const key = 'asbuildo_library_v1';
-        window.dispatchEvent(
-          new StorageEvent('storage', { key, newValue: localStorage.getItem(key) })
-        );
+      await page.fill('#room-name', 'Sala Inicial');
+      await page.locator('#room-name').dispatchEvent('change');
+      await page.evaluate(async () => {
+        const { recordTripleMeasure } = await import('/js/domain/session.js');
+        const { sessionStorageKey } = await import('/js/domain/sessionLibrary.js');
+        const activeId = JSON.parse(localStorage.getItem('asbuildo_library_v1') || '{}').activeId;
+        const key = sessionStorageKey(activeId);
+        const current = JSON.parse(localStorage.getItem(key) || '{}');
+        const sessObj = current.session || current;
+        const nextSess = recordTripleMeasure(
+          { ...sessObj, roomName: 'Sala Editada em Outra Aba' },
+          'wall_1_length',
+          3100,
+          3100,
+          3100
+        ).session;
+        const raw = JSON.stringify(current.session ? { ...current, session: nextSess } : nextSess);
+        localStorage.setItem(key, raw);
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: raw }));
       });
+      await page.waitForSelector('#multi-tab-banner:not(.hidden)');
       const state = await page.evaluate(() => ({
         multiTab: !document.getElementById('multi-tab-banner')?.classList.contains('hidden'),
         onboarding: !document.getElementById('onboarding-banner')?.classList.contains('hidden'),
       }));
-      // Nunca os dois ao mesmo tempo; se o reconcile mostrou o multi-aba, o
-      // onboarding tem de estar escondido.
-      assert.equal(state.multiTab && state.onboarding, false);
-      if (state.multiTab) {
-        await page.click('#multi-tab-banner-dismiss');
-        await page.waitForSelector('#onboarding-banner:not(.hidden)');
-        const multiTabGone = await page.evaluate(() =>
-          document.getElementById('multi-tab-banner')?.classList.contains('hidden')
-        );
-        assert.equal(multiTabGone, true);
-      }
+      assert.equal(state.multiTab, true);
+      assert.equal(state.onboarding, false);
+      await page.click('#multi-tab-banner-dismiss');
+      await page.waitForSelector('#onboarding-banner:not(.hidden)');
+      const multiTabGone = await page.evaluate(() =>
+        document.getElementById('multi-tab-banner')?.classList.contains('hidden')
+      );
+      assert.equal(multiTabGone, true);
     } finally {
       await page.close();
     }

@@ -12,5 +12,18 @@ fn main() {
             "<!doctype html><title>Asbuildo</title>",
         );
     }
-    tauri_build::build()
+    let is_win_msvc = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
+    if is_win_msvc {
+        println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
+        println!(
+            "cargo:rustc-link-arg=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
+        );
+    }
+    tauri_build::build();
+    if is_win_msvc {
+        // `--bin` already receives `resource.lib` (with RT_MANIFEST ID 1) via `tauri_build::build()`;
+        // disabling `/MANIFEST:EMBED` on bins avoids CVT1100 while keeping Common-Controls v6 on `--lib` tests.
+        println!("cargo:rustc-link-arg-bins=/MANIFEST:NO");
+    }
 }

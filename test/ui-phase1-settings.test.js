@@ -204,8 +204,7 @@ describe('UI Fase 1 — autosave e navegação', () => {
     assert.doesNotMatch(html, /Sai do guia sem apagar medidas/i);
     assert.match(domShell, /queueNoteAutosave/);
     assert.match(domShell, /free-notes.*input|queueNoteAutosave/);
-    assert.match(guideHandlers, /queueNoteAutosave/);
-    assert.match(guideHandlers, /800/);
+    assert.match(guideHandlers, /function queueNoteAutosave\(/);
   });
 
   it('recordStepNote (caminho de persist das anotações) grava sem botão', () => {

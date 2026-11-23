@@ -67,7 +67,10 @@ describe('Vazamento de sugestão de IA entre ambientes — correção pós-audit
               elements: { pillar: { present: true, count: 1 } },
               omitModules: [],
             },
-            suggestedScope: null,
+            suggestedScope: {
+              profileId: 'kitchen',
+              modules: ['sink', 'fridge', 'pillar'],
+            },
           }),
         })
       );

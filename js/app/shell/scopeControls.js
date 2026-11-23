@@ -155,22 +155,6 @@ export function createScopeControls(api) {
     renderScopeControls();
   }
 
-  /**
-   * Writer legado. Qualquer argumento persiste Profissional. Não confirma
-   * saída e não troca o perfil: isso fica na criação do cômodo ou da parede.
-   * @param {unknown} [_mode]
-   */
-  function onSetCaptureModeDom(_mode) {
-    const originalSession = api.getSession();
-    const switched = api.guide.onSetGuideViewMode('pro');
-    if (switched?.reason === 'storage_failed') {
-      store.setState({ session: originalSession });
-      api.showStorageFailedMsg?.();
-      return;
-    }
-    applyCaptureModeToIntake('pro');
-  }
-
   function renderSurveySketch(containerId, scope, idPrefix) {
     const el = $(containerId);
     if (!el) return;
@@ -483,7 +467,6 @@ export function createScopeControls(api) {
     renderSurveySketch,
     renderScopeControls,
     applyCaptureModeToIntake,
-    onSetCaptureModeDom,
     onSaveCustomProfile,
     onDeleteCustomProfile,
     listCustomProfiles,

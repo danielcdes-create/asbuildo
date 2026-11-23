@@ -17,7 +17,7 @@ function makeApi(overrides = {}) {
       setState: (patch) => Object.assign(state, patch),
     },
     library: {
-      onReindexLibrary: () => ({
+      onReindexLibrary: async () => ({
         ok: true,
         message: 'Reindexado: 0 removidos, 0 reindexados.',
       }),
@@ -43,7 +43,7 @@ function makeApi(overrides = {}) {
 }
 
 describe('libraryUi.onReindexLibrary', () => {
-  it('persiste o rascunho de intake ANTES de reindexar/recarregar (achado médio #5 auditoria 2026-07-25)', () => {
+  it('persiste o rascunho de intake ANTES de reindexar/recarregar (achado médio #5 auditoria 2026-07-25)', async () => {
     const order = [];
     const { api, calls } = makeApi({
       intakeDraft: {
@@ -52,25 +52,25 @@ describe('libraryUi.onReindexLibrary', () => {
         },
       },
       library: {
-        onReindexLibrary: () => {
+        onReindexLibrary: async () => {
           order.push('reindex');
           return { ok: true, message: 'ok' };
         },
       },
     });
     const ui = createLibraryUi(api);
-    ui.onReindexLibrary();
+    await ui.onReindexLibrary();
     assert.deepEqual(order, ['persist', 'reindex']);
     assert.equal(calls.renderIntake, 1);
     assert.equal(calls.setStageVisibility, 1);
   });
 
-  it('não persiste rascunho se onReindexLibrary falhar (sem side-effect indevido)', () => {
+  it('não persiste rascunho se onReindexLibrary falhar (sem side-effect indevido)', async () => {
     const { api, calls } = makeApi({
-      library: { onReindexLibrary: () => ({ ok: false, error: 'boom' }) },
+      library: { onReindexLibrary: async () => ({ ok: false, error: 'boom' }) },
     });
     const ui = createLibraryUi(api);
-    ui.onReindexLibrary();
+    await ui.onReindexLibrary();
     assert.equal(calls.persistIntakeDraftNow, 1); // persiste sempre antes de tentar
     assert.equal(calls.renderIntake, 0); // mas não segue para o reload em caso de erro
   });

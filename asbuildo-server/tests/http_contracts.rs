@@ -166,7 +166,7 @@ async fn health_webapk_navigation_and_static_allowlist_contracts() {
         .unwrap();
     pub_req
         .extensions_mut()
-        .insert(TestPeerIp(IpAddr::V4(Ipv4Addr::new(198, 199, 65, 103))));
+        .insert(TestPeerIp(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10))));
     let pub_res = app.clone().oneshot(pub_req).await.unwrap();
     assert_eq!(pub_res.status(), StatusCode::FORBIDDEN);
 
@@ -243,14 +243,19 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
     assert_eq!(ts_body["sessionAuth"], true);
     assert_eq!(ts_body["appVersion"], APP_VERSION);
 
-    // PUT session, OCC conflict, GET session, DELETE session -> 410 GONE
+    // PUT session, OCC conflict, GET session, multi-device media availability, tuya credentials -> 410 GONE
     let put_body = json!({
         "id": "room_kitchen_01",
         "sessionSchemaVersion": 10,
         "expectedServerRevision": 0,
         "roomName": "Cozinha Gourmet",
-        "projectName": "Apto 402",
-        "stage": "measure",
+        "workName": "Apto 402",
+        "libraryMeta": {
+            "projectId": "obra_402",
+            "projectName": "Apto 402",
+            "title": "Apto 402 — Cozinha Gourmet"
+        },
+        "stage": "guided_measure",
         "measures": {
             "wall_1_length": { "asBuiltMm": 3450, "status": "ok" }
         }
@@ -273,10 +278,220 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
     .await;
     assert_eq!(p_status, StatusCode::OK);
     assert_eq!(p_json["serverRevision"], 1);
+    assert_eq!(p_json["entry"]["stage"], "guided_measure");
+    assert_eq!(p_json["entry"]["projectId"], "obra_402");
     assert!(
         p_json.get("measurementMediaAvailability").is_some(),
         "PUT /api/sync/sessions/:id must return measurementMediaAvailability"
     );
+
+    // Multi-device AUD-09: Device A stages & commits an asset; Device B pushes metadata merge without losing committed availability
+    use base64::Engine as _;
+    let asset_bytes = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+    let asset_sha = {
+        let d = Sha256::digest(&asset_bytes);
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let asset_upload = json!({
+        "id": "ma_cam:2026.11",
+        "photoId": "mp_cam:2026.11",
+        "sessionId": "room_kitchen_01",
+        "kind": "original",
+        "mime": "image/png",
+        "byteLength": asset_bytes.len(),
+        "width": 1,
+        "height": 1,
+        "sha256": asset_sha,
+        "createdAt": "2026-11-22T12:00:00.000Z",
+        "dataUrl": tiny_png_data_url(),
+    });
+    let (up_status, up_json) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/sessions/room_kitchen_01/measurement-assets/ma_cam:2026.11")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(asset_upload.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(up_status, StatusCode::OK, "asset upload failed: {up_json}");
+    assert_eq!(up_json["state"], "staged");
+
+    let dev_a_put = json!({
+        "id": "room_kitchen_01",
+        "sessionSchemaVersion": 10,
+        "expectedServerRevision": 1,
+        "roomName": "Cozinha Gourmet",
+        "stage": "guided_measure",
+        "measurementPhotoAssets": {
+            "ma_cam:2026.11": {
+                "id": "ma_cam:2026.11",
+                "photoId": "mp_cam:2026.11",
+                "kind": "original",
+                "mime": "image/png",
+                "byteLength": asset_bytes.len(),
+                "width": 1,
+                "height": 1,
+                "sha256": asset_sha,
+                "createdAt": "2026-11-22T12:00:00.000Z"
+            }
+        }
+    });
+    let (da_status, da_json) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/sessions/room_kitchen_01")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(dev_a_put.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(da_status, StatusCode::OK);
+    assert_eq!(
+        da_json["measurementMediaAvailability"]["ma_cam:2026.11"],
+        "committed"
+    );
+
+    // Device B pushes room update without measurementPhotoAssets (mediaSyncMode: "merge")
+    let dev_b_put = json!({
+        "id": "room_kitchen_01",
+        "sessionSchemaVersion": 10,
+        "expectedServerRevision": 2,
+        "mediaSyncMode": "merge",
+        "roomName": "Cozinha Gourmet Revisada",
+        "stage": "review"
+    });
+    let (db_status, db_json) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/sessions/room_kitchen_01")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(dev_b_put.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(db_status, StatusCode::OK);
+    assert_eq!(
+        db_json["measurementMediaAvailability"]["ma_cam:2026.11"], "committed",
+        "Device B merge push must preserve Device A committed asset availability (AUD-09)"
+    );
+
+    // /api/sync/tuya-ble-credentials gating in isolated root_dir: 503 when sync off, 401 without token, 404 before .env, 200 with .env
+    let mut nosync_cfg = cfg.clone();
+    nosync_cfg.sync_enabled = false;
+    nosync_cfg.sync_token = String::new();
+    let nosync_app = build_router(AppState::new(nosync_cfg, AppStateOptions::default()));
+    let (tc_503, _) = read_json(
+        nosync_app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/tuya-ble-credentials")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(tc_503, StatusCode::SERVICE_UNAVAILABLE);
+
+    let mut isolated_cfg = cfg.clone();
+    isolated_cfg.root_dir = dir.path().to_path_buf();
+    let isolated_app = build_router(AppState::new(
+        isolated_cfg,
+        AppStateOptions {
+            session_token: Some("sess_tok_abc".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            ..AppStateOptions::default()
+        },
+    ));
+
+    let (tc_unauth, _) = read_json(
+        isolated_app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/tuya-ble-credentials")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, "asbuildo_ai_session=sess_tok_abc")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(tc_unauth, StatusCode::UNAUTHORIZED);
+
+    let (tc_404, _) = read_json(
+        isolated_app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/tuya-ble-credentials")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(tc_404, StatusCode::NOT_FOUND);
+
+    let recon_dir = dir.path().join("tools").join("tuya-recon");
+    std::fs::create_dir_all(&recon_dir).unwrap();
+    std::fs::write(
+        recon_dir.join(".env"),
+        "TUYA_UUID=uuid_d9_test\nTUYA_LOCAL_KEY=fedcba9876543210\nTUYA_DEVICE_ID=dev_d9_test\n",
+    )
+    .unwrap();
+    let (tc_200, tc_json) = read_json(
+        isolated_app
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/tuya-ble-credentials")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(tc_200, StatusCode::OK);
+    assert_eq!(tc_json["uuid"], "uuid_d9_test");
+    assert_eq!(tc_json["localKey"], "fedcba9876543210");
 
     // Unreachable local MongoDB returns sanitized 503 DATABASE_UNAVAILABLE without leaking URI
     let unreachable = MongoStore::unreachable_local_for_tests("asbuildo_test").await;
@@ -328,11 +543,11 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
 
 #[tokio::test]
 async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
-    // Start a tiny local mock xAI HTTP server
+    // Start a tiny local mock xAI HTTP server (drains full request body up to 24 MiB so >1.1 MiB uploads never reset TCP)
     let mock_xai = Router::new()
         .route(
             "/v1/images/edits",
-            post(|| async {
+            post(|_body: axum::body::Bytes| async {
                 Json(json!({
                     "model": "grok-imagine-image-2.0",
                     "data": [{ "b64_json": TINY_PNG_B64, "mime_type": "image/png" }]
@@ -341,7 +556,7 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
         )
         .route(
             "/v1/responses",
-            post(|| async {
+            post(|_body: axum::body::Bytes| async {
                 let analysis_json = json!({
                     "summary": "Cozinha detectada com bancada e 1 janela.",
                     "confidence": 0.92,
@@ -362,7 +577,8 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
                     }]
                 }))
             }),
-        );
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(24 * 1024 * 1024));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mock_addr = listener.local_addr().unwrap();
@@ -544,6 +760,60 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
     .await;
     assert_eq!(lj_status, StatusCode::ACCEPTED, "got body: {lj_body}");
     assert_eq!(lj_body["ok"], true);
+
+    let mut large_ready = false;
+    for _ in 0..40 {
+        let (_, poll_body) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/api/ai/measurement-photo-jobs/req_large:v1.0?sessionId=sess_job_01")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header(header::COOKIE, &cookie_hdr)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        if poll_body["state"] == "ready" {
+            large_ready = true;
+            break;
+        }
+        assert_ne!(
+            poll_body["state"], "failed",
+            "large measurement job failed unexpectedly: {poll_body}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        large_ready,
+        ">1.1 MiB measurement photo job must transition to ready"
+    );
+
+    let large_bin_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/ai/measurement-photo-jobs/req_large:v1.0/result?sessionId=sess_job_01")
+                .header(header::HOST, "127.0.0.1:5173")
+                .header(header::COOKIE, &cookie_hdr)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(large_bin_res.status(), StatusCode::OK);
+    let large_out_bytes = large_bin_res
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(large_out_bytes.as_ref(), png_bytes.as_slice());
 }
 
 #[tokio::test]
@@ -640,8 +910,103 @@ async fn ota_apk_and_exe_routes_verify_sha256_and_block_tampered_binaries() {
     let dl_bytes = dl_res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(dl_bytes.as_ref(), apk_bytes);
 
-    // 3. Tamper APK bytes -> 503 SERVICE_UNAVAILABLE
-    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), b"PK\x03\x04corrupted").unwrap();
+    // 3. Publish verified Windows EXE > 130 KiB (exercises multi-chunk 64 KiB streaming + HEAD + /exe + /asbuildo.exe)
+    let mut exe_bytes = Vec::with_capacity(140_000);
+    exe_bytes.extend_from_slice(b"MZ");
+    exe_bytes.extend((0..139_998).map(|i| ((i * 7) % 251) as u8));
+    let exe_sha = asbuildo_core::ota::sha256_hex_lower(&exe_bytes);
+    std::fs::write(ota_dir.join("asbuildo-windows-x64.exe"), &exe_bytes).unwrap();
+    std::fs::write(
+        ota_dir.join("exe-info.json"),
+        json!({
+            "version_code": 20102,
+            "version_name": "2.1.2",
+            "size_bytes": exe_bytes.len(),
+            "sha256": exe_sha,
+            "download_path": "/exe"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let head_info = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::HEAD)
+                .uri("/api/exe/info")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(head_info.status(), StatusCode::OK);
+
+    let (exe_info_status, exe_info_json) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/exe/info")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(exe_info_status, StatusCode::OK);
+    assert_eq!(exe_info_json["artifact"], "windows-exe");
+    assert_eq!(exe_info_json["sha256"], exe_sha);
+
+    let head_exe = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::HEAD)
+                .uri("/exe")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(head_exe.status(), StatusCode::OK);
+    assert_eq!(
+        head_exe.headers().get(header::CONTENT_LENGTH).unwrap(),
+        &exe_bytes.len().to_string()
+    );
+
+    for exe_uri in ["/exe", "/asbuildo.exe"] {
+        let exe_res = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri(exe_uri)
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(exe_res.status(), StatusCode::OK);
+        assert_eq!(
+            exe_res.headers().get(header::CONTENT_TYPE).unwrap(),
+            "application/vnd.microsoft.portable-executable"
+        );
+        let streamed = exe_res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(streamed.len(), exe_bytes.len());
+        assert_eq!(streamed.as_ref(), exe_bytes.as_slice());
+    }
+
+    // 4. Tamper APK bytes (including same-length corruption with newer mtime) -> 503 SERVICE_UNAVAILABLE
+    let mut same_len_corrupt = apk_bytes.to_vec();
+    *same_len_corrupt.last_mut().unwrap() ^= 0xFF;
+    std::thread::sleep(std::time::Duration::from_millis(15));
+    std::fs::write(ota_dir.join("asbuildo-arm64.apk"), &same_len_corrupt).unwrap();
     let (tamper_status, _) = read_json(
         app.oneshot(
             Request::builder()

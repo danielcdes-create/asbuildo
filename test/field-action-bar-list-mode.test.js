@@ -8,7 +8,6 @@ import assert from 'node:assert/strict';
 import {
   createSession,
   recordTripleMeasure,
-  setGuideViewMode,
   setBasicDescription,
   setWidePhoto,
 } from '../js/domain/session.js';
@@ -124,7 +123,6 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
     let session = createSession({ profileId });
     session = setBasicDescription(session, 'Cozinha teste barra');
     session = setWidePhoto(session, SAFE_PNG, 't.png');
-    session = setGuideViewMode(session, 'list');
     session = { ...session, stage: 'guided_measure', ...sessionOverrides };
     const store = createAppStore({
       session,
@@ -135,8 +133,6 @@ describe('field-action-bar vs Lista livre (path renderGuidePanel)', () => {
       'field-action-bar': el('field-action-bar'),
       'free-guide-list': el('free-guide-list'),
       'guide-step-view': el('guide-step-view'),
-      'btn-guide-mode-wizard': el('btn-guide-mode-wizard'),
-      'btn-guide-mode-list': el('btn-guide-mode-list'),
       'btn-prev': el('btn-prev'),
       'btn-next': el('btn-next'),
       'btn-back-to-list': el('btn-back-to-list'),

@@ -136,7 +136,6 @@ function escapeHtml(str) {
  * @property {(containerId: string, scope: object, idPrefix: string) => void} renderSurveySketch
  * @property {() => void} renderScopeControls
  * @property {(mode: 'list'|'pro') => void} applyCaptureModeToIntake
- * @property {(mode: 'list'|'pro'|string) => void} onSetCaptureModeDom
  * @property {() => void} [onSaveCustomProfile]
  * @property {() => void} [onDeleteCustomProfile]
  * @property {() => import('../../domain/profiles.js').CustomProfileDef[]} [listCustomProfiles]
@@ -174,7 +173,6 @@ function escapeHtml(str) {
  * @property {(stepId: string) => void} onOpenStepFromList
  * @property {(fieldId: string) => void} [openIntakeField]
  * @property {(countKey: string) => void} onAddElementDom
- * @property {(mode: 'list'|'pro'|string) => void} onSetGuideModeDom
  * @property {() => void} onBackToListDom
  * @property {() => void} [onRemoveWallExtraDom]
  * @property {() => void} [onAdvanceSequenceDom]

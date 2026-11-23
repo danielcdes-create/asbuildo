@@ -17,11 +17,21 @@ import tarfile
 MUSL_BIN_REL = Path('target/x86_64-unknown-linux-musl/release/asbuildo-server')
 
 
+def _semver_to_version_code(version: str) -> int:
+    clean = version.strip().lstrip('vV').split('-', 1)[0].split('+', 1)[0]
+    parts = clean.split('.')
+    if len(parts) != 3 or not all(p.isdigit() for p in parts):
+        raise ValueError(f'Invalid semver version: {version!r}')
+    major, minor, patch = (int(p) for p in parts)
+    return major * 10_000 + minor * 100 + patch
+
+
 def _verify_release_gates(root: Path) -> str:
     pkg = json.loads((root / 'package.json').read_text(encoding='utf-8'))
     pkg_version = str(pkg.get('version') or '').strip()
     if not pkg_version:
         raise ValueError('package.json version is empty.')
+    expected_version_code = _semver_to_version_code(pkg_version)
 
     cargo_toml = (root / 'Cargo.toml').read_text(encoding='utf-8')
     cargo_match = re.search(r'^version\s*=\s*"([^"]+)"', cargo_toml, flags=re.MULTILINE)
@@ -41,9 +51,15 @@ def _verify_release_gates(root: Path) -> str:
 
     index_html = (root / 'index.html').read_text(encoding='utf-8')
     expected_badge = f'v{pkg_version}'
-    if 'id="topbar-app-version"' not in index_html or expected_badge not in index_html:
+    for elem_id in ('topbar-app-version', 'sync-app-version', 'settings-app-version'):
+        pat = rf'id="{re.escape(elem_id)}"[^>]*>[^<]*{re.escape(expected_badge)}<'
+        if not re.search(pat, index_html):
+            raise ValueError(
+                f'index.html #{elem_id} does not contain {expected_badge!r}. Update index.html before packing.'
+            )
+    if not re.search(rf'<footer[^>]*class="app-footer"[^>]*>[^<]*{re.escape(expected_badge)}<', index_html):
         raise ValueError(
-            f'index.html #topbar-app-version does not contain {expected_badge!r}. Update index.html before packing.'
+            f'index.html .app-footer does not contain {expected_badge!r}. Update index.html before packing.'
         )
 
     tauri_conf_path = root / 'src-tauri' / 'tauri.conf.json'
@@ -53,6 +69,12 @@ def _verify_release_gates(root: Path) -> str:
         if tauri_ver != pkg_version:
             raise ValueError(
                 f'Version mismatch: package.json={pkg_version!r} vs src-tauri/tauri.conf.json={tauri_ver!r}'
+            )
+        android_code = tauri_conf.get('bundle', {}).get('android', {}).get('versionCode')
+        if android_code is not None and int(android_code) != expected_version_code:
+            raise ValueError(
+                f'VersionCode mismatch: expected {expected_version_code} for {pkg_version!r}, '
+                f'got src-tauri/tauri.conf.json bundle.android.versionCode={android_code!r}'
             )
 
     tauri_cargo_path = root / 'src-tauri' / 'Cargo.toml'
@@ -104,8 +126,8 @@ def _verify_release_gates(root: Path) -> str:
     return pkg_version
 
 
-def build_package(output: Path, *, force: bool = False) -> dict:
-    root = Path(__file__).resolve().parents[1]
+def build_package(output: Path, *, force: bool = False, root: Path | None = None) -> dict:
+    root = root.resolve() if root is not None else Path(__file__).resolve().parents[1]
     version = _verify_release_gates(root)
 
     top_files = [

@@ -906,20 +906,6 @@ export function createGuideHandlers(api) {
     }
   }
 
-  /** @param {'list'|'pro'|string} mode */
-  function onSetGuideModeDom(mode) {
-    // Mesma proteção do onNextDom/onBackToListDom: trocar de modo com
-    // leituras digitadas mas não salvas também perdia esse dado em
-    // silêncio ao trocar a tela de baixo do usuário.
-    if (prepareLeaveMeasure().blocked) return;
-    const r = guide.onSetGuideViewMode(mode);
-    if (r?.reason === 'storage_failed') {
-      showStorageFailedMsg();
-      return;
-    }
-    renderGuidePanel();
-  }
-
   function onRemoveWallExtraDom() {
     const session = getSession();
     const current = stepsForSession(session)[store.getState().stepIndex];
@@ -2537,7 +2523,6 @@ export function createGuideHandlers(api) {
     onOpenStepFromList,
     openIntakeField,
     onAddElementDom,
-    onSetGuideModeDom,
     onBackToListDom,
     onRemoveWallExtraDom,
     onAdvanceSequenceDom,

@@ -16,6 +16,7 @@ import {
   joinMeasurementMedia,
 } from '../scripts/measurement-media-chunks.mjs';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
+import { matchesMongoJsonSchema } from './helpers/recovery-readonly-mongo.js';
 
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -69,13 +70,15 @@ function readonlyDb(data, overrides = {}) {
     },
     collection(name) {
       const rows = collections[name];
+      const invalidRows = () =>
+        overrides.invalid?.[name] ??
+        rows.filter((doc) => !matchesMongoJsonSchema(doc, VALIDATORS[name]));
       return {
         listIndexes: () => ({ toArray: async () => overrides.indexes?.[name] || INDEXES[name] }),
-        countDocuments: async (filter) =>
-          filter.$nor ? (overrides.invalid?.[name] || []).length : rows.length,
+        countDocuments: async (filter) => (filter.$nor ? invalidRows().length : rows.length),
         aggregate: () => ({ toArray: async () => [{ maxBsonBytes: rows.length ? 1024 : 0 }] }),
         find(filter = {}) {
-          let selected = filter.$nor ? overrides.invalid?.[name] || [] : rows;
+          let selected = filter.$nor ? invalidRows() : rows;
           return {
             limit(count) {
               selected = selected.slice(0, count);
@@ -361,5 +364,48 @@ describe('auditoria MongoDB somente leitura', () => {
       JSON.stringify(report.findings)
     );
     assert.deepEqual(db.mutations, []);
+  });
+
+  it('detecta violação real de schema DDL v7 (designMm fracionário de 0,25 mm e surveyPoint accepted=true) sem overrides artificiais (FP-07)', async () => {
+    const session = measuredSession();
+    const split = splitSessionForMongo(session, {
+      projectId: 'proj_ddl7_check',
+      projectName: 'Casa',
+    });
+    const badDesignDoc = globalThis.structuredClone(split.sessionDoc);
+    badDesignDoc.body.measures.wall_1_length.designMm = 100.25;
+
+    const badPointDoc = globalThis.structuredClone(split.sessionDoc);
+    badPointDoc._id = 'sess_audit_bad_point';
+    badPointDoc.body.surveyPoints = {
+      pt_bad_1: {
+        id: 'pt_bad_1',
+        wallId: 'wall_1',
+        x: 100,
+        y: 0,
+        z: 0,
+        source: 'photo',
+        accepted: true,
+        deleted: false,
+        imageId: 'img_1',
+        version: { vector: { w1: 1 }, writerId: 'w1', opId: 'op_1' },
+      },
+    };
+
+    const data = {
+      sessions: [badDesignDoc, badPointDoc],
+      media: [],
+      projects: [projectDocFromSessions('proj_ddl7_check', 'Casa', [badDesignDoc, badPointDoc])],
+      snapshots: [],
+      catalog: [{ _id: 'custom_profiles', items: [], updatedAt: new Date() }],
+    };
+    const db = readonlyDb(data);
+    const report = await auditMongo(db);
+    assert.equal(report.ok, false);
+    const invalidSessions = report.findings.find(
+      (f) => f.kind === 'invalid_documents' && f.collection === 'sessions'
+    );
+    assert.ok(invalidSessions, JSON.stringify(report.findings));
+    assert.equal(invalidSessions.count, 2);
   });
 });

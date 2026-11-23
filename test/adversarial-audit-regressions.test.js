@@ -37,7 +37,6 @@ import { createGuideMeasuresController } from '../js/app/controllers/guideMeasur
 import { createAppStore } from '../js/app/store.js';
 import { stepsForSession } from '../js/app/sessionHelpers.js';
 import { evaluateCoverageReport } from '../scripts/coverage-gate.mjs';
-import { createScopeControls } from '../js/app/shell/scopeControls.js';
 const steps = [{ id: 'wall_1_length', title: 'Parede 1', kind: 'measure' }];
 const measured = (s, n) => recordTripleMeasure(s, steps[0].id, n, n, n).session;
 const png =
@@ -387,28 +386,4 @@ test('N21 sink occupancy width is obstacle_extent; CSV conservative reference is
   const json = exportCadBimJson(s, [bowlWidth]);
   assert.equal(json.measures[bowlWidth.id].geometric_role, 'obstacle_extent');
   assert.equal(json.measures[bowlWidth.id].conservative_reference.valueMm, 420);
-});
-
-test('N4 entering Pro with inert profile does not keep generic if mode persist fails', () => {
-  const session = createSession({ profileId: 'essential' });
-  const store = createAppStore({ session, stepIndex: 0 });
-  const guide = createGuideMeasuresController(store, {
-    $: () => null,
-    persist: () => ({ ok: false }),
-  });
-  const api = {
-    $: () => null,
-    store,
-    getSession: () => store.getState().session,
-    persist: () => ({ ok: true }),
-    toast: { showUndoToast() {} },
-    guide,
-    showStorageFailedMsg() {},
-    escapeHtml: (s) => String(s ?? ''),
-  };
-  const scope = createScopeControls(api);
-  scope.onSetCaptureModeDom('pro');
-  const after = store.getState().session;
-  assert.equal(after.guideViewMode, 'pro');
-  assert.equal(after.surveyScope.profileId, 'essential');
 });

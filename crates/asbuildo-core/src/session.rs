@@ -1515,4 +1515,61 @@ mod tests {
         assert!(esp_niche.get("completedAt").is_none());
         assert!(entry["updatedAt"].as_str().unwrap().ends_with('Z'));
     }
+
+    #[test]
+    fn occ_revision_schema_guard_deleted_media_and_millis_z_timestamp_contracts() {
+        let ts = now_rfc3339_millis_z();
+        assert_eq!(
+            ts.len(),
+            24,
+            "expected strict YYYY-MM-DDTHH:MM:SS.sssZ: {ts}"
+        );
+        assert!(ts.ends_with('Z') && ts.as_bytes()[19] == b'.');
+
+        // Missing or negative expectedServerRevision -> CLIENT_UPGRADE_REQUIRED
+        let missing_rev = check_expected_revision(&json!({ "id": "room_1" }), 0).unwrap();
+        assert_eq!(missing_rev["code"], "CLIENT_UPGRADE_REQUIRED");
+
+        // Revision mismatch -> VERSION_CONFLICT with current serverRevision
+        let conflict = check_expected_revision(&json!({ "expectedServerRevision": 2 }), 5).unwrap();
+        assert_eq!(conflict["code"], "VERSION_CONFLICT");
+        assert_eq!(conflict["serverRevision"], 5);
+        assert!(check_expected_revision(&json!({ "expectedServerRevision": 5 }), 5).is_none());
+
+        // Future sessionSchemaVersion rejected
+        let future_schema = check_sync_session_schema(
+            &json!({ "sessionSchemaVersion": SESSION_SCHEMA_VERSION + 1 }),
+        )
+        .unwrap();
+        assert_eq!(future_schema.code(), "CLIENT_UPGRADE_REQUIRED");
+
+        // DeletedMediaItem tombstones strip wide and step attachment entries
+        let tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        let raw = json!({
+            "id": "room_del_media",
+            "widePhotos": [
+                { "id": "w_keep", "dataUrl": tiny_png },
+                { "id": "w_drop", "dataUrl": tiny_png }
+            ],
+            "measures": {
+                "wall_1_length": {
+                    "asBuiltMm": 3000,
+                    "attachments": [
+                        { "id": "att_drop", "dataUrl": tiny_png }
+                    ]
+                }
+            }
+        });
+        let tombstones = normalize_deleted_media(Some(&json!([
+            { "kind": "wide", "id": "w_drop" },
+            { "kind": "attachment", "id": "att_drop", "stepId": "wall_1_length" }
+        ])));
+        let cleaned = apply_deleted_media(&raw, &tombstones);
+        assert_eq!(cleaned["widePhotos"].as_array().unwrap().len(), 1);
+        assert_eq!(cleaned["widePhotos"][0]["id"], "w_keep");
+        assert!(cleaned["measures"]["wall_1_length"]["attachments"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+    }
 }

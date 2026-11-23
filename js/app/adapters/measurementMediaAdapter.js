@@ -310,7 +310,7 @@ export function createMeasurementMediaAdapter(indexedDB = globalThis.indexedDB) 
           await operation(name, 'readwrite', (s) => s.clear());
       }
       if (mirrorNative) {
-        await tauriInvoke('asbuildo_storage_clear');
+        await tauriInvoke('asbuildo_media_clear_all');
       }
     },
   };

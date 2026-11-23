@@ -22,7 +22,6 @@ import {
   listInterferences,
   minPositionFromReadings,
   patchSurveyDocument,
-  shouldSuggestProForWalls,
   usesNamedHeightStations,
 } from '../js/domain/surveyDocument.js';
 import { listPositionedOpenings as layoutPositioned } from '../js/domain/floorPlanLayout.js';
@@ -297,18 +296,6 @@ describe('survey document v6', () => {
     const rows = listInterferences(s);
     assert.ok(rows.some((r) => r.type === 'pillar' && r.hostWallId === 'wall_3'));
     assert.ok(rows.some((r) => r.type === 'beam'));
-  });
-
-  it('shouldSuggestProForWalls não oferece outro modo', () => {
-    let s = createSession();
-    s = {
-      ...s,
-      guideViewMode: 'list',
-      surveyScope: { ...s.surveyScope, quantities: { ...s.surveyScope.quantities, wall: 6 } },
-    };
-    assert.equal(shouldSuggestProForWalls(s), false);
-    s = { ...s, guideViewMode: 'pro' };
-    assert.equal(shouldSuggestProForWalls(s), false);
   });
 
   it('incrementSurveyRevision e pacote documental', () => {

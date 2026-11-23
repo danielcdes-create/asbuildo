@@ -117,6 +117,9 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
   it('valida /api/health assinado, --health-check CLI, cabeçalhos de segurança e Sync D-S5 em Rust', async () => {
     const res = await fetch(`${origin}/api/health`);
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get('x-asbuildo-store'), 'disk');
+    assert.equal(res.headers.get('x-asbuildo-store-healthy'), 'true');
+    assert.ok(res.headers.get('x-request-id'));
     const health = await res.json();
     assert.equal(health.ok, true);
     assert.equal(health.app, 'asbuildo');
@@ -139,6 +142,13 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
 
     const unauth = await fetch(`${origin}/api/sync/status`);
     assert.equal(unauth.status, 401);
+    assert.ok(unauth.headers.get('x-request-id'));
+
+    const authStatus = await fetch(`${origin}/api/sync/status`, {
+      headers: { 'X-Asbuildo-Sync-Token': SYNC_TOKEN },
+    });
+    assert.equal(authStatus.status, 200);
+    assert.ok(authStatus.headers.get('x-request-id'));
 
     const putRes = await fetch(`${origin}/api/sync/sessions/sess_rust_e2e`, {
       method: 'PUT',
@@ -296,7 +306,15 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
       await desktop.goBack();
       await desktop.waitForSelector('#panel-home:not(.hidden)');
 
-      // F-14: modal unificado <dialog class="app-modal"> (ex.: Reindexar em Ajustes) com padding
+      // F-14 + AUD-10 (FP-06): modal unificado <dialog class="app-modal"> bloqueia mutação em Cancel e executa em Confirm
+      await desktop.evaluate(async () => {
+        const { createSession, setRoomName } = await import('/js/domain/session.js');
+        const orphan = setRoomName(
+          { ...createSession(), id: 'sess_orphan_cancel_e2e' },
+          'Órfão Cancelado'
+        );
+        localStorage.setItem('asbuildo_sess_sess_orphan_cancel_e2e', JSON.stringify(orphan));
+      });
       await desktop.click('#btn-open-settings');
       await desktop.click('#btn-reindex-library');
       assert.equal(await desktop.locator('dialog.app-modal[open]').count(), 1);
@@ -307,6 +325,18 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
       assert.equal(modalPaddingOk, true);
       await desktop.locator('dialog.app-modal[open] [data-modal-action="cancel"]').click();
       assert.equal(await desktop.locator('dialog.app-modal[open]').count(), 0);
+      const orphanIndexedAfterCancel = await desktop.evaluate(() => {
+        const lib = JSON.parse(localStorage.getItem('asbuildo_library_v1') || '{"entries":[]}');
+        return (lib.entries || []).some((e) => e.id === 'sess_orphan_cancel_e2e');
+      });
+      assert.equal(orphanIndexedAfterCancel, false);
+
+      await desktop.click('#btn-reindex-library');
+      await desktop.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
+      await desktop.waitForFunction(() => {
+        const lib = JSON.parse(localStorage.getItem('asbuildo_library_v1') || '{"entries":[]}');
+        return (lib.entries || []).some((e) => e.id === 'sess_orphan_cancel_e2e');
+      });
 
       // F-17: Modo Sol sem botões fantasma branco-sobre-branco + botão “i” ativo legível
       await desktop.check('#cfg-sun-mode');
@@ -559,8 +589,16 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
                 dataUrl: tinyPngDataUrl,
               },
             ],
-            analysis: null,
-            suggestedScope: null,
+            analysis: {
+              summary: 'Painel de TV com nicho central.',
+              confidence: 0.88,
+              elements: {},
+              omitModules: [],
+            },
+            suggestedScope: {
+              profileId: 'living',
+              modules: ['tv_panel'],
+            },
           }),
         });
       });
@@ -656,5 +694,107 @@ describe('Rust asbuildo-server + UX/UI v2.0.0 E2E (Desktop 1440x900 & Mobile 390
     } finally {
       await mobile.close();
     }
+  });
+
+  it('E2E-P0-05: valida upload de asset com ":" no ID, disponibilidade multi-dispositivo (AUD-09), /api/exe/info e bypass de /apk e /exe no SW', async () => {
+    const { createHash } = await import('node:crypto');
+    const png2x2 = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mP8z8AARAwMjDAGACwBA/9/8/9OAAAAAElFTkSuQmCC',
+      'base64'
+    );
+    const pngDataUrl = 'data:image/png;base64,' + png2x2.toString('base64');
+    const sha256 = createHash('sha256').update(png2x2).digest('hex');
+    const sessionId = 'sess_rust_multidevice_1';
+    const assetId = 'ma_cam:2026.11';
+
+    const assetPut = await fetch(
+      `${origin}/api/sync/sessions/${sessionId}/measurement-assets/${encodeURIComponent(assetId)}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Asbuildo-Sync-Token': SYNC_TOKEN,
+        },
+        body: JSON.stringify({
+          id: assetId,
+          photoId: 'mp_1',
+          sessionId,
+          kind: 'original',
+          mime: 'image/png',
+          width: 2,
+          height: 2,
+          byteLength: png2x2.byteLength,
+          sha256,
+          createdAt: '2026-11-22T12:00:00.000Z',
+          dataUrl: pngDataUrl,
+        }),
+      }
+    );
+    assert.equal(assetPut.status, 200);
+
+    const { createSession, setRoomName } = await import('../js/domain/session.js');
+    const { buildSessionFile } = await import('../js/domain/sessionFile.js');
+    let sess = setRoomName({ ...createSession(), id: sessionId }, 'Sala Multi-Device');
+    sess = {
+      ...sess,
+      measurementPhotoAssets: {
+        [assetId]: {
+          id: assetId,
+          photoId: 'mp_1',
+          kind: 'original',
+          mime: 'image/png',
+          width: 2,
+          height: 2,
+          byteLength: png2x2.byteLength,
+          sha256,
+          createdAt: '2026-11-22T12:00:00.000Z',
+        },
+      },
+      measurementPhotos: {
+        mp_1: {
+          id: 'mp_1',
+          measureId: 'wall_1_length',
+          originalAssetId: assetId,
+          activeBaseId: assetId,
+          baseIds: [assetId],
+          deleted: false,
+          createdAt: '2026-11-22T12:00:00.000Z',
+          version: { vector: { devA: 1 }, writerId: 'devA', opId: 'op_1' },
+        },
+      },
+    };
+    const putSess = await fetch(`${origin}/api/sync/sessions/${sessionId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Asbuildo-Sync-Token': SYNC_TOKEN,
+      },
+      body: JSON.stringify({
+        ...buildSessionFile(sess),
+        expectedServerRevision: 0,
+      }),
+    });
+    assert.equal(putSess.status, 200);
+    const putJson = await putSess.json();
+    assert.equal(putJson.measurementMediaAvailability?.[assetId], 'committed');
+
+    const getSess = await fetch(`${origin}/api/sync/sessions/${sessionId}`, {
+      headers: { 'X-Asbuildo-Sync-Token': SYNC_TOKEN },
+    });
+    assert.equal(getSess.status, 200);
+    const getJson = await getSess.json();
+    const envAvail =
+      getJson.envelope?.measurementMediaAvailability || getJson.measurementMediaAvailability;
+    assert.equal(envAvail?.[assetId], 'committed');
+
+    const exeInfo = await fetch(`${origin}/api/exe/info`);
+    assert.ok(exeInfo.status === 200 || exeInfo.status === 404);
+    assert.ok(exeInfo.headers.get('x-request-id'));
+
+    const swRes = await fetch(`${origin}/sw.js`);
+    assert.equal(swRes.status, 200);
+    const swText = await swRes.text();
+    assert.match(swText, /\/apk|asbuildo\.apk/);
+    assert.match(swText, /\/exe|asbuildo\.exe/);
   });
 });

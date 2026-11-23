@@ -75,7 +75,7 @@ function client(session = setRoomName(createSession(), 'Recovery fixture'), opts
     network: {
       fetchSyncStatus: async () => json({ ok: true, syncEnabled: true, entryCount: 0 }),
       fetchSyncLibrary: async () => json({ ok: true, library: { entries: [] } }),
-      putSyncSession: async (id) => json({ ok: true, id, serverRevision: 1 }),
+      putSyncSession: async (id) => json({ ok: true, id, serverRevision: 1, entry: { id } }),
       deleteSyncSession: async (id) => json({ ok: true, id }),
       ...opts.network,
     },
@@ -570,7 +570,13 @@ test('SP06 201 offline deletion intentions preserve oldest retry and prevent res
       },
       fetchSyncLibrary: async () =>
         json({ ok: true, library: { entries: remoteOldPresent ? [{ id: old.id }] : [] } }),
-      fetchSyncSession: async () => json(buildSessionFile(old)),
+      fetchSyncSession: async () =>
+        json({
+          ...buildSessionFile(old),
+          serverRevision: 1,
+          measurementMediaAvailability: {},
+          entry: { id: old.id },
+        }),
     },
   });
   await c.controller.deleteLibraryEntry(old.id);

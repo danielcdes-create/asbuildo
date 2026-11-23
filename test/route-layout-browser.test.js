@@ -136,7 +136,9 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
         }))
       );
     }
-    writeFileSync('artifacts/revisao-percurso-etapas.json', JSON.stringify(report, null, 2));
+    if (process.env.ASBUILDO_UPDATE_SCREENSHOTS === '1') {
+      writeFileSync('artifacts/revisao-percurso-etapas.json', JSON.stringify(report, null, 2));
+    }
     const failures = report.filter((r) => r.issues.length);
     assert.deepEqual(failures, []);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -153,15 +155,12 @@ test('percurso completo: catálogo e etapas profissionais em celular e desktop',
         document.getElementById('measure-form').scrollIntoView({ block: 'start' });
         return true;
       }, fragment);
-      if (found)
-        await page.screenshot({
-          path: testScreenshotPath(`artifacts/percurso-${label}-mobile.png`),
-        });
+      assert.equal(found, true, `fragmento de percurso ausente: ${label} (${fragment})`);
+      await page.screenshot({
+        path: testScreenshotPath(`artifacts/percurso-${label}-mobile.png`),
+      });
     }
     assert.deepEqual(errors, []);
-    console.log(
-      `${report.length} cenários de renderização; ${new Set(report.map((r) => r.id)).size} etapas distintas.`
-    );
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

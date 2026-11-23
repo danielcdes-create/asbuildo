@@ -441,14 +441,6 @@ export function wallNumberFromHostId(hostWallId) {
 }
 
 /**
- * @param {import('./session.js').Session|null|undefined} session
- */
-/** A coleta é só Profissional: não há outro modo para sugerir. */
-export function shouldSuggestProForWalls(_session) {
-  return false;
-}
-
-/**
  * @param {import('./session.js').Session} session
  * @param {Partial<{ surveyType: unknown, workCondition: unknown, datum: unknown, finishedFloorThicknessMm: unknown, finishedFloorStatus: unknown }>} patch
  * @returns {import('./session.js').Session}

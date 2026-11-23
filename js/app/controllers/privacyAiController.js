@@ -109,7 +109,7 @@ export function createPrivacyAiController(store, deps) {
   }
 
   function finishGrantAiPhotoConsent() {
-    const saved = grantAiPhotoConsent();
+    const saved = grantAiPhotoConsent(ls);
     if (!saved.ok) return { ok: false, granted: false, error: saved.error };
     return { ok: true, granted: true };
   }
@@ -118,7 +118,7 @@ export function createPrivacyAiController(store, deps) {
    * @param {{ confirmed?: boolean }} [opts]
    */
   function ensureAiPhotoConsent(opts = {}) {
-    if (hasAiPhotoConsent()) return { ok: true, granted: true };
+    if (hasAiPhotoConsent(ls)) return { ok: true, granted: true };
     const accepted = opts.confirmed === true ? true : confirmFn(t('ai.consent.dialog', locale()));
     if (accepted && typeof (/** @type {any} */ (accepted).then) === 'function') {
       return /** @type {Promise<boolean>} */ (accepted).then((ok) =>
@@ -264,12 +264,12 @@ export function createPrivacyAiController(store, deps) {
       return { ok: false, reason: 'too_large', payloadBytes };
     }
     if (state.aiPipelineRunning) return { ok: false, reason: 'running' };
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (typeof nav !== 'undefined' && nav.onLine === false) {
       store.setState({ aiPipelineQueued: true });
       return { ok: false, reason: 'offline', queued: true };
     }
     store.setState({ aiPipelineQueued: false });
-    if (!hasAiPhotoConsent()) {
+    if (!hasAiPhotoConsent(ls)) {
       const accepted = await Promise.resolve(confirmFn(t('ai.consent.dialog', locale())));
       if (!accepted) {
         return {
@@ -278,7 +278,7 @@ export function createPrivacyAiController(store, deps) {
           consent: { ok: false, granted: false, reason: 'denied' },
         };
       }
-      const consent = ensureAiPhotoConsent({ confirmed: true });
+      const consent = await Promise.resolve(ensureAiPhotoConsent({ confirmed: true }));
       if (!consent.ok) return { ok: false, reason: 'consent', consent };
     }
 
@@ -443,10 +443,10 @@ export function createPrivacyAiController(store, deps) {
     refreshAiStatus,
     onAiPipeline,
     buildApplyScopeConfirmMessage,
-    hasAiPhotoConsent,
-    grantAiPhotoConsent,
-    revokeAiPhotoConsent,
-    revokeVoiceCloudConsent,
+    hasAiPhotoConsent: (s = ls) => hasAiPhotoConsent(s),
+    grantAiPhotoConsent: (s = ls, now = undefined) => grantAiPhotoConsent(s, now),
+    revokeAiPhotoConsent: (s = ls) => revokeAiPhotoConsent(s),
+    revokeVoiceCloudConsent: (s = ls) => revokeVoiceCloudConsent(s),
     diffSurveyScopes,
     mergeAnalysisIntoScope,
     applyAnalysisToSession,

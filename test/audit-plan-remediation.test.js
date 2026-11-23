@@ -8,7 +8,6 @@ import {
   hydrateSession,
   setRoomName,
   setBasicDescription,
-  setGuideViewMode,
   setWidePhoto,
   recordTripleMeasure,
   patchMeasureMeta,
@@ -277,7 +276,6 @@ function setupGuideConfirmHarness() {
   let session = createSession({ profileId: 'kitchen' });
   session = setBasicDescription(session, 'Cozinha H2');
   session = setWidePhoto(session, png, 't.png');
-  session = setGuideViewMode(session, 'list');
   session = { ...session, stage: 'guided_measure' };
   const store = createAppStore({
     session,
@@ -288,8 +286,6 @@ function setupGuideConfirmHarness() {
     'field-action-bar',
     'free-guide-list',
     'guide-step-view',
-    'btn-guide-mode-wizard',
-    'btn-guide-mode-list',
     'btn-prev',
     'btn-next',
     'btn-back-to-list',
@@ -814,13 +810,24 @@ describe('M10 duplo criar cômodo usa guarda', () => {
     assert.equal(handler.guard.isBusy(), true);
   });
 
-  it('sucesso não chama clear — a janela busyMs permanece', () => {
-    const src = readFileSync(join(root, 'js/app/controllers/newEnvConfirmHandler.js'), 'utf8');
-    assert.match(src, /notifyStepShown/);
-    assert.match(src, /Do not clear/);
-    const shell = readFileSync(join(root, 'js/app/shell/domShell.js'), 'utf8');
-    assert.match(shell, /createNewEnvConfirmHandler/);
-    assert.doesNotMatch(shell, /newEnvConfirmGuard\.clear\(\)/);
+  it('sucesso mantém a janela busyMs ativa em vez de limpar imediatamente, enquanto falha libera a guarda', () => {
+    let nowMs = 1000;
+    let shouldSucceed = false;
+    const handler = createNewEnvConfirmHandler({
+      busyMs: 300,
+      now: () => nowMs,
+      getName: () => 'Sala',
+      create: () => (shouldSucceed ? { ok: true, id: 'sess_1' } : { ok: false }),
+      onSuccess: () => {},
+    });
+    assert.equal(handler.handleClick({ detail: 1 }).ok, false);
+    assert.equal(handler.guard.isBusy(), false);
+
+    shouldSucceed = true;
+    assert.equal(handler.handleClick({ detail: 1 }).ok, true);
+    assert.equal(handler.guard.isBusy(), true);
+    nowMs += 350;
+    assert.equal(handler.guard.isBusy(), false);
   });
 });
 
@@ -861,22 +868,6 @@ describe('M14 sync dirty não resolve B com o PUT sem foto', () => {
     assert.equal(runs.length, 2);
     assert.equal(runs[1], true);
     assert.equal((await a).includePhoto, false);
-  });
-});
-
-describe('M11 modo/voltar ao guia não avançam com persist falho', () => {
-  it('onSetGuideViewMode reverte o modo', () => {
-    const s = createSession();
-    s.guideViewMode = 'pro';
-    const store = createAppStore({ session: s, stepIndex: 0 });
-    const ctrl = createGuideMeasuresController(store, {
-      persist: () => ({ ok: false }),
-      $: () => null,
-    });
-    const r = ctrl.onSetGuideViewMode('list');
-    assert.equal(r.ok, false);
-    assert.equal(r.reason, 'storage_failed');
-    assert.equal(store.getState().session.guideViewMode, 'pro');
   });
 });
 
@@ -932,9 +923,10 @@ describe('B7 descrição de perfil custom tem teto', () => {
 });
 
 describe('B8 modelo Mongo cita DDL vigente', () => {
-  it('prose não fala em cinco coleções / DDL 2', () => {
+  it('prose documenta DDL 7 e nove coleções', () => {
     const md = readFileSync(join(root, 'docs/MODELO-DADOS-MONGODB.md'), 'utf8');
-    assert.match(md, /DDL 6/);
+    assert.match(md, /DDL 7/);
+    assert.match(md, /MONGO_SCHEMA_REVISION = 7/);
     assert.match(md, /nove coleções/);
     assert.doesNotMatch(md, /DDL 2 define validadores para as cinco coleções/);
   });

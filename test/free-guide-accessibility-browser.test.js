@@ -2,24 +2,24 @@ import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createSession, recordTripleMeasure } from '../js/domain/session.js';
-import { getAllSteps, getMeasureSteps } from '../js/domain/guide.js';
-import { fmtSession } from '../js/app/sessionHelpers.js';
+import { addProWall } from '../js/domain/proSequence.js';
+import { fmtSession, stepsForSession, measureStepsForSession } from '../js/app/sessionHelpers.js';
 import { renderFreeGuideList } from '../js/ui/freeGuideView.js';
 
-it('lista livre anuncia status, título e valor com unidade pelo texto visível', async () => {
-  let session = createSession({ profileId: 'essential' });
-  const steps = getMeasureSteps(session.surveyScope);
-  const measured = steps.find((step) => step.id === 'width_1');
-  const pending = steps.find((step) => step.id === 'wall_1_length');
+it('lista livre complementar anuncia status, título e valor com unidade pelo texto visível', async () => {
+  let session = addProWall(addProWall(createSession()).session).session;
+  const steps = measureStepsForSession(session);
+  const measured = steps.find((s) => s.id === 'pro_wall_1_length');
+  const pending = steps.find((s) => s.id === 'pro_wall_2_length');
   assert.ok(measured);
   assert.ok(pending);
-  session = recordTripleMeasure(session, measured.id, 1200, 1200, 1200).session;
+  session = recordTripleMeasure(session, measured.id, 2700, 2700, 2700).session;
   const host = { innerHTML: '', querySelectorAll: () => [] };
   renderFreeGuideList({
     $: (id) => (id === 'free-guide-list' ? host : null),
     session,
-    steps: () => getAllSteps(session.surveyScope),
-    measureSteps: () => steps,
+    steps: () => stepsForSession(session),
+    measureSteps: () => measureStepsForSession(session),
     fmt: (mm) => fmtSession(session, mm),
     escapeHtml: (value) =>
       String(value).replace(
@@ -39,7 +39,7 @@ it('lista livre anuncia status, título e valor com unidade pelo texto visível'
   try {
     const page = await browser.newPage();
     await page.setContent(host.innerHTML);
-    const value = fmtSession(session, 1200);
+    const value = fmtSession(session, 2700);
     assert.match(value, /mm/);
     assert.equal(
       await page
@@ -59,7 +59,7 @@ it('lista livre anuncia status, título e valor com unidade pelo texto visível'
         .count(),
       1
     );
-    const prep = getAllSteps(session.surveyScope).find((step) => step.section === 'Preparação');
+    const prep = stepsForSession(session).find((step) => step.section === 'Preparação');
     assert.ok(prep);
     assert.equal(
       await page

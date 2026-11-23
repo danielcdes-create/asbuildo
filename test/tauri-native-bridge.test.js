@@ -16,6 +16,7 @@ import {
   tauriWipeAllLocalData,
   uint8ToBase64,
 } from '../js/app/adapters/tauriNativeBridge.js';
+import { normalizeAcquisition } from '../js/domain/measurementAcquisition.js';
 
 function makeMockStorage() {
   /** @type {Record<string, string>} */
@@ -143,9 +144,22 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
               return {
                 ok: true,
                 mm: 3450,
+                eventId: 'epoch_rust_01:12:32769',
+                connectionEpoch: 'epoch_rust_01',
+                frameSeq: 12,
+                receivedAt: '2026-11-22T18:00:01.250Z',
+                unitEvidence: {
+                  dpId: 9,
+                  rawValue: 3450,
+                  dp8Raw: 0,
+                  canonicalUnit: 'mm',
+                },
                 operationId: args.operationId,
                 trigger: 'app',
                 correlation: 'verified-cycle',
+                protocolProfileId: 'd9-tuya-4.2-3.3-1.0',
+                capabilityEvidenceId: 'd9-field-2026-09-13-ten-cycles',
+                firmware: '4.2',
                 instrumentModel: 'Mileseey D9 Pro',
               };
             }
@@ -180,15 +194,84 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
     const measures = [];
     const unsub = laser.subscribeMeasures((r) => measures.push(r));
     listeners['asbuildo://ble-reading']?.({
-      payload: { ok: true, mm: 2785, connectionEpoch: 'epoch_rust_01', frameSeq: 4 },
+      payload: {
+        ok: true,
+        mm: 2785,
+        eventId: 'epoch_rust_01:4:32769',
+        connectionEpoch: 'epoch_rust_01',
+        frameSeq: 4,
+        trigger: 'unknown',
+        classification: 'measurement',
+        receivedAt: '2026-11-22T18:00:00.125Z',
+        unitEvidence: {
+          dpId: 9,
+          rawValue: 2785,
+          dp8Raw: 0,
+          canonicalUnit: 'mm',
+        },
+      },
     });
     assert.equal(measures.length, 1);
     assert.equal(measures[0].mm, 2785);
+    const passiveAcq = normalizeAcquisition(
+      {
+        schemaVersion: 1,
+        collectionRevisionId: 'rev_passive_01',
+        sampleMode: 'repeat',
+        samples: [
+          {
+            slot: 'reading1',
+            mm: measures[0].mm,
+            transport: 'tuya-ble',
+            trigger: measures[0].trigger,
+            appliedAt: '2026-11-22T18:00:00.200Z',
+            eventId: measures[0].eventId,
+            receivedAt: measures[0].receivedAt,
+            frameSeq: measures[0].frameSeq,
+            connectionEpoch: measures[0].connectionEpoch,
+            unitEvidence: measures[0].unitEvidence,
+            reference: { mode: 'rear', source: 'userConfirmed', confirmedAt: null },
+          },
+        ],
+      },
+      { reading1: 2785 }
+    );
+    assert.equal(passiveAcq?.samples[0].mm, 2785);
     unsub();
 
     const remote = await laser.triggerSingleMeasure({ operationId: 'op_wall_1' });
     assert.equal(remote.mm, 3450);
     assert.equal(remote.correlation, 'verified-cycle');
+    const remoteAcq = normalizeAcquisition(
+      {
+        schemaVersion: 1,
+        collectionRevisionId: 'rev_remote_01',
+        sampleMode: 'repeat',
+        samples: [
+          {
+            slot: 'reading1',
+            mm: remote.mm,
+            transport: 'tuya-ble',
+            trigger: remote.trigger,
+            appliedAt: '2026-11-22T18:00:01.300Z',
+            eventId: remote.eventId,
+            receivedAt: remote.receivedAt,
+            frameSeq: remote.frameSeq,
+            connectionEpoch: remote.connectionEpoch,
+            unitEvidence: remote.unitEvidence,
+            operationId: remote.operationId,
+            correlation: remote.correlation,
+            protocolProfileId: remote.protocolProfileId,
+            capabilityEvidenceId: remote.capabilityEvidenceId,
+            firmware: remote.firmware,
+            instrumentModel: remote.instrumentModel,
+            reference: { mode: 'rear', source: 'userConfirmed', confirmedAt: null },
+          },
+        ],
+      },
+      { reading1: 3450 }
+    );
+    assert.equal(remoteAcq?.samples[0].correlation, 'verified-cycle');
 
     await laser.disconnect();
     assert.equal(laser.isConnected(), false);

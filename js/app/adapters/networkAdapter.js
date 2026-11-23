@@ -87,6 +87,29 @@ export function createNetworkAdapter(deps = {}) {
     }
   }
 
+  /**
+   * Renova o cookie `asbuildo_ai_session` uma vez em `401` nas rotas `/api/ai/*`,
+   * mesmo quando `syncToken` está presente (o servidor exige cookie nas rotas de IA
+   * e aceita o `syncToken` no bootstrap de `/api/session`).
+   * @param {() => Promise<Response>} sendFn
+   * @param {string} [token]
+   * @returns {Promise<Response>}
+   */
+  async function withAiCookieRefresh(sendFn, token) {
+    const first = await sendFn();
+    if (first.status !== 401) return first;
+    try {
+      const refreshed = await fetchWithTimeout('/api/session', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: syncHeaders(token),
+      });
+      return refreshed.ok ? sendFn() : first;
+    } catch {
+      return first;
+    }
+  }
+
   const media = getDefaultMeasurementMediaAdapter();
   const photoTransfer = createMeasurementPhotoTransfer({
     fetchFn: (url, init) =>
@@ -143,30 +166,24 @@ export function createNetworkAdapter(deps = {}) {
      * @param {{ token?: string }} [opts]
      * @returns {Promise<Response>}
      */
-    fetchAiPipeline: async (body, opts = {}) => {
-      const send = () =>
-        fetchWithTimeout(
-          '/api/ai/pipeline',
-          {
-            method: 'POST',
-            headers: {
-              ...syncHeaders(opts.token),
-              'Content-Type': 'application/json',
+    fetchAiPipeline: (body, opts = {}) =>
+      withAiCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/pipeline',
+            {
+              method: 'POST',
+              headers: {
+                ...syncHeaders(opts.token),
+                'Content-Type': 'application/json',
+              },
+              credentials: 'same-origin',
+              body: JSON.stringify(body),
             },
-            credentials: 'same-origin',
-            body: JSON.stringify(body),
-          },
-          DEFAULT_AI_TIMEOUT_MS
-        );
-      const first = await send();
-      if (first.status !== 401) return first;
-      const refreshed = await fetchWithTimeout('/api/session', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(opts.token),
-      });
-      return refreshed.ok ? send() : first;
-    },
+            DEFAULT_AI_TIMEOUT_MS
+          ),
+        opts.token
+      ),
 
     syncHeaders,
     resetSyncState: () => {
@@ -181,29 +198,23 @@ export function createNetworkAdapter(deps = {}) {
       return { ok: true };
     },
     retryMeasurementTransfers: (token) => photoTransfer.retry(token),
-    createMeasurementPhotoJob: async (body, token) => {
-      const send = () =>
-        fetchWithTimeout(
-          '/api/ai/measurement-photo-jobs',
-          {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { ...syncHeaders(token), 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          },
-          DEFAULT_DATA_TIMEOUT_MS
-        );
-      const first = await send();
-      if (first.status !== 401) return first;
-      const refreshed = await fetchWithTimeout('/api/session', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: syncHeaders(token),
-      });
-      return refreshed.ok ? send() : first;
-    },
+    createMeasurementPhotoJob: (body, token) =>
+      withAiCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/measurement-photo-jobs',
+            {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { ...syncHeaders(token), 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            },
+            DEFAULT_DATA_TIMEOUT_MS
+          ),
+        token
+      ),
     getMeasurementPhotoJob: (sessionId, requestId, token) =>
-      withSessionCookieRefresh(
+      withAiCookieRefresh(
         () =>
           fetchWithTimeout(
             '/api/ai/measurement-photo-jobs/' +
@@ -215,7 +226,7 @@ export function createNetworkAdapter(deps = {}) {
         token
       ),
     getMeasurementPhotoJobResult: (sessionId, requestId, token) =>
-      withSessionCookieRefresh(
+      withAiCookieRefresh(
         () =>
           fetchWithTimeout(
             '/api/ai/measurement-photo-jobs/' +
@@ -228,7 +239,7 @@ export function createNetworkAdapter(deps = {}) {
         token
       ),
     cancelMeasurementPhotoJob: (sessionId, requestId, token) =>
-      withSessionCookieRefresh(
+      withAiCookieRefresh(
         () =>
           fetchWithTimeout(
             '/api/ai/measurement-photo-jobs/' +

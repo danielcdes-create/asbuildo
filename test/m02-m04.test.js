@@ -82,9 +82,6 @@ describe('M02 e M03 publicação do máximo', () => {
       assert.match(line, /máximo observado/);
       assert.match(line, new RegExp(String(min).replace(/\B(?=(\d{3})+(?!\d))/g, '\\.')));
       assert.match(report, new RegExp(`máximo observado ${max} mm \\(não usar o mínimo\\)`));
-      console.log(
-        `${id} role=${role} ref=${published.conservative_reference.valueMm} safe=${published.safe_mm} csv=${csvColumn(csv, id, 'conservative_reference_mm')} line=${line}`
-      );
     }
 
     const stove = session.measures.stove_1_width;
@@ -96,9 +93,6 @@ describe('M02 e M03 publicação do máximo', () => {
     assert.equal(stovePublished.safe_mm, 600);
     assert.ok(stove.safeMm <= 600);
     assert.equal(csvColumn(csv, 'stove_1_width', 'conservative_reference_mm'), '600');
-    console.log(
-      `stove_1_width role=${stoveRole} ref=${stovePublished.conservative_reference.valueMm} safe=${stovePublished.safe_mm}`
-    );
   });
 });
 
@@ -128,9 +122,6 @@ describe('M04 cadeia partida sem junta na origem', () => {
       { id: 'wall_4_length', kind: 'measure', title: 'P4' },
     ]);
     assert.doesNotMatch(dxf, /\nLINE\n8\nWALLS\n10\n0\n20\n0\n30\n0\.0\n11\n0\n21\n-3000\n/);
-    console.log(
-      `broken wall1=${wall1.mm} wall4measure=${s.measures.wall_4_length.asBuiltMm} wall4segment=${wall4 ? 'loose' : 'absent'} fitErrorMm=${layout.fitErrorMm}`
-    );
   });
 
   it('opostas 4000 e 4100 desenham só a parede 1', () => {
@@ -144,9 +135,6 @@ describe('M04 cadeia partida sem junta na origem', () => {
     assert.notEqual(layout.fitErrorMm, 0);
     assert.notEqual(layout.boundsMm.width, 8100);
     assert.equal(s.measures.wall_3_length.asBuiltMm, 4100);
-    console.log(
-      `opposite walls=${layout.walls.map((w) => w.n).join(',')} mm=${layout.walls[0].mm} fitErrorMm=${layout.fitErrorMm}`
-    );
   });
 
   it('retângulo 4000/3000/4000/3000 continua a fechar', () => {
@@ -158,9 +146,6 @@ describe('M04 cadeia partida sem junta na origem', () => {
     assert.deepEqual(
       layout.walls.map((w) => w.mm),
       [4000, 3000, 4000, 3000]
-    );
-    console.log(
-      `rectangle shape=${layout.shape} closed=${layout.closed} fitErrorMm=${layout.fitErrorMm} mm=${layout.walls.map((w) => w.mm).join('/')}`
     );
   });
 });

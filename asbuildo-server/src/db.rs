@@ -50,14 +50,42 @@ fn is_mongo_dup_key(err: &mongodb::error::Error) -> bool {
 
 fn is_tx_unsupported_standalone(err: &mongodb::error::Error) -> bool {
     match *err.kind {
-        ErrorKind::Command(ref ce) if matches!(ce.code, 20 | 263) => true,
+        ErrorKind::Command(ref ce) if matches!(ce.code, 20 | 72 | 263) => true,
         _ => {
-            let msg = err.to_string();
+            let custom_str = err
+                .get_custom::<&str>()
+                .copied()
+                .or_else(|| err.get_custom::<String>().map(String::as_str))
+                .unwrap_or("");
+            let msg = format!("{err} {custom_str}");
             msg.contains("Transaction numbers are only allowed on a replica set")
                 || msg.contains("Transactions are not supported")
         }
     }
 }
+
+fn is_transient_tx_error(err: &mongodb::error::Error) -> bool {
+    if err.contains_label(mongodb::error::TRANSIENT_TRANSACTION_ERROR)
+        || err.contains_label(mongodb::error::UNKNOWN_TRANSACTION_COMMIT_RESULT)
+    {
+        return true;
+    }
+    match *err.kind {
+        ErrorKind::Write(WriteFailure::WriteError(ref we)) => matches!(we.code, 112 | 251),
+        ErrorKind::Command(ref ce) => matches!(ce.code, 112 | 251),
+        ErrorKind::BulkWrite(ref bw) => bw
+            .write_errors
+            .values()
+            .any(|we| matches!(we.code, 112 | 251)),
+        _ => false,
+    }
+}
+
+fn is_retryable_tx_app_error(err: &AppError) -> bool {
+    matches!(err, AppError::Database(ref e) if is_transient_tx_error(e))
+}
+
+const MAX_TX_ATTEMPTS: u32 = 4;
 
 fn canonicalize_json(val: &Value) -> Value {
     match val {
@@ -570,7 +598,7 @@ impl MongoStore {
             let invalid_count = coll
                 .count_documents(doc! { "$nor": [expected_val] })
                 .await
-                .unwrap_or(0);
+                .map_err(|e| format!("Falha ao auditar documentos inválidos em {name}: {e}"))?;
             if invalid_count > 0 {
                 findings.push(json!({
                     "kind": "invalid_documents",
@@ -680,7 +708,7 @@ impl MongoStore {
                 .find(doc! {})
                 .with_options(
                     FindOptions::builder()
-                        .projection(doc! { "_id": 1, "sessionId": 1, "assetId": 1 })
+                        .projection(doc! { "_id": 1, "sessionId": 1, "assetId": 1, "state": 1 })
                         .build(),
                 )
                 .await
@@ -691,7 +719,9 @@ impl MongoStore {
             let mut media_session_assets: HashSet<(String, String)> = HashSet::new();
             for m in &media_docs {
                 let msid = m.get_str("sessionId").unwrap_or("");
-                if !sess_ids.contains(msid) {
+                let is_staged_asset =
+                    m.get_str("state").ok() == Some("staged") && m.get_str("assetId").is_ok();
+                if !sess_ids.contains(msid) && !is_staged_asset {
                     findings.push(json!({
                         "kind": "orphan_media",
                         "id": m.get_str("_id").unwrap_or(""),
@@ -738,7 +768,7 @@ impl MongoStore {
                 let caid = c.get_str("assetId").unwrap_or("").to_string();
                 if !media_session_assets.contains(&(csid, caid)) {
                     findings.push(json!({
-                        "kind": "orphan_media_chunks",
+                        "kind": "orphan_media_chunk",
                         "id": c.get_str("_id").unwrap_or(""),
                     }));
                 }
@@ -980,23 +1010,33 @@ impl MongoStore {
             return Err(AppError::bad_request("ID de sessão inválido."));
         }
 
-        let mut tx = self.start_acid_tx().await?;
-        let res = self
-            .put_session_inner(&sid, body, &parsed_session, opts, &mut tx)
-            .await;
-        match res {
-            Ok(val) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = self
+                .put_session_inner(&sid, body, &parsed_session, opts.clone(), &mut tx)
+                .await;
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
                     Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+                    Err(e)
                 }
-                Ok(val)
-            }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     async fn put_session_inner(
@@ -1352,77 +1392,87 @@ impl MongoStore {
         if !is_safe_session_id(session_id) {
             return Err(AppError::bad_request("ID inválido."));
         }
-        let mut tx = self.start_acid_tx().await?;
-        let res = async {
-            self.touch_guard_tx(session_id, &mut tx).await?;
-            if self.is_session_deleted_tx(session_id, &mut tx).await? {
-                return Ok(json!({ "ok": true, "id": session_id }));
-            }
-            let existing =
-                tx_find_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
-            let prev_rev = existing
-                .as_ref()
-                .and_then(|d| {
-                    d.get_i64("serverRevision")
-                        .or_else(|_| d.get_i32("serverRevision").map(i64::from))
-                        .ok()
-                })
-                .unwrap_or(0);
-            let prev_pid = existing
-                .as_ref()
-                .and_then(|d| d.get_str("projectId").ok())
-                .filter(|s| !s.is_empty())
-                .map(str::to_string);
-
-            tx_replace_one(
-                &self.tombstones(),
-                doc! { "_id": session_id },
-                doc! {
-                    "_id": session_id,
-                    "deletedAt": BsonDateTime::now(),
-                    "deletionRevision": prev_rev + 1,
-                    "operationId": Uuid::new_v4().to_string(),
-                },
-                true,
-                &mut tx,
-            )
-            .await?;
-
-            tx_delete_many(
-                &self.photo_jobs(),
-                doc! { "sessionId": session_id },
-                &mut tx,
-            )
-            .await?;
-            tx_delete_many(&self.media(), doc! { "sessionId": session_id }, &mut tx).await?;
-            tx_delete_many(
-                &self.media_chunks(),
-                doc! { "sessionId": session_id },
-                &mut tx,
-            )
-            .await?;
-            tx_delete_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
-
-            if let Some(pid) = prev_pid {
-                self.rebuild_one_project_tx(&pid, "", &mut tx).await?;
-            }
-            Ok::<Value, AppError>(json!({ "ok": true, "id": session_id }))
-        }
-        .await;
-
-        match res {
-            Ok(val) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
-                    Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(session_id, &mut tx).await?;
+                if self.is_session_deleted_tx(session_id, &mut tx).await? {
+                    return Ok(json!({ "ok": true, "id": session_id }));
                 }
-                Ok(val)
+                let existing =
+                    tx_find_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
+                let prev_rev = existing
+                    .as_ref()
+                    .and_then(|d| {
+                        d.get_i64("serverRevision")
+                            .or_else(|_| d.get_i32("serverRevision").map(i64::from))
+                            .ok()
+                    })
+                    .unwrap_or(0);
+                let prev_pid = existing
+                    .as_ref()
+                    .and_then(|d| d.get_str("projectId").ok())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+
+                tx_replace_one(
+                    &self.tombstones(),
+                    doc! { "_id": session_id },
+                    doc! {
+                        "_id": session_id,
+                        "deletedAt": BsonDateTime::now(),
+                        "deletionRevision": prev_rev + 1,
+                        "operationId": Uuid::new_v4().to_string(),
+                    },
+                    true,
+                    &mut tx,
+                )
+                .await?;
+
+                tx_delete_many(
+                    &self.photo_jobs(),
+                    doc! { "sessionId": session_id },
+                    &mut tx,
+                )
+                .await?;
+                tx_delete_many(&self.media(), doc! { "sessionId": session_id }, &mut tx).await?;
+                tx_delete_many(
+                    &self.media_chunks(),
+                    doc! { "sessionId": session_id },
+                    &mut tx,
+                )
+                .await?;
+                tx_delete_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
+
+                if let Some(pid) = prev_pid {
+                    self.rebuild_one_project_tx(&pid, "", &mut tx).await?;
+                }
+                Ok::<Value, AppError>(json!({ "ok": true, "id": session_id }))
             }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+            .await;
+
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
+                    Self::abort_acid_tx(&mut tx).await;
+                    Err(e)
+                }
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn list_snapshots(&self) -> Result<Vec<Value>, AppError> {
@@ -1445,114 +1495,138 @@ impl MongoStore {
     }
 
     pub async fn put_snapshot(&self, snap: &Value) -> Result<Value, AppError> {
-        let Some(doc) = snapshot_to_mongo_doc(snap) else {
+        let Some(base_doc) = snapshot_to_mongo_doc(snap) else {
             return Err(AppError::bad_request("Snapshot inválido."));
         };
-        let id = doc.get_str("_id").unwrap_or("").to_string();
-        let mut tx = self.start_acid_tx().await?;
-        let res = async {
-            self.touch_guard_tx(&id, &mut tx).await?;
-            if let Some(prev) = tx_find_one(&self.snapshots(), doc! { "_id": &id }, &mut tx).await?
-            {
-                if prev.get_document("deletedSnapshot").ok().and_then(|d| {
-                    d.get_i32("version")
-                        .map(i64::from)
-                        .or_else(|_| d.get_i64("version"))
-                        .ok()
-                }) == Some(1)
+        let id = base_doc.get_str("_id").unwrap_or("").to_string();
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let doc = base_doc.clone();
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(&id, &mut tx).await?;
+                if let Some(prev) =
+                    tx_find_one(&self.snapshots(), doc! { "_id": &id }, &mut tx).await?
                 {
-                    return Err(AppError::gone(
-                        "SNAPSHOT_DELETED",
-                        "Snapshot excluído; restaure como nova identidade.",
-                    ));
+                    if prev.get_document("deletedSnapshot").ok().and_then(|d| {
+                        d.get_i32("version")
+                            .map(i64::from)
+                            .or_else(|_| d.get_i64("version"))
+                            .ok()
+                    }) == Some(1)
+                    {
+                        return Err(AppError::gone(
+                            "SNAPSHOT_DELETED",
+                            "Snapshot excluído; restaure como nova identidade.",
+                        ));
+                    }
                 }
+                tx_replace_one(&self.snapshots(), doc! { "_id": &id }, doc, true, &mut tx).await?;
+                Ok::<Value, AppError>(json!({ "ok": true, "id": &id }))
             }
-            tx_replace_one(&self.snapshots(), doc! { "_id": &id }, doc, true, &mut tx).await?;
-            Ok::<Value, AppError>(json!({ "ok": true, "id": id }))
-        }
-        .await;
+            .await;
 
-        match res {
-            Ok(val) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
                     Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+                    Err(e)
                 }
-                Ok(val)
-            }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn delete_snapshot(&self, snap_id: &str) -> Result<Value, AppError> {
         if !is_safe_session_id(snap_id) {
             return Err(AppError::bad_request("ID inválido."));
         }
-        let mut tx = self.start_acid_tx().await?;
-        let res = async {
-            self.touch_guard_tx(snap_id, &mut tx).await?;
-            let prev = tx_find_one(&self.snapshots(), doc! { "_id": snap_id }, &mut tx).await?;
-            if let Some(ref pd) = prev {
-                if pd.get_document("deletedSnapshot").ok().and_then(|d| {
-                    d.get_i32("version")
-                        .map(i64::from)
-                        .or_else(|_| d.get_i64("version"))
-                        .ok()
-                }) == Some(1)
-                {
-                    return Ok((true, json!({ "ok": true, "id": snap_id })));
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(snap_id, &mut tx).await?;
+                let prev = tx_find_one(&self.snapshots(), doc! { "_id": snap_id }, &mut tx).await?;
+                if let Some(ref pd) = prev {
+                    if pd.get_document("deletedSnapshot").ok().and_then(|d| {
+                        d.get_i32("version")
+                            .map(i64::from)
+                            .or_else(|_| d.get_i64("version"))
+                            .ok()
+                    }) == Some(1)
+                    {
+                        return Ok((true, json!({ "ok": true, "id": snap_id })));
+                    }
                 }
+                let mut retired = prev.clone().unwrap_or_else(|| {
+                    snapshot_to_mongo_doc(&json!({
+                        "id": snap_id,
+                        "sessionId": snap_id,
+                        "session": { "id": snap_id },
+                        "reason": "deleted_identity"
+                    }))
+                    .unwrap_or_else(|| doc! { "_id": snap_id, "sessionId": snap_id, "savedAt": BsonDateTime::now(), "session": {} })
+                });
+                retired.insert(
+                    "deletedSnapshot",
+                    doc! {
+                        "version": 1_i32,
+                        "deletedAt": BsonDateTime::now(),
+                        "operationId": Uuid::new_v4().to_string(),
+                    },
+                );
+                tx_replace_one(
+                    &self.snapshots(),
+                    doc! { "_id": snap_id },
+                    retired,
+                    true,
+                    &mut tx,
+                )
+                .await?;
+                Ok::<(bool, Value), AppError>((prev.is_some(), json!({ "ok": true, "id": snap_id })))
             }
-            let mut retired = prev.clone().unwrap_or_else(|| {
-                snapshot_to_mongo_doc(&json!({
-                    "id": snap_id,
-                    "sessionId": snap_id,
-                    "session": { "id": snap_id },
-                    "reason": "deleted_identity"
-                }))
-                .unwrap_or_else(|| doc! { "_id": snap_id, "sessionId": snap_id, "savedAt": BsonDateTime::now(), "session": {} })
-            });
-            retired.insert(
-                "deletedSnapshot",
-                doc! {
-                    "version": 1_i32,
-                    "deletedAt": BsonDateTime::now(),
-                    "operationId": Uuid::new_v4().to_string(),
-                },
-            );
-            tx_replace_one(
-                &self.snapshots(),
-                doc! { "_id": snap_id },
-                retired,
-                true,
-                &mut tx,
-            )
-            .await?;
-            Ok::<(bool, Value), AppError>((prev.is_some(), json!({ "ok": true, "id": snap_id })))
-        }
-        .await;
+            .await;
 
-        match res {
-            Ok((existed, val)) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
+            let final_res = match res {
+                Ok((existed, val)) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok((existed, val)),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
                     Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+                    Err(e)
                 }
-                if !existed {
-                    return Err(AppError::not_found(
-                        "Snapshot não encontrado; intenção de exclusão preservada.",
-                    ));
+            };
+            match final_res {
+                Ok((existed, val)) => {
+                    if !existed {
+                        return Err(AppError::not_found(
+                            "Snapshot não encontrado; intenção de exclusão preservada.",
+                        ));
+                    }
+                    return Ok(val);
                 }
-                Ok(val)
-            }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn get_catalog(&self) -> Result<Vec<Value>, AppError> {
@@ -1578,41 +1652,51 @@ impl MongoStore {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let mut tx = self.start_acid_tx().await?;
-        let res = async {
-            self.touch_guard_tx(CATALOG_DOC_ID, &mut tx).await?;
-            let current = self.get_catalog_tx(&mut tx).await?;
-            let items = union_custom_profiles(&current, &incoming);
-            let items_bson = bson::to_bson(&items).unwrap_or(Bson::Array(vec![]));
-            tx_replace_one(
-                &self.catalog(),
-                doc! { "_id": CATALOG_DOC_ID },
-                doc! {
-                    "_id": CATALOG_DOC_ID,
-                    "items": items_bson,
-                    "updatedAt": BsonDateTime::now(),
-                },
-                true,
-                &mut tx,
-            )
-            .await?;
-            Ok::<Vec<Value>, AppError>(items)
-        }
-        .await;
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(CATALOG_DOC_ID, &mut tx).await?;
+                let current = self.get_catalog_tx(&mut tx).await?;
+                let items = union_custom_profiles(&current, &incoming);
+                let items_bson = bson::to_bson(&items).unwrap_or(Bson::Array(vec![]));
+                tx_replace_one(
+                    &self.catalog(),
+                    doc! { "_id": CATALOG_DOC_ID },
+                    doc! {
+                        "_id": CATALOG_DOC_ID,
+                        "items": items_bson,
+                        "updatedAt": BsonDateTime::now(),
+                    },
+                    true,
+                    &mut tx,
+                )
+                .await?;
+                Ok::<Vec<Value>, AppError>(items)
+            }
+            .await;
 
-        match res {
-            Ok(items) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
+            let final_res = match res {
+                Ok(items) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(items),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
                     Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+                    Err(e)
                 }
-                Ok(items)
-            }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+            };
+            match final_res {
+                Ok(items) => return Ok(items),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn put_measurement_asset(
@@ -1624,97 +1708,109 @@ impl MongoStore {
         let validated = validate_measurement_asset_upload(session_id, asset_id, body)?;
         let doc_id = media_doc_id(session_id, &validated.kind, asset_id);
 
-        let mut tx = self.start_acid_tx().await?;
-        let res = async {
-            self.touch_guard_tx(session_id, &mut tx).await?;
-            if self.is_session_deleted_tx(session_id, &mut tx).await? {
-                return Err(AppError::from_store_value(&deleted_session_result()));
-            }
-
-            if let Some(existing) =
-                tx_find_one(&self.media(), doc! { "_id": &doc_id }, &mut tx).await?
-            {
-                if existing.get_str("sha256").unwrap_or("") != validated.sha256 {
-                    return Err(AppError::conflict(None, "Asset imutável: ID já utilizado."));
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(session_id, &mut tx).await?;
+                if self.is_session_deleted_tx(session_id, &mut tx).await? {
+                    return Err(AppError::from_store_value(&deleted_session_result()));
                 }
-            } else {
-                let created_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(
-                    validated.asset.get("createdAt"),
-                ));
-                let asset_bson = bson::to_bson(&validated.asset).unwrap_or(Bson::Document(doc! {}));
-                let mut row = doc! {
-                    "_id": &doc_id,
-                    "sessionId": session_id,
-                    "assetId": asset_id,
-                    "kind": &validated.kind,
-                    "asset": asset_bson,
-                    "sha256": &validated.sha256,
-                    "byteLength": validated.byte_length as i64,
-                    "contentType": &validated.content_type,
-                    "addedAt": created_dt,
-                    "state": "staged",
-                };
 
-                if validated.byte_length > 750_000 {
-                    let chunks = split_measurement_media_chunks(
-                        &doc_id,
-                        session_id,
-                        asset_id,
-                        &validated.decoded_bytes,
-                    );
-                    row.insert("dataUrl", "");
-                    row.insert("storage", "chunks-v1");
-                    row.insert("chunkCount", chunks.len() as i32);
-                    for chunk in chunks {
-                        let cid = chunk.get_str("_id").unwrap_or("").to_string();
-                        tx_replace_one(
-                            &self.media_chunks(),
-                            doc! { "_id": &cid },
-                            chunk,
-                            true,
-                            &mut tx,
-                        )
-                        .await?;
+                if let Some(existing) =
+                    tx_find_one(&self.media(), doc! { "_id": &doc_id }, &mut tx).await?
+                {
+                    if existing.get_str("sha256").unwrap_or("") != validated.sha256 {
+                        return Err(AppError::conflict(None, "Asset imutável: ID já utilizado."));
                     }
                 } else {
-                    row.insert("dataUrl", &validated.data_url);
+                    let created_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(
+                        validated.asset.get("createdAt"),
+                    ));
+                    let asset_bson =
+                        bson::to_bson(&validated.asset).unwrap_or(Bson::Document(doc! {}));
+                    let mut row = doc! {
+                        "_id": &doc_id,
+                        "sessionId": session_id,
+                        "assetId": asset_id,
+                        "kind": &validated.kind,
+                        "asset": asset_bson,
+                        "sha256": &validated.sha256,
+                        "byteLength": validated.byte_length as i64,
+                        "contentType": &validated.content_type,
+                        "addedAt": created_dt,
+                        "state": "staged",
+                    };
+
+                    if validated.byte_length > 750_000 {
+                        let chunks = split_measurement_media_chunks(
+                            &doc_id,
+                            session_id,
+                            asset_id,
+                            &validated.decoded_bytes,
+                        );
+                        row.insert("dataUrl", "");
+                        row.insert("storage", "chunks-v1");
+                        row.insert("chunkCount", chunks.len() as i32);
+                        for chunk in chunks {
+                            let cid = chunk.get_str("_id").unwrap_or("").to_string();
+                            tx_replace_one(
+                                &self.media_chunks(),
+                                doc! { "_id": &cid },
+                                chunk,
+                                true,
+                                &mut tx,
+                            )
+                            .await?;
+                        }
+                    } else {
+                        row.insert("dataUrl", &validated.data_url);
+                    }
+
+                    tx_replace_one(&self.media(), doc! { "_id": &doc_id }, row, true, &mut tx)
+                        .await?;
                 }
 
-                tx_replace_one(&self.media(), doc! { "_id": &doc_id }, row, true, &mut tx).await?;
+                let referenced =
+                    tx_find_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
+                let is_committed = referenced
+                    .as_ref()
+                    .and_then(|d| d.get_document("body").ok())
+                    .and_then(|b| b.get_document("measurementPhotoAssets").ok())
+                    .and_then(|m| m.get_document(asset_id).ok())
+                    .and_then(|a| a.get_str("sha256").ok())
+                    == Some(validated.sha256.as_str());
+
+                Ok::<Value, AppError>(json!({
+                    "ok": true,
+                    "id": asset_id,
+                    "state": if is_committed { "committed" } else { "staged" },
+                    "sha256": validated.sha256,
+                }))
             }
+            .await;
 
-            let referenced =
-                tx_find_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
-            let is_committed = referenced
-                .as_ref()
-                .and_then(|d| d.get_document("body").ok())
-                .and_then(|b| b.get_document("measurementPhotoAssets").ok())
-                .and_then(|m| m.get_document(asset_id).ok())
-                .and_then(|a| a.get_str("sha256").ok())
-                == Some(validated.sha256.as_str());
-
-            Ok::<Value, AppError>(json!({
-                "ok": true,
-                "id": asset_id,
-                "state": if is_committed { "committed" } else { "staged" },
-                "sha256": validated.sha256,
-            }))
-        }
-        .await;
-
-        match res {
-            Ok(val) => {
-                if let Err(e) = Self::commit_acid_tx(&mut tx).await {
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
                     Self::abort_acid_tx(&mut tx).await;
-                    return Err(e);
+                    Err(e)
                 }
-                Ok(val)
-            }
-            Err(e) => {
-                Self::abort_acid_tx(&mut tx).await;
-                Err(e)
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
             }
         }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn get_measurement_asset(
@@ -1841,5 +1937,29 @@ mod tests {
         let a = json!({ "b": 1.0, "a": { "y": 200, "x": 0.1 } });
         let b = json!({ "a": { "x": 0.1, "y": 200.0 }, "b": 1 });
         assert_eq!(canonicalize_json(&a), canonicalize_json(&b));
+    }
+
+    #[test]
+    fn expected_indexes_and_standalone_error_detection_cover_all_ddl7_collections() {
+        assert_eq!(MongoStore::expected_indexes("mediaChunks").len(), 1);
+        assert_eq!(
+            MongoStore::expected_indexes("measurementPhotoJobs").len(),
+            2
+        );
+        assert_eq!(MongoStore::expected_indexes("projects").len(), 1);
+        assert_eq!(MongoStore::expected_indexes("sessions").len(), 2);
+        assert_eq!(MongoStore::expected_indexes("media").len(), 2);
+        assert_eq!(MongoStore::expected_indexes("snapshots").len(), 2);
+        assert!(MongoStore::expected_indexes("catalog").is_empty());
+
+        let standalone_err = mongodb::error::Error::custom(
+            "Transaction numbers are only allowed on a replica set member or mongos",
+        );
+        assert!(is_tx_unsupported_standalone(&standalone_err));
+        assert!(!is_transient_tx_error(&standalone_err));
+
+        let generic_err = mongodb::error::Error::custom("socket timeout");
+        assert!(!is_tx_unsupported_standalone(&generic_err));
+        assert!(!is_mongo_dup_key(&generic_err));
     }
 }

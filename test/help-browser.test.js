@@ -1,7 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 
@@ -20,7 +19,6 @@ describe('Ajuda de medição — conteúdo, busca e acessibilidade', () => {
     assert.ok(address && typeof address === 'object');
     origin = `http://127.0.0.1:${address.port}`;
     browser = await chromium.launch({ headless: true });
-    await mkdir('artifacts', { recursive: true });
   });
 
   after(async () => {

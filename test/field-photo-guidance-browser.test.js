@@ -48,7 +48,6 @@ test('orientação fotográfica acompanha a etapa e preenche a evidência de NÃ
         ...session,
         roomName: 'Suíte',
         basicDescription: 'Suíte',
-        guideViewMode: 'list',
         measures: {
           ...session.measures,
           [id]: {

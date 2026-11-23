@@ -58,6 +58,32 @@ test('Imagine: uma edição JSON, sem medidas e sem fallback criativo', async ()
     })
   );
   assert.equal(requests.length, 1);
+
+  // BUG-03 / AUD-07 regression: >1.1 MiB measurement photo succeeds up to 16 MiB without stubbing provider
+  const rawPng = Buffer.from(PNG.split(',')[1], 'base64');
+  const iendPos = rawPng.length - 12;
+  const padLen = 1_150_000;
+  const padHeader = Buffer.alloc(8);
+  padHeader.writeUInt32BE(padLen, 0);
+  padHeader.write('caSH', 4, 'ascii');
+  const largePngBuf = Buffer.concat([
+    rawPng.subarray(0, iendPos),
+    padHeader,
+    Buffer.alloc(padLen, 0x41),
+    Buffer.alloc(4, 0),
+    rawPng.subarray(iendPos),
+  ]);
+  const largeDataUrl = `data:image/png;base64,${largePngBuf.toString('base64')}`;
+  let largeReceivedBytes = 0;
+  const largeOut = await clarifyMeasurementPhotoToLineDrawing(largeDataUrl, {
+    config,
+    fetchImpl: async (_url, init) => {
+      largeReceivedBytes = String(init.body).length;
+      return new Response(JSON.stringify({ data: [{ b64_json: PNG.split(',')[1] }] }));
+    },
+  });
+  assert.ok(largeReceivedBytes > 1_500_000);
+  assert.equal(largeOut.modelRequested, 'test-edit');
 });
 
 test('jobs: idempotência, exclusão e reinício não reenviam imagem', async () => {
@@ -141,7 +167,13 @@ test('sync: 409 faz pull, reconcilia agregados e reenvia com a revisão recebida
           JSON.stringify(
             sent === 2
               ? { code: 'VERSION_CONFLICT', serverRevision: 2 }
-              : { ok: true, id: base.id, serverRevision: sent }
+              : {
+                  ok: true,
+                  id: base.id,
+                  serverRevision: sent,
+                  entry: { id: base.id, serverRevision: sent },
+                  measurementMediaAvailability: {},
+                }
           ),
           { status: sent === 2 ? 409 : 200 }
         );

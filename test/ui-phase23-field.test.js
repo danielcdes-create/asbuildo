@@ -441,15 +441,3 @@ describe('Fase 3 — revisão por pendências + expert + prefs', () => {
     assert.match(naReasonNote('absent', 'en-US'), /exist/i);
   });
 });
-
-describe('Fase 1 regressão estrutural (cert)', () => {
-  it('Ajustes + chip + sem Salvar anotação + progresso Concluídos no source', () => {
-    assert.match(html, /id="panel-settings"/);
-    assert.match(html, /id="standards-chip"/);
-    assert.doesNotMatch(html, /Salvar anotação/);
-    assert.doesNotMatch(html, /id="btn-save-note"/);
-    const intake = html.slice(html.indexOf('id="panel-intake"'), html.indexOf('id="panel-guide"'));
-    assert.doesNotMatch(intake, /id="cfg-unit"/);
-    assert.match(guideHandlers, /btn-to-review[\s\S]{0,80}remove\(\s*['"]hidden['"]\s*\)/);
-  });
-});

@@ -63,14 +63,16 @@ export function createFakeD9Bluetooth() {
       }
       const frame = peripheral.decryptMessage(wire)?.frame;
       if (step === 1) {
+        if (frame?.code !== TuyaBleCode.PAIR || !frame.data?.length) return;
         step = 2;
         respond(TuyaBleCode.PAIR, Uint8Array.of(2), frame.seq, 2);
         return;
       }
       if (step === 2) {
+        if (frame?.code !== TuyaBleCode.DEVICE_STATUS) return;
         step = 3;
         dp(8, TuyaDpType.ENUM, 118);
-        respond(TuyaBleCode.DPS, Uint8Array.of(0), frame.seq);
+        respond(TuyaBleCode.DEVICE_STATUS, Uint8Array.of(0), frame.seq);
         return;
       }
       if (frame?.code !== TuyaBleCode.DPS || frame.responseTo !== 0) return;
@@ -84,6 +86,7 @@ export function createFakeD9Bluetooth() {
       }
     },
   };
+  const disconnectListeners = new Set();
   const notifyCharacteristic = {
     addEventListener: (_event, callback) => callbacks.add(callback),
     removeEventListener: (_event, callback) => callbacks.delete(callback),
@@ -100,10 +103,21 @@ export function createFakeD9Bluetooth() {
         nextSeq = 20;
         return { getPrimaryService: async () => service };
       },
-      disconnect: () => {},
+      disconnect: () => {
+        for (const fn of [...disconnectListeners]) fn({});
+      },
     },
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: (event, callback) => {
+      if (event === 'gattserverdisconnected') disconnectListeners.add(callback);
+    },
+    removeEventListener: (event, callback) => {
+      if (event === 'gattserverdisconnected') disconnectListeners.delete(callback);
+    },
   };
-  return { requestDevice: async () => device, commands, listenerCount: () => callbacks.size };
+  return {
+    requestDevice: async () => device,
+    commands,
+    listenerCount: () => callbacks.size,
+    disconnectListenerCount: () => disconnectListeners.size,
+  };
 }

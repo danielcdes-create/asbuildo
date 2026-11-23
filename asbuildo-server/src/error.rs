@@ -197,6 +197,32 @@ impl IntoResponse for AppError {
                 res
             }
             AppError::Database(err) => {
+                let is_doc_validation_failure = match *err.kind {
+                    mongodb::error::ErrorKind::Write(mongodb::error::WriteFailure::WriteError(
+                        ref we,
+                    )) => we.code == 121,
+                    mongodb::error::ErrorKind::Command(ref ce) => ce.code == 121,
+                    mongodb::error::ErrorKind::BulkWrite(ref bw) => {
+                        bw.write_errors.values().any(|we| we.code == 121)
+                    }
+                    _ => false,
+                };
+                if is_doc_validation_failure {
+                    tracing::warn!(
+                        error_kind = ?err.kind,
+                        "MongoDB document validation failure (code 121)"
+                    );
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        [(header::CACHE_CONTROL, "no-store")],
+                        Json(json!({
+                            "ok": false,
+                            "error": "Documento recusado pela validação de schema do banco.",
+                            "code": "INVALID_DOCUMENT"
+                        })),
+                    )
+                        .into_response();
+                }
                 tracing::error!(
                     error_kind = ?err.kind,
                     "MongoDB error (sanitized from client)"

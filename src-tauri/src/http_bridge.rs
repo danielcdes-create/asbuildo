@@ -218,10 +218,12 @@ impl NativeHttpBridge {
             .map_err(|e| format!("Falha ao ler resposta HTTP: {e}"))?;
 
         if ok && url.path() == "/api/health" {
-            if let Ok(val) = serde_json::from_slice::<Value>(&bytes) {
-                if !validate_health_payload(&val) {
-                    return Err("Assinatura criptográfica /api/health inválida: o servidor remoto não é o Asbuildo autêntico.".to_string());
-                }
+            let val: Value = serde_json::from_slice(&bytes).map_err(|_| {
+                "Resposta /api/health não é JSON válido (possível portal cativo ou proxy impostor)."
+                    .to_string()
+            })?;
+            if !validate_health_payload(&val) {
+                return Err("Assinatura criptográfica /api/health inválida: o servidor remoto não é o Asbuildo autêntico.".to_string());
             }
         }
 
@@ -604,12 +606,36 @@ fn candidate_local_tuya_env_paths() -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use asbuildo_core::local_store::NativeClientConfig;
+    use asbuildo_core::{build_health_payload, local_store::NativeClientConfig};
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     #[test]
     fn resolve_url_enforces_strict_same_origin_and_blocks_ssrf_and_prefix_spoofing() {
         let tmp = std::env::temp_dir().join(format!("asbuildo-http-test-{}", Uuid::new_v4()));
         let store = Arc::new(NativeLocalStore::new(&tmp).unwrap());
+
+        // Empty target URL and non-HTTPS remote URL are rejected cleanly
+        let default_bridge = NativeHttpBridge::new(store.clone()).unwrap();
+        assert!(default_bridge.resolve_url("").is_err());
+        assert!(default_bridge
+            .resolve_url("relative/without/slash")
+            .is_err());
+
+        assert!(
+            store
+                .save_config(NativeClientConfig {
+                    server_url: "http://vps.tailnet.ts.net".to_string(),
+                    sync_token: "0123456789abcdef0123456789abcdef".to_string(),
+                    tuya_credentials: None,
+                })
+                .is_err()
+                || default_bridge.resolve_url("/api/health").is_err()
+        );
+
         store
             .save_config(NativeClientConfig {
                 server_url: "https://vps.tailnet.ts.net".to_string(),
@@ -617,7 +643,7 @@ mod tests {
                 tuya_credentials: None,
             })
             .unwrap();
-        let bridge = NativeHttpBridge::new(store.clone()).unwrap();
+        let bridge = NativeHttpBridge::new(store).unwrap();
 
         let (ok_rel, tok) = bridge.resolve_url("/api/sync/status").unwrap();
         assert_eq!(
@@ -631,13 +657,19 @@ mod tests {
             .unwrap();
         assert_eq!(ok_abs.as_str(), "https://vps.tailnet.ts.net/api/health");
 
-        // Block external HTTPS exfiltration, local port SSRF, protocol-relative URLs, and prefix spoofing
+        // Block external HTTPS exfiltration, local port SSRF, protocol-relative URLs, and prefix/userinfo spoofing
         assert!(bridge.resolve_url("https://evil.example/steal").is_err());
         assert!(bridge
             .resolve_url("http://127.0.0.1:8080/internal")
             .is_err());
         assert!(bridge
             .resolve_url("http://127.0.0.1.evil.example/api")
+            .is_err());
+        assert!(bridge
+            .resolve_url("http://localhost.evil.example/api")
+            .is_err());
+        assert!(bridge
+            .resolve_url("https://vps.tailnet.ts.net.evil.example/api")
             .is_err());
         assert!(bridge
             .resolve_url("https://user:pass@vps.tailnet.ts.net/api")
@@ -648,80 +680,162 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn download_verified_ota_apk_blocks_downgrade_toctou_and_stages_valid_upgrade() {
-        use sha2::{Digest, Sha256};
-        use std::io::{Read, Write};
-        use std::net::TcpListener;
-
+    async fn execute_health_check_ota_update_and_download_verified_ota_enforce_security_invariants()
+    {
         let binary_payload = b"MZ-verified-ota-upgrade-payload";
         let sha_hex = format!("{:x}", Sha256::digest(binary_payload));
-        let info_path = if cfg!(target_os = "windows") {
-            "/api/exe/info"
-        } else {
-            "/api/apk/info"
-        };
+        let valid_signer = "11223344556677889900AABBCCDDEEFF11223344556677889900AABBCCDDEEFF";
+        let expected_token = "0123456789abcdef0123456789abcdef";
         let dl_path = if cfg!(target_os = "windows") {
             "/exe"
         } else {
             "/apk"
         };
 
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mode = Arc::new(AtomicUsize::new(0));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
 
-        // Spawn tiny single-purpose HTTP responder for 4 sequential test cases
-        let sha_clone = sha_hex.clone();
-        let server_thread = std::thread::spawn(move || {
-            let responses = vec![
-                // 1) Downgrade (version_code 10000 <= current)
-                format!(
-                    r#"{{"version_name":"1.0.0","version_code":10000,"size_bytes":{},"sha256":"{}","download_path":"{}"}}"#,
-                    binary_payload.len(),
-                    sha_clone,
-                    dl_path
-                )
-                .into_bytes(),
-                // 2) Path traversal version_name
-                format!(
-                    r#"{{"version_name":"../../evil","version_code":99999,"size_bytes":{},"sha256":"{}","download_path":"{}"}}"#,
-                    binary_payload.len(),
-                    sha_clone,
-                    dl_path
-                )
-                .into_bytes(),
-                // 3) TOCTOU mismatch (manifest valid 9.9.9, but caller pinned another sha256)
-                format!(
-                    r#"{{"version_name":"9.9.9","version_code":90909,"size_bytes":{},"sha256":"{}","download_path":"{}"}}"#,
-                    binary_payload.len(),
-                    sha_clone,
-                    dl_path
-                )
-                .into_bytes(),
-                // 4a) Valid upgrade manifest
-                format!(
-                    r#"{{"version_name":"9.9.9","version_code":90909,"size_bytes":{},"sha256":"{}","signer_sha256":"AA","download_path":"{}"}}"#,
-                    binary_payload.len(),
-                    sha_clone,
-                    dl_path
-                )
-                .into_bytes(),
-                // 4b) Valid upgrade binary
-                binary_payload.to_vec(),
-            ];
+        let mode_srv = mode.clone();
+        let sha_srv = sha_hex.clone();
+        let server_task = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let cur_mode = mode_srv.load(Ordering::SeqCst);
+                let sha_c = sha_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = vec![0_u8; 8192];
+                    let n = socket.read(&mut buf).await.unwrap_or(0);
+                    let raw_req = String::from_utf8_lossy(&buf[..n]);
+                    let first_line = raw_req.lines().next().unwrap_or("");
+                    let path = first_line.split_whitespace().nth(1).unwrap_or("/");
+                    let req_lower = raw_req.to_ascii_lowercase();
+                    let has_valid_sync_hdr = req_lower
+                        .contains(&format!("x-asbuildo-sync-token: {expected_token}"))
+                        && req_lower.contains(&format!("authorization: bearer {expected_token}"));
 
-            for body in responses {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut req_buf = [0_u8; 2048];
-                let _ = stream.read(&mut req_buf);
-                let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                stream.write_all(header.as_bytes()).unwrap();
-                stream.write_all(&body).unwrap();
-                let _ = stream.flush();
+                    let (status_line, content_type, body): (&str, &str, Vec<u8>) =
+                        if !has_valid_sync_hdr {
+                            (
+                                "HTTP/1.1 401 Unauthorized",
+                                "application/json",
+                                br#"{"ok":false,"error":"missing sync token"}"#.to_vec(),
+                            )
+                        } else if path == "/api/health" {
+                            match cur_mode {
+                                // Captive portal HTML returning 200 OK (BUG-04 regression)
+                                0 => (
+                                    "HTTP/1.1 200 OK",
+                                    "text/html",
+                                    b"<html><body>Captive Portal Login</body></html>".to_vec(),
+                                ),
+                                // Forged JSON health without valid signature
+                                1 => (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    br#"{"ok":true,"app":"impostor"}"#.to_vec(),
+                                ),
+                                // Authentic Asbuildo health payload
+                                _ => {
+                                    let genuine = build_health_payload(APP_VERSION, Some(true));
+                                    (
+                                        "HTTP/1.1 200 OK",
+                                        "application/json",
+                                        serde_json::to_vec(&genuine).unwrap(),
+                                    )
+                                }
+                            }
+                        } else if path == "/api/exe/info" || path == "/api/apk/info" {
+                            match cur_mode {
+                                10 => (
+                                    "HTTP/1.1 404 Not Found",
+                                    "application/json",
+                                    br#"{"ok":false}"#.to_vec(),
+                                ),
+                                11 => (
+                                    "HTTP/1.1 401 Unauthorized",
+                                    "application/json",
+                                    br#"{"ok":false}"#.to_vec(),
+                                ),
+                                // Downgrade
+                                20 => (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    json!({
+                                        "version_name": "1.0.0",
+                                        "version_code": 10000,
+                                        "size_bytes": binary_payload.len(),
+                                        "sha256": sha_c,
+                                        "signer_sha256": valid_signer,
+                                        "download_path": dl_path
+                                    })
+                                    .to_string()
+                                    .into_bytes(),
+                                ),
+                                // Path traversal version_name
+                                21 => (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    json!({
+                                        "version_name": "../../evil",
+                                        "version_code": 99999,
+                                        "size_bytes": binary_payload.len(),
+                                        "sha256": sha_c,
+                                        "signer_sha256": valid_signer,
+                                        "download_path": dl_path
+                                    })
+                                    .to_string()
+                                    .into_bytes(),
+                                ),
+                                // Valid 9.9.9 manifest
+                                _ => (
+                                    "HTTP/1.1 200 OK",
+                                    "application/json",
+                                    json!({
+                                        "version_name": "9.9.9",
+                                        "version_code": 90909,
+                                        "size_bytes": binary_payload.len(),
+                                        "sha256": sha_c,
+                                        "signer_sha256": valid_signer,
+                                        "download_path": dl_path
+                                    })
+                                    .to_string()
+                                    .into_bytes(),
+                                ),
+                            }
+                        } else if path == dl_path {
+                            if cur_mode == 22 {
+                                (
+                                    "HTTP/1.1 200 OK",
+                                    "application/octet-stream",
+                                    b"MZ-tampered-bytes-on-the-wire!!".to_vec(),
+                                )
+                            } else {
+                                (
+                                    "HTTP/1.1 200 OK",
+                                    "application/octet-stream",
+                                    binary_payload.to_vec(),
+                                )
+                            }
+                        } else {
+                            (
+                                "HTTP/1.1 404 Not Found",
+                                "text/plain",
+                                b"not found".to_vec(),
+                            )
+                        };
+
+                    let resp = format!(
+                        "{status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = socket.write_all(resp.as_bytes()).await;
+                    let _ = socket.write_all(&body).await;
+                    let _ = socket.flush().await;
+                });
             }
-            let _ = info_path;
         });
 
         let tmp = std::env::temp_dir().join(format!("asbuildo-ota-test-{}", Uuid::new_v4()));
@@ -730,27 +844,91 @@ mod tests {
         store
             .save_config(NativeClientConfig {
                 server_url: format!("http://127.0.0.1:{port}"),
-                sync_token: "0123456789abcdef0123456789abcdef".to_string(),
+                sync_token: expected_token.to_string(),
                 tuya_credentials: None,
             })
             .unwrap();
         let bridge = NativeHttpBridge::new(store).unwrap();
 
-        // 1) Downgrade rejected
+        // A) /api/health rejects non-JSON HTML captive portal (BUG-04) and forged JSON, accepts genuine
+        mode.store(0, Ordering::SeqCst);
+        let html_err = bridge
+            .execute(NativeHttpRequest {
+                url: "/api/health".to_string(),
+                method: "GET".to_string(),
+                headers: BTreeMap::new(),
+                body_base64: None,
+                timeout_ms: 5_000,
+            })
+            .await
+            .unwrap_err();
+        assert!(html_err.contains("JSON"), "got: {html_err}");
+
+        mode.store(1, Ordering::SeqCst);
+        let sig_err = bridge
+            .execute(NativeHttpRequest {
+                url: "/api/health".to_string(),
+                method: "GET".to_string(),
+                headers: BTreeMap::new(),
+                body_base64: None,
+                timeout_ms: 5_000,
+            })
+            .await
+            .unwrap_err();
+        assert!(sig_err.contains("Assinatura"), "got: {sig_err}");
+
+        mode.store(2, Ordering::SeqCst);
+        let ok_health = bridge
+            .execute(NativeHttpRequest {
+                url: "/api/health".to_string(),
+                method: "GET".to_string(),
+                headers: BTreeMap::new(),
+                body_base64: None,
+                timeout_ms: 5_000,
+            })
+            .await
+            .unwrap();
+        assert_eq!(ok_health.status, 200);
+        assert!(ok_health.ok);
+
+        // B) check_ota_update handles 404 (not published), 401, and 200 upgrade available
+        mode.store(10, Ordering::SeqCst);
+        let chk_404 = bridge.check_ota_update().await;
+        assert!(chk_404.ok && !chk_404.available && !chk_404.update_available);
+
+        mode.store(11, Ordering::SeqCst);
+        let chk_401 = bridge.check_ota_update().await;
+        assert!(!chk_401.ok);
+
+        mode.store(30, Ordering::SeqCst);
+        let chk_200 = bridge.check_ota_update().await;
+        assert!(chk_200.ok && chk_200.available && chk_200.update_available);
+        assert_eq!(chk_200.remote_version_code, Some(90909));
+        assert_eq!(chk_200.signer_sha256.as_deref(), Some(valid_signer));
+
+        // C) download_verified_ota_apk: downgrade, path traversal, tampered bytes, TOCTOU, and valid stage
+        mode.store(20, Ordering::SeqCst);
         let err_down = bridge
             .download_verified_ota_apk(&cache, None, None)
             .await
             .unwrap_err();
         assert!(err_down.contains("Downgrade"), "got: {err_down}");
 
-        // 2) Path traversal rejected
+        mode.store(21, Ordering::SeqCst);
         let err_trav = bridge
             .download_verified_ota_apk(&cache, None, None)
             .await
             .unwrap_err();
         assert!(err_trav.contains("version_name"), "got: {err_trav}");
 
-        // 3) TOCTOU hash mismatch rejected
+        mode.store(22, Ordering::SeqCst);
+        let err_tamper = bridge
+            .download_verified_ota_apk(&cache, Some(&sha_hex), Some(90909))
+            .await
+            .unwrap_err();
+        assert!(err_tamper.contains("SHA-256"), "got: {err_tamper}");
+
+        mode.store(30, Ordering::SeqCst);
         let wrong_sha = "0".repeat(64);
         let err_toctou = bridge
             .download_verified_ota_apk(&cache, Some(&wrong_sha), Some(90909))
@@ -758,16 +936,16 @@ mod tests {
             .unwrap_err();
         assert!(err_toctou.contains("TOCTOU"), "got: {err_toctou}");
 
-        // 4) Valid pinned upgrade succeeds
         let staged = bridge
             .download_verified_ota_apk(&cache, Some(&sha_hex), Some(90909))
             .await
             .unwrap();
         assert_eq!(staged.version_code, 90909);
         assert_eq!(staged.sha256, sha_hex);
+        assert_eq!(staged.signer_sha256.as_deref(), Some(valid_signer));
         assert!(Path::new(&staged.full_path).is_file());
 
-        server_thread.join().unwrap();
+        server_task.abort();
         let _ = fs::remove_dir_all(&tmp);
     }
 }

@@ -543,9 +543,29 @@ pub fn join_session_from_mongo(session_doc: &Document, media_docs: &[Document]) 
     };
 
     if let Some(bobj) = body_val.as_object_mut() {
+        let mut any_wide_has_data = false;
         if let Some(warr) = bobj.get("widePhotos").and_then(Value::as_array) {
             let restored: Vec<Value> = warr.iter().map(|p| restore(p, "wide", None)).collect();
+            any_wide_has_data = restored.iter().any(|p| {
+                p.get("dataUrl")
+                    .and_then(Value::as_str)
+                    .is_some_and(|s| !s.is_empty())
+            });
             bobj.insert("widePhotos".into(), Value::Array(restored));
+        }
+        if !any_wide_has_data {
+            let legacy_key = media_doc_id(sid, "legacyWide", "legacy");
+            if let Some(legacy_doc) = media_by_id
+                .get(&legacy_key)
+                .filter(|d| d.get_str("kind").ok() == Some("legacyWide"))
+            {
+                if let Ok(durl) = legacy_doc.get_str("dataUrl") {
+                    bobj.insert("widePhotoDataUrl".into(), json!(durl));
+                }
+                if let Ok(fname) = legacy_doc.get_str("fileName") {
+                    bobj.insert("widePhotoName".into(), json!(fname));
+                }
+            }
         }
         if let Some(carr) = bobj.get("clarifiedPhotos").and_then(Value::as_array) {
             let restored: Vec<Value> = carr.iter().map(|p| restore(p, "clarified", None)).collect();
@@ -1204,6 +1224,40 @@ pub fn collection_validator(name: &str) -> Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+    use std::process::Command;
+
+    fn canonicalize_for_parity(val: &Value) -> Value {
+        match val {
+            Value::Array(arr) => Value::Array(arr.iter().map(canonicalize_for_parity).collect()),
+            Value::Object(map) => {
+                let mut sorted = BTreeMap::new();
+                for (k, v) in map {
+                    sorted.insert(k.clone(), canonicalize_for_parity(v));
+                }
+                let mut out = Map::new();
+                for (k, v) in sorted {
+                    let norm_v = match v {
+                        Value::Number(ref n) => {
+                            if let Some(f) = n.as_f64() {
+                                if f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 {
+                                    json!(f as i64)
+                                } else {
+                                    v
+                                }
+                            } else {
+                                v
+                            }
+                        }
+                        other => other,
+                    };
+                    out.insert(k, norm_v);
+                }
+                Value::Object(out)
+            }
+            other => other.clone(),
+        }
+    }
 
     #[test]
     fn ddl7_validators_include_strict_body_signed_survey_points_and_design_mm() {
@@ -1225,5 +1279,189 @@ mod tests {
         let design_mm = &sessions["body"]["properties"]["measures"]["additionalProperties"]
             ["properties"]["designMm"];
         assert_eq!(design_mm["multipleOf"], 0.1);
+    }
+
+    #[test]
+    fn ddl7_validators_match_node_ensure_mongo_one_to_one() {
+        let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("workspace root");
+        let output = Command::new("node")
+            .current_dir(repo_root)
+            .args([
+                "--input-type=module",
+                "-e",
+                "import { register } from 'node:module'; register('data:text/javascript,' + encodeURIComponent('export async function resolve(s, c, next) { try { return await next(s, c); } catch (e) { if (s === \"mongodb\") return { shortCircuit: true, url: \"data:text/javascript,export class MongoClient {} export class Binary {} export const BSON = { calculateObjectSize: () => 0 }; export default {};\" }; throw e; } }')); const { VALIDATORS, MONGO_SCHEMA_REVISION } = await import('./scripts/ensure-mongo.mjs'); console.log(JSON.stringify({ rev: MONGO_SCHEMA_REVISION, validators: VALIDATORS }));",
+            ])
+            .output()
+            .expect("node must be available to verify DDL v7 parity");
+        assert!(
+            output.status.success(),
+            "node ensure-mongo import failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let parsed: Value = serde_json::from_slice(&output.stdout).expect("valid JSON from node");
+        assert_eq!(parsed["rev"], MONGO_SCHEMA_REVISION);
+
+        let node_validators = parsed["validators"].as_object().expect("VALIDATORS object");
+        assert_eq!(node_validators.len(), ALL_COLLECTIONS.len());
+        for &name in ALL_COLLECTIONS {
+            let node_val = node_validators
+                .get(name)
+                .unwrap_or_else(|| panic!("Node VALIDATORS missing {name}"));
+            let rust_val = collection_validator_json(name);
+            assert_eq!(
+                canonicalize_for_parity(&rust_val),
+                canonicalize_for_parity(node_val),
+                "DDL v7 validator drift detected between Rust and Node for collection `{name}`"
+            );
+        }
+    }
+
+    #[test]
+    fn split_and_join_session_roundtrips_bson_signed_points_projects_and_legacy_wide() {
+        let tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        let raw = json!({
+            "id": "sess_roundtrip_01",
+            "roomName": "Cozinha Gourmet",
+            "roomType": "kitchen",
+            "stage": "guided_measure",
+            "locationKind": "work",
+            "widePhotos": [{
+                "id": "wide_01",
+                "fileName": "panoramica.png",
+                "dataUrl": tiny_png,
+                "addedAt": "2026-11-22T12:00:00.000Z"
+            }],
+            "surveyProjects": [{
+                "id": "proj_niche_1",
+                "name": "Nicho Pia",
+                "kind": "niche",
+                "archived": false,
+                "status": "not_started",
+                "startedAt": null,
+                "completedAt": null
+            }],
+            "surveyPoints": {
+                "pt_neg": {
+                    "id": "pt_neg",
+                    "wallId": "wall_1",
+                    "x": -25,
+                    "y": 0,
+                    "z": 1200,
+                    "source": "photo",
+                    "accepted": false,
+                    "version": { "v": 1 }
+                }
+            },
+            "measures": {
+                "wall_1_length": {
+                    "asBuiltMm": 3450,
+                    "designMm": 3400.5,
+                    "status": "ok",
+                    "attachments": [{
+                        "id": "att_01",
+                        "fileName": "detalhe.png",
+                        "dataUrl": tiny_png
+                    }]
+                }
+            }
+        });
+
+        let meta = json!({
+            "projectId": "obra_apt_402",
+            "projectName": "Apto 402",
+            "title": "Apto 402 — Cozinha"
+        });
+        let split = split_session_for_mongo(&raw, Some(&meta)).unwrap();
+        assert_eq!(split.media_docs.len(), 2);
+
+        // Ensure null timestamps are omitted in surveyProjects so MongoDB DDL v7 string schema accepts it
+        let sp_arr = split
+            .session_doc
+            .get_array("surveyProjects")
+            .expect("surveyProjects array");
+        let sp0 = sp_arr[0].as_document().expect("survey project doc");
+        assert!(!sp0.contains_key("startedAt"));
+        assert!(!sp0.contains_key("completedAt"));
+
+        // Verify full BSON binary serialization & deserialization
+        let encoded = bson::to_vec(&split.session_doc).unwrap();
+        let decoded_doc: Document = bson::from_slice(&encoded).unwrap();
+        let joined = join_session_from_mongo(&decoded_doc, &split.media_docs).unwrap();
+        assert_eq!(joined["id"], "sess_roundtrip_01");
+        assert_eq!(joined["workId"], "obra_apt_402");
+        assert_eq!(joined["workName"], "Apto 402");
+        assert_eq!(joined["widePhotos"][0]["dataUrl"], tiny_png);
+        assert_eq!(
+            joined["measures"]["wall_1_length"]["attachments"][0]["dataUrl"],
+            tiny_png
+        );
+        assert_eq!(joined["surveyPoints"]["pt_neg"]["x"], -25);
+
+        // BUG-08 regression: legacyWide separated document restores widePhotoDataUrl -> widePhotos[0]
+        let legacy_raw = json!({
+            "id": "sess_legacy_wide",
+            "roomName": "Sala Antiga",
+            "widePhotos": [],
+            "widePhotoDataUrl": "",
+            "widePhotoName": "sala-antiga.png"
+        });
+        let legacy_split = split_session_for_mongo(&legacy_raw, None).unwrap();
+        let legacy_media_id = media_doc_id("sess_legacy_wide", "legacyWide", "legacy");
+        assert!(legacy_split.referenced_media_ids.contains(&legacy_media_id));
+        let legacy_media_doc = doc! {
+            "_id": legacy_media_id,
+            "sessionId": "sess_legacy_wide",
+            "kind": "legacyWide",
+            "fileName": "sala-antiga.png",
+            "contentType": "image/png",
+            "byteLength": 68_i64,
+            "dataUrl": tiny_png,
+            "addedAt": BsonDateTime::now(),
+        };
+        let legacy_joined =
+            join_session_from_mongo(&legacy_split.session_doc, &[legacy_media_doc]).unwrap();
+        assert_eq!(legacy_joined["widePhotos"][0]["dataUrl"], tiny_png);
+    }
+
+    #[test]
+    fn measurement_media_chunks_roundtrip_multi_chunk_and_reject_tampering() {
+        let payload: Vec<u8> = (0..(MEDIA_CHUNK_BYTES + 256_000))
+            .map(|i| (i % 251) as u8)
+            .collect();
+        let sha = sha256_hex(&payload);
+        let base_id = media_doc_id("sess_chunk_01", "measurementOriginal", "ma_big:01");
+        let chunks =
+            split_measurement_media_chunks(&base_id, "sess_chunk_01", "ma_big:01", &payload);
+        assert_eq!(chunks.len(), 2);
+
+        let row = doc! {
+            "_id": &base_id,
+            "sessionId": "sess_chunk_01",
+            "assetId": "ma_big:01",
+            "storage": "chunks-v1",
+            "chunkCount": 2_i32,
+            "byteLength": payload.len() as i64,
+            "sha256": &sha,
+            "contentType": "image/jpeg",
+        };
+        // Out-of-order chunks should still sort by seq and reassemble cleanly
+        let reversed = vec![chunks[1].clone(), chunks[0].clone()];
+        let durl = join_measurement_media_chunks(&row, reversed).unwrap();
+        assert!(durl.starts_with("data:image/jpeg;base64,"));
+        let b64_part = durl.split_once(',').unwrap().1;
+        let decoded = B64_STD.decode(b64_part).unwrap();
+        assert_eq!(decoded, payload);
+
+        // Missing chunk rejected
+        assert!(join_measurement_media_chunks(&row, vec![chunks[0].clone()]).is_err());
+
+        // Tampered byte rejected by SHA-256 check
+        let mut tampered_chunks = chunks;
+        if let Some(Bson::Binary(bin)) = tampered_chunks[1].get_mut("payload") {
+            bin.bytes[0] ^= 0xFF;
+        }
+        assert!(join_measurement_media_chunks(&row, tampered_chunks).is_err());
     }
 }

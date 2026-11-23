@@ -392,10 +392,27 @@ pub fn stable_photo_json(value: &Value, depth: usize) -> String {
 
 pub fn is_photo_id(raw: &str) -> bool {
     static RE: OnceLock<Regex> = OnceLock::new();
-    !is_forbidden_key(raw)
+    raw != "."
+        && raw != ".."
+        && !is_forbidden_key(raw)
         && RE
             .get_or_init(|| Regex::new(r"^[A-Za-z0-9._:-]{1,160}$").unwrap())
             .is_match(raw)
+}
+
+/// Converte um `asset_id` válido (`is_photo_id`) em um nome base seguro para sistemas de arquivos
+/// Windows NTFS e Linux (sem `:` ou comprimentos > 80 caracteres).
+pub fn safe_asset_file_stem(asset_id: &str) -> String {
+    if asset_id.len() <= 80 && !asset_id.contains(':') {
+        return asset_id.to_string();
+    }
+    let prefix: String = asset_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+        .take(40)
+        .collect();
+    let digest = &crate::ota::sha256_hex_lower(asset_id.as_bytes())[..16];
+    format!("{prefix}_{digest}")
 }
 
 pub fn is_strict_utc_millis(raw: &str) -> bool {
@@ -543,7 +560,7 @@ pub fn validate_measurement_asset_upload(
     body: &Value,
 ) -> Result<ValidatedMeasurementAsset, DomainError> {
     if !crate::session::is_safe_session_id(session_id)
-        || !crate::session::is_safe_session_id(asset_id)
+        || !is_photo_id(asset_id)
         || body.get("id").and_then(Value::as_str) != Some(asset_id)
     {
         return Err(DomainError::bad_request(
@@ -892,5 +909,35 @@ mod tests {
         let (cleaned_durl, stripped) = strip_image_metadata_from_data_url(&durl);
         assert!(stripped);
         assert_eq!(cleaned_durl, TINY_PNG);
+    }
+
+    #[test]
+    fn is_photo_id_blocks_dot_segments_and_allows_colon_asset_upload() {
+        assert!(!is_photo_id("."));
+        assert!(!is_photo_id(".."));
+        assert!(!is_photo_id("__proto__"));
+        assert!(!is_photo_id("a/b"));
+        assert!(!is_photo_id("a\\b"));
+        assert!(is_photo_id("ma_cam:2026.11"));
+
+        let info = inspect_image_data_url(TINY_PNG, MAX_SAFE_IMAGE_BYTES).unwrap();
+        let sha = sha256_hex(&info.bytes);
+        let body = serde_json::json!({
+            "id": "ma_cam:2026.11",
+            "photoId": "mp_cam:2026.11",
+            "kind": "original",
+            "mime": "image/png",
+            "width": 1,
+            "height": 1,
+            "byteLength": info.byte_length,
+            "sha256": sha,
+            "createdAt": "2026-11-22T12:00:00.000Z",
+            "dataUrl": TINY_PNG,
+        });
+        let validated =
+            validate_measurement_asset_upload("sess_valid_01", "ma_cam:2026.11", &body).unwrap();
+        assert_eq!(validated.sha256, sha);
+        assert_eq!(validated.kind, "measurementOriginal");
+        assert!(!safe_asset_file_stem("ma_cam:2026.11").contains(':'));
     }
 }

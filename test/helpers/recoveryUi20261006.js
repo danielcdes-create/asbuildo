@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildHealthPayload } from '../../scripts/dev-server.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const MIME = {
@@ -20,9 +21,22 @@ export async function startRecoveryUiServer() {
   const server = http.createServer(async (req, res) => {
     const pathname = new URL(req.url, 'http://127.0.0.1').pathname;
     try {
+      if (pathname === '/api/health') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(buildHealthPayload(undefined, { syncAuthRequired: false })));
+        return;
+      }
       if (pathname.startsWith('/api/')) {
         res.setHeader('Content-Type', 'application/json');
-        res.end(JSON.stringify({ ok: true, configured: false, enabled: false, available: false }));
+        res.end(
+          JSON.stringify({
+            ok: true,
+            syncEnabled: false,
+            configured: false,
+            enabled: false,
+            available: false,
+          })
+        );
         return;
       }
       const relative = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).slice(1);

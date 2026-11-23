@@ -399,7 +399,7 @@ describe('runPhotoScopePipeline', () => {
     };
     const ctl = createPrivacyAiController(store, {
       localStorage: /** @type {any} */ (ls),
-      confirm: () => true,
+      confirm: async () => true,
       persist: () => ({ ok: true }),
       network: /** @type {any} */ ({
         fetchAiPipeline: async () =>

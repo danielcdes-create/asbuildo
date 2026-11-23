@@ -106,10 +106,6 @@ describe('Modo Profissional — a11y do picker e do chip de modo (achados P0-2/P
     assert.doesNotMatch(html, /id="guide-mode-toggle-wrap"/);
   });
 
-  it('renderGuidePanel ignora #guide-mode-badge ausente com segurança na captura única Profissional', () => {
-    assert.doesNotMatch(html, /guide-mode-badge/);
-  });
-
   it('troca de medida começa no topo sem foco automático no campo', () => {
     assert.match(guideHandlers, /function pinCollectField/);
     assert.match(guideHandlers, /api\.scrollToTop\(\)/);

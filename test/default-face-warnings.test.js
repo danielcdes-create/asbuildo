@@ -37,6 +37,5 @@ test('medida sem face não carrega defaultFace e medida com face tem carimbo', (
     assert.equal(Object.hasOwn(step, 'defaultFace'), false, id);
     assert.equal(faceAppliesToMeasure(id), false, id);
     assert.equal(defaultFaceForMeasure(id), null, id);
-    console.log(`${id} face=none defaultFace=absent resolved=${defaultFaceForMeasure(id)}`);
   }
 });

@@ -57,7 +57,10 @@ for (const id of [
 check('createLaserAdapter wired', app.includes('createLaserAdapter'));
 check(
   'tuya credentials route',
-  readFileSync('scripts/dev-server.mjs', 'utf8').includes('/api/tuya-ble/credentials')
+  readFileSync('scripts/dev-server.mjs', 'utf8').includes('/api/tuya-ble/credentials') &&
+    readFileSync('asbuildo-server/src/routes/mod.rs', 'utf8').includes(
+      '/api/sync/tuya-ble-credentials'
+    )
 );
 
 for (const a of ['floor_level.svg', 'wall_plumb.svg', 'curtain.svg', 'baseboard_height.svg']) {

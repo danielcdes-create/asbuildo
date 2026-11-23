@@ -275,7 +275,8 @@ describe('ARCH-01 controllers', () => {
       const privacy = createPrivacyAiController(store, {
         network,
         persist: () => ({ ok: true }),
-        confirm: () => true,
+        localStorage: globalThis.localStorage,
+        confirm: () => Promise.resolve(true),
       });
       const result = await privacy.onAiPipeline();
       assert.equal(result.ok, true);
@@ -393,7 +394,8 @@ describe('ARCH-01 controllers', () => {
       const privacy = createPrivacyAiController(store, {
         network,
         persist: () => ({ ok: true }),
-        confirm: () => true,
+        localStorage: globalThis.localStorage,
+        confirm: () => Promise.resolve(true),
       });
       const r = await privacy.onAiPipeline();
       assert.equal(r.ok, false);
@@ -462,30 +464,6 @@ describe('ARCH-01 controllers', () => {
     // da Revisão mostraria a lista em vez da etapa pedida).
     assert.equal(store.getState().guideListSubview, 'form');
     assert.ok(persisted);
-  });
-
-  it('guideMeasures onSetGuideViewMode grava só pro, persiste e reseta guideListSubview para "menu"', () => {
-    let session = createSession({ profileId: 'essential' });
-    session = setBasicDescription(session, 'Teste');
-    const store = createAppStore({ session, stepIndex: 0, guideListSubview: 'form' });
-    let persistCalls = 0;
-    const guide = createGuideMeasuresController(store, {
-      persist: () => {
-        persistCalls += 1;
-        return { ok: true };
-      },
-      $: () => null,
-    });
-    const r = guide.onSetGuideViewMode('wizard');
-    assert.equal(r.ok, true);
-    assert.equal(r.mode, 'pro');
-    assert.equal(store.getState().session.guideViewMode, 'pro');
-    assert.equal(store.getState().guideListSubview, 'menu');
-    assert.equal(persistCalls, 1);
-
-    guide.onSetGuideViewMode('list');
-    assert.equal(store.getState().session.guideViewMode, 'pro');
-    assert.equal(persistCalls, 2);
   });
 
   it('guideMeasures onSaveMeasure: valor de projeto inválido não é mais descartado em silêncio (achado médio #4 auditoria 2026-07-25)', () => {
@@ -803,18 +781,13 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
 
   it('AUD-10: onReindexLibrary e ensureAiPhotoConsent aguardam Promise<boolean> de confirmDialog antes de mutar', async () => {
     const ls = mockStorage();
-    const storage = createStorageAdapter({ localStorage: ls });
+    const storage = createStorageAdapter({ local: ls });
+    const orphan = setBasicDescription(createSession({ profileId: 'essential' }), 'Órfã');
+    ls.setItem(`asbuildo_session_body_v1:${orphan.id}`, JSON.stringify(orphan));
     const session = createSession({ profileId: 'essential' });
     const store = createAppStore({ session });
-    let reindexCalls = 0;
     const libCtrl = createLibraryController(store, {
-      storage: {
-        ...storage,
-        reindexOrphanSessionBodies: () => {
-          reindexCalls += 1;
-          return { ok: true, reindexed: 1, removed: 0, repairedIds: 0, library: { entries: [] } };
-        },
-      },
+      storage,
       files: createFileAdapter(),
       ensureSession: (s) => s,
       restoreStepIndex: () => {},
@@ -823,24 +796,18 @@ describe('proSequenceController — Modo Profissional (encadeamento de fila de c
     const resReindex = await libCtrl.onReindexLibrary();
     assert.equal(resReindex.ok, false);
     assert.equal(resReindex.cancelled, true);
-    assert.equal(reindexCalls, 0);
+    assert.equal(storage.loadLibrary().entries.length, 0);
 
-    const previousLocalStorage = globalThis.localStorage;
-    globalThis.localStorage = ls;
-    try {
-      const privacy = createPrivacyAiController(store, {
-        network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
-        persist: () => ({ ok: true }),
-        localStorage: ls,
-        confirm: () => Promise.resolve(false),
-      });
-      const resConsent = await privacy.ensureAiPhotoConsent();
-      assert.equal(resConsent.ok, false);
-      assert.equal(resConsent.granted, false);
-      assert.equal(ls.getItem('asbuildo_ai_photo_consent_v1'), null);
-    } finally {
-      globalThis.localStorage = previousLocalStorage;
-    }
+    const privacy = createPrivacyAiController(store, {
+      network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
+      persist: () => ({ ok: true }),
+      localStorage: ls,
+      confirm: () => Promise.resolve(false),
+    });
+    const resConsent = await privacy.ensureAiPhotoConsent();
+    assert.equal(resConsent.ok, false);
+    assert.equal(resConsent.granted, false);
+    assert.equal(ls.getItem('asbuildo_ai_photo_consent_v1'), null);
   });
 
   it('AUD-11: flushCompleteUnsavedMeasure preserva spreadAccepted=true quando as 3 leituras do DOM não mudaram', () => {

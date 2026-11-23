@@ -240,7 +240,7 @@ describe('buildIllustratedReportHtml — planta à escala', () => {
     assert.ok(html.includes('class="fp-title"'));
   });
 
-  it('sessão não-pro (guideViewMode wizard/list): saída idêntica a antes do Modo Profissional existir (guarda de regressão)', () => {
+  it('sessão legada sem proSequence (apenas medidas catalogadas wall_1..4): planta retangular clássica sem elevações por parede', () => {
     const s = withWallLengths(newSession(), [4000, 3000, 4000, 3000]);
     const steps = getMeasureSteps(s.surveyScope);
     const html = buildIllustratedReportHtml(s, steps);

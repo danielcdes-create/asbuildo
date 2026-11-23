@@ -37,9 +37,7 @@ const DRAW = /<(polygon|path|line)\b/i;
 const OLD_PLAN_EMPTY = /Faltam paredes opostas suficientes para fechar o retângulo/;
 const OLD_FRONT_EMPTY = /Vista frontal: falta comprimento da parede e pé-direito/;
 const OLD_PROFILE_EMPTY = /Vista de perfil: falta âncora do vão/;
-const SCRATCH =
-  process.env.ASBUILDO_REVIEW_SCRATCH ||
-  'C:\\Users\\danie\\AppData\\Local\\Temp\\grok-goal-1f6544368134\\implementer';
+const SCRATCH = (process.env.ASBUILDO_REVIEW_SCRATCH || '').trim();
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 function fakeHost() {
@@ -80,6 +78,7 @@ function paint(session) {
 }
 
 function log(name, value) {
+  if (!SCRATCH) return;
   mkdirSync(SCRATCH, { recursive: true });
   writeFileSync(
     join(SCRATCH, name),

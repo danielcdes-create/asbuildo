@@ -138,7 +138,9 @@ jobs:
 
       - name: Python scripts syntax check
 
-        run: python3 -m py_compile scripts/build-vps-package.py scripts/proxy_to_vps.py scripts/gen-guia-campo-pdf.py
+        run: |
+          python3 -m py_compile scripts/build-vps-package.py scripts/proxy_to_vps.py scripts/gen-guia-campo-pdf.py
+          python3 -m unittest discover -s test/python -p "test_*.py"
 
       - name: Lint (widened scope)
 

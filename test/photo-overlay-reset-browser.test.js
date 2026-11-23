@@ -57,6 +57,13 @@ test('editor reaberto volta ao nível zero e mantém todo texto legível no celu
       window.resetEditor = {
         get: () => session,
         open: () => openPhotoOverlayEditor(options),
+        openWithCompare: () =>
+          openPhotoOverlayEditor({
+            ...options,
+            originalSrc: src,
+            originalImageId: 'orig_photo',
+            isAi: true,
+          }),
       };
       await window.resetEditor.open();
     });
@@ -89,7 +96,7 @@ test('editor reaberto volta ao nível zero e mantém todo texto legível no celu
     );
     await editor.getByRole('button', { name: 'Refazer', exact: true }).click();
     await editor.getByRole('button', { name: 'Concluir', exact: true }).click();
-    await page.evaluate(() => window.resetEditor.open());
+    await page.evaluate(() => window.resetEditor.openWithCompare());
     reset = await page.evaluate(() => window.resetEditor.get().photoOverlays.reset_photo);
     assert.equal(reset.view.rotation, 0);
     assert.equal(
@@ -97,12 +104,12 @@ test('editor reaberto volta ao nível zero e mantém todo texto legível no celu
       true
     );
 
-    await editor.getByRole('button', { name: 'Alinhar por 4 pares', exact: true }).count();
-    await page.evaluate(() => {
-      const status = document.querySelector('.po-status');
-      status.textContent =
-        'Par 1 de 4: toque um canto no ORIGINAL à esquerda, depois o mesmo canto no CROQUI à direita.';
-    });
+    const alignBtn = editor.getByRole('button', { name: 'Alinhar por 4 pares', exact: true });
+    assert.equal(await alignBtn.count(), 1);
+    await alignBtn.click();
+    await page.waitForFunction(() =>
+      document.querySelector('.po-status')?.textContent?.includes('Par 1 de 4')
+    );
     const layout = await page.evaluate(() => {
       const dialog = document.querySelector('.photo-overlay-editor');
       const status = dialog.querySelector('.po-status');

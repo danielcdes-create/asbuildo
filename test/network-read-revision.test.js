@@ -17,7 +17,15 @@ test('viewing or pulling a remote copy does not accept its revision for an older
           rejected = true;
           return new Response(JSON.stringify({ code: 'VERSION_CONFLICT' }), { status: 409 });
         }
-        return new Response(JSON.stringify({ ok: true, id: local.id, serverRevision: 6 }));
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            id: local.id,
+            serverRevision: 6,
+            entry: { id: local.id, serverRevision: 6 },
+            measurementMediaAvailability: {},
+          })
+        );
       }
       return new Response(JSON.stringify({ ...buildSessionFile(remote), serverRevision: 5 }));
     },

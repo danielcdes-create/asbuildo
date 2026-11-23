@@ -1,18 +1,32 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 
+let sharedServer = null;
+let sharedBrowser = null;
+let sharedOrigin = '';
+
+before(async () => {
+  sharedServer = createAsbuildoServer();
+  await new Promise((resolve) => sharedServer.listen(0, '127.0.0.1', resolve));
+  sharedOrigin = `http://127.0.0.1:${sharedServer.address().port}`;
+  sharedBrowser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  if (sharedBrowser) await sharedBrowser.close();
+  if (sharedServer?.listening) await new Promise((resolve) => sharedServer.close(resolve));
+});
+
 test('mobile hierarchy: create, collect, switch, reopen, archive and restore a project', async () => {
-  const server = createAsbuildoServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const context = await sharedBrowser.newContext({
+    serviceWorkers: 'block',
+    viewport: { width: 360, height: 800 },
+  });
   try {
-    const page = await browser.newPage({
-      serviceWorkers: 'block',
-      viewport: { width: 360, height: 800 },
-    });
+    const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.route('**/js/app.js', (route) =>
@@ -21,7 +35,7 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
         body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
       })
     );
-    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.goto(sharedOrigin);
     await page.waitForFunction(() => window.projectTest);
     await page.evaluate(async () => {
       const { ctx, ui } = window.projectTest;
@@ -80,7 +94,11 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     await page.locator('#r3').fill('3000');
     // Real form collection, including the app's autosave/step boundary.
     await page.click('#btn-field-confirm');
-    await page.waitForTimeout(600);
+    await page.waitForFunction(
+      () =>
+        window.projectTest.ctx.store.getState().session.measures?.[window.firstTargetStep]
+          ?.asBuiltMm != null
+    );
     await page.click('#badge-intake');
     await page.locator('#survey-project-create').evaluate((element) => {
       element.open = true;
@@ -125,27 +143,24 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     });
     assert.deepEqual(errors, []);
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await context.close();
   }
 });
 
 test('Novo cômodo already asks for the survey purpose on the first project', async () => {
-  const server = createAsbuildoServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const context = await sharedBrowser.newContext({
+    serviceWorkers: 'block',
+    viewport: { width: 360, height: 800 },
+  });
   try {
-    const page = await browser.newPage({
-      serviceWorkers: 'block',
-      viewport: { width: 360, height: 800 },
-    });
+    const page = await context.newPage();
     await page.route('**/js/app.js', (route) =>
       route.fulfill({
         contentType: 'application/javascript',
         body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
       })
     );
-    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.goto(sharedOrigin);
     await page.waitForFunction(() => window.projectTest);
     await page.evaluate(() => document.getElementById('onboarding-dialog')?.close?.());
     await page.click('#btn-open-home');
@@ -162,27 +177,24 @@ test('Novo cômodo already asks for the survey purpose on the first project', as
     assert.match(await page.locator('#survey-project-kind-readonly').innerText(), /guarda-roupa/i);
     assert.match(await page.locator('#topbar-survey-project-name').innerText(), /guarda-roupa/i);
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await context.close();
   }
 });
 
 test('home administers several projects without removing the room or the work', async () => {
-  const server = createAsbuildoServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const context = await sharedBrowser.newContext({
+    serviceWorkers: 'block',
+    viewport: { width: 390, height: 844 },
+  });
   try {
-    const page = await browser.newPage({
-      serviceWorkers: 'block',
-      viewport: { width: 390, height: 844 },
-    });
+    const page = await context.newPage();
     await page.route('**/js/app.js', (route) =>
       route.fulfill({
         contentType: 'application/javascript',
         body: "import {createAppContext} from '/js/app/createAppContext.js'; import {createDomShell} from '/js/app/shell/domShell.js'; const ctx=createAppContext(),ui=createDomShell(ctx); window.projectTest={ctx,ui};ui.wire();",
       })
     );
-    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    await page.goto(sharedOrigin);
     await page.waitForFunction(() => window.projectTest);
     await page.evaluate(async () => {
       const { ctx, ui } = window.projectTest;
@@ -260,7 +272,6 @@ test('home administers several projects without removing the room or the work', 
     await page.waitForSelector('#survey-project-create[open]');
     assert.equal(await page.locator('#survey-project-new-name').isVisible(), true);
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await context.close();
   }
 });

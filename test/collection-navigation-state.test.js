@@ -66,13 +66,12 @@ test('fila segue no objeto certo; salto direto para outra parede abandona a fila
   assert.equal(proWallForMeasure(store.getState().session, queue[1]).id, 'prow_1');
   assert.equal(proWallForMeasure(store.getState().session, 'pro_wall_2_length').id, 'prow_2');
 });
-test('sair da coleta ou trocar de modo encerra o encadeamento transitório', () => {
-  const { store, guide, pro } = controllers();
+test('sair da coleta encerra o encadeamento transitório', () => {
+  const { store, pro } = controllers();
   pro.onEditField('pro_wall_1_length');
   store.setState({ session: { ...store.getState().session, stage: 'review' } });
   assert.equal(store.getState().proActiveCreationQueue, null);
   assert.equal(store.getState().guideListSubview, 'menu');
-  guide.onSetGuideViewMode('list');
   assert.equal(store.getState().proPendingAction, null);
 });
 test('índice é reconciliado com a etapa persistida antes da apresentação', () => {

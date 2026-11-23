@@ -87,24 +87,30 @@ impl DiskStore {
     }
 
     fn asset_path(&self, sid: &str, aid: &str) -> Result<PathBuf, AppError> {
-        if !is_safe_session_id(sid) || !is_safe_session_id(aid) {
+        if !is_safe_session_id(sid) || !asbuildo_core::media::is_photo_id(aid) {
             return Err(AppError::bad_request("ID de asset inválido."));
         }
-        Ok(self.assets_dir().join(sid).join(format!("{aid}.json")))
+        let stem = asbuildo_core::media::safe_asset_file_stem(aid);
+        Ok(self.assets_dir().join(sid).join(format!("{stem}.json")))
     }
 
     fn asset_meta_path(&self, sid: &str, aid: &str) -> Result<PathBuf, AppError> {
-        if !is_safe_session_id(sid) || !is_safe_session_id(aid) {
+        if !is_safe_session_id(sid) || !asbuildo_core::media::is_photo_id(aid) {
             return Err(AppError::bad_request("ID de asset inválido."));
         }
-        Ok(self.assets_dir().join(sid).join(format!("{aid}.meta.json")))
+        let stem = asbuildo_core::media::safe_asset_file_stem(aid);
+        Ok(self
+            .assets_dir()
+            .join(sid)
+            .join(format!("{stem}.meta.json")))
     }
 
     fn legacy_asset_path(&self, sid: &str, aid: &str) -> Result<PathBuf, AppError> {
-        if !is_safe_session_id(sid) || !is_safe_session_id(aid) {
+        if !is_safe_session_id(sid) || !asbuildo_core::media::is_photo_id(aid) {
             return Err(AppError::bad_request("ID de asset inválido."));
         }
-        Ok(self.assets_dir().join(format!("{sid}.{aid}.json")))
+        let stem = asbuildo_core::media::safe_asset_file_stem(aid);
+        Ok(self.assets_dir().join(format!("{sid}.{stem}.json")))
     }
 
     async fn atomic_write_text(target: &Path, content: &str) -> Result<(), std::io::Error> {

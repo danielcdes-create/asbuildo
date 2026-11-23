@@ -2,7 +2,7 @@
 //! Garante escrita write-temp-fsync-rename sem depender da volatilidade de armazenamento de navegador.
 
 use crate::{
-    media::{is_photo_id, raster_dimensions},
+    media::{is_photo_id, raster_dimensions, safe_asset_file_stem},
     ota::sha256_hex_lower,
     session::{clean_object_deep, hydrate_session, is_safe_session_id},
     tuya_ble::TuyaCredentials,
@@ -15,32 +15,17 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const DEFAULT_VPS_TAILSCALE_URL: &str = "https://seu-servidor.tailnet.ts.net";
 
 fn is_session_kv_key(key: &str) -> bool {
-    key.starts_with("asbuildo_sess_")
-        || key == "asbuildo_session_v1"
-        || key.starts_with("asbuildo_session_v1:")
+    key.starts_with("asbuildo_sess_") || key == "asbuildo_session_v1"
 }
 
 fn is_valid_native_asset_id(asset_id: &str) -> bool {
-    is_photo_id(asset_id) && asset_id != "." && asset_id != ".."
-}
-
-fn safe_asset_file_stem(asset_id: &str) -> String {
-    if asset_id.len() <= 80 && !asset_id.contains(':') {
-        return asset_id.to_string();
-    }
-    let prefix: String = asset_id
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-        .take(40)
-        .collect();
-    let digest = &sha256_hex_lower(asset_id.as_bytes())[..16];
-    format!("{prefix}_{digest}")
+    is_photo_id(asset_id)
 }
 
 /// Valida estritamente a origem base do servidor nativo (`https://<host>[:port]` ou `http://` apenas em loopback exato).
@@ -248,10 +233,27 @@ impl NativeLocalStore {
     }
 
     fn read_kv_unlocked(&self) -> BTreeMap<String, String> {
-        let Ok(raw) = fs::read_to_string(self.kv_path()) else {
+        let kv_file = self.kv_path();
+        let Ok(raw) = fs::read_to_string(&kv_file) else {
             return BTreeMap::new();
         };
-        serde_json::from_str::<BTreeMap<String, String>>(&raw).unwrap_or_default()
+        if raw.trim().is_empty() {
+            return BTreeMap::new();
+        }
+        match serde_json::from_str::<BTreeMap<String, String>>(&raw) {
+            Ok(map) => map,
+            Err(_) => {
+                let ts = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
+                let backup = self
+                    .root
+                    .join(format!("kv_store.json.corrupt.{ts}.{}.bak", Uuid::new_v4()));
+                let _ = fs::copy(&kv_file, &backup);
+                BTreeMap::new()
+            }
+        }
     }
 
     fn write_kv_unlocked(&self, map: &BTreeMap<String, String>) -> Result<(), String> {
@@ -311,6 +313,24 @@ impl NativeLocalStore {
         if map.remove(key).is_some() {
             self.write_kv_unlocked(&map)?;
         }
+        Ok(())
+    }
+
+    /// Limpa apenas o mapa KV (`kv_store.json`), preservando mídias binárias e `native_config.json`.
+    pub fn clear_kv_only(&self) -> Result<(), String> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.write_kv_unlocked(&BTreeMap::new())
+    }
+
+    /// Limpa apenas mídias de medição e `sync-bases`, preservando `kv_store.json` e `native_config.json`.
+    pub fn clear_media_only(&self) -> Result<(), String> {
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let _ = fs::remove_dir_all(self.root.join("measurement-assets"));
+        let _ = fs::remove_dir_all(self.root.join("sync-bases"));
+        fs::create_dir_all(self.root.join("measurement-assets"))
+            .map_err(|e| format!("Falha ao recriar measurement-assets: {e}"))?;
+        fs::create_dir_all(self.root.join("sync-bases"))
+            .map_err(|e| format!("Falha ao recriar sync-bases: {e}"))?;
         Ok(())
     }
 
@@ -486,16 +506,14 @@ mod tests {
 
         store
             .set_kv(
-                "asbuildo_session_v1:sess_001",
+                "asbuildo_sess_001",
                 r#"{"id":"sess_001","roomName":"Cozinha","measures":{}}"#,
             )
             .unwrap();
-        assert!(store
-            .set_kv("asbuildo_session_v1:sess_bad", "{not-json")
-            .is_err());
+        assert!(store.set_kv("asbuildo_session_v1", "{not-json").is_err());
 
         let all = store.load_all_kv();
-        assert!(all.contains_key("asbuildo_session_v1:sess_001"));
+        assert!(all.contains_key("asbuildo_sess_001"));
 
         let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
         let meta = store
@@ -509,6 +527,14 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(loaded.base64_bytes, png_b64);
+
+        // Reject "." and ".." asset IDs
+        assert!(store
+            .put_media_asset("sess_001", ".", "image/png", png_b64)
+            .is_err());
+        assert!(store
+            .put_media_asset("sess_001", "..", "image/png", png_b64)
+            .is_err());
 
         // Real session key `asbuildo_sess_*`, colon asset IDs, GIF media, URL prefix attacks, and full privacy wipe
         assert!(store.set_kv("asbuildo_sess_bad", "{invalid-json").is_err());
@@ -527,6 +553,58 @@ mod tests {
             .get_media_asset("sess_002", "wall_1:photo_01")
             .unwrap()
             .is_some());
+
+        // clear_media_only wipes media & sync-bases WITHOUT deleting KV sessions or native_config.json
+        store
+            .put_sync_base("sess_002", &json!({"id": "sess_002"}), 3)
+            .unwrap();
+        store
+            .save_config(NativeClientConfig {
+                server_url: "https://vps.tailnet.ts.net".to_string(),
+                sync_token: "0123456789abcdef0123456789abcdef".to_string(),
+                tuya_credentials: None,
+            })
+            .unwrap();
+        store.clear_media_only().unwrap();
+        assert!(store
+            .get_media_asset("sess_002", "wall_1:photo_01")
+            .unwrap()
+            .is_none());
+        assert!(store.get_sync_base("sess_002").unwrap().is_none());
+        assert!(store.load_all_kv().contains_key("asbuildo_sess_002"));
+        assert_eq!(
+            store.load_config().sync_token,
+            "0123456789abcdef0123456789abcdef"
+        );
+
+        // clear_kv_only wipes KV WITHOUT deleting media or native_config.json
+        store
+            .put_media_asset("sess_002", "wall_1:photo_01", "image/gif", gif_b64)
+            .unwrap();
+        store.clear_kv_only().unwrap();
+        assert!(store.load_all_kv().is_empty());
+        assert!(store
+            .get_media_asset("sess_002", "wall_1:photo_01")
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            store.load_config().sync_token,
+            "0123456789abcdef0123456789abcdef"
+        );
+
+        // Corrupt kv_store.json is quarantined into a .corrupt.*.bak file before recovery
+        fs::write(tmp.join("kv_store.json"), b"{corrupt-kv-json").unwrap();
+        assert!(store.load_all_kv().is_empty());
+        let backups: Vec<_> = fs::read_dir(&tmp)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("kv_store.json.corrupt.")
+            })
+            .collect();
+        assert_eq!(backups.len(), 1);
 
         assert!(normalize_allowed_native_server_url("http://127.0.0.1.evil.example").is_err());
         assert!(normalize_allowed_native_server_url("http://localhost@evil.example").is_err());

@@ -230,6 +230,7 @@ export function resetTauriBridgeStateForTests() {
   storageBootstrapped = false;
   storageWriteChain = Promise.resolve();
   lastNativeStorageError = null;
+  androidEventListeners.clear();
 }
 
 /**
@@ -404,7 +405,9 @@ export async function tauriNativeFetch(input, init = {}) {
   const isApiOrRemote =
     urlStr.startsWith('/api/') ||
     urlStr === '/apk' ||
+    urlStr === '/asbuildo.apk' ||
     urlStr === '/exe' ||
+    urlStr === '/asbuildo.exe' ||
     urlStr.startsWith('https://') ||
     urlStr.startsWith('http://127.0.0.1') ||
     urlStr.startsWith('http://localhost');

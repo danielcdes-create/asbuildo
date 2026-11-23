@@ -1,26 +1,40 @@
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import { testScreenshotPath } from './helpers/screenshotPath.js';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 
+let sharedServer = null;
+let sharedBrowser = null;
+let sharedOrigin = '';
+
+before(async () => {
+  sharedServer = createAsbuildoServer();
+  await new Promise((resolve) => sharedServer.listen(0, '127.0.0.1', resolve));
+  sharedOrigin = `http://127.0.0.1:${sharedServer.address().port}/`;
+  sharedBrowser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  if (sharedBrowser) await sharedBrowser.close();
+  if (sharedServer?.listening) await new Promise((resolve) => sharedServer.close(resolve));
+});
+
 async function fixture(run, options = {}) {
-  const server = createAsbuildoServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const context = await sharedBrowser.newContext({
+    viewport: options.viewport || { width: 390, height: 844 },
+    hasTouch: true,
+    serviceWorkers: 'block',
+  });
   try {
-    const page = await browser.newPage({
-      viewport: options.viewport || { width: 390, height: 844 },
-      hasTouch: true,
-      serviceWorkers: 'block',
-    });
+    const page = await context.newPage();
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.route('**/js/app.js', (route) =>
       route.fulfill({ contentType: 'application/javascript', body: '' })
     );
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    await page.goto(sharedOrigin);
     await page.evaluate(async (opts) => {
       const { createSession, recordTripleMeasure } = await import('/js/domain/session.js');
       const { beginSurveyProject, projectSteps } = await import('/js/domain/surveyProjects.js');
@@ -125,8 +139,7 @@ async function fixture(run, options = {}) {
     await run(page);
     assert.deepEqual(errors, []);
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await context.close();
   }
 }
 const button = (page, label) =>

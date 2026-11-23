@@ -100,9 +100,5 @@ export async function closeSettings(page) {
 export async function setLocaleViaSettings(page, locale) {
   await openSettings(page);
   await page.selectOption('#cfg-locale', locale);
-  await page.evaluate(async (loc) => {
-    const { applyChromeI18n } = await import('/js/domain/i18n.js');
-    applyChromeI18n(document, loc);
-  }, locale);
   await closeSettings(page);
 }

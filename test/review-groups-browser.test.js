@@ -2,48 +2,63 @@
  * Gating da Revisão reorganizada: grupos navegáveis, vocabulário, desenhos
  * nos três modos. Sobe o dev-server real e o index.html enviado.
  */
-import { test } from 'node:test';
+import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { testScreenshotDir } from './helpers/screenshotPath.js';
 
 const SCRATCH =
-  process.env.ASBUILDO_REVIEW_SCRATCH ||
-  'C:\\Users\\danie\\AppData\\Local\\Temp\\grok-goal-1f6544368134\\implementer';
+  process.env.ASBUILDO_REVIEW_SCRATCH || testScreenshotDir('artifacts/review-groups-scratch');
 
 function save(name, text) {
   try {
     mkdirSync(SCRATCH, { recursive: true });
-    writeFileSync(`${SCRATCH}/${name}`, text, 'utf8');
+    writeFileSync(join(SCRATCH, name), text, 'utf8');
   } catch {
     /* scratch is best-effort evidence */
   }
 }
 
+let sharedServer = null;
+let sharedBrowser = null;
+let sharedOrigin = '';
+
+before(async () => {
+  sharedServer = createAsbuildoServer();
+  await new Promise((resolve) => sharedServer.listen(0, '127.0.0.1', resolve));
+  sharedOrigin = `http://127.0.0.1:${sharedServer.address().port}/`;
+  sharedBrowser = await chromium.launch({ headless: true });
+});
+
+after(async () => {
+  if (sharedBrowser) await sharedBrowser.close();
+  if (sharedServer?.listening) await new Promise((resolve) => sharedServer.close(resolve));
+});
+
 async function withPage(run) {
-  const server = createAsbuildoServer();
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  let browser;
+  const context = await sharedBrowser.newContext({
+    viewport: { width: 390, height: 844 },
+    serviceWorkers: 'block',
+  });
   try {
-    browser = await chromium.launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
-    await page.goto(`http://127.0.0.1:${server.address().port}/`);
+    const page = await context.newPage();
+    await page.goto(sharedOrigin);
     await page.evaluate(() => {
       document.getElementById('onboarding-dialog')?.classList.add('hidden');
       document.getElementById('onboarding-dialog')?.setAttribute('hidden', '');
       document.body?.removeAttribute('inert');
     });
-    await run(page, browser);
+    await run(page, sharedBrowser);
   } catch (err) {
     if (/Executable doesn't exist|browserType\.launch|EPERM/i.test(String(err))) {
       save('playwright-unavailable.log', String(err?.stack || err));
     }
     throw err;
   } finally {
-    if (browser) await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await context.close();
   }
 }
 
@@ -358,7 +373,7 @@ test('Revisão 390×844: sem overflow, SVG com proporção do viewBox, abas ≥4
       s = recordTripleMeasure(s, 'wall_1_length', 4000, 4000, 4000).session;
       s = recordTripleMeasure(s, 'wall_2_length', 3000, 3000, 3000).session;
       s = recordTripleMeasure(s, 'ceiling_center', 2700, 2700, 2700).session;
-      s = hydrateSession({ ...s, guideViewMode: 'list' });
+      s = hydrateSession(s);
       renderFloorPlanPanel(
         document.getElementById('floor-plan-panel'),
         s,

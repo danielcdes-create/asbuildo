@@ -59,14 +59,12 @@ describe('Escopo zero-friction (source)', () => {
     );
   });
 
-  it('Medir/Pro e × da galeria declaram alvo ≥44 px', () => {
-    const mode = css.match(/\.guide-mode-btn\s*\{[^}]+\}/);
+  it('× da galeria declara alvo ≥44 px e seletores de modo legados não existem', () => {
     const remove = css.match(/\.wide-photo-remove\s*\{[^}]+\}/);
-    assert.ok(mode, '.guide-mode-btn no CSS');
     assert.ok(remove, '.wide-photo-remove no CSS');
-    assert.match(mode[0], /min-height:\s*44px/);
     assert.match(remove[0], /min-height:\s*44px/);
     assert.match(remove[0], /min-width:\s*44px/);
+    assert.doesNotMatch(html, /id="btn-capture-mode-list"|id="btn-capture-mode-pro"/);
   });
 });
 

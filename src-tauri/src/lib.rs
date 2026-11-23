@@ -90,7 +90,12 @@ fn asbuildo_storage_remove(state: State<'_, TauriAppState>, key: String) -> Resu
 
 #[tauri::command]
 fn asbuildo_storage_clear(state: State<'_, TauriAppState>) -> Result<(), String> {
-    state.store.clear_all_data()
+    state.store.clear_kv_only()
+}
+
+#[tauri::command]
+fn asbuildo_media_clear_all(state: State<'_, TauriAppState>) -> Result<(), String> {
+    state.store.clear_media_only()
 }
 
 #[tauri::command]
@@ -443,11 +448,12 @@ async fn asbuildo_ota_stage_apk(
 
     #[cfg(target_os = "windows")]
     if let Ok(dl_dir) = app.path().download_dir() {
-        let _ = fs::create_dir_all(&dl_dir);
+        fs::create_dir_all(&dl_dir)
+            .map_err(|e| format!("Falha ao preparar pasta Downloads para OTA: {e}"))?;
         let dest = dl_dir.join(format!("asbuildo-windows-x64-{}.exe", staged.version_name));
-        if fs::copy(&staged.full_path, &dest).is_ok() {
-            staged.full_path = dest.to_string_lossy().to_string();
-        }
+        fs::copy(&staged.full_path, &dest)
+            .map_err(|e| format!("Falha ao copiar instalador verificado para Downloads: {e}"))?;
+        staged.full_path = dest.to_string_lossy().to_string();
     }
 
     Ok(staged)
@@ -499,6 +505,7 @@ pub fn run() {
             asbuildo_storage_set_batch,
             asbuildo_storage_remove,
             asbuildo_storage_clear,
+            asbuildo_media_clear_all,
             asbuildo_privacy_wipe_all,
             asbuildo_media_put_asset,
             asbuildo_media_get_asset,

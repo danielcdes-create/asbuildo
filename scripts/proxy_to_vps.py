@@ -17,13 +17,15 @@ import sys
 import time
 
 
-def _read_local_dotenv() -> dict[str, str]:
-    env_file = Path(__file__).resolve().parents[1] / '.env'
+def _read_local_dotenv(env_file: Path | None = None) -> dict[str, str]:
+    if os.environ.get('ASBUILDO_NO_DOTENV', '').strip() == '1':
+        return {}
+    target_file = env_file if env_file is not None else (Path(__file__).resolve().parents[1] / '.env')
     values: dict[str, str] = {}
-    if not env_file.is_file():
+    if not target_file.is_file():
         return values
     try:
-        for raw_line in env_file.read_text(encoding='utf-8').splitlines():
+        for raw_line in target_file.read_text(encoding='utf-8').splitlines():
             line = raw_line.strip()
             if not line or line.startswith('#'):
                 continue
@@ -45,7 +47,10 @@ def _read_local_dotenv() -> dict[str, str]:
 
 
 def _cfg(dotenv: dict[str, str], name: str, default: str = '') -> str:
-    return (os.environ.get(name) or dotenv.get(name) or default).strip()
+    if name in os.environ:
+        val = os.environ[name].strip()
+        return val if val else default
+    return (dotenv.get(name) or default).strip()
 
 
 def _port_in_use(port: int) -> bool:
@@ -86,7 +91,16 @@ def _parse_port(raw: str, label: str) -> int | None:
 def _is_valid_ssh_target(target: str) -> bool:
     if not target or target.startswith('-') or any(ch.isspace() for ch in target):
         return False
-    return all(ord(ch) >= 32 and ch not in {'\x7f', ';', '|', '&', '`', '$'} for ch in target)
+    forbidden = {'\x7f', ';', '|', '&', '`', '$', '(', ')', '<', '>', '\\', '"', "'"}
+    if not all(ord(ch) >= 32 and ch not in forbidden for ch in target):
+        return False
+    if '@' in target:
+        if target.count('@') != 1:
+            return False
+        user, host = target.split('@', 1)
+        if not user or not host or user.startswith('-') or host.startswith('-'):
+            return False
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,7 +191,14 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 return 1
             started = time.monotonic()
-            proc = subprocess.Popen(cmd)
+            try:
+                proc = subprocess.Popen(cmd)
+            except FileNotFoundError:
+                print(
+                    '[asbuildo-relay] Cliente OpenSSH ("ssh") nao encontrado no PATH.',
+                    file=sys.stderr,
+                )
+                return 1
             try:
                 exit_code = proc.wait()
             finally:

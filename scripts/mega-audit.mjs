@@ -181,7 +181,7 @@ for (const d of Object.values(MODULE_DEFS)) {
   const boot = bootstrapLibrary({ local: store, session: sess });
   if (!boot.migrated && !boot.session) fail('legacy bootstrap empty');
   if (boot.session && boot.session.basicDescription !== 'Legado') {
-    // may migrate
+    fail(`legacy bootstrap lost basicDescription: ${boot.session.basicDescription}`);
   }
   if (!store.getItem(LIBRARY_KEY) && boot.session) warn('no library key after boot with session');
 }

@@ -181,7 +181,7 @@ describe('libraryController push/pull contra /api/sync', () => {
     const library = createLibraryController(store, {
       storage,
       files: {
-        downloadSessionFile: () => ({ ok: true }),
+        downloadSessionFile: async () => ({ ok: true }),
         readTextFile: async () => ({ ok: false }),
         parseSessionFile: () => ({ ok: false }),
       },
@@ -190,7 +190,7 @@ describe('libraryController push/pull contra /api/sync', () => {
       sessionStorage: tokenStore,
       ensureSession: (s) => ensureScope(ensureSettings(s)),
       restoreStepIndex: () => {},
-      confirm: () => true,
+      confirm: async () => true,
       onlineSyncDelayMs: -1,
     });
     return { library, store, storage, local, customProfiles };
@@ -245,7 +245,7 @@ describe('libraryController push/pull contra /api/sync', () => {
     const store = createAppStore({ session: createSession() });
     const library = createLibraryController(store, {
       storage,
-      files: { downloadSessionFile: () => ({ ok: true }) },
+      files: { downloadSessionFile: async () => ({ ok: true }) },
       network: createNetworkAdapter({ fetch: async () => new Response('{}') }),
       sessionStorage: mockStorage(),
       ensureSession: (s) => s,
@@ -289,7 +289,7 @@ describe('libraryController push/pull contra /api/sync', () => {
       const library = createLibraryController(store, {
         storage,
         files: {
-          downloadSessionFile: () => ({ ok: true }),
+          downloadSessionFile: async () => ({ ok: true }),
           readTextFile: async () => ({ ok: false }),
           parseSessionFile: () => ({ ok: false }),
         },
@@ -297,7 +297,7 @@ describe('libraryController push/pull contra /api/sync', () => {
         sessionStorage: emptyTokenStore,
         ensureSession: (s) => ensureScope(ensureSettings(s)),
         restoreStepIndex: () => {},
-        confirm: () => true,
+        confirm: async () => true,
         onlineSyncDelayMs: -1,
       });
       let session = setBasicDescription(createSession(), 'Celular Tailscale');

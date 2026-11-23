@@ -13,7 +13,6 @@ import {
   clearMeasureAbsent,
   goToReview,
   setCurrentStepId,
-  setGuideViewMode,
   canContinueSurvey,
   setDesignMeasure,
   patchMeasureMeta,
@@ -378,32 +377,6 @@ export function createGuideMeasuresController(store, deps) {
     return { ok: true, stepIndex: idx };
   }
 
-  /**
-   * @param {'list'|'pro'|string} mode
-   */
-  function onSetGuideViewMode(mode) {
-    const state = store.getState();
-    const previous = {
-      session: state.session,
-      guideListSubview: state.guideListSubview,
-      proPendingAction: state.proPendingAction,
-      proActiveCreationQueue: state.proActiveCreationQueue,
-    };
-    const session = setGuideViewMode(state.session, mode);
-    store.setState({
-      session,
-      guideListSubview: 'menu',
-      proPendingAction: null,
-      proActiveCreationQueue: null,
-    });
-    const saved = deps.persist();
-    if (saved?.ok === false) {
-      store.setState(previous);
-      return { ok: false, mode: previous.session.guideViewMode, reason: 'storage_failed' };
-    }
-    return { ok: true, mode: session.guideViewMode };
-  }
-
   function flushCompleteUnsavedMeasure() {
     const state = store.getState();
     const stepView = $('guide-step-view');
@@ -486,7 +459,6 @@ export function createGuideMeasuresController(store, deps) {
     onNext,
     onPrev,
     openGuideAtStepId,
-    onSetGuideViewMode,
     restoreStepIndexFromSession: restoreStepIndex,
   };
 }

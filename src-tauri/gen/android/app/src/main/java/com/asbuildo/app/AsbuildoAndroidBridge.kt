@@ -21,11 +21,15 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.ParcelUuid
+import android.print.PageRange
 import android.print.PrintAttributes
+import android.print.PrintDocumentAdapter
 import android.print.PrintManager
 import android.provider.MediaStore
 import android.provider.Settings
@@ -76,21 +80,30 @@ class AsbuildoAndroidBridge(
         return !activity.isFinishing && !activity.isDestroyed
     }
 
+    private fun isTrustedOriginUrl(rawUrl: String?): Boolean {
+        val raw = rawUrl?.trim() ?: return false
+        if (raw.isEmpty()) return false
+        val uri = try {
+            Uri.parse(raw)
+        } catch (_: Throwable) {
+            return false
+        }
+        if (uri.userInfo != null) return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        return ((scheme == "https" || scheme == "http") && host == "tauri.localhost") ||
+            (scheme == "tauri" && host == "localhost")
+    }
+
     private fun isTrustedWebViewOrigin(): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            val url = (webView.url ?: "").lowercase()
-            return url.startsWith("https://tauri.localhost") ||
-                url.startsWith("http://tauri.localhost") ||
-                url.startsWith("tauri://localhost")
+            return isTrustedOriginUrl(webView.url)
         }
         var trusted = false
         val latch = CountDownLatch(1)
         mainHandler.post {
             try {
-                val url = (webView.url ?: "").lowercase()
-                trusted = url.startsWith("https://tauri.localhost") ||
-                    url.startsWith("http://tauri.localhost") ||
-                    url.startsWith("tauri://localhost")
+                trusted = isTrustedOriginUrl(webView.url)
             } finally {
                 latch.countDown()
             }
@@ -851,12 +864,59 @@ class AsbuildoAndroidBridge(
                     printed = true
                     val printManager = activity.getSystemService(Context.PRINT_SERVICE) as? PrintManager
                     if (printManager != null) {
-                        val adapter = view.createPrintDocumentAdapter(jobTitle)
+                        val delegate = view.createPrintDocumentAdapter(jobTitle)
+                        val wrappedAdapter = object : PrintDocumentAdapter() {
+                            override fun onStart() {
+                                delegate.onStart()
+                            }
+
+                            override fun onLayout(
+                                oldAttributes: PrintAttributes?,
+                                newAttributes: PrintAttributes?,
+                                cancellationSignal: CancellationSignal?,
+                                callback: LayoutResultCallback?,
+                                extras: android.os.Bundle?
+                            ) {
+                                delegate.onLayout(
+                                    oldAttributes,
+                                    newAttributes,
+                                    cancellationSignal,
+                                    callback,
+                                    extras
+                                )
+                            }
+
+                            override fun onWrite(
+                                pages: Array<out PageRange>?,
+                                destination: ParcelFileDescriptor?,
+                                cancellationSignal: CancellationSignal?,
+                                callback: WriteResultCallback?
+                            ) {
+                                delegate.onWrite(pages, destination, cancellationSignal, callback)
+                            }
+
+                            override fun onFinish() {
+                                try {
+                                    delegate.onFinish()
+                                } finally {
+                                    mainHandler.post {
+                                        if (printWebViewRef === view) {
+                                            printWebViewRef = null
+                                        }
+                                        try {
+                                            view.stopLoading()
+                                            view.destroy()
+                                        } catch (_: Throwable) {
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         val attrs = PrintAttributes.Builder()
                             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
                             .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
                             .build()
-                        printManager.print(jobTitle, adapter, attrs)
+                        printManager.print(jobTitle, wrappedAdapter, attrs)
                     }
                 }
             }
@@ -884,8 +944,16 @@ class AsbuildoAndroidBridge(
                 val resolver = activity.contentResolver
                 val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                    savedUri = uri
+                    val out = resolver.openOutputStream(uri)
+                    if (out != null) {
+                        out.use { it.write(bytes) }
+                        savedUri = uri
+                    } else {
+                        try {
+                            resolver.delete(uri, null, null)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             } else {
                 val outDir = File(activity.cacheDir, "exports")
@@ -895,7 +963,14 @@ class AsbuildoAndroidBridge(
                 savedUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outFile)
             }
 
-            if (share && savedUri != null) {
+            if (savedUri == null) {
+                return JSONObject()
+                    .put("ok", false)
+                    .put("error", "Não foi possível gravar o arquivo em Downloads (MediaStore indisponível).")
+                    .toString()
+            }
+
+            if (share) {
                 val uriToShare = savedUri
                 mainHandler.post {
                     if (!isActivityAlive()) return@post

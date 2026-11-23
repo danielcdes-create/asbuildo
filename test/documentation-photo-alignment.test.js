@@ -11,7 +11,8 @@ function pdfGuideSource() {
   // The PDF now shares the actual Markdown source instead of maintaining a
   // duplicate literal document inside Python. Keep the source wiring guarded.
   assert.match(generator, /SOURCE = ROOT \/ "docs" \/ "GUIA-DE-CAMPO\.md"/);
-  assert.match(generator, /markdown = SOURCE\.read_text\(encoding="utf-8"\)/);
+  assert.match(generator, /def build\(source_path: Path = SOURCE/);
+  assert.match(generator, /markdown = (?:SOURCE|source_path)\.read_text\(encoding="utf-8"\)/);
   assert.match(generator, /guide_flowables\(markdown\)/);
   return read('docs/GUIA-DE-CAMPO.md');
 }

@@ -304,6 +304,8 @@ def guide_flowables(markdown):
                 table_lines.append(lines[index])
                 index += 1
             rows = markdown_table_rows(table_lines)
+            if not rows:
+                continue
             count = len(rows[0])
             if any(len(row) != count for row in rows):
                 raise ValueError("Número de células inconsistente na tabela do guia.")
@@ -347,9 +349,9 @@ def guide_flowables(markdown):
     return story
 
 
-def build():
+def build(source_path: Path = SOURCE, out_path: Path = OUT):
     _ensure_styles()
-    markdown = SOURCE.read_text(encoding="utf-8")
+    markdown = source_path.read_text(encoding="utf-8")
     cover = Table(
         [
             [p("ASBUILDO", "CoverTitle")],
@@ -370,8 +372,9 @@ def build():
         )
     )
     story = [cover, Spacer(1, 6 * mm), *guide_flowables(markdown)]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     doc = SimpleDocTemplate(
-        str(OUT),
+        str(out_path),
         pagesize=A4,
         leftMargin=18 * mm,
         rightMargin=18 * mm,
@@ -382,7 +385,7 @@ def build():
         subject="Guia de campo vigente: coleta, evidência, revisão e sincronização",
     )
     doc.build(story, onFirstPage=header_footer, onLaterPages=header_footer)
-    print(f"OK {OUT} ({OUT.stat().st_size} bytes; fonte {SOURCE.name})")
+    print(f"OK {out_path} ({out_path.stat().st_size} bytes; fonte {source_path.name})")
 
 
 if __name__ == "__main__":

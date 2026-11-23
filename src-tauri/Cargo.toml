@@ -2,7 +2,7 @@
 
 [package]
 name = "asbuildo-tauri"
-version = "2.1.2"
+version = "2.1.3"
 description = "Asbuildo — Aplicativo Nativo Desktop (.exe Windows) e Mobile (.apk Android) em Rust + Tauri v2"
 authors = ["Asbuildo Engineering"]
 edition = "2021"
@@ -40,6 +40,9 @@ windows = { version = "0.58", features = [
   "Devices_Bluetooth_GenericAttributeProfile",
   "Storage_Streams",
 ] }
+
+[dev-dependencies]
+tokio = { version = "1.40", features = ["net", "io-util", "test-util"] }
 
 [profile.release]
 lto = true

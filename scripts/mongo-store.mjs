@@ -154,6 +154,7 @@ export async function createMongoStore(opts = {}) {
    */
   async function getSession(id, getOpts = {}, mongoOpts = {}) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
+    if (await tombstones.findOne({ _id: id }, mongoOpts)) return deletedSessionResult();
     const sessionDoc = await sessions.findOne({ _id: id }, mongoOpts);
     if (!sessionDoc)
       return { ok: false, error: 'Ambiente não encontrado no MongoDB.', status: 404 };

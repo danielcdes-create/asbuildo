@@ -467,7 +467,7 @@ pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
             return format!("ts:{login}");
         }
     }
-    if peer_ip.is_loopback() {
+    if is_loopback_ip(peer_ip) {
         for val in headers.get_all(header::COOKIE) {
             if let Ok(raw) = val.to_str() {
                 for part in raw.split(';') {
@@ -536,5 +536,43 @@ mod tests {
         assert!(is_allowed_general_peer(lan, true));
         assert!(!is_allowed_general_peer(cgnat, true));
         assert!(!is_allowed_general_peer(public, true));
+    }
+
+    #[test]
+    fn rate_limit_subject_key_handles_ipv4_mapped_loopback_cookie_and_ai_concurrency_gate() {
+        let mapped_lo: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        let mut h = HeaderMap::new();
+        h.insert(
+            header::COOKIE,
+            format!("{SESSION_COOKIE_NAME}=tok_alpha; other=1")
+                .parse()
+                .unwrap(),
+        );
+        let key_a = rate_limit_subject_key(mapped_lo, &h);
+        assert!(
+            key_a.starts_with("::ffff:127.0.0.1:") && key_a.len() > "::ffff:127.0.0.1:".len(),
+            "IPv4-mapped loopback must isolate rate limit buckets per cookie: {key_a}"
+        );
+
+        let mut h2 = HeaderMap::new();
+        h2.insert(
+            header::COOKIE,
+            format!("{SESSION_COOKIE_NAME}=tok_beta").parse().unwrap(),
+        );
+        let key_b = rate_limit_subject_key(mapped_lo, &h2);
+        assert_ne!(key_a, key_b);
+
+        let gate = std::sync::Arc::new(AiConcurrencyGate::new(2));
+        assert!(gate.can_start());
+        let p1 = gate.try_acquire_owned().expect("first permit");
+        let p2 = gate.try_acquire().expect("second permit");
+        assert!(!gate.can_start());
+        assert!(gate.try_acquire_owned().is_none());
+        drop(p2);
+        assert!(gate.can_start());
+        let p3 = gate.try_acquire_owned().expect("third permit after drop");
+        drop(p1);
+        drop(p3);
+        assert!(gate.can_start());
     }
 }

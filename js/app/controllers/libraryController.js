@@ -1057,16 +1057,30 @@ export function createLibraryController(store, deps) {
     if (isWiped()) return { ok: false, cancelled: true };
     const pushed = await pushLibraryToSync({ includePhoto, startWipe });
     if (isWiped()) return { ok: false, cancelled: true };
-    if (!pushed.ok) return pushed;
     const pulled = await pullMissingFromSync({ includePhoto: true, startWipe });
     if (isWiped()) return { ok: false, cancelled: true };
-    if (!pulled.ok) return { ...pulled, pushed: pushed.pushed };
     const snapshots = await syncSnapshots(token, startWipe);
     if (isWiped()) return { ok: false, cancelled: true };
-    if (!snapshots.ok) return { ...snapshots, pushed: pushed.pushed, pulled: pulled.pulled };
     const catalog = await syncCatalog(token, startWipe);
     if (isWiped()) return { ok: false, cancelled: true };
-    if (!catalog.ok) return { ...catalog, pushed: pushed.pushed, pulled: pulled.pulled };
+    const phaseFailure = [pushed, pulled, snapshots, catalog].find((r) => !r.ok);
+    const mergedMissing = mediaSyncResult({
+      missingAssets: [
+        ...transferMissing,
+        ...(pushed.missingAssets || []),
+        ...(pulled.missingAssets || []),
+      ],
+    });
+    if (phaseFailure) {
+      return {
+        ok: false,
+        error: phaseFailure.error,
+        status: phaseFailure.status,
+        pushed: pushed.pushed,
+        pulled: pulled.pulled,
+        ...mergedMissing,
+      };
+    }
     const latest = await fetchSyncStatus();
     return {
       ok: true,
@@ -1074,13 +1088,7 @@ export function createLibraryController(store, deps) {
       pushed: pushed.pushed,
       pulled: pulled.pulled,
       entryCount: latest.ok ? latest.entryCount : status.entryCount,
-      ...mediaSyncResult({
-        missingAssets: [
-          ...transferMissing,
-          ...(pushed.missingAssets || []),
-          ...(pulled.missingAssets || []),
-        ],
-      }),
+      ...mergedMissing,
     };
   }
 
@@ -1277,6 +1285,8 @@ export function createLibraryController(store, deps) {
     );
     let pulled = 0;
     const missingAssets = [];
+    /** @type {{ error: string, status?: number } | null} */
+    let firstFailure = null;
     for (const entry of missing) {
       try {
         const res = await deps.network.fetchSyncSession(entry.id, {
@@ -1284,17 +1294,25 @@ export function createLibraryController(store, deps) {
           includePhoto: opts.includePhoto === true,
         });
         const body = await readSyncJson(res);
-        if (!res.ok)
-          return {
-            ok: false,
-            error: body.error || `Falha ao baixar (${res.status}).`,
-            status: res.status,
-            pulled,
-          };
+        if (!res.ok) {
+          if (!firstFailure) {
+            firstFailure = {
+              error: body.error || `Falha ao baixar (${res.status}).`,
+              status: res.status,
+            };
+          }
+          continue;
+        }
         const parsed = parseSessionFile(body);
-        if (!parsed.ok) return { ok: false, error: parsed.error, pulled };
+        if (!parsed.ok) {
+          if (!firstFailure) firstFailure = { error: parsed.error };
+          continue;
+        }
         if (parsed.session.id !== entry.id) {
-          return { ok: false, error: 'ID recebido não corresponde ao cômodo solicitado.', pulled };
+          if (!firstFailure) {
+            firstFailure = { error: 'ID recebido não corresponde ao cômodo solicitado.' };
+          }
+          continue;
         }
         const imported = await sanitizeSessionMedia(parsed.session);
         await prepareLegacyMedia(imported);
@@ -1302,8 +1320,12 @@ export function createLibraryController(store, deps) {
         if (loadDeletedSessionIds(tokenStore).includes(entry.id)) continue;
         const upsert = deps.storage.upsertSessionInLibrary || deps.storage.saveSessionToLibrary;
         const saved = upsert(imported);
-        if (!saved?.ok)
-          return { ok: false, error: saved?.error || 'Falha ao gravar o cômodo recebido.', pulled };
+        if (!saved?.ok) {
+          if (!firstFailure) {
+            firstFailure = { error: saved?.error || 'Falha ao gravar o cômodo recebido.' };
+          }
+          continue;
+        }
         await deps.network?.acceptSyncBase?.(
           entry.id,
           imported,
@@ -1320,15 +1342,21 @@ export function createLibraryController(store, deps) {
         }
         pulled += 1;
       } catch {
-        return {
-          ok: false,
-          error: 'Falha ao baixar o cômodo. Tente sincronizar novamente.',
-          pulled,
-        };
+        if (!firstFailure) {
+          firstFailure = { error: 'Falha ao baixar o cômodo. Tente sincronizar novamente.' };
+        }
       }
     }
     if (pulled > 0) {
       store.setState({ library: deps.storage.loadLibrary() });
+    }
+    if (firstFailure) {
+      return {
+        ok: false,
+        ...firstFailure,
+        pulled,
+        ...mediaSyncResult({ missingAssets }),
+      };
     }
     return { ok: true, pulled, ...mediaSyncResult({ missingAssets }) };
   }
@@ -1375,30 +1403,46 @@ export function createLibraryController(store, deps) {
             error: 'Exclusão de snapshot pendente. Tente sincronizar novamente.',
           };
       }
+      /** @type {{ error: string, status?: number } | null} */
+      let firstSnapFailure = null;
       const deleted = new Set(deps.storage.loadDeletedSnapshotIds?.() || []);
       const local = deps.storage.listSessionSnapshots().filter((snap) => !deleted.has(snap.id));
       for (const snap of local) {
-        const res = await deps.network.putSyncSnapshot(snap.id, snap, { token });
-        const body = await readSyncJson(res);
-        if (res.status === 410 && body.code === 'SNAPSHOT_DELETED') {
-          const removed = deps.storage.deleteSessionSnapshot(snap.id);
-          if (!removed.ok)
-            return {
-              ok: false,
-              error: removed.error || 'Não foi possível reconhecer a exclusão do snapshot.',
-            };
-          const acknowledged = deps.storage.acknowledgeDeletedSnapshot?.(snap.id);
-          if (acknowledged?.ok === false)
-            return { ok: false, error: 'ACK local da exclusão de snapshot pendente.' };
-          deleted.add(snap.id);
-          continue;
-        }
-        if (!res.ok || body.ok !== true || body.id !== snap.id) {
-          return {
-            ok: false,
-            error: body.error || 'Não foi possível enviar os snapshots de recuperação.',
-            status: res.status,
-          };
+        try {
+          const res = await deps.network.putSyncSnapshot(snap.id, snap, { token });
+          const body = await readSyncJson(res);
+          if (res.status === 410 && body.code === 'SNAPSHOT_DELETED') {
+            const removed = deps.storage.deleteSessionSnapshot(snap.id);
+            if (!removed.ok) {
+              if (!firstSnapFailure) {
+                firstSnapFailure = {
+                  error: removed.error || 'Não foi possível reconhecer a exclusão do snapshot.',
+                };
+              }
+              continue;
+            }
+            const acknowledged = deps.storage.acknowledgeDeletedSnapshot?.(snap.id);
+            if (acknowledged?.ok === false) {
+              if (!firstSnapFailure) {
+                firstSnapFailure = { error: 'ACK local da exclusão de snapshot pendente.' };
+              }
+              continue;
+            }
+            deleted.add(snap.id);
+            continue;
+          }
+          if (!res.ok || body.ok !== true || body.id !== snap.id) {
+            if (!firstSnapFailure) {
+              firstSnapFailure = {
+                error: body.error || 'Não foi possível enviar os snapshots de recuperação.',
+                status: res.status,
+              };
+            }
+          }
+        } catch {
+          if (!firstSnapFailure) {
+            firstSnapFailure = { error: 'Não foi possível enviar os snapshots de recuperação.' };
+          }
         }
       }
       const res = await deps.network.fetchSyncSnapshots(token);
@@ -1422,6 +1466,7 @@ export function createLibraryController(store, deps) {
           ok: false,
           error: saved.error || 'Não foi possível gravar snapshots de recuperação.',
         };
+      if (firstSnapFailure) return { ok: false, ...firstSnapFailure };
       return { ok: true };
     } catch {
       return {

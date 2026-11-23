@@ -398,7 +398,29 @@ mod tests {
     fn sync_dir_resolution_never_embeds_machine_home() {
         let rel = resolve_sync_dir(Path::new("."), None);
         let rendered = rel.display().to_string();
-        assert!(!rendered.contains("Users\\danie"));
+        assert!(rel.is_relative());
+        assert!(!rendered.contains("AppData"));
         assert!(!rendered.contains("C:\\Users"));
+    }
+
+    #[test]
+    fn read_tuya_recon_credentials_parses_valid_env_and_handles_missing_file() {
+        let tmp = std::env::temp_dir().join(format!("asbuildo-cfg-{}", uuid::Uuid::new_v4()));
+        let missing = read_tuya_recon_credentials(&tmp);
+        assert!(!missing.configured);
+
+        let recon_dir = tmp.join("tools").join("tuya-recon");
+        std::fs::create_dir_all(&recon_dir).unwrap();
+        std::fs::write(
+            recon_dir.join(".env"),
+            "TUYA_UUID=\"uuid_test_01\"\nTUYA_LOCAL_KEY='0123456789abcdef'\nTUYA_DEVICE_ID=dev_test_01\nTUYA_ADDRESS=DC:23:4D:AA:BB:CC\n",
+        )
+        .unwrap();
+        let loaded = read_tuya_recon_credentials(&tmp);
+        assert!(loaded.configured);
+        assert_eq!(loaded.uuid, "uuid_test_01");
+        assert_eq!(loaded.local_key, "0123456789abcdef");
+        assert_eq!(loaded.device_id, "dev_test_01");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

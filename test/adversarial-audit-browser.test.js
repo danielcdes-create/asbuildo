@@ -37,7 +37,6 @@ test(
         const { mergeMeasureRevisions } = await import('/js/domain/measureConflicts.js');
         let s = createSession();
         s.roomName = 'Auditoria';
-        s.guideViewMode = 'list';
         const c = document.createElement('canvas');
         c.width = c.height = 40;
         s.widePhotos = [
@@ -59,7 +58,7 @@ test(
         document.getElementById('onboarding-dialog')?.close?.();
       });
       await page.click('#badge-review');
-      if (!(await page.locator('#panel-review').isVisible())) await page.click('#btn-to-review');
+      await page.waitForSelector('#panel-review:not(.hidden)');
       await page.waitForSelector('#measure-conflicts button');
       assert.equal(await page.locator('#measure-conflicts button').count(), 2);
       await page.locator('#measure-conflicts button').first().click();

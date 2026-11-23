@@ -293,10 +293,9 @@ describe('D-C3 i18n chrome en-US', () => {
     }
     const wired = (html.match(/data-i18n-attr="aria-label"/g) || []).length;
     assert.ok(wired >= 33, `esperava ≥33 aria i18n, veio ${wired}`);
-    const bare = [...html.matchAll(/aria-label="([^"]+)"/g)].filter((m) => {
-      const before = html.slice(Math.max(0, m.index - 100), m.index);
-      return !before.includes('data-i18n-attr="aria-label"');
-    });
+    const bare = [...html.matchAll(/<[^>]*\baria-label="([^"]+)"[^>]*>/g)].filter(
+      (m) => !/\bdata-i18n-attr="[^"]*\baria-label\b[^"]*"/.test(m[0])
+    );
     assert.equal(bare.length, 0, `aria-label sem data-i18n: ${bare.map((m) => m[1]).join(' | ')}`);
   });
 

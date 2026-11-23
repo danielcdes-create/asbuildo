@@ -97,11 +97,21 @@ pub fn parse_ota_manifest_json(
     };
 
     let size_bytes = val.get("size_bytes").and_then(Value::as_u64).unwrap_or(0);
-    let signer_sha256 = val
-        .get("signer_sha256")
-        .and_then(Value::as_str)
-        .map(|s| s.trim().to_ascii_uppercase())
-        .filter(|s| !s.is_empty());
+    let signer_sha256 = match val.get("signer_sha256") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if s.trim().is_empty() => None,
+        Some(Value::String(s)) => {
+            let up = s.trim().to_ascii_uppercase();
+            if up.len() == 64 && up.bytes().all(|b| b.is_ascii_hexdigit()) {
+                Some(up)
+            } else {
+                return Err(
+                    "Campo signer_sha256 inválido no manifesto OTA (esperado 64 hex).".to_string(),
+                );
+            }
+        }
+        _ => return Err("Campo signer_sha256 inválido no manifesto OTA.".to_string()),
+    };
     let published_at = val
         .get("published_at")
         .and_then(Value::as_str)
@@ -211,7 +221,7 @@ pub fn build_ota_info_json(manifest: &OtaReleaseManifest, artifact_kind: &str) -
 pub fn version_code_from_semver(version: &str) -> i64 {
     let parts: Vec<i64> = version
         .trim()
-        .trim_start_matches('v')
+        .trim_start_matches(['v', 'V'])
         .split(['.', '-'])
         .take(3)
         .map(|p| p.parse::<i64>().unwrap_or(0))
@@ -230,21 +240,24 @@ mod tests {
     fn ota_manifest_verifies_hash_and_detects_tampering() {
         let fake_apk = b"PK\x03\x04asbuildo-native-apk-payload";
         let sha = sha256_hex_lower(fake_apk);
+        let valid_signer = "6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B";
         let raw = json!({
             "version_code": 20100,
             "version_name": "2.1.0",
             "size_bytes": fake_apk.len(),
             "sha256": sha.to_ascii_uppercase(),
-            "signer_sha256": "AABBCC",
+            "signer_sha256": valid_signer.to_ascii_lowercase(),
             "download_path": "/apk"
         })
         .to_string();
 
         let parsed = parse_ota_manifest_json(&raw, "/apk").unwrap();
+        assert_eq!(parsed.signer_sha256.as_deref(), Some(valid_signer));
         let verified = verify_binary_against_manifest(fake_apk, &parsed).unwrap();
         let info = build_ota_info_json(&verified, "android-apk");
         assert_eq!(info["sha256"], sha);
         assert_eq!(info["sha256_checksum"], sha);
+        assert_eq!(info["signer_sha256"], valid_signer);
         assert_eq!(info["version_code"], 20100);
 
         let mut corrupted = fake_apk.to_vec();
@@ -253,14 +266,50 @@ mod tests {
         assert!(verify_client_ota_binary_strict(fake_apk, &parsed).is_ok());
 
         // Reject path traversal in version_name and missing sha256 in strict client verification
-        let traversal = json!({
-            "version_code": 20102,
-            "version_name": "../../files/native_config.json",
-            "size_bytes": fake_apk.len(),
-            "sha256": sha,
-        })
-        .to_string();
-        assert!(parse_ota_manifest_json(&traversal, "/apk").is_err());
+        for bad_version in [
+            "../../files/native_config.json",
+            "..\\..\\evil",
+            "2.1.2/rc1",
+            ".hidden",
+            "trailing.",
+            "2.1.2\0apk",
+            "",
+            &"a".repeat(41),
+        ] {
+            let bad_manifest = json!({
+                "version_code": 20102,
+                "version_name": bad_version,
+                "size_bytes": fake_apk.len(),
+                "sha256": sha,
+            })
+            .to_string();
+            assert!(
+                parse_ota_manifest_json(&bad_manifest, "/apk").is_err(),
+                "should reject version_name {bad_version:?}"
+            );
+        }
+
+        // Reject malformed sha256 or signer_sha256
+        for bad_sha in ["abc", &"g".repeat(64), &"a".repeat(63), &"a".repeat(65)] {
+            let raw_bad_sha = json!({
+                "version_code": 20102,
+                "version_name": "2.1.2",
+                "size_bytes": fake_apk.len(),
+                "sha256": bad_sha,
+            })
+            .to_string();
+            assert!(parse_ota_manifest_json(&raw_bad_sha, "/apk").is_err());
+
+            let raw_bad_signer = json!({
+                "version_code": 20102,
+                "version_name": "2.1.2",
+                "size_bytes": fake_apk.len(),
+                "sha256": sha,
+                "signer_sha256": bad_sha,
+            })
+            .to_string();
+            assert!(parse_ota_manifest_json(&raw_bad_signer, "/apk").is_err());
+        }
 
         let missing_sha = OtaReleaseManifest {
             version_code: 20102,
@@ -273,5 +322,17 @@ mod tests {
             download_path: "/apk".to_string(),
         };
         assert!(verify_client_ota_binary_strict(fake_apk, &missing_sha).is_err());
+
+        let zero_size = OtaReleaseManifest {
+            size_bytes: 0,
+            sha256: sha.clone(),
+            ..missing_sha
+        };
+        assert!(verify_client_ota_binary_strict(fake_apk, &zero_size).is_err());
+        assert!(verify_binary_against_manifest(b"", &parsed).is_err());
+
+        assert_eq!(version_code_from_semver("2.1.2"), 20102);
+        assert_eq!(version_code_from_semver("v2.1.2"), 20102);
+        assert_eq!(version_code_from_semver("V2.1.2-rc1"), 20102);
     }
 }
