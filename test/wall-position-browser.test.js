@@ -111,11 +111,13 @@ describe('Posição por referências — celular', () => {
       assert.match(await reference.textContent(), /Altura \(Y\)/);
       await page.selectOption('#position-reference', 'ceiling');
       await fillAndConfirm(page, 300);
+      assert.equal(await page.locator('.pev-point').count(), 1);
+      const item = page.locator('[data-item-id="proo_outlet_1"]');
+      await item.locator(':scope > summary').click();
+      await item.locator('[data-edit-id="pro_outlet_1_position_z"]').click();
       assert.match(await reference.textContent(), /Profundidade \(Z\)/);
       await page.selectOption('#position-reference', 'behind');
       await fillAndConfirm(page, 50);
-      assert.equal(await page.locator('.pev-point').count(), 1);
-      const item = page.locator('[data-item-id="proo_outlet_1"]');
       await item.locator(':scope > summary').click();
       await item.locator('.pro-position-card > summary').click();
       assert.match(

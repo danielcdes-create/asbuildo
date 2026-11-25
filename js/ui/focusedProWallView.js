@@ -1,7 +1,12 @@
 /** Professional collection of one existing wall project, using its own measure IDs. */
-import { activeSurveyProject, projectSteps } from '../domain/surveyProjects.js';
+import {
+  activeSurveyProject,
+  INTERVENTION_PRESETS,
+  projectSteps,
+} from '../domain/surveyProjects.js';
 import { classifyMeasureForChecklist } from '../domain/session.js';
 import { collectionCountsAsDone, collectionPresentation } from '../domain/interventionChecklist.js';
+import { surveyProjectText } from '../domain/surveyProjectI18n.js';
 import { resolveProjectEnvelope } from '../domain/floorPlanLayout.js';
 import { generateCatalogWallElevationSvg } from '../domain/proElevationView.js';
 
@@ -13,6 +18,8 @@ import { generateCatalogWallElevationSvg } from '../domain/proElevationView.js';
  * @property {(mm: number|null|undefined) => string} fmt
  * @property {(measureId: string) => void} onOpenMeasure
  * @property {() => void} onReview
+ * @property {(presetId: string) => void} [onApplyPreset]
+ * @property {() => void} [onOpenScope]
  */
 
 /**
@@ -24,16 +31,24 @@ export function focusedProWallHtml(ctx) {
   const { session, escapeHtml, fmt } = ctx;
   const project = activeSurveyProject(session);
   if (project.kind !== 'wall') return '';
-  const english = session.settings?.locale === 'en-US';
+  const locale = session.settings?.locale;
+  const english = locale === 'en-US';
   const copy = (pt, en) => (english ? en : pt);
+  const tr = (text) => surveyProjectText(text, locale);
   const steps = projectSteps(session) || [];
   const stateFor = (step) => classifyMeasureForChecklist(session.measures?.[step.id]);
   const done = steps.filter((step) => collectionCountsAsDone(step, stateFor(step)));
+  const requiredSteps = steps.filter((step) => step.required && !step.dispensed);
+  const requiredDone = requiredSteps.filter((step) => collectionCountsAsDone(step, stateFor(step)));
+  const extraDone = Math.max(0, done.length - requiredDone.length);
+  const confirmCount = steps.filter((step) => step.resolvedRequirement === 'confirm').length;
   const pending = steps.filter(
     (step) => !step.dispensed && !collectionCountsAsDone(step, stateFor(step))
   );
   const next =
-    pending.find((step) => step.required || step.resolvedRequirement === 'confirm') || pending[0];
+    pending.find((step) => step.required || step.resolvedRequirement === 'confirm') ||
+    pending.find((step) => step.resolvedRequirement === 'recommended') ||
+    pending[0];
   const translateStatus = (label) =>
     english
       ? {
@@ -43,6 +58,7 @@ export function focusedProWallHtml(ctx) {
           Parcial: 'Partial',
           Confirmar: 'Confirm context',
           Recomendável: 'Recommended',
+          Bônus: 'Bonus',
           Atenção: 'Attention',
           Pendente: 'Pending',
         }[label] || label
@@ -51,11 +67,22 @@ export function focusedProWallHtml(ctx) {
     const state = stateFor(step);
     const presentation = collectionPresentation(step, state);
     const entry = session.measures?.[step.id];
+    const isDone = collectionCountsAsDone(step, state);
     const value =
       presentation.kind === 'ok' && Number.isFinite(entry?.asBuiltMm)
         ? fmt(entry.asBuiltMm)
-        : translateStatus(presentation.label);
-    return `<button type="button" class="pro-chip-edit${collectionCountsAsDone(step, state) || step.dispensed ? '' : ' measure-pending'}" data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
+        : presentation.kind === 'ok' && entry?.pointFunction
+          ? copy('OK · função registrada', 'OK · function recorded')
+          : translateStatus(presentation.label);
+    const pendingClass =
+      isDone || step.dispensed
+        ? ''
+        : step.required || step.resolvedRequirement === 'confirm'
+          ? ' measure-pending'
+          : presentation.kind === 'bonus'
+            ? ' measure-bonus'
+            : ' measure-recommended';
+    return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}" data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
   };
   const field = (step) => step.id.split('::')[1] || '';
   const categories = [
@@ -71,7 +98,10 @@ export function focusedProWallHtml(ctx) {
       true,
     ],
     [
-      copy('Grade e profundidade do fundo', 'Surface grid and back depth'),
+      copy(
+        'Grade 3×3 e profundidade do fundo (bônus / vão)',
+        '3×3 surface grid and back depth (bonus / cavity)'
+      ),
       (key) => /^(flatness|back_depth)_/.test(key),
       false,
     ],
@@ -81,9 +111,27 @@ export function focusedProWallHtml(ctx) {
       const fields = steps.filter((step) => matches(field(step)));
       if (!fields.length) return '';
       const count = fields.filter((step) => collectionCountsAsDone(step, stateFor(step))).length;
-      return `<details class="free-guide-section context-help" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${escapeHtml(label)} <span class="free-guide-section-count">(${count} ${copy(count === 1 ? 'confirmada' : 'confirmadas', 'confirmed')})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}</div></details>`;
+      const reqInGroup = fields.filter((step) => step.required && !step.dispensed);
+      const reqDoneInGroup = reqInGroup.filter((step) =>
+        collectionCountsAsDone(step, stateFor(step))
+      ).length;
+      const counterText = reqInGroup.length
+        ? `${reqDoneInGroup}/${reqInGroup.length} ${copy('obrig.', 'req.')}${count > reqDoneInGroup ? ` · +${count - reqDoneInGroup} ${copy('extra', 'extra')}` : ''}`
+        : `${count} ${copy(count === 1 ? 'confirmada' : 'confirmadas', 'confirmed')}`;
+      return `<details class="free-guide-section context-help" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${escapeHtml(label)} <span class="free-guide-section-count">(${escapeHtml(counterText)})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}</div></details>`;
     })
     .join('');
+  const summaryLine =
+    confirmCount > 0 && requiredSteps.length === 0
+      ? copy(
+          `Defina o tipo de intervenção abaixo para ajustar o que é obrigatório · ${done.length} ${done.length === 1 ? 'medida confirmada' : 'medidas confirmadas'} neste projeto`,
+          `Select the intervention type below to tailor required checks · ${done.length} ${done.length === 1 ? 'confirmed measurement' : 'confirmed measurements'} in this project`
+        )
+      : copy(
+          `${requiredDone.length} de ${requiredSteps.length} obrigatórias concluídas${extraDone > 0 ? ` · +${extraDone} recomendadas/bônus` : ''} (${done.length} ${done.length === 1 ? 'medida confirmada' : 'medidas confirmadas'} neste projeto)`,
+          `${requiredDone.length} of ${requiredSteps.length} required completed${extraDone > 0 ? ` · +${extraDone} recommended/bonus` : ''} (${done.length} ${done.length === 1 ? 'confirmed measurement' : 'confirmed measurements'} in this project)`
+        );
+  const presetsHtml = `<details class="free-guide-section context-help focused-wall-presets" data-focused-wall-group="presets"${confirmCount > 0 ? ' open' : ''}><summary>${copy('Tipo de intervenção (atalhos rápidos)', 'Intervention type (quick presets)')}</summary><p class="help-rule">${copy('Ajusta automaticamente o que é Obrigatório, Recomendável ou Bônus sem apagar nenhuma leitura já feita.', 'Automatically adjusts Required, Recommended and Bonus checks without erasing any recorded reading.')}</p><div class="preset-chip-grid">${INTERVENTION_PRESETS.map((preset) => `<button type="button" class="secondary preset-chip-btn" data-focused-wall-preset="${escapeHtml(preset.id)}">${escapeHtml(tr(preset.label))}</button>`).join('')}${ctx.onOpenScope ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-open-scope>${copy('Ajuste fino em 1 · Escopo', 'Fine-tune in 1 · Scope')}</button>` : ''}</div></details>`;
   const envelope = resolveProjectEnvelope(session);
   const front =
     envelope.lengthMm != null && envelope.heightMm != null
@@ -99,7 +147,7 @@ export function focusedProWallHtml(ctx) {
           }
         )
       : `<p class="help-rule">${copy('Meça largura e altura deste trecho para mostrar a vista frontal.', 'Measure this wall width and height to display its front view.')}</p>`;
-  return `<section id="pro-focused-wall" data-project-id="${escapeHtml(project.id)}" aria-labelledby="pro-focused-wall-heading"><div class="heading-with-info"><h3 id="pro-focused-wall-heading">${copy('Parede avulsa', 'Single wall')} · ${escapeHtml(project.name)}</h3><button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="info-focused-wall" aria-label="${copy('Ajuda: Parede avulsa', 'Help: Single wall')}">i</button></div><div id="info-focused-wall" class="info-tip-panel help-rule hidden" hidden>${copy('Origem no piso acabado e no limite esquerdo do trecho, visto de frente. Registre as medidas deste projeto e confira os elementos existentes na parede.', 'Use finished floor level and the left edge of the wall as the origin, viewed from the front. Record measurements for this project and check the existing wall elements.')}</div><p>${done.length} ${copy(done.length === 1 ? 'medida confirmada neste projeto' : 'medidas confirmadas neste projeto', done.length === 1 ? 'confirmed measurement in this project' : 'confirmed measurements in this project')}</p>${next ? `<button type="button" class="pro-resume-next" data-focused-wall-measure="${escapeHtml(next.id)}">${copy('Continuar coleta', 'Continue collection')}: ${escapeHtml(next.title)}</button>` : ''}<details class="context-help" data-focused-wall-group="front"><summary>${copy('Vista frontal do projeto', 'Project front view')}</summary><div class="pro-elevation-card">${front}</div></details>${groups}<button type="button" data-focused-wall-review>${copy('Conferir projeto e preparar entrega', 'Review project and prepare delivery')}</button></section>`;
+  return `<section id="pro-focused-wall" data-project-id="${escapeHtml(project.id)}" aria-labelledby="pro-focused-wall-heading"><div class="heading-with-info"><h3 id="pro-focused-wall-heading">${copy('Parede avulsa', 'Single wall')} · ${escapeHtml(project.name)}</h3><button type="button" class="info-tip-btn" aria-expanded="false" aria-controls="info-focused-wall" aria-label="${copy('Ajuda: Parede avulsa', 'Help: Single wall')}">i</button></div><div id="info-focused-wall" class="info-tip-panel help-rule hidden" hidden>${copy('Origem no piso acabado e no limite esquerdo do trecho, visto de frente. Registre as medidas deste projeto e confira os elementos existentes na parede.', 'Use finished floor level and the left edge of the wall as the origin, viewed from the front. Record measurements for this project and check the existing wall elements.')}</div><p>${escapeHtml(summaryLine)}</p>${presetsHtml}${next ? `<button type="button" class="pro-resume-next" data-focused-wall-measure="${escapeHtml(next.id)}">${copy('Continuar coleta', 'Continue collection')}: ${escapeHtml(next.title)}</button>` : ''}<details class="context-help" data-focused-wall-group="front"><summary>${copy('Vista frontal do projeto', 'Project front view')}</summary><div class="pro-elevation-card">${front}</div></details>${groups}<button type="button" data-focused-wall-review>${copy('Conferir projeto e preparar entrega', 'Review project and prepare delivery')}</button></section>`;
 }
 
 /** @param {FocusedProWallCtx} ctx */
@@ -119,9 +167,8 @@ export function renderFocusedProWallView(ctx) {
   host.dataset.navigationKey = key;
   if (openGroups)
     host.querySelectorAll('details[data-focused-wall-group]').forEach((el) => {
-      /** @type {HTMLDetailsElement} */ (el).open = openGroups.has(
-        el.getAttribute('data-focused-wall-group')
-      );
+      const groupId = el.getAttribute('data-focused-wall-group');
+      if (groupId && openGroups.has(groupId)) /** @type {HTMLDetailsElement} */ (el).open = true;
     });
   host.querySelectorAll('[data-focused-wall-measure]').forEach((el) => {
     el.addEventListener('click', () => {
@@ -129,5 +176,18 @@ export function renderFocusedProWallView(ctx) {
       if (id) ctx.onOpenMeasure(id);
     });
   });
+  if (typeof ctx.onApplyPreset === 'function') {
+    host.querySelectorAll('[data-focused-wall-preset]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const presetId = el.getAttribute('data-focused-wall-preset');
+        if (presetId) ctx.onApplyPreset(presetId);
+      });
+    });
+  }
+  if (typeof ctx.onOpenScope === 'function') {
+    host
+      .querySelector('[data-focused-wall-open-scope]')
+      ?.addEventListener('click', () => ctx.onOpenScope());
+  }
   host.querySelector('[data-focused-wall-review]')?.addEventListener('click', ctx.onReview);
 }

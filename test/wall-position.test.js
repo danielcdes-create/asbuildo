@@ -219,7 +219,7 @@ it('rebaixo e rodapé têm posição X/Y/Z, referências persistidas e limpeza a
     for (const id of allIds) assert.equal(s.measures[id], undefined);
   }
 });
-it('elemento ponto entra na fila só com X, Y e Z e o tamanho fica para Medir tamanho', () => {
+it('elemento ponto entra na fila só com X e Y (Z e tamanho ficam como bônus sob demanda)', () => {
   for (const type of ['outlet', 'switch', 'gas_valve']) {
     const store = createAppStore({ session: fixture() });
     const c = createProSequenceController(store, {
@@ -230,9 +230,14 @@ it('elemento ponto entra na fila só com X, Y e Z e o tamanho fica para Medir ta
     assert.equal(added.ok, true, type);
     assert.deepEqual(
       store.getState().proActiveCreationQueue,
-      ['x', 'y', 'z'].map((axis) => `pro_${type}_1_position_${axis}`),
+      ['x', 'y'].map((axis) => `pro_${type}_1_position_${axis}`),
       type
     );
+    const steps = stepsFromProSequence(store.getState().session);
+    assert.equal(steps.find((s) => s.id === `pro_${type}_1_position_x`)?.required, true);
+    assert.equal(steps.find((s) => s.id === `pro_${type}_1_position_y`)?.required, true);
+    assert.equal(steps.find((s) => s.id === `pro_${type}_1_position_z`)?.required, false);
+    assert.equal(steps.find((s) => s.id === `pro_${type}_1_width`)?.required, false);
     assert.deepEqual(added.item.dimMeasureIds, {
       width: `pro_${type}_1_width`,
       height: `pro_${type}_1_height`,

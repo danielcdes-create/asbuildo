@@ -73,7 +73,8 @@ export const PLANE_KINDS = /** @type {const} */ (['masonry', 'drywall', 'shaft',
  *   intakeField?: string|null;
  *   required?: boolean;
  *   emptyIsAttention?: boolean;
- *   resolvedRequirement?: string;
+ *   resolvedRequirement?: string|null;
+ *   collectionTier?: string|null;
  *   dispensed?: boolean;
  *   stale?: boolean;
  *   blocksNa?: boolean;
@@ -747,6 +748,7 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
           emptyIsAttention: step.emptyIsAttention !== false,
           dispensed,
           resolvedRequirement: step.resolvedRequirement || null,
+          collectionTier: step.collectionTier || step.resolvedRequirement || null,
           stale: step.stale === true,
           blocksNa: step.blocksNa === true,
         };
@@ -775,7 +777,13 @@ export function buildTradeCompleteness(session, _measureSteps = []) {
           item.id !== 'technical_review' && item.id !== 'openingWallRun' && item.required !== false
       )
       .every((item) => item.ok);
-    const recommendedOpen = items.filter((item) => !item.ok && item.required === false).length;
+    const recommendedOpen = items.filter(
+      (item) =>
+        !item.ok &&
+        item.required === false &&
+        item.resolvedRequirement !== 'bonus' &&
+        item.collectionTier !== 'bonus'
+    ).length;
     const planningReady = Boolean(
       fieldComplete && items.find((item) => item.id === 'technical_review')?.ok && openingRunOk
     );

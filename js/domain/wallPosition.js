@@ -100,19 +100,34 @@ export function positionMm(measures, id) {
   const entry = id && measures ? measures[id] : null;
   return !isActiveMeasure(entry) || !Number.isFinite(entry?.asBuiltMm) ? null : entry.asBuiltMm;
 }
-/** @param {string} label @param {WallPosition|null|undefined} position @returns {import('./guide.js').GuideStep[]} */
-export function wallPositionSteps(label, position) {
+/**
+ * @param {string} label
+ * @param {WallPosition|null|undefined} position
+ * @param {{ point?: boolean }} [opts]
+ * @returns {import('./guide.js').GuideStep[]}
+ */
+export function wallPositionSteps(label, position, opts = {}) {
+  const isPoint = opts.point === true;
   return position
     ? POSITION_AXIS_ORDER.map((axis) => {
         const config = position[axis];
         const reference = POSITION_REFERENCES[axis][config.reference];
         const anchor = POSITION_ANCHORS[axis][config.anchor];
+        const optionalZ = isPoint && axis === 'z';
         return {
           id: config.measureId,
           section: 'A. Posição na parede',
           kind: 'measure',
           unit: 'mm',
-          required: true,
+          required: !optionalZ,
+          ...(optionalZ
+            ? {
+                countsInProgress: false,
+                emptyIsAttention: false,
+                collectionTier: 'bonus',
+                resolvedRequirement: 'bonus',
+              }
+            : {}),
           title: label + ' — ' + POSITION_AXIS_LABELS[axis],
           why:
             'Referência: ' +

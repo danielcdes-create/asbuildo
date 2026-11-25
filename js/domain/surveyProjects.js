@@ -2,8 +2,10 @@ import { surveyProjectText } from './surveyProjectI18n.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import {
   evaluateIntervention,
+  INTERVENTION_PRESETS,
   mergeIntervention,
   normalizeIntervention,
+  presetToIntervention,
 } from './interventionChecklist.js';
 /** Projects are individual surveys within a location; kind selects their scope at creation.
  * The session owns the physical evidence.
@@ -344,19 +346,67 @@ function migrateProjectMeasureMap(measures, ids) {
   return next;
 }
 
-/** Terceira estação, diagonais, grade e pontos da trajetória: recomendável, não obrigatório. */
-const RECOMMENDED_PROJECT_FIELD =
-  /^(diagonal_[ab]|(width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3|flatness_[1-9]|pipe_pt_[1-3]_(x|y|width|depth))$/;
+/**
+ * Classificação em 3 níveis (Obrigatória · Recomendável · Bônus) para campos de projetos focados
+ * que não passam por `evaluateIntervention` (pia, cortina, persiana, e vãos/obstáculos).
+ * @param {string} key
+ * @param {{ kind?: string, mounting?: string, ceiling?: string }|null|undefined} [project]
+ * @returns {'required'|'recommended'|'bonus'}
+ */
+export function projectFieldTier(key, project = null) {
+  const k = String(key || '');
+  const kind = project?.kind || '';
+  if (
+    /^((width|height|depth|stone_underside|lining_height|recess_length|recess_width|recess_depth)_3|flatness_[1-9]|pipe_pt_[1-3]_(x|y|width|depth))$/.test(
+      k
+    )
+  ) {
+    return 'bonus';
+  }
+  if (kind === 'sink' && /^height_[23]$/.test(k)) return 'bonus';
+  if (kind === 'curtain' && k === 'baseboard_height') return 'bonus';
+  if (kind === 'blind' && /^retraction_(left|right)$/.test(k)) return 'bonus';
 
-export function isRequiredProjectField(key) {
-  return !RECOMMENDED_PROJECT_FIELD.test(String(key || ''));
+  if (/^(diagonal_[ab]|opening_\d+_projection|rail_height|recess_length_[12])$/.test(k)) {
+    return 'recommended';
+  }
+  if (kind === 'sink' && /^(height_1|(pipe|support)_(x|y|width|depth))$/.test(k)) {
+    return 'recommended';
+  }
+  if (kind === 'curtain' && /^(retraction_(left|right)|baseboard_depth)$/.test(k)) {
+    return 'recommended';
+  }
+  if (kind === 'blind') {
+    if (k === 'plumb') return 'recommended';
+    if (
+      (project?.mounting === 'outside' || project?.mounting === 'ceiling') &&
+      /^depth_[12]$/.test(k)
+    ) {
+      return 'recommended';
+    }
+    if (project?.mounting === 'inside' && k === 'clearance') return 'recommended';
+  }
+  return 'required';
 }
+
+export function isRequiredProjectField(key, project = null) {
+  return projectFieldTier(key, project) === 'required';
+}
+
+export { INTERVENTION_PRESETS };
 
 /** Contexto confirmado da intervenção. Não altera leituras já gravadas. */
 export function applyIntervention(session, patch = {}) {
   const p = activeSurveyProject(session);
   if (!p || (p.kind !== 'wall' && p.kind !== 'niche')) return session;
   return updateSurveyProject(session, { intervention: mergeIntervention(p.intervention, patch) });
+}
+
+/** Aplica preset rápido de intervenção sem inventar nem alterar leituras existentes. */
+export function applyInterventionPreset(session, presetId) {
+  const patch = presetToIntervention(presetId);
+  if (!patch) return session;
+  return applyIntervention(session, patch);
 }
 
 /** Sugestão externa só entra com confirmação e nunca escreve milímetros. */
@@ -945,7 +995,9 @@ export function projectSteps(session, project = null) {
   }
   return fields.map(([key, title, how]) => {
     const row = evaluation?.decisions?.[key];
-    const required = row ? row.required === true : isRequiredProjectField(key);
+    const fallbackTier = projectFieldTier(key, p);
+    const resolvedRequirement = row?.resolvedRequirement || fallbackTier;
+    const required = row ? row.required === true : fallbackTier === 'required';
     const measure = session?.measures?.[projectMeasureId(p, key)];
     return {
       id: projectMeasureId(p, key),
@@ -961,15 +1013,16 @@ export function projectSteps(session, project = null) {
       unit: key === 'electrical_function' ? '' : 'mm',
       station: stationDescriptor(key, measure),
       required,
-      countsInProgress: row ? row.countsInProgress !== false : true,
+      countsInProgress: row ? row.countsInProgress !== false : required,
       dispensed: row?.dispensed === true,
       reason: row?.reason || '',
       ruleId: row?.ruleId || null,
-      catalogRequirement: row?.catalogRequirement || null,
-      resolvedRequirement: row?.resolvedRequirement || null,
+      catalogRequirement: row?.catalogRequirement || fallbackTier,
+      resolvedRequirement,
+      collectionTier: resolvedRequirement,
       stale: row?.stale === true,
-      blocksNa: row?.blocksNa === true,
-      emptyIsAttention: row ? row.emptyIsAttention === true : true,
+      blocksNa: row ? row.blocksNa === true : required && !/^(support|pipe)_/.test(key),
+      emptyIsAttention: row ? row.emptyIsAttention === true : false,
       progressGroup: row?.progressGroup || null,
       defaultFace: 'int',
       image: null,

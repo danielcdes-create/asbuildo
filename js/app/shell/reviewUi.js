@@ -222,6 +222,7 @@ export function createReviewUi(api) {
             required: it.required === false ? false : true,
             emptyIsAttention: it.emptyIsAttention !== false,
             resolvedRequirement: it.resolvedRequirement,
+            collectionTier: it.collectionTier,
             dispensed: it.dispensed === true,
             stale: it.stale === true,
             blocksNa: it.blocksNa === true,

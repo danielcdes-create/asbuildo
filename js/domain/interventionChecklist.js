@@ -211,7 +211,7 @@ const req = (ruleId, reason, extra = {}) =>
     resolvedRequirement: 'required',
     required: true,
     reason,
-    blocksNa: true,
+    blocksNa: extra.allowNa !== true,
     progressGroup: extra.progressGroup || null,
   });
 const recommended = (ruleId, reason, extra = {}) =>
@@ -219,6 +219,16 @@ const recommended = (ruleId, reason, extra = {}) =>
     ruleId,
     catalogRequirement: 'recommended',
     resolvedRequirement: 'recommended',
+    required: false,
+    countsInProgress: false,
+    reason,
+    progressGroup: extra.progressGroup || null,
+  });
+const bonus = (ruleId, reason, extra = {}) =>
+  decision({
+    ruleId,
+    catalogRequirement: 'bonus',
+    resolvedRequirement: 'bonus',
     required: false,
     countsInProgress: false,
     reason,
@@ -248,9 +258,9 @@ const confirm = (ruleId, reason) =>
 function bandDecision(state, index, axis) {
   const third = index === 3;
   if (third) {
-    return recommended(
+    return bonus(
       `nt-lev.${axis}.station3`,
-      'Terceira estação de amostragem. Continua disponível e não entra no obrigatório.'
+      'Terceira estação de amostragem (bônus). Continua disponível e não entra no obrigatório.'
     );
   }
   if (state === 'yes') {
@@ -333,19 +343,8 @@ function electricalCollectionRecorded(project, measures) {
   const id = project?.id;
   if (!id || !measures) return false;
   const position = recordedMeasure(measures, id, 'electrical_position');
-  const plate = recordedMeasure(measures, id, 'electrical_plate');
-  const fn = recordedMeasure(measures, id, 'electrical_function');
   const height = typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
-  const pointFunction = typeof fn?.pointFunction === 'string' ? fn.pointFunction.trim() : '';
-  return (
-    finiteRecordedMm(position) &&
-    height &&
-    finiteRecordedMm(plate) &&
-    Boolean(fn) &&
-    !fn.notApplicable &&
-    fn.status !== 'absent' &&
-    pointFunction.length > 0
-  );
+  return finiteRecordedMm(position) && height;
 }
 
 function checkStale(project, key, measures) {
@@ -410,9 +409,9 @@ export function evaluateIntervention(project, measures = null) {
   if (project.kind === 'niche') {
     for (let i = 1; i <= 3; i++) {
       if (i === 3) {
-        decisions.depth_3 = recommended(
+        decisions.depth_3 = bonus(
           'nt-lev.depth.station3',
-          'Terceira profundidade livre. Não entra no obrigatório.'
+          'Terceira profundidade livre (bônus). Não entra no obrigatório.'
         );
       } else if (cavity) {
         decisions[`depth_${i}`] = req(
@@ -433,17 +432,24 @@ export function evaluateIntervention(project, measures = null) {
     }
   }
 
+  const surfaceCritical = ['glue', 'direct_fix', 'precut'].includes(ctx.installMethod);
   const gridReason =
     ctx.installMethod === 'glue'
       ? 'Colagem direta pede detalhar a superfície. A grade 3×3 continua opcional.'
-      : 'A conferência de regularidade é obrigatória no piloto. A grade 3×3 não é o método obrigatório.';
+      : surfaceCritical
+        ? 'Fixação direta ou contorno pré-cortado exige conferir a regularidade da superfície. A grade 3×3 continua bônus.'
+        : 'Com estrutura/trilho regulável, folga aparente ou ajuste em obra, a regularidade da área fica recomendável (e a grade 3×3 é bônus).';
   if (ctx.placement === 'unknown') {
     decisions.surface_regularity = confirm('nt-lev.surface', gridReason);
-  } else {
+  } else if (surfaceCritical) {
     decisions.surface_regularity = req('nt-lev.surface', gridReason, { progressGroup: 'surface' });
+  } else {
+    decisions.surface_regularity = recommended('nt-lev.surface', gridReason, {
+      progressGroup: 'surface',
+    });
   }
   for (let cell = 1; cell <= 9; cell++) {
-    decisions[`flatness_${cell}`] = recommended('nt-lev.flatness', gridReason, {
+    decisions[`flatness_${cell}`] = bonus('nt-lev.flatness', gridReason, {
       progressGroup: 'surface',
     });
   }
@@ -478,39 +484,64 @@ export function evaluateIntervention(project, measures = null) {
     'nt-lev.diagonal',
     'Use os mesmos limites da outra diagonal. Não é obrigação universal.'
   );
+  const hasTightEdge = parts.some((c) =>
+    [c.edges.left, c.edges.right, c.edges.top, c.edges.base].includes('fit')
+  );
+  const hasColumn = parts.some((c) => c.role === 'column');
+  const plumbCritical = cavity || hasTightEdge || hasColumn || ctx.installMethod === 'precut';
   decisions.plumb =
     ctx.placement === 'unknown'
       ? confirm('nt-lev.plumb', 'Confirmar o contexto antes de cobrar o prumo como conclusão.')
-      : req('nt-lev.plumb', 'Prumo da região crítica: posição, intervalo, sentido e referência.');
+      : plumbCritical
+        ? req(
+            'nt-lev.plumb',
+            'Prumo da região crítica (vão, encaixe justo, coluna ou peça pré-cortada): posição, intervalo, sentido e referência.'
+          )
+        : recommended(
+            'nt-lev.plumb',
+            'Peça sobreposta sem encaixe justo em vão: conferência de prumo recomendável, não bloqueante.'
+          );
 
   const board = baseboardDecision(ctx.baseboard);
   decisions.baseboard_height = board;
   decisions.baseboard_depth = { ...board, ruleId: 'nt-lev.baseboard' };
 
-  if (overlay) {
-    decisions.clearance_front = req(
-      'nt-lev.clearance',
-      'Móvel que avança no ambiente: distância até o obstáculo que limita o uso.'
-    );
-  } else if (ctx.placement === 'cavity') {
-    decisions.clearance_front = recommended(
-      'nt-lev.clearance',
-      'Vão interno: o espaço à frente fica recomendável, não obrigatório.'
-    );
-  } else {
+  const hasDeepComponent = parts.some(
+    (c) => c.role === 'low_cabinet' || c.role === 'column' || c.role === 'other'
+  );
+  if (ctx.placement === 'unknown') {
     decisions.clearance_front = confirm(
       'nt-lev.clearance',
       'Confirmar se o móvel avança no ambiente antes de exigir o espaço à frente.'
     );
+  } else if (overlay && hasDeepComponent) {
+    decisions.clearance_front = req(
+      'nt-lev.clearance',
+      'Móvel profundo que avança no ambiente: distância até o obstáculo que limita o uso (ou N/A se livre).',
+      { allowNa: true }
+    );
+  } else {
+    decisions.clearance_front = recommended(
+      'nt-lev.clearance',
+      ctx.placement === 'cavity'
+        ? 'Vão interno: o espaço à frente fica recomendável, não obrigatório.'
+        : 'Painel/revestimento esbelto sem volume profundo: espaço à frente fica recomendável, não obrigatório.'
+    );
   }
 
-  if (support === 'floor') {
+  const onlyFlatPanels = parts.length > 0 && parts.every((c) => c.role === 'panel');
+  if (support === 'wall') {
+    decisions.support_level = na('nt-lev.support', 'Nenhum componente confirmado no piso.');
+  } else if (support === 'floor' && onlyFlatPanels) {
+    decisions.support_level = recommended(
+      'nt-lev.support',
+      'Painel plano encostado no piso: variação vertical já coberta pelas alturas; nível dianteiro/traseiro fica recomendável.'
+    );
+  } else if (support === 'floor') {
     decisions.support_level = req(
       'nt-lev.support',
-      'Há componente no piso: nível nos apoios dessa interface, não uma grade universal.'
+      'Há componente volumoso no piso: nível nos apoios dessa interface, não uma grade universal.'
     );
-  } else if (support === 'wall') {
-    decisions.support_level = na('nt-lev.support', 'Nenhum componente confirmado no piso.');
   } else {
     decisions.support_level = confirm(
       'nt-lev.support',
@@ -519,7 +550,7 @@ export function evaluateIntervention(project, measures = null) {
   }
 
   const electricalReason =
-    'Há pontos afetados: registrar posição, espelho e função conhecida ou não identificada.';
+    'Há pontos afetados: registrar posição horizontal e altura real da estação (função é recomendável; largura do espelho é bônus).';
   if (ctx.electrical === 'unknown') {
     decisions.electrical_points = confirm(
       'nt-lev.electrical',
@@ -541,20 +572,20 @@ export function evaluateIntervention(project, measures = null) {
       blocksConclusion: !recorded,
       blocksNa: !recorded,
       reason: recorded
-        ? 'Pontos afetados registrados com posição, espelho e função.'
+        ? 'Posição horizontal e altura dos pontos afetados registradas.'
         : electricalReason,
     });
     decisions.electrical_position = req(
       'nt-lev.electrical.position',
       'Posição do ponto: distância horizontal e altura real da estação.'
     );
-    decisions.electrical_plate = req(
+    decisions.electrical_plate = bonus(
       'nt-lev.electrical.plate',
-      'Espelho do ponto: largura medida. Zero registrado não é ausência.'
+      'Espelho do ponto (bônus): largura medida quando o recorte depender do espelho existente. Zero registrado não é ausência.'
     );
-    decisions.electrical_function = req(
+    decisions.electrical_function = recommended(
       'nt-lev.electrical.function',
-      'Função conhecida ou não identificada. Não inventar a função.'
+      'Função conhecida ou não identificada (recomendável para diferenciar energia, TV/dados ou interruptor).'
     );
   }
 
@@ -690,16 +721,117 @@ export function withStaleChecks(session, ids, frameId = '') {
 }
 
 /**
+ * Presets rápidos de contexto para parede/nicho (1 toque, sem inventar milímetros).
+ */
+export const INTERVENTION_PRESETS = Object.freeze([
+  {
+    id: 'tv_panel',
+    label: 'Painel / revestimento MDF + TV',
+    hint: 'Sobreposto com estrutura regulável, pontos elétricos ativos, acima do rodapé.',
+    controls: {
+      placement: 'overlay',
+      role: 'panel',
+      sides: 'near',
+      top: 'near',
+      support: 'wall',
+      installMethod: 'adjustable',
+      electrical: 'yes',
+      baseboardPresent: 'yes',
+      baseboardAction: 'keep',
+      baseboardInterference: 'no',
+    },
+  },
+  {
+    id: 'tv_panel_baseboard',
+    label: 'Painel MDF piso-teto (recorta rodapé)',
+    hint: 'Sobreposto de parede a parede descendo sobre/recortando o rodapé existente.',
+    controls: {
+      placement: 'overlay',
+      role: 'panel',
+      sides: 'near',
+      top: 'near',
+      support: 'wall',
+      installMethod: 'adjustable',
+      electrical: 'yes',
+      baseboardPresent: 'yes',
+      baseboardAction: 'keep',
+      baseboardInterference: 'yes',
+    },
+  },
+  {
+    id: 'floating_panel',
+    label: 'Painel suspenso (bordas livres)',
+    hint: 'Painel ou cabeceira flutuante longe dos cantos, teto e rodapé.',
+    controls: {
+      placement: 'overlay',
+      role: 'panel',
+      sides: 'free',
+      top: 'free',
+      support: 'wall',
+      installMethod: 'adjustable',
+      electrical: 'yes',
+      baseboardPresent: 'no',
+      baseboardAction: null,
+      baseboardInterference: 'no',
+    },
+  },
+  {
+    id: 'wall_cabinet',
+    label: 'Armário / estante no piso',
+    hint: 'Móvel profundo apoiado no piso, com conferência de apoios e circulação frontal.',
+    controls: {
+      placement: 'overlay',
+      role: 'low_cabinet',
+      sides: 'near',
+      top: 'fit',
+      support: 'floor',
+      installMethod: 'adjustable',
+      electrical: 'no',
+      baseboardPresent: 'yes',
+      baseboardAction: 'keep',
+      baseboardInterference: 'yes',
+    },
+  },
+  {
+    id: 'built_in_niche',
+    label: 'Embutido em vão / nicho',
+    hint: 'Móvel dentro de cavidade existente (exige profundidades de fundo e prumo).',
+    controls: {
+      placement: 'cavity',
+      role: 'other',
+      sides: 'fit',
+      top: 'fit',
+      support: 'floor',
+      installMethod: 'site_scribe',
+      electrical: 'no',
+      baseboardPresent: 'no',
+      baseboardAction: null,
+      baseboardInterference: 'no',
+    },
+  },
+]);
+
+/**
+ * @param {string} presetId
+ */
+export function presetToIntervention(presetId) {
+  const found = INTERVENTION_PRESETS.find((item) => item.id === presetId);
+  if (!found) return null;
+  return scopeControlsToIntervention(found.controls);
+}
+
+/**
  * Controles do Escopo → contexto da intervenção.
  * A coluna até o encontro superior tem topo próprio no teto; o painel conserva o topo escolhido.
  * @param {object} controls
  */
 export function scopeControlsToIntervention(controls = {}) {
+  const role = oneOf(controls.role, ROLES, 'panel');
   const support = oneOf(controls.support, SUPPORTS, 'unknown');
   const sides = oneOf(controls.sides, EDGES, 'unknown');
   const top = oneOf(controls.top, EDGES, 'unknown');
   const edges = { left: sides, right: sides, top, base: 'unknown' };
-  const components = [{ id: 'main', role: 'panel', support, label: '', edges }];
+  const components = [{ id: 'main', role, support, label: '', edges }];
   if (controls.column) {
     components.push({
       id: 'column',
@@ -736,6 +868,19 @@ export function separateReferenceFrame(session) {
   return withStaleChecks(session, DATUM_CHECK_IDS, frameId);
 }
 
+/**
+ * Classificação canônica em 3 níveis de coleta (+ estados condicionais).
+ * @param {object|null|undefined} step
+ * @returns {'required'|'recommended'|'bonus'|'confirm'|'not_applicable'}
+ */
+export function stepCollectionTier(step) {
+  if (step?.dispensed || step?.resolvedRequirement === 'not_applicable') return 'not_applicable';
+  if (step?.resolvedRequirement === 'confirm') return 'confirm';
+  if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') return 'bonus';
+  if (step?.required === false) return 'recommended';
+  return 'required';
+}
+
 export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
   if (step?.dispensed) return { kind: 'note', label: 'Dispensado' };
   if (step?.stale) return { kind: 'stale', label: 'Desatualizada' };
@@ -746,6 +891,8 @@ export function collectionPresentation(step, state, pendingLabel = 'Pendente') {
   if (state === 'recollect') return { kind: 'recollect', label: 'Recoleta' };
   if (state === 'partial') return { kind: 'partial', label: 'Parcial' };
   if (step?.resolvedRequirement === 'confirm') return { kind: 'note', label: 'Confirmar' };
+  if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus')
+    return { kind: 'bonus', label: 'Bônus' };
   if (step?.required === false && step.emptyIsAttention === false)
     return { kind: 'note', label: 'Recomendável' };
   if (step?.required === false) return { kind: 'attention', label: 'Atenção' };

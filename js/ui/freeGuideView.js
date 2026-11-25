@@ -159,6 +159,7 @@ export function renderFreeGuideList(ctx) {
   };
   const dispensed = [];
   const recommended = [];
+  const bonus = [];
   const sectionsHtml = sections
     .map((sec) => {
       const rows = [];
@@ -170,6 +171,10 @@ export function renderFreeGuideList(ctx) {
         const row = renderMeasureRow(it, step, entry);
         if (step?.dispensed) {
           dispensed.push(row);
+          continue;
+        }
+        if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') {
+          bonus.push(row);
           continue;
         }
         if (
@@ -194,6 +199,9 @@ export function renderFreeGuideList(ctx) {
   const recommendedHtml = recommended.length
     ? `<details class="free-guide-section"><summary>Recomendável (${recommended.length})</summary><ul class="free-guide-list-items">${recommended.join('')}</ul></details>`
     : '';
+  const bonusHtml = bonus.length
+    ? `<details class="free-guide-section"><summary>Bônus / extras opcionais (${bonus.length})</summary><ul class="free-guide-list-items">${bonus.join('')}</ul></details>`
+    : '';
   const dispensedHtml = dispensed.length
     ? `<details class="free-guide-section"><summary>Itens dispensados e motivos (${dispensed.length})</summary><ul class="free-guide-list-items">${dispensed.join('')}</ul></details>`
     : '';
@@ -214,7 +222,7 @@ export function renderFreeGuideList(ctx) {
     (showCatalogMeasures ? emptyHtml : '') +
     presenceHtml +
     (prerequisitesHost ? '' : prerequisitesHtml) +
-    (showCatalogMeasures ? sectionsHtml + recommendedHtml + dispensedHtml : '') +
+    (showCatalogMeasures ? sectionsHtml + recommendedHtml + bonusHtml + dispensedHtml : '') +
     renderAddElementPanel(ctx, escapeHtml);
 
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];

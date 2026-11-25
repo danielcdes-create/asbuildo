@@ -147,6 +147,24 @@ const en = {
   ' Há nichos do móvel.': ' There are furniture niches.',
   'Sobre nichos do móvel': 'About furniture niches',
   'Isso não cria um vão na parede.': 'That does not create a wall cavity.',
+  'Atalhos rápidos (1 toque) — preenchem as opções abaixo sem alterar leituras já gravadas:':
+    'Quick presets (1 tap) — fill the options below without changing recorded readings:',
+  'Presets de intervenção': 'Intervention presets',
+  'Painel / revestimento MDF + TV': 'MDF wall cladding / TV panel',
+  'Sobreposto com estrutura regulável, pontos elétricos ativos, acima do rodapé.':
+    'Overlay with adjustable frame, active electrical points, above baseboard.',
+  'Painel MDF piso-teto (recorta rodapé)': 'Floor-to-ceiling MDF panel (baseboard cutout)',
+  'Sobreposto de parede a parede descendo sobre/recortando o rodapé existente.':
+    'Wall-to-wall overlay reaching or scribing around the existing baseboard.',
+  'Painel suspenso (bordas livres)': 'Floating panel (free edges)',
+  'Painel ou cabeceira flutuante longe dos cantos, teto e rodapé.':
+    'Floating panel or headboard clear of corners, ceiling and baseboard.',
+  'Armário / estante no piso': 'Floor-standing cabinet / bookcase',
+  'Móvel profundo apoiado no piso, com conferência de apoios e circulação frontal.':
+    'Deep floor-standing unit, checking floor supports and front circulation.',
+  'Embutido em vão / nicho': 'Built-in niche / cavity unit',
+  'Móvel dentro de cavidade existente (exige profundidades de fundo e prumo).':
+    'Unit inside an existing wall cavity (requires back depths and plumb).',
 };
 export function surveyProjectText(text, locale) {
   return locale === 'en-US' ? (en[text] ?? text) : text;

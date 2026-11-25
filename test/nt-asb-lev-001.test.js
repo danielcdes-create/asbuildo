@@ -78,10 +78,20 @@ test('caso A — painel sobreposto com bordas livres não exige vão, grade nem 
     /interferência/
   );
   assert.equal(steps.find((step) => step.id.endsWith('::clearance_front')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('::surface_regularity')).required, true);
-  assert.equal(steps.find((step) => step.id.endsWith('::plumb')).required, true);
+  assert.equal(steps.find((step) => step.id.endsWith('::clearance_front')).blocksNa, false);
+  assert.equal(steps.find((step) => step.id.endsWith('::surface_regularity')).required, false);
+  assert.equal(
+    steps.find((step) => step.id.endsWith('::surface_regularity')).resolvedRequirement,
+    'recommended'
+  );
+  assert.equal(steps.find((step) => step.id.endsWith('::plumb')).required, false);
+  assert.equal(
+    steps.find((step) => step.id.endsWith('::plumb')).resolvedRequirement,
+    'recommended'
+  );
   assert.equal(steps.find((step) => step.id.endsWith('::support_level')).required, false);
-  assert.equal(steps.filter((step) => step.progressGroup === 'surface' && step.required).length, 1);
+  assert.equal(steps.find((step) => step.id.endsWith('::width_3')).resolvedRequirement, 'bonus');
+  assert.equal(steps.find((step) => step.id.endsWith('::flatness_1')).resolvedRequirement, 'bonus');
   assert.ok(
     steps.filter((step) => /flatness_/.test(step.id)).every((step) => !step.countsInProgress)
   );
@@ -614,25 +624,35 @@ test('pontos elétricos afetados são uma coleta que se conclui', () => {
   const steps = projectSteps(s);
   const electrical = steps.filter((step) => /electrical_/.test(step.id));
   assert.equal(electrical.length, 3);
-  assert.ok(electrical.every((step) => step.required === true));
   const open = evaluateIntervention(activeSurveyProject(s), s.measures);
   assert.equal(open.decisions.electrical_points.resolvedRequirement, 'required');
   assert.equal(open.decisions.electrical_points.blocksConclusion, true);
   assert.equal(open.allowsTechnicalConclusion, false);
-  assert.match(open.scopeQuestion, /posição, espelho e função/);
+  assert.match(open.scopeQuestion, /posição horizontal e altura/);
   const position = steps.find((step) => step.id.endsWith('::electrical_position'));
   const plate = steps.find((step) => step.id.endsWith('::electrical_plate'));
   const fn = steps.find((step) => step.id.endsWith('::electrical_function'));
+  assert.equal(position.required, true);
+  assert.equal(plate.required, false);
+  assert.equal(plate.resolvedRequirement, 'bonus');
+  assert.equal(fn.required, false);
+  assert.equal(fn.resolvedRequirement, 'recommended');
   assert.equal(position.station.axis, 'height');
   const posStation = stationFieldShown(s, position.id);
   assert.match(posStation.html, /Altura real desta estação \(mm\) · obrigatório/);
   assert.match(posStation.html, /id="info-station-mm"/);
+  const noStation = recordTripleMeasure(s, position.id, 420, 420, 420).session;
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(noStation), noStation.measures)
+      .allowsTechnicalConclusion,
+    false
+  );
   s = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
     stationMm: 1100,
   }).session;
+  const posDone = evaluateIntervention(activeSurveyProject(s), s.measures);
+  assert.equal(posDone.allowsTechnicalConclusion, true);
   s = recordTripleMeasure(s, plate.id, 0, 0, 0).session;
-  const half = evaluateIntervention(activeSurveyProject(s), s.measures);
-  assert.equal(half.allowsTechnicalConclusion, false);
   s = recordPointFunction(s, fn.id, 'unidentified').session;
   const hydrated = hydrateSession(s);
   assert.equal(hydrated.measures[position.id].stationMm, 1100);

@@ -16,7 +16,7 @@ import {
 import { DEFAULT_TOLERANCE_MM } from '../domain/consensus.js';
 import { stepsFromProSequence, isProPositionalCatalogId } from '../domain/proSequence.js';
 import { stepsFromSpatialLayout } from '../domain/spatialLayout.js';
-import { projectSteps } from '../domain/surveyProjects.js';
+import { activeSurveyProject, PROJECT_KINDS, projectSteps } from '../domain/surveyProjects.js';
 
 /**
  * Sessão nova em Profissional. O argumento `store` fica para compatibilidade.
@@ -178,20 +178,31 @@ export function persistCurrentStepFromIndex(session, stepIndex) {
  * Progresso do levantamento — separa medido de N/A de recoleta (§4 da UX
  * spec: "Concluídos 12/25 · 2 N/A · 1 recoletar" substitui um único número
  * que misturava medido+N/A, escondendo o estado real). `done`/`total`
- * continuam com a mesma semântica de antes (compat com quem só lê os dois).
+ * continuam com a mesma semântica de antes (compat com quem só lê os dois),
+ * e `extraDone` contabiliza coletas recomendadas/bônus já concluídas.
  * @param {import('../domain/session.js').Session} session
- * @returns {{ done: number, total: number, measured: number, na: number, recollect: number }}
+ * @returns {{ done: number, total: number, measured: number, na: number, recollect: number, extraDone: number, projectObjective: string|null }}
  */
 export function measureProgressForSession(session) {
-  const ms = measureStepsForSession(session);
+  const focused = projectSteps(session);
+  const ms = focused || measureStepsForSession(session);
+  const projectObjective = focused
+    ? PROJECT_KINDS[activeSurveyProject(session).kind] || null
+    : null;
   let measured = 0;
   let na = 0;
   let recollect = 0;
   let total = 0;
+  let extraDone = 0;
   const seenGroups = new Set();
   for (const m of ms) {
-    if (m.countsInProgress === false) continue;
-    if (m.required === false) continue;
+    if (m.countsInProgress === false || m.required === false) {
+      if (!m.dispensed && !m.stale && session.measures?.[m.id]) {
+        const status = classifyMeasureForChecklist(session.measures[m.id]);
+        if (status === 'ok' || status === 'absent') extraDone += 1;
+      }
+      continue;
+    }
     if (!isSurveyDebtStep(session, m.id)) continue;
     if (m.progressGroup) {
       if (seenGroups.has(m.progressGroup)) continue;
@@ -210,7 +221,7 @@ export function measureProgressForSession(session) {
     else if (status === 'absent') na++;
     else if (status === 'ok') measured++;
   }
-  return { done: measured + na, total, measured, na, recollect };
+  return { done: measured + na, total, measured, na, recollect, extraDone, projectObjective };
 }
 
 /**

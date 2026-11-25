@@ -124,7 +124,7 @@ export function createProSequenceController(store, deps) {
     }
     const fullQueue = openingMeasureQueue(r.item);
     const queue = WALL_TECHNICAL_TYPES[typeId]?.point
-      ? fullQueue.filter((id) => /_position_[xyz]$/.test(id))
+      ? fullQueue.filter((id) => /_position_[xy]$/.test(id))
       : fullQueue;
     store.setState({ session: r.session, proActiveCreationQueue: queue, proPendingAction: null });
     deps.persist();

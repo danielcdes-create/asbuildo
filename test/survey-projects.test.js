@@ -221,7 +221,7 @@ test('diagonais e terceira estação do alvo são recomendáveis, não bloqueiam
     baseboard: { present: 'yes', action: 'keep', interference: 'yes' },
   });
   const skip =
-    /(?:_|::)(3|diagonal_[ab]|flatness_[1-9]|clearance_front|support_level|pipe_pt_[1-3]_(x|y|width|depth))$/;
+    /(?:_|::)(3|diagonal_[ab]|flatness_[1-9]|clearance_front|support_level|surface_regularity|pipe_pt_[1-3]_(x|y|width|depth))$/;
   for (const step of projectSteps(s)) {
     if (skip.test(step.id)) {
       assert.equal(step.required, false, step.id);

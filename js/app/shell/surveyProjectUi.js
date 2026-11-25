@@ -17,6 +17,8 @@ import {
   sharedMeasurementSignature,
   projectReviewWarnings,
   applyIntervention,
+  applyInterventionPreset,
+  INTERVENTION_PRESETS,
 } from '../../domain/surveyProjects.js';
 import {
   evaluateIntervention,
@@ -50,6 +52,10 @@ function interventionPanel(project, tr, esc, measures = null) {
   );
   return `<fieldset class="survey-intervention">
       <legend>${tr('Intervenção neste trecho')}</legend>
+      <p class="help-rule">${tr('Atalhos rápidos (1 toque) — preenchem as opções abaixo sem alterar leituras já gravadas:')}</p>
+      <div class="preset-chip-grid" role="group" aria-label="${esc(tr('Presets de intervenção'))}">
+        ${INTERVENTION_PRESETS.map((preset) => `<button type="button" class="secondary preset-chip-btn" data-lev-preset="${esc(preset.id)}">${esc(tr(preset.label))}</button>`).join('')}
+      </div>
       <label for="lev-placement">${tr('Onde a intervenção será instalada?')}</label>
       <select id="lev-placement">
         ${opt('unknown', 'Ainda não sei', ctx.placement)}
@@ -568,6 +574,13 @@ export function createSurveyProjectUi(api) {
     ]) {
       $(id)?.addEventListener('change', saveIntervention);
     }
+    host.querySelectorAll('[data-lev-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const presetId = btn.getAttribute('data-lev-preset') || '';
+        if (!presetId) return;
+        commit(applyInterventionPreset(getSession(), presetId), 'lev-placement');
+      });
+    });
     $('survey-project-add').onclick = () => {
       try {
         const kind = $('survey-project-kind').value;

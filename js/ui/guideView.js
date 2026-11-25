@@ -50,13 +50,15 @@ let lastProgressAnnouncement = null;
 
 /**
  * @param {(id: string) => HTMLElement|null} $
- * @param {{ done: number, total: number, measured?: number, na?: number, recollect?: number, profileId: string, locale?: string|null }} progress
+ * @param {{ done: number, total: number, measured?: number, na?: number, recollect?: number, extraDone?: number, projectObjective?: string|null, profileId: string, locale?: string|null }} progress
  */
 export function updateGuideProgress($, progress) {
   const { done, total, profileId, locale } = progress;
   const measured = progress.measured ?? done;
   const na = progress.na ?? 0;
   const recollect = progress.recollect ?? 0;
+  const extraDone = progress.extraDone ?? 0;
+  const projectObjective = progress.projectObjective ?? null;
   // Barra usa "done" (medido + N/A — ambos resolvidos, sem ação pendente),
   // não "measured" sozinho: recoleta fica de fora (ainda precisa de ação).
   const pct = total ? Math.round((done / total) * 100) : 0;
@@ -72,7 +74,10 @@ export function updateGuideProgress($, progress) {
   const pendingText = systemText('Escopo de medidas ainda a definir.', locale);
   const labelText = scopePending
     ? pendingText
-    : formatGuideProgress({ measured, total, na, recollect, profileId }, locale);
+    : formatGuideProgress(
+        { measured, total, na, recollect, extraDone, projectObjective, profileId },
+        locale
+      );
 
   const pl = $('progress-label');
   if (pl) pl.textContent = labelText;
@@ -194,13 +199,16 @@ export function renderGuideStage(ctx) {
     ctx.persist();
   }
 
-  const { done, total, measured, na, recollect } = ctx.measureProgress();
+  const { done, total, measured, na, recollect, extraDone, projectObjective } =
+    ctx.measureProgress();
   updateGuideProgress($, {
     done,
     total,
     measured,
     na,
     recollect,
+    extraDone,
+    projectObjective,
     profileId: session.surveyScope.profileId,
     locale: s.locale,
   });

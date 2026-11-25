@@ -1607,6 +1607,10 @@ function cornerLengthStep(wall, key, label, how) {
     toolTip: '3 leituras do mesmo comprimento. 3-4-5 é o mesmo cálculo com pernas maiores.',
     unit: /** @type {const} */ ('mm'),
     required: false,
+    countsInProgress: false,
+    emptyIsAttention: false,
+    collectionTier: 'bonus',
+    resolvedRequirement: 'bonus',
   };
   return step;
 }
@@ -1781,6 +1785,10 @@ function ceilingDropSteps(wall) {
         'D9 Pro na vertical, do piso acabado até a face inferior neste canto. Três leituras do mesmo ponto.',
       unit: /** @type {const} */ ('mm'),
       required: false,
+      countsInProgress: false,
+      emptyIsAttention: false,
+      collectionTier: 'bonus',
+      resolvedRequirement: 'bonus',
     })),
   ];
 }
@@ -1875,11 +1883,12 @@ function openingSteps(op, hostWall) {
   if (op.typeId === 'sink' && op.sinkAssembly) return sinkAssemblySteps(op);
   const label = OPENING_LABEL[op.typeId] || op.typeId;
   if (WALL_TECHNICAL_TYPES[op.typeId]) {
+    const isPoint = Boolean(WALL_TECHNICAL_TYPES[op.typeId].point);
     const steps = [
-      ...wallPositionSteps(label + ' ' + op.order, op.position3d),
+      ...wallPositionSteps(label + ' ' + op.order, op.position3d, { point: isPoint }),
       ...technicalSizeSteps(op),
     ];
-    if (WALL_TECHNICAL_TYPES[op.typeId].point) {
+    if (isPoint) {
       steps.push({
         id: `pro_${op.typeId}_${op.order}_service`,
         section: 'A. Posição na parede',
@@ -1890,6 +1899,9 @@ function openingSteps(op, hostWall) {
         toolTip: 'Texto do serviço. Não invente milímetro.',
         unit: null,
         required: false,
+        emptyIsAttention: false,
+        collectionTier: 'recommended',
+        resolvedRequirement: 'recommended',
       });
     }
     return steps;
@@ -2478,6 +2490,7 @@ function normalizeBaseboardGroup(raw) {
 
 /** @param {ProOpeningItem} op @returns {import('./guide.js').GuideStep[]} */
 function technicalSizeSteps(op) {
+  const isPoint = Boolean(WALL_TECHNICAL_TYPES[op.typeId]?.point);
   return ['width', 'height', 'depth']
     .filter((key) => op.dimMeasureIds[key])
     .map((key) => ({
@@ -2485,7 +2498,15 @@ function technicalSizeSteps(op) {
       section: 'A. Dimensões do elemento',
       kind: 'measure',
       unit: 'mm',
-      required: true,
+      required: !isPoint,
+      ...(isPoint
+        ? {
+            countsInProgress: false,
+            emptyIsAttention: false,
+            collectionTier: 'bonus',
+            resolvedRequirement: 'bonus',
+          }
+        : {}),
       title:
         (OPENING_LABEL[op.typeId] || op.typeId) +
         ' ' +

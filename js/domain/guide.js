@@ -23,6 +23,15 @@
  *   sinkFieldKey?: string,
  *   sinkRole?: string,
  *   measurementReference?: string,
+ *   countsInProgress?: boolean,
+ *   emptyIsAttention?: boolean,
+ *   collectionTier?: string|null,
+ *   resolvedRequirement?: string|null,
+ *   dispensed?: boolean,
+ *   stale?: boolean,
+ *   blocksNa?: boolean,
+ *   progressGroup?: string|null,
+ *   reason?: string,
  * }} GuideStep
  */
 

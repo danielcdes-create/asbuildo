@@ -60,6 +60,7 @@ import { renderProGuideView } from '../../ui/proGuideView.js';
 import { renderFocusedProWallView } from '../../ui/focusedProWallView.js';
 import {
   activeSurveyProject,
+  applyInterventionPreset,
   beginSurveyProject,
   isRealSurveyProject,
 } from '../../domain/surveyProjects.js';
@@ -499,13 +500,16 @@ export function createGuideHandlers(api) {
     // (visível nos dois), mas só renderGuideStage() (rodada abaixo, quando
     // nem lista nem pro) atualizava a barra — abrir a sessão já em Lista
     // livre deixava "Medidas aceitas: 0/0" travado. Atualiza aqui incondicional.
-    const { done, total, measured, na, recollect } = measureProgressForSession(session);
+    const { done, total, measured, na, recollect, extraDone, projectObjective } =
+      measureProgressForSession(session);
     updateGuideProgress($, {
       done,
       total,
       measured,
       na,
       recollect,
+      extraDone,
+      projectObjective,
       profileId: ensureScope(session).surveyScope.profileId,
       locale: ensureSettings(session).settings.locale,
     });
@@ -588,6 +592,21 @@ export function createGuideHandlers(api) {
         fmt,
         onOpenMeasure: onOpenStepFromList,
         onReview: goToReviewDom,
+        onApplyPreset: (presetId) => {
+          const prev = getSession();
+          const next = applyInterventionPreset(prev, presetId);
+          if (next === prev) return;
+          store.setState({ session: next });
+          if (api.persist()?.ok === false) {
+            store.setState({ session: prev });
+            showStorageFailedMsg();
+            return;
+          }
+          api.renderSurveyProjects?.();
+          api.updateAppChrome?.();
+          renderGuidePanel();
+        },
+        onOpenScope: () => openIntakeField('lev-placement'),
       });
     } else if (showRoom) {
       setFieldActionBarVisible(false);

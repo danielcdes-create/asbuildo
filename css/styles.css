@@ -2901,6 +2901,39 @@ footer {
   color: var(--warn);
 }
 
+.missing-checklist-list .tag-bonus,
+.free-guide-row .tag-bonus {
+  background: rgba(139, 156, 179, 0.16);
+  color: var(--muted);
+  border: 1px dashed var(--border);
+}
+
+.preset-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.45rem 0 0.75rem;
+}
+
+.preset-chip-btn {
+  margin: 0 !important;
+  min-height: 40px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.82rem;
+  text-align: left;
+}
+
+.pro-chip-edit.measure-recommended {
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.pro-chip-edit.measure-bonus {
+  color: var(--muted);
+  border-style: dashed;
+  border-color: var(--border);
+}
+
 .alert.session-dismissible,
 [data-session-dismiss] {
   cursor: pointer;

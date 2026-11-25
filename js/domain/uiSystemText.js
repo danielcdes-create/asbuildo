@@ -148,6 +148,7 @@ const EN = {
   Novo: 'New',
   Removido: 'Removed',
   Igual: 'Unchanged',
+  Bônus: 'Bonus',
   Parede: 'Wall',
   Piso: 'Floor',
   'Teto / gesso': 'Ceiling / plaster',

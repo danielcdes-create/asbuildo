@@ -42,6 +42,18 @@ Um projeto não atravessa sessões de cômodos distintos nesta versão. Use uma 
 
 A conferência de instalação deve ser registrada nas notas e marcada no controle próprio. Mudar forro ou montagem invalida essa confirmação. A completude dos projetos específicos verifica seus pontos, limites/origem, condição do piso, tipo de visita, foto e referências pendentes, sem exigir paredes ou diagonais do cômodo inteiro. Relatórios permanecem parciais quando faltam referências de projeto.
 
+## Classificação de Coletas em 3 Níveis (`v2.1.4`)
+
+Todas as coletas do aplicativo distinguem explicitamente três níveis de exigência operacional (além dos estados condicionais **Confirmar** e **Dispensado**):
+
+1. **Obrigatória (`Pendente` / `Falta`)**: indispensável para fabricar, posicionar ou evitar interferência física real. Conta no denominador da barra de progresso (`Concluídos X de Y`).
+   - *Parede / revestimento MDF + TV (`tv_panel`)*: faixas úteis de largura (`width_1..2`) e altura (`height_1..2`), posição de pontos elétricos (`electrical_position` X + estação Y) e rodapé (`baseboard_height`/`baseboard_depth`) apenas quando mantido com interferência; superfície (`surface_regularity`) torna-se obrigatória em colagem/fixação direta/pré-corte, e prumo (`plumb`) em vãos, encaixes justos (`fit`) ou colunas.
+   - *Armário sob a pia (`sink`)*: vão (`width_1..2`, `stone_underside_1..2`, `depth_1..2`), cuba (`bowl_*`) e sifão (`trap_*`).
+   - *Cortina (`curtain`) e Persiana (`blind`)*: larguras e alturas úteis (`1..2`), afastamento frontal (`clearance`, quando aplicável) e profundidade de requadro (`depth_1..2`, quando embutida no vão).
+   - *Modo Profissional (`room`)*: comprimentos de parede, pé-direito de referência, vãos estruturais e coordenadas de centro X/Y dos pontos técnicos (`outlet`, `switch`, `water_point`, `gas_point`, `drain`).
+2. **Recomendável (`Recomendável`)**: boas práticas de conferência técnica que agregam segurança ao projeto, mas não bloqueiam o fechamento da coleta (ex.: diagonais de esquadro, função do ponto elétrico, prumo/regularidade em painéis sobrepostos com estrutura regulável, altura de fixação existente, folgas laterais de cortina, tubulações secundárias/mão-francesa sob pia).
+3. **Bônus / Extra (`Bônus`)**: refinamentos de alta densidade ou detalhamento opcional sob demanda (ex.: 3ª estação de amostragem `*_3`, grade 3×3 de planicidade `flatness_1..9`, largura do espelho elétrico `electrical_plate`, polilinha de desvios hidráulicos `pipe_pt_1..3_*`, afastamento `Z` e dimensões físicas de espelhos de tomadas no Modo Profissional, e os 4 cantos inferiores extras de rebaixo de gesso). Leituras recomendadas/bônus realizadas são reconhecidas positivamente na barra de progresso (`+N rec./bônus`).
+
 ## Verificação
 
 Atualização de 06/10/2026: execução ampla de **2.071 testes**, sem cancelados ou ignorados. A primeira execução registrou 2.066 aprovados e cinco falhas: expectativa antiga de título, contagem documental de views, texto novo de ajuda apagado pelo marcador de idioma vazio, timeout na atualização entre três abas e cabeçalho móvel alto demais. Os quatro ajustes foram aplicados e seus arquivos/cenários reexecutados com sucesso. O cenário de atualização passou isolado, com as assertions originais, sem mudar PWA ou timeouts; carga/tempo é hipótese, não causa demonstrada. Não houve uma segunda execução completa depois desses ajustes.

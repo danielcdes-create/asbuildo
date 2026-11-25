@@ -66,7 +66,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.3`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.4`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -174,7 +174,7 @@ E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-
 
 As suítes adicionais de [recuperação de 06/10](docs/TESTES-RECUPERACAO-2026-10-06.md) exigem o comportamento correto e também fazem parte de `npm test`. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas. O resultado verde anterior de 1.895 testes pertence ao estado auditado antes dessa inclusão.
 
-O launcher Windows (`start-asbuildo.bat` `v2.1.3`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
+O launcher Windows (`start-asbuildo.bat` `v2.1.4`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
 
 ---
 
@@ -215,6 +215,7 @@ No intake e na etapa de convenção do guia, o **croqui SVG** mostra P1…N e a 
 | Área               | Comportamento                                                                                                                                                                                                      |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Medidas            | 3 leituras → as-built (média/mediana) + seguro (mín); recoleta se spread alto — **tolerância maior na trena** que no laser, e **"Aceitar assim mesmo"** libera o ponto com ressalva registrada em todos os exports    |
+| Níveis de coleta   | Classificação explícita em **Obrigatória** (`Pendente` / `Falta`), **Recomendável** e **Bônus / Extra** (+ **Dispensado** e presets rápidos de 1 toque para painéis MDF/TV, nichos e armários), evitando pendências artificiais em campo |
 | Voz (opcional)     | **🎤 Falar leitura** preenche a próxima leitura vazia pela Web Speech API do browser (some onde não há suporte; nunca inventa número)                                                                              |
 | Backup             | **Backup de todos os ambientes** num `.json` (sem fotos por padrão) + restaurar como novos; lembrete na revisão se passar 30 dias                                                                                  |
 | Obras e cômodos    | **Biblioteca de ambientes** (`asbuildo_library`): home **Projetos e cômodos** (obra › cômodo); empty state ilustrado; rename/abrir/mover de obra/apagar                                                                |
@@ -252,7 +253,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.3 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.4 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)

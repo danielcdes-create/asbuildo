@@ -1292,7 +1292,12 @@ const STATIC_STRINGS = {
     'pt-BR': '{recollect} recoletar',
     'en-US': '{recollect} recollect',
   },
+  'guide.progress.extra': {
+    'pt-BR': '+{extra} rec./bônus',
+    'en-US': '+{extra} rec./bonus',
+  },
   'guide.progress.profile': { 'pt-BR': 'perfil {profileId}', 'en-US': 'profile {profileId}' },
+  'guide.progress.project': { 'pt-BR': 'projeto {project}', 'en-US': 'project {project}' },
   'guide.progress.aria': {
     'pt-BR':
       '{measured} de {total} pontos de medida concluídos · {na} N/A · {recollect} para recoletar',
@@ -2097,19 +2102,31 @@ export function applyChromeI18n(root, locale) {
  * recoleta são 3 contagens distintas (§4 da UX spec: misturar medido+N/A
  * num único número esconde o estado real do levantamento). Segmentos de
  * N/A/recoleta só aparecem quando > 0, para não poluir o caso limpo.
- * @param {{ measured?: number, done?: number, total: number, na?: number, recollect?: number, profileId?: string }} stats
+ * @param {{ measured?: number, done?: number, total: number, na?: number, recollect?: number, extraDone?: number, projectObjective?: string|null, profileId?: string }} stats
  * @param {string} [locale]
  */
 export function formatGuideProgress(stats, locale) {
   const measured = stats.measured ?? stats.done ?? 0;
   const na = stats.na ?? 0;
   const recollect = stats.recollect ?? 0;
+  const extraDone = stats.extraDone ?? 0;
   const parts = [
     t('guide.progress', locale, { measured: String(measured), total: String(stats.total) }),
   ];
   if (na > 0) parts.push(t('guide.progress.na', locale, { na: String(na) }));
   if (recollect > 0) {
     parts.push(t('guide.progress.recollect', locale, { recollect: String(recollect) }));
+  }
+  if (extraDone > 0) {
+    parts.push(t('guide.progress.extra', locale, { extra: String(extraDone) }));
+  }
+  if (stats.projectObjective) {
+    parts.push(
+      t('guide.progress.project', locale, {
+        project: systemText(stats.projectObjective, locale),
+      })
+    );
+    return parts.join(' · ');
   }
   const rawPid = stats.profileId || '—';
   const profileKey = `profiles.profile.${rawPid}.label`;
