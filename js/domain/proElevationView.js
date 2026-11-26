@@ -452,11 +452,20 @@ export function resolveReviewDrawingEnvelope(session) {
 }
 
 /**
- * Elevação frontal de uma parede do catálogo (Guiado/Lista): retângulo
- * comprimento × pé-direito, sem posicionar vãos.
+ * @typedef {{
+ *   baseboardHeightMm?: number|null,
+ *   electricalPoints?: { index: number, label: string, xMm: number, yMm: number, widthMm?: number|null, heightMm?: number|null, functionLabel?: string|null }[],
+ *   openings?: { index: number, label: string, xMm: number, yMm: number, widthMm: number, heightMm: number }[],
+ *   obstacles?: { index: number, label: string, xMm: number, yMm: number, widthMm: number, heightMm: number, projectionMm?: number|null }[],
+ * }} CatalogFrontElements
+ */
+
+/**
+ * Elevação frontal de uma parede do catálogo (Guiado/Lista) ou projeto focado:
+ * retângulo comprimento × pé-direito, mais elementos posicionados em X/Y quando medidos.
  * @param {{ n?: number, mm: number|null, label?: string }} slot
  * @param {number|null} heightMm
- * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', note?: string }} [opts]
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', note?: string, elements?: CatalogFrontElements|null }} [opts]
  */
 export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const n = slot?.n ?? 0;
@@ -472,13 +481,36 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const theme = safeTheme(opts.theme);
   const pal = PALETTES[theme];
   const lengthMm = slot.mm;
+  const els = opts.elements || null;
+  const elecPts = Array.isArray(els?.electricalPoints) ? els.electricalPoints : [];
+  const openings = Array.isArray(els?.openings) ? els.openings : [];
+  const obstacles = Array.isArray(els?.obstacles) ? els.obstacles : [];
+  const bbHeight =
+    typeof els?.baseboardHeightMm === 'number' &&
+    Number.isFinite(els.baseboardHeightMm) &&
+    els.baseboardHeightMm > 0
+      ? els.baseboardHeightMm
+      : null;
+
+  const extraMaxX = Math.max(
+    lengthMm,
+    ...elecPts.map((pt) => pt.xMm + (pt.widthMm != null && pt.widthMm > 0 ? pt.widthMm / 2 : 0)),
+    ...openings.map((op) => op.xMm + op.widthMm),
+    ...obstacles.map((ob) => ob.xMm + ob.widthMm)
+  );
+  const extraMaxY = Math.max(
+    heightMm,
+    ...elecPts.map((pt) => pt.yMm + (pt.heightMm != null && pt.heightMm > 0 ? pt.heightMm / 2 : 0)),
+    ...openings.map((op) => op.yMm + op.heightMm),
+    ...obstacles.map((ob) => ob.yMm + ob.heightMm)
+  );
   const bounds = {
     minX: 0,
     minY: 0,
-    maxX: lengthMm,
-    maxY: heightMm,
-    width: lengthMm,
-    height: heightMm,
+    maxX: extraMaxX,
+    maxY: extraMaxY,
+    width: extraMaxX,
+    height: extraMaxY,
   };
   const titleH = 43;
   const pad = 28;
@@ -488,6 +520,59 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const outline = [P(0, 0), P(0, heightMm), P(lengthMm, heightMm), P(lengthMm, 0)]
     .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
     .join(' ');
+
+  const bbColor = drawingColor('baseboard', theme);
+  const openingColor = drawingColor('window', theme);
+  const obstacleColor = drawingColor('structure', theme);
+  const elecColor = drawingColor('electrical', theme);
+
+  const baseboardSvg =
+    bbHeight != null
+      ? (() => {
+          const top = P(0, Math.min(bbHeight, heightMm));
+          const w = Math.max(1, lengthMm * shiftedT.scale);
+          const h = Math.max(2, Math.min(bbHeight, heightMm) * shiftedT.scale);
+          return `<rect data-front-baseboard="1" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${bbColor}" fill-opacity="0.28" stroke="${bbColor}" stroke-width="1.5"/>`;
+        })()
+      : '';
+
+  const openingRects = openings
+    .map((op) => {
+      const top = P(op.xMm, op.yMm + op.heightMm);
+      const w = Math.max(4, op.widthMm * shiftedT.scale);
+      const h = Math.max(4, op.heightMm * shiftedT.scale);
+      const center = P(op.xMm + op.widthMm / 2, op.yMm + op.heightMm / 2);
+      return `<g data-front-opening="${op.index}"><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${openingColor}" fill-opacity="0.22" stroke="${openingColor}" stroke-width="2"/><text x="${center.x.toFixed(1)}" y="${(center.y + 4).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(op.label)}</text></g>`;
+    })
+    .join('');
+
+  const obstacleRects = obstacles
+    .map((ob) => {
+      const top = P(ob.xMm, ob.yMm + ob.heightMm);
+      const w = Math.max(4, ob.widthMm * shiftedT.scale);
+      const h = Math.max(4, ob.heightMm * shiftedT.scale);
+      const center = P(ob.xMm + ob.widthMm / 2, ob.yMm + ob.heightMm / 2);
+      return `<g data-front-obstacle="${ob.index}"><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${obstacleColor}" fill-opacity="0.26" stroke="${obstacleColor}" stroke-width="2" stroke-dasharray="4 2"/><text x="${center.x.toFixed(1)}" y="${(center.y + 4).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(ob.label)}</text></g>`;
+    })
+    .join('');
+
+  const elecSvg = elecPts
+    .map((pt) => {
+      const c = P(pt.xMm, pt.yMm);
+      const wMm = pt.widthMm != null && pt.widthMm > 0 ? pt.widthMm : null;
+      const hMm = pt.heightMm != null && pt.heightMm > 0 ? pt.heightMm : wMm != null ? 120 : null;
+      const shape =
+        wMm != null && hMm != null
+          ? (() => {
+              const w = Math.max(8, wMm * shiftedT.scale);
+              const h = Math.max(10, hMm * shiftedT.scale);
+              return `<rect x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/>`;
+            })()
+          : `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="6" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/><line x1="${(c.x - 8).toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${(c.x + 8).toFixed(1)}" y2="${c.y.toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/><line x1="${c.x.toFixed(1)}" y1="${(c.y - 8).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(c.y + 8).toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/>`;
+      return `<g data-front-electrical="${pt.index}">${shape}<text x="${c.x.toFixed(1)}" y="${(c.y - 10).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(pt.label)} (${Math.round(pt.xMm)};${Math.round(pt.yMm)})</text></g>`;
+    })
+    .join('');
+
   const note =
     opts.note ?? 'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
   return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
@@ -501,6 +586,10 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
   <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de frente · interior · X → · Y ↑</text>
   <polygon class="pev-wall" points="${outline}"/>
+  ${baseboardSvg}
+  ${openingRects}
+  ${obstacleRects}
+  ${elecSvg}
   ${surfaceContextLabels(
     'front',
     [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],

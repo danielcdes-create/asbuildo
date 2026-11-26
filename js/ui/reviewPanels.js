@@ -1,7 +1,7 @@
 import { drawingLegendHtml } from './drawingLegend.js';
 import { infoTipPair } from './infoTips.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
-import { isFocusedProject } from '../domain/surveyProjects.js';
+import { isFocusedProject, listFocusedProjectFrontElements } from '../domain/surveyProjects.js';
 import { buildSpatialElements } from '../domain/spatialElements.js';
 /**
  * Painéis da revisão: cota de storage + perímetro (D-P6 / D-S1 / D-G1).
@@ -274,7 +274,11 @@ export function renderProElevationsPanel(el, session) {
     el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-elevation-card">${generateCatalogWallElevationSvg(
       { n: 1, mm: env.lengthMm, label: env.label },
       heightMm,
-      { theme, note: 'Envelope do projeto ativo — sem inventar hospedagem de vão.' }
+      {
+        theme,
+        note: 'Envelope e pontos (X;Y) do projeto ativo — sem inventar hospedagem de vão.',
+        elements: listFocusedProjectFrontElements(session),
+      }
     )}</div></div>`;
     return;
   }

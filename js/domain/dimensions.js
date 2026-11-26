@@ -579,12 +579,123 @@ function proMeasureRoleFallback(id) {
 }
 
 /**
+ * Rótulos de eixo (X / Y / Z e NPA) para medidas de projetos focados (`target_<id>::<campo>`).
+ * @param {string} measureId
+ * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean }|null}
+ */
+function focusedProjectMeasureRole(measureId) {
+  const m = String(measureId || '').match(/^target_[a-zA-Z0-9_-]+(?:::|_)(.+)$/);
+  if (!m) return null;
+  const field = m[1];
+  if (/^width_[123]$/.test(field)) {
+    return { role: 'width', label: 'Largura disponível', axis: 'X', fromNPA: false };
+  }
+  if (/^height_[123]$/.test(field)) {
+    return { role: 'height', label: 'Altura disponível', axis: 'Y', fromNPA: true };
+  }
+  if (/^depth_[123]$/.test(field)) {
+    return { role: 'depth', label: 'Profundidade livre', axis: 'Z', fromNPA: false };
+  }
+  let em = field.match(/^electrical_(?:(\d+)_)?(position|height|plate|plate_height|function)$/);
+  if (em) {
+    const idx = em[1] ? ` ${em[1]}` : '';
+    const kind = em[2];
+    if (kind === 'position') {
+      return {
+        role: 'position',
+        label: `Ponto elétrico${idx} — posição horizontal`,
+        axis: 'X',
+        fromNPA: false,
+      };
+    }
+    if (kind === 'height') {
+      return {
+        role: 'height',
+        label: `Ponto elétrico${idx} — altura do piso ao centro`,
+        axis: 'Y',
+        fromNPA: true,
+      };
+    }
+    if (kind === 'plate') {
+      return {
+        role: 'width',
+        label: `Ponto elétrico${idx} — largura do espelho`,
+        axis: 'X',
+        fromNPA: false,
+      };
+    }
+    if (kind === 'plate_height') {
+      return {
+        role: 'height',
+        label: `Ponto elétrico${idx} — altura do espelho`,
+        axis: 'Y',
+        fromNPA: false,
+      };
+    }
+    return {
+      role: 'other',
+      label: `Ponto elétrico${idx} — função`,
+      axis: null,
+      fromNPA: false,
+    };
+  }
+  em = field.match(/^(opening|obstacle)_(\d+)_(x|y|width|height|projection)$/);
+  if (em) {
+    const prefix = em[1] === 'opening' ? `Porta/janela ${em[2]}` : `Obstáculo ${em[2]}`;
+    const dim = em[3];
+    if (dim === 'x') {
+      return {
+        role: 'position',
+        label: `${prefix} — distância à esquerda`,
+        axis: 'X',
+        fromNPA: false,
+      };
+    }
+    if (dim === 'y') {
+      return {
+        role: 'height',
+        label: `${prefix} — altura do piso à base`,
+        axis: 'Y',
+        fromNPA: true,
+      };
+    }
+    if (dim === 'width') {
+      return { role: 'width', label: `${prefix} — largura`, axis: 'X', fromNPA: false };
+    }
+    if (dim === 'height') {
+      return { role: 'height', label: `${prefix} — altura da peça`, axis: 'Y', fromNPA: false };
+    }
+    return {
+      role: 'depth',
+      label: `${prefix} — projeção / avanço`,
+      axis: 'Z',
+      fromNPA: false,
+    };
+  }
+  if (field === 'baseboard_height') {
+    return { role: 'height', label: 'Altura do rodapé', axis: 'Y', fromNPA: true };
+  }
+  if (field === 'baseboard_depth') {
+    return { role: 'depth', label: 'Projeção do rodapé', axis: 'Z', fromNPA: false };
+  }
+  if (field === 'plumb') {
+    return { role: 'length', label: 'Desvio de prumo', axis: 'Z', fromNPA: false };
+  }
+  if (field === 'clearance_front' || field === 'clearance') {
+    return { role: 'depth', label: 'Espaço à frente', axis: 'Z', fromNPA: false };
+  }
+  return null;
+}
+
+/**
  * @param {string} measureId
  * @returns {{ role: string, label: string, axis: string|null, fromNPA: boolean, group?: string }}
  */
 export function getMeasureRole(measureId) {
   const sinkRole = sinkAssemblyMeasureRole(measureId);
   if (sinkRole) return sinkRole;
+  const focusedRole = focusedProjectMeasureRole(measureId);
+  if (focusedRole) return focusedRole;
   const panelAxis = measureId.match(/^pro_ceiling_panel_.*_(x|z)$/);
   if (panelAxis)
     return {

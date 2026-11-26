@@ -1,6 +1,8 @@
 import { surveyProjectText } from './surveyProjectI18n.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import {
+  effectiveElectricalCount,
+  electricalFieldKeys,
   evaluateIntervention,
   INTERVENTION_PRESETS,
   mergeIntervention,
@@ -10,7 +12,7 @@ import {
 /** Projects are individual surveys within a location; kind selects their scope at creation.
  * The session owns the physical evidence.
  * IDs, never names or list positions, own project measurements. Room geometry is shared.
- * @typedef {{id:string,name:string,kind:string,archived:boolean,status:string,startedAt:string,completedAt:string,statusUpdatedAt:string,completionSignature:string,ceiling:string,mounting:string,openingCount:number,obstacleCount:number,notes:string,updatedAt:string,reviewedShared:string,installationVerified:boolean,guideViewMode?:string,currentStepId?:string|null,intervention?:object}} SurveyProject
+ * @typedef {{id:string,name:string,kind:string,archived:boolean,status:string,startedAt:string,completedAt:string,statusUpdatedAt:string,completionSignature:string,ceiling:string,mounting:string,openingCount:number,obstacleCount:number,electricalCount:number,notes:string,updatedAt:string,reviewedShared:string,installationVerified:boolean,guideViewMode?:string,currentStepId?:string|null,intervention?:object}} SurveyProject
  */
 export const PROJECT_KINDS = {
   room: 'Levantamento completo',
@@ -58,6 +60,7 @@ const initial = () => ({
   mounting: 'unknown',
   openingCount: 0,
   obstacleCount: 0,
+  electricalCount: 0,
   notes: '',
   updatedAt: '',
   reviewedShared: '',
@@ -92,6 +95,7 @@ function hasProjectEvidence(source, project, ids) {
     project.ceiling !== 'unknown' ||
     project.mounting !== 'unknown' ||
     project.obstacleCount > 0 ||
+    project.electricalCount > 0 ||
     (project.kind === 'room' && project.openingCount > 0) ||
     Boolean(project.intervention) ||
     (project.kind === 'room' &&
@@ -140,6 +144,7 @@ function completionSignature(source, project, ids) {
     mounting: project.mounting,
     openingCount: project.openingCount,
     obstacleCount: project.obstacleCount,
+    electricalCount: project.electricalCount,
     notes: project.notes,
     reviewedShared: project.reviewedShared,
     installationVerified: project.installationVerified,
@@ -205,6 +210,7 @@ export function normalizeProjectState(source = {}) {
       mounting: ['inside', 'outside', 'ceiling'].includes(raw.mounting) ? raw.mounting : 'unknown',
       openingCount: count(raw.openingCount),
       obstacleCount: count(raw.obstacleCount),
+      electricalCount: 0,
       notes: clean(raw.notes, 4000),
       updatedAt: stamp(raw.updatedAt),
       reviewedShared: clean(raw.reviewedShared, 20000),
@@ -213,6 +219,9 @@ export function normalizeProjectState(source = {}) {
       currentStepId: clean(raw.currentStepId, 200) || null,
     };
     const intervention = normalizeIntervention(raw.intervention);
+    const rawElecCount = count(raw.electricalCount);
+    p.electricalCount =
+      rawElecCount > 0 ? rawElecCount : intervention?.electrical === 'yes' ? 1 : 0;
     if (intervention) p.intervention = intervention;
     Object.assign(p, normalizeProjectLifecycle(source, p, raw, rawIds));
     const old = byId.get(p.id);
@@ -428,6 +437,27 @@ export function updateSurveyProject(session, patch) {
   // Identity and kind are immutable: changing an objective creates a new project.
   const updatedAt = nextStamp(p.updatedAt);
   const next = { ...p, ...patch, id: p.id, kind: p.kind, updatedAt };
+  if (p.kind === 'wall' || p.kind === 'niche') {
+    const hasElecPatch = Object.prototype.hasOwnProperty.call(patch, 'electricalCount');
+    const hasInterventionPatch = Object.prototype.hasOwnProperty.call(patch, 'intervention');
+    if (hasElecPatch) {
+      const nextElec = count(patch.electricalCount);
+      next.electricalCount = nextElec;
+      if (!hasInterventionPatch) {
+        next.intervention = mergeIntervention(p.intervention, {
+          electrical: nextElec > 0 ? 'yes' : 'no',
+        });
+      }
+    }
+    if (hasInterventionPatch) {
+      const mergedCtx = normalizeIntervention(next.intervention);
+      if (mergedCtx?.electrical === 'yes' && !(count(next.electricalCount) > 0)) {
+        next.electricalCount = 1;
+      } else if (mergedCtx?.electrical !== 'yes' && !hasElecPatch) {
+        next.electricalCount = 0;
+      }
+    }
+  }
   if (
     ('ceiling' in patch && patch.ceiling !== p.ceiling) ||
     ('mounting' in patch && patch.mounting !== p.mounting)
@@ -441,6 +471,37 @@ export function updateSurveyProject(session, patch) {
       surveyProjects: state.surveyProjects.map((row) => (row.id === p.id ? next : row)),
     }),
   };
+}
+
+/**
+ * Incrementa/decrementa contadores de elementos do projeto focado sem apagar leituras gravadas.
+ * @param {object} session
+ * @param {'electrical'|'obstacle'|'opening'} family
+ * @param {number} delta
+ */
+export function adjustFocusedProjectCount(session, family, delta) {
+  const p = activeSurveyProject(session);
+  if (!p || p.kind === 'room') return session;
+  const d = Math.trunc(Number(delta) || 0);
+  if (!d) return session;
+  if (family === 'electrical') {
+    if (p.kind !== 'wall' && p.kind !== 'niche') return session;
+    const current = effectiveElectricalCount(p);
+    const nextCount = count(current + d);
+    return updateSurveyProject(session, {
+      electricalCount: nextCount,
+      intervention: mergeIntervention(p.intervention, {
+        electrical: nextCount > 0 ? 'yes' : 'no',
+      }),
+    });
+  }
+  if (family === 'obstacle') {
+    return updateSurveyProject(session, { obstacleCount: count(p.obstacleCount + d) });
+  }
+  if (family === 'opening') {
+    return updateSurveyProject(session, { openingCount: count(p.openingCount + d) });
+  }
+  return session;
 }
 
 export function selectSurveyProject(session, id) {
@@ -737,12 +798,11 @@ export function projectReviewWarnings(session) {
 
 /** Each position is an independent measured point, with its own three real readings. */
 function stationDescriptor(key, measure) {
-  const axis =
-    /^width_[123]$/.test(key) || key === 'electrical_position'
-      ? 'height'
-      : /^height_[123]$/.test(key)
-        ? 'horizontal'
-        : null;
+  const axis = /^width_[123]$/.test(key)
+    ? 'height'
+    : /^height_[123]$/.test(key)
+      ? 'horizontal'
+      : null;
   if (!axis) return null;
   const mm =
     typeof measure?.stationMm === 'number' && Number.isFinite(measure.stationMm)
@@ -858,21 +918,36 @@ export function projectSteps(session, project = null) {
       'Maior folga observada com régua rígida nas regiões de apoio, fixação e acabamento. A grade 3×3 é opcional e não substitui esta leitura.'
     );
     if (evaluation?.decisions?.electrical_position) {
-      add(
-        'electrical_position',
-        'Ponto elétrico — posição horizontal',
-        'Do limite esquerdo do trecho ao centro do ponto. A altura real desse ponto entra na estação, em milímetros, e não numa média.'
-      );
-      add(
-        'electrical_plate',
-        'Ponto elétrico — largura do espelho',
-        'Largura medida do espelho. Zero registrado não significa que o ponto não existe.'
-      );
-      add(
-        'electrical_function',
-        'Ponto elétrico — função',
-        'Função conhecida, com o nome do serviço, ou não identificada. Não é uma cota em milímetros e não se inventa.'
-      );
+      const elecCount = effectiveElectricalCount(p);
+      for (let i = 1; i <= elecCount; i++) {
+        const keys = electricalFieldKeys(i);
+        const pointLabel = elecCount > 1 ? `Ponto elétrico ${i}` : 'Ponto elétrico';
+        add(
+          keys.position,
+          `${pointLabel} — posição horizontal (X)`,
+          'Do limite esquerdo do trecho até o centro deste ponto. Registre três leituras reais deste mesmo ponto.'
+        );
+        add(
+          keys.height,
+          `${pointLabel} — altura do piso ao centro (Y)`,
+          'Do chão (piso acabado, NPA) até o centro deste ponto. Não meça a partir do topo do rodapé.'
+        );
+        add(
+          keys.function,
+          `${pointLabel} — função`,
+          'Função conhecida (ex.: tomada elétrica, antena/TV, rede/dados, passa-cabos, interruptor) ou não identificada. Não é uma cota em milímetros.'
+        );
+        add(
+          keys.plate,
+          `${pointLabel} — largura do espelho`,
+          'Largura medida do espelho existente (bônus — só quando o recorte depender do espelho). Zero registrado não significa ausência.'
+        );
+        add(
+          keys.plateHeight,
+          `${pointLabel} — altura do espelho`,
+          'Altura medida do espelho existente (bônus — só quando o recorte depender do espelho).'
+        );
+      }
     }
   }
   if (p.kind === 'sink') {
@@ -972,24 +1047,30 @@ export function projectSteps(session, project = null) {
       const title = `${label} ${i}`;
       add(
         `${family}_${i}_x`,
-        `${title} — distância à esquerda`,
-        'Do limite esquerdo do projeto até a borda esquerda do elemento.'
+        `${title} — distância à esquerda (X)`,
+        'Do limite esquerdo do trecho até a borda esquerda do elemento.'
       );
       add(
         `${family}_${i}_y`,
-        `${title} — altura inferior`,
-        'Do piso acabado até a borda inferior.'
+        `${title} — altura do piso à base (Y)`,
+        'Do chão (piso acabado, NPA) até a borda inferior do elemento. Use 0 quando encostar no piso.'
       );
       add(
         `${family}_${i}_width`,
         `${title} — largura`,
-        'Largura total ocupada. Identifique o elemento nas notas e na foto.'
+        'Largura horizontal total ocupada pelo elemento. Identifique nas notas e na foto.'
       );
-      add(`${family}_${i}_height`, `${title} — altura`, 'Altura total do elemento.');
+      add(
+        `${family}_${i}_height`,
+        `${title} — altura da peça`,
+        'Altura vertical ocupada pelo próprio elemento (da sua base ao seu topo).'
+      );
       add(
         `${family}_${i}_projection`,
-        `${title} — projeção / abertura`,
-        'Maior avanço para dentro do ambiente, incluindo porta/folha aberta.'
+        `${title} — projeção / avanço (Z)`,
+        family === 'opening'
+          ? 'Maior avanço para dentro do ambiente, incluindo porta/folha aberta (recomendável).'
+          : 'Avanço da peça da parede para dentro do ambiente (Z). Obrigatório para desvio ou recorte.'
       );
     }
   }
@@ -1010,7 +1091,7 @@ export function projectSteps(session, project = null) {
         : `Projeto: ${p.name}. Origem: piso acabado e limite esquerdo do trecho, visto de frente.`,
       toolTip:
         'Use trena ou laser no mesmo referencial. Fotografia é evidência; não substitui leituras de campo. Coordenadas da imagem não viram milímetros.',
-      unit: key === 'electrical_function' ? '' : 'mm',
+      unit: /^electrical_(?:\d+_)?function$/.test(key) ? '' : 'mm',
       station: stationDescriptor(key, measure),
       required,
       countsInProgress: row ? row.countsInProgress !== false : required,
@@ -1036,6 +1117,84 @@ export function allFocusedProjectSteps(session) {
   return state.surveyProjects
     .filter((row) => row.kind !== 'room')
     .flatMap((row) => projectSteps(session, row));
+}
+
+function activeFiniteProjectMm(measures, project, field) {
+  const m = measures?.[projectMeasureId(project, field)];
+  if (!m || m.notApplicable || m.status !== 'ok' || m.needsRecollect) return null;
+  return typeof m.asBuiltMm === 'number' && Number.isFinite(m.asBuiltMm) ? m.asBuiltMm : null;
+}
+
+/**
+ * Elementos posicionados em X/Y do projeto focado ativo (apenas milímetros reais confirmados).
+ * @param {object} session
+ */
+export function listFocusedProjectFrontElements(session) {
+  const p = activeSurveyProject(session);
+  if (!p || p.kind === 'room') return null;
+  const measures = session?.measures || {};
+  const baseboardHeightMm = activeFiniteProjectMm(measures, p, 'baseboard_height');
+  const electricalPoints = [];
+  const elecCount = effectiveElectricalCount(p);
+  for (let i = 1; i <= elecCount; i++) {
+    const keys = electricalFieldKeys(i);
+    const xMm = activeFiniteProjectMm(measures, p, keys.position);
+    const posEntry = measures?.[projectMeasureId(p, keys.position)];
+    const legacyY =
+      i === 1 && typeof posEntry?.stationMm === 'number' && Number.isFinite(posEntry.stationMm)
+        ? posEntry.stationMm
+        : null;
+    const yMm = activeFiniteProjectMm(measures, p, keys.height) ?? legacyY;
+    if (xMm == null || yMm == null) continue;
+    const widthMm = activeFiniteProjectMm(measures, p, keys.plate);
+    const heightMm = activeFiniteProjectMm(measures, p, keys.plateHeight);
+    const fnEntry = measures?.[projectMeasureId(p, keys.function)];
+    const functionLabel =
+      fnEntry?.status === 'ok' &&
+      typeof fnEntry.pointFunction === 'string' &&
+      fnEntry.pointFunction !== 'unidentified'
+        ? fnEntry.pointFunction
+        : null;
+    electricalPoints.push({
+      index: i,
+      label: `P${i}`,
+      xMm,
+      yMm,
+      widthMm,
+      heightMm,
+      functionLabel,
+    });
+  }
+  const openings = [];
+  for (let i = 1; i <= p.openingCount; i++) {
+    const xMm = activeFiniteProjectMm(measures, p, `opening_${i}_x`);
+    const yMm = activeFiniteProjectMm(measures, p, `opening_${i}_y`);
+    const widthMm = activeFiniteProjectMm(measures, p, `opening_${i}_width`);
+    const heightMm = activeFiniteProjectMm(measures, p, `opening_${i}_height`);
+    if (xMm == null || yMm == null || widthMm == null || heightMm == null) continue;
+    if (!(widthMm > 0 && heightMm > 0)) continue;
+    openings.push({ index: i, label: `V${i}`, xMm, yMm, widthMm, heightMm });
+  }
+  const obstacles = [];
+  for (let i = 1; i <= p.obstacleCount; i++) {
+    const xMm = activeFiniteProjectMm(measures, p, `obstacle_${i}_x`);
+    const yMm = activeFiniteProjectMm(measures, p, `obstacle_${i}_y`);
+    const widthMm = activeFiniteProjectMm(measures, p, `obstacle_${i}_width`);
+    const heightMm = activeFiniteProjectMm(measures, p, `obstacle_${i}_height`);
+    const projectionMm = activeFiniteProjectMm(measures, p, `obstacle_${i}_projection`);
+    if (xMm == null || yMm == null || widthMm == null || heightMm == null) continue;
+    if (!(widthMm > 0 && heightMm > 0)) continue;
+    obstacles.push({
+      index: i,
+      label: `Ob${i}`,
+      xMm,
+      yMm,
+      widthMm,
+      heightMm,
+      projectionMm,
+    });
+  }
+  return { baseboardHeightMm, electricalPoints, openings, obstacles };
 }
 
 export function projectReportContext(session) {

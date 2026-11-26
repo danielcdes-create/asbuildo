@@ -623,40 +623,49 @@ test('pontos elétricos afetados são uma coleta que se conclui', () => {
   });
   const steps = projectSteps(s);
   const electrical = steps.filter((step) => /electrical_/.test(step.id));
-  assert.equal(electrical.length, 3);
+  assert.equal(electrical.length, 5);
   const open = evaluateIntervention(activeSurveyProject(s), s.measures);
   assert.equal(open.decisions.electrical_points.resolvedRequirement, 'required');
   assert.equal(open.decisions.electrical_points.blocksConclusion, true);
   assert.equal(open.allowsTechnicalConclusion, false);
-  assert.match(open.scopeQuestion, /posição horizontal e altura/);
+  assert.match(open.scopeQuestion, /posição horizontal \(X\) e altura/);
   const position = steps.find((step) => step.id.endsWith('::electrical_position'));
+  const heightStep = steps.find((step) => step.id.endsWith('::electrical_height'));
   const plate = steps.find((step) => step.id.endsWith('::electrical_plate'));
+  const plateHeight = steps.find((step) => step.id.endsWith('::electrical_plate_height'));
   const fn = steps.find((step) => step.id.endsWith('::electrical_function'));
   assert.equal(position.required, true);
+  assert.equal(heightStep.required, true);
   assert.equal(plate.required, false);
   assert.equal(plate.resolvedRequirement, 'bonus');
+  assert.equal(plateHeight.required, false);
+  assert.equal(plateHeight.resolvedRequirement, 'bonus');
   assert.equal(fn.required, false);
   assert.equal(fn.resolvedRequirement, 'recommended');
-  assert.equal(position.station.axis, 'height');
-  const posStation = stationFieldShown(s, position.id);
-  assert.match(posStation.html, /Altura real desta estação \(mm\) · obrigatório/);
-  assert.match(posStation.html, /id="info-station-mm"/);
-  const noStation = recordTripleMeasure(s, position.id, 420, 420, 420).session;
+  assert.equal(position.station, null);
+  const onlyX = recordTripleMeasure(s, position.id, 420, 420, 420).session;
   assert.equal(
-    evaluateIntervention(activeSurveyProject(noStation), noStation.measures)
-      .allowsTechnicalConclusion,
+    evaluateIntervention(activeSurveyProject(onlyX), onlyX.measures).allowsTechnicalConclusion,
     false
   );
-  s = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
+  // Compatibilidade legada: stationMm gravado na v2.1.4 satisfaz Y do ponto 1
+  const legacyWithStation = recordTripleMeasure(s, position.id, 420, 420, 420, '', undefined, {
     stationMm: 1100,
   }).session;
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(legacyWithStation), legacyWithStation.measures)
+      .allowsTechnicalConclusion,
+    true
+  );
+  // Caminho canônico v2.1.5: X + Y em tripla leitura própria
+  s = recordTripleMeasure(onlyX, heightStep.id, 1100, 1100, 1100).session;
   const posDone = evaluateIntervention(activeSurveyProject(s), s.measures);
   assert.equal(posDone.allowsTechnicalConclusion, true);
   s = recordTripleMeasure(s, plate.id, 0, 0, 0).session;
   s = recordPointFunction(s, fn.id, 'unidentified').session;
   const hydrated = hydrateSession(s);
-  assert.equal(hydrated.measures[position.id].stationMm, 1100);
   assert.equal(hydrated.measures[position.id].asBuiltMm, 420);
+  assert.equal(hydrated.measures[heightStep.id].asBuiltMm, 1100);
   assert.equal(hydrated.measures[plate.id].asBuiltMm, 0);
   assert.equal(hydrated.measures[fn.id].pointFunction, 'unidentified');
   assert.equal(hydrated.measures[fn.id].asBuiltMm, null);

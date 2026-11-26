@@ -60,10 +60,12 @@ import { renderProGuideView } from '../../ui/proGuideView.js';
 import { renderFocusedProWallView } from '../../ui/focusedProWallView.js';
 import {
   activeSurveyProject,
+  adjustFocusedProjectCount,
   applyInterventionPreset,
   beginSurveyProject,
   isRealSurveyProject,
 } from '../../domain/surveyProjects.js';
+import { effectiveElectricalCount } from '../../domain/interventionChecklist.js';
 import {
   walkProSequence,
   isProSequenceItemStepId,
@@ -569,8 +571,24 @@ export function createGuideHandlers(api) {
     // de novo com o stepIndex já correto.
     if (showMenu) $('btn-to-review')?.classList.remove('hidden');
 
+    function onAdjustFocusedCountDom(family, delta) {
+      const prev = getSession();
+      const next = adjustFocusedProjectCount(prev, family, delta);
+      if (next === prev) return;
+      store.setState({ session: next });
+      if (api.persist()?.ok === false) {
+        store.setState({ session: prev });
+        showStorageFailedMsg();
+        return;
+      }
+      api.renderSurveyProjects?.();
+      api.updateAppChrome?.();
+      renderGuidePanel();
+    }
+
     if (showCatalog) {
       setFieldActionBarVisible(false);
+      const activeProj = activeSurveyProject(session);
       renderFreeGuideList({
         $,
         session,
@@ -582,6 +600,13 @@ export function createGuideHandlers(api) {
         listAddable: () => listAddableElements(ensureScope(getSession()).surveyScope),
         onAddElement: onAddElementDom,
         onPresenceYes: onPresenceYesDom,
+        focusedProjectCounts: {
+          supportsElectrical: activeProj.kind === 'niche',
+          electricalCount: effectiveElectricalCount(activeProj),
+          obstacleCount: activeProj.obstacleCount,
+          openingCount: activeProj.openingCount,
+        },
+        onAdjustProjectCount: onAdjustFocusedCountDom,
       });
     } else if (showWall) {
       setFieldActionBarVisible(false);
@@ -606,6 +631,7 @@ export function createGuideHandlers(api) {
           api.updateAppChrome?.();
           renderGuidePanel();
         },
+        onAdjustCount: onAdjustFocusedCountDom,
         onOpenScope: () => openIntakeField('lev-placement'),
       });
     } else if (showRoom) {

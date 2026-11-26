@@ -339,12 +339,41 @@ function recordedMeasure(measures, id, field) {
   return measures[projectMeasureKey(id, field)] ?? measures[`target_${id}_${field}`];
 }
 
-function electricalCollectionRecorded(project, measures) {
+export function effectiveElectricalCount(project) {
+  const ctx = normalizeIntervention(project?.intervention);
+  if (ctx?.electrical !== 'yes') return 0;
+  const raw = Number(project?.electricalCount);
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(12, Math.floor(raw));
+  return 1;
+}
+
+export function electricalFieldKeys(index = 1) {
+  const i = Math.max(1, Math.min(12, Math.floor(Number(index) || 1)));
+  const prefix = i === 1 ? 'electrical' : `electrical_${i}`;
+  return {
+    index: i,
+    position: `${prefix}_position`,
+    height: `${prefix}_height`,
+    function: `${prefix}_function`,
+    plate: `${prefix}_plate`,
+    plateHeight: `${prefix}_plate_height`,
+  };
+}
+
+function electricalCollectionRecorded(project, measures, count = 1) {
   const id = project?.id;
   if (!id || !measures) return false;
-  const position = recordedMeasure(measures, id, 'electrical_position');
-  const height = typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
-  return finiteRecordedMm(position) && height;
+  const total = Math.max(1, Math.min(12, Math.floor(Number(count) || 1)));
+  for (let i = 1; i <= total; i++) {
+    const keys = electricalFieldKeys(i);
+    const position = recordedMeasure(measures, id, keys.position);
+    const heightEntry = recordedMeasure(measures, id, keys.height);
+    const legacyStationY =
+      i === 1 && typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
+    const hasY = finiteRecordedMm(heightEntry) || legacyStationY;
+    if (!finiteRecordedMm(position) || !hasY) return false;
+  }
+  return true;
 }
 
 function checkStale(project, key, measures) {
@@ -550,7 +579,7 @@ export function evaluateIntervention(project, measures = null) {
   }
 
   const electricalReason =
-    'Há pontos afetados: registrar posição horizontal e altura real da estação (função é recomendável; largura do espelho é bônus).';
+    'Há pontos afetados: registrar posição horizontal (X) e altura do piso ao centro (Y) de cada ponto (função é recomendável; largura/altura do espelho são bônus).';
   if (ctx.electrical === 'unknown') {
     decisions.electrical_points = confirm(
       'nt-lev.electrical',
@@ -562,7 +591,8 @@ export function evaluateIntervention(project, measures = null) {
       'Sem pontos elétricos afetados, confirmado.'
     );
   } else {
-    const recorded = electricalCollectionRecorded(project, measures);
+    const elecCount = effectiveElectricalCount(project);
+    const recorded = electricalCollectionRecorded(project, measures, elecCount);
     decisions.electrical_points = decision({
       ruleId: 'nt-lev.electrical',
       catalogRequirement: 'conditional',
@@ -572,21 +602,32 @@ export function evaluateIntervention(project, measures = null) {
       blocksConclusion: !recorded,
       blocksNa: !recorded,
       reason: recorded
-        ? 'Posição horizontal e altura dos pontos afetados registradas.'
+        ? 'Posição horizontal (X) e altura (Y) dos pontos afetados registradas.'
         : electricalReason,
     });
-    decisions.electrical_position = req(
-      'nt-lev.electrical.position',
-      'Posição do ponto: distância horizontal e altura real da estação.'
-    );
-    decisions.electrical_plate = bonus(
-      'nt-lev.electrical.plate',
-      'Espelho do ponto (bônus): largura medida quando o recorte depender do espelho existente. Zero registrado não é ausência.'
-    );
-    decisions.electrical_function = recommended(
-      'nt-lev.electrical.function',
-      'Função conhecida ou não identificada (recomendável para diferenciar energia, TV/dados ou interruptor).'
-    );
+    for (let i = 1; i <= elecCount; i++) {
+      const keys = electricalFieldKeys(i);
+      decisions[keys.position] = req(
+        'nt-lev.electrical.position',
+        'Posição horizontal (X) do ponto: distância do limite esquerdo até o centro.'
+      );
+      decisions[keys.height] = req(
+        'nt-lev.electrical.height',
+        'Altura vertical (Y) do ponto: distância do chão (piso acabado) até o centro.'
+      );
+      decisions[keys.plate] = bonus(
+        'nt-lev.electrical.plate',
+        'Largura do espelho (bônus): medida quando o recorte depender do espelho existente. Zero registrado não é ausência.'
+      );
+      decisions[keys.plateHeight] = bonus(
+        'nt-lev.electrical.plate_height',
+        'Altura do espelho (bônus): medida quando o recorte depender do espelho existente.'
+      );
+      decisions[keys.function] = recommended(
+        'nt-lev.electrical.function',
+        'Função conhecida ou não identificada (recomendável para diferenciar energia, TV/dados, passa-cabo ou interruptor).'
+      );
+    }
   }
 
   for (const [key, row] of Object.entries(decisions)) {

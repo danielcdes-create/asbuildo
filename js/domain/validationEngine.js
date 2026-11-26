@@ -156,7 +156,8 @@ export function geometricRoleForMeasureId(measureId) {
   if (
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
-    /obstacle_.*(?:width|depth|x|y)/.test(id) ||
+    /obstacle_.*(?:width|height|depth|projection|x|y)/.test(id) ||
+    /electrical_(?:\d+_)?plate(?:_height)?$/.test(id) ||
     /pipe_pt_[1-3]_(?:width|depth)$/.test(id) ||
     /(?:pipe|trap|bowl|support)_(?:width|depth)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
@@ -186,6 +187,7 @@ export function geometricRoleForMeasureId(measureId) {
     return 'obstacle_extent';
   if (
     /(?:outlet|switch)_.*height/.test(id) ||
+    /electrical_(?:\d+_)?(?:position|height)$/.test(id) ||
     /_plumb/.test(id) ||
     /delta_x$/.test(id) ||
     /hostWall/.test(id)

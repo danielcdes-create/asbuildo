@@ -444,6 +444,16 @@ export function renderGuideStage(ctx) {
 
   const existing = session.measures[step.id];
   if (isMeasure) {
+    const isElectricalFunction = /(?:^|::|_)electrical_(?:\d+_)?function$/.test(step.id);
+    const readingsWrap = $('r1')?.closest?.('.readings') || null;
+    const readingsHeader = $('info-readings')?.previousElementSibling || null;
+    const laserDetails = $('laser-reference')?.closest?.('.laser-remote-capabilities') || null;
+    readingsWrap?.classList.toggle('hidden', isElectricalFunction);
+    readingsHeader?.classList.toggle('hidden', isElectricalFunction);
+    $('readings-unit-label')?.classList.toggle('hidden', isElectricalFunction);
+    $('reading-tools')?.classList.toggle('hidden', isElectricalFunction);
+    laserDetails?.classList.toggle('hidden', isElectricalFunction);
+    $('instrument-row')?.classList.toggle('hidden', isElectricalFunction);
     const role = getMeasureRole(step.id);
     const unit = s.unit;
     const customWrap = $('custom-label-wrap');
@@ -622,11 +632,12 @@ export function renderGuideStage(ctx) {
       allowNegative: allowsSignedMeasure(step.id),
     });
     if (
-      existing &&
-      existing.reading1 != null &&
-      existing.reading2 != null &&
-      existing.reading3 != null &&
-      !$('final-box')?.classList.contains('hidden')
+      isElectricalFunction ||
+      (existing &&
+        existing.reading1 != null &&
+        existing.reading2 != null &&
+        existing.reading3 != null &&
+        !$('final-box')?.classList.contains('hidden'))
     ) {
       $('live-measure-preview')?.classList.add('hidden');
     }
@@ -853,22 +864,33 @@ export function renderMeasureTradeExtras($, session, step, existing) {
       `<div class="label-with-info"><label for="station-mm">${escapeAttr(label)}</label>${stationTip.btn}</div>${stationTip.panel}<input id="station-mm" type="text" inputmode="decimal" autocomplete="off" placeholder="${escapeAttr(placeholder)}" value="${escapeAttr(shown)}" />`
     );
   }
-  if (/::electrical_function$|_electrical_function$/.test(id)) {
+  if (/(?:^|::|_)electrical_(?:\d+_)?function$/.test(id)) {
     const cur = existing?.pointFunction || '';
     const known = cur && cur !== 'unidentified';
     const fnTip = infoTipPair(
       'info-point-function',
       'Ajuda: Função do ponto',
-      'A função não é uma cota em milímetros. Não identificada é um registro válido.'
+      'A função não é uma cota em milímetros. Escolha um atalho rápido abaixo ou escreva o serviço. Não identificada é um registro válido.'
     );
+    const quickOptions = [
+      ['Tomada elétrica', 'Tomada elétrica'],
+      ['Antena / TV', 'Antena / TV'],
+      ['Rede / dados', 'Rede / dados'],
+      ['Passa-cabos', 'Passa-cabos'],
+      ['Interruptor', 'Interruptor'],
+      ['unidentified', 'Não identificada'],
+    ];
     bits.push(`<div class="label-with-info"><label for="point-function">Função do ponto</label>${fnTip.btn}</div>${fnTip.panel}
+      <div class="preset-chip-grid" role="group" aria-label="Atalhos de função do ponto">
+        ${quickOptions.map(([val, text]) => `<button type="button" class="secondary preset-chip-btn" data-point-fn-preset="${escapeAttr(val)}">${escapeAttr(text)}</button>`).join('')}
+      </div>
       <select id="point-function">
         <option value="">Ainda não registrada</option>
         <option value="unidentified"${cur === 'unidentified' ? ' selected' : ''}>Não identificada</option>
         <option value="known"${known ? ' selected' : ''}>Conhecida</option>
       </select>
       <label for="point-function-label">Nome da função conhecida</label>
-      <input id="point-function-label" type="text" value="${known ? escapeAttr(cur) : ''}" />`);
+      <input id="point-function-label" type="text" placeholder="Ex.: Tomada dupla 10A, Coaxial TV, RJ45…" value="${known ? escapeAttr(cur) : ''}" />`);
   }
   if (/^wall_\d+_length$/.test(id) || /^pro_wall_\d+_length$/.test(id)) {
     const cur = existing?.planeKind || '';
@@ -888,6 +910,22 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   }
   host.classList.remove('hidden');
   host.innerHTML = bits.join('');
+  if (typeof host.querySelectorAll === 'function') {
+    host.querySelectorAll('[data-point-fn-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.getAttribute('data-point-fn-preset') || '';
+        const sel = /** @type {HTMLSelectElement|null} */ ($('point-function'));
+        const inp = /** @type {HTMLInputElement|null} */ ($('point-function-label'));
+        if (preset === 'unidentified') {
+          if (sel) sel.value = 'unidentified';
+          if (inp) inp.value = '';
+        } else if (preset) {
+          if (sel) sel.value = 'known';
+          if (inp) inp.value = preset;
+        }
+      });
+    });
+  }
 }
 
 /**

@@ -107,6 +107,8 @@ const PREP_SECTIONS = new Set(['Segurança', 'Preparação']);
  * @property {boolean} [proMode]
  * @property {(countKey: string) => void} [onDismissCountKey]
  * @property {(kind: string, stepId: string) => void} [onPresenceYes]
+ * @property {{ supportsElectrical?: boolean, electricalCount: number, obstacleCount: number, openingCount: number }|null} [focusedProjectCounts]
+ * @property {(family: 'electrical'|'obstacle'|'opening', delta: number) => void} [onAdjustProjectCount]
  */
 
 /**
@@ -223,6 +225,7 @@ export function renderFreeGuideList(ctx) {
     presenceHtml +
     (prerequisitesHost ? '' : prerequisitesHtml) +
     (showCatalogMeasures ? sectionsHtml + recommendedHtml + bonusHtml + dispensedHtml : '') +
+    renderFocusedCountsPanel(ctx) +
     renderAddElementPanel(ctx, escapeHtml);
 
   const rowHosts = prerequisitesHost ? [prerequisitesHost, host] : [host];
@@ -242,6 +245,19 @@ export function renderFreeGuideList(ctx) {
       });
     })
   );
+
+  if (typeof ctx.onAdjustProjectCount === 'function') {
+    const onAdjust = ctx.onAdjustProjectCount;
+    host.querySelectorAll('[data-focused-project-count]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const family = /** @type {'electrical'|'obstacle'|'opening'|null} */ (
+          el.getAttribute('data-focused-project-count')
+        );
+        const delta = Number(el.getAttribute('data-focused-project-delta')) || 0;
+        if (family && delta) onAdjust(family, delta);
+      });
+    });
+  }
 
   if (typeof ctx.onAddElement === 'function') {
     const onAddElement = ctx.onAddElement;
@@ -353,6 +369,42 @@ export function renderPresencePanel(sections, escapeHtml, session, measureSteps 
  * @param {(s: string) => string} escapeHtml
  * @returns {string}
  */
+function renderFocusedCountsPanel(ctx) {
+  const counts = ctx.focusedProjectCounts;
+  if (!counts || typeof ctx.onAdjustProjectCount !== 'function') return '';
+  const buttons = [];
+  if (counts.supportsElectrical) {
+    buttons.push(
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="1">${counts.electricalCount === 0 ? '+ Ponto elétrico' : '+ Mais 1 ponto elétrico'}</button>`
+    );
+    if (counts.electricalCount > 0) {
+      buttons.push(
+        `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="electrical" data-focused-project-delta="-1">− Ponto elétrico (${counts.electricalCount})</button>`
+      );
+    }
+  }
+  buttons.push(
+    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="1">+ Obstáculo</button>`
+  );
+  if (counts.obstacleCount > 0) {
+    buttons.push(
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="obstacle" data-focused-project-delta="-1">− Obstáculo (${counts.obstacleCount})</button>`
+    );
+  }
+  buttons.push(
+    `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="1">+ Porta / janela</button>`
+  );
+  if (counts.openingCount > 0) {
+    buttons.push(
+      `<button type="button" class="secondary preset-chip-btn" data-focused-project-count="opening" data-focused-project-delta="-1">− Porta / janela (${counts.openingCount})</button>`
+    );
+  }
+  return `<details class="free-guide-add" open>
+    <summary>+ Obstáculos, vãos ou pontos neste projeto</summary>
+    <div class="preset-chip-grid" style="margin-top:0.5rem">${buttons.join('')}</div>
+  </details>`;
+}
+
 function renderAddElementPanel(ctx, escapeHtml) {
   if (typeof ctx.listAddable !== 'function') return '';
   const items = ctx.listAddable();

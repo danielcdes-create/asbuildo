@@ -1,28 +1,42 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession, recordTripleMeasure, setGuideViewMode } from '../js/domain/session.js';
+import {
+  createSession,
+  hydrateSession,
+  recordTripleMeasure,
+  setGuideViewMode,
+} from '../js/domain/session.js';
 import {
   activeSurveyProject,
   addSurveyProject,
+  adjustFocusedProjectCount,
   applyIntervention,
   applyInterventionPreset,
   INTERVENTION_PRESETS,
+  listFocusedProjectFrontElements,
   projectFieldTier,
   projectSteps,
   updateSurveyProject,
 } from '../js/domain/surveyProjects.js';
-import { collectionPresentation, stepCollectionTier } from '../js/domain/interventionChecklist.js';
-import { measureProgressForSession } from '../js/app/sessionHelpers.js';
+import {
+  collectionPresentation,
+  evaluateIntervention,
+  stepCollectionTier,
+} from '../js/domain/interventionChecklist.js';
+import { measureProgressForSession, stepsForSession } from '../js/app/sessionHelpers.js';
 import { formatGuideProgress } from '../js/domain/i18n.js';
 import { focusedProWallHtml } from '../js/ui/focusedProWallView.js';
 import { addProWall, stepsFromProSequence } from '../js/domain/proSequence.js';
 import { createAppStore } from '../js/app/store.js';
 import { createProSequenceController } from '../js/app/controllers/proSequenceController.js';
+import { createGuideMeasuresController } from '../js/app/controllers/guideMeasuresController.js';
+import { generateCatalogWallElevationSvg } from '../js/domain/proElevationView.js';
+import { getMeasureRole } from '../js/domain/dimensions.js';
 
 const escapeHtml = (value) =>
   String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 
-test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas úteis e posição elétrica', () => {
+test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas úteis e coordenadas X/Y elétricas', () => {
   let s = addSurveyProject(createSession({ profileId: 'living' }), {
     name: 'Painel TV Suíte',
     kind: 'wall',
@@ -31,7 +45,7 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
   const steps = projectSteps(s);
   const byField = (suffix) => steps.find((step) => step.id.endsWith(`::${suffix}`));
 
-  // Obrigatórias: 2 larguras + 2 alturas + posição elétrica (X + estação Y) = 5 pontos
+  // Obrigatórias: 2 larguras + 2 alturas + posição elétrica (X) + altura elétrica (Y) = 6 pontos
   const requiredKeys = steps.filter((step) => step.required).map((step) => step.id.split('::')[1]);
   assert.deepEqual(requiredKeys, [
     'width_1',
@@ -39,6 +53,7 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
     'height_1',
     'height_2',
     'electrical_position',
+    'electrical_height',
   ]);
 
   // Recomendadas: função elétrica, diagonais, prumo, regularidade e espaço à frente
@@ -54,8 +69,15 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
     assert.equal(collectionPresentation(byField(key), 'missing').label, 'Recomendável', key);
   }
 
-  // Bônus / Extras: 3ª estação, largura do espelho elétrico e grade 3×3
-  for (const key of ['width_3', 'height_3', 'electrical_plate', 'flatness_1', 'flatness_9']) {
+  // Bônus / Extras: 3ª estação, largura e altura do espelho elétrico e grade 3×3
+  for (const key of [
+    'width_3',
+    'height_3',
+    'electrical_plate',
+    'electrical_plate_height',
+    'flatness_1',
+    'flatness_9',
+  ]) {
     assert.equal(stepCollectionTier(byField(key)), 'bonus', key);
     assert.equal(collectionPresentation(byField(key), 'missing').label, 'Bônus', key);
   }
@@ -85,14 +107,14 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
 
   const progress = measureProgressForSession(s);
   assert.equal(progress.measured, 4);
-  assert.equal(progress.total, 5);
+  assert.equal(progress.total, 6);
   assert.equal(progress.extraDone, 2);
   assert.equal(progress.projectObjective, 'Parede ou trecho');
 
   const labelPt = formatGuideProgress(progress, 'pt-BR');
-  assert.equal(labelPt, 'Concluídos 4 de 5 · +2 rec./bônus · projeto Parede ou trecho');
+  assert.equal(labelPt, 'Concluídos 4 de 6 · +2 rec./bônus · projeto Parede ou trecho');
   const labelEn = formatGuideProgress(progress, 'en-US');
-  assert.equal(labelEn, 'Completed 4 of 5 · +2 rec./bonus · project Wall or section');
+  assert.equal(labelEn, 'Completed 4 of 6 · +2 rec./bonus · project Wall or section');
 
   const html = focusedProWallHtml({
     session: s,
@@ -102,14 +124,16 @@ test('Painel TV Suíte (revestimento MDF + TV): só exige larguras/alturas útei
     onOpenMeasure() {},
     onReview() {},
   });
-  assert.match(html, /4 de 5 obrigatórias concluídas · \+2 recomendadas\/bônus/);
+  assert.match(html, /4 de 6 obrigatórias concluídas · \+2 recomendadas\/bônus/);
   assert.match(html, /data-focused-wall-preset="tv_panel"/);
+  assert.match(html, /data-focused-wall-count="electrical"/);
+  assert.match(html, /data-focused-wall-count="obstacle"/);
 
-  // Trocar preset para painel piso-teto (cobrindo rodapé) preserva milímetros e ativa rodapé (7 obrigatórias)
+  // Trocar preset para painel piso-teto (cobrindo rodapé) preserva milímetros e ativa rodapé (8 obrigatórias)
   const floorPanel = applyInterventionPreset(s, 'tv_panel_baseboard');
   assert.equal(floorPanel.measures[byField('width_1').id].asBuiltMm, 2420);
   assert.equal(floorPanel.measures[byField('height_3').id].asBuiltMm, 2531);
-  assert.equal(projectSteps(floorPanel).filter((step) => step.required).length, 7);
+  assert.equal(projectSteps(floorPanel).filter((step) => step.required).length, 8);
 });
 
 test('presets cobrem colagem direta, armário no piso e nicho embutido com regras coerentes', () => {
@@ -241,4 +265,121 @@ test('Modo Profissional: cantos inferiores do rebaixo são bônus (required: fal
     true
   );
   assert.equal(panelSteps.find((st) => st.id === 'pro_electrical_panel_1_width')?.required, true);
+});
+
+test('múltiplos pontos elétricos (X + Y) e obstáculos preservam leituras v2.1.4 e desenham vista frontal', () => {
+  // Simula o cenário real de campo da v2.1.4 (510 mm em electrical_position, 75 mm em electrical_plate, rodapé 70/12 mm)
+  let s = addSurveyProject(createSession({ profileId: 'living' }), {
+    name: 'Painel TV Suíte',
+    kind: 'wall',
+  });
+  s = applyInterventionPreset(s, 'tv_panel_baseboard');
+  const findStep = (session, suffix) =>
+    projectSteps(session).find((step) => step.id.endsWith(`::${suffix}`));
+
+  for (const [key, mm] of [
+    ['width_1', 2420],
+    ['width_2', 2425],
+    ['height_1', 2547],
+    ['height_2', 2540],
+    ['baseboard_height', 70],
+    ['baseboard_depth', 12],
+    ['electrical_position', 510],
+    ['electrical_plate', 75],
+  ]) {
+    s = recordTripleMeasure(s, findStep(s, key).id, mm, mm, mm).session;
+  }
+  s = hydrateSession(s);
+  assert.equal(s.measures[findStep(s, 'electrical_position').id].asBuiltMm, 510);
+  assert.equal(s.measures[findStep(s, 'electrical_plate').id].asBuiltMm, 75);
+
+  // Adiciona o 2º ponto elétrico (foto real com 2 espelhos lado a lado) sem perder os 510 mm / 75 mm do 1º
+  s = adjustFocusedProjectCount(s, 'electrical', 1);
+  assert.equal(activeSurveyProject(s).electricalCount, 2);
+  assert.equal(s.measures[findStep(s, 'electrical_position').id].asBuiltMm, 510);
+  assert.ok(findStep(s, 'electrical_2_position'));
+  assert.ok(findStep(s, 'electrical_2_height'));
+  assert.equal(findStep(s, 'electrical_2_function').unit, '');
+
+  // Papéis de eixo explícitos (X, Y a partir do NPA, Z)
+  assert.equal(getMeasureRole(findStep(s, 'electrical_2_position').id).axis, 'X');
+  assert.deepEqual(
+    {
+      axis: getMeasureRole(findStep(s, 'electrical_height').id).axis,
+      fromNPA: getMeasureRole(findStep(s, 'electrical_height').id).fromNPA,
+    },
+    { axis: 'Y', fromNPA: true }
+  );
+
+  // Enquanto faltam Y1, X2 e Y2, a conclusão técnica permanece pendente
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(s), s.measures).blocksConclusion,
+    undefined
+  );
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(s), s.measures).allowsTechnicalConclusion,
+    false
+  );
+
+  // Registra Y do ponto 1 (300 mm) e X/Y do ponto 2 (820 mm / 300 mm)
+  s = recordTripleMeasure(s, findStep(s, 'electrical_height').id, 300, 300, 300).session;
+  s = recordTripleMeasure(s, findStep(s, 'electrical_2_position').id, 820, 820, 820).session;
+  s = recordTripleMeasure(s, findStep(s, 'electrical_2_height').id, 300, 300, 300).session;
+  assert.equal(
+    evaluateIntervention(activeSurveyProject(s), s.measures).allowsTechnicalConclusion,
+    true
+  );
+
+  // Grava função do 2º ponto pelo controller sem precisar de leituras em mm
+  const fn2Step = findStep(s, 'electrical_2_function');
+  s = { ...s, stage: 'guided_measure', currentStepId: fn2Step.id };
+  const fnIndex = stepsForSession(s).findIndex((st) => st.id === fn2Step.id);
+  const store = createAppStore({ session: s, stepIndex: fnIndex });
+  const dom = {
+    'guide-step-view': { dataset: { sessionId: s.id, measureId: fn2Step.id } },
+    'point-function': { value: 'known' },
+    'point-function-label': { value: 'Antena / TV' },
+    'measure-notes': { value: '' },
+  };
+  const ctrl = createGuideMeasuresController(store, {
+    persist: () => ({ ok: true }),
+    $: (id) => dom[id] ?? null,
+  });
+  const savedFn = ctrl.onSaveMeasure();
+  assert.equal(savedFn.ok, true);
+  s = store.getState().session;
+  assert.equal(s.measures[fn2Step.id].pointFunction, 'Antena / TV');
+
+  // Adiciona 1 obstáculo na parede (ex.: split/caixa de passagem), coleta X/Y/W/H/Z e confere preservação ao ocultar
+  s = adjustFocusedProjectCount(s, 'obstacle', 1);
+  assert.equal(activeSurveyProject(s).obstacleCount, 1);
+  assert.equal(getMeasureRole(findStep(s, 'obstacle_1_y').id).fromNPA, true);
+  assert.equal(getMeasureRole(findStep(s, 'obstacle_1_projection').id).axis, 'Z');
+  for (const [key, mm] of [
+    ['obstacle_1_x', 1500],
+    ['obstacle_1_y', 2100],
+    ['obstacle_1_width', 800],
+    ['obstacle_1_height', 280],
+    ['obstacle_1_projection', 210],
+  ]) {
+    s = recordTripleMeasure(s, findStep(s, key).id, mm, mm, mm).session;
+  }
+
+  const frontElements = listFocusedProjectFrontElements(s);
+  assert.equal(frontElements.baseboardHeightMm, 70);
+  assert.equal(frontElements.electricalPoints.length, 2);
+  assert.equal(frontElements.obstacles.length, 1);
+  const svg = generateCatalogWallElevationSvg({ n: 1, mm: 2420, label: 'Painel TV Suíte' }, 2540, {
+    elements: frontElements,
+  });
+  assert.match(svg, /data-front-baseboard="1"/);
+  assert.match(svg, /data-front-electrical="1"/);
+  assert.match(svg, /data-front-electrical="2"/);
+  assert.match(svg, /data-front-obstacle="1"/);
+
+  // Ocultar o obstáculo não apaga os milímetros já coletados
+  const obsXId = findStep(s, 'obstacle_1_x').id;
+  const hiddenObs = adjustFocusedProjectCount(s, 'obstacle', -1);
+  assert.equal(activeSurveyProject(hiddenObs).obstacleCount, 0);
+  assert.equal(hiddenObs.measures[obsXId].asBuiltMm, 1500);
 });

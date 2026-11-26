@@ -21,6 +21,7 @@ import {
   INTERVENTION_PRESETS,
 } from '../../domain/surveyProjects.js';
 import {
+  effectiveElectricalCount,
   evaluateIntervention,
   normalizeIntervention,
   scopeControlsToIntervention,
@@ -326,6 +327,7 @@ export function createSurveyProjectUi(api) {
           ? `<div class="label-with-info"><span class="field-group-label">${tr('Vãos e obstáculos no trecho')}</span>${openingsHelp.btn}</div>${openingsHelp.panel}<div class="survey-project-grid">
         ${countStepper('survey-project-openings', tr('Portas / janelas no trecho'), p.openingCount)}
         ${countStepper('survey-project-obstacles', tr('Obstáculos no trecho'), p.obstacleCount)}
+        ${['wall', 'niche'].includes(p.kind) ? countStepper('survey-project-electrical', tr('Pontos elétricos / dados no trecho'), effectiveElectricalCount(p)) : ''}
       </div>`
           : ''
       }
@@ -494,6 +496,7 @@ export function createSurveyProjectUi(api) {
       ['mounting', 'mounting'],
       ['openings', 'openingCount'],
       ['obstacles', 'obstacleCount'],
+      ['electrical', 'electricalCount'],
     ]) {
       const el = $(`survey-project-${id}`);
       if (el) {
@@ -509,7 +512,13 @@ export function createSurveyProjectUi(api) {
         el.onchange = () => {
           const hadPending = inputTimers.has(key);
           flushDeferredChrome();
-          if (!hadPending) patch({ [key]: el.value }, el.id);
+          if (!hadPending) {
+            if (key === 'electricalCount') {
+              commit(updateSurveyProject(getSession(), { electricalCount: el.value }), el.id);
+              return;
+            }
+            patch({ [key]: el.value }, el.id);
+          }
         };
         if (['name', 'notes'].includes(key)) {
           el.onblur = () => {

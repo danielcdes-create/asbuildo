@@ -165,6 +165,11 @@ const en = {
   'Embutido em vão / nicho': 'Built-in niche / cavity unit',
   'Móvel dentro de cavidade existente (exige profundidades de fundo e prumo).':
     'Unit inside an existing wall cavity (requires back depths and plumb).',
+  'Pontos elétricos / dados no trecho': 'Electrical / data points in this section',
+  'Há pontos afetados: registrar posição horizontal (X) e altura do piso ao centro (Y) de cada ponto (função é recomendável; largura/altura do espelho são bônus).':
+    'Affected points present: record horizontal position (X) and floor-to-center height (Y) for each point (function is recommended; plate width/height are bonus).',
+  'Posição horizontal (X) e altura (Y) dos pontos afetados registradas.':
+    'Horizontal position (X) and height (Y) of affected points recorded.',
 };
 export function surveyProjectText(text, locale) {
   return locale === 'en-US' ? (en[text] ?? text) : text;
