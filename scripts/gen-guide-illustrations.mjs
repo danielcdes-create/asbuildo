@@ -120,17 +120,29 @@ const illustrations = {
     ${label(490, 125, 'ângulo 3', { size: 13, fill: MUTED })}
     <rect x="200" y="200" width="240" height="110" rx="10" fill="${FILL}" stroke="${ACCENT}" stroke-width="2"/>
     ${label(320, 250, 'croqui no papel', { size: 14 })}
-    ${label(320, 275, 'parede A, B, C…', { size: 12, fill: MUTED })}
+    ${label(320, 275, 'Parede 1, 2, 3…', { size: 15 })}
   `),
 
   setup_datum: svg(`
-    ${label(320, 36, 'Ponto de origem (datum)', { size: 18 })}
-    <rect x="100" y="80" width="420" height="220" fill="none" stroke="${STROKE}" stroke-width="6"/>
-    <circle cx="120" cy="280" r="14" fill="${ACCENT2}"/>
-    ${label(120, 310, 'ORIGEM', { fill: ACCENT2, size: 13 })}
-    ${dimH(120, 480, 200, 'medir a partir daqui')}
-    ${tapeDevice(140, 100)}
-    <line x1="176" y1="111" x2="480" y2="111" stroke="${ACCENT2}" stroke-width="2" stroke-dasharray="6 4"/>
+    ${label(163, 54, 'Percurso em planta', { size: 20 })}
+    ${label(474, 54, 'Parede vista pelo interior', { size: 20 })}
+    <path d="M164 263 H281 V94 H44 V263 H120" fill="none" stroke="${STROKE}" stroke-width="5"/>
+    <path d="M185 245 H261 V114 H64 V239 H104" fill="none" stroke="${ACCENT2}" stroke-width="3"/>
+    <path d="M261 149 L254 162 H268 Z M149 114 L162 107 V121 Z M64 195 L57 182 H71 Z" fill="${ACCENT2}"/>
+    <circle cx="164" cy="263" r="7" fill="${ACCENT2}"/>
+    ${label(142, 303, 'Entrada / início', { size: 17 })}
+    ${label(163, 334, 'Sentido anti-horário', { size: 15, fill: ACCENT2 })}
+    <path d="M362 263 V94 H586 V263 Z" fill="${FILL}" stroke="${STROKE}" stroke-width="4"/>
+    <path d="M362 128 V263 H548" fill="none" stroke="${ACCENT}" stroke-width="4"/>
+    <path d="M362 121 L355 136 H369 Z M554 263 L539 256 V270 Z" fill="${ACCENT}"/>
+    <circle cx="362" cy="263" r="8" fill="${ACCENT}"/>
+    ${label(573, 269, 'X', { size: 17, fill: ACCENT })}
+    ${label(379, 126, 'Y', { size: 17, fill: ACCENT })}
+    <circle cx="409" cy="225" r="10" fill="none" stroke="${ACCENT}" stroke-width="2"/>
+    <circle cx="409" cy="225" r="3" fill="${ACCENT}"/>
+    ${label(424, 230, 'Z em sua direção', { size: 15, anchor: 'start', fill: ACCENT })}
+    ${label(474, 303, 'Zero local no canto esquerdo', { size: 17 })}
+    ${label(474, 334, 'Y = 0 no piso acabado', { size: 15, fill: ACCENT })}
   `),
 
   // —— walls ——
@@ -206,18 +218,28 @@ const illustrations = {
 
   // —— ceiling ——
   ceiling_plan: svg(`
-    ${label(320, 32, 'Onde medir o pé-direito', { size: 17 })}
-    <rect x="100" y="60" width="440" height="240" fill="none" stroke="${STROKE}" stroke-width="5"/>
-    ${['M120,80', 'M520,80', 'M120,280', 'M520,280', 'M320,180', 'M400,200']
-      .map((p, i) => {
-        const [x, y] = p.slice(1).split(',').map(Number);
-        return `<circle cx="${x}" cy="${y}" r="10" fill="${i < 4 ? ACCENT : ACCENT2}"/>`;
-      })
+    ${label(320, 32, 'Onde medir o pé-direito', { size: 21 })}
+    <rect x="94" y="58" width="452" height="232" fill="none" stroke="${STROKE}" stroke-width="5"/>
+    ${[
+      [112, 76],
+      [528, 76],
+      [528, 272],
+      [112, 272],
+      [320, 76],
+      [528, 174],
+      [320, 272],
+      [112, 174],
+      [320, 174],
+      [473, 216],
+    ]
+      .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7" fill="${ACCENT}"/>`)
       .join('')}
-    ${label(120, 100, 'cantos', { size: 11, fill: MUTED })}
-    ${label(320, 200, 'centro', { size: 11, fill: ACCENT2 })}
-    ${label(420, 220, 'pilar', { size: 11, fill: ACCENT2 })}
-    ${label(320, 330, 'A cada 1–1,5 m na parede · densificar se desnível', { size: 12, fill: MUTED })}
+    <rect x="485" y="221" width="35" height="34" fill="${drawingColor('structure')}22" stroke="${drawingColor('structure')}" stroke-width="3"/>
+    ${label(145, 97, 'Canto', { size: 17 })}
+    ${label(320, 103, 'Meio da parede', { size: 17 })}
+    ${label(320, 199, 'Centro', { size: 17 })}
+    ${label(462, 199, 'Junto ao pilar', { size: 17 })}
+    ${label(320, 328, 'Repita em cada canto e meio de parede', { size: 18 })}
   `),
 
   ceiling_height: svg(`
@@ -236,8 +258,9 @@ const illustrations = {
     ${label(320, 36, 'Inclinação do teto (Δh / L)', { size: 17 })}
     <line x1="80" y1="280" x2="560" y2="280" stroke="${drawingColor('floor')}" stroke-width="4"/>
     <line x1="80" y1="120" x2="560" y2="180" stroke="${drawingColor('ceiling')}" stroke-width="5"/>
-    ${dimV(120, 120, 280, 'h1')}
-    ${dimV(500, 180, 280, 'h2')}
+    <path d="M120 280 V310 M500 280 V310" fill="none" stroke="${ACCENT}" stroke-dasharray="4 4"/>
+    ${dimV(120, 125, 280, 'h1')}
+    ${dimV(500, 172.5, 280, 'h2')}
     ${dimH(120, 500, 310, 'L no piso')}
     ${label(320, 90, 'Δh = |h1 − h2|  →  i% = (Δh/L)×100', { size: 13, fill: ACCENT })}
   `),
@@ -449,12 +472,14 @@ const illustrations = {
   `),
 
   esquadro: svg(`
-    ${label(320, 36, 'Conferir esquadro e consistência', { size: 17 })}
-    <rect x="140" y="80" width="360" height="200" fill="none" stroke="${STROKE}" stroke-width="5"/>
-    <line x1="140" y1="80" x2="500" y2="280" stroke="${ACCENT}" stroke-width="2" stroke-dasharray="8 5"/>
-    <line x1="500" y1="80" x2="140" y2="280" stroke="${ACCENT2}" stroke-width="2" stroke-dasharray="8 5"/>
-    ${label(320, 170, 'D1 ≈ D2?', { size: 16, fill: TEXT })}
-    ${label(320, 320, 'Diagonais parecidas = ambiente “no esquadro”', { size: 13, fill: MUTED })}
+    ${label(320, 36, 'Conferir diagonais e lados', { size: 21 })}
+    <path d="M106 85 H534 L472 256 H168 Z" fill="none" stroke="${STROKE}" stroke-width="5"/>
+    <line x1="168" y1="256" x2="534" y2="85" stroke="${ACCENT}" stroke-width="3"/>
+    <line x1="472" y1="256" x2="106" y2="85" stroke="${ACCENT2}" stroke-width="3"/>
+    ${label(399, 126, 'D1', { size: 17, fill: ACCENT })}
+    ${label(241, 126, 'D2', { size: 17, fill: ACCENT2 })}
+    ${label(320, 296, 'Até um trapézio pode ter diagonais iguais.', { size: 18 })}
+    ${label(320, 328, 'Confira também lados e ângulos dos cantos.', { size: 17 })}
   `),
 
   generic_note: svg(`

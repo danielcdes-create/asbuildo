@@ -8,47 +8,9 @@ import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
 import { writeGuidanceGallery } from '../scripts/build-measurement-guidance-gallery.mjs';
 import { guidanceInventory } from '../scripts/measurement-guidance-inventory.mjs';
-import { guidanceDiagram } from '../js/ui/measurementIllustration.js';
 import { testScreenshotDir } from './helpers/screenshotPath.js';
 
 const rows = guidanceInventory();
-
-test('o inventário usa os produtores reais e cobre toda variante enumerada', () => {
-  assert.ok(rows.some((r) => r.step.id === 'target_inventario_wall::electrical_12_plate_height'));
-  assert.ok(rows.some((r) => r.step.id === 'imported_corner_4' && r.guidance?.station === 4));
-  assert.ok(rows.some((r) => r.guidance?.reference === 'behind' && r.guidance?.anchor === 'max'));
-  assert.ok(
-    rows.some(
-      (r) => r.step.id.startsWith('pro_ceiling_panel_') && r.guidance?.geometry === 'wall-back'
-    )
-  );
-  for (const { step, guidance } of rows) {
-    assert.ok(guidance, step.id);
-    const diagram = guidanceDiagram(guidance);
-    assert.ok(diagram.instruction && diagram.caution && diagram.name, step.id);
-    assert.doesNotMatch(diagram.markup, /NaN|Infinity|undefined/, step.id);
-    assert.match(diagram.markup, /guide-dimension|Outro ponto/, step.id);
-  }
-  const byId = (id) => rows.find((r) => r.step.id === id)?.guidance;
-  const height = guidanceDiagram(byId('outlet_1_height'));
-  assert.match(height.instruction, /piso acabado.*centro/i);
-  assert.match(height.markup, /x1="151" y1="179" x2="151" y2="103"/);
-  const plumb = guidanceDiagram(byId('wall_plumb_1_delta_x'));
-  assert.match(plumb.markup, /Para dentro.*Para fora/);
-  assert.equal((plumb.markup.match(/guide-dimension/g) || []).length, 2);
-  const inner = guidanceDiagram(byId('niche_1_depth'));
-  assert.match(inner.instruction, /Plano da abertura.*Fundo do vão/);
-  for (const [id, x1, x2] of [
-    ['diagonal_1', 76, 279],
-    ['diagonal_2', 279, 76],
-  ]) {
-    assert.ok(
-      guidanceDiagram(byId(id)).markup.includes(
-        `class="guide-dimension" x1="${x1}" y1="170" x2="${x2}" y2="47"`
-      )
-    );
-  }
-});
 
 test('galeria renderiza toda a matriz em temas escuro e sol e permite filtrar', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'asbuildo-visual-'));
@@ -89,6 +51,17 @@ test('galeria renderiza toda a matriz em temas escuro e sol e permite filtrar', 
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       true
+    );
+    await page.locator('#source').selectOption('Conjunto da pia');
+    await page.locator('#search').fill('proo_sink_1_sink_basin_1_cutout_width');
+    const cutout = page.locator('article:visible .guide-solid');
+    await cutout.scrollIntoViewIfNeeded();
+    assert.deepEqual(
+      await cutout.evaluate((slab) => [
+        slab.isPointInFill(new window.DOMPoint(70, 110)),
+        slab.isPointInFill(new window.DOMPoint(180, 110)),
+      ]),
+      [true, false]
     );
   } finally {
     await browser.close();

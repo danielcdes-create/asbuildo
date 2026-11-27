@@ -153,7 +153,7 @@ function objectShape(o, l, t, r, b, profile) {
   if (o === 'door')
     return (
       path(`M${l} ${b} V${t} H${r} V${b}`) +
-      path(`M${l + 5} ${b} V${t + 5} H${r - 5} V${b}`) +
+      path(`M${l - 5} ${b} V${t - 5} H${r + 5} V${b}`) +
       line(r - 22, cy, r - 11, cy)
     );
   if (/^(window|blind|curtain|opening|shower_box)$/.test(o))
@@ -255,7 +255,126 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
     view = say('Vista de lado', 'Side view');
   };
 
-  if (k === 'span' || k === 'ceiling-height' || k === 'ceiling-station') {
+  if (k === 'slab-thickness') {
+    side();
+    svg =
+      rect(77, 82, 175, 36) +
+      path('M77 118 V154 H96 V118 M104 118 V173 H224 V118', 'guide-reference') +
+      vertical(82, 118, 277, 252) +
+      label(165, 69, say('Tampo', 'Countertop')) +
+      label(164, 197, say('Armário e saia fora da cota', 'Cabinet and apron outside dimension'));
+    instruction = measure(
+      say('Face superior do tampo', 'Top of countertop'),
+      say('Face inferior do tampo', 'Underside of countertop')
+    );
+    caution = say(
+      'Escolha um trecho acessível da chapa, sem incluir a saia ou o armário.',
+      'Choose an accessible part of the slab, excluding the apron and cabinet.'
+    );
+  } else if (k === 'inner-width' || k === 'inner-height') {
+    view = say('Corte da cuba', 'Basin section');
+    svg =
+      path(
+        'M65 69 H88 Q95 138 122 147 H237 Q265 138 272 69 H295 V82 H283 Q275 151 240 162 H119 Q85 151 77 82 H65 Z',
+        'guide-solid'
+      ) +
+      line(88, 69, 272, 69, 'guide-reference') +
+      (k === 'inner-width' ? horizontal(88, 272, 49, 69) : vertical(147, 69, 180)) +
+      label(180, 189, say('Interior da cuba', 'Basin interior'));
+    instruction =
+      k === 'inner-width'
+        ? measure(
+            say('Face interna esquerda', 'Inside left face'),
+            say('Face interna direita', 'Inside right face')
+          )
+        : measure(
+            say('Fundo interno da cuba', 'Inside bottom of basin'),
+            say('Borda superior da cuba', 'Upper rim of basin')
+          );
+    caution = say('Use as superfícies internas da cuba.', 'Use the basin’s inside surfaces.');
+  } else if (k === 'left-gap' || k === 'right-gap') {
+    const toLeft = k === 'left-gap';
+    const edge = toLeft ? l : r;
+    const limit = toLeft ? L + 35 : R - 35;
+    svg =
+      elevation() +
+      shape() +
+      rect(toLeft ? limit - 24 : limit, 86, 24, 69) +
+      horizontal(edge, limit, 132) +
+      label((edge + limit) / 2, 62, say('Vão livre', 'Clear space')) +
+      label(toLeft ? L + 38 : R - 38, 202, say('Limite lateral', 'Side limit'));
+    instruction = measure(
+      toLeft
+        ? say('Borda esquerda do vão', 'Left edge of the opening')
+        : say('Borda direita do vão', 'Right edge of the opening'),
+      say('Primeiro limite lateral', 'First side limit')
+    );
+    caution = say(
+      'Considere a parede, o painel ou o obstáculo mais próximo desse lado.',
+      'Use the nearest wall, panel or obstruction on that side.'
+    );
+  } else if (k === 'floor-end') {
+    const hem = 151;
+    svg =
+      elevation() +
+      line(l - 10, t, r + 10, t, 'guide-envelope') +
+      rect(l, t, r - l, hem - t) +
+      [l + 24, cx, r - 24].map((x) => line(x, t, x, hem, 'guide-reference')).join('') +
+      vertical(F, hem, r + 27, r + 27, r) +
+      label(cx, t - 12, say('Trilho', 'Track')) +
+      label(cx, hem - 13, say('Bainha desejada', 'Desired hem')) +
+      label(180, F + 21, floor);
+    instruction = measure(floor, say('Altura desejada da bainha', 'Desired hem height'));
+    caution = say(
+      'Anote onde a bainha deve terminar: piso, soleira ou peitoril.',
+      'Note where the hem should end: floor, threshold or sill.'
+    );
+  } else if (o === 'stair' && k === 'floor-bottom') {
+    const lowStep = 138;
+    svg =
+      path(`M47 ${lowStep} H128 V107 H203 V75 H278 V49 H326`, 'guide-envelope') +
+      line(34, F, 326, F, 'guide-envelope') +
+      vertical(F, lowStep, 91) +
+      label(104, 94, say('Degrau mais baixo útil', 'Lowest usable tread')) +
+      label(180, F + 21, floor);
+    instruction = measure(
+      floor,
+      say(
+        'Face inferior do degrau no ponto útil mais baixo',
+        'Underside of the tread at the lowest usable point'
+      )
+    );
+  } else if (k === 'ceiling-station') {
+    const isCorner = reference?.startsWith('corner_');
+    const isWall = reference?.startsWith('wall_mid_');
+    const isPillar = reference === 'near_pillar';
+    const region = isCorner
+      ? say('Canto ', 'Corner ') + reference.slice('corner_'.length)
+      : isWall
+        ? say('Meio da parede ', 'Wall midpoint ') + reference.slice('wall_mid_'.length)
+        : isPillar
+          ? say('Junto ao pilar', 'Next to the column')
+          : say('Centro do ambiente', 'Room center');
+    const [x, y] = isCorner ? [210, 143] : isWall ? [259, 143] : [259, 108];
+    view = say('Corte e localização em planta', 'Section and location on plan');
+    svg =
+      line(32, 64, 157, 64, 'guide-envelope') +
+      line(32, 155, 157, 155, 'guide-envelope') +
+      vertical(155, 64, 94) +
+      label(94, 48, say('Teto acabado', 'Finished ceiling')) +
+      label(94, 176, floor) +
+      rect(191, 64, 137, 91, 'guide-envelope') +
+      (isPillar ? rect(244, 78, 30, 17) : '') +
+      label(260, 48, say('Vista de cima', 'Top view')) +
+      line(x - 11, y, x + 11, y, 'guide-reference') +
+      [-11, 0, 11].map((delta) => dot(x + delta, y, 2.8)).join('') +
+      label(260, 176, region);
+    instruction = measure(floor, say('Teto acabado', 'Finished ceiling'));
+    caution = say(
+      `Faça três leituras verticais em pontos próximos, na região “${region}”. Use a numeração do seu croqui.`,
+      `Take three vertical readings at nearby points in the “${region}” area. Follow your sketch’s numbering.`
+    );
+  } else if (k === 'span' || k === 'ceiling-height') {
     svg = elevation();
     if (k === 'span') {
       const ys = spatialFamily ? [154, 111, 68] : [111];
@@ -277,21 +396,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         .join('');
       svg += label(180, F + 19, floor) + label(180, C - 12, ceiling);
       instruction = measure(floor, ceiling);
-      if (k === 'ceiling-station') {
-        const marker =
-          reference === 'center'
-            ? say('Centro do cômodo', 'Room center')
-            : reference === 'near_pillar'
-              ? say('Junto ao pilar', 'Next to the column')
-              : reference
-                  ?.replace('wall_mid_', say('Meio da parede ', 'Wall midpoint '))
-                  .replace('corner_', say('Canto ', 'Corner '));
-        caution = say(
-          `Faça as leituras junto ao ponto indicado: ${marker}.`,
-          `Take the readings at the indicated location: ${marker}.`
-        );
-        svg += label(180, 220, marker);
-      }
     }
   } else if (/^(plumb|plumb-height)$/.test(k)) {
     side();
@@ -356,7 +460,7 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
     } else {
       const supports = k === 'support-level';
       const xs = supports ? [72, 145, 220, 290] : [90, 267];
-      const ys = supports ? [163, 154, 146, 137] : [160.5, 139];
+      const floorAt = (x) => 167 - ((x - 37) * 35) / (322 - 37);
       svg =
         line(37, 63, 322, 63, 'guide-reference') +
         path('M37 167 L322 132') +
@@ -365,9 +469,9 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         .map(
           (x, i) =>
             (supports || i === Number(k === 'level-b')
-              ? vertical(63, ys[i], x)
-              : line(x, 63, x, ys[i], 'guide-reference')) +
-            label(x, ys[i] + 26, supports ? 'A' + (i + 1) : i ? 'B' : 'A')
+              ? vertical(63, floorAt(x), x)
+              : line(x, 63, x, floorAt(x), 'guide-reference')) +
+            label(x, floorAt(x) + 26, supports ? 'A' + (i + 1) : i ? 'B' : 'A')
         )
         .join('');
       instruction = supports
@@ -537,21 +641,77 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
             'Identifique nas notas as bordas que você usou.',
             'Identify the edges you used in the notes.'
           );
-  } else if (
-    /^(plan-|room-width|recess-(length|width)|.+-plan|side-clearance|wall-gap|swing-projection)/.test(
-      k
-    )
-  ) {
+  } else if (k === 'cutout-width' || k === 'cutout-depth') {
+    plan();
+    const width = k === 'cutout-width';
+    // The cutout is a void in the slab. Opposite winding keeps the void unfilled.
+    svg =
+      path('M55 48 H305 V173 H55 Z M112 73 V149 H248 V73 Z', 'guide-solid') +
+      (width ? horizontal(112, 248, 111) : vertical(73, 149, 180)) +
+      label(180, 30, say('Recorte na pedra', 'Cutout in slab')) +
+      label(180, 201, say('Frente da pedra', 'Front of slab'));
+    instruction = width
+      ? say(
+          'Meça entre as bordas esquerda e direita do recorte na pedra.',
+          'Measure between the left and right edges of the cutout in the slab.'
+        )
+      : say(
+          'Meça entre as bordas traseira e frontal do recorte na pedra.',
+          'Measure between the back and front edges of the cutout in the slab.'
+        );
+    caution = say(
+      'Se o recorte estiver oculto, registre a cota como não medida.',
+      'If the cutout is hidden, record the dimension as unmeasured.'
+    );
+  } else if (k === 'inner-depth' && o === 'basin') {
+    plan();
+    const insideRear = say('Face interna de trás', 'Inside back face');
+    const insideFront = say('Face interna da frente', 'Inside front face');
+    svg =
+      rect(72, 48, 216, 130, 'guide-outline') +
+      path(
+        'M116 76 H244 Q263 76 263 95 V136 Q263 154 244 154 H116 Q97 154 97 136 V95 Q97 76 116 76 Z'
+      ) +
+      vertical(76, 154, 180) +
+      label(180, 31, insideRear) +
+      label(180, 202, insideFront);
+    instruction = measure(insideRear, insideFront);
+  } else if (k === 'swing-projection') {
+    plan();
+    svg =
+      path('M34 65 H112 M216 65 H326', 'guide-envelope') +
+      line(112, 65, 216, 65, 'guide-reference') +
+      path('M216 65 A104 104 0 0 1 112 169', 'guide-reference') +
+      line(112, 65, 112, 169) +
+      vertical(65, 169, 242, 216, 112) +
+      label(180, 42, opening) +
+      label(180, 203, interior);
+    instruction = measure(
+      opening,
+      say('Maior avanço da folha aberta', 'Farthest reach of the open leaf')
+    );
+    caution = say(
+      'Use a maior projeção real para dentro do ambiente.',
+      'Use the greatest actual projection into the room.'
+    );
+  } else if (/^(plan-|room-width|recess-(length|width)|.+-plan|side-clearance|wall-gap)/.test(k)) {
     plan();
     const isRoom = k === 'room-width';
     const recess = k.startsWith('recess-');
     svg = rect(L, C, R - L, F - C, 'guide-envelope');
     if (isRoom) {
       const x = [null, 88, 180, 270][n] || 180;
-      svg +=
-        (face === 'ext'
-          ? rect(L - 7, C - 7, R - L + 14, F - C + 14, 'guide-outline') + vertical(F + 7, C - 7, x)
-          : vertical(F, C, x)) + label(x + 25, 114, say('Zona ', 'Zone ') + n);
+      const outward = face === 'ext' ? 7 : 0;
+      if (outward)
+        svg += rect(
+          L - outward,
+          C - outward,
+          R - L + 2 * outward,
+          F - C + 2 * outward,
+          'guide-outline'
+        );
+      const xs = spatialFamily ? [x - 21, x, x + 21] : [x];
+      svg += xs.map((p) => vertical(F + outward, C - outward, p)).join('');
       instruction = say(
         'Meça de uma parede à outra, perpendicularmente, na zona indicada.',
         'Measure perpendicularly between the walls in the marked zone.'
@@ -564,21 +724,23 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         b = 155;
       }
       svg += objectShape(o, l, t, r, b, true);
-      if (
-        k === 'plan-length' ||
-        k === 'plan-length-round' ||
-        k === 'recess-length' ||
-        k === 'plan-left'
-      ) {
+      if (k === 'plan-left') {
+        svg += horizontal(L, l, 52, C, t);
+        instruction = measure(
+          left,
+          say('Borda esquerda do pano', 'Left edge of the ceiling panel')
+        );
+        caution = say(
+          'Informe zero se a borda do pano coincidir com o início da parede.',
+          'Enter zero if the panel edge aligns with the start of the wall.'
+        );
+      } else if (k === 'plan-length' || k === 'plan-length-round' || k === 'recess-length') {
         const y = k === 'recess-length' ? [null, b - 12, (t + b) / 2, t + 12][n] : (t + b) / 2;
-        svg += horizontal(k === 'plan-left' ? L : l, k === 'plan-left' ? l : r, y);
-        instruction =
-          k === 'plan-left'
-            ? measure(left, say('Borda esquerda do pano', 'Left edge of the ceiling panel'))
-            : say(
-                'Meça entre as extremidades no sentido do comprimento.',
-                'Measure between the two ends along the length.'
-              );
+        svg += horizontal(l, r, y);
+        instruction = say(
+          'Meça entre as extremidades no sentido do comprimento.',
+          'Measure between the two ends along the length.'
+        );
         if (k === 'plan-length-round') {
           svg +=
             `<circle class="guide-outline" cx="301" cy="112" r="17"/>` +
@@ -598,14 +760,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
       } else if (k === 'wall-gap') {
         svg += vertical(C, t, 180);
         instruction = measure(wall, say('Borda mais próxima', 'Nearest edge'));
-      } else if (k === 'swing-projection') {
-        svg +=
-          path('M112 66 H226 M112 66 V166 M226 66 A100 100 0 0 1 112 166', 'guide-reference') +
-          vertical(66, 166, 156, 112);
-        instruction = measure(
-          say('Plano da abertura', 'Opening plane'),
-          say('Maior avanço da folha aberta', 'Farthest reach of the open leaf')
-        );
       } else {
         const fromRight = k === 'right-gap-plan' || k === 'side-clearance';
         svg += horizontal(fromRight ? r : L, fromRight ? R : l, cy);
@@ -623,97 +777,124 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
     svg += label(
       180,
       204,
-      k.startsWith('recess-') ? say('Frente do cortineiro', 'Front of curtain recess') : interior
+      isRoom
+        ? say('Zona ', 'Zone ') + n
+        : k.startsWith('recess-')
+          ? say('Frente do cortineiro', 'Front of curtain recess')
+          : interior
     );
-  } else if (
-    /^(depth|inner-depth|cutout-depth|wall-(front|back|center)|reveal|front-clearance|mount-depth|position-z)/.test(
-      k
-    )
-  ) {
+  } else if (k === 'front-clearance') {
+    side();
+    const treatment = o === 'curtain' || o === 'blind';
+    const run = o === 'cabinet_run';
+    const datum = treatment ? say('Plano do trilho', 'Track plane') : wall;
+    const limit = run
+      ? say('Limite livre à frente', 'Clear limit ahead')
+      : say('Face mais próxima do obstáculo', 'Nearest face of the obstruction');
+    const x = treatment ? 115 : 76;
+    svg =
+      line(L, F, R, F) +
+      line(76, 45, 76, F, 'guide-envelope') +
+      (treatment ? line(x, 49, x, 164, 'guide-reference') : '') +
+      rect(256, 79, 50, 68) +
+      horizontal(x, 256, 113) +
+      label(x, 29, datum) +
+      label(271, 65, run ? say('Limite livre', 'Clear limit') : say('Obstáculo', 'Obstruction')) +
+      label(180, 204, interior + ' →');
+    instruction = measure(
+      treatment ? say('Parede ou plano do trilho', 'Wall or track plane') : datum,
+      limit
+    );
+    caution = treatment
+      ? say(
+          'Anote se a origem foi a face da parede ou o plano do trilho.',
+          'Record whether you used the wall face or the track plane.'
+        )
+      : say(
+          'Anote o que limita a folga e a direção da medida.',
+          'Record the limit and measurement direction.'
+        );
+  } else if (k === 'reveal') {
+    side();
+    const threshold = o === 'threshold';
+    const inside = say('Face interna', 'Inside face');
+    const outside = say('Face externa', 'Outside face');
+    svg = threshold
+      ? rect(105, 135, 150, 20) +
+        path('M37 155 H105 M255 155 H323', 'guide-envelope') +
+        horizontal(105, 255, 184, 145)
+      : rect(105, 52, 150, 36) +
+        (o === 'window' ? rect(105, 143, 150, 30) : line(37, F, 323, F)) +
+        line(105, 88, 105, 143, 'guide-reference') +
+        line(255, 88, 255, 143, 'guide-reference') +
+        horizontal(105, 255, 115);
+    svg += label(105, threshold ? 117 : 35, inside) + label(255, threshold ? 117 : 35, outside);
+    instruction = measure(inside, outside);
+    if (threshold)
+      caution = say(
+        'Meça a própria soleira no sentido da passagem.',
+        'Measure the threshold itself along the direction of travel.'
+      );
+  } else if (/^(depth|inner-depth|wall-(front|back|center)|mount-depth|position-z)/.test(k)) {
     side();
     const behind = reference === 'behind';
-    const origin = behind ? 280 : 76;
-    const startsAtWall = /^(wall-|front-clearance|position-z)/.test(k);
-    const clear = k === 'front-clearance';
-    const isReveal = k === 'reveal';
+    const plate = k === 'wall-front' && /^(outlet|switch)$/.test(o);
+    const origin = behind ? 280 : plate ? 134 : 76;
+    const startsAtWall = /^(wall-|position-z)/.test(k);
     const signed = k.endsWith('-signed');
-    const inner = /^(inner-depth|cutout-depth|mount-depth)$/.test(k);
-    const cutout = k === 'cutout-depth';
-    const cavity = inner && o !== 'basin';
-    const innerStart = cavity ? r : l + 12;
-    const innerEnd = cavity ? l : r - 12;
-    const x1 = startsAtWall ? origin : isReveal ? 105 : inner ? innerStart : l;
-    const x2 = clear
-      ? 281
-      : k === 'wall-back' || k === 'wall-back-signed'
+    const cavity = k === 'inner-depth' || k === 'mount-depth';
+    const x1 = startsAtWall ? origin : cavity ? r : l;
+    const x2 =
+      k === 'wall-back' || k === 'wall-back-signed' || cavity
         ? l
         : k === 'wall-center-signed'
           ? cx
           : k === 'position-z'
             ? { min: l, center: cx, max: r }[anchor] || cx
-            : isReveal
-              ? 229
-              : inner
-                ? innerEnd
-                : r;
+            : plate
+              ? origin + 29
+              : r;
     const from = startsAtWall
       ? k === 'position-z' && behind
         ? say('Face da parede, lado embutido', 'Wall face, recessed side')
         : wall
-      : isReveal
-        ? say('Face interna', 'Inside face')
-        : inner
-          ? opening
-          : rear;
-    const to = clear
-      ? say('Face mais próxima do obstáculo', 'Nearest face of the obstruction')
-      : isReveal
-        ? say('Face externa', 'Outside face')
-        : k === 'wall-back' || k === 'wall-back-signed'
-          ? rear
-          : k === 'wall-center-signed'
-            ? center
-            : k === 'position-z'
-              ? { min: rear, center, max: front }[anchor] || center
-              : inner
-                ? say('Fundo do vão', 'Back of opening')
-                : front;
-    const inWall = o === 'baseboard' || /^(ceiling_drop|beam|cornice)$/.test(o);
-    const profileLeft = k === 'wall-front' && inWall ? origin : l;
-    const clearSymbol = clear ? rect(281, 85, 34, 64) : '';
-    const slabY = 94;
-    let profile = clear ? '' : objectShape(o, profileLeft, t, r, b, true);
-    if (isReveal) profile = rect(105, 51, 124, 62) + rect(105, 130, 124, 16);
-    if (cutout) {
-      profile =
-        rect(62, slabY, x1 - 62, 14) +
-        rect(x2, slabY, 314 - x2, 14) +
-        label(180, 64, say('Abertura na pedra', 'Cutout in slab'));
-    } else if (cavity) {
-      profile =
-        path(`M${r} ${t} H${l} V${b} H${r}`, 'guide-envelope') +
+      : cavity
+        ? opening
+        : rear;
+    const to =
+      k === 'wall-back' || k === 'wall-back-signed'
+        ? rear
+        : k === 'wall-center-signed'
+          ? center
+          : k === 'position-z'
+            ? { min: rear, center, max: front }[anchor] || center
+            : cavity
+              ? say('Fundo do vão', 'Back of opening')
+              : front;
+    const attached = /^(baseboard|ceiling_drop|cornice|hood|ac_unit|shaft|outlet|switch)$/.test(o);
+    const profileLeft = k === 'wall-front' && attached ? origin : l;
+    const profile = cavity
+      ? path(`M${r} ${t} H${l} V${b} H${r}`, 'guide-envelope') +
         line(r, t, r, b, 'guide-reference') +
-        label(r, 59, opening);
-    } else if (inner) {
-      profile += path(`M${x1} ${t} V${b - 8} H${x2} V${t}`, 'guide-outline');
-    }
+        label(r, 59, opening)
+      : objectShape(o, profileLeft, t, plate ? x2 : r, b, true);
     svg =
       line(34, F, 326, F) +
       (startsAtWall ? line(origin, 43, origin, F) : '') +
       profile +
-      clearSymbol +
-      horizontal(x1, x2, 194, cutout ? slabY + 7 : cy) +
-      label(
-        180,
-        220,
-        behind ? say('Lado embutido', 'Recessed side') : isReveal ? name : interior + ' →'
-      );
+      horizontal(x1, x2, 194, cy) +
+      label(180, 220, behind ? say('← Lado embutido', '← Recessed side') : interior + ' →');
     instruction = measure(from, to);
-    if (k === 'position-z' && !behind)
-      caution = say(
-        'Informe zero se o alvo escolhido encostar na parede.',
-        'Enter zero if the selected target touches the wall.'
-      );
+    if (k === 'position-z')
+      caution = behind
+        ? say(
+            'Com a referência embutida selecionada, informe a distância como valor positivo.',
+            'With the recessed reference selected, enter the distance as a positive value.'
+          )
+        : say(
+            'Informe zero se o alvo escolhido encostar na parede.',
+            'Enter zero if the selected target touches the wall.'
+          );
     if (
       (k === 'depth' && spatialFamily === 'span') ||
       (k === 'wall-front' && spatialFamily === 'span')
@@ -725,7 +906,7 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         [96, 180, 261]
           .map((x, i) => vertical(C, 156, x) + label(x + 14, 97, 'L' + (i + 1)))
           .join('') +
-        label(180, 199, interior + ' →');
+        label(180, 199, interior + ' ↓');
     }
     if (signed) {
       caution = say(
@@ -733,22 +914,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         'Enter zero if the target touches the wall and a negative value if recessed.'
       );
       svg += label(180, 24, say('Embutido (−)   |   Ambiente (+)', 'Recessed (−)   |   Room (+)'));
-    } else if (k === 'cutout-depth') {
-      caution = say(
-        'Meça apenas o recorte visível na pedra.',
-        'Measure only the visible cutout in the slab.'
-      );
-    }
-    if (cutout)
-      instruction = say(
-        'Meça entre as bordas da abertura na pedra, da frente para trás.',
-        'Measure between the cutout edges from front to back.'
-      );
-    if (k === 'inner-depth' && o === 'basin') {
-      instruction = measure(
-        say('Face interna de trás', 'Inside back face'),
-        say('Face interna da frente', 'Inside front face')
-      );
     }
   } else if (k === 'mount-choice-width' || k === 'mount-choice-height') {
     const width = k === 'mount-choice-width';
@@ -791,33 +956,28 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
       'Take the reading at the station named in the measurement title.'
     );
   } else if (
-    /^(?:width(?:-(?:low|mid|high))?|height|inner-(?:width|height)|cutout-width|mount-width|left-(?:offset|center|gap)|right-gap|far-offset|opposite-gap|stone-(?:x|center-x)|position-[xy]|floor-(?:base|center|bottom|fixing|end|top(?:-(?:left|center|right))?)|drop|top-gap|underside-corner|body-drop)$/.test(
+    /^(?:width(?:-(?:low|mid|high))?|height|mount-width|left-(?:offset|center)|far-offset|opposite-gap|stone-(?:x|center-x)|position-[xy]|floor-(?:base|center|bottom|fixing|top(?:-(?:left|center|right))?)|drop|top-gap|underside-corner|body-drop)$/.test(
       k
     )
   ) {
     // Elevations share the same anchors for offsets, dimensions and clear opening profiles.
     const mirror = reference === 'right' && /offset|opposite-gap/.test(k);
     const endsAtRight = k === 'position-x' && reference === 'end';
-    const width =
-      /^(width($|-)|mount-width|inner-width|cutout-width)$/.test(k) ||
-      /^width-(low|mid|high)$/.test(k);
+    const width = k.startsWith('width') || k === 'mount-width';
     const offset =
-      /^(left-(offset|center|gap)|right-gap|far-offset|opposite-gap|stone-(x|center-x)|position-x)$/.test(
-        k
-      );
+      /^(left-(offset|center)|far-offset|opposite-gap|stone-(x|center-x)|position-x)$/.test(k);
     svg =
       elevation() +
       (mirror ? `<g transform="translate(360 0) scale(-1 1)">${shape()}</g>` : shape()) +
       label(180, F + 21, floor);
     if (width || offset) {
       const centered = /center/.test(k) || (k === 'position-x' && anchor === 'center');
-      const sideGap = k === 'right-gap' || k === 'opposite-gap';
+      const sideGap = k === 'opposite-gap';
       const stone = k.startsWith('stone-');
-      const inset = k === 'inner-width' ? 10 : k === 'cutout-width' ? -9 : 0;
       const x1 = width
         ? k === 'mount-width'
           ? l - 24
-          : l + inset
+          : l
         : sideGap
           ? r
           : stone
@@ -828,7 +988,7 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
       const x2 = width
         ? k === 'mount-width'
           ? r + 24
-          : r - inset
+          : r
         : sideGap
           ? R
           : centered
@@ -850,7 +1010,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           'If the target lies left of the slab edge, record a negative distance.'
         );
       }
-      if (inset) svg += rect(l + inset, t + 4, r - l - 2 * inset, b - t - 8, 'guide-reference');
       if (mirror) {
         svg += `<g transform="translate(360 0) scale(-1 1)">${samples.map((p) => horizontal(x1, x2, p)).join('')}</g>`;
       } else {
@@ -864,11 +1023,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
                 say('Limite desejado à direita', 'Desired right limit')
               )
             : measure(say('Borda esquerda', 'Left edge'), say('Borda direita', 'Right edge'));
-        if (k === 'cutout-width')
-          caution = say(
-            'Use o recorte acessível na pedra.',
-            'Use the accessible cutout in the slab.'
-          );
       } else {
         const a = stone
           ? say('Borda esquerda da pedra', 'Left edge of slab')
@@ -885,12 +1039,7 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
               mirror ? say('Borda esquerda', 'Left edge') : say('Borda direita', 'Right edge'),
               mirror ? left : right
             )
-          : k === 'left-gap'
-            ? measure(say('Borda esquerda', 'Left edge'), left)
-            : measure(
-                a,
-                k === 'far-offset' && mirror ? say('Borda esquerda', 'Left edge') : target
-              );
+          : measure(a, k === 'far-offset' && mirror ? say('Borda esquerda', 'Left edge') : target);
         if (centered && !stone)
           caution = say(
             'Alinhe a leitura ao centro, sem usar a borda.',
@@ -898,13 +1047,13 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           );
       }
     } else {
-      const height = k === 'height' || k === 'inner-height';
+      const height = k === 'height';
       const drop = k === 'drop';
       const fromCeiling = k === 'position-y' && reference === 'ceiling';
       const centerPoint = k === 'floor-center' || (k === 'position-y' && anchor === 'center');
-      const insideHeight = k === 'inner-height';
+      const overOpening = k === 'top-gap' && o === 'window';
       const y1 = height
-        ? b - (insideHeight ? 7 : 0)
+        ? b
         : k === 'body-drop'
           ? t
           : drop || fromCeiling
@@ -912,30 +1061,31 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
             : k === 'top-gap'
               ? t
               : F;
-      let y2 =
+      const y2 =
         height || k.startsWith('floor-top')
           ? t
           : drop
             ? b
             : k === 'top-gap'
-              ? C
+              ? overOpening
+                ? C + 20
+                : C
               : centerPoint
                 ? cy
                 : k === 'floor-fixing'
                   ? t
-                  : k === 'floor-end'
-                    ? b
-                    : k === 'position-y' && anchor === 'max'
-                      ? t
-                      : b;
-      if (o === 'stair' && k === 'floor-bottom') y2 = b - 14;
-      if (k === 'floor-end' && y2 === F) y2 = F - 10;
+                  : k === 'position-y' && anchor === 'max'
+                    ? t
+                    : b;
       const position = n || { 'floor-top-left': 1, 'floor-top-center': 2, 'floor-top-right': 3 }[k];
       const xs = position
         ? [stationX(position)]
-        : spatialFamily === 'opening-height' || spatialFamily === 'span'
-          ? [l + 14, cx, r - 14]
-          : [l - 19];
+        : overOpening
+          ? [cx]
+          : spatialFamily === 'opening-height' || spatialFamily === 'span'
+            ? [l + 14, cx, r - 14]
+            : [l - 19];
+      if (overOpening) svg += rect(l - 26, C, r - l + 52, y2 - C);
       svg += xs
         .map((x) =>
           vertical(
@@ -947,18 +1097,9 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           )
         )
         .join('');
-      const a = insideHeight
-        ? say('Fundo interno da cuba', 'Inside bottom of basin')
-        : y1 === F
-          ? floor
-          : y1 === C
-            ? ceiling
-            : k === 'top-gap'
-              ? top
-              : base;
-      const z = insideHeight
-        ? say('Borda superior da cuba', 'Upper rim of basin')
-        : drop || k === 'floor-bottom'
+      const a = y1 === F ? floor : y1 === C ? ceiling : k === 'top-gap' ? top : base;
+      const z =
+        drop || k === 'floor-bottom'
           ? say('Face inferior', 'Underside')
           : k === 'top-gap'
             ? say('Teto ou forro acima', 'Ceiling or lining above')
@@ -966,11 +1107,9 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
               ? center
               : k === 'floor-fixing'
                 ? say('Ponto de fixação', 'Mounting point')
-                : k === 'floor-end'
-                  ? say('Marca de término', 'Desired end mark')
-                  : y2 === t
-                    ? top
-                    : base;
+                : y2 === t
+                  ? top
+                  : base;
       instruction = measure(a, z);
       if (centerPoint) {
         svg += dot(cx, cy) + (y1 === F ? rect(L, F - 12, l - L - 23, 12) : '');
@@ -985,6 +1124,11 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           C - 13,
           k === 'top-gap' ? say('Teto ou forro', 'Ceiling or lining') : ceiling
         );
+      if (overOpening)
+        caution = say(
+          'Se houver forro rebaixado acima do vão, use a face inferior mais baixa do gesso.',
+          'If there is a lowered ceiling above the opening, use the lowest underside of the lining.'
+        );
       if (k === 'floor-fixing' && /^(curtain|blind)$/.test(o)) {
         svg += line(l - 10, t, r + 10, t, 'guide-reference') + dot(cx, t);
         caution = say(
@@ -992,7 +1136,6 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
           'Use the mounting point on the wall or ceiling, as installed.'
         );
       }
-      if (k === 'floor-end') svg += line(l - 13, y2, r + 13, y2, 'guide-reference') + dot(cx, y2);
       if (k === 'floor-top' && o === 'baseboard')
         caution = say(
           'Apoie a trena no piso acabado, junto ao rodapé.',
@@ -1035,18 +1178,21 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
         );
       if (k === 'underside-corner') {
         const corners = [
-          [257, 140],
-          [305, 140],
-          [305, 101],
-          [257, 101],
+          [261, 147],
+          [314, 147],
+          [314, 97],
+          [261, 97],
         ];
         svg =
           elevation() +
           rect(l, C, r - l, b - C) +
           vertical(F, b, cx) +
-          rect(247, 94, 69, 55, 'guide-reference') +
+          rect(261, 97, 53, 50, 'guide-reference') +
           corners
-            .map(([x, y], i) => label(x, y, 'C' + (i + 1)) + (i + 1 === n ? dot(x, y - 14) : ''))
+            .map(
+              ([x, y], i) =>
+                label(x, y + (i < 2 ? 19 : -10), 'C' + (i + 1)) + (i + 1 === n ? dot(x, y, 4) : '')
+            )
             .join('') +
           label(183, 199, floor);
         instruction = measure(floor, say('Face inferior no canto ', 'Underside at corner ') + n);

@@ -2,23 +2,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
   <rect width="100%" height="100%" rx="16" fill="#1a2332"/>
   
-    <text x="320" y="36" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Ponto de origem (datum)</text>
-    <rect x="100" y="80" width="420" height="220" fill="none" stroke="#b5c3d3" stroke-width="6"/>
-    <circle cx="120" cy="280" r="14" fill="#3ecf8e"/>
-    <text x="120" y="310" fill="#3ecf8e" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">ORIGEM</text>
-    
-  <line x1="120" y1="200" x2="480" y2="200" stroke="#3d9cf0" stroke-width="2.5"/>
-  <polygon points="120,200 130,195 130,205" fill="#3d9cf0"/>
-  <polygon points="480,200 470,195 470,205" fill="#3d9cf0"/>
-  <text x="300" y="190" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">medir a partir daqui</text>
-  <line x1="120" y1="186" x2="120" y2="214" stroke="#3d9cf0" stroke-width="1.5" opacity="0.7"/>
-  <line x1="480" y1="186" x2="480" y2="214" stroke="#3d9cf0" stroke-width="1.5" opacity="0.7"/>
-  
-    
-  <rect x="140" y="100" width="36" height="22" rx="4" fill="#3d9cf0" />
-  <rect x="146" y="105" width="14" height="8" rx="1" fill="#1a2332"/>
-  <text x="158" y="138" fill="#8b9cb3" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="11" font-weight="600" text-anchor="middle">D9 Pro</text>
-  
-    <line x1="176" y1="111" x2="480" y2="111" stroke="#3ecf8e" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="163" y="54" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="20" font-weight="600" text-anchor="middle">Percurso em planta</text>
+    <text x="474" y="54" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="20" font-weight="600" text-anchor="middle">Parede vista pelo interior</text>
+    <path d="M164 263 H281 V94 H44 V263 H120" fill="none" stroke="#b5c3d3" stroke-width="5"/>
+    <path d="M185 245 H261 V114 H64 V239 H104" fill="none" stroke="#3ecf8e" stroke-width="3"/>
+    <path d="M261 149 L254 162 H268 Z M149 114 L162 107 V121 Z M64 195 L57 182 H71 Z" fill="#3ecf8e"/>
+    <circle cx="164" cy="263" r="7" fill="#3ecf8e"/>
+    <text x="142" y="303" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">Entrada / início</text>
+    <text x="163" y="334" fill="#3ecf8e" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="15" font-weight="600" text-anchor="middle">Sentido anti-horário</text>
+    <path d="M362 263 V94 H586 V263 Z" fill="#243044" stroke="#b5c3d3" stroke-width="4"/>
+    <path d="M362 128 V263 H548" fill="none" stroke="#3d9cf0" stroke-width="4"/>
+    <path d="M362 121 L355 136 H369 Z M554 263 L539 256 V270 Z" fill="#3d9cf0"/>
+    <circle cx="362" cy="263" r="8" fill="#3d9cf0"/>
+    <text x="573" y="269" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">X</text>
+    <text x="379" y="126" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">Y</text>
+    <circle cx="409" cy="225" r="10" fill="none" stroke="#3d9cf0" stroke-width="2"/>
+    <circle cx="409" cy="225" r="3" fill="#3d9cf0"/>
+    <text x="424" y="230" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="15" font-weight="600" text-anchor="start">Z em sua direção</text>
+    <text x="474" y="303" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">Zero local no canto esquerdo</text>
+    <text x="474" y="334" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="15" font-weight="600" text-anchor="middle">Y = 0 no piso acabado</text>
   
 </svg>

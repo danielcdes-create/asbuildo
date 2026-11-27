@@ -5,7 +5,7 @@
 import { resolveCanonicalMeasureId } from './measureIds.js';
 import { spatialFamilyForMeasureId } from './sampleStrategy.js';
 
-export const GUIDANCE_VERSION = 1;
+export const GUIDANCE_VERSION = 2;
 
 // Each entry enumerates the dimensional fields actually offered for the object.
 /** @type {Record<string, Record<string, string>>} */
@@ -49,7 +49,7 @@ const ELEMENT_FIELDS = {
     depth: 'wall-front',
     height: 'floor-top',
     body_depth: 'depth',
-    slab_thickness: 'height',
+    slab_thickness: 'slab-thickness',
   },
   fridge: { width: 'width', depth: 'depth', height: 'floor-top' },
   stove: { width: 'width' },
@@ -171,7 +171,7 @@ const SINK_FIELDS = {
   width: 'width',
   height: 'height',
   depth: 'depth',
-  thickness: 'height',
+  thickness: 'slab-thickness',
   top_left: 'floor-top-left',
   top_center: 'floor-top-center',
   top_right: 'floor-top-right',

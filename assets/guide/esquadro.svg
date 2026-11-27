@@ -2,11 +2,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
   <rect width="100%" height="100%" rx="16" fill="#1a2332"/>
   
-    <text x="320" y="36" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">Conferir esquadro e consistência</text>
-    <rect x="140" y="80" width="360" height="200" fill="none" stroke="#b5c3d3" stroke-width="5"/>
-    <line x1="140" y1="80" x2="500" y2="280" stroke="#3d9cf0" stroke-width="2" stroke-dasharray="8 5"/>
-    <line x1="500" y1="80" x2="140" y2="280" stroke="#3ecf8e" stroke-width="2" stroke-dasharray="8 5"/>
-    <text x="320" y="170" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="600" text-anchor="middle">D1 ≈ D2?</text>
-    <text x="320" y="320" fill="#8b9cb3" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="13" font-weight="600" text-anchor="middle">Diagonais parecidas = ambiente “no esquadro”</text>
+    <text x="320" y="36" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="21" font-weight="600" text-anchor="middle">Conferir diagonais e lados</text>
+    <path d="M106 85 H534 L472 256 H168 Z" fill="none" stroke="#b5c3d3" stroke-width="5"/>
+    <line x1="168" y1="256" x2="534" y2="85" stroke="#3d9cf0" stroke-width="3"/>
+    <line x1="472" y1="256" x2="106" y2="85" stroke="#3ecf8e" stroke-width="3"/>
+    <text x="399" y="126" fill="#3d9cf0" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">D1</text>
+    <text x="241" y="126" fill="#3ecf8e" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">D2</text>
+    <text x="320" y="296" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="18" font-weight="600" text-anchor="middle">Até um trapézio pode ter diagonais iguais.</text>
+    <text x="320" y="328" fill="#e8eef6" stroke="#1a2332" stroke-width="4" stroke-linejoin="round" paint-order="stroke fill" font-family="Segoe UI, system-ui, sans-serif" font-size="17" font-weight="600" text-anchor="middle">Confira também lados e ângulos dos cantos.</text>
   
 </svg>
