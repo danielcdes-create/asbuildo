@@ -54,3 +54,17 @@ Os campos de pé-direito por canto, meio de parede e proximidade do pilar identi
 - Cobertura automatizada de 3.272/3.272 variantes. O Chromium renderizou toda a matriz e verificou os limites dos rótulos de cada desenho distinto. O teste de interface abriu o painel pelo ícone com a rede desligada, preservou o trio de leituras ao alternar a ajuda e encerrou a expansão ao avançar.
 - Passaram 141 testes de regressão direcionados, incluindo recarga offline da PWA, coleta móvel, fluxo profissional, amostragem, prumo e conjunto da pia. Também passaram três testes novos de orientação e três testes de acessibilidade de fotos reexecutados isoladamente.
 - ESLint, typecheck, manifesto PWA e verificação de whitespace passaram. A rodada integral de `npm test` foi interrompida. Os casos de fotos que falharam na rodada em paralelo passaram na reexecução isolada.
+
+## Publicação Android
+
+O APK 2.1.6 (20106, arm64-v8a, pacote `com.asbuildo.app`) foi publicado no canal OTA em 26/11/2026. O certificado corresponde ao da 2.1.5, preservada como cópia de reversão.
+
+| Evidência | Resultado |
+| --- | --- |
+| Commit usado no build | `83a51455e725d556ec580b0b47d7a520869cacc8` |
+| Tamanho | 15.148.166 bytes |
+| SHA-256 do APK | `a14913e169e097f717f85a0e30231c3d467d18600e7bdb78dffb99da6f84e377` |
+| Canal OTA | Manifestos em `/api/apk/info` e `/api/v1/apk/info`. Download HTTPS completo em `/apk` com tamanho e SHA-256 conferidos a partir da VPS |
+| CI do commit do APK | Smoke e Tauri nativo aprovados. O Clippy do servidor reproduziu o erro preexistente em `tuya_ble.rs`. A suíte completa no Node 22 seguia em execução ao registrar a publicação |
+
+A assinatura e o identificador do pacote foram validados com `apksigner` e `aapt`. A instalação no aparelho e a validação em obra seguem pendentes.
