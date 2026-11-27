@@ -280,17 +280,53 @@ function unionSlopes(a, b) {
 
 /** Position readings are valid only for the reference and anchor that were measured.
  * @param {import('./proSequence.js').ProSequenceItem[]|undefined} sequence */
-function positionReferences(sequence) {
+export function positionReferences(sequence) {
   const refs = new Map();
   for (const item of sequence || []) {
     const subjects = item.kind === 'opening' ? [item] : [item.ceilingDrop, item.baseboard];
+    const hostWall = item.kind === 'opening' ? item.hostWallId : item.id;
     for (const subject of subjects)
       for (const axis of POSITION_AXIS_ORDER) {
         const config = subject?.position3d?.[axis];
-        if (config) refs.set(config.measureId, config.reference + ':' + config.anchor);
+        if (config)
+          refs.set(config.measureId, JSON.stringify([hostWall, config.reference, config.anchor]));
       }
   }
   return refs;
+}
+
+/** @param {Session['proSequence']} sequence */
+export function removedSinkComponentMeasureIds(sequence) {
+  const ids = [];
+  for (const item of sequence || []) {
+    if (item.kind !== 'opening' || !item.sinkAssembly?.removedIds?.length) continue;
+    ids.push(
+      ...sinkAssemblyMeasureIds({
+        ...item,
+        sinkAssembly: { ...item.sinkAssembly, components: [] },
+      })
+    );
+  }
+  return ids;
+}
+
+/** @param {Session} session @param {Map<string, string>} expected @param {Set<string>} removed */
+export function filterPositionMeasures(session, expected, removed) {
+  const observed = positionReferences(session.proSequence);
+  /** @param {string} id */
+  const matches = (id) => !removed.has(id) && observed.get(id) === expected.get(id);
+  const measures = session.measures && typeof session.measures === 'object' ? session.measures : {};
+  const conflicts = session.measureConflicts;
+  return {
+    ...session,
+    measures: Object.fromEntries(Object.entries(measures).filter(([id]) => matches(id))),
+    measureConflicts:
+      conflicts && typeof conflicts === 'object' && !Array.isArray(conflicts)
+        ? Object.fromEntries(
+            Object.entries(conflicts).filter(([, conflict]) => matches(conflict?.measureId))
+          )
+        : conflicts,
+  };
 }
 
 /**
@@ -393,8 +429,6 @@ export function mergeSessionBodies(base, other, opts = {}) {
     };
   }
 
-  const bMeas = base.measures && typeof base.measures === 'object' ? base.measures : {};
-  const oMeas = other.measures && typeof other.measures === 'object' ? other.measures : {};
   const writerSeq = preferOnTie === 'base' ? base.proSequence : other.proSequence;
   const mergedProSequence = unionProSequence(
     base.proSequence,
@@ -424,15 +458,12 @@ export function mergeSessionBodies(base, other, opts = {}) {
     }
   }
   // Removed sink components retain permanent tombstones.
-  const removedSinkMeasureIds = new Set();
-  for (const item of mergedProSequence) {
-    if (item.kind !== 'opening' || !item.sinkAssembly?.removedIds?.length) continue;
-    for (const id of sinkAssemblyMeasureIds({
-      ...item,
-      sinkAssembly: { ...item.sinkAssembly, components: [] },
-    }))
-      removedSinkMeasureIds.add(id);
-  }
+  const removedSinkMeasureIds = new Set(removedSinkComponentMeasureIds(mergedProSequence));
+  const mergedPositionRefs = positionReferences(mergedProSequence);
+  const baseMeasures = filterPositionMeasures(base, mergedPositionRefs, removedSinkMeasureIds);
+  const otherMeasures = filterPositionMeasures(other, mergedPositionRefs, removedSinkMeasureIds);
+  const bMeas = baseMeasures.measures;
+  const oMeas = otherMeasures.measures;
   const writerMeas = preferOnTie === 'base' ? bMeas : oMeas;
   const allIds = new Set([...Object.keys(bMeas), ...Object.keys(oMeas)]);
 
@@ -447,16 +478,9 @@ export function mergeSessionBodies(base, other, opts = {}) {
   /** @type {string[]} */
   const keptFromOther = [];
 
-  const mergedPositionRefs = positionReferences(mergedProSequence);
-  const basePositionRefs = positionReferences(base.proSequence);
-  const otherPositionRefs = positionReferences(other.proSequence);
   for (const id of allIds) {
-    if (removedSinkMeasureIds.has(id)) continue;
     if (tombstonedMeasureIds.has(id) && !writerMeas[id]) continue;
-    const expected = mergedPositionRefs.get(id);
-    const baseEntry = expected && basePositionRefs.get(id) !== expected ? undefined : bMeas[id];
-    const otherEntry = expected && otherPositionRefs.get(id) !== expected ? undefined : oMeas[id];
-    const pick = pickMeasureEntry(baseEntry, otherEntry, preferOnTie);
+    const pick = pickMeasureEntry(bMeas[id], oMeas[id], preferOnTie);
     if (!pick.entry) continue;
     measures[id] = pick.entry;
     mergedMeasureIds.push(id);
@@ -540,8 +564,8 @@ export function mergeSessionBodies(base, other, opts = {}) {
     photoOverlays: mergePhotoOverlays(base.photoOverlays, other.photoOverlays),
     measureConflicts: remapConflictMeasureIds(
       opts.trackMeasureConflicts === false
-        ? { ...base.measureConflicts, ...other.measureConflicts }
-        : mergeMeasureRevisions(null, base, other).measureConflicts,
+        ? { ...baseMeasures.measureConflicts, ...otherMeasures.measureConflicts }
+        : mergeMeasureRevisions(null, baseMeasures, otherMeasures).measureConflicts,
       (projectState.surveyProjects || []).map((p) => p.id)
     ),
     mediaTombstones: photoState.mediaTombstones,

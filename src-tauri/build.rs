@@ -12,7 +12,12 @@ fn main() {
             "<!doctype html><title>Asbuildo</title>",
         );
     }
-    let is_win_msvc = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS");
+    if target_os.as_deref() == Ok("android") {
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384");
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-z,common-page-size=16384");
+    }
+    let is_win_msvc = target_os.as_deref() == Ok("windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
     if is_win_msvc {
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");

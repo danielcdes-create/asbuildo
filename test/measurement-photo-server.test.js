@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rename, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createSyncStore } from '../scripts/sync-store.mjs';
@@ -9,6 +10,48 @@ import { createSession } from '../js/domain/session.js';
 import { clarifyMeasurementPhotoToLineDrawing } from '../js/domain/xaiClient.js';
 const PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII=';
+test('fallback: IDs terminados em .meta coexistem com metadados de outra imagem', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'asbuildo-sidecars-'));
+  try {
+    const store = createSyncStore(dir);
+    const sessionId = 'room_001';
+    const originalId = 'asset_001';
+    const adjacentId = `${originalId}.meta`;
+    const bytes = Buffer.from(PNG.split(',')[1], 'base64');
+    const body = (id) => ({
+      id,
+      sessionId,
+      photoId: 'photo_001',
+      kind: 'original',
+      mime: 'image/png',
+      dataUrl: PNG,
+      byteLength: bytes.length,
+      width: 1,
+      height: 1,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+      createdAt: '2026-11-27T12:00:00.000Z',
+    });
+    assert.equal(
+      (await store.putMeasurementAsset(sessionId, originalId, body(originalId))).ok,
+      true
+    );
+    const assetDir = path.join(dir, 'measurement-assets', sessionId);
+    await rename(
+      path.join(assetDir, `${originalId}.meta`),
+      path.join(assetDir, `${adjacentId}.json`)
+    );
+    assert.equal(
+      (await store.putMeasurementAsset(sessionId, adjacentId, body(adjacentId))).ok,
+      true
+    );
+    for (const id of [originalId, adjacentId]) {
+      const result = await store.getMeasurementAsset(sessionId, id);
+      assert.equal(result.asset.id, id);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 test('fallback: revisão concorrente recusada e tombstone bloqueia PUT antigo', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'asbuildo-photo-'));
   try {

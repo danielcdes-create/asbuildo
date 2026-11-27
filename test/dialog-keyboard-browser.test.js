@@ -167,10 +167,10 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
     const page = await context.newPage();
     try {
       await page.goto(origin, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => document.getElementById('btn-start'));
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
       const dialog = page.locator('#onboarding-dialog');
       if (await dialog.isHidden()) {
-        await page.evaluate(() => document.getElementById('btn-onboarding-open')?.click());
+        await page.locator('#btn-onboarding-open').click();
       }
       await dialog.waitFor({ state: 'visible' });
       assert.equal(await page.evaluate(() => document.activeElement.id), 'onboarding-unit');
@@ -197,6 +197,90 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
         await page.evaluate(() => document.activeElement.getClientRects().length > 0),
         true
       );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('Voltar no Android fecha o diálogo sem consumir a rota anterior', async () => {
+    const context = await browser.newContext({
+      serviceWorkers: 'block',
+      viewport: { width: 390, height: 844 },
+    });
+    const page = await context.newPage();
+    const androidBackConsumed = () =>
+      page.evaluate(
+        () => !window.dispatchEvent(new Event('asbuildo:android-back', { cancelable: true }))
+      );
+    try {
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      await page.locator('#btn-onboarding-open').click();
+      await page.locator('#onboarding-dialog').waitFor({ state: 'visible' });
+      const initialUrl = page.url();
+      assert.equal(await androidBackConsumed(), true);
+      assert.equal(await page.locator('#onboarding-dialog').isHidden(), true);
+      assert.equal(page.url(), initialUrl);
+
+      await page.evaluate(() => {
+        const outer = document.createElement('dialog');
+        outer.id = 'back-test-outer';
+        const inner = document.createElement('dialog');
+        inner.id = 'back-test-inner';
+        inner.addEventListener('cancel', (event) => event.preventDefault(), { once: true });
+        document.body.append(outer, inner);
+        outer.showModal();
+        inner.showModal();
+      });
+      assert.equal(await androidBackConsumed(), true);
+      assert.equal(await page.locator('#back-test-inner[open]').count(), 1);
+      assert.equal(await page.locator('#back-test-outer[open]').count(), 1);
+      assert.equal(await androidBackConsumed(), true);
+      assert.equal(await page.locator('#back-test-inner[open]').count(), 0);
+      assert.equal(await page.locator('#back-test-outer[open]').count(), 1);
+      assert.equal(await androidBackConsumed(), true);
+      assert.equal(await page.locator('#back-test-outer[open]').count(), 0);
+
+      await page.locator('#btn-open-home').click();
+      await page.locator('#btn-new-project').click();
+      assert.equal(await page.locator('#new-project-dialog').isVisible(), true);
+      const homeUrl = page.url();
+      const historyLength = await page.evaluate(() => window.history.length);
+      assert.equal(await androidBackConsumed(), true);
+      assert.equal(await page.locator('#new-project-dialog').isHidden(), true);
+      assert.equal(page.url(), homeUrl);
+      assert.equal(await page.evaluate(() => window.history.length), historyLength);
+      assert.equal(await androidBackConsumed(), false);
+      await page.goBack();
+      assert.equal(page.url(), initialUrl);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('uma rota para ambiente indisponível não altera o estágio do ambiente ativo', async () => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${origin}/#/room/ambiente-inexistente/review/export`, {
+        waitUntil: 'domcontentloaded',
+      });
+      await page.waitForURL(/#\/room\/[^/]+\/scope$/);
+      assert.doesNotMatch(page.url(), /ambiente-inexistente/);
+      assert.equal(await page.locator('#panel-review').isHidden(), true);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('a renderização inicial preserva uma rota direta para Ajustes', async () => {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${origin}/#/settings`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      assert.equal(new URL(page.url()).hash, '#/settings');
+      assert.equal(await page.locator('#panel-settings').isVisible(), true);
     } finally {
       await context.close();
     }

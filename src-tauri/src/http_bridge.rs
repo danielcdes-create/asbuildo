@@ -1,23 +1,27 @@
 use asbuildo_core::{
     local_store::NativeLocalStore,
     ota::{
-        is_safe_ota_version_name, parse_ota_manifest_json, verify_client_ota_binary_strict,
-        version_code_from_semver,
+        parse_ota_manifest_json, verify_binary_digest_against_manifest, version_code_from_semver,
+        OtaReleaseManifest,
     },
     tuya_ble::{parse_tuya_credentials_env, TuyaCredentials},
     validate_health_payload, APP_VERSION,
 };
 use base64::{engine::general_purpose::STANDARD as B64_STD, Engine as _};
-use reqwest::{Method, Url};
+use reqwest::{redirect::Policy, Method, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::{fs as async_fs, io::AsyncWriteExt};
 use uuid::Uuid;
+
+const MAX_OTA_MANIFEST_BYTES: u64 = 64 * 1024;
+const MAX_OTA_BINARY_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,10 +92,22 @@ pub struct NativeHttpBridge {
 
 impl NativeHttpBridge {
     pub fn new(store: Arc<NativeLocalStore>) -> Result<Self, String> {
+        let redirect_limit = Policy::limited(10);
         let client = reqwest::Client::builder()
             .cookie_store(true)
             .user_agent(format!("Asbuildo-Native/{APP_VERSION} (Tauri-v2; Rust)"))
             .connect_timeout(Duration::from_secs(12))
+            .redirect(Policy::custom(move |attempt| {
+                if attempt
+                    .previous()
+                    .first()
+                    .is_some_and(|initial| initial.origin() != attempt.url().origin())
+                {
+                    attempt.stop()
+                } else {
+                    redirect_limit.redirect(attempt)
+                }
+            }))
             .build()
             .map_err(|e| format!("Falha ao inicializar cliente HTTPS Rust: {e}"))?;
         Ok(Self { client, store })
@@ -387,64 +403,22 @@ impl NativeHttpBridge {
             };
         }
 
-        let text = match resp.text().await {
-            Ok(t) => t,
-            Err(e) => {
-                return OtaCheckResult {
-                    ok: false,
-                    available: false,
-                    update_available: false,
-                    current_version_name: APP_VERSION.to_string(),
-                    current_version_code: current_code,
-                    remote_version_name: None,
-                    remote_version_code: None,
-                    size_bytes: None,
-                    sha256: None,
-                    signer_sha256: None,
-                    published_at: None,
-                    server_url: cfg.server_url,
-                    error: Some(format!("Resposta OTA inválida: {e}")),
-                };
-            }
-        };
-
-        match parse_ota_manifest_json(&text, default_dl_path) {
-            Ok(manifest) => {
-                if manifest.size_bytes == 0 || manifest.sha256.len() != 64 {
-                    return OtaCheckResult {
-                        ok: false,
-                        available: false,
-                        update_available: false,
-                        current_version_name: APP_VERSION.to_string(),
-                        current_version_code: current_code,
-                        remote_version_name: None,
-                        remote_version_code: None,
-                        size_bytes: None,
-                        sha256: None,
-                        signer_sha256: None,
-                        published_at: None,
-                        server_url: cfg.server_url,
-                        error: Some(
-                            "Manifesto OTA incompleto (sem SHA-256 ou tamanho).".to_string(),
-                        ),
-                    };
-                }
-                OtaCheckResult {
-                    ok: true,
-                    available: true,
-                    update_available: manifest.version_code > current_code,
-                    current_version_name: APP_VERSION.to_string(),
-                    current_version_code: current_code,
-                    remote_version_name: Some(manifest.version_name),
-                    remote_version_code: Some(manifest.version_code),
-                    size_bytes: Some(manifest.size_bytes),
-                    sha256: Some(manifest.sha256),
-                    signer_sha256: manifest.signer_sha256,
-                    published_at: manifest.published_at,
-                    server_url: cfg.server_url,
-                    error: None,
-                }
-            }
+        match read_ota_manifest(resp, default_dl_path).await {
+            Ok(manifest) => OtaCheckResult {
+                ok: true,
+                available: true,
+                update_available: manifest.version_code > current_code,
+                current_version_name: APP_VERSION.to_string(),
+                current_version_code: current_code,
+                remote_version_name: Some(manifest.version_name),
+                remote_version_code: Some(manifest.version_code),
+                size_bytes: Some(manifest.size_bytes),
+                sha256: Some(manifest.sha256),
+                signer_sha256: manifest.signer_sha256,
+                published_at: manifest.published_at,
+                server_url: cfg.server_url,
+                error: None,
+            },
             Err(e) => OtaCheckResult {
                 ok: false,
                 available: false,
@@ -476,6 +450,7 @@ impl NativeHttpBridge {
             ("/api/apk/info", "/apk", "apk")
         };
         let (info_url, token) = self.resolve_url(info_endpoint)?;
+        let ota_origin = info_url.origin();
         let mut info_req = self.client.get(info_url).timeout(Duration::from_secs(15));
         if !token.is_empty() {
             info_req = info_req
@@ -492,11 +467,7 @@ impl NativeHttpBridge {
                 info_resp.status().as_u16()
             ));
         }
-        let info_text = info_resp
-            .text()
-            .await
-            .map_err(|e| format!("Falha ao ler manifesto OTA: {e}"))?;
-        let manifest = parse_ota_manifest_json(&info_text, default_dl_path)?;
+        let manifest = read_ota_manifest(info_resp, default_dl_path).await?;
 
         if manifest.version_code <= current_code {
             return Err(format!(
@@ -522,6 +493,9 @@ impl NativeHttpBridge {
         }
 
         let (dl_url, _) = self.resolve_url(&manifest.download_path)?;
+        if dl_url.origin() != ota_origin {
+            return Err("O servidor de atualização mudou durante a consulta OTA.".to_string());
+        }
         let mut dl_req = self.client.get(dl_url).timeout(Duration::from_secs(180));
         if !token.is_empty() {
             dl_req = dl_req
@@ -538,38 +512,25 @@ impl NativeHttpBridge {
                 dl_resp.status().as_u16()
             ));
         }
-        let apk_bytes = dl_resp
-            .bytes()
-            .await
-            .map_err(|e| format!("Download do pacote OTA interrompido: {e}"))?;
-
-        let verified = verify_client_ota_binary_strict(&apk_bytes, &manifest)?;
-        if !is_safe_ota_version_name(&verified.version_name) {
-            return Err("version_name inválido bloqueado na gravação OTA.".to_string());
-        }
-
         let ota_dir = cache_dir.join("ota");
-        fs::create_dir_all(&ota_dir).map_err(|e| format!("Falha ao preparar cache OTA: {e}"))?;
-        let file_name = format!("asbuildo-{}.{ext}", verified.version_name);
-        if file_name.contains('/') || file_name.contains('\\') || file_name.contains("..") {
-            return Err("Nome de arquivo OTA inválido.".to_string());
-        }
+        async_fs::create_dir_all(&ota_dir)
+            .await
+            .map_err(|e| format!("Falha ao preparar cache OTA: {e}"))?;
+        let file_name = format!("asbuildo-{}.{ext}", manifest.version_name);
         let target = ota_dir.join(&file_name);
-        if target.parent() != Some(ota_dir.as_path()) {
-            return Err("Caminho OTA fora do diretório seguro.".to_string());
-        }
         let tmp = ota_dir.join(format!("{file_name}.{}.tmp", Uuid::new_v4()));
-        {
-            let mut f =
-                File::create(&tmp).map_err(|e| format!("Falha ao gravar OTA temporário: {e}"))?;
-            f.write_all(&apk_bytes)
-                .map_err(|e| format!("Falha ao escrever bytes OTA: {e}"))?;
-            let _ = f.sync_all();
+        let staged = async {
+            let verified = stream_ota_binary(dl_resp, &manifest, &tmp).await?;
+            async_fs::rename(&tmp, &target)
+                .await
+                .map_err(|e| format!("Falha ao finalizar arquivo OTA verificado: {e}"))?;
+            Ok::<_, String>(verified)
         }
-        fs::rename(&tmp, &target).map_err(|e| {
-            let _ = fs::remove_file(&tmp);
-            format!("Falha ao finalizar arquivo OTA verificado: {e}")
-        })?;
+        .await;
+        if staged.is_err() {
+            let _ = async_fs::remove_file(&tmp).await;
+        }
+        let verified = staged?;
 
         Ok(OtaStagedApk {
             file_name,
@@ -581,6 +542,74 @@ impl NativeHttpBridge {
             signer_sha256: verified.signer_sha256,
         })
     }
+}
+
+async fn read_ota_manifest(
+    mut response: reqwest::Response,
+    default_download_path: &str,
+) -> Result<OtaReleaseManifest, String> {
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Falha ao ler manifesto OTA: {e}"))?
+    {
+        if (bytes.len() as u64).saturating_add(chunk.len() as u64) > MAX_OTA_MANIFEST_BYTES {
+            return Err("Manifesto OTA excede o tamanho permitido.".to_string());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let text =
+        std::str::from_utf8(&bytes).map_err(|e| format!("Manifesto OTA não está em UTF-8: {e}"))?;
+    let manifest = parse_ota_manifest_json(text, default_download_path)?;
+    if manifest.size_bytes == 0 || manifest.sha256.is_empty() {
+        return Err("Manifesto OTA incompleto (sem SHA-256 ou tamanho).".to_string());
+    }
+    if manifest.size_bytes > MAX_OTA_BINARY_BYTES {
+        return Err("Pacote OTA excede o tamanho permitido.".to_string());
+    }
+    Ok(manifest)
+}
+
+async fn stream_ota_binary(
+    mut response: reqwest::Response,
+    manifest: &OtaReleaseManifest,
+    temporary_path: &Path,
+) -> Result<OtaReleaseManifest, String> {
+    if response
+        .content_length()
+        .is_some_and(|len| len != manifest.size_bytes)
+    {
+        return Err("Divergência de tamanho OTA entre resposta HTTP e manifesto.".to_string());
+    }
+    let mut file = async_fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(temporary_path)
+        .await
+        .map_err(|e| format!("Falha ao gravar OTA temporário: {e}"))?;
+    let mut digest = Sha256::new();
+    let mut size = 0_u64;
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Download do pacote OTA interrompido: {e}"))?
+    {
+        size = size.saturating_add(chunk.len() as u64);
+        if size > manifest.size_bytes {
+            return Err("Divergência de tamanho OTA durante o download.".to_string());
+        }
+        digest.update(&chunk);
+        file.write_all(&chunk)
+            .await
+            .map_err(|e| format!("Falha ao escrever bytes OTA: {e}"))?;
+    }
+    let verified =
+        verify_binary_digest_against_manifest(size, format!("{:x}", digest.finalize()), manifest)?;
+    file.sync_all()
+        .await
+        .map_err(|e| format!("Falha ao sincronizar cache OTA: {e}"))?;
+    Ok(verified)
 }
 
 fn candidate_local_tuya_env_paths() -> Vec<PathBuf> {

@@ -170,17 +170,16 @@ export function createHashRouter(deps) {
    * @param {{ replace?: boolean }} [opts]
    */
   function syncHashFromState(opts = {}) {
-    if (suppressSync) return;
+    if (suppressSync || !initialized) return;
     const targetHash = formatAppHash(computeCurrentRoute());
     const currentHash = window.location.hash || '';
     if (currentHash === targetHash) return;
     try {
-      if (!initialized || opts.replace) {
+      if (opts.replace) {
         window.history.replaceState(null, '', targetHash);
       } else {
         window.history.pushState(null, '', targetHash);
       }
-      initialized = true;
     } catch {
       /* file:// or restricted history */
     }
@@ -194,6 +193,15 @@ export function createHashRouter(deps) {
         if (!deps.isSettingsOpen()) deps.openSettingsPanel();
         return true;
       }
+      if (
+        route.view === 'room' &&
+        route.roomId &&
+        route.roomId !== 'active' &&
+        route.roomId !== deps.getSession()?.id &&
+        !deps.openRoomById?.(route.roomId)
+      ) {
+        return false;
+      }
       if (deps.isSettingsOpen()) deps.closeSettingsPanel();
 
       if (route.view === 'projects') {
@@ -201,10 +209,6 @@ export function createHashRouter(deps) {
         return true;
       }
       if (deps.isHomeOpen()) deps.closeHomeView();
-
-      if (route.roomId && route.roomId !== deps.getSession()?.id) {
-        deps.openRoomById?.(route.roomId);
-      }
 
       if (route.stage === 'scope') {
         deps.onStageTabDom('intake');
@@ -227,21 +231,27 @@ export function createHashRouter(deps) {
   }
 
   function applyCurrentHash() {
+    initialized = true;
     const parsed = parseAppHash(window.location.hash);
     if (!parsed) {
       syncHashFromState({ replace: true });
       return false;
     }
-    initialized = true;
     return applyRoute(parsed);
   }
 
+  function closeOverlayForBack() {
+    return (
+      (hasActiveAppModal() && closeActiveAppModal()) || Boolean(deps.closeOpenShellOverlays?.())
+    );
+  }
+
+  window.addEventListener('asbuildo:android-back', (event) => {
+    if (closeOverlayForBack()) event.preventDefault();
+  });
+
   window.addEventListener('popstate', () => {
-    if (hasActiveAppModal() && closeActiveAppModal()) {
-      syncHashFromState({ replace: true });
-      return;
-    }
-    if (deps.closeOpenShellOverlays?.()) {
+    if (closeOverlayForBack()) {
       syncHashFromState({ replace: true });
       return;
     }

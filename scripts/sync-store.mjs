@@ -116,7 +116,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   };
   const assetMetaPath = (sid, aid) => {
     validateAssetIds(sid, aid);
-    return path.join(assetsDir, sid, `${aid}.meta.json`);
+    return path.join(assetsDir, sid, `${aid}.meta`);
   };
   const legacyAssetPath = (sid, aid) => {
     validateAssetIds(sid, aid);
@@ -125,7 +125,13 @@ export function createSyncStore(rootDir, storeOpts = {}) {
 
   async function readStoredAssetRow(sid, aid) {
     try {
-      return JSON.parse(await fs.readFile(assetPath(sid, aid), 'utf8'));
+      const row = JSON.parse(await fs.readFile(assetPath(sid, aid), 'utf8'));
+      const isOldSidecar =
+        row?.asset === undefined &&
+        row?.sessionId === sid &&
+        aid.endsWith('.meta') &&
+        row?.assetId === aid.slice(0, -'.meta'.length);
+      if (!isOldSidecar) return row;
     } catch (err) {
       if (err?.code !== 'ENOENT') throw err;
     }
@@ -636,7 +642,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
       if (error.code !== 'ENOENT') throw error;
     }
     await fs.mkdir(sessionAssetDir(sid), { recursive: true });
-    await fs.writeFile(assetPath(sid, aid), JSON.stringify(row), { flag: 'wx' });
+    await atomicWriteText(assetPath(sid, aid), JSON.stringify(row));
     await atomicWriteText(
       assetMetaPath(sid, aid),
       JSON.stringify({ sessionId: sid, assetId: aid, sha256: row.sha256, state: 'staged' })

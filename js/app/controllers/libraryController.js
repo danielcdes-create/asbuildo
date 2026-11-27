@@ -1236,8 +1236,11 @@ export function createLibraryController(store, deps) {
             }
             continue;
           }
-          if (store.getState().session.id === session.id)
-            store.setState({ session: deps.ensureSession(saved.session), library: saved.library });
+          if (store.getState().session.id === session.id) {
+            const ensured = deps.ensureSession(saved.session);
+            baseline = globalThis.structuredClone(ensured);
+            store.setState({ session: ensured, library: saved.library });
+          }
           await deps.network.acceptSyncBase?.(
             session.id,
             body.reconciledSession,

@@ -1,5 +1,6 @@
 import { it } from 'node:test';
 import { mergeSessionBodies } from '../js/domain/sessionMerge.js';
+import { reconcileSessionRevision } from '../js/domain/sessionReconciliation.js';
 import assert from 'node:assert/strict';
 import {
   createSession,
@@ -141,6 +142,45 @@ it('trocar referência invalida só a coordenada escolhida e não desenha posiç
   assert.equal(buildProElevationModel(s, s.proSequence[0]).items[0].drawable, false);
   s = measured(s, { [ids[0]]: 500 });
   assert.equal(buildProElevationModel(s, s.proSequence[0]).items[0].x0, 4500);
+});
+it('reconciliação descarta releituras concorrentes feitas pelo marco anterior', () => {
+  const opened = addProOpening(fixture(), 'outlet', 'prow_1').session;
+  const base = place(opened, 'proo_outlet_1', [1000, 1100, 0]);
+  const [x, y, z] = wallPositionIds(base.proSequence[1].position3d);
+  const moved = configureProPosition(base, 'proo_outlet_1', null, 'x', {
+    reference: 'end',
+    anchor: 'center',
+  }).session;
+  const oldReference = measured(base, { [x]: 1200, [y]: 1150 });
+  const reconciled = reconcileSessionRevision(base, moved, oldReference);
+  assert.equal(reconciled.proSequence[1].position3d.x.reference, 'end');
+  assert.equal(reconciled.measures[x], undefined);
+  assert.equal(reconciled.measures[y].asBuiltMm, 1150);
+  assert.equal(reconciled.measures[z].asBuiltMm, 0);
+  assert.equal(
+    buildProElevationModel(reconciled, reconciled.proSequence[0]).items[0].drawable,
+    false
+  );
+
+  const newReference = measured(moved, { [x]: 500 });
+  const reversed = reconcileSessionRevision(base, oldReference, newReference);
+  assert.equal(reversed.measures[x].asBuiltMm, 500);
+  assert.equal(
+    Object.values(reversed.measureConflicts).some((row) => row.measureId === x),
+    false
+  );
+  assert.equal(buildProElevationModel(reversed, reversed.proSequence[0]).items[0].x0, 4500);
+
+  const conflicted = reconcileSessionRevision(base, oldReference, measured(base, { [x]: 1300 }));
+  assert.ok(Object.values(conflicted.measureConflicts).some((row) => row.measureId === x));
+  const reconfigured = configureProPosition(conflicted, 'proo_outlet_1', null, 'x', {
+    reference: 'end',
+    anchor: 'center',
+  }).session;
+  assert.equal(
+    Object.values(reconfigured.measureConflicts).some((row) => row.measureId === x),
+    false
+  );
 });
 it('porta, janela, pia e bancada existentes aceitam posição por referências sem perder dimensões', () => {
   for (const type of ['door', 'window', 'niche', 'curtain', 'sink', 'counter']) {

@@ -278,6 +278,43 @@ async fn sync_api_crud_occ_tailscale_and_unreachable_mongo_sanitization() {
     .await;
     assert_eq!(p_status, StatusCode::OK);
     assert_eq!(p_json["serverRevision"], 1);
+
+    let snapshot = json!({ "id": "snapshot_kitchen", "session": put_body });
+    for (path, expected) in [
+        ("snapshot_kitchen_other", StatusCode::BAD_REQUEST),
+        ("snapshot_kitchen", StatusCode::OK),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(format!("/api/sync/snapshots/{path}"))
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(snapshot.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
+    let (_, snapshots) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/sync/snapshots")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(snapshots["items"], json!([snapshot]));
     assert_eq!(p_json["entry"]["stage"], "guided_measure");
     assert_eq!(p_json["entry"]["projectId"], "obra_402");
     assert!(

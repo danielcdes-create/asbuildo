@@ -704,7 +704,7 @@ export function createTauriNativeLaserAdapter(deps = {}) {
    * @param {string} addressHint
    * @param {number} [timeoutMs]
    */
-  function connectAndroidGattRadio(addressHint, timeoutMs = 20000) {
+  function connectAndroidGattRadio(addressHint, timeoutMs = 60000) {
     const android = getAndroidBridge();
     if (!android || typeof android.connectD9Ble !== 'function') {
       return Promise.reject(new Error('Ponte BLE Android indisponível.'));
@@ -714,7 +714,11 @@ export function createTauriNativeLaserAdapter(deps = {}) {
       const timer = setTimeout(() => {
         if (pendingAndroidConnects.delete(callbackId)) {
           try {
-            android.disconnectBle?.();
+            if (typeof android.cancelBleConnect === 'function') {
+              android.cancelBleConnect(callbackId);
+            } else {
+              android.disconnectBle?.();
+            }
           } catch {
             /* best-effort */
           }

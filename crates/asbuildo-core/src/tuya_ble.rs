@@ -723,7 +723,8 @@ pub fn md5_bytes(bytes: &[u8]) -> [u8; 16] {
     let mut d0: u32 = 0x10325476;
     let mut w = [0u32; 16];
 
-    for chunk in buf.chunks_exact(64) {
+    let (blocks, _) = buf.as_chunks::<64>();
+    for chunk in blocks {
         for (i, word) in w.iter_mut().enumerate() {
             let off = i * 4;
             *word =
@@ -805,13 +806,14 @@ pub fn aes128_cbc_encrypt(
     iv: &[u8; 16],
     data: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
-    if data.is_empty() || !data.len().is_multiple_of(16) {
+    let (blocks, remainder) = data.as_chunks::<16>();
+    if blocks.is_empty() || !remainder.is_empty() {
         return Err("AES-CBC exige dados múltiplos de 16 bytes");
     }
     let round_keys = expand_key(key);
     let mut out = vec![0u8; data.len()];
     let mut prev = *iv;
-    for (idx, chunk) in data.chunks_exact(16).enumerate() {
+    for (idx, chunk) in blocks.iter().enumerate() {
         let mut block = [0u8; 16];
         for i in 0..16 {
             block[i] = chunk[i] ^ prev[i];
@@ -828,15 +830,14 @@ pub fn aes128_cbc_decrypt(
     iv: &[u8; 16],
     data: &[u8],
 ) -> Result<Vec<u8>, &'static str> {
-    if data.is_empty() || !data.len().is_multiple_of(16) {
+    let (blocks, remainder) = data.as_chunks::<16>();
+    if blocks.is_empty() || !remainder.is_empty() {
         return Err("AES-CBC exige dados múltiplos de 16 bytes");
     }
     let round_keys = expand_key(key);
     let mut out = vec![0u8; data.len()];
     let mut prev = *iv;
-    for (idx, chunk) in data.chunks_exact(16).enumerate() {
-        let mut cipher = [0u8; 16];
-        cipher.copy_from_slice(chunk);
+    for (idx, &cipher) in blocks.iter().enumerate() {
         let mut block = cipher;
         decrypt_block(&mut block, &round_keys);
         for i in 0..16 {

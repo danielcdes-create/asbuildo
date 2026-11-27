@@ -30,6 +30,7 @@ import {
 } from '../js/domain/export.js';
 import { createAppStore } from '../js/app/store.js';
 import { createProSequenceController } from '../js/app/controllers/proSequenceController.js';
+import { reconcileSessionRevision } from '../js/domain/sessionReconciliation.js';
 
 function fixture() {
   let session = addProWall(createSession({ profileId: 'essential' })).session;
@@ -43,6 +44,26 @@ function fixture() {
   };
 }
 const sink = (s) => s.proSequence.find((it) => it.typeId === 'sink');
+
+it('mantém removido um suporte de pia remedido em outra aba antes da sincronização', () => {
+  const store = createAppStore({ session: fixture() });
+  const controller = createProSequenceController(store, { persist: () => ({ ok: true }) });
+  const id = sink(store.getState().session).id;
+  controller.onSinkAction(id, 'add', 'bracket');
+  const withBracket = store.getState().session;
+  const step = sinkAssemblySteps(sink(withBracket)).find(
+    (row) => row.kind === 'measure' && row.sinkComponentId === 'bracket_1'
+  );
+  const base = recordTripleMeasure(withBracket, step.id, 300, 300, 300).session;
+  store.setState({ session: base });
+  controller.onSinkAction(id, 'remove', 'bracket', 'bracket_1');
+  const local = store.getState().session;
+  const remote = recordTripleMeasure(base, step.id, 320, 320, 320).session;
+  const merged = reconcileSessionRevision(base, local, remote);
+  assert.deepEqual(sink(merged).sinkAssembly.removedIds, ['bracket_1']);
+  assert.equal(merged.measures[step.id], undefined);
+});
+
 function measureStone(session) {
   const values = {
     wall_x: 113,

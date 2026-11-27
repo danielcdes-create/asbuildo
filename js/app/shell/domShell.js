@@ -687,14 +687,14 @@ export function createDomShell(ctx) {
   api.onStageTabDom = onStageTabDom;
 
   function closeOpenShellOverlays() {
-    for (const dialog of document.querySelectorAll('dialog[open]')) {
-      if (dialog.id === 'app-modal-dialog') continue;
-      try {
+    const openDialogs = document.querySelectorAll('dialog[open]');
+    const dialog = openDialogs[openDialogs.length - 1];
+    if (dialog) {
+      // Os editores usam cancel para limpar gestos e impedir o fechamento durante gravação.
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) {
         /** @type {HTMLDialogElement} */ (dialog).close();
-        return true;
-      } catch {
-        /* ignore */
       }
+      return true;
     }
     const lightbox = $('photo-lightbox');
     if (lightbox && !lightbox.hidden && !lightbox.classList.contains('hidden')) {
@@ -740,7 +740,7 @@ export function createDomShell(ctx) {
       const entries = store.getState().library?.entries || [];
       if (entries.some((e) => e.id === id)) {
         api.openLibrarySession?.(id);
-        return true;
+        return getSession()?.id === id;
       }
       return false;
     },

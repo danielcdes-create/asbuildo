@@ -360,6 +360,15 @@ export function electricalFieldKeys(index = 1) {
   };
 }
 
+export function recordedElectricalHeightMm(index, position, height) {
+  if (height != null) return finiteRecordedMm(height) ? height.asBuiltMm : null;
+  return index === 1 &&
+    typeof position?.stationMm === 'number' &&
+    Number.isFinite(position.stationMm)
+    ? position.stationMm
+    : null;
+}
+
 function electricalCollectionRecorded(project, measures, count = 1) {
   const id = project?.id;
   if (!id || !measures) return false;
@@ -368,10 +377,8 @@ function electricalCollectionRecorded(project, measures, count = 1) {
     const keys = electricalFieldKeys(i);
     const position = recordedMeasure(measures, id, keys.position);
     const heightEntry = recordedMeasure(measures, id, keys.height);
-    const legacyStationY =
-      i === 1 && typeof position?.stationMm === 'number' && Number.isFinite(position.stationMm);
-    const hasY = finiteRecordedMm(heightEntry) || legacyStationY;
-    if (!finiteRecordedMm(position) || !hasY) return false;
+    if (!finiteRecordedMm(position) || recordedElectricalHeightMm(i, position, heightEntry) == null)
+      return false;
   }
   return true;
 }

@@ -98,6 +98,26 @@ for (const status of [413, 500, 200]) {
   });
 }
 
+it('edição após sincronizar a biblioteca usa a versão reconciliada como base', async () => {
+  const c = client({
+    putSyncSession: async (id, envelope) =>
+      json({
+        ok: true,
+        id,
+        serverRevision: 2,
+        reconciledSession: setRoomName(envelope.session, 'Nome vindo do servidor'),
+      }),
+  });
+  assert.equal((await c.controller.syncOnlineNow()).ok, true);
+  const reconciled = c.store.getState().session;
+  assert.equal(reconciled.roomName, 'Nome vindo do servidor');
+
+  c.store.setState({ session: setRoomName(reconciled, c.session.roomName) });
+  assert.equal(c.controller.persist({ online: false }).ok, true);
+  assert.equal(c.store.getState().session.roomName, c.session.roomName);
+  assert.equal(c.storage.loadSessionById(c.session.id).roomName, c.session.roomName);
+});
+
 it('DELETE durante PUT não ressuscita o cômodo e mantém tombstone após ACK', async () => {
   let remote = null;
   let releasePut;

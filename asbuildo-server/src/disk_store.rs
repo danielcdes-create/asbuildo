@@ -99,10 +99,7 @@ impl DiskStore {
             return Err(AppError::bad_request("ID de asset inválido."));
         }
         let stem = asbuildo_core::media::safe_asset_file_stem(aid);
-        Ok(self
-            .assets_dir()
-            .join(sid)
-            .join(format!("{stem}.meta.json")))
+        Ok(self.assets_dir().join(sid).join(format!("{stem}.meta")))
     }
 
     fn legacy_asset_path(&self, sid: &str, aid: &str) -> Result<PathBuf, AppError> {
@@ -124,8 +121,7 @@ impl DiskStore {
         tokio::task::spawn_blocking(move || -> Result<(), std::io::Error> {
             let mut f = std::fs::File::create(&temp_clone)?;
             f.write_all(text_owned.as_bytes())?;
-            let _ = f.sync_all();
-            Ok(())
+            f.sync_all()
         })
         .await
         .map_err(std::io::Error::other)??;
@@ -197,8 +193,19 @@ impl DiskStore {
             let prefix = format!("{id}.");
             while let Ok(Some(entry)) = rd.next_entry().await {
                 let fname = entry.file_name().to_string_lossy().to_string();
-                if fname.starts_with(&prefix) && fname.ends_with(".json") {
-                    let _ = tokio::fs::remove_file(entry.path()).await;
+                if !fname.starts_with(&prefix) || !fname.ends_with(".json") {
+                    continue;
+                }
+                if !entry.file_type().await.is_ok_and(|kind| kind.is_file()) {
+                    continue;
+                }
+                let path = entry.path();
+                if let Ok(contents) = tokio::fs::read_to_string(&path).await {
+                    if let Ok(row) = serde_json::from_str::<Value>(&contents) {
+                        if row.get("sessionId").and_then(Value::as_str) == Some(id) {
+                            let _ = tokio::fs::remove_file(path).await;
+                        }
+                    }
                 }
             }
         }
@@ -330,26 +337,39 @@ impl DiskStore {
     async fn read_stored_asset_row(&self, sid: &str, aid: &str) -> Result<Value, AppError> {
         let p = self.asset_path(sid, aid)?;
         match tokio::fs::read_to_string(&p).await {
-            Ok(txt) => serde_json::from_str(&txt)
-                .map_err(|_| AppError::service_unavailable("Asset ilegível no disco.")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                let leg = self.legacy_asset_path(sid, aid)?;
-                let txt = tokio::fs::read_to_string(&leg)
-                    .await
-                    .map_err(|_| AppError::not_found("Imagem ainda não disponível."))?;
+            Ok(txt) => {
                 let row: Value = serde_json::from_str(&txt)
-                    .map_err(|_| AppError::service_unavailable("Asset legado ilegível."))?;
-                if row
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .is_some_and(|s| s != sid)
-                {
-                    return Err(AppError::not_found("Imagem ainda não disponível."));
+                    .map_err(|_| AppError::service_unavailable("Asset ilegível no disco."))?;
+                let is_old_sidecar = row.get("asset").is_none()
+                    && row.get("sessionId").and_then(Value::as_str) == Some(sid)
+                    && aid.strip_suffix(".meta").is_some_and(|base| {
+                        row.get("assetId").and_then(Value::as_str) == Some(base)
+                    });
+                if !is_old_sidecar {
+                    return Ok(row);
                 }
-                Ok(row)
             }
-            Err(e) => Err(AppError::Io(e)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(AppError::Io(e)),
         }
+        let leg = self.legacy_asset_path(sid, aid)?;
+        let txt = match tokio::fs::read_to_string(&leg).await {
+            Ok(txt) => txt,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(AppError::not_found("Imagem ainda não disponível."));
+            }
+            Err(e) => return Err(AppError::Io(e)),
+        };
+        let row: Value = serde_json::from_str(&txt)
+            .map_err(|_| AppError::service_unavailable("Asset legado ilegível."))?;
+        if row
+            .get("sessionId")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id != sid)
+        {
+            return Err(AppError::not_found("Imagem ainda não disponível."));
+        }
+        Ok(row)
     }
 
     async fn read_stored_asset_sha256(&self, sid: &str, aid: &str) -> Option<String> {
@@ -580,9 +600,7 @@ impl DiskStore {
         envelope["serverRevision"] = json!(next_rev);
         envelope["measurementMediaAvailability"] = Value::Object(availability.clone());
 
-        let lib_raw_txt = tokio::fs::read_to_string(self.library_path())
-            .await
-            .unwrap_or_else(|_| "{\"activeId\":null,\"entries\":[]}".to_string());
+        let lib_raw_txt = tokio::fs::read_to_string(self.library_path()).await?;
         let journal = json!({
             "id": sid,
             "previous": previous_text,
@@ -655,7 +673,7 @@ impl DiskStore {
             "entries": entries,
         });
         self.write_library_unlocked(&next_lib).await?;
-        let _ = tokio::fs::remove_file(self.journal_path()).await;
+        tokio::fs::remove_file(self.journal_path()).await?;
 
         Ok(json!({
             "ok": true,
@@ -679,10 +697,12 @@ impl DiskStore {
         }
 
         let sp = self.session_path(session_id)?;
-        let prev_txt = tokio::fs::read_to_string(&sp).await.ok();
-        let lib_txt = tokio::fs::read_to_string(self.library_path())
-            .await
-            .unwrap_or_else(|_| "{\"activeId\":null,\"entries\":[]}".to_string());
+        let prev_txt = match tokio::fs::read_to_string(&sp).await {
+            Ok(txt) => Some(txt),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(AppError::Io(e)),
+        };
+        let lib_txt = tokio::fs::read_to_string(self.library_path()).await?;
 
         let journal = json!({
             "id": session_id,
@@ -724,7 +744,7 @@ impl DiskStore {
             .unwrap_or_default();
         self.write_library_unlocked(&json!({ "activeId": active_id, "entries": entries }))
             .await?;
-        let _ = tokio::fs::remove_file(self.journal_path()).await;
+        tokio::fs::remove_file(self.journal_path()).await?;
 
         Ok(json!({ "ok": true, "id": session_id }))
     }
@@ -897,8 +917,10 @@ impl DiskStore {
         }
         let validated = validate_measurement_asset_upload(session_id, asset_id, body)?;
 
-        if let Ok(old) = self.read_stored_asset_row(session_id, asset_id).await {
-            if old.get("sha256").and_then(Value::as_str) == Some(validated.sha256.as_str()) {
+        match self.read_stored_asset_row(session_id, asset_id).await {
+            Ok(old)
+                if old.get("sha256").and_then(Value::as_str) == Some(validated.sha256.as_str()) =>
+            {
                 let st = old.get("state").and_then(Value::as_str).unwrap_or("staged");
                 return Ok(json!({
                     "ok": true,
@@ -907,7 +929,12 @@ impl DiskStore {
                     "sha256": validated.sha256,
                 }));
             }
-            return Err(AppError::conflict(None, "Asset imutável."));
+            Ok(_) => return Err(AppError::conflict(None, "Asset imutável.")),
+            Err(AppError::Api {
+                status: axum::http::StatusCode::NOT_FOUND,
+                ..
+            }) => {}
+            Err(error) => return Err(error),
         }
 
         let dir = self.asset_dir(session_id)?;
@@ -1002,7 +1029,63 @@ impl DiskStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
     use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn deleting_session_preserves_legacy_assets_for_another_owner_with_the_same_prefix() {
+        let dir = tempdir().unwrap();
+        let store = DiskStore::new(dir.path());
+        store.ensure_layout_unlocked().await.unwrap();
+        let own = store.legacy_asset_path("room_001", "photo_1").unwrap();
+        let other = store
+            .legacy_asset_path("room_001.annex", "photo_2")
+            .unwrap();
+        for (path, session_id) in [(&own, "room_001"), (&other, "room_001.annex")] {
+            tokio::fs::write(path, json!({ "sessionId": session_id }).to_string())
+                .await
+                .unwrap();
+        }
+        store.delete_session("room_001").await.unwrap();
+        assert!(!own.exists());
+        assert!(other.exists());
+    }
+
+    #[tokio::test]
+    async fn asset_named_with_meta_suffix_can_replace_only_a_legacy_sidecar() {
+        let dir = tempdir().unwrap();
+        let store = DiskStore::new(dir.path());
+        let sid = "room_001";
+        let aid = "photo_1";
+        let adjacent = "photo_1.meta";
+        let data_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j3ioAAAAASUVORK5CYII=";
+        let bytes = STANDARD
+            .decode(data_url.split_once(',').unwrap().1)
+            .unwrap();
+        let body = |id| {
+            json!({
+                "id": id, "sessionId": sid, "photoId": "picture_1", "kind": "original",
+                "mime": "image/png", "width": 1, "height": 1, "dataUrl": data_url,
+                "byteLength": bytes.len(), "sha256": asbuildo_core::ota::sha256_hex_lower(&bytes),
+                "createdAt": "2026-11-27T12:00:00.000Z",
+            })
+        };
+        store
+            .put_measurement_asset(sid, aid, &body(aid))
+            .await
+            .unwrap();
+        let sidecar = store.asset_meta_path(sid, aid).unwrap();
+        let legacy_path = store.asset_path(sid, adjacent).unwrap();
+        tokio::fs::rename(&sidecar, &legacy_path).await.unwrap();
+        store
+            .put_measurement_asset(sid, adjacent, &body(adjacent))
+            .await
+            .unwrap();
+        for id in [aid, adjacent] {
+            let loaded = store.get_measurement_asset(sid, id).await.unwrap();
+            assert_eq!(loaded["asset"]["id"], id);
+        }
+    }
 
     #[tokio::test]
     async fn disk_store_occ_tombstone_and_snapshot_contracts() {

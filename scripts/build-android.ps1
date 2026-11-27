@@ -18,6 +18,17 @@ if (!(Test-Path -LiteralPath $ndkDir)) {
     throw "Android NDK não encontrado em $sdkPath\ndk"
 }
 
+$buildToolsDir = Join-Path $sdkPath 'build-tools\36.0.0'
+$aapt = Join-Path $buildToolsDir 'aapt.exe'
+$apksigner = Join-Path $buildToolsDir 'apksigner.bat'
+$zipalign = Join-Path $buildToolsDir 'zipalign.exe'
+$tauriCli = Join-Path $repoRoot 'node_modules\.bin\tauri.cmd'
+foreach ($tool in @($aapt, $apksigner, $zipalign, $tauriCli)) {
+    if (!(Test-Path -LiteralPath $tool -PathType Leaf)) {
+        throw "Ferramenta obrigatória de validação Android ausente: $tool"
+    }
+}
+
 $env:JAVA_HOME = $javaPath
 $env:ANDROID_HOME = $sdkPath
 $env:ANDROID_SDK_ROOT = $sdkPath
@@ -30,14 +41,37 @@ if ($env:JAVA_TOOL_OPTIONS -notmatch '--enable-native-access') {
 
 # Keystore persistente fora do repositório git (padrão Financial Twin / SpamShield)
 $keysDir = Join-Path (Split-Path $repoRoot -Parent) '.asbuildo-release-keys'
-New-Item -ItemType Directory -Path $keysDir -Force | Out-Null
 $jksPath = Join-Path $keysDir 'asbuildo-release.jks'
 $cfgPath = Join-Path $keysDir 'asbuildo-release.json'
+$artifactsDir = Join-Path $repoRoot 'artifacts'
+$finalApk = Join-Path $artifactsDir 'asbuildo-arm64.apk'
+
+function Get-ApkSignerSha([string]$apk) {
+    $ErrorActionPreference = 'Continue'
+    $sigOut = & $apksigner verify --verbose --print-certs $apk 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Assinatura Android inválida em ${apk}: $($sigOut | Out-String)"
+    }
+    $cert = @($sigOut | ForEach-Object { "$_" } | Select-String '^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$')
+    if ($cert.Count -ne 1) {
+        throw "Esperado um único certificado identificável em $apk."
+    }
+    return $cert[0].Matches[0].Groups[1].Value.ToUpperInvariant()
+}
+
+$previousSignerSha = ''
+if ((Test-Path -LiteralPath $finalApk) -and !$AllowSignerRotation) {
+    $previousSignerSha = Get-ApkSignerSha $finalApk
+}
 
 if (!(Test-Path -LiteralPath $cfgPath) -or !(Test-Path -LiteralPath $jksPath)) {
     if (Test-Path -LiteralPath $jksPath) {
         throw "Keystore existe mas metadados JSON estão ausentes em $cfgPath. Abortando para evitar rotação acidental."
     }
+    if (!$AllowSignerRotation -and ($previousSignerSha -or (Test-Path -LiteralPath $cfgPath))) {
+        throw "Keystore de release ausente em $jksPath. Restaure a chave de assinatura antes de compilar."
+    }
+    New-Item -ItemType Directory -Path $keysDir -Force | Out-Null
     Write-Host "[asbuildo-ota] Gerando keystore de release dedicado em $keysDir (1x por máquina)..." -ForegroundColor Cyan
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $pwBytes = New-Object byte[] 24
@@ -78,6 +112,17 @@ $pkgJson = Get-Content -LiteralPath (Join-Path $repoRoot 'package.json') -Raw | 
 $expectedVersionName = [string]$pkgJson.version
 $tauriConf = Get-Content -LiteralPath (Join-Path $repoRoot 'src-tauri\tauri.conf.json') -Raw | ConvertFrom-Json
 $expectedVersionCode = [int]$tauriConf.bundle.android.versionCode
+if ($expectedVersionCode -le 0 -or $expectedVersionName -ne [string]$tauriConf.version) {
+    throw 'A versão Android deve ser positiva e o versionName deve coincidir em package.json e tauri.conf.json.'
+}
+$commitSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
+$sourceChanges = (& git -C $repoRoot status --porcelain 2>$null)
+if ($LASTEXITCODE -ne 0 -or !$commitSha -or $sourceChanges) {
+    Write-Warning 'Árvore de trabalho sem commit verificável. O manifesto OTA não indicará source_commit.'
+    $commitSha = ''
+} else {
+    $commitSha = $commitSha.Trim()
+}
 
 Push-Location $repoRoot
 try {
@@ -89,10 +134,16 @@ try {
     $soSource = Join-Path $repoRoot 'src-tauri\target\aarch64-linux-android\release\libasbuildo_lib.so'
     $jniDestDir = Join-Path $repoRoot 'src-tauri\gen\android\app\src\main\jniLibs\arm64-v8a'
     $jniDestSo = Join-Path $jniDestDir 'libasbuildo_lib.so'
+    $apkOutputDir = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk\arm64\release'
+    $gradleSignedApk = Join-Path $apkOutputDir 'app-arm64-release.apk'
+    $gradleUnsignedApk = Join-Path $apkOutputDir 'app-arm64-release-unsigned.apk'
+    foreach ($apk in @($gradleSignedApk, $gradleUnsignedApk)) {
+        if (Test-Path -LiteralPath $apk) { Remove-Item -LiteralPath $apk -Force }
+    }
 
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    $tauriOut = & npx tauri android build --apk --target aarch64 --ci 2>&1
+    $tauriOut = & $tauriCli android build --apk --target aarch64 --ci 2>&1
     $tauriExit = $LASTEXITCODE
     $ErrorActionPreference = $prevEap
     $tauriText = ($tauriOut | Out-String)
@@ -118,107 +169,58 @@ try {
         }
     }
 
-    $apkOutputsDir = Join-Path $repoRoot 'src-tauri\gen\android\app\build\outputs\apk'
-    $builtApk = Get-ChildItem -Path $apkOutputsDir -Filter '*.apk' -Recurse |
-        Where-Object { $_.Name -match 'release' -and $_.Name -notmatch 'unsigned' } |
-        Sort-Object LastWriteTime -Descending |
-        Select-Object -First 1
-
-    if (!$builtApk) {
-        $unsignedApk = Get-ChildItem -Path $apkOutputsDir -Filter '*release-unsigned.apk' -Recurse |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
-        if (!$unsignedApk) {
-            throw "Nenhum APK de release produzido em $apkOutputsDir"
+    $builtApk = $gradleSignedApk
+    if (!(Test-Path -LiteralPath $gradleSignedApk -PathType Leaf)) {
+        if (!(Test-Path -LiteralPath $gradleUnsignedApk -PathType Leaf)) {
+            throw "Nenhum APK arm64 de release produzido em $apkOutputDir"
         }
-        $zipalign = Join-Path $sdkPath 'build-tools\36.0.0\zipalign.exe'
-        $inputToSign = $unsignedApk.FullName
-        if (Test-Path -LiteralPath $zipalign) {
-            $alignedTmp = Join-Path $unsignedApk.DirectoryName 'app-arm64-release-aligned.apk'
-            if (Test-Path -LiteralPath $alignedTmp) { Remove-Item -LiteralPath $alignedTmp -Force }
-            & $zipalign -p -f 4 $unsignedApk.FullName $alignedTmp
-            if ($LASTEXITCODE -ne 0) { throw "Falha ao alinhar APK com zipalign ($LASTEXITCODE)" }
-            $inputToSign = $alignedTmp
-        }
-        $apksignerSign = Join-Path $sdkPath 'build-tools\36.0.0\apksigner.bat'
-        $signedTmp = Join-Path $unsignedApk.DirectoryName 'app-arm64-release-signed.apk'
-        & $apksignerSign sign `
+        $alignedTmp = Join-Path $apkOutputDir 'app-arm64-release-aligned.apk'
+        & $zipalign -P 16 -f 4 $gradleUnsignedApk $alignedTmp
+        if ($LASTEXITCODE -ne 0) { throw "Falha ao alinhar APK com zipalign ($LASTEXITCODE)" }
+        $signedTmp = Join-Path $apkOutputDir 'app-arm64-release-signed.apk'
+        & $apksigner sign `
             --ks $env:ASBUILDO_KEYSTORE_PATH `
             --ks-pass env:ASBUILDO_KEYSTORE_PASSWORD `
             --ks-key-alias $env:ASBUILDO_KEY_ALIAS `
             --key-pass env:ASBUILDO_KEY_PASSWORD `
             --out $signedTmp `
-            $inputToSign
+            $alignedTmp
         if ($LASTEXITCODE -ne 0) { throw "Falha ao assinar APK com apksigner ($LASTEXITCODE)" }
-        $builtApk = Get-Item -LiteralPath $signedTmp
+        $builtApk = $signedTmp
     }
 
-    $artifactsDir = Join-Path $repoRoot 'artifacts'
-    New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
     $candidateDir = Join-Path $artifactsDir 'candidate'
     New-Item -ItemType Directory -Path $candidateDir -Force | Out-Null
     $candidateApk = Join-Path $candidateDir 'asbuildo-arm64.apk'
-    Copy-Item -LiteralPath $builtApk.FullName -Destination $candidateApk -Force
+    Copy-Item -LiteralPath $builtApk -Destination $candidateApk -Force
 
     # 1. Valida badging com aapt
-    $aapt = Join-Path $sdkPath 'build-tools\36.0.0\aapt.exe'
-    if (Test-Path -LiteralPath $aapt) {
-        $badging = & $aapt dump badging $candidateApk
-        $pkgMatch = $badging | Select-String "^package: name='com\.asbuildo\.app' versionCode='(\d+)' versionName='([^']+)'"
-        if (!$pkgMatch) {
-            throw "Badging inesperado no APK gerado."
-        }
-        $builtCode = [int]$pkgMatch.Matches[0].Groups[1].Value
-        $builtName = [string]$pkgMatch.Matches[0].Groups[2].Value
-        if ($builtCode -ne $expectedVersionCode -or $builtName -ne $expectedVersionName) {
-            throw "Divergência de versão no APK: esperado v$expectedVersionName ($expectedVersionCode), obtido v$builtName ($builtCode)"
-        }
-        Write-Host "[asbuildo-ota] Badging verificado via aapt: com.asbuildo.app v$builtName (versionCode $builtCode)" -ForegroundColor Green
+    $badging = & $aapt dump badging $candidateApk
+    if ($LASTEXITCODE -ne 0) { throw "Falha ao verificar badging com aapt ($LASTEXITCODE)." }
+    $pkgMatch = $badging | Select-String "^package: name='com\.asbuildo\.app' versionCode='(\d+)' versionName='([^']+)'"
+    if (!$pkgMatch -or !($badging -match "^native-code: 'arm64-v8a'\s*$")) {
+        throw 'Badging inesperado. O APK deve usar o pacote com.asbuildo.app e somente a ABI arm64-v8a.'
     }
+    $builtCode = [int]$pkgMatch.Matches[0].Groups[1].Value
+    $builtName = [string]$pkgMatch.Matches[0].Groups[2].Value
+    if ($builtCode -ne $expectedVersionCode -or $builtName -ne $expectedVersionName) {
+        throw "Divergência de versão no APK: esperado v$expectedVersionName ($expectedVersionCode), obtido v$builtName ($builtCode)"
+    }
+    & $zipalign -c -P 16 4 $candidateApk
+    if ($LASTEXITCODE -ne 0) { throw "Alinhamento de 16 KiB não confirmado no APK ($LASTEXITCODE)." }
+    Write-Host "[asbuildo-ota] Badging verificado via aapt: com.asbuildo.app v$builtName (versionCode $builtCode)" -ForegroundColor Green
 
-    # 2. Valida assinatura criptográfica v1/v2/v3 e proteção contra rotação acidental de certificado
-    $apksigner = Join-Path $sdkPath 'build-tools\36.0.0\apksigner.bat'
-    $signerSha = ''
-    if (Test-Path -LiteralPath $apksigner) {
-        $prevEapSig = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        $sigOut = & $apksigner verify --verbose --print-certs $candidateApk 2>&1
-        $sigExit = $LASTEXITCODE
-        $ErrorActionPreference = $prevEapSig
-        if ($sigExit -ne 0) {
-            throw "Assinatura Android inválida no APK candidato: $($sigOut | Out-String)"
-        }
-        $certLine = @($sigOut | ForEach-Object { "$_" } | Select-String '^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$')
-        if ($certLine.Count -ge 1) {
-            $signerSha = $certLine[0].Matches[0].Groups[1].Value.ToUpperInvariant()
-        }
-        $publishedApk = Join-Path $artifactsDir 'asbuildo-arm64.apk'
-        if ((Test-Path -LiteralPath $publishedApk) -and !$AllowSignerRotation) {
-            $prevEapPrev = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            $prevOut = & $apksigner verify --verbose --print-certs $publishedApk 2>&1
-            $prevExit = $LASTEXITCODE
-            $ErrorActionPreference = $prevEapPrev
-            if ($prevExit -eq 0) {
-                $prevCert = @($prevOut | ForEach-Object { "$_" } | Select-String '^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$')
-                if ($prevCert.Count -ge 1) {
-                    $prevSha = $prevCert[0].Matches[0].Groups[1].Value.ToUpperInvariant()
-                    if ($prevSha -ne $signerSha) {
-                        throw "Rotação de certificado detectada ($prevSha -> $signerSha). Use -AllowSignerRotation se intencional."
-                    }
-                }
-            }
-        }
-        Write-Host "[asbuildo-ota] Assinatura APK verificada via apksigner (Signer SHA-256: $signerSha)" -ForegroundColor Green
+    # 2. Valida assinatura criptográfica e protege continuidade do certificado local
+    $signerSha = Get-ApkSignerSha $candidateApk
+    if ($previousSignerSha -and $previousSignerSha -ne $signerSha) {
+        throw "Rotação de certificado detectada ($previousSignerSha -> $signerSha). Use -AllowSignerRotation se intencional."
     }
+    Write-Host "[asbuildo-ota] Assinatura APK verificada via apksigner (Signer SHA-256: $signerSha)" -ForegroundColor Green
 
     # 3. Promove artefato verificado e grava manifesto OTA unificado
-    $finalApk = Join-Path $artifactsDir 'asbuildo-arm64.apk'
     Copy-Item -LiteralPath $candidateApk -Destination $finalApk -Force
     $apkSha256 = (Get-FileHash -LiteralPath $finalApk -Algorithm SHA256).Hash.ToLowerInvariant()
     $apkSize = (Get-Item -LiteralPath $finalApk).Length
-    $commitSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
-    if ($commitSha) { $commitSha = $commitSha.Trim() } else { $commitSha = '' }
 
     $manifest = [ordered]@{
         version_code = $expectedVersionCode

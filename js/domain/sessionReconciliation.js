@@ -1,12 +1,19 @@
 import { applyDeletedMedia } from './sessionFile.js';
 import { mergeEvidencePhotos } from './evidencePhotoMerge.js';
-import { mergeSessionBodies } from './sessionMerge.js';
+import {
+  filterPositionMeasures,
+  mergeSessionBodies,
+  positionReferences,
+  removedSinkComponentMeasureIds,
+} from './sessionMerge.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { stablePhotoJson } from './photoDimensionMerge.js';
 import { hydrateSession } from './session.js';
 import { invalidateFrozenDocument } from './surveyDocument.js';
 import { measureIdsOfItem } from './proSequence.js';
 import { panelMeasureIds } from './spatialLayout.js';
+import { migrateWallFrontReferences } from './wallFrame.js';
+import { migrateWallPositionAxes } from './wallPosition.js';
 
 const PROTECTED_RECONCILE_KEYS = new Set([
   'measures',
@@ -32,6 +39,11 @@ const PROTECTED_RECONCILE_KEYS = new Set([
 
 export function reconcileSessionRevision(base, local, remote) {
   if (local.id !== remote.id) throw new Error('Não é possível reconciliar cômodos diferentes.');
+  const normalizePosition = (session) =>
+    migrateWallPositionAxes(migrateWallFrontReferences(session));
+  if (base) base = normalizePosition(base);
+  local = normalizePosition(local);
+  remote = normalizePosition(remote);
   const merged = mergeSessionBodies(local, remote).session;
   const candidateKeys = new Set([...Object.keys(base || {}), ...Object.keys(local || {})]);
   for (const key of candidateKeys) {
@@ -48,7 +60,7 @@ export function reconcileSessionRevision(base, local, remote) {
       }
     }
   }
-  const revMerged = mergeMeasureRevisions(base, local, remote);
+  const removedMeasureIds = new Set(removedSinkComponentMeasureIds(merged.proSequence));
   const activeSeqIds = new Set(
     (merged.proSequence || [])
       .map((item) => (item && typeof item === 'object' ? item.id : null))
@@ -67,7 +79,7 @@ export function reconcileSessionRevision(base, local, remote) {
       activeSeqIds.has(item.id)
     )
       continue;
-    for (const mid of measureIdsOfItem(item)) delete revMerged.measures[mid];
+    for (const mid of measureIdsOfItem(item)) removedMeasureIds.add(mid);
   }
   const removedPanelSet = new Set(merged.ceilingPanelRemovedIds || []);
   const activePanelSet = new Set((merged.ceilingPanels || []).map((p) => p?.id).filter(Boolean));
@@ -77,8 +89,16 @@ export function reconcileSessionRevision(base, local, remote) {
     ...(remote.ceilingPanels || []),
   ]) {
     if (!panel || !removedPanelSet.has(panel.id) || activePanelSet.has(panel.id)) continue;
-    for (const mid of panelMeasureIds(panel)) delete revMerged.measures[mid];
+    for (const mid of panelMeasureIds(panel)) removedMeasureIds.add(mid);
   }
+  const expectedPosition = positionReferences(merged.proSequence);
+  const inContext = (session) =>
+    filterPositionMeasures(session, expectedPosition, removedMeasureIds);
+  const revMerged = mergeMeasureRevisions(
+    base && inContext(base),
+    inContext(local),
+    inContext(remote)
+  );
   const reconciled = hydrateSession(
     applyDeletedMedia(
       {

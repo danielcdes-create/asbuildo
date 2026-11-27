@@ -128,7 +128,7 @@ export function loadSyncToken(store) {
   if (typeof sessionStorage === 'undefined' || primary === sessionStorage) return '';
   const legacy = readKey(sessionStorage);
   if (!legacy) return '';
-  saveSyncToken(legacy, primary);
+  if (!saveSyncToken(legacy, primary).ok) return legacy;
   try {
     sessionStorage.removeItem(SYNC_TOKEN_STORAGE_KEY);
   } catch {

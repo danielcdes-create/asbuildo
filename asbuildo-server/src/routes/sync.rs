@@ -174,6 +174,11 @@ pub async fn handle_sync_snapshot_by_id(
                 Duration::from_millis(state.body_timeout_ms),
             )
             .await?;
+            if !is_safe_session_id(&snap_id)
+                || body.get("id").and_then(Value::as_str) != Some(snap_id.as_str())
+            {
+                return Err(AppError::bad_request("ID da URL e do snapshot não batem."));
+            }
             let put = store.put_snapshot(&body).await?;
             Ok(no_store_json(
                 StatusCode::OK,
@@ -262,6 +267,11 @@ pub async fn handle_sync_session_by_id(
             } else {
                 SYNC_BODY_MAX_BYTES
             };
+            let _gate = if include_photo {
+                Some(state.media_upload_gate.lock().await)
+            } else {
+                None
+            };
             let body = read_json_body(body_stream, &headers, max_bytes, timeout).await?;
             let parsed = parse_session_file_value(&body)?;
             let body_sid = parsed.get("id").and_then(Value::as_str).unwrap_or("");
@@ -279,12 +289,7 @@ pub async fn handle_sync_session_by_id(
                 deleted_media: normalize_deleted_media(body.get("deletedMedia")),
             };
 
-            let put = if include_photo {
-                let _gate = state.media_upload_gate.lock().await;
-                store.put_session(&body, opts).await?
-            } else {
-                store.put_session(&body, opts).await?
-            };
+            let put = store.put_session(&body, opts).await?;
 
             Ok(no_store_json(
                 StatusCode::OK,
@@ -316,6 +321,7 @@ pub async fn handle_sync_measurement_asset(
 
     match method {
         Method::PUT => {
+            let _gate = state.media_upload_gate.lock().await;
             let body = read_json_body(
                 req.into_body(),
                 &headers,
@@ -323,7 +329,6 @@ pub async fn handle_sync_measurement_asset(
                 Duration::from_millis(AI_BODY_TIMEOUT_MS),
             )
             .await?;
-            let _gate = state.media_upload_gate.lock().await;
             let res = store
                 .put_measurement_asset(&session_id, &asset_id, &body)
                 .await?;

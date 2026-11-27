@@ -704,6 +704,11 @@ function stripMeasureIds(session, ids) {
   return {
     ...session,
     measures,
+    measureConflicts: Object.fromEntries(
+      Object.entries(session.measureConflicts || {}).filter(
+        ([, conflict]) => !stale.has(conflict.measureId)
+      )
+    ),
     currentStepId:
       session.currentStepId != null && stale.has(session.currentStepId)
         ? null

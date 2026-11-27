@@ -149,11 +149,21 @@ pub fn verify_binary_against_manifest(
     binary_bytes: &[u8],
     manifest: &OtaReleaseManifest,
 ) -> Result<OtaReleaseManifest, String> {
-    if binary_bytes.is_empty() {
+    verify_binary_digest_against_manifest(
+        binary_bytes.len() as u64,
+        sha256_hex_lower(binary_bytes),
+        manifest,
+    )
+}
+
+pub fn verify_binary_digest_against_manifest(
+    actual_size: u64,
+    actual_sha: String,
+    manifest: &OtaReleaseManifest,
+) -> Result<OtaReleaseManifest, String> {
+    if actual_size == 0 {
         return Err("Binário OTA está vazio.".to_string());
     }
-    let actual_size = binary_bytes.len() as u64;
-    let actual_sha = sha256_hex_lower(binary_bytes);
     if manifest.size_bytes > 0 && manifest.size_bytes != actual_size {
         return Err(format!(
             "Divergência de tamanho OTA: manifesto declara {} bytes, arquivo tem {} bytes.",

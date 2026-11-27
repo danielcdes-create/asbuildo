@@ -1030,6 +1030,21 @@ describe('D-S5 /api/sync token + LAN', () => {
       });
       assert.equal(mismatch.status, 400);
 
+      const snapshot = { id: 'snapshot_room', session };
+      for (const [id, expected] of [
+        ['snapshot_other_room', 400],
+        [snapshot.id, 200],
+      ]) {
+        const response = await fetch(`${origin}/api/sync/snapshots/${id}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify(snapshot),
+        });
+        assert.equal(response.status, expected);
+      }
+      const snapshots = await fetch(`${origin}/api/sync/snapshots`, { headers });
+      assert.deepEqual((await snapshots.json()).items, [snapshot]);
+
       const put = await fetch(`${origin}/api/sync/sessions/${session.id}`, {
         method: 'PUT',
         headers,

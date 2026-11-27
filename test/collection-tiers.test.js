@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createSession,
   hydrateSession,
+  markMeasureAbsent,
   recordTripleMeasure,
   setGuideViewMode,
 } from '../js/domain/session.js';
@@ -382,4 +383,44 @@ test('múltiplos pontos elétricos (X + Y) e obstáculos preservam leituras v2.1
   const hiddenObs = adjustFocusedProjectCount(s, 'obstacle', -1);
   assert.equal(activeSurveyProject(hiddenObs).obstacleCount, 0);
   assert.equal(hiddenObs.measures[obsXId].asBuiltMm, 1500);
+});
+
+test('altura elétrica explícita prevalece sobre a estação Y histórica na conclusão e no frontal', () => {
+  let session = applyInterventionPreset(
+    addSurveyProject(createSession({ profileId: 'living' }), { kind: 'wall', name: 'Painel TV' }),
+    'tv_panel'
+  );
+  const steps = projectSteps(session);
+  const id = (key) => steps.find((step) => step.id.endsWith(`::${key}`)).id;
+  for (const [key, mm] of [
+    ['width_1', 2400],
+    ['width_2', 2400],
+    ['height_1', 2500],
+    ['height_2', 2500],
+    ['electrical_position', 510],
+  ]) {
+    session = recordTripleMeasure(
+      session,
+      id(key),
+      mm,
+      mm,
+      mm,
+      '',
+      undefined,
+      key === 'electrical_position' ? { stationMm: 300 } : {}
+    ).session;
+  }
+  const drawn = (s) => listFocusedProjectFrontElements(s).electricalPoints;
+  const canConclude = (s) =>
+    evaluateIntervention(activeSurveyProject(s), s.measures).allowsTechnicalConclusion;
+  assert.equal(drawn(session)[0].yMm, 300);
+  assert.equal(canConclude(session), true);
+
+  const missingHeight = markMeasureAbsent(session, id('electrical_height'));
+  assert.deepEqual(drawn(missingHeight), []);
+  assert.equal(canConclude(missingHeight), false);
+
+  const newHeight = recordTripleMeasure(session, id('electrical_height'), 450, 450, 450).session;
+  assert.equal(drawn(newHeight)[0].yMm, 450);
+  assert.equal(canConclude(newHeight), true);
 });

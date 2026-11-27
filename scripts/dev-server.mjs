@@ -1131,6 +1131,10 @@ async function handleSyncApi(req, res, ctx) {
         });
         return;
       }
+      if (!isSafeSessionId(snapId) || body?.id !== snapId) {
+        sendJson(res, 400, { ok: false, error: 'ID da URL e do snapshot não batem.' });
+        return;
+      }
       const put = await ctx.syncStore.putSnapshot(body);
       if (!put.ok) {
         sendJson(res, put.status || 400, {

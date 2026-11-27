@@ -88,6 +88,15 @@ describe('sessionSync token helpers', () => {
     Object.defineProperty(globalThis, 'localStorage', { value: local, configurable: true });
     Object.defineProperty(globalThis, 'sessionStorage', { value: session, configurable: true });
     try {
+      const setItem = local.setItem;
+      local.setItem = () => {
+        throw new Error('quota');
+      };
+      assert.equal(loadSyncToken(), TOKEN);
+      assert.equal(local.getItem(SYNC_TOKEN_STORAGE_KEY), null);
+      assert.equal(session.getItem(SYNC_TOKEN_STORAGE_KEY), TOKEN);
+
+      local.setItem = setItem;
       assert.equal(loadSyncToken(), TOKEN);
       assert.equal(local.getItem(SYNC_TOKEN_STORAGE_KEY), TOKEN);
       assert.equal(session.getItem(SYNC_TOKEN_STORAGE_KEY), null);

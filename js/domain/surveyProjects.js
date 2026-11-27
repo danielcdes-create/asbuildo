@@ -8,6 +8,7 @@ import {
   mergeIntervention,
   normalizeIntervention,
   presetToIntervention,
+  recordedElectricalHeightMm,
 } from './interventionChecklist.js';
 /** Projects are individual surveys within a location; kind selects their scope at creation.
  * The session owns the physical evidence.
@@ -1142,11 +1143,11 @@ export function listFocusedProjectFrontElements(session) {
     const keys = electricalFieldKeys(i);
     const xMm = activeFiniteProjectMm(measures, p, keys.position);
     const posEntry = measures?.[projectMeasureId(p, keys.position)];
-    const legacyY =
-      i === 1 && typeof posEntry?.stationMm === 'number' && Number.isFinite(posEntry.stationMm)
-        ? posEntry.stationMm
-        : null;
-    const yMm = activeFiniteProjectMm(measures, p, keys.height) ?? legacyY;
+    const yMm = recordedElectricalHeightMm(
+      i,
+      posEntry,
+      measures?.[projectMeasureId(p, keys.height)]
+    );
     if (xMm == null || yMm == null) continue;
     const widthMm = activeFiniteProjectMm(measures, p, keys.plate);
     const heightMm = activeFiniteProjectMm(measures, p, keys.plateHeight);

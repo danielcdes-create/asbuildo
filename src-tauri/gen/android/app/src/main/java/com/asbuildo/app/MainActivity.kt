@@ -5,31 +5,37 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import java.util.concurrent.ConcurrentLinkedQueue
 
 class MainActivity : TauriActivity() {
   override val handleBackNavigation: Boolean = true
   private var androidBridge: AsbuildoAndroidBridge? = null
   private var appWebView: WebView? = null
+  private var backPressPending = false
   private var wasImeVisible: Boolean = false
   private var latestTopPx: Int = 0
   private var latestBottomPx: Int = 0
   private var latestLeftPx: Int = 0
   private var latestRightPx: Int = 0
-  private val blePermCallbacks = ConcurrentLinkedQueue<(Map<String, Boolean>) -> Unit>()
+  private data class BlePermissionRequest(
+    val permissions: Array<String>,
+    val callback: (Map<String, Boolean>) -> Unit
+  )
+
+  private val blePermissionQueue = ArrayDeque<BlePermissionRequest>()
+  private var activeBlePermissionRequest: BlePermissionRequest? = null
   private lateinit var blePermLauncher: ActivityResultLauncher<Array<String>>
 
   override fun onCreate(savedInstanceState: Bundle?) {
     blePermLauncher =
       registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-        val cb = blePermCallbacks.poll()
-        cb?.invoke(result)
+        completeBlePermissionRequest(result)
       }
     applyImmersiveFullscreen()
     super.onCreate(savedInstanceState)
@@ -37,12 +43,64 @@ class MainActivity : TauriActivity() {
     wireWindowInsets()
   }
 
+  private val shellBackCallback = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val webView = appWebView ?: return delegateBackPress()
+      if (backPressPending) return
+      backPressPending = true
+      webView.evaluateJavascript(
+        "!window.dispatchEvent(new Event('asbuildo:android-back', { cancelable: true }))"
+      ) { consumed ->
+        backPressPending = false
+        if (appWebView === webView && !isFinishing && !isDestroyed && consumed != "true") {
+          delegateBackPress()
+        }
+      }
+    }
+
+    private fun delegateBackPress() {
+      isEnabled = false
+      try {
+        onBackPressedDispatcher.onBackPressed()
+      } finally {
+        isEnabled = true
+      }
+    }
+  }
+
   fun requestBlePermissionsQueued(
     perms: Array<String>,
     callback: (Map<String, Boolean>) -> Unit
   ) {
-    blePermCallbacks.add(callback)
-    blePermLauncher.launch(perms)
+    runOnUiThread {
+      if (isFinishing || isDestroyed) {
+        callback(emptyMap())
+        return@runOnUiThread
+      }
+      blePermissionQueue.addLast(BlePermissionRequest(perms, callback))
+      launchNextBlePermissionRequest()
+    }
+  }
+
+  private fun launchNextBlePermissionRequest() {
+    if (activeBlePermissionRequest != null || isFinishing || isDestroyed) return
+    val request = blePermissionQueue.removeFirstOrNull() ?: return
+    activeBlePermissionRequest = request
+    try {
+      blePermLauncher.launch(request.permissions)
+    } catch (_: RuntimeException) {
+      completeBlePermissionRequest(emptyMap())
+    }
+  }
+
+  private fun completeBlePermissionRequest(result: Map<String, Boolean>) {
+    val request = activeBlePermissionRequest ?: return
+    activeBlePermissionRequest = null
+    try {
+      request.callback(result)
+    } finally {
+      launchNextBlePermissionRequest()
+    }
   }
 
   override fun onResume() {
@@ -118,6 +176,8 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     appWebView = webView
+    shellBackCallback.remove()
+    onBackPressedDispatcher.addCallback(this, shellBackCallback)
     webView.setBackgroundColor(Color.parseColor("#0F1419"))
     val bridge = AsbuildoAndroidBridge(this, webView)
     bridge.updateSafeInsets(
@@ -133,6 +193,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    activeBlePermissionRequest = null
+    blePermissionQueue.clear()
     androidBridge?.onHostDestroy()
     androidBridge = null
     appWebView = null
