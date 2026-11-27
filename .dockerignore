@@ -11,10 +11,6 @@ dist
 dist-tauri
 src-tauri
 scripts
-crates
-asbuildo-server
-Cargo.toml
-Cargo.lock
 target/*
 !target/x86_64-unknown-linux-musl/
 target/x86_64-unknown-linux-musl/*

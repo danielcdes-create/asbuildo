@@ -10,6 +10,8 @@
  * largura da mesa e do comprimento, da largura e do afastamento do tapete:
  * essas cotas não são face Int/Ext. A etapa de convenção deixa de nomear
  * Guiado, Lista ou Medir como modo de coleta: o percurso é o único fluxo.
+ * As diagonais (`diagonal_1` e `diagonal_2`) orientam comparar entre si, com
+ * os lados e com os ângulos dos cantos na mesma altura e ferramenta.
  *
  * Se este teste falhar sem que essa frase de mudança consciente seja
  * atualizada de novo, o acidente está no código novo — o fixture não se

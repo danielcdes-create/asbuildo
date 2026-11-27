@@ -16,10 +16,14 @@ const PNG_1X1 = Buffer.from(
 );
 
 function resolveRustBinary() {
+  const envBin = process.env.ASBUILDO_SERVER_BIN?.trim();
+  if (envBin && existsSync(envBin)) return envBin;
   const exe = process.platform === 'win32' ? 'asbuildo-server.exe' : 'asbuildo-server';
   const releasePath = join(root, 'target', 'release', exe);
+  const muslPath = join(root, 'target', 'x86_64-unknown-linux-musl', 'release', 'asbuildo-server');
   const debugPath = join(root, 'target', 'debug', exe);
   if (existsSync(releasePath)) return releasePath;
+  if (process.platform === 'linux' && existsSync(muslPath)) return muslPath;
   if (existsSync(debugPath)) return debugPath;
   execFileSync('cargo', ['build', '--release', '-p', 'asbuildo-server'], {
     cwd: root,

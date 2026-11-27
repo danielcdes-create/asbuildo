@@ -8,3 +8,9 @@ assets
 docs/**/*.md
 *.plan.md
 coverage/**
+dist-tauri
+target
+artifacts
+src-tauri
+.cache
+.eslintcache

@@ -93,6 +93,9 @@ test('assisted replacement previews both files, preserves original and children,
     await confirm.waitFor();
     await page.getByRole('checkbox').check();
     await confirm.click();
+    await page.waitForFunction(
+      () => document.querySelector('.photo-management-dialog')?.dataset.uiPending === 'false'
+    );
     assert.equal(
       await page.locator('.photo-management-dialog').isVisible(),
       true,

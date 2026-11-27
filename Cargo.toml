@@ -10,7 +10,13 @@ version = "2.1.8"
 edition = "2021"
 description = "Asbuildo — Ecossistema As-Built de Precisão (Domínio + Servidor Rust Axum/MongoDB)"
 
+[profile.dev.package."*"]
+debug = false
+
+[profile.test.package."*"]
+debug = false
+
 [profile.release]
-lto = true
-codegen-units = 1
+lto = "thin"
+codegen-units = 16
 strip = true

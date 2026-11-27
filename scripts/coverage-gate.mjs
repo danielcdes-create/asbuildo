@@ -20,6 +20,7 @@
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -209,6 +210,11 @@ export function runCoverageGate(opts = {}) {
       ? opts.testFiles
       : testFiles.map((f) => relative(projectRoot, f).split('\\').join('/'));
 
+  const concurrency = Math.max(
+    1,
+    Number(process.env.ASBUILDO_COVERAGE_CONCURRENCY) ||
+      Math.min(6, Math.max(4, availableParallelism()))
+  );
   const args = [
     c8Bin,
     '--reporter=text-summary',
@@ -217,14 +223,23 @@ export function runCoverageGate(opts = {}) {
     process.execPath,
     '--test',
     '--test-force-exit',
-    '--test-concurrency=4',
+    `--test-concurrency=${concurrency}`,
     ...testArgs,
   ];
+
+  const nodeOpts = process.env.NODE_OPTIONS || '';
+  const tunedNodeOpts = nodeOpts.includes('--max-old-space-size')
+    ? nodeOpts
+    : `${nodeOpts} --max-old-space-size=3072`.trim();
 
   const r = spawnSync(process.execPath, args, {
     cwd: projectRoot,
     encoding: 'utf8',
     shell: false,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: tunedNodeOpts,
+    },
     timeout: Number(process.env.ASBUILDO_COVERAGE_TIMEOUT_MS) || 1800000,
     maxBuffer: 32 * 1024 * 1024,
   });

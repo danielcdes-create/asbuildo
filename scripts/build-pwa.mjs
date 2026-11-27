@@ -85,25 +85,40 @@ export function localModuleSpecifiers(source) {
 /**
  * @param {string} root
  * @param {string} entryRelative
+ * @param {Map<string, Buffer>} byteCache
  */
-async function collectEsmGraph(root, entryRelative) {
+async function collectEsmGraph(root, entryRelative, byteCache) {
   const collected = new Set();
   const queue = [path.resolve(root, entryRelative)];
   while (queue.length) {
-    const filePath = queue.shift();
-    if (!filePath || collected.has(filePath)) continue;
-    if (!(await isFile(filePath))) {
-      throw new Error(`Import ESM não encontrado: ${path.relative(root, filePath)}`);
-    }
-    collected.add(filePath);
-    const source = await fs.readFile(filePath, 'utf8');
-    for (const specifier of localModuleSpecifiers(source)) {
-      const resolved = path.resolve(path.dirname(filePath), specifier);
-      const candidate = path.extname(resolved) ? resolved : `${resolved}.js`;
-      if (!candidate.startsWith(`${root}${path.sep}`)) {
-        throw new Error(`Import fora da raiz pública: ${specifier}`);
+    const batch = [];
+    while (queue.length) {
+      const candidate = queue.shift();
+      if (candidate && !collected.has(candidate)) {
+        collected.add(candidate);
+        batch.push(candidate);
       }
-      queue.push(candidate);
+    }
+    const loaded = await Promise.all(
+      batch.map(async (filePath) => {
+        try {
+          const buf = await fs.readFile(filePath);
+          byteCache.set(filePath, buf);
+          return { filePath, source: buf.toString('utf8') };
+        } catch {
+          throw new Error(`Import ESM não encontrado: ${path.relative(root, filePath)}`);
+        }
+      })
+    );
+    for (const { filePath, source } of loaded) {
+      for (const specifier of localModuleSpecifiers(source)) {
+        const resolved = path.resolve(path.dirname(filePath), specifier);
+        const candidate = path.extname(resolved) ? resolved : `${resolved}.js`;
+        if (!candidate.startsWith(`${root}${path.sep}`)) {
+          throw new Error(`Import fora da raiz pública: ${specifier}`);
+        }
+        if (!collected.has(candidate)) queue.push(candidate);
+      }
     }
   }
   return collected;
@@ -114,7 +129,17 @@ async function collectEsmGraph(root, entryRelative) {
  */
 export async function buildPrecacheManifest(opts = {}) {
   const root = path.resolve(opts.root || SCRIPT_ROOT);
-  const files = new Set(await collectEsmGraph(root, path.join('js', 'app.js')));
+  /** @type {Map<string, Buffer>} */
+  const byteCache = new Map();
+  const readCached = async (absolute) => {
+    let buf = byteCache.get(absolute);
+    if (!buf) {
+      buf = await fs.readFile(absolute);
+      byteCache.set(absolute, buf);
+    }
+    return buf;
+  };
+  const files = new Set(await collectEsmGraph(root, path.join('js', 'app.js'), byteCache));
   for (const relative of ['index.html', path.join('css', 'styles.css'), 'manifest.webmanifest']) {
     const absolute = path.resolve(root, relative);
     if (!(await isFile(absolute))) {
@@ -131,13 +156,26 @@ export async function buildPrecacheManifest(opts = {}) {
   const relativeFiles = [...files]
     .map((absolute) => toPosix(path.relative(root, absolute)))
     .sort((a, b) => a.localeCompare(b));
+
+  await Promise.all(
+    [...relativeFiles, 'sw.js'].map(async (relative) => {
+      const absolute = path.resolve(root, relative);
+      try {
+        await readCached(absolute);
+      } catch {
+        // sw.js opcional em diretórios sintéticos
+      }
+    })
+  );
+
   const hash = crypto.createHash('sha256');
   for (const relative of [...relativeFiles, 'sw.js']) {
     const absolute = path.resolve(root, relative);
-    if (!(await isFile(absolute))) continue;
+    const buf = byteCache.get(absolute);
+    if (!buf) continue;
     hash.update(relative);
     hash.update('\0');
-    hash.update(await fs.readFile(absolute));
+    hash.update(buf);
     hash.update('\0');
   }
   const version = hash.digest('hex').slice(0, 16);
@@ -148,7 +186,7 @@ export async function buildPrecacheManifest(opts = {}) {
         `./${relative}`,
         crypto
           .createHash('sha256')
-          .update(await fs.readFile(path.resolve(root, relative)))
+          .update(await readCached(path.resolve(root, relative)))
           .digest('hex'),
       ])
     )

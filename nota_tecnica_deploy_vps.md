@@ -165,24 +165,26 @@ flowchart LR
 
 #### `Dockerfile` (`/opt/asbuildo/Dockerfile`)
 ```dockerfile
-FROM alpine:3.20
+FROM alpine:3.21 AS runtime-base
 RUN apk add --no-cache ca-certificates tzdata && \
-    adduser -D -u 1000 asbuildo
-WORKDIR /app
-COPY target/x86_64-unknown-linux-musl/release/asbuildo-server /app/asbuildo-server
-COPY index.html manifest.webmanifest asbuildo.ico sw.js sw-precache.js ./
-COPY css/ ./css/
-COPY js/ ./js/
-COPY assets/ ./assets/
-RUN chmod +x /app/asbuildo-server && \
+    adduser -D -u 1000 asbuildo && \
     mkdir -p /app/.asbuildo-data /app/tools/tuya-recon /app/apk && \
     chown -R asbuildo:asbuildo /app/.asbuildo-data /app/tools/tuya-recon /app/apk
+WORKDIR /app
+
+FROM runtime-base AS runtime
+COPY assets/ ./assets/
+COPY css/ ./css/
+COPY manifest.webmanifest asbuildo.ico sw.js ./
+COPY js/ ./js/
+COPY index.html sw-precache.js ./
+COPY --chmod=0755 target/x86_64-unknown-linux-musl/release/asbuildo-server /app/asbuildo-server
 USER asbuildo
 EXPOSE 5173
-ENV PORT=5173
-ENV HOST=0.0.0.0
-ENV ASBUILDO_TAILSCALE_SERVE=0
-ENV RUST_LOG=info
+ENV PORT=5173 \
+    HOST=0.0.0.0 \
+    ASBUILDO_TAILSCALE_SERVE=0 \
+    RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
   CMD ["/app/asbuildo-server", "--health-check", "5173", "127.0.0.1"]
 ENTRYPOINT ["/app/asbuildo-server"]
@@ -266,31 +268,29 @@ https://seu-servidor.tailnet.ts.net:8443 (tailnet only)
 
 > [!WARNING]
 > **Regras Invioláveis de Publicação do Asbuildo:**
-> 1. **Bump de Versão Visível em Paridade Completa:** Incremente simultaneamente `Cargo.toml`, `src-tauri/Cargo.toml`, `package.json`, `js/domain/appVersion.js` (`APP_VERSION`), `src-tauri/tauri.conf.json` (`version` + `bundle.android.versionCode`), `start-asbuildo.bat` e os selos de `index.html` (verificado automaticamente por `scripts/build-vps-package.py`).
-> 2. **Ordem Estrita `format` ➔ `--build-pwa` ➔ `--build-pwa --check`:** Rode `npm run format` antes de `./target/release/asbuildo-server --build-pwa`.
-> 3. **Extração com `tar -mxzf` e Permissões UID 1000 na VPS:** Extraia com `tar -mxzf` e assegure `mkdir -p data apk tools/tuya-recon && chown -R 1000:1000 data`.
-> 4. **Assinatura Persistente Android OTA (`<PASTA_PAI>/.asbuildo-release-keys/`):** `scripts/build-android.ps1` alinha com `zipalign -p 4`, assina via `env:ASBUILDO_KEYSTORE_PASSWORD` (sem expor senhas na linha de comando) e valida `signer_sha256` contra rotação acidental.
+> 1. **Bump de Versão Visível em Paridade Completa:** Incremente simultaneamente `Cargo.toml`, `src-tauri/Cargo.toml`, `package.json`, `js/domain/appVersion.js` (`APP_VERSION`), `src-tauri/tauri.conf.json` (`version` + `bundle.android.versionCode`), `start-asbuildo.bat` e os selos de `index.html` (verificado automaticamente por `scripts/build-vps-package.py` localmente e no CI).
+> 2. **Ordem Estrita `format` ➔ `pwa:build` ➔ `check:fast`:** Rode `npm run format` antes de `npm run pwa:build` (paridade byte a byte com `--build-pwa`, sem exigir compilação prévia do binário Windows host apenas para gerar o manifesto).
+> 3. **Sem Disparo Duplicado Branch + Tag no CI:** O workflow `.github/workflows/ci.yml` deduplica automaticamente pushes simultâneos (`git push origin master --follow-tags`) e reaproveita o artefato `asbuildo-vps-release` já aprovado quando uma tag `v*.*.*` é publicada sobre um commit SHA previamente validado.
+> 4. **Extração com `tar -mxzf` e Permissões UID 1000 na VPS:** Extraia com `tar -mxzf` e assegure `mkdir -p data apk tools/tuya-recon && chown -R 1000:1000 data`.
+> 5. **Assinatura Persistente Android OTA (`<PASTA_PAI>/.asbuildo-release-keys/`):** `scripts/build-android.ps1` sincroniza `dist-tauri` incrementalmente (preservando `mtime`), usa cache paralelo do Gradle, alinha em 16 KiB (`zipalign -P 16 -f 4`), assina via `env:ASBUILDO_KEYSTORE_PASSWORD` e valida `signer_sha256` contra rotação acidental.
 
 ```powershell
-# 1. Formatar e compilar binários Rust (host + Linux musl)
+# 1. Formatar, regerar precache PWA (em milissegundos) e rodar gates estáticos rápidos em paralelo
 cd <REPO_ROOT>\asbuildo
 npm run format
 cargo fmt --all
 cargo fmt --manifest-path src-tauri/Cargo.toml --all
-cargo build --release -p asbuildo-server
+npm run pwa:build
+npm run check:fast
+
+# 2. Compilar binário estático Linux musl (ThinLTO paralelo) para a VPS
 cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl
 
-# 2. Gerar e validar sw-precache.js + qualidade estática
-.\target\release\asbuildo-server.exe --build-pwa
-.\target\release\asbuildo-server.exe --build-pwa --check
-npm run lint
-npm run typecheck
-
-# 3. Compilar executável nativo Windows (.exe) e APK Android assinado (.apk) via Tauri v2
+# 3. Compilar executável nativo Windows (.exe) e APK Android assinado (.apk) via Tauri v2 (staging incremental)
 powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1
 
-# 4. Gerar pacote determinístico do servidor e implantar na VPS
+# 4. Gerar pacote determinístico do servidor (ou baixar artefato verificado do CI) e implantar na VPS
 npm run vps:pack
 scp deploy\packages\asbuildo-vps-latest.tar.gz root@seu-servidor.tailnet.ts.net:/opt/asbuildo/package.tar.gz
 ssh root@seu-servidor.tailnet.ts.net "cd /opt/asbuildo && mkdir -p data apk tools/tuya-recon && chown -R 1000:1000 data && tar -mxzf package.tar.gz && rm -f package.tar.gz && docker compose up -d --build"

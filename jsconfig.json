@@ -11,6 +11,8 @@
     "allowJs": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
+    "incremental": true,
+    "tsBuildInfoFile": ".cache/jsconfig.tsbuildinfo",
     "maxNodeModuleJsDepth": 0
   },
   "include": ["js/domain/**/*.js", "js/ui/**/*.js"],

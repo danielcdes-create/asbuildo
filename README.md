@@ -151,23 +151,42 @@ segundo plano do WebAPK navega com `Sec-Fetch-Site: cross-site` e
 (`scripts/dev-server.mjs`) e coberto por teste em `test/dev-server-security.test.js`;
 se voltar a acontecer depois de alguma mudança nessa função, é o mesmo padrão.
 
-### Testes e auditoria
+### Testes, validação rápida local e CI/CD
 
-Requisito: **Node.js 20.19+** (CI valida 20.19 e 22).
+Requisito: **Node.js 20.19+** (CI valida Node 20.19 e Node 22 em DAG paralelo).
+
+#### Fluxo local rápido (recomendado no dia a dia — sem repetir builds pesados do CI)
+
+No desenvolvimento local, evite recompilar com LTO (`--release`), reempacotar containers ou rodar todas as 63 suítes de navegador a cada edição — o CI já executa esses estágios em paralelo com cache persistente:
+
+```bash
+npm run dev          # sobe o asbuildo-server em modo incremental rápido (sem LTO de release)
+npm run check:fast   # roda em paralelo: pwa:check + eslint (--cache) + prettier (--cache) + tsc incremental + python unittest
+npm run test:unit    # roda apenas as 172 suítes puras Node/domínio em alta concorrência (sem abrir Chromium)
+```
+
+Para validar apenas um shard ou teste específico de navegador localmente:
+
+```bash
+npm run browser:install                                    # uma vez: instala Chromium para Playwright
+node --test test/pro-guide-flow.test.js                    # suíte E2E pontual da tela alterada
+node scripts/run-tests.mjs --mode=e2e --shard=1/4          # 1/4 balanceado (LPT) da suíte Playwright
+```
+
+#### Suíte integral e gates completos (idênticos ao CI)
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace   # testes unitários + contratos HTTP/Mongo/PWA do servidor Rust
-npm run browser:install  # uma vez: Chromium dos testes E2E (obrigatório no CI Node 22)
-npm test                 # suite completa (domínio + integração + E2E Playwright)
+npm test                 # suíte completa (domínio + integração + E2E Playwright)
 npm run test:recovery    # regressões adversariais de 06/10, incluindo invariantes e falhas concorrentes
 npm run audit            # mega-auditoria de consistência
 npm run review
 npm run probe
 npm run coverage         # c8 obrigatório: lines≥85% branches≥65% functions≥80% em js/domain
-npm run lint             # eslint em js/, scripts/ e test/ (max-warnings 0)
-npm run typecheck        # jsconfig (domain/ui) + jsconfig.check (@ts-check residuais)
+npm run lint             # eslint com cache incremental em js/, scripts/ e test/ (max-warnings 0)
+npm run typecheck        # tsc incremental em jsconfig (domain/ui) + jsconfig.check (@ts-check)
 npm run pwa:check
 ```
 

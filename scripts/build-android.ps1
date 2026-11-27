@@ -156,7 +156,7 @@ try {
             Copy-Item -LiteralPath $soSource -Destination $jniDestSo -Force
             Push-Location (Join-Path $repoRoot 'src-tauri\gen\android')
             try {
-                & .\gradlew.bat app:assembleArm64Release -x rustBuildArm64Release -x lintVitalArm64Release -x lintVitalAnalyzeArm64Release --console=plain
+                & .\gradlew.bat app:assembleArm64Release -x rustBuildArm64Release -x lintVitalArm64Release -x lintVitalAnalyzeArm64Release --build-cache --parallel --console=plain
                 if ($LASTEXITCODE -ne 0) {
                     throw "Falha no Gradle assembleArm64Release ($LASTEXITCODE)"
                 }
