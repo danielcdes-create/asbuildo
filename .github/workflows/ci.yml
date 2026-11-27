@@ -193,6 +193,12 @@ jobs:
 
         run: npm run browser:install:ci
 
+      - name: Configure Brazilian Portuguese test locale
+
+        run: |
+          sudo locale-gen pt_BR.UTF-8
+          printf '%s\n' 'LANG=pt_BR.UTF-8' 'LC_ALL=pt_BR.UTF-8' 'LANGUAGE=pt_BR' >> "$GITHUB_ENV"
+
       - name: Verify generated PWA manifest
 
         run: npm run pwa:check
