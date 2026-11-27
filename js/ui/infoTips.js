@@ -3,6 +3,14 @@
  */
 
 const wiredDocs = new WeakSet();
+/** @type {WeakMap<Element, (open: boolean) => void>} */
+const panelContent = new WeakMap();
+
+/** @param {Element} panel @param {(open: boolean) => void} update */
+export function setInfoTipContent(panel, update) {
+  panelContent.set(panel, update);
+  if (!panel.hasAttribute('hidden')) update(true);
+}
 
 function escapeAttr(s) {
   return String(s ?? '')
@@ -86,6 +94,7 @@ function ensureOpenTipVisible(btn, panel, doc) {
 function closePanelAndResetButtons(panel, doc) {
   panel.classList.add('hidden');
   panel.setAttribute('hidden', '');
+  panelContent.get(panel)?.(false);
   const pid = panel.id;
   if (pid && typeof doc?.querySelectorAll === 'function') {
     doc
@@ -172,6 +181,7 @@ export function wireInfoTips(root = document) {
       panel.classList.remove('hidden');
       panel.removeAttribute('hidden');
       btn.setAttribute('aria-expanded', 'true');
+      panelContent.get(panel)?.(true);
       const moduleRow = btn.closest('.module-check');
       if (moduleRow) moduleRow.classList.add('module-check--info-open');
       ensureOpenTipVisible(btn, panel, doc);

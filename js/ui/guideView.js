@@ -1,6 +1,8 @@
 import { drawingLegendHtml } from './drawingLegend.js';
 import { contextHelpHtml } from './contextHelp.js';
-import { infoTipPair } from './infoTips.js';
+import { infoTipPair, setInfoTipContent } from './infoTips.js';
+import { measurementGuidance } from '../domain/measurementGuidance.js';
+import { guidanceDiagram, measurementIllustration } from './measurementIllustration.js';
 /**
  * View do estágio guia de medidas (D-P6).
  * Lógica de navegação/persist no app; preenchimento do passo + D-G2/G5 aqui.
@@ -171,7 +173,8 @@ export function renderGuideStage(ctx) {
   ctx.setStepIndex(stepIndex);
   const owner = $('guide-step-view');
   const key = session.id + '|' + step.id;
-  if (owner && owner.dataset.collectionKey !== key) {
+  const changedStep = !owner || owner.dataset.collectionKey !== key;
+  if (owner && changedStep) {
     owner.dataset.collectionKey = key;
     for (const id of ['measure-msg', 'voice-reading-msg']) {
       const message = $(id);
@@ -294,7 +297,7 @@ export function renderGuideStage(ctx) {
   const imgWrap = $('step-image-wrap');
   const img = /** @type {HTMLImageElement|null} */ ($('step-image'));
   const cap = $('step-image-caption');
-  if (step.image && img) {
+  if (step.kind !== 'measure' && step.image && img) {
     img.src = step.image;
     img.alt = t('guide.visualExampleAlt', s.locale, { title: step.title });
     if (cap) {
@@ -337,7 +340,8 @@ export function renderGuideStage(ctx) {
       spatialHint.classList.add('hidden');
     }
   }
-  const hasStepDrawing = Boolean(step.image) || step.id === 'setup_survey_convention';
+  const hasStepDrawing =
+    step.kind !== 'measure' && (Boolean(step.image) || step.id === 'setup_survey_convention');
   const colorLegend = $('guide-drawing-legend');
   if (colorLegend) {
     colorLegend.innerHTML = hasStepDrawing ? drawingLegendHtml(s.locale) : '';
@@ -345,11 +349,46 @@ export function renderGuideStage(ctx) {
   }
   const stepInfoPanel = $('info-step-didactic');
   const stepInfoBtn = $('btn-step-info');
-  if (stepInfoPanel) {
+  if (changedStep && stepInfoPanel) {
     stepInfoPanel.classList.add('hidden');
     stepInfoPanel.setAttribute('hidden', '');
+    stepInfoBtn?.setAttribute('aria-expanded', 'false');
   }
-  if (stepInfoBtn) stepInfoBtn.setAttribute('aria-expanded', 'false');
+  const guidanceHost = $('step-measurement-guidance');
+  const noteHow = $('step-how-note');
+  if (noteHow) noteHow.textContent = step.kind === 'measure' ? '' : step.how;
+  if (stepInfoPanel && guidanceHost) {
+    guidanceHost.replaceChildren();
+    const ext = /** @type {HTMLInputElement|null} */ ($('face-ext'));
+    const int = /** @type {HTMLInputElement|null} */ ($('face-int'));
+    const applies = faceAppliesToMeasure(step.id);
+    const update = (open) => {
+      guidanceHost.replaceChildren();
+      if (!open || step.kind !== 'measure') return;
+      const guidance = measurementGuidance(step, applies && ext?.checked ? 'ext' : 'int');
+      if (guidance) {
+        try {
+          const diagram = guidanceDiagram(guidance, s.locale);
+          guidanceHost.innerHTML =
+            '<p class="step-how-primary">' +
+            escapeHtml(diagram.instruction) +
+            '</p>' +
+            measurementIllustration(diagram, s.locale) +
+            '<p class="measurement-caution">' +
+            escapeHtml(diagram.caution) +
+            '</p>';
+          return;
+        } catch {
+          // Archived or unexpected data must still have textual instructions.
+        }
+      }
+      guidanceHost.textContent = step.how;
+    };
+    // Replace handlers on each render and refresh the current face without touching the form.
+    if (ext) ext.onchange = () => update(!stepInfoPanel.hasAttribute('hidden'));
+    if (int) int.onchange = () => update(!stepInfoPanel.hasAttribute('hidden'));
+    setInfoTipContent(stepInfoPanel, update);
+  }
   $('measure-form')?.classList.toggle('is-spatial', Boolean(spatialFamily));
   const why = $('step-why');
   if (why)
@@ -363,10 +402,9 @@ export function renderGuideStage(ctx) {
   document.body?.classList.toggle('expert-mode', expert);
   if (understandBtn) {
     understandBtn.classList.toggle('hidden', expert);
-    // reset collapsed on step change
-    understandBtn.setAttribute('aria-expanded', 'false');
+    if (changedStep) understandBtn.setAttribute('aria-expanded', 'false');
   }
-  if (didacticExtra) {
+  if (didacticExtra && (changedStep || expert)) {
     didacticExtra.classList.add('hidden');
     didacticExtra.setAttribute('hidden', '');
   }

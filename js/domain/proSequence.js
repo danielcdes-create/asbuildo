@@ -1599,6 +1599,7 @@ export function isProSequenceItemStepId(id) {
 function cornerLengthStep(wall, key, label, how) {
   const step = {
     id: `pro_wall_${wall.order}_corner_${key}`,
+    guidanceKey: `pro/wall/corner-${key}`,
     section: 'A. Planta baixa',
     kind: /** @type {const} */ ('measure'),
     title: `Parede ${wall.order} — canto ${label}`,
@@ -1649,6 +1650,7 @@ function cornerLengthSteps(wall) {
 function wallLengthStep(wall) {
   return {
     id: wall.lengthMeasureId,
+    guidanceKey: 'pro/wall/span',
     section: 'A. Planta baixa',
     kind: 'measure',
     title: `Parede ${wall.order} — comprimento`,
@@ -1668,6 +1670,7 @@ function wallLengthStep(wall) {
 function wallHeightStep(wall) {
   return {
     id: /** @type {string} */ (wall.heightMeasureId),
+    guidanceKey: 'pro/wall/ceiling-height',
     section: 'B. Alturas',
     kind: 'measure',
     title: `Parede ${wall.order} — pé-direito desta parede (piso → teto)`,
@@ -1728,6 +1731,8 @@ function ceilingDropSteps(wall) {
   return [
     {
       id: cd.startMeasureId,
+      guidanceKey: 'pro/ceiling_drop/left-offset',
+      guidanceVariant: cd.horizontalOrigin,
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: início`,
@@ -1739,6 +1744,8 @@ function ceilingDropSteps(wall) {
     },
     {
       id: cd.endMeasureId,
+      guidanceKey: 'pro/ceiling_drop/far-offset',
+      guidanceVariant: cd.horizontalOrigin,
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: fim`,
@@ -1750,6 +1757,7 @@ function ceilingDropSteps(wall) {
     },
     {
       id: cd.depthMeasureId,
+      guidanceKey: 'pro/ceiling_drop/drop',
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — rebaixo de teto: queda vertical (teto → gesso)`,
@@ -1763,6 +1771,7 @@ function ceilingDropSteps(wall) {
       ? [
           {
             id: cd.projectionMeasureId,
+            guidanceKey: 'pro/ceiling_drop/wall-front',
             section: 'B. Alturas',
             kind: /** @type {const} */ ('measure'),
             title: `Parede ${wall.order} — rebaixo de teto: profundidade (parede → borda)`,
@@ -1778,6 +1787,8 @@ function ceilingDropSteps(wall) {
       id,
       section: 'B. Alturas',
       kind: /** @type {const} */ ('measure'),
+      guidanceKey: 'pro/ceiling_drop/underside-corner',
+      guidanceVariant: String(index + 1),
       title: `Parede ${wall.order} — cantos da face inferior do rebaixo, canto ${index + 1}`,
       why: 'Altura do piso acabado até este canto da face inferior. O mínimo e o máximo usam só os cantos medidos e não entram no corpo rígido do nicho.',
       how: 'Meça este canto. Não copie a queda nem uma altura única do rebaixo para os quatro cantos. Canto ausente fica de fora e não entra como zero.',
@@ -1806,6 +1817,8 @@ function baseboardSteps(wall) {
       id,
       section: 'B. Alturas / Rodapé',
       kind: /** @type {const} */ ('measure'),
+      guidanceKey: `pro/baseboard/${id === b.endMeasureId ? 'far-offset' : 'left-offset'}`,
+      guidanceVariant: b.horizontalOrigin,
       title: `Parede ${wall.order} — rodapé: ${index === 0 ? 'início' : 'fim'} do trecho`,
       why: 'Localiza o rodapé nesta parede, inclusive quando ocupa apenas parte dela.',
       how: `Parede vista de frente pelo interior: meça desde o canto ${b.horizontalOrigin === 'right' ? 'direito (referência original importada)' : 'esquerdo'} até esta extremidade do rodapé. Use o mesmo canto para as duas extremidades. Registre 0 se encostar nesse canto.`,
@@ -1816,6 +1829,7 @@ function baseboardSteps(wall) {
     })),
     {
       id: b.heightMeasureId,
+      guidanceKey: 'pro/baseboard/floor-top',
       section: 'B. Alturas / Rodapé',
       kind: 'measure',
       title: `Parede ${wall.order} — rodapé: altura`,
@@ -1828,6 +1842,7 @@ function baseboardSteps(wall) {
     },
     {
       id: b.thicknessMeasureId,
+      guidanceKey: 'pro/baseboard/wall-front',
       section: 'B. Alturas / Rodapé',
       kind: 'measure',
       title: `Parede ${wall.order} — rodapé: projeção`,
@@ -1851,6 +1866,7 @@ function plumbSteps(wall) {
   return [
     {
       id: p.deltaMeasureId,
+      guidanceKey: 'pro/wall/plumb',
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — desaprumo (Δx)`,
@@ -1862,6 +1878,8 @@ function plumbSteps(wall) {
     },
     {
       id: p.heightMeasureId,
+      guidanceKey: 'pro/wall/plumb-height',
+      guidanceVariant: 'floor',
       section: 'B. Alturas',
       kind: 'measure',
       title: `Parede ${wall.order} — altura de referência do desaprumo`,
@@ -1885,7 +1903,10 @@ function openingSteps(op, hostWall) {
   if (WALL_TECHNICAL_TYPES[op.typeId]) {
     const isPoint = Boolean(WALL_TECHNICAL_TYPES[op.typeId].point);
     const steps = [
-      ...wallPositionSteps(label + ' ' + op.order, op.position3d, { point: isPoint }),
+      ...wallPositionSteps(label + ' ' + op.order, op.position3d, {
+        point: isPoint,
+        object: op.typeId,
+      }),
       ...technicalSizeSteps(op),
     ];
     if (isPoint) {
@@ -1913,6 +1934,8 @@ function openingSteps(op, hostWall) {
   /** @type {import('./guide.js').GuideStep} */
   const offsetStep = {
     id: op.offsetMeasureId,
+    guidanceKey: `pro/${op.typeId}/left-offset`,
+    guidanceVariant: op.horizontalOrigin,
     section: 'A. Planta baixa',
     kind: 'measure',
     title: `${label} ${op.order} — canto ${side} da ${hostLabel} até a borda ${edge}`,
@@ -1926,6 +1949,8 @@ function openingSteps(op, hostWall) {
   /** @type {import('./guide.js').GuideStep} */
   const endOffsetStep = {
     id: op.endOffsetMeasureId,
+    guidanceKey: `pro/${op.typeId}/opposite-gap`,
+    guidanceVariant: op.horizontalOrigin,
     section: 'A. Planta baixa',
     kind: 'measure',
     title: `${label} ${op.order} — da outra borda até o canto ${other} da ${hostLabel}`,
@@ -1941,7 +1966,7 @@ function openingSteps(op, hostWall) {
       buildDimStepsForInstance(op.typeId, op.order, (dimKey) => op.dimMeasureIds[dimKey], {
         excludeDimKeys: positionDimKeysFor(op.typeId),
       })
-        .map((entry) => entry.step)
+        .map(({ dimKey, step }) => ({ ...step, guidanceKey: `element/${op.typeId}/${dimKey}` }))
         .filter((st) => typeof st.id === 'string' && st.id)
     )
   );
@@ -1951,7 +1976,7 @@ function openingSteps(op, hostWall) {
   }
   dimSteps.push(
     ...hostedExtraSteps(op),
-    ...wallPositionSteps(label + ' ' + op.order, op.position3d),
+    ...wallPositionSteps(label + ' ' + op.order, op.position3d, { object: op.typeId }),
     ...sinkAssemblySteps(op)
   );
   return op.endOffsetMeasureId
@@ -2045,6 +2070,7 @@ function proGlobalSteps() {
   return [
     {
       id: PRO_GLOBAL_CEILING_HEIGHT_ID,
+      guidanceKey: 'pro/room/ceiling-height',
       section: 'B. Alturas',
       kind: 'measure',
       title: 'Pé-direito padrão do ambiente',
@@ -2082,13 +2108,17 @@ export function stepsFromProSequence(session) {
       if (item.ceilingDrop)
         out.push(
           ...ceilingDropSteps(item),
-          ...wallPositionSteps('Rebaixo Parede ' + item.order, item.ceilingDrop.position3d)
+          ...wallPositionSteps('Rebaixo Parede ' + item.order, item.ceilingDrop.position3d, {
+            object: 'ceiling_drop',
+          })
         );
       if (item.plumb) out.push(...plumbSteps(item));
       if (item.baseboard)
         out.push(
           ...baseboardSteps(item),
-          ...wallPositionSteps('Rodapé Parede ' + item.order, item.baseboard.position3d)
+          ...wallPositionSteps('Rodapé Parede ' + item.order, item.baseboard.position3d, {
+            object: 'baseboard',
+          })
         );
     } else if (item.kind === 'opening') {
       out.push(...openingSteps(item, wallsById.get(item.hostWallId)));
@@ -2495,6 +2525,7 @@ function technicalSizeSteps(op) {
     .filter((key) => op.dimMeasureIds[key])
     .map((key) => ({
       id: op.dimMeasureIds[key],
+      guidanceKey: `pro/${op.typeId}/${key}`,
       section: 'A. Dimensões do elemento',
       kind: 'measure',
       unit: 'mm',
@@ -2659,6 +2690,7 @@ function hostedExtraSteps(op) {
     .filter((d) => op.dimMeasureIds[d.key])
     .map((d) => ({
       id: op.dimMeasureIds[d.key],
+      guidanceKey: `element/${op.typeId}/${d.key}`,
       kind: 'measure',
       section: 'B. Elevação da parede',
       title: `${OPENING_LABEL[op.typeId]} ${op.order} — ${d.title}`,

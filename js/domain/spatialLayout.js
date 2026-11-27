@@ -782,6 +782,7 @@ export function stepsFromSpatialLayout(session) {
     if (!sector.defaultHeightMeasureId) continue;
     out.push({
       id: sector.defaultHeightMeasureId,
+      guidanceKey: 'pro/room/ceiling-height',
       section: 'B. Alturas',
       kind: 'measure',
       title: `Pé-direito padrão — setor ${sector.label || sector.id}`,
@@ -799,6 +800,7 @@ export function stepsFromSpatialLayout(session) {
     for (const seg of segs) {
       out.push({
         id: seg.startOffsetMeasureId,
+        guidanceKey: 'pro/segment/left-offset',
         section: 'A. Planta baixa',
         kind: 'measure',
         title: `Parede ${it.order} trecho ${seg.order} — início`,
@@ -810,6 +812,7 @@ export function stepsFromSpatialLayout(session) {
       });
       out.push({
         id: seg.lengthMeasureId,
+        guidanceKey: 'pro/segment/width',
         section: 'A. Planta baixa',
         kind: 'measure',
         title: `Parede ${it.order} trecho ${seg.order} — comprimento`,
@@ -822,6 +825,7 @@ export function stepsFromSpatialLayout(session) {
       if (seg.heightMeasureId) {
         out.push({
           id: seg.heightMeasureId,
+          guidanceKey: 'pro/segment/ceiling-height',
           section: 'B. Alturas',
           kind: 'measure',
           title: `Parede ${it.order} trecho ${seg.order} — pé-direito`,
@@ -835,6 +839,7 @@ export function stepsFromSpatialLayout(session) {
       if (seg.ceilingDrop) {
         out.push({
           id: seg.ceilingDrop.depthMeasureId,
+          guidanceKey: 'pro/ceiling_drop/drop',
           section: 'B. Alturas / Rebaixamento',
           kind: 'measure',
           title: `Parede ${it.order} trecho ${seg.order} — queda do rebaixo`,
@@ -852,6 +857,7 @@ export function stepsFromSpatialLayout(session) {
       for (const axis of ['x', 'z'])
         out.push({
           id: axis === 'x' ? panel.placement.xMeasureId : panel.placement.zMeasureId,
+          guidanceKey: `pro/ceiling_drop/${axis === 'x' ? 'plan-left' : 'wall-back'}`,
           section: 'B. Alturas / Rebaixamento',
           kind: 'measure',
           title: (panel.label || 'Pano de forro') + ' — posição ' + axis.toUpperCase(),
@@ -866,6 +872,7 @@ export function stepsFromSpatialLayout(session) {
         });
     out.push({
       id: panel.planLengthMeasureId,
+      guidanceKey: 'pro/ceiling_drop/plan-length',
       section: 'B. Alturas / Rebaixamento',
       kind: 'measure',
       title: `${panel.label || 'Pano de forro'} — comprimento em planta (X)`,
@@ -877,6 +884,7 @@ export function stepsFromSpatialLayout(session) {
     });
     out.push({
       id: panel.planWidthMeasureId,
+      guidanceKey: 'pro/ceiling_drop/plan-width',
       section: 'B. Alturas / Rebaixamento',
       kind: 'measure',
       title: `${panel.label || 'Pano de forro'} — largura em planta`,
@@ -889,6 +897,7 @@ export function stepsFromSpatialLayout(session) {
     if (panel.dropMeasureId) {
       out.push({
         id: panel.dropMeasureId,
+        guidanceKey: 'pro/ceiling_drop/drop',
         section: 'B. Alturas / Rebaixamento',
         kind: 'measure',
         title: `${panel.label || 'Pano de forro'} — queda`,
@@ -902,6 +911,7 @@ export function stepsFromSpatialLayout(session) {
     if (panel.heightMeasureId) {
       out.push({
         id: panel.heightMeasureId,
+        guidanceKey: 'pro/ceiling_drop/floor-bottom',
         section: 'B. Alturas / Rebaixamento',
         kind: 'measure',
         title: `${panel.label || 'Pano de forro'} — pé-direito sob o pano`,

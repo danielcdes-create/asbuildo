@@ -1242,6 +1242,7 @@ const STATIC_STRINGS = {
     'pt-BR': 'eixos: X={x}, Y={y}, Z={z}',
     'en-US': 'axes: X={x}, Y={y}, Z={z}',
   },
+  'guide.understandMore': { 'pt-BR': 'Entender melhor', 'en-US': 'Learn more' },
   'guide.confirmAdvance': { 'pt-BR': 'Confirmar e avançar', 'en-US': 'Confirm and continue' },
   'privacy.clearAll': {
     'pt-BR': 'Limpar todos os dados locais…',

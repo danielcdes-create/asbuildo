@@ -25,6 +25,10 @@
 | [Auditoria de estados](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md) | Revisão transversal e evidências de testes |
 | [Fluxo profissional](FLUXO-PROFISSIONAL.md) | Uso do percurso, paredes e elementos |
 
+## Atualização de 26/11/2026
+
+[Orientação visual das medições](ORIENTACAO-VISUAL-MEDICOES.md) documenta o Android 2.1.6 e a cobertura do guia de coleta.
+
 ## Referência do produto
 
 [Contratos operacionais vigentes](CONTRATOS-OPERACIONAIS.md): schema, acesso, persistência, conflitos, referência conservadora, estados independentes, privacidade e navegação. [NT-ASB-VALIDACAO-001](NT-ASB-VALIDACAO-001.md): motor de validação, D01–D10 e T01–T20.

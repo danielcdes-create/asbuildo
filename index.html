@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.5</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.6</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -459,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.5</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.6</p>
         </section>
       </section>
 
@@ -1404,7 +1404,8 @@
             </button>
           </div>
           <div id="info-step-didactic" class="info-tip-panel help-rule hidden" hidden>
-            <p id="step-how" class="step-how-primary"></p>
+            <p id="step-how-note" class="step-how-primary"></p>
+            <div id="step-measurement-guidance"></div>
             <div id="guide-drawing-legend"></div>
             <div id="spatial-sample-hint" class="spatial-sample-hint hidden" role="status"></div>
             <button
@@ -1414,9 +1415,10 @@
               aria-expanded="false"
               aria-controls="step-didactic-extra"
             >
-              ⓘ Entender melhor
+              <span data-i18n="guide.understandMore">Entender melhor</span>
             </button>
             <div id="step-didactic-extra" class="step-didactic-extra hidden" hidden>
+              <p id="step-how"></p>
               <p id="step-why"></p>
               <p id="step-tool"></p>
             </div>
@@ -1424,7 +1426,7 @@
           <p id="pro-next-field" class="pro-next-field" hidden></p>
           <div id="measure-origin-reference" class="pro-drop-reference hidden" role="note"></div>
           <div id="pro-drop-reference" class="pro-drop-reference hidden" role="note"></div>
-          <figure id="step-image-wrap" class="step-image-wrap">
+          <figure id="step-image-wrap" class="step-image-wrap hidden">
             <img id="step-image" class="step-image" alt="Ilustração de exemplo de como medir" />
             <figcaption id="step-image-caption" class="step-image-caption">
               Exemplo visual (esquema)
@@ -3092,7 +3094,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.5</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.6</p>
 
         <section
           id="settings-native-ota"
@@ -4030,7 +4032,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.5</footer>
+    <footer class="app-footer">Asbuildo v2.1.6</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

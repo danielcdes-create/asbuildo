@@ -356,13 +356,12 @@ describe('A11Y/campo — viewport de celular, toque e teclado (Playwright)', () 
       });
       await page.locator('.free-guide-add-row[data-count-key="pillar"]').click();
       await page.waitForSelector('#guide-step-view:not(.hidden)');
-      await page.waitForFunction(() => {
-        const img = document.getElementById('step-image');
-        return img && img.getBoundingClientRect().height >= 100;
-      });
+      assert.equal(await page.locator('.measurement-diagram').count(), 0);
+      await page.click('#btn-step-info');
+      await page.waitForSelector('#info-step-didactic .measurement-diagram');
       const geo = await page.evaluate(() => {
-        const wrap = document.getElementById('step-image-wrap');
-        const img = document.getElementById('step-image');
+        const wrap = document.querySelector('.measurement-illustration');
+        const img = document.querySelector('.measurement-diagram');
         const wr = wrap.getBoundingClientRect();
         const ir = img.getBoundingClientRect();
         return {

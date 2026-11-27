@@ -103,7 +103,7 @@ export function positionMm(measures, id) {
 /**
  * @param {string} label
  * @param {WallPosition|null|undefined} position
- * @param {{ point?: boolean }} [opts]
+ * @param {{ point?: boolean, object?: string }} [opts]
  * @returns {import('./guide.js').GuideStep[]}
  */
 export function wallPositionSteps(label, position, opts = {}) {
@@ -116,6 +116,9 @@ export function wallPositionSteps(label, position, opts = {}) {
         const optionalZ = isPoint && axis === 'z';
         return {
           id: config.measureId,
+          guidanceKey: `position/${opts.object || 'other'}/${axis}`,
+          guidanceVariant: config.reference,
+          guidanceAnchor: config.anchor,
           section: 'A. Posição na parede',
           kind: 'measure',
           unit: 'mm',

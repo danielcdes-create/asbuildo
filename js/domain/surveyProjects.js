@@ -1082,6 +1082,8 @@ export function projectSteps(session, project = null) {
     const measure = session?.measures?.[projectMeasureId(p, key)];
     return {
       id: projectMeasureId(p, key),
+      guidanceKey: `focused/${p.kind}/${key}`,
+      guidanceVariant: p.mounting,
       kind: 'measure',
       section: p.name,
       title,
