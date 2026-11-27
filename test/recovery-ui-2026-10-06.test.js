@@ -211,8 +211,6 @@ describe(
       scenario(async ({ page, errors }) => {
         await page.evaluate(() => {
           const { ctx, ui } = window.recoveryUi;
-          const opened = ui.openGuideAtStepId('pro_ceiling_height_default');
-          if (!opened?.ok) throw new Error('UI-04: o pé-direito padrão não abriu o formulário');
           const laser = ctx.laser;
           window.recoveryBle = { connections: 0, subscriptions: 0 };
           laser.isAvailable = () => true;
@@ -232,6 +230,8 @@ describe(
               window.recoveryBle.subscriptions--;
             };
           };
+          const opened = ui.openGuideAtStepId('pro_ceiling_height_default');
+          if (!opened?.ok) throw new Error('UI-04: o pé-direito padrão não abriu o formulário');
         });
         await page.click('#btn-laser-reading');
         await page.waitForFunction(() => window.recoveryBle.releaseCredentials);

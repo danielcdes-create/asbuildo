@@ -32,6 +32,7 @@ A auditoria partiu de `f202930`, com a versão 2.1.6 (20106) no repositório. A 
 | Média | Disponibilizar as exportações em Android 8 e 9 por meio de destino escolhido pelo usuário. | O fallback grava no cache e o caminho apresentado pode sugerir que a exportação está em Downloads. [Bridge Android](../src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt) |
 | Média | Testar a conclusão e a concorrência de trabalhos de impressão. | O bridge retorna sucesso após agendar a abertura da interface do sistema, antes do resultado do `PrintManager`. [Atividade](../src-tauri/gen/android/app/src/main/java/com/asbuildo/app/MainActivity.kt) |
 | Média | Garantir monotonicidade dos ancestrais de sincronização entre abas e revisar a identidade de inclusões simultâneas no modo Pro. | Uma confirmação atrasada pode substituir a base mais nova no armazenamento. Em coletas isoladas, o mesmo tipo e ordinal geram a mesma identidade em dois aparelhos. [Mídia e IndexedDB](../js/app/adapters/measurementMediaAdapter.js), [percurso Pro](../js/domain/proSequence.js) |
+| Média | Separar os arquivos de jobs de foto por identidade de sessão e tornar a limpeza recuperável. | Rust e Node ainda usam prefixo para limpar os jobs da sessão no diretório legado. IDs com ponto podem tornar o prefixo ambíguo. A rota de exclusão Rust também confirma o tombstone sem verificar se a limpeza dos jobs foi concluída. [Jobs Rust](../asbuildo-server/src/services/photo_jobs.rs), [jobs Node](../scripts/measurement-photo-jobs.mjs), [rota de sincronização](../asbuildo-server/src/routes/sync.rs) |
 | Média | Estender o timeout web de rede à leitura do corpo da resposta. | O temporizador atual é encerrado após os cabeçalhos. A sincronização pode ficar pendente se o corpo atrasar. [Adapter de rede](../js/app/adapters/networkAdapter.js) |
 | Média | Preservar o histórico quando o Voltar do navegador fecha um overlay na PWA. | O interceptador `popstate` ainda substitui a entrada de histórico já consumida nesse cenário. [Roteamento](../js/app/shell/hashRouter.js) |
 | Média | Executar ensaio em aparelho Android com uma trena, teclado, fotos, impressão e atualização sobre a versão anterior. | ADB não encontrou aparelho ou emulador conectado nesta rodada. |
@@ -40,3 +41,32 @@ A auditoria partiu de `f202930`, com a versão 2.1.6 (20106) no repositório. A 
 ## Linha de base da CI
 
 No commit anterior às correções, passaram o smoke Node 20.19 e a verificação nativa do Tauri no Windows. A verificação Rust parou no Clippy e a suíte completa Node 22 registrou 97 falhas com 2.046 aprovações. Parte das falhas veio de testes com texto ou números em português executados no navegador com locale inglês. A execução local inicial também registrou intermitência em testes Playwright durante as tarefas concorrentes. [CI de `f202930`](https://github.com/danielcdes-create/asbuildo/actions/runs/45916100625)
+
+A revisão ajustou as três iterações de blocos de tamanho fixo que falhavam no Clippy e configurou `pt_BR.UTF-8` no job de navegador. [CI com as correções](https://github.com/danielcdes-create/asbuildo/actions/runs/45974987455)
+
+## Validação da revisão
+
+- Passaram ESLint, TypeScript, Prettier, manifesto PWA Node (224 recursos), seis testes Python e a checagem de integridade dos objetos Git.
+- O lote direcionado Node aprovou 91 de 92 casos. O caso restante foi interrompido por falta de espaço ao copiar a fixture da PWA. Após liberar o cache de compilação, a suíte offline passou em 4 de 4 casos, incluindo esse cenário de atualização.
+- As regressões de navegação confirmaram Voltar com diálogo em pilha, o ambiente ativo diante de um link inválido e a abertura direta de Ajustes. O último caso passou isolado após timeouts do navegador local sob carga. Passaram também os sete testes da ponte Tauri em JavaScript.
+- O workspace Rust passou nos 41 testes locais, incluindo os contratos HTTP e as regressões de fotos legadas e troca de arquivo durante a entrega OTA.
+- `mega-audit`, `final-review` e `exhaustive-probe` passaram. A revisão estrutural aprovou 71 verificações, e o probe aprovou 65.
+- A CI aprovou o smoke Node 20.19, o workspace Rust com Clippy, testes, build e manifesto PWA, e a verificação nativa Tauri no Windows. [Execução da CI](https://github.com/danielcdes-create/asbuildo/actions/runs/45974987455)
+- O `npm audit` registrou zero alertas nas dependências do lock. A revisão Rust classificou os avisos OSV listados acima, e a árvore Android confirmou a ausência de GLib e da funcionalidade `PrivateJar` no alvo do APK.
+
+A suíte integral com locale configurado passou 2.147 de 2.151 testes. Os quatro casos restantes eram a dependência PyMuPDF ausente no runner, a contagem desatualizada da documentação, a fixture de recarga que esperava perder a rota Home e a fixture BLE que instalava o mock após renderizar o botão. Os quatro ajustes de CI, documentação e testes foram feitos após o build do APK. A extração do PDF usa UTF-8 também no Windows. Os quatro casos passaram na reexecução dirigida. [Suíte integral](https://github.com/danielcdes-create/asbuildo/actions/runs/45974987455)
+
+## Publicação Android
+
+O APK 2.1.7 (20107) foi publicado na VPS em 27/11/2026. O pacote `com.asbuildo.app` contém exclusivamente a ABI `arm64-v8a` e usa o mesmo certificado da 2.1.6. O build passou no `aapt`, no `apksigner`, no alinhamento ZIP de 16 KiB e na inspeção dos quatro segmentos `PT_LOAD` da biblioteca dentro do APK, todos alinhados em 16 KiB.
+
+| Evidência | Resultado |
+| --- | --- |
+| Commit do build | `c7f66bac1851da04a4f196b07bd6fe6c4df6e746` |
+| Tamanho | 15.178.973 bytes |
+| SHA-256 do APK | `2e19aa87cc63c3166800d77b3a9c0e157418a6b795da5df74012de94e09bb0b9` |
+| Manifestos em HTTPS | `/api/apk/info` e `/api/v1/apk/info` devolveram os mesmos dados da versão 20107 |
+| Download em HTTPS | `/apk` entregou o arquivo completo com cabeçalho, tamanho e SHA-256 conferidos a partir da VPS |
+| Reversão | A versão 2.1.6 e seus manifestos ficaram em `.ota-backup-2.1.6-2e19aa87cc63c316` |
+
+O Gradle compilou o Kotlin e empacotou o aplicativo pelo caminho alternativo para Windows sem privilégio de symlink. Esse caminho dispensa as tarefas `lintVital` e usa a biblioteca já produzida pelo build Rust. O health check pós-publicação confirmou o backend 2.1.5 saudável. A implantação do backend auditado e o ensaio de instalação em aparelho seguem pendentes.

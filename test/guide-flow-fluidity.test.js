@@ -163,6 +163,8 @@ describe('Fluidez do guia — correções pós-auditoria 2026-07-31 (Playwright)
       await page.waitForSelector('#btn-home-back, #library-list', { timeout: 5000 });
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      assert.equal(new URL(page.url()).hash, '#/projects');
+      await page.click('#btn-home-back');
       const start = page.locator('#btn-start');
       if (await start.isVisible().catch(() => false)) {
         await start.click();

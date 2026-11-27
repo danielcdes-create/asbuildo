@@ -18,6 +18,7 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
+| **[Auditoria da versão 2.1.7](docs/AUDITORIA-ADVERSARIAL-2026-11-27.md)** | Correções, evidências de validação e publicação Android |
 | **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Fila canônica** — auditoria de 06/10: 31 achados principais (17 P1, 14 P2) e dois advisórios P3. [Plano de recuperação](docs/PLANO-RECUPERACAO-2026-10-06.md). Histórico fechado preservado |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
 | **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
@@ -261,7 +262,7 @@ asbuildo/
 ├── js/app.js             # Composition root (~89 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
 ├── js/ui/                # 32 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
-├── js/domain/            # 97 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 98 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)

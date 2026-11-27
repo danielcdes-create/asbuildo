@@ -28,6 +28,8 @@ function extractPdfText(pdfPath) {
   return execFileSync(
     'python',
     [
+      '-X',
+      'utf8',
       '-c',
       'import fitz,sys; doc=fitz.open(sys.argv[1]); print("\\n".join(page.get_text() for page in doc))',
       pdfPath,
