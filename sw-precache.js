@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '6acf858f0403a831',
+  version: 'fd7f97aadd572719',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -280,8 +280,8 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/icon-512.png": "e81dcabec0dea35d9af717df8bfed169f39cf05f4ce6049b027001afc722a9da",
     "./assets/ui/empty-home.svg": "bd964f5a1e830d4af22baf317cd984202cac296da14080581268e67de1950ef8",
     "./assets/vendor/heic-to.js": "c189220a7a1e87559758a48ab4700e55629fb23a4cb57489e1e8970be1b9d018",
-    "./css/styles.css": "87fd96a9839aafa91fa33be60502914150b71b09aac348d9196aaf02f3434ae1",
-    "./index.html": "48b7304e0c62bcb2045aa7fec8cfedcf57092689a48a06b74584a4d5595f28e0",
+    "./css/styles.css": "48ffad1979008ff11f27a6254f8e4a52247978da0754ceb97a1df46c213cf8da",
+    "./index.html": "bc2fbad2e2ccd08e1163c0d74e49f121d4cfc98504bddb9fe8ed8d9f707006d1",
     "./js/app.js": "795bf4e1562f0e78ac568aebc5ce9e14658e354cc9f570be848c0268be7c5cca",
     "./js/app/adapters/customProfilesAdapter.js": "0a8cecb7c786a9a120ae41d249fd3557dcbc2cad775455609406cebab235a225",
     "./js/app/adapters/fileAdapter.js": "156fb3fbbdb13b963123914a5004a37f921af855cd3fb9a11a52252f044d34d7",
