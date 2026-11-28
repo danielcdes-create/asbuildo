@@ -2,6 +2,7 @@
  * View do estágio revisão / export (D-P6).
  */
 
+import { fromMm } from '../domain/units.js';
 import { sinkAssemblyReports, sinkAssembliesReportHtml } from '../domain/sinkAssemblyReport.js';
 import { isCustomMeasureId } from '../domain/measureIds.js';
 import { getMeasureRole, listFilledElementGroups } from '../domain/dimensions.js';
@@ -277,6 +278,7 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
  * @property {() => object} [ensureSettingsReturn] - não usado hoje pela implementação (mantido no tipo por compat)
  * @property {(step: { id: string, title?: string }, entry: object|null|undefined) => string} [displayMeasureTitle]
  * @property {(stepId: string) => void} [openGuideAtStepId]
+ * @property {(stepId: string, input: string) => string} [saveDesignMeasure]
  */
 
 /**
@@ -323,6 +325,7 @@ export function renderReviewStage(ctx) {
   const allMeasureSteps = ctx.measureSteps();
   let kpiCollected = 0;
   let kpiPending = 0;
+  let kpiApplicable = 0;
   let kpiAlert = 0;
   let kpiStepPhotos = 0;
   /** @type {Set<string>} */
@@ -383,7 +386,22 @@ export function renderReviewStage(ctx) {
         typeof e?.pointFunction === 'string' &&
         Boolean(e.pointFunction.trim());
 
-      if (hasConflict) {
+      const notApplicable = rm.statuses.collection_status === 'not_applicable';
+      const complementary = rm.statuses.collection_status === 'not_collected';
+      if (!notApplicable) kpiApplicable += 1;
+      if (notApplicable) {
+        status = rm.applicability.dispensed
+          ? uiText('Dispensada no escopo', 'Outside scope', s.locale)
+          : systemText('N/A (ausente)', s.locale);
+        statusKind = 'na';
+        stats = e?.notes?.slice(0, 40) || '—';
+      } else if (complementary) {
+        status =
+          rm.applicability.classification === 'optional'
+            ? uiText('Opcional · não coletada', 'Optional · not collected', s.locale)
+            : uiText('Recomendada · não coletada', 'Recommended · not collected', s.locale);
+        statusKind = 'na';
+      } else if (hasConflict) {
         status = systemText('CONFLITO / CONFLICT', s.locale);
         statusKind = 'danger';
         stats = systemText('Resolva as versões na revisão.', s.locale);
@@ -395,10 +413,6 @@ export function renderReviewStage(ctx) {
           (e.unmeasuredReason || '') +
           ' · ' +
           (e.evidenceRef || systemText('Foto anexada', s.locale));
-      } else if (e?.notApplicable || e?.status === 'absent') {
-        status = systemText('N/A (ausente)', s.locale);
-        statusKind = 'na';
-        stats = e.notes ? e.notes.slice(0, 40) : systemText('sem elemento', s.locale);
       } else if (e?.measureLater || e?.status === 'later') {
         status = systemText('Medir depois', s.locale);
         statusKind = 'pending';
@@ -429,24 +443,29 @@ export function renderReviewStage(ctx) {
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
       }
       const hasAlert =
-        hasConflict ||
-        e?.status === 'unmeasured' ||
-        Boolean(e?.needsRecollect) ||
-        Boolean(delta.exceedsTolerance) ||
-        Boolean(e?.spreadAccepted) ||
-        rm.statuses.conformity_status === 'out_of_reference';
+        !notApplicable &&
+        (hasConflict ||
+          e?.status === 'unmeasured' ||
+          Boolean(e?.needsRecollect) ||
+          Boolean(delta.exceedsTolerance) ||
+          Boolean(e?.spreadAccepted) ||
+          rm.statuses.conformity_status === 'out_of_reference');
       const isCollected =
+        !notApplicable &&
         !hasConflict &&
         e?.status !== 'unmeasured' &&
         !e?.needsRecollect &&
-        (e?.asBuiltMm != null ||
-          hasConfirmedFunction ||
-          Boolean(e?.notApplicable) ||
-          e?.status === 'absent');
-      const rowBucket = hasAlert ? 'alert' : isCollected ? 'collected' : 'pending';
+        (e?.asBuiltMm != null || hasConfirmedFunction);
+      const rowBucket = hasAlert
+        ? 'alert'
+        : isCollected
+          ? 'collected'
+          : notApplicable || complementary
+            ? 'reference'
+            : 'pending';
       if (hasAlert) kpiAlert += 1;
       if (isCollected) kpiCollected += 1;
-      else if (!hasAlert) kpiPending += 1;
+      else if (rowBucket === 'pending') kpiPending += 1;
 
       const directWallMatch =
         measureToWallMap.get(m.id) ||
@@ -477,7 +496,37 @@ export function renderReviewStage(ctx) {
         td0.textContent = title + faceTag;
       }
       const tdDesign = document.createElement('td');
-      tdDesign.textContent = design;
+      if (ctx.saveDesignMeasure && !notApplicable && rm.geometricRole !== 'qualitative') {
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.inputMode = 'decimal';
+        input.className = 'review-design-input';
+        input.placeholder = '—';
+        input.title = uiText('Cota de projeto', 'Design dimension', s.locale);
+        input.setAttribute('aria-label', `${input.title} (${s.unit}) — ${disp}`);
+        input.value =
+          delta.designMm == null
+            ? ''
+            : new Intl.NumberFormat(s.locale, {
+                useGrouping: false,
+                maximumFractionDigits: 6,
+              }).format(fromMm(delta.designMm, s.unit));
+        input.addEventListener('input', () => input.setCustomValidity(''));
+        input.addEventListener('change', () => {
+          const error = ctx.saveDesignMeasure?.(m.id, input.value) || '';
+          input.setCustomValidity(error);
+          if (error) input.reportValidity();
+        });
+        input.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            input.blur();
+          }
+        });
+        tdDesign.append(input);
+      } else {
+        tdDesign.textContent = design;
+      }
       const td1 = document.createElement('td');
       td1.textContent = asBuilt;
       const tdDelta = document.createElement('td');
@@ -529,6 +578,8 @@ export function renderReviewStage(ctx) {
       const e = session.measures[m.id];
       const rm = resolveCanonicalMeasurement(session, m.id, m);
       if (Array.isArray(e?.attachments)) kpiStepPhotos += e.attachments.length;
+      if (rm.statuses.collection_status === 'not_applicable') continue;
+      kpiApplicable += 1;
       const hasConfirmedFunction =
         !e?.needsRecollect &&
         e?.status === 'ok' &&
@@ -543,19 +594,15 @@ export function renderReviewStage(ctx) {
       const isCollected =
         !e?.needsRecollect &&
         e?.status !== 'unmeasured' &&
-        (e?.asBuiltMm != null ||
-          hasConfirmedFunction ||
-          Boolean(e?.notApplicable) ||
-          e?.status === 'absent');
+        (e?.asBuiltMm != null || hasConfirmedFunction);
       if (hasAlert) kpiAlert += 1;
       if (isCollected) kpiCollected += 1;
-      else if (!hasAlert) kpiPending += 1;
+      else if (!hasAlert && rm.statuses.collection_status !== 'not_collected') kpiPending += 1;
     }
   }
 
   const kpiStrip = $('review-kpi-strip');
   if (kpiStrip) {
-    const totalSteps = allMeasureSteps.length;
     const wideCount = Array.isArray(session.widePhotos)
       ? session.widePhotos.length
       : session.widePhotoDataUrl
@@ -565,7 +612,7 @@ export function renderReviewStage(ctx) {
     kpiStrip.innerHTML = `
       <div class="review-kpi-card" data-kpi="collected">
         <span class="review-kpi-label">${escapeHtml(uiText('Coletadas', 'Collected', s.locale))}</span>
-        <strong class="review-kpi-value">${kpiCollected}<small>/${totalSteps}</small></strong>
+        <strong class="review-kpi-value">${kpiCollected}<small>/${kpiApplicable}</small></strong>
       </div>
       <div class="review-kpi-card" data-kpi="pending">
         <span class="review-kpi-label">${escapeHtml(uiText('Pendentes', 'Pending', s.locale))}</span>

@@ -257,11 +257,51 @@ describe('PARTE I & VIII (§3, §4, §31) — Caso real Painel TV Suíte (2304 �
     const pendCsvCount = csvRows.filter((r) => r.collection_status === 'pending').length;
     const naCsvCount = csvRows.filter((r) => r.collection_status === 'not_applicable').length;
     assert.equal(okCsvCount, 20);
-    assert.equal(pendCsvCount, 13);
+    const complementaryRows = csvRows.filter((r) => r.collection_status === 'not_collected');
+    assert.equal(pendCsvCount, 0);
+    assert.equal(complementaryRows.length, 13);
+    assert.ok(complementaryRows.every((r) => r.status === 'not_collected'));
     assert.equal(naCsvCount, 6);
-    assert.equal(okCsvCount + pendCsvCount + naCsvCount, 39);
+    assert.equal(okCsvCount + pendCsvCount + naCsvCount + complementaryRows.length, 39);
+    const flatnessId = projectMeasureId(p, 'flatness_1');
+    const diagonalId = projectMeasureId(p, 'diagonal_a');
+    const depthId = projectMeasureId(p, 'back_depth_lower_left');
+    assert.equal(byId[flatnessId].consolidated_label, 'Opcional · não coletada');
+    assert.equal(byId[diagonalId].consolidated_label, 'Recomendada · não coletada');
+    assert.equal(byId[depthId].not_applicable, '1');
+    assert.equal(cadJson.measures[flatnessId].collection_status, 'not_collected');
+    assert.match(humanTxt, /^Coleta básica completa\./);
+    assert.match(humanTxt, /Desvio de prumo — Desaprumo: falta registrar altura-base/);
+    assert.doesNotMatch(humanTxt, /Dados insuficientes para a regra de repetição/);
+    assert.match(html, /Coleta básica completa\./);
+    const withSharedReference = recordTripleMeasure(
+      session,
+      'wall_1_length',
+      2420,
+      2420,
+      2420
+    ).session;
+    const sharedReport = exportHumanReport(withSharedReference, projectSteps(withSharedReference));
+    assert.match(sharedReport, /^Coleta básica completa/);
+    assert.match(sharedReport, /medidas compartilhadas do local a conferir/);
+    assert.match(html, /Menor largura medida:.*2\.420 mm/);
+    assert.match(html, /Menor altura medida:.*2\.617 mm/);
+    assert.match(html, /Encaixe retangular ainda não verificado/);
+    assert.match(html, /<td>Não aplicável<\/td><td>Dispensada no escopo<\/td>/);
+    assert.match(html, /<td>Não coletada<\/td><td>Opcional<\/td>/);
+    assert.match(html, /<td>Não coletada<\/td><td>Recomendada<\/td>/);
+    assert.doesNotMatch(html, /Planta à escala|Envelope mínimo livre|1 pendência\(s\)/);
+    assert.match(html, /NÃO APTA PARA FABRICAÇÃO/);
 
-    // 8. Variante §31 com funções elétricas vazias/não confirmadas → Pendente (NUNCA Recoleta nem Coletada!)
+    const incompleteRaw = globalThis.structuredClone(RAW_PAINEL_FIXTURE);
+    delete incompleteRaw.measures[projectMeasureId(p, 'height_1')];
+    const incomplete = hydrateSession(incompleteRaw);
+    assert.match(
+      exportHumanReport(incomplete, projectSteps(incomplete)),
+      /^Coleta de campo com 1 pendência — Altura disponível — esquerda\./
+    );
+
+    // 8. Funções elétricas recomendadas e vazias permanecem como coleta complementar.
     const unconfirmedRaw = globalThis.structuredClone(RAW_PAINEL_FIXTURE);
     unconfirmedRaw.measures[fn1Id] = {
       ...unconfirmedRaw.measures[fn1Id],
@@ -276,9 +316,9 @@ describe('PARTE I & VIII (§3, §4, §31) — Caso real Painel TV Suíte (2304 �
     const unconfirmedSession = hydrateSession(unconfirmedRaw);
     const unconfirmedCsv = parseCsvRows(exportMeasuresCsv(unconfirmedSession, steps));
     const uncMap = Object.fromEntries(unconfirmedCsv.map((r) => [r.id, r]));
-    assert.equal(uncMap[fn1Id].status, 'pending');
-    assert.equal(uncMap[fn1Id].collection_status, 'pending');
-    assert.equal(uncMap[fn2Id].status, 'pending');
+    assert.equal(uncMap[fn1Id].status, 'not_collected');
+    assert.equal(uncMap[fn1Id].collection_status, 'not_collected');
+    assert.equal(uncMap[fn2Id].status, 'not_collected');
     const unconfirmedHtml = buildIllustratedReportHtml(unconfirmedSession, steps);
     assert.doesNotMatch(unconfirmedHtml, />Recoleta</);
 

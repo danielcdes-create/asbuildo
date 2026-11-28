@@ -108,7 +108,7 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
           /** @type {any} */ (window).__ANDROID_CALLS__.push({
             fileName,
             mimeType,
-            size: base64Data.length,
+            base64Data,
             share,
           });
           return JSON.stringify({
@@ -179,12 +179,49 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
     await page.locator('#btn-survey-pack').click();
     await page.waitForFunction(() => /** @type {any} */ (window).__ANDROID_CALLS__.length === 1);
     const calls = await page.evaluate(() => /** @type {any} */ (window).__ANDROID_CALLS__);
-    assert.equal(calls[0].mimeType, 'text/plain');
+    assert.equal(calls[0].mimeType, 'application/zip');
     assert.equal(calls[0].share, true);
-    assert.match(calls[0].fileName, /^asbuildo-levantamento-Suite-v\d+\.txt$/);
+    assert.match(calls[0].fileName, /^asbuildo-levantamento-Suite-v\d+\.zip$/);
+    const zip = Buffer.from(calls[0].base64Data, 'base64');
+    const files = new Map();
+    for (let offset = 0; zip.readUInt32LE(offset) === 0x04034b50;) {
+      const size = zip.readUInt32LE(offset + 18);
+      const nameSize = zip.readUInt16LE(offset + 26);
+      const start = offset + 30 + nameSize + zip.readUInt16LE(offset + 28);
+      files.set(
+        zip.toString('utf8', offset + 30, offset + 30 + nameSize),
+        zip.toString('utf8', start, start + size)
+      );
+      offset = start + size;
+    }
+    assert.deepEqual(
+      [...files.keys()],
+      [
+        'relatorio.txt',
+        'medidas.csv',
+        'planta.dxf',
+        'cad-bim.txt',
+        'cad-bim.json',
+        'lista-de-corte.txt',
+        'fichas-de-instalacao.txt',
+        'conferencia-do-levantamento.txt',
+      ]
+    );
+    assert.match(files.get('relatorio.txt'), /Coleta básica completa/);
     assert.match(
       await page.locator('#copy-msg').innerText(),
-      /Pacote salvo em Download\/Asbuildo\//
+      /Arquivo salvo em Download\/Asbuildo\//
+    );
+
+    await page.locator('#export-mode').selectOption('csv');
+    await page.locator('#btn-download-export').click();
+    await page.waitForFunction(() => /** @type {any} */ (window).__ANDROID_CALLS__.length === 2);
+    const individual = await page.evaluate(() => /** @type {any} */ (window).__ANDROID_CALLS__[1]);
+    assert.equal(individual.mimeType, 'text/csv');
+    assert.match(individual.fileName, /-medidas\.csv$/);
+    assert.equal(
+      Buffer.from(individual.base64Data, 'base64').toString('utf8'),
+      files.get('medidas.csv')
     );
   } finally {
     await browser.close();

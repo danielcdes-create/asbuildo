@@ -1693,11 +1693,17 @@ const STATIC_STRINGS = {
     'pt-BR': 'ASBUILDO — Relatório de as-built',
     'en-US': 'ASBUILDO — As-built report',
   },
-  'report.partialWatermark': {
-    'pt-BR':
-      '⚠ PARCIAL — {n} pendência(s) em aberto (recoleta/pendente). Este NÃO é o registro final.',
-    'en-US':
-      '⚠ PARTIAL — {n} open pendency(ies) (recollect/missing). This is NOT the final record.',
+  'report.basicCollectionComplete': {
+    'pt-BR': 'Coleta básica completa.',
+    'en-US': 'Basic field collection complete.',
+  },
+  'report.collectionPendingOne': {
+    'pt-BR': 'Coleta de campo com 1 pendência — {items}.',
+    'en-US': 'Field collection has 1 open item — {items}.',
+  },
+  'report.collectionPending': {
+    'pt-BR': 'Coleta de campo com {n} pendências — {items}.',
+    'en-US': 'Field collection has {n} open items — {items}.',
   },
   'report.session': { 'pt-BR': 'Sessão', 'en-US': 'Session' },
   'report.date': { 'pt-BR': 'Data', 'en-US': 'Date' },

@@ -198,7 +198,7 @@ function escapeHtml(str) {
  * @property {() => void} onSaveNoteDom
  * @property {() => void} [queueNoteAutosave]
  * @property {() => void} [onTradeExtraChangeDom]
- * @property {() => void} [onSurveyPackDom]
+ * @property {(individual?: boolean) => void} [onSurveyPackDom]
  * @property {() => void} [onSurveyRevisionDom]
  * @property {() => void} onNextDom
  * @property {() => void} onPrevDom
@@ -1738,6 +1738,7 @@ export function createDomShell(ctx) {
       if (t) t.value = api.buildExportText();
     });
     $('btn-survey-pack')?.addEventListener('click', () => api.onSurveyPackDom?.());
+    $('btn-download-export')?.addEventListener('click', () => api.onSurveyPackDom?.(true));
     $('btn-survey-revision')?.addEventListener('click', () => api.onSurveyRevisionDom?.());
     $('export-mode')?.addEventListener('change', () => {
       const t = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));

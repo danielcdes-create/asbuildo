@@ -133,12 +133,16 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
   const aiCached = diag.aiSynthesis;
   const aiBlock = aiCached
     ? `<div class="card diag-ai-synthesis" style="padding:0.65rem;margin:0.55rem 0;border-left:3px solid var(--accent,#2563eb)">
-        <strong>${esc(uiText('Síntese executiva assistida (em cache validado)', 'Assisted executive synthesis (validated cache)', loc))}</strong>
+        <strong>${esc(uiText('Síntese executiva assistida', 'Assisted executive synthesis', loc))}</strong>
         <p style="margin:0.3rem 0;font-size:0.88rem">${esc(aiCached.executiveSummary)}</p>
         ${aiCached.fabricationGuidance ? `<p style="margin:0.25rem 0;font-size:0.84rem"><strong>Fabricação:</strong> ${esc(aiCached.fabricationGuidance)}</p>` : ''}
-        <small style="color:var(--muted)">Hash determinístico: ${esc(aiCached.inputHash)} · Modelo: ${esc(aiCached.model)}</small>
       </div>`
-    : `<div style="margin:0.45rem 0"><button type="button" class="secondary btn-compact" data-action="synthesize-ai-diagnostics">${esc(uiText('Gerar síntese executiva complementar (IA)', 'Generate complementary executive synthesis (AI)', loc))}</button> <span id="ai-diagnostics-msg" class="help-rule"></span></div>`;
+    : '';
+  const aiActionLabel =
+    aiCached || session.aiDiagnostics
+      ? uiText('Atualizar síntese executiva (IA)', 'Refresh executive synthesis (AI)', loc)
+      : uiText('Gerar síntese executiva (IA)', 'Generate executive synthesis (AI)', loc);
+  const aiAction = `<div style="margin:0.45rem 0"><button type="button" class="secondary btn-compact" data-action="synthesize-ai-diagnostics">${esc(aiActionLabel)}</button> <span id="ai-diagnostics-msg" role="status" class="help-rule"></span></div>`;
 
   const findingsHtml = diag.findings.length
     ? `<ul class="diag-findings-list" style="list-style:none;padding:0;margin:0.5rem 0 0;display:grid;gap:0.45rem">
@@ -171,6 +175,7 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
     </div>
     ${envSummaryHtml}
     ${aiBlock}
+    ${aiAction}
     <details class="diag-findings-details"${wasFindingsOpen ? ' open' : ''}>
       <summary style="cursor:pointer;font-weight:600;font-size:0.92rem">${esc(uiText(`Achados e recomendações técnicas (${diag.findings.length})`, `Technical findings & recommendations (${diag.findings.length})`, loc))}</summary>
       ${findingsHtml}

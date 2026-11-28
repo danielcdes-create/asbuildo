@@ -236,7 +236,7 @@ const TOPICS = [
     paragraphs: [
       '“Relatório ilustrado (PDF)” monta uma versão para leitura, com opções de fotos, planta, lista de corte, fichas de instalação e assinatura informal. O navegador abre a impressão; escolha “Salvar como PDF”. A assinatura visual não é uma assinatura digital certificada.',
       'Em Exportação avançada, “Relatório legível” gera texto para pessoas, CSV abre em planilhas, CAD/BIM texto e JSON fornecem dados técnicos, e DXF R12 gera a planta em LINE (mm) mais a lista TEXT de cotas. “Copiar exportação” leva o texto para a área de transferência.',
-      '“Baixar pacote do levantamento” reúne arquivos de entrega e, no celular/Android, salva em Downloads abrindo o compartilhamento. “Exportar PNG” dentro do editor salva a imagem visível. O arquivo de sessão serve para continuar o trabalho depois; ele é diferente dos formatos de relatório e CAD/BIM.',
+      '“Baixar pacote do levantamento (ZIP)” reúne todos os formatos avançados. “Baixar formato selecionado” salva apenas o arquivo escolhido. No Android, os arquivos ficam em Downloads e podem ser compartilhados. “Exportar PNG” dentro do editor salva a imagem visível. O arquivo de sessão serve para continuar o trabalho depois; ele é diferente dos formatos de relatório e CAD/BIM.',
     ],
   },
   {

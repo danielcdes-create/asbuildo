@@ -74,6 +74,12 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
 
     // 1. Painel de Diagnóstico Técnico e Portão de Fabricação visível na aba Conferência
+    let synthesisCount = 0;
+    await page.route('**/api/ai/diagnostics', (route) =>
+      route.fulfill({
+        json: { ok: true, executiveSummary: `Síntese de teste ${++synthesisCount}.` },
+      })
+    );
     const diagPanel = page.locator('#technical-diagnostics-review');
     await diagPanel.waitFor({ state: 'visible', timeout: 10000 });
     const findingsDetails = diagPanel.locator('details.diag-findings-details');
@@ -88,7 +94,28 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
       path: testScreenshotPath('artifacts/nota-tecnica-2026-11-27/review-diagnostics-panel.png'),
     });
 
-    // 2. Aba Desenhos: planta falsa dispensada, elevação frontal cotada e perfil esquemático renderizados
+    assert.match(
+      await page.locator('#trade-completeness-summary').innerText(),
+      /coleta (de campo|básica) completa/i
+    );
+    const measureRows = page.locator('#review-body tr');
+    const optionalRow = measureRows.filter({ hasText: 'Planicidade — linha 1, coluna 1' });
+    const recommendedRow = measureRows.filter({ hasText: 'Regularidade da área' });
+    const dispensedRow = measureRows.filter({
+      hasText: 'Profundidade no fundo — inferior esquerda',
+    });
+    for (const row of [optionalRow, recommendedRow, dispensedRow]) {
+      assert.equal(await row.getAttribute('data-row-bucket'), 'reference');
+    }
+
+    const synthesisButton = diagPanel.locator('[data-action="synthesize-ai-diagnostics"]');
+    await synthesisButton.click();
+    await diagPanel.getByText('Síntese de teste 1.').waitFor();
+    assert.match(await synthesisButton.innerText(), /Atualizar/);
+    await synthesisButton.click();
+    await diagPanel.getByText('Síntese de teste 2.').waitFor();
+
+    // 2. Aba Desenhos: planta dispensada, elevação frontal cotada e perfil esquemático.
     await page.locator('#review-tab-drawings').click();
     await page.locator('#pro-elevations-panel svg[data-catalog-front="1"]').waitFor({
       state: 'visible',
@@ -111,10 +138,19 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
       path: testScreenshotPath('artifacts/nota-tecnica-2026-11-27/review-elevations-painel-tv.png'),
     });
 
-    // 3. Aba Medidas: transparência "Como calculamos" + funções qualitativas OK + KPI 20/39
+    // 3. Aba Medidas: KPI considera apenas medidas aplicáveis.
     await page.locator('#review-tab-measures').click();
     const kpiText = await page.locator('#review-kpi-strip').innerText();
-    assert.match(kpiText, /20\/39/);
+    assert.match(kpiText, /20\/33/);
+    const widthRow = measureRows.filter({ hasText: 'Largura disponível — baixo' });
+    await widthRow.locator('.review-design-input').fill('2400');
+    await widthRow.locator('.review-design-input').press('Enter');
+    assert.equal(await widthRow.locator('.review-design-input').inputValue(), '2400');
+    assert.match(await widthRow.locator('td').nth(3).innerText(), /\+20 mm/);
+    assert.equal(await diagPanel.getByText('Síntese de teste 2.').count(), 0);
+    await page.locator('#btn-review-synthesis').click();
+    await diagPanel.getByText('Síntese de teste 3.').waitFor();
+    await page.locator('#review-tab-measures').click();
     const calcDetailsCount = await page.locator('#review-body details.calc-explain').count();
     assert.ok(calcDetailsCount >= 10, 'linhas numéricas devem exibir Como calculamos');
 
@@ -128,6 +164,10 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     // 5. Navegação 1-clique do Diagnóstico direto para a etapa do Guia + campos de prumo + tooltip 5 pontos
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.locator('#review-tab-check').click();
+    const refreshedFindings = diagPanel.locator('details.diag-findings-details');
+    if (!(await refreshedFindings.evaluate((el) => el.open))) {
+      await refreshedFindings.locator('> summary').click();
+    }
     const plumbJumpBtn = page
       .locator('#technical-diagnostics-review button[data-step-id*="::plumb"]')
       .first();
@@ -162,7 +202,10 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     const reportPage = await browser.newPage({ viewport: { width: 960, height: 1200 } });
     await reportPage.setContent(reportHtml, { waitUntil: 'load' });
     const reportBodyText = await reportPage.locator('body').innerText();
+    assert.match(reportBodyText, /Coleta básica completa/);
     assert.match(reportBodyText, /NÃO APTA PARA FABRICAÇÃO/);
+    assert.match(reportBodyText, /Encaixe retangular ainda não verificado/);
+    assert.doesNotMatch(reportBodyText, /Planta à escala/);
     assert.match(reportBodyText, /71 mm \(máx\. obs\.\)/);
     assert.match(reportBodyText, /26 mm \(maior mag\.\)/);
     assert.match(reportBodyText, /Anexo metrológico e incerteza/);

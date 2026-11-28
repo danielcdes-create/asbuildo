@@ -563,10 +563,9 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
 
-  // Se houver variação entre largura inferior e superior em modo esquemático, desenha contorno simétrico ilustrativo mantendo o envelope mínimo tracejado
   const wBot = wStations.find((s) => s.key === 'baixo')?.mm ?? lengthMm;
   const wTop = wStations.find((s) => s.key === 'alto')?.mm ?? wBot;
-  const topDeltaHalf = Math.max(0, (wTop - wBot) / 2);
+  const topDeltaHalf = fidelity === 'scale' ? Math.max(0, (wTop - wBot) / 2) : 0;
   const outlinePts = [
     P(0, 0),
     P(-topDeltaHalf, heightMm),
@@ -581,16 +580,21 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const elecColor = drawingColor('electrical', theme);
   const dimStroke = theme === 'dark' ? '#94a3b8' : '#475569';
 
+  const fmtDetail = (/** @type {number} */ mm) =>
+    mm.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const bbProjection = els?.baseboardProjectionMm;
+  const bbLabel =
+    bbHeight == null
+      ? ''
+      : `Rodapé: altura máx. ${fmtDetail(bbHeight)} mm${bbProjection != null ? ` · projeção ${fmtDetail(bbProjection)} mm` : ''}`;
   const baseboardSvg =
     bbHeight != null
       ? (() => {
           const top = P(0, Math.min(bbHeight, heightMm));
           const w = Math.max(1, wBot * shiftedT.scale);
           const h = Math.max(2, Math.min(bbHeight, heightMm) * shiftedT.scale);
-          const bbLabel = `Rodapé máx. ${fmtMm(bbHeight)}${els?.baseboardProjectionMm != null ? ` · proj. ${els.baseboardProjectionMm} mm` : ''}`;
-          return `<g data-front-baseboard="1">
+          return `<g data-front-baseboard="1"><title>${escapeXml(bbLabel)}</title>
             <rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${bbColor}" fill-opacity="0.28" stroke="${bbColor}" stroke-width="1.5"/>
-            <text x="${(top.x + w - 4).toFixed(1)}" y="${(top.y - 3).toFixed(1)}" text-anchor="end" fill="${bbColor}" font-size="8.8" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(bbLabel)}</text>
           </g>`;
         })()
       : '';
@@ -620,8 +624,14 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   }
 
   // §15.2 / §20: NUNCA inventar 120 mm quando apenas largura do espelho foi medida!
-  // Escalonamento vertical alternado de chamadas evita colisão entre pontos próximos (ex.: P1 e P2 em Y=375 mm).
   const sortedForCallouts = [...elecPts].sort((a, b) => a.xMm - b.xMm);
+  const electricalDetails = sortedForCallouts.map((pt) => {
+    const size =
+      pt.widthMm != null && pt.widthMm > 0 && pt.heightMm != null && pt.heightMm > 0
+        ? ` · Espelho ${fmtDetail(pt.widthMm)} × ${fmtDetail(pt.heightMm)} mm`
+        : '';
+    return `${pt.label}${pt.functionLabel ? ` · ${pt.functionLabel}` : ''} · X ${fmtDetail(pt.xMm)} / Y ${fmtDetail(pt.yMm)} mm${size}`;
+  });
   const elecSvg = sortedForCallouts
     .map((pt, idx) => {
       const c = P(pt.xMm, pt.yMm);
@@ -635,94 +645,57 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
               return `<rect x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/>`;
             })()
           : `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="6" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/><line x1="${(c.x - 8).toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${(c.x + 8).toFixed(1)}" y2="${c.y.toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/><line x1="${c.x.toFixed(1)}" y1="${(c.y - 8).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(c.y + 8).toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/>`;
-      const sizeStr = wMm != null && hMm != null ? ` ${Math.round(wMm)}×${Math.round(hMm)}` : '';
-      const fnShort = pt.functionLabel ? ` · ${pt.functionLabel}` : '';
-      const labelY = c.y - (idx % 2 === 0 ? 16 : 32);
-      const leader = `<line x1="${c.x.toFixed(1)}" y1="${(c.y - 5).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(labelY + 3).toFixed(1)}" stroke="${elecColor}" stroke-width="1" stroke-dasharray="2 2"/>`;
+      const labelY = c.y - (idx % 2 === 0 ? 13 : 26);
+      const leader = `<line x1="${c.x.toFixed(1)}" y1="${(c.y - 5).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(labelY + 2).toFixed(1)}" stroke="${elecColor}" stroke-width="1"/>`;
       const stepAttr = pt.stepId ? ` data-step-id="${escapeXml(pt.stepId)}"` : '';
-      return `<g data-front-electrical="${pt.index}"${stepAttr}>${shape}${leader}<text x="${(c.x - 10).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" fill="${pal.title}" stroke="${pal.bg}" stroke-width="3" paint-order="stroke fill" font-size="8.8" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(pt.label)} (${Math.round(pt.xMm)};${Math.round(pt.yMm)}${escapeXml(sizeStr)}${escapeXml(fnShort)})</text></g>`;
+      return `<g data-front-electrical="${pt.index}"${stepAttr}><title>${escapeXml(electricalDetails[idx])}</title>${shape}${leader}<text x="${c.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle" fill="${pal.title}" stroke="${pal.bg}" stroke-width="3" paint-order="stroke fill" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(pt.label)}</text></g>`;
     })
     .join('');
 
-  // Cotas automáticas (§20.1) posicionadas fora dos rótulos de superfície (Piso / Teto)
   const p00 = P(0, 0);
   const pW0 = P(wBot, 0);
   const p0H = P(0, heightMm);
   const pWH = P(wBot, heightMm);
-  const dimLines = [];
-
-  // Cota horizontal inferior (abaixo do rótulo Piso)
-  dimLines.push(
+  const dimLines = [
     svgDimLineH(
       p00.x,
       pW0.x,
       p00.y + 28,
-      `L mín/inf: ${fmtMm(lengthMm)}`,
+      `L mín. ${fmtMm(lengthMm)}`,
       dimStroke,
       pal.title,
       pal.bg
-    )
-  );
-  // Se houver largura superior distinta, cota superior acima do rótulo Teto
-  if (wStations.length >= 2 && Math.abs(wTop - wBot) >= 0.5) {
-    const pTopL = P(-topDeltaHalf, heightMm);
-    const pTopR = P(wBot + topDeltaHalf, heightMm);
-    const wMidObj = wStations.find((s) => s.key === 'meio');
-    dimLines.push(
-      svgDimLineH(
-        pTopL.x,
-        pTopR.x,
-        pTopL.y - 20,
-        `L sup: ${wTop} mm${wMidObj ? ` · L med: ${wMidObj.mm} mm` : ''}`,
-        dimStroke,
-        pal.title,
-        pal.bg
-      )
-    );
-  }
+    ),
+    svgDimLineV(
+      p00.x - 18,
+      p0H.y,
+      p00.y,
+      `H mín. ${fmtMm(heightMm)}`,
+      dimStroke,
+      pal.title,
+      pal.bg
+    ),
+  ];
 
-  // Cota vertical esquerda e direita
-  dimLines.push(
-    svgDimLineV(p00.x - 18, p0H.y, p00.y, `H mín: ${fmtMm(heightMm)}`, dimStroke, pal.title, pal.bg)
-  );
-  const hRight = hStations.find((s) => s.key === 'dir.')?.mm;
-  const hCenter = hStations.find((s) => s.key === 'centro')?.mm;
-  if (hRight != null || hCenter != null) {
-    const labelR = [
-      hCenter != null ? `H cen ${hCenter}` : '',
-      hRight != null ? `H dir ${hRight} mm` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    dimLines.push(svgDimLineV(pW0.x + 20, pWH.y, pW0.y, labelR, dimStroke, pal.title, pal.bg));
-  }
-
-  // Cota entre centros de P1 e P2 acima dos rótulos dos pontos (longe do rodapé)
-  if (elecPts.length >= 2) {
-    const sortedElec = [...elecPts].sort((a, b) => a.xMm - b.xMm);
-    const e1 = sortedElec[0];
-    const e2 = sortedElec[1];
-    const pe1 = P(e1.xMm, e1.yMm);
-    const pe2 = P(e2.xMm, e2.yMm);
-    const dxCenters = Math.round(Math.abs(e2.xMm - e1.xMm));
-    const gapEdges =
-      e1.widthMm && e2.widthMm
-        ? Math.round(e2.xMm - e2.widthMm / 2 - (e1.xMm + e1.widthMm / 2))
+  const details = [
+    wStations.length
+      ? `Larguras · ${wStations.map((st) => `${st.key} ${fmtDetail(st.mm)}`).join(' / ')} mm`
+      : '',
+    hStations.length
+      ? `Alturas · ${hStations.map((st) => `${st.key} ${fmtDetail(st.mm)}`).join(' / ')} mm`
+      : '',
+    ...electricalDetails,
+    bbLabel,
+  ];
+  if (sortedForCallouts.length === 2) {
+    const [left, right] = sortedForCallouts;
+    const separation = right.xMm - left.xMm;
+    const edgeGap =
+      left.widthMm != null && left.widthMm > 0 && right.widthMm != null && right.widthMm > 0
+        ? separation - (left.widthMm + right.widthMm) / 2
         : null;
-    const pairLabel =
-      gapEdges != null
-        ? `ΔX centros ${dxCenters} mm (bordas ${gapEdges} mm)`
-        : `ΔX ${dxCenters} mm`;
-    dimLines.push(
-      svgDimLineH(
-        pe1.x,
-        pe2.x,
-        Math.min(pe1.y, pe2.y) - 46,
-        pairLabel,
-        elecColor,
-        pal.title,
-        pal.bg
-      )
+    details.push(
+      `Centros ${left.label}–${right.label}: ${fmtDetail(separation)} mm em X${edgeGap != null ? ` · Entre bordas: ${fmtDetail(edgeGap)} mm` : ''}`
     );
   }
 
@@ -749,22 +722,26 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const fidelityBadge =
     fidelity === 'scale'
       ? 'DESENHO À ESCALA (geometria verificada)'
-      : 'CROQUI ESQUEMÁTICO (esquadro/vértices não determinados)';
-  const shortFidelity = fidelity === 'scale' ? 'DESENHO À ESCALA' : 'CROQUI ESQUEMÁTICO';
+      : 'CROQUI ESQUEMÁTICO · Encaixe retangular ainda não verificado';
+  const titleDimensions = fidelity === 'scale' ? ` · ${fmtMm(lengthMm)} × ${fmtMm(heightMm)}` : '';
   const plumbBadge = els?.plumb
     ? ` · Desaprumo máx. ${els.plumb.maxMm} mm (${els.plumb.direction === 'in' ? 'avanço +Z' : els.plumb.direction === 'out' ? 'recuo −Z' : 'direção n/d'})`
     : '';
-  const note = opts.note ?? `${shortFidelity} · ${datumOriginLabel}${plumbBadge}`;
-  return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-fidelity-mode="${fidelity}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 34}" width="100%" role="img" aria-label="Elevação frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))} (${escapeXml(fidelityBadge)})">
+  const note = opts.note ?? `${datumOriginLabel}${plumbBadge}`;
+  const detailLines = [...details.filter(Boolean), note].flatMap((line) =>
+    wrapLegendLine(line, Math.max(24, Math.floor((W - 32) / 5.9)))
+  );
+  const totalHeight = H + 13 + detailLines.length * 15;
+  return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-fidelity-mode="${fidelity}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${totalHeight}" width="100%" role="img" aria-label="Elevação frontal ${escapeXml(title + titleDimensions)} (${escapeXml(fidelityBadge)})">
   <style>
     [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
     [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 14.5px "Segoe UI", system-ui, sans-serif; }
     [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 9.6px "Segoe UI", system-ui, sans-serif; }
   </style>
-  <rect class="pev-bg" width="${W}" height="${H + 34}" rx="10"/>
-  <text class="pev-title" x="${W / 2}" y="17" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
-  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.plumb}" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(fidelityBadge)} · X → · Y ↑ [NPA]</text>
+  <rect class="pev-bg" width="${W}" height="${totalHeight}" rx="10"/>
+  <text class="pev-title" x="${W / 2}" y="17" text-anchor="middle">${escapeXml(title + titleDimensions)}</text>
+  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.plumb}" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(fidelityBadge)}</text>
   <polygon class="pev-wall" points="${outline}"/>
   ${diagSvg}
   ${baseboardSvg}
@@ -778,7 +755,8 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
     [P(wBot / 2, 0), P(wBot / 2, heightMm / 2), P(wBot / 2, heightMm)],
     theme
   )}
-  <text x="12" y="${H + 22}" class="pev-legend">${escapeXml(note)}</text>
+  <line x1="12" y1="${H + 3}" x2="${W - 12}" y2="${H + 3}" stroke="${dimStroke}" stroke-opacity="0.4"/>
+  ${detailLines.map((line, idx) => `<text x="14" y="${H + 17 + idx * 15}" class="pev-legend">${escapeXml(line)}</text>`).join('')}
 </svg>`;
 }
 

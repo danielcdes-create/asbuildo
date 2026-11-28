@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.11</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.12</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -459,7 +459,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.11</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.12</p>
         </section>
       </section>
 
@@ -2536,6 +2536,9 @@
             as-built − projeto, quando houver cota de projeto.
             <p id="unit-legend-review" style="margin: 0.55rem 0 0"></p>
           </div>
+          <button type="button" class="secondary btn-compact" id="btn-review-synthesis">
+            <span data-system-text="Atualizar síntese executiva (IA)">Atualizar síntese executiva (IA)</span>
+          </button>
           <div id="review-table-toolbar" class="review-table-toolbar">
             <div
               class="review-filter-pills"
@@ -3056,8 +3059,9 @@
           <textarea id="export-text" rows="14" readonly></textarea>
           <button type="button" id="btn-copy-export"><span data-system-text="Copiar exportação">Copiar exportação</span></button>
           <button type="button" class="secondary" id="btn-refresh-export"><span data-system-text="Atualizar texto">Atualizar texto</span></button>
+          <button type="button" class="secondary" id="btn-download-export"><span data-system-text="Baixar formato selecionado">Baixar formato selecionado</span></button>
           <button type="button" class="secondary" id="btn-survey-pack">
-            <span data-system-text="Baixar pacote do levantamento">Baixar pacote do levantamento</span>
+            <span data-system-text="Baixar pacote do levantamento (ZIP)">Baixar pacote do levantamento (ZIP)</span>
           </button>
           <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
         </div>
@@ -3095,7 +3099,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.11</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.12</p>
 
         <section
           id="settings-native-ota"
@@ -4033,7 +4037,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.11</footer>
+    <footer class="app-footer">Asbuildo v2.1.12</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

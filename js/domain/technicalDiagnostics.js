@@ -150,7 +150,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       target_step_id: srcIds[0] || null,
       potential_impact:
         'Risco de fresta aparente nas laterais superiores ou travamento na base caso o painel/móvel seja cortado pela média ou pelo topo.',
-      recommended_action: `Adotar largura conservadora de ${minW} mm (máx. observado ${maxW} mm) e prever régua de arremate/ajuste lateral para absorver os ${varMm} mm.`,
+      recommended_action: `Usar ${minW} mm como referência no estudo preliminar (máximo observado: ${maxW} mm). Verificar os limites laterais antes de definir o corte e o arremate.`,
       limitations: corr.diagonals?.measured
         ? corr.diagonals.notePtBr
         : 'Sem diagonais medidas: não é possível separar inclinação unilateral de abertura bilateral simétrica.',
@@ -177,7 +177,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
       target_step_id: srcIds[0] || null,
       potential_impact:
         'Abaulamento ou desnível entre piso e forro pode gerar fresta no fechamento superior (roda-teto) ou interferência na montagem.',
-      recommended_action: `Utilizar altura mínima observada (${minH} mm) para dimensionamento livre de interferência e prever roda-teto ou calço regulável.`,
+      recommended_action: `Usar a menor altura medida (${minH} mm) no estudo preliminar. Conferir o contorno antes de definir o corte e o arremate superior.`,
       limitations:
         'Sem referência independente de nível a laser (NPA contínuo), a variação reflete a soma do desnível do piso com a ondulação do forro.',
     });
@@ -206,7 +206,7 @@ export function buildTechnicalDiagnostics(session, steps = null) {
           'Afeta o assentamento vertical de painéis e armários, exigindo tarugos/calços de nivelamento ou engrosso traseiro proporcional ao desaprumo.',
         recommended_action: dirUnknown
           ? `Registrar em campo se a parede avança (+Z) ou recua (−Z) no topo, informar altura efetiva do prumo e prever regulagem de prumo de ao menos ${maxMag} mm.`
-          : `Prever compensação traseira / tarugo regulável para absorver até ${maxMag} mm de desaprumo.`,
+          : `Estudar compensação traseira para o desvio observado de até ${maxMag} mm de desaprumo.`,
         limitations: p.limitations.length
           ? p.limitations.join(' ')
           : 'Taxa calculada sobre o comprimento vertical efetivo registrado.',
@@ -515,10 +515,19 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     projectId: project?.id || 'whole',
     completeness: geo.completeness,
     readinessStatus: geo.readiness.status,
+    envelopes: geo.envelopes,
+    measures: resolvedList.map((m) => [
+      m.measurementId,
+      m.observations,
+      m.representative,
+      m.statuses,
+      m.conformityReference.nominalMm,
+    ]),
     findings: findings.map((f) => ({
       id: f.finding_id,
       sev: f.severity,
       desc: f.description,
+      action: f.recommended_action,
       src: f.source_measurements,
     })),
   });

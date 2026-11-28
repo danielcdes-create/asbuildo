@@ -33,6 +33,8 @@ import {
   publishableMeasure,
   withPublicationMeasures,
 } from './measureAvailability.js';
+import { resolveApplicabilityClass } from './interventionChecklist.js';
+import { isSurveyDebtStep } from './sessionMeasures.js';
 import { sampleModeForMeasureId } from './sampleStrategy.js';
 
 export const VALIDATION_RULESET_ID = 'NT-ASB-VALIDACAO-001';
@@ -602,9 +604,9 @@ export function evaluateRepeatRule(entry, opts = {}) {
   const amplitude = layers.stats.amplitudeMm;
   /** @type {RuleStatus} */
   let status = 'insufficient_data';
-  if (layers.limitation === 'summary_only') status = 'insufficient_data';
-  else if (layers.observedCount < 3) status = 'insufficient_data';
-  else if (entry?.sampleMode === 'spatial') status = 'not_applicable';
+  if (layers.sampleMode === 'spatial') status = 'not_applicable';
+  else if (layers.limitation === 'summary_only' || layers.observedCount < 3)
+    status = 'insufficient_data';
   else if (amplitude != null && amplitude > criterion) status = 'fail';
   else if (amplitude != null) status = 'pass';
   const exception = layers.spreadException;
@@ -828,9 +830,10 @@ export function evaluatePlumbContext(measure, opts = {}) {
   const recordedMm = finiteMm(measure?.asBuiltMm) ?? finiteMm(measure?.reading1);
   const cons = conservativeReferenceMm({ ...(measure || {}), id: idStr }, 'geometric_deviation');
   const maxMagnitudeMm = cons.valueMm ?? (recordedMm != null ? Math.abs(recordedMm) : null);
-  const hasGeometry = Boolean(
-    direction && direction !== 'unknown' && baseHeightMm != null && baseHeightMm > 0
-  );
+  const missingContext = [];
+  if (!direction || direction === 'unknown') missingContext.push('direção');
+  if (!(baseHeightMm > 0)) missingContext.push('altura-base');
+  const hasGeometry = missingContext.length === 0;
   /** @type {RuleStatus} */
   const status =
     recordedMm == null ? 'insufficient_data' : hasGeometry ? 'pass' : 'insufficient_data';
@@ -847,7 +850,7 @@ export function evaluatePlumbContext(measure, opts = {}) {
       criterionSource: 'NT-ASB-VALIDACAO-001 R08',
       message: hasGeometry
         ? 'Contexto de prumo suficiente para derivar Δ/H.'
-        : 'Desaprumo registrado sem direção ou altura-base — cálculos dependentes pendentes. Valor preservado; não descontar automaticamente largura ou profundidade.',
+        : `Desaprumo: falta registrar ${missingContext.join(' e ')} para calcular a inclinação. O valor medido permanece registrado.`,
       nextAction: hasGeometry ? null : 'registrar_direcao_e_altura_base',
     }),
     recordedMm,
@@ -1246,8 +1249,16 @@ export function collectRuleResults(session) {
   const rules = [];
   const measures =
     session?.measures && typeof session.measures === 'object' ? session.measures : {};
+  const steps = projectSteps(session) || [];
+  const projectMeasureSteps = new Map(steps.map((step) => [step.id, step]));
   for (const [id, entry] of Object.entries(measures)) {
-    if (!entry || entry.notApplicable || entry.status === 'absent' || entry.status === 'later')
+    if (
+      !entry ||
+      entry.notApplicable ||
+      entry.status === 'absent' ||
+      entry.status === 'later' ||
+      projectMeasureSteps.get(id)?.dispensed
+    )
       continue;
     if (entry.evidenceIssues?.length) {
       rules.push(
@@ -1264,17 +1275,25 @@ export function collectRuleResults(session) {
         })
       );
     }
-    if (entry.sampleMode !== 'spatial') {
-      const repeat = evaluateRepeatRule(entry, {
-        criterionMm: session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
-      });
+    const layers = measureLayerView(entry, id);
+    const hasLinearObservation = layers.observedCount > 0 || layers.adoptedValueMm != null;
+    if (
+      hasLinearObservation &&
+      layers.geometricRole !== 'qualitative' &&
+      layers.sampleMode !== 'spatial'
+    ) {
+      const repeat = evaluateRepeatRule(
+        { ...entry, id },
+        {
+          criterionMm: session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
+        }
+      );
       repeat.inputIds = [id];
       rules.push(repeat);
     }
-    if (isPlumbDeviationMeasureId(id) || /_plumb$/.test(id)) {
+    if (hasLinearObservation && (isPlumbDeviationMeasureId(id) || /_plumb$/.test(id))) {
       rules.push(evaluatePlumbContext(entry, { session, measureId: id }));
     }
-    const layers = measureLayerView(entry, id);
     if (
       (layers.adoptionMethod === 'unknown' || layers.adoptionMethod === 'summary_only') &&
       layers.adoptedValueMm != null &&
@@ -1299,7 +1318,6 @@ export function collectRuleResults(session) {
   }
   const project = activeSurveyProject(session);
   if (project?.kind === 'niche' || project?.kind === 'wall') {
-    const steps = projectSteps(session) || [];
     const axes = synthesizeProjectAxes(session, project);
     const widthStationsMm = (axes.width?.stations || []).map((row) => row.asBuiltMm);
     const heightStationsMm = (axes.height?.stations || []).map((row) => row.asBuiltMm);
@@ -1643,17 +1661,28 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     step?.title ||
     id;
 
-  const dispensed = step?.dispensed === true || step?.resolvedRequirement === 'not_applicable';
+  const applicabilityRaw = step?.resolvedRequirement || step?.collectionTier || null;
+  const applicabilityClass = !step
+    ? 'optional'
+    : applicabilityRaw || step.required !== undefined
+      ? resolveApplicabilityClass(step).classification
+      : isSurveyDebtStep(session, id)
+        ? 'mandatory'
+        : 'recommended';
+  const dispensed = applicabilityClass === 'not_applicable';
   const stale = step?.stale === true;
   const blocksNa = step?.blocksNa === true;
 
-  // 1. Dimensão Coleta (§6.2): pending | collected | partially_collected | not_applicable | unmeasured | deferred
-  /** @type {'pending'|'collected'|'partially_collected'|'not_applicable'|'unmeasured'|'deferred'} */
+  // 1. Dimensão Coleta (§6.2).
+  /** @type {'pending'|'not_collected'|'collected'|'partially_collected'|'not_applicable'|'unmeasured'|'deferred'} */
   let collectionStatus = 'pending';
   /** @type {string|null} */
   let missingStateDetail = 'not_yet_collected';
 
-  if (conflict) {
+  if (dispensed) {
+    collectionStatus = 'not_applicable';
+    missingStateDetail = 'not_applicable';
+  } else if (conflict) {
     collectionStatus = 'partially_collected';
     missingStateDetail = 'invalid_measurement';
   } else if (rawEntry?.status === 'unmeasured') {
@@ -1679,8 +1708,7 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
   } else if (role === 'qualitative') {
     const fn = layers.qualitativeValue;
     if (!fn) {
-      collectionStatus = dispensed ? 'not_applicable' : 'pending';
-      missingStateDetail = dispensed ? 'not_applicable' : 'unknown_information';
+      missingStateDetail = 'unknown_information';
     } else if (fn === 'unidentified') {
       collectionStatus = 'partially_collected';
       missingStateDetail = 'unknown_information';
@@ -1697,9 +1725,14 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
   } else if (layers.observedCount > 0) {
     collectionStatus = 'partially_collected';
     missingStateDetail = 'not_yet_collected';
-  } else if (dispensed) {
-    collectionStatus = 'not_applicable';
-    missingStateDetail = 'not_applicable';
+  }
+  if (
+    collectionStatus === 'pending' &&
+    !blocksNa &&
+    (applicabilityClass === 'recommended' || applicabilityClass === 'optional') &&
+    step
+  ) {
+    collectionStatus = 'not_collected';
   }
 
   // 2. Dimensão Qualidade Metrológica (§6.2): not_evaluated | acceptable | inconsistent | requires_recollection | not_applicable
@@ -1712,7 +1745,7 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
   } else if (
     rawEntry?.needsRecollect ||
     rawEntry?.status === 'recollect' ||
-    (stale && collectionStatus !== 'pending')
+    (stale && collectionStatus === 'partially_collected')
   ) {
     metrologicalStatus = 'requires_recollection';
   } else if (rawEntry?.spreadAccepted || rawEntry?.repeatRuleStatus === 'fail') {
@@ -1826,7 +1859,12 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
   /** @type {'ok'|'warn'|'err'|'muted'} */
   let tone = 'muted';
 
-  if (conflict) {
+  if (collectionStatus === 'not_collected') {
+    consolidatedCode = 'not_collected';
+    consolidatedLabelPtBr =
+      applicabilityClass === 'optional' ? 'Opcional · não coletada' : 'Recomendada · não coletada';
+    technicalEvalLabelPtBr = 'Medição complementar à coleta básica';
+  } else if (conflict && !dispensed) {
     consolidatedCode = 'conflict';
     consolidatedLabelPtBr = 'Conflito';
     technicalEvalLabelPtBr = 'Divergência entre revisões — requer decisão';
@@ -1901,22 +1939,6 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     technicalEvalLabelPtBr = 'Leituras incompletas';
     tone = 'warn';
   }
-
-  // Classificação de aplicabilidade (§17.3)
-  const applicabilityRaw = step?.resolvedRequirement || step?.collectionTier || null;
-  const applicabilityClass = dispensed
-    ? 'not_applicable'
-    : applicabilityRaw === 'required' || step?.required === true
-      ? 'mandatory'
-      : applicabilityRaw === 'confirm'
-        ? 'conditional'
-        : applicabilityRaw === 'recommended'
-          ? 'recommended'
-          : applicabilityRaw === 'bonus'
-            ? 'optional'
-            : step
-              ? 'mandatory'
-              : 'optional';
 
   const evidenceIds = [
     ...(rawEntry?.attachments || []).map((a) => a?.measurementPhotoId || a?.id).filter(Boolean),
@@ -2067,7 +2089,7 @@ export function evaluateSession(session) {
   );
   process.fabricationReady = hasValidFabricationSignoff;
   const publicationLabels = [];
-  if (pendencies.length) publicationLabels.push('exportação com pendências');
+  if (pendencies.length) publicationLabels.push('verificações técnicas em aberto');
   if (process.surveyType === 'final')
     publicationLabels.push('tipo de visita: final (não implica verificado)');
   if (!process.canApprove || process.technicalReview !== 'approved_for_declared_purpose') {

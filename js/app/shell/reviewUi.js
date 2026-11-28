@@ -1,5 +1,6 @@
 // @ts-check
 import { resolveMeasureConflict } from '../../domain/measureConflicts.js';
+import { buildSurveyZip } from '../../domain/surveyZip.js';
 import { composeMeasurementPhoto } from '../adapters/measurementPhotoExportAdapter.js';
 import {
   getDefaultMeasurementMediaAdapter,
@@ -17,6 +18,7 @@ import {
 
 import {
   runSessionAudit,
+  setDesignMeasure,
   buildMissingChecklist,
   listCeilingHeights,
   addSlope,
@@ -55,6 +57,7 @@ import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/plann
 import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
 import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
 import { applyChromeI18n, t, localizeGuideStep } from '../../domain/i18n.js';
+import { parseUserLinear } from '../../domain/units.js';
 import { systemText, systemHtml, systemError, uiText } from '../../domain/uiSystemText.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
@@ -327,10 +330,12 @@ export function createReviewUi(api) {
   }
 
   let surveyPackBusy = false;
-  async function onSurveyPackDom() {
+  async function onSurveyPackDom(individual = false) {
     if (surveyPackBusy) return { ok: false, busy: true };
     surveyPackBusy = true;
-    const btn = /** @type {HTMLButtonElement|null} */ ($('btn-survey-pack'));
+    const btn = /** @type {HTMLButtonElement|null} */ (
+      $(individual ? 'btn-download-export' : 'btn-survey-pack')
+    );
     const copyMsg = $('copy-msg');
     if (btn) {
       btn.disabled = true;
@@ -338,8 +343,15 @@ export function createReviewUi(api) {
     }
     try {
       const session = api.syncEnsure();
-      const text = buildSurveyPackText(session, measureStepsForSession(session));
-      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const steps = measureStepsForSession(session);
+      const format = selectedExportFormat();
+      const entry = individual ? exportEntry(session, steps, format) : null;
+      const blob = entry
+        ? new Blob([entry.text], { type: entry.mime })
+        : buildSurveyZip([
+            ...Object.keys(exportFormats).map((mode) => exportEntry(session, steps, mode)),
+            { name: 'conferencia-do-levantamento.txt', text: buildSurveyPackText(session, steps) },
+          ]);
       const rawRoom =
         String(session.roomName || session.id || 'levantamento')
           .normalize('NFD')
@@ -347,7 +359,8 @@ export function createReviewUi(api) {
           .replace(/[^\w\-]+/g, '_')
           .replace(/^_+|_+$/g, '')
           .slice(0, 40) || 'levantamento';
-      const fileName = `asbuildo-levantamento-${rawRoom}-v${session.surveyRevision || 1}.txt`;
+      const prefix = `asbuildo-levantamento-${rawRoom}-v${session.surveyRevision || 1}`;
+      const fileName = entry ? `${prefix}-${entry.name}` : `${prefix}.zip`;
       if (isTauriNativeRuntime()) {
         const res = await tauriExportBlob(blob, fileName, { share: true }).catch((e) => ({
           ok: false,
@@ -369,8 +382,8 @@ export function createReviewUi(api) {
             const savedPath = 'path' in res && res.path ? res.path : fileName;
             copyMsg.style.color = 'var(--ok)';
             copyMsg.textContent = uiText(
-              `Pacote salvo em ${savedPath}`,
-              `Package saved to ${savedPath}`,
+              `Arquivo salvo em ${savedPath}`,
+              `File saved to ${savedPath}`,
               loc()
             );
           }
@@ -388,8 +401,8 @@ export function createReviewUi(api) {
       if (copyMsg) {
         copyMsg.style.color = 'var(--ok)';
         copyMsg.textContent = uiText(
-          `Pacote baixado: ${fileName}`,
-          `Package downloaded: ${fileName}`,
+          `Arquivo baixado: ${fileName}`,
+          `File downloaded: ${fileName}`,
           loc()
         );
       }
@@ -412,17 +425,50 @@ export function createReviewUi(api) {
     }
   }
 
+  /** @type {Record<string, {
+   * name: string,
+   * mime: string,
+   * render: (session: import('../../domain/session.js').Session, steps: ReturnType<typeof measureStepsForSession>) => string
+   * }>} */
+  const exportFormats = {
+    human: { name: 'relatorio.txt', mime: 'text/plain', render: exportHumanReport },
+    csv: { name: 'medidas.csv', mime: 'text/csv', render: exportMeasuresCsv },
+    dxf: { name: 'planta.dxf', mime: 'application/dxf', render: exportDxfR12 },
+    cad: { name: 'cad-bim.txt', mime: 'text/plain', render: exportCadBimText },
+    json: {
+      name: 'cad-bim.json',
+      mime: 'application/json',
+      render: (session, steps) => JSON.stringify(exportCadBimJson(session, steps), null, 2),
+    },
+    cutlist: {
+      name: 'lista-de-corte.txt',
+      mime: 'text/plain',
+      render: (session) => exportCutListText(session),
+    },
+    install: {
+      name: 'fichas-de-instalacao.txt',
+      mime: 'text/plain',
+      render: (session) => exportInstallSheetsText(session),
+    },
+  };
+
+  function selectedExportFormat() {
+    return /** @type {HTMLSelectElement|null} */ ($('export-mode'))?.value || 'human';
+  }
+
+  /**
+   * @param {import('../../domain/session.js').Session} session
+   * @param {ReturnType<typeof measureStepsForSession>} steps
+   * @param {string} mode
+   */
+  function exportEntry(session, steps, mode) {
+    const format = Object.hasOwn(exportFormats, mode) ? exportFormats[mode] : exportFormats.human;
+    return { name: format.name, mime: format.mime, text: format.render(session, steps) };
+  }
+
   function buildExportText() {
     const session = api.syncEnsure();
-    const ms = measureStepsForSession(session);
-    const mode = /** @type {HTMLSelectElement|null} */ ($('export-mode'))?.value || 'human';
-    if (mode === 'cad') return exportCadBimText(session, ms);
-    if (mode === 'json') return JSON.stringify(exportCadBimJson(session, ms), null, 2);
-    if (mode === 'csv') return exportMeasuresCsv(session, ms);
-    if (mode === 'dxf') return exportDxfR12(session, ms);
-    if (mode === 'cutlist') return exportCutListText(session);
-    if (mode === 'install') return exportInstallSheetsText(session);
-    return exportHumanReport(session, ms);
+    return exportEntry(session, measureStepsForSession(session), selectedExportFormat()).text;
   }
 
   function onSignatureClear() {
@@ -958,7 +1004,7 @@ export function createReviewUi(api) {
       const bucket = row.dataset?.rowBucket || 'pending';
       if (bucket === 'collected') countCollected += 1;
       else if (bucket === 'alert') countAlert += 1;
-      else countPending += 1;
+      else if (bucket === 'pending') countPending += 1;
 
       const matchBucket =
         reviewTableFilter === 'all' ||
@@ -1087,6 +1133,14 @@ export function createReviewUi(api) {
       const aiBtn = /** @type {HTMLButtonElement|null} */ (
         diagPanel.querySelector('[data-action="synthesize-ai-diagnostics"]')
       );
+      const synthesisShortcut = $('btn-review-synthesis');
+      if (synthesisShortcut) {
+        synthesisShortcut.onclick = () => {
+          $('review-tab-check')?.click();
+          diagPanel.scrollIntoView({ block: 'start' });
+          aiBtn?.click();
+        };
+      }
       aiBtn?.addEventListener('click', async () => {
         const msgEl = $('ai-diagnostics-msg');
         const current = getSession();
@@ -1115,9 +1169,31 @@ export function createReviewUi(api) {
             }
             return;
           }
-          const updated = attachAiDiagnosticsToSession(getSession(), diag, data);
+          const latest = getSession();
+          const latestDiag = buildTechnicalDiagnostics(latest, measureStepsForSession(latest));
+          if (latest.id !== current.id || latestDiag.inputHash !== diag.inputHash) {
+            if (msgEl)
+              msgEl.textContent = uiText(
+                'O levantamento mudou. Atualize a síntese com as medidas atuais.',
+                'The survey changed. Refresh the synthesis using the current measurements.',
+                loc()
+              );
+            return;
+          }
+          const updated = attachAiDiagnosticsToSession(latest, diag, data);
           store.setState({ session: updated });
-          api.persist();
+          const saved = api.persist();
+          if (saved?.ok === false) {
+            store.setState({ session: latest });
+            api.banners?.showStorageError?.(saved.error);
+            if (msgEl)
+              msgEl.textContent = uiText(
+                'Não foi possível salvar a síntese.',
+                'Could not save the synthesis.',
+                loc()
+              );
+            return;
+          }
           renderReview();
         } catch {
           if (msgEl) {
@@ -1145,6 +1221,33 @@ export function createReviewUi(api) {
     }
   }
 
+  /**
+   * @param {string} stepId
+   * @param {string} input
+   */
+  function saveReviewDesignMeasure(stepId, input) {
+    const current = getSession();
+    const parsed = input.trim() ? parseUserLinear(input, current.settings) : null;
+    if (parsed && (!parsed.ok || parsed.mm < 0)) {
+      return uiText(
+        'Informe uma cota de projeto válida.',
+        'Enter a valid design dimension.',
+        loc()
+      );
+    }
+    const next = setDesignMeasure(current, stepId, parsed?.mm ?? null);
+    if (next === current) return '';
+    store.setState({ session: next });
+    const saved = api.persist();
+    if (saved?.ok === false) {
+      store.setState({ session: current });
+      api.banners?.showStorageError?.(saved.error);
+      return uiText('Não foi possível salvar a cota.', 'Could not save the dimension.', loc());
+    }
+    renderReview();
+    return '';
+  }
+
   function renderReview() {
     const session = getSession();
     const out = renderReviewStage({
@@ -1165,6 +1268,7 @@ export function createReviewUi(api) {
       renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
       displayMeasureTitle: titleFor,
       openGuideAtStepId: (id) => openGuideAtStepId(id),
+      saveDesignMeasure: saveReviewDesignMeasure,
     });
     store.setState({ session: out.session });
     applyChromeI18n(document, out.session?.settings?.locale);

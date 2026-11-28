@@ -6,7 +6,11 @@ import {
   projectReportContext,
   projectSteps,
 } from './surveyProjects.js';
-import { exportInterventionChecks, interventionReportLines } from './interventionChecklist.js';
+import {
+  collectionPresentation,
+  exportInterventionChecks,
+  interventionReportLines,
+} from './interventionChecklist.js';
 import { formatNicheReport } from './nicheReport.js';
 import {
   exportSinkAssemblies,
@@ -186,22 +190,14 @@ function settingsOf(session) {
 }
 
 /**
- * Status canônico de export (CSV / JSON). Later vem antes de asBuiltMm
- * nulo — senão o ponto “medir depois” vira recoleta.
- * @param {import('./session.js').MeasureEntry|null|undefined} m
- * @returns {'pending'|'absent'|'later'|'unmeasured'|'recollect'|'ok'|'conflict'}
+ * Preserva o marcador de conflito dos relatórios de sessões legadas.
+ * @param {ReturnType<typeof resolveCanonicalMeasurement>} resolved
+ * @param {import('./session.js').MeasureEntry|null|undefined} measure
  */
-function measureStatusKind(m) {
-  if (!m) return 'pending';
-  if (m.notes?.startsWith('CONFLITO / CONFLICT:')) return 'conflict';
-  if (m.status === 'unmeasured') return 'unmeasured';
-  if (m.notApplicable || m.status === 'absent') return 'absent';
-  if (m.measureLater || m.status === 'later') return 'later';
-  if (m.needsRecollect) return 'recollect';
-  if (m.asBuiltMm != null) return 'ok';
-  if (typeof m.pointFunction === 'string' && m.pointFunction.trim() && m.status === 'ok')
-    return 'ok';
-  return 'pending';
+function exportedMeasureStatus(resolved, measure) {
+  if (!resolved.applicability.dispensed && measure?.notes?.startsWith('CONFLITO / CONFLICT:'))
+    return 'conflict';
+  return resolved.consolidatedStatus.csvStatus;
 }
 
 /**
@@ -349,7 +345,47 @@ function escapeHtml(v) {
 }
 
 /**
- * Relatório humano (pt-BR) com formatação do projeto.
+ * Estado da coleta de campo publicado no relatório.
+ * @param {import('./session.js').Session} session
+ * @param {import('./guide.js').GuideStep[]} steps
+ */
+function reportCollectionSummary(session, steps) {
+  const measures = (steps || []).filter((step) => step.kind === 'measure');
+  const focused = isFocusedProject(session);
+  const pending = listReviewPendencies(
+    session,
+    focused ? measures.filter((step) => step.required !== false) : measures
+  );
+  const pendingTitles = new Map(pending.map((item) => [item.id, item.title]));
+  if (focused) {
+    for (const item of buildTradeCompleteness(session, measures).items) {
+      if (
+        !item.ok &&
+        item.required !== false &&
+        !['technical_review', 'openingWallRun'].includes(item.id)
+      ) {
+        pendingTitles.set(item.stepId || item.id, pendingTitles.get(item.stepId) || item.title);
+      }
+    }
+  }
+  const locale = settingsOf(session).locale;
+  const titles = [...pendingTitles.values()];
+  if (!titles.length)
+    return { hasPending: false, text: focused ? t('report.basicCollectionComplete', locale) : '' };
+  return {
+    hasPending: true,
+    text: t(
+      titles.length === 1 ? 'report.collectionPendingOne' : 'report.collectionPending',
+      locale,
+      {
+        n: String(titles.length),
+        items: titles.slice(0, 4).join(' · ') + (titles.length > 4 ? ' …' : ''),
+      }
+    ),
+  };
+}
+
+/**
  * @param {import('./session.js').Session} session
  * @param {import('./guide.js').GuideStep[]} steps
  * @returns {string}
@@ -369,12 +405,13 @@ export function exportHumanReport(session, steps) {
   const q = scope.quantities || {};
   const reported = reportedQuantities(session);
   const qtyLine = `${t('report.quantities', loc)} (confirmadas/medidas, não padrão do formulário): paredes=${reported.wall.confirmed}, larguras=${reported.width.confirmed}, portas=${reported.door.confirmed}, janelas=${reported.window.confirmed}, pilares=${reported.pillar.confirmed}, rebaixos=${reported.ceiling_drop.confirmed}, pares_piso=${reported.floor_pair.confirmed}, desaprumo=${reported.wall_plumb.confirmed}, cortinas=${reported.curtain.confirmed}, bancadas=${reported.counter.confirmed}, gelad=${reported.fridge.confirmed}, fogão=${reported.stove.confirmed}, cubas=${reported.sink.confirmed}, tomadas=${reported.outlet.confirmed}, interruptores=${reported.switch.confirmed}, rodape=${reported.baseboard.confirmed}, extras=${reported.custom.confirmed}`;
-  // §11.5 da UX spec: relatório é o que "a maioria entrega pro cliente" —
-  // marca visivelmente como PARCIAL em vez de bloquear a exportação (o
-  // usuário pode precisar do relatório incompleto pra si mesmo/equipe).
-  const pendCount = listReviewPendencies(session, steps).length + project.warnings.length;
-  const lines =
-    pendCount > 0 ? [t('report.partialWatermark', loc, { n: String(pendCount) }), ''] : [];
+  const collection = reportCollectionSummary(session, steps);
+  const lines = collection.text ? [collection.text, ''] : [];
+  const verificationTitles = new Map((steps || []).map((step) => [step.id, step.title]));
+  const verificationNotes = evaluation.pendencies.map((p) => {
+    const title = p.inputIds.length === 1 ? verificationTitles.get(p.inputIds[0]) : null;
+    return title ? `${title} — ${p.message}` : p.message;
+  });
   lines.push(
     t('report.title', loc),
     `Obra: ${session.workName || 'Avulso'} · ${project.locationKind === 'work' ? 'Coleta geral do imóvel' : 'Cômodo'}: ${session.roomName || '—'} · Projeto: ${project.projectName}`,
@@ -401,7 +438,7 @@ export function exportHumanReport(session, steps) {
     `Revisão de avaliação: ${evaluation.revisionId}`,
     `Publicação: ${evaluation.publication.labels.join(' · ')}`,
     evaluation.pendencies.length
-      ? `Pendências de verificação: ${evaluation.pendencies.map((p) => p.message).join(' | ')}`
+      ? `Pendências de verificação: ${verificationNotes.join(' | ')}`
       : 'Pendências de verificação: nenhuma nas regras executadas',
     `${t('report.description', loc)}: ${session.basicDescription}`,
     `${t('report.profile', loc)}: ${tProfileLabel(scope.profileId, scope.profileId, loc)}`,
@@ -434,8 +471,16 @@ export function exportHumanReport(session, steps) {
     const role = getMeasureRole(step.id);
     const title =
       m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
+    const resolved = resolveCanonicalMeasurement(session, step.id, stepRaw);
+    const collectionStatus = resolved.statuses.collection_status;
+    if (collectionStatus === 'not_collected' || collectionStatus === 'not_applicable') {
+      const reason = stepRaw.dispensed && stepRaw.reason ? ` — ${stepRaw.reason}` : '';
+      lines.push(`- ${title}: ${resolved.consolidatedStatus.labelPtBr}${reason}`);
+      if (m?.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
+      continue;
+    }
     if (!m) {
-      lines.push(`- ${title}: ${t('report.notCollected', loc)}`);
+      lines.push(`- ${title}: ${resolved.consolidatedStatus.labelPtBr}`);
       continue;
     }
     if (m.status === 'unmeasured') {
@@ -445,7 +490,7 @@ export function exportHumanReport(session, steps) {
       continue;
     }
     if (m.notApplicable || m.status === 'absent') {
-      lines.push(`- ${title}: ${t('report.absent', loc)}`);
+      lines.push(`- ${title}: ${resolved.consolidatedStatus.labelPtBr}`);
       if (m.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
       continue;
     }
@@ -826,7 +871,7 @@ export function exportMeasuresCsv(session, steps) {
     const e = session.measures?.[step.id];
     const rm = resolveCanonicalMeasurement(session, step.id, step);
     const delta = computeDesignDelta(e, designTol);
-    const status = measureStatusKind(e);
+    const status = exportedMeasureStatus(rm, e);
     const title =
       e && typeof e.customLabel === 'string' && e.customLabel.trim()
         ? e.customLabel.trim()
@@ -848,7 +893,7 @@ export function exportMeasuresCsv(session, steps) {
         esc(e?.face || ''),
         esc(e?.instrument || ''),
         esc(e?.notes || ''),
-        e?.notApplicable ? '1' : '0',
+        rm.statuses.collection_status === 'not_applicable' ? '1' : '0',
         e?.needsRecollect ? '1' : '0',
         e?.spreadAccepted ? '1' : '0',
         esc(e?.unmeasuredReason || ''),
@@ -1145,11 +1190,19 @@ export function exportCadBimJson(session, steps) {
   for (const step of steps || []) {
     if (step.kind !== 'measure') continue;
     const m = session.measures?.[step.id];
+    const rm = resolveCanonicalMeasurement(session, step.id, step);
+    const collectionFields = {
+      status: exportedMeasureStatus(rm, m),
+      collection_status: rm.statuses.collection_status,
+      applicability_class: rm.applicability.classification,
+      consolidated_label: rm.consolidatedStatus.labelPtBr,
+      not_applicable: rm.statuses.collection_status === 'not_applicable',
+    };
     if (!m) {
       measures[step.id] = {
         title: step.title,
         catalog_title: step.title,
-        status: 'pending',
+        ...collectionFields,
         as_built_mm: null,
         unit_storage: 'mm',
       };
@@ -1191,8 +1244,7 @@ export function exportCadBimJson(session, steps) {
         m.geometricRole || geometricRoleForMeasureId(step.id)
       ),
       uncertainty_status: m.uncertaintyStatus || 'not_evaluated',
-      not_applicable: Boolean(m.notApplicable),
-      status: measureStatusKind(m),
+      ...collectionFields,
       unmeasured_reason: m.unmeasuredReason || null,
       evidence_ref: m.evidenceRef || null,
       evidence: (m.attachments || []).map((a) => ({ id: a.id, fileName: a.fileName })),
@@ -1884,13 +1936,11 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const comp = geo.completeness;
   const envs = geo.envelopes;
 
-  const pendCount = listReviewPendencies(session, measureSteps).length + projectCtx.warnings.length;
-
-  const docTitle = `${pendCount > 0 ? 'PARCIAL · ' : ''}Relatório de Levantamento As-Built · ${escapeHtml(session.id || '')}`;
-  const watermarkHtml =
-    pendCount > 0
-      ? `<div class="watermark-banner">${escapeHtml(t('report.partialWatermark', s.locale, { n: String(pendCount) }))}</div>`
-      : '';
+  const collection = reportCollectionSummary(session, measureSteps);
+  const docTitle = `${collection.hasPending ? 'COLETA COM PENDÊNCIAS · ' : ''}Relatório de Levantamento As-Built · ${escapeHtml(session.id || '')}`;
+  const watermarkHtml = collection.text
+    ? `<div class="${collection.hasPending ? 'watermark-banner' : 'callout ok-callout'}">${escapeHtml(collection.text)}</div>`
+    : '';
 
   // --- Página 1: Resumo Executivo (§25.2 item 1) ---
   const notesHtml = projectCtx.notes
@@ -1950,7 +2000,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       ${notesHtml}
       ${projectCtx.warnings.length ? `<p class="muted">${projectCtx.warnings.map(escapeHtml).join('<br>')}</p>` : ''}
       <div class="${fabCalloutClass}">
-        <strong>Aptidão para fabricação: ${escapeHtml(fabBadgeText)}</strong> — ${escapeHtml(readiness.labelPtBr)}
+        <strong>Aptidão para fabricação: ${escapeHtml(fabBadgeText)}</strong>
         ${topBlockersHtml}
       </div>
       <div class="exec-grid">
@@ -1967,11 +2017,15 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         <div class="card">
           <h3>Dimensões críticas e completude</h3>
           <ul class="kv">
-            <li><strong>Envelope mínimo livre:</strong> L ${escapeHtml(obsDim?.minWidthMm != null ? formatLinear(obsDim.minWidthMm, { ...s, preserveSubMm: true }) : '—')} × A ${escapeHtml(obsDim?.minHeightMm != null ? formatLinear(obsDim.minHeightMm, { ...s, preserveSubMm: true }) : '—')}${obsDim?.minCavityDepthMm != null ? ` × P ${escapeHtml(formatLinear(obsDim.minCavityDepthMm, { ...s, preserveSubMm: true }))}` : ''}</li>
+            <li><strong>Menor largura medida:</strong> ${escapeHtml(obsDim?.minWidthMm != null ? formatLinear(obsDim.minWidthMm, { ...s, preserveSubMm: true }) : '—')}</li>
+            <li><strong>Menor altura medida:</strong> ${escapeHtml(obsDim?.minHeightMm != null ? formatLinear(obsDim.minHeightMm, { ...s, preserveSubMm: true }) : '—')}</li>
+            ${obsDim?.minCavityDepthMm != null ? `<li><strong>Menor profundidade de cavidade medida:</strong> ${escapeHtml(formatLinear(obsDim.minCavityDepthMm, { ...s, preserveSubMm: true }))}</li>` : ''}
+            ${isFocusedProject(session) && (obsDim?.minWidthMm != null || obsDim?.minHeightMm != null) && envs.reconstructedGeometric?.status !== 'determined' ? '<li>Encaixe retangular ainda não verificado.</li>' : ''}
             <li><strong>Maior desaprumo observado:</strong> ${escapeHtml(plumbSummary)}</li>
             <li><strong>Rodapé (interferência):</strong> ${escapeHtml(bbSummary)}</li>
             <li><strong>Espaço frontal mínimo:</strong> ${escapeHtml(frontClearSummary)}</li>
-            <li><strong>Completude:</strong> Obrig. ${comp.mandatoryCompletenessPct}% (${comp.mandatoryDone}/${comp.mandatoryTotal}) · Críticas ${comp.criticalVerificationsCompletenessPct}% · Índice ${comp.weightedCompletenessPct}%</li>
+            <li><strong>Medições obrigatórias coletadas:</strong> ${comp.mandatoryDone}/${comp.mandatoryTotal}</li>
+            <li><strong>Verificações técnicas críticas concluídas:</strong> ${comp.criticalDone}/${comp.criticalTotal}</li>
           </ul>
         </div>
       </div>
@@ -2007,8 +2061,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       ${dispensedNotes ? `<ul class="muted compact-list">${dispensedNotes}</ul>` : ''}
     </div>`;
     }
-    const layout = buildFloorPlanLayout(session);
-    if (layout.ok) {
+    const horizontalView = selected.views.find((v) => v.id === 'floor_plan');
+    const layout = horizontalView?.applicable ? buildFloorPlanLayout(session) : null;
+    if (layout?.ok) {
       const svg = generateFloorPlanSvg(layout, listUnpositionedOpenings(session, measureSteps), {
         theme: 'sun',
         width: 520,
@@ -2130,10 +2185,18 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     let statusLabel = 'Pendente';
     let rowClass = '';
 
-    if (!m) {
-      collectionCell = 'Pendente';
-      statusLabel = 'Pendente';
-    } else if (measureStatusKind(m) === 'conflict') {
+    if (rm.statuses.collection_status === 'not_applicable') {
+      collectionCell = 'Não aplicável';
+      statusLabel = rm.applicability.dispensed ? 'Dispensada no escopo' : 'Ausente/N/A';
+    } else if (rm.statuses.collection_status === 'not_collected') {
+      collectionCell = 'Não coletada';
+      statusLabel = rm.applicability.classification === 'optional' ? 'Opcional' : 'Recomendada';
+    } else if (!m) {
+      statusLabel =
+        rm.applicability.classification === 'conditional'
+          ? 'Confirmar aplicabilidade'
+          : 'Obrigatória';
+    } else if (exportedMeasureStatus(rm, m) === 'conflict') {
       collectionCell = 'Conflito';
       statusLabel = 'CONFLITO / CONFLICT';
       rowClass = ' class="warn"';
@@ -2143,8 +2206,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         'NÃO MEDIDO · ' + (m.unmeasuredReason || '') + ' · ' + (m.evidenceRef || 'Foto anexada');
       rowClass = ' class="warn"';
     } else if (m.notApplicable || m.status === 'absent') {
-      collectionCell = 'Não aplicável';
-      statusLabel = 'Ausente/N/A';
+      statusLabel = 'Obrigatória no escopo';
     } else if (m.measureLater || m.status === 'later') {
       collectionCell = 'Medir depois';
       statusLabel = 'Medir depois';
@@ -2165,8 +2227,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
           : rm.representative.qualitativeValue
       );
     } else if (m.asBuiltMm == null) {
-      collectionCell = 'Pendente';
-      statusLabel = 'Pendente';
+      collectionCell =
+        rm.statuses.collection_status === 'partially_collected' ? 'Parcial' : 'Pendente';
+      statusLabel = rm.consolidatedStatus.labelPtBr;
     } else {
       collectionCell = 'Coletada';
       const plumbPub = evaluatePlumbPublication(m, { measureId: step.id, session });
@@ -2189,7 +2252,10 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
             )
           );
       if (delta.comparable) {
-        deltaCell = escapeHtml(formatLinear(delta.deltaMm, { ...s, preserveSubMm: true }));
+        deltaCell = escapeHtml(
+          (delta.deltaMm > 0 ? '+' : '') +
+            formatLinear(delta.deltaMm, { ...s, preserveSubMm: true })
+        );
         if (delta.exceedsTolerance) rowClass = ' class="warn"';
       }
 
@@ -2216,6 +2282,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const measuresHtml = `
     <div class="section">
       <h2>Medidas</h2>
+      <p class="muted">Projeto indica a cota nominal informada. Δ é a medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
       <p class="muted">${escapeHtml(roundingPolicySummary(s))}</p>
       <table>
         <thead>
@@ -2651,7 +2718,19 @@ export function buildSurveyPackText(session, steps) {
       })
     : ['- (nenhuma prova de esquadro de vão)'];
   const tradeLines = trade.items.map((it) => {
-    const mark = it.ok ? 'ok' : it.required === false ? 'atenção' : 'falta';
+    const presentation = collectionPresentation(it, it.ok ? 'ok' : 'pending');
+    const mark = it.dispensed
+      ? 'não aplicável'
+      : it.ok
+        ? 'ok'
+        : !it.stepId && it.required === false
+          ? 'referência a conferir'
+          : {
+              bonus: 'opcional',
+              attention: 'recomendada',
+              note: presentation.label,
+              stale: 'desatualizada',
+            }[presentation.kind] || 'falta';
     return `- [${mark}] ${it.title}`;
   });
   return [

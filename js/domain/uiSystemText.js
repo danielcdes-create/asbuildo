@@ -518,7 +518,9 @@ const EN = {
   'Fichas de instalação (por intervenção)': 'Install sheets (by intervention)',
   'Copiar exportação': 'Copy export',
   'Atualizar texto': 'Refresh text',
-  'Baixar pacote do levantamento': 'Download survey package',
+  'Baixar pacote do levantamento (ZIP)': 'Download survey package (ZIP)',
+  'Baixar formato selecionado': 'Download selected format',
+  'Atualizar síntese executiva (IA)': 'Refresh executive synthesis (AI)',
   'Relatório ilustrado (PDF)': 'Illustrated report (PDF)',
   'Campo e tela': 'Field & display',
   'Modo experiente (oculta didática Por quê / Ferramenta)':

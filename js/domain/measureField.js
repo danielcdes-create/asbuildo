@@ -316,6 +316,11 @@ export function listReviewPendencies(session, measureSteps) {
   /** @type {{ id: string, kind: 'recollect'|'unmeasured'|'later'|'missing', title: string, section: string }[]} */
   const out = [];
   for (const m of measureSteps || []) {
+    if (
+      ('dispensed' in m && m.dispensed) ||
+      ('resolvedRequirement' in m && m.resolvedRequirement === 'not_applicable')
+    )
+      continue;
     const e = session?.measures?.[m.id];
     const title = m.title || m.id;
     const section = m.section || '';
@@ -335,7 +340,10 @@ export function listReviewPendencies(session, measureSteps) {
       out.push({ id: m.id, kind: 'recollect', title, section });
       continue;
     }
-    if (e?.notApplicable || e?.status === 'absent') continue;
+    if (e?.notApplicable || e?.status === 'absent') {
+      if ('blocksNa' in m && m.blocksNa) out.push({ id: m.id, kind: 'missing', title, section });
+      continue;
+    }
     if (e?.asBuiltMm != null) continue;
     if (typeof e?.pointFunction === 'string' && e.pointFunction.trim() && e.status === 'ok')
       continue;

@@ -7518,6 +7518,12 @@ body.sun-mode .po-tools-hint {
   margin-left: 0.15rem;
 }
 
+.review-design-input {
+  inline-size: 7ch;
+  min-inline-size: 4.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .review-table-toolbar {
   display: flex;
   flex-direction: column;
