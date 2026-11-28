@@ -394,14 +394,14 @@ function main() {
   if (!result.ok) {
     console.error(`[coverage-gate] FAIL (${result.reason})`);
     writeScratch(result.report || '', 'fail');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   console.log(
     `[coverage-gate] OK c8 domain lines≥${thresholds.lines}% branches≥${thresholds.branches}% functions≥${thresholds.functions}%`
   );
   writeScratch(result.report || '', 'c8');
-  process.exit(0);
 }
 
 const isMain =

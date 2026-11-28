@@ -253,7 +253,10 @@ describe('project lifecycle through sync and Mongo without external connections'
         assert.deepEqual(acknowledged(await store.getSession(session.id)), acknowledged(before));
       }
     } finally {
-      if (server.listening) await new Promise((resolve) => server.close(resolve));
+      if (server.listening) {
+        server.closeAllConnections?.();
+        await new Promise((resolve) => server.close(resolve));
+      }
       await removeTemporary(temporary);
     }
   });

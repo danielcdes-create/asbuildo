@@ -211,19 +211,22 @@ function main() {
     `[run-tests] mode=${mode}${shardSpec ? ` shard=${shardSpec}` : ''} files=${targetFiles.length}/${allSelected.length} concurrency=${concurrency}`
   );
 
-  const res = spawnSync(
-    process.execPath,
-    ['--test', `--test-concurrency=${concurrency}`, ...targetFiles],
-    {
-      cwd: ROOT,
-      stdio: 'inherit',
-      shell: false,
-      env: {
-        ...process.env,
-        NODE_OPTIONS: tunedNodeOpts,
-      },
-    }
-  );
+  const nodeArgs = [
+    '--test',
+    ...(mode === 'unit' ? ['--test-force-exit'] : []),
+    `--test-concurrency=${concurrency}`,
+    ...targetFiles,
+  ];
+
+  const res = spawnSync(process.execPath, nodeArgs, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: false,
+    env: {
+      ...process.env,
+      NODE_OPTIONS: tunedNodeOpts,
+    },
+  });
   process.exit(res.status ?? 1);
 }
 

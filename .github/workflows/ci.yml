@@ -315,7 +315,7 @@ jobs:
           printf '%s\n' 'LANG=pt_BR.UTF-8' 'LC_ALL=pt_BR.UTF-8' 'LANGUAGE=pt_BR' >> "$GITHUB_ENV"
 
       - name: Run LPT-balanced Playwright E2E shard ${{ matrix.shard }}/4
-        run: node scripts/run-tests.mjs --mode=e2e --exclude-rust-e2e --shard=${{ matrix.shard }}/4 --concurrency=3
+        run: npm run test:e2e -- --exclude-rust-e2e --shard=${{ matrix.shard }}/4 --concurrency=3
 
   rust-qa:
     name: Rust Workspace QA (fmt + clippy + test)
