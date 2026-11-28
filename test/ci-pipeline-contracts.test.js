@@ -15,7 +15,7 @@ import { listAllTestFiles, selectTests, shardFilesLpt } from '../scripts/run-tes
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 describe('Infraestrutura CI/CD, Docker e Particionamento LPT (Zero Perda de Gates)', () => {
-  it('particiona 100% dos arquivos .test.js entre unit e e2e (4 shards + rust-server-e2e) sem omissão ou duplicata', () => {
+  it('particiona 100% dos arquivos .test.js entre unit e e2e (8 shards + rust-server-e2e) sem omissão ou duplicata', () => {
     const allFiles = listAllTestFiles(join(ROOT, 'test')).map((f) =>
       relative(ROOT, f).split('\\').join('/')
     );
@@ -39,9 +39,9 @@ describe('Infraestrutura CI/CD, Docker e Particionamento LPT (Zero Perda de Gate
     assert.equal(e2eShardedPool.includes('test/rust-server-e2e.test.js'), false);
 
     const shardUnion = [];
-    for (let s = 1; s <= 4; s += 1) {
-      const shard = shardFilesLpt(e2eShardedPool, s, 4);
-      assert.ok(shard.length > 0, `shard ${s}/4 não pode estar vazio`);
+    for (let s = 1; s <= 8; s += 1) {
+      const shard = shardFilesLpt(e2eShardedPool, s, 8);
+      assert.ok(shard.length > 0, `shard ${s}/8 não pode estar vazio`);
       shardUnion.push(...shard);
     }
     assert.equal(shardUnion.length, e2eShardedPool.length);

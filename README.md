@@ -170,7 +170,7 @@ Para validar apenas um shard ou teste específico de navegador localmente:
 ```bash
 npm run browser:install                                    # uma vez: instala Chromium para Playwright
 node --test test/pro-guide-flow.test.js                    # suíte E2E pontual da tela alterada
-node scripts/run-tests.mjs --mode=e2e --shard=1/4          # 1/4 balanceado (LPT) da suíte Playwright
+node scripts/run-tests.mjs --mode=e2e --shard=1/8          # 1/8 balanceado (LPT) da suíte Playwright
 ```
 
 #### Suíte integral e gates completos (idênticos ao CI)

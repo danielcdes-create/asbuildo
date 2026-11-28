@@ -1,11 +1,13 @@
 /**
  * Orquestrador determinístico de suítes `node:test` (unitárias vs. Playwright E2E)
- * com balanceamento LPT (Longest-Processing-Time) para sharding paralelo no CI.
+ * com balanceamento LPT (Longest-Processing-Time) para sharding paralelo no CI e
+ * workers persistentes `--test-isolation=none` para suítes puras de domínio/Node
+ * (eliminando ~170 cold-starts de subprocessos V8 e ~700 MB de dumps JSON no `c8`).
  *
  * Garantia formal: a união disjunta de `--shard=1/N ... --shard=N/N` cobre 100%
  * dos arquivos de teste do modo selecionado, sem omissões nem duplicatas.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -15,45 +17,62 @@ import path from 'node:path';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Pesos empíricos (segundos medidos no CI) das suítes E2E mais longas para
- * balanceamento LPT uniforme entre shards paralelos.
+ * Pesos empíricos (segundos medidos no GitHub Actions) das suítes E2E e unitárias
+ * mais longas para balanceamento LPT uniforme entre shards/workers paralelos.
  * @type {Record<string, number>}
  */
 export const E2E_SUITE_WEIGHTS_SEC = Object.freeze({
-  'test/rust-server-e2e.test.js': 20,
-  'test/pro-guide-flow.test.js': 104,
-  'test/recovery-pwa-lease-2026-10-06.test.js': 85,
-  'test/guide-flow-fluidity.test.js': 85,
-  'test/recovery-ui-2026-10-06.test.js': 47,
-  'test/recovery-ui-implementation-2026-10-06.test.js': 38,
-  'test/wall-position-browser.test.js': 34,
-  'test/i18n-screens.test.js': 27,
-  'test/ux-navigation-browser.test.js': 26,
-  'test/a11y-mobile-field.test.js': 24,
-  'test/dialog-keyboard-browser.test.js': 23,
-  'test/project-records-hierarchy-browser.test.js': 21,
-  'test/pro-elevation-feedback-browser.test.js': 21,
-  'test/a11y-lightbox-e2e.test.js': 20,
-  'test/adversarial-audit-browser.test.js': 17,
-  'test/aud-waves-browser-e2e.test.js': 16,
-  'test/pwa-offline.test.js': 15,
-  'test/pro-journey-browser.test.js': 13,
-  'test/library-accessibility-browser.test.js': 13,
+  'test/pro-guide-flow.test.js': 170,
+  'test/recovery-ui-2026-10-06.test.js': 113,
+  'test/recovery-ui-implementation-2026-10-06.test.js': 100,
+  'test/recovery-pwa-lease-2026-10-06.test.js': 90,
+  'test/guide-flow-fluidity.test.js': 90,
+  'test/dialog-keyboard-browser.test.js': 74,
+  'test/a11y-mobile-field.test.js': 68,
+  'test/project-records-hierarchy-browser.test.js': 58,
+  'test/aud-waves-browser-e2e.test.js': 55,
+  'test/a11y-lightbox-e2e.test.js': 52,
+  'test/wall-position-browser.test.js': 36,
+  'test/navigation-scroll-top-browser.test.js': 35,
+  'test/ux-navigation-browser.test.js': 30,
+  'test/i18n-screens.test.js': 28,
+  'test/scope-funnel.test.js': 23,
   'test/sink-collection-browser.test.js': 23,
-  'test/scope-funnel.test.js': 12,
-  'test/library-hierarchy-clarity-browser.test.js': 11,
+  'test/help-browser.test.js': 23,
+  'test/pro-journey-browser.test.js': 22,
+  'test/pro-elevation-feedback-browser.test.js': 21,
+  'test/rust-server-e2e.test.js': 20,
   'test/capture-mode-flow.test.js': 20,
-  'test/photo-completion-browser.test.js': 11,
+  'test/pro-focused-wall-browser.test.js': 20,
+  'test/adversarial-audit-browser.test.js': 17,
+  'test/measurement-photo-editor-ui.test.js': 17,
+  'test/drawing-palette-browser.test.js': 18,
+  'test/pwa-offline.test.js': 15,
+  'test/photo-completion-browser.test.js': 15,
+  'test/ai-session-switch-leak.test.js': 15,
+  'test/photo-overlay-calibration-browser.test.js': 14,
+  'test/intake-zero-friction.test.js': 14,
+  'test/field-photo-guidance-browser.test.js': 13,
+  'test/library-accessibility-browser.test.js': 13,
+  'test/security-privacy-e2e.test.js': 13,
+  'test/photo-overlay-export.test.js': 12,
+  'test/heic-photo-browser.test.js': 12,
+  'test/library-hierarchy-clarity-browser.test.js': 11,
   'test/collection-navigation-browser.test.js': 11,
+  'test/photo-overlay-browser.test.js': 11,
+  'test/intake-scope-modes-browser.test.js': 11,
+  'test/recovery-operations-2026-10-06.test.js': 11,
   'test/intake-first-run.test.js': 10,
   'test/shared-elements-browser.test.js': 10,
   'test/laser-adapter-browser.test.js': 9,
-  'test/help-browser.test.js': 9,
-  'test/navigation-scroll-top-browser.test.js': 15,
   'test/measurement-photo-browser.test.js': 8,
-  'test/measurement-photo-editor-ui.test.js': 8,
   'test/survey-projects-browser.test.js': 8,
-  'test/field-photo-guidance-browser.test.js': 7,
+  // Pesos medidos das suítes unitárias mais densas
+  'test/health-endpoint.test.js': 18,
+  'test/mega-audit.test.js': 8,
+  'test/ci-pipeline-contracts.test.js': 8,
+  'test/xaiClient.test.js': 6,
+  'test/dev-server-security.test.js': 4,
 });
 
 /**
@@ -135,7 +154,6 @@ export function shardFilesLpt(files, shardIndex, totalShards) {
     buckets[minIdx].load += entry.weight;
   }
 
-  // Validação interna de completude: união exata sem perda ou duplicação
   const union = new Set(buckets.flatMap((b) => b.items));
   if (union.size !== files.length) {
     throw new Error(`Shard partition invariant violated: ${union.size} !== ${files.length}`);
@@ -144,29 +162,90 @@ export function shardFilesLpt(files, shardIndex, totalShards) {
   return buckets[shardIndex - 1].items.sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * Executa `files` distribuídos em `workerCount` processos V8 paralelos com
+ * `--test-isolation=none`, preservando `NODE_V8_COVERAGE` para o `c8` com apenas
+ * `workerCount` dumps V8 em vez de um subprocesso por arquivo.
+ * @param {string[]} files
+ * @param {{ workerCount: number, projectRoot?: string, env?: NodeJS.ProcessEnv }} opts
+ * @returns {Promise<{ code: number, output: string }>}
+ */
+export async function runIsolatedWorkerPool(
+  files,
+  { workerCount, projectRoot = ROOT, env = process.env }
+) {
+  const actualWorkers = Math.max(1, Math.min(workerCount, files.length));
+  const buckets = Array.from({ length: actualWorkers }, (_, idx) =>
+    shardFilesLpt(files, idx + 1, actualWorkers)
+  ).filter((b) => b.length > 0);
+
+  const results = await Promise.all(
+    buckets.map(
+      (bucket) =>
+        new Promise((resolve) => {
+          const child = spawn(
+            process.execPath,
+            ['--test', '--test-isolation=none', '--test-force-exit', ...bucket],
+            {
+              cwd: projectRoot,
+              shell: false,
+              stdio: ['ignore', 'pipe', 'pipe'],
+              env,
+            }
+          );
+          /** @type {Buffer[]} */
+          const chunks = [];
+          child.stdout.on('data', (d) => chunks.push(Buffer.from(d)));
+          child.stderr.on('data', (d) => chunks.push(Buffer.from(d)));
+          child.on('error', (err) => {
+            resolve({ code: 1, output: err.message });
+          });
+          child.on('close', (code) => {
+            resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') });
+          });
+        })
+    )
+  );
+
+  let exitCode = 0;
+  for (const r of results) {
+    if (r.code !== 0 && exitCode === 0) exitCode = r.code;
+  }
+  return {
+    code: exitCode,
+    output: results.map((r) => r.output).join('\n'),
+  };
+}
+
 function parseArgValue(prefix) {
   const arg = process.argv.find((a) => a.startsWith(`${prefix}=`));
   return arg ? arg.slice(prefix.length + 1) : null;
 }
 
-function main() {
+async function main() {
   const modeRaw = parseArgValue('--mode') || 'all';
-  if (!['all', 'unit', 'e2e'].includes(modeRaw)) {
+  if (!['all', 'unit', 'e2e', 'unit-pool'].includes(modeRaw)) {
     console.error(`[run-tests] modo inválido: ${modeRaw}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
-  const mode = /** @type {'all' | 'unit' | 'e2e'} */ (modeRaw);
   const excludeRustE2e = process.argv.includes('--exclude-rust-e2e');
   const listOnly = process.argv.includes('--list');
   const shardSpec = parseArgValue('--shard');
+  const explicitFiles = process.argv.filter((a) => a.endsWith('.test.js'));
 
-  const allSelected = selectTests({ mode, excludeRustE2e });
+  const baseMode =
+    modeRaw === 'unit-pool' ? 'unit' : /** @type {'all' | 'unit' | 'e2e'} */ (modeRaw);
+  const allSelected = explicitFiles.length
+    ? explicitFiles
+    : selectTests({ mode: baseMode, excludeRustE2e });
   let targetFiles = allSelected;
   if (shardSpec) {
     const m = /^(\d+)\/(\d+)$/.exec(shardSpec);
     if (!m) {
       console.error(`[run-tests] formato --shard inválido (use K/N): ${shardSpec}`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     targetFiles = shardFilesLpt(allSelected, Number(m[1]), Number(m[2]));
   }
@@ -174,7 +253,7 @@ function main() {
   if (listOnly) {
     console.log(
       JSON.stringify(
-        { mode, shard: shardSpec, count: targetFiles.length, files: targetFiles },
+        { mode: modeRaw, shard: shardSpec, count: targetFiles.length, files: targetFiles },
         null,
         2
       )
@@ -184,50 +263,64 @@ function main() {
 
   if (targetFiles.length === 0) {
     console.log(
-      `[run-tests] nenhum arquivo selecionado para mode=${mode} shard=${shardSpec || '1/1'}`
+      `[run-tests] nenhum arquivo selecionado para mode=${modeRaw} shard=${shardSpec || '1/1'}`
     );
     return;
   }
 
   const cpus = availableParallelism();
-  const defaultConcurrency =
-    mode === 'unit'
-      ? Math.min(8, Math.max(4, cpus))
-      : mode === 'e2e'
-        ? Math.min(3, Math.max(2, Math.floor(cpus / 2) || 2))
-        : 2;
+  const nodeOpts = process.env.NODE_OPTIONS || '';
+  const tunedNodeOpts = nodeOpts.includes('--max-old-space-size')
+    ? nodeOpts
+    : `${nodeOpts} --max-old-space-size=3072`.trim();
+  const childEnv = {
+    ...process.env,
+    NODE_OPTIONS: tunedNodeOpts,
+  };
+
+  if (modeRaw === 'unit' || modeRaw === 'unit-pool') {
+    const workers = Math.max(
+      1,
+      Number(parseArgValue('--concurrency') || process.env.ASBUILDO_UNIT_WORKERS) ||
+        Math.min(4, Math.max(2, cpus))
+    );
+    console.log(
+      `[run-tests] mode=${modeRaw} files=${targetFiles.length} workers=${Math.min(workers, targetFiles.length)} (isolation=none)`
+    );
+    const poolRes = await runIsolatedWorkerPool(targetFiles, {
+      workerCount: workers,
+      projectRoot: ROOT,
+      env: childEnv,
+    });
+    if (poolRes.code !== 0 || modeRaw === 'unit') {
+      process.stdout.write(poolRes.output);
+    }
+    process.exitCode = poolRes.code;
+    return;
+  }
+
+  const defaultConcurrency = modeRaw === 'e2e' ? 2 : 2;
   const concurrency = Math.max(
     1,
     Number(parseArgValue('--concurrency') || process.env.ASBUILDO_TEST_CONCURRENCY) ||
       defaultConcurrency
   );
 
-  const nodeOpts = process.env.NODE_OPTIONS || '';
-  const tunedNodeOpts = nodeOpts.includes('--max-old-space-size')
-    ? nodeOpts
-    : `${nodeOpts} --max-old-space-size=3072`.trim();
-
   console.log(
-    `[run-tests] mode=${mode}${shardSpec ? ` shard=${shardSpec}` : ''} files=${targetFiles.length}/${allSelected.length} concurrency=${concurrency}`
+    `[run-tests] mode=${modeRaw}${shardSpec ? ` shard=${shardSpec}` : ''} files=${targetFiles.length}/${allSelected.length} concurrency=${concurrency}`
   );
 
-  const nodeArgs = [
-    '--test',
-    ...(mode === 'unit' ? ['--test-force-exit'] : []),
-    `--test-concurrency=${concurrency}`,
-    ...targetFiles,
-  ];
-
-  const res = spawnSync(process.execPath, nodeArgs, {
-    cwd: ROOT,
-    stdio: 'inherit',
-    shell: false,
-    env: {
-      ...process.env,
-      NODE_OPTIONS: tunedNodeOpts,
-    },
-  });
-  process.exit(res.status ?? 1);
+  const res = spawnSync(
+    process.execPath,
+    ['--test', `--test-concurrency=${concurrency}`, ...targetFiles],
+    {
+      cwd: ROOT,
+      stdio: 'inherit',
+      shell: false,
+      env: childEnv,
+    }
+  );
+  process.exitCode = res.status ?? 1;
 }
 
 const isMain =

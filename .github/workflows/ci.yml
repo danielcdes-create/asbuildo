@@ -253,7 +253,7 @@ jobs:
           wait "$pid_probe"
 
   e2e-playwright:
-    name: Playwright E2E (Node 22 · Shard ${{ matrix.shard }}/4)
+    name: Playwright E2E (Node 22 · Shard ${{ matrix.shard }}/8)
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
     runs-on: ubuntu-latest
@@ -261,7 +261,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -314,8 +314,8 @@ jobs:
           sudo locale-gen pt_BR.UTF-8
           printf '%s\n' 'LANG=pt_BR.UTF-8' 'LC_ALL=pt_BR.UTF-8' 'LANGUAGE=pt_BR' >> "$GITHUB_ENV"
 
-      - name: Run LPT-balanced Playwright E2E shard ${{ matrix.shard }}/4
-        run: npm run test:e2e -- --exclude-rust-e2e --shard=${{ matrix.shard }}/4 --concurrency=3
+      - name: Run LPT-balanced Playwright E2E shard ${{ matrix.shard }}/8
+        run: npm run test:e2e -- --exclude-rust-e2e --shard=${{ matrix.shard }}/8 --concurrency=2
 
   rust-qa:
     name: Rust Workspace QA (fmt + clippy + test)
@@ -333,6 +333,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux-rust-qa
+          cache-all-crates: 'true'
           cache-on-failure: 'true'
 
       - name: Cargo fmt check
@@ -365,6 +366,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: linux-rust-musl
+          cache-all-crates: 'true'
           cache-on-failure: 'true'
 
       - name: Build static musl release binary & verify PWA precache parity
@@ -513,6 +515,7 @@ jobs:
         with:
           workspaces: src-tauri
           shared-key: win-rust-tauri
+          cache-all-crates: 'true'
           cache-on-failure: 'true'
 
       - name: Stage dist-tauri incrementally
