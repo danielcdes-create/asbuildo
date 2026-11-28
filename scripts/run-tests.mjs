@@ -10,9 +10,8 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import path from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -23,10 +22,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  */
 export const E2E_SUITE_WEIGHTS_SEC = Object.freeze({
   'test/pro-guide-flow.test.js': 170,
+  'test/guide-flow-fluidity.test.js': 145,
+  'test/recovery-pwa-lease-2026-10-06.test.js': 145,
   'test/recovery-ui-2026-10-06.test.js': 113,
   'test/recovery-ui-implementation-2026-10-06.test.js': 100,
-  'test/recovery-pwa-lease-2026-10-06.test.js': 90,
-  'test/guide-flow-fluidity.test.js': 90,
   'test/dialog-keyboard-browser.test.js': 74,
   'test/a11y-mobile-field.test.js': 68,
   'test/project-records-hierarchy-browser.test.js': 58,
@@ -36,6 +35,7 @@ export const E2E_SUITE_WEIGHTS_SEC = Object.freeze({
   'test/navigation-scroll-top-browser.test.js': 35,
   'test/ux-navigation-browser.test.js': 30,
   'test/i18n-screens.test.js': 28,
+  'test/measurement-guidance-browser.test.js': 25,
   'test/scope-funnel.test.js': 23,
   'test/sink-collection-browser.test.js': 23,
   'test/help-browser.test.js': 23,
@@ -163,9 +163,25 @@ export function shardFilesLpt(files, shardIndex, totalShards) {
 }
 
 /**
- * Executa `files` distribuídos em `workerCount` processos V8 paralelos com
- * `--test-isolation=none`, preservando `NODE_V8_COVERAGE` para o `c8` com apenas
- * `workerCount` dumps V8 em vez de um subprocesso por arquivo.
+ * Detecta dinamicamente no binário atual do Node a flag suportada para suprimir
+ * isolamento de subprocesso por arquivo (`--test-isolation=none` no Node 23/24+,
+ * `--experimental-test-isolation=none` no Node 22.x, ou fallback seguro no Node 20).
+ * @returns {string | null}
+ */
+function detectNoIsolationFlag() {
+  const probe = spawnSync(process.execPath, ['--help'], { encoding: 'utf8' });
+  const help = `${probe.stdout || ''}${probe.stderr || ''}`;
+  if (/(?:^|\s)--test-isolation\b/m.test(help)) return '--test-isolation=none';
+  if (/(?:^|\s)--experimental-test-isolation\b/m.test(help)) {
+    return '--experimental-test-isolation=none';
+  }
+  return null;
+}
+
+/**
+ * Executa `files` distribuídos em `workerCount` processos V8 paralelos quando o
+ * runtime suporta `test-isolation=none` (apenas `workerCount` dumps V8 no `c8`),
+ * caindo automaticamente para `node --test` concorrente padrão quando não suportado.
  * @param {string[]} files
  * @param {{ workerCount: number, projectRoot?: string, env?: NodeJS.ProcessEnv }} opts
  * @returns {Promise<{ code: number, output: string }>}
@@ -174,6 +190,25 @@ export async function runIsolatedWorkerPool(
   files,
   { workerCount, projectRoot = ROOT, env = process.env }
 ) {
+  const isoFlag = detectNoIsolationFlag();
+  if (!isoFlag) {
+    const res = spawnSync(
+      process.execPath,
+      ['--test', '--test-force-exit', `--test-concurrency=${Math.max(2, workerCount)}`, ...files],
+      {
+        cwd: projectRoot,
+        encoding: 'utf8',
+        shell: false,
+        env,
+        maxBuffer: 32 * 1024 * 1024,
+      }
+    );
+    return {
+      code: res.status ?? 1,
+      output: `${res.stdout || ''}${res.stderr || ''}`,
+    };
+  }
+
   const actualWorkers = Math.max(1, Math.min(workerCount, files.length));
   const buckets = Array.from({ length: actualWorkers }, (_, idx) =>
     shardFilesLpt(files, idx + 1, actualWorkers)
@@ -182,10 +217,10 @@ export async function runIsolatedWorkerPool(
   const results = await Promise.all(
     buckets.map(
       (bucket) =>
-        new Promise((resolve) => {
+        new Promise((done) => {
           const child = spawn(
             process.execPath,
-            ['--test', '--test-isolation=none', '--test-force-exit', ...bucket],
+            ['--test', isoFlag, '--test-force-exit', ...bucket],
             {
               cwd: projectRoot,
               shell: false,
@@ -198,10 +233,10 @@ export async function runIsolatedWorkerPool(
           child.stdout.on('data', (d) => chunks.push(Buffer.from(d)));
           child.stderr.on('data', (d) => chunks.push(Buffer.from(d)));
           child.on('error', (err) => {
-            resolve({ code: 1, output: err.message });
+            done({ code: 1, output: err.message });
           });
           child.on('close', (code) => {
-            resolve({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') });
+            done({ code: code ?? 1, output: Buffer.concat(chunks).toString('utf8') });
           });
         })
     )
@@ -324,7 +359,7 @@ async function main() {
 }
 
 const isMain =
-  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+  Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 
 if (isMain) {
   main();

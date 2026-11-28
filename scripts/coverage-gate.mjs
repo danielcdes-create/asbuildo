@@ -213,7 +213,7 @@ export function runCoverageGate(opts = {}) {
   const concurrency = Math.max(
     1,
     Number(process.env.ASBUILDO_COVERAGE_CONCURRENCY) ||
-      Math.min(4, Math.max(2, availableParallelism()))
+      Math.min(6, Math.max(4, availableParallelism()))
   );
   const runnerScript = join(projectRoot, 'scripts', 'run-tests.mjs');
   const args = [
