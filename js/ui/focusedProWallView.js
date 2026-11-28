@@ -14,66 +14,7 @@ import {
 import { surveyProjectText } from '../domain/surveyProjectI18n.js';
 import { resolveProjectEnvelope } from '../domain/floorPlanLayout.js';
 import { generateCatalogWallElevationSvg } from '../domain/proElevationView.js';
-import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
-import { isPlumbDeviationMeasureId, resolveEffectivePlumbSpanMm } from '../domain/plumb.js';
 import { evaluateSpatialDatum } from '../domain/geometricIntelligence.js';
-
-/**
- * Classifica se a medida tem pendência de coleta ou pendência técnica/metrológica aberta.
- * @param {import('../domain/session.js').Session} session
- * @param {{ id: string, required?: boolean, resolvedRequirement?: string, dispensed?: boolean, stale?: boolean }} step
- * @param {string} state
- */
-function stepHasPendency(session, step, state) {
-  if (step.dispensed) return { pendingUnmeasured: false, pendingIssue: false, hasAny: false };
-  const entry = session.measures?.[step.id];
-  const isDone = collectionCountsAsDone(step, state);
-  const pendingUnmeasured =
-    !isDone &&
-    Boolean(
-      step.required ||
-      step.resolvedRequirement === 'confirm' ||
-      state === 'recollect' ||
-      state === 'partial' ||
-      step.stale ||
-      entry?.status === 'unmeasured' ||
-      entry?.measureLater ||
-      entry?.status === 'later'
-    );
-  let pendingIssue = false;
-  if (isDone) {
-    const hasConflict = Object.values(session.measureConflicts || {}).some(
-      (c) => c?.measureId === step.id
-    );
-    const rm = resolveCanonicalMeasurement(session, step.id, step);
-    const badMetro =
-      rm.statuses.metrological_status === 'requires_recollection' ||
-      rm.statuses.metrological_status === 'inconsistent' ||
-      rm.statuses.conformity_status === 'out_of_reference' ||
-      Boolean(entry?.spreadAccepted);
-    let plumbMissingContext = false;
-    if (
-      isPlumbDeviationMeasureId(step.id) &&
-      !entry?.notApplicable &&
-      entry?.status !== 'absent' &&
-      entry?.asBuiltMm != null
-    ) {
-      const hasSignedNegative =
-        typeof rm.conservative?.signedExtremeMm === 'number' && rm.conservative.signedExtremeMm < 0;
-      const missingDir =
-        (!entry.plumbDirection || entry.plumbDirection === 'unknown') && !hasSignedNegative;
-      const missingSpan =
-        resolveEffectivePlumbSpanMm(entry, { measureId: step.id, session }) == null;
-      plumbMissingContext = missingDir || missingSpan;
-    }
-    pendingIssue = hasConflict || badMetro || plumbMissingContext;
-  }
-  return {
-    pendingUnmeasured,
-    pendingIssue,
-    hasAny: pendingUnmeasured || pendingIssue,
-  };
-}
 
 /**
  * @typedef {object} FocusedProWallCtx
@@ -104,6 +45,24 @@ export function focusedProWallHtml(ctx) {
   const steps = projectSteps(session) || [];
   const stateFor = (step) => classifyMeasureForChecklist(session.measures?.[step.id]);
   const done = steps.filter((step) => collectionCountsAsDone(step, stateFor(step)));
+  const conflictIds = new Set(
+    Object.values(session.measureConflicts || {}).map((c) => c?.measureId)
+  );
+  const pendencyClass = (step, state = stateFor(step)) => {
+    if (step.dispensed) return '';
+    const entry = session.measures?.[step.id];
+    if (
+      state === 'recollect' ||
+      entry?.status === 'unmeasured' ||
+      entry?.status === 'later' ||
+      entry?.measureLater ||
+      ((step.required || step.resolvedRequirement === 'confirm') &&
+        !collectionCountsAsDone(step, state))
+    ) {
+      return ' measure-pending';
+    }
+    return conflictIds.has(step.id) ? ' measure-issue-pending' : '';
+  };
   const requiredSteps = steps.filter((step) => step.required && !step.dispensed);
   const requiredDone = requiredSteps.filter((step) => collectionCountsAsDone(step, stateFor(step)));
   const extraDone = Math.max(0, done.length - requiredDone.length);
@@ -135,24 +94,21 @@ export function focusedProWallHtml(ctx) {
     const presentation = collectionPresentation(step, state);
     const entry = session.measures?.[step.id];
     const isDone = collectionCountsAsDone(step, state);
-    const pendency = stepHasPendency(session, step, state);
+    const pendency = pendencyClass(step, state);
     const value =
       presentation.kind === 'ok' && Number.isFinite(entry?.asBuiltMm)
         ? fmt(entry.asBuiltMm)
         : presentation.kind === 'ok' && entry?.pointFunction
           ? copy('OK · função registrada', 'OK · function recorded')
           : translateStatus(presentation.label);
-    const pendingClass = pendency.pendingUnmeasured
-      ? ' measure-pending'
-      : pendency.pendingIssue
-        ? ' measure-issue-pending'
-        : isDone || step.dispensed
-          ? ''
-          : presentation.kind === 'bonus'
-            ? ' measure-bonus'
-            : ' measure-recommended';
-    const pendencyAttr = pendency.hasAny ? ' data-has-pendency="1"' : '';
-    return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}"${pendencyAttr} data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
+    const pendingClass =
+      pendency ||
+      (isDone || step.dispensed
+        ? ''
+        : step.collectionTier === 'bonus'
+          ? ' measure-bonus'
+          : ' measure-recommended');
+    return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}" data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
   };
   const field = (step) => step.id.split('::')[1] || '';
   const elecCount = effectiveElectricalCount(project);
@@ -166,8 +122,7 @@ export function focusedProWallHtml(ctx) {
       ? `${reqDoneInGroup}/${reqInGroup.length} ${copy('obrig.', 'req.')}${count > reqDoneInGroup ? ` · +${count - reqDoneInGroup} ${copy('extra', 'extra')}` : ''}`
       : `${count} ${copy(count === 1 ? 'confirmada' : 'confirmadas', 'confirmed')}`;
   };
-  const groupHasPendency = (fields) =>
-    fields.some((step) => stepHasPendency(session, step, stateFor(step)).hasAny);
+  const groupHasPendency = (fields) => fields.some((step) => pendencyClass(step));
   const datumChipHtml = `<button type="button" class="pro-chip-edit${datumState.datumRegistered ? '' : ' measure-recommended'}" data-collection-tier="recommended" data-focused-wall-measure="setup_datum"><span>${escapeHtml(copy('Referência geométrica (datum de origem)', 'Geometric reference (spatial datum)'))}</span><strong>${escapeHtml(datumState.datumRegistered ? 'OK' : copy('Recomendável', 'Recommended'))}</strong></button>`;
   const renderStandardGroup = (label, matches, open, extraHtml = '') => {
     const fields = steps.filter((step) => matches(field(step)));

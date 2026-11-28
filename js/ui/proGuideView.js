@@ -28,8 +28,6 @@ import { wallPositionCardHtml } from './wallPositionView.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
 import { buildProElevationModel } from '../domain/proElevationModel.js';
 import { generateProWallElevationSvg } from '../domain/proElevationView.js';
-import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
-import { isPlumbDeviationMeasureId, resolveEffectivePlumbSpanMm } from '../domain/plumb.js';
 import {
   interiorAngleFromTurn,
   turnFromInteriorAngle,
@@ -39,7 +37,7 @@ import {
   stepsFromProSequence,
   pendingOpeningMeasureIds,
 } from '../domain/proSequence.js';
-import { isSurveyDebtStep } from '../domain/session.js';
+import { isMeasureResolved, isSurveyDebtStep } from '../domain/session.js';
 import { systemText } from '../domain/uiSystemText.js';
 import { infoTipPair } from './infoTips.js';
 
@@ -343,8 +341,14 @@ function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisp
     return `<button type="button" class="pro-chip-add" data-wall-detail="${detail}" data-wall-id="${escapeHtml(wall.id)}">+ ${escapeHtml(addLabel)}</button>`;
   }
   const ids = wallDetailMeasureIds(wall, detail);
-  const fields = measureFieldsHtml(ctx, ids);
-  const missing = ids.filter((id) => ctx.session.measures[id]?.status !== 'ok').length;
+  const steps = ctx.steps || stepsFromProSequence(ctx.session);
+  const fields = measureFieldsHtml(ctx, ids, steps);
+  const missing = ids.filter((id) =>
+    hasPendingField(
+      ctx.session.measures[id],
+      steps.find((step) => step.id === id)
+    )
+  ).length;
   return `<details class="pro-detail-card${missing ? ' has-pendency' : ''}" data-detail-card="${detail}" ${missing ? 'open' : ''}>
     <summary>${escapeHtml(editLabel)} <span class="${missing ? 'measure-pending' : ''}">${missing ? missing + ' por medir' : 'Medidas registradas'}</span></summary>
     <div class="pro-chip-group">
@@ -1186,13 +1190,36 @@ function wire(ctx, host) {
   });
 }
 
+/**
+ * Detalhes ativados da parede têm cotas por coletar. Recomendações e bônus
+ * só viram dívida com adiamento, restrição de coleta ou recoleta registrada.
+ * @param {import('../domain/session.js').MeasureEntry|undefined} entry
+ * @param {import('../domain/guide.js').GuideStep|undefined} step
+ */
+function hasPendingField(entry, step) {
+  return (
+    !isMeasureResolved(entry) &&
+    ((step?.collectionTier !== 'bonus' && step?.collectionTier !== 'recommended') ||
+      entry?.needsRecollect ||
+      entry?.status === 'recollect' ||
+      entry?.status === 'unmeasured' ||
+      entry?.status === 'later' ||
+      entry?.measureLater)
+  );
+}
+
 /** Todas as cotas ficam editáveis no contexto do elemento.
  * @param {ProGuideViewCtx} ctx
  * @param {string[]} ids
+ * @param {import('../domain/guide.js').GuideStep[]} [steps]
  */
-function measureFieldsHtml(ctx, ids) {
-  const steps = ctx.steps || stepsFromProSequence(ctx.session);
+function measureFieldsHtml(ctx, ids, steps = ctx.steps || stepsFromProSequence(ctx.session)) {
   const locale = ctx.session?.settings?.locale;
+  const [bonusLabel, recommendedLabel] =
+    locale === 'en-US' ? ['Bonus', 'Recommended'] : ['Bônus', 'Recomendável'];
+  const conflicts = new Set(
+    Object.values(ctx.session.measureConflicts || {}).map((conflict) => conflict?.measureId)
+  );
   return (
     '<div class="pro-measure-fields">' +
     ids
@@ -1200,41 +1227,24 @@ function measureFieldsHtml(ctx, ids) {
         const step = steps.find((item) => item.id === id);
         const entry = ctx.session.measures[id];
         const label = step?.title ? systemText(step.title, locale) : id;
-        const value =
-          entry?.status === 'recollect'
-            ? 'Conferir leitura'
-            : fmtOrPending(entry?.asBuiltMm, ctx.fmt);
-        const pending =
-          entry?.status !== 'absent' &&
-          !entry?.notApplicable &&
-          (entry?.status !== 'ok' || !Number.isFinite(entry?.asBuiltMm));
-        let issuePending = false;
-        if (!pending && entry && entry.status !== 'absent' && !entry.notApplicable) {
-          const hasConflict = Object.values(ctx.session.measureConflicts || {}).some(
-            (c) => c?.measureId === id
-          );
-          const rm = resolveCanonicalMeasurement(ctx.session, id, step);
-          const badMetro =
-            rm.statuses.metrological_status === 'requires_recollection' ||
-            rm.statuses.metrological_status === 'inconsistent' ||
-            rm.statuses.conformity_status === 'out_of_reference' ||
-            Boolean(entry?.spreadAccepted);
-          let plumbMissingContext = false;
-          if (isPlumbDeviationMeasureId(id) && entry.asBuiltMm != null) {
-            const hasSignedNegative =
-              typeof rm.conservative?.signedExtremeMm === 'number' &&
-              rm.conservative.signedExtremeMm < 0;
-            const missingDir =
-              (!entry.plumbDirection || entry.plumbDirection === 'unknown') && !hasSignedNegative;
-            const missingSpan =
-              resolveEffectivePlumbSpanMm(entry, { measureId: id, session: ctx.session }) == null;
-            plumbMissingContext = missingDir || missingSpan;
-          }
-          issuePending = hasConflict || badMetro || plumbMissingContext;
-        }
+        const pending = hasPendingField(entry, step);
+        const optional = !pending && !isMeasureResolved(entry);
+        const bonus = step?.collectionTier === 'bonus';
+        let value = fmtOrPending(entry?.asBuiltMm, ctx.fmt);
+        if (optional) value = bonus ? bonusLabel : recommendedLabel;
+        else if (entry?.status === 'recollect') value = 'Conferir leitura';
+        else if (entry?.notApplicable || entry?.status === 'absent') value = 'N/A';
+        const optionalClass = bonus ? ' measure-bonus' : ' measure-recommended';
+        const statusClass = pending
+          ? ' measure-pending'
+          : conflicts.has(id)
+            ? ' measure-issue-pending'
+            : optional
+              ? optionalClass
+              : '';
         return (
           '<button type="button" class="pro-chip-edit' +
-          (pending ? ' measure-pending' : issuePending ? ' measure-issue-pending' : '') +
+          statusClass +
           '" data-edit-id="' +
           ctx.escapeHtml(id) +
           '"><span>' +

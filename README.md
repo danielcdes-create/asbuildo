@@ -274,7 +274,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.10 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.11 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)

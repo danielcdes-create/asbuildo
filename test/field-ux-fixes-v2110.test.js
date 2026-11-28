@@ -35,29 +35,56 @@ function buildSeededStorageEntries(session) {
   return Array.from(map.entries());
 }
 
-test('focusedProWallHtml inicia todos os grupos recolhidos e marca borda de pendência em medida com restrição', () => {
+test('parede focada reserva o vermelho para coleta obrigatória ou pendência registrada', () => {
   const session = hydrateSession(PAINEL_FIXTURE);
-  const html = focusedProWallHtml({
-    session,
-    $: () => null,
-    escapeHtml: (s) => String(s ?? ''),
-    fmt: (mm) => `${mm} mm`,
-    onOpenMeasure() {},
-    onReview() {},
-  });
+  const render = () =>
+    focusedProWallHtml({
+      session,
+      $: () => null,
+      escapeHtml: (s) => String(s ?? ''),
+      fmt: (mm) => `${mm} mm`,
+      onOpenMeasure() {},
+      onReview() {},
+    });
+  const html = render();
   assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
+  assert.doesNotMatch(html, /\b(?:has-pendency|measure-pending|measure-issue-pending)\b/);
+  assert.match(html, /data-focused-wall-measure="setup_datum"/);
+
+  const prefix = 'target_p_27fa3119dec34ecaa2570d86f34b709b::';
+  const plumb = session.measures[prefix + 'plumb'];
+  session.measures[prefix + 'diagonal_a'] = { ...plumb, status: 'pending', asBuiltMm: null };
+  session.measures[prefix + 'flatness_1'] = { ...plumb, status: 'pending', asBuiltMm: null };
+  assert.doesNotMatch(render(), /\b(?:has-pendency|measure-pending|measure-issue-pending)\b/);
+
+  session.measureConflicts = {
+    plumb: { measureId: prefix + 'plumb', variants: [plumb, { ...plumb, asBuiltMm: 30 }] },
+  };
   assert.match(
-    html,
-    /class="pro-chip-edit measure-issue-pending"[^>]*data-focused-wall-measure="target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"/
+    render(),
+    /class="pro-chip-edit measure-issue-pending"[^>]*data-focused-wall-measure="[^"]+::plumb"/
+  );
+  delete session.measureConflicts.plumb;
+
+  delete session.measures[prefix + 'baseboard_height'];
+  const missingRequired = render();
+  assert.match(
+    missingRequired,
+    /class="pro-chip-edit measure-pending"[^>]*data-focused-wall-measure="[^"]+::baseboard_height"/
   );
   assert.match(
-    html,
+    missingRequired,
     /class="free-guide-section context-help has-pendency"[^>]*data-focused-wall-group="Condições e apoios do trecho"/
   );
-  assert.match(html, /data-focused-wall-measure="setup_datum"/);
+
+  session.measures[prefix + 'plumb'] = { ...plumb, status: 'recollect', needsRecollect: true };
+  assert.match(
+    render(),
+    /class="pro-chip-edit measure-pending"[^>]*data-focused-wall-measure="[^"]+::plumb"/
+  );
 });
 
-test('E2E v2.1.10: borda vermelha em pendências, grupos recolhidos, salto para setup_datum e pacote no Android', async () => {
+test('parede focada mantém o aviso técnico na revisão e permite voltar ao datum e exportar', async () => {
   const server = createAsbuildoServer();
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
@@ -102,9 +129,9 @@ test('E2E v2.1.10: borda vermelha em pendências, grupos recolhidos, salto para 
     const openGroups = await page.locator('#pro-focused-wall details[open]').count();
     assert.equal(openGroups, 0);
 
-    // Grupo Condições e apoios do trecho e Desvio de prumo exibem borda vermelha (--danger: rgb(240, 113, 120))
+    // O desaprumo registrado e os extras sem coleta não deixam a seção vermelha.
     const condGroup = page.locator('[data-focused-wall-group="Condições e apoios do trecho"]');
-    assert.equal(
+    assert.notEqual(
       await condGroup.evaluate((el) => window.getComputedStyle(el).borderTopColor),
       'rgb(240, 113, 120)'
     );
@@ -112,25 +139,19 @@ test('E2E v2.1.10: borda vermelha em pendências, grupos recolhidos, salto para 
     const plumbBtn = page.locator(
       '[data-focused-wall-measure="target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"]'
     );
-    assert.equal(
+    assert.notEqual(
       await plumbBtn.evaluate((el) => window.getComputedStyle(el).borderTopColor),
       'rgb(240, 113, 120)'
     );
-    const pendingBtn = page.locator('#pro-focused-wall .pro-chip-edit.measure-pending').first();
-    if ((await pendingBtn.count()) > 0) {
-      assert.equal(
-        await pendingBtn.evaluate((el) => window.getComputedStyle(el).borderTopColor),
-        'rgb(240, 113, 120)'
-      );
-      assert.equal(
-        await pendingBtn.evaluate((el) => window.getComputedStyle(el).color),
-        'rgb(159, 176, 199)'
-      );
-    }
+    assert.equal(await page.locator('#pro-focused-wall .pro-chip-edit.measure-pending').count(), 0);
 
     // Ir para Revisar -> Conferência -> testar clique em "Ir à medida ->" do datum
     await page.locator('[data-focused-wall-review]').click();
     await page.waitForSelector('#technical-diagnostics-review');
+    assert.match(
+      await page.locator('#technical-diagnostics-review').innerText(),
+      /Comprimento vertical efetivo do desaprumo/
+    );
     const datumBtn = page.locator(
       '#technical-diagnostics-review [role="status"] button[data-step-id="setup_datum"]'
     );

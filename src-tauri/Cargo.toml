@@ -2,7 +2,7 @@
 
 [package]
 name = "asbuildo-tauri"
-version = "2.1.10"
+version = "2.1.11"
 description = "Asbuildo — Aplicativo Nativo Desktop (.exe Windows) e Mobile (.apk Android) em Rust + Tauri v2"
 authors = ["Asbuildo Engineering"]
 edition = "2021"
