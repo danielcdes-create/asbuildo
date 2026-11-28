@@ -41,7 +41,34 @@ test('revisão mostra cobertura fotográfica legível e retorna à etapa', async
     const panel = page.locator('#photo-evidence-coverage');
     await panel.scrollIntoViewIfNeeded();
     assert.match(await panel.innerText(), /1 restrição sem foto/);
+    assert.equal(await page.locator('#photo-evidence-details').evaluate((el) => el.open), false);
+    await page.locator('#photo-evidence-toggle-summary').click();
+    assert.equal(await page.locator('#photo-evidence-details').evaluate((el) => el.open), true);
+    assert.equal(
+      await page
+        .locator('#photo-evidence-groups details[data-evidence-group="state:required"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    assert.equal(
+      await page
+        .locator('#photo-evidence-groups details[data-evidence-group="state:recommended"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    await page.locator('[data-photo-group-mode="section"]').click();
+    assert.ok(
+      (await page.locator('#photo-evidence-groups details[data-evidence-group^="sec:"]').count()) >=
+        1
+    );
+    await page.locator('[data-photo-group-mode="state"]').click();
+    await page
+      .locator('#photo-evidence-groups details[data-evidence-group="state:required"] > summary')
+      .click();
     assert.match(await panel.innerText(), /Prova necessária/);
+    await page
+      .locator('#photo-evidence-groups details[data-evidence-group="state:recommended"] > summary')
+      .click();
     await panel.getByRole('button', { name: /Largura da porta/ }).click();
     assert.equal(await page.evaluate(() => window.openedEvidenceStep), 'door');
     const overflow = await panel.evaluate((el) => el.scrollWidth > el.clientWidth + 1);

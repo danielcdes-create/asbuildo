@@ -1,0 +1,172 @@
+// @ts-check
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { createAsbuildoServer } from '../scripts/dev-server.mjs';
+import { hydrateSession } from '../js/domain/session.js';
+import { saveSessionToLibrary } from '../js/domain/sessionLibrary.js';
+import { focusedProWallHtml } from '../js/ui/focusedProWallView.js';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PAINEL_FIXTURE = JSON.parse(
+  readFileSync(join(__dirname, 'fixtures/painel-tv-suite-2304.json'), 'utf8')
+);
+
+function buildSeededStorageEntries(session) {
+  /** @type {Map<string, string>} */
+  const map = new Map();
+  const fakeStore = {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, String(v));
+    },
+    removeItem: (k) => {
+      map.delete(k);
+    },
+    get length() {
+      return map.size;
+    },
+    key: (idx) => Array.from(map.keys())[idx] ?? null,
+  };
+  saveSessionToLibrary(session, fakeStore);
+  return Array.from(map.entries());
+}
+
+test('focusedProWallHtml inicia todos os grupos recolhidos e marca borda de pendência em medida com restrição', () => {
+  const session = hydrateSession(PAINEL_FIXTURE);
+  const html = focusedProWallHtml({
+    session,
+    $: () => null,
+    escapeHtml: (s) => String(s ?? ''),
+    fmt: (mm) => `${mm} mm`,
+    onOpenMeasure() {},
+    onReview() {},
+  });
+  assert.doesNotMatch(html, /<details[^>]*\bopen\b/);
+  assert.match(
+    html,
+    /class="pro-chip-edit measure-issue-pending"[^>]*data-focused-wall-measure="target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"/
+  );
+  assert.match(
+    html,
+    /class="free-guide-section context-help has-pendency"[^>]*data-focused-wall-group="Condições e apoios do trecho"/
+  );
+  assert.match(html, /data-focused-wall-measure="setup_datum"/);
+});
+
+test('E2E v2.1.10: borda vermelha em pendências, grupos recolhidos, salto para setup_datum e pacote no Android', async () => {
+  const server = createAsbuildoServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = /** @type {import('node:net').AddressInfo} */ (server.address()).port;
+  const browser = await chromium.launch({ headless: true });
+
+  try {
+    const hydrated = hydrateSession(PAINEL_FIXTURE);
+    const seedEntries = buildSeededStorageEntries(hydrated);
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+
+    await page.addInitScript((entries) => {
+      for (const [k, v] of entries) {
+        localStorage.setItem(k, v);
+      }
+      /** @type {any} */ (window).__ANDROID_CALLS__ = [];
+      /** @type {any} */ (window).__TAURI__ = {
+        core: { invoke: async () => ({ ok: true }) },
+      };
+      /** @type {any} */ (window).__ASBUILDO_ANDROID__ = {
+        saveToDownloads: (fileName, mimeType, base64Data, share) => {
+          /** @type {any} */ (window).__ANDROID_CALLS__.push({
+            fileName,
+            mimeType,
+            size: base64Data.length,
+            share,
+          });
+          return JSON.stringify({
+            ok: true,
+            path: `Download/Asbuildo/${fileName}`,
+          });
+        },
+      };
+    }, seedEntries);
+
+    await page.goto(`http://127.0.0.1:${port}/#/room/${encodeURIComponent(hydrated.id)}/measure`, {
+      waitUntil: 'domcontentloaded',
+    });
+    await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+    await page.waitForSelector('#pro-focused-wall');
+
+    // Todos os grupos do painel recolhidos por padrão
+    const openGroups = await page.locator('#pro-focused-wall details[open]').count();
+    assert.equal(openGroups, 0);
+
+    // Grupo Condições e apoios do trecho e Desvio de prumo exibem borda vermelha (--danger: rgb(240, 113, 120))
+    const condGroup = page.locator('[data-focused-wall-group="Condições e apoios do trecho"]');
+    assert.equal(
+      await condGroup.evaluate((el) => window.getComputedStyle(el).borderTopColor),
+      'rgb(240, 113, 120)'
+    );
+    await condGroup.locator('> summary').click();
+    const plumbBtn = page.locator(
+      '[data-focused-wall-measure="target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"]'
+    );
+    assert.equal(
+      await plumbBtn.evaluate((el) => window.getComputedStyle(el).borderTopColor),
+      'rgb(240, 113, 120)'
+    );
+    const pendingBtn = page.locator('#pro-focused-wall .pro-chip-edit.measure-pending').first();
+    if ((await pendingBtn.count()) > 0) {
+      assert.equal(
+        await pendingBtn.evaluate((el) => window.getComputedStyle(el).borderTopColor),
+        'rgb(240, 113, 120)'
+      );
+      assert.equal(
+        await pendingBtn.evaluate((el) => window.getComputedStyle(el).color),
+        'rgb(159, 176, 199)'
+      );
+    }
+
+    // Ir para Revisar -> Conferência -> testar clique em "Ir à medida ->" do datum
+    await page.locator('[data-focused-wall-review]').click();
+    await page.waitForSelector('#technical-diagnostics-review');
+    const datumBtn = page.locator(
+      '#technical-diagnostics-review [role="status"] button[data-step-id="setup_datum"]'
+    );
+    assert.equal(await datumBtn.isVisible(), true);
+    await datumBtn.click();
+
+    await page.waitForSelector('#guide-step-view:not(.hidden)');
+    await page.waitForSelector('#setup-datum-fields:not(.hidden)');
+    assert.equal(await page.locator('#datum-origin-note').isVisible(), true);
+    await page.fill('#datum-origin-note', 'Canto esquerdo sobre piso acabado');
+    await page.locator('#datum-origin-note').dispatchEvent('change');
+
+    // Voltar à revisão e validar que bloqueio datum_undefined desapareceu
+    await page.locator('#btn-to-review').click();
+    await page.waitForSelector('#technical-diagnostics-review');
+    assert.equal(
+      await page
+        .locator('#technical-diagnostics-review button[data-step-id="setup_datum"]')
+        .count(),
+      0
+    );
+
+    // Exportar -> Baixar pacote do levantamento via bridge Android
+    await page.locator('#review-tab-export').click();
+    await page.locator('#btn-survey-pack').click();
+    await page.waitForFunction(() => /** @type {any} */ (window).__ANDROID_CALLS__.length === 1);
+    const calls = await page.evaluate(() => /** @type {any} */ (window).__ANDROID_CALLS__);
+    assert.equal(calls[0].mimeType, 'text/plain');
+    assert.equal(calls[0].share, true);
+    assert.match(calls[0].fileName, /^asbuildo-levantamento-Suite-v\d+\.txt$/);
+    assert.match(
+      await page.locator('#copy-msg').innerText(),
+      /Pacote salvo em Download\/Asbuildo\//
+    );
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

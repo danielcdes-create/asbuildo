@@ -8,6 +8,7 @@ import {
   resetTauriBridgeStateForTests,
   tauriCheckOtaUpdate,
   tauriDownloadAndInstallOtaApk,
+  tauriExportBlob,
   tauriNativeFetch,
   tauriPresentIllustratedReport,
 } from '../js/app/adapters/tauriNativeBridge.js';
@@ -135,6 +136,27 @@ describe('Ponte Tauri, exportação nativa, mídia isolada e limpeza total (AUD-
     });
     const androidFail = await files.downloadSessionFile(session);
     assert.deepEqual(androidFail, { ok: false, error: 'MediaStore retornou null' });
+
+    /** @type {{ fileName: string, mimeType: string, share: boolean }[]} */
+    const androidCalls = [];
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: { core: { invoke: async () => ({ ok: true }) } },
+      __ASBUILDO_ANDROID__: {
+        saveToDownloads: (fileName, mimeType, _b64, share) => {
+          androidCalls.push({ fileName, mimeType, share });
+          return JSON.stringify({ ok: true, path: `Download/Asbuildo/${fileName}` });
+        },
+      },
+    });
+    const packRes = await tauriExportBlob(
+      new Blob(['pacote'], { type: 'text/plain;charset=utf-8' }),
+      'asbuildo-levantamento-Suite-v1.txt',
+      { share: true }
+    );
+    assert.equal(packRes.ok, true);
+    assert.deepEqual(androidCalls, [
+      { fileName: 'asbuildo-levantamento-Suite-v1.txt', mimeType: 'text/plain', share: true },
+    ]);
   });
 
   it('measurementMediaAdapter.clear() invoca asbuildo_media_clear_all sem tocar em asbuildo_storage_clear (BUG-06)', async () => {

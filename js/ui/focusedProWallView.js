@@ -14,6 +14,66 @@ import {
 import { surveyProjectText } from '../domain/surveyProjectI18n.js';
 import { resolveProjectEnvelope } from '../domain/floorPlanLayout.js';
 import { generateCatalogWallElevationSvg } from '../domain/proElevationView.js';
+import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
+import { isPlumbDeviationMeasureId, resolveEffectivePlumbSpanMm } from '../domain/plumb.js';
+import { evaluateSpatialDatum } from '../domain/geometricIntelligence.js';
+
+/**
+ * Classifica se a medida tem pendência de coleta ou pendência técnica/metrológica aberta.
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, required?: boolean, resolvedRequirement?: string, dispensed?: boolean, stale?: boolean }} step
+ * @param {string} state
+ */
+function stepHasPendency(session, step, state) {
+  if (step.dispensed) return { pendingUnmeasured: false, pendingIssue: false, hasAny: false };
+  const entry = session.measures?.[step.id];
+  const isDone = collectionCountsAsDone(step, state);
+  const pendingUnmeasured =
+    !isDone &&
+    Boolean(
+      step.required ||
+      step.resolvedRequirement === 'confirm' ||
+      state === 'recollect' ||
+      state === 'partial' ||
+      step.stale ||
+      entry?.status === 'unmeasured' ||
+      entry?.measureLater ||
+      entry?.status === 'later'
+    );
+  let pendingIssue = false;
+  if (isDone) {
+    const hasConflict = Object.values(session.measureConflicts || {}).some(
+      (c) => c?.measureId === step.id
+    );
+    const rm = resolveCanonicalMeasurement(session, step.id, step);
+    const badMetro =
+      rm.statuses.metrological_status === 'requires_recollection' ||
+      rm.statuses.metrological_status === 'inconsistent' ||
+      rm.statuses.conformity_status === 'out_of_reference' ||
+      Boolean(entry?.spreadAccepted);
+    let plumbMissingContext = false;
+    if (
+      isPlumbDeviationMeasureId(step.id) &&
+      !entry?.notApplicable &&
+      entry?.status !== 'absent' &&
+      entry?.asBuiltMm != null
+    ) {
+      const hasSignedNegative =
+        typeof rm.conservative?.signedExtremeMm === 'number' && rm.conservative.signedExtremeMm < 0;
+      const missingDir =
+        (!entry.plumbDirection || entry.plumbDirection === 'unknown') && !hasSignedNegative;
+      const missingSpan =
+        resolveEffectivePlumbSpanMm(entry, { measureId: step.id, session }) == null;
+      plumbMissingContext = missingDir || missingSpan;
+    }
+    pendingIssue = hasConflict || badMetro || plumbMissingContext;
+  }
+  return {
+    pendingUnmeasured,
+    pendingIssue,
+    hasAny: pendingUnmeasured || pendingIssue,
+  };
+}
 
 /**
  * @typedef {object} FocusedProWallCtx
@@ -69,26 +129,30 @@ export function focusedProWallHtml(ctx) {
           Pendente: 'Pending',
         }[label] || label
       : label;
+  const datumState = evaluateSpatialDatum(session, project);
   const rowHtml = (step) => {
     const state = stateFor(step);
     const presentation = collectionPresentation(step, state);
     const entry = session.measures?.[step.id];
     const isDone = collectionCountsAsDone(step, state);
+    const pendency = stepHasPendency(session, step, state);
     const value =
       presentation.kind === 'ok' && Number.isFinite(entry?.asBuiltMm)
         ? fmt(entry.asBuiltMm)
         : presentation.kind === 'ok' && entry?.pointFunction
           ? copy('OK · função registrada', 'OK · function recorded')
           : translateStatus(presentation.label);
-    const pendingClass =
-      isDone || step.dispensed
-        ? ''
-        : step.required || step.resolvedRequirement === 'confirm'
-          ? ' measure-pending'
+    const pendingClass = pendency.pendingUnmeasured
+      ? ' measure-pending'
+      : pendency.pendingIssue
+        ? ' measure-issue-pending'
+        : isDone || step.dispensed
+          ? ''
           : presentation.kind === 'bonus'
             ? ' measure-bonus'
             : ' measure-recommended';
-    return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}" data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
+    const pendencyAttr = pendency.hasAny ? ' data-has-pendency="1"' : '';
+    return `<button type="button" class="pro-chip-edit${pendingClass}" data-collection-tier="${escapeHtml(step.collectionTier || (step.required ? 'required' : 'recommended'))}"${pendencyAttr} data-focused-wall-measure="${escapeHtml(step.id)}"><span>${escapeHtml(step.title)}</span><strong>${escapeHtml(value)}</strong></button>`;
   };
   const field = (step) => step.id.split('::')[1] || '';
   const elecCount = effectiveElectricalCount(project);
@@ -102,10 +166,14 @@ export function focusedProWallHtml(ctx) {
       ? `${reqDoneInGroup}/${reqInGroup.length} ${copy('obrig.', 'req.')}${count > reqDoneInGroup ? ` · +${count - reqDoneInGroup} ${copy('extra', 'extra')}` : ''}`
       : `${count} ${copy(count === 1 ? 'confirmada' : 'confirmadas', 'confirmed')}`;
   };
-  const renderStandardGroup = (label, matches, open) => {
+  const groupHasPendency = (fields) =>
+    fields.some((step) => stepHasPendency(session, step, stateFor(step)).hasAny);
+  const datumChipHtml = `<button type="button" class="pro-chip-edit${datumState.datumRegistered ? '' : ' measure-recommended'}" data-collection-tier="recommended" data-focused-wall-measure="setup_datum"><span>${escapeHtml(copy('Referência geométrica (datum de origem)', 'Geometric reference (spatial datum)'))}</span><strong>${escapeHtml(datumState.datumRegistered ? 'OK' : copy('Recomendável', 'Recommended'))}</strong></button>`;
+  const renderStandardGroup = (label, matches, open, extraHtml = '') => {
     const fields = steps.filter((step) => matches(field(step)));
     if (!fields.length) return '';
-    return `<details class="free-guide-section context-help" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${escapeHtml(label)} <span class="free-guide-section-count">(${escapeHtml(groupCounterText(fields))})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}</div></details>`;
+    const pendClass = groupHasPendency(fields) ? ' has-pendency' : '';
+    return `<details class="free-guide-section context-help${pendClass}" data-focused-wall-group="${escapeHtml(label)}"${open ? ' open' : ''}><summary>${escapeHtml(label)} <span class="free-guide-section-count">(${escapeHtml(groupCounterText(fields))})</span></summary><div class="pro-measure-fields">${fields.map(rowHtml).join('')}${extraHtml}</div></details>`;
   };
   const elecFields = steps.filter((step) => /^electrical_/.test(field(step)));
   const elecLabel = copy(
@@ -115,28 +183,30 @@ export function focusedProWallHtml(ctx) {
   const elecCounter = elecFields.length
     ? groupCounterText(elecFields)
     : copy('0 pontos', '0 points');
+  const elecPendClass = groupHasPendency(elecFields) ? ' has-pendency' : '';
   const elecControls = `<div class="preset-chip-grid"><button type="button" class="secondary preset-chip-btn" data-focused-wall-count="electrical" data-focused-wall-delta="1">${elecCount === 0 ? copy('+ Ponto elétrico', '+ Electrical point') : copy('+ Mais 1 ponto elétrico', '+ Add electrical point')}</button>${elecCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="electrical" data-focused-wall-delta="-1">${copy('− Remover último', '− Remove last')} (${elecCount})</button>` : ''}</div>`;
-  const elecGroupHtml = `<details class="free-guide-section context-help" data-focused-wall-group="electrical"${elecCount > 0 ? ' open' : ''}><summary>${escapeHtml(elecLabel)} <span class="free-guide-section-count">(${escapeHtml(elecCounter)})</span></summary>${elecControls}${elecFields.length ? `<div class="pro-measure-fields">${elecFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Se houver tomada, antena/TV, rede ou passa-cabos nesta parede, adicione 1 ou mais pontos para coletar X (esquerda → centro) e Y (chão → centro).', 'If there are outlets, TV/coax, data or cable pass-throughs on this wall, add 1 or more points to record X (left → center) and Y (floor → center).')}</p>`}</details>`;
+  const elecGroupHtml = `<details class="free-guide-section context-help${elecPendClass}" data-focused-wall-group="electrical"><summary>${escapeHtml(elecLabel)} <span class="free-guide-section-count">(${escapeHtml(elecCounter)})</span></summary>${elecControls}${elecFields.length ? `<div class="pro-measure-fields">${elecFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Se houver tomada, antena/TV, rede ou passa-cabos nesta parede, adicione 1 ou mais pontos para coletar X (esquerda → centro) e Y (chão → centro).', 'If there are outlets, TV/coax, data or cable pass-throughs on this wall, add 1 or more points to record X (left → center) and Y (floor → center).')}</p>`}</details>`;
 
   const obsFields = steps.filter((step) => /^(opening|obstacle)_/.test(field(step)));
   const obsLabel = copy('Portas, janelas e obstáculos', 'Doors, windows and obstacles');
-  const totalObsItems = project.obstacleCount + project.openingCount;
   const obsCounter = obsFields.length
     ? groupCounterText(obsFields)
     : copy('0 cadastrados', '0 added');
+  const obsPendClass = groupHasPendency(obsFields) ? ' has-pendency' : '';
   const obsControls = `<div class="preset-chip-grid"><button type="button" class="secondary preset-chip-btn" data-focused-wall-count="obstacle" data-focused-wall-delta="1">${copy('+ Obstáculo', '+ Obstacle')}</button>${project.obstacleCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="obstacle" data-focused-wall-delta="-1">${copy('− Obstáculo', '− Obstacle')} (${project.obstacleCount})</button>` : ''}<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="opening" data-focused-wall-delta="1">${copy('+ Porta / janela', '+ Door / window')}</button>${project.openingCount > 0 ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-count="opening" data-focused-wall-delta="-1">${copy('− Porta / janela', '− Door / window')} (${project.openingCount})</button>` : ''}</div>`;
-  const obsGroupHtml = `<details class="free-guide-section context-help" data-focused-wall-group="obstacles"${totalObsItems > 0 ? ' open' : ''}><summary>${escapeHtml(obsLabel)} <span class="free-guide-section-count">(${escapeHtml(obsCounter)})</span></summary>${obsControls}${obsFields.length ? `<div class="pro-measure-fields">${obsFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Use + Obstáculo para split/AC, pilar, viga, caixa de passagem, tubulação ou arandela (coleta X, Y, largura, altura da peça e avanço Z).', 'Use + Obstacle for AC units, columns, beams, junction boxes, pipes or sconces (records X, Y, width, height and projection Z).')}</p>`}</details>`;
+  const obsGroupHtml = `<details class="free-guide-section context-help${obsPendClass}" data-focused-wall-group="obstacles"><summary>${escapeHtml(obsLabel)} <span class="free-guide-section-count">(${escapeHtml(obsCounter)})</span></summary>${obsControls}${obsFields.length ? `<div class="pro-measure-fields">${obsFields.map(rowHtml).join('')}</div>` : `<p class="help-rule">${copy('Use + Obstáculo para split/AC, pilar, viga, caixa de passagem, tubulação ou arandela (coleta X, Y, largura, altura da peça e avanço Z).', 'Use + Obstacle for AC units, columns, beams, junction boxes, pipes or sconces (records X, Y, width, height and projection Z).')}</p>`}</details>`;
 
   const groups = [
     renderStandardGroup(
       copy('Dimensões do trecho', 'Wall dimensions'),
       (key) => /^(width|height)_/.test(key),
-      true
+      false
     ),
     renderStandardGroup(
       copy('Condições e apoios do trecho', 'Conditions and supports'),
       (key) => !/^(width|height|flatness|back_depth|opening|obstacle|electrical)_/.test(key),
-      true
+      false,
+      datumChipHtml
     ),
     elecGroupHtml,
     obsGroupHtml,
@@ -159,7 +229,7 @@ export function focusedProWallHtml(ctx) {
           `${requiredDone.length} de ${requiredSteps.length} obrigatórias concluídas${extraDone > 0 ? ` · +${extraDone} recomendadas/bônus` : ''} (${done.length} ${done.length === 1 ? 'medida confirmada' : 'medidas confirmadas'} neste projeto)`,
           `${requiredDone.length} of ${requiredSteps.length} required completed${extraDone > 0 ? ` · +${extraDone} recommended/bonus` : ''} (${done.length} ${done.length === 1 ? 'confirmed measurement' : 'confirmed measurements'} in this project)`
         );
-  const presetsHtml = `<details class="free-guide-section context-help focused-wall-presets" data-focused-wall-group="presets"${confirmCount > 0 ? ' open' : ''}><summary>${copy('Tipo de intervenção (atalhos rápidos)', 'Intervention type (quick presets)')}</summary><p class="help-rule">${copy('Ajusta automaticamente o que é Obrigatório, Recomendável ou Bônus sem apagar nenhuma leitura já feita.', 'Automatically adjusts Required, Recommended and Bonus checks without erasing any recorded reading.')}</p><div class="preset-chip-grid">${INTERVENTION_PRESETS.map((preset) => `<button type="button" class="secondary preset-chip-btn" data-focused-wall-preset="${escapeHtml(preset.id)}">${escapeHtml(tr(preset.label))}</button>`).join('')}${ctx.onOpenScope ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-open-scope>${copy('Ajuste fino em 1 · Escopo', 'Fine-tune in 1 · Scope')}</button>` : ''}</div></details>`;
+  const presetsHtml = `<details class="free-guide-section context-help focused-wall-presets" data-focused-wall-group="presets"><summary>${copy('Tipo de intervenção (atalhos rápidos)', 'Intervention type (quick presets)')}</summary><p class="help-rule">${copy('Ajusta automaticamente o que é Obrigatório, Recomendável ou Bônus sem apagar nenhuma leitura já feita.', 'Automatically adjusts Required, Recommended and Bonus checks without erasing any recorded reading.')}</p><div class="preset-chip-grid">${INTERVENTION_PRESETS.map((preset) => `<button type="button" class="secondary preset-chip-btn" data-focused-wall-preset="${escapeHtml(preset.id)}">${escapeHtml(tr(preset.label))}</button>`).join('')}${ctx.onOpenScope ? `<button type="button" class="secondary preset-chip-btn" data-focused-wall-open-scope>${copy('Ajuste fino em 1 · Escopo', 'Fine-tune in 1 · Scope')}</button>` : ''}</div></details>`;
   const envelope = resolveProjectEnvelope(session);
   const frontElements = listFocusedProjectFrontElements(session);
   const front =

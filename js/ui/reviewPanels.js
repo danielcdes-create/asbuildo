@@ -92,11 +92,22 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
         )
       : uiText('NÃO APTO PARA FABRICAÇÃO', 'NOT READY FOR FABRICATION', loc);
 
+  const wasSameSession = host.dataset.sessionId === session.id;
+  const wasFindingsOpen =
+    wasSameSession &&
+    Boolean(
+      /** @type {HTMLDetailsElement|null} */ (host.querySelector('details.diag-findings-details'))
+        ?.open
+    );
+  host.dataset.sessionId = session.id;
+
   const blockerItems = readiness.blockers
     .map((b) => {
       const actionBtn = b.stepId
         ? ` <button type="button" class="secondary btn-compact diag-jump-btn" data-step-id="${esc(b.stepId)}">${esc(uiText('Ir à medida →', 'Open measure →', loc))}</button>`
-        : '';
+        : b.intakeField
+          ? ` <button type="button" class="secondary btn-compact diag-jump-btn" data-intake-id="${esc(b.intakeField)}">${esc(uiText('Ir ao escopo →', 'Open scope →', loc))}</button>`
+          : '';
       return `<li>${esc(b.message)}${actionBtn}</li>`;
     })
     .join('');
@@ -160,7 +171,7 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
     </div>
     ${envSummaryHtml}
     ${aiBlock}
-    <details open>
+    <details class="diag-findings-details"${wasFindingsOpen ? ' open' : ''}>
       <summary style="cursor:pointer;font-weight:600;font-size:0.92rem">${esc(uiText(`Achados e recomendações técnicas (${diag.findings.length})`, `Technical findings & recommendations (${diag.findings.length})`, loc))}</summary>
       ${findingsHtml}
     </details>

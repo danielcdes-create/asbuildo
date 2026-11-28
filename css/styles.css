@@ -2189,7 +2189,62 @@ body.sun-mode .pro-chip-edit {
 
 .photo-evidence-coverage { margin: 0.75rem 0; }
 .photo-evidence-coverage h3 { margin: 0; }
+.photo-evidence-details {
+  margin-top: 0.55rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.35rem;
+}
+.photo-evidence-toggle-summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  min-height: 44px;
+  display: list-item;
+  align-content: center;
+  color: var(--text);
+}
+.photo-evidence-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.5rem 0 0.35rem;
+}
+.photo-evidence-toolbar button {
+  margin: 0;
+  min-height: 40px;
+}
+.photo-evidence-toolbar button.is-active {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--btn-primary-fg);
+}
+.photo-evidence-groups {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.35rem;
+}
+.photo-evidence-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 0.65rem;
+  margin: 0;
+  background: transparent;
+}
+.photo-evidence-group > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.55rem 0;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.photo-evidence-group[open] {
+  padding-bottom: 0.65rem;
+}
+.photo-evidence-group.has-pendency {
+  border-color: var(--danger);
+}
 .photo-evidence-list { list-style: none; margin: 0.65rem 0 0; padding: 0; display: grid; gap: 0.45rem; }
+.photo-evidence-groups .photo-evidence-list { margin-top: 0.35rem; }
 .photo-evidence-list button { width: 100%; display: grid; grid-template-columns: minmax(7rem, auto) 1fr; gap: 0.65rem; align-items: start; text-align: left; padding: 0.65rem; background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
 .photo-evidence-list button > span:last-child { min-width: 0; display: grid; gap: 0.2rem; }
 .photo-evidence-list small { color: var(--muted); white-space: normal; overflow-wrap: anywhere; }
@@ -6525,11 +6580,22 @@ body.sun-mode .drawing-color-legend li span {
   --drawing-chip: var(--drawing-sun);
 }
 
-/* Submedidas ainda pendentes, no contexto da parede ou do elemento (F-11: neutro cinza-azulado, não vermelho de erro). */
+/* Submedidas ainda pendentes, no contexto da parede ou do elemento (F-11: texto neutro cinza-azulado; borda vermelha quando houver pendência). */
 .pro-chip-edit.measure-pending,
 .sink-fields button.measure-pending {
   color: var(--status-pending-fg);
-  border-color: var(--border);
+  border-style: solid;
+  border-color: var(--danger);
+}
+
+.pro-chip-edit.measure-issue-pending {
+  border-style: solid;
+  border-color: var(--danger);
+}
+
+#panel-guide .free-guide-section.has-pendency,
+#pro-guide-view .pro-detail-card.has-pendency {
+  border-color: var(--danger);
 }
 
 /* Pendências ainda não medidas: cor neutra consistente (--status-pending-fg).

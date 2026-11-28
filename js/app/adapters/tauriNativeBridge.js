@@ -492,14 +492,14 @@ export async function tauriNativeFetch(input, init = {}) {
  */
 export async function tauriExportBlob(blob, fileName, opts = {}) {
   const b64 = await blobToRawBase64(blob);
+  const cleanMime =
+    String(blob.type || 'application/octet-stream')
+      .split(';')[0]
+      .trim()
+      .toLowerCase() || 'application/octet-stream';
   const android = getAndroidBridge();
   if (android && typeof android.saveToDownloads === 'function') {
-    const raw = android.saveToDownloads(
-      fileName,
-      blob.type || 'application/octet-stream',
-      b64,
-      Boolean(opts.share)
-    );
+    const raw = android.saveToDownloads(fileName, cleanMime, b64, Boolean(opts.share));
     try {
       return JSON.parse(raw);
     } catch {

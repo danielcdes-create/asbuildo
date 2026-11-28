@@ -236,6 +236,10 @@ const STATIC_STRINGS = {
     'en-US':
       'Checks whether restrictions and important steps have linked views. This is an evidence review: photos and visual dimensions do not validate or replace the three field readings. Select a row to return to that step.',
   },
+  'photoEvidence.toolbarLabel': {
+    'pt-BR': 'Agrupamento da cobertura fotográfica',
+    'en-US': 'Photo coverage grouping',
+  },
   'table.interference.type': { 'pt-BR': 'Tipo', 'en-US': 'Type' },
   'table.interference.wall': { 'pt-BR': 'Parede', 'en-US': 'Wall' },
   'table.interference.asBuilt': { 'pt-BR': 'As-built', 'en-US': 'As-built' },

@@ -25,6 +25,8 @@ import {
   persistCurrentStepFromIndex,
   restoreStepIndexFromSession,
   measureProgressForSession,
+  resolveAuxiliaryGuideStep,
+  resolveActiveGuideStep,
 } from '../sessionHelpers.js';
 
 /**
@@ -40,7 +42,11 @@ export function createGuideMeasuresController(store, deps) {
   function restoreStepIndex() {
     const state = store.getState();
     const r = restoreStepIndexFromSession(state.session, state.stepIndex);
-    const ids = new Set(stepsForSession(r.session).map((step) => step.id));
+    const all = stepsForSession(r.session);
+    const ids = new Set(all.map((step) => step.id));
+    if (r.session.currentStepId && resolveAuxiliaryGuideStep(r.session.currentStepId)) {
+      ids.add(r.session.currentStepId);
+    }
     const queue = state.proActiveCreationQueue;
     const clearQueue = Boolean(
       queue && (queue[0] !== r.session.currentStepId || queue.some((id) => !ids.has(id)))
@@ -96,7 +102,7 @@ export function createGuideMeasuresController(store, deps) {
 
   function onMarkAbsent() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: false };
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
@@ -129,7 +135,7 @@ export function createGuideMeasuresController(store, deps) {
 
   function onClearAbsent() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: false };
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
@@ -147,7 +153,7 @@ export function createGuideMeasuresController(store, deps) {
 
   function onSaveMeasure() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
@@ -288,7 +294,7 @@ export function createGuideMeasuresController(store, deps) {
    */
   function onAcceptSpread() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: false, reason: 'not_measure' };
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== state.session.id || owner.measureId !== step.id))
@@ -362,7 +368,8 @@ export function createGuideMeasuresController(store, deps) {
     if (!stepId || !canContinueSurvey(state.session)) return { ok: false };
     const all = stepsForSession(state.session);
     const idx = all.findIndex((s) => s.id === stepId);
-    if (idx < 0) return { ok: false };
+    const auxStep = idx < 0 ? resolveAuxiliaryGuideStep(stepId) : null;
+    if (idx < 0 && !auxStep) return { ok: false };
     const session = {
       ...setCurrentStepId(state.session, stepId),
       stage: 'guided_measure',
@@ -380,7 +387,7 @@ export function createGuideMeasuresController(store, deps) {
     };
     store.setState({
       session,
-      stepIndex: idx,
+      stepIndex: idx >= 0 ? idx : 0,
       guideListSubview: 'form',
       proPendingAction: null,
       proActiveCreationQueue: queue?.[0] === stepId ? queue : null,
@@ -390,7 +397,7 @@ export function createGuideMeasuresController(store, deps) {
       store.setState(previous);
       return { ok: false, stepIndex: previous.stepIndex, reason: 'storage_failed' };
     }
-    return { ok: true, stepIndex: idx };
+    return { ok: true, stepIndex: idx >= 0 ? idx : 0, auxiliary: Boolean(auxStep) };
   }
 
   function flushCompleteUnsavedMeasure() {
@@ -402,7 +409,7 @@ export function createGuideMeasuresController(store, deps) {
     ) {
       return { ok: true, skipped: true };
     }
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return { ok: true, skipped: true };
     const r1 = String(/** @type {HTMLInputElement|null} */ ($('r1'))?.value || '').trim();
     const r2 = String(/** @type {HTMLInputElement|null} */ ($('r2'))?.value || '').trim();

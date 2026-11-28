@@ -215,7 +215,7 @@ const TOPICS = [
     paragraphs: [
       'A tela Revisar está em quatro grupos: Conferência, Desenhos, Medidas e Exportar. Só o grupo aberto é o conteúdo principal; os outros continuam a um toque, sem varrer a página inteira.',
       'Conferência começa pelas pendências e pelo checklist do que falta. Toque em um item para voltar ao ponto correspondente no guia. A completude de ofício mostra informações necessárias para planejar, como origem, estado da obra e evidências vinculadas. **Falta** (vermelho) é só o obrigatório. No catálogo do cômodo, **Atenção** (amarelo) é recomendável. Em parede ou nicho, o recomendável vazio — diagonais de esquadro e a terceira estação de amostragem — aparece como **Recomendável**.',
-      'Cobertura fotográfica separa restrições sem prova, vistas recomendadas e etapas já cobertas. Toque numa linha para retornar diretamente à coleta. Fotos novas recebem o nome da etapa como legenda, facilitando a conferência e a exportação. Essa cobertura organiza evidências; ela não valida a medida nem substitui as três leituras.',
+      'Cobertura fotográfica abre recolhida por padrão, permite agrupar por estado ou por grupo do levantamento e separa restrições sem prova, vistas recomendadas e etapas já cobertas. Toque numa linha para retornar diretamente à coleta. Fotos novas recebem o nome da etapa como legenda, facilitando a conferência e a exportação. Essa cobertura organiza evidências; ela não valida a medida nem substitui as três leituras.',
       'Em Medidas, a tabela compara projeto, as-built, diferença, três leituras, dispersão, seguro, instrumento e status. A auditoria procura inconsistências e corrige somente casos seguros; avisos continuam visíveis para sua decisão.',
       'Confira também elementos, interferências, esquadro dos vãos, desnível do piso, prumo da parede e inclinação do teto. O resíduo da grade é o afastamento ao plano calculado e não substitui o pico a pico cru nem o prumo. O grau A, B, C ou D só aparece quando a incerteza combinada do modelo nomeado foi avaliada; confiança da IA de escopo não dá esse grau. “Nova versão do levantamento” preserva o histórico e abre uma revisão identificada para uma nova visita.',
     ],
@@ -236,7 +236,7 @@ const TOPICS = [
     paragraphs: [
       '“Relatório ilustrado (PDF)” monta uma versão para leitura, com opções de fotos, planta, lista de corte, fichas de instalação e assinatura informal. O navegador abre a impressão; escolha “Salvar como PDF”. A assinatura visual não é uma assinatura digital certificada.',
       'Em Exportação avançada, “Relatório legível” gera texto para pessoas, CSV abre em planilhas, CAD/BIM texto e JSON fornecem dados técnicos, e DXF R12 gera a planta em LINE (mm) mais a lista TEXT de cotas. “Copiar exportação” leva o texto para a área de transferência.',
-      '“Baixar pacote do levantamento” reúne arquivos de entrega. “Exportar PNG” dentro do editor salva a imagem visível. O arquivo de sessão serve para continuar o trabalho depois; ele é diferente dos formatos de relatório e CAD/BIM.',
+      '“Baixar pacote do levantamento” reúne arquivos de entrega e, no celular/Android, salva em Downloads abrindo o compartilhamento. “Exportar PNG” dentro do editor salva a imagem visível. O arquivo de sessão serve para continuar o trabalho depois; ele é diferente dos formatos de relatório e CAD/BIM.',
     ],
   },
   {

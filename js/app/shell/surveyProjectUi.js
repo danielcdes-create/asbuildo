@@ -28,6 +28,7 @@ import {
 } from '../../domain/interventionChecklist.js';
 import { stepsForSession } from '../sessionHelpers.js';
 import { infoTipPair } from '../../ui/infoTips.js';
+import { applySurveyDocument, patchSurveyDocument } from '../../domain/surveyDocument.js';
 
 function interventionPanel(project, tr, esc, measures = null) {
   if (project.kind !== 'wall' && project.kind !== 'niche') return '';
@@ -341,6 +342,8 @@ export function createSurveyProjectUi(api) {
           : ''
       }
       ${interventionPanel(p, tr, esc, session.measures)}
+      <label for="survey-project-datum-origin">${tr('Origem física / datum de referência')}</label>
+      <input type="text" id="survey-project-datum-origin" maxlength="120" value="${esc(applySurveyDocument(session).datum.originNote || '')}" placeholder="${tr('Ex.: canto inferior esquerdo sobre piso acabado')}" />
       <label for="survey-project-notes">${tr('Limites, referências e decisões do projeto')}</label>
       <textarea id="survey-project-notes" rows="3" maxlength="4000" placeholder="${tr('Ex.: trecho entre pilar e porta; origem no piso acabado / limite esquerdo. Identifique obstáculos, manutenção e dimensões PREVISTAS.')}">${esc(p.notes)}</textarea>
       ${['curtain', 'blind'].includes(p.kind) ? `<label class="survey-project-check"><input id="survey-project-installation" type="checkbox" ${p.installationVerified ? 'checked' : ''} />${tr(' Conferi e registrei fixação, interferências, comando/energia e manutenção.')}</label>` : ''}
@@ -539,6 +542,47 @@ export function createSurveyProjectUi(api) {
           };
         }
       }
+    }
+    const datumOriginEl = /** @type {HTMLInputElement|null} */ ($('survey-project-datum-origin'));
+    if (datumOriginEl) {
+      let datumTimer = null;
+      const flushDatum = () => {
+        if (!datumTimer) return;
+        clearTimeout(datumTimer);
+        datumTimer = null;
+        api.refreshStorageQuotaBanners();
+        api.renderLibraryPanel();
+        void api.library?.syncOnlineNow?.({ includePhoto: false });
+      };
+      datumOriginEl.onchange = () => {
+        const hadPending = Boolean(datumTimer);
+        flushDatum();
+        if (!hadPending) {
+          commit(
+            patchSurveyDocument(getSession(), { datum: { originNote: datumOriginEl.value } }),
+            datumOriginEl.id
+          );
+        }
+      };
+      datumOriginEl.onblur = () => {
+        flushDatum();
+      };
+      datumOriginEl.oninput = () => {
+        commit(
+          patchSurveyDocument(getSession(), { datum: { originNote: datumOriginEl.value } }),
+          datumOriginEl.id,
+          false,
+          { online: false, lightweight: true }
+        );
+        if (datumTimer) clearTimeout(datumTimer);
+        datumTimer = setTimeout(() => {
+          datumTimer = null;
+          api.refreshStorageQuotaBanners();
+          api.renderLibraryPanel();
+          void api.library?.syncOnlineNow?.({ includePhoto: false });
+        }, 250);
+        /** @type {any} */ (datumTimer)?.unref?.();
+      };
     }
     $('survey-project-reviewed')?.addEventListener('click', () =>
       patch({ reviewedShared: sharedMeasurementSignature(getSession()) }, 'survey-project-reviewed')

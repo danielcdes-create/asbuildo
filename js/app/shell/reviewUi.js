@@ -326,24 +326,90 @@ export function createReviewUi(api) {
     api.updateAppChrome?.();
   }
 
+  let surveyPackBusy = false;
   async function onSurveyPackDom() {
-    const session = api.syncEnsure();
-    const text = buildSurveyPackText(session, measureStepsForSession(session));
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const fileName = `asbuildo-levantamento-${session.roomName || session.id}-v${session.surveyRevision || 1}.txt`;
-    if (isTauriNativeRuntime()) {
-      return await tauriExportBlob(blob, fileName).catch((e) => ({
-        ok: false,
-        error: e instanceof Error ? e.message : String(e),
-      }));
+    if (surveyPackBusy) return { ok: false, busy: true };
+    surveyPackBusy = true;
+    const btn = /** @type {HTMLButtonElement|null} */ ($('btn-survey-pack'));
+    const copyMsg = $('copy-msg');
+    if (btn) {
+      btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
     }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = fileName;
-    a.click();
-    const revokeTimer = setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    /** @type {any} */ (revokeTimer)?.unref?.();
-    return { ok: true };
+    try {
+      const session = api.syncEnsure();
+      const text = buildSurveyPackText(session, measureStepsForSession(session));
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const rawRoom =
+        String(session.roomName || session.id || 'levantamento')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^\w\-]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 40) || 'levantamento';
+      const fileName = `asbuildo-levantamento-${rawRoom}-v${session.surveyRevision || 1}.txt`;
+      if (isTauriNativeRuntime()) {
+        const res = await tauriExportBlob(blob, fileName, { share: true }).catch((e) => ({
+          ok: false,
+          error: e instanceof Error ? e.message : String(e),
+        }));
+        if (copyMsg) {
+          if (res && 'cancelled' in res && res.cancelled) {
+            copyMsg.textContent = '';
+          } else if (!res?.ok) {
+            copyMsg.style.color = 'var(--danger)';
+            copyMsg.textContent =
+              res?.error ||
+              uiText(
+                'Não foi possível salvar o pacote do levantamento.',
+                'Could not save the survey package.',
+                loc()
+              );
+          } else {
+            const savedPath = 'path' in res && res.path ? res.path : fileName;
+            copyMsg.style.color = 'var(--ok)';
+            copyMsg.textContent = uiText(
+              `Pacote salvo em ${savedPath}`,
+              `Package saved to ${savedPath}`,
+              loc()
+            );
+          }
+        }
+        return res;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.rel = 'noopener';
+      document.body?.appendChild?.(a);
+      a.click();
+      a.remove?.();
+      if (copyMsg) {
+        copyMsg.style.color = 'var(--ok)';
+        copyMsg.textContent = uiText(
+          `Pacote baixado: ${fileName}`,
+          `Package downloaded: ${fileName}`,
+          loc()
+        );
+      }
+      const revokeTimer = setTimeout(() => URL.revokeObjectURL(url), 4000);
+      /** @type {any} */ (revokeTimer)?.unref?.();
+      return { ok: true, fileName };
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      if (copyMsg) {
+        copyMsg.style.color = 'var(--danger)';
+        copyMsg.textContent = error;
+      }
+      return { ok: false, error };
+    } finally {
+      surveyPackBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+      }
+    }
   }
 
   function buildExportText() {
@@ -992,6 +1058,12 @@ export function createReviewUi(api) {
         btn.addEventListener('click', () => {
           const stepId = btn.getAttribute('data-step-id') || '';
           if (stepId) openGuideAtStepId(stepId);
+        });
+      });
+      diagPanel.querySelectorAll('[data-intake-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const intakeId = btn.getAttribute('data-intake-id') || '';
+          if (intakeId) api.openIntakeField?.(intakeId);
         });
       });
       const approveBtn = diagPanel.querySelector('[data-action="approve-fabrication"]');

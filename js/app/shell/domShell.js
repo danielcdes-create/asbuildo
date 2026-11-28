@@ -1459,6 +1459,7 @@ export function createDomShell(ctx) {
     $('btn-save-unmeasured')?.addEventListener('click', () => api.onNaReasonDom?.('inaccessible'));
     for (const id of ['datum-origin-note', 'datum-level-label', 'datum-level-mm']) {
       $(id)?.addEventListener('input', () => api.queueNoteAutosave?.());
+      $(id)?.addEventListener('change', () => api.onSaveNoteDom?.());
     }
     $('measure-trade-extras')?.addEventListener('change', () => api.onTradeExtraChangeDom?.());
     $('btn-add-step-photo')?.addEventListener('click', () => {

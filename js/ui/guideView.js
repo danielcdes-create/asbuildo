@@ -1,3 +1,4 @@
+import { GUIDE_STEPS } from '../domain/guide.js';
 import { drawingLegendHtml } from './drawingLegend.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair, setInfoTipContent } from './infoTips.js';
@@ -158,15 +159,23 @@ export function renderGuideStage(ctx) {
   }
   ctx.ensureSettings();
   ctx.ensureScope();
-  session = ctx.clampCurrentStepId(session, ctx.steps());
   const s = session.settings;
   const all = ctx.steps();
+  const auxRaw =
+    session.currentStepId &&
+    !all.some((st) => st.id === session.currentStepId) &&
+    (session.currentStepId === 'setup_datum' || session.currentStepId === 'setup_photos')
+      ? GUIDE_STEPS.find((st) => st.id === session.currentStepId) || null
+      : null;
+  if (!auxRaw) {
+    session = ctx.clampCurrentStepId(session, all);
+  }
   if (stepIndex >= all.length) stepIndex = Math.max(0, all.length - 1);
-  if (session.currentStepId) {
+  if (!auxRaw && session.currentStepId) {
     const idx = all.findIndex((st) => st.id === session.currentStepId);
     if (idx >= 0) stepIndex = idx;
   }
-  const stepRaw = all[stepIndex];
+  const stepRaw = auxRaw || all[stepIndex];
   if (!stepRaw) return { session, stepIndex };
   const step = localizeGuideStep(stepRaw, s.locale);
   // Publish the canonical step before any callback derives labels or outcomes from the store.
@@ -760,12 +769,12 @@ export function renderGuideStage(ctx) {
   if (glossGuide) glossGuide.innerHTML = '';
 
   const prevBtn = /** @type {HTMLButtonElement|null} */ ($('btn-prev'));
-  if (prevBtn) prevBtn.disabled = stepIndex === 0;
+  if (prevBtn) prevBtn.disabled = Boolean(auxRaw) || stepIndex === 0;
   const nextBtn = $('btn-next');
   // "Ir à revisão" é destino (aba 3), não o rótulo de "próximo" — botão separado.
   if (nextBtn) {
     nextBtn.textContent = t('guide.nextStep', s.locale);
-    nextBtn.disabled = stepIndex >= all.length - 1;
+    nextBtn.disabled = Boolean(auxRaw) || stepIndex >= all.length - 1;
   }
 
   const nav = $('step-nav');

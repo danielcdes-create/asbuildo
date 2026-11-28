@@ -76,6 +76,10 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     // 1. Painel de Diagnóstico Técnico e Portão de Fabricação visível na aba Conferência
     const diagPanel = page.locator('#technical-diagnostics-review');
     await diagPanel.waitFor({ state: 'visible', timeout: 10000 });
+    const findingsDetails = diagPanel.locator('details.diag-findings-details');
+    assert.equal(await findingsDetails.evaluate((el) => el.open), false);
+    await findingsDetails.locator('> summary').click();
+    assert.equal(await findingsDetails.evaluate((el) => el.open), true);
     const diagText = await diagPanel.innerText();
     assert.match(diagText, /NÃO APTO PARA FABRICAÇÃO/i);
     assert.match(diagText, /Desaprumo acentuado/i);

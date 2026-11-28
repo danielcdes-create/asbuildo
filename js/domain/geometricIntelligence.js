@@ -1635,7 +1635,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const envelopes = evaluateGeometricEnvelopes(session, project);
   const ev = evaluateSession(session || {});
 
-  /** @type {Array<{ code: string, category: string, message: string, stepId: string|null }>} */
+  /** @type {Array<{ code: string, category: string, message: string, stepId: string|null, intakeField?: string|null }>} */
   const blockers = [];
 
   // 1. Medições obrigatórias ausentes
@@ -1667,6 +1667,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
         category: 'scope',
         message: `Definição da intervenção incompleta: ${interv.scopeQuestion}`,
         stepId: null,
+        intakeField: 'lev-placement',
       });
     }
   }
@@ -1762,6 +1763,7 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
       category: 'site_condition',
       message: 'Acabamentos ou piso final pendentes na obra com impacto dimensional direto.',
       stepId: null,
+      intakeField: 'work-floor',
     });
   }
 
@@ -1769,11 +1771,19 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   const hasDefinedZones = Array.isArray(session?.planningZones) && session.planningZones.length > 0;
   if (envelopes.applicable && envelopes.reconstructedGeometric.status !== 'determined') {
     const diagStep = resolvedList.find((r) => /diagonal_a$/.test(r.measurementId));
+    const flatStep = resolvedList.find((r) => /(?:^|::|_)flatness_1$/.test(r.measurementId));
+    const corr = correlateWidthsHeightsAndDiagonals(session, project);
+    const envTargetStepId =
+      (!corr.diagonals?.measured && diagStep?.measurementId) ||
+      (plumb.primary && plumb.primary.effectiveHeightMm == null && plumb.primary.measureId) ||
+      (!flatness.evaluated && flatStep?.measurementId) ||
+      diagStep?.measurementId ||
+      null;
     blockers.push({
       code: 'envelope_geometry_insufficient',
       category: 'envelope',
       message: `Geometria insuficiente para validar o envelope retangular de fabricação (${envelopes.reconstructedGeometric.missingForReconstruction.join('; ')}).`,
-      stepId: diagStep?.measurementId || null,
+      stepId: envTargetStepId,
     });
   }
   if (!hasDefinedZones && envelopes.conservativeDesign?.status !== 'recommended') {

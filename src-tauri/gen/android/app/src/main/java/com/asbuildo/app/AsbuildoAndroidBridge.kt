@@ -900,7 +900,7 @@ class AsbuildoAndroidBridge(
             return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
         }
         val safeName = fileName.replace(Regex("[^A-Za-z0-9._\\- ]"), "_").trim().ifEmpty { "asbuildo-export.json" }
-        val mime = mimeType.trim().ifEmpty { "application/octet-stream" }
+        val mime = mimeType.substringBefore(';').trim().lowercase().ifEmpty { "application/octet-stream" }
         return try {
             val bytes = Base64.decode(base64Data.trim(), Base64.DEFAULT)
             var savedUri: Uri? = null
@@ -948,12 +948,14 @@ class AsbuildoAndroidBridge(
                 val uriToShare = savedUri
                 mainHandler.post {
                     if (!isActivityAlive()) return@post
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = mime
-                        putExtra(Intent.EXTRA_STREAM, uriToShare)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    runCatching {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = mime
+                            putExtra(Intent.EXTRA_STREAM, uriToShare)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        activity.startActivity(Intent.createChooser(shareIntent, safeName))
                     }
-                    activity.startActivity(Intent.createChooser(shareIntent, safeName))
                 }
             }
             JSONObject()

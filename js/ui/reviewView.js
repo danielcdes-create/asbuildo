@@ -30,8 +30,35 @@ import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
 
 export { renderTechnicalDiagnosticsPanel };
 
+function photoStepSectionLabel(step, english) {
+  const raw = String(step?.id || '');
+  const idx = raw.indexOf('::');
+  if (idx >= 0) {
+    const key = raw.slice(idx + 2);
+    if (/^(width|height|depth)_/.test(key)) {
+      return english ? 'Wall dimensions' : 'Dimensões do trecho';
+    }
+    if (/^electrical_/.test(key)) {
+      return english ? 'Electrical and data points' : 'Pontos elétricos';
+    }
+    if (/^(opening|obstacle)_/.test(key)) {
+      return english ? 'Doors, windows and obstacles' : 'Portas, janelas e obstáculos';
+    }
+    if (/^(flatness|back_depth)_/.test(key)) {
+      return english ? '3×3 surface grid and back depth' : 'Grade 3×3 e fundo';
+    }
+    return english ? 'Conditions and supports' : 'Condições e apoios do trecho';
+  }
+  return step?.section || (english ? 'Steps' : 'Etapas');
+}
+
 export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {}) {
   const host = $('photo-evidence-list');
+  const groupsHost = $('photo-evidence-groups');
+  const detailsEl = /** @type {HTMLDetailsElement|null} */ ($('photo-evidence-details'));
+  const toggleSummary = $('photo-evidence-toggle-summary');
+  const toolbar = $('photo-evidence-toolbar');
+  const sectionCard = $('photo-evidence-coverage');
   const summary = $('photo-evidence-summary');
   if (!host) return;
   const report = buildPhotoEvidenceCoverage(session, measureSteps);
@@ -46,20 +73,11 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
         : `${report.covered} etapa${report.covered === 1 ? '' : 's'} com cobertura · ${report.recommended} ${report.recommended === 1 ? 'recomendação' : 'recomendações'}`;
     summary.classList.toggle('measure-pending', report.required > 0);
   }
-  host.replaceChildren();
-  if (!report.rows.length) {
-    const empty = document.createElement('li');
-    empty.className = 'photo-evidence-empty';
-    empty.textContent = english
-      ? 'No collected step requires photo review at this time.'
-      : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
-    host.append(empty);
-    return;
-  }
   const labels = english
     ? { required: 'Evidence needed', recommended: 'Recommended', covered: 'Covered' }
     : { required: 'Prova necessária', recommended: 'Recomendado', covered: 'Coberta' };
-  for (const row of report.rows) {
+
+  const buildRowItem = (row) => {
     const li = document.createElement('li');
     li.dataset.state = row.state;
     const button = document.createElement('button');
@@ -87,8 +105,159 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
     button.append(tag, copy);
     button.addEventListener('click', () => opts.openGuideAtStepId?.(row.stepId));
     li.append(button);
-    host.append(li);
+    return li;
+  };
+
+  if (!groupsHost || !detailsEl) {
+    host.replaceChildren();
+    if (!report.rows.length) {
+      const empty = document.createElement('li');
+      empty.className = 'photo-evidence-empty';
+      empty.textContent = english
+        ? 'No collected step requires photo review at this time.'
+        : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
+      host.append(empty);
+      return;
+    }
+    for (const row of report.rows) host.append(buildRowItem(row));
+    return;
   }
+
+  const sameSession = Boolean(sectionCard && sectionCard.dataset.sessionId === (session?.id || ''));
+  let groupMode = sameSession && sectionCard?.dataset.groupMode === 'section' ? 'section' : 'state';
+  const prevOpen = sameSession
+    ? new Set(
+        [...groupsHost.querySelectorAll('details[data-evidence-group]')]
+          .filter((el) => /** @type {HTMLDetailsElement} */ (el).open)
+          .map((el) => el.getAttribute('data-evidence-group'))
+          .filter(Boolean)
+      )
+    : new Set();
+  if (sectionCard) {
+    sectionCard.dataset.sessionId = session?.id || '';
+    sectionCard.dataset.groupMode = groupMode;
+  }
+  if (!sameSession) {
+    detailsEl.open = false;
+  }
+
+  host.replaceChildren();
+  if (!report.rows.length) {
+    detailsEl.hidden = true;
+    detailsEl.open = false;
+    const empty = document.createElement('li');
+    empty.className = 'photo-evidence-empty';
+    empty.textContent = english
+      ? 'No collected step requires photo review at this time.'
+      : 'Nenhuma etapa coletada exige conferência fotográfica neste momento.';
+    host.append(empty);
+    groupsHost.replaceChildren();
+    return;
+  }
+
+  detailsEl.hidden = false;
+  if (toggleSummary) {
+    toggleSummary.textContent = english
+      ? `View grouped steps (${report.rows.length})`
+      : `Ver etapas agrupadas (${report.rows.length})`;
+  }
+
+  const stepMap = new Map((measureSteps || []).map((st) => [st.id, st]));
+
+  const renderGroups = () => {
+    groupsHost.replaceChildren();
+    /** @type {Array<{ key: string, label: string, rows: typeof report.rows }>} */
+    const groups = [];
+    if (groupMode === 'section') {
+      /** @type {Map<string, typeof report.rows>} */
+      const bySection = new Map();
+      for (const row of report.rows) {
+        const label = photoStepSectionLabel(stepMap.get(row.stepId) || { id: row.stepId }, english);
+        const list = bySection.get(label);
+        if (list) list.push(row);
+        else bySection.set(label, [row]);
+      }
+      for (const [label, rows] of bySection.entries()) {
+        groups.push({ key: `sec:${label}`, label, rows });
+      }
+    } else {
+      for (const stateKey of ['required', 'recommended', 'covered']) {
+        const rows = report.rows.filter((r) => r.state === stateKey);
+        if (rows.length) {
+          groups.push({
+            key: `state:${stateKey}`,
+            label: labels[stateKey],
+            rows,
+          });
+        }
+      }
+    }
+
+    for (const grp of groups) {
+      const det = document.createElement('details');
+      det.className = 'photo-evidence-group free-guide-section';
+      det.dataset.evidenceGroup = grp.key;
+      if (grp.rows.some((r) => r.state === 'required')) {
+        det.classList.add('has-pendency');
+      }
+      if (prevOpen.has(grp.key)) det.open = true;
+
+      const sum = document.createElement('summary');
+      sum.textContent = `${grp.label} `;
+      const countSpan = document.createElement('span');
+      countSpan.className = 'free-guide-section-count';
+      countSpan.textContent = `(${grp.rows.length})`;
+      sum.append(countSpan);
+
+      const ul = document.createElement('ul');
+      ul.className = 'photo-evidence-list';
+      for (const row of grp.rows) {
+        ul.append(buildRowItem(row));
+      }
+      det.append(sum, ul);
+      groupsHost.append(det);
+    }
+
+    if (toolbar) {
+      toolbar.querySelectorAll('[data-photo-group-mode]').forEach((btn) => {
+        const m = btn.getAttribute('data-photo-group-mode');
+        const active = m === groupMode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        if (m === 'state') {
+          btn.textContent = english ? 'By status' : 'Por situação';
+        } else if (m === 'section') {
+          btn.textContent = english ? 'By section' : 'Por seção';
+        }
+      });
+      const collapseBtn = toolbar.querySelector('[data-photo-collapse-all]');
+      if (collapseBtn) {
+        collapseBtn.textContent = english ? 'Collapse groups' : 'Recolher grupos';
+      }
+    }
+  };
+
+  if (toolbar && toolbar.dataset.wired !== '1') {
+    toolbar.dataset.wired = '1';
+    toolbar.querySelectorAll('[data-photo-group-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextMode =
+          btn.getAttribute('data-photo-group-mode') === 'section' ? 'section' : 'state';
+        if (sectionCard) sectionCard.dataset.groupMode = nextMode;
+        groupMode = nextMode;
+        prevOpen.clear();
+        renderGroups();
+      });
+    });
+    toolbar.querySelector('[data-photo-collapse-all]')?.addEventListener('click', () => {
+      prevOpen.clear();
+      groupsHost.querySelectorAll('details[data-evidence-group]').forEach((el) => {
+        /** @type {HTMLDetailsElement} */ (el).open = false;
+      });
+    });
+  }
+
+  renderGroups();
 }
 
 /**

@@ -102,6 +102,7 @@ import {
   measureProgressForSession,
   readSettingsFromForm,
   adjacentCollectableMeasureId,
+  resolveActiveGuideStep,
 } from '../sessionHelpers.js';
 import {
   isWakeLockPreferred,
@@ -185,7 +186,7 @@ export function createGuideHandlers(api) {
       return;
     }
     box.classList.remove('absent-box');
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     if (entry.needsRecollect || entry.asBuiltMm == null) {
       box.classList.add('recollect');
       const band =
@@ -382,7 +383,7 @@ export function createGuideHandlers(api) {
     const session = getSession();
     const pending = store.getState().proPendingAction;
     const subview = store.getState().guideListSubview === 'form' ? 'form' : 'menu';
-    const step = stepsForSession(session)[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(session, store.getState().stepIndex);
     const pinKey = [
       session.id,
       session.stage,
@@ -550,7 +551,7 @@ export function createGuideHandlers(api) {
             : '←\u00A0Voltar à lista';
     if (backBtn) backBtn.textContent = backText;
     if (topBackBtn) topBackBtn.textContent = backText;
-    const currentForExtra = stepsForSession(session)[store.getState().stepIndex];
+    const currentForExtra = resolveActiveGuideStep(session, store.getState().stepIndex);
     const wallExtra = currentForExtra ? wallForDetailStep(session, currentForExtra.id) : null;
     $('btn-remove-wall-extra')?.classList.toggle('hidden', !(inRoomForm && wallExtra));
     const advanceBtn = /** @type {HTMLButtonElement|null} */ ($('btn-advance-sequence'));
@@ -560,7 +561,7 @@ export function createGuideHandlers(api) {
       advanceBtn.textContent = inRoomForm
         ? t('guide.nav.advanceSequence', loc)
         : t('guide.nav.advanceList', loc);
-      const current = stepsForSession(session)[store.getState().stepIndex];
+      const current = resolveActiveGuideStep(session, store.getState().stepIndex);
       const nextId = current ? adjacentCollectableMeasureId(session, current.id, 1) : null;
       advanceBtn.disabled = !nextId;
     }
@@ -953,7 +954,7 @@ export function createGuideHandlers(api) {
 
   function onRemoveWallExtraDom() {
     const session = getSession();
-    const current = stepsForSession(session)[store.getState().stepIndex];
+    const current = resolveActiveGuideStep(session, store.getState().stepIndex);
     const extra = current ? wallForDetailStep(session, current.id) : null;
     if (!extra) return;
     proSequence.onToggleWallDetail(extra.wall.id, extra.detail, false);
@@ -1399,7 +1400,7 @@ export function createGuideHandlers(api) {
   const watchedRemoteInputs = new WeakSet();
   function remoteLaserContext() {
     const session = getSession();
-    const step = stepsForSession(session)[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(session, store.getState().stepIndex);
     const target = nextEmptyReadingInput();
     const referenceMode =
       /** @type {HTMLSelectElement|null} */ ($('laser-reference'))?.value || 'unknown';
@@ -1408,7 +1409,7 @@ export function createGuideHandlers(api) {
       mode: session.guideViewMode,
       subview: store.getState().guideListSubview,
       step,
-      entry: session.measures?.[step?.id],
+      entry: step?.id ? session.measures?.[step.id] : undefined,
       datum: session.datum,
       items: session.proSequence,
       settings: session.settings,
@@ -1634,7 +1635,7 @@ export function createGuideHandlers(api) {
     target.value = fieldText;
     target.dispatchEvent(new Event('input', { bubbles: true }));
     if (reading.eventId) {
-      const step = stepsForSession(getSession())[store.getState().stepIndex];
+      const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
       if (step)
         bindReadingEvidence(target, {
           sessionId: getSession().id,
@@ -1837,7 +1838,7 @@ export function createGuideHandlers(api) {
   function onFieldConfirmDom(event) {
     if (fieldConfirmGuard.shouldIgnoreClick(event) || fieldConfirmGuard.isBusy()) return;
     if (isFreeListMenuShowing()) return;
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     if (!step) return;
     if (step.kind !== 'measure') {
       if (!/_sink_/.test(step.id)) return;
@@ -1916,7 +1917,7 @@ export function createGuideHandlers(api) {
   function onAdvanceSequenceDom() {
     if (isFreeListMenuShowing()) return;
     if (prepareLeaveMeasure().blocked) return;
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     if (!step) return;
     if (advanceToNextCollectable(step.id)) return;
     onBackToListDom();
@@ -1944,7 +1945,7 @@ export function createGuideHandlers(api) {
    */
   function onNaReasonDom(reason) {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return;
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
@@ -2003,7 +2004,7 @@ export function createGuideHandlers(api) {
 
   function onClearAbsentDom() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step) return;
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
@@ -2024,7 +2025,7 @@ export function createGuideHandlers(api) {
 
   function onRedoMeasureDom() {
     const state = store.getState();
-    const step = stepsForSession(state.session)[state.stepIndex];
+    const step = resolveActiveGuideStep(state.session, state.stepIndex);
     if (!step || step.kind !== 'measure') return;
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== step.id)) return;
@@ -2112,8 +2113,8 @@ export function createGuideHandlers(api) {
     const d9 = $('inst-d9');
     if (tape?.getAttribute('aria-pressed') === 'true') return 'tape';
     if (d9?.getAttribute('aria-pressed') === 'true') return 'd9';
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
-    return getSession().measures?.[step?.id]?.instrument ?? null;
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
+    return step?.id ? (getSession().measures?.[step.id]?.instrument ?? null) : null;
   }
 
   const partialReadingMessage =
@@ -2144,8 +2145,8 @@ export function createGuideHandlers(api) {
     }
     const filledCount = [r1, r2, r3].filter((input) => input?.value?.trim()).length;
     if (filledCount === 0 || filledCount === 3) clearPartialReadingWarning();
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
-    const entry = getSession().measures?.[step?.id];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
+    const entry = step?.id ? getSession().measures?.[step.id] : undefined;
     const readingsChanged = [r1, r2, r3].some(
       (input, index) =>
         (input?.value ?? '') !== displayReadingInWorkUnit(entry?.['reading' + (index + 1)])
@@ -2189,7 +2190,7 @@ export function createGuideHandlers(api) {
   }
 
   function onInstrumentChipDom(instrument) {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     if (!step || step.kind !== 'measure') return;
     store.setState({
       session: setMeasureInstrument(getSession(), step.id, instrument),
@@ -2226,7 +2227,7 @@ export function createGuideHandlers(api) {
 
   function readNoteDraft() {
     const session = getSession();
-    const step = stepsForSession(session)[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(session, store.getState().stepIndex);
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== session.id || owner.measureId !== step?.id)) return null;
     if (!step || step.kind === 'measure') return null;
@@ -2319,7 +2320,7 @@ export function createGuideHandlers(api) {
   }
 
   function onTradeExtraChangeDom() {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     if (!step || step.kind !== 'measure') return;
     const settings = ensureSettings(getSession()).settings;
     /** @type {Record<string, unknown>} */
@@ -2375,7 +2376,7 @@ export function createGuideHandlers(api) {
       return { blocked: false };
     }
     if (store.getState().lastStorageError && api.persist()?.ok === false) return { blocked: true };
-    const currentStep = stepsForSession(getSession())[store.getState().stepIndex];
+    const currentStep = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     const owner = $('guide-step-view')?.dataset;
     if (owner && (owner.sessionId !== getSession().id || owner.measureId !== currentStep?.id))
       return { blocked: false };

@@ -28,6 +28,8 @@ import { wallPositionCardHtml } from './wallPositionView.js';
 import { generateProFloorPlanSvg } from '../domain/proPlanView.js';
 import { buildProElevationModel } from '../domain/proElevationModel.js';
 import { generateProWallElevationSvg } from '../domain/proElevationView.js';
+import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
+import { isPlumbDeviationMeasureId, resolveEffectivePlumbSpanMm } from '../domain/plumb.js';
 import {
   interiorAngleFromTurn,
   turnFromInteriorAngle,
@@ -343,7 +345,7 @@ function wallDetailRow(ctx, wall, detail, addLabel, editLabel, _measureIdForDisp
   const ids = wallDetailMeasureIds(wall, detail);
   const fields = measureFieldsHtml(ctx, ids);
   const missing = ids.filter((id) => ctx.session.measures[id]?.status !== 'ok').length;
-  return `<details class="pro-detail-card" data-detail-card="${detail}" ${missing ? 'open' : ''}>
+  return `<details class="pro-detail-card${missing ? ' has-pendency' : ''}" data-detail-card="${detail}" ${missing ? 'open' : ''}>
     <summary>${escapeHtml(editLabel)} <span class="${missing ? 'measure-pending' : ''}">${missing ? missing + ' por medir' : 'Medidas registradas'}</span></summary>
     <div class="pro-chip-group">
     ${detail === 'ceilingDrop' || detail === 'baseboard' ? contextHelpHtml('Referência das extremidades', `<p>Extremidades medidas desde o canto ${wall[detail]?.horizontalOrigin === 'right' ? 'direito (leitura original importada)' : 'esquerdo'}, olhando de frente pelo interior.</p>`) : ''}
@@ -1206,9 +1208,33 @@ function measureFieldsHtml(ctx, ids) {
           entry?.status !== 'absent' &&
           !entry?.notApplicable &&
           (entry?.status !== 'ok' || !Number.isFinite(entry?.asBuiltMm));
+        let issuePending = false;
+        if (!pending && entry && entry.status !== 'absent' && !entry.notApplicable) {
+          const hasConflict = Object.values(ctx.session.measureConflicts || {}).some(
+            (c) => c?.measureId === id
+          );
+          const rm = resolveCanonicalMeasurement(ctx.session, id, step);
+          const badMetro =
+            rm.statuses.metrological_status === 'requires_recollection' ||
+            rm.statuses.metrological_status === 'inconsistent' ||
+            rm.statuses.conformity_status === 'out_of_reference' ||
+            Boolean(entry?.spreadAccepted);
+          let plumbMissingContext = false;
+          if (isPlumbDeviationMeasureId(id) && entry.asBuiltMm != null) {
+            const hasSignedNegative =
+              typeof rm.conservative?.signedExtremeMm === 'number' &&
+              rm.conservative.signedExtremeMm < 0;
+            const missingDir =
+              (!entry.plumbDirection || entry.plumbDirection === 'unknown') && !hasSignedNegative;
+            const missingSpan =
+              resolveEffectivePlumbSpanMm(entry, { measureId: id, session: ctx.session }) == null;
+            plumbMissingContext = missingDir || missingSpan;
+          }
+          issuePending = hasConflict || badMetro || plumbMissingContext;
+        }
         return (
           '<button type="button" class="pro-chip-edit' +
-          (pending ? ' measure-pending' : '') +
+          (pending ? ' measure-pending' : issuePending ? ' measure-issue-pending' : '') +
           '" data-edit-id="' +
           ctx.escapeHtml(id) +
           '"><span>' +

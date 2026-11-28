@@ -3,7 +3,7 @@
  */
 
 import { createProjectSettings } from '../domain/settings.js';
-import { getAllSteps, getMeasureSteps } from '../domain/guide.js';
+import { GUIDE_STEPS, getAllSteps, getMeasureSteps } from '../domain/guide.js';
 import { formatLinear, formatArea } from '../domain/units.js';
 import { normalizeSurveyScope } from '../domain/profiles.js';
 import {
@@ -144,14 +144,47 @@ export function fmtAreaSession(session, m2) {
   return formatArea(m2, s.settings.locale);
 }
 
+const AUXILIARY_GUIDE_STEP_IDS = new Set(['setup_datum', 'setup_photos']);
+
+/**
+ * Resolve etapas auxiliares compartilhadas (como `setup_datum` / `setup_photos`)
+ * mesmo quando o projeto focado usa apenas IDs `target_<id>::*` em `stepsForSession`.
+ * @param {string|null|undefined} stepId
+ * @returns {import('../domain/guide.js').GuideStep|null}
+ */
+export function resolveAuxiliaryGuideStep(stepId) {
+  if (!stepId || !AUXILIARY_GUIDE_STEP_IDS.has(stepId)) return null;
+  return GUIDE_STEPS.find((s) => s.id === stepId) || null;
+}
+
+/**
+ * Resolve a etapa ativa atual, preservando etapas auxiliares abertas por deep-link.
+ * @param {import('../domain/session.js').Session} session
+ * @param {number} stepIndex
+ * @returns {import('../domain/guide.js').GuideStep|undefined}
+ */
+export function resolveActiveGuideStep(session, stepIndex = 0) {
+  const all = stepsForSession(session);
+  if (session?.currentStepId && !all.some((s) => s.id === session.currentStepId)) {
+    const aux = resolveAuxiliaryGuideStep(session.currentStepId);
+    if (aux) return aux;
+  }
+  return all[stepIndex];
+}
+
 /**
  * @param {import('../domain/session.js').Session} session
  * @param {number} stepIndex
  */
 export function restoreStepIndexFromSession(session, stepIndex = 0) {
   const scoped = ensureScope(session);
-  const clamped = clampCurrentStepId(scoped, stepsForSession(scoped));
-  const all = stepsForSession(clamped);
+  const all = stepsForSession(scoped);
+  if (scoped.currentStepId && !all.some((s) => s.id === scoped.currentStepId)) {
+    if (resolveAuxiliaryGuideStep(scoped.currentStepId)) {
+      return { session: scoped, stepIndex: 0 };
+    }
+  }
+  const clamped = clampCurrentStepId(scoped, all);
   const id = clamped.currentStepId;
   let nextIndex = stepIndex;
   if (id) {
@@ -169,6 +202,11 @@ export function restoreStepIndexFromSession(session, stepIndex = 0) {
  */
 export function persistCurrentStepFromIndex(session, stepIndex) {
   const all = stepsForSession(session);
+  if (session?.currentStepId && !all.some((s) => s.id === session.currentStepId)) {
+    if (resolveAuxiliaryGuideStep(session.currentStepId)) {
+      return session;
+    }
+  }
   const step = all[stepIndex];
   const id = step?.id || null;
   return setCurrentStepId(session, id);

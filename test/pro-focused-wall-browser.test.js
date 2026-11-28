@@ -78,6 +78,19 @@ test('Professional single wall: collect, switch siblings, reload and review on m
     assert.equal(await page.locator('#pro-action-bar').isVisible(), false);
     assert.equal(await page.locator('#free-guide-list').isVisible(), false);
     const widthId = `target_${initial.projectId}::width_1`;
+    assert.equal(
+      await page
+        .locator('[data-focused-wall-group="Dimensões do trecho"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    assert.equal(
+      await page
+        .locator('[data-focused-wall-group="Condições e apoios do trecho"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    await page.locator('[data-focused-wall-group="Dimensões do trecho"] > summary').click();
     await page.locator(`[data-focused-wall-measure="${widthId}"]`).last().click();
     for (const id of ['r1', 'r2', 'r3']) await page.fill(`#${id}`, '3000');
     await page.click('#btn-field-confirm');
@@ -111,6 +124,13 @@ test('Professional single wall: collect, switch siblings, reload and review on m
     });
     await page.click('#btn-start');
     await page.waitForSelector('#pro-focused-wall');
+    assert.equal(
+      await page
+        .locator('[data-focused-wall-group="Dimensões do trecho"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    await page.locator('[data-focused-wall-group="Dimensões do trecho"] > summary').click();
     assert.doesNotMatch(await page.locator('#pro-focused-wall').innerText(), /3000|9000/);
     const siblingWidthId = `target_${siblingId}::width_1`;
     await page.locator(`[data-focused-wall-measure="${siblingWidthId}"]`).last().click();
@@ -141,6 +161,15 @@ test('Professional single wall: collect, switch siblings, reload and review on m
     });
     await page.click('#btn-start');
     await page.waitForSelector('#pro-focused-wall');
+    assert.equal(
+      await page
+        .locator('#pro-focused-wall details[data-focused-wall-group="Dimensões do trecho"]')
+        .evaluate((el) => el.open),
+      false
+    );
+    await page
+      .locator('#pro-focused-wall details[data-focused-wall-group="Dimensões do trecho"] > summary')
+      .click();
     assert.match(await page.locator('#pro-focused-wall').innerText(), /3[.,]?000/);
     assert.equal(
       await page.locator('#progress-label').textContent(),
