@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '415d9b73012a63af',
+  version: 'afbfdf2b8cbb39cb',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -450,7 +450,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/ui/recoveryView.js": "bfb42a16281e20e6c32dacbf21f0a9c0d3e821fe60fda4f658ba29b8ef2433b6",
     "./js/ui/reviewGroups.js": "cf3982b41acf072807dffe4426f475b2e9f692780b48043557aeca0bed7b6880",
     "./js/ui/reviewPanels.js": "ad05873928229840f9798303e949296dc068bd06491be5383c001df08046f650",
-    "./js/ui/reviewView.js": "da8ef1e66a006db03ae284a261e87afd6b98c8a28db57b7d92b6dc7e551afeac",
+    "./js/ui/reviewView.js": "852b87862e6080c93a79eb78a42bd359df1c44c81932e0152a890ec374ebeb1c",
     "./js/ui/sessionNotices.js": "18268ceb9466ac0e6325546824964b3fe2d684df949deb85b2ee253ddcbdfe1b",
     "./js/ui/signaturePad.js": "ebdbaf6ef2344b0ffff5d10fc219788d875459a66a0210ac96d955407a421508",
     "./js/ui/sinkAssemblyView.js": "55e855bac888eeed0b613380fc087f1650f432f2be268a7e46e3204c72c5ead3",

@@ -502,8 +502,8 @@ export function renderReviewStage(ctx) {
         input.inputMode = 'decimal';
         input.className = 'review-design-input';
         input.placeholder = '—';
-        input.title = uiText('Cota de projeto', 'Design dimension', s.locale);
-        input.setAttribute('aria-label', `${input.title} (${s.unit}) — ${disp}`);
+        const designLabel = uiText('Cota de projeto', 'Design dimension', s.locale);
+        input.setAttribute('aria-label', `${designLabel} (${s.unit}) — ${disp}`);
         input.value =
           delta.designMm == null
             ? ''
