@@ -63,6 +63,53 @@ export function focusedPlumbHostHeightMm(measures, measureId) {
 }
 
 /**
+ * Resolve o comprimento vertical efetivo da medição de desaprumo (§10.2–§10.3).
+ * Nunca copia automaticamente a altura da parede/vão quando o trecho medido não foi informado.
+ * @param {import('./session.js').MeasureEntry|null|undefined} measure
+ * @param {{ measureId?: string, session?: import('./session.js').Session|null, baseHeightMm?: number|null }} [opts]
+ * @returns {number|null}
+ */
+export function resolveEffectivePlumbSpanMm(measure, opts = {}) {
+  if (
+    typeof opts.baseHeightMm === 'number' &&
+    Number.isFinite(opts.baseHeightMm) &&
+    opts.baseHeightMm > 0
+  ) {
+    return opts.baseHeightMm;
+  }
+  const own = measure?.plumbBaseHeightMm;
+  if (typeof own === 'number' && Number.isFinite(own) && own > 0) {
+    return own;
+  }
+  const start = measure?.plumbStartHeightMm;
+  const end = measure?.plumbEndHeightMm;
+  if (
+    typeof start === 'number' &&
+    typeof end === 'number' &&
+    Number.isFinite(start) &&
+    Number.isFinite(end) &&
+    end > start
+  ) {
+    return roundMm(end - start);
+  }
+  const id = String(opts.measureId || measure?.id || '');
+  const measures = opts.session?.measures;
+  if (measures) {
+    const cat = id.match(/^wall_plumb_(\d+)_delta_x$/);
+    const pro = id.match(/^pro_wall_(\d+)_plumb_delta(?:_x)?$/);
+    if (cat) {
+      const h = measures[`wall_plumb_${cat[1]}_height`]?.asBuiltMm;
+      return typeof h === 'number' && Number.isFinite(h) && h > 0 ? h : null;
+    }
+    if (pro) {
+      const h = measures[`pro_wall_${pro[1]}_plumb_height`]?.asBuiltMm;
+      return typeof h === 'number' && Number.isFinite(h) && h > 0 ? h : null;
+    }
+  }
+  return null;
+}
+
+/**
  * Publicação de prumo: proveniência obrigatória + faixa (~2 mm/m, 10 mm abs).
  * Não altera consenso as-built/seguro.
  * @param {import('./session.js').MeasureEntry|null|undefined} measure
@@ -71,30 +118,18 @@ export function focusedPlumbHostHeightMm(measures, measureId) {
 export function evaluatePlumbPublication(measure, opts = {}) {
   const id = opts.measureId || measure?.id;
   if (!isPlumbDeviationMeasureId(id)) return { applies: false };
-  const provenanceOk = Boolean(measure?.instrument) && Boolean(measure?.plumbDirection);
+  const provenanceOk =
+    Boolean(measure?.instrument) &&
+    Boolean(measure?.plumbDirection) &&
+    measure?.plumbDirection !== 'unknown';
   const dx =
     typeof measure?.asBuiltMm === 'number' && Number.isFinite(measure.asBuiltMm)
       ? measure.asBuiltMm
       : null;
-  let heightMm = null;
-  const measures = opts.session?.measures;
-  if (measures) {
-    const cat = String(id).match(/^wall_plumb_(\d+)_delta_x$/);
-    const pro = String(id).match(/^pro_wall_(\d+)_plumb_delta(?:_x)?$/);
-    if (cat) {
-      const h = measures[`wall_plumb_${cat[1]}_height`]?.asBuiltMm;
-      heightMm = typeof h === 'number' && h > 0 ? h : null;
-    } else if (pro) {
-      const h = measures[`pro_wall_${pro[1]}_plumb_height`]?.asBuiltMm;
-      heightMm = typeof h === 'number' && h > 0 ? h : null;
-    } else {
-      // target_*_plumb: altura do vão/nicho não é H do prumo (NT R08 / T08).
-      const own = measure?.plumbBaseHeightMm;
-      heightMm = typeof own === 'number' && Number.isFinite(own) && own > 0 ? own : null;
-    }
-  }
+  const absDx = dx != null ? Math.abs(dx) : null;
+  const heightMm = resolveEffectivePlumbSpanMm(measure, opts);
   const result = dx != null && heightMm != null ? computeWallPlumb(dx, heightMm) : null;
-  const exceedsAbs = dx != null && dx > WALL_PLUMB_LIMIT_ABS_MM;
+  const exceedsAbs = absDx != null && absDx > WALL_PLUMB_LIMIT_ABS_MM;
   const outOfRange = exceedsAbs || Boolean(result?.exceedsMmPerM) || Boolean(result?.exceedsAbs);
   /** @type {string|null} */
   let statusLabel = null;
@@ -136,52 +171,66 @@ const FLOOR_ABRUPT_RAMP_MM = 20;
  */
 
 /**
- * Desaprumo de parede: Δx (mm) em altura H (mm).
- * @param {number|string} deltaXMm - deslocamento horizontal absoluto
- * @param {number|string} heightMm - altura vertical entre leituras
- * @returns {WallPlumbResult}
+ * Desaprumo de parede: Δx (mm, com ou sem sinal) em altura de referência H (mm).
+ * @param {number|string} deltaXMm - deslocamento horizontal (aceita sinal: + avanço, - recuo)
+ * @param {number|string} heightMm - altura vertical efetiva da referência
+ * @returns {WallPlumbResult & { signedDeltaXMm?: number|null, mmPerMPrecise?: number|null, percentPrecise?: number|null, degreesPrecise?: number|null }}
  */
 export function computeWallPlumb(deltaXMm, heightMm) {
-  const dx = parseReadingMm(deltaXMm);
+  const signedDx = parseReadingMm(deltaXMm, { allowNegative: true });
   const H = parseReadingMm(heightMm);
-  if (dx === null) {
-    return emptyWallFail('Deslocamento horizontal Δx válido (≥ 0 mm) é obrigatório.');
+  if (signedDx === null) {
+    return emptyWallFail('Deslocamento horizontal Δx numérico válido é obrigatório.');
   }
   if (H === null || H <= 0) {
     return emptyWallFail('Altura H deve ser > 0 mm.');
   }
+  const dx = Math.abs(signedDx);
   if (dx === 0) {
     return {
       ok: true,
       deltaXMm: 0,
+      signedDeltaXMm: 0,
       heightMm: H,
       mmPerM: 0,
+      mmPerMPrecise: 0,
       percent: 0,
+      percentPrecise: 0,
       ratioX: null,
       ratioLabel: 'a prumo (Δx = 0)',
       degrees: 0,
+      degreesPrecise: 0,
       exceedsMmPerM: false,
       exceedsAbs: false,
       directionNote: null,
     };
   }
+  const round2 = (v) => Math.round(v * 100) / 100;
   // mm por metro: (dx / H) * 1000
   const mmPerM = roundMm((dx / H) * 1000);
+  const mmPerMPrecise = round2((dx / H) * 1000);
   const percent = Math.round((dx / H) * 1000) / 10;
+  const percentPrecise = round2((dx / H) * 100);
   const ratioX = Math.round(H / dx);
-  const degrees = roundDegrees(Math.atan(dx / H) * (180 / Math.PI));
+  const degRaw = Math.atan(dx / H) * (180 / Math.PI);
+  const degrees = roundDegrees(degRaw);
+  const degreesPrecise = round2(degRaw);
   return {
     ok: true,
     deltaXMm: dx,
+    signedDeltaXMm: signedDx,
     heightMm: H,
     mmPerM,
+    mmPerMPrecise,
     percent,
+    percentPrecise,
     ratioX,
     ratioLabel: `1:${ratioX}`,
     degrees,
-    exceedsMmPerM: mmPerM > WALL_PLUMB_LIMIT_MM_PER_M,
+    degreesPrecise,
+    exceedsMmPerM: mmPerMPrecise > WALL_PLUMB_LIMIT_MM_PER_M,
     exceedsAbs: dx > WALL_PLUMB_LIMIT_ABS_MM,
-    directionNote: null,
+    directionNote: signedDx < 0 ? 'recuo em relação à referência (−)' : null,
   };
 }
 

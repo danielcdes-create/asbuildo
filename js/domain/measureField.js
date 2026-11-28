@@ -171,6 +171,13 @@ export function classifyPointMapState(entry, opts = {}) {
   if (entry.asBuiltMm != null) {
     return 'done';
   }
+  if (
+    typeof entry.pointFunction === 'string' &&
+    entry.pointFunction.trim() &&
+    entry.status === 'ok'
+  ) {
+    return 'done';
+  }
   return 'pending';
 }
 
@@ -330,6 +337,8 @@ export function listReviewPendencies(session, measureSteps) {
     }
     if (e?.notApplicable || e?.status === 'absent') continue;
     if (e?.asBuiltMm != null) continue;
+    if (typeof e?.pointFunction === 'string' && e.pointFunction.trim() && e.status === 'ok')
+      continue;
     // pendente / obrigatório vazio — extras sem opt-in não são dívida
     if (m.required !== false && isSurveyDebtStep(session, m.id)) {
       out.push({ id: m.id, kind: 'missing', title, section });

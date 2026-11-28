@@ -18,6 +18,7 @@ Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOE
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
+| **[Evolução geométrica, metrológica e documental (v2.1.9)](docs/NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md)** | Diagnóstico inicial, causas-raiz, fonte canônica única, portão de fabricação, validação do caso real *Painel TV Suíte* e matriz de rastreabilidade |
 | **[Auditoria da versão 2.1.7](docs/AUDITORIA-ADVERSARIAL-2026-11-27.md)** | Correções, evidências de validação e publicação Android |
 | **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Fila canônica** — auditoria de 06/10: 31 achados principais (17 P1, 14 P2) e dois advisórios P3. [Plano de recuperação](docs/PLANO-RECUPERACAO-2026-10-06.md). Histórico fechado preservado |
 | **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
@@ -273,22 +274,22 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.6 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.9 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
 ├── index.html            # HTML único da SPA / Shell nativo e PWA offline-first
 ├── js/app.js             # Composition root (~89 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
-├── js/ui/                # 32 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
-├── js/domain/            # 98 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/ui/                # 33 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
+├── js/domain/            # 100 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (97 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (100 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

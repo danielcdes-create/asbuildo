@@ -126,6 +126,15 @@ export function normalizePhotoOverlays(raw = {}) {
         );
         photoContract(a.wallId === null || isPhotoId(a.wallId), 'annotation.wall');
         photoContract(a.pointId == null || isPhotoId(a.pointId), 'annotation.pointId');
+        photoContract(
+          a.measureId == null ||
+            (typeof a.measureId === 'string' && /^[A-Za-z0-9._:-]{1,160}$/.test(a.measureId)),
+          'annotation.measureId'
+        );
+        photoContract(
+          a.valueKind == null || ['asBuilt', 'conservative'].includes(a.valueKind),
+          'annotation.valueKind'
+        );
         normalizePhotoVersion(a.version);
       }
       if (o.library) {
@@ -239,7 +248,7 @@ export function patchPhotoOverlay(session, imageId, patch, writerId) {
   const photoOverlays = normalizePhotoOverlays({ ...session.photoOverlays, [imageId]: next });
   return { ...session, photoOverlays };
 }
-export function addOverlayAnnotation(overlay, kind, points, text, writerId) {
+export function addOverlayAnnotation(overlay, kind, points, text, writerId, opts = {}) {
   const id = newPhotoId('ann');
   const annotation = {
     id,
@@ -247,7 +256,9 @@ export function addOverlayAnnotation(overlay, kind, points, text, writerId) {
     points,
     text,
     wallId: overlay.wallId,
-    pointId: null,
+    pointId: opts.pointId ?? null,
+    ...(opts.measureId ? { measureId: opts.measureId } : {}),
+    ...(opts.valueKind ? { valueKind: opts.valueKind } : {}),
     source: 'user',
     accepted: true,
     deleted: false,
@@ -255,6 +266,47 @@ export function addOverlayAnnotation(overlay, kind, points, text, writerId) {
   };
   const next = { ...overlay, annotations: { ...overlay.annotations, [id]: annotation } };
   return normalizePhotoOverlays({ [next.id]: next })[next.id];
+}
+
+/**
+ * Resolve o rótulo dinâmico de uma anotação vetorial vinculada a uma medição (§22).
+ * Nunca infere milímetros a partir de pixels; atualiza automaticamente conforme a medição canônica.
+ * @param {object|null|undefined} session
+ * @param {object|null|undefined} annotation
+ */
+export function resolveOverlayAnnotationLabel(session, annotation) {
+  if (!annotation || annotation.deleted) return '';
+  if (!annotation.measureId) return annotation.text || '';
+  const m = session?.measures?.[annotation.measureId];
+  if (!m || m.notApplicable || m.needsRecollect) {
+    return annotation.text ? `${annotation.text} (pendente)` : `${annotation.measureId} (pendente)`;
+  }
+  if (typeof m.pointFunction === 'string' && m.pointFunction.trim()) {
+    return m.pointFunction === 'unidentified' ? 'Função n/d' : m.pointFunction;
+  }
+  const mm =
+    annotation.valueKind === 'conservative'
+      ? m.maxMm != null && /baseboard|obstacle|plate/.test(annotation.measureId)
+        ? m.maxMm
+        : (m.minMm ?? m.asBuiltMm)
+      : m.asBuiltMm;
+  if (typeof mm === 'number' && Number.isFinite(mm)) {
+    return annotation.text ? `${annotation.text}: ${mm} mm` : `${mm} mm`;
+  }
+  return annotation.text || '';
+}
+
+/**
+ * Identifica se uma imagem-base pertence aos croquis ilustrativos derivados por IA (§22.3).
+ * @param {object|null|undefined} session
+ * @param {string|null|undefined} imageId
+ */
+export function isIllustrativeAiSketchImage(session, imageId) {
+  if (!imageId || !session) return false;
+  if (String(imageId).startsWith('clar_')) return true;
+  if ((session.clarifiedPhotos || []).some((p) => p && p.id === imageId)) return true;
+  const asset = session.measurementPhotoAssets?.[imageId];
+  return Boolean(asset && asset.role && asset.role !== 'original');
 }
 export function mergePhotoOverlays(left = {}, right = {}) {
   const result = {};

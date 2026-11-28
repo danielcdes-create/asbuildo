@@ -156,6 +156,7 @@ export function measureCompleteness(e) {
   if (e.status === 'unmeasured') return 2;
   if (e.notApplicable || e.status === 'absent') return 2;
   if (e.asBuiltMm != null && Number.isFinite(e.asBuiltMm) && !e.needsRecollect) return 2;
+  if (typeof e.pointFunction === 'string' && e.pointFunction.trim() && e.status === 'ok') return 2;
   if (
     (e.acquisition && 'collectionRevisionId' in e.acquisition) ||
     e.needsRecollect ||
@@ -243,6 +244,28 @@ export function pickMeasureEntry(base, other, preferOnTie = 'other') {
   // D-P8: designMm é metadado independente — preserva do lado que tiver valor.
   const loser = source === 'base' ? other : base;
   entry = mergeDesignMmOntoWinner(entry, loser) || entry;
+  if (loser && (Array.isArray(entry.evidencePhotoIds) || Array.isArray(loser.evidencePhotoIds))) {
+    const mergedEvidenceIds = [
+      ...new Set([...(entry.evidencePhotoIds || []), ...(loser.evidencePhotoIds || [])]),
+    ];
+    if (mergedEvidenceIds.length) {
+      entry = { ...entry, evidencePhotoIds: mergedEvidenceIds };
+    }
+  }
+  if (loser && (Array.isArray(entry.evidenceLinks) || Array.isArray(loser.evidenceLinks))) {
+    const seenLink = new Set();
+    const mergedLinks = [];
+    for (const lnk of [...(entry.evidenceLinks || []), ...(loser.evidenceLinks || [])]) {
+      if (!lnk || typeof lnk.photoId !== 'string') continue;
+      const key = `${lnk.photoId}:${lnk.kind || ''}:${JSON.stringify(lnk.region || null)}`;
+      if (seenLink.has(key)) continue;
+      seenLink.add(key);
+      mergedLinks.push(lnk);
+    }
+    if (mergedLinks.length) {
+      entry = { ...entry, evidenceLinks: mergedLinks };
+    }
+  }
   // "Conflito" só quando os dois lados diferem de verdade. Dois lados com a
   // MESMA entrada (eco da própria escrita voltando pelo reconcile) contavam
   // "1 conflito resolvido" no banner multi-aba sem conflito nenhum — achado
@@ -635,6 +658,9 @@ export function mergeSessionBodies(base, other, opts = {}) {
         : secondaryFields.surveyRevision,
     completenessStatus: primaryFields.completenessStatus || secondaryFields.completenessStatus,
     surveyedAt: primaryFields.surveyedAt || secondaryFields.surveyedAt,
+    aiDiagnostics: primaryFields.aiDiagnostics || secondaryFields.aiDiagnostics || null,
+    fabricationApproval:
+      primaryFields.fabricationApproval || secondaryFields.fabricationApproval || null,
     unitWarnings: [...new Set([...(base.unitWarnings || []), ...(other.unitWarnings || [])])],
   };
 

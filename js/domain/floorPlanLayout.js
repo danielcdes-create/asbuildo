@@ -210,19 +210,24 @@ export function asBuiltMmOf(session, id) {
 }
 
 /**
+ * Chaves válidas de profundidade em planta por tipologia (§14).
+ * IMPORTANTE: projeção de rodapé (`baseboard_depth`) é dimensão de obstáculo em Z,
+ * NUNCA profundidade do ambiente ou envelope de planta da parede!
  * @param {string} kind
  */
 function envelopeDepthKeys(kind) {
   if (kind === 'curtain') {
     return ['clearance', 'recess_depth_1', 'recess_depth_2', 'recess_depth_3'];
   }
-  if (kind === 'wall') return ['baseboard_depth'];
+  if (kind === 'wall') return [];
   return ['depth_1', 'depth_2', 'depth_3'];
 }
 
 /**
  * Envelope L×P×A do projeto ativo. Cada eixo é o mínimo das estações medidas,
  * ou null. Estação ausente não vira zero nem cópia da primeira média.
+ * Para parede sobreposta (`placement === 'overlay'`), profundidades legadas não
+ * classificadas como cavidade não geram envelope falso em planta (§14).
  * @param {import('./session.js').Session|null|undefined} session
  * @returns {{
  *   kind: string,
@@ -251,20 +256,27 @@ export function resolveProjectEnvelope(session) {
         'stone_underside_2',
         'stone_underside_3',
       ]);
-    const backDepth = limitingMeasuredMm(
-      session,
-      project,
-      BACK_DEPTH_PLACES.map((row) => row.field)
-    );
-    const depthStations = limitingMeasuredMm(
-      session,
-      project,
-      DEPTH_STATIONS.map((row) => row.field)
-    );
+    const interv = /** @type {{ placement?: string }|null|undefined} */ (project.intervention);
+    const placement = interv?.placement || 'unknown';
+    const isOverlayWall = project.kind === 'wall' && placement === 'overlay';
+    const backDepth = isOverlayWall
+      ? null
+      : limitingMeasuredMm(
+          session,
+          project,
+          BACK_DEPTH_PLACES.map((row) => row.field)
+        );
+    const depthStations = isOverlayWall
+      ? null
+      : limitingMeasuredMm(
+          session,
+          project,
+          DEPTH_STATIONS.map((row) => row.field)
+        );
     const legacyDepth = limitingMeasuredMm(session, project, envelopeDepthKeys(project.kind));
     const depthMm =
       project.kind === 'wall'
-        ? (backDepth ?? legacyDepth)
+        ? backDepth
         : backDepth != null && depthStations != null
           ? Math.min(backDepth, depthStations)
           : (backDepth ?? depthStations ?? legacyDepth);
@@ -471,7 +483,8 @@ export function buildFloorPlanLayout(session) {
         reason: 'Conflito nas medidas do envelope; resolva as versões antes de publicar a planta.',
         wallCount: 0,
       };
-    return buildEnvelopePlanLayout(resolveProjectEnvelope(session));
+    const env = resolveProjectEnvelope(session);
+    return buildEnvelopePlanLayout(env);
   }
   const slots = listWallSlots(session);
   const wallCount = slots.length;

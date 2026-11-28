@@ -104,6 +104,33 @@ export function roundToPrecision(mm, precisionMm = 1) {
 }
 
 /**
+ * Quantização inteira direcionalmente conservadora (§8):
+ * - Espaços disponíveis (`clearance`): arredonda para baixo (nunca infla vão).
+ * - Obstáculos e desvios (`obstacle_extent`, `geometric_deviation`): arredonda para cima.
+ * - Coordenadas / demais (`position`, `other`): arredondamento convencional.
+ * @param {number} mm
+ * @param {string|null|undefined} role
+ * @param {number} [precisionMm=1]
+ * @returns {number}
+ */
+export function quantizeConservativeMm(mm, role, precisionMm = 1) {
+  if (!Number.isFinite(mm)) return NaN;
+  const p = precisionMm === 5 || precisionMm === 10 || precisionMm === 1 ? precisionMm : 1;
+  const eps = 1e-9;
+  if (role === 'clearance') {
+    const q = Math.floor((mm + eps) / p) * p;
+    return Object.is(q, -0) ? 0 : q;
+  }
+  if (role === 'obstacle_extent' || role === 'geometric_deviation') {
+    const sign = mm < 0 ? -1 : 1;
+    const q = sign * Math.ceil((Math.abs(mm) - eps) / p) * p;
+    return Object.is(q, -0) ? 0 : q;
+  }
+  const q = Math.round(mm / p) * p;
+  return Object.is(q, -0) ? 0 : q;
+}
+
+/**
  * Normaliza string numérica conforme locale (pt-BR: 1.234,56 ou 1234,56).
  *
  * A heurística de "ponto = milhar" só é aplicada quando `unit` é 'mm' — a
@@ -345,6 +372,8 @@ export function formatNumber(value, locale = 'pt-BR', opts = {}) {
  *   precisionMm?: number,
  *   showUnit?: boolean,
  *   applyPrecision?: boolean,
+ *   preserveSubMm?: boolean,
+ *   conservativeRole?: string|null,
  * }} [opts]
  * @returns {string}
  */
@@ -354,14 +383,80 @@ export function formatLinear(mm, opts = {}) {
   const locale = opts.locale === 'en-US' ? 'en-US' : 'pt-BR';
   const showUnit = opts.showUnit !== false;
   let v = mm;
-  if (opts.applyPrecision !== false && opts.precisionMm) {
-    v = roundToPrecision(v, opts.precisionMm);
+  const skipGridForSubMm =
+    Boolean(opts.preserveSubMm) &&
+    !opts.conservativeRole &&
+    (opts.precisionMm == null || opts.precisionMm === 1);
+  if (opts.applyPrecision !== false && opts.precisionMm && !skipGridForSubMm) {
+    v = opts.conservativeRole
+      ? quantizeConservativeMm(v, opts.conservativeRole, opts.precisionMm)
+      : roundToPrecision(v, opts.precisionMm);
   }
   const display = fromMm(v, unit);
-  // mm: 0 casas; cm: até 1; m: até 3
-  const maxFrac = unit === 'mm' ? 0 : unit === 'cm' ? 1 : 3;
+  // mm: 0 casas (ou 1 casa quando preserveSubMm ativo); cm: até 1; m: até 3
+  const maxFrac = unit === 'mm' ? (opts.preserveSubMm ? 1 : 0) : unit === 'cm' ? 1 : 3;
   const num = formatNumber(display, locale, { maxFractionDigits: maxFrac });
   return showUnit ? `${num} ${unit}` : num;
+}
+
+/**
+ * Formata referência conservadora preservando precisão canônica e quantização
+ * conservadora explícita sem perder o caráter conservador (§8).
+ * @param {number|null|undefined} mm
+ * @param {string|null|undefined} role
+ * @param {{
+ *   unit?: LinearUnit,
+ *   locale?: AppLocale,
+ *   precisionMm?: number,
+ *   quantizeDisplay?: boolean,
+ * }} [opts]
+ * @returns {{ exactMm: number|null, quantizedMm: number|null, exactText: string, quantizedText: string, text: string }}
+ */
+export function formatConservativeLinear(mm, role, opts = {}) {
+  if (typeof mm !== 'number' || !Number.isFinite(mm)) {
+    return {
+      exactMm: null,
+      quantizedMm: null,
+      exactText: '—',
+      quantizedText: '—',
+      text: '—',
+    };
+  }
+  const prec = opts.precisionMm || 1;
+  const effectiveRole = role || 'other';
+  const quantizedMm = quantizeConservativeMm(mm, effectiveRole, prec);
+  const exactText = formatLinear(mm, {
+    ...opts,
+    applyPrecision: false,
+    preserveSubMm: !Number.isInteger(mm),
+  });
+  const quantizedText = formatLinear(mm, {
+    ...opts,
+    precisionMm: prec,
+    applyPrecision: true,
+    conservativeRole: effectiveRole,
+  });
+  return {
+    exactMm: mm,
+    quantizedMm,
+    exactText,
+    quantizedText,
+    text: opts.quantizeDisplay ? quantizedText : exactText,
+  };
+}
+
+/**
+ * Política explícita de armazenamento, apresentação e quantização (§8).
+ * @param {{ unit?: LinearUnit, precisionMm?: number, locale?: AppLocale }} [settings]
+ */
+export function roundingPolicySummary(settings = {}) {
+  const unit = settings?.unit || 'mm';
+  const prec = settings?.precisionMm ?? 1;
+  const locale = settings?.locale === 'en-US' ? 'en-US' : 'pt-BR';
+  if (locale === 'en-US') {
+    return `Canonical storage: 0.1 mm. Display grid: ${prec} mm (${unit}). Conservative integer quantization: available spaces round down (floor), obstacles/deviations round up (ceil), coordinates round nearest.`;
+  }
+  return `Armazenamento canônico: 0,1 mm (sem arredondar cálculos intermediários). Grade de apresentação: ${prec} mm (${unit}). Quantização conservadora: espaços disponíveis arredondam para baixo (↓), obstáculos/desvios para cima (↑) e coordenadas pelo critério convencional.`;
 }
 
 /**

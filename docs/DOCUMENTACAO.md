@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.8 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.9 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
@@ -938,7 +938,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 98 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 100 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -959,7 +959,7 @@ asbuildo/
 │   │   ├── controllers/           #   lógica de app testável sem DOM (5): intake · library · privacyAi · guide · pro
 │   │   └── shell/                 #   DOM (10): domShell + Ui/Handlers + banners/pwa/toast
 │   │
-│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4)
+│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 33 arquivos)
 │   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
 │   │   ├── recoveryView.js · reviewPanels.js · glossary.js
 │   │   ├── infoTips.js            #   ajuda clicável "i"
@@ -971,7 +971,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 98 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 100 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
@@ -1076,6 +1076,8 @@ asbuildo/
 42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Ata: [AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md](./AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md). Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
 43. **Auditoria de consistência 20/09/2026:** largura ocupada de cuba/sifão/tubo/apoio no projeto sob pia passa a `obstacle_extent` (máximo observado, NT-ASB D05); GUIA/PDF alinhados ao Escopo em duas faixas e a **Falta** vs **Atenção**; progresso de campo ignora recomendações como o checklist; planta Pro nomeia o piso como a Medir; contagens de `js/domain` (89) e `js/ui` (30) alinhadas ao tree. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
 44. **Migração para Rust + Redesign Integral UX/UI v2.0.0 (21/11/2026):** backend migrado integralmente para workspace Cargo em Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1`, `reqwest` `rustls-tls`, fila assíncrona de fotos, gerador determinístico `--build-pwa`, healthcheck criptográfico nativo `--health-check` e imagem Docker estática `x86_64-unknown-linux-musl` sobre `alpine:3.20`). Aplicados integralmente os 20 achados do `UX_AUDIT_REPORT.md` (`F-01`–`F-20`) e aposentadoria de código morto (`INA01`–`INA03`): auto-inferência de perfil pelo nome do cômodo, fim de snapshots fantasmas `"Sem nome"`, barra rápida 1-toque de pé-direito padrão, humanização de zonas de projeto, Hash Router bidirecional (`#/projects`, `#/settings`, `#/room/:id/...`) com guarda de `popstate`, clique direto em `3 · Revisar`, stepper horizontal de paredes `P1..Pn`, layout split-pane Desktop `1320px` + KPI strip e tabela filtrável na Revisão, cotas externas paralelas em SVG 2D, semântica neutra de pendências (`--status-pending-fg`), `<dialog class="app-modal">` unificado, contraste WCAG AA/AAA em Dark e Modo Sol (`--accent-fill`), `tabular-nums` universal e supressão de `401` ruidoso no boot sem token. Contagens vivas alinhadas (`97 módulos` em `js/domain`, `32 arquivos` em `js/ui`).
+
+45. **Evolução da inteligência geométrica, metrológica e documental v2.1.9 (28/11/2026):** fonte canônica única (`resolveCanonicalMeasurement`, `NT-ASB-GEO-2.0`) compartilhada entre UI, CSV, CAD JSON e PDF; medida conservadora por papel geométrico (`clearance` mín., `obstacle_extent` máx., `geometric_deviation` maior magnitude, `qualitative` semântica) e quantização direcional preservando sub-milímetros (`11,5 mm`); status em 5 dimensões independentes; desvio-padrão amostral de Bessel ($s$) e incerteza combinada $u_c$; motor `geometricIntelligence.js` (malha 3×3 de planicidade por mínimos quadrados + mapa SVG, 4 envelopes + maior retângulo útil, prumo com sinal e vão parcial $H$, relação entre espelhos elétricos sem inventar `120 mm`, circulação frontal paramétrica, completude ponderada e portão de aptidão para fabricação com invalidação automática); motor híbrido `technicalDiagnostics.js` + síntese executiva opcional `/api/ai/diagnostics` com cache por `inputHash`; eliminação definitiva da planta falsa `2420 × 12 mm` em painéis sobrepostos e Perfil Lateral Esquemático `Y × Z`; PDF executivo reestruturado com Página 1, Anexo Metrológico e supressão de corte vazio `0 m²`. Relatório e rastreabilidade: [NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md](./NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md). Contagens vivas alinhadas (`100 módulos` em `js/domain`, `33 arquivos` em `js/ui`).
 
 ---
 

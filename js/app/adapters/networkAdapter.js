@@ -185,6 +185,31 @@ export function createNetworkAdapter(deps = {}) {
         opts.token
       ),
 
+    /**
+     * Síntese híbrida do diagnóstico técnico (§24.4).
+     * @param {object} body
+     * @param {{ token?: string }} [opts]
+     * @returns {Promise<Response>}
+     */
+    fetchAiDiagnostics: (body, opts = {}) =>
+      withAiCookieRefresh(
+        () =>
+          fetchWithTimeout(
+            '/api/ai/diagnostics',
+            {
+              method: 'POST',
+              headers: {
+                ...syncHeaders(opts.token),
+                'Content-Type': 'application/json',
+              },
+              credentials: 'same-origin',
+              body: JSON.stringify(body),
+            },
+            DEFAULT_AI_TIMEOUT_MS
+          ),
+        opts.token
+      ),
+
     syncHeaders,
     resetSyncState: () => {
       revisions.clear();

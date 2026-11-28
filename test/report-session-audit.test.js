@@ -250,8 +250,8 @@ describe('§7 regressão — mapeamentos que não devem mudar', () => {
     assert.equal(s.measures[width.id].spreadAccepted, true);
     assert.equal(s.measures[width.id].designMm, null);
     const html = buildIllustratedReportHtml(s, projectSteps(s));
-    assert.match(html, /<th>As-built<\/th>/);
-    assert.match(html, /<th>Seguro<\/th>/);
+    assert.match(html, /<th>Valor representativo<\/th>/);
+    assert.match(html, /<th>Referência conservadora<\/th>/);
     assert.match(html, /OK \(spread aceito\)/);
     const tableRow = html.match(/<tr class="warn">[\s\S]*?OK \(spread aceito\)<\/td><\/tr>/);
     assert.ok(tableRow);

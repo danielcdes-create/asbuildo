@@ -449,6 +449,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             axum::routing::post(ai::post_ai_pipeline),
         )
         .route(
+            "/api/ai/diagnostics",
+            axum::routing::post(ai::post_ai_diagnostics),
+        )
+        .route(
             "/api/ai/measurement-photo-jobs",
             axum::routing::post(ai::create_measurement_photo_job),
         )

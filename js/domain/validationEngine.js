@@ -6,24 +6,41 @@
  * neste arquivo até a typedef ser a fonte única (baseline NT-ASB).
  */
 
-import { DEFAULT_TOLERANCE_MM, computeTripleStats, roundMm } from './consensus.js';
-import { parseUserLinear } from './units.js';
+import {
+  DEFAULT_TOLERANCE_MM,
+  computeSampleStdDev,
+  computeTripleStats,
+  roundMm,
+} from './consensus.js';
+import { parseUserLinear, quantizeConservativeMm } from './units.js';
 import { DEFAULT_MATERIAL_THICKNESS_MM } from './settings.js';
-import { computeWallPlumb, evaluatePlumbPublication, isPlumbDeviationMeasureId } from './plumb.js';
+import {
+  WALL_PLUMB_LIMIT_ABS_MM,
+  WALL_PLUMB_LIMIT_MM_PER_M,
+  computeWallPlumb,
+  evaluatePlumbPublication,
+  isPlumbDeviationMeasureId,
+  resolveEffectivePlumbSpanMm,
+} from './plumb.js';
 import { OPENING_DIAGONAL_SPREAD_MM, listOpeningSquareProofs } from './audit.js';
-import { parseCountableStep } from './profiles.js';
-import { normalizeSurveyScope } from './profiles.js';
+import { parseCountableStep, normalizeSurveyScope } from './profiles.js';
 import { activeSurveyProject, projectSteps } from './surveyProjects.js';
 import { synthesizeProjectAxes, applyFieldControls } from './openingControl.js';
 import { mergeMeasureRevisions } from './measureConflicts.js';
 import { sinkAssemblyMeasureRole } from './sinkAssembly.js';
-import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
+import {
+  measureConflictFor,
+  publishableMeasure,
+  withPublicationMeasures,
+} from './measureAvailability.js';
+import { sampleModeForMeasureId } from './sampleStrategy.js';
 
 export const VALIDATION_RULESET_ID = 'NT-ASB-VALIDACAO-001';
-export const VALIDATION_RULESET_VERSION = '1.0';
+export const VALIDATION_RULESET_VERSION = '2.0';
+export const CANONICAL_MEASUREMENT_RULE_VERSION = 'NT-ASB-GEO-2.0';
 export const LEGACY_REPEAT_CRITERION_MM = DEFAULT_TOLERANCE_MM;
 
-/** @typedef {'clearance'|'obstacle_extent'|'position'|'other'} GeometricRole */
+/** @typedef {'clearance'|'obstacle_extent'|'geometric_deviation'|'position'|'qualitative'|'other'} GeometricRole */
 /** @typedef {'pass'|'fail'|'insufficient_data'|'not_applicable'} RuleStatus */
 /** @typedef {'in_progress'|'closed'} CollectionState */
 /** @typedef {'draft'|'frozen'|'superseded'} DocumentState */
@@ -35,7 +52,9 @@ export const LEGACY_REPEAT_CRITERION_MM = DEFAULT_TOLERANCE_MM;
 export const GEOMETRIC_ROLES = /** @type {const} */ ([
   'clearance',
   'obstacle_extent',
+  'geometric_deviation',
   'position',
+  'qualitative',
   'other',
 ]);
 
@@ -136,6 +155,20 @@ export function geometricRoleForMeasureId(measureId) {
   const id = String(measureId || '');
   const sink = sinkAssemblyMeasureRole(id);
   if (sink) return sink.geometricRole;
+  // Informação qualitativa semântica (§5.2): função de ponto elétrico / nota categórica.
+  if (/(?:^|::|_)electrical_(?:\d+_)?function$/.test(id)) return 'qualitative';
+  // Desvios geométricos (§5.2): prumo, planicidade em malha, regularidade local e nível.
+  if (
+    isPlumbDeviationMeasureId(id) ||
+    /(?:^|::|_)plumb$/.test(id) ||
+    /delta_x$/.test(id) ||
+    /(?:^|::|_)flatness_\d+(?:_\d+)?$/.test(id) ||
+    /(?:^|::|_)(?:surface_regularity|support_level)$/.test(id) ||
+    /^level_/.test(id) ||
+    /ceiling_slope/.test(id)
+  ) {
+    return 'geometric_deviation';
+  }
   // Distância à parede de referência: o vão livre é o mínimo, não a ocupação.
   if (/beam_.*_to_wall$/.test(id)) return 'clearance';
   // Vão sob o rebaixo e cantos da face inferior, antes de /ceiling_drop/.
@@ -144,20 +177,25 @@ export function geometricRoleForMeasureId(measureId) {
   if (/ceiling_drop_start$/.test(id)) return 'position';
   if (/pillar_.*_to_wall(?:_[a-z])?$/.test(id) || /shaft_.*_to_corner$/.test(id))
     return 'clearance';
+  // Coordenadas X/Y de aberturas, obstáculos e pontos de tubulação são posições (§5.2).
+  if (/(?:^|::|_)(?:opening|obstacle)_\d+_(?:x|y)$/.test(id) || /pipe_pt_\d+_(?:x|y|z)$/.test(id)) {
+    return 'position';
+  }
   // Ocupação que o teste genérico de vão classificaria pelo mínimo.
   if (
     /ac_unit_.*_(?:width|depth)$/.test(id) ||
     /shaft_.*_(?:width|depth)$/.test(id) ||
     /threshold_.*_(?:height|depth)$/.test(id) ||
     /baseboard_(?:\d+_)?height$/.test(id) ||
-    /cornice_.*_(?:drop|projection)$/.test(id)
+    /cornice_.*_(?:drop|projection)$/.test(id) ||
+    /(?:^|::|_)opening_\d+_projection$/.test(id)
   )
     return 'obstacle_extent';
   if (
     /baseboard_.*(?:depth|thickness|projection)/.test(id) ||
     /_baseboard_depth$/.test(id) ||
-    /obstacle_.*(?:width|height|depth|projection|x|y)/.test(id) ||
-    /electrical_(?:\d+_)?plate(?:_height)?$/.test(id) ||
+    /obstacle_.*(?:width|height|depth|projection)/.test(id) ||
+    /electrical_(?:\d+_)?plate(?:_height|_depth|_projection)?$/.test(id) ||
     /pipe_pt_[1-3]_(?:width|depth)$/.test(id) ||
     /(?:pipe|trap|bowl|support)_(?:width|depth)$/.test(id) ||
     /pillar_.*(?:width|depth)/.test(id) ||
@@ -188,8 +226,6 @@ export function geometricRoleForMeasureId(measureId) {
   if (
     /(?:outlet|switch)_.*height/.test(id) ||
     /electrical_(?:\d+_)?(?:position|height)$/.test(id) ||
-    /_plumb/.test(id) ||
-    /delta_x$/.test(id) ||
     /hostWall/.test(id)
   )
     return 'position';
@@ -211,38 +247,122 @@ function finiteMm(n) {
 }
 
 /**
- * Referência conservadora pelo papel geométrico (R05).
- * @param {{ minMm?: number|null, maxMm?: number|null, asBuiltMm?: number|null, safeMm?: number|null }} entry
+ * Referência conservadora pelo papel geométrico (§5.2 / R05).
+ * @param {{ id?: string, reading1?: number|null, reading2?: number|null, reading3?: number|null, minMm?: number|null, maxMm?: number|null, asBuiltMm?: number|null, safeMm?: number|null, plumbDirection?: string|null, pointFunction?: string|null }} entry
  * @param {GeometricRole} [role]
- * @returns {{ kind: 'min_observed'|'max_observed'|'none', valueMm: number|null, label: string }}
+ * @returns {{
+ *   kind: 'min_observed'|'max_observed'|'max_magnitude'|'semantic'|'none',
+ *   valueMm: number|null,
+ *   signedExtremeMm?: number|null,
+ *   minObservedMm?: number|null,
+ *   maxObservedMm?: number|null,
+ *   direction?: string|null,
+ *   qualitativeValue?: string|null,
+ *   quantizedIntMm?: number|null,
+ *   label: string,
+ * }}
  */
 export function conservativeReferenceMm(entry, role) {
+  const resolvedRole = role || geometricRoleForMeasureId(entry?.id);
   const readings = [entry?.reading1, entry?.reading2, entry?.reading3].filter(
     (v) => typeof v === 'number' && Number.isFinite(v)
   );
   const minMm = readings.length ? Math.min(...readings) : finiteMm(entry?.minMm);
   const maxMm = readings.length ? Math.max(...readings) : finiteMm(entry?.maxMm);
-  if (role === 'obstacle_extent') {
+  const asBuilt = finiteMm(entry?.asBuiltMm);
+
+  if (resolvedRole === 'qualitative') {
+    const fn =
+      typeof entry?.pointFunction === 'string' && entry.pointFunction.trim()
+        ? entry.pointFunction.trim()
+        : null;
+    return {
+      kind: 'semantic',
+      valueMm: null,
+      qualitativeValue: fn,
+      quantizedIntMm: null,
+      label: fn
+        ? fn === 'unidentified'
+          ? 'função não identificada (pendente de confirmação)'
+          : `função registrada: ${fn}`
+        : 'informação qualitativa ausente',
+    };
+  }
+
+  if (resolvedRole === 'geometric_deviation') {
+    const candidates = readings.length
+      ? readings
+      : [minMm, maxMm, asBuilt].filter((v) => v != null);
+    if (!candidates.length) {
+      return {
+        kind: 'max_magnitude',
+        valueMm: null,
+        signedExtremeMm: null,
+        minObservedMm: null,
+        maxObservedMm: null,
+        direction: entry?.plumbDirection || 'unknown',
+        quantizedIntMm: null,
+        label: 'maior magnitude observada (não coletada)',
+      };
+    }
+    let worst = candidates[0];
+    for (const val of candidates) {
+      if (Math.abs(val) > Math.abs(worst)) worst = val;
+    }
+    const maxMag = Math.abs(worst);
+    const dir =
+      entry?.plumbDirection && entry.plumbDirection !== 'unknown'
+        ? entry.plumbDirection
+        : worst < 0
+          ? 'in'
+          : 'unknown';
+    return {
+      kind: 'max_magnitude',
+      valueMm: maxMag,
+      signedExtremeMm: worst,
+      minObservedMm: minMm,
+      maxObservedMm: maxMm,
+      direction: dir,
+      quantizedIntMm: quantizeConservativeMm(maxMag, 'geometric_deviation', 1),
+      label: 'maior magnitude observada',
+    };
+  }
+
+  if (resolvedRole === 'obstacle_extent') {
+    const val = maxMm ?? asBuilt;
     return {
       kind: 'max_observed',
-      valueMm: maxMm,
+      valueMm: val,
+      minObservedMm: minMm,
+      maxObservedMm: maxMm,
+      quantizedIntMm: val != null ? quantizeConservativeMm(val, 'obstacle_extent', 1) : null,
       label: 'máximo observado',
     };
   }
   if (
-    role === 'clearance' ||
-    (role === 'position' && /ceiling_drop_start$/.test(String(entry?.id || '')))
+    resolvedRole === 'clearance' ||
+    (resolvedRole === 'position' && /ceiling_drop_start$/.test(String(entry?.id || '')))
   ) {
+    const val = minMm ?? asBuilt;
     return {
       kind: 'min_observed',
-      valueMm: minMm,
+      valueMm: val,
+      minObservedMm: minMm,
+      maxObservedMm: maxMm,
+      quantizedIntMm: val != null ? quantizeConservativeMm(val, 'clearance', 1) : null,
       label: 'mínimo observado',
     };
   }
   return {
     kind: 'none',
     valueMm: null,
-    label: 'posição — mínimo isolado não define ocupação',
+    minObservedMm: minMm,
+    maxObservedMm: maxMm,
+    quantizedIntMm: asBuilt != null ? quantizeConservativeMm(asBuilt, resolvedRole, 1) : null,
+    label:
+      resolvedRole === 'position'
+        ? 'posição — valor representativo e faixa de variação (sem extremo unilateral)'
+        : 'medição não classificada — nenhuma referência automática sem justificativa',
   };
 }
 
@@ -305,13 +425,23 @@ export function measureLayerView(entry, measureId) {
           ? 'importacao_somente_resumo'
           : null;
   const observedStats = observedCount === 3 ? computeTripleStats(r1, r2, r3) : null;
+  const sampleMode =
+    entry?.sampleMode === 'spatial' || sampleModeForMeasureId(id) === 'spatial'
+      ? 'spatial'
+      : 'repeat';
+  const amp = observedStats?.spreadMm ?? finiteMm(entry?.spreadMm) ?? amplitudeOf(r1, r2, r3);
+  const stdDevMm =
+    sampleMode === 'repeat' && observedCount >= 2 ? computeSampleStdDev(observations) : null;
   const stats = {
     n: observedCount,
     meanMm: observedStats?.meanMm ?? finiteMm(entry?.meanMm),
     medianMm: observedStats?.medianMm ?? finiteMm(entry?.medianMm),
     minMm: observedStats?.minMm ?? finiteMm(entry?.minMm),
     maxMm: observedStats?.maxMm ?? finiteMm(entry?.maxMm),
-    amplitudeMm: observedStats?.spreadMm ?? finiteMm(entry?.spreadMm) ?? amplitudeOf(r1, r2, r3),
+    amplitudeMm: amp,
+    stdDevSampleMm: stdDevMm,
+    repeatabilityMm: sampleMode === 'repeat' && observedCount >= 2 ? amp : null,
+    spatialVariationMm: sampleMode === 'spatial' && observedCount >= 2 ? amp : null,
   };
   const adoptionMethod = adoptionMethodOf(entry);
   const adoptedValueMm = finiteMm(entry?.adoptedValueMm) ?? finiteMm(entry?.asBuiltMm);
@@ -320,24 +450,38 @@ export function measureLayerView(entry, measureId) {
       ? entry.geometricRole
       : geometricRoleForMeasureId(id)
     : geometricRoleForMeasureId(id);
+  const pointFunction =
+    typeof entry?.pointFunction === 'string' && entry.pointFunction.trim()
+      ? entry.pointFunction.trim()
+      : null;
   return {
     measurementId: id,
     observations,
     observedCount,
-    limitation,
-    missingReason,
+    sampleMode,
+    limitation: role === 'qualitative' && pointFunction ? null : limitation,
+    missingReason: role === 'qualitative' && pointFunction ? null : missingReason,
     stats,
     adoptedValueMm,
-    adoptionMethod,
-    adoptionReason: typeof entry?.adoptionReason === 'string' ? entry.adoptionReason : null,
+    qualitativeValue: pointFunction,
+    adoptionMethod:
+      role === 'qualitative' && pointFunction ? 'justified_selection' : adoptionMethod,
+    adoptionReason:
+      typeof entry?.adoptionReason === 'string'
+        ? entry.adoptionReason
+        : role === 'qualitative' && pointFunction
+          ? 'informação qualitativa registrada em campo'
+          : null,
     geometricRole: role,
-    conservative: conservativeReferenceMm(entry || {}, role),
+    conservative: conservativeReferenceMm({ ...(entry || {}), id }, role),
+    legacySafeMm: finiteMm(entry?.safeMm),
     uncertaintyStatus: uncertaintyStatusOf(entry),
     spreadException: normalizeSpreadException(entry?.spreadException, entry),
     projectDerivation:
       entry?.projectDerivation && typeof entry.projectDerivation === 'object'
         ? entry.projectDerivation
         : null,
+    ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
   };
 }
 
@@ -373,32 +517,57 @@ export function evaluateUncertainty(entry) {
   const repeat = finiteMm(entry?.repeatUncertaintyMm);
   const reference = finiteMm(entry?.referenceUncertaintyMm);
   const named = uncertaintyStatusOf(entry) === 'evaluated';
-  if (!named || instrument == null || repeat == null || reference == null) {
+  if (named && instrument != null && repeat != null && reference != null) {
+    const combinedUncertaintyMm = roundMm(
+      Math.sqrt(instrument * instrument + repeat * repeat + reference * reference)
+    );
     return {
       amplitudeMm: amplitude,
-      uncertaintyStatus: 'not_evaluated',
-      combinedUncertaintyMm: null,
-      grade: null,
-      label: 'incerteza não avaliada',
-      note:
-        amplitude === 0
-          ? 'Três leituras iguais descrevem repetibilidade observada nula neste grupo; não constituem avaliação de incerteza.'
-          : 'Ausência de dados de instrumento/procedimento: incerteza não avaliada.',
+      uncertaintyStatus: 'evaluated',
+      combinedUncertaintyMm,
+      instrumentUncertaintyMm: instrument,
+      repeatUncertaintyMm: repeat,
+      referenceUncertaintyMm: reference,
+      grade: precisionGrade(combinedUncertaintyMm),
+      label: `±${combinedUncertaintyMm} mm`,
+      note: 'Incerteza combinada do modelo nomeado. A amplitude da repetição não entra como ±.',
     };
   }
-  const combinedUncertaintyMm = roundMm(
-    Math.sqrt(instrument * instrument + repeat * repeat + reference * reference)
-  );
+  const declaredAcc = finiteMm(entry?.instrumentDeclaredAccuracyMm);
+  if (declaredAcc != null && declaredAcc > 0 && layers.observedCount >= 1) {
+    const resMm = finiteMm(entry?.instrumentResolutionMm) ?? 0;
+    const uAcc = declaredAcc / Math.sqrt(3);
+    const uRes = resMm > 0 ? resMm / (2 * Math.sqrt(3)) : 0;
+    const uInst = Math.sqrt(uAcc * uAcc + uRes * uRes);
+    const uRep =
+      entry?.sampleMode !== 'spatial' &&
+      layers.observedCount >= 2 &&
+      typeof layers.stats.stdDevMm === 'number'
+        ? layers.stats.stdDevMm / Math.sqrt(layers.observedCount)
+        : 0;
+    const combinedUncertaintyMm = roundMm(Math.sqrt(uInst * uInst + uRep * uRep));
+    return {
+      amplitudeMm: amplitude,
+      uncertaintyStatus: 'evaluated',
+      combinedUncertaintyMm,
+      instrumentUncertaintyMm: roundMm(uInst),
+      repeatUncertaintyMm: roundMm(uRep),
+      referenceUncertaintyMm: 0,
+      grade: precisionGrade(combinedUncertaintyMm),
+      label: `±${combinedUncertaintyMm} mm`,
+      note: 'Incerteza combinada estimada a partir da exatidão/resolução declarada do instrumento (GUM Tipo B) e repetibilidade amostral (Tipo A).',
+    };
+  }
   return {
     amplitudeMm: amplitude,
-    uncertaintyStatus: 'evaluated',
-    combinedUncertaintyMm,
-    instrumentUncertaintyMm: instrument,
-    repeatUncertaintyMm: repeat,
-    referenceUncertaintyMm: reference,
-    grade: precisionGrade(combinedUncertaintyMm),
-    label: `±${combinedUncertaintyMm} mm`,
-    note: 'Incerteza combinada do modelo nomeado. A amplitude da repetição não entra como ±.',
+    uncertaintyStatus: 'not_evaluated',
+    combinedUncertaintyMm: null,
+    grade: null,
+    label: 'incerteza não avaliada',
+    note:
+      amplitude === 0
+        ? 'Três leituras iguais descrevem repetibilidade observada nula neste grupo; não constituem avaliação de incerteza.'
+        : 'Ausência de dados de instrumento/procedimento: incerteza não avaliada.',
   };
 }
 
@@ -650,17 +819,23 @@ export function evaluatePlumbContext(measure, opts = {}) {
   const direction = opts.direction ?? measure?.plumbDirection ?? null;
   const idStr = String(id || '');
   const ownPlumbHeight =
-    finiteMm(opts.baseHeightMm) ??
-    finiteMm(measure?.plumbBaseHeightMm) ??
-    (publication.applies && !/^target_/.test(idStr) ? finiteMm(publication.heightMm) : null);
+    resolveEffectivePlumbSpanMm(measure, {
+      measureId: idStr,
+      session: opts.session,
+      baseHeightMm: opts.baseHeightMm,
+    }) ?? (publication.applies && !/^target_/.test(idStr) ? finiteMm(publication.heightMm) : null);
   const baseHeightMm = ownPlumbHeight;
   const recordedMm = finiteMm(measure?.asBuiltMm) ?? finiteMm(measure?.reading1);
+  const cons = conservativeReferenceMm({ ...(measure || {}), id: idStr }, 'geometric_deviation');
+  const maxMagnitudeMm = cons.valueMm ?? (recordedMm != null ? Math.abs(recordedMm) : null);
   const hasGeometry = Boolean(
     direction && direction !== 'unknown' && baseHeightMm != null && baseHeightMm > 0
   );
   /** @type {RuleStatus} */
   const status =
     recordedMm == null ? 'insufficient_data' : hasGeometry ? 'pass' : 'insufficient_data';
+  const plumbCalc =
+    hasGeometry && maxMagnitudeMm != null ? computeWallPlumb(maxMagnitudeMm, baseHeightMm) : null;
   return {
     ...ruleResult({
       ruleId: 'plumb_context',
@@ -676,13 +851,20 @@ export function evaluatePlumbContext(measure, opts = {}) {
       nextAction: hasGeometry ? null : 'registrar_direcao_e_altura_base',
     }),
     recordedMm,
-    direction: direction || null,
+    maxMagnitudeMm,
+    direction: direction || 'unknown',
+    positionXMm: finiteMm(measure?.plumbPositionXMm),
+    startHeightMm: finiteMm(measure?.plumbStartHeightMm),
+    endHeightMm: finiteMm(measure?.plumbEndHeightMm),
     baseHeightMm,
     dependentsPending: !hasGeometry,
     subtractedFromWidthMm: null,
+    mmPerM: plumbCalc?.mmPerMPrecise ?? plumbCalc?.mmPerM ?? null,
+    percent: plumbCalc?.percentPrecise ?? plumbCalc?.percent ?? null,
+    degrees: plumbCalc?.degreesPrecise ?? plumbCalc?.degrees ?? null,
     publicationText:
-      hasGeometry && recordedMm != null
-        ? `Desvio ${recordedMm} mm · ${computeWallPlumb(Math.abs(recordedMm), baseHeightMm).mmPerM} mm/m`
+      hasGeometry && recordedMm != null && plumbCalc
+        ? `Desvio representativo ${recordedMm} mm (máx. ${maxMagnitudeMm} mm) · ${plumbCalc.mmPerMPrecise ?? plumbCalc.mmPerM} mm/m (${plumbCalc.percentPrecise ?? plumbCalc.percent}% · ${plumbCalc.degreesPrecise ?? plumbCalc.degrees}°)`
         : null,
     subtractedFromDepthMm: null,
   };
@@ -1249,10 +1431,604 @@ export function existingSemanticSections(session) {
 }
 
 /**
+ * Avaliação rastreável da conformidade com identificação da referência (§7.4).
+ * Nunca atribui caráter normativo a limites arbitrários.
+ * @param {object|null|undefined} entry
+ * @param {string} measureId
+ * @param {object|null|undefined} session
+ */
+export function evaluateConformityReference(entry, measureId, session) {
+  const id = String(measureId || entry?.id || '');
+  const asBuilt = finiteMm(entry?.asBuiltMm);
+  const designMm = finiteMm(entry?.designMm);
+  const settings =
+    session?.settings && typeof session.settings === 'object' ? session.settings : {};
+  const designTol = finiteMm(settings.designToleranceMm) ?? 5;
+  const uncertainty = evaluateUncertainty(entry || {});
+  const uConsidered = uncertainty.uncertaintyStatus === 'evaluated';
+
+  // 1. Requisito explícito de projeto (cota nominal designMm informada).
+  if (designMm != null) {
+    if (asBuilt == null) {
+      return {
+        status: 'not_evaluated',
+        limitMm: designTol,
+        nominalMm: designMm,
+        deltaMm: null,
+        source: 'Requisito nominal de projeto informado pelo usuário',
+        sourceKind: 'project_requirement',
+        applicability:
+          'Comparação direta entre cota nominal de projeto e valor representativo medido',
+        method: `|asBuilt − design| ≤ ${designTol} mm`,
+        uncertaintyConsidered: uConsidered,
+        labelPtBr: 'Conformidade não avaliada (sem medição concluída)',
+      };
+    }
+    const deltaMm = roundMm(asBuilt - designMm);
+    const within = Math.abs(deltaMm) <= designTol;
+    return {
+      status: within ? 'conformant' : 'out_of_reference',
+      limitMm: designTol,
+      nominalMm: designMm,
+      deltaMm,
+      source: 'Requisito nominal de projeto informado pelo usuário',
+      sourceKind: 'project_requirement',
+      applicability: 'Tolerância de projeto configurada na sessão',
+      method: `|${asBuilt} − ${designMm}| = ${Math.abs(deltaMm)} mm vs ±${designTol} mm`,
+      uncertaintyConsidered: uConsidered,
+      labelPtBr: within
+        ? `Conforme ao projeto (Δ ${deltaMm >= 0 ? '+' : ''}${deltaMm} mm)`
+        : `Fora da tolerância de projeto (Δ ${deltaMm >= 0 ? '+' : ''}${deltaMm} mm; ref. ±${designTol} mm)`,
+    };
+  }
+
+  // 2. Desvio de prumo: referência prática de alvenaria/execução (NBR 15961-2 / práticas).
+  if (isPlumbDeviationMeasureId(id) || /(?:^|::|_)plumb$/.test(id) || /delta_x$/.test(id)) {
+    const cons = conservativeReferenceMm({ ...(entry || {}), id }, 'geometric_deviation');
+    const maxMag = cons.valueMm ?? (asBuilt != null ? Math.abs(asBuilt) : null);
+    if (maxMag == null) {
+      return {
+        status: 'not_evaluated',
+        limitMm: WALL_PLUMB_LIMIT_ABS_MM,
+        limitRateMmPerM: WALL_PLUMB_LIMIT_MM_PER_M,
+        source:
+          'Prática executiva de alvenaria / referência NBR 15961-2 (não constitui reprovação de medição)',
+        sourceKind: 'practice_reference',
+        applicability: 'Verticalidade da face / parede existente',
+        method: `Magnitude ≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm e inclinação ≤ ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m (quando H conhecido)`,
+        uncertaintyConsidered: uConsidered,
+        labelPtBr: 'Conformidade não avaliada',
+      };
+    }
+    const pub = evaluatePlumbPublication(entry, { measureId: id, session });
+    const out = maxMag > WALL_PLUMB_LIMIT_ABS_MM || Boolean(pub.result?.exceedsMmPerM);
+    return {
+      status: out ? 'out_of_reference' : 'conformant',
+      limitMm: WALL_PLUMB_LIMIT_ABS_MM,
+      limitRateMmPerM: WALL_PLUMB_LIMIT_MM_PER_M,
+      observedMaxMm: maxMag,
+      observedRateMmPerM: pub.result?.mmPerMPrecise ?? pub.result?.mmPerM ?? null,
+      source:
+        'Referência prática de verticalidade (~2 mm/m ou 10 mm por pavimento, inspirada em NBR 15961-2)',
+      sourceKind: 'practice_reference',
+      applicability: 'Diagnóstico geométrico de desaprumo para compensação na marcenaria',
+      method:
+        pub.heightMm != null
+          ? `Magnitude máx. ${maxMag} mm e taxa ${pub.result?.mmPerMPrecise ?? pub.result?.mmPerM} mm/m vs ref. ${WALL_PLUMB_LIMIT_ABS_MM} mm / ${WALL_PLUMB_LIMIT_MM_PER_M} mm/m`
+          : `Magnitude máx. ${maxMag} mm vs referência prática de ${WALL_PLUMB_LIMIT_ABS_MM} mm (taxa mm/m pendente de H efetivo)`,
+      uncertaintyConsidered: uConsidered,
+      labelPtBr: out
+        ? `Fora da referência prática (${maxMag} mm > ${WALL_PLUMB_LIMIT_ABS_MM} mm)`
+        : `Dentro da referência prática (≤ ${WALL_PLUMB_LIMIT_ABS_MM} mm)`,
+    };
+  }
+
+  // 3. Largura livre de porta acessível (referência NBR 9050 quando aplicável).
+  if (/^door_\d+_width$/.test(id) && asBuilt != null) {
+    const minDoorMm = 800;
+    const consMin =
+      conservativeReferenceMm({ ...(entry || {}), id }, 'clearance').valueMm ?? asBuilt;
+    const ok = consMin >= minDoorMm;
+    return {
+      status: ok ? 'conformant' : 'out_of_reference',
+      limitMm: minDoorMm,
+      source: 'Referência de passagem acessível ABNT NBR 9050 (vão livre ≥ 800 mm)',
+      sourceKind: 'normative',
+      applicability: 'Abertura de passagem de porta quando aplicável acessibilidade',
+      method: `Vão mínimo observado ${consMin} mm vs ≥ ${minDoorMm} mm`,
+      uncertaintyConsidered: uConsidered,
+      labelPtBr: ok
+        ? 'Conforme referência de passagem (≥ 800 mm)'
+        : `Abaixo da referência de passagem NBR 9050 (${consMin} mm < 800 mm)`,
+    };
+  }
+
+  // 4. Sem referência dimensional aplicável (§6.3: no_reference).
+  return {
+    status: 'no_reference',
+    limitMm: null,
+    source: null,
+    sourceKind: null,
+    applicability: 'Medição as-built descritiva sem limite nominal externo cadastrado',
+    method: null,
+    uncertaintyConsidered: false,
+    labelPtBr: 'Sem referência externa',
+  };
+}
+
+/**
+ * Gera explicação determinística transparente dos cálculos (§29).
+ * Derivada exclusivamente da regra executada, sem uso de IA.
+ * @param {object} resolved
+ */
+export function buildCalculationExplanation(resolved) {
+  const roleLabels = {
+    clearance: 'Espaço / vão disponível',
+    obstacle_extent: 'Dimensão / projeção de obstáculo',
+    geometric_deviation: 'Desvio geométrico',
+    position: 'Coordenada de posição',
+    qualitative: 'Informação qualitativa',
+    other: 'Medição não classificada',
+  };
+  const roleLabel = roleLabels[resolved.geometricRole] || resolved.geometricRole;
+  const rawList = (resolved.observations?.rawReadingsMm || []).filter((v) => v != null);
+  const obsText = rawList.length
+    ? `${rawList.join(', ')} mm`
+    : resolved.representative?.qualitativeValue
+      ? resolved.representative.qualitativeValue === 'unidentified'
+        ? 'Não identificada (registrada em campo)'
+        : resolved.representative.qualitativeValue
+      : 'Nenhuma observação numérica registrada';
+
+  let ruleText = 'Sem referência conservadora automática aplicável.';
+  if (resolved.geometricRole === 'clearance') {
+    ruleText =
+      'Esta medida representa um espaço disponível. Foi adotado o menor valor observado como referência conservadora para evitar interferência na montagem.';
+  } else if (resolved.geometricRole === 'obstacle_extent') {
+    ruleText =
+      'Esta medida representa a dimensão ou projeção de um obstáculo. Foi adotado o maior valor observado como referência conservadora de ocupação.';
+  } else if (resolved.geometricRole === 'geometric_deviation') {
+    ruleText =
+      'Esta medida representa um desvio geométrico. Foi adotada a maior magnitude observada, preservando extremos e direção quando registrados.';
+  } else if (resolved.geometricRole === 'position') {
+    ruleText =
+      'Esta medida representa uma coordenada de posição. Utiliza-se o valor representativo acompanhado da faixa de variação observada.';
+  } else if (resolved.geometricRole === 'qualitative') {
+    ruleText =
+      'Esta medida registra uma informação qualitativa submetida a validação semântica (campos vazios permanecem pendentes).';
+  }
+
+  const methodMap = {
+    mean: 'Média aritmética das observações',
+    median: 'Mediana (proteção contra leitura discrepante / outlier)',
+    justified_selection: 'Seleção / registro justificado',
+    summary_only: 'Valor resumido importado (leituras brutas ausentes)',
+    unknown: 'Critério não aplicável / pendente',
+  };
+
+  return {
+    roleLabel,
+    ruleApplied: ruleText,
+    observationsText: obsText,
+    representativeMethodText:
+      methodMap[resolved.representative?.method || 'unknown'] || 'Não avaliado',
+    conservativeValueMm: resolved.conservative?.valueMm ?? null,
+    conservativeLabel: resolved.conservative?.label || '—',
+    uncertaintyText: resolved.uncertainty?.label || 'incerteza não avaliada',
+    limitations: resolved.limitations || [],
+  };
+}
+
+/**
+ * Fonte Canônica Única de Interpretação de Medições (§4, §5, §6, §7, §8, §29).
+ * Todos os consumidores (UI de coleta, UI de revisão, diagnóstico, CSV, PDF,
+ * desenhos, zonas/lista de corte e CAD JSON) devem consumir esta resolução.
+ *
+ * @param {object|null|undefined} session
+ * @param {string} measureId
+ * @param {{ id?: string, title?: string, required?: boolean, dispensed?: boolean, resolvedRequirement?: string|null, collectionTier?: string|null, reason?: string|null, stale?: boolean, blocksNa?: boolean }|null} [step]
+ */
+export function resolveCanonicalMeasurement(session, measureId, step = null) {
+  const pubSession = session ? withPublicationMeasures(session) : null;
+  const id = String(measureId || step?.id || '');
+  const rawEntry = session?.measures?.[id] || null;
+  const entry = pubSession?.measures?.[id] || null;
+  const conflict = session ? measureConflictFor(session, id) : null;
+  const layers = measureLayerView(entry, id);
+  const uncertainty = evaluateUncertainty(entry || {});
+  const conformity = evaluateConformityReference(entry, id, pubSession || session);
+  const role = layers.geometricRole;
+  const stepTitle =
+    (rawEntry && typeof rawEntry.customLabel === 'string' && rawEntry.customLabel.trim()) ||
+    step?.title ||
+    id;
+
+  const dispensed = step?.dispensed === true || step?.resolvedRequirement === 'not_applicable';
+  const stale = step?.stale === true;
+  const blocksNa = step?.blocksNa === true;
+
+  // 1. Dimensão Coleta (§6.2): pending | collected | partially_collected | not_applicable | unmeasured | deferred
+  /** @type {'pending'|'collected'|'partially_collected'|'not_applicable'|'unmeasured'|'deferred'} */
+  let collectionStatus = 'pending';
+  /** @type {string|null} */
+  let missingStateDetail = 'not_yet_collected';
+
+  if (conflict) {
+    collectionStatus = 'partially_collected';
+    missingStateDetail = 'invalid_measurement';
+  } else if (rawEntry?.status === 'unmeasured') {
+    collectionStatus = 'unmeasured';
+    const reasonText = String(rawEntry.unmeasuredReason || '').toLowerCase();
+    missingStateDetail = /inacess|bloquead|móvel|movel|fechad/.test(reasonText)
+      ? 'temporarily_inaccessible'
+      : 'impossible_to_measure';
+  } else if (rawEntry?.measureLater || rawEntry?.status === 'later') {
+    collectionStatus = 'deferred';
+    missingStateDetail = 'not_yet_collected';
+  } else if (rawEntry?.notApplicable || rawEntry?.status === 'absent') {
+    if (blocksNa) {
+      collectionStatus = 'pending';
+      missingStateDetail = 'invalid_measurement';
+    } else {
+      collectionStatus = 'not_applicable';
+      missingStateDetail = 'not_applicable';
+    }
+  } else if (rawEntry?.needsRecollect || rawEntry?.status === 'recollect') {
+    collectionStatus = 'partially_collected';
+    missingStateDetail = 'recollection_needed';
+  } else if (role === 'qualitative') {
+    const fn = layers.qualitativeValue;
+    if (!fn) {
+      collectionStatus = dispensed ? 'not_applicable' : 'pending';
+      missingStateDetail = dispensed ? 'not_applicable' : 'unknown_information';
+    } else if (fn === 'unidentified') {
+      collectionStatus = 'partially_collected';
+      missingStateDetail = 'unknown_information';
+    } else {
+      collectionStatus = 'collected';
+      missingStateDetail = null;
+    }
+  } else if (layers.adoptedValueMm != null && !stale) {
+    collectionStatus = 'collected';
+    missingStateDetail = null;
+  } else if (layers.adoptedValueMm != null && stale) {
+    collectionStatus = 'partially_collected';
+    missingStateDetail = 'recollection_needed';
+  } else if (layers.observedCount > 0) {
+    collectionStatus = 'partially_collected';
+    missingStateDetail = 'not_yet_collected';
+  } else if (dispensed) {
+    collectionStatus = 'not_applicable';
+    missingStateDetail = 'not_applicable';
+  }
+
+  // 2. Dimensão Qualidade Metrológica (§6.2): not_evaluated | acceptable | inconsistent | requires_recollection | not_applicable
+  /** @type {'not_evaluated'|'acceptable'|'inconsistent'|'requires_recollection'|'not_applicable'} */
+  let metrologicalStatus = 'not_evaluated';
+  if (collectionStatus === 'not_applicable' || role === 'qualitative') {
+    metrologicalStatus = role === 'qualitative' ? 'not_applicable' : 'not_evaluated';
+  } else if (conflict || rawEntry?.evidenceIssues?.length) {
+    metrologicalStatus = 'inconsistent';
+  } else if (
+    rawEntry?.needsRecollect ||
+    rawEntry?.status === 'recollect' ||
+    (stale && collectionStatus !== 'pending')
+  ) {
+    metrologicalStatus = 'requires_recollection';
+  } else if (rawEntry?.spreadAccepted || rawEntry?.repeatRuleStatus === 'fail') {
+    metrologicalStatus = 'inconsistent';
+  } else if (
+    collectionStatus === 'collected' &&
+    layers.sampleMode === 'repeat' &&
+    layers.observedCount === 3 &&
+    Boolean(entry?.instrument) &&
+    Boolean(entry?.acquisitionCriterion?.instrument)
+  ) {
+    const repeatEval = evaluateRepeatRule(entry, {
+      criterionMm: session?.toleranceMm ?? LEGACY_REPEAT_CRITERION_MM,
+    });
+    metrologicalStatus = repeatEval.status === 'pass' ? 'acceptable' : 'inconsistent';
+  } else {
+    metrologicalStatus = 'not_evaluated';
+  }
+
+  // 3. Dimensão Conformidade (§6.2): not_evaluated | no_reference | conformant | out_of_reference
+  const conformityStatus =
+    collectionStatus === 'collected' || collectionStatus === 'partially_collected'
+      ? conformity.status
+      : 'not_evaluated';
+
+  // 4. Dimensão Revisão Técnica (§6.2): pending | reviewed | approved | rejected
+  /** @type {'pending'|'reviewed'|'approved'|'rejected'} */
+  let technicalReviewStatus = 'pending';
+  if (conflict || metrologicalStatus === 'requires_recollection') {
+    technicalReviewStatus = 'rejected';
+  } else if (session?.technicalReviewStatus === 'approved_for_declared_purpose') {
+    technicalReviewStatus = 'approved';
+  } else if (session?.technicalReviewStatus === 'reviewed_with_restrictions') {
+    technicalReviewStatus = 'reviewed';
+  }
+
+  // 5. Dimensão Aptidão para Finalidade (§6.2): not_evaluated | insufficient | conditional | apt
+  /** @type {'not_evaluated'|'insufficient'|'conditional'|'apt'} */
+  let purposeAptitudeStatus = 'not_evaluated';
+  if (collectionStatus === 'not_applicable') {
+    purposeAptitudeStatus = 'apt';
+  } else if (
+    collectionStatus === 'pending' ||
+    collectionStatus === 'unmeasured' ||
+    collectionStatus === 'deferred' ||
+    metrologicalStatus === 'requires_recollection' ||
+    conflict
+  ) {
+    purposeAptitudeStatus =
+      step?.required === false && !dispensed ? 'not_evaluated' : 'insufficient';
+  } else if (
+    collectionStatus === 'partially_collected' ||
+    metrologicalStatus === 'inconsistent' ||
+    conformityStatus === 'out_of_reference' ||
+    (role === 'geometric_deviation' &&
+      (isPlumbDeviationMeasureId(id) || /(?:^|::|_)plumb$/.test(id)) &&
+      evaluatePlumbContext(entry || {}, { session, measureId: id }).dependentsPending)
+  ) {
+    purposeAptitudeStatus = 'conditional';
+  } else if (collectionStatus === 'collected') {
+    purposeAptitudeStatus = 'apt';
+  }
+
+  // Alertas e limitações explícitas
+  /** @type {string[]} */
+  const alerts = [];
+  /** @type {string[]} */
+  const limitations = [];
+  if (conflict) alerts.push('Conflito de sincronização pendente de resolução.');
+  if (rawEntry?.evidenceIssues?.length)
+    alerts.push(`Inconsistência metrológica: ${rawEntry.evidenceIssues.join('; ')}.`);
+  if (stale) alerts.push('Medição desatualizada após alteração de datum ou método de instalação.');
+  if (rawEntry?.spreadAccepted)
+    alerts.push(
+      'Dispersão acima do critério aceita com restrição; regra de repetição permanece fail.'
+    );
+  if (conformityStatus === 'out_of_reference' && conformity.labelPtBr) {
+    alerts.push(conformity.labelPtBr);
+  }
+  if (layers.observedCount === 1) {
+    limitations.push('Medição única: não permite avaliar repetibilidade.');
+  }
+  if (layers.stats.amplitudeMm === 0 && layers.observedCount === 3) {
+    limitations.push(
+      'Amplitude zero isolada descreve repetibilidade nula, sem comprovar exatidão.'
+    );
+  }
+  if (!entry?.instrument && collectionStatus === 'collected' && role !== 'qualitative') {
+    limitations.push('Instrumento de medição não declarado.');
+  }
+  if (
+    (isPlumbDeviationMeasureId(id) || /(?:^|::|_)plumb$/.test(id)) &&
+    collectionStatus === 'collected'
+  ) {
+    const plumbCtx = evaluatePlumbContext(entry || {}, { session, measureId: id });
+    if (!entry?.plumbDirection || entry.plumbDirection === 'unknown') {
+      limitations.push('Direção do desaprumo não registrada.');
+    }
+    if (plumbCtx.baseHeightMm == null) {
+      limitations.push('Comprimento vertical efetivo da referência de prumo não registrado.');
+    }
+  }
+  if (uncertainty.uncertaintyStatus === 'not_evaluated' && role !== 'qualitative') {
+    limitations.push('Incerteza de medição não avaliada.');
+  }
+
+  // Status consolidado determinístico (§6.4) — compartilhado entre UI, CSV e PDF!
+  let consolidatedCode = 'pending';
+  let consolidatedLabelPtBr = 'Pendente';
+  let technicalEvalLabelPtBr = 'Aguardando coleta';
+  /** @type {'ok'|'warn'|'err'|'muted'} */
+  let tone = 'muted';
+
+  if (conflict) {
+    consolidatedCode = 'conflict';
+    consolidatedLabelPtBr = 'Conflito';
+    technicalEvalLabelPtBr = 'Divergência entre revisões — requer decisão';
+    tone = 'err';
+  } else if (collectionStatus === 'unmeasured') {
+    consolidatedCode = 'unmeasured';
+    consolidatedLabelPtBr = 'Não medido';
+    technicalEvalLabelPtBr = rawEntry?.unmeasuredReason
+      ? `Impedido: ${rawEntry.unmeasuredReason}`
+      : 'Impossível / inacessível em campo';
+    tone = 'warn';
+  } else if (collectionStatus === 'not_applicable') {
+    consolidatedCode = 'absent';
+    consolidatedLabelPtBr =
+      dispensed && !rawEntry?.notApplicable ? 'Não aplicável' : 'Ausente / N/A';
+    technicalEvalLabelPtBr = step?.reason || 'Não aplicável ao escopo desta intervenção';
+    tone = 'muted';
+  } else if (collectionStatus === 'deferred') {
+    consolidatedCode = 'later';
+    consolidatedLabelPtBr = 'Medir depois';
+    technicalEvalLabelPtBr = 'Coleta postergada pelo operador';
+    tone = 'warn';
+  } else if (metrologicalStatus === 'requires_recollection') {
+    consolidatedCode = 'recollect';
+    consolidatedLabelPtBr = stale ? 'Desatualizada (recoletar)' : 'Recoleta necessária';
+    technicalEvalLabelPtBr = stale
+      ? 'Referência alterada após a medição'
+      : 'Dispersão acima da tolerância ou evidência inválida';
+    tone = 'err';
+  } else if (role === 'qualitative') {
+    if (collectionStatus === 'collected') {
+      consolidatedCode = 'ok';
+      consolidatedLabelPtBr = 'Coletada';
+      technicalEvalLabelPtBr = `Confirmada: ${layers.qualitativeValue}`;
+      tone = 'ok';
+    } else if (collectionStatus === 'partially_collected') {
+      consolidatedCode = 'pending_confirmation';
+      consolidatedLabelPtBr = 'Pendente de confirmação';
+      technicalEvalLabelPtBr = 'Função registrada como não identificada em campo';
+      tone = 'warn';
+    } else {
+      consolidatedCode = 'pending';
+      consolidatedLabelPtBr = 'Pendente';
+      technicalEvalLabelPtBr = 'Informação ausente ou pendente de confirmação';
+      tone = 'muted';
+    }
+  } else if (collectionStatus === 'collected') {
+    consolidatedCode = 'ok';
+    if (metrologicalStatus === 'inconsistent') {
+      consolidatedLabelPtBr = 'Coletada com ressalva';
+      technicalEvalLabelPtBr = 'Spread aceito com restrição metrológica';
+      tone = 'warn';
+    } else if (conformityStatus === 'out_of_reference') {
+      consolidatedLabelPtBr = 'Coletada · Fora da ref.';
+      technicalEvalLabelPtBr = conformity.labelPtBr || 'Fora da referência aplicável';
+      tone = 'warn';
+    } else if (purposeAptitudeStatus === 'conditional') {
+      consolidatedLabelPtBr = 'Coletada · Condicional';
+      technicalEvalLabelPtBr = limitations[0] || 'Contexto geométrico complementar pendente';
+      tone = 'warn';
+    } else {
+      consolidatedLabelPtBr = 'Coletada';
+      technicalEvalLabelPtBr =
+        conformityStatus === 'conformant'
+          ? conformity.labelPtBr || 'Conforme referência'
+          : 'Medição válida (sem limite nominal externo)';
+      tone = 'ok';
+    }
+  } else if (collectionStatus === 'partially_collected') {
+    consolidatedCode = 'partial';
+    consolidatedLabelPtBr = 'Parcial';
+    technicalEvalLabelPtBr = 'Leituras incompletas';
+    tone = 'warn';
+  }
+
+  // Classificação de aplicabilidade (§17.3)
+  const applicabilityRaw = step?.resolvedRequirement || step?.collectionTier || null;
+  const applicabilityClass = dispensed
+    ? 'not_applicable'
+    : applicabilityRaw === 'required' || step?.required === true
+      ? 'mandatory'
+      : applicabilityRaw === 'confirm'
+        ? 'conditional'
+        : applicabilityRaw === 'recommended'
+          ? 'recommended'
+          : applicabilityRaw === 'bonus'
+            ? 'optional'
+            : step
+              ? 'mandatory'
+              : 'optional';
+
+  const evidenceIds = [
+    ...(rawEntry?.attachments || []).map((a) => a?.measurementPhotoId || a?.id).filter(Boolean),
+    ...(rawEntry?.evidencePhotoIds || []).filter(Boolean),
+    ...(rawEntry?.evidenceLinks || []).map((l) => l?.photoId).filter(Boolean),
+    ...(session?.widePhotos || []).filter((p) => p && p.stepId === id && p.id).map((p) => p.id),
+  ];
+  const uniqueEvidenceIds = [...new Set(evidenceIds)];
+
+  const partialResolved = {
+    measurementId: id,
+    title: stepTitle,
+    geometricRole: role,
+    observations: {
+      rawReadingsMm: layers.observations,
+      observedCount: layers.observedCount,
+      sampleMode: layers.sampleMode,
+      limitation: layers.limitation,
+      missingReason: layers.missingReason,
+      instrument: entry?.instrument || rawEntry?.instrument || null,
+      instrumentResolutionMm:
+        finiteMm(entry?.instrumentResolutionMm) ??
+        (entry?.instrument === 'd9' ? 1 : entry?.instrument === 'tape' ? 1 : null),
+      instrumentDeclaredAccuracyMm: finiteMm(entry?.instrumentDeclaredAccuracyMm),
+      measuredAt: entry?.updatedAt || rawEntry?.updatedAt || null,
+      stationMm: finiteMm(entry?.stationMm),
+      plumbDirection: entry?.plumbDirection || null,
+      plumbBaseHeightMm: resolveEffectivePlumbSpanMm(entry, { measureId: id, session }),
+      plumbStartHeightMm: finiteMm(entry?.plumbStartHeightMm),
+      plumbEndHeightMm: finiteMm(entry?.plumbEndHeightMm),
+      plumbPositionXMm: finiteMm(entry?.plumbPositionXMm),
+    },
+    statistics: layers.stats,
+    representative: {
+      valueMm: layers.adoptedValueMm,
+      qualitativeValue: layers.qualitativeValue,
+      method: layers.adoptionMethod,
+      reason: layers.adoptionReason,
+    },
+    conservative: layers.conservative,
+    legacySafeMm: layers.legacySafeMm,
+    uncertainty,
+    statuses: {
+      collection_status: collectionStatus,
+      metrological_status: metrologicalStatus,
+      conformity_status: conformityStatus,
+      technical_review_status: technicalReviewStatus,
+      purpose_aptitude_status: purposeAptitudeStatus,
+      missing_state: missingStateDetail,
+    },
+    conformityReference: conformity,
+    consolidatedStatus: {
+      code: consolidatedCode,
+      csvStatus:
+        consolidatedCode === 'pending_confirmation'
+          ? 'pending_confirmation'
+          : consolidatedCode === 'partial'
+            ? 'pending'
+            : consolidatedCode,
+      labelPtBr: consolidatedLabelPtBr,
+      technicalEvaluationPtBr: technicalEvalLabelPtBr,
+      tone,
+    },
+    applicability: {
+      classification: applicabilityClass,
+      rawTier: applicabilityRaw,
+      dispensed,
+      stale,
+      blocksNa,
+      justification: step?.reason || null,
+    },
+    alerts,
+    limitations,
+    evidenceIds: uniqueEvidenceIds,
+    provenance: {
+      adoptionMethod: layers.adoptionMethod,
+      adoptionReason: layers.adoptionReason,
+      ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+      evaluatedRevision:
+        session?.frozenRevisionId ||
+        session?.evaluationRevisionId ||
+        `rev_${session?.surveyRevision || 1}`,
+    },
+    ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+  };
+
+  return {
+    ...partialResolved,
+    explanation: buildCalculationExplanation(partialResolved),
+  };
+}
+
+/**
+ * Resolve todas as medições de uma lista de etapas usando a fonte canônica única.
+ * @param {object|null|undefined} session
+ * @param {Array<object>} [steps]
+ */
+export function resolveAllCanonicalMeasurements(session, steps = []) {
+  const effectiveSteps =
+    Array.isArray(steps) && steps.length
+      ? steps.filter((s) => !s.kind || s.kind === 'measure')
+      : projectSteps(session) ||
+        Object.keys(session?.measures || {}).map((id) => ({ id, kind: 'measure', title: id }));
+  return effectiveSteps.map((step) => resolveCanonicalMeasurement(session, step.id, step));
+}
+
+/**
  * Avaliação completa consumida por relatório/JSON/UI.
  * @param {object} session
  */
 export function evaluateSession(session) {
+  const rawSession = session;
   session = applyFieldControls(withPublicationMeasures(session));
   const rules = collectRuleResults(session);
   const process = evaluateProcessStates(session, rules);
@@ -1260,8 +2036,14 @@ export function evaluateSession(session) {
   const derivation = projectDerivationStatus(session);
   const sections = existingSemanticSections(session);
   const measures = {};
-  for (const [id, entry] of Object.entries(session?.measures || {})) {
-    measures[id] = measureLayerView(entry, id);
+  const resolvedMeasures = {};
+  const stepMap = new Map((projectSteps(rawSession) || []).map((s) => [s.id, s]));
+  const allMeasureIds = new Set([...stepMap.keys(), ...Object.keys(rawSession?.measures || {})]);
+  for (const id of allMeasureIds) {
+    if (session?.measures?.[id]) {
+      measures[id] = measureLayerView(session.measures[id], id);
+    }
+    resolvedMeasures[id] = resolveCanonicalMeasurement(rawSession, id, stepMap.get(id) || null);
   }
   const revisionId =
     session?.frozenRevisionId ||
@@ -1274,23 +2056,37 @@ export function evaluateSession(session) {
       status: r.status,
       message: r.message,
       nextAction: r.nextAction,
+      inputIds: r.inputIds || [],
     }));
+  const hasValidFabricationSignoff = Boolean(
+    rawSession?.fabricationApproval &&
+    rawSession.fabricationApproval.surveyRevision === (rawSession?.surveyRevision || 1) &&
+    process.canApprove &&
+    rawSession?.technicalReviewStatus === 'approved_for_declared_purpose' &&
+    rawSession?.technicalReviewPurpose === 'fabrication'
+  );
+  process.fabricationReady = hasValidFabricationSignoff;
   const publicationLabels = [];
   if (pendencies.length) publicationLabels.push('exportação com pendências');
   if (process.surveyType === 'final')
     publicationLabels.push('tipo de visita: final (não implica verificado)');
-  publicationLabels.push('não tecnicamente verificada');
-  publicationLabels.push('não apta para fabricação');
+  if (!process.canApprove || process.technicalReview !== 'approved_for_declared_purpose') {
+    publicationLabels.push('não tecnicamente verificada');
+  }
+  if (!hasValidFabricationSignoff) {
+    publicationLabels.push('não apta para fabricação');
+  }
   return {
     rulesetId: VALIDATION_RULESET_ID,
     rulesetVersion: VALIDATION_RULESET_VERSION,
+    ruleVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
     revisionId,
     process,
     publication: {
       allowed: true,
       labels: publicationLabels,
-      verified: false,
-      fabricationReady: false,
+      verified: process.canApprove && process.technicalReview === 'approved_for_declared_purpose',
+      fabricationReady: hasValidFabricationSignoff,
       withPendencies: pendencies.length > 0,
     },
     rules,
@@ -1298,6 +2094,7 @@ export function evaluateSession(session) {
     derivation,
     sections,
     measures,
+    resolvedMeasures,
     interferences: listInterferencesFromSession(session).map((e) => ({
       ...e,
       evaluation: evaluateInterference(e),
@@ -1342,6 +2139,7 @@ export function applyInvalidatingChange(session, change) {
         at: new Date().toISOString(),
       },
       technicalReviewStatus: 'not_done',
+      fabricationApproval: null,
     },
     previousRevision: prevFrozen,
     newRevisionId: nextId,

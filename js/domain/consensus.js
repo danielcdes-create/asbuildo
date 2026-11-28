@@ -120,12 +120,30 @@ export function hasClearOutlier(sorted, outlierGapMm = DEFAULT_OUTLIER_GAP_MM) {
 }
 
 /**
+ * Desvio-padrão amostral (Bessel n-1) quando n >= 2 (§7.1).
+ * Medição única (n < 2) retorna null (não permite avaliar repetibilidade).
+ * @param {Array<number|null|undefined>} values
+ * @returns {number|null}
+ */
+export function computeSampleStdDev(values) {
+  const finite = (Array.isArray(values) ? values : []).filter(
+    (v) => typeof v === 'number' && Number.isFinite(v)
+  );
+  if (finite.length < 2) return null;
+  const mean = finite.reduce((acc, v) => acc + v, 0) / finite.length;
+  const sumSq = finite.reduce((acc, v) => acc + (v - mean) * (v - mean), 0);
+  const std = Math.sqrt(sumSq / (finite.length - 1));
+  const rounded = Math.round(std * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
  * Estatísticas puras de 3 números (já validados).
  * @param {number} a
  * @param {number} b
  * @param {number} c
  * @param {{ outlierGapMm?: number }} [opts]
- * @returns {Omit<TripleStats, 'toleranceMm'|'outlierGapMm'> & { outlierGapMm: number }}
+ * @returns {Omit<TripleStats, 'toleranceMm'|'outlierGapMm'> & { outlierGapMm: number, stdDevMm: number }}
  */
 export function computeTripleStats(a, b, c, opts = {}) {
   const outlierGapMm =
@@ -143,6 +161,7 @@ export function computeTripleStats(a, b, c, opts = {}) {
   const medianMm = sorted[1];
   const meanMm = roundMm((a + b + c) / 3);
   const spreadMm = roundMm(maxMm - minMm);
+  const stdDevMm = computeSampleStdDev(readingsMm) ?? 0;
   const usedMedianForOutlier = hasClearOutlier(sorted, outlierGapMm);
   // asBuilt na mesma grade de 0,1 mm (média ou mediana arredondada).
   const asBuiltMm = usedMedianForOutlier ? roundMm(medianMm) : meanMm;
@@ -159,6 +178,7 @@ export function computeTripleStats(a, b, c, opts = {}) {
     meanMm,
     medianMm,
     spreadMm,
+    stdDevMm,
     usedMedianForOutlier,
     asBuiltMm,
     safeMm,

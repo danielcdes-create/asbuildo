@@ -500,3 +500,72 @@ export async function clarifyMeasurementPhotoToLineDrawing(dataUrl, opts = {}) {
     promptVersion: 'measurement-line-drawing-v1',
   };
 }
+
+/**
+ * Síntese textual estruturada para o Diagnóstico Técnico Híbrido (§24.4).
+ * Recebe SOMENTE o JSON determinístico já calculado pelo motor canônico e devolve
+ * redação complementar estruturada sem nunca alterar números, status ou aptidão.
+ * @param {object} deterministicPayload
+ * @param {ClientOpts} [opts]
+ */
+export async function synthesizeTechnicalDiagnosticsNarrative(deterministicPayload, opts = {}) {
+  const cfg = resolveConfig(opts);
+  const { AI_DIAGNOSTICS_JSON_SCHEMA } = await import('./technicalDiagnostics.js');
+  const systemPrompt =
+    'Você é um engenheiro especialista em levantamentos As-Built para marcenaria sob medida, arquitetura de interiores e instalações. ' +
+    'Receberá um JSON determinístico auditado contendo medidas resolvidas, envelopes, completude, aptidão para fabricação e achados técnicos. ' +
+    'Regras estritas: (1) NUNCA invente ou altere nenhum valor numérico, status ou aptidão; (2) cite apenas os valores presentes no JSON; ' +
+    '(3) escreva em português técnico claro e objetivo (pt-BR); (4) responda estritamente no schema JSON solicitado.';
+  const body = {
+    model: cfg.chatModel,
+    store: false,
+    max_output_tokens: 2048,
+    reasoning: { effort: 'low' },
+    text: {
+      format: {
+        type: 'json_schema',
+        name: 'asbuildo_technical_diagnostics',
+        strict: true,
+        schema: AI_DIAGNOSTICS_JSON_SCHEMA,
+      },
+    },
+    input: [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'input_text',
+            text: `Sintetize o diagnóstico técnico determinístico abaixo para apoiar decisão de projeto, recoleta e fabricação:\n${JSON.stringify(deterministicPayload)}`,
+          },
+        ],
+      },
+    ],
+  };
+
+  const data = await xaiPostJson('/responses', body, opts);
+  let rawText = '';
+  if (Array.isArray(data?.output)) {
+    for (const item of data.output) {
+      if (item?.type !== 'message' || !Array.isArray(item.content)) continue;
+      for (const part of item.content) {
+        if (typeof part?.text === 'string') rawText += part.text;
+      }
+    }
+  } else if (typeof data?.output_text === 'string') {
+    rawText = data.output_text;
+  }
+  const parsed = JSON.parse(rawText || '{}');
+  if (typeof parsed.executiveSummary !== 'string' || !parsed.executiveSummary.trim()) {
+    throw new Error('Resposta estruturada de diagnóstico inválida.');
+  }
+  return {
+    executiveSummary: parsed.executiveSummary.trim(),
+    fieldActionItems: Array.isArray(parsed.fieldActionItems)
+      ? parsed.fieldActionItems.map((x) => String(x).trim()).filter(Boolean)
+      : [],
+    fabricationGuidance: String(parsed.fabricationGuidance || '').trim(),
+    limitationsNote: String(parsed.limitationsNote || '').trim(),
+    model: typeof data?.model === 'string' ? data.model : cfg.chatModel,
+  };
+}

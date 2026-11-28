@@ -282,6 +282,52 @@ pub async fn post_ai_analyze(
     Ok(no_store_json(StatusCode::OK, res))
 }
 
+pub async fn post_ai_diagnostics(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+) -> Result<Response, AppError> {
+    let peer_ip = extract_peer_ip(&req);
+    let headers = req.headers().clone();
+    enforce_ai_session_and_rate_limit(&state, peer_ip, &headers, false)?;
+    let _permit = state
+        .ai_gate
+        .try_acquire()
+        .ok_or_else(|| AppError::rate_limited(1, "Limite de análises simultâneas atingido."))?;
+
+    require_json_content_type_exact(&headers)?;
+    let body = read_json_body(
+        req.into_body(),
+        &headers,
+        256 * 1024,
+        Duration::from_millis(state.body_timeout_ms),
+    )
+    .await?;
+
+    let payload = body
+        .get("diagnostics")
+        .or_else(|| body.get("payload"))
+        .unwrap_or(&body);
+    if !payload.is_object() {
+        return Err(AppError::bad_request_code(
+            "INVALID_DIAGNOSTICS_PAYLOAD",
+            "Payload determinístico de diagnóstico inválido.",
+        ));
+    }
+
+    let fut = state
+        .xai_client
+        .synthesize_technical_diagnostics(&state.config.xai, payload);
+    let mut res = tokio::time::timeout(Duration::from_millis(state.upstream_timeout_ms), fut)
+        .await
+        .map_err(|_| AppError::gateway_timeout("AI_TIMEOUT", "Tempo limite da xAI excedido."))?
+        .map_err(map_xai_error)?;
+
+    if let Some(obj) = res.as_object_mut() {
+        obj.insert("ok".into(), json!(true));
+    }
+    Ok(no_store_json(StatusCode::OK, res))
+}
+
 pub async fn post_ai_pipeline(
     State(state): State<Arc<AppState>>,
     req: Request,

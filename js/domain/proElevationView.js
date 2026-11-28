@@ -24,10 +24,17 @@ import {
 } from './floorPlanView.js';
 import { buildProElevationModel } from './proElevationModel.js';
 import { openingBoxSize, resolveWallPosition, wallDetailBoxSize } from './wallPosition.js';
-import { resolveWallHeightMm, resolveMm } from './proSequence.js';
+import { resolveWallHeightMm, resolveMm, walkProSequence } from './proSequence.js';
 import { listWallSlots } from './perimeter.js';
-import { resolveProjectEnvelope } from './floorPlanLayout.js';
+import { buildFloorPlanLayout, resolveProjectEnvelope } from './floorPlanLayout.js';
 import { publishableMeasure, withPublicationMeasures } from './measureAvailability.js';
+import {
+  activeSurveyProject,
+  isFocusedProject,
+  listFocusedProjectFrontElements,
+  projectMeasureId,
+} from './surveyProjects.js';
+import { analyzeFlatnessGrid, generateFlatnessHeatmapSvg } from './geometricIntelligence.js';
 
 /**
  * @param {unknown} v
@@ -454,15 +461,48 @@ export function resolveReviewDrawingEnvelope(session) {
 /**
  * @typedef {{
  *   baseboardHeightMm?: number|null,
- *   electricalPoints?: { index: number, label: string, xMm: number, yMm: number, widthMm?: number|null, heightMm?: number|null, functionLabel?: string|null }[],
+ *   baseboardProjectionMm?: number|null,
+ *   widthStations?: { key: string, stepId?: string, mm: number, minMm?: number|null }[],
+ *   heightStations?: { key: string, stepId?: string, mm: number, minMm?: number|null }[],
+ *   diagonals?: { d1Mm?: number|null, d2Mm?: number|null }|null,
+ *   plumb?: { maxMm: number, direction?: string }|null,
+ *   datumRegistered?: boolean,
+ *   fidelityMode?: 'scale'|'schematic',
+ *   electricalPoints?: { index: number, label: string, stepId?: string, xMm: number, yMm: number, widthMm?: number|null, heightMm?: number|null, functionLabel?: string|null }[],
  *   openings?: { index: number, label: string, xMm: number, yMm: number, widthMm: number, heightMm: number }[],
  *   obstacles?: { index: number, label: string, xMm: number, yMm: number, widthMm: number, heightMm: number, projectionMm?: number|null }[],
  * }} CatalogFrontElements
  */
 
+function svgDimLineH(x1, x2, y, label, strokeColor, textColor, bgFill) {
+  const xa = Math.min(x1, x2);
+  const xb = Math.max(x1, x2);
+  const xm = (xa + xb) / 2;
+  return `<g class="pev-dim">
+    <line x1="${xa.toFixed(1)}" y1="${y.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${strokeColor}" stroke-width="1.2"/>
+    <line x1="${xa.toFixed(1)}" y1="${(y - 3.5).toFixed(1)}" x2="${xa.toFixed(1)}" y2="${(y + 3.5).toFixed(1)}" stroke="${strokeColor}" stroke-width="1.3"/>
+    <line x1="${xb.toFixed(1)}" y1="${(y - 3.5).toFixed(1)}" x2="${xb.toFixed(1)}" y2="${(y + 3.5).toFixed(1)}" stroke="${strokeColor}" stroke-width="1.3"/>
+    <text x="${xm.toFixed(1)}" y="${(y - 3.5).toFixed(1)}" text-anchor="middle" fill="${textColor}" stroke="${bgFill}" stroke-width="3" paint-order="stroke fill" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(label)}</text>
+  </g>`;
+}
+
+function svgDimLineV(x, y1, y2, label, strokeColor, textColor, bgFill) {
+  const ya = Math.min(y1, y2);
+  const yb = Math.max(y1, y2);
+  const ym = (ya + yb) / 2;
+  return `<g class="pev-dim">
+    <line x1="${x.toFixed(1)}" y1="${ya.toFixed(1)}" x2="${x.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="${strokeColor}" stroke-width="1.2"/>
+    <line x1="${(x - 3.5).toFixed(1)}" y1="${ya.toFixed(1)}" x2="${(x + 3.5).toFixed(1)}" y2="${ya.toFixed(1)}" stroke="${strokeColor}" stroke-width="1.3"/>
+    <line x1="${(x - 3.5).toFixed(1)}" y1="${yb.toFixed(1)}" x2="${(x + 3.5).toFixed(1)}" y2="${yb.toFixed(1)}" stroke="${strokeColor}" stroke-width="1.3"/>
+    <text x="${x.toFixed(1)}" y="${ym.toFixed(1)}" transform="rotate(-90 ${x.toFixed(1)} ${ym.toFixed(1)})" dy="-4" text-anchor="middle" fill="${textColor}" stroke="${bgFill}" stroke-width="3" paint-order="stroke fill" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(label)}</text>
+  </g>`;
+}
+
 /**
- * Elevação frontal de uma parede do catálogo (Guiado/Lista) ou projeto focado:
- * retângulo comprimento × pé-direito, mais elementos posicionados em X/Y quando medidos.
+ * Elevação frontal ortográfica automaticamente cotada (§20):
+ * Representa limites, larguras por estação, alturas por estação, rodapé, pontos elétricos
+ * (sem inventar altura quando ausente), obstáculos, diagonais, datum e distinção explícita
+ * entre Croqui Esquemático e Desenho à Escala.
  * @param {{ n?: number, mm: number|null, label?: string }} slot
  * @param {number|null} heightMm
  * @param {{ width?: number, height?: number, theme?: 'dark'|'sun', note?: string, elements?: CatalogFrontElements|null }} [opts]
@@ -476,8 +516,8 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   if (heightMm == null) {
     return unavailableSvg(`${title}: falta altura medida.`, opts);
   }
-  const W = safeDim(opts.width, 380);
-  const H = safeDim(opts.height, 260);
+  const W = safeDim(opts.width, 480);
+  const H = safeDim(opts.height, 346);
   const theme = safeTheme(opts.theme);
   const pal = PALETTES[theme];
   const lengthMm = slot.mm;
@@ -485,6 +525,9 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const elecPts = Array.isArray(els?.electricalPoints) ? els.electricalPoints : [];
   const openings = Array.isArray(els?.openings) ? els.openings : [];
   const obstacles = Array.isArray(els?.obstacles) ? els.obstacles : [];
+  const wStations = Array.isArray(els?.widthStations) ? els.widthStations : [];
+  const hStations = Array.isArray(els?.heightStations) ? els.heightStations : [];
+  const fidelity = els?.fidelityMode === 'scale' ? 'scale' : 'schematic';
   const bbHeight =
     typeof els?.baseboardHeightMm === 'number' &&
     Number.isFinite(els.baseboardHeightMm) &&
@@ -492,14 +535,16 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
       ? els.baseboardHeightMm
       : null;
 
-  const extraMaxX = Math.max(
+  const maxW = Math.max(
     lengthMm,
+    ...wStations.map((s) => s.mm),
     ...elecPts.map((pt) => pt.xMm + (pt.widthMm != null && pt.widthMm > 0 ? pt.widthMm / 2 : 0)),
     ...openings.map((op) => op.xMm + op.widthMm),
     ...obstacles.map((ob) => ob.xMm + ob.widthMm)
   );
-  const extraMaxY = Math.max(
+  const maxH = Math.max(
     heightMm,
+    ...hStations.map((s) => s.mm),
     ...elecPts.map((pt) => pt.yMm + (pt.heightMm != null && pt.heightMm > 0 ? pt.heightMm / 2 : 0)),
     ...openings.map((op) => op.yMm + op.heightMm),
     ...obstacles.map((ob) => ob.yMm + ob.heightMm)
@@ -507,32 +552,46 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
   const bounds = {
     minX: 0,
     minY: 0,
-    maxX: extraMaxX,
-    maxY: extraMaxY,
-    width: extraMaxX,
-    height: extraMaxY,
+    maxX: maxW,
+    maxY: maxH,
+    width: maxW,
+    height: maxH,
   };
-  const titleH = 43;
-  const pad = 28;
+  const titleH = 54;
+  const pad = 56;
   const t = fitTransform(bounds, W, H - titleH, pad);
   const shiftedT = { ...t, padTop: t.padTop + titleH };
   const P = (/** @type {number} */ x, /** @type {number} */ y) => toSvg({ x, y }, shiftedT);
-  const outline = [P(0, 0), P(0, heightMm), P(lengthMm, heightMm), P(lengthMm, 0)]
-    .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-    .join(' ');
+
+  // Se houver variação entre largura inferior e superior em modo esquemático, desenha contorno simétrico ilustrativo mantendo o envelope mínimo tracejado
+  const wBot = wStations.find((s) => s.key === 'baixo')?.mm ?? lengthMm;
+  const wTop = wStations.find((s) => s.key === 'alto')?.mm ?? wBot;
+  const topDeltaHalf = Math.max(0, (wTop - wBot) / 2);
+  const outlinePts = [
+    P(0, 0),
+    P(-topDeltaHalf, heightMm),
+    P(wBot + topDeltaHalf, heightMm),
+    P(wBot, 0),
+  ];
+  const outline = outlinePts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   const bbColor = drawingColor('baseboard', theme);
   const openingColor = drawingColor('window', theme);
   const obstacleColor = drawingColor('structure', theme);
   const elecColor = drawingColor('electrical', theme);
+  const dimStroke = theme === 'dark' ? '#94a3b8' : '#475569';
 
   const baseboardSvg =
     bbHeight != null
       ? (() => {
           const top = P(0, Math.min(bbHeight, heightMm));
-          const w = Math.max(1, lengthMm * shiftedT.scale);
+          const w = Math.max(1, wBot * shiftedT.scale);
           const h = Math.max(2, Math.min(bbHeight, heightMm) * shiftedT.scale);
-          return `<rect data-front-baseboard="1" x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${bbColor}" fill-opacity="0.28" stroke="${bbColor}" stroke-width="1.5"/>`;
+          const bbLabel = `Rodapé máx. ${fmtMm(bbHeight)}${els?.baseboardProjectionMm != null ? ` · proj. ${els.baseboardProjectionMm} mm` : ''}`;
+          return `<g data-front-baseboard="1">
+            <rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${bbColor}" fill-opacity="0.28" stroke="${bbColor}" stroke-width="1.5"/>
+            <text x="${(top.x + w - 4).toFixed(1)}" y="${(top.y - 3).toFixed(1)}" text-anchor="end" fill="${bbColor}" font-size="8.8" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(bbLabel)}</text>
+          </g>`;
         })()
       : '';
 
@@ -542,13 +601,13 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
       const w = Math.max(4, op.widthMm * shiftedT.scale);
       const h = Math.max(4, op.heightMm * shiftedT.scale);
       const center = P(op.xMm + op.widthMm / 2, op.yMm + op.heightMm / 2);
-      return `<g data-front-opening="${op.index}"><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${openingColor}" fill-opacity="0.22" stroke="${openingColor}" stroke-width="2"/><text x="${center.x.toFixed(1)}" y="${(center.y + 4).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(op.label)}</text></g>`;
+      return `<g data-front-opening="${op.index}"><rect x="${top.x.toFixed(1)}" y="${top.y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${openingColor}" fill-opacity="0.22" stroke="${openingColor}" stroke-width="2"/><text x="${center.x.toFixed(1)}" y="${(center.y + 4).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(op.label)} (${Math.round(op.widthMm)}×${Math.round(op.heightMm)})</text></g>`;
     })
     .join('');
 
   const obstacleRects = obstacles
     .map((ob) => {
-      const top = P(ob.xMm, ob.yMm + ob.heightMm);
+      const top = P(ob.xMm, ob.yMm + opSafeH(ob));
       const w = Math.max(4, ob.widthMm * shiftedT.scale);
       const h = Math.max(4, ob.heightMm * shiftedT.scale);
       const center = P(ob.xMm + ob.widthMm / 2, ob.yMm + ob.heightMm / 2);
@@ -556,11 +615,18 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
     })
     .join('');
 
-  const elecSvg = elecPts
-    .map((pt) => {
+  function opSafeH(ob) {
+    return ob.heightMm;
+  }
+
+  // §15.2 / §20: NUNCA inventar 120 mm quando apenas largura do espelho foi medida!
+  // Escalonamento vertical alternado de chamadas evita colisão entre pontos próximos (ex.: P1 e P2 em Y=375 mm).
+  const sortedForCallouts = [...elecPts].sort((a, b) => a.xMm - b.xMm);
+  const elecSvg = sortedForCallouts
+    .map((pt, idx) => {
       const c = P(pt.xMm, pt.yMm);
       const wMm = pt.widthMm != null && pt.widthMm > 0 ? pt.widthMm : null;
-      const hMm = pt.heightMm != null && pt.heightMm > 0 ? pt.heightMm : wMm != null ? 120 : null;
+      const hMm = pt.heightMm != null && pt.heightMm > 0 ? pt.heightMm : null;
       const shape =
         wMm != null && hMm != null
           ? (() => {
@@ -569,33 +635,150 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
               return `<rect x="${(c.x - w / 2).toFixed(1)}" y="${(c.y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/>`;
             })()
           : `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="6" fill="${elecColor}" fill-opacity="0.32" stroke="${elecColor}" stroke-width="2"/><line x1="${(c.x - 8).toFixed(1)}" y1="${c.y.toFixed(1)}" x2="${(c.x + 8).toFixed(1)}" y2="${c.y.toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/><line x1="${c.x.toFixed(1)}" y1="${(c.y - 8).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(c.y + 8).toFixed(1)}" stroke="${elecColor}" stroke-width="1.4"/>`;
-      return `<g data-front-electrical="${pt.index}">${shape}<text x="${c.x.toFixed(1)}" y="${(c.y - 10).toFixed(1)}" text-anchor="middle" fill="${pal.title}" font-size="10" font-weight="600">${escapeXml(pt.label)} (${Math.round(pt.xMm)};${Math.round(pt.yMm)})</text></g>`;
+      const sizeStr = wMm != null && hMm != null ? ` ${Math.round(wMm)}×${Math.round(hMm)}` : '';
+      const fnShort = pt.functionLabel ? ` · ${pt.functionLabel}` : '';
+      const labelY = c.y - (idx % 2 === 0 ? 16 : 32);
+      const leader = `<line x1="${c.x.toFixed(1)}" y1="${(c.y - 5).toFixed(1)}" x2="${c.x.toFixed(1)}" y2="${(labelY + 3).toFixed(1)}" stroke="${elecColor}" stroke-width="1" stroke-dasharray="2 2"/>`;
+      const stepAttr = pt.stepId ? ` data-step-id="${escapeXml(pt.stepId)}"` : '';
+      return `<g data-front-electrical="${pt.index}"${stepAttr}>${shape}${leader}<text x="${(c.x - 10).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="start" fill="${pal.title}" stroke="${pal.bg}" stroke-width="3" paint-order="stroke fill" font-size="8.8" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(pt.label)} (${Math.round(pt.xMm)};${Math.round(pt.yMm)}${escapeXml(sizeStr)}${escapeXml(fnShort)})</text></g>`;
     })
     .join('');
 
-  const note =
-    opts.note ?? 'Vãos não posicionados: o guia não registra qual parede hospeda porta/janela.';
-  return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 28}" width="100%" role="img" aria-label="Vista frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}">
+  // Cotas automáticas (§20.1) posicionadas fora dos rótulos de superfície (Piso / Teto)
+  const p00 = P(0, 0);
+  const pW0 = P(wBot, 0);
+  const p0H = P(0, heightMm);
+  const pWH = P(wBot, heightMm);
+  const dimLines = [];
+
+  // Cota horizontal inferior (abaixo do rótulo Piso)
+  dimLines.push(
+    svgDimLineH(
+      p00.x,
+      pW0.x,
+      p00.y + 28,
+      `L mín/inf: ${fmtMm(lengthMm)}`,
+      dimStroke,
+      pal.title,
+      pal.bg
+    )
+  );
+  // Se houver largura superior distinta, cota superior acima do rótulo Teto
+  if (wStations.length >= 2 && Math.abs(wTop - wBot) >= 0.5) {
+    const pTopL = P(-topDeltaHalf, heightMm);
+    const pTopR = P(wBot + topDeltaHalf, heightMm);
+    const wMidObj = wStations.find((s) => s.key === 'meio');
+    dimLines.push(
+      svgDimLineH(
+        pTopL.x,
+        pTopR.x,
+        pTopL.y - 20,
+        `L sup: ${wTop} mm${wMidObj ? ` · L med: ${wMidObj.mm} mm` : ''}`,
+        dimStroke,
+        pal.title,
+        pal.bg
+      )
+    );
+  }
+
+  // Cota vertical esquerda e direita
+  dimLines.push(
+    svgDimLineV(p00.x - 18, p0H.y, p00.y, `H mín: ${fmtMm(heightMm)}`, dimStroke, pal.title, pal.bg)
+  );
+  const hRight = hStations.find((s) => s.key === 'dir.')?.mm;
+  const hCenter = hStations.find((s) => s.key === 'centro')?.mm;
+  if (hRight != null || hCenter != null) {
+    const labelR = [
+      hCenter != null ? `H cen ${hCenter}` : '',
+      hRight != null ? `H dir ${hRight} mm` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    dimLines.push(svgDimLineV(pW0.x + 20, pWH.y, pW0.y, labelR, dimStroke, pal.title, pal.bg));
+  }
+
+  // Cota entre centros de P1 e P2 acima dos rótulos dos pontos (longe do rodapé)
+  if (elecPts.length >= 2) {
+    const sortedElec = [...elecPts].sort((a, b) => a.xMm - b.xMm);
+    const e1 = sortedElec[0];
+    const e2 = sortedElec[1];
+    const pe1 = P(e1.xMm, e1.yMm);
+    const pe2 = P(e2.xMm, e2.yMm);
+    const dxCenters = Math.round(Math.abs(e2.xMm - e1.xMm));
+    const gapEdges =
+      e1.widthMm && e2.widthMm
+        ? Math.round(e2.xMm - e2.widthMm / 2 - (e1.xMm + e1.widthMm / 2))
+        : null;
+    const pairLabel =
+      gapEdges != null
+        ? `ΔX centros ${dxCenters} mm (bordas ${gapEdges} mm)`
+        : `ΔX ${dxCenters} mm`;
+    dimLines.push(
+      svgDimLineH(
+        pe1.x,
+        pe2.x,
+        Math.min(pe1.y, pe2.y) - 46,
+        pairLabel,
+        elecColor,
+        pal.title,
+        pal.bg
+      )
+    );
+  }
+
+  const diagSvg =
+    els?.diagonals && (els.diagonals.d1Mm != null || els.diagonals.d2Mm != null)
+      ? `<g class="pev-diagonals" stroke="${dimStroke}" stroke-dasharray="5 4" stroke-width="1">
+          ${els.diagonals.d1Mm != null ? `<line x1="${p00.x.toFixed(1)}" y1="${p00.y.toFixed(1)}" x2="${pWH.x.toFixed(1)}" y2="${pWH.y.toFixed(1)}"/>` : ''}
+          ${els.diagonals.d2Mm != null ? `<line x1="${pW0.x.toFixed(1)}" y1="${pW0.y.toFixed(1)}" x2="${p0H.x.toFixed(1)}" y2="${p0H.y.toFixed(1)}"/>` : ''}
+        </g>`
+      : '';
+
+  // Marcador explícito do Datum e sentido dos eixos (§9.2 / §20.1)
+  const datumOriginLabel = els?.datumRegistered
+    ? 'Datum (0,0) NPA'
+    : 'Origem convencionada (datum n/reg.)';
+  const datumSvg = `<g class="pev-datum" transform="translate(${p00.x.toFixed(1)}, ${p00.y.toFixed(1)})">
+    <circle r="3.5" fill="${pal.plumb}"/>
+    <path d="M0,-20 V0 H20" fill="none" stroke="${pal.plumb}" stroke-width="1.5"/>
+    <text x="4" y="-12" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">Y↑</text>
+    <text x="14" y="-3" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">X→</text>
+    <title>${escapeXml(datumOriginLabel)}</title>
+  </g>`;
+
+  const fidelityBadge =
+    fidelity === 'scale'
+      ? 'DESENHO À ESCALA (geometria verificada)'
+      : 'CROQUI ESQUEMÁTICO (esquadro/vértices não determinados)';
+  const shortFidelity = fidelity === 'scale' ? 'DESENHO À ESCALA' : 'CROQUI ESQUEMÁTICO';
+  const plumbBadge = els?.plumb
+    ? ` · Desaprumo máx. ${els.plumb.maxMm} mm (${els.plumb.direction === 'in' ? 'avanço +Z' : els.plumb.direction === 'out' ? 'recuo −Z' : 'direção n/d'})`
+    : '';
+  const note = opts.note ?? `${shortFidelity} · ${datumOriginLabel}${plumbBadge}`;
+  return `<svg data-drawing-theme="${theme}" data-catalog-front="1" data-fidelity-mode="${fidelity}" data-review-drawing="front" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H + 34}" width="100%" role="img" aria-label="Elevação frontal ${escapeXml(title)}: ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))} (${escapeXml(fidelityBadge)})">
   <style>
     [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
     [data-drawing-theme="${theme}"] .pev-wall { fill: ${pal.wall}; stroke: ${pal.wallStroke}; stroke-width: 2.5; stroke-linejoin: round; }
-    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 15px "Segoe UI", system-ui, sans-serif; }
-    [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 12px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 14.5px "Segoe UI", system-ui, sans-serif; }
+    [data-drawing-theme="${theme}"] .pev-legend { fill: ${pal.title}; font: 9.6px "Segoe UI", system-ui, sans-serif; }
   </style>
-  <rect class="pev-bg" width="${W}" height="${H + 28}" rx="10"/>
-  <text class="pev-title" x="${W / 2}" y="16" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
-  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.title}" font-size="11">Vista de frente · interior · X → · Y ↑</text>
+  <rect class="pev-bg" width="${W}" height="${H + 34}" rx="10"/>
+  <text class="pev-title" x="${W / 2}" y="17" text-anchor="middle">${escapeXml(title)} · ${escapeXml(fmtMm(lengthMm))} × ${escapeXml(fmtMm(heightMm))}</text>
+  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.plumb}" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">${escapeXml(fidelityBadge)} · X → · Y ↑ [NPA]</text>
   <polygon class="pev-wall" points="${outline}"/>
+  ${diagSvg}
   ${baseboardSvg}
   ${openingRects}
   ${obstacleRects}
   ${elecSvg}
+  ${dimLines.join('\n  ')}
+  ${datumSvg}
   ${surfaceContextLabels(
     'front',
-    [P(lengthMm / 2, 0), P(lengthMm / 2, heightMm / 2), P(lengthMm / 2, heightMm)],
+    [P(wBot / 2, 0), P(wBot / 2, heightMm / 2), P(wBot / 2, heightMm)],
     theme
   )}
-  <text x="12" y="${H + 16}" class="pev-legend">${escapeXml(note)}</text>
+  <text x="12" y="${H + 22}" class="pev-legend">${escapeXml(note)}</text>
 </svg>`;
 }
 
@@ -810,6 +993,303 @@ function nextSegmentPerpendicular(seg, nextSeg) {
 /** @param {import('./session.js').Session|null|undefined} session */
 export function listCatalogElevationSlots(session) {
   return listWallSlots(session);
+}
+
+/**
+ * Perfil lateral esquemático (Y × Z) para parede/painel sobreposto quando não há cavidade,
+ * mas existem interferências em Z medidas (rodapé, desaprumo, circulação frontal, obstáculos).
+ * Evita inventar planta horizontal (ex.: 2420 × 12 mm) e representa Z na vista correta (§14, §21.2).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {{ width?: number, height?: number, theme?: 'dark'|'sun' }} [opts]
+ * @returns {string|null}
+ */
+export function generateWallInterferenceProfileSvg(session, opts = {}) {
+  if (!session) return null;
+  const project = activeSurveyProject(session);
+  if (!project || project.kind !== 'wall') return null;
+  const env = resolveReviewDrawingEnvelope(session);
+  if (env.heightMm == null || env.depthMm != null) return null;
+  const els = /** @type {CatalogFrontElements|null} */ (listFocusedProjectFrontElements(session));
+  const clearEntry = publishableMeasure(session, projectMeasureId(project, 'clearance_front'));
+  const clearMinMm =
+    clearEntry && clearEntry.status === 'ok' && !clearEntry.needsRecollect
+      ? (clearEntry.minMm ?? clearEntry.asBuiltMm ?? null)
+      : null;
+  const bbProj = els?.baseboardProjectionMm ?? null;
+  const bbHeight = els?.baseboardHeightMm ?? 70;
+  const plumbMax = els?.plumb?.maxMm ?? null;
+  const plumbDir = els?.plumb?.direction || 'unknown';
+  const maxObsProj = Math.max(
+    0,
+    ...(els?.obstacles || []).map((o) => (typeof o.projectionMm === 'number' ? o.projectionMm : 0))
+  );
+
+  if (bbProj == null && plumbMax == null && clearMinMm == null && !(maxObsProj > 0)) {
+    return null;
+  }
+
+  const W = safeDim(opts.width, 390);
+  const H = safeDim(opts.height, 275);
+  const theme = safeTheme(opts.theme);
+  const pal = PALETTES[theme];
+  const dimStroke = theme === 'dark' ? '#94a3b8' : '#475569';
+  const bbColor = drawingColor('baseboard', theme);
+  const clearColor = theme === 'dark' ? '#38bdf8' : '#0284c7';
+
+  const padL = 62;
+  const padR = 28;
+  const topY = 56;
+  const botY = H - 36;
+  const wallX = padL + 28;
+  const spanY = botY - topY;
+  const heightMm = env.heightMm;
+
+  const yToSvg = (/** @type {number} */ yMm) =>
+    botY - (Math.max(0, Math.min(heightMm, yMm)) / heightMm) * spanY;
+
+  // Escala esquemática horizontal para tornar visíveis projeções milimétricas ao lado da zona frontal
+  const zoneWidthPx = W - wallX - padR;
+  const parts = [];
+
+  // Face teórica a prumo (Z = 0)
+  parts.push(
+    `<line x1="${wallX}" y1="${topY}" x2="${wallX}" y2="${botY}" stroke="${pal.wallStroke}" stroke-width="3"/>`
+  );
+  parts.push(
+    `<line x1="${wallX - 18}" y1="${botY}" x2="${W - padR}" y2="${botY}" stroke="${dimStroke}" stroke-width="1.5"/>`
+  );
+  parts.push(
+    svgDimLineV(wallX - 24, topY, botY, `H mín: ${fmtMm(heightMm)}`, dimStroke, pal.title, pal.bg)
+  );
+
+  if (plumbMax != null && plumbMax > 0) {
+    const dxPx = Math.min(48, Math.max(12, plumbMax * 1.1));
+    const leanX = plumbDir === 'out' ? wallX - dxPx : wallX + dxPx;
+    parts.push(
+      `<line x1="${wallX}" y1="${botY}" x2="${leanX.toFixed(1)}" y2="${topY}" stroke="${pal.plumb}" stroke-width="2" stroke-dasharray="4 3"/>`
+    );
+    const dirLabel =
+      plumbDir === 'in' ? 'avanço +Z' : plumbDir === 'out' ? 'recuo −Z' : 'direção não registrada';
+    parts.push(
+      `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 13}" fill="${pal.plumbLabel}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Desaprumo máx. ${plumbMax} mm (${escapeXml(dirLabel)})</text>`
+    );
+  }
+
+  if (bbProj != null && bbProj > 0) {
+    const bbTopY = Math.min(botY - 12, yToSvg(bbHeight));
+    const bbW = Math.min(42, Math.max(14, bbProj * 1.6));
+    parts.push(
+      `<rect x="${wallX}" y="${bbTopY.toFixed(1)}" width="${bbW.toFixed(1)}" height="${(botY - bbTopY).toFixed(1)}" fill="${bbColor}" fill-opacity="0.34" stroke="${bbColor}" stroke-width="1.5"/>`
+    );
+    parts.push(
+      `<text x="${(wallX + bbW + 6).toFixed(1)}" y="${(botY - 5).toFixed(1)}" fill="${bbColor}" font-size="9.5" font-weight="600" font-family="Segoe UI,system-ui,sans-serif">Rodapé: H ${Math.round(bbHeight)} × proj. ${bbProj} mm</text>`
+    );
+  }
+
+  if (clearMinMm != null && clearMinMm > 0) {
+    const clearX = wallX + zoneWidthPx * 0.85;
+    const midY = (topY + botY) / 2;
+    parts.push(
+      `<line x1="${clearX.toFixed(1)}" y1="${(topY + 18).toFixed(1)}" x2="${clearX.toFixed(1)}" y2="${botY}" stroke="${clearColor}" stroke-width="1.5" stroke-dasharray="5 3"/>`
+    );
+    parts.push(
+      svgDimLineH(
+        wallX,
+        clearX,
+        midY,
+        `Espaço livre Z mín.: ${fmtMm(clearMinMm)}`,
+        clearColor,
+        pal.title,
+        pal.bg
+      )
+    );
+  }
+
+  return `<svg data-drawing-theme="${theme}" data-profile-elevation="1" data-schematic-z-profile="1" data-review-drawing="profile" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Perfil lateral esquemático de interferências Z: ${escapeXml(project.name)}">
+  <style>
+    [data-drawing-theme="${theme}"] .pev-bg { fill: ${pal.bg}; }
+    [data-drawing-theme="${theme}"] .pev-title { fill: ${pal.title}; font: 600 14px "Segoe UI", system-ui, sans-serif; }
+  </style>
+  <rect class="pev-bg" width="${W}" height="${H}" rx="10"/>
+  <text class="pev-title" x="${W / 2}" y="17" text-anchor="middle">${escapeXml(project.name)} · Perfil esquemático Y × Z</text>
+  <text x="${W / 2}" y="33" text-anchor="middle" fill="${pal.plumb}" font-size="10" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">CROQUI ESQUEMÁTICO · Face Z=0 · Interferências e circulação frontal</text>
+  ${parts.join('\n  ')}
+  <text x="12" y="${H - 10}" fill="${pal.title}" font-size="9.5" font-family="Segoe UI,system-ui,sans-serif">Planta horizontal dispensada (sem cavidade); cotas em Z representadas em perfil vertical.</text>
+</svg>`;
+}
+
+/**
+ * Seleção inteligente de vistas aplicáveis segundo a tipologia do levantamento (§21).
+ * @param {import('./session.js').Session|null|undefined} session
+ * @param {{ theme?: 'dark'|'sun', measureSteps?: { id: string, title?: string, kind?: string }[] }} [opts]
+ */
+export function selectViewsForSession(session, opts = {}) {
+  const theme = safeTheme(opts.theme);
+  const project = session ? activeSurveyProject(session) : null;
+  const kind = project?.kind || 'room';
+  const focused = Boolean(session && isFocusedProject(session));
+  const proWalls =
+    !session || focused ? [] : (session.proSequence || []).filter((it) => it.kind === 'wall');
+  const env = resolveReviewDrawingEnvelope(session);
+  const heightMm = env.heightMm ?? resolveReviewCeilingHeightMm(session);
+  const flatness = analyzeFlatnessGrid(session);
+
+  /** @type {{ id: string, role: 'primary'|'secondary'|'dispensed', title: string, applicable: boolean, reason: string, svg: string|null }[]} */
+  const views = [];
+
+  // 1. Elevação frontal (principal em parede, nicho, cortina, persiana, pia)
+  if (session && focused && kind !== 'room') {
+    const ok = env.lengthMm != null && heightMm != null;
+    views.push({
+      id: 'front_elevation',
+      role: 'primary',
+      title: 'Elevação frontal cotada',
+      applicable: ok,
+      reason: ok ? 'Vista principal da tipologia selecionada.' : CATALOG_FRONT_EMPTY_REASON,
+      svg: ok
+        ? generateCatalogWallElevationSvg({ n: 1, mm: env.lengthMm, label: env.label }, heightMm, {
+            theme,
+            elements: /** @type {CatalogFrontElements|null} */ (
+              listFocusedProjectFrontElements(session)
+            ),
+          })
+        : null,
+    });
+  } else if (session && proWalls.length) {
+    const walk = walkProSequence(session);
+    const withH = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
+    views.push({
+      id: 'front_elevation',
+      role: 'secondary',
+      title: 'Elevações frontais por parede',
+      applicable: withH.length > 0,
+      reason:
+        withH.length > 0
+          ? `${withH.length} parede(s) com pé-direito medido.`
+          : 'Falta pé-direito medido para elevar as paredes.',
+      svg:
+        withH.length > 0
+          ? withH.map((w) => generateProWallElevationSvg(session, w, walk, { theme })).join('\n')
+          : null,
+    });
+  } else {
+    const slots = listCatalogElevationSlots(session).filter((s) => s.mm != null);
+    const ok = slots.length > 0 && heightMm != null;
+    views.push({
+      id: 'front_elevation',
+      role: 'secondary',
+      title: 'Elevações frontais',
+      applicable: ok,
+      reason: ok ? `${slots.length} parede(s) elevada(s).` : CATALOG_FRONT_EMPTY_REASON,
+      svg: ok
+        ? slots.map((s) => generateCatalogWallElevationSvg(s, heightMm, { theme })).join('\n')
+        : null,
+    });
+  }
+
+  // 2. Mapa de desvios de planicidade (§11 / §21.2)
+  if (kind === 'wall' || kind === 'niche' || flatness.measuredCount > 0) {
+    const hasFlat = Boolean(flatness.evaluated);
+    views.push({
+      id: 'flatness_heatmap',
+      role: 'secondary',
+      title: 'Mapa de desvios da superfície (planicidade)',
+      applicable: hasFlat,
+      reason: hasFlat
+        ? `Completude da malha: ${flatness.measuredCount}/${flatness.totalCells} pontos (${flatness.completenessPct}%).`
+        : 'Malha 3×3 de planicidade / régua não coletada nesta etapa.',
+      svg: flatness.measuredCount > 0 ? generateFlatnessHeatmapSvg(flatness, { theme }) : null,
+    });
+  }
+
+  // 3. Planta horizontal (§14 / §21.2)
+  const layout = !proWalls.length ? buildFloorPlanLayout(session) : null;
+  if (kind === 'wall' && env.depthMm == null) {
+    views.push({
+      id: 'floor_plan',
+      role: 'dispensed',
+      title: 'Planta horizontal',
+      applicable: false,
+      reason:
+        'Parede ou painel sobreposto sem profundidade de cavidade: planta horizontal dispensada para evitar retângulo degenerado (projeção de rodapé não é profundidade de planta).',
+      svg: null,
+    });
+  } else if (kind === 'curtain' || kind === 'blind') {
+    const hasRecess = env.depthMm != null;
+    views.push({
+      id: 'floor_plan',
+      role: hasRecess ? 'secondary' : 'dispensed',
+      title: 'Planta horizontal do cortineiro/vão',
+      applicable: Boolean(hasRecess && layout?.ok),
+      reason: hasRecess
+        ? 'Detalhe em planta do cortineiro/afastamento.'
+        : 'Sem cortineiro/rebaixo em planta aplicável.',
+      svg: null,
+    });
+  } else {
+    const planOk = proWalls.length > 0 || Boolean(layout?.ok);
+    const failReason = layout && !layout.ok ? layout.reason : CATALOG_PROFILE_EMPTY_REASON;
+    views.push({
+      id: 'floor_plan',
+      role: kind === 'room' || kind === 'sink' ? 'primary' : 'secondary',
+      title: 'Planta horizontal',
+      applicable: planOk,
+      reason: planOk ? 'Geometria em planta disponível.' : failReason,
+      svg: null,
+    });
+  }
+
+  // 4. Vista de perfil / corte lateral (Y × Z)
+  const interferenceProfile = generateWallInterferenceProfileSvg(session, { theme });
+  if (session && proWalls.length > 0) {
+    const walk = walkProSequence(session);
+    const withH = proWalls.filter((w) => resolveWallHeightMm(session, w) != null);
+    const svgs = withH
+      .map((w) => generateProWallProfileSvg(session, w, walk, { theme }))
+      .filter((svg) => !svg.includes('data-floor-plan-unavailable'));
+    views.push({
+      id: 'profile_elevation',
+      role: 'secondary',
+      title: 'Corte / perfil lateral (Y × Z)',
+      applicable: svgs.length > 0,
+      reason:
+        svgs.length > 0 ? 'Perfil lateral com profundidade medida.' : CATALOG_PROFILE_EMPTY_REASON,
+      svg: svgs.length > 0 ? svgs.join('\n') : null,
+    });
+  } else if (env.heightMm != null && env.depthMm != null) {
+    views.push({
+      id: 'profile_elevation',
+      role: 'secondary',
+      title: 'Corte / perfil lateral (Y × Z)',
+      applicable: true,
+      reason: 'Perfil lateral com altura e profundidade medidas.',
+      svg: generateCatalogProfileSvg(env, { theme }),
+    });
+  } else if (interferenceProfile) {
+    views.push({
+      id: 'profile_elevation',
+      role: 'secondary',
+      title: 'Perfil lateral esquemático de interferências (Y × Z)',
+      applicable: true,
+      reason: 'Representa projeção do rodapé, desaprumo e espaço livre frontal em Z.',
+      svg: interferenceProfile,
+    });
+  } else {
+    views.push({
+      id: 'profile_elevation',
+      role: 'dispensed',
+      title: 'Vista de perfil (Y × Z)',
+      applicable: false,
+      reason: CATALOG_PROFILE_EMPTY_REASON,
+      svg: null,
+    });
+  }
+
+  return {
+    typology: kind,
+    focused,
+    views,
+  };
 }
 
 /** @param {string} text @param {number} max */

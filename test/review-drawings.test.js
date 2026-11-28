@@ -132,7 +132,7 @@ function focused(kind, { length = 1800, height = 2600, depth = 600 } = {}) {
     } else if (kind === 'wall') {
       s = recordTripleMeasure(
         s,
-        projectMeasureId(p, 'baseboard_depth'),
+        projectMeasureId(p, 'back_depth_lower_left'),
         depth,
         depth,
         depth
@@ -279,6 +279,29 @@ describe('Revisão — negativos sem inventar mm', () => {
     assert.doesNotMatch(html.plan, DRAW);
     assert.doesNotMatch(html.front, DRAW);
     assert.doesNotMatch(html.profile, DRAW);
+  });
+
+  it('parede sobreposta com apenas projeção de rodapé (11,5 mm) NUNCA gera planta 2D falsa (ex.: 2420 × 12 mm)', () => {
+    let s = addSurveyProject(createSession({ profileId: 'living' }), {
+      name: 'Painel TV Suíte',
+      kind: 'wall',
+    });
+    const p = s.surveyProjects.find((row) => row.kind === 'wall');
+    s = recordTripleMeasure(s, projectMeasureId(p, 'width_1'), 2420, 2420, 2420).session;
+    s = recordTripleMeasure(s, projectMeasureId(p, 'height_1'), 2617, 2617, 2617).session;
+    s = recordTripleMeasure(s, projectMeasureId(p, 'baseboard_depth'), 11.5, 11.5, 11.5).session;
+    const env = resolveProjectEnvelope(s);
+    assert.equal(env.lengthMm, 2420);
+    assert.equal(env.heightMm, 2617);
+    assert.equal(env.depthMm, null);
+    const layout = buildFloorPlanLayout(s);
+    assert.notEqual(layout.shape, 'envelope');
+    assert.equal(layout.ok ? layout.boundsMm.height : 0, 0);
+    const html = paint(s);
+    assert.doesNotMatch(html.plan, DRAW);
+    assert.match(html.plan, /data-wall-plan-dispensed="1"/);
+    assert.match(html.front, DRAW);
+    assert.match(html.profile, /data-schematic-z-profile="1"/);
   });
 });
 

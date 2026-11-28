@@ -917,6 +917,86 @@ export function separateReferenceFrame(session) {
 }
 
 /**
+ * Mapeia o nível resolvido para as 5 classes canônicas de aplicabilidade (§17.3):
+ * - mandatory (Obrigatória)
+ * - recommended (Recomendada)
+ * - conditional (Condicional)
+ * - optional (Opcional)
+ * - not_applicable (Não aplicável)
+ * @param {object|null|undefined} step
+ */
+export function resolveApplicabilityClass(step) {
+  if (step?.dispensed || step?.resolvedRequirement === 'not_applicable') {
+    return {
+      classification: 'not_applicable',
+      labelPtBr: 'Não aplicável',
+      justification: step?.reason || 'Medida dispensada para esta tipologia de intervenção.',
+      activationRule: step?.ruleId || 'context_dispensed',
+    };
+  }
+  if (step?.resolvedRequirement === 'confirm') {
+    return {
+      classification: 'conditional',
+      labelPtBr: 'Condicional',
+      justification: step?.reason || 'Depende da confirmação de condição física ou construtiva.',
+      activationRule: step?.ruleId || 'pending_condition_confirmation',
+    };
+  }
+  if (step?.required === true || step?.resolvedRequirement === 'required') {
+    return {
+      classification: 'mandatory',
+      labelPtBr: 'Obrigatória',
+      justification: step?.reason || 'Medida obrigatória para caracterizar a intervenção.',
+      activationRule: step?.ruleId || 'mandatory_for_scope',
+    };
+  }
+  if (step?.resolvedRequirement === 'bonus' || step?.collectionTier === 'bonus') {
+    return {
+      classification: 'optional',
+      labelPtBr: 'Opcional',
+      justification: step?.reason || 'Amostragem complementar para maior densidade geométrica.',
+      activationRule: step?.ruleId || 'optional_refinement',
+    };
+  }
+  return {
+    classification: 'recommended',
+    labelPtBr: 'Recomendada',
+    justification: step?.reason || 'Recomendada para reduzir risco técnico na revisão.',
+    activationRule: step?.ruleId || 'recommended_verification',
+  };
+}
+
+/**
+ * Avalia equivalência rastreável entre métodos de superfície (§17.5):
+ * Quando >= 3 pontos da malha 3×3 (`flatness_1..9`) foram coletados com validade,
+ * a irregularidade superficial pode reaproveitar a observação sem duplicar coleta.
+ * @param {object|null|undefined} project
+ * @param {Record<string, object>|null|undefined} measures
+ */
+export function evaluateSurfaceObservationReuse(project, measures) {
+  if (!project?.id || !measures) return { canReuse: false, sourceIds: [], peakToPeakMm: null };
+  const sourceIds = [];
+  const values = [];
+  for (let i = 1; i <= 9; i++) {
+    const id = projectMeasureKey(project.id, `flatness_${i}`);
+    const m = recordedMeasure(measures, project.id, `flatness_${i}`);
+    if (finiteRecordedMm(m)) {
+      sourceIds.push(id);
+      values.push(m.asBuiltMm);
+    }
+  }
+  if (values.length < 3) return { canReuse: false, sourceIds, peakToPeakMm: null };
+  const peak = Math.round((Math.max(...values) - Math.min(...values)) * 10) / 10;
+  return {
+    canReuse: true,
+    sourceIds,
+    measuredPoints: values.length,
+    peakToPeakMm: peak,
+    provenanceNote: `Reaproveitado de ${values.length}/9 pontos medidos na malha de planicidade (amplitude ${peak} mm).`,
+  };
+}
+
+/**
  * Classificação canônica em 3 níveis de coleta (+ estados condicionais).
  * @param {object|null|undefined} step
  * @returns {'required'|'recommended'|'bonus'|'confirm'|'not_applicable'}

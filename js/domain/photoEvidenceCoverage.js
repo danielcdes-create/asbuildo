@@ -10,13 +10,16 @@ function isCollected(entry) {
     (entry.status === 'ok' ||
       entry.status === 'recollect' ||
       entry.needsRecollect ||
-      entry.asBuiltMm != null)
+      entry.asBuiltMm != null ||
+      (typeof entry.pointFunction === 'string' && entry.pointFunction.trim()))
   );
 }
 
 /**
  * Produces an advisory photo-evidence review. Photos document the field state;
  * they never turn an estimate into a measurement or validate geometry.
+ * Includes direct step attachments, bound wide photos, reusable evidencePhotoIds/evidenceLinks,
+ * and vector overlay annotations bound to measureId (§23).
  * @param {object} session
  * @param {{id:string,title?:string,how?:string}[]} steps
  */
@@ -28,6 +31,13 @@ export function buildPhotoEvidenceCoverage(session, steps = []) {
     const id = dimension.binding.measureId;
     dimensionsByStep.set(id, (dimensionsByStep.get(id) || 0) + 1);
   }
+  const overlayBindingsByStep = new Map();
+  for (const overlay of Object.values(session?.photoOverlays || {})) {
+    for (const ann of Object.values(overlay?.annotations || {})) {
+      if (!ann || ann.deleted || !ann.measureId) continue;
+      overlayBindingsByStep.set(ann.measureId, (overlayBindingsByStep.get(ann.measureId) || 0) + 1);
+    }
+  }
 
   const rows = [];
   for (const step of steps) {
@@ -35,12 +45,21 @@ export function buildPhotoEvidenceCoverage(session, steps = []) {
     if (!entry) continue;
     const attachments = normalizeAttachments(entry.attachments);
     const boundWide = listWidePhotos(session).filter((photo) => photo.stepId === step.id).length;
-    const photoCount = attachments.length + boundWide;
+    const linkedReusableIds = new Set(
+      [
+        ...(Array.isArray(entry.evidencePhotoIds) ? entry.evidencePhotoIds : []),
+        ...(Array.isArray(entry.evidenceLinks) ? entry.evidenceLinks.map((l) => l?.photoId) : []),
+      ].filter(Boolean)
+    );
+    const overlayCount = overlayBindingsByStep.get(step.id) || 0;
+    const photoCount =
+      attachments.length + boundWide + linkedReusableIds.size + (overlayCount > 0 ? 1 : 0);
+    const dimCount = (dimensionsByStep.get(step.id) || 0) + overlayCount;
     const plan = buildFieldPhotoGuidance({
       step,
       entry,
       attachmentCount: photoCount,
-      dimensionCount: dimensionsByStep.get(step.id) || 0,
+      dimensionCount: dimCount,
     });
     let state = null;
     let detail = '';

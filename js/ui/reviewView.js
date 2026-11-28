@@ -16,6 +16,7 @@ import {
   renderFloorPlanPanel,
   renderProElevationsPanel,
   renderProfileElevationsPanel,
+  renderTechnicalDiagnosticsPanel,
 } from './reviewPanels.js';
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
@@ -25,6 +26,9 @@ import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
 import { projectReportContext } from '../domain/surveyProjects.js';
 import { t, tMeasureLabel } from '../domain/i18n.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
+import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
+
+export { renderTechnicalDiagnosticsPanel };
 
 export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {}) {
   const host = $('photo-evidence-list');
@@ -243,6 +247,10 @@ export function renderReviewStage(ctx) {
   renderProfileElevationsPanel($('review-profile-elevations'), session);
   ctx.renderPlanningZones?.();
   renderRoomBoxPanel($('room-box-review'), session, s, fmt);
+  renderTechnicalDiagnosticsPanel($, session, ctx.measureSteps(), {
+    escapeHtml,
+    fmt,
+  });
   ctx.renderMissingChecklist();
 
   const tbody = $('review-body');
@@ -279,6 +287,7 @@ export function renderReviewStage(ctx) {
     tbody.innerHTML = '';
     for (const m of allMeasureSteps) {
       const e = session.measures[m.id];
+      const rm = resolveCanonicalMeasurement(session, m.id, m);
       if (Array.isArray(e?.attachments) && e.attachments.length > 0) {
         kpiStepPhotos += e.attachments.length;
       }
@@ -302,6 +311,12 @@ export function renderReviewStage(ctx) {
       const hasConflict = Object.values(session.measureConflicts || {}).some(
         (c) => c.measureId === m.id
       );
+      const hasConfirmedFunction =
+        !e?.needsRecollect &&
+        e?.status === 'ok' &&
+        typeof e?.pointFunction === 'string' &&
+        Boolean(e.pointFunction.trim());
+
       if (hasConflict) {
         status = systemText('CONFLITO / CONFLICT', s.locale);
         statusKind = 'danger';
@@ -326,9 +341,23 @@ export function renderReviewStage(ctx) {
         status = systemText('Recoleta', s.locale);
         statusKind = 'warn';
         stats = e.minMm != null ? `${fmt(e.minMm)} – ${fmt(e.maxMm)}` : '—';
-      } else if (e?.asBuiltMm != null) {
+      } else if (hasConfirmedFunction) {
         status = 'OK';
         statusKind = 'ok';
+        asBuilt =
+          e.pointFunction === 'unidentified'
+            ? uiText('Não identificada', 'Unidentified', s.locale)
+            : e.pointFunction.trim();
+        safe = uiText('Validação semântica', 'Semantic validation', s.locale);
+        stats = uiText('Informação qualitativa', 'Qualitative info', s.locale);
+      } else if (e?.asBuiltMm != null) {
+        if (rm.statuses.conformity_status === 'out_of_reference') {
+          status = rm.consolidatedStatus.labelPtBr;
+          statusKind = 'warn';
+        } else {
+          status = 'OK';
+          statusKind = 'ok';
+        }
         asBuilt = fmt(e.asBuiltMm);
         safe = formatSafeReadingLine(e, m.id, s, session.settings?.locale);
         stats = `${fmt(e.meanMm)} · ${fmt(e.minMm)}–${fmt(e.maxMm)}`;
@@ -338,12 +367,16 @@ export function renderReviewStage(ctx) {
         e?.status === 'unmeasured' ||
         Boolean(e?.needsRecollect) ||
         Boolean(delta.exceedsTolerance) ||
-        Boolean(e?.spreadAccepted);
+        Boolean(e?.spreadAccepted) ||
+        rm.statuses.conformity_status === 'out_of_reference';
       const isCollected =
         !hasConflict &&
         e?.status !== 'unmeasured' &&
         !e?.needsRecollect &&
-        (e?.asBuiltMm != null || Boolean(e?.notApplicable) || e?.status === 'absent');
+        (e?.asBuiltMm != null ||
+          hasConfirmedFunction ||
+          Boolean(e?.notApplicable) ||
+          e?.status === 'absent');
       const rowBucket = hasAlert ? 'alert' : isCollected ? 'collected' : 'pending';
       if (hasAlert) kpiAlert += 1;
       if (isCollected) kpiCollected += 1;
@@ -361,7 +394,22 @@ export function renderReviewStage(ctx) {
 
       const td0 = document.createElement('td');
       const faceTag = e?.face === 'int' ? ' [Int]' : e?.face === 'ext' ? ' [Ext]' : '';
-      td0.textContent = title + faceTag;
+      if (
+        typeof ctx.openGuideAtStepId === 'function' &&
+        typeof document.createElement === 'function'
+      ) {
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'ghost review-row-step-btn';
+        jumpBtn.dataset.stepId = m.id;
+        jumpBtn.style.cssText =
+          'padding:0;margin:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-underline-offset:2px';
+        jumpBtn.textContent = title + faceTag;
+        jumpBtn.addEventListener('click', () => ctx.openGuideAtStepId?.(m.id));
+        td0.appendChild(jumpBtn);
+      } else {
+        td0.textContent = title + faceTag;
+      }
       const tdDesign = document.createElement('td');
       tdDesign.textContent = design;
       const td1 = document.createElement('td');
@@ -388,6 +436,13 @@ export function renderReviewStage(ctx) {
       }
       const td2 = document.createElement('td');
       td2.textContent = safe;
+      if (e?.asBuiltMm != null && rm.explanation && typeof td2.appendChild === 'function') {
+        const expDetails = document.createElement('details');
+        expDetails.className = 'calc-explain';
+        expDetails.style.cssText = 'margin-top:0.2rem;font-size:0.76rem;color:var(--muted)';
+        expDetails.innerHTML = `<summary style="cursor:pointer">${escapeHtml(uiText('Como calculamos', 'How calculated', s.locale))}</summary><div>${escapeHtml(rm.explanation.roleLabel)} · ${escapeHtml(rm.explanation.ruleApplied)} (${escapeHtml(rm.explanation.observationsText)})</div>`;
+        td2.appendChild(expDetails);
+      }
       const td3 = document.createElement('td');
       td3.textContent = stats;
       const tdInstrument = document.createElement('td');
@@ -406,12 +461,26 @@ export function renderReviewStage(ctx) {
   } else {
     for (const m of allMeasureSteps) {
       const e = session.measures[m.id];
+      const rm = resolveCanonicalMeasurement(session, m.id, m);
       if (Array.isArray(e?.attachments)) kpiStepPhotos += e.attachments.length;
+      const hasConfirmedFunction =
+        !e?.needsRecollect &&
+        e?.status === 'ok' &&
+        typeof e?.pointFunction === 'string' &&
+        Boolean(e.pointFunction.trim());
       const hasAlert = Boolean(
-        e?.needsRecollect || e?.status === 'unmeasured' || e?.spreadAccepted
+        e?.needsRecollect ||
+        e?.status === 'unmeasured' ||
+        e?.spreadAccepted ||
+        rm.statuses.conformity_status === 'out_of_reference'
       );
       const isCollected =
-        !hasAlert && (e?.asBuiltMm != null || Boolean(e?.notApplicable) || e?.status === 'absent');
+        !e?.needsRecollect &&
+        e?.status !== 'unmeasured' &&
+        (e?.asBuiltMm != null ||
+          hasConfirmedFunction ||
+          Boolean(e?.notApplicable) ||
+          e?.status === 'absent');
       if (hasAlert) kpiAlert += 1;
       if (isCollected) kpiCollected += 1;
       else if (!hasAlert) kpiPending += 1;

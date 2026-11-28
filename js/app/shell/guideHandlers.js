@@ -2321,17 +2321,36 @@ export function createGuideHandlers(api) {
   function onTradeExtraChangeDom() {
     const step = stepsForSession(getSession())[store.getState().stepIndex];
     if (!step || step.kind !== 'measure') return;
+    const settings = ensureSettings(getSession()).settings;
     /** @type {Record<string, unknown>} */
     const patch = {};
     const host = /** @type {HTMLSelectElement|null} */ ($('host-wall-id'));
     const swing = /** @type {HTMLSelectElement|null} */ ($('door-swing'));
     const plumb = /** @type {HTMLSelectElement|null} */ ($('plumb-direction'));
     const plumbPos = /** @type {HTMLSelectElement|null} */ ($('plumb-min-position'));
+    const plumbBaseH = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
+    const plumbPosX = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
     const plane = /** @type {HTMLSelectElement|null} */ ($('plane-kind'));
     if (host) patch.hostWallId = host.value || null;
     if (swing) patch.swing = swing.value || null;
     if (plumb) patch.plumbDirection = plumb.value || null;
     if (plumbPos) patch.minPosition = plumbPos.value || null;
+    if (plumbBaseH) {
+      const raw = plumbBaseH.value.trim();
+      if (!raw) patch.plumbBaseHeightMm = null;
+      else {
+        const parsed = parseUserLinear(raw, settings);
+        if (parsed.ok && parsed.mm > 0) patch.plumbBaseHeightMm = parsed.mm;
+      }
+    }
+    if (plumbPosX) {
+      const raw = plumbPosX.value.trim();
+      if (!raw) patch.plumbPositionXMm = null;
+      else {
+        const parsed = parseUserLinear(raw, settings);
+        if (parsed.ok && parsed.mm >= 0) patch.plumbPositionXMm = parsed.mm;
+      }
+    }
     if (plane) patch.planeKind = plane.value || null;
     if (!Object.keys(patch).length) return;
     store.setState({ session: patchMeasureMeta(getSession(), step.id, patch) });

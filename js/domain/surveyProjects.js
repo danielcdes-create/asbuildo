@@ -1136,7 +1136,87 @@ export function listFocusedProjectFrontElements(session) {
   const p = activeSurveyProject(session);
   if (!p || p.kind === 'room') return null;
   const measures = session?.measures || {};
-  const baseboardHeightMm = activeFiniteProjectMm(measures, p, 'baseboard_height');
+  const bbHeightEntry = measures?.[projectMeasureId(p, 'baseboard_height')];
+  const baseboardHeightMm =
+    bbHeightEntry &&
+    !bbHeightEntry.notApplicable &&
+    bbHeightEntry.status === 'ok' &&
+    !bbHeightEntry.needsRecollect
+      ? typeof bbHeightEntry.maxMm === 'number' && Number.isFinite(bbHeightEntry.maxMm)
+        ? bbHeightEntry.maxMm
+        : activeFiniteProjectMm(measures, p, 'baseboard_height')
+      : null;
+  const bbDepthEntry = measures?.[projectMeasureId(p, 'baseboard_depth')];
+  const baseboardProjectionMm =
+    bbDepthEntry &&
+    !bbDepthEntry.notApplicable &&
+    bbDepthEntry.status === 'ok' &&
+    !bbDepthEntry.needsRecollect
+      ? typeof bbDepthEntry.maxMm === 'number' && Number.isFinite(bbDepthEntry.maxMm)
+        ? bbDepthEntry.maxMm
+        : activeFiniteProjectMm(measures, p, 'baseboard_depth')
+      : null;
+
+  const widthStations = [
+    {
+      key: 'baixo',
+      stepId: projectMeasureId(p, 'width_1'),
+      mm: activeFiniteProjectMm(measures, p, 'width_1'),
+      minMm: measures?.[projectMeasureId(p, 'width_1')]?.minMm ?? null,
+    },
+    {
+      key: 'meio',
+      stepId: projectMeasureId(p, 'width_2'),
+      mm: activeFiniteProjectMm(measures, p, 'width_2'),
+      minMm: measures?.[projectMeasureId(p, 'width_2')]?.minMm ?? null,
+    },
+    {
+      key: 'alto',
+      stepId: projectMeasureId(p, 'width_3'),
+      mm: activeFiniteProjectMm(measures, p, 'width_3'),
+      minMm: measures?.[projectMeasureId(p, 'width_3')]?.minMm ?? null,
+    },
+  ].filter((s) => s.mm != null);
+
+  const heightStations = [
+    {
+      key: 'esq.',
+      stepId: projectMeasureId(p, 'height_1'),
+      mm: activeFiniteProjectMm(measures, p, 'height_1'),
+      minMm: measures?.[projectMeasureId(p, 'height_1')]?.minMm ?? null,
+    },
+    {
+      key: 'centro',
+      stepId: projectMeasureId(p, 'height_2'),
+      mm: activeFiniteProjectMm(measures, p, 'height_2'),
+      minMm: measures?.[projectMeasureId(p, 'height_2')]?.minMm ?? null,
+    },
+    {
+      key: 'dir.',
+      stepId: projectMeasureId(p, 'height_3'),
+      mm: activeFiniteProjectMm(measures, p, 'height_3'),
+      minMm: measures?.[projectMeasureId(p, 'height_3')]?.minMm ?? null,
+    },
+  ].filter((s) => s.mm != null);
+
+  const d1Mm = activeFiniteProjectMm(measures, p, 'diagonal_a');
+  const d2Mm = activeFiniteProjectMm(measures, p, 'diagonal_b');
+  const plumbEntry = measures?.[projectMeasureId(p, 'plumb')];
+  const plumbMaxMm =
+    plumbEntry && plumbEntry.status === 'ok' && !plumbEntry.needsRecollect
+      ? typeof plumbEntry.maxMm === 'number' && Number.isFinite(plumbEntry.maxMm)
+        ? Math.max(Math.abs(plumbEntry.minMm ?? 0), Math.abs(plumbEntry.maxMm))
+        : activeFiniteProjectMm(measures, p, 'plumb')
+      : null;
+  const plumbDirection = plumbEntry?.plumbDirection || 'unknown';
+  const datumRegistered = Boolean(
+    session?.datum?.originNote?.trim() ||
+    session?.datum?.originPhotoId ||
+    session?.datum?.levelMarkMm != null ||
+    p.datum?.originDescription?.trim()
+  );
+  const fidelityMode = d1Mm != null && d2Mm != null && datumRegistered ? 'scale' : 'schematic';
+
   const electricalPoints = [];
   const elecCount = effectiveElectricalCount(p);
   for (let i = 1; i <= elecCount; i++) {
@@ -1161,6 +1241,7 @@ export function listFocusedProjectFrontElements(session) {
     electricalPoints.push({
       index: i,
       label: `P${i}`,
+      stepId: projectMeasureId(p, keys.position),
       xMm,
       yMm,
       widthMm,
@@ -1197,7 +1278,19 @@ export function listFocusedProjectFrontElements(session) {
       projectionMm,
     });
   }
-  return { baseboardHeightMm, electricalPoints, openings, obstacles };
+  return {
+    baseboardHeightMm,
+    baseboardProjectionMm,
+    widthStations,
+    heightStations,
+    diagonals: d1Mm != null || d2Mm != null ? { d1Mm, d2Mm } : null,
+    plumb: plumbMaxMm != null ? { maxMm: plumbMaxMm, direction: plumbDirection } : null,
+    datumRegistered,
+    fidelityMode,
+    electricalPoints,
+    openings,
+    obstacles,
+  };
 }
 
 export function projectReportContext(session) {

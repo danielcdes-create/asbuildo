@@ -22,6 +22,7 @@ import {
   analyzeLineDrawingsForScope,
   runPhotoScopePipeline,
   normalizeProfileHint,
+  synthesizeTechnicalDiagnosticsNarrative,
 } from '../js/domain/xaiClient.js';
 import { mergeAnalysisIntoScope } from '../js/domain/aiScope.js';
 import { MAX_WIDE_PHOTOS } from '../js/domain/session.js';
@@ -909,6 +910,23 @@ async function handleApi(req, res, opts = {}) {
         r.ok ? 200 : r.code === 'INVALID_IMAGE' || r.code === 'INVALID_PROFILE_HINT' ? 400 : 502,
         r
       );
+      return;
+    }
+    if (url === '/api/ai/diagnostics') {
+      const payload = body?.diagnostics ?? body?.payload ?? body;
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+        throw new RequestBodyError(
+          'Payload determinístico de diagnóstico inválido.',
+          400,
+          'INVALID_DIAGNOSTICS_PAYLOAD'
+        );
+      }
+      const r = await withTimeout(
+        synthesizeTechnicalDiagnosticsNarrative(payload, clientOpts),
+        upstreamTimeoutMs,
+        abortController
+      );
+      sendJson(res, 200, { ok: true, ...r });
       return;
     }
     sendJson(res, 404, { error: 'API route not found' });

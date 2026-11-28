@@ -78,9 +78,15 @@ export function mergeMeasureRevisions(base, local, remote) {
       if (a || b) measures[id] = a || b;
       continue;
     }
-    const measured = (e) => e?.status === 'ok' && Number.isFinite(e.asBuiltMm) && !e.needsRecollect;
+    const measured = (e) =>
+      e?.status === 'ok' &&
+      !e.needsRecollect &&
+      (Number.isFinite(e.asBuiltMm) ||
+        (typeof e.pointFunction === 'string' && e.pointFunction.trim().length > 0));
     const missing = (e) =>
-      ['unmeasured', 'pending', 'later'].includes(e?.status) && e.asBuiltMm == null;
+      ['unmeasured', 'pending', 'later'].includes(e?.status) &&
+      e.asBuiltMm == null &&
+      !(typeof e?.pointFunction === 'string' && e.pointFunction.trim().length > 0);
     if (measured(a) && missing(b)) {
       measures[id] = a;
       continue;

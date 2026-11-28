@@ -68,6 +68,15 @@ function entryCompleteness(entry) {
   ) {
     return 4;
   }
+  if (
+    typeof entry.pointFunction === 'string' &&
+    entry.pointFunction.trim().length > 0 &&
+    entry.status === 'ok' &&
+    !entry.needsRecollect &&
+    !entry.notApplicable
+  ) {
+    return 4;
+  }
   if (entry.notApplicable || entry.status === 'absent') return 3;
   if (
     entry.needsRecollect ||
@@ -230,10 +239,23 @@ export function customMeasureIds() {
 }
 
 /**
- * X local pode ficar à esquerda da pedra; Z negativo indica embutimento na parede.
- * Larguras, alturas e profundidades continuam sem valores negativos.
+ * X local pode ficar à esquerda da pedra; Z negativo indica embutimento/recuo
+ * em relação ao plano de referência; desvios geométricos (prumo, planicidade,
+ * nível) aceitam sinal (+ avanço ao ambiente / - recuo).
+ * Larguras, alturas e profundidades de vão/obstáculo continuam sem valores negativos.
  * @param {string} id
  */
 export function allowsSignedMeasure(id) {
-  return typeof id === 'string' && /_sink_[a-z_]+_[1-9]\d*_(?:[a-z_]+_)?[xz]$/.test(id);
+  if (typeof id !== 'string') return false;
+  if (/_sink_[a-z_]+_[1-9]\d*_(?:[a-z_]+_)?[xz]$/.test(id)) return true;
+  if (/(?:^|::|_)flatness_\d+(?:_\d+)?$/.test(id)) return true;
+  if (
+    /^wall_plumb_\d+_delta_x$/.test(id) ||
+    /^pro_wall_\d+_plumb_delta(?:_x)?$/.test(id) ||
+    /^target_[A-Za-z0-9_-]+(?:::|_)plumb$/.test(id)
+  ) {
+    return true;
+  }
+  if (/(?:^|::|_)support_level$/.test(id) || /^level_/.test(id)) return true;
+  return false;
 }

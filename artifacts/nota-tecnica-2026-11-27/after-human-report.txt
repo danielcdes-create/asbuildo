@@ -1,0 +1,169 @@
+ASBUILDO — Relatório de as-built
+Obra: 2304 · Cômodo: Suíte · Projeto: Painel TV Suíte
+Objetivo: Parede ou trecho
+Forro: Ainda não conferido
+Notas do projeto: Parede em frente a cama, sem obstáculos.
+Checklist adaptativo: a conclusão vale para as regiões e os métodos registrados. Isto não libera fabricação.
+Sessão: sess_1795354942748_twvtc4v
+Data: 2026-11-22T13:42:22.748Z
+Responsável: Daniel Caires
+Levantamento v1 · tipo de visita: preliminar (não implica verificado nem apto para fabricação)
+Estados: coleta encerrada · documento rascunho · verificações e revisão técnica independentes do tipo de visita
+Piso: piso acabado · acabados pendentes: nenhum
+Datum: datum não registrado
+Espessura de piso existente: não informada
+Revisão de avaliação: eval_sess_1795354942748_twvtc4v_1
+Publicação: exportação com pendências · não tecnicamente verificada · não apta para fabricação
+Pendências de verificação: Dados insuficientes para a regra de repetição. | Dados insuficientes para a regra de repetição. | Desaprumo registrado sem direção ou altura-base — cálculos dependentes pendentes. Valor preservado; não descontar automaticamente largura ou profundidade. | Datum não registrado.
+Descrição: 
+Perfil do levantamento: Sala / quarto / circulação
+Módulos ativos: core, pillar, baseboard, door, window, ceiling_drop, floor_levelness, wall_plumb, mep, niche, cabinet_run, beam, ac_unit, curtains, slope, finishes, extras, table, rug
+Quantidades (confirmadas/medidas, não padrão do formulário): paredes=0, larguras=0, portas=0, janelas=0, pilares=0, rebaixos=0, pares_piso=0, desaprumo=0, cortinas=0, bancadas=0, gelad=0, fogão=0, cubas=0, tomadas=0, interruptores=0, rodape=0, extras=0
+Convenção: P1 = entrada; somente paredes são numeradas, em percurso anti-horário (CCW). Zero local no canto inferior esquerdo da vista: frontal X → / Y ↑; planta X → / Z ↑. Y é altura desde o piso de referência.
+Faces: Int (Lint/Cint/Aint) = cotas internas/vão livre (padrão marcenaria); Ext (Lext…) = externas/fachada.
+Nota: fotos amplas + anexos = evidência; lista = perfil+módulos (manual ou sugestão IA de escopo); cotas em mm só por trena (3 leituras).
+
+Todas as dimensões lineares em mm (SI). Armazenamento canônico: mm. Arredondamento: 1 mm. Áreas em m², volumes em m³. Referência de alturas: NPA (nível do piso acabado).
+Agora: digite e veja em mm (por dentro o app guarda em mm). Arredondamento: 1 mm. Números com vírgula (padrão BR), ex.: 2,65 m. Relatório de móveis: Largura × Profundidade × Altura (L × P × A). Alturas partem do chão pronto (NPA). Repetição no mesmo ponto: spread > 5 mm pede recoleta. Pé-direito/parede/vão: 3 pontos distintos — variação da obra não é erro. Alerta projeto×as-built se |Δ| > 5 mm. Export CAD/BIM em mm. Chapa: 18 mm · fita de borda: 0.4 mm · folga global: 0 mm.
+
+Convenções Asbuildo (SI / ABNT / ISO): armazenamento em mm; exibição na unidade do projeto; cotas sempre rotuladas (nunca ordem implícita); separador “×”; Olhe a parede de frente, pelo interior do ambiente. X = 0 no canto esquerdo e cresce para a direita; Y = 0 no piso e cresce para cima; Z = 0 na face da parede e cresce em sua direção. O percurso só numera as paredes. Vista de cima: zero no canto inferior esquerdo da vista, X para a direita e Z para cima do desenho. Y continua sendo altura, a partir do piso de referência. Diagonal 1: canto inferior esquerdo → canto superior direito. Diagonal 2: canto inferior direito → canto superior esquerdo. Alturas a partir do NPA (nível do piso acabado); 3 leituras com média/mín/máx; export CAD/BIM preferencialmente em mm. Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas práticas BIM as-built.
+
+--- Medidas pontuais do escopo (rótulos explícitos) ---
+
+- Largura disponível — baixo
+  Largura disponível (eixo X): 2.420 mm
+  as-built 2.420 mm · adoção mean · média estatística 2.420 mm · mínimo observado 2.420 mm · máximo observado 2.420 mm · mínimo (legado “seguro”) 2.420 mm · mediana 2.420 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2420 mm (não garante sólido alinhado).
+  Instrumento: D9 Pro (laser)
+- Largura disponível — meio
+  Largura disponível (eixo X): 2.425 mm
+  as-built 2.425 mm · adoção mean · média estatística 2.424,7 mm · mínimo observado 2.424 mm · máximo observado 2.425 mm · mínimo (legado “seguro”) 2.424 mm · mediana 2.425 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2424 mm (não garante sólido alinhado).
+  Instrumento: D9 Pro (laser)
+- Largura disponível — alto
+  Largura disponível (eixo X): 2.432 mm
+  as-built 2.432 mm · adoção mean · média estatística 2.432,3 mm · mínimo observado 2.431 mm · máximo observado 2.433 mm · mínimo (legado “seguro”) 2.431 mm · mediana 2.433 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2431 mm (não garante sólido alinhado).
+  Instrumento: D9 Pro (laser)
+- Altura disponível — esquerda
+  Altura disponível (eixo Y) [NPA]: 2.617 mm
+  as-built 2.617 mm · adoção mean · média estatística 2.617 mm · mínimo observado 2.617 mm · máximo observado 2.617 mm · mínimo (legado “seguro”) 2.617 mm · mediana 2.617 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2617 mm (não garante sólido alinhado).
+  Referência vertical: NPA (nível do piso acabado)
+  Instrumento: D9 Pro (laser)
+- Altura disponível — centro
+  Altura disponível (eixo Y) [NPA]: 2.630 mm
+  as-built 2.630 mm · adoção mean · média estatística 2.630 mm · mínimo observado 2.630 mm · máximo observado 2.630 mm · mínimo (legado “seguro”) 2.630 mm · mediana 2.630 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2630 mm (não garante sólido alinhado).
+  Referência vertical: NPA (nível do piso acabado)
+  Instrumento: D9 Pro (laser)
+- Altura disponível — direita
+  Altura disponível (eixo Y) [NPA]: 2.621 mm
+  as-built 2.621 mm · adoção mean · média estatística 2.621 mm · mínimo observado 2.621 mm · máximo observado 2.621 mm · mínimo (legado “seguro”) 2.621 mm · mediana 2.621 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 2621 mm (não garante sólido alinhado).
+  Referência vertical: NPA (nível do piso acabado)
+  Instrumento: D9 Pro (laser)
+- Planicidade — linha 1, coluna 1: (não coletada)
+- Planicidade — linha 1, coluna 2: (não coletada)
+- Planicidade — linha 1, coluna 3: (não coletada)
+- Planicidade — linha 2, coluna 1: (não coletada)
+- Planicidade — linha 2, coluna 2: (não coletada)
+- Planicidade — linha 2, coluna 3: (não coletada)
+- Planicidade — linha 3, coluna 1: (não coletada)
+- Planicidade — linha 3, coluna 2: (não coletada)
+- Planicidade — linha 3, coluna 3: (não coletada)
+- Profundidade no fundo — inferior esquerda: (não coletada)
+- Profundidade no fundo — inferior centro: (não coletada)
+- Profundidade no fundo — inferior direita: (não coletada)
+- Profundidade no fundo — superior esquerda: (não coletada)
+- Profundidade no fundo — superior centro: (não coletada)
+- Profundidade no fundo — superior direita: (não coletada)
+- Diagonal inferior esquerda → superior direita: (não coletada)
+- Diagonal inferior direita → superior esquerda: (não coletada)
+- Desvio de prumo
+  Desvio de prumo (eixo Z): 24 mm
+  as-built 24 mm · adoção mean · média estatística 24,3 mm · mínimo observado 23 mm · máximo observado 26 mm · mínimo (legado “seguro”) 23 mm · mediana 24 mm · incerteza não avaliada
+  Papel geométrico: desvio geométrico · maior magnitude observada = 26 mm (não usar o mínimo).
+  Instrumento: D9 Pro (laser)
+- Altura do rodapé
+  Altura do rodapé (eixo Y) [NPA]: 70 mm
+  as-built 70 mm · adoção mean · média estatística 70 mm · mínimo observado 69 mm · máximo observado 71 mm · mínimo (legado “seguro”) 69 mm · mediana 70 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 71 mm (não usar o mínimo).
+  Referência vertical: NPA (nível do piso acabado)
+- Projeção do rodapé
+  Projeção do rodapé (eixo Z): 12 mm
+  as-built 12 mm · adoção mean · média estatística 11,5 mm · mínimo observado 11,5 mm · máximo observado 11,5 mm · mínimo (legado “seguro”) 11,5 mm · mediana 11,5 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 11.5 mm (não usar o mínimo).
+  Instrumento: trena 5 m
+- Espaço à frente
+  Espaço à frente (eixo Z): 605 mm
+  as-built 605 mm · adoção median · média estatística 606,7 mm · mínimo observado 605 mm · máximo observado 610 mm · mínimo (legado “seguro”) 605 mm · mediana 605 mm · incerteza não avaliada
+  Papel geométrico: vão livre · mínimo observado 605 mm (não garante sólido alinhado).
+  Instrumento: D9 Pro (laser)
+- Nível dos apoios: (não coletada)
+- Regularidade da área: (não coletada)
+- Ponto elétrico 1 — posição horizontal (X)
+  Ponto elétrico — posição horizontal (eixo X): 510 mm
+  as-built 510 mm · adoção mean · média estatística 510 mm · mínimo observado 510 mm · máximo observado 510 mm · mínimo (legado “seguro”) 510 mm · mediana 510 mm · incerteza não avaliada
+- Ponto elétrico 1 — altura do piso ao centro (Y)
+  Ponto elétrico — altura do piso ao centro (eixo Y) [NPA]: 375 mm
+  as-built 375 mm · adoção mean · média estatística 375 mm · mínimo observado 375 mm · máximo observado 375 mm · mínimo (legado “seguro”) 375 mm · mediana 375 mm · incerteza não avaliada
+  Referência vertical: NPA (nível do piso acabado)
+  Instrumento: D9 Pro (laser)
+- Ponto elétrico 1 — função: Antena / TV (informação qualitativa confirmada)
+- Ponto elétrico 1 — largura do espelho
+  Ponto elétrico — largura do espelho (eixo X): 80 mm
+  as-built 80 mm · adoção mean · média estatística 80 mm · mínimo observado 80 mm · máximo observado 80 mm · mínimo (legado “seguro”) 80 mm · mediana 80 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 80 mm (não usar o mínimo).
+  Instrumento: trena 5 m
+- Ponto elétrico 1 — altura do espelho
+  Ponto elétrico — altura do espelho (eixo Y): 120 mm
+  as-built 120 mm · adoção mean · média estatística 120 mm · mínimo observado 120 mm · máximo observado 120 mm · mínimo (legado “seguro”) 120 mm · mediana 120 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 120 mm (não usar o mínimo).
+  Instrumento: trena 5 m
+- Ponto elétrico 2 — posição horizontal (X)
+  Ponto elétrico 2 — posição horizontal (eixo X): 805 mm
+  as-built 805 mm · adoção mean · média estatística 805 mm · mínimo observado 805 mm · máximo observado 805 mm · mínimo (legado “seguro”) 805 mm · mediana 805 mm · incerteza não avaliada
+- Ponto elétrico 2 — altura do piso ao centro (Y)
+  Ponto elétrico 2 — altura do piso ao centro (eixo Y) [NPA]: 375 mm
+  as-built 375 mm · adoção mean · média estatística 375 mm · mínimo observado 375 mm · máximo observado 375 mm · mínimo (legado “seguro”) 375 mm · mediana 375 mm · incerteza não avaliada
+  Referência vertical: NPA (nível do piso acabado)
+  Instrumento: trena 5 m
+- Ponto elétrico 2 — função: Tomada elétrica (informação qualitativa confirmada)
+- Ponto elétrico 2 — largura do espelho
+  Ponto elétrico 2 — largura do espelho (eixo X): 80 mm
+  as-built 80 mm · adoção mean · média estatística 80 mm · mínimo observado 80 mm · máximo observado 80 mm · mínimo (legado “seguro”) 80 mm · mediana 80 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 80 mm (não usar o mínimo).
+- Ponto elétrico 2 — altura do espelho
+  Ponto elétrico 2 — altura do espelho (eixo Y): 120 mm
+  as-built 120 mm · adoção mean · média estatística 120 mm · mínimo observado 120 mm · máximo observado 120 mm · mínimo (legado “seguro”) 120 mm · mediana 120 mm · incerteza não avaliada
+  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado 120 mm (não usar o mínimo).
+
+--- Elementos (L × P × A / C × L × A) ---
+
+(nenhum grupo tridimensional no escopo com dados)
+
+--- Esquadro dos vãos (diagonais da abertura) ---
+
+(nenhuma prova de esquadro de vão — opcional no guia)
+
+--- Inclinações de pé-direito ---
+
+(nenhuma)
+
+--- Desnível de piso (pares h1/h2/L · NBR 9050) ---
+
+(nenhum par de piso completo — colete h1, h2 e L no módulo Desnível de piso)
+
+--- Desnível de parede / desaprumo (Δx/H · NBR 15961-2) ---
+
+- target_p_27fa3119dec34ecaa2570d86f34b709b::plumb: 24.3 mm · situação recorded
+
+--- Zonas de projeto ---
+
+(nenhuma)
+
+--- Parâmetros de projeto (não são as-built) ---
+
+Chapa: 18 mm
+Folga global: definida como 0 mm

@@ -1,0 +1,2838 @@
+{
+  "measureConflicts": {},
+  "format": "asbuildo-cad-bim-v1",
+  "geometry_scope": "shared_location",
+  "hierarchy": {
+    "workId": "proj_muxwto4u_4k3tj5n",
+    "workName": "2304",
+    "roomId": "sess_1795354942748_twvtc4v",
+    "roomName": "Suíte",
+    "locationKind": "room",
+    "projectId": "p_27fa3119dec34ecaa2570d86f34b709b",
+    "projectName": "Painel TV Suíte",
+    "status": "in_progress",
+    "startedAt": "2026-11-23T02:54:24.560Z",
+    "completedAt": "",
+    "objective": "Parede ou trecho",
+    "ceiling": "Ainda não conferido",
+    "mounting": "unknown",
+    "notes": "Parede em frente a cama, sem obstáculos.",
+    "warnings": []
+  },
+  "spatial_elements": {
+    "derived": true,
+    "unit": "mm",
+    "origin": "Plan origin is the bottom-left bounding corner; wall contacts use the local front-left origin. Y is height from the reference floor.",
+    "volumes": [],
+    "wallContacts": [],
+    "ownerProjections": [],
+    "horizontalContacts": [],
+    "pending": [],
+    "notices": [
+      "Compartilhamento pendente: confira os comprimentos e os cruzamentos do percurso."
+    ],
+    "roomKnown": false
+  },
+  "sink_assemblies": [],
+  "standards": [
+    {
+      "id": "mm-canonical",
+      "note": "Armazenamento em mm. Não constitui declaração de conformidade ABNT/ISO."
+    }
+  ],
+  "session_id": "sess_1795354942748_twvtc4v",
+  "created_at": "2026-11-22T13:42:22.748Z",
+  "description": "",
+  "settings": {
+    "unit": "mm",
+    "precisionMm": 1,
+    "locale": "pt-BR",
+    "objectDimOrder": "LPA",
+    "roomDimOrder": "CL",
+    "toleranceMm": 5,
+    "designToleranceMm": 5,
+    "wallOriginConvention": "interior-front-left-bottom",
+    "axisConvention": "x-horizontal-y-height-z-depth",
+    "axisXLabel": "Largura/comprimento",
+    "axisYLabel": "Altura",
+    "axisZLabel": "Profundidade/afastamento",
+    "heightsFromNPA": true,
+    "exportUnit": "mm",
+    "conventionsNote": "Convenções Asbuildo (SI / ABNT / ISO): armazenamento em mm; exibição na unidade do projeto; cotas sempre rotuladas (nunca ordem implícita); separador “×”; Olhe a parede de frente, pelo interior do ambiente. X = 0 no canto esquerdo e cresce para a direita; Y = 0 no piso e cresce para cima; Z = 0 na face da parede e cresce em sua direção. O percurso só numera as paredes. Vista de cima: zero no canto inferior esquerdo da vista, X para a direita e Z para cima do desenho. Y continua sendo altura, a partir do piso de referência. Diagonal 1: canto inferior esquerdo → canto superior direito. Diagonal 2: canto inferior direito → canto superior esquerdo. Alturas a partir do NPA (nível do piso acabado); 3 leituras com média/mín/máx; export CAD/BIM preferencialmente em mm. Refs.: SI/Inmetro; ABNT NBR 6492:2021; cotagem NBR 17068 / ISO 129; boas práticas BIM as-built.",
+    "materialThicknessMm": 18,
+    "edgeBandMm": 0.4,
+    "clearanceMm": 0,
+    "clearanceSpecified": true
+  },
+  "unit_legend": "Todas as dimensões lineares em mm (SI). Armazenamento canônico: mm. Arredondamento: 1 mm. Áreas em m², volumes em m³. Referência de alturas: NPA (nível do piso acabado).",
+  "canonical_value_field": "as_built_mm",
+  "statistical_value_fields": [
+    "mean_mm",
+    "min_mm",
+    "max_mm",
+    "median_mm"
+  ],
+  "measures": {
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::width_1": {
+      "title": "Largura disponível — baixo",
+      "catalog_title": "Largura disponível — baixo",
+      "custom_label": null,
+      "role": "width",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2420,
+        2420,
+        2420
+      ],
+      "design_mm": null,
+      "as_built_mm": 2420,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2420,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2420,
+      "max_mm": 2420,
+      "median_mm": 2420,
+      "safe_mm": 2420,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2420,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2420,
+        "minObservedMm": 2420,
+        "maxObservedMm": 2420,
+        "quantizedIntMm": 2420,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "station_mm": 130,
+      "station_axis": "height",
+      "requirement": "required",
+      "requirement_reason": "Limites laterais do trecho: largura nesta faixa, com a posição real.",
+      "requirement_stale": false,
+      "display": "Largura disponível (eixo X): 2.420 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::width_2": {
+      "title": "Largura disponível — meio",
+      "catalog_title": "Largura disponível — meio",
+      "custom_label": null,
+      "role": "width",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2424,
+        2425,
+        2425
+      ],
+      "design_mm": null,
+      "as_built_mm": 2424.7,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2424.7,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2424,
+      "max_mm": 2425,
+      "median_mm": 2425,
+      "safe_mm": 2424,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2424.7,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2424,
+        "minObservedMm": 2424,
+        "maxObservedMm": 2425,
+        "quantizedIntMm": 2424,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "station_mm": 1471,
+      "station_axis": "height",
+      "requirement": "required",
+      "requirement_reason": "Limites laterais do trecho: largura nesta faixa, com a posição real.",
+      "requirement_stale": false,
+      "display": "Largura disponível (eixo X): 2.425 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::width_3": {
+      "title": "Largura disponível — alto",
+      "catalog_title": "Largura disponível — alto",
+      "custom_label": null,
+      "role": "width",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2433,
+        2433,
+        2431
+      ],
+      "design_mm": null,
+      "as_built_mm": 2432.3,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2432.3,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2431,
+      "max_mm": 2433,
+      "median_mm": 2433,
+      "safe_mm": 2431,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2432.3,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2431,
+        "minObservedMm": 2431,
+        "maxObservedMm": 2433,
+        "quantizedIntMm": 2431,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "station_mm": 2619,
+      "station_axis": "height",
+      "requirement": "bonus",
+      "requirement_reason": "Terceira estação de amostragem (bônus). Continua disponível e não entra no obrigatório.",
+      "requirement_stale": false,
+      "display": "Largura disponível (eixo X): 2.432 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::height_1": {
+      "title": "Altura disponível — esquerda",
+      "catalog_title": "Altura disponível — esquerda",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2617,
+        2617,
+        2617
+      ],
+      "design_mm": null,
+      "as_built_mm": 2617,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2617,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2617,
+      "max_mm": 2617,
+      "median_mm": 2617,
+      "safe_mm": 2617,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2617,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2617,
+        "minObservedMm": 2617,
+        "maxObservedMm": 2617,
+        "quantizedIntMm": 2617,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Encontro com o teto ou limite superior neste componente: altura nesta posição.",
+      "requirement_stale": false,
+      "display": "Altura disponível (eixo Y) [NPA]: 2.617 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::height_2": {
+      "title": "Altura disponível — centro",
+      "catalog_title": "Altura disponível — centro",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2630,
+        2630,
+        2630
+      ],
+      "design_mm": null,
+      "as_built_mm": 2630,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2630,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2630,
+      "max_mm": 2630,
+      "median_mm": 2630,
+      "safe_mm": 2630,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2630,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2630,
+        "minObservedMm": 2630,
+        "maxObservedMm": 2630,
+        "quantizedIntMm": 2630,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "station_mm": 70,
+      "station_axis": "horizontal",
+      "requirement": "required",
+      "requirement_reason": "Encontro com o teto ou limite superior neste componente: altura nesta posição.",
+      "requirement_stale": false,
+      "display": "Altura disponível (eixo Y) [NPA]: 2.630 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::height_3": {
+      "title": "Altura disponível — direita",
+      "catalog_title": "Altura disponível — direita",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        2621,
+        2621,
+        2621
+      ],
+      "design_mm": null,
+      "as_built_mm": 2621,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 2621,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 2621,
+      "max_mm": 2621,
+      "median_mm": 2621,
+      "safe_mm": 2621,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 2621,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 2621,
+        "minObservedMm": 2621,
+        "maxObservedMm": 2621,
+        "quantizedIntMm": 2621,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "station_mm": 2240,
+      "station_axis": "horizontal",
+      "requirement": "bonus",
+      "requirement_reason": "Terceira estação de amostragem (bônus). Continua disponível e não entra no obrigatório.",
+      "requirement_stale": false,
+      "display": "Altura disponível (eixo Y) [NPA]: 2.621 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1": {
+      "title": "Planicidade — linha 1, coluna 1",
+      "catalog_title": "Planicidade — linha 1, coluna 1",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_2": {
+      "title": "Planicidade — linha 1, coluna 2",
+      "catalog_title": "Planicidade — linha 1, coluna 2",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_3": {
+      "title": "Planicidade — linha 1, coluna 3",
+      "catalog_title": "Planicidade — linha 1, coluna 3",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_4": {
+      "title": "Planicidade — linha 2, coluna 1",
+      "catalog_title": "Planicidade — linha 2, coluna 1",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_5": {
+      "title": "Planicidade — linha 2, coluna 2",
+      "catalog_title": "Planicidade — linha 2, coluna 2",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_6": {
+      "title": "Planicidade — linha 2, coluna 3",
+      "catalog_title": "Planicidade — linha 2, coluna 3",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_7": {
+      "title": "Planicidade — linha 3, coluna 1",
+      "catalog_title": "Planicidade — linha 3, coluna 1",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_8": {
+      "title": "Planicidade — linha 3, coluna 2",
+      "catalog_title": "Planicidade — linha 3, coluna 2",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_9": {
+      "title": "Planicidade — linha 3, coluna 3",
+      "catalog_title": "Planicidade — linha 3, coluna 3",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_lower_left": {
+      "title": "Profundidade no fundo — inferior esquerda",
+      "catalog_title": "Profundidade no fundo — inferior esquerda",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_lower_center": {
+      "title": "Profundidade no fundo — inferior centro",
+      "catalog_title": "Profundidade no fundo — inferior centro",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_lower_right": {
+      "title": "Profundidade no fundo — inferior direita",
+      "catalog_title": "Profundidade no fundo — inferior direita",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_upper_left": {
+      "title": "Profundidade no fundo — superior esquerda",
+      "catalog_title": "Profundidade no fundo — superior esquerda",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_upper_center": {
+      "title": "Profundidade no fundo — superior centro",
+      "catalog_title": "Profundidade no fundo — superior centro",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::back_depth_upper_right": {
+      "title": "Profundidade no fundo — superior direita",
+      "catalog_title": "Profundidade no fundo — superior direita",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_a": {
+      "title": "Diagonal inferior esquerda → superior direita",
+      "catalog_title": "Diagonal inferior esquerda → superior direita",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_b": {
+      "title": "Diagonal inferior direita → superior esquerda",
+      "catalog_title": "Diagonal inferior direita → superior esquerda",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb": {
+      "title": "Desvio de prumo",
+      "catalog_title": "Desvio de prumo",
+      "custom_label": null,
+      "role": "length",
+      "axis": "Z",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        26,
+        24,
+        23
+      ],
+      "design_mm": null,
+      "as_built_mm": 24.3,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 24.3,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 23,
+      "max_mm": 26,
+      "median_mm": 24,
+      "safe_mm": 23,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 24.3,
+      "geometric_role": "geometric_deviation",
+      "conservative_reference": {
+        "kind": "max_magnitude",
+        "valueMm": 26,
+        "signedExtremeMm": 26,
+        "minObservedMm": 23,
+        "maxObservedMm": 26,
+        "direction": "out",
+        "quantizedIntMm": 26,
+        "label": "maior magnitude observada"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Prumo da região crítica (vão, encaixe justo, coluna ou peça pré-cortada): posição, intervalo, sentido e referência.",
+      "requirement_stale": false,
+      "display": "Desvio de prumo (eixo Z): 24 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_height": {
+      "title": "Altura do rodapé",
+      "catalog_title": "Altura do rodapé",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        70,
+        69,
+        71
+      ],
+      "design_mm": null,
+      "as_built_mm": 70,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 70,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 69,
+      "max_mm": 71,
+      "median_mm": 70,
+      "safe_mm": 69,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 70,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 71,
+        "minObservedMm": 69,
+        "maxObservedMm": 71,
+        "quantizedIntMm": 71,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "O rodapé permanece e interfere no componente.",
+      "requirement_stale": false,
+      "display": "Altura do rodapé (eixo Y) [NPA]: 70 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_depth": {
+      "title": "Projeção do rodapé",
+      "catalog_title": "Projeção do rodapé",
+      "custom_label": null,
+      "role": "depth",
+      "axis": "Z",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        11.5,
+        11.5,
+        11.5
+      ],
+      "design_mm": null,
+      "as_built_mm": 11.5,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 11.5,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 11.5,
+      "max_mm": 11.5,
+      "median_mm": 11.5,
+      "safe_mm": 11.5,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 11.5,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 11.5,
+        "minObservedMm": 11.5,
+        "maxObservedMm": 11.5,
+        "quantizedIntMm": 12,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "O rodapé permanece e interfere no componente.",
+      "requirement_stale": false,
+      "display": "Projeção do rodapé (eixo Z): 12 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::clearance_front": {
+      "title": "Espaço à frente",
+      "catalog_title": "Espaço à frente",
+      "custom_label": null,
+      "role": "depth",
+      "axis": "Z",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        605,
+        610,
+        605
+      ],
+      "design_mm": null,
+      "as_built_mm": 605,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 606.7,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 605,
+      "max_mm": 610,
+      "median_mm": 605,
+      "safe_mm": 605,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "median",
+      "adopted_value_mm": 605,
+      "geometric_role": "clearance",
+      "conservative_reference": {
+        "kind": "min_observed",
+        "valueMm": 605,
+        "minObservedMm": 605,
+        "maxObservedMm": 610,
+        "quantizedIntMm": 605,
+        "label": "mínimo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "recommended",
+      "requirement_reason": "Painel/revestimento esbelto sem volume profundo: espaço à frente fica recomendável, não obrigatório.",
+      "requirement_stale": false,
+      "display": "Espaço à frente (eixo Z): 605 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::support_level": {
+      "title": "Nível dos apoios",
+      "catalog_title": "Nível dos apoios",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::surface_regularity": {
+      "title": "Regularidade da área",
+      "catalog_title": "Regularidade da área",
+      "status": "pending",
+      "as_built_mm": null,
+      "unit_storage": "mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position": {
+      "title": "Ponto elétrico 1 — posição horizontal (X)",
+      "catalog_title": "Ponto elétrico 1 — posição horizontal (X)",
+      "custom_label": null,
+      "role": "position",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        510,
+        510,
+        510
+      ],
+      "design_mm": null,
+      "as_built_mm": 510,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 510,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 510,
+      "max_mm": 510,
+      "median_mm": 510,
+      "safe_mm": 510,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 510,
+      "geometric_role": "position",
+      "conservative_reference": {
+        "kind": "none",
+        "valueMm": null,
+        "minObservedMm": 510,
+        "maxObservedMm": 510,
+        "quantizedIntMm": 510,
+        "label": "posição — valor representativo e faixa de variação (sem extremo unilateral)"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Posição horizontal (X) do ponto: distância do limite esquerdo até o centro.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico — posição horizontal (eixo X): 510 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height": {
+      "title": "Ponto elétrico 1 — altura do piso ao centro (Y)",
+      "catalog_title": "Ponto elétrico 1 — altura do piso ao centro (Y)",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        375,
+        375,
+        375
+      ],
+      "design_mm": null,
+      "as_built_mm": 375,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 375,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 375,
+      "max_mm": 375,
+      "median_mm": 375,
+      "safe_mm": 375,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 375,
+      "geometric_role": "position",
+      "conservative_reference": {
+        "kind": "none",
+        "valueMm": null,
+        "minObservedMm": 375,
+        "maxObservedMm": 375,
+        "quantizedIntMm": 375,
+        "label": "posição — valor representativo e faixa de variação (sem extremo unilateral)"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Altura vertical (Y) do ponto: distância do chão (piso acabado) até o centro.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico — altura do piso ao centro (eixo Y) [NPA]: 375 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function": {
+      "title": "Ponto elétrico 1 — função",
+      "catalog_title": "Ponto elétrico 1 — função",
+      "custom_label": null,
+      "role": "other",
+      "axis": null,
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        null,
+        null,
+        null
+      ],
+      "design_mm": null,
+      "as_built_mm": null,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": null,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": null,
+      "max_mm": null,
+      "median_mm": null,
+      "safe_mm": null,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": null,
+      "adopted_value_mm": null,
+      "geometric_role": "qualitative",
+      "conservative_reference": {
+        "kind": "semantic",
+        "valueMm": null,
+        "qualitativeValue": "Antena / TV",
+        "quantizedIntMm": null,
+        "label": "função registrada: Antena / TV"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "point_function": "Antena / TV",
+      "requirement": "recommended",
+      "requirement_reason": "Função conhecida ou não identificada (recomendável para diferenciar energia, TV/dados, passa-cabo ou interruptor).",
+      "requirement_stale": false,
+      "display": "Antena / TV"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate": {
+      "title": "Ponto elétrico 1 — largura do espelho",
+      "catalog_title": "Ponto elétrico 1 — largura do espelho",
+      "custom_label": null,
+      "role": "width",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        80,
+        80,
+        80
+      ],
+      "design_mm": null,
+      "as_built_mm": 80,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 80,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 80,
+      "max_mm": 80,
+      "median_mm": 80,
+      "safe_mm": 80,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 80,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 80,
+        "minObservedMm": 80,
+        "maxObservedMm": 80,
+        "quantizedIntMm": 80,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "bonus",
+      "requirement_reason": "Largura do espelho (bônus): medida quando o recorte depender do espelho existente. Zero registrado não é ausência.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico — largura do espelho (eixo X): 80 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height": {
+      "title": "Ponto elétrico 1 — altura do espelho",
+      "catalog_title": "Ponto elétrico 1 — altura do espelho",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        120,
+        120,
+        120
+      ],
+      "design_mm": null,
+      "as_built_mm": 120,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 120,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 120,
+      "max_mm": 120,
+      "median_mm": 120,
+      "safe_mm": 120,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 120,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 120,
+        "minObservedMm": 120,
+        "maxObservedMm": 120,
+        "quantizedIntMm": 120,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "bonus",
+      "requirement_reason": "Altura do espelho (bônus): medida quando o recorte depender do espelho existente.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico — altura do espelho (eixo Y): 120 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position": {
+      "title": "Ponto elétrico 2 — posição horizontal (X)",
+      "catalog_title": "Ponto elétrico 2 — posição horizontal (X)",
+      "custom_label": null,
+      "role": "position",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        805,
+        805,
+        805
+      ],
+      "design_mm": null,
+      "as_built_mm": 805,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 805,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 805,
+      "max_mm": 805,
+      "median_mm": 805,
+      "safe_mm": 805,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 805,
+      "geometric_role": "position",
+      "conservative_reference": {
+        "kind": "none",
+        "valueMm": null,
+        "minObservedMm": 805,
+        "maxObservedMm": 805,
+        "quantizedIntMm": 805,
+        "label": "posição — valor representativo e faixa de variação (sem extremo unilateral)"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Posição horizontal (X) do ponto: distância do limite esquerdo até o centro.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico 2 — posição horizontal (eixo X): 805 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height": {
+      "title": "Ponto elétrico 2 — altura do piso ao centro (Y)",
+      "catalog_title": "Ponto elétrico 2 — altura do piso ao centro (Y)",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": true,
+      "unit_storage": "mm",
+      "readings_mm": [
+        375,
+        375,
+        375
+      ],
+      "design_mm": null,
+      "as_built_mm": 375,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 375,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 375,
+      "max_mm": 375,
+      "median_mm": 375,
+      "safe_mm": 375,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 375,
+      "geometric_role": "position",
+      "conservative_reference": {
+        "kind": "none",
+        "valueMm": null,
+        "minObservedMm": 375,
+        "maxObservedMm": 375,
+        "quantizedIntMm": 375,
+        "label": "posição — valor representativo e faixa de variação (sem extremo unilateral)"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "required",
+      "requirement_reason": "Altura vertical (Y) do ponto: distância do chão (piso acabado) até o centro.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico 2 — altura do piso ao centro (eixo Y) [NPA]: 375 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function": {
+      "title": "Ponto elétrico 2 — função",
+      "catalog_title": "Ponto elétrico 2 — função",
+      "custom_label": null,
+      "role": "other",
+      "axis": null,
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        null,
+        null,
+        null
+      ],
+      "design_mm": null,
+      "as_built_mm": null,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": null,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": null,
+      "max_mm": null,
+      "median_mm": null,
+      "safe_mm": null,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": null,
+      "adopted_value_mm": null,
+      "geometric_role": "qualitative",
+      "conservative_reference": {
+        "kind": "semantic",
+        "valueMm": null,
+        "qualitativeValue": "Tomada elétrica",
+        "quantizedIntMm": null,
+        "label": "função registrada: Tomada elétrica"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "point_function": "Tomada elétrica",
+      "requirement": "recommended",
+      "requirement_reason": "Função conhecida ou não identificada (recomendável para diferenciar energia, TV/dados, passa-cabo ou interruptor).",
+      "requirement_stale": false,
+      "display": "Tomada elétrica"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate": {
+      "title": "Ponto elétrico 2 — largura do espelho",
+      "catalog_title": "Ponto elétrico 2 — largura do espelho",
+      "custom_label": null,
+      "role": "width",
+      "axis": "X",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        80,
+        80,
+        80
+      ],
+      "design_mm": null,
+      "as_built_mm": 80,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 80,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 80,
+      "max_mm": 80,
+      "median_mm": 80,
+      "safe_mm": 80,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 80,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 80,
+        "minObservedMm": 80,
+        "maxObservedMm": 80,
+        "quantizedIntMm": 80,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "bonus",
+      "requirement_reason": "Largura do espelho (bônus): medida quando o recorte depender do espelho existente. Zero registrado não é ausência.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico 2 — largura do espelho (eixo X): 80 mm"
+    },
+    "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height": {
+      "title": "Ponto elétrico 2 — altura do espelho",
+      "catalog_title": "Ponto elétrico 2 — altura do espelho",
+      "custom_label": null,
+      "role": "height",
+      "axis": "Y",
+      "face": null,
+      "fromNPA": false,
+      "unit_storage": "mm",
+      "readings_mm": [
+        120,
+        120,
+        120
+      ],
+      "design_mm": null,
+      "as_built_mm": 120,
+      "delta_mm": null,
+      "design_delta_exceeds": false,
+      "mean_mm": 120,
+      "mean_mm_role": "statistical_evidence",
+      "min_mm": 120,
+      "max_mm": 120,
+      "median_mm": 120,
+      "safe_mm": 120,
+      "needs_recollect": false,
+      "spread_accepted": false,
+      "spread_exception": null,
+      "repeat_rule_status": null,
+      "adoption_method": "mean",
+      "adopted_value_mm": 120,
+      "geometric_role": "obstacle_extent",
+      "conservative_reference": {
+        "kind": "max_observed",
+        "valueMm": 120,
+        "minObservedMm": 120,
+        "maxObservedMm": 120,
+        "quantizedIntMm": 120,
+        "label": "máximo observado"
+      },
+      "uncertainty_status": "not_evaluated",
+      "not_applicable": false,
+      "status": "ok",
+      "unmeasured_reason": null,
+      "evidence_ref": null,
+      "evidence": [],
+      "notes": "",
+      "requirement": "bonus",
+      "requirement_reason": "Altura do espelho (bônus): medida quando o recorte depender do espelho existente.",
+      "requirement_stale": false,
+      "display": "Ponto elétrico 2 — altura do espelho (eixo Y): 120 mm"
+    }
+  },
+  "element_groups": [],
+  "slopes": [],
+  "floor_level_pairs": [],
+  "wall_plumbs": [],
+  "planning_zones": [],
+  "survey_scope": {
+    "profileId": "living",
+    "modules": {
+      "core": true,
+      "pillar": true,
+      "baseboard": true,
+      "door": true,
+      "window": true,
+      "ceiling_drop": true,
+      "floor_levelness": true,
+      "wall_plumb": true,
+      "counter": false,
+      "fridge": false,
+      "stove": false,
+      "sink_tank": false,
+      "mep": true,
+      "niche": true,
+      "cabinet_run": true,
+      "beam": true,
+      "ac_unit": true,
+      "shaft": false,
+      "curtains": true,
+      "slope": true,
+      "finishes": true,
+      "extras": true,
+      "appliance_column": false,
+      "washer": false,
+      "hood": false,
+      "railing": false,
+      "stair": false,
+      "shower_box": false,
+      "table": true,
+      "rug": true
+    },
+    "quantities": {
+      "wall": 4,
+      "width": 1,
+      "door": 1,
+      "window": 1,
+      "pillar": 1,
+      "ceiling_drop": 1,
+      "counter": 1,
+      "fridge": 1,
+      "stove": 1,
+      "sink": 1,
+      "outlet": 1,
+      "switch": 1,
+      "panel": 1,
+      "baseboard": 1,
+      "floor_pair": 1,
+      "wall_plumb": 1,
+      "curtain": 1,
+      "niche": 1,
+      "cabinet_run": 1,
+      "beam": 1,
+      "cornice": 1,
+      "threshold": 1,
+      "ac_unit": 1,
+      "shaft": 1,
+      "appliance_column": 1,
+      "washer": 1,
+      "hood": 1,
+      "railing": 1,
+      "stair": 1,
+      "shower_box": 1,
+      "table": 1,
+      "rug": 1,
+      "custom": 5
+    }
+  },
+  "design_tolerance_mm": 5,
+  "opening_square_proofs": [],
+  "validation": {
+    "revision_id": "eval_sess_1795354942748_twvtc4v_1",
+    "ruleset_id": "NT-ASB-VALIDACAO-001",
+    "ruleset_version": "2.0",
+    "process": {
+      "collection": "closed",
+      "document": "draft",
+      "verification": "incomplete",
+      "technicalReview": "not_done",
+      "surveyType": "preliminary",
+      "surveyTypeIsNotVerification": true,
+      "declaredPurpose": null,
+      "blockingPendencies": [
+        {
+          "ruleId": "plumb_context",
+          "ruleVersion": "2.0",
+          "inputIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+          ],
+          "assumptions": [
+            "desaprumo_exige_direcao_e_altura_base"
+          ],
+          "status": "insufficient_data",
+          "severity": "info",
+          "criterion": "elemento, eixo, sinal/direção, pontos e H",
+          "criterionSource": "NT-ASB-VALIDACAO-001 R08",
+          "message": "Desaprumo registrado sem direção ou altura-base — cálculos dependentes pendentes. Valor preservado; não descontar automaticamente largura ou profundidade.",
+          "nextAction": "registrar_direcao_e_altura_base",
+          "evaluatedRevision": null,
+          "exception": null,
+          "recordedMm": 24.3,
+          "maxMagnitudeMm": 26,
+          "direction": "out",
+          "positionXMm": null,
+          "startHeightMm": null,
+          "endHeightMm": null,
+          "baseHeightMm": null,
+          "dependentsPending": true,
+          "subtractedFromWidthMm": null,
+          "mmPerM": null,
+          "percent": null,
+          "degrees": null,
+          "publicationText": null,
+          "subtractedFromDepthMm": null
+        }
+      ],
+      "canApprove": false,
+      "technicallyVerified": false,
+      "fabricationReady": false
+    },
+    "publication": {
+      "allowed": true,
+      "labels": [
+        "exportação com pendências",
+        "não tecnicamente verificada",
+        "não apta para fabricação"
+      ],
+      "verified": false,
+      "fabricationReady": false,
+      "withPendencies": true
+    },
+    "pendencies": [
+      {
+        "ruleId": "repeat_amplitude",
+        "status": "insufficient_data",
+        "message": "Dados insuficientes para a regra de repetição.",
+        "nextAction": null,
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function"
+        ]
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "status": "insufficient_data",
+        "message": "Dados insuficientes para a regra de repetição.",
+        "nextAction": null,
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function"
+        ]
+      },
+      {
+        "ruleId": "plumb_context",
+        "status": "insufficient_data",
+        "message": "Desaprumo registrado sem direção ou altura-base — cálculos dependentes pendentes. Valor preservado; não descontar automaticamente largura ou profundidade.",
+        "nextAction": "registrar_direcao_e_altura_base",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        ]
+      },
+      {
+        "ruleId": "datum_recorded",
+        "status": "insufficient_data",
+        "message": "Datum não registrado.",
+        "nextAction": "registrar_origem",
+        "inputIds": [
+          "datum"
+        ]
+      }
+    ],
+    "quantities_confirmed": {
+      "wall": 0,
+      "width": 0,
+      "door": 0,
+      "window": 0,
+      "pillar": 0,
+      "ceiling_drop": 0,
+      "floor_pair": 0,
+      "wall_plumb": 0,
+      "curtain": 0,
+      "counter": 0,
+      "fridge": 0,
+      "stove": 0,
+      "sink": 0,
+      "outlet": 0,
+      "switch": 0,
+      "baseboard": 0,
+      "custom": 0
+    },
+    "derivation": {
+      "materialThicknessMm": 18,
+      "thicknessRewrittenToDefault": false,
+      "thicknessNeedsReview": false,
+      "clearanceDefined": true,
+      "clearanceMm": 0,
+      "gapUndefinedVsZero": false,
+      "layer": "project_derivation"
+    },
+    "rules": [
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_depth"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_height"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 2 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::clearance_front"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 5 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "insufficient_data",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Dados insuficientes para a regra de repetição.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "insufficient_data",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Dados insuficientes para a regra de repetição.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_1"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_2"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_3"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 3 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "plumb_context",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        ],
+        "assumptions": [
+          "desaprumo_exige_direcao_e_altura_base"
+        ],
+        "status": "insufficient_data",
+        "severity": "info",
+        "criterion": "elemento, eixo, sinal/direção, pontos e H",
+        "criterionSource": "NT-ASB-VALIDACAO-001 R08",
+        "message": "Desaprumo registrado sem direção ou altura-base — cálculos dependentes pendentes. Valor preservado; não descontar automaticamente largura ou profundidade.",
+        "nextAction": "registrar_direcao_e_altura_base",
+        "evaluatedRevision": null,
+        "exception": null,
+        "recordedMm": 24.3,
+        "maxMagnitudeMm": 26,
+        "direction": "out",
+        "positionXMm": null,
+        "startHeightMm": null,
+        "endHeightMm": null,
+        "baseHeightMm": null,
+        "dependentsPending": true,
+        "subtractedFromWidthMm": null,
+        "mmPerM": null,
+        "percent": null,
+        "degrees": null,
+        "publicationText": null,
+        "subtractedFromDepthMm": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_1"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 0 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_2"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 1 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "repeat_amplitude",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_3"
+        ],
+        "assumptions": [
+          "grupo_de_repeticao_mesma_posicao",
+          "criterio_legado_5_mm"
+        ],
+        "status": "pass",
+        "severity": "info",
+        "criterion": "5 mm (critério legado identificado; não é tolerância universal)",
+        "criterionSource": "legacy_product_repeat_5mm",
+        "message": "Amplitude 2 mm dentro do critério legado de 5 mm.",
+        "nextAction": null,
+        "evaluatedRevision": null,
+        "exception": null
+      },
+      {
+        "ruleId": "datum_recorded",
+        "ruleVersion": "2.0",
+        "inputIds": [
+          "datum"
+        ],
+        "assumptions": [],
+        "status": "insufficient_data",
+        "severity": "warn",
+        "criterion": "referência física reproduzível",
+        "criterionSource": "NT-ASB-VALIDACAO-001 R06",
+        "message": "Datum não registrado.",
+        "nextAction": "registrar_origem",
+        "evaluatedRevision": null,
+        "exception": null
+      }
+    ]
+  },
+  "geometric_intelligence": {
+    "ruleVersion": "NT-ASB-GEO-2.0",
+    "datum": {
+      "status": "not_registered_presumed_convention",
+      "datumRegistered": false,
+      "presumedHistoricalReference": true,
+      "axisConvention": "x-horizontal-y-height-z-depth",
+      "axes": {
+        "x": "Horizontal, da esquerda para a direita observando a face da parede (+X → direita)",
+        "y": "Vertical, a partir do nível do piso acabado — NPA (+Y → cima)",
+        "z": "Perpendicular ao plano de referência, sentido positivo para o interior do ambiente (+Z → ambiente)"
+      },
+      "physicalOrigin": null,
+      "referencePlane": "Presumida pela convenção local (não confirmada)",
+      "establishmentMethod": null,
+      "faceId": null,
+      "levelMarkMm": null,
+      "levelMarkLabel": null,
+      "evidencePhotoId": null,
+      "surveyRevision": 1,
+      "transformToGlobal": null,
+      "warningPtBr": "Datum físico não registrado: não assumir automaticamente que medições distintas compartilham a mesma origem física."
+    },
+    "plumb": {
+      "evaluated": true,
+      "items": [
+        {
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb",
+          "label": "Painel TV Suíte — prumo",
+          "collected": true,
+          "representativeMm": 24.3,
+          "maxMagnitudeMm": 26,
+          "minObservedMm": 23,
+          "maxObservedMm": 26,
+          "signedExtremeMm": 26,
+          "direction": "out",
+          "directionLabelPtBr": "Topo recuando para fora do ambiente (−Z / abrindo o espaço)",
+          "positionXMm": null,
+          "startHeightMm": null,
+          "endHeightMm": null,
+          "effectiveHeightMm": null,
+          "instrument": "d9",
+          "indicators": null,
+          "outOfReference": true,
+          "implications": [
+            {
+              "code": "geometric_compensation_needed",
+              "text": "Possível necessidade de compensação geométrica (calços/afastadores reguláveis) devido ao desaprumo máximo de 26 mm."
+            },
+            {
+              "code": "visible_gap_or_alignment_risk",
+              "text": "Risco de frestas visíveis nas bordas laterais/topo ou dificuldade de alinhamento vertical do painel sem tarugamento/ajuste."
+            },
+            {
+              "code": "projection_increase",
+              "text": "A compensação de prumo pode aumentar a projeção total do conjunto em até ~26 mm no ponto mais recuado."
+            },
+            {
+              "code": "baseboard_interaction",
+              "text": "Interação entre desaprumo (26 mm) e projeção do rodapé (11.5 mm): avaliar plano de prumo antes de definir recorte ou avanço."
+            }
+          ],
+          "limitations": [
+            "Comprimento vertical efetivo da referência desconhecido: inclinação (mm/m, %, ângulo) não calculada automaticamente.",
+            "Posição horizontal X da leitura de prumo não especificada."
+          ],
+          "autoStructuralSizingPerformed": false
+        }
+      ],
+      "primary": {
+        "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb",
+        "label": "Painel TV Suíte — prumo",
+        "collected": true,
+        "representativeMm": 24.3,
+        "maxMagnitudeMm": 26,
+        "minObservedMm": 23,
+        "maxObservedMm": 26,
+        "signedExtremeMm": 26,
+        "direction": "out",
+        "directionLabelPtBr": "Topo recuando para fora do ambiente (−Z / abrindo o espaço)",
+        "positionXMm": null,
+        "startHeightMm": null,
+        "endHeightMm": null,
+        "effectiveHeightMm": null,
+        "instrument": "d9",
+        "indicators": null,
+        "outOfReference": true,
+        "implications": [
+          {
+            "code": "geometric_compensation_needed",
+            "text": "Possível necessidade de compensação geométrica (calços/afastadores reguláveis) devido ao desaprumo máximo de 26 mm."
+          },
+          {
+            "code": "visible_gap_or_alignment_risk",
+            "text": "Risco de frestas visíveis nas bordas laterais/topo ou dificuldade de alinhamento vertical do painel sem tarugamento/ajuste."
+          },
+          {
+            "code": "projection_increase",
+            "text": "A compensação de prumo pode aumentar a projeção total do conjunto em até ~26 mm no ponto mais recuado."
+          },
+          {
+            "code": "baseboard_interaction",
+            "text": "Interação entre desaprumo (26 mm) e projeção do rodapé (11.5 mm): avaliar plano de prumo antes de definir recorte ou avanço."
+          }
+        ],
+        "limitations": [
+          "Comprimento vertical efetivo da referência desconhecido: inclinação (mm/m, %, ângulo) não calculada automaticamente.",
+          "Posição horizontal X da leitura de prumo não especificada."
+        ],
+        "autoStructuralSizingPerformed": false
+      }
+    },
+    "flatness": {
+      "applicable": true,
+      "status": "not_evaluated",
+      "evaluated": false,
+      "rows": 3,
+      "cols": 3,
+      "totalCells": 9,
+      "measuredCount": 0,
+      "completenessPct": 0,
+      "cells": [
+        {
+          "cellIndex": 1,
+          "row": 1,
+          "col": 1,
+          "rowLabel": "Superior",
+          "colLabel": "Esquerda",
+          "regionName": "Superior · Esquerda",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1",
+          "xMm": 242,
+          "yMm": 2355.3,
+          "normX": 0.1,
+          "normY": 0.9,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 2,
+          "row": 1,
+          "col": 2,
+          "rowLabel": "Superior",
+          "colLabel": "Centro",
+          "regionName": "Superior · Centro",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_2",
+          "xMm": 1210,
+          "yMm": 2355.3,
+          "normX": 0.5,
+          "normY": 0.9,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 3,
+          "row": 1,
+          "col": 3,
+          "rowLabel": "Superior",
+          "colLabel": "Direita",
+          "regionName": "Superior · Direita",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_3",
+          "xMm": 2178,
+          "yMm": 2355.3,
+          "normX": 0.9,
+          "normY": 0.9,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 4,
+          "row": 2,
+          "col": 1,
+          "rowLabel": "Centro",
+          "colLabel": "Esquerda",
+          "regionName": "Centro · Esquerda",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_4",
+          "xMm": 242,
+          "yMm": 1308.5,
+          "normX": 0.1,
+          "normY": 0.5,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 5,
+          "row": 2,
+          "col": 2,
+          "rowLabel": "Centro",
+          "colLabel": "Centro",
+          "regionName": "Centro · Centro",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_5",
+          "xMm": 1210,
+          "yMm": 1308.5,
+          "normX": 0.5,
+          "normY": 0.5,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 6,
+          "row": 2,
+          "col": 3,
+          "rowLabel": "Centro",
+          "colLabel": "Direita",
+          "regionName": "Centro · Direita",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_6",
+          "xMm": 2178,
+          "yMm": 1308.5,
+          "normX": 0.9,
+          "normY": 0.5,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 7,
+          "row": 3,
+          "col": 1,
+          "rowLabel": "Inferior",
+          "colLabel": "Esquerda",
+          "regionName": "Inferior · Esquerda",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_7",
+          "xMm": 242,
+          "yMm": 261.7,
+          "normX": 0.1,
+          "normY": 0.1,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 8,
+          "row": 3,
+          "col": 2,
+          "rowLabel": "Inferior",
+          "colLabel": "Centro",
+          "regionName": "Inferior · Centro",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_8",
+          "xMm": 1210,
+          "yMm": 261.7,
+          "normX": 0.5,
+          "normY": 0.1,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        },
+        {
+          "cellIndex": 9,
+          "row": 3,
+          "col": 3,
+          "rowLabel": "Inferior",
+          "colLabel": "Direita",
+          "regionName": "Inferior · Direita",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_9",
+          "xMm": 2178,
+          "yMm": 261.7,
+          "normX": 0.9,
+          "normY": 0.1,
+          "zDeviationMm": null,
+          "direction": null,
+          "status": "pending",
+          "interpolated": false
+        }
+      ],
+      "referencePlaneMethod": null,
+      "straightedgeMethod": null,
+      "methodsCombined": false
+    },
+    "correlation": {
+      "applicable": true,
+      "widths": {
+        "stations": [
+          {
+            "field": "width_1",
+            "name": "baixo",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::width_1",
+            "representativeMm": 2420,
+            "meanMm": 2420,
+            "minObservedMm": 2420,
+            "maxObservedMm": 2420,
+            "repeatSpreadMm": 0,
+            "stationCoordMm": 130
+          },
+          {
+            "field": "width_2",
+            "name": "meio",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::width_2",
+            "representativeMm": 2424.7,
+            "meanMm": 2424.7,
+            "minObservedMm": 2424,
+            "maxObservedMm": 2425,
+            "repeatSpreadMm": 1,
+            "stationCoordMm": 1471
+          },
+          {
+            "field": "width_3",
+            "name": "alto",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::width_3",
+            "representativeMm": 2432.3,
+            "meanMm": 2432.3,
+            "minObservedMm": 2431,
+            "maxObservedMm": 2433,
+            "repeatSpreadMm": 2,
+            "stationCoordMm": 2619
+          }
+        ],
+        "minObservedMm": 2420,
+        "maxObservedMm": 2433,
+        "minStation": "baixo",
+        "maxStation": "alto",
+        "spatialDiffBetweenMeansMm": 12.3,
+        "totalObservedAmplitudeMm": 13,
+        "trend": "increasing",
+        "lateralAttributionKnown": false,
+        "interpretationPtBr": "O espaço abre da região inferior (2420 mm) para a superior (2432.3 mm), com variação espacial entre médias de 12.3 mm (amplitude total observada 13 mm). Sem coordenadas dos vértices laterais, não é possível atribuir essa abertura isoladamente à parede esquerda ou direita."
+      },
+      "heights": {
+        "stations": [
+          {
+            "field": "height_1",
+            "name": "esquerda",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::height_1",
+            "representativeMm": 2617,
+            "meanMm": 2617,
+            "minObservedMm": 2617,
+            "maxObservedMm": 2617,
+            "repeatSpreadMm": 0,
+            "stationCoordMm": null
+          },
+          {
+            "field": "height_2",
+            "name": "centro",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::height_2",
+            "representativeMm": 2630,
+            "meanMm": 2630,
+            "minObservedMm": 2630,
+            "maxObservedMm": 2630,
+            "repeatSpreadMm": 0,
+            "stationCoordMm": 70
+          },
+          {
+            "field": "height_3",
+            "name": "direita",
+            "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::height_3",
+            "representativeMm": 2621,
+            "meanMm": 2621,
+            "minObservedMm": 2621,
+            "maxObservedMm": 2621,
+            "repeatSpreadMm": 0,
+            "stationCoordMm": 2240
+          }
+        ],
+        "minObservedMm": 2617,
+        "maxObservedMm": 2630,
+        "minStation": "esquerda",
+        "maxStation": "centro",
+        "spatialDiffBetweenMeansMm": 13,
+        "totalObservedAmplitudeMm": 13,
+        "trend": "mid_bulge",
+        "floorVsCeilingAttributionKnown": false,
+        "interpretationPtBr": "Variação espacial de altura de 13 mm entre estações (mín. 2617 mm em esquerda, máx. 2630 mm em centro). Sem medição independente de nível do piso/teto, não atribuir automaticamente a diferença apenas ao teto ou apenas ao piso."
+      },
+      "diagonals": {
+        "measured": false,
+        "d1Mm": null,
+        "d2Mm": null,
+        "differenceMm": null,
+        "provesRectangle": false,
+        "outOfSquareIndication": null,
+        "notePtBr": "Diagonais não medidas: falta verificação geométrica de esquadro do contorno."
+      }
+    },
+    "depths": {
+      "roomDepthMm": null,
+      "nicheCavityDepthMm": null,
+      "obstacleProjections": [
+        {
+          "entity": "baseboard",
+          "label": "Projeção do rodapé",
+          "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_depth",
+          "canonicalMm": 11.5,
+          "conservativeMaxMm": 11.5
+        }
+      ],
+      "maxObstacleProjectionMm": 11.5,
+      "coatingThicknessMm": null,
+      "panelStandoffMm": null,
+      "frontClearance": {
+        "measureId": "target_p_27fa3119dec34ecaa2570d86f34b709b::clearance_front",
+        "representativeMm": 605,
+        "meanMm": 606.7,
+        "conservativeMinMm": 605,
+        "maxObservedMm": 610
+      },
+      "projectElementDepthMm": null,
+      "validPlanEnvelopeDepthMm": null,
+      "usedBaseboardAsPlanDepth": false
+    },
+    "electricalAndObstacles": {
+      "applicable": true,
+      "electricalPoints": [
+        {
+          "id": "electrical_point_1",
+          "index": 1,
+          "label": "Ponto elétrico 1",
+          "centerXMm": 510,
+          "centerYMm": 375,
+          "plateWidthMm": 80,
+          "plateHeightMm": 120,
+          "projectionZMm": null,
+          "functionValue": "Antena / TV",
+          "functionConfirmed": true,
+          "functionStatusLabel": "Antena / TV",
+          "face": "internal",
+          "requiresRearAccess": true,
+          "bounds": {
+            "xMinMm": 470,
+            "xMaxMm": 550,
+            "yMinMm": 315,
+            "yMaxMm": 435,
+            "axisAlignedAssumption": true
+          },
+          "cutoutNotePtBr": "A dimensão externa do espelho representa a ocupação superficial e não equivale automaticamente à dimensão de recorte da caixa/marcenaria.",
+          "evidenceIds": [],
+          "sourceMeasureIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height"
+          ]
+        },
+        {
+          "id": "electrical_point_2",
+          "index": 2,
+          "label": "Ponto elétrico 2",
+          "centerXMm": 805,
+          "centerYMm": 375,
+          "plateWidthMm": 80,
+          "plateHeightMm": 120,
+          "projectionZMm": null,
+          "functionValue": "Tomada elétrica",
+          "functionConfirmed": true,
+          "functionStatusLabel": "Tomada elétrica",
+          "face": "internal",
+          "requiresRearAccess": true,
+          "bounds": {
+            "xMinMm": 765,
+            "xMaxMm": 845,
+            "yMinMm": 315,
+            "yMaxMm": 435,
+            "axisAlignedAssumption": true
+          },
+          "cutoutNotePtBr": "A dimensão externa do espelho representa a ocupação superficial e não equivale automaticamente à dimensão de recorte da caixa/marcenaria.",
+          "evidenceIds": [],
+          "sourceMeasureIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height"
+          ]
+        }
+      ],
+      "pairwiseDistances": [
+        {
+          "fromId": "electrical_point_1",
+          "toId": "electrical_point_2",
+          "fromLabel": "Ponto elétrico 1",
+          "toLabel": "Ponto elétrico 2",
+          "centerDeltaXMm": 295,
+          "centerDeltaYMm": 0,
+          "euclideanCenterMm": 295,
+          "edgeGapXMm": 215,
+          "edgeGapYMm": -120,
+          "platesOverlap": false
+        }
+      ],
+      "baseboardObstacle": {
+        "id": "baseboard",
+        "label": "Rodapé existente",
+        "representativeHeightMm": 70,
+        "conservativeHeightMm": 71,
+        "representativeProjectionMm": 11.5,
+        "conservativeProjectionMm": 11.5,
+        "interferesWithIntervention": true
+      },
+      "interferences": [
+        {
+          "id": "interference_baseboard_panel",
+          "kind": "baseboard_interference",
+          "severity": "medium",
+          "entities": [
+            "baseboard",
+            "main_component"
+          ],
+          "descriptionPtBr": "Rodapé mantido com altura conservadora de 71 mm e projeção de 11.5 mm interfere no apoio/face inferior do projeto.",
+          "sourceMeasureIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_height",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_depth"
+          ]
+        },
+        {
+          "id": "interface_electrical_point_1_panel",
+          "kind": "panel_electrical_interface",
+          "severity": "info",
+          "entities": [
+            "electrical_point_1",
+            "panel"
+          ],
+          "descriptionPtBr": "Ponto elétrico 1 centrado em (510; 375) mm, ocupando X [470..550] e Y [315..435] mm: prever usinagem/acesso compatível com Antena / TV.",
+          "sourceMeasureIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height"
+          ]
+        },
+        {
+          "id": "interface_electrical_point_2_panel",
+          "kind": "panel_electrical_interface",
+          "severity": "info",
+          "entities": [
+            "electrical_point_2",
+            "panel"
+          ],
+          "descriptionPtBr": "Ponto elétrico 2 centrado em (805; 375) mm, ocupando X [765..845] e Y [315..435] mm: prever usinagem/acesso compatível com Tomada elétrica.",
+          "sourceMeasureIds": [
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate",
+            "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height"
+          ]
+        }
+      ],
+      "embeddedConduitPathInferred": false
+    },
+    "circulation": {
+      "available": true,
+      "observedConservativeMm": 605,
+      "observedMeanMm": 606.7,
+      "totalProjectionMm": null,
+      "projectionSource": "not_specified",
+      "components": {
+        "spacersMm": 0,
+        "structureMm": 0,
+        "claddingMm": 0,
+        "tvMountMm": 0,
+        "tvThicknessMm": 0,
+        "salientElementsMm": 0
+      },
+      "countedTwice": false,
+      "referenceCompatible": true,
+      "remainingSpaceMm": null,
+      "minRequiredCirculationMm": null,
+      "meetsRequirement": null,
+      "summaryPtBr": "Espaço frontal conservador observado: 605 mm (média 606.7 mm). Informe a projeção do conjunto para calcular a passagem remanescente."
+    },
+    "envelopes": {
+      "applicable": true,
+      "observedDimensional": {
+        "minWidthMm": 2420,
+        "maxWidthMm": 2433,
+        "minHeightMm": 2617,
+        "maxHeightMm": 2630,
+        "minCavityDepthMm": null,
+        "referenceAreaM2": 6.33,
+        "guaranteesRectangularFit": false,
+        "notePtBr": "Menor largura observada 2420 mm × menor altura observada 2617 mm (área retangular de referência ~6.33 m²). NÃO garante instalação direta de painel retangular 2420 × 2617 mm sem validar esquadro, prumo, planicidade e obstáculos."
+      },
+      "reconstructedGeometric": {
+        "status": "underdetermined",
+        "largestUsableRectangle": null,
+        "missingForReconstruction": [
+          "Diagonais / esquadro do contorno não medidos",
+          "Comprimento efetivo e perfil vertical do desaprumo não determinados",
+          "Planicidade da superfície não avaliada"
+        ]
+      },
+      "conservativeDesign": {
+        "status": "insufficient_verifications",
+        "suggestedWidthMm": null,
+        "suggestedHeightMm": null,
+        "breakdown": {
+          "observedMinWidthMm": 2420,
+          "observedMinHeightMm": 2617,
+          "uncertaintyMarginMm": null,
+          "fabricationClearanceMm": 0,
+          "installationClearanceMm": null
+        },
+        "missingInputs": [
+          "Diagonais / esquadro do contorno não medidos",
+          "Comprimento efetivo e perfil vertical do desaprumo não determinados",
+          "Planicidade da superfície não avaliada",
+          "Folga total de instalação não definida para o projeto"
+        ]
+      },
+      "validatedForInstallation": {
+        "status": "not_determined",
+        "widthMm": null,
+        "heightMm": null,
+        "depthMm": null,
+        "blockers": [
+          "Diagonais / esquadro do contorno não medidos",
+          "Comprimento efetivo e perfil vertical do desaprumo não determinados",
+          "Planicidade da superfície não avaliada",
+          "Folga total de instalação não definida para o projeto",
+          "Datum físico não registrado",
+          "Verificação técnica de instalação não assinada"
+        ]
+      }
+    },
+    "completeness": {
+      "totalCatalogItems": 39,
+      "notApplicableItems": 6,
+      "applicableItems": 33,
+      "applicableDone": 20,
+      "mandatoryTotal": 11,
+      "mandatoryDone": 11,
+      "criticalTotal": 18,
+      "criticalDone": 12,
+      "overallCompletenessPct": 60.6,
+      "applicableCompletenessPct": 60.6,
+      "mandatoryCompletenessPct": 100,
+      "criticalVerificationsCompletenessPct": 66.7,
+      "weightedCompletenessPct": 79.4,
+      "recollectionPendenciesCount": 0,
+      "technicalReviewPendenciesCount": 3,
+      "surfaceEquivalenceReused": false,
+      "missingBreakdown": {
+        "not_yet_collected": 13,
+        "not_applicable": 6,
+        "impossible_to_measure": 0,
+        "temporarily_inaccessible": 0,
+        "invalid_measurement": 0,
+        "recollection_needed": 0,
+        "unknown_information": 0
+      }
+    },
+    "readiness": {
+      "status": "not_apt",
+      "labelPtBr": "NÃO APTA",
+      "aptForFabrication": false,
+      "aptForInstallation": false,
+      "surveyType": "preliminary",
+      "collectionClosedDoesNotImplyAptitude": true,
+      "blockers": [
+        {
+          "code": "flatness_not_evaluated",
+          "category": "geometry",
+          "message": "Planicidade da superfície não avaliada (malha 3×3 e regularidade superficial ausentes).",
+          "stepId": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1"
+        },
+        {
+          "code": "plumb_effective_span_unknown",
+          "category": "geometry",
+          "message": "Comprimento vertical efetivo do desaprumo (26 mm máx.) não registrado — impossível validar compensação angular.",
+          "stepId": "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        },
+        {
+          "code": "datum_undefined",
+          "category": "datum",
+          "message": "Referência geométrica (datum físico de origem e nível) não estabelecida.",
+          "stepId": "setup_datum"
+        },
+        {
+          "code": "envelope_geometry_insufficient",
+          "category": "envelope",
+          "message": "Geometria insuficiente para validar o envelope retangular de fabricação (Diagonais / esquadro do contorno não medidos; Comprimento efetivo e perfil vertical do desaprumo não determinados; Planicidade da superfície não avaliada).",
+          "stepId": "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_a"
+        },
+        {
+          "code": "project_dimensions_undefined",
+          "category": "design",
+          "message": "Dimensões finais de projeto, zonas de corte e folgas de instalação ainda não definidas.",
+          "stepId": null
+        },
+        {
+          "code": "technical_review_approval_missing",
+          "category": "approval",
+          "message": "Revisão técnica formal e liberação rastreável para fabricação ainda não emitidas.",
+          "stepId": null
+        }
+      ],
+      "completeness": {
+        "totalCatalogItems": 39,
+        "notApplicableItems": 6,
+        "applicableItems": 33,
+        "applicableDone": 20,
+        "mandatoryTotal": 11,
+        "mandatoryDone": 11,
+        "criticalTotal": 18,
+        "criticalDone": 12,
+        "overallCompletenessPct": 60.6,
+        "applicableCompletenessPct": 60.6,
+        "mandatoryCompletenessPct": 100,
+        "criticalVerificationsCompletenessPct": 66.7,
+        "weightedCompletenessPct": 79.4,
+        "recollectionPendenciesCount": 0,
+        "technicalReviewPendenciesCount": 3,
+        "surfaceEquivalenceReused": false,
+        "missingBreakdown": {
+          "not_yet_collected": 13,
+          "not_applicable": 6,
+          "impossible_to_measure": 0,
+          "temporarily_inaccessible": 0,
+          "invalid_measurement": 0,
+          "recollection_needed": 0,
+          "unknown_information": 0
+        }
+      },
+      "approvalTrace": null,
+      "ruleVersion": "NT-ASB-GEO-2.0"
+    }
+  },
+  "technical_diagnostics": {
+    "rule_version": "nt-diag-2026.11",
+    "input_hash": "diag_17e2e68c847398c8",
+    "counts_by_severity": {
+      "high": 3,
+      "medium": 5,
+      "low": 1,
+      "info": 4
+    },
+    "findings": [
+      {
+        "finding_id": "dim_width_taper",
+        "category": "dimensional_variation",
+        "severity": "high",
+        "title": "Variação de largura entre estações (13 mm)",
+        "description": "O espaço abre da região inferior (2420 mm) para a superior (2432.3 mm), com variação espacial entre médias de 12.3 mm (amplitude total observada 13 mm). Sem coordenadas dos vértices laterais, não é possível atribuir essa abertura isoladamente à parede esquerda ou direita.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_1",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_2",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::width_3"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::width_1",
+        "potential_impact": "Risco de fresta aparente nas laterais superiores ou travamento na base caso o painel/móvel seja cortado pela média ou pelo topo.",
+        "recommended_action": "Adotar largura conservadora de 2420 mm (máx. observado 2433 mm) e prever régua de arremate/ajuste lateral para absorver os 13 mm.",
+        "limitations": "Sem diagonais medidas: não é possível separar inclinação unilateral de abertura bilateral simétrica.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "geo_plumb_target_p_27fa3119dec34ecaa2570d86f34b709b::plumb",
+        "category": "geometric_deviation",
+        "severity": "high",
+        "title": "Desaprumo acentuado: magnitude máx. 26 mm",
+        "description": "Observações de desaprumo com média 24.3 mm e maior magnitude observada de 26 mm. Direção: Topo recuando para fora do ambiente (−Z / abrindo o espaço).",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb",
+        "potential_impact": "Afeta o assentamento vertical de painéis e armários, exigindo tarugos/calços de nivelamento ou engrosso traseiro proporcional ao desaprumo.",
+        "recommended_action": "Prever compensação traseira / tarugo regulável para absorver até 26 mm de desaprumo.",
+        "limitations": "Comprimento vertical efetivo da referência desconhecido: inclinação (mm/m, %, ângulo) não calculada automaticamente. Posição horizontal X da leitura de prumo não especificada.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "fab_gate_blocked",
+        "category": "fabrication_restriction",
+        "severity": "high",
+        "title": "Não apto para liberação de fabricação (6 bloqueio(s))",
+        "description": "Situação atual: NÃO APTA. Bloqueios: Planicidade da superfície não avaliada (malha 3×3 e regularidade superficial ausentes). | Comprimento vertical efetivo do desaprumo (26 mm máx.) não registrado — impossível validar compensação angular. | Referência geométrica (datum físico de origem e nível) não estabelecida. | Geometria insuficiente para validar o envelope retangular de fabricação (Diagonais / esquadro do contorno não medidos; Comprimento efetivo e perfil vertical do desaprumo não determinados; Planicidade da superfície não avaliada). | Dimensões finais de projeto, zonas de corte e folgas de instalação ainda não definidas. | Revisão técnica formal e liberação rastreável para fabricação ainda não emitidas.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb",
+          "setup_datum",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_a"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1",
+        "potential_impact": "A usinagem/corte definitivo nesta etapa apresenta risco elevado de retrabalho, fresta excessiva ou interferência em obra.",
+        "recommended_action": "Utilizar este levantamento para estudo preliminar/orçamento e concluir as verificações executivas bloqueadoras antes de aprovar fabricação.",
+        "limitations": "Tipo de levantamento atual: preliminary.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "dim_height_variation",
+        "category": "dimensional_variation",
+        "severity": "medium",
+        "title": "Variação de altura entre estações (13 mm)",
+        "description": "Variação espacial de altura de 13 mm entre estações (mín. 2617 mm em esquerda, máx. 2630 mm em centro). Sem medição independente de nível do piso/teto, não atribuir automaticamente a diferença apenas ao teto ou apenas ao piso.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_1",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_2",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::height_3"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::height_1",
+        "potential_impact": "Abaulamento ou desnível entre piso e forro pode gerar fresta no fechamento superior (roda-teto) ou interferência na montagem.",
+        "recommended_action": "Utilizar altura mínima observada (2617 mm) para dimensionamento livre de interferência e prever roda-teto ou calço regulável.",
+        "limitations": "Sem referência independente de nível a laser (NPA contínuo), a variação reflete a soma do desnível do piso com a ondulação do forro.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "data_missing_flatness_with_high_plumb",
+        "category": "insufficient_data",
+        "severity": "medium",
+        "title": "Regularidade da superfície pendente em parede com alto desaprumo",
+        "description": "Há desaprumo relevante registrado, mas a regularidade/planicidade da parede ainda não foi coletada.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::plumb"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::flatness_1",
+        "potential_impact": "Um desaprumo de 20+ mm pode vir acompanhado de barriga/concavidade central que inviabiliza fixação direta sem sarrafo.",
+        "recommended_action": "Conferir a regularidade da superfície com régua de 2 m ou ativar a malha 3×3 de planicidade antes do projeto executivo.",
+        "limitations": "Sem leitura de flecha superficial nesta revisão.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "data_missing_diagonals",
+        "category": "insufficient_data",
+        "severity": "medium",
+        "title": "Esquadro não determinado (diagonais ausentes)",
+        "description": "Diagonais não medidas: falta verificação geométrica de esquadro do contorno.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_a"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::diagonal_a",
+        "potential_impact": "Não é possível reconstruir a forma poligonal exata nem garantir cortes em esquadro sem folga de absorção.",
+        "recommended_action": "Medir Diagonal 1 e Diagonal 2 entre vértices definidos na visita executiva antes de liberar usinagem justa.",
+        "limitations": "Representação gráfica mantida explícita como CROQUI ESQUEMÁTICO.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "interf_baseboard",
+        "category": "interference",
+        "severity": "medium",
+        "title": "Interferência inferior de rodapé (H máx. 71 mm · proj. 11.5 mm)",
+        "description": "Rodapé existente ocupa até 71 mm de altura a partir do piso acabado e projeta 11.5 mm em Z para dentro do ambiente.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_depth"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::baseboard_height",
+        "potential_impact": "Painéis ou montantes apoiados até o piso colidirão com a projeção de Z do rodapé caso não haja recorte, remoção ou afastamento.",
+        "recommended_action": "Definir em projeto: (a) iniciar o painel acima de 71 mm, (b) prever rebaixo/recorte inferior ≥ 71 × 12 mm, ou (c) remover o trecho do rodapé.",
+        "limitations": "Caso o rodapé não seja contínuo em toda a parede, registrar início e fim na observação da etapa.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "inst_front_circulation",
+        "category": "installation_restriction",
+        "severity": "medium",
+        "title": "Espaço frontal livre mínimo de 605 mm",
+        "description": "Espaço frontal conservador observado: 605 mm (média 606.7 mm). Informe a projeção do conjunto para calcular a passagem remanescente. Exemplo paramétrico (painel 90 mm): passagem livre remanescente de 515 mm.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::clearance_front"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::clearance_front",
+        "potential_impact": "Espaço restrito na frente da parede: inviabiliza portas de giro profundas ou gavetões e exige atenção ao giro de chapas grandes na entrada/instalação.",
+        "recommended_action": "Limitar a projeção total do painel/rack (ex.: ≤ 90–150 mm) para preservar passagem útil (~515 mm) e planejar bipartição de painéis.",
+        "limitations": "Refere-se ao obstáculo frontal existente no momento da medição (ex.: pé da cama ou parede oposta).",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "data_unregistered_datum",
+        "category": "insufficient_data",
+        "severity": "low",
+        "title": "Origem espacial (datum) não documentada explicitamente",
+        "description": "Datum físico não registrado: não assumir automaticamente que medições distintas compartilham a mesma origem física.",
+        "source_measurements": [],
+        "target_step_id": "setup_datum",
+        "potential_impact": "Em revisitas por outro medidor, a borda esquerda de referência pode ser interpretada com pequeno deslocamento se houver guarnição ou canto vivo irregular.",
+        "recommended_action": "Registrar a descrição física da origem (ex.: encontro da alvenaria esquerda com o piso acabado).",
+        "limitations": "Origem convencionada adotada nos desenhos e envelopes.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "interf_electrical_1",
+        "category": "interference",
+        "severity": "info",
+        "title": "Ponto elétrico 1: (510; 375 mm) — Antena / TV",
+        "description": "Posição medida em faixa X [470..550] mm e Y [315..435] mm.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+        "potential_impact": "Usinagem de recorte definitivo em fábrica sem altura do espelho ou função confirmada pode gerar rasgo deslocado ou incompatível com suporte/TV.",
+        "recommended_action": "Conferir compatibilidade da posição faixa X [470..550] mm e Y [315..435] mm com o layout dos módulos e passagem de cabos.",
+        "limitations": "A dimensão externa do espelho representa a ocupação superficial e não equivale automaticamente à dimensão de recorte da caixa/marcenaria.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "interf_electrical_2",
+        "category": "interference",
+        "severity": "info",
+        "title": "Ponto elétrico 2: (805; 375 mm) — Tomada elétrica",
+        "description": "Posição medida em faixa X [765..845] mm e Y [315..435] mm.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position",
+        "potential_impact": "Usinagem de recorte definitivo em fábrica sem altura do espelho ou função confirmada pode gerar rasgo deslocado ou incompatível com suporte/TV.",
+        "recommended_action": "Conferir compatibilidade da posição faixa X [765..845] mm e Y [315..435] mm com o layout dos módulos e passagem de cabos.",
+        "limitations": "A dimensão externa do espelho representa a ocupação superficial e não equivale automaticamente à dimensão de recorte da caixa/marcenaria.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "interf_elec_pair_electrical_point_1_electrical_point_2",
+        "category": "interference",
+        "severity": "info",
+        "title": "Relação entre Ponto elétrico 1 e Ponto elétrico 2: ΔX centros 295 mm",
+        "description": "Distância centro a centro de 295 mm (ΔY = 0 mm) e folga horizontal entre bordas dos espelhos de 215 mm.",
+        "source_measurements": [
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_function",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_plate_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_position",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_height",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_function",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate",
+          "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_2_plate_height"
+        ],
+        "target_step_id": "target_p_27fa3119dec34ecaa2570d86f34b709b::electrical_position",
+        "potential_impact": "Define a janela livre entre tomadas/passa-cabos para posicionamento de montantes verticais do painel.",
+        "recommended_action": "Evitar posicionar montantes estruturais ou mão-francesa sobre as faixas ocupadas pelos pontos.",
+        "limitations": "Calculado com base no mesmo datum horizontal esquerdo.",
+        "rule_version": "nt-diag-2026.11"
+      },
+      {
+        "finding_id": "simp_overlay_wall_depth",
+        "category": "simplification_opportunity",
+        "severity": "info",
+        "title": "Dispensa técnica de profundidade de cavidade e planta 2D",
+        "description": "Por tratar-se de parede/painel sobreposto sem nicho embutido, profundidades internas de cavidade e planta horizontal não são exigidas.",
+        "source_measurements": [],
+        "target_step_id": null,
+        "potential_impact": "Reduz tempo de campo em etapas não aplicáveis mantendo rigor na elevação frontal e interferências Z.",
+        "recommended_action": "Concentrar a conferência executiva nas diagonais da face, direção/vão vertical do desaprumo e altura dos espelhos elétricos.",
+        "limitations": "Caso o escopo mude para marcenaria embutida em nicho, reclassificar a intervenção.",
+        "rule_version": "nt-diag-2026.11"
+      }
+    ],
+    "ai_synthesis": null
+  },
+  "technically_verified": false,
+  "fabrication_ready": false,
+  "pro_sequence": null
+}

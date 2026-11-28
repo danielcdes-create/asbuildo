@@ -34,10 +34,138 @@ import {
   generateCatalogWallElevationSvg,
   generateProWallElevationSvg,
   generateProWallProfileSvg,
+  generateWallInterferenceProfileSvg,
   listCatalogElevationSlots,
   resolveReviewCeilingHeightMm,
   resolveReviewDrawingEnvelope,
 } from '../domain/proElevationView.js';
+import {
+  analyzeFlatnessGrid,
+  generateFlatnessHeatmapSvg,
+} from '../domain/geometricIntelligence.js';
+import { activeSurveyProject } from '../domain/surveyProjects.js';
+import {
+  buildTechnicalDiagnostics,
+  DIAGNOSTIC_CATEGORY_LABELS,
+  DIAGNOSTIC_SEVERITY_LABELS,
+} from '../domain/technicalDiagnostics.js';
+
+/**
+ * Renderiza o Painel de Diagnóstico Técnico, Envelopes Geométricos e Portão de Fabricação (§13, §18, §19, §24, §27).
+ * @param {(id: string) => HTMLElement|null} $
+ * @param {import('../domain/session.js').Session} session
+ * @param {{ id: string, title?: string, kind?: string }[]} measureSteps
+ * @param {{ escapeHtml: (s: string) => string, fmt: (mm: number|null|undefined) => string }} opts
+ */
+export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) {
+  const anchor = $('missing-checklist');
+  const doc = anchor?.ownerDocument || (typeof document !== 'undefined' ? document : null);
+  if (!anchor || !doc?.createElement) return;
+  let host = $('technical-diagnostics-review');
+  if (!host) {
+    host = doc.createElement('section');
+    host.id = 'technical-diagnostics-review';
+    host.className = 'card technical-diagnostics-panel';
+    anchor.before(host);
+  }
+  const { escapeHtml: esc, fmt } = opts;
+  const loc = session.settings?.locale;
+  const diag = buildTechnicalDiagnostics(session, measureSteps);
+  const geo = diag.geometricIntelligence;
+  const readiness = geo.readiness;
+  const comp = geo.completeness;
+  const envs = geo.envelopes;
+
+  const isApproved = readiness.aptForFabrication && Boolean(readiness.approvalTrace);
+  const nonApprovalBlockers = readiness.blockers.filter(
+    (b) => b.code !== 'technical_review_approval_missing'
+  );
+  const canSignOffNow = nonApprovalBlockers.length === 0 && !isApproved;
+  const gateClass = isApproved || canSignOffNow ? 'alert success' : 'alert warn';
+  const gateBadge = isApproved
+    ? uiText('APROVADO PARA FABRICAÇÃO', 'APPROVED FOR FABRICATION', loc)
+    : canSignOffNow
+      ? uiText(
+          'APTO PARA FABRICAÇÃO (aguardando assinatura formal)',
+          'READY FOR FABRICATION (awaiting formal sign-off)',
+          loc
+        )
+      : uiText('NÃO APTO PARA FABRICAÇÃO', 'NOT READY FOR FABRICATION', loc);
+
+  const blockerItems = readiness.blockers
+    .map((b) => {
+      const actionBtn = b.stepId
+        ? ` <button type="button" class="secondary btn-compact diag-jump-btn" data-step-id="${esc(b.stepId)}">${esc(uiText('Ir à medida →', 'Open measure →', loc))}</button>`
+        : '';
+      return `<li>${esc(b.message)}${actionBtn}</li>`;
+    })
+    .join('');
+
+  const approveControls = canSignOffNow
+    ? `<div style="margin-top:0.5rem"><button type="button" class="primary btn-compact" data-action="approve-fabrication">${esc(uiText('Registrar aprovação formal para fabricação', 'Record formal fabrication approval', loc))}</button></div>`
+    : isApproved
+      ? `<p style="margin:0.35rem 0 0;font-size:0.84rem"><strong>${esc(uiText('Aprovação formal:', 'Formal sign-off:', loc))}</strong> ${esc(readiness.approvalTrace?.responsible || session.surveyorName || 'Responsável')} · rev. v${esc(String(readiness.approvalTrace?.surveyRevision || 1))}</p>`
+      : '';
+
+  const obsDim = envs.observedDimensional;
+  const usableRect = envs.reconstructedGeometric?.largestUsableRectangle;
+  const envSummaryHtml =
+    obsDim && (obsDim.minWidthMm != null || obsDim.minHeightMm != null)
+      ? `<div class="diag-envelopes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.5rem;margin:0.65rem 0;font-size:0.84rem">
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope mínimo observado', 'Observed minimum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.minWidthMm))} × A ${esc(fmt(obsDim.minHeightMm))}${obsDim.minCavityDepthMm != null ? ` × P ${esc(fmt(obsDim.minCavityDepthMm))}` : ''}</div></div>
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope máximo observado', 'Observed maximum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.maxWidthMm))} × A ${esc(fmt(obsDim.maxHeightMm))}</div></div>
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Maior retângulo útil', 'Largest usable rectangle', loc))}</strong><div>${usableRect ? `L ${esc(fmt(usableRect.widthMm))} × A ${esc(fmt(usableRect.heightMm))}` : esc(uiText('Indeterminado (faltam diagonais/planicidade)', 'Underdetermined (missing diagonals/flatness)', loc))}</div></div>
+          <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Suficiência do levantamento', 'Survey sufficiency', loc))}</strong><div>Obrig.: ${comp.mandatoryCompletenessPct}% · Críticas: ${comp.criticalVerificationsCompletenessPct}% · Índice: ${comp.weightedCompletenessPct}%</div></div>
+        </div>`
+      : '';
+
+  const aiCached = diag.aiSynthesis;
+  const aiBlock = aiCached
+    ? `<div class="card diag-ai-synthesis" style="padding:0.65rem;margin:0.55rem 0;border-left:3px solid var(--accent,#2563eb)">
+        <strong>${esc(uiText('Síntese executiva assistida (em cache validado)', 'Assisted executive synthesis (validated cache)', loc))}</strong>
+        <p style="margin:0.3rem 0;font-size:0.88rem">${esc(aiCached.executiveSummary)}</p>
+        ${aiCached.fabricationGuidance ? `<p style="margin:0.25rem 0;font-size:0.84rem"><strong>Fabricação:</strong> ${esc(aiCached.fabricationGuidance)}</p>` : ''}
+        <small style="color:var(--muted)">Hash determinístico: ${esc(aiCached.inputHash)} · Modelo: ${esc(aiCached.model)}</small>
+      </div>`
+    : `<div style="margin:0.45rem 0"><button type="button" class="secondary btn-compact" data-action="synthesize-ai-diagnostics">${esc(uiText('Gerar síntese executiva complementar (IA)', 'Generate complementary executive synthesis (AI)', loc))}</button> <span id="ai-diagnostics-msg" class="help-rule"></span></div>`;
+
+  const findingsHtml = diag.findings.length
+    ? `<ul class="diag-findings-list" style="list-style:none;padding:0;margin:0.5rem 0 0;display:grid;gap:0.45rem">
+        ${diag.findings
+          .map((f) => {
+            const sevLabel = DIAGNOSTIC_SEVERITY_LABELS[f.severity] || f.severity;
+            const catLabel = DIAGNOSTIC_CATEGORY_LABELS[f.category] || f.category;
+            const jump = f.target_step_id
+              ? `<button type="button" class="secondary btn-compact diag-jump-btn" data-step-id="${esc(f.target_step_id)}">${esc(uiText('Abrir etapa →', 'Open step →', loc))}</button>`
+              : '';
+            return `<li class="card diag-finding-item" data-severity="${esc(f.severity)}" style="padding:0.6rem;margin:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap">
+                <strong>[${esc(sevLabel)} · ${esc(catLabel)}] ${esc(f.title)}</strong>
+                ${jump}
+              </div>
+              <p style="margin:0.25rem 0;font-size:0.86rem">${esc(f.description)}</p>
+              <div style="font-size:0.82rem;color:var(--muted)"><strong>Impacto:</strong> ${esc(f.potential_impact)} · <strong>Ação:</strong> ${esc(f.recommended_action)}</div>
+            </li>`;
+          })
+          .join('')}
+      </ul>`
+    : `<p class="help-rule">${esc(uiText('Nenhum alerta técnico relevante identificado até o momento.', 'No relevant technical alerts identified yet.', loc))}</p>`;
+
+  host.innerHTML = `
+    <h3 style="margin-top:0">${esc(uiText('Diagnóstico técnico e aptidão para fabricação', 'Technical diagnostics & fabrication readiness', loc))}</h3>
+    <div class="${gateClass}" role="status" data-fabrication-status="${esc(readiness.status)}">
+      <strong>${esc(gateBadge)}:</strong> ${esc(readiness.label)}
+      ${blockerItems ? `<ul style="margin:0.35rem 0 0;padding-left:1.15rem;font-size:0.85rem">${blockerItems}</ul>` : ''}
+      ${approveControls}
+    </div>
+    ${envSummaryHtml}
+    ${aiBlock}
+    <details open>
+      <summary style="cursor:pointer;font-weight:600;font-size:0.92rem">${esc(uiText(`Achados e recomendações técnicas (${diag.findings.length})`, `Technical findings & recommendations (${diag.findings.length})`, loc))}</summary>
+      ${findingsHtml}
+    </details>
+  `;
+}
 
 /**
  * @param {unknown} s
@@ -190,6 +318,17 @@ export function renderFloorPlanPanel(el, session, measureSteps) {
     return;
   }
   const layout = buildFloorPlanLayout(session);
+  const project = activeSurveyProject(session);
+  if (project?.kind === 'wall' && (!layout.ok || layout.shape !== 'envelope')) {
+    el.innerHTML = `<p class="help-rule" data-wall-plan-dispensed="1">${escapeHtml(
+      uiText(
+        'Parede ou painel sobreposto sem profundidade de cavidade: planta horizontal dispensada (projeção do rodapé e desaprumo aparecem na Elevação Frontal e no Perfil Lateral Esquemático abaixo).',
+        'Overlay wall or panel without cavity depth: horizontal floor plan omitted (baseboard projection and plumb appear in the Front Elevation and Schematic Side Profile below).',
+        session.settings?.locale
+      )
+    )}</p>`;
+    return;
+  }
   const openings = listUnpositionedOpenings(session, measureSteps);
   const positioned = listPositionedOpenings(session, measureSteps);
   el.innerHTML = generateFloorPlanSvg(layout, openings, {
@@ -271,15 +410,19 @@ export function renderProElevationsPanel(el, session) {
       el.innerHTML = `<p class="help-rule" data-catalog-front-empty="1">${escapeHtml(systemText(CATALOG_FRONT_EMPTY_REASON, session.settings?.locale))}</p>`;
       return;
     }
+    const flatness = analyzeFlatnessGrid(session);
+    const flatnessCard =
+      flatness.measuredCount > 0
+        ? `<div class="pro-elevation-card" data-flatness-card="1">${generateFlatnessHeatmapSvg(flatness, { theme })}</div>`
+        : '';
     el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-elevation-card">${generateCatalogWallElevationSvg(
       { n: 1, mm: env.lengthMm, label: env.label },
       heightMm,
       {
         theme,
-        note: 'Envelope e pontos (X;Y) do projeto ativo — sem inventar hospedagem de vão.',
         elements: listFocusedProjectFrontElements(session),
       }
-    )}</div></div>`;
+    )}</div>${flatnessCard}</div>`;
     return;
   }
   if (!slots.length || heightMm == null) {
@@ -346,6 +489,11 @@ export function renderProfileElevationsPanel(el, session) {
   }
   const env = resolveReviewDrawingEnvelope(session);
   if (env.heightMm == null || env.depthMm == null) {
+    const schematicWallProfile = generateWallInterferenceProfileSvg(session, { theme });
+    if (schematicWallProfile) {
+      el.innerHTML = `<div class="pro-elevations-grid"><div class="pro-profile-card">${schematicWallProfile}</div></div>`;
+      return;
+    }
     el.innerHTML = `<p class="help-rule" data-catalog-profile-empty="1">${escapeHtml(systemText(CATALOG_PROFILE_EMPTY_REASON, session.settings?.locale))}</p>`;
     return;
   }

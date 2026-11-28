@@ -190,7 +190,9 @@ export function createGuideMeasuresController(store, deps) {
       };
     }
     const stationEl = /** @type {HTMLInputElement|null} */ ($('station-mm'));
-    /** @type {{ stationMm?: number }} */
+    const plumbBaseHEl = /** @type {HTMLInputElement|null} */ ($('plumb-base-height'));
+    const plumbPosXEl = /** @type {HTMLInputElement|null} */ ($('plumb-position-x'));
+    /** @type {{ stationMm?: number, plumbBaseHeightMm?: number|null, plumbPositionXMm?: number|null }} */
     const stationPatch = {};
     /** @type {string[]} */
     const stationWarnings = [];
@@ -201,6 +203,23 @@ export function createGuideMeasuresController(store, deps) {
         stationWarnings.push(
           'A posição da estação não entrou: use um número na unidade do projeto.'
         );
+    }
+    if (plumbBaseHEl) {
+      const rawH = plumbBaseHEl.value.trim();
+      if (!rawH) stationPatch.plumbBaseHeightMm = null;
+      else {
+        const parsedH = parseUserLinear(rawH, state.session.settings);
+        if (parsedH.ok && parsedH.mm > 0) stationPatch.plumbBaseHeightMm = parsedH.mm;
+        else stationWarnings.push('A altura efetiva do prumo deve ser positiva.');
+      }
+    }
+    if (plumbPosXEl) {
+      const rawX = plumbPosXEl.value.trim();
+      if (!rawX) stationPatch.plumbPositionXMm = null;
+      else {
+        const parsedX = parseUserLinear(rawX, state.session.settings);
+        if (parsedX.ok && parsedX.mm >= 0) stationPatch.plumbPositionXMm = parsedX.mm;
+      }
     }
     const {
       session: next,

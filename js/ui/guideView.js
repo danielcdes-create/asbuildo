@@ -369,11 +369,44 @@ export function renderGuideStage(ctx) {
       if (guidance) {
         try {
           const diagram = guidanceDiagram(guidance, s.locale);
+          const roleInfo = getMeasureRole(step.id);
+          const signedOk = allowsSignedMeasure(step.id);
+          const refLabel =
+            roleInfo.fromNPA && s.heightsFromNPA
+              ? uiText(
+                  'Piso acabado (NPA = 0) / Canto esq.',
+                  'Finished floor (FFL = 0) / Left corner',
+                  s.locale
+                )
+              : uiText(
+                  'Origem da vista (canto inferior esquerdo)',
+                  'View origin (bottom-left corner)',
+                  s.locale
+                );
+          const signHint = signedOk
+            ? uiText(
+                'Aceita sinal (+ avanço para o ambiente / − recuo). Informe direção quando aplicável.',
+                'Signed value allowed (+ protrusion into room / − recess). Record direction when applicable.',
+                s.locale
+              )
+            : uiText(
+                'Cota estritamente positiva (> 0) na unidade do projeto.',
+                'Strictly positive dimension (> 0) in project units.',
+                s.locale
+              );
+          const structuredChecklist = `<ul class="guidance-five-points" style="margin:0.45rem 0;padding-left:1.15rem;font-size:0.84rem">
+            <li><strong>${escapeHtml(uiText('O que medir:', 'What to measure:', s.locale))}</strong> ${escapeHtml(ctx.displayMeasureTitle(step, existingForTitle))}</li>
+            <li><strong>${escapeHtml(uiText('De onde até onde:', 'From / to:', s.locale))}</strong> ${escapeHtml(diagram.instruction)}</li>
+            <li><strong>${escapeHtml(uiText('Referência:', 'Reference:', s.locale))}</strong> ${escapeHtml(refLabel)}</li>
+            <li><strong>${escapeHtml(uiText('Sinal / direção:', 'Sign / direction:', s.locale))}</strong> ${escapeHtml(signHint)}</li>
+            <li><strong>${escapeHtml(uiText('Evitar erro comum:', 'Common mistake to avoid:', s.locale))}</strong> ${escapeHtml(diagram.caution)}</li>
+          </ul>`;
           guidanceHost.innerHTML =
             '<p class="step-how-primary">' +
             escapeHtml(diagram.instruction) +
             '</p>' +
             measurementIllustration(diagram, s.locale) +
+            structuredChecklist +
             '<p class="measurement-caution">' +
             escapeHtml(diagram.caution) +
             '</p>';
@@ -857,13 +890,26 @@ export function renderMeasureTradeExtras($, session, step, existing) {
   }
   if (isPlumbDeviationMeasureId(id)) {
     const cur = existing?.plumbDirection || '';
-    bits.push(`<label for="plumb-direction">A parede cai para</label>
+    const unit = session.settings?.unit || 'mm';
+    const baseHShown = formatWorkUnitInput(existing?.plumbBaseHeightMm, {
+      unit: session.settings?.unit,
+      locale: session.settings?.locale,
+    });
+    const posXShown = formatWorkUnitInput(existing?.plumbPositionXMm, {
+      unit: session.settings?.unit,
+      locale: session.settings?.locale,
+    });
+    bits.push(`<label for="plumb-direction">Sentido físico do desaprumo (no topo)</label>
       <select id="plumb-direction">
         <option value="">Não definido</option>
-        <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo</option>
-        <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo</option>
+        <option value="in"${cur === 'in' ? ' selected' : ''}>Dentro do cômodo (avanço +Z)</option>
+        <option value="out"${cur === 'out' ? ' selected' : ''}>Fora do cômodo (recuo −Z)</option>
         <option value="unknown"${cur === 'unknown' ? ' selected' : ''}>Indeterminado</option>
-      </select>`);
+      </select>
+      <label for="plumb-base-height">Comprimento vertical efetivo do prumo (${escapeAttr(unit)}) · opcional</label>
+      <input id="plumb-base-height" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1800 (deixe vazio se mediu na altura total)" value="${escapeAttr(baseHShown)}" />
+      <label for="plumb-position-x">Estação horizontal X do prumo (${escapeAttr(unit)}) · opcional</label>
+      <input id="plumb-position-x" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1200 (distância da borda esquerda)" value="${escapeAttr(posXShown)}" />`);
   }
   if (plumbMeasureCollectsMinPosition(id)) {
     const cur = existing?.minPosition || '';

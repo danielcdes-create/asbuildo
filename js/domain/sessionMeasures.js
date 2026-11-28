@@ -12,11 +12,21 @@ function canonicalStoredMm(value) {
 
 /**
  * @param {string|null|undefined} prevUpdatedAt
+ * @param {{ surveyProjects?: Array<{ intervention?: { staleAt?: string }|null }> }|null|undefined} [session]
  * @returns {string}
  */
-function nextMeasureStamp(prevUpdatedAt) {
+function nextMeasureStamp(prevUpdatedAt, session = null) {
   const parsed = typeof prevUpdatedAt === 'string' ? Date.parse(prevUpdatedAt) : NaN;
-  const minNext = Number.isFinite(parsed) ? parsed + 1 : 0;
+  let minNext = Number.isFinite(parsed) ? parsed + 1 : 0;
+  if (Array.isArray(session?.surveyProjects)) {
+    for (const sp of session.surveyProjects) {
+      const st = sp?.intervention?.staleAt;
+      if (typeof st === 'string' && st) {
+        const pSt = Date.parse(st);
+        if (Number.isFinite(pSt) && pSt + 1 > minNext) minNext = pSt + 1;
+      }
+    }
+  }
   const clamped = Math.min(8_639_999_999_999_999, Math.max(Date.now(), minNext));
   return new Date(clamped).toISOString();
 }
@@ -512,7 +522,7 @@ export function countSessionAttachments(session) {
  * Autosave de notas não pode desfazer "Aceitar assim mesmo".
  * @param {import('./session.js').Session} session
  * @param {string} measureId
- * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, face?: import('./intExt.js').MeasureFace, instrument?: string|null, stationMm?:number|null }} patch
+ * @param {{ notes?: string, designMm?: number|null, customLabel?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, face?: import('./intExt.js').MeasureFace, instrument?: string|null, stationMm?: number|null, plumbBaseHeightMm?: number|null, plumbStartHeightMm?: number|null, plumbEndHeightMm?: number|null, plumbPositionXMm?: number|null, instrumentResolutionMm?: number|null, instrumentDeclaredAccuracyMm?: number|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, evidencePhotoIds?: string[], evidenceLinks?: Array<{ photoId: string, kind?: string, region?: { u: number, v: number, w: number, h: number }|null }> }} patch
  * @returns {import('./session.js').Session}
  */
 export function patchMeasureMeta(session, measureId, patch = {}) {
@@ -556,6 +566,32 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
     entry.instrument = patch.instrument;
   if (Object.prototype.hasOwnProperty.call(patch, 'stationMm'))
     entry.stationMm = resolveStationMm(patch, prev);
+  for (const numKey of [
+    'plumbBaseHeightMm',
+    'plumbStartHeightMm',
+    'plumbEndHeightMm',
+    'plumbPositionXMm',
+    'instrumentResolutionMm',
+    'instrumentDeclaredAccuracyMm',
+  ]) {
+    if (Object.prototype.hasOwnProperty.call(patch, numKey)) {
+      const val = patch[numKey];
+      entry[numKey] =
+        typeof val === 'number' && Number.isFinite(val) ? canonicalStoredMm(val) : null;
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'pointsConfirmed')) {
+    entry.pointsConfirmed = Boolean(patch.pointsConfirmed);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'planeConfirmed')) {
+    entry.planeConfirmed = Boolean(patch.planeConfirmed);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'evidencePhotoIds')) {
+    entry.evidencePhotoIds = normalizeEvidencePhotoIds(patch.evidencePhotoIds);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'evidenceLinks')) {
+    entry.evidenceLinks = normalizeEvidenceLinks(patch.evidenceLinks);
+  }
   const before = { ...prev, updatedAt: null };
   const after = { ...entry, updatedAt: null };
   if (JSON.stringify(before) === JSON.stringify(after)) return session;
@@ -662,7 +698,7 @@ export function measureHasRecordedValue(entry) {
  * @param {number|string} r3
  * @param {string} [notes]
  * @param {string} [customLabel]
- * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, geometricRole?: string|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, stationMm?: number|null }} [opts]
+ * @param {{ acquisition?: object, face?: import('./intExt.js').MeasureFace, instrument?: string|null, hostWallId?: string|null, swing?: string|null, plumbDirection?: string|null, planeKind?: string|null, minPosition?: string|null, geometricRole?: string|null, pointsConfirmed?: boolean, planeConfirmed?: boolean, stationMm?: number|null, plumbBaseHeightMm?: number|null, plumbStartHeightMm?: number|null, plumbEndHeightMm?: number|null, plumbPositionXMm?: number|null, instrumentResolutionMm?: number|null, instrumentDeclaredAccuracyMm?: number|null, evidencePhotoIds?: string[], evidenceLinks?: Array<{ photoId: string, kind?: string, region?: { u: number, v: number, w: number, h: number }|null }> }} [opts]
  * @returns {{ session: import('./session.js').Session, result: import('./consensus.js').TripleResult, warnings: string[] }}
  */
 export function recordTripleMeasure(
@@ -766,7 +802,7 @@ export function recordTripleMeasure(
       sampleMode,
     },
     attachments: normalizeAttachments(prev?.attachments),
-    updatedAt: nextMeasureStamp(prev?.updatedAt),
+    updatedAt: nextMeasureStamp(prev?.updatedAt, session),
     minPosition:
       minPositionFromReadings(id, p1, p2, p3, result.minMm) ??
       normalizeReadingPosition(opts.minPosition ?? prev?.minPosition),
@@ -788,6 +824,28 @@ export function recordTripleMeasure(
   };
   const stationMm = resolveStationMm(opts, prev);
   if (typeof stationMm === 'number') entry.stationMm = stationMm;
+  for (const numKey of [
+    'plumbBaseHeightMm',
+    'plumbStartHeightMm',
+    'plumbEndHeightMm',
+    'plumbPositionXMm',
+    'instrumentResolutionMm',
+    'instrumentDeclaredAccuracyMm',
+  ]) {
+    const rawVal =
+      opts && Object.prototype.hasOwnProperty.call(opts, numKey) ? opts[numKey] : prev?.[numKey];
+    if (typeof rawVal === 'number' && Number.isFinite(rawVal)) {
+      entry[numKey] = canonicalStoredMm(rawVal);
+    }
+  }
+  if (Array.isArray(opts?.evidencePhotoIds) || Array.isArray(prev?.evidencePhotoIds)) {
+    entry.evidencePhotoIds = normalizeEvidencePhotoIds(
+      opts?.evidencePhotoIds ?? prev?.evidencePhotoIds
+    );
+  }
+  if (Array.isArray(opts?.evidenceLinks) || Array.isArray(prev?.evidenceLinks)) {
+    entry.evidenceLinks = normalizeEvidenceLinks(opts?.evidenceLinks ?? prev?.evidenceLinks);
+  }
   if (typeof prev?.pointFunction === 'string' && prev.pointFunction.trim()) {
     entry.pointFunction = prev.pointFunction;
   }
@@ -920,7 +978,7 @@ export function markMeasureAbsent(session, measureId, notes = '') {
     face: null,
     instrument: prev?.instrument ?? null,
     attachments: normalizeAttachments(prev?.attachments),
-    updatedAt: nextMeasureStamp(prev?.updatedAt),
+    updatedAt: nextMeasureStamp(prev?.updatedAt, session),
   };
   return applyFieldControls(
     invalidateFrozenDocument(
@@ -1266,6 +1324,22 @@ export function normalizeCanonicalMeasureFields(entry) {
     next.unmeasuredReason = clampSurveyText(next.unmeasuredReason, UNMEASURED_REASON_MAX) || null;
   if (typeof next.evidenceRef === 'string')
     next.evidenceRef = clampSurveyText(next.evidenceRef, EVIDENCE_REF_MAX) || null;
+  if (Array.isArray(next.evidencePhotoIds)) {
+    next.evidencePhotoIds = normalizeEvidencePhotoIds(next.evidencePhotoIds);
+  }
+  if (Array.isArray(next.evidenceLinks)) {
+    next.evidenceLinks = normalizeEvidenceLinks(next.evidenceLinks);
+  }
+  // §6.4: Informação qualitativa vazia nunca deve permanecer classificada como 'ok' (coletada).
+  if (
+    typeof next.id === 'string' &&
+    /(?:^|::|_)electrical_(?:\d+_)?function$/.test(next.id) &&
+    next.status === 'ok' &&
+    !normalizePointFunction(next.pointFunction)
+  ) {
+    next.status = 'pending';
+    next.pointFunction = null;
+  }
   const evidenceIssues = measureEvidenceIssues(next);
   if (evidenceIssues.length) next.evidenceIssues = evidenceIssues;
   else delete next.evidenceIssues;
@@ -1297,4 +1371,64 @@ function normalizeAcquisitionCriterion(raw) {
     instrument: typeof raw.instrument === 'string' ? raw.instrument : null,
     sampleMode: raw.sampleMode === 'spatial' ? 'spatial' : 'repeat',
   };
+}
+
+/**
+ * Normaliza lista reutilizável de IDs de fotos/ativos vinculados à medição (§23).
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function normalizeEvidencePhotoIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim();
+    if (!id || id.length > 160 || !/^[A-Za-z0-9._:-]+$/.test(id)) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(id);
+    if (out.length >= 24) break;
+  }
+  return out;
+}
+
+/**
+ * Normaliza vínculos individuais de evidência com região normalizada opcional (§23).
+ * @param {unknown} raw
+ */
+export function normalizeEvidenceLinks(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = /** @type {Record<string, unknown>} */ (item);
+    const photoId = typeof rec.photoId === 'string' ? rec.photoId.trim() : '';
+    if (!photoId || photoId.length > 160 || !/^[A-Za-z0-9._:-]+$/.test(photoId)) continue;
+    /** @type {{ u: number, v: number, w: number, h: number }|null} */
+    let region = null;
+    if (rec.region && typeof rec.region === 'object') {
+      const rg = /** @type {Record<string, unknown>} */ (rec.region);
+      const u = Number(rg.u);
+      const v = Number(rg.v);
+      const w = Number(rg.w);
+      const h = Number(rg.h);
+      if ([u, v, w, h].every((n) => Number.isFinite(n) && n >= 0 && n <= 1)) {
+        region = { u, v, w, h };
+      }
+    }
+    out.push({
+      photoId,
+      kind: typeof rec.kind === 'string' ? rec.kind.slice(0, 32) : 'photo',
+      region,
+      entityId: typeof rec.entityId === 'string' ? rec.entityId.slice(0, 80) : null,
+      face: typeof rec.face === 'string' ? rec.face.slice(0, 24) : null,
+      anomaly: typeof rec.anomaly === 'string' ? rec.anomaly.slice(0, 120) : null,
+      revision:
+        typeof rec.revision === 'number' && Number.isFinite(rec.revision) ? rec.revision : null,
+    });
+    if (out.length >= 24) break;
+  }
+  return out;
 }

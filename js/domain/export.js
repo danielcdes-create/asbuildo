@@ -23,7 +23,14 @@ import { openingBoxSize } from './wallPosition.js';
  * (checkJs aprofundado fica em session/designCompare/settings — export puxa audit/slope.)
  */
 
-import { formatLinear, formatArea, fromMm, unitLegend } from './units.js';
+import {
+  formatLinear,
+  formatArea,
+  fromMm,
+  unitLegend,
+  quantizeConservativeMm,
+  roundingPolicySummary,
+} from './units.js';
 import {
   formatTripleStats,
   listFilledElementGroups,
@@ -77,7 +84,7 @@ import {
 } from './proSequence.js';
 import { wallFaceFrame } from './wallFrame.js';
 import { generateProFloorPlanSvg } from './proPlanView.js';
-import { generateProWallElevationSvg } from './proElevationView.js';
+import { generateProWallElevationSvg, selectViewsForSession } from './proElevationView.js';
 import { isSafeImageDataUrl } from './mediaPolicy.js';
 import { rasterContentHash } from './sessionPhotos.js';
 import { computeZoneFit, formatZoneReport, executablePlanningZones } from './planningZones.js';
@@ -90,7 +97,14 @@ import {
   geometricRoleForMeasureId,
   projectDerivationStatus,
   existingSemanticSections,
+  resolveCanonicalMeasurement,
 } from './validationEngine.js';
+import {
+  buildTechnicalDiagnostics,
+  DIAGNOSTIC_CATEGORY_LABELS,
+  DIAGNOSTIC_SEVERITY_LABELS,
+} from './technicalDiagnostics.js';
+import { isIllustrativeAiSketchImage } from './photoOverlay.js';
 
 /**
  * Rótulo do instrumento usado no ponto — nível de confiança da leitura no
@@ -101,7 +115,8 @@ import {
  */
 /**
  * Confirmação e coluna Seguro. O mínimo legado permanece `safeMm`.
- * Ocupação (`obstacle_extent`) mostra o máximo observado ao lado, sem o substituir.
+ * Ocupação (`obstacle_extent`) mostra o máximo observado ao lado, e desvio
+ * geométrico (`geometric_deviation`) mostra a maior magnitude observada (§5.2).
  * @param {object|null|undefined} entry
  * @param {string} measureId
  * @param {object} [settings]
@@ -115,6 +130,11 @@ export function formatSafeReadingLine(entry, measureId, settings = {}, locale = 
   if (cons.kind === 'max_observed' && cons.valueMm != null) {
     const max = formatLinear(cons.valueMm, { ...settings, applyPrecision: false });
     return `${legacyLabel} ${legacy}. ${t('guide.final.occupancy', locale)} ${max}.`;
+  }
+  if (cons.kind === 'max_magnitude' && cons.valueMm != null) {
+    const maxMag = formatLinear(cons.valueMm, { ...settings, applyPrecision: false });
+    const magLabel = locale === 'en-US' ? 'Max observed magnitude:' : 'Maior magnitude observada:';
+    return `${legacyLabel} ${legacy}. ${magLabel} ${maxMag}.`;
   }
   return `${legacyLabel} ${legacy}`;
 }
@@ -434,21 +454,37 @@ export function exportHumanReport(session, steps) {
       if (m.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
       continue;
     }
-    if (m.needsRecollect || m.asBuiltMm == null) {
+    if (
+      !m.needsRecollect &&
+      m.status === 'ok' &&
+      typeof m.pointFunction === 'string' &&
+      m.pointFunction.trim()
+    ) {
+      const fnVal =
+        m.pointFunction === 'unidentified' ? 'Função não identificada' : m.pointFunction.trim();
+      lines.push(`- ${title}: ${fnVal} (informação qualitativa confirmada)`);
+      if (m.notes) lines.push(`  ${t('report.notes', loc)}: ${m.notes}`);
+      continue;
+    }
+    if (m.needsRecollect || m.status === 'recollect') {
       const band =
         m.minMm != null
           ? ` ${t('report.interval', loc)} ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
       lines.push(`- ${title}: ${t('report.recollect', loc)}${band}`);
-      if (m.needsRecollect || m.status === 'recollect') {
-        const role = m.geometricRole || geometricRoleForMeasureId(step.id);
-        const cons = conservativeReferenceMm(m, role);
-        if (cons.kind === 'max_observed') {
-          lines.push(
-            `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
-          );
-        }
+      const geoRole = m.geometricRole || geometricRoleForMeasureId(step.id);
+      const cons = conservativeReferenceMm(m, geoRole);
+      if (cons.kind === 'max_observed') {
+        lines.push(
+          `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+        );
+      } else if (cons.kind === 'max_magnitude') {
+        lines.push(
+          `  Papel geométrico: desvio geométrico · maior magnitude observada = ${cons.valueMm ?? '—'} mm.`
+        );
       }
+    } else if (m.asBuiltMm == null) {
+      lines.push(`- ${title}: ${t('report.notCollected', loc)}`);
     } else {
       const faceTag =
         m.face === 'int'
@@ -459,18 +495,24 @@ export function exportHumanReport(session, steps) {
       lines.push(`- ${title}${faceTag}`);
       if (m.customLabel) {
         lines.push(
-          `  ${t('report.value', loc)}: ${formatLinear(m.asBuiltMm, s)} ${t('report.customValue', loc)}`
+          `  ${t('report.value', loc)}: ${formatLinear(m.asBuiltMm, { ...s, preserveSubMm: true })} ${t('report.customValue', loc)}`
         );
       } else {
-        lines.push(`  ${formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face })}`);
+        lines.push(
+          `  ${formatLabeledMeasure(step.id, m.asBuiltMm, { ...s, preserveSubMm: true }, { face: m.face })}`
+        );
       }
-      lines.push(`  ${formatTripleStats(m, s)}`);
+      lines.push(`  ${formatTripleStats(m, { ...s, preserveSubMm: true })}`);
       {
-        const role = m.geometricRole || geometricRoleForMeasureId(step.id);
-        const cons = conservativeReferenceMm(m, role);
+        const geoRole = m.geometricRole || geometricRoleForMeasureId(step.id);
+        const cons = conservativeReferenceMm(m, geoRole);
         if (cons.kind === 'max_observed') {
           lines.push(
             `  Papel geométrico: obstáculo · referência conservadora de ocupação = máximo observado ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
+          );
+        } else if (cons.kind === 'max_magnitude') {
+          lines.push(
+            `  Papel geométrico: desvio geométrico · maior magnitude observada = ${cons.valueMm ?? '—'} mm (não usar o mínimo).`
           );
         } else if (cons.kind === 'min_observed') {
           lines.push(
@@ -763,19 +805,32 @@ export function exportMeasuresCsv(session, steps) {
     'geometric_role',
     'conservative_reference_kind',
     'conservative_reference_mm',
+    'qualitative_value',
+    'std_dev_mm',
+    'expanded_uncertainty_mm',
+    'collection_status',
+    'metrological_status',
+    'conformity_status',
+    'technical_review_status',
+    'purpose_aptitude_status',
+    'consolidated_label',
+    'plumb_direction',
+    'plumb_effective_height_mm',
+    'applicability_class',
+    'rule_version',
   ];
   const lines = [header.join(',')];
   const designTol = s.designToleranceMm ?? 5;
+  const projCtx = projectReportContext(session);
   for (const step of measureSteps) {
     const e = session.measures?.[step.id];
+    const rm = resolveCanonicalMeasurement(session, step.id, step);
     const delta = computeDesignDelta(e, designTol);
     const status = measureStatusKind(e);
     const title =
       e && typeof e.customLabel === 'string' && e.customLabel.trim()
         ? e.customLabel.trim()
         : step.title || step.id;
-    const geoRole = e?.geometricRole || geometricRoleForMeasureId(step.id);
-    const cons = conservativeReferenceMm(e, geoRole);
     lines.push(
       [
         esc(step.id),
@@ -798,17 +853,32 @@ export function exportMeasuresCsv(session, steps) {
         e?.spreadAccepted ? '1' : '0',
         esc(e?.unmeasuredReason || ''),
         esc(e?.evidenceRef || ''),
-        esc((e?.attachments || []).map((a) => a.id).join('; ')),
+        esc((rm.evidenceIds || []).join('; ')),
         ...[
           session.workName || '',
           session.roomName || '',
-          projectReportContext(session).projectId,
-          projectReportContext(session).projectName,
-          projectReportContext(session).objective,
+          projCtx.projectId,
+          projCtx.projectName,
+          projCtx.objective,
         ].map(esc),
-        esc(geoRole),
-        esc(cons.kind),
-        cons.valueMm != null ? String(cons.valueMm) : '',
+        esc(rm.geometricRole),
+        esc(rm.conservative.kind),
+        rm.conservative.valueMm != null ? String(rm.conservative.valueMm) : '',
+        esc(rm.representative.qualitativeValue || ''),
+        rm.statistics.stdDevMm != null ? String(rm.statistics.stdDevMm) : '',
+        rm.uncertainty.combinedUncertaintyMm != null
+          ? String(rm.uncertainty.combinedUncertaintyMm)
+          : '',
+        esc(rm.statuses.collection_status),
+        esc(rm.statuses.metrological_status),
+        esc(rm.statuses.conformity_status),
+        esc(rm.statuses.technical_review_status),
+        esc(rm.statuses.purpose_aptitude_status),
+        esc(rm.consolidatedStatus.labelPtBr),
+        esc(e?.plumbDirection || ''),
+        rm.observations.plumbBaseHeightMm != null ? String(rm.observations.plumbBaseHeightMm) : '',
+        esc(rm.applicability.classification || ''),
+        esc(rm.ruleVersion),
       ].join(',')
     );
   }
@@ -818,6 +888,7 @@ export function exportMeasuresCsv(session, steps) {
   lines.push(`# profile=${cleanMeta(normalizeSurveyScope(session.surveyScope).profileId)}`);
   lines.push(`# survey_type=${cleanMeta(session.surveyType || '')}`);
   lines.push(`# survey_revision=${cleanMeta(session.surveyRevision ?? 1)}`);
+  lines.push(`# canonical_rule_version=nt-2026.11`);
   lines.push(`# ${cleanMeta(unitLegend(s))}`);
   return lines.join('\n');
 }
@@ -923,7 +994,33 @@ export function exportCadBimText(session, steps) {
       );
       continue;
     }
-    if (m.needsRecollect || m.asBuiltMm == null) {
+    if (
+      !m.needsRecollect &&
+      m.status === 'ok' &&
+      typeof m.pointFunction === 'string' &&
+      m.pointFunction.trim()
+    ) {
+      lines.push(
+        [
+          step.id,
+          label,
+          role.role,
+          role.axis || '',
+          face,
+          '',
+          '',
+          '',
+          '',
+          '',
+          unit,
+          cleanField(
+            notes ? `${notes}; QUALITATIVE=${m.pointFunction}` : `QUALITATIVE=${m.pointFunction}`
+          ),
+        ].join(' | ')
+      );
+      continue;
+    }
+    if (m.needsRecollect || m.status === 'recollect') {
       lines.push(
         [
           step.id,
@@ -938,6 +1035,25 @@ export function exportCadBimText(session, steps) {
           m.safeMm != null ? fmtEvidence(m.safeMm) : '',
           unit,
           notes ? `${notes}; RECOLLECT` : 'RECOLLECT',
+        ].join(' | ')
+      );
+      continue;
+    }
+    if (m.asBuiltMm == null) {
+      lines.push(
+        [
+          step.id,
+          label,
+          role.role,
+          role.axis || '',
+          face,
+          '',
+          '',
+          '',
+          '',
+          '',
+          unit,
+          notes ? `${notes}; PENDING` : 'PENDING',
         ].join(' | ')
       );
       continue;
@@ -1240,8 +1356,24 @@ export function exportCadBimJson(session, steps) {
       derivation: evaluation.derivation,
       rules: evaluation.rules,
     },
-    technically_verified: false,
-    fabrication_ready: false,
+    ...(() => {
+      const diag = buildTechnicalDiagnostics(session, steps);
+      return {
+        geometric_intelligence: diag.geometricIntelligence,
+        technical_diagnostics: {
+          rule_version: diag.ruleVersion,
+          input_hash: diag.inputHash,
+          counts_by_severity: diag.countsBySeverity,
+          findings: diag.findings,
+          ai_synthesis: diag.aiSynthesis,
+        },
+        technically_verified: Boolean(
+          session.technicalVerification?.status === 'verified' ||
+          session.technicalReviewStatus === 'approved_for_declared_purpose'
+        ),
+        fabrication_ready: Boolean(diag.geometricIntelligence.readiness.aptForFabrication),
+      };
+    })(),
     pro_sequence: proSequenceForJson(session),
   };
 }
@@ -1744,12 +1876,15 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const includeFloorPlan = opts.includeFloorPlan !== false;
   const includeCutList = opts.includeCutList === true;
   const includeInstallSheets = opts.includeInstallSheets === true;
-  // §11.5 da UX spec: relatório ilustrado é o que "a maioria entrega pro
-  // cliente" — marca visivelmente como PARCIAL em vez de bloquear a
-  // exportação (o usuário pode precisar do relatório incompleto).
-  const pendCount =
-    listReviewPendencies(session, measureSteps).length +
-    projectReportContext(session).warnings.length;
+
+  const projectCtx = projectReportContext(session);
+  const diagnostics = buildTechnicalDiagnostics(session, measureSteps);
+  const geo = diagnostics.geometricIntelligence;
+  const readiness = geo.readiness;
+  const comp = geo.completeness;
+  const envs = geo.envelopes;
+
+  const pendCount = listReviewPendencies(session, measureSteps).length + projectCtx.warnings.length;
 
   const docTitle = `${pendCount > 0 ? 'PARCIAL · ' : ''}Relatório de Levantamento As-Built · ${escapeHtml(session.id || '')}`;
   const watermarkHtml =
@@ -1757,140 +1892,136 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       ? `<div class="watermark-banner">${escapeHtml(t('report.partialWatermark', s.locale, { n: String(pendCount) }))}</div>`
       : '';
 
-  // --- Capa ---
-  const projectCtx = projectReportContext(session);
+  // --- Página 1: Resumo Executivo (§25.2 item 1) ---
   const notesHtml = projectCtx.notes
     ? `<p><strong>Notas do projeto:</strong> ${escapeHtml(projectCtx.notes)}</p>`
     : '';
-  const coverHtml = `
-    <h1>Relatório de Levantamento As-Built</h1>
-    <p>${escapeHtml(session.workName || 'Avulso')} › ${escapeHtml(session.roomName || '')} › ${escapeHtml(projectCtx.projectName)}</p>
-    ${notesHtml}
-    <p>${projectCtx.warnings.map(escapeHtml).join('<br>')}</p>
-    <p class="subtitle">${escapeHtml(session.basicDescription || '')}</p>
-    <ul class="kv">
-      <li><strong>Sessão:</strong> ${escapeHtml(session.id)}</li>
-      <li><strong>Data:</strong> ${escapeHtml(session.createdAt)}</li>
-      <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
-      <li><strong>Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
-      <li><strong>Perfil:</strong> ${escapeHtml(tProfileLabel(scope.profileId, scope.profileId, s.locale))}</li>
-    </ul>
-  `;
+  const nonApprovalBlockers = readiness.blockers.filter(
+    (b) => b.code !== 'technical_review_approval_missing'
+  );
+  const fabApproved = readiness.aptForFabrication && Boolean(readiness.approvalTrace);
+  const fabBadgeText = fabApproved
+    ? 'APROVADA PARA FABRICAÇÃO'
+    : nonApprovalBlockers.length === 0
+      ? 'APTA PARA FABRICAÇÃO (aguardando assinatura técnica)'
+      : 'NÃO APTA PARA FABRICAÇÃO';
+  const fabCalloutClass =
+    fabApproved || nonApprovalBlockers.length === 0 ? 'callout ok-callout' : 'callout';
 
-  // --- Tabela de medidas ---
-  const measureRows = measureSteps.map((stepRaw) => {
-    const step = localizeGuideStep(stepRaw, s.locale);
-    const m = session.measures?.[step.id];
-    const itemTitle =
-      m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
-    const delta = computeDesignDelta(m, designTol);
-    const projetoCell = delta.designMm != null ? escapeHtml(formatLinear(delta.designMm, s)) : '—';
-    const unpublished =
-      m?.needsRecollect ||
-      m?.status === 'recollect' ||
-      m?.measureLater ||
-      m?.status === 'later' ||
-      m?.status === 'unmeasured';
-    const safeCell =
-      !unpublished && m?.safeMm != null
-        ? escapeHtml(formatLinear(m.safeMm, { ...s, applyPrecision: false }))
-        : '—';
-    let asBuiltCell = '—';
-    let deltaCell = '—';
-    let statusLabel = 'Pendente';
-    let rowClass = '';
-    if (!m) {
-      statusLabel = 'Pendente';
-    } else if (measureStatusKind(m) === 'conflict') {
-      statusLabel = 'CONFLITO / CONFLICT';
-      rowClass = ' class="warn"';
-    } else if (m.status === 'unmeasured') {
-      statusLabel =
-        'NÃO MEDIDO · ' + (m.unmeasuredReason || '') + ' · ' + (m.evidenceRef || 'Foto anexada');
-    } else if (m.notApplicable || m.status === 'absent') {
-      statusLabel = 'Ausente/N/A';
-    } else if (m.measureLater || m.status === 'later') {
-      statusLabel = 'Medir depois';
-    } else if (m.needsRecollect || m.asBuiltMm == null) {
-      statusLabel = 'Recoleta';
-      if (m.minMm != null) {
-        asBuiltCell = `${escapeHtml(formatLinear(m.minMm, s))} – ${escapeHtml(formatLinear(m.maxMm, s))}`;
-      }
-    } else {
-      const plumbPub = evaluatePlumbPublication(m, { measureId: step.id, session });
-      if (plumbPub.applies && plumbPub.statusLabel) {
-        statusLabel = plumbPub.statusLabel;
-        rowClass = ' class="warn"';
-      } else {
-        statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
-        if (m.spreadAccepted) rowClass = ' class="warn"';
-      }
-      asBuiltCell = m.customLabel
-        ? escapeHtml(formatLinear(m.asBuiltMm, s))
-        : escapeHtml(formatLabeledMeasure(step.id, m.asBuiltMm, s, { face: m.face }));
-      if (delta.comparable) {
-        deltaCell = escapeHtml(formatLinear(delta.deltaMm, s));
-        if (delta.exceedsTolerance) rowClass = ' class="warn"';
-      }
-    }
-    return `<tr${rowClass}><td>${escapeHtml(itemTitle)}</td><td>${projetoCell}</td><td>${asBuiltCell}</td><td>${deltaCell}</td><td>${safeCell}</td><td>${escapeHtml(statusLabel)}</td></tr>`;
-  });
-  const measuresHtml = `
-    <div class="section">
-      <h2>Medidas</h2>
-      <table>
-        <thead>
-          <tr><th>Item</th><th>Projeto</th><th>As-built</th><th>Δ</th><th>Seguro</th><th>Status</th></tr>
-        </thead>
-        <tbody>
-          ${measureRows.join('\n          ') || '<tr><td colspan="6">(nenhuma medida)</td></tr>'}
-        </tbody>
-      </table>
+  const plumbCollected = geo.plumb.items.filter((p) => p.collected);
+  const plumbSummary = plumbCollected.length
+    ? plumbCollected
+        .map((p) => `${p.maxMagnitudeMm ?? '—'} mm (${p.directionLabelPtBr})`)
+        .join(' · ')
+    : 'Não medido';
+  const bbObs = geo.electricalAndObstacles.baseboardObstacle;
+  const bbSummary = bbObs
+    ? `H máx. ${bbObs.conservativeHeightMm ?? '—'} mm · proj. ${bbObs.conservativeProjectionMm ?? '—'} mm`
+    : 'Não registrado';
+  const frontClearSummary =
+    geo.circulation.observedConservativeMm != null
+      ? `${formatLinear(geo.circulation.observedConservativeMm, { ...s, preserveSubMm: true })}`
+      : 'Não medido';
+
+  const topBlockersHtml = readiness.blockers.length
+    ? `<ul class="compact-list">${readiness.blockers
+        .slice(0, 6)
+        .map((b) => `<li>${escapeHtml(b.message)}</li>`)
+        .join('')}</ul>`
+    : '<p class="muted">Sem bloqueios ativos de liberação.</p>';
+
+  const priorityRecsHtml = diagnostics.findings.length
+    ? `<ul class="compact-list">${diagnostics.findings
+        .filter((f) => f.severity === 'high' || f.severity === 'medium')
+        .slice(0, 5)
+        .map(
+          (f) =>
+            `<li><strong>${escapeHtml(f.title)}:</strong> ${escapeHtml(f.recommended_action)}</li>`
+        )
+        .join('')}</ul>`
+    : '';
+
+  const obsDim = envs.observedDimensional;
+  const coverHtml = `
+    <div class="exec-header">
+      <h1>Relatório de Levantamento As-Built</h1>
+      <p class="breadcrumb">${escapeHtml(session.workName || 'Avulso')} › ${escapeHtml(session.roomName || '')} › <strong>${escapeHtml(projectCtx.projectName)}</strong></p>
+      <p class="subtitle">${escapeHtml(session.basicDescription || '')}</p>
+      ${notesHtml}
+      ${projectCtx.warnings.length ? `<p class="muted">${projectCtx.warnings.map(escapeHtml).join('<br>')}</p>` : ''}
+      <div class="${fabCalloutClass}">
+        <strong>Aptidão para fabricação: ${escapeHtml(fabBadgeText)}</strong> — ${escapeHtml(readiness.labelPtBr)}
+        ${topBlockersHtml}
+      </div>
+      <div class="exec-grid">
+        <div class="card">
+          <h3>Identificação e revisão</h3>
+          <ul class="kv">
+            <li><strong>Sessão:</strong> ${escapeHtml(session.id)} · <strong>Revisão:</strong> v${escapeHtml(String(session.surveyRevision ?? 1))}</li>
+            <li><strong>Data:</strong> ${escapeHtml(session.createdAt)}</li>
+            <li><strong>Responsável técnico:</strong> ${escapeHtml(session.surveyorName || 'Não informado')}</li>
+            <li><strong>Finalidade / Documento:</strong> ${escapeHtml(formatSurveyDocumentHeader(session).replace(/\n/g, ' · '))}</li>
+            <li><strong>Tipologia / Perfil:</strong> ${escapeHtml(projectCtx.objective)} · ${escapeHtml(tProfileLabel(scope.profileId, scope.profileId, s.locale))}</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Dimensões críticas e completude</h3>
+          <ul class="kv">
+            <li><strong>Envelope mínimo livre:</strong> L ${escapeHtml(obsDim?.minWidthMm != null ? formatLinear(obsDim.minWidthMm, { ...s, preserveSubMm: true }) : '—')} × A ${escapeHtml(obsDim?.minHeightMm != null ? formatLinear(obsDim.minHeightMm, { ...s, preserveSubMm: true }) : '—')}${obsDim?.minCavityDepthMm != null ? ` × P ${escapeHtml(formatLinear(obsDim.minCavityDepthMm, { ...s, preserveSubMm: true }))}` : ''}</li>
+            <li><strong>Maior desaprumo observado:</strong> ${escapeHtml(plumbSummary)}</li>
+            <li><strong>Rodapé (interferência):</strong> ${escapeHtml(bbSummary)}</li>
+            <li><strong>Espaço frontal mínimo:</strong> ${escapeHtml(frontClearSummary)}</li>
+            <li><strong>Completude:</strong> Obrig. ${comp.mandatoryCompletenessPct}% (${comp.mandatoryDone}/${comp.mandatoryTotal}) · Críticas ${comp.criticalVerificationsCompletenessPct}% · Índice ${comp.weightedCompletenessPct}%</li>
+          </ul>
+        </div>
+      </div>
+      ${priorityRecsHtml ? `<div class="card"><h3>Recomendações prioritárias</h3>${priorityRecsHtml}</div>` : ''}
     </div>
   `;
 
-  // --- Grupos de elementos (vãos, mobiliário, pontos) ---
-  const groups = listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps));
-  let groupsHtml = '';
-  if (groups.length > 0) {
-    const cards = groups
-      .map((g) => {
-        const items = (g.labeled || []).map((lab) => `<li>${escapeHtml(lab)}</li>`).join('');
-        const frontNoteHtml = g.frontNote
-          ? `<p class="muted">Orientação: ${escapeHtml(g.frontNote)}</p>`
-          : '';
-        const derivedHtml =
-          Array.isArray(g.derivedLines) && g.derivedLines.length
-            ? `<ul class="derived">${g.derivedLines.map((dl) => `<li>${escapeHtml(dl)}</li>`).join('')}</ul>`
-            : '';
-        return `<div class="card">
-          <h3>${escapeHtml(g.label)}</h3>
-          <p>${escapeHtml(g.compact)}</p>
-          <ul>${items}</ul>
-          <p class="muted">${escapeHtml(g.legend)}</p>
-          ${frontNoteHtml}
-          ${derivedHtml}
-        </div>`;
-      })
-      .join('\n');
-    groupsHtml = `
-    <div class="section">
-      <h2>Elementos (vãos, mobiliário, pontos)</h2>
-      ${cards}
-    </div>`;
-  }
-
-  // --- Planta à escala ---
-  // Modo Profissional (session.proSequence não vazio) tem seu próprio
-  // caminho: geometria real (N paredes, ângulos coletados) em vez do
-  // solver de retângulo/L, mais uma seção nova de elevações por parede —
-  // sem precedente nos outros 2 modos, que nunca coletam pé-direito por
-  // parede nem posição de abertura.
+  // --- Representação Geométrica posicionada ANTES de tabelas extensas (§25.2 item 2, §21, §26.3) ---
+  let focusedGeometryHtml = '';
   let floorPlanHtml = '';
-  const proWallItems = isFocusedProject(session)
+  const focused = isFocusedProject(session);
+  const proWallItems = focused
     ? []
     : (session.proSequence || []).filter((it) => it.kind === 'wall');
-  if (includeFloorPlan && proWallItems.length) {
+
+  if (includeFloorPlan && focused) {
+    const selected = selectViewsForSession(session, { theme: 'sun', measureSteps });
+    const activeViews = selected.views.filter((v) => v.applicable && v.svg);
+    const dispensedNotes = selected.views
+      .filter((v) => !v.applicable && v.role === 'dispensed')
+      .map((v) => `<li><strong>${escapeHtml(v.title)}:</strong> ${escapeHtml(v.reason)}</li>`)
+      .join('');
+    if (activeViews.length) {
+      focusedGeometryHtml = `
+    <div class="section">
+      <h2>Representação geométrica do projeto (${escapeHtml(projectCtx.projectName)})</h2>
+      ${drawingLegendListHtml('sun')}
+      <div class="views-stack">
+        ${activeViews
+          .map((v) => `<div class="card"><h3>${escapeHtml(v.title)}</h3>${v.svg}</div>`)
+          .join('\n        ')}
+      </div>
+      ${dispensedNotes ? `<ul class="muted compact-list">${dispensedNotes}</ul>` : ''}
+    </div>`;
+    }
+    const layout = buildFloorPlanLayout(session);
+    if (layout.ok) {
+      const svg = generateFloorPlanSvg(layout, listUnpositionedOpenings(session, measureSteps), {
+        theme: 'sun',
+        width: 520,
+        height: 440,
+        positioned: listPositionedOpenings(session, measureSteps),
+      });
+      focusedGeometryHtml += `
+    <div class="section">
+      <h2>Planta do projeto (${escapeHtml(projectCtx.projectName)})</h2>
+      ${svg}
+    </div>`;
+    }
+  } else if (includeFloorPlan && proWallItems.length) {
     const walk = walkProSequence(session);
     const planSvg = generateProFloorPlanSvg(walk, {
       theme: 'sun',
@@ -1898,9 +2029,6 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       height: 440,
       spatial: buildSpatialElements(session, walk),
     });
-    // Tabela textual de paredes/ângulos logo abaixo da planta — o PDF
-    // continua legível impresso em preto e branco, sem depender de ler o
-    // desenho pra saber comprimento e ângulo de cada parede.
     const wallRowsHtml = proWallItems
       .map((wall) => {
         const seg = walk.wallSegments.find((w) => w.id === wall.id);
@@ -1946,6 +2074,229 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       ${svg}
     </div>`;
     }
+  }
+
+  // --- Tabela Técnica Principal + Anexo Metrológico (§4, §5, §6, §7, §8, §25.2 item 3) ---
+  /** @type {string[]} */
+  const metrologicalAnnexRows = [];
+  const measureRows = measureSteps.map((stepRaw) => {
+    const step = localizeGuideStep(stepRaw, s.locale);
+    const m = session.measures?.[step.id];
+    const rm = resolveCanonicalMeasurement(session, step.id, step);
+    const itemTitle =
+      m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
+    const delta = computeDesignDelta(m, designTol);
+    const projetoCell = delta.designMm != null ? escapeHtml(formatLinear(delta.designMm, s)) : '—';
+
+    let conservativeCell = '—';
+    if (rm.statuses.collection_status === 'collected') {
+      if (rm.conservative.kind === 'min_observed' && rm.conservative.valueMm != null) {
+        conservativeCell = escapeHtml(
+          formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true })
+        );
+      } else if (rm.conservative.kind === 'max_observed' && rm.conservative.valueMm != null) {
+        const exact = formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true });
+        const quant = quantizeConservativeMm(rm.conservative.valueMm, 'obstacle_extent', 1);
+        const quantHint =
+          quant != null && Math.abs(quant - rm.conservative.valueMm) > 1e-6
+            ? ` (${quant} mm ↑)`
+            : ' (máx. obs.)';
+        conservativeCell = escapeHtml(`${exact}${quantHint}`);
+      } else if (rm.conservative.kind === 'max_magnitude' && rm.conservative.valueMm != null) {
+        const exact = formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true });
+        conservativeCell = escapeHtml(`${exact} (maior mag.)`);
+      } else if (rm.conservative.kind === 'semantic') {
+        conservativeCell = 'Semântica';
+      } else if (
+        rm.geometricRole === 'position' &&
+        rm.statistics.minMm != null &&
+        rm.statistics.maxMm != null
+      ) {
+        conservativeCell = escapeHtml(
+          rm.statistics.minMm === rm.statistics.maxMm
+            ? `${formatLinear(rm.statistics.minMm, { ...s, preserveSubMm: true })} (coord.)`
+            : `${formatLinear(rm.statistics.minMm, { ...s, preserveSubMm: true })}–${formatLinear(rm.statistics.maxMm, { ...s, preserveSubMm: true })}`
+        );
+      }
+    }
+
+    const spreadVal = rm.statistics.amplitudeMm ?? m?.spreadMm ?? null;
+    const spreadCell =
+      spreadVal != null ? escapeHtml(formatLinear(spreadVal, { ...s, preserveSubMm: true })) : '—';
+
+    let asBuiltCell = '—';
+    let deltaCell = '—';
+    let collectionCell = 'Pendente';
+    let statusLabel = 'Pendente';
+    let rowClass = '';
+
+    if (!m) {
+      collectionCell = 'Pendente';
+      statusLabel = 'Pendente';
+    } else if (measureStatusKind(m) === 'conflict') {
+      collectionCell = 'Conflito';
+      statusLabel = 'CONFLITO / CONFLICT';
+      rowClass = ' class="warn"';
+    } else if (m.status === 'unmeasured') {
+      collectionCell = 'Não medida';
+      statusLabel =
+        'NÃO MEDIDO · ' + (m.unmeasuredReason || '') + ' · ' + (m.evidenceRef || 'Foto anexada');
+      rowClass = ' class="warn"';
+    } else if (m.notApplicable || m.status === 'absent') {
+      collectionCell = 'Não aplicável';
+      statusLabel = 'Ausente/N/A';
+    } else if (m.measureLater || m.status === 'later') {
+      collectionCell = 'Medir depois';
+      statusLabel = 'Medir depois';
+    } else if (m.needsRecollect || m.status === 'recollect') {
+      collectionCell = 'Parcial / divergente';
+      statusLabel = 'Recoleta';
+      rowClass = ' class="warn"';
+      if (m.minMm != null) {
+        asBuiltCell = `${escapeHtml(formatLinear(m.minMm, { ...s, preserveSubMm: true }))} – ${escapeHtml(formatLinear(m.maxMm, { ...s, preserveSubMm: true }))}`;
+      }
+    } else if (rm.representative.qualitativeValue) {
+      collectionCell = 'Coletada';
+      statusLabel =
+        rm.representative.qualitativeValue === 'unidentified' ? 'Pendente de confirmação' : 'OK';
+      asBuiltCell = escapeHtml(
+        rm.representative.qualitativeValue === 'unidentified'
+          ? 'Função não identificada'
+          : rm.representative.qualitativeValue
+      );
+    } else if (m.asBuiltMm == null) {
+      collectionCell = 'Pendente';
+      statusLabel = 'Pendente';
+    } else {
+      collectionCell = 'Coletada';
+      const plumbPub = evaluatePlumbPublication(m, { measureId: step.id, session });
+      if (rm.statuses.conformity_status === 'out_of_reference') {
+        statusLabel =
+          plumbPub.applies && plumbPub.statusLabel ? plumbPub.statusLabel : 'Fora da referência';
+        rowClass = ' class="warn"';
+      } else {
+        statusLabel = m.spreadAccepted ? 'OK (spread aceito)' : 'OK';
+        if (m.spreadAccepted) rowClass = ' class="warn"';
+      }
+      asBuiltCell = m.customLabel
+        ? escapeHtml(formatLinear(m.asBuiltMm, { ...s, preserveSubMm: true }))
+        : escapeHtml(
+            formatLabeledMeasure(
+              step.id,
+              m.asBuiltMm,
+              { ...s, preserveSubMm: true },
+              { face: m.face }
+            )
+          );
+      if (delta.comparable) {
+        deltaCell = escapeHtml(formatLinear(delta.deltaMm, { ...s, preserveSubMm: true }));
+        if (delta.exceedsTolerance) rowClass = ' class="warn"';
+      }
+
+      const readingsStr = [m.reading1, m.reading2, m.reading3]
+        .filter((v) => typeof v === 'number' && Number.isFinite(v))
+        .map((v) => formatLinear(v, { ...s, preserveSubMm: true }))
+        .join(' / ');
+      const stdStr =
+        rm.statistics.stdDevMm != null
+          ? `${String(rm.statistics.stdDevMm).replace('.', ',')} mm`
+          : '—';
+      const uncStr =
+        rm.uncertainty.combinedUncertaintyMm != null
+          ? `±${String(rm.uncertainty.combinedUncertaintyMm).replace('.', ',')} mm`
+          : '—';
+      metrologicalAnnexRows.push(
+        `<tr><td>${escapeHtml(itemTitle)}</td><td>${escapeHtml(readingsStr || '—')}</td><td>${escapeHtml(rm.statistics.meanMm != null ? formatLinear(rm.statistics.meanMm, { ...s, preserveSubMm: true }) : '—')}</td><td>${escapeHtml(rm.statistics.medianMm != null ? formatLinear(rm.statistics.medianMm, { ...s, preserveSubMm: true }) : '—')}</td><td>${escapeHtml(stdStr)}</td><td>${escapeHtml(instrumentLabel(m.instrument, s.locale) || 'Não informado')}</td><td>${escapeHtml(uncStr)}</td></tr>`
+      );
+    }
+
+    return `<tr${rowClass}><td>${escapeHtml(itemTitle)}</td><td>${projetoCell}</td><td>${asBuiltCell}</td><td>${deltaCell}</td><td>${conservativeCell}</td><td>${spreadCell}</td><td>${escapeHtml(collectionCell)}</td><td>${escapeHtml(statusLabel)}</td></tr>`;
+  });
+
+  const measuresHtml = `
+    <div class="section">
+      <h2>Medidas</h2>
+      <p class="muted">${escapeHtml(roundingPolicySummary(s))}</p>
+      <table>
+        <thead>
+          <tr><th>Item</th><th>Projeto</th><th>Valor representativo</th><th>Δ</th><th>Referência conservadora</th><th>Variação</th><th>Coleta</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          ${measureRows.join('\n          ') || '<tr><td colspan="8">(nenhuma medida)</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  const metrologicalAnnexHtml = metrologicalAnnexRows.length
+    ? `
+    <div class="section">
+      <h2>Anexo metrológico e incerteza</h2>
+      <table>
+        <thead>
+          <tr><th>Medida</th><th>Leituras (L1 / L2 / L3)</th><th>Média</th><th>Mediana</th><th>Desvio-padrão (s)</th><th>Instrumento</th><th>Incerteza est. (U95)</th></tr>
+        </thead>
+        <tbody>
+          ${metrologicalAnnexRows.join('\n          ')}
+        </tbody>
+      </table>
+    </div>`
+    : '';
+
+  // --- Diagnóstico Técnico Estruturado (§24, §25.2 item 4) ---
+  let diagnosticsHtml = '';
+  if (diagnostics.findings.length > 0 || diagnostics.aiSynthesis) {
+    const aiPart = diagnostics.aiSynthesis
+      ? `<div class="card"><h3>Síntese executiva assistida</h3><p>${escapeHtml(diagnostics.aiSynthesis.executiveSummary)}</p>${diagnostics.aiSynthesis.fabricationGuidance ? `<p><strong>Orientação de fabricação:</strong> ${escapeHtml(diagnostics.aiSynthesis.fabricationGuidance)}</p>` : ''}</div>`
+      : '';
+    const findingCards = diagnostics.findings
+      .map((f) => {
+        const sev = DIAGNOSTIC_SEVERITY_LABELS[f.severity] || f.severity;
+        const cat = DIAGNOSTIC_CATEGORY_LABELS[f.category] || f.category;
+        return `<div class="card">
+          <h3>[${escapeHtml(sev)} · ${escapeHtml(cat)}] ${escapeHtml(f.title)}</h3>
+          <p>${escapeHtml(f.description)}</p>
+          <p class="muted"><strong>Impacto potencial:</strong> ${escapeHtml(f.potential_impact)}<br><strong>Ação recomendada:</strong> ${escapeHtml(f.recommended_action)}<br><strong>Limitação:</strong> ${escapeHtml(f.limitations)}</p>
+        </div>`;
+      })
+      .join('\n');
+    diagnosticsHtml = `
+    <div class="section">
+      <h2>Diagnóstico técnico</h2>
+      ${aiPart}
+      ${findingCards}
+    </div>`;
+  }
+
+  // --- Grupos de elementos (vãos, mobiliário, pontos) ---
+  const groups = listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps));
+  let groupsHtml = '';
+  if (groups.length > 0) {
+    const cards = groups
+      .map((g) => {
+        const items = (g.labeled || []).map((lab) => `<li>${escapeHtml(lab)}</li>`).join('');
+        const frontNoteHtml = g.frontNote
+          ? `<p class="muted">Orientação: ${escapeHtml(g.frontNote)}</p>`
+          : '';
+        const derivedHtml =
+          Array.isArray(g.derivedLines) && g.derivedLines.length
+            ? `<ul class="derived">${g.derivedLines.map((dl) => `<li>${escapeHtml(dl)}</li>`).join('')}</ul>`
+            : '';
+        return `<div class="card">
+          <h3>${escapeHtml(g.label)}</h3>
+          <p>${escapeHtml(g.compact)}</p>
+          <ul>${items}</ul>
+          <p class="muted">${escapeHtml(g.legend)}</p>
+          ${frontNoteHtml}
+          ${derivedHtml}
+        </div>`;
+      })
+      .join('\n');
+    groupsHtml = `
+    <div class="section">
+      <h2>Elementos (vãos, mobiliário, pontos)</h2>
+      ${cards}
+    </div>`;
   }
 
   // --- Inclinações de pé-direito ---
@@ -2045,57 +2396,65 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 
   // --- Zonas de projeto (F4) ---
   let planningZonesHtml = '';
-  {
-    const zones = executablePlanningZones(session, session.planningZones);
-    if (zones.length > 0) {
-      const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-      const blocks = zones
-        .map((z) => {
-          const fit = computeZoneFit(session, z);
-          return `<pre>${escapeHtml(formatZoneReport(z, fit, fmtMm))}</pre>`;
-        })
-        .join('\n');
-      planningZonesHtml = `
+  const execZones = executablePlanningZones(session, session.planningZones);
+  if (execZones.length > 0) {
+    const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
+    const blocks = execZones
+      .map((z) => {
+        const fit = computeZoneFit(session, z);
+        return `<pre>${escapeHtml(formatZoneReport(z, fit, fmtMm))}</pre>`;
+      })
+      .join('\n');
+    planningZonesHtml = `
     <div class="section">
       <h2>Zonas de projeto</h2>
       ${blocks}
     </div>`;
-    }
   }
 
-  // --- Lista de corte (F5, opt-in) ---
+  // --- Lista de corte (F5, opt-in condicional §26.1: NUNCA imprimir área = 0 m²) ---
   let cutListHtml = '';
   if (includeCutList) {
     const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-    const cutList = buildCutList(session, executablePlanningZones(session, session.planningZones), {
+    const cutList = buildCutList(session, execZones, {
       materialThicknessMm: s.materialThicknessMm,
       edgeBandMm: s.edgeBandMm,
       clearanceMm: s.clearanceMm,
     });
-    cutListHtml = `
+    if (cutList.pieces.length > 0) {
+      cutListHtml = `
     <div class="section">
       <h2>Lista de corte</h2>
       <pre>${escapeHtml(formatCutListText(cutList, fmtMm))}</pre>
     </div>`;
+    } else {
+      cutListHtml = `
+    <div class="section">
+      <p class="muted">Lista de corte não elaborada nesta etapa.</p>
+    </div>`;
+    }
   }
 
-  // --- Fichas de instalação (F5, opt-in) ---
+  // --- Fichas de instalação (F5, opt-in condicional §26.2) ---
   let installSheetsHtml = '';
   if (includeInstallSheets) {
-    const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
-    const installText = formatInstallSheetText(
-      session,
-      executablePlanningZones(session, session.planningZones),
-      fmtMm
-    );
-    installSheetsHtml = `
+    if (execZones.length > 0) {
+      const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
+      const installText = formatInstallSheetText(session, execZones, fmtMm);
+      installSheetsHtml = `
     <div class="section">
       <h2>Fichas de instalação</h2>
       <pre>${escapeHtml(installText)}</pre>
     </div>`;
+    } else {
+      installSheetsHtml = `
+    <div class="section">
+      <p class="muted">Fichas de instalação não elaboradas nesta etapa.</p>
+    </div>`;
+    }
   }
 
-  // --- Fotos ---
+  // --- Fotos e Evidências Vinculadas (§23, §25.2 item 5) ---
   let photosHtml = '';
   if (includePhoto) {
     const photoItems = [];
@@ -2116,10 +2475,18 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       emitFigure(p.dataUrl, p.caption, 'Foto cotada');
     }
     for (const p of session.widePhotos || []) {
-      emitFigure(p?.dataUrl, p.fileName || '', p.fileName || 'Foto');
+      const linkedStep = p?.stepId
+        ? steps.find((st) => st.id === p.stepId)?.title || p.stepId
+        : 'Vista geral do ambiente';
+      const cap = `${linkedStep}${p?.fileName ? ` · ${p.fileName}` : ''}`;
+      emitFigure(p?.dataUrl, cap, cap);
     }
     for (const p of session.clarifiedPhotos || []) {
-      emitFigure(p?.dataUrl, p.fileName || '', p.fileName || 'Foto');
+      const aiNote = isIllustrativeAiSketchImage(session, p?.id)
+        ? ' [Croqui ilustrativo por IA — sem escala metrológica]'
+        : '';
+      const cap = `${p.fileName || 'Croqui de referência'}${aiNote}`;
+      emitFigure(p?.dataUrl, cap, cap);
     }
     for (const step of steps) {
       const entry = session.measures?.[step.id];
@@ -2132,12 +2499,13 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       photosHtml = `
     <div class="section">
       <h2>Fotos</h2>
+      <p class="muted">Evidências visuais deduplicadas e vinculadas às etapas. Croquis gerados por IA possuem caráter exclusivamente ilustrativo.</p>
       <div class="photo-grid">${photoItems.join('\n        ')}</div>
     </div>`;
     }
   }
 
-  // --- Confirmação do cliente (assinatura informal) ---
+  // --- Confirmação do cliente vs Revisão Técnica / Liberação (§26.4) ---
   let signatureHtml = '';
   const sig = opts.signature;
   if (sig && sig.dataUrl && isSafeImageDataUrl(sig.dataUrl)) {
@@ -2149,7 +2517,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     signatureHtml = `
     <div class="section">
       <h2>Confirmação do cliente</h2>
-      <p class="callout"><strong>Esta NÃO é uma assinatura digital certificada</strong> — é apenas uma confirmação informal de que o cliente visualizou e validou visualmente estas medidas em ${escapeHtml(signedDate)}.</p>
+      <p class="callout"><strong>Esta NÃO é uma assinatura digital certificada nem liberação para fabricação</strong> — registra apenas confirmação informal de acompanhamento em campo pelo cliente em ${escapeHtml(signedDate)}. Revisão técnica interna (${escapeHtml(session.technicalVerification?.status === 'verified' ? 'concluída' : 'pendente')}) e liberação para fabricação (${escapeHtml(fabBadgeText)}) são controles de engenharia independentes.</p>
       <img class="signature" src="${escapeHtml(sig.dataUrl)}" alt="Assinatura do cliente">
       <p>Assinado por: ${signerName}</p>
     </div>`;
@@ -2157,7 +2525,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
 
   const generatedAt = new Date().toLocaleString('pt-BR');
   const footerHtml = `
-    <div class="disclaimer">Relatório gerado localmente pelo Asbuildo em ${escapeHtml(generatedAt)} · Não constitui certificação ABNT formal · Convenção: perímetro anti-horário, alturas do NPA.</div>
+    <div class="disclaimer">Relatório gerado localmente pelo Asbuildo em ${escapeHtml(generatedAt)} · Motor canônico nt-2026.11 · Não constitui certificação ABNT formal · Convenção: perímetro anti-horário, alturas do NPA.</div>
   `;
 
   return `<!doctype html>
@@ -2175,32 +2543,37 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     color: #1a1a1a;
     line-height: 1.4;
     margin: 0 auto;
-    max-width: 900px;
+    max-width: 920px;
     padding: 1.5rem;
   }
-  h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
-  h2 { font-size: 1.2rem; margin-top: 0; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; }
-  h3 { font-size: 1rem; margin: 0 0 0.25rem; }
+  h1 { font-size: 1.55rem; margin-bottom: 0.2rem; }
+  h2 { font-size: 1.18rem; margin-top: 0; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; }
+  h3 { font-size: 0.98rem; margin: 0 0 0.25rem; }
+  .breadcrumb { margin: 0.15rem 0; color: #333; }
+  .exec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.75rem; margin: 0.65rem 0; }
+  .views-stack { display: grid; gap: 0.85rem; margin-top: 0.6rem; }
+  .compact-list { margin: 0.3rem 0 0; padding-left: 1.2rem; font-size: 0.85rem; }
   .drawing-color-legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; list-style: none; padding: 0; font-size: 11px; }
   .drawing-color-legend li { display: flex; align-items: center; gap: 6px; }
-  .subtitle { font-size: 1rem; color: #444; margin-top: 0; }
-  .kv { list-style: none; padding: 0; margin: 0.75rem 0; }
-  .kv li { padding: 0.15rem 0; }
-  .section { margin-top: 1.5rem; }
+  .subtitle { font-size: 0.98rem; color: #444; margin-top: 0; }
+  .kv { list-style: none; padding: 0; margin: 0.4rem 0; font-size: 0.86rem; }
+  .kv li { padding: 0.14rem 0; }
+  .section { margin-top: 1.4rem; }
   table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
-  th, td { border: 1px solid #ccc; padding: 0.4rem 0.5rem; text-align: left; font-size: 0.85rem; }
+  th, td { border: 1px solid #ccc; padding: 0.38rem 0.45rem; text-align: left; font-size: 0.82rem; }
   th { background: #f2f2f2; }
   tr { page-break-inside: avoid; }
   tr.warn td { background: #fff3cd; }
-  .card { border: 1px solid #ccc; border-radius: 8px; padding: 0.75rem; margin: 0.5rem 0; page-break-inside: avoid; }
-  .muted { color: #666; font-size: 0.85rem; }
-  .derived { color: #444; font-size: 0.85rem; }
-  pre { white-space: pre-wrap; background: #f7f7f7; border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem; font-size: 0.85rem; page-break-inside: avoid; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 0.7rem; margin: 0.45rem 0; page-break-inside: avoid; }
+  .muted { color: #555; font-size: 0.84rem; }
+  .derived { color: #444; font-size: 0.84rem; }
+  pre { white-space: pre-wrap; background: #f7f7f7; border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem; font-size: 0.84rem; page-break-inside: avoid; }
   img { max-width: 100%; height: auto; }
   .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.75rem; margin-top: 0.5rem; }
   .photo-grid figure { margin: 0; page-break-inside: avoid; }
-  .photo-grid figcaption { font-size: 0.75rem; color: #666; margin-top: 0.2rem; }
-  .callout { background: #fff3cd; border: 1px solid #e0c060; border-radius: 6px; padding: 0.6rem 0.75rem; }
+  .photo-grid figcaption { font-size: 0.75rem; color: #555; margin-top: 0.2rem; }
+  .callout { background: #fff3cd; border: 1px solid #e0c060; border-radius: 6px; padding: 0.6rem 0.75rem; margin: 0.55rem 0; }
+  .ok-callout { background: #dcfce7; border-color: #16a34a; color: #14532d; }
   .signature { max-width: 320px; border: 1px solid #ccc; border-radius: 6px; margin-top: 0.5rem; }
   .disclaimer { font-size: 0.8rem; color: #666; border-top: 1px solid #ccc; margin-top: 2rem; padding-top: 0.5rem; }
   .watermark-banner { background: #fff3cd; border: 2px solid #b45309; color: #7a3e00; border-radius: 6px; padding: 0.6rem 0.9rem; font-weight: 700; margin-bottom: 1rem; }
@@ -2218,11 +2591,14 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   <button type="button" class="no-print">Imprimir / Salvar como PDF</button>
   ${watermarkHtml}
   ${coverHtml}
+  ${focusedGeometryHtml}
+  ${!focused && floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' + floorPlanHtml : ''}
   ${measuresHtml}
+  ${metrologicalAnnexHtml}
+  ${diagnosticsHtml}
   ${groupsHtml}
   ${projectSteps(session) && (floorPlanHtml || slopesHtml || planningZonesHtml) ? '<h2>Referências compartilhadas do local</h2><p>A geometria abaixo pertence ao local. A tabela de medidas acima pertence ao projeto selecionado.</p>' : ''}
-  ${floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' : ''}
-  ${floorPlanHtml}
+  ${focused && floorPlanHtml ? '<section class="section"><h2>Legenda de cores dos desenhos</h2>' + drawingLegendListHtml('sun') + '</section>' + floorPlanHtml : ''}
   ${sinkAssembliesReportHtml(session, escapeHtml, (mm) => formatLinear(mm, s)).replace(/<details>/g, '<details open>')}
   ${slopesHtml}
   ${floorLevelHtml}

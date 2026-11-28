@@ -58,6 +58,12 @@ import { applyChromeI18n, t, localizeGuideStep } from '../../domain/i18n.js';
 import { systemText, systemHtml, systemError, uiText } from '../../domain/uiSystemText.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
+import { approveSessionForFabrication } from '../../domain/geometricIntelligence.js';
+import {
+  attachAiDiagnosticsToSession,
+  buildAiDiagnosticsPromptPayload,
+  buildTechnicalDiagnostics,
+} from '../../domain/technicalDiagnostics.js';
 
 /**
  * @param {import('./domShell.js').ShellApi} api
@@ -979,6 +985,94 @@ export function createReviewUi(api) {
   });
   wireReviewTableToolbar();
 
+  function wireDiagnosticsAndDrawingNav() {
+    const diagPanel = $('technical-diagnostics-review');
+    if (diagPanel && typeof diagPanel.querySelectorAll === 'function') {
+      diagPanel.querySelectorAll('[data-step-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const stepId = btn.getAttribute('data-step-id') || '';
+          if (stepId) openGuideAtStepId(stepId);
+        });
+      });
+      const approveBtn = diagPanel.querySelector('[data-action="approve-fabrication"]');
+      approveBtn?.addEventListener('click', () => {
+        const current = getSession();
+        const res = approveSessionForFabrication(current, {
+          responsible: current.surveyorName || 'Responsável técnico',
+          justification: 'Revisão executiva completa conferida e liberada na revisão técnica.',
+        });
+        if (!res.ok) return;
+        store.setState({
+          session: /** @type {import('../../domain/session.js').Session} */ (res.session),
+        });
+        if (api.persist()?.ok === false) {
+          store.setState({ session: current });
+          api.showStorageFailedMsg?.();
+          return;
+        }
+        renderReview();
+      });
+      const aiBtn = /** @type {HTMLButtonElement|null} */ (
+        diagPanel.querySelector('[data-action="synthesize-ai-diagnostics"]')
+      );
+      aiBtn?.addEventListener('click', async () => {
+        const msgEl = $('ai-diagnostics-msg');
+        const current = getSession();
+        const steps = measureStepsForSession(current);
+        const diag = buildTechnicalDiagnostics(current, steps);
+        const payload = buildAiDiagnosticsPromptPayload(diag, current);
+        if (aiBtn) aiBtn.disabled = true;
+        if (msgEl)
+          msgEl.textContent = uiText('Consultando síntese…', 'Generating synthesis…', loc());
+        try {
+          const token = api.ctx?.sync?.getSyncToken?.() || '';
+          const resp = await api.ctx?.network?.fetchAiDiagnostics?.(
+            { diagnostics: payload },
+            { token }
+          );
+          const data = resp ? await resp.json().catch(() => ({})) : {};
+          if (!resp?.ok || !data?.ok || !data?.executiveSummary) {
+            if (msgEl) {
+              msgEl.textContent =
+                data?.error ||
+                uiText(
+                  'Síntese IA indisponível neste momento (diagnóstico determinístico permanece completo).',
+                  'AI synthesis unavailable right now (deterministic diagnostics remain complete).',
+                  loc()
+                );
+            }
+            return;
+          }
+          const updated = attachAiDiagnosticsToSession(getSession(), diag, data);
+          store.setState({ session: updated });
+          api.persist();
+          renderReview();
+        } catch {
+          if (msgEl) {
+            msgEl.textContent = uiText(
+              'Sem conexão com o servidor de IA — diagnóstico determinístico ativo.',
+              'AI server unreachable — deterministic diagnostics active.',
+              loc()
+            );
+          }
+        } finally {
+          if (aiBtn) aiBtn.disabled = false;
+        }
+      });
+    }
+
+    const frontPanel = $('pro-elevations-panel');
+    if (frontPanel && typeof frontPanel.querySelectorAll === 'function') {
+      frontPanel.querySelectorAll('[data-step-id]').forEach((el) => {
+        /** @type {HTMLElement} */ (el).style.cursor = 'pointer';
+        el.addEventListener('click', () => {
+          const stepId = el.getAttribute('data-step-id') || '';
+          if (stepId) openGuideAtStepId(stepId);
+        });
+      });
+    }
+  }
+
   function renderReview() {
     const session = getSession();
     const out = renderReviewStage({
@@ -998,7 +1092,7 @@ export function createReviewUi(api) {
       buildExportText,
       renderSessionPhotoStrips: () => api.renderSessionPhotoStrips(),
       displayMeasureTitle: titleFor,
-      openGuideAtStepId: (id) => api.openGuideAtStepId?.(id),
+      openGuideAtStepId: (id) => openGuideAtStepId(id),
     });
     store.setState({ session: out.session });
     applyChromeI18n(document, out.session?.settings?.locale);
@@ -1008,6 +1102,7 @@ export function createReviewUi(api) {
     renderInterferences();
     renderOpeningSquareProofs();
     renderMeasureConflicts();
+    wireDiagnosticsAndDrawingNav();
     wireReviewTableToolbar();
     applyReviewTableFilters();
   }

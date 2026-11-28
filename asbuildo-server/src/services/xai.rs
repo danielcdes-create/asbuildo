@@ -620,4 +620,85 @@ impl XaiClient {
             prompt_version: "measurement-line-drawing-v1",
         })
     }
+
+    pub async fn synthesize_technical_diagnostics(
+        &self,
+        cfg: &XaiConfig,
+        deterministic_payload: &Value,
+    ) -> Result<Value, XaiError> {
+        let schema = json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["executiveSummary", "fieldActionItems", "fabricationGuidance", "limitationsNote"],
+            "properties": {
+                "executiveSummary": { "type": "string" },
+                "fieldActionItems": {
+                    "type": "array",
+                    "items": { "type": "string" }
+                },
+                "fabricationGuidance": { "type": "string" },
+                "limitationsNote": { "type": "string" }
+            }
+        });
+        let system_prompt = "Você é um engenheiro especialista em levantamentos As-Built para marcenaria sob medida, arquitetura de interiores e instalações. Receberá um JSON determinístico auditado contendo medidas resolvidas, envelopes, completude, aptidão para fabricação e achados técnicos. Regras estritas: (1) NUNCA invente ou altere nenhum valor numérico, status ou aptidão; (2) cite apenas os valores presentes no JSON; (3) escreva em português técnico claro e objetivo (pt-BR); (4) responda estritamente no schema JSON solicitado.";
+        let user_text = format!(
+            "Sintetize o diagnóstico técnico determinístico abaixo para apoiar decisão de projeto, recoleta e fabricação:\n{}",
+            serde_json::to_string(deterministic_payload).unwrap_or_else(|_| "{}".to_string())
+        );
+
+        let body = json!({
+            "model": cfg.chat_model,
+            "store": false,
+            "max_output_tokens": 2048,
+            "reasoning": { "effort": "low" },
+            "text": {
+                "format": {
+                    "type": "json_schema",
+                    "name": "asbuildo_technical_diagnostics",
+                    "strict": true,
+                    "schema": schema,
+                }
+            },
+            "input": [
+                { "role": "system", "content": system_prompt },
+                { "role": "user", "content": [{ "type": "input_text", "text": user_text }] },
+            ]
+        });
+
+        let data = self.post_json(cfg, "/responses", &body).await?;
+        let mut text = String::new();
+        if let Some(output) = data.get("output").and_then(Value::as_array) {
+            for item in output {
+                if item.get("type").and_then(Value::as_str) != Some("message") {
+                    continue;
+                }
+                if let Some(parts) = item.get("content").and_then(Value::as_array) {
+                    for part in parts {
+                        if let Some(t) = part.get("text").and_then(Value::as_str) {
+                            text.push_str(t);
+                        }
+                    }
+                }
+            }
+        } else if let Some(ot) = data.get("output_text").and_then(Value::as_str) {
+            text.push_str(ot);
+        }
+
+        let parsed: Value = serde_json::from_str(&text)
+            .map_err(|_| XaiError::plain("Resposta estruturada de diagnóstico inválida."))?;
+        let exec = parsed
+            .get("executiveSummary")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| XaiError::plain("Síntese executiva ausente na resposta da IA."))?;
+
+        Ok(json!({
+            "executiveSummary": exec,
+            "fieldActionItems": parsed.get("fieldActionItems").cloned().unwrap_or_else(|| json!([])),
+            "fabricationGuidance": parsed.get("fabricationGuidance").and_then(Value::as_str).unwrap_or(""),
+            "limitationsNote": parsed.get("limitationsNote").and_then(Value::as_str).unwrap_or(""),
+            "model": data.get("model").and_then(Value::as_str).unwrap_or(&cfg.chat_model),
+        }))
+    }
 }
