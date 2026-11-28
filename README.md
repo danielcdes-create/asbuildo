@@ -10,6 +10,8 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 **Obra › Cômodo › Projeto:** crie trabalhos de medição com nome, objetivo e situação próprios (Iniciado, Em andamento ou Concluído). Abra o registro para retomar suas medidas; Concluir/Reabrir registra a situação. Levantamento completo, nicho, parede, armário sob pia, cortina e persiana são objetivos definidos na criação. Parede avulsa também funciona no Profissional. “Coleta geral do imóvel” permite um levantamento sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
+Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026).
+
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
 Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOES-SESSAO-2026-09-13-A-15.md), com comportamento atual e referências de validação.
@@ -274,7 +276,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.11 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.12 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -282,14 +284,14 @@ asbuildo/
 ├── js/app.js             # Composition root (~89 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
 ├── js/ui/                # 33 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
-├── js/domain/            # 100 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
+├── js/domain/            # 101 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
 └── docs/                 # Documentação (ver tabela acima)
 ```
 
-**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (100 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
+**Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (101 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 

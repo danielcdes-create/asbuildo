@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.11 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.12 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
@@ -938,7 +938,7 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ## 14. Mapa de arquivos úteis
 
-Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 100 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
+Árvore completa (arquivos gerados marcados **[gerado]** — não editar à mão). Para o detalhe dos 101 módulos de `js/domain/`, ver §9.2 — aqui só a forma da árvore.
 
 ```
 asbuildo/
@@ -971,7 +971,7 @@ asbuildo/
 │   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
 │   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
 │   │
-│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 100 módulos (§9.2)
+│   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 101 módulos (§9.2)
 │       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
 │       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
 │       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
@@ -1088,6 +1088,18 @@ asbuildo/
 - Em **2 · Medir**, a borda vermelha indica uma pendência de coleta, como uma medida obrigatória em aberto, uma recoleta ou um conflito. Recomendações e bônus em branco ficam neutros. No Painel TV Suíte, as três leituras de desaprumo estavam registradas. O desvio fora da referência e a falta do comprimento vertical efetivo aparecem no diagnóstico de aptidão para fabricação em **3 · Revisar**.
 - Em **3 · Revisar › Conferência**, a **Cobertura fotográfica** aparece por seção do levantamento. As seções começam recolhidas. Toque no título para abrir ou recolher a lista e toque em uma etapa para voltar à coleta.
 - Android `arm64-v8a`, `versionCode 20111`. A regra de destaque e a interação na revisão têm cobertura em `test/field-ux-fixes-v2110.test.js` e `test/photo-evidence-review-browser.test.js`.
+
+---
+
+### 48. Revisão das medidas e exportação na v2.1.12 (28/11/2026)
+
+- **Coleta de campo.** A revisão distingue medidas obrigatórias pendentes, medidas complementares ainda sem coleta e itens dispensados. O relatório nomeia os requisitos de campo em aberto e apresenta a aptidão para fabricação em um bloco próprio. Recomendações de precisão e referências compartilhadas permanecem visíveis.
+- **Caso Painel TV Suíte.** Os 20 itens coletados, os 13 complementares em branco e as seis profundidades dispensadas aparecem com o mesmo estado no relatório e nos dados estruturados. Os mínimos observados de 2.420 mm na largura e 2.617 mm na altura são identificados como leituras. A liberação para corte depende da verificação do encaixe retangular.
+- **Projeto e Δ.** Informe a cota nominal em **3 · Revisar › Medidas › Projeto**. Confirme com Enter ou ao sair do campo. O Δ calcula as-built menos projeto quando os valores são comparáveis e aparece também nas exportações.
+- **Desenhos.** A elevação frontal mantém as cotas principais e os identificadores P1/P2 no desenho. A legenda reúne as cotas por posição, os pontos elétricos e o rodapé. Em parede sobreposta sem cavidade, o PDF usa a elevação e o perfil lateral.
+- **Síntese executiva assistida.** Use **Atualizar síntese executiva (IA)** na aba Medidas ou no diagnóstico. Alterações relevantes nas cotas invalidam a síntese anterior. O diagnóstico calculado pelo Asbuildo fica disponível durante a atualização.
+- **Exportação avançada.** **Baixar pacote do levantamento (ZIP)** reúne relatório legível, CSV, DXF R12, CAD/BIM texto e JSON, lista de corte, fichas de instalação e a conferência do levantamento. **Baixar formato selecionado** salva a opção do menu. O relatório ilustrado em PDF tem sua própria ação.
+- Android `arm64-v8a`, `versionCode 20112`. Os testes de regressão do Painel TV Suíte cobrem os estados exportados, a edição da cota nominal, a atualização da síntese e o ZIP pela ponte Android simulada no Chromium. A conferência do instalador em aparelho físico fica a cargo da validação de campo.
 
 ---
 
