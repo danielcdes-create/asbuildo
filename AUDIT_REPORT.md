@@ -1,480 +1,406 @@
-# Relatório de Auditoria Forense & Verificação End-to-End — Asbuildo (`v2.1.1` ➔ `v2.1.2`)
+# Auditoria técnica do Asbuildo
 
-**Data da Auditoria:** 2026-11-22  
-**Escopo:** Repositório completo (`crates/asbuildo-core`, `asbuildo-server`, `src-tauri` Windows/Android, SPA/PWA `js/` + `index.html` + `sw.js`, scripts Node/Python/PowerShell, Docker/CI e documentação normativa).  
-**Histórico de Fases:** Fase 1 (*read-only*, diagnóstico forense de 30 achados `AUD-01`..`AUD-30`) concluída e seguida pela Fase 2 (remediação integral das Ondas 1 a 5 — ver [Seção 5](#5-registro-de-remediação-e-verificação-pós-correção-fase-2)).
+## 1. Resumo Executivo
 
----
+**Base auditada em 29/11/2026.** Asbuildo 2.1.12, branch `master`, commit `ed806e3`. Foram identificados **26 achados, sendo 12 HIGH e 14 MEDIUM**. Cinco HIGH são bloqueadores propostos para a próxima publicação. As falhas mais urgentes estão na transferência de fotos, no relatório dimensional, no backup da biblioteca e na exclusão de cômodos.
 
-## 1. Veredito Executivo
+**Top 5 riscos imediatos**
 
-- **Veredito Pós-Remediação (Fase 2 concluída — Ondas 1 a 5):** **Com ressalvas** *(todos os **30 achados `AUD-01`..`AUD-30`** — `8 BLOCKER`, `11 HIGH`, `7 MEDIUM`, `4 LOW` — foram remediados e verificados com `exit 0` em todas as suítes automatizadas locais; permanecem com ressalva exclusivamente os alvos físicos/externos marcados como `[NÃO VERIFICADO EM RUNTIME]`: rádio físico Mileseey D9 Pro, dispositivo físico Android/APK assinado em campo, cluster MongoDB Atlas remoto com `ClientSession` real e API paga xAI em produção).*
-- **Veredito Original de Baseline (Fase 1 *read-only*):** **Não** *(exigia remediação imediata de **8 achados `BLOCKER`** antes de uso seguro em produção/campo — preservado abaixo como registro forense integral).*
+1. **AUD-01 · Envio inesperado de fotos.** Com “Incluir fotos” desmarcado, o transporte de imagens cotadas ainda manda o arquivo ao servidor configurado. A sincronização em segundo plano também alcança esse caminho. `js/app/adapters/networkAdapter.js:372`.
+2. **AUD-02 · Revogação ignorada.** Depois de uma falha de rede, a fila pode reenviar a foto mesmo que o usuário já a tenha excluído dos próximos envios. `js/app/adapters/measurementPhotoTransfer.js:139`.
+3. **AUD-03 · Medida conservadora inflada.** Na grade de 10 mm, um vão medido em 997 mm aparece como 1.000 mm na tabela e nas três leituras do anexo metrológico. `js/domain/export.js:2150`.
+4. **AUD-04 · Backup incompleto com confirmação de sucesso.** Um cômodo ilegível pode ficar de fora, ou as últimas medidas podem ser substituídas pela versão antiga. O app registra a data como a de um backup completo. `js/app/controllers/libraryController.js:602`.
+5. **AUD-05 · Exclusão fora do cômodo escolhido.** Para IDs válidos com prefixo comum separado por ponto, excluir o primeiro alcança os arquivos de geração fotográfica do segundo. `asbuildo-server/src/services/photo_jobs.rs:708`.
 
-Embora o núcleo matemático/geométrico da SPA (`js/domain/*`) e o precache imutável do PWA apresentem maturidade elevada (94,0% de cobertura de linhas em `js/domain`, `clippy -D warnings` limpo e E2E básico em `rust-server-e2e.test.js` passando), a auditoria forense ponta a ponta provou que o estado atual (`HEAD` `v2.1.1`) contém **bloqueadores de CI/build, vulnerabilidades críticas de segurança/privacidade na camada nativa Tauri v2, ausência total de transações ACID no backend Rust MongoDB (`MongoStore`) e fluxos principais quebrados em runtime** (impressão de relatório ilustrado bloqueada por CSP, jobs Imagine de fotos de medição > 750 KB rejeitados e corrupção/travamento de frames BLE na trena D9 Pro).
+**Árvore limpa e fluxos percorridos**
 
-### 1.1 Mapeamento Real da Arquitetura
-- **Frontend SPA / PWA (`index.html`, `css/styles.css`, `sw.js`, `sw-precache.js`, `js/`):**
-  - Entry point `js/app.js` compondo `js/app/createAppContext.js`, 10 `adapters/`, 12 `controllers/`, 13 módulos `shell/`, 32 views `js/ui/` e 97 módulos puros em `js/domain/` (`SESSION_SCHEMA_VERSION = 10`).
-- **Workspace Rust Principal (`Cargo.toml`):**
-  - `crates/asbuildo-core`: domínio compartilhado Rust (`session`, `media`, `geometry`, `ai`, `tuya_ble`, `local_store`, `ota`).
-  - `asbuildo-server`: servidor HTTP de produção (`axum 0.7`, `tokio`, `mongodb 3.1`, `reqwest` `rustls-tls`) servindo estáticos PWA, Sync D-S5 (`/api/sync/*`), proxy xAI Grok/Imagine (`/api/ai/*`) e artefatos OTA (`/api/apk/info`, `/apk`, `/api/exe/info`, `/exe`).
-- **Camada Nativa Desktop & Mobile (`src-tauri/`, workspace Cargo isolado fora do `Cargo.toml` raiz):**
-  - Windows (`.exe`): Tauri v2 + WebView2 + `winrt_ble.rs` (`windows 0.58`) + `http_bridge.rs` (`reqwest`) + `NativeLocalStore`.
-  - Android (`.apk`, `compileSdk = 36`): Tauri v2 + `MainActivity.kt` + `AsbuildoAndroidBridge.kt` (`@JavascriptInterface` `__ASBUILDO_ANDROID__` para BLE GATT, OTA `PackageInstaller`/`ACTION_VIEW`, `PrintManager` e `Downloads`).
-- **Servidor Legado / Scripts de Referência (`scripts/`):**
-  - `scripts/dev-server.mjs`, `scripts/mongo-store.mjs`, `scripts/mongo-documents.mjs`, `scripts/ensure-mongo.mjs` (`MONGO_SCHEMA_REVISION = 7`), `scripts/audit-mongo.mjs`, `scripts/measurement-photo-jobs.mjs`, além dos utilitários Python (`build-vps-package.py`, `proxy_to_vps.py`, `gen-guia-campo-pdf.py`) e PowerShell (`build-android.ps1`, `build-windows.ps1`).
-- **Infraestrutura & CI (`.github/workflows/ci.yml`, `Dockerfile`, `docker-compose.yml`):**
-  - Container `alpine:3.20` com binário estático `x86_64-unknown-linux-musl`, `network_mode: "host"`, `mem_limit: 192m`, exposto via `tailscale serve` (`:443` ➔ `127.0.0.1:5173`).
+| Camada | Fontes e fronteiras examinadas |
+| --- | --- |
+| PWA e interface | `index.html`, `css/`, `js/app.js`, `js/ui/`, `js/app/{shell,controllers,adapters}/`, `manifest.webmanifest` e `sw.js`. Coleta → persistência → revisão → exportação. Opções de mídia → fila offline → requisição. Instalação e troca de versão da PWA. |
+| Domínio e dados locais | `js/domain/` e `crates/asbuildo-core/src/`. Medidas, unidades, geometria, mesclagem, hidratação, biblioteca, recuperação e armazenamento de mídia. |
+| Backend e banco | `asbuildo-server/src/{routes,services}/`, stores de disco/Mongo, modelo BSON, autorização e configuração. Sessão → revisão → mídia → resposta. Exclusão → marca persistente → limpeza. Job de imagem → diário → resultado. Comparação com os caminhos Node de desenvolvimento em `scripts/`. |
+| Aplicativos nativos | `src-tauri/src/`, capabilities, configuração Tauri e implementações Kotlin do projeto em `src-tauri/gen/android/app/src/main/`. WebView → ponte HTTP, armazenamento, exportação, GATT e verificação de atualização. Seleção do equipamento em `tools/tuya-recon/`. |
+| Operação e contratos | `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, scripts de staging, empacotamento, assinatura e inicialização. Confronto com README, documentação técnica e testes em `test/` e `asbuildo-server/tests/`. |
 
-### 1.2 Resumo Objetivo de Build, Análise Estática e Testes Executados
+**Evidência e limites.** O inventário precedeu a leitura dos fluxos. A auditoria usou código autoral, configurações, testes como especificação e documentação. As exclusões solicitadas, os caminhos ignorados pelo Git, os binários e os arquivos gerados ficaram fora da leitura de conteúdo. Para AUD-03, AUD-04 e AUD-07 foram executadas funções do projeto em Node. HTML, JSON e armazenamento ficaram apenas em RAM. No caso do backup, os adaptadores simularam uma falha de gravação e uma leitura nula. Os demais cenários decorrem das ramificações e operações de E/S citadas. A auditoria não mediu incidência em produção, desempenho em aparelho nem estado real do Atlas, das chaves de assinatura ou da CI. Os comandos da seção 4 são para a Fase 2.
 
-| Suíte / Comando Executado | Status | Resultado Objetivo / Evidência |
-| :--- | :---: | :--- |
-| `cargo fmt --all -- --check` | **PASS** | `exit 0` (`crates/asbuildo-core` + `asbuildo-server`). |
-| `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | `exit 0` (0 warnings). |
-| `cargo test --workspace` | **PASS** | `exit 0` — `asbuildo-core`: 14 pass; `asbuildo-server` lib: 8 pass; `http_contracts`: 4 pass; 0 doc-tests. |
-| `cargo fmt` + `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` | **PASS** | `exit 0` localmente, porém **excluído do workspace raiz e do CI**. |
-| `cargo test --manifest-path src-tauri/Cargo.toml` | **PASS (0 testes)** | `exit 0`, porém **0 testes existentes** em `src-tauri/` (`ble_engine`, `http_bridge`, `winrt_ble`). |
-| `npm run pwa:check` | **PASS** | `exit 0` — manifesto `08edb0de0db7f637` íntegro (224 assets). |
-| `npm run lint` / `npm run format:check` | **PASS** | `exit 0` (ESLint 0 warnings; Prettier 100% conforme). |
-| `npm audit --audit-level=moderate` | **PASS** | `exit 0` (0 vulnerabilidades reportadas). |
-| `python -m py_compile scripts/*.py` | **PASS** | `exit 0` nos 3 scripts Python (sem testes unitários). |
-| `npm run typecheck` (`tsc -p jsconfig.check.json`) | **PASS (parcial)** | `exit 0` em apenas 26 arquivos; **31 de 57 arquivos com `// @ts-check` estão excluídos**, e `tsc --strict` nos 57 arquivos falha com **20 erros TS** (`AUD-21`). |
-| `npm run audit` (`scripts/mega-audit.mjs`) | **PASS** | `exit 0` (`FAIL=0 WARN=0 INFO=2`, 587 steps / 528 medidas). |
-| `npm run review` (`scripts/final-review.mjs`) | **PASS** | `exit 0` (`FAIL=0 WARN=0 OK=71`). |
-| **`npm run probe` (`scripts/exhaustive-probe.mjs`)** | **FAIL (`exit 1`)** | Falha em `"app wiring size sane"`: `wiring=805243;shell=74520` (limite `< 800000` em `scripts/exhaustive-probe.mjs:184`) — **`AUD-01`**. |
-| **`npm run coverage` (`scripts/coverage-gate.mjs`, 165 arquivos não-Playwright)** | **FAIL (`exit 1`)** | Cobertura agregada `94% Lines / 81.22% Branches / 97.59% Funcs` (`1842 pass / 1 fail`), mas falha (`c8-exit:1`) em `test/residual-gallery-i18n.test.js:279` (`aria-label sem data-i18n` em `index.html:3110`) — **`AUD-01`**. |
-| **Suíte Playwright E2E (61 arquivos + `coverage-gate.test.js`, 263 testes)** | **FAIL (`exit 1`)** | `261 pass / 2 fail`: (1) falha determinística em `test/recovery-operations-2026-10-06.test.js:474` (`SyntaxError: Unexpected token '<'` ao importar `tauriNativeBridge.js` via `pwa.js:1`, **`AUD-01`**); (2) timeout flaky sob carga paralela em `test/adversarial-audit-browser.test.js:111` (**PASS** isolado em `25,3s`, **`AUD-28`**). |
+**Controles considerados na classificação.** O worker verifica a integridade dos arquivos antes de aceitar uma nova PWA e exclui rotas de API e OTA da interceptação (`sw.js:32`, `sw.js:193`). A ponte nativa restringe origem e redirecionamento (`src-tauri/src/http_bridge.rs:100`, `src-tauri/src/http_bridge.rs:157`). A rota de sync passa pela autorização antes do PUT de mídia (`asbuildo-server/src/routes/sync.rs:320`). Esses controles delimitam os achados de privacidade ao fluxo normal de um aparelho autorizado. O gate de dependências da CI está em `.github/workflows/ci.yml:170`. Sem inspecionar as versões resolvidas, não foi atribuída vulnerabilidade a uma dependência específica.
 
-### 1.3 Áreas Críticas Sem Cobertura e Limites de Verificação em Runtime
-- **`MongoStore` em Rust (`asbuildo-server/src/db.rs` + `mongo_docs.rs` = 2.195 linhas):** **0% de cobertura funcional automatizada** (o único teste em `http_contracts.rs:269` testa conexão recusada `503`; `test/mongo-store.test.js` exercita apenas o legado Node `scripts/mongo-store.mjs`). Comportamento contra cluster real Atlas em produção: `[NÃO VERIFICADO EM RUNTIME]`.
-- **Rádio físico BLE Mileseey D9 Pro (`winrt_ble.rs` / `AsbuildoAndroidBridge.kt`) e WebView real Android One UI (`Galaxy S23 Ultra`):** auditados estaticamente no código Rust/Kotlin e protocolos GATT, mas sem hardware físico conectado nesta sessão (`[NÃO VERIFICADO EM RUNTIME]`).
-- **API externa paga xAI (`api.x.ai` Grok 4.7 / Imagine 2.0) e malha Tailscale da VPS (`198.199.65.103`):** verificados via mocks HTTP locais em `http_contracts.rs` e `rust-server-e2e.test.js`; chamadas externas reais não executadas (`[NÃO VERIFICADO EM RUNTIME]`).
+## 2. Tabela Resumo de Achados
 
----
+| ID | Severidade | Pilar | Arquivo:Linha | Resumo |
+| --- | --- | --- | --- | --- |
+| AUD-01 | HIGH | 4 · Segurança | `js/app/adapters/networkAdapter.js:372` | Fotos cotadas sobem com “Incluir fotos” desmarcado |
+| AUD-02 | HIGH | 4 · Segurança | `js/app/adapters/measurementPhotoTransfer.js:139` | Reenvio pendente ignora exclusão individual da foto |
+| AUD-03 | HIGH | 3 · Contratos | `js/domain/export.js:2150` | Relatório publica vão de 997 mm como 1.000 mm |
+| AUD-04 | HIGH | 2 · Integridade | `js/app/controllers/libraryController.js:602` | Backup de todos os ambientes pode omitir um cômodo ou seu rascunho |
+| AUD-05 | HIGH | 2 · Integridade | `asbuildo-server/src/services/photo_jobs.rs:708` | Exclusão de um cômodo alcança arquivos de jobs de outro |
+| AUD-06 | HIGH | 2 · Integridade | `asbuildo-server/src/db.rs:377` | MongoDB standalone aceita exclusão parcialmente confirmada |
+| AUD-07 | HIGH | 2 · Integridade | `js/domain/sessionMerge.js:599` | Zona de planejamento e caimento excluídos reaparecem ao salvar |
+| AUD-08 | HIGH | 4 · Segurança | `crates/asbuildo-core/src/local_store.rs:340` | Limpeza total nativa confirma sucesso com dados privados restantes |
+| AUD-09 | HIGH | 5 · UX | `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:933` | Backup no Android 8 e 9 fica no cache apesar do destino informado |
+| AUD-10 | HIGH | 4 · Operação | `scripts/build-android.ps1:67` | Estação nova gera um APK de atualização com certificado diferente |
+| AUD-11 | HIGH | 2 · Integridade | `crates/asbuildo-core/src/local_store.rs:237` | KV nativo ilegível é tratado como mapa vazio antes de sobrescrever |
+| AUD-12 | HIGH | 3 · Contratos | `js/app/controllers/libraryController.js:1212` | Segundo aparelho continua editando um cômodo excluído remotamente |
+| AUD-13 | MEDIUM | 1 · Concorrência | `asbuildo-server/src/db.rs:863` | GET com fotos no MongoDB combina duas revisões |
+| AUD-14 | MEDIUM | 1 · Idempotência | `asbuildo-server/src/db.rs:69` | Resposta de commit perdida pode virar conflito com a própria gravação |
+| AUD-15 | MEDIUM | 1 · Idempotência | `asbuildo-server/src/services/photo_jobs.rs:633` | Interrupção deixa job fotográfico impossível de retomar pelo mesmo ID |
+| AUD-16 | MEDIUM | 2 · Dados | `asbuildo-server/src/disk_store.rs:865` | Erro ao ler catálogo em disco é convertido em catálogo vazio |
+| AUD-17 | MEDIUM | 4 · Operação | `scripts/dev-server.mjs:1731` | Backend Node confirma escritas em disco após falha do Mongo configurado |
+| AUD-18 | MEDIUM | 4 · Operação | `asbuildo-server/src/store.rs:155` | Health do armazenamento em disco sempre retorna saudável |
+| AUD-19 | MEDIUM | 4 · CI/Docker | `Dockerfile:77` | Healthcheck embutido consulta 5173 mesmo se o contêiner usar outra porta |
+| AUD-20 | MEDIUM | 4 · Release | `scripts/build-windows.ps1:31` | Manifesto do Windows pode atribuir o EXE ao commit errado |
+| AUD-21 | MEDIUM | 4 · Release | `scripts/build-vps-package.py:99` | Pacote VPS aceita um servidor musl de outra versão |
+| AUD-22 | MEDIUM | 3 · Contratos | `asbuildo-server/src/db.rs:639` | Auditor Rust aceita índice comum onde a aplicação exige unicidade |
+| AUD-23 | MEDIUM | 3 · Build | `scripts/stage-tauri-dist.mjs:102` | Staging nativo remove módulos válidos após falha parcial de cópia |
+| AUD-24 | MEDIUM | 1 · Desempenho | `asbuildo-server/src/services/photo_jobs.rs:561` | Criação de job fotográfico relê todo o histórico sob um bloqueio global |
+| AUD-25 | MEDIUM | 1 · Resiliência | `asbuildo-server/src/main.rs:279` | Inicialização HTTP depende de subprocesso Tailscale sem prazo |
+| AUD-26 | MEDIUM | 3 · Contratos | `tools/tuya-recon/_fetch_cloud_keys.py:67` | Assistente Tuya pode configurar a trena errada mesmo com UUID esperado |
 
-## 2. Tabela de Achados Priorizados
+## 3. Detalhamento Técnico dos Achados
 
-| ID | Severidade | Pilar | Resumo Executivo do Achado | Local Principal |
-| :--- | :---: | :---: | :--- | :--- |
-| **AUD-01** | `BLOCKER` | 1 | Três gates obrigatórios de CI quebrados (`npm run probe`, `npm run coverage` e `npm test` Playwright `OP02`) | `scripts/exhaustive-probe.mjs:184`, `index.html:3110`, `js/app/shell/pwa.js:1` |
-| **AUD-02** | `BLOCKER` | 4 | SSRF, bypass de CSP/host-prefix e exfiltração incondicional do `sync_token` para hosts HTTPS externos no bridge HTTP Tauri | `src-tauri/src/http_bridge.rs:96-112, 143-147, 405-409` |
-| **AUD-03** | `BLOCKER` | 4 | Path traversal na gravação de APK OTA, bypass de SHA-256 vazio, ausência de validação de certificado (`signer_sha256`)/downgrade e TOCTOU | `src-tauri/src/http_bridge.rs:429-442`, `crates/asbuildo-core/src/ota.rs:66-79, 128-142` |
-| **AUD-04** | `BLOCKER` | 4 / 5 | "Limpar todos os dados locais" no Tauri não apaga fotos nativas (16 MiB), `sync-bases` nem `native_config.json`, ressuscitando dados e chaves BLE | `js/domain/privacy.js:221-250`, `js/app/adapters/tauriNativeBridge.js:269-282, 604-619`, `crates/asbuildo-core/src/local_store.rs:197-207` |
-| **AUD-05** | `BLOCKER` | 3 | `MongoStore` Rust opera sem transações ACID, sobrescreve validadores estritos DDL v7 no boot via `collMod` e grava campos BSON incompatíveis com DDL v7 | `asbuildo-server/src/db.rs:128-196, 501-854`, `asbuildo-server/src/mongo_docs.rs:897-1028`, `crates/asbuildo-core/src/session.rs:1249-1252` |
-| **AUD-06** | `BLOCKER` | 2 / 5 | Impressão/PDF do Relatório Ilustrado bloqueada por CSP (`script-src 'self'`) tanto no Browser/PWA quanto na janela nativa Windows Tauri | `js/domain/export.js:2218, 2236`, `js/app/shell/reviewUi.js:527, 625`, `src-tauri/src/lib.rs:363-378` |
-| **AUD-07** | `BLOCKER` | 2 / 3 | Jobs Imagine de fotos de medição rejeitam qualquer foto > 750 KB (`MAX_SAFE_IMAGE_BYTES` vs 16 MiB) e IDs legítimos com `:` ou `.` | `asbuildo-server/src/services/photo_jobs.rs:39-43, 500`, `asbuildo-server/src/services/xai.rs:528`, `asbuildo-server/src/routes/ai.rs:380` |
-| **AUD-08** | `BLOCKER` | 2 / 4 | Reordenação multi-thread de chunks GATT (20 B), intercalação/perda de fragmentos na escrita e reconexão sem handshake quebram o BLE nativo D9 Pro | `src-tauri/src/ble_engine.rs:213-220, 236-242, 383, 427`, `AsbuildoAndroidBridge.kt:446-474, 487-492`, `js/app/adapters/tauriNativeBridge.js:531` |
-| **AUD-09** | `HIGH` | 3 | `PUT /api/sync/sessions/:id` omite `measurementMediaAvailability` na resposta e marca assets mesclados de outros aparelhos como `"pending"` | `asbuildo-server/src/routes/sync.rs:283-291`, `asbuildo-server/src/db.rs:553-574`, `scripts/dev-server.mjs:1262-1267` |
-| **AUD-10** | `HIGH` | 5 | `confirmDialog` assíncrono chamado sem `await` (`Promise` sempre truthy) executa reindexação e consentimento IA imediatamente | `js/app/controllers/libraryController.js:295`, `js/app/controllers/privacyAiController.js:116` |
-| **AUD-11** | `HIGH` | 4 / 5 | Bloquear a tela ou trocar de aba corrompe medida com dispersão aceita (`spreadAccepted: true` ➔ `'recollect'`) e perde rascunho de notas | `js/app/controllers/guideMeasuresController.js:406-422`, `js/app/shell/domShell.js:1204-1207, 1233-1236` |
-| **AUD-12** | `HIGH` | 2 / 4 | Split-brain do `sync_token` no Tauri quebra `/api/ai/*` (403/401) e credenciais BLE; rota `/api/sync/tuya-ble-credentials` viola contrato loopback-only | `js/app/shell/domShell.js:1105`, `js/app/controllers/privacyAiController.js:193`, `asbuildo-server/src/routes/sync.rs:344-390` |
-| **AUD-13** | `HIGH` | 4 / 6 | Leitura integral em RAM nas rotas OTA não autenticadas gera risco de OOM (`mem_limit: 192m`); atualização OTA Windows `.exe` consulta `/api/apk/info` e não instala | `asbuildo-server/src/routes/ota.rs:77-85, 101-253`, `src-tauri/src/http_bridge.rs:254`, `js/app/shell/domShell.js:1071-1080` |
-| **AUD-14** | `HIGH` | 3 / 4 | Pontos fotográficos com coordenadas negativas bloqueiam sync no DDL v7; bug de sinal em `units.js` reduz `"-1.250"` mm em 1000× (`-1.2` mm) | `js/domain/surveyPoints.js:30, 68`, `scripts/ensure-mongo.mjs:208-210`, `js/domain/units.js:139` |
-| **AUD-15** | `HIGH` | 5 | Exportações fire-and-forget no Tauri acusam sucesso e gravam `lastBackupAt` ao cancelar diálogo; `<a download>` não funciona no WebView Android | `js/app/adapters/fileAdapter.js:73-75, 112-115`, `js/app/adapters/measurementPhotoExportAdapter.js:22-24`, `js/app/shell/libraryUi.js:630-642` |
-| **AUD-16** | `HIGH` | 3 / 4 | Corridas FIFO no `NativeLocalStore`, `localStorage` antigo vencendo `kv_store.json`, falhas engolidas e prefixo morto `"asbuildo_session_v1:"` | `js/app/adapters/tauriNativeBridge.js:224-283`, `crates/asbuildo-core/src/local_store.rs:156, 175, 261` |
-| **AUD-17** | `HIGH` | 2 / 5 | Filtro `#library-status-filter` inoperante, renomeação na Home não atualiza `roomName` da sessão, erros vão para painel oculto e Revisão ignora falha de `persist()` | `js/app/shell/libraryUi.js:214-220, 800-820, 1018`, `js/app/shell/reviewUi.js:395, 448, 460, 715`, `js/app/shell/domShell.js:1558-1564` |
-| **AUD-18** | `HIGH` | 6 | UID 1000 no Docker vs bind-mounts `root`, fallback silencioso Mongo➔Disco no boot (split-brain) e injeção de opções SSH / processos órfãos em `proxy_to_vps.py` | `Dockerfile:16-20`, `docker-compose.yml:6, 17-20`, `asbuildo-server/src/main.rs:211-214`, `scripts/proxy_to_vps.py:85-145` |
-| **AUD-19** | `HIGH` | 4 / 5 | `@JavascriptInterface` Android sem checagem de origem, `FileProvider` expondo `filesDir`, vazamento/crash em `PrintManager` e permissão `RECORD_AUDIO` inútil | `MainActivity.kt:113`, `AsbuildoAndroidBridge.kt:148-615`, `file_paths.xml:3-5`, `WryActivity.kt:41` |
-| **AUD-20** | `MEDIUM` | 3 / 4 | Query N+1 em `get_session`, `--audit-mongo` stub, lock global `media_upload_gate` durante I/O de rede, corrida em `AiConcurrencyGate` e `RateLimiter` único sob Tailscale | `asbuildo-server/src/db.rs:307-362, 401-416`, `asbuildo-server/src/routes/sync.rs:295, 320`, `asbuildo-server/src/services/photo_jobs.rs:273-290, 534-581` |
-| **AUD-21** | `MEDIUM` | 1 / 6 | `npm run typecheck` ignora 31/57 arquivos `@ts-check` (20 erros ocultos), `src-tauri/` sem CI/testes, senhas em CLI no `build-android.ps1` e gate de versão incompleto | `jsconfig.check.json:4-37`, `.github/workflows/ci.yml:13-172`, `scripts/build-vps-package.py:20-48`, `scripts/build-android.ps1:56-57, 138-140` |
-| **AUD-22** | `MEDIUM` | 6 | Ausência de `TraceLayer`/logs de erro HTTP 4xx-5xx, `/api/health` cego à queda do Mongo e structs `XaiConfig`/`TuyaCredentials` com `Debug`/`Serialize` sem redigir chaves | `asbuildo-server/src/routes/mod.rs:348-411`, `asbuildo-server/src/error.rs:157-212`, `crates/asbuildo-core/src/ai.rs:199-210` |
-| **AUD-23** | `MEDIUM` | 4 / 6 | Hardcode de FQDNs Tailscale, IP público da VPS, cluster Atlas e caminhos locais em código/docs + 10 variáveis de ambiente omitidas do `.env.example` | `crates/asbuildo-core/src/local_store.rs:20`, `index.html:3130`, `.env.example:45-46`, `nota_tecnica_deploy_vps.md:65-75, 334-404` |
-| **AUD-24** | `MEDIUM` | 5 | Modais `<dialog>` fora do guard do botão Voltar, banner de update PWA sob Top-Layer, `AbortSignal` nativo ignorado, leak de `blob:` URLs e persistência por tecla | `js/app/shell/domShell.js:687-714`, `js/app/shell/pwa.js:52-73`, `js/app/adapters/tauriNativeBridge.js:336-358`, `js/app/shell/surveyProjectUi.js:493` |
-| **AUD-25** | `MEDIUM` | 3 / 4 | Falta de teto físico em `parseReadingMm` (`Infinity`), head-of-line blocking na fila offline de sync, skew de relógio em merge e ordenação RFC3339 (`+00:00` vs `Z`) | `js/domain/consensus.js:73-86, 141`, `js/app/controllers/libraryController.js:1092-1103, 1146-1191`, `asbuildo-server/src/db.rs:357-361` |
-| **AUD-26** | `MEDIUM` | 2 | Divergências extensas entre documentação (`README`, `DOCUMENTACAO`, `CONTRATOS-OPERACIONAIS`, `MODELO-DADOS-MONGODB`, `helpView`) e implementação real | `README.md:177-190`, `docs/DOCUMENTACAO.md:3, 122-145, 355, 832`, `docs/MODELO-DADOS-MONGODB.md:5, 46, 119`, `js/ui/helpView.js:33` |
-| **AUD-27** | `LOW` | 2 | Ramificações mortas do modo `'list'` aposentado e seletores DOM órfãos (`#guide-mode-toggle-wrap`, `#scope-strategy-focus`) | `js/app/shell/scopeControls.js:251, 489-504`, `js/app/shell/guideHandlers.js:455, 461`, `js/app/shell/scopeFunnelUi.js:77, 88` |
-| **AUD-28** | `LOW` | 1 | Suíte Playwright sobrescreve 42 PNGs rastreados pelo Git durante execução normal e `adversarial-audit-browser.test.js` sofre timeout sob carga concorrente | `test/adversarial-audit-browser.test.js:111`, `artifacts/*.png`, `ux-*.png` |
-| **AUD-29** | `LOW` | 5 / 6 | Service Worker intercepta `/apk` e `/exe`, precache inclui `README.md`/`LICENSE` de vendor e `stage-tauri-dist.mjs` copia `sw.js` inativo | `sw.js:181-199`, `scripts/build-pwa.mjs:125-127`, `scripts/stage-tauri-dist.mjs:11` |
-| **AUD-30** | `LOW` | 4 / 6 | `WinRtBleConnection` não fecha `_service` nem implementa `Drop`, `ble_engine` fixa fuso UTC-3 e `gen-guia-campo-pdf.py` registra fontes Windows no import | `src-tauri/src/winrt_ble.rs:213-217`, `src-tauri/src/ble_engine.rs:535`, `scripts/gen-guia-campo-pdf.py:35-45` |
+### AUD-01 — Fotos cotadas sobem com “Incluir fotos” desmarcado
 
+- **Localização:** `js/app/adapters/networkAdapter.js:372`. Evidências complementares em `index.html:435`, `js/app/shell/libraryUi.js:1853`, `js/app/shell/domShell.js:1250`, `js/domain/sessionFile.js:143`, `js/app/adapters/measurementPhotoTransfer.js:57`, `asbuildo-server/src/routes/sync.rs:333`, `docs/DOCUMENTACAO.md:518`.
+- **Cenário de Falha (Como quebrar):** 1. Um cômodo contém uma foto cotada disponível no aparelho. 2. O usuário envia o ambiente com a caixa desmarcada, ou o app volta ao primeiro plano com `includePhoto: false`. 3. O adaptador recupera o arquivo local e envia os bytes em um PUT separado antes de enviar o corpo do cômodo.
+- **Causa Raiz:** A opção controla a serialização das imagens embutidas e a query do PUT da sessão. A transferência dos assets cotados é acionada pela presença dos metadados, independentemente da opção.
+- **Impacto:** O servidor de sincronização configurado recebe a imagem de campo mesmo quando a interface oferece envio sem fotos. O efeito demonstrado termina no armazenamento do servidor de sync.
+- **Correção Proposta:** Propagar a decisão de incluir bytes a todos os transportes de mídia. No envio de metadados, preservar referências e aceitar a disponibilidade `pending`. Verificar no adaptador de rede que a operação inteira faz zero PUTs de assets.
 
----
+### AUD-02 — Reenvio pendente ignora exclusão individual da foto
 
-## 3. Detalhamento Técnico por Achado
+- **Localização:** `js/app/adapters/measurementPhotoTransfer.js:139`. Evidências complementares em `js/app/adapters/measurementPhotoTransfer.js:45`, `js/app/adapters/measurementPhotoTransfer.js:61`, `js/app/adapters/measurementPhotoTransfer.js:143`, `js/app/controllers/libraryController.js:1052`, `js/domain/photoManagement.js:63`, `docs/DOCUMENTACAO.md:131`.
+- **Cenário de Falha (Como quebrar):** 1. Um envio autorizado registra a foto no IndexedDB e a rede falha antes da entrega. 2. O usuário mantém a foto no aparelho e a marca para exclusão dos próximos envios. 3. Na reconexão, a fila roda antes do envio atual e transmite a imagem usando a lista antiga.
+- **Causa Raiz:** O diário persiste o conjunto de assets. O retry monta uma sessão contendo apenas ID e assets, sem consultar a sessão atual nem a marca `syncExcluded`. A verificação de exclusão do cômodo inteiro não cobre a exclusão individual.
+- **Impacto:** Uma fotografia que o operador retirou da sincronização ainda pode sair do aparelho. Filtrar o próximo envelope de metadados não desfaz o PUT anterior.
+- **Correção Proposta:** Na retomada, carregar a sessão atual, aplicar `sessionForPhotoSync` e intersectar o resultado com o diário. Retirar pendências revogadas, inclusive derivadas, e adiar o envio se a preferência atual estiver ilegível.
 
-### AUD-01 (`BLOCKER`) — Três gates obrigatórios de CI quebrados (`npm run probe`, `npm run coverage` e `npm test` Playwright `OP02`)
-- **Local:** `scripts/exhaustive-probe.mjs:182-186`, `index.html:3098-3165` (`3110`), `test/residual-gallery-i18n.test.js:279-301`, `js/app/shell/pwa.js:1`, `test/recovery-operations-2026-10-06.test.js:17, 259, 277, 475-493`, `.github/workflows/ci.yml:143, 155, 159`
-- **Sintoma / Evidência:**
-  1. `npm run probe` falha com `exit 1`: `{"name":"app wiring size sane","ok":false,"detail":"wiring=805243;shell=74520"}`.
-  2. `npm run coverage` falha com `[coverage-gate] FAIL (c8-exit:1)` no teste `aria-label do HTML usa data-i18n-attr (I18N-RT residual)` (`AssertionError: aria-label sem data-i18n: Ajuda: Aplicativo nativo e atualização OTA`).
-  3. `npm test` (Playwright) falha deterministicamente em `OP02: update waits for drafts in every tab and reloads all acknowledged tabs` com `page.evaluate: SyntaxError: Unexpected token '<'`.
-- **Causa Raiz:**
-  1. A adição de `js/app/adapters/tauriNativeBridge.js` elevou o tamanho agregado do grafo `js/app/**` para `805.243` bytes, ultrapassando o teto fixo `< 800000` em `scripts/exhaustive-probe.mjs:184`.
-  2. A seção `#settings-native-ota` (`index.html:3098-3165`) foi inserida com `aria-label="Ajuda: Aplicativo nativo e atualização OTA"` (`index.html:3110`) sem `data-i18n` e `data-i18n-attr="aria-label"`.
-  3. `js/app/shell/pwa.js:1` passou a importar `../adapters/tauriNativeBridge.js`; no fixture HTTP sintético `pwaFixture` (`test/recovery-operations-2026-10-06.test.js:258-277`), `/pwa-shell.js` requisita `/adapters/tauriNativeBridge.js`, caindo no fallback `res.end(shell)` que devolve HTML (`<!doctype html>`) com `Content-Type: text/javascript`.
-- **Correção Proposta:**
-  1. Modularizar `tauriNativeBridge.js` (ou ajustar o orçamento documentado em `exhaustive-probe.mjs:184` após remoção de duplicações).
-  2. Adicionar chaves `en-US`/`pt-BR` em `js/domain/i18n.js` e atributos `data-i18n` + `data-i18n-attr="aria-label"` em `#settings-native-ota` (`index.html:3104-3165`), regenerando `sw-precache.js` (`npm run pwa:build`).
-  3. Servir `tauriNativeBridge.js` (ou detectar runtime nativo via helper local sem dependência externa) para que `pwa.js` carregue de forma autônoma em `pwaFixture`.
-- **Critério de Verificação:** Executar `npm run pwa:check`, `npm run probe`, `npm run coverage` e `node --test test/recovery-operations-2026-10-06.test.js` com `exit 0` e `0` falhas.
+### AUD-03 — Relatório publica vão de 997 mm como 1.000 mm
 
-### AUD-02 (`BLOCKER`) — SSRF, bypass de CSP/host-prefix e exfiltração incondicional do `sync_token` no bridge HTTP nativo Tauri
-- **Local:** `src-tauri/src/http_bridge.rs:96-112, 143-147, 403-409`, `crates/asbuildo-core/src/local_store.rs:231-232`, `js/app/adapters/tauriNativeBridge.js:324-358`, `src-tauri/capabilities/default.json:5`, `src-tauri/tauri.conf.json:11, 26`
-- **Sintoma / Evidência:** Qualquer chamada a `asbuildo_http_request` (acessível nas janelas `main` e `report-*` com `withGlobalTauri: true`) pode requisitar qualquer domínio `https://` externo ou qualquer porta loopback local, enviando automaticamente o segredo `ASBUILDO_SYNC_TOKEN` nos cabeçalhos `X-Asbuildo-Sync-Token` e `Authorization: Bearer`.
-- **Causa Raiz:** `NativeHttpBridge::resolve_url` (`http_bridge.rs:97-99`) aceita `trimmed.starts_with("https://")` irrestritamente e usa comparação por prefixo textual (`starts_with("http://127.0.0.1")` e `starts_with("http://localhost")`), permitindo também `http://127.0.0.1.attacker.example` ou `http://localhost@attacker.example` em HTTP puro. Em seguida, `execute()` (`http_bridge.rs:143-147`) e `download_verified_ota_apk()` (`http_bridge.rs:405-409`) anexam o token sem validar se a origem (`scheme + host + port`) coincide com `cfg.server_url`.
-- **Correção Proposta:** Fazer parse estrito com `reqwest::Url::parse` tanto de `cfg.server_url` quanto do alvo; restringir `asbuildo_http_request` e downloads OTA exclusivamente à mesma origem configurada (`scheme`, `host`, `port`) — validando loopback por `IpAddr`/host exato — e jamais anexar `X-Asbuildo-Sync-Token`/`Authorization` fora dessa origem. Restringir `capabilities/default.json` apenas à janela `"main"`.
-- **Critério de Verificação:** Testes unitários em `src-tauri` provando rejeição de URLs externas (`https://evil.example`), `http://127.0.0.1.evil.example`, `http://localhost@evil.example` e portas loopback distintas da configurada, sem envio de credenciais.
+- **Localização:** `js/domain/export.js:2150`. Evidências complementares em `js/domain/export.js:1923`, `js/domain/export.js:2262`, `js/domain/units.js:103`, `js/domain/units.js:120`, `js/domain/units.js:386`, `js/domain/units.js:427`.
+- **Cenário de Falha (Como quebrar):** 1. Selecionar mm e precisão de 10 mm. 2. Registrar 997, 997 e 997 mm para a largura do vão de uma porta. 3. O gerador real de HTML, executado em memória, produziu `1.000 mm` na célula conservadora e `1.000 mm / 1.000 mm / 1.000 mm` no anexo. O mínimo no objeto da sessão continuou em 997 mm.
+- **Causa Raiz:** O relatório passa `preserveSubMm` sem papel geométrico. Com grade de 10 mm, `formatLinear` chama o arredondamento para o múltiplo mais próximo. A mesma chamada é usada para publicar as leituras originais.
+- **Impacto:** Quem consulta a tabela pode especificar uma peça 3 mm maior que o vão observado. O anexo repete o valor arredondado e impede conferir a evidência pelo próprio relatório.
+- **Correção Proposta:** Exibir as leituras e estatísticas observadas sem aplicação da grade. Usar `formatConservativeLinear` para a referência e identificar uma eventual segunda coluna de projeto. Para esse caso, a observação é 997 mm e a quantização conservadora na grade é 990 mm.
 
-### AUD-03 (`BLOCKER`) — Path traversal na gravação de APK OTA, bypass de SHA-256 vazio, ausência de verificação de assinante/downgrade e TOCTOU
-- **Local:** `src-tauri/src/http_bridge.rs:380-452`, `crates/asbuildo-core/src/ota.rs:66-85, 128-142`, `js/app/shell/domShell.js:1132, 1160-1165`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:510-553`
-- **Sintoma / Evidência:**
-  1. Um manifesto OTA com `version_name: "../../files/native_config.json"` (ou `..\\..\\...`) grava bytes fora de `cache/ota/`.
-  2. Um manifesto sem campo `sha256` (ou com hash malformado) passa por `verify_binary_against_manifest` sem erro e exibe `"APK verificado (SHA-256 OK)"`.
-  3. Um APK com `version_code` inferior (downgrade) ou assinado por outra chave (`applicationId` distinto com `REQUEST_INSTALL_PACKAGES`) é aceito e encaminhado ao instalador Android.
-- **Causa Raiz:** `parse_ota_manifest_json` (`ota.rs:66-79`) não restringe caracteres de `version_name` e converte `sha256` ausente/inválido em `""` via `.unwrap_or_default()`, enquanto `verify_binary_against_manifest` (`ota.rs:128, 134`) só valida tamanho/hash quando `size_bytes > 0` e `!manifest.sha256.is_empty()`. Além disso, `download_verified_ota_apk` (`http_bridge.rs:380-430`) reconsulta `/api/apk/info` sem fixar o hash exibido no check (TOCTOU), monta `ota_dir.join(format!("asbuildo-{}.apk", verified.version_name))` sem sanitizar path components, não exige `version_code > current_code`, e `installStagedOtaApk` (`AsbuildoAndroidBridge.kt:511`) não valida `PackageManager.GET_SIGNING_CERTIFICATES` contra `signer_sha256` nem `packageName == activity.packageName`.
-- **Correção Proposta:** Tornar `sha256` (64 hex), `size_bytes > 0` e regex estrita de `version_name` (`^[0-9A-Za-z._-]{1,40}$` sem `..`) obrigatórios em `parse_ota_manifest_json`; exigir `manifest.version_code > current_code`; fixar `(version_code, sha256, signer_sha256)` entre check/stage/install; e verificar `packageArchiveInfo` (`packageName`, `longVersionCode` e SHA-256 do certificado de assinatura) em `AsbuildoAndroidBridge.kt` antes de disparar `ACTION_VIEW`.
-- **Critério de Verificação:** Testes unitários em `asbuildo-core::ota` e `http_bridge` rejeitando `sha256` vazio, `size_bytes == 0`, `version_name` com `../`/`\` e `version_code <= atual`.
+### AUD-04 — Backup de todos os ambientes pode omitir um cômodo ou seu rascunho
 
-### AUD-04 (`BLOCKER`) — "Limpar todos os dados locais" no Tauri não apaga fotos nativas, `sync-bases` nem `native_config.json` e ressuscita dados apagados
-- **Local:** `js/domain/privacy.js:221-250, 261-365`, `js/app/adapters/tauriNativeBridge.js:226-230, 269-282, 604-619`, `js/app/adapters/measurementMediaAdapter.js:140-150, 174-194, 282-285`, `js/app/controllers/libraryController.js:406-428`, `crates/asbuildo-core/src/local_store.rs:197-207`, `src-tauri/src/lib.rs:92, 119, 128`
-- **Sintoma / Evidência:** Ao confirmar `"ASBUILDO"` na Central de Privacidade nos apps nativos Windows/Android, a UI informa limpeza concluída, mas todos os binários de fotos de campo (`AppLocalData/measurement-assets/`), bases de sync (`sync-bases/`) e credenciais (`native_config.json` com `tuya_credentials.local_key`) permanecem intactos no disco e reaparecem automaticamente no app.
-- **Causa Raiz:** `clearAsbuildoStorageKeys` (`privacy.js:233`) executa `store.removeItem(key)` em loop sem chamar `store.clear()`, deixando `asbuildo_storage_clear` (`lib.rs:92`) sem nenhum chamador em todo o código. As chamadas `asbuildo_storage_remove` rodam sem `await` (`tauriNativeBridge.js:273`); `measurementMediaAdapter` limpa apenas IndexedDB, mas seu `getAsset`/`getSyncBase` (`141-150`, `174-194`) faz fallback automático para `asbuildo_media_get_*`; `NativeLocalStore::clear_all_data` (`local_store.rs:197-207`) não remove `native_config.json` (reidratado em `localStorage` por `laser.resolveCredentials()` em `tauriNativeBridge.js:614`); e `asbuildo_media_delete_asset` / `asbuildo_media_delete_session_assets` (`lib.rs:119, 128`) nunca são invocados ao excluir fotos ou cômodos.
-- **Correção Proposta:** Fazer `clearAllAsbuildoData` aguardar explicitamente um comando `asbuildo_privacy_wipe_all` que apague atomicamente `kv_store.json`, `measurement-assets/`, `sync-bases/` e `native_config.json` (incluindo cache OTA/relatórios), propagando falhas em `result.complete = false`; e conectar `asbuildo_media_delete_asset` / `asbuildo_media_delete_session_assets` em `measurementMediaAdapter` e `deleteLibraryEntry`.
-- **Critério de Verificação:** Teste automatizado em Rust (`NativeLocalStore`) + teste de integração de `clearAllAsbuildoData` verificando zero arquivos remanescentes em `AppLocalData` e ausência de ressurreição após novo `bootstrapTauriNativeRuntime()`.
+- **Localização:** `js/app/controllers/libraryController.js:602`. Evidências complementares em `js/app/controllers/libraryController.js:594`, `js/app/controllers/libraryController.js:612`, `js/domain/sessionLibrary.js:633`, `js/app/shell/libraryUi.js:1478`, `docs/DOCUMENTACAO.md:466`.
+- **Cenário de Falha (Como quebrar):** 1. A biblioteca indexa dois ambientes. Um corpo está ilegível, ou a gravação das últimas alterações do ativo falha por falta de espaço. 2. O usuário baixa o backup. 3. Havendo ao menos um ambiente legível, o exportador recebe a lista reduzida ou a versão antiga e a interface atualiza a data do último backup.
+- **Causa Raiz:** No ensaio em memória, o índice tinha dois IDs, o nome ativo era `Atual` e o JSON continha somente `Antigo`. O controlador devolveu `ok: true` e `count: 1`. O controlador descarta o retorno de `saveSessionToLibrary`, pula cada leitura nula e só usa o ativo em memória se a lista inteira ficou vazia. O sucesso do download é usado como indicador de completude.
+- **Impacto:** Uma restauração após perda do aparelho pode recuperar menos cômodos ou medidas antigas. A mensagem só informa a quantidade incluída e o lembrete de backup é dispensado.
+- **Correção Proposta:** Comparar os IDs exportados com o índice e tratar a falha do save inicial. Preservar a versão em memória quando ela for a mais recente. Se o usuário optar por exportação parcial, identificar os cômodos afetados e manter o carimbo de backup completo anterior.
 
-### AUD-05 (`BLOCKER`) — `MongoStore` Rust sem transações ACID, sobrescrita de validadores DDL v7 no boot e incompatibilidade BSON com DDL v7
-- **Local:** `asbuildo-server/src/db.rs:128-196, 501-854, 964-1063`, `asbuildo-server/src/mongo_docs.rs:897-1028`, `asbuildo-server/src/main.rs:206`, `crates/asbuildo-core/src/session.rs:656, 775, 1249-1252`, vs `docs/MODELO-DADOS-MONGODB.md:20, 98, 148` e `scripts/ensure-mongo.mjs:76-79, 85-315`
-- **Sintoma / Evidência:**
-  1. Falhas de rede/validação no meio de `put_session` ou `delete_session` deixam `sessions`, `media`, `mediaChunks`, `projects` e `sessionTombstones` parcialmente gravados com `serverRevision` já incrementado; criação concorrente da mesma sessão gera `E11000` (`503 DATABASE_UNAVAILABLE`) em vez de `409 VERSION_CONFLICT`.
-  2. Em todo boot com `MONGO_URI` (`main.rs:206`), `ensure_mongo_schema()` executa `collMod` substituindo os validadores estritos DDL v7 por validadores simplificados (`sessions.body: { bsonType: "object" }`), fazendo `npm run mongo:audit` acusar `validator_mismatch`.
-  3. Sob o validador estrito DDL v7 (`ensure-mongo.mjs:76-79`), sessões gravadas pelo Rust falham com `DocumentValidationFailure` (`121`) porque `entry_from_session` (`session.rs:1249-1252`) e `normalize_survey_projects` (`session.rs:656`) serializam `startedAt/completedAt/statusUpdatedAt: null` onde o schema exige `bsonType: 'string'`.
-- **Causa Raiz:** `db.rs` nunca inicia `ClientSession` (`start_transaction` com `snapshot`/`majority`), reduzindo `touch_guard` (`db.rs:128-144`) a um `replace_one` avulso sem isolamento; `mongo_docs.rs:897-1028` duplicou apenas um subconjunto raso dos schemas de `ensure-mongo.mjs`; `hydrate_session` (`session.rs:775`) também omitiu `designMm` da normalização `multipleOf: 0.1`; e `MongoStore` possui 0 testes automatizados.
-- **Correção Proposta:** Envolver `put_session`, `delete_session`, `put_catalog`, `put_snapshot`, `delete_snapshot` e `put_measurement_asset` em transações `ClientSession` (`readConcern: snapshot`, `writeConcern: majority`) com `touch_guard` na mesma transação e mapeamento de `E11000` para `409 VERSION_CONFLICT`; alinhar 100% de `collection_validator` em `mongo_docs.rs` ao DDL v7 de `ensure-mongo.mjs`; omitir chaves opcionais `null` em `surveyProjects` e normalizar `designMm` em `session.rs`.
-- **Critério de Verificação:** Suíte de integração Rust contra MongoDB real/efêmero validando rollback transacional, concorrência OCC (`409`), compatibilidade com `scripts/audit-mongo.mjs` (`0 findings`) e roundtrip de `surveyProjects`.
+### AUD-05 — Exclusão de um cômodo alcança arquivos de jobs de outro
 
-### AUD-06 (`BLOCKER`) — Impressão/PDF do Relatório Ilustrado bloqueada por CSP no Browser/PWA e no Windows Tauri
-- **Local:** `js/domain/export.js:2218, 2236`, `js/app/shell/reviewUi.js:527, 604-628`, `asbuildo-server/src/security.rs:20`, `src-tauri/tauri.conf.json:26`, `src-tauri/src/lib.rs:344-383`
-- **Sintoma / Evidência:** Ao clicar em "Relatório ilustrado (imprimir / PDF)" na Revisão (`#panel-review`), a janela/aba abre sem disparar o diálogo de impressão, e clicar no botão `"Imprimir / Salvar como PDF"` não produz nenhum efeito no PWA nem no `.exe` Windows.
-- **Causa Raiz:** `buildIllustratedReportHtml` (`export.js:2218, 2236`) injeta `onclick="window.print()"` inline e `<script>window.addEventListener('load', ...)</script>` inline. No Browser/PWA, `window.open('', '_blank')` + `win.document.write(html)` (`reviewUi.js:527, 625`) herda a CSP do documento pai (`script-src 'self'` em `security.rs:20`), bloqueando scripts e handlers inline. No Windows Tauri (`lib.rs:363-378`), `asbuildo_open_report_window` carrega `WebviewUrl::App("index.html")` sob CSP `script-src 'self'` (`tauri.conf.json:26`), sobrescreve o DOM via `initialization_script` (competindo com `js/app.js`) e nunca chama `WebviewWindow::print()`.
-- **Correção Proposta:** Remover `onclick` e `<script>` inline de `buildIllustratedReportHtml`; no Browser/PWA, anexar listener externo via referência `win` (`win.document.querySelector('button.no-print')?.addEventListener('click', () => win.print())` + `win.print()` após load) ou carregar script externo `same-origin`; no Windows Tauri, servir o HTML estático do relatório sem carregar `js/app.js` e acionar `window.print()` via API nativa `WebviewWindow::print()` + comando IPC dedicado, checando `{ ok }` em `reviewUi.js:605`.
-- **Critério de Verificação:** Teste Playwright E2E verificando zero violações de CSP (`securitypolicyviolation`) ao abrir o relatório ilustrado e disparo efetivo de `window.print` automático e via clique no botão.
+- **Localização:** `asbuildo-server/src/services/photo_jobs.rs:708`. Evidências complementares em `crates/asbuildo-core/src/session.rs:21`, `asbuildo-server/src/services/photo_jobs.rs:198`, `asbuildo-server/src/routes/sync.rs:255`, `asbuildo-server/src/services/photo_jobs.rs:660`, `asbuildo-server/src/services/photo_jobs.rs:705`.
+- **Cenário de Falha (Como quebrar):** 1. Dois cômodos com IDs válidos têm jobs distintos. O ID de um é formado pelo ID do outro seguido de ponto e sufixo. 2. A exclusão normal do cômodo de ID mais curto aciona a limpeza. 3. Os arquivos de ambos satisfazem o mesmo teste de prefixo.
+- **Causa Raiz:** O diretório é compartilhado entre sessões. O ponto separa ID e nome do job no arquivo, mas também é permitido dentro do ID. A limpeza decide a propriedade pelo início do nome.
+- **Impacto:** Fontes, resultados e registros locais de geração do segundo cômodo podem sumir. Com registro `ready` no MongoDB, o resultado pode continuar listado e falhar na leitura do arquivo. O problema atinge esses jobs, não todas as fotos do cômodo.
+- **Correção Proposta:** Separar arquivos em diretórios identificados inequivocamente pela sessão. Para o acervo legado, usar os metadados do registro para atribuir cada arquivo antes de qualquer remoção. Validar que excluir um cômodo preserva o resultado consultável do outro.
 
-### AUD-07 (`BLOCKER`) — Jobs Imagine de fotos de medição rejeitam qualquer foto > 750 KB e IDs válidos com `:` ou `.`
-- **Local:** `asbuildo-server/src/routes/ai.rs:377-383`, `asbuildo-server/src/services/photo_jobs.rs:39-43, 477-502`, `asbuildo-server/src/services/xai.rs:516, 528`, `scripts/measurement-photo-jobs.mjs:282`, vs `crates/asbuildo-core/src/media.rs:11-12, 397`
-- **Sintoma / Evidência:** Qualquer foto de medição de câmera real (> 750 KB, até o limite contratado de 16 MiB) enviada para geração de croqui técnico (`POST /api/ai/measurement-photo-jobs`) falha com `400 Imagem de origem inválida.` ou `413 BODY_TOO_LARGE` (> 5 MiB); além disso, `photoId`/`sourceAssetId` contendo `:` ou `.` falham com `400 Identidade do job inválida.`.
-- **Causa Raiz:** Apesar do próprio doc-comment em `xai.rs:516` declarar suporte a fotos de até 16 MiB (`MAX_MEASUREMENT_IMAGE_BYTES`), `routes/ai.rs:380` usa `state.ai_body_max_bytes` (`5 MiB`), enquanto `photo_jobs.rs:500`, `xai.rs:528` (`require_safe_image`) e `scripts/measurement-photo-jobs.mjs:282` validam a imagem contra `MAX_SAFE_IMAGE_BYTES` (`750_000` bytes, teto das fotos amplas de escopo). Adicionalmente, `is_safe_job_id` (`photo_jobs.rs:41`) aplica `^[A-Za-z0-9_-]{6,80}$` a `photoId` e `sourceAssetId` em vez de `is_photo_id` (`^[A-Za-z0-9._:-]{1,160}$`).
-- **Correção Proposta:** Elevar o limite do body de `POST /api/ai/measurement-photo-jobs` para `ASSET_UPLOAD_MAX_BYTES` (~22,5 MiB JSON), validar `sourceDataUrl` em `photo_jobs.rs`, `xai.rs:clarify_measurement_photo_to_line_drawing` e `scripts/measurement-photo-jobs.mjs` com `MAX_MEASUREMENT_IMAGE_BYTES` (`16 MiB`) + `MAX_MEASUREMENT_PIXELS`, e validar `photoId`/`sourceAssetId` com `is_photo_id`.
-- **Critério de Verificação:** Teste de contrato HTTP em `asbuildo-server/tests/http_contracts.rs` criando e concluindo um job Imagine com imagem > 1,5 MiB e `photoId` contendo `:` e `.`.
+### AUD-06 — MongoDB standalone aceita exclusão parcialmente confirmada
 
-### AUD-08 (`BLOCKER`) — Reordenação multi-thread de chunks GATT, perda/intercalação na escrita e reconexão sem handshake quebram o BLE nativo D9 Pro
-- **Local:** `src-tauri/src/ble_engine.rs:213-220, 236-242, 383-387, 427-436`, `js/app/adapters/tauriNativeBridge.js:530-533, 589-599`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:269-335, 411, 443-474, 487-492`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/MainActivity.kt:118` `[NÃO VERIFICADO EM RUNTIME COM HARDWARE D9 PRO]`
-- **Sintoma / Evidência:** Falhas intermitentes ou permanentes no pareamento (`DEVICE_INFO`/`PAIR`), leituras laser descartadas, fila GATT Android travada sob ocupação de rádio e impossibilidade de reconectar à trena após desconexão/rotação no Android até matar o processo do app.
-- **Causa Raiz:**
-  1. **Recepção fora de ordem:** `WinRtBleConnection` (`ble_engine.rs:239`) faz `tauri::async_runtime::spawn` por pacote de 20 B e `tauriNativeBridge.js:531` dispara `tauriInvoke('asbuildo_ble_feed_raw_notify')` sem fila no runtime `rt-multi-thread`; chunks consecutivos adquirem `self.inner.lock()` fora de ordem e abortam `GattReassembler::feed` (`tuya_ble.rs:401-403`).
-  2. **Escrita intercalada / perdida:** `send_frame_raw` e `send_request` (`ble_engine.rs:383, 427`) liberam `self.inner` antes de iterar `write_fragment` sem mutex de escrita (intercalando ACKs de `Time1Req`/`ReceiveDp` com `PAIR`/`DPS`); em `AsbuildoAndroidBridge.kt:446, 471-473`, `writeQueue.pollFirst()` remove o fragmento antes de `gatt.writeCharacteristic` e o perde se `dispatched == false`.
-  3. **Reconexão sem handshake:** `cleanupGatt` (`AsbuildoAndroidBridge.kt:489-490`) invoca `disconnect()` + `close()` síncronos, suprimindo `STATE_DISCONNECTED`; `NativeBleEngine` mantém `handshake_complete == true` e `ble_engine.rs:216-218` retorna cedo sem renegociar `session_key` com a nova conexão GATT. Além disso, `activeGatt` só é atribuído em `onServicesDiscovered` (`line 322`), vazando o cliente GATT se cancelado antes.
-- **Correção Proposta:** Usar canal FIFO `mpsc::unbounded_channel` para entrega estritamente ordenada de notificações 20 B ao `NativeBleEngine` (e fila sequencial em `tauriNativeBridge.js`); adicionar `write_lock: AsyncMutex<()>` em torno do envio completo de todos os fragmentos de um frame; usar `peekFirst()` + remoção só após `dispatched == true` com timeout de escrita em `AsbuildoAndroidBridge.kt`; atribuir `activeGatt` imediatamente em `connectGatt`, emitir `ble-disconnected` explícito em `cleanupGatt` e forçar novo handshake em `asbuildo_ble_connect` quando um novo rádio for aberto.
-- **Critério de Verificação:** Testes determinísticos de concorrência em `ble_engine` simulando rajadas de 5 fragmentos 20 B + escrita simultânea de ACK e reconexão após queda de transporte, preservando 100% dos frames.
+- **Localização:** `asbuildo-server/src/db.rs:377`. Evidências complementares em `asbuildo-server/src/db.rs:340`, `asbuildo-server/src/db.rs:809`, `asbuildo-server/src/db.rs:854`, `asbuildo-server/src/db.rs:1399`, `asbuildo-server/src/db.rs:1418`, `asbuildo-server/src/db.rs:1445`, `docs/MODELO-DADOS-MONGODB.md:98`.
+- **Cenário de Falha (Como quebrar):** 1. O servidor é iniciado com MongoDB standalone. 2. Uma exclusão persiste a marca de remoção e uma operação posterior falha antes de apagar o corpo. 3. Repetir a exclusão retorna sucesso assim que encontra a marca. A biblioteca ainda lista o corpo, enquanto a leitura individual já o trata como excluído.
+- **Causa Raiz:** Ao detectar topologia sem transações, o servidor remove a sessão transacional das operações seguintes. O commit sem sessão devolve sucesso. O retorno antecipado na repetição pressupõe que todas as etapas foram atômicas.
+- **Impacto:** O mesmo cômodo pode constar na lista e retornar 410 ao abrir. Dados associados podem continuar armazenados. A falha depende de topologia standalone e de uma interrupção entre escritas.
+- **Correção Proposta:** Antes de habilitar mutações, verificar que a topologia aceita a transação exigida pelo contrato. Reconciliar instalações que já tenham marca de exclusão e corpo remanescente. Testar a recusa da escrita em standalone e o rollback no replica set.
 
-### AUD-09 (`HIGH`) — `PUT /api/sync/sessions/:id` omite `measurementMediaAvailability` e marca assets mesclados como `"pending"`
-- **Local:** `asbuildo-server/src/routes/sync.rs:283-291`, `asbuildo-server/src/db.rs:553-574, 663-674`, `scripts/dev-server.mjs:1262-1267`, vs `js/app/adapters/networkAdapter.js:417-438`, `js/app/adapters/measurementPhotoTransfer.js:176-184`, `js/app/controllers/libraryController.js:73-75`
-- **Sintoma / Evidência:** Após sincronizar um cômodo com fotos de medição, o journal local `sync_upload` não avança para `committed`, e o cliente deixa de detectar uploads parciais (`partial: true`); em `MongoStore`, fotos enviadas por outro aparelho aparecem falsamente como `"pending"` em `sessions.measurementMediaAvailability`.
-- **Causa Raiz:** Tanto `sync.rs:285-290` quanto `dev-server.mjs:1262-1267` serializam apenas `{ ok, id, entry, serverRevision }`, descartando `put["measurementMediaAvailability"]` calculado pelo store. Além disso, `db.rs:553-574` consulta `media` apenas para `incoming_asset_ids`, ignorando os assets preservados de `prev_body_val` após `merge_measurement_photo_state` (`db.rs:638`).
-- **Correção Proposta:** Incluir `"measurementMediaAvailability": put["measurementMediaAvailability"]` na resposta de `PUT /api/sync/sessions/:id` (Rust e Node) e calcular `stored_assets` em `db.rs` sobre o mapa final mesclado `merged_session["measurementPhotoAssets"]` (em paridade com `scripts/mongo-store.mjs:283-298`).
-- **Critério de Verificação:** Testes de contrato em `http_contracts.rs` e `test/sync-store.test.js` verificando `measurementMediaAvailability` presente no retorno do `PUT` e preservação de `"committed"` em merge multi-aparelho.
+### AUD-07 — Zona de planejamento e caimento excluídos reaparecem ao salvar
 
-### AUD-10 (`HIGH`) — `confirmDialog` assíncrono chamado sem `await` executa ações imediatamente (Promise sempre truthy)
-- **Local:** `js/app/controllers/libraryController.js:293-307`, `js/app/controllers/privacyAiController.js:114-121`, `js/app/createAppContext.js:69-71, 99-101`, `js/ui/appModal.js:225`
-- **Sintoma / Evidência:** Clicar em reindexar biblioteca (`onReindexLibrary`) abre o modal de confirmação, porém `reindexOrphanSessionBodies()` e `store.setState(...)` já executaram em segundo plano antes do usuário clicar em "Cancelar"; `ensureAiPhotoConsent()` sem `{ confirmed: true }` grava o consentimento de envio de fotos à IA antes da resposta do usuário.
-- **Causa Raiz:** `deps.confirm` aponta para `(msg) => confirmDialog(msg)` (`createAppContext.js:70, 100`), que retorna `Promise<boolean>`. Em `libraryController.js:295` (`!confirmFn(...)`) e `privacyAiController.js:116` (`const accepted = ... confirmFn(...)`), faltou `await Promise.resolve(...)` — e em JavaScript qualquer instância `Promise` é avaliada como `true`.
-- **Correção Proposta:** Tornar `onReindexLibrary` e `ensureAiPhotoConsent` `async` (ou exigir `await Promise.resolve(confirmFn(...))` em ambos os fluxos e seus chamadores em `libraryUi.js`), cobrindo com mock assíncrono nos testes de controller.
-- **Critério de Verificação:** Testes unitários em `libraryController` e `privacyAiController` com `confirm: () => Promise.resolve(false)` provando zero mutação de storage/estado.
+- **Localização:** `js/domain/sessionMerge.js:599`. Evidências complementares em `js/app/shell/reviewUi.js:590`, `js/app/shell/reviewUi.js:914`, `js/app/controllers/libraryController.js:160`, `js/domain/sessionLibrary.js:642`, `js/domain/sessionLibrary.js:746`, `js/domain/sessionMerge.js:298`, `js/domain/planningZones.js:625`.
+- **Cenário de Falha (Como quebrar):** 1. Salvar uma zona e um caimento. 2. Remover os itens e salvar novamente usando a gravação normal da biblioteca. 3. Com o armazenamento em RAM, ambas as gravações retornaram sucesso. A releitura retornou uma zona e um caimento, embora a segunda gravação tivesse recebido zero de cada.
+- **Causa Raiz:** O save reconcilia novamente a sessão editada com o corpo anterior. Os dois arrays são unidos por ID sem informação sobre as remoções. A UI recebe o corpo mesclado.
+- **Impacto:** O operador não consegue retirar permanentemente esses itens pelo fluxo comum, mesmo em uma só aba e sem sincronização. A revisão volta a apresentar dados que já foram descartados.
+- **Correção Proposta:** Aplicar remoções por ID na reconciliação local e remota. Aproveitar o precedente de `ceilingPanelRemovedIds` em `js/domain/sessionMerge.js:605`. Validar o caso de uma aba e a preservação de uma adição simultânea com ID distinto.
 
-### AUD-11 (`HIGH`) — Bloquear tela ou trocar de aba corrompe medida com dispersão aceita (`spreadAccepted`) e perde rascunho de notas
-- **Local:** `js/app/controllers/guideMeasuresController.js:406-422`, `js/app/shell/domShell.js:1204-1207, 1233-1236`, `js/app/shell/guideHandlers.js:2262-2268, 2374-2384`
-- **Sintoma / Evidência:** Quando o levantador aceita manualmente uma leitura com amplitude alta (`#btn-accept-spread` ➔ `status: 'ok'`, `spreadAccepted: true`) e bloqueia a tela do celular ou alterna de app ainda naquela etapa, a medida volta silenciosamente para `status: 'recollect'` com `asBuiltMm: null` e `spreadAccepted: false`; notas digitadas nos últimos 800 ms também se perdem.
-- **Causa Raiz:** Diferente de `autoSaveCurrentMeasureIfNeeded` (`guideHandlers.js:2374-2384`), que verifica `readingsUnchanged` antes de regravar, `flushCompleteUnsavedMeasure` (`guideMeasuresController.js:406-422`) chama `onSaveMeasure()` incondicionalmente sempre que `#r1..#r3` contêm 3 números. Além disso, os listeners `visibilitychange` e `pagehide` (`domShell.js:1204-1207, 1233-1236`) não invocam `flushNoteAutosave()`.
-- **Correção Proposta:** Replicar a guarda `readingsUnchanged` (comparando os 3 valores do DOM com `existing.readingsMm` quando `existing.status === 'ok'`) dentro de `flushCompleteUnsavedMeasure` e chamar `api.flushNoteAutosave?.()` em `visibilitychange` e `pagehide`.
-- **Critério de Verificação:** Teste unitário e Playwright simulando `acceptSpread` seguido de `visibilitychange (hidden)`, comprovando preservação de `status: 'ok'`, `spreadAccepted: true` e notas pendentes.
+### AUD-08 — Limpeza total nativa confirma sucesso com dados privados restantes
 
-### AUD-12 (`HIGH`) — Split-brain do `sync_token` no Tauri quebra `/api/ai/*` e credenciais BLE; `/api/sync/tuya-ble-credentials` viola contrato loopback-only
-- **Local:** `js/app/shell/domShell.js:1105`, `js/app/shell/libraryUi.js:1746, 1878`, `js/app/controllers/privacyAiController.js:189-195`, `js/app/adapters/networkAdapter.js:205-229`, `src-tauri/src/http_bridge.rs:88, 199-249`, `asbuildo-server/src/routes/sync.rs:344-390`, vs `docs/CONTRATOS-OPERACIONAIS.md:11`
-- **Sintoma / Evidência:**
-  1. Nos apps Tauri, salvar o token em Home ➔ Sync não o persiste em `native_config.json`; `refreshAiStatus()` falha com `403` na segunda chamada (`privacyAiController.js:193`) quando autenticado por token sem `Tailscale-User-Login`, e `resolve_tuya_credentials` (`http_bridge.rs:221`) envia token vazio (`401`).
-  2. Polling/cancelamento de `measurement-photo-jobs` (`networkAdapter.js:205-229`) falha com `401` após reinício do servidor ou expiração do cookie de 8h.
-  3. `/api/sync/tuya-ble-credentials` (`sync.rs:344-390`) expõe `localKey` da trena pela rede Tailscale/Sync e sequer checa `state.config.sync_enabled`, contrariando `docs/CONTRATOS-OPERACIONAIS.md:11` (estritamente loopback).
-- **Causa Raiz:** `domShell.js:1105` chama `tauriSaveNativeConfig(nextUrl)` sem `syncToken`, e `saveSyncToken` (`libraryUi.js:1746`) só grava em `localStorage`; `privacyAiController.js:193` omite `{ token: syncToken() }` ao repetir `fetchAiStatus` após `/api/session`; `networkAdapter.js:205-229` não usa o wrapper de renovação de sessão em `401`; e `sync.rs:344` criou rota paralela sem exigir `sync_enabled` ou reconciliar o contrato normativo.
-- **Correção Proposta:** Sincronizar `syncToken` entre Home e `tauriSaveNativeConfig`; passar `{ token: syncToken() }` em `privacyAiController.js:193` e adicionar retry `401 -> /api/session` nos métodos de `measurement-photo-jobs` em `networkAdapter.js`; exigir `state.config.sync_enabled` e autenticação explícita (ou desabilitar por flag opt-in documentada em `CONTRATOS-OPERACIONAIS.md`) para credenciais BLE remotas.
-- **Critério de Verificação:** Testes de contrato cobrindo `refreshAiStatus` autenticado apenas via `syncToken` (`401` inicial ➔ `/api/session` ➔ `200`), renovação `401` em polling de jobs e bloqueio de `/api/sync/tuya-ble-credentials` com sync desligado.
+- **Localização:** `crates/asbuildo-core/src/local_store.rs:340`. Evidências complementares em `crates/asbuildo-core/src/local_store.rs:252`, `crates/asbuildo-core/src/local_store.rs:341`, `crates/asbuildo-core/src/local_store.rs:347`, `src-tauri/src/lib.rs:108`, `src-tauri/src/lib.rs:112`, `js/domain/privacy.js:372`.
+- **Cenário de Falha (Como quebrar):** 1. O armazenamento encontra JSON corrompido e salva uma cópia de recuperação dentro da pasta privada. 2. O usuário pede a limpeza total. Essa cópia está fora dos caminhos removidos. Há um segundo caso: a remoção de configuração, mídia ou relatório sofre erro de E/S. 3. Se as etapas posteriores retornam normalmente, a ponte confirma a limpeza.
+- **Causa Raiz:** A rotina zera o KV corrente e enumera caminhos fixos. As cópias `kv_store.json.corrupt.*.bak` ficam fora dessa lista. Erros de remoção são descartados e recriar um diretório já existente pode ter sucesso mesmo com conteúdo remanescente.
+- **Impacto:** O aparelho pode reter conteúdo de sessões, imagens ou configuração privada após sinalizar conclusão. A interface já dispõe de um estado de limpeza parcial, mas não recebe o erro nativo.
+- **Correção Proposta:** Cobrir as cópias de recuperação e caches privados criados pelo app. Tratar ausência como sucesso, propagar os demais erros e confirmar a remoção antes de retornar `ok`. Preservar exportações públicas escolhidas pelo usuário.
 
-### AUD-13 (`HIGH`) — Risco de OOM nas rotas OTA (`mem_limit: 192m`) e atualização OTA Windows `.exe` inoperante
-- **Local:** `asbuildo-server/src/routes/ota.rs:77-85, 101-253`, `docker-compose.yml:7, 20`, `src-tauri/src/http_bridge.rs:254, 303-343`, `js/app/shell/domShell.js:1071-1080, 1129-1171`, `js/app/adapters/tauriNativeBridge.js:766-780`
-- **Sintoma / Evidência:**
-  1. ~10 requisições simultâneas `GET`/`HEAD` a `/api/apk/info`, `/apk`, `/api/exe/info` ou `/exe` alocam > 150 MiB em buffers `Vec<u8>`, podendo acionar OOM-killer no container (`mem_limit: 192m`).
-  2. No Windows `.exe`, clicar em `"Verificar atualização OTA"` consulta `/api/apk/info` (Android!) em vez de `/api/exe/info` e esconde tanto `#link-download-exe` quanto `#btn-ota-install`. No PWA, `tauriCheckOtaUpdate` retorna sempre `updateAvailable: false`.
-- **Causa Raiz:** `load_verified_artifact` (`ota.rs:77-80`) lê o binário completo (15,1 MiB APK / 9,5 MiB EXE) para a RAM e recalcula SHA-256 em toda requisição (inclusive `HEAD` e `/info`), sem cache por `(mtime, size)` e sem streaming (`ReaderStream`). Em `http_bridge.rs:254`, `"/api/apk/info"` está hardcoded para todos os sistemas operacionais, `http_bridge.rs:303-342` não trata HTTP `401`/`403`/`503` antes de `parse_ota_manifest_json`, e `domShell.js:1073-1080` oculta os controles no desktop.
-- **Correção Proposta:** Cachear o manifesto OTA verificado em memória por `(path, len, modified)` em `ota.rs` e servir `/apk` e `/exe` por streaming (`tokio_util::io::ReaderStream`) com limite de concorrência; no Windows (`cfg!(target_os = "windows")`), consultar `/api/exe/info`, validar HTTP status antes do parse e exibir ação de download verificado do `.exe`; no PWA, ocultar `#btn-ota-check` ou comparar `APP_VERSION` real.
-- **Critério de Verificação:** Teste em `http_contracts.rs` validando `/api/exe/info` + streaming sem realocação integral em `HEAD`/`info`, e teste de `check_ota_update` para Windows vs Android.
+### AUD-09 — Backup no Android 8 e 9 fica no cache apesar do destino informado
 
-### AUD-14 (`HIGH`) — Coordenadas negativas em `surveyPoints` bloqueiam sync no DDL v7 e `normalizeDecimalString` erra por `1000×` em medidas assinadas (`mm`)
-- **Local:** `js/domain/surveyPoints.js:30, 68, 112-115`, `scripts/ensure-mongo.mjs:208-210`, `js/domain/units.js:139-145`
-- **Sintoma / Evidência:**
-  1. Um ponto marcado na foto calibrada ligeiramente à esquerda de `X=0` ou abaixo de `Y=0` (`x = -1`) salva localmente sem erro, mas faz todo `PUT /api/sync/sessions/:id` falhar no MongoDB com `DocumentValidationFailure` (`503 DATABASE_UNAVAILABLE`).
-  2. Em `pt-BR` com unidade `mm`, digitar `"1.250"` em etapa que aceita sinal (ex.: desaprumo/offset) resulta em `1250 mm`, mas digitar `"-1.250"` ou `"+1.250"` resulta em **`-1.2 mm` / `+1.2 mm`** (erro silencioso de 1000×).
-- **Causa Raiz:** `surveyPoints.js:30, 112-115` permite qualquer `Number.isSafeInteger` (incluindo negativos), enquanto `ensure-mongo.mjs:208-210` restringe `surveyPoints.*.x/y/z` a `nonnegativeInteger` (`minimum: 0`). Em `units.js:139`, a regex de milhar `/^\d{1,3}(\.\d{3})+$/` esqueceu o prefixo opcional `[+-]?` presente nas linhas `124`, `128` e `135`.
-- **Correção Proposta:** Permitir inteiros assinados seguros (`minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER, multipleOf: 1`) em `surveyPoints.*.x/y/z` no schema MongoDB (Node e Rust), e corrigir `units.js:139` para `/^[+-]?\d{1,3}(\.\d{3})+$/`.
-- **Critério de Verificação:** Testes unitários em `test/units.test.js` (`parseUserLinear('-1.250', { defaultUnit: 'mm', locale: 'pt-BR', allowNegative: true }) === -1250`) e `test/mongo-store.test.js` sincronizando `surveyPoints` com `x: -15`.
+- **Localização:** `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:933`. Evidências complementares em `src-tauri/gen/android/app/build.gradle.kts:29`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:907`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:947`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:963`, `js/app/adapters/fileAdapter.js:73`, `js/app/adapters/tauriNativeBridge.js:502`.
+- **Cenário de Falha (Como quebrar):** 1. Em uma versão suportada, API 26 a 28, baixar um backup da biblioteca pela ponte nativa, sem compartilhamento. 2. O Kotlin grava no cache privado e produz um URI de FileProvider. 3. A resposta anuncia `Download/Asbuildo/…`, embora nenhum arquivo tenha sido gravado nesse destino.
+- **Causa Raiz:** O ramo anterior à API 29 usa cache. O retorno de sucesso e o caminho são comuns aos dois ramos. Com `share=false`, tampouco há seletor para o usuário guardar o arquivo fora do app.
+- **Impacto:** O usuário pode contar com um backup que não encontra em Downloads e que pode desaparecer quando o cache for limpo ou o app desinstalado.
+- **Correção Proposta:** Usar o seletor de criação de documento nas APIs 26–28, aguardar a gravação no URI escolhido e distinguir cancelamento. Afirmar sucesso apenas quando o destino persistente tiver sido confirmado.
 
-### AUD-15 (`HIGH`) — Exportações fire-and-forget no Tauri reportam falso sucesso ao cancelar/falhar e `<a download>` falha no Android APK
-- **Local:** `js/app/adapters/fileAdapter.js:73-75, 112-115`, `js/app/adapters/measurementPhotoExportAdapter.js:22-24`, `js/app/shell/reviewUi.js:327-329, 605-617`, `js/app/shell/libraryUi.js:630-642, 1443-1452`, `js/ui/lightboxController.js:189-195`, `js/ui/photoOverlayEditor.js:289-294`, `src-tauri/src/lib.rs:309-319`
-- **Sintoma / Evidência:** No Windows `.exe`, cancelar a janela "Salvar como" (`rfd`) ou sofrer erro de permissão/disco ainda exibe `"Backup ... baixado"` / `"Arquivo pronto"` e atualiza `asbuildo_last_backup_at_v1`, suprimindo o lembrete de backup por 30 dias sem que nenhum arquivo exista. No Android `.apk`, exportar projeto `.txt`, baixar foto no lightbox ou salvar anotação `.png` não faz nada.
-- **Causa Raiz:** `downloadLibraryBackup` (`fileAdapter.js:74`), `downloadSessionFile` (`fileAdapter.js:114`), `onSurveyPackDom` (`reviewUi.js:328`) e `downloadMeasurementBlob` (`measurementPhotoExportAdapter.js:23`) chamam `void tauriExportBlob(...).catch(() => {})` sem `await` e retornam `{ ok: true }` imediatamente, ignorando `{ ok: false, cancelled: true }` de `asbuildo_export_file`. Já `libraryUi.js:630-642` (que também revoga `URL.revokeObjectURL` sincronicamente após `a.click()`), `lightboxController.js:189-195` e `photoOverlayEditor.js:289-294` usam `<a download>` em `blob:`/`data:`, sem suporte no `RustWebView` Android.
-- **Correção Proposta:** Tornar as funções de exportação `async` (aguardando `await tauriExportBlob(...)` e respeitando `{ cancelled: true }` sem exibir sucesso nem gravar `lastBackupAt`), rotear as 3 exportações `<a download>` restantes por `tauriExportBlob` quando `isTauriNativeRuntime()` for verdadeiro e adiar `URL.revokeObjectURL` no browser.
-- **Critério de Verificação:** Testes unitários em `test/tauri-native-bridge.test.js` cobrindo `{ ok: false, cancelled: true }` e falha de I/O sem gravação de `LAST_BACKUP_AT_KEY`.
+### AUD-10 — Estação nova gera um APK de atualização com certificado diferente
 
-### AUD-16 (`HIGH`) — Corridas FIFO, `localStorage` obsoleto vencendo `kv_store.json`, falhas engolidas e prefixo morto em `NativeLocalStore`
-- **Local:** `js/app/adapters/tauriNativeBridge.js:224-283`, `crates/asbuildo-core/src/local_store.rs:116-142, 156, 175, 261, 271-276, 304, 327`, `src-tauri/src/lib.rs:70-89`
-- **Sintoma / Evidência:** Escritas rápidas consecutivas (`setItem` + `setItem` ou `setItem` + `removeItem`) no Tauri podem persistir estado antigo ou ressuscitar chave removida em `kv_store.json`; falhas de disco/quota passam despercebidas com indicador `"✓ salvo"`; e fotos legadas GIF são descartadas silenciosamente.
-- **Causa Raiz:** `patchedSetItem`/`patchedRemoveItem` (`tauriNativeBridge.js:260-275`) disparam comandos síncronos `#[tauri::command]` paralelos no pool `rt-multi-thread` sem fila FIFO e ignoram rejeições via `.catch(() => {})`; `bootstrapTauriNativeRuntime` (`lines 226-241`) só hidrata chaves ausentes em `localStorage` (`getItem(k) === null`) e dispara `asbuildo_storage_set_batch` sem `await`; e `local_store.rs:156, 175` valida o prefixo inexistente `"asbuildo_session_v1:"` (o app real usa `"asbuildo_sess_"`), usa `is_safe_session_id` em vez de `is_photo_id` para `asset_id` (`lines 261, 304, 327`) e rejeita `image/gif` (`lines 271-276`).
-- **Correção Proposta:** Encadear todas as mutações IPC de `NativeLocalStore` em uma fila `Promise` FIFO no JS (com `await` em `asbuildo_storage_set_batch`), tratar `kv_store.json` como fonte de verdade no bootstrap, propagar falhas de escrita para `lastStorageError`, corrigir o prefixo `"asbuildo_sess_"`, aceitar `is_photo_id` e `image/gif`, e adicionar retry curto em `fs::rename` no Windows.
-- **Critério de Verificação:** Testes unitários em `local_store.rs` (`asbuildo_sess_*`, `is_photo_id` com `:`, `image/gif`) e teste de ordenação FIFO concorrente em `test/tauri-native-bridge.test.js`.
+- **Localização:** `scripts/build-android.ps1:67`. Evidências complementares em `scripts/build-android.ps1:63`, `scripts/build-android.ps1:75`, `scripts/build-android.ps1:82`, `scripts/build-android.ps1:215`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:760`.
+- **Cenário de Falha (Como quebrar):** 1. Uma estação limpa contém as fontes e as ferramentas, sem o APK anterior nem a chave já usada na distribuição. 2. O build comum gera um novo keystore. 3. O APK verifica a própria assinatura e passa pelo gate, pois não havia certificado anterior para comparar. Se for distribuído como OTA, o app instalado recusa a atualização.
+- **Causa Raiz:** A continuidade da assinatura depende da presença do APK anterior no diretório local de artefatos. A ausência simultânea de APK, metadados e chave é interpretada como primeira publicação do produto.
+- **Impacto:** Uma release pode passar pela validação local e ainda ser incompatível com a base instalada. A verificação de certificado no aparelho protege o usuário e torna visível a falha de distribuição.
+- **Correção Proposta:** Separar a criação inicial da chave do comando de release. Nas versões distribuídas, exigir a chave de produção e comparar o certificado com uma impressão digital pública de referência, inclusive em checkouts limpos.
 
-### AUD-17 (`HIGH`) — Filtro de etapa da Home inoperante, renomeação desincronizada, mensagens de erro em painel oculto e falhas de `persist()` ignoradas na Revisão
-- **Local:** `index.html:365-376`, `js/app/shell/libraryUi.js:214-220, 800-820, 1010-1028`, `js/domain/sessionLibrary.js:968-980`, `js/app/shell/photoGalleries.js:245-250, 300-305, 364-368`, `js/app/shell/domShell.js:1558-1564`, `js/app/shell/reviewUi.js:395, 448, 460, 715`
-- **Sintoma / Evidência:**
-  1. Selecionar `"Escopo"`, `"Em medição"` ou `"Revisão"` em `#library-status-filter` na Home não filtra nenhum cômodo (apenas esconde obras vazias).
-  2. Renomear um cômodo inativo na Home altera o card da lista, mas ao abrir o cômodo o campo `#room-name` e os relatórios mantêm o nome antigo.
-  3. Erros de ações na Home, nas galerias do Guia/Revisão e de quota em "Novo cômodo" são escritos em `#intake-session-msg` (oculto) ou exibidos como *"Informe o nome do cômodo"*.
-  4. Salvar/excluir layout espacial, zonas de planejamento ou caimentos na Revisão (`reviewUi.js:395, 448, 460, 715`) não checa `persist().ok === false`, deixando memória e storage divergentes em quota cheia.
-- **Causa Raiz:** Descompasso entre os `<option value="intake|guided_measure|review">` (`index.html:373-375`) e os ramos `statusFilter === 'completed' | 'in_progress'` (`libraryUi.js:807-814`); `renameLibraryEntry` (`sessionLibrary.js:968-980`) só edita o índice sem atualizar `roomName` no corpo salvo `asbuildo_sess_<id>`; `showLibraryMsg` (`libraryUi.js:215`) omite `#home-session-msg`; `domShell.js:1558` ignora `res.reason`; e `reviewUi.js` omitiu o rollback transacional de `store`.
-- **Correção Proposta:** Filtrar `e.stage === statusFilter` para `'intake'|'guided_measure'|'review'` em `libraryUi.js:807`; sincronizar `roomName` (com limite `ROOM_NAME_MAX`) no corpo da sessão em `renameLibraryEntry`; exibir mensagens no painel visível ativo (`#home-session-msg` / toast) e mapear `res.reason === 'storage_failed'` em `domShell.js:1558`; e verificar `persist()` com rollback em `reviewUi.js`.
-- **Critério de Verificação:** Testes Playwright/unitários cobrindo filtro por etapa na Home, abertura de cômodo inativo após renomeação, visibilidade de alertas na Home e rollback em `storage_failed` na Revisão.
+### AUD-11 — KV nativo ilegível é tratado como mapa vazio antes de sobrescrever
 
-### AUD-18 (`HIGH`) — Conflito UID 1000 vs bind-mounts Docker, fallback silencioso Mongo➔Disco no boot e falhas de segurança/órfãos em `proxy_to_vps.py` / `start-asbuildo.bat`
-- **Local:** `Dockerfile:16-20`, `docker-compose.yml:6, 17-20`, `asbuildo-server/src/main.rs:203-218`, `scripts/proxy_to_vps.py:70-145`, `start-asbuildo.bat:12-28, 88-93`
-- **Sintoma / Evidência:**
-  1. Em deploy na VPS como `root` (`chmod 600` em `.env` conforme `nota_tecnica_deploy_vps.md:198`), o processo `USER asbuildo` (UID 1000) sofre `EACCES` ao ler `/app/tools/tuya-recon/.env` ou gravar em `./data`; se `tools/tuya-recon/.env` não existir no host, o Docker cria um diretório vazio no lugar do arquivo.
-  2. Se `MONGO_URI` estiver configurada mas o Atlas falhar transitoriamente no boot, `main.rs:211-214` cai silenciosamente para `DiskStore` local enquanto `/api/health` responde `200 OK`, gerando *split-brain* de dados.
-  3. Em `proxy_to_vps.py`, um `ASBUILDO_VPS_SSH` iniciando com `-` injeta flags no `ssh` (`line 110`, sem `--`), portas não numéricas geram traceback `ValueError` (`lines 85-86`), falhas de autenticação entram em loop infinito e fechar o terminal Windows deixa `ssh.exe`/`powershell.exe` órfãos.
-- **Causa Raiz:** Bind-mounts sem alinhamento de UID/permissões e `network_mode: "host"` amplo; ausência de modo estrito (`ASBUILDO_REQUIRE_MONGO` ou fail-fast quando `MONGO_URI` está definida) no boot; falta de validação de argumentos, `--` e `SIGBREAK` no script Python e disparo prematuro do job PowerShell em `start-asbuildo.bat:88-91`.
-- **Correção Proposta:** Tornar falha de conexão inicial com `MONGO_URI` configurada fatal (permitindo que o `restart: unless-stopped` do Docker recupere sem *split-brain*, salvo opt-in explícito); remover bind-mount obrigatório de arquivo inexistente e isolar porta `127.0.0.1:5173:5173` com UID consistente; endurecer `proxy_to_vps.py` (rejeitar `-` inicial, inserir `--`, validar `1..65535`, rechecar porta no loop, tratar `SIGBREAK`) e alinhar `start-asbuildo.bat` (`v2.1.1`).
-- **Critério de Verificação:** Testes automatizados para `proxy_to_vps.py` e `AppConfig`/boot Rust com `MONGO_URI` inacessível recusando fallback silencioso.
+- **Localização:** `crates/asbuildo-core/src/local_store.rs:237`. Evidências complementares em `crates/asbuildo-core/src/local_store.rs:240`, `crates/asbuildo-core/src/local_store.rs:253`, `crates/asbuildo-core/src/local_store.rs:284`, `crates/asbuildo-core/src/local_store.rs:291`.
+- **Cenário de Falha (Como quebrar):** 1. O KV nativo existente fica temporariamente ilegível durante a leitura ou tem JSON inválido. 2. Uma gravação de preferência ou lote chama a leitura e recebe mapa vazio. 3. Se a criação e substituição do arquivo são permitidas, o arquivo passa a conter apenas as entradas dessa gravação.
+- **Causa Raiz:** A leitura não distingue ausência inicial de erro de E/S. Para JSON inválido, a cópia de recuperação é tentada, mas seu erro também é ignorado. A gravação atômica substitui corretamente o arquivo pelo mapa incompleto recebido.
+- **Impacto:** A cópia nativa de sessões e preferências pode ser reduzida a uma única chave ou lote. A possibilidade de recuperar o conteúdo passa a depender de outra cópia válida, como o armazenamento da WebView.
+- **Correção Proposta:** Retornar `Result` da leitura e inicializar vazio apenas para arquivo inexistente. Bloquear novas mutações diante de falha de leitura ou corrupção, preservar o original e expor o estado recuperável à ponte.
 
-### AUD-19 (`HIGH`) — `@JavascriptInterface` Android sem validação de origem, `FileProvider` amplo (`filesDir`), vazamento/crash em `PrintManager` e `RECORD_AUDIO` inoperante
-- **Local:** `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/MainActivity.kt:113`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt:108-635`, `src-tauri/gen/android/app/src/main/res/xml/file_paths.xml:3-5`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/WryActivity.kt:41, 52-55`, `src-tauri/gen/android/app/src/main/AndroidManifest.xml:14-17` `[NÃO VERIFICADO EM RUNTIME EM DISPOSITIVO ANDROID]`
-- **Sintoma / Evidência:** Qualquer código executado no WebView acessa `__ASBUILDO_ANDROID__` sem validação de origem; `<files-path path="." />` expõe o diretório raiz onde residem `kv_store.json` e `native_config.json`; impressões repetidas vazam instâncias `WebView` ou podem causar `BadTokenException` se a `Activity` estiver encerrando; solicitações simultâneas de permissão sobrescrevem `WryActivity.permissionListener`; e o ditado por voz não funciona no APK embora `RECORD_AUDIO` seja requisitado.
-- **Causa Raiz:** Uso de `addJavascriptInterface` sem checagem da URL do frame principal na thread UI (ou `WebViewCompat.addWebMessageListener` com allowlist `https://tauri.localhost` / `tauri://localhost`); `file_paths.xml` compartilhando `.` em vez de subpasta restrita `cache/ota`; falta de `destroy()` e guarda `!activity.isFinishing && !activity.isDestroyed` + idempotência em `printHtmlReport` (`AsbuildoAndroidBridge.kt:555-579`); campo único `permissionListener` em `WryActivity.kt:41`; e ausência de `SpeechRecognition` no Android System WebView (`guideHandlers.js:1091`).
-- **Correção Proposta:** Restringir `file_paths.xml` estritamente a `<cache-path name="ota" path="ota/" />`; validar origem na Main thread (ou migrar para `WebViewCompat.addWebMessageListener`); corrigir ciclo de vida/idempotência/`destroy()` do `WebView` de impressão e checar `LocationManager.isLocationEnabled` em Android ≤ 11; enfileirar pedidos de permissão em `WryActivity.kt`; e remover `RECORD_AUDIO` do manifesto (ou implementar `android.speech.SpeechRecognizer` nativo).
-- **Critério de Verificação:** `cargo clippy` + compilação Gradle Android (`assembleArm64Release`) limpa e inspeção do `AndroidManifest.xml` / `file_paths.xml`.
+### AUD-12 — Segundo aparelho continua editando um cômodo excluído remotamente
 
-### AUD-20 (`MEDIUM`) — Query N+1 em `get_session`, `--audit-mongo` stub, lock global `media_upload_gate`, corrida em `AiConcurrencyGate` e `RateLimiter` único sob Tailscale
-- **Local:** `asbuildo-server/src/db.rs:307-362, 401-416, 448-458`, `asbuildo-server/src/routes/sync.rs:294-296, 320-327`, `asbuildo-server/src/services/photo_jobs.rs:273-291, 534-581, 659-687`, `asbuildo-server/src/routes/ai.rs:71`
-- **Sintoma / Evidência:**
-  1. `get_session` (`db.rs:401-416`) dispara 1 `find_one` em `media` por cada foto de medição (N+1 queries ao Atlas).
-  2. `--audit-mongo` (`db.rs:307-336`) apenas conta documentos sem verificar validadores, índices, órfãos ou mídia ausente (`CONTRATOS-OPERACIONAIS.md:18`).
-  3. `media_upload_gate` (`sync.rs:295, 320`) é adquirido *antes* de ler os bytes da rede (`read_json_body` com timeout de 30s), permitindo que 1 cliente lento bloqueie globalmente todos os outros uploads.
-  4. `photo_jobs.rs:273-288` solta `_permit_check` antes de `tokio::spawn` e ignora `None` em `try_acquire()`; além disso, varre duplicidade apenas no disco local (`line 534`) e `purge_session` (`line 659`) não limpa `measurementPhotoJobs` no Mongo.
-  5. `RateLimiter` (`ai.rs:71`) usa apenas `peer_ip` (`127.0.0.1` compartilhado por toda a tailnet atrás do `tailscale serve`), `db.rs:448-458` mantém projetos vazios (`roomCount: 0` vs `MODELO-DADOS-MONGODB.md:37`) e `db.rs:350-362` omite o fallback legado de `surveyProjects`.
-- **Causa Raiz:** Reescrita parcial da lógica de `scripts/mongo-store.mjs` e `scripts/audit-mongo.mjs` para Rust sem testes de paridade.
-- **Correção Proposta:** Buscar `media` em lote com `$in` em `get_session`; implementar as verificações completas em `audit_mongo()`, `delete_one` em projetos vazios e fallback legado em `read_library`; adquirir `media_upload_gate` somente *após* `read_json_body`; mover `AiPermit` para dentro da task em `photo_jobs.rs` e sincronizar exclusão no Mongo; e compor chave de `RateLimiter` com `Tailscale-User-Login` / hash do cookie de sessão.
-- **Critério de Verificação:** Testes unitários e de integração em `asbuildo-server` cobrindo query única `$in`, `AiConcurrencyGate` estrito, `--audit-mongo` detectando órfãos/validadores divergentes e chaveamento do `RateLimiter`.
+- **Localização:** `js/app/controllers/libraryController.js:1212`. Evidências complementares em `asbuildo-server/src/disk_store.rs:498`, `asbuildo-server/src/db.rs:1052`, `crates/asbuildo-core/src/session.rs:1425`, `js/app/controllers/libraryController.js:1169`, `js/app/controllers/libraryController.js:1197`, `js/app/controllers/libraryController.js:1286`.
+- **Cenário de Falha (Como quebrar):** 1. A e B guardam o mesmo cômodo. A o exclui e sincroniza. 2. B volta online com o ID ainda na biblioteca e envia a sessão. O servidor responde `410 SESSION_DELETED`. 3. O controlador registra erro genérico e mantém o ID. O pull seguinte só examina ambientes remotos ausentes localmente.
+- **Causa Raiz:** O push reconhece a lista de exclusões originadas no próprio aparelho. Falta a transição local correspondente à confirmação explícita de exclusão por outro aparelho.
+- **Impacto:** B mantém o cômodo visível e editável, volta a enviá-lo nas rodadas seguintes e não consegue sincronizar as novas medidas sob esse ID. Outras operações da rodada podem completar.
+- **Correção Proposta:** Tratar especificamente `410 SESSION_DELETED`. Se houver edição local divergente, preservar uma cópia recuperável com nova identidade antes de retirar a antiga do índice, da seleção e da fila.
 
-### AUD-21 (`MEDIUM`) — `npm run typecheck` omite 31/57 arquivos `@ts-check` (20 erros ocultos), `src-tauri/` sem CI/testes, senhas em CLI e gate de versão incompleto
-- **Local:** `jsconfig.json:3, 8`, `jsconfig.check.json:4, 7, 10-37`, `.github/workflows/ci.yml:13-172`, `Cargo.toml:3-6`, `test/rust-server-e2e.test.js:24-27`, `scripts/build-vps-package.py:20-48`, `scripts/stage-tauri-dist.mjs:8-25`, `scripts/build-android.ps1:56-68, 134-144`
-- **Sintoma / Evidência:** Executar `npx tsc --noEmit --allowJs --strict --noImplicitAny false` sobre todos os 57 arquivos com `// @ts-check` falha com `exit 1` e **20 erros TS** (`TS2322`/`TS2345`/`TS18046` em `laserAdapter.js:202`, `domShell.js:1024`, `guideHandlers.js:292-2146`, `libraryUi.js:198`, `photoGalleries.js:247-654`, `reviewUi.js:407, 902`); `src-tauri/` nunca compila nem roda testes no GitHub Actions; `start-asbuildo.bat:12, 28` já divergiu para `v2.1.0` sem ser pego por `build-vps-package.py`; e `build-android.ps1` expõe senhas de keystore na linha de comando do processo (`--ks-pass "pass:..."`).
-- **Causa Raiz:** `jsconfig.check.json` lista manualmente 26 arquivos com `"strict": false`; `src-tauri` é um workspace isolado; `ci.yml` (`test-audit`) não instala `rust-cache` antes de `rust-server-e2e.test.js`; `stage-tauri-dist.mjs` não roda `pwa:check`; e `build-android.ps1` usa `pass:` em vez de `env:` e assina fallback sem `zipalign -p 4`.
-- **Correção Proposta:** Incluir todos os arquivos `@ts-check` em `jsconfig.check.json` e corrigir os 20 erros de tipagem; adicionar job de check/test de `src-tauri` e `rust-cache` em `.github/workflows/ci.yml`; validar `tauri.conf.json`, `src-tauri/Cargo.toml`, todos os badges de `index.html` e `start-asbuildo.bat` em `build-vps-package.py`; rodar `pwa:check` em `stage-tauri-dist.mjs`; e trocar `pass:` por `env:ASBUILDO_KEYSTORE_PASSWORD` + `zipalign` em `build-android.ps1`.
-- **Critério de Verificação:** `npm run typecheck` cobrindo os 57 arquivos `@ts-check` com `0` erros, `cargo test --manifest-path src-tauri/Cargo.toml` com testes reais e validação completa no `build-vps-package.py`.
+### AUD-13 — GET com fotos no MongoDB combina duas revisões
 
-### AUD-22 (`MEDIUM`) — Observabilidade insuficiente em produção e risco de vazamento de segredos em `Debug`/`Serialize`
-- **Local:** `asbuildo-server/Cargo.toml:13, 25`, `asbuildo-server/src/main.rs:126-131, 212`, `asbuildo-server/src/routes/mod.rs:195-261, 348-411`, `asbuildo-server/src/error.rs:157-212`, `crates/asbuildo-core/src/ai.rs:199-210`, `crates/asbuildo-core/src/tuya_ble.rs:145-159`, `asbuildo-server/src/config.rs:13-23`
-- **Sintoma / Evidência:** Falhas `401`, `403`, `409`, `429`, `502` e `504` em produção não geram nenhuma linha de log no `asbuildo-server`; não há `X-Request-Id` nem latência por rota; `/api/health` não informa se o MongoDB caiu; `error.rs:187` imprime `{:?}` bruto de `mongodb::error::Error`; e `XaiConfig` / `TuyaCredentials` expõem `api_key` e `local_key` em `Debug`/`Serialize`.
-- **Causa Raiz:** `tower-http` (`trace`, `compression-gzip`) e `dotenvy` estão declarados no `Cargo.toml`, mas nunca foram conectados ao `Router`; `AppError::Api` não emite `tracing::warn!`/`error!`; e faltam implementações customizadas de `Debug` / `#[serde(skip_serializing)]` nos structs de credenciais.
-- **Correção Proposta:** Conectar `TraceLayer` + `X-Request-Id` (redigindo headers `Authorization`/`Cookie`/`X-Asbuildo-Sync-Token`) e log estruturado em `AppError::into_response`; remover `dotenvy` morto; expor estado resumido do store (`mongo`/`disk` + ping opcional) em diagnóstico; sanitizar mensagens de erro do driver Mongo; e redigir `api_key`/`local_key`/`sync_token` em `Debug`.
-- **Critério de Verificação:** Teste em `asbuildo-core` garantindo que `format!("{:?}", xai_cfg)` e `format!("{:?}", tuya_creds)` contêm `[REDACTED]` e nunca o segredo bruto.
+- **Localização:** `asbuildo-server/src/db.rs:863`. Evidências complementares em `asbuildo-server/src/db.rs:854`, `asbuildo-server/src/db.rs:857`, `asbuildo-server/src/db.rs:926`, `asbuildo-server/src/mongo_docs.rs:526`, `asbuildo-server/src/mongo_docs.rs:542`, `docs/MODELO-DADOS-MONGODB.md:98`.
+- **Cenário de Falha (Como quebrar):** 1. Um aparelho lê o corpo da revisão R. 2. Antes da consulta de mídia, outro confirma R+1 com a remoção de uma foto de contexto. 3. A resposta do primeiro usa o corpo e o número de revisão R, mas não encontra os bytes da foto que existia em R.
+- **Causa Raiz:** O GET faz consultas independentes para a marca de exclusão, sessão e mídia. O montador mantém o objeto da foto mesmo quando não encontra a linha de mídia.
+- **Impacto:** Um download com fotos pode oferecer uma sessão internamente inconsistente. A transação da escrita não garante por si só a visão consistente prometida ao leitor.
+- **Correção Proposta:** Executar as leituras que compõem o envelope na mesma visão de snapshot. Testar uma remoção confirmada entre as duas consultas e aceitar somente um envelope integral de R ou de R+1.
 
-### AUD-23 (`MEDIUM`) — Exposição de dados sensíveis de infraestrutura no repositório/binários e `.env.example` incompleto
-- **Local:** `crates/asbuildo-core/src/local_store.rs:20`, `index.html:3130`, `.env.example:45-46`, `nota_tecnica_deploy_vps.md:25, 65-75, 259-270, 334-404`, `README.md:94, 135`, `asbuildo-server/src/config.rs:134-218`, `asbuildo-server/src/routes/ota.rs:23`
-- **Sintoma / Evidência:** FQDNs reais da tailnet privada (`ubuntu-s-1vcpu-1gb-nyc1.tail1093e7.ts.net`, `s23-ultra-de-daniel...`, `gbp360...`), IPv4/IPv6 públicos da VPS (`198.199.65.103`), cluster real do MongoDB Atlas (`cluster0.pjepk.mongodb.net`) e caminhos locais (`C:\Users\danie\...`) estão hardcoded no binário/HTML/docs; ao mesmo tempo, 10 variáveis lidas pelo código (`ASBUILDO_APK_DIR`, `ASBUILDO_ROOT`, `ASBUILDO_NO_DOTENV`, `ASBUILDO_XAI_ENV_FILE`, `MONGO_DIRECT_URI`, `MONGODB_URI`, `MONGODB_DB_NAME`, `XAI_HTTP_TIMEOUT_MS`, `ASBUILDO_VPS_SSH`, `RUST_LOG`) não constam no `.env.example`.
-- **Causa Raiz:** Uso de valores reais do ambiente pessoal como defaults de código (`DEFAULT_TAILSCALE_SERVER_URL` em `local_store.rs:20`) e documentação operacional sem anonimização.
-- **Correção Proposta:** Trocar placeholders em `index.html`, `.env.example`, `README.md` e `nota_tecnica_deploy_vps.md` por domínios/IPs RFC 5737/RFC 2606 (`seu-servidor.tailnet.ts.net`, `203.0.113.10`, `cluster0.exemplo.mongodb.net`), exigir configuração explícita ou variável de build para `DEFAULT_TAILSCALE_SERVER_URL`, e documentar todas as variáveis suportadas no `.env.example` (lendo `ASBUILDO_APK_DIR` também do `.env` em `AppConfig`).
-- **Critério de Verificação:** Busca textual (`rg`) confirmando ausência de IPs/FQDNs/clusters reais e paridade 1:1 entre `AppConfig` e `.env.example`.
+### AUD-14 — Resposta de commit perdida pode virar conflito com a própria gravação
 
-### AUD-24 (`MEDIUM`) — Modais `<dialog>` fora do guard de Voltar, banner PWA sob Top-Layer, `AbortSignal` nativo ignorado, leak de `blob:` URLs e persistência por tecla
-- **Local:** `js/app/shell/domShell.js:687-714`, `js/app/shell/hashRouter.js:239-252`, `js/app/shell/pwa.js:52-73`, `js/app/adapters/tauriNativeBridge.js:336-358, 589-599`, `js/app/shell/photoGalleries.js:551-552, 620-621`, `js/app/shell/surveyProjectUi.js:493`, `js/app.js:34-44`, `js/app/shell/scopeFunnelUi.js:147-166`
-- **Sintoma / Evidência:**
-  1. Pressionar Voltar no Android com `photo-overlay-editor`, `measurement-photo-editor` ou `photo-management-dialog` abertos navega a rota SPA de fundo sem fechar o `<dialog>`; e fechar `appModal`/lightbox via Voltar sobrescreve a entrada anterior do `history`.
-  2. Em `pwa.js:52-73`, o aviso `freezeInteractions` (`div`) fica oculto atrás de qualquer `<dialog>` na Top-Layer enquanto o `<dialog>` recebe `inert = true`.
-  3. `tauriNativeFetch` ignora cancelamento de `AbortSignal` em voo (travando até 65s/185s em vez de 15s) e `connectAndroidGattRadio` não possui timeout; `photoGalleries.js` retém `blob:` URLs ao sair do Guia; `surveyProjectUi.js:493` grava a biblioteca inteira a cada tecla; `app.js:38` deixa `setTimeout` de 8s vivo; e `scopeFunnelUi.js:165` retorna sem atualizar `aria-pressed` antes do primeiro projeto real.
-- **Causa Raiz:** Registro incompleto de `<dialog>` em `closeOpenShellOverlays`, falta de listener `'abort'` / timeout no bridge nativo, falta de debounce em `oninput` e early-return prematuro em `scopeFunnelUi`.
-- **Correção Proposta:** Incluir todos os `<dialog open>` em `closeOpenShellOverlays`, renderizar o aviso de update PWA via `<dialog>`/`popover="manual"` na Top-Layer, escutar `init.signal.addEventListener('abort', ...)` + timeout em `connectAndroidGattRadio`, revogar `galleryUrls` ao desmontar etapa, aplicar debounce de 300 ms em `surveyProjectUi.js:493`, `clearTimeout` em `app.js:38` e sincronizar `aria-pressed` antes do return em `scopeFunnelUi.js:165`.
-- **Critério de Verificação:** Testes unitários/Playwright cobrindo fechamento de `<dialog>` no `popstate`, abort imediato em `tauriNativeFetch` e atualização de `aria-pressed` no funil de escopo.
+- **Localização:** `asbuildo-server/src/db.rs:69`. Evidências complementares em `asbuildo-server/src/db.rs:1014`, `asbuildo-server/src/db.rs:1019`, `asbuildo-server/src/db.rs:1033`, `asbuildo-server/src/db.rs:1085`, `js/app/adapters/networkAdapter.js:400`.
+- **Cenário de Falha (Como quebrar):** 1. O cliente envia revisão esperada R. 2. O Mongo confirma R+1, mas a resposta final que chega ao laço da aplicação ainda indica resultado de commit desconhecido. 3. O laço abre outra transação e repete o corpo esperando R. Agora a própria gravação produz conflito.
+- **Causa Raiz:** A política de retry equipara `UnknownTransactionCommitResult` a erro transitório do corpo. A tentativa seguinte usa outra transação e reavalia a revisão otimista.
+- **Impacto:** O cliente recebe conflito para uma gravação já confirmada e entra no fluxo de releitura e reconciliação. Essa ocorrência não depende de edição por outro usuário.
+- **Correção Proposta:** Conservar a mesma transação para repetir um commit de resultado desconhecido. Reiniciar o corpo apenas para erro transitório de transação. Verificar que uma confirmação perdida produz uma revisão e um sucesso lógico.
 
-### AUD-25 (`MEDIUM`) — Ausência de teto físico em leituras (`Infinity`/precisão), head-of-line blocking na fila offline de sync e ordenação RFC3339 (`+00:00` vs `Z`)
-- **Local:** `js/domain/units.js:210, 287, 302`, `js/domain/consensus.js:73-86, 141`, `js/domain/export.js:1529-1536`, `js/app/controllers/libraryController.js:1092-1103, 1118-1121, 1146-1191`, `js/domain/sessionMerge.js:216-220`, `asbuildo-server/src/db.rs:357-361`
-- **Sintoma / Evidência:**
-  1. Leituras importadas/API como `1e308` passam por `parseReadingMm` (`consensus.js:73-86`) e estouram `(a + b + c) / 3` para `Infinity`; valores próximos a `MAX_SAFE_INTEGER` perdem precisão em `Math.round(value * 10) / 10`; e `exportDxfR12` (`export.js:1529`) inicializa `minX/maxX/maxY = 0` em vez de `±Infinity`.
-  2. Em `libraryController.js:1092-1103, 1146-1191`, uma única sessão com erro `409`/`413`/`503` aborta o sync de todos os demais cômodos, snapshots e catálogo, enquanto `scheduleOnlineSync` (`line 1118`) descarta falhas silenciosamente.
-  3. O Rust emite `Utc::now().to_rfc3339()` com sufixo `+00:00`, enquanto o JS emite `.sssZ`; na ordenação lexicográfica (`db.rs:357-361`), `'+'` (`0x2B`) precede `'.'` e `'Z'`, invertendo a ordem de sessões atualizadas no mesmo segundo.
-- **Causa Raiz:** Falta de limite físico superior razoável (ex.: `10_000_000` mm = 10 km), `return` antecipado no loop de sync em lote e formato RFC3339 divergente entre Rust e JS.
-- **Correção Proposta:** Limitar medidas lineares a uma faixa física segura (ex.: `±10_000_000` mm) em JS e Rust, inicializar bounds DXF com `±Infinity`, continuar sincronizando as demais sessões registrando falhas individuais na UI de sync e padronizar timestamps Rust com `SecondsFormat::Millis, true` (`...Z`).
-- **Critério de Verificação:** Testes unitários cobrindo rejeição de `1e308`, continuidade do sync em lote diante de 1 sessão em conflito `409` e formato ISO `...Z` idêntico entre Node e Rust.
+### AUD-15 — Interrupção deixa job fotográfico impossível de retomar pelo mesmo ID
 
-### AUD-26 (`MEDIUM`) — Divergências extensas entre documentação existente e implementação real
-- **Local:** `README.md:11, 177-190, 209`, `docs/DOCUMENTACAO.md:3, 49, 122-145, 355, 379, 750-778, 832, 846, 957, 1007, 1042`, `docs/CONTRATOS-OPERACIONAIS.md:7, 11, 13, 18`, `docs/HIERARQUIA-PROJETOS.md:21`, `docs/MODELO-DADOS-MONGODB.md:5, 9, 37, 46, 119, 123, 134`, `nota_tecnica_deploy_vps.md:19, 25, 35, 42, 85, 278, 301`, `js/ui/helpView.js:33`
-- **Sintoma / Evidência:** A documentação descreve: (a) dois modos de captura (`Medir` `'list'` padrão vs `'pro'`), quando o código força `'pro'` único (`sessionStages.js:32-45`); (b) `npm start` e `start-asbuildo.bat` subindo Node `dev-server.mjs`, quando o runtime atual é `asbuildo-server` em Rust e o `.bat` abre o `.exe` Tauri ou `proxy_to_vps.py`; (c) `schemaVersion: 9` e `DDL 6` em `MODELO-DADOS-MONGODB.md` (atual: `10` e `DDL 7`); (d) versão `2.0.0`/`2.0.3` em `DOCUMENTACAO.md` e `nota_tecnica_deploy_vps.md` (atual: `2.1.1`); e (e) botões `"parede ou trecho, perímetro completo (360°) ou nicho"` na Ajuda (`helpView.js:33`) que não existem mais em `index.html`.
-- **Causa Raiz:** Evoluções arquiteturais (`v2.0.0` Rust, `v2.1.0`/`v2.1.1` Tauri e unificação do modo Profissional) sem atualização sincronizada da documentação normativa e do texto de ajuda in-app.
-- **Correção Proposta:** Atualizar `README.md`, `docs/DOCUMENTACAO.md`, `docs/CONTRATOS-OPERACIONAIS.md`, `docs/HIERARQUIA-PROJETOS.md`, `docs/MODELO-DADOS-MONGODB.md`, `nota_tecnica_deploy_vps.md` e `js/ui/helpView.js` para refletir fielmente a arquitetura `v2.1.1+`.
-- **Critério de Verificação:** Revisão cruzada automatizada (teste de consistência documental verificando `APP_VERSION`, `SESSION_SCHEMA_VERSION`, `MONGO_SCHEMA_REVISION` e ausência de instruções obsoletas em `helpView.js`).
+- **Localização:** `asbuildo-server/src/services/photo_jobs.rs:633`. Evidências complementares em `asbuildo-server/src/services/photo_jobs.rs:456`, `asbuildo-server/src/services/photo_jobs.rs:548`, `asbuildo-server/src/services/photo_jobs.rs:637`, `asbuildo-server/src/services/photo_jobs.rs:641`.
+- **Cenário de Falha (Como quebrar):** 1. A criação grava a imagem de origem. 2. O processo é interrompido antes de registrar o job. 3. A repetição não encontra o registro, tenta criar novamente a mesma origem e falha porque o arquivo já existe. Consultar o estado retorna 404.
+- **Causa Raiz:** O arquivo definitivo é criado com exclusividade antes da gravação do diário. A recuperação procura o diário e não reconcilia uma origem sem registro.
+- **Impacto:** A geração não chega ao provedor e a mesma operação não pode ser retomada após reinício. A imagem permanece no armazenamento até limpeza posterior.
+- **Correção Proposta:** Persistir uma intenção recuperável com o hash antes da promoção do arquivo. Na repetição, verificar o conteúdo já gravado, completar o registro ou remover somente o temporário da operação interrompida.
 
-### AUD-27 (`LOW`) — Código morto do modo `'list'` aposentado e seletores DOM órfãos
-- **Local:** `js/app/shell/scopeControls.js:251, 292, 489-504`, `js/app/shell/guideHandlers.js:455, 461`, `js/app/shell/scopeFunnelUi.js:77, 88`, `js/domain/scopeFunnel.js:11-15, 64-73`, `js/app/shell/domShell.js:244, 785, 1544`, `js/app/shell/libraryUi.js:1547, 1605, 1615`
-- **Sintoma / Evidência:** `const isPro = true;` (`scopeControls.js:251`) torna inacessíveis o ternário da linha `292` e o bloco `else` das linhas `489-504`; `guideHandlers.js` busca `#guide-mode-toggle-wrap` e `#guide-mode-badge` (inexistentes no HTML); `scopeFunnelUi.js` busca `#scope-strategy-focus` e `[data-scope-strategy="wall"|"perimeter"|"niche"]` (inexistentes no HTML).
-- **Causa Raiz:** Resíduos deixados após a consolidação em modo único Profissional (que também inflam o tamanho de `js/app/**` medido por `npm run probe`).
-- **Correção Proposta:** Remover ramificações mortas, parâmetros ignorados `guideViewMode` e queries de IDs inexistentes (reduzindo simultaneamente `wiringSize` abaixo de 800 KB em conjunto com `AUD-01`).
-- **Critério de Verificação:** `npm run lint`, `npm run probe` e `npm run coverage` passando sem regressões.
+### AUD-16 — Erro ao ler catálogo em disco é convertido em catálogo vazio
 
-### AUD-28 (`LOW`) — Suíte Playwright sobrescreve 42 screenshots PNG rastreados pelo Git e possui timeout sensível sob carga concorrente
-- **Local:** `test/adversarial-audit-browser.test.js:111`, `artifacts/*.png`, `elevacao-conferencia-celular.png`, `ux-*.png`
-- **Sintoma / Evidência:** Rodar os testes Playwright modifica 42 arquivos `.png` versionados em `artifacts/` e na raiz do repositório (`git status --short`), sujando a árvore de trabalho a cada execução de QA; além disso, `test/adversarial-audit-browser.test.js:111` falhou por `page.goto: Timeout 30000ms exceeded` quando executado sob contenção paralela de CPU, mas passou em `25,3s` (`exit 0`) quando executado isoladamente.
-- **Causa Raiz:** Chamadas `page.screenshot({ path: ... })` apontando para caminhos rastreados no Git em vez de `os.tmpdir()` / pasta ignorada, somadas à abertura de múltiplas páginas Chromium concorrentes com timeout padrão.
-- **Correção Proposta:** Redirecionar screenshots de testes para diretório temporário (ou controlados apenas por variável `UPDATE_SCREENSHOTS=1`) e ajustar concorrência/timeout de navegação em `adversarial-audit-browser.test.js`.
-- **Critério de Verificação:** Executar toda a suíte Playwright e confirmar `git status --short` vazio e `0` falhas.
+- **Localização:** `asbuildo-server/src/disk_store.rs:865`. Evidências complementares em `asbuildo-server/src/disk_store.rs:868`, `asbuildo-server/src/disk_store.rs:875`, `asbuildo-server/src/disk_store.rs:895`, `asbuildo-server/src/routes/sync.rs:221`.
+- **Cenário de Falha (Como quebrar):** 1. O arquivo de perfis tem JSON truncado ou não pode ser lido temporariamente. 2. Um aparelho envia um perfil. 3. A união parte de uma lista vazia e a escrita substitui o arquivo, desde que o diretório permita a troca.
+- **Causa Raiz:** Ausência, erro de E/S, JSON inválido e ausência do array `items` convergem para a mesma lista vazia. O PUT usa esse retorno como histórico válido.
+- **Impacto:** Os perfis personalizados anteriores podem desaparecer do servidor. Uma gravação bem-sucedida encobre a falha original de leitura.
+- **Correção Proposta:** Inicializar vazio apenas em `NotFound`. Para outros erros ou formato inválido, retornar erro recuperável e preservar os bytes existentes. Validar que um PUT subsequente a uma falha de leitura mantém o arquivo intacto.
 
-### AUD-29 (`LOW`) — Service Worker intercepta rotas binárias OTA (`/apk`, `/exe`), precacheia `README`/`LICENSE` e `dist-tauri` empacota `sw.js` inativo
-- **Local:** `sw.js:181-199`, `sw-precache.js:57-58`, `scripts/build-pwa.mjs:125-127`, `asbuildo-server/src/services/pwa_builder.rs`, `scripts/stage-tauri-dist.mjs:11`
-- **Sintoma / Evidência:** `sw.js:193` ignora apenas `url.pathname.includes('/api/')`, interceptando downloads binários `/apk`, `/asbuildo.apk`, `/exe` e `/asbuildo.exe`; `build-pwa.mjs:125` inclui `assets/vendor/README.md` e `heic-to.LICENSE` no precache obrigatório; e `stage-tauri-dist.mjs:11` copia `sw.js`/`sw-precache.js` para `dist-tauri/` embora o Service Worker esteja desativado no Tauri (`pwa.js:112`).
-- **Causa Raiz:** Regras amplas de interceptação e varredura recursiva de `assets/` sem filtro de extensões de documentação.
-- **Correção Proposta:** Ignorar `/apk`, `/asbuildo.apk`, `/exe` e `/asbuildo.exe` em `sw.js:193`, filtrar `.md`/`.LICENSE` em `build-pwa.mjs` e `pwa_builder.rs`, e omitir `sw.js`/`sw-precache.js` de `stage-tauri-dist.mjs`.
-- **Critério de Verificação:** `npm run pwa:check` e `./target/release/asbuildo-server --build-pwa --check` em paridade byte a byte (`exit 0`).
+### AUD-17 — Backend Node confirma escritas em disco após falha do Mongo configurado
 
-### AUD-30 (`LOW`) — `WinRtBleConnection` não fecha `_service` nem implementa `Drop`, `ble_engine` fixa UTC-3 e `gen-guia-campo-pdf.py` registra fontes no import
-- **Local:** `src-tauri/src/winrt_ble.rs:76, 213-217, 262`, `src-tauri/src/ble_engine.rs:472-477, 535, 817-829`, `scripts/gen-guia-campo-pdf.py:35-45`
-- **Sintoma / Evidência:** No Windows 10/11, `WinRtBleConnection::close()` fecha `device` sem fechar `_service` (`GattDeviceService::Close`) e sem `Drop`, podendo manter o link BLE ativo no sistema operacional; `ble_engine.rs:535` envia `offset_west_min = 180` fixo (BRT) e ignora `ReceiveTimeDp`/`Time2Req`; e importar `gen-guia-campo-pdf.py` fora do Windows/sem Arial executa registro de fontes no escopo de módulo e carece de `requirements.txt`.
-- **Causa Raiz:** Omissão de `_service.Close()`/`Drop` e `BluetoothCacheMode::Uncached` no wrapper WinRT, constante de fuso fixa e efeitos colaterais em tempo de importação no script Python.
-- **Correção Proposta:** Fechar `_service` + implementar `Drop` e substituir `.lock().unwrap()` por `let Ok(g) = ...` em `winrt_ble.rs`; calcular o offset local via `chrono::Local` e notificar waiters no `disconnect()` em `ble_engine.rs`; mover registro de fontes para `main()` com fallback multiplataforma em `gen-guia-campo-pdf.py`.
-- **Critério de Verificação:** `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` e execução de `python scripts/gen-guia-campo-pdf.py` sem depender de `C:\Windows\Fonts` no import.
+- **Localização:** `scripts/dev-server.mjs:1731`. Evidências complementares em `package.json:9`, `scripts/dev-server.mjs:1717`, `scripts/dev-server.mjs:1723`, `scripts/dev-server.mjs:1730`, `asbuildo-server/src/main.rs:212`.
+- **Cenário de Falha (Como quebrar):** 1. `npm run start:node` inicia com Mongo configurado durante uma indisponibilidade. 2. O Node escreve o aviso no terminal e passa a aceitar operações em disco. 3. No próximo início com o Mongo disponível, a instância volta a ler o banco anterior.
+- **Causa Raiz:** O caminho de erro de inicialização não consulta uma opção de fallback. Os stores usam destinos independentes e a seleção é refeita no boot. O servidor Rust já exige escolha explícita para essa troca.
+- **Impacto:** Edições confirmadas pelo servidor de desenvolvimento podem parecer perdidas após reiniciar. A exposição existe quando a equipe utiliza o backend Node como servidor de campo ou contingência.
+- **Correção Proposta:** Honrar a mesma opção explícita de fallback do Rust. Com URI configurada e fallback desativado, falhar antes de escutar. No modo autorizado, expor o store escolhido ao cliente e definir como recuperar os dados do período.
 
----
+### AUD-18 — Health do armazenamento em disco sempre retorna saudável
+
+- **Localização:** `asbuildo-server/src/store.rs:155`. Evidências complementares em `asbuildo-server/src/routes/mod.rs:272`, `asbuildo-server/src/routes/mod.rs:309`, `asbuildo-server/src/routes/mod.rs:313`, `asbuildo-server/src/disk_store.rs:153`.
+- **Cenário de Falha (Como quebrar):** 1. O diretório de sincronização aponta para um arquivo comum. 2. A sondagem de disponibilidade do store em disco responde imediatamente `true`. 3. O health anuncia 200 e a primeira operação que precisa preparar o diretório falha.
+- **Causa Raiz:** A variante `Disk` do teste de prontidão retorna uma constante. O timeout no handler não verifica as condições de acesso ao armazenamento.
+- **Impacto:** Monitoramento pode manter uma instância disponível enquanto ela não consegue servir os dados de campo.
+- **Correção Proposta:** Implementar verificação limitada de layout, leitura do índice e capacidade de escrita no volume. Manter o prazo já aplicado pelo handler. Um caminho inválido deve produzir 503 e `x-asbuildo-store-healthy: false`.
+
+### AUD-19 — Healthcheck embutido consulta 5173 mesmo se o contêiner usar outra porta
+
+- **Localização:** `Dockerfile:77`. Evidências complementares em `Dockerfile:59`, `asbuildo-server/src/main.rs:23`, `asbuildo-server/src/config.rs:211`, `.github/workflows/ci.yml:434`, `.github/workflows/ci.yml:440`, `.github/workflows/ci.yml:445`.
+- **Cenário de Falha (Como quebrar):** 1. Subir a imagem com `PORT=15173`, como no CI. 2. O processo escuta em 15173. 3. A sonda declarada na imagem chama o executável com 5173. O smoke de CI chama manualmente o mesmo binário com 15173 e não consulta o estado de saúde do Docker.
+- **Causa Raiz:** O argumento posicional tem precedência sobre `PORT`. Ambos os estágios de runtime fixam esse argumento.
+- **Impacto:** Um serviço funcional pode ficar `unhealthy` em uma porta alternativa. O smoke atual pode ficar verde para a mesma configuração.
+- **Correção Proposta:** Fazer a sonda ler `PORT` e manter o destino em loopback. No smoke, aguardar o próprio estado `healthy` do contêiner com a porta alternativa.
+
+### AUD-20 — Manifesto do Windows pode atribuir o EXE ao commit errado
+
+- **Localização:** `scripts/build-windows.ps1:31`. Evidências complementares em `scripts/build-windows.ps1:16`, `scripts/build-windows.ps1:41`, `scripts/build-android.ps1:118`.
+- **Cenário de Falha (Como quebrar):** 1. Uma fonte rastreada tem alteração local não commitada. 2. O script Windows compila essa árvore. 3. O manifesto grava o HEAD corrente como origem do EXE, embora o checkout desse HEAD não contenha o que foi compilado.
+- **Causa Raiz:** O Windows chama apenas `git rev-parse HEAD`, depois do build. O script Android também verifica as mudanças locais antes de atribuir o hash.
+- **Impacto:** A trilha de uma release pode indicar fontes diferentes das que geraram o arquivo. O SHA-256 do binário confirma seus bytes, mas não corrige a origem histórica.
+- **Correção Proposta:** Capturar o SHA e verificar árvore limpa antes do build de distribuição. Revalidar ambos antes de promover o EXE e o manifesto. Um build de desenvolvimento em árvore suja precisa ser identificável como tal.
+
+### AUD-21 — Pacote VPS aceita um servidor musl de outra versão
+
+- **Localização:** `scripts/build-vps-package.py:99`. Evidências complementares em `scripts/build-vps-package.py:39`, `scripts/build-vps-package.py:105`, `scripts/build-vps-package.py:126`, `scripts/build-vps-package.py:145`, `scripts/build-vps-package.py:194`, `crates/asbuildo-core/src/lib.rs:18`.
+- **Cenário de Falha (Como quebrar):** 1. Após atualizar as fontes, continua no caminho de saída um binário musl da versão anterior. 2. O operador roda `npm run vps:pack` diretamente. 3. Os checks leem as versões das fontes e validam o precache com binário do host ou Node. O tar inclui o musl antigo e o resultado informa a versão nova.
+- **Causa Raiz:** O gate do binário distribuído é `is_file()`. A verificação da PWA utiliza outro executável e o hash final cobre o pacote efetivamente montado, mesmo que misture versões.
+- **Impacto:** Um pacote local pode promover uma UI nova com API ou schema antigos. A ordem de build documentada reduz a ocorrência, mas o empacotador isolado aceita esse estado.
+- **Correção Proposta:** Vincular ao binário um manifesto do cross-build com versão, commit, alvo e SHA-256. Compará-lo com fontes e bytes ao empacotar. Na CI Linux, conferir também a versão do próprio binário incluído.
+
+### AUD-22 — Auditor Rust aceita índice comum onde a aplicação exige unicidade
+
+- **Localização:** `asbuildo-server/src/db.rs:639`. Evidências complementares em `asbuildo-server/src/db.rs:413`, `asbuildo-server/src/db.rs:465`, `asbuildo-server/src/main.rs:181`, `asbuildo-server/src/main.rs:206`, `scripts/audit-mongo.mjs:38`.
+- **Cenário de Falha (Como quebrar):** 1. Uma restauração apresenta um índice com os campos esperados e opções diferentes, por exemplo sem `unique`. Os documentos ainda satisfazem os outros checks. 2. Executar a auditoria nativa. 3. A comparação das chaves aceita o índice e esse desvio não aparece no resultado.
+- **Causa Raiz:** A definição esperada inclui opções de unicidade e filtro parcial. O auditor Rust compara apenas `IndexModel.keys`. A falha ao aplicar o schema na inicialização também é registrada como aviso.
+- **Impacto:** A equipe pode aprovar uma topologia cuja garantia de unicidade para gravações futuras está ausente. O achado pertence ao comando nativo `--audit-mongo`.
+- **Correção Proposta:** Comparar campos e ordem, unicidade e expressão parcial normalizada. Distinguir índice inexistente de índice com opções divergentes. Bloquear mutações cuja integridade dependa de um índice obrigatório ausente.
+
+### AUD-23 — Staging nativo remove módulos válidos após falha parcial de cópia
+
+- **Localização:** `scripts/stage-tauri-dist.mjs:102`. Evidências complementares em `scripts/stage-tauri-dist.mjs:31`, `scripts/stage-tauri-dist.mjs:50`, `scripts/stage-tauri-dist.mjs:73`, `scripts/stage-tauri-dist.mjs:100`, `scripts/stage-tauri-dist.mjs:107`, `src-tauri/tauri.conf.json:8`.
+- **Cenário de Falha (Como quebrar):** 1. O staging existente contém o conjunto completo de módulos. 2. Durante a próxima cópia de `js/`, há erro de leitura ou gravação em um único arquivo. 3. A exceção interrompe a travessia dessa árvore, é descartada e a limpeza remove do staging os irmãos ainda não visitados.
+- **Causa Raiz:** O conjunto usado para apagar arquivos obsoletos é preenchido incrementalmente durante a cópia. O `catch` externo trata erro de cópia como pasta opcional ausente e permite executar o expurgo com inventário incompleto.
+- **Impacto:** O pré-build pode terminar com sucesso e entregar uma árvore parcial. Se um módulo importado foi removido, a tela que depende dele não carrega mesmo quando o empacotamento seguinte termina.
+- **Correção Proposta:** Exigir a leitura de todas as entradas obrigatórias, separar inventário completo de cópia e executar a limpeza apenas após ambas as etapas terem sucesso. Uma falha de staging deve encerrar o pré-build com erro.
+
+### AUD-24 — Criação de job fotográfico relê todo o histórico sob um bloqueio global
+
+- **Localização:** `asbuildo-server/src/services/photo_jobs.rs:561`. Evidências complementares em `asbuildo-server/src/services/photo_jobs.rs:491`, `asbuildo-server/src/services/photo_jobs.rs:567`, `asbuildo-server/src/services/photo_jobs.rs:586`, `asbuildo-server/src/services/photo_jobs.rs:648`, `asbuildo-server/src/services/photo_jobs.rs:654`.
+- **Cenário de Falha (Como quebrar):** 1. O serviço acumula históricos de geração em várias sessões. 2. Uma nova solicitação sem registro percorre o diretório inteiro, lê e interpreta cada JSON, inclusive de sessões alheias. 3. Consultas de estado e resultado aguardam o mesmo mutex enquanto dura a varredura.
+- **Causa Raiz:** Detecção de duplicidade por foto e expiração global estão dentro da seção crítica de criação. Expirar um resultado muda o estado do registro e remove as imagens, mas mantém o JSON no conjunto percorrido.
+- **Impacto:** Cada criação nova custa O(H) leituras para H registros históricos. Pedidos independentes ficam serializados por essa parte do custo. O tempo de resposta em produção não foi medido.
+- **Correção Proposta:** Manter índice dos jobs ativos por sessão e foto. Fazer a expiração em lotes fora da criação, conservar as garantias de exclusão mútua por identidade e medir que o número de leituras por criação independe dos históricos concluídos.
+
+### AUD-25 — Inicialização HTTP depende de subprocesso Tailscale sem prazo
+
+- **Localização:** `asbuildo-server/src/main.rs:279`. Evidências complementares em `asbuildo-server/src/services/tailscale.rs:63`, `asbuildo-server/src/services/tailscale.rs:94`, `asbuildo-server/src/services/tailscale.rs:109`, `asbuildo-server/src/main.rs:312`, `docker-compose.yml:13`.
+- **Cenário de Falha (Como quebrar):** 1. A integração Serve está habilitada na estação. 2. O processo Tailscale inicia, mas fica aguardando o daemon. 3. O fluxo principal aguarda o subprocesso antes de entrar em `axum::serve`. Até o health local deixa de responder. Se o comando termina com erro e o fallback encontra apenas o DNS da máquina, o código ainda pode anunciar sucesso.
+- **Causa Raiz:** O processo externo usa `output()` sem prazo, no caminho síncrono de inicialização. O retorno de sucesso também admite a existência de um nome DNS como evidência de publicação da porta.
+- **Impacto:** Uma integração opcional pode indisponibilizar a própria aplicação local ou divulgar um endereço que não encaminha para ela. O Compose fornecido desabilita essa integração.
+- **Correção Proposta:** Iniciar o atendimento HTTP independentemente do Serve. Aplicar prazo e finalização ao processo filho e conferir o encaminhamento da porta ao decidir se deve anunciar a URL.
+
+### AUD-26 — Assistente Tuya pode configurar a trena errada mesmo com UUID esperado
+
+- **Localização:** `tools/tuya-recon/_fetch_cloud_keys.py:67`. Evidências complementares em `tools/tuya-recon/_fetch_cloud_keys.py:59`, `tools/tuya-recon/_fetch_cloud_keys.py:69`, `tools/tuya-recon/_fetch_cloud_keys.py:151`, `tools/tuya-recon/_fetch_cloud_keys.py:172`, `asbuildo-server/src/config.rs:169`.
+- **Cenário de Falha (Como quebrar):** 1. O operador configura o UUID da trena B. A conta lista a trena A antes de B, e o nome de A contém “trena”. 2. Ao visitar A, o script falha na comparação do UUID e aceita o nome imediatamente. 3. A configuração local é substituída pelas credenciais de A antes de B ser examinada.
+- **Causa Raiz:** O código mistura identificação exata e heurística de nome dentro da mesma iteração. Também aceita o único dispositivo mesmo quando um identificador explicitamente solicitado diverge.
+- **Impacto:** A estação fica configurada para um equipamento diferente do selecionado. As leituras podem ficar indisponíveis para a trena pretendida, e o diagnóstico aponta indevidamente para a conexão BLE.
+- **Correção Proposta:** Com UUID ou MAC configurado, procurar correspondências exatas na lista inteira. Recusar divergência, ambiguidade ou identificadores conflitantes antes de gravar. Usar a heurística de nome somente quando não houver identidade explícita.
 
 ## 4. Plano de Remediação em Ondas
 
-As ondas abaixo estão ordenadas para desbloquear primeiro a malha de verificação/CI, eliminar riscos críticos de segurança/privacidade e corrupção de dados no backend/nativo, restaurar fluxos funcionais quebrados e, por fim, consolidar observabilidade, infraestrutura e documentação — rodando a suíte de verificação ao final de cada onda.
+Comandos previstos para depois da aprovação, a partir da raiz do repositório. Em cada onda, executar primeiro o bloco comum abaixo na ordem indicada. Incluir `pwa:build` quando mudar um ativo entregue ao cliente e `coverage` quando mudar `js/domain/`. O `check:fast` já inclui precache, ESLint, Prettier, checkJs e testes Python. Executar Cargo, Playwright e cobertura em sequência no Windows. As suítes existentes abaixo são pontos de entrada para as regressões descritas, não evidência de que já testam esses casos. Referências em `AGENTS.md:7` e `package.json:16`.
 
-### Onda 1 — Desbloqueio de CI, Higiene de Testes e Orçamento de Wiring *(Pré-requisito de Verificação Contínua)*
-- **Escopo:** `AUD-01`, `AUD-27`, `AUD-28`
-- **Ordem & Dependências:** Remover código morto do modo `'list'` (`AUD-27`) reduz imediatamente `wiringSize` para destravar `npm run probe` (`AUD-01`), enquanto a correção de `data-i18n` em `#settings-native-ota`, do módulo `tauriNativeBridge.js` em `pwaFixture` e dos screenshots temporários destrava `npm test` e `npm run coverage` com árvore Git limpa.
-- **Gate da Onda 1:** `npm run pwa:check && npm run probe && npm run coverage && npm test && git status --short`.
+```powershell
+npm run format
+npm run pwa:build
+npm run check:fast
+npm run test:unit
+npm run audit
+npm run review
+npm run probe
+npm run coverage
+```
 
-### Onda 2 — Segurança Crítica, Privacidade e Integridade Nativa Tauri (HTTP, OTA, Wipe, Storage & BLE)
-- **Escopo:** `AUD-02`, `AUD-03`, `AUD-04`, `AUD-08`, `AUD-12`, `AUD-16`, `AUD-19`, `AUD-30`
-- **Ordem & Dependências:**
-  1. Endurecer `http_bridge.rs` (mesma origem estrita + vedação de exfiltração do `sync_token`, `AUD-02`) e sincronizar `sync_token`/renovação `401` (`AUD-12`).
-  2. Corrigir validação estrita de manifesto/path-traversal/assinante/downgrade OTA (`AUD-03`) e endurecer `AsbuildoAndroidBridge.kt` / `file_paths.xml` (`AUD-19`).
-  3. Serializar a fila FIFO de `NativeLocalStore` (`AUD-16`) e conectar o wipe completo de privacidade + exclusão de mídia órfã (`AUD-04`).
-  4. Serializar canais GATT de leitura/escrita, corrigir `pumpWriteLocked`, reconexão com handshake e cleanup WinRT no motor BLE (`AUD-08`, `AUD-30`).
-- **Gate da Onda 2:** Novos testes unitários/concorrência em `asbuildo-core` e `src-tauri` + `cargo clippy` + `cargo test` em ambos os workspaces + `test/tauri-native-bridge.test.js`.
+### Onda 1 — Bloqueadores da próxima publicação
 
-### Onda 3 — Consistência Transacional MongoDB, Paridade de Sync e Pipeline de Fotos/Domínio
-- **Escopo:** `AUD-05`, `AUD-07`, `AUD-09`, `AUD-14`, `AUD-20`, `AUD-25`
-- **Ordem & Dependências:**
-  1. Alinhar schemas BSON (`surveyProjects` sem `null`, `designMm`, `surveyPoints` assinados em `AUD-14`, timestamps `.sssZ` em `AUD-25`) e unificar `collection_validator` com `scripts/ensure-mongo.mjs` (`AUD-05`).
-  2. Implementar transações ACID (`ClientSession`) em `MongoStore` (`AUD-05`), retornar `measurementMediaAvailability` completo no `PUT` (`AUD-09`) e resolver N+1, `--audit-mongo`, `media_upload_gate`, `AiConcurrencyGate` e `RateLimiter` (`AUD-20`).
-  3. Corrigir o limite de 16 MiB e `is_photo_id` nos jobs Imagine (`AUD-07`), o bug `1000×` de sinal em `units.js` (`AUD-14`) e os limites físicos/fila offline de sync (`AUD-25`).
-- **Gate da Onda 3:** `cargo test --workspace` (incluindo novos testes de integração MongoDB e jobs > 750 KB) + `npm test` (`mongo-store`, `sync-store`, `units`, `consensus`).
+**AUD-01, AUD-02, AUD-03, AUD-04, AUD-05.** Prioridade de publicação por risco de envio irreversível de imagem, uso de dimensão incorreta, recuperação incompleta e exclusão entre cômodos. A severidade técnica dos cinco é HIGH. Nenhum achado foi classificado como CRITICAL.
 
-### Onda 4 — Fluxos de UX, Relatório Ilustrado, Confirmações Assíncronas, OTA Server/Desktop e Exportações
-- **Escopo:** `AUD-06`, `AUD-10`, `AUD-11`, `AUD-13`, `AUD-15`, `AUD-17`, `AUD-24`, `AUD-29`
-- **Ordem & Dependências:**
-  1. Corrigir impressão do Relatório Ilustrado sem scripts inline sob CSP no PWA e Windows Tauri (`AUD-06`).
-  2. Aguardar `await` em `confirmDialog` (`AUD-10`), preservar `spreadAccepted` + notas em `visibilitychange`/`pagehide` (`AUD-11`) e aguardar exportações nativas / Android (`AUD-15`).
-  3. Corrigir filtro da Home, renomeação de cômodo inativo, roteamento de alertas de erro e rollback de `persist()` na Revisão (`AUD-17`), além de navegação Voltar em `<dialog>`, `AbortSignal` e debounce (`AUD-24`).
-  4. Implementar cache de manifesto + streaming nas rotas OTA, fluxo OTA `.exe` no Windows e bypass de `/apk`/`/exe` no `sw.js` (`AUD-13`, `AUD-29`).
-- **Gate da Onda 4:** Suíte completa Playwright E2E + `npm run coverage` + `npm run pwa:check`.
+Após o bloco comum, validar a transferência com rede simulada, o relatório com grade de 10 mm, o backup com dois ambientes e o ciclo dos jobs com o provedor simulado do teste Rust.
 
-### Onda 5 — Infraestrutura, Observabilidade, Typecheck Estrito, CI/CD e Documentação Normativa
-- **Escopo:** `AUD-18`, `AUD-21`, `AUD-22`, `AUD-23`, `AUD-26`
-- **Ordem & Dependências:**
-  1. Eliminar fallback silencioso Mongo➔Disco quando `MONGO_URI` está definida, ajustar permissões UID/volumes Docker e endurecer `proxy_to_vps.py` / `start-asbuildo.bat` (`AUD-18`).
-  2. Ativar `TraceLayer` + redaction de segredos em `Debug`/logs (`AUD-22`) e remover IPs/FQDNs reais + completar `.env.example` (`AUD-23`).
-  3. Expandir `jsconfig.check.json` para todos os 57 arquivos `@ts-check` (corrigindo os 20 erros TS), incluir `src-tauri` no CI e reforçar `build-vps-package.py` / `build-android.ps1` (`AUD-21`).
-  4. Atualizar integralmente a documentação e `helpView.js` como fonte de verdade (`AUD-26`).
-- **Gate Final (Pós-Onda 5):** Todos os checks de `.github/workflows/ci.yml` + `src-tauri` + `npm run probe` + `npm run coverage` + `npm run typecheck` + `npm run audit` + `npm run review` verdes (`exit 0`).
+```powershell
+node --test --test-concurrency=1 test/photo-management.test.js test/precision-contract.test.js test/illustrated-report.test.js test/library-backup.test.js test/sync-contract-regression.test.js
+node --test --test-concurrency=1 test/recovery-sync-2026-10-06.test.js test/recovery-e2e.test.js
+npm run rust:fmt
+npm run rust:clippy
+cargo test -p asbuildo-server --test http_contracts
+cargo build -p asbuildo-server
+$env:ASBUILDO_SERVER_BIN = (Resolve-Path 'target/debug/asbuildo-server.exe').Path
+node --test --test-concurrency=1 test/rust-server-e2e.test.js
+```
 
+**Critério de saída.** O transporte registra zero PUTs de bytes com a opção desativada e zero para a foto revogada após a reconexão. O relatório conserva as três leituras de 997 mm. Um corpo ilegível identifica o cômodo e impede o carimbo de backup completo. O segundo cômodo conserva o hash e a leitura do seu resultado após a exclusão do primeiro.
 
----
+### Onda 2 — Demais achados HIGH
 
-## 5. Registro de Remediação e Verificação Pós-Correção (Fase 2)
+**AUD-06, AUD-07, AUD-08, AUD-09, AUD-10, AUD-11, AUD-12.** Corrigir transações, exclusões e recuperação antes de validar novamente a assinatura e o destino do backup Android.
 
-Executada integralmente sob autorização explícita em **5 ondas sequenciais**, validando todas as suítes de análise estática, contrato, cobertura e E2E a cada onda até convergência completa (`exit 0` em todos os gates).
+```powershell
+node --test --test-concurrency=1 test/planning-zones.test.js test/slope.test.js test/session-merge.test.js test/tauri-export-and-media.test.js test/tauri-native-bridge.test.js test/security-privacy.test.js test/sync-contract-regression.test.js
+node --test --test-concurrency=1 test/security-privacy-e2e.test.js test/recovery-e2e.test.js
+npm run rust:fmt
+npm run rust:clippy
+npm run rust:test
+npm run tauri:stage
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --lib
+npm run mongo:test:integration
+```
 
-### 5.1 Matriz de Resolução dos 30 Achados (`AUD-01` a `AUD-30`)
+**Critério de saída.** Confirmar em duas instâncias de Mongo descartáveis que standalone recusa a mutação e que um replica set desfaz uma exclusão interrompida. O comando de integração acima exercita o store Node (`scripts/test-mongo-integration.mjs:82`). Incluir na suíte Rust do servidor o caso das duas topologias, com as URIs de teste injetadas explicitamente. Uma aba deve manter a remoção de zona e caimento após recarga. Dois aparelhos devem convergir perante 410 e preservar edições locais divergentes em cópia recuperável. No armazenamento nativo, simular erro de leitura, erro de remoção e presença de cópia de recuperação.
 
-| ID | Sev. | Onda | Status | Resumo Técnico da Correção Aplicada & Arquivos Principais |
-| :--- | :---: | :---: | :---: | :--- |
-| **AUD-01** | `BLOCKER` | 1 | **RESOLVIDO** | Internacionalização completa de `#settings-native-ota` (`index.html`, `js/domain/i18n.js`), desacoplamento de `js/app/shell/pwa.js` para autonomia em `pwaFixture` e orçamento de wiring regularizado (`scripts/exhaustive-probe.mjs`: `65/65` OK). |
-| **AUD-02** | `BLOCKER` | 2 | **RESOLVIDO** | Parse estrito `Url::parse` com validação exata de `scheme + host + port` em `src-tauri/src/http_bridge.rs`, vedação de envio de `sync_token` fora da origem configurada e restrição de `src-tauri/capabilities/default.json` à janela `"main"`. Teste unitário adicionado em `src-tauri`. |
-| **AUD-03** | `BLOCKER` | 2 | **RESOLVIDO** | Exigência de `sha256` (64 hex), `size_bytes > 0`, sanitização de `version_name` sem separadores/`..`, proteção anti-downgrade, pinning `expected_version`/`expected_sha256` (`crates/asbuildo-core/src/ota.rs`, `src-tauri/src/http_bridge.rs`) e validação de pacote/certificado em `AsbuildoAndroidBridge.kt`. |
-| **AUD-04** | `BLOCKER` | 2 | **RESOLVIDO** | Comando nativo `asbuildo_privacy_wipe_all` (`src-tauri/src/lib.rs`, `local_store.rs`) purgando `kv_store.json`, `native_config.json`, `measurement-assets/` e `sync-bases/`, acionado por `clearAllAsbuildoLocalData` (`js/domain/privacy.js`, `privacyAiController.js`) + limpeza de assets ao excluir foto/cômodo. |
-| **AUD-05** | `BLOCKER` | 3 | **RESOLVIDO** | Transações ACID via `ClientSession` (`start_transaction` / `commit_transaction` com fallback explícito apenas para standalone sem replica set) em `asbuildo-server/src/db.rs`, validadores `collection_validator` alinhados 1:1 com DDL v7 (`mongo_docs.rs`) e omissão de opcionais `null` / normalização de `designMm` (`crates/asbuildo-core/src/session.rs`). |
-| **AUD-06** | `BLOCKER` | 4 | **RESOLVIDO** | Remoção de `onclick` e `<script>` inline em `buildIllustratedReportHtml` (`js/domain/export.js`), disparo de impressão compatível com CSP `script-src 'self'` via janela pai (`js/app/shell/reviewUi.js`) e `WebviewWindowBuilder` (`about:blank`) + `win.print()` no Tauri Windows (`src-tauri/src/lib.rs`). |
-| **AUD-07** | `BLOCKER` | 3 | **RESOLVIDO** | Suporte a fotos de medição até `16 MiB` (`MAX_MEASUREMENT_IMAGE_BYTES`) e validação unificada `is_photo_id` (aceitando `:` e `.`) em `photo_jobs.rs`, `xai.rs`, `routes/ai.rs` e `scripts/measurement-photo-jobs.mjs`. |
-| **AUD-08** | `BLOCKER` | 2 | **RESOLVIDO** | Canal FIFO `mpsc::unbounded_channel` para notificações GATT de 20 B e `tokio::sync::Mutex` de escrita em `src-tauri/src/ble_engine.rs`, correção de `pumpWriteLocked` (`peekFirst` + timeout) em `AsbuildoAndroidBridge.kt` e handshake completo na reconexão (`tauriNativeBridge.js`). *(Hardware físico D9 Pro: `[NÃO VERIFICADO EM RUNTIME]`)* |
-| **AUD-09** | `HIGH` | 3 | **RESOLVIDO** | Inclusão de `measurementMediaAvailability` completo na resposta de `PUT /api/sync/sessions/:id` (`asbuildo-server/src/routes/sync.rs`, `asbuildo-server/src/db.rs`, `scripts/dev-server.mjs`), preservando disponibilidade de assets mesclados entre dispositivos. |
-| **AUD-10** | `HIGH` | 4 | **RESOLVIDO** | Suporte híbrido síncrono/`await` para `confirmDialog` em `libraryController.onReindexLibrary`, `libraryUi.onReindexLibrary` e `privacyAiController.ensureAiPhotoConsent` + testes dedicados em `test/arch-controllers.test.js`. |
-| **AUD-11** | `HIGH` | 4 | **RESOLVIDO** | Preservação de `status === 'ok'` e `spreadAccepted: true` quando `entry.reading1..3` permanecem inalterados em `guideMeasuresController.flushCompleteUnsavedMeasure`, somada a `api.flushNoteAutosave?.()` em `visibilitychange`/`pagehide` (`domShell.js`). |
-| **AUD-12** | `HIGH` | 2 | **RESOLVIDO** | Sincronização bidirecional do `sync_token` com `native_config.json`, repasse de `{ token }` no retry de `fetchAiStatus`, renovação automática de `401` no polling de jobs (`networkAdapter.js`) e exigência de `sync_enabled` + política explícita em `/api/sync/tuya-ble-credentials` (`routes/sync.rs`). |
-| **AUD-13** | `HIGH` | 4 | **RESOLVIDO** | Cache de manifesto SHA-256 por `(mtime, size)`, semáforo de concorrência e streaming em chunks de 64 KiB (`Body::from_stream`) em `asbuildo-server/src/routes/ota.rs`; rota `/api/exe/info` + cópia verificada do instalador `.exe` para `Downloads` no Windows (`http_bridge.rs`, `src-tauri/src/lib.rs`, `domShell.js`). |
-| **AUD-14** | `HIGH` | 3 | **RESOLVIDO** | Coordenadas inteiras assinadas permitidas em `surveyPoints` no DDL v7 (`scripts/ensure-mongo.mjs`, `mongo_docs.rs`) e correção do regex de milhar assinado `/^[+-]?\d{1,3}(\.\d{3})+$/` em `js/domain/units.js` (`"-1.250"` mm ➔ `-1250` mm). |
-| **AUD-15** | `HIGH` | 4 | **RESOLVIDO** | `await` real sobre `tauriExportBlob` em `fileAdapter.js`, `measurementPhotoExportAdapter.js`, `reviewUi.js`, `libraryUi.js` (não grava `lastBackupAt` nem exibe sucesso ao cancelar diálogo) e roteamento nativo `onDownload` para WebView Android/Tauri em `lightboxController.js`, `photoOverlayEditor.js` e `photoGalleries.js`. |
-| **AUD-16** | `HIGH` | 2 | **RESOLVIDO** | Fila assíncrona FIFO serializada em `tauriNativeBridge.js`, `kv_store.json` autoritativo sobre `localStorage`, correção do prefixo `"asbuildo_sess_"`, propagação de falhas de cota/disco e suporte a `image/gif` + `is_photo_id` em `local_store.rs`. |
-| **AUD-17** | `HIGH` | 4 | **RESOLVIDO** | Filtro `#library-status-filter` por etapa (`intake`/`guided_measure`/`review`), atualização de `roomName` no envelope persistido em `renameLibraryEntry` (`sessionLibrary.js`), alertas roteados ao painel visível e rollback de estado quando `persist()` falha em `reviewUi.js`. |
-| **AUD-18** | `HIGH` | 5 | **RESOLVIDO** | Startup fail-fast quando `MONGO_URI` está configurada e inacessível (`ASBUILDO_ALLOW_DISK_FALLBACK` desligado por padrão em `config.rs`/`main.rs`), bind `127.0.0.1:5173:5173` + mount de diretório no `docker-compose.yml`, hardening anti-injeção SSH/fast-fail/`--check-config` em `scripts/proxy_to_vps.py` e alinhamento de `start-asbuildo.bat`. |
-| **AUD-19** | `HIGH` | 2 | **RESOLVIDO** | Checagem de origem confiável em `AsbuildoAndroidBridge.kt`, restrição de `file_paths.xml` a `ota/` e `exports/`, cleanup determinístico de `WebView` no `PrintDocumentAdapter.onFinish` e endurecimento de permissões em `AndroidManifest.xml`/`MainActivity.kt` (sem tocar no arquivo gerado `WryActivity.kt`). *(Aparelho físico Android: `[NÃO VERIFICADO EM RUNTIME]`)* |
-| **AUD-20** | `MEDIUM` | 3 | **RESOLVIDO** | Batch query `$in` eliminando N+1 em `MongoStore::get_session`, implementação completa de `--audit-mongo` (`db.rs`), aquisição de `media_upload_gate` após leitura do body (`routes/sync.rs`), `OwnedAiPermit` + purge Mongo em `photo_jobs.rs` e `RateLimiter` chaveado por identidade Tailscale/sessão. |
-| **AUD-21** | `MEDIUM` | 5 | **RESOLVIDO** | `jsconfig.check.json` expandido para `"include": ["js/**/*.js"]` com `"strict": true` cobrindo todos os 57 arquivos `@ts-check` (`0` erros TS), job `rust-tauri` + `Swatinem/rust-cache` adicionados em `.github/workflows/ci.yml`, gate completo de versão em `build-vps-package.py` e `env:ASBUILDO_KEYSTORE_PASSWORD` + `zipalign -p` em `build-android.ps1`. |
-| **AUD-22** | `MEDIUM` | 5 | **RESOLVIDO** | `TraceLayer::new_for_http()`, `X-Request-Id`, `X-Asbuildo-Store`, `503 DATABASE_UNAVAILABLE` em `/api/health` quando `ping_ready()` falha (`routes/mod.rs`), logging estruturado em `error.rs`, remoção de `dotenvy` não utilizado e `fmt::Debug` redigido (`[REDACTED]`) em `AppConfig`, `XaiConfig` e `TuyaCredentials`. |
-| **AUD-23** | `MEDIUM` | 5 | **RESOLVIDO** | Anonimização integral de FQDNs Tailscale, IPs públicos e clusters reais em código, testes e documentação vigente (`estacao-pc.tailnet.ts.net`, `vps.tailnet.ts.net`, `203.0.113.10`, `cluster0.example.mongodb.net`) e `.env.example` documentando todas as variáveis suportadas. |
-| **AUD-24** | `MEDIUM` | 4 / 5 | **RESOLVIDO** | Fechamento de `<dialog open>` em `closeOpenShellOverlays`, promoção do lease PWA à Top-Layer (`popover="manual"`), revogação de `blob:` URLs ao sair da etapa/sessão, `AbortSignal` nativo em `tauriNativeBridge.js`, limpeza do timer de boot em `app.js`, `aria-pressed` imediato em `scopeFunnelUi.js` e `persist({ lightweight: true })` + debounce de refresh pesado em `surveyProjectUi.js`. |
-| **AUD-25** | `MEDIUM` | 3 | **RESOLVIDO** | Teto físico seguro `MAX_SAFE_LINEAR_MM` / `MAX_SAFE_READING_MM` (`units.js`, `consensus.js`), bounds `±Infinity` em `exportDxfR12` (`export.js`), padronização RFC3339 `.sssZ` e resiliência por item na fila offline de sync (`libraryController.js`). |
-| **AUD-26** | `MEDIUM` | 5 | **RESOLVIDO** | Alinhamento integral da documentação vigente (`README.md`, `docs/DOCUMENTACAO.md`, `docs/CONTRATOS-OPERACIONAIS.md`, `docs/HIERARQUIA-PROJETOS.md`, `docs/MODELO-DADOS-MONGODB.md`, `docs/GUIA-DE-CAMPO.md` + `.pdf`, `nota_tecnica_deploy_vps.md` e `js/ui/helpView.js`) com a arquitetura real v2.1.1, preservando atas históricas datadas intactas. |
-| **AUD-27** | `LOW` | 1 | **RESOLVIDO** | Remoção de ramificações mortas do modo `'list'` aposentado e seletores DOM órfãos em `scopeControls.js`, `guideHandlers.js`, `scopeFunnelUi.js`, `domShell.js` e `libraryUi.js`. |
-| **AUD-28** | `LOW` | 1 / 5 | **RESOLVIDO** | Isolamento de screenshots Playwright em diretório temporário via `test/helpers/screenshotPath.js` (salvo `ASBUILDO_UPDATE_SCREENSHOTS=1`, mantendo `git status` limpo) e eliminação de corridas pós-`reload` (`data-app-loading`) e timeouts de lease PWA em `adversarial-audit-browser.test.js`, `guide-flow-fluidity.test.js` e `recovery-pwa-lease-2026-10-06.test.js`. |
-| **AUD-29** | `LOW` | 4 / 5 | **RESOLVIDO** | Bypass explícito de `/apk`, `/asbuildo.apk`, `/exe` e `/asbuildo.exe` em `sw.js`, exclusão de `.md`/`.license` do scan de `assets/` em `scripts/build-pwa.mjs` e `pwa_builder.rs` (`222 assets`), omissão de `sw.js`/`sw-precache.js` em `dist-tauri` e exportação/checagem de `checkPrecacheManifest` em `stage-tauri-dist.mjs`. |
-| **AUD-30** | `LOW` | 2 / 5 | **RESOLVIDO** | `Close()` explícito em `_service` + `impl Drop` em `src-tauri/src/winrt_ble.rs`, cálculo real de offset local de fuso horário em `ble_engine.rs` e registro lazy multiplataforma de fontes (Windows/Linux DejaVu/Liberation/macOS) em `scripts/gen-guia-campo-pdf.py` (validado em runtime gerando `docs/GUIA-DE-CAMPO.pdf`). |
+Para o Android, validar o build em checkout limpo com a chave de release existente. Em checkout descartável sem essa chave, o fluxo comum deve falhar sem criar substituta. Em Android API 28, salvar um backup escolhido pelo usuário e reabri-lo pelo aplicativo Arquivos após limpar o cache. Repetir o fluxo em API 29 ou posterior. Para os builds finais, usar a sequência ao fim da Onda 3.
 
----
+### Onda 3 — Achados MEDIUM e validação integrada
 
-### 5.2 Evidências Objetivas de Verificação Final Pós-Remediação
+**AUD-13, AUD-14, AUD-15, AUD-16, AUD-17, AUD-18, AUD-19, AUD-20, AUD-21, AUD-22, AUD-23, AUD-24, AUD-25, AUD-26.** Validar a visão consistente e os retries em Mongo, a retomada de jobs, a prontidão do disco e a coerência entre as ferramentas de operação e o runtime.
 
-Todos os comandos abaixo foram executados sobre a árvore final remediada e encerraram com **`exit 0`**:
+```powershell
+node --test --test-concurrency=1 test/sync-store.test.js test/mongo-store.test.js test/mongo-audit.test.js test/health-endpoint.test.js
+npm run test:py
+npm run rust:fmt
+npm run rust:clippy
+npm run rust:test
+cargo build -p asbuildo-server
+$env:ASBUILDO_SERVER_BIN = (Resolve-Path 'target/debug/asbuildo-server.exe').Path
+node --test --test-concurrency=1 test/rust-server-e2e.test.js
+```
 
-| Gate / Suíte de Verificação | Status | Resultado Real Verificado |
-| :--- | :---: | :--- |
-| `cargo fmt --all -- --check` | **PASS** | `exit 0` (`crates/asbuildo-core` + `asbuildo-server`). |
-| `cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check` | **PASS** | `exit 0` (`src-tauri`). |
-| `cargo clippy --workspace --all-targets -- -D warnings` | **PASS** | `exit 0` (`0` warnings). |
-| `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` | **PASS** | `exit 0` (`0` warnings). |
-| `cargo test --workspace` | **PASS** | `exit 0` — `asbuildo-core`: **15/15** pass; `asbuildo-server` lib: **11/11** pass (incluindo paridade exata `sw-precache.js` e redaction de segredos); `http_contracts`: **4/4** pass (`30/30` total). |
-| `cargo test --manifest-path src-tauri/Cargo.toml --lib` | **PASS** | `exit 0` — **3/3** pass (`ble_engine` FIFO/write lock, `http_bridge` strict same-origin/anti-SSRF e anti-downgrade/TOCTOU OTA). |
-| `cargo build --release -p asbuildo-server` + `--build-pwa --check` | **PASS** | `exit 0` — manifesto `77e20690b7b21f90` (`222 assets`) idêntico byte a byte ao Node. |
-| `npm run pwa:check` & `node scripts/stage-tauri-dist.mjs` | **PASS** | `exit 0` — manifesto `77e20690b7b21f90` (`222 assets`) íntegro e `dist-tauri` preparado sem `sw.js`. |
-| `npm run lint` & `npm run format:check` | **PASS** | `exit 0` — ESLint `0` erros / `0` warnings; Prettier 100% conforme. |
-| `npm run typecheck` (`jsconfig.json` + `jsconfig.check.json` estrito) | **PASS** | `exit 0` — **0 erros TypeScript** cobrindo todos os **57/57** arquivos `// @ts-check` em modo `strict: true`. |
-| `npm run audit` (`scripts/mega-audit.mjs`) | **PASS** | `exit 0` — `TOTAL FAIL=0 WARN=0 INFO=2` (`587` steps / `528` medidas). |
-| `npm run review` (`scripts/final-review.mjs`) | **PASS** | `exit 0` — `SUMMARY FAIL=0 WARN=0 OK=71` (`97` módulos em `js/domain`). |
-| `npm run probe` (`scripts/exhaustive-probe.mjs`) | **PASS** | `exit 0` — `total: 65, pass: 65, fail: 0` (`wiringBytes: 823725`, `shellBytes: 76314`). |
-| `python -m py_compile` + `gen-guia-campo-pdf.py` + `proxy_to_vps.py --check-config` | **PASS** | `exit 0` nos 3 scripts Python; `docs/GUIA-DE-CAMPO.pdf` (`71.593 bytes`) regenerado e validado contra `test/d2-unified-guide.test.js`. |
-| `npm run coverage` (`scripts/coverage-gate.mjs` + `c8` em 227 arquivos) | **PASS** | `exit 0` — **1.852/1.852** testes aprovados (`0` falhas); cobertura `js/domain`: **`93,99%` Lines**, **`81,22%` Branches**, **`97,55%` Functions** (acima dos pisos `85%/65%/80%` e por arquivo `50%/35%/40%`). |
-| Suíte Completa Node + Playwright E2E (`2.115` testes / `401` suítes) | **PASS** | `exit 0` — **1.852/1.852** testes unitários/integração + **263/263** testes Playwright E2E e `rust-server-e2e.test.js` aprovados (`0` falhas, `0` skipped, `0` todo) e zero PNGs rastreados sujos no `git status`. |
+**Critério de saída.** No teste Rust com replica set descartável, intercalar uma remoção de foto entre leituras, perder uma confirmação de commit e verificar que a auditoria acusa índice com unicidade divergente. No sistema de arquivos de teste, interromper a criação de um job entre origem e diário, corromper um catálogo e usar um caminho de disco inválido. Verificar também que o número de arquivos lidos ao enfileirar um job permanece limitado ao aumentar o histórico. Usar respostas locais simuladas para testar o daemon Tailscale indisponível e a seleção da segunda trena pelo UUID. Nenhuma dessas verificações depende de dados reais de clientes.
 
-### 5.3 Fronteiras Explícitas `[NÃO VERIFICADO EM RUNTIME]`
+Para as regressões de empacotamento, testar com uma árvore de staging incompleta, um checkout com modificação local e um musl de revisão anterior, verificando a recusa em cada fronteira. Abaixo está a sequência de builds finais prevista no projeto, com árvore limpa e commit verificado antes dos builds nativos. São comandos de validação de artefatos, sem publicação.
 
-Em conformidade estrita com a Regra 2 (zero suposições sobre alvos físicos ou serviços externos ausentes no ambiente local de auditoria):
-1. **Rádio físico BLE Mileseey D9 Pro (`winrt_ble.rs` / `AsbuildoAndroidBridge.kt`):** enfileiramento FIFO, locks de escrita, reconexão e framing Tuya verificados por testes unitários/mocks automatizados; pareamento físico RF com a trena real permanece `[NÃO VERIFICADO EM RUNTIME]`.
-2. **Dispositivo físico Android / instalação real de APK (`PackageInstaller` / `PrintManager` / WebView One UI):** ponte Kotlin, `AndroidManifest.xml`, `file_paths.xml` e `scripts/build-android.ps1` auditados estaticamente; execução em aparelho Android físico permanece `[NÃO VERIFICADO EM RUNTIME]`.
-3. **Cluster remoto MongoDB Atlas com Replica Set real:** validadores DDL v7, serialização BSON e código transacional `ClientSession` verificados por testes automatizados e checagem de compilação/contratos; commit/abort transacional contra um cluster Atlas remoto real permanece `[NÃO VERIFICADO EM RUNTIME]`.
-4. **Upstream pago xAI (`api.x.ai` Grok / Imagine) e malha Tailscale da VPS:** validados ponta a ponta contra servidores mock locais em `http_contracts.rs` e `rust-server-e2e.test.js`; chamadas pagas reais à API externa xAI permanecem `[NÃO VERIFICADO EM RUNTIME]`.
+```powershell
+git status --short
+cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl
+npm run vps:pack
+powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+```
 
----
+Na CI Linux, validar o estágio de runtime do Docker com o musl da mesma revisão. No smoke de porta alternativa, reutilizar o contêiner `asbuildo-ci-smoke` de `.github/workflows/ci.yml:432`, aguardar o intervalo da sonda e consultar o estado com `docker inspect --format '{{.State.Health.Status}}' asbuildo-ci-smoke`. Exigir `healthy` na porta 15173. A regressão Playwright integral permanece no CI. A Fase 2 depende de aprovação explícita.
 
-## 6. Adendo Pós-Onda 5 — Auditoria de Validade da Suíte Multi-Stack e Hardening `v2.1.3`
+## 5. Relatório de Execução e Verificação (Fase 2 — Publicada em `v2.1.13`, 29/11/2026)
 
-Concluídas as Ondas 1–5 (`AUD-01`..`AUD-30`), foi executada uma auditoria ponta a ponta dedicada exclusivamente à **validade da malha de testes** (Mock Drift, código morto, falsos positivos/tautologias, acoplamento excessivo e redundância) e às **lacunas reais de risco** em JS/TS, Playwright E2E, Rust (`asbuildo-core`, `asbuildo-server`, `src-tauri` + ponte Kotlin Android) e Python (`scripts/*.py`). O relatório integral encontra-se em [TEST_AUDIT_REPORT.md](./TEST_AUDIT_REPORT.md).
+Todos os **26 achados (`AUD-01`..`AUD-26`: 12 HIGH e 14 MEDIUM)** foram remediados na causa raiz e cobertos por testes automatizados sintéticos (zero dados reais de clientes), consolidados na versão **`v2.1.13` (`versionCode 20113`)**.
 
-### Principais Entregas (`v2.1.3` · Build Android `20103`)
-- **32 achados de qualidade de testes remediados (`MD-01..10`, `OB-01..06`, `FP-01..08`, `AC-01..05`, `RD-01..03`):** substituição do teste tautológico de `src-tauri/src/ble_engine.rs` por motor real `NativeBleEngine` em memória, validação real de `$jsonSchema` DDL v7 em `test/mongo-audit.test.js`, paridade canônica **1:1** automatizada entre `mongo_docs.rs` e `scripts/ensure-mongo.mjs`, e consolidação de cold-starts Chromium redundantes.
-- **12 bugs reais de produção descobertos e corrigidos (`BUG-01` a `BUG-12`):** incluindo timestamp BLE nativo estrito `.sssZ` (`BUG-01`), corrida assíncrona ACK `0x0002` + `DP10(false)` em `ble_engine.rs` (`BUG-12`), renovação de cookie `401` com `syncToken` nas rotas `/api/ai/*` (`BUG-02`), teto de `16 MiB` em `xaiClient.js` (`BUG-03`), rejeição de `/api/health` não-JSON no `http_bridge.rs` (`BUG-04`), isolamento entre `asbuildo_media_clear_all` e `kv_store.json` + quarentena `.corrupt-*.bak` (`BUG-06`), validação de origem/WebView/MediaStore em `AsbuildoAndroidBridge.kt` (`BUG-05`), retry transacional `TransientTransactionError` + `audit_mongo` para assets `"staged"` (`BUG-07`), restauração de `legacyWide` no Mongo Rust (`BUG-08`), sanitização de `:` / rejeição de `.`/`..` em `is_photo_id` (`BUG-09`), tombstone `410 SESSION_DELETED` em `mongo-store.mjs` + resiliência parcial em `runOnlineSync` (`BUG-10`), e hardening de `RateLimiter` (`::ffff:127.0.0.1`), `ota.rs` e scripts Python (`BUG-11`).
-- **Evolução de Cobertura e Gates (`100% exit 0`):** `js/domain/**` subiu de **93,99% ➔ 94,16%** Lines, **81,22% ➔ 81,35%** Branches e **97,55% ➔ 97,60%** Functions (**1.867/1.867** testes Node em `c8`; **2.135/2.135** na suíte completa `npm test` com **62** suítes Playwright E2E); Rust subiu de **30 ➔ 38** testes no workspace + **3/3** reais em `src-tauri`; Python passou de **0 ➔ 6** testes automatizados (`npm run test:py`).
+### 5.1 Matriz de Remediação e Cobertura de Regressão
+
+| ID | Onda | Status | Arquivos Alterados | Regressão Automatizada |
+| --- | --- | --- | --- | --- |
+| AUD-01 | Onda 1 | Resolvido | `js/app/adapters/networkAdapter.js`, `js/app/createAppContext.js` | `test/photo-management.test.js`, `test/recovery-sync-2026-10-06.test.js` |
+| AUD-02 | Onda 1 | Resolvido | `js/app/adapters/measurementPhotoTransfer.js`, `js/app/adapters/measurementMediaAdapter.js`, `js/app/createAppContext.js` | `test/photo-management.test.js` |
+| AUD-03 | Onda 1 | Resolvido | `js/domain/export.js`, `js/domain/dimensions.js` | `test/illustrated-report.test.js` |
+| AUD-04 | Onda 1 | Resolvido | `js/app/controllers/libraryController.js`, `js/app/shell/libraryUi.js` | `test/library-backup.test.js` |
+| AUD-05 | Onda 1 | Resolvido | `asbuildo-server/src/services/photo_jobs.rs`, `scripts/measurement-photo-jobs.mjs` | `asbuildo-server/tests/http_contracts.rs`, `test/measurement-photo-server.test.js` |
+| AUD-06 | Onda 2 | Resolvido | `asbuildo-server/src/db.rs`, `asbuildo-server/src/error.rs`, `scripts/mongo-store.mjs` | `asbuildo-server/tests/mongo_topologies.rs`, `test/mongo-store.test.js` |
+| AUD-07 | Onda 2 | Resolvido | `js/domain/planningZones.js`, `js/domain/sessionSlopes.js`, `js/domain/session.js`, `js/domain/sessionMerge.js`, `js/domain/sessionReconciliation.js`, `js/app/shell/reviewUi.js`, `crates/asbuildo-core/src/session.rs` | `test/planning-zones.test.js`, `test/slope.test.js` |
+| AUD-08 | Onda 2 | Resolvido | `crates/asbuildo-core/src/local_store.rs`, `src-tauri/src/lib.rs`, `js/app/adapters/tauriNativeBridge.js`, `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/AsbuildoAndroidBridge.kt` | `test/tauri-native-bridge.test.js`, `test/security-privacy-e2e.test.js` |
+| AUD-09 | Onda 2 | Resolvido | `src-tauri/gen/android/app/src/main/java/com/asbuildo/app/MainActivity.kt`, `AsbuildoAndroidBridge.kt`, `js/app/adapters/tauriNativeBridge.js` | `test/tauri-export-and-media.test.js` |
+| AUD-10 | Onda 2 | Resolvido | `scripts/build-android.ps1` | `test/tauri-native-bridge.test.js` |
+| AUD-11 | Onda 2 | Resolvido | `crates/asbuildo-core/src/local_store.rs`, `src-tauri/src/lib.rs`, `js/app/adapters/tauriNativeBridge.js` | `test/tauri-native-bridge.test.js` |
+| AUD-12 | Onda 2 | Resolvido | `js/app/controllers/libraryController.js`, `js/app/adapters/networkAdapter.js`, `js/app/adapters/measurementPhotoTransfer.js` | `test/sync-contract-regression.test.js` |
+| AUD-13 | Onda 3 | Resolvido | `asbuildo-server/src/db.rs`, `scripts/mongo-store.mjs` | `asbuildo-server/tests/mongo_topologies.rs` |
+| AUD-14 | Onda 3 | Resolvido | `asbuildo-server/src/db.rs` | `asbuildo-server/tests/mongo_topologies.rs` |
+| AUD-15 | Onda 3 | Resolvido | `asbuildo-server/src/services/photo_jobs.rs`, `scripts/measurement-photo-jobs.mjs` | `asbuildo-server/tests/http_contracts.rs`, `test/measurement-photo-server.test.js` |
+| AUD-16 | Onda 3 | Resolvido | `asbuildo-server/src/disk_store.rs`, `scripts/sync-store.mjs`, `scripts/dev-server.mjs` | `asbuildo-server/tests/http_contracts.rs`, `test/sync-store.test.js` |
+| AUD-17 | Onda 3 | Resolvido | `scripts/dev-server.mjs`, `asbuildo-server/src/routes/mod.rs`, `asbuildo-server/src/routes/sync.rs` | `test/health-endpoint.test.js` |
+| AUD-18 | Onda 3 | Resolvido | `asbuildo-server/src/disk_store.rs`, `asbuildo-server/src/store.rs`, `scripts/sync-store.mjs`, `scripts/dev-server.mjs` | `asbuildo-server/tests/http_contracts.rs`, `test/sync-store.test.js`, `test/health-endpoint.test.js` |
+| AUD-19 | Onda 3 | Resolvido | `Dockerfile`, `asbuildo-server/src/main.rs`, `.github/workflows/ci.yml` | `test/rust-server-e2e.test.js`, `.github/workflows/ci.yml` (`asbuildo-ci-smoke` em `PORT=15173`) |
+| AUD-20 | Onda 3 | Resolvido | `scripts/build-windows.ps1` | `test/tauri-native-bridge.test.js` |
+| AUD-21 | Onda 3 | Resolvido | `asbuildo-server/build.rs`, `asbuildo-server/src/main.rs`, `scripts/build-vps-package.py`, `.github/workflows/ci.yml` | `test/python/test_vps_package_provenance.py`, `test/python/test_scripts.py` |
+| AUD-22 | Onda 3 | Resolvido | `asbuildo-server/src/db.rs`, `asbuildo-server/src/main.rs`, `scripts/audit-mongo.mjs` | `asbuildo-server/tests/mongo_topologies.rs`, `test/mongo-audit.test.js` |
+| AUD-23 | Onda 3 | Resolvido | `scripts/stage-tauri-dist.mjs` | `test/tauri-native-bridge.test.js` |
+| AUD-24 | Onda 3 | Resolvido | `asbuildo-server/src/services/photo_jobs.rs`, `scripts/measurement-photo-jobs.mjs` | `asbuildo-server/tests/http_contracts.rs`, `test/measurement-photo-server.test.js` |
+| AUD-25 | Onda 3 | Resolvido | `asbuildo-server/src/services/tailscale.rs`, `asbuildo-server/src/main.rs`, `scripts/dev-server.mjs` | `asbuildo-server/src/services/tailscale.rs` (`tests::aud25_*`) |
+| AUD-26 | Onda 3 | Resolvido | `tools/tuya-recon/_fetch_cloud_keys.py` | `test/python/test_tuya_fetch_cloud_keys.py` |
+
+### 5.2 Evidências de Gates e Validação Local de Artefatos
+
+- **Gates JS / TS / Python / Cobertura:**
+  - `npm run check:fast` — 6/6 aprovados (`pwa:check`, `eslint --max-warnings 0`, `prettier --check`, `typecheck:domain+ui`, `typecheck:checkJs`, `test:py` 11/11).
+  - `npm run audit` — `FAIL=0 WARN=0` (`MEGA AUDIT OK`).
+  - `npm run review` — `FAIL=0 WARN=0 OK=71` (`FINAL REVIEW OK`).
+  - `npm run probe` — `65/65` aprovados.
+  - `npm run test:unit` — `174/174` suítes aprovadas (`0` falhas).
+  - `npm run coverage` — `c8` aprovado (`lines ≥ 85%`, `branches ≥ 65%`, `functions ≥ 80%` e pisos individuais por módulo).
+  - `npm run mongo:test:integration` — `22/22` verificações reais no MongoDB Atlas aprovadas em banco temporário isolado (`asbuildo_it_*`), incluindo `auditMongo`.
+- **Gates Rust, Tauri e E2E:**
+  - `npm run rust:fmt`, `npm run rust:clippy` (`-D warnings`) e `npm run rust:test` — `asbuildo-core` (`17/17`), `asbuildo-server` lib (`22/22`), `http_contracts` (`5/5`), `mongo_topologies` (`2/2`).
+  - `src-tauri` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`) — `4/4` aprovados sem avisos.
+  - `test/rust-server-e2e.test.js` e `test/security-privacy-e2e.test.js` — `4/4` aprovados.
+- **Validação Local de Empacotamento e Artefatos (sem publicação remota):**
+  - `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` + `npm run vps:pack` — binário ELF estático `x86_64` validado por `EMBEDDED_BUILD_STAMP` (`20.215.080` bytes, SHA-256 `56c68a3d994d278d97d274dd03e55417e4462139a82e4a7e61e14a8da20b829b`) e pacote `deploy/packages/asbuildo-vps-latest.tar.gz` (`238` arquivos, SHA-256 `d8cc6e164018cf26d1755424220b13f8a96fa581139f8902c69e225d59de529d`).
+  - `scripts/build-android.ps1` — `artifacts/asbuildo-arm64.apk` compilado, alinhado em 16 KiB (`zipalign`), validado via `aapt` (`com.asbuildo.app` `v2.1.12`, `versionCode 20112`, `arm64-v8a`) e assinado com o certificado oficial (`Signer SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`, APK SHA-256 `ad7bf98924e3e34447c2acb41eef5f2c8c69388222904cbeb1f20c346264bc2d`).
+  - `scripts/build-windows.ps1` — recusa de árvore suja sem `-AllowDirtyDevBuild` confirmada (`AUD-20`) e `artifacts/asbuildo-windows-x64.exe` compilado e manifesto emitido (`10.826.752` bytes, SHA-256 `ffecca0679ecfed7744a1cf4b36cc403ce04329971ec37e51c8385e1bcf70031`).

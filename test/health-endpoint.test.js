@@ -125,4 +125,83 @@ describe('/api/health (OPS-01)', () => {
       await closeServer(foreign);
     }
   });
+
+  it('AUD-17 & AUD-18: falha fechada sem ASBUILDO_ALLOW_DISK_FALLBACK, indicador de fallback e 503 para disco inválido', async () => {
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { startAsbuildoServer } = await import('../scripts/dev-server.mjs');
+    const { createSyncStore } = await import('../scripts/sync-store.mjs');
+
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-aud17-18-'));
+    const prevTailscale = process.env.ASBUILDO_TAILSCALE_SERVE;
+    process.env.ASBUILDO_TAILSCALE_SERVE = '0';
+    try {
+      // 1. AUD-18: caminho de disco apontando para arquivo comum -> 503 + x-asbuildo-store-healthy: false
+      const regularFile = path.join(tmpDir, 'not-a-dir.txt');
+      await fs.writeFile(regularFile, 'x', 'utf8');
+      const unhealthySrv = createAsbuildoServer({
+        syncStore: createSyncStore(regularFile),
+      });
+      const unhealthyOrigin = await listenRandomLoopback(unhealthySrv);
+      try {
+        const res = await fetch(`${unhealthyOrigin}/api/health`);
+        assert.equal(res.status, 503);
+        assert.equal(res.headers.get('x-asbuildo-store'), 'disk');
+        assert.equal(res.headers.get('x-asbuildo-store-healthy'), 'false');
+      } finally {
+        await closeServer(unhealthySrv);
+      }
+
+      // 2. AUD-17: MONGO_URI configurada e inacessível + fallback desativado -> falha antes de escutar
+      await assert.rejects(
+        () =>
+          startAsbuildoServer({
+            port: 0,
+            host: '127.0.0.1',
+            mongoUri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=250&connectTimeoutMS=250',
+            allowDiskFallback: false,
+            syncDir: path.join(tmpDir, 'never-used'),
+          }),
+        (err) => err?.code === 'MONGO_STARTUP_FAILED'
+      );
+
+      // 3. AUD-17: Com allowDiskFallback: true explícito, expõe contingência no health e sync/status
+      const token = 'fallback_sync_token_123456';
+      const fallbackSrv = await startAsbuildoServer({
+        port: 0,
+        host: '127.0.0.1',
+        syncToken: token,
+        mongoUri: 'mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=250&connectTimeoutMS=250',
+        allowDiskFallback: true,
+        syncDir: path.join(tmpDir, 'fallback-data'),
+      });
+      try {
+        if (!fallbackSrv.listening) {
+          await new Promise((resolve) => fallbackSrv.once('listening', resolve));
+        }
+        const addr = fallbackSrv.address();
+        assert.ok(addr && typeof addr === 'object');
+        const fbOrigin = `http://127.0.0.1:${addr.port}`;
+        const hRes = await fetch(`${fbOrigin}/api/health`);
+        assert.equal(hRes.status, 200);
+        assert.equal(hRes.headers.get('x-asbuildo-store'), 'disk');
+        assert.equal(hRes.headers.get('x-asbuildo-disk-fallback'), 'true');
+
+        const sRes = await fetch(`${fbOrigin}/api/sync/status`, {
+          headers: { 'X-Asbuildo-Sync-Token': token },
+        });
+        assert.equal(sRes.status, 200);
+        const sBody = await sRes.json();
+        assert.equal(sBody.storeKind, 'disk');
+        assert.equal(sBody.diskFallbackActive, true);
+      } finally {
+        await closeServer(fallbackSrv);
+      }
+    } finally {
+      if (prevTailscale === undefined) delete process.env.ASBUILDO_TAILSCALE_SERVE;
+      else process.env.ASBUILDO_TAILSCALE_SERVE = prevTailscale;
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

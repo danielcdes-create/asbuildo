@@ -29,10 +29,10 @@ import { openingBoxSize } from './wallPosition.js';
 
 import {
   formatLinear,
+  formatConservativeLinear,
   formatArea,
   fromMm,
   unitLegend,
-  quantizeConservativeMm,
   roundingPolicySummary,
 } from './units.js';
 import {
@@ -1921,6 +1921,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const s = settingsOf(session);
+  const formatObserved = (mm) =>
+    formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true });
   const scope = normalizeSurveyScope(session.surveyScope);
   const designTol = s.designToleranceMm ?? 5;
   const measureSteps = (steps || []).filter((step) => step.kind === 'measure');
@@ -1970,7 +1972,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     : 'Não registrado';
   const frontClearSummary =
     geo.circulation.observedConservativeMm != null
-      ? `${formatLinear(geo.circulation.observedConservativeMm, { ...s, preserveSubMm: true })}`
+      ? `${formatObserved(geo.circulation.observedConservativeMm)}`
       : 'Não medido';
 
   const topBlockersHtml = readiness.blockers.length
@@ -2017,9 +2019,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         <div class="card">
           <h3>Dimensões críticas e completude</h3>
           <ul class="kv">
-            <li><strong>Menor largura medida:</strong> ${escapeHtml(obsDim?.minWidthMm != null ? formatLinear(obsDim.minWidthMm, { ...s, preserveSubMm: true }) : '—')}</li>
-            <li><strong>Menor altura medida:</strong> ${escapeHtml(obsDim?.minHeightMm != null ? formatLinear(obsDim.minHeightMm, { ...s, preserveSubMm: true }) : '—')}</li>
-            ${obsDim?.minCavityDepthMm != null ? `<li><strong>Menor profundidade de cavidade medida:</strong> ${escapeHtml(formatLinear(obsDim.minCavityDepthMm, { ...s, preserveSubMm: true }))}</li>` : ''}
+            <li><strong>Menor largura medida:</strong> ${escapeHtml(obsDim?.minWidthMm != null ? formatObserved(obsDim.minWidthMm) : '—')}</li>
+            <li><strong>Menor altura medida:</strong> ${escapeHtml(obsDim?.minHeightMm != null ? formatObserved(obsDim.minHeightMm) : '—')}</li>
+            ${obsDim?.minCavityDepthMm != null ? `<li><strong>Menor profundidade de cavidade medida:</strong> ${escapeHtml(formatObserved(obsDim.minCavityDepthMm))}</li>` : ''}
             ${isFocusedProject(session) && (obsDim?.minWidthMm != null || obsDim?.minHeightMm != null) && envs.reconstructedGeometric?.status !== 'determined' ? '<li>Encaixe retangular ainda não verificado.</li>' : ''}
             <li><strong>Maior desaprumo observado:</strong> ${escapeHtml(plumbSummary)}</li>
             <li><strong>Rodapé (interferência):</strong> ${escapeHtml(bbSummary)}</li>
@@ -2141,25 +2143,35 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const itemTitle =
       m?.customLabel && String(m.customLabel).trim() ? String(m.customLabel).trim() : step.title;
     const delta = computeDesignDelta(m, designTol);
-    const projetoCell = delta.designMm != null ? escapeHtml(formatLinear(delta.designMm, s)) : '—';
+    const projetoCell = delta.designMm != null ? escapeHtml(formatObserved(delta.designMm)) : '—';
 
     let conservativeCell = '—';
     if (rm.statuses.collection_status === 'collected') {
       if (rm.conservative.kind === 'min_observed' && rm.conservative.valueMm != null) {
-        conservativeCell = escapeHtml(
-          formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true })
+        const fc = formatConservativeLinear(
+          rm.conservative.valueMm,
+          rm.geometricRole || 'clearance',
+          s
         );
-      } else if (rm.conservative.kind === 'max_observed' && rm.conservative.valueMm != null) {
-        const exact = formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true });
-        const quant = quantizeConservativeMm(rm.conservative.valueMm, 'obstacle_extent', 1);
         const quantHint =
-          quant != null && Math.abs(quant - rm.conservative.valueMm) > 1e-6
-            ? ` (${quant} mm ↑)`
+          fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
+            ? ` (grade: ${fc.quantizedText} ↓)`
+            : '';
+        conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
+      } else if (rm.conservative.kind === 'max_observed' && rm.conservative.valueMm != null) {
+        const fc = formatConservativeLinear(rm.conservative.valueMm, 'obstacle_extent', s);
+        const quantHint =
+          fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
+            ? ` (${fc.quantizedText} ↑)`
             : ' (máx. obs.)';
-        conservativeCell = escapeHtml(`${exact}${quantHint}`);
+        conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
       } else if (rm.conservative.kind === 'max_magnitude' && rm.conservative.valueMm != null) {
-        const exact = formatLinear(rm.conservative.valueMm, { ...s, preserveSubMm: true });
-        conservativeCell = escapeHtml(`${exact} (maior mag.)`);
+        const fc = formatConservativeLinear(rm.conservative.valueMm, 'geometric_deviation', s);
+        const quantHint =
+          fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
+            ? ` (${fc.quantizedText} ↑ · maior mag.)`
+            : ' (maior mag.)';
+        conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
       } else if (rm.conservative.kind === 'semantic') {
         conservativeCell = 'Semântica';
       } else if (
@@ -2169,15 +2181,14 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       ) {
         conservativeCell = escapeHtml(
           rm.statistics.minMm === rm.statistics.maxMm
-            ? `${formatLinear(rm.statistics.minMm, { ...s, preserveSubMm: true })} (coord.)`
-            : `${formatLinear(rm.statistics.minMm, { ...s, preserveSubMm: true })}–${formatLinear(rm.statistics.maxMm, { ...s, preserveSubMm: true })}`
+            ? `${formatObserved(rm.statistics.minMm)} (coord.)`
+            : `${formatObserved(rm.statistics.minMm)}–${formatObserved(rm.statistics.maxMm)}`
         );
       }
     }
 
     const spreadVal = rm.statistics.amplitudeMm ?? m?.spreadMm ?? null;
-    const spreadCell =
-      spreadVal != null ? escapeHtml(formatLinear(spreadVal, { ...s, preserveSubMm: true })) : '—';
+    const spreadCell = spreadVal != null ? escapeHtml(formatObserved(spreadVal)) : '—';
 
     let asBuiltCell = '—';
     let deltaCell = '—';
@@ -2215,7 +2226,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       statusLabel = 'Recoleta';
       rowClass = ' class="warn"';
       if (m.minMm != null) {
-        asBuiltCell = `${escapeHtml(formatLinear(m.minMm, { ...s, preserveSubMm: true }))} – ${escapeHtml(formatLinear(m.maxMm, { ...s, preserveSubMm: true }))}`;
+        asBuiltCell = `${escapeHtml(formatObserved(m.minMm))} – ${escapeHtml(formatObserved(m.maxMm))}`;
       }
     } else if (rm.representative.qualitativeValue) {
       collectionCell = 'Coletada';
@@ -2242,26 +2253,23 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         if (m.spreadAccepted) rowClass = ' class="warn"';
       }
       asBuiltCell = m.customLabel
-        ? escapeHtml(formatLinear(m.asBuiltMm, { ...s, preserveSubMm: true }))
+        ? escapeHtml(formatObserved(m.asBuiltMm))
         : escapeHtml(
             formatLabeledMeasure(
               step.id,
               m.asBuiltMm,
-              { ...s, preserveSubMm: true },
+              { ...s, applyPrecision: false, preserveSubMm: true },
               { face: m.face }
             )
           );
       if (delta.comparable) {
-        deltaCell = escapeHtml(
-          (delta.deltaMm > 0 ? '+' : '') +
-            formatLinear(delta.deltaMm, { ...s, preserveSubMm: true })
-        );
+        deltaCell = escapeHtml((delta.deltaMm > 0 ? '+' : '') + formatObserved(delta.deltaMm));
         if (delta.exceedsTolerance) rowClass = ' class="warn"';
       }
 
       const readingsStr = [m.reading1, m.reading2, m.reading3]
         .filter((v) => typeof v === 'number' && Number.isFinite(v))
-        .map((v) => formatLinear(v, { ...s, preserveSubMm: true }))
+        .map((v) => formatObserved(v))
         .join(' / ');
       const stdStr =
         rm.statistics.stdDevMm != null
@@ -2272,7 +2280,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
           ? `±${String(rm.uncertainty.combinedUncertaintyMm).replace('.', ',')} mm`
           : '—';
       metrologicalAnnexRows.push(
-        `<tr><td>${escapeHtml(itemTitle)}</td><td>${escapeHtml(readingsStr || '—')}</td><td>${escapeHtml(rm.statistics.meanMm != null ? formatLinear(rm.statistics.meanMm, { ...s, preserveSubMm: true }) : '—')}</td><td>${escapeHtml(rm.statistics.medianMm != null ? formatLinear(rm.statistics.medianMm, { ...s, preserveSubMm: true }) : '—')}</td><td>${escapeHtml(stdStr)}</td><td>${escapeHtml(instrumentLabel(m.instrument, s.locale) || 'Não informado')}</td><td>${escapeHtml(uncStr)}</td></tr>`
+        `<tr><td>${escapeHtml(itemTitle)}</td><td>${escapeHtml(readingsStr || '—')}</td><td>${escapeHtml(rm.statistics.meanMm != null ? formatObserved(rm.statistics.meanMm) : '—')}</td><td>${escapeHtml(rm.statistics.medianMm != null ? formatObserved(rm.statistics.medianMm) : '—')}</td><td>${escapeHtml(stdStr)}</td><td>${escapeHtml(instrumentLabel(m.instrument, s.locale) || 'Não informado')}</td><td>${escapeHtml(uncStr)}</td></tr>`
       );
     }
 
@@ -2336,7 +2344,11 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   }
 
   // --- Grupos de elementos (vãos, mobiliário, pontos) ---
-  const groups = listFilledElementGroups(session.measures || {}, s, groupOpts(session, steps));
+  const groups = listFilledElementGroups(
+    session.measures || {},
+    { ...s, applyPrecision: false, preserveSubMm: true },
+    groupOpts(session, steps)
+  );
   let groupsHtml = '';
   if (groups.length > 0) {
     const cards = groups

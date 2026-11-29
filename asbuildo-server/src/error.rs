@@ -145,6 +145,30 @@ impl AppError {
             retry_after_secs: None,
         }
     }
+
+    pub fn status_code(&self) -> StatusCode {
+        match self {
+            AppError::Api { status, .. } => *status,
+            AppError::Database(err) => {
+                let is_doc_validation_failure = match *err.kind {
+                    mongodb::error::ErrorKind::Write(mongodb::error::WriteFailure::WriteError(
+                        ref we,
+                    )) => we.code == 121,
+                    mongodb::error::ErrorKind::Command(ref ce) => ce.code == 121,
+                    mongodb::error::ErrorKind::BulkWrite(ref bw) => {
+                        bw.write_errors.values().any(|we| we.code == 121)
+                    }
+                    _ => false,
+                };
+                if is_doc_validation_failure {
+                    StatusCode::BAD_REQUEST
+                } else {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+            }
+            AppError::Io(_) => StatusCode::SERVICE_UNAVAILABLE,
+        }
+    }
 }
 
 impl From<DomainError> for AppError {

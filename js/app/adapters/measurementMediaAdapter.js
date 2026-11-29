@@ -14,13 +14,17 @@ export async function sha256Bytes(bytes) {
     b.toString(16).padStart(2, '0')
   ).join('');
 }
-export function blobToDataUrl(blob) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(blob);
-  });
+export async function blobToDataUrl(blob) {
+  if (typeof FileReader === 'function') {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const b64 = await blobToRawBase64(blob);
+  return `data:${blob.type || 'application/octet-stream'};base64,${b64}`;
 }
 export function dataUrlToBlob(dataUrl) {
   const inspected = inspectImageDataUrl(dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES });

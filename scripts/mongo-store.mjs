@@ -43,12 +43,40 @@ export async function createMongoStore(opts = {}) {
   const db = opts.db || (await getAsbuildoDb(opts));
   if (db.databaseName) resolveAsbuildoDbName(db.databaseName);
   const client = db.client || opts.client;
+  let topologyVerified = false;
+
+  async function ensureTransactionalTopology() {
+    if (!client?.startSession || topologyVerified) return;
+    if (typeof db?.command === 'function') {
+      let hello = null;
+      try {
+        hello = await db.command({ hello: 1 });
+      } catch {
+        hello = await db.command({ isMaster: 1 }).catch(() => null);
+      }
+      if (hello) {
+        const supportsTx =
+          Boolean(hello.setName || hello.msg === 'isdbgrid') &&
+          hello.logicalSessionTimeoutMinutes != null;
+        if (!supportsTx) {
+          throw Object.assign(
+            new Error(
+              'Topologia MongoDB standalone recusada: o contrato de sincronização exige Replica Set ou mongos com transações ACID.'
+            ),
+            { code: 'MONGO_TRANSACTIONS_UNSUPPORTED', status: 503 }
+          );
+        }
+      }
+    }
+    topologyVerified = true;
+  }
 
   // Session, images and the project summary form one write. A failed media
   // write must not leave a new room body pointing to missing images.
   async function inTransaction(work) {
     // Injected in-memory stores used by unit tests do not have a MongoClient.
     if (!client?.startSession) return work({});
+    await ensureTransactionalTopology();
     const session = client.startSession();
     try {
       return await session.withTransaction(() => work({ session }), {
@@ -84,14 +112,22 @@ export async function createMongoStore(opts = {}) {
       .find({}, { projection: { body: 0 }, ...mongoOpts })
       .sort({ updatedAt: -1 })
       .toArray();
+    const docIds = docs.map((d) => d._id).filter(Boolean);
+    const tombDocs = docIds.length
+      ? await tombstones
+          .find({ _id: { $in: docIds } }, { projection: { _id: 1 }, ...mongoOpts })
+          .toArray()
+      : [];
+    const tombSet = new Set(tombDocs.map((t) => t._id));
+    const visibleDocs = docs.filter((d) => !tombSet.has(d._id));
     // Older envelopes have no lifecycle summary. Read their bodies only while
     // they await an ordinary client save; this read never rewrites history.
-    for (let index = 0; index < docs.length; index++) {
-      if (Array.isArray(docs[index].surveyProjects)) continue;
-      const legacy = await sessions.findOne({ _id: docs[index]._id }, mongoOpts);
-      if (legacy) docs[index] = legacy;
+    for (let index = 0; index < visibleDocs.length; index++) {
+      if (Array.isArray(visibleDocs[index].surveyProjects)) continue;
+      const legacy = await sessions.findOne({ _id: visibleDocs[index]._id }, mongoOpts);
+      if (legacy) visibleDocs[index] = legacy;
     }
-    return libraryFromSessionDocs(docs, null);
+    return libraryFromSessionDocs(visibleDocs, null);
   }
 
   /**
@@ -384,26 +420,37 @@ export async function createMongoStore(opts = {}) {
   async function deleteSession(id, mongoOpts = {}) {
     if (!isSafeSessionId(id)) return { ok: false, error: 'ID inválido.', status: 400 };
     await guardNamespace(id, mongoOpts);
-    if (await tombstones.findOne({ _id: id }, mongoOpts)) return { ok: true, id };
+    const existingTombstone = await tombstones.findOne({ _id: id }, mongoOpts);
     const existing = await sessions.findOne(
       { _id: id },
       { projection: { projectId: 1, serverRevision: 1 }, ...mongoOpts }
     );
-    await tombstones.replaceOne(
-      { _id: id },
-      {
-        _id: id,
-        deletedAt: new Date(),
-        deletionRevision: (existing?.serverRevision || 0) + 1,
-        operationId: globalThis.crypto.randomUUID(),
-      },
-      { upsert: true, ...mongoOpts }
-    );
+    if (!existingTombstone) {
+      await tombstones.replaceOne(
+        { _id: id },
+        {
+          _id: id,
+          deletedAt: new Date(),
+          deletionRevision: (existing?.serverRevision || 0) + 1,
+          operationId: globalThis.crypto.randomUUID(),
+        },
+        { upsert: true, ...mongoOpts }
+      );
+    }
     await db.collection(COLLECTIONS.measurementPhotoJobs).deleteMany({ sessionId: id }, mongoOpts);
     await media.deleteMany({ sessionId: id }, mongoOpts);
     await db.collection(COLLECTIONS.mediaChunks).deleteMany({ sessionId: id }, mongoOpts);
     await sessions.deleteOne({ _id: id }, mongoOpts);
-    if (existing?.projectId) await rebuildOneProject(existing.projectId, '', mongoOpts);
+    if (existing?.projectId) {
+      await rebuildOneProject(existing.projectId, '', mongoOpts);
+    } else {
+      const allProjects = await projects.find({}, mongoOpts).toArray();
+      for (const proj of allProjects) {
+        if (Array.isArray(proj?.rooms) && proj.rooms.some((r) => r?.id === id)) {
+          await rebuildOneProject(proj._id, '', mongoOpts);
+        }
+      }
+    }
     return { ok: true, id };
   }
 
@@ -639,14 +686,20 @@ export async function createMongoStore(opts = {}) {
       inTransaction((tx) => putMeasurementAsset(sid, aid, body, tx)),
     getMeasurementAsset: (sid, aid) => inTransaction((tx) => getMeasurementAsset(sid, aid, tx)),
     isSessionDeleted: async (id) => Boolean(await tombstones.findOne({ _id: id })),
+    pingReady: async () => {
+      if (typeof db?.command !== 'function') return true;
+      try {
+        const res = await db.command({ ping: 1 });
+        return Boolean(res && res.ok !== 0);
+      } catch {
+        return false;
+      }
+    },
     db,
     ensureLayout: async () => {},
     readLibrary,
     writeLibrary: (library) => inTransaction((tx) => writeLibrary(library, tx)),
-    getSession: (id, getOpts = {}) =>
-      getOpts.includePhoto === true
-        ? inTransaction((tx) => getSession(id, getOpts, tx))
-        : getSession(id, getOpts),
+    getSession: (id, getOpts = {}) => inTransaction((tx) => getSession(id, getOpts, tx)),
     putSession: (body, putOpts = {}) => inTransaction((tx) => putSession(body, putOpts, tx)),
     deleteSession: (id) => inTransaction((tx) => deleteSession(id, tx)),
     listSnapshots,

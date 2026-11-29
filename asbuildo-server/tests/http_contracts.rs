@@ -851,6 +851,140 @@ async fn ai_pipeline_and_measurement_photo_jobs_against_mock_xai() {
         .unwrap()
         .to_bytes();
     assert_eq!(large_out_bytes.as_ref(), png_bytes.as_slice());
+
+    // 4. AUD-05: Deleting session `sess_job_01` does not touch jobs (new or legacy) of `sess_job_01.annex`
+    let token = "sync_secret_token_1234567890";
+    for sid in ["sess_job_01", "sess_job_01.annex"] {
+        let put_body = json!({
+            "id": sid,
+            "sessionSchemaVersion": 10,
+            "expectedServerRevision": 0,
+            "roomName": sid,
+            "stage": "guided_measure",
+            "measures": {}
+        });
+        let (st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri(format!("/api/sync/sessions/{sid}"))
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header("x-asbuildo-sync-token", token)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(put_body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK);
+    }
+    let annex_job_req = json!({
+        "sessionId": "sess_job_01.annex",
+        "requestId": "req_annex_001",
+        "photoId": "photo_annex_001",
+        "sourceAssetId": "asset_annex_001",
+        "sourceSha256": sha_hex,
+        "sourceDataUrl": tiny_png_data_url(),
+    });
+    let (aj_status, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(annex_job_req.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(aj_status, StatusCode::ACCEPTED);
+    let mut annex_ready = false;
+    for _ in 0..40 {
+        let (_, poll_body) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri("/api/ai/measurement-photo-jobs/req_annex_001?sessionId=sess_job_01.annex")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header(header::COOKIE, &cookie_hdr)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        if poll_body["state"] == "ready" {
+            annex_ready = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(annex_ready, "annex job should become ready");
+
+    // Delete `sess_job_01`
+    let (del_status, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::DELETE)
+                    .uri("/api/sync/sessions/sess_job_01")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(del_status, StatusCode::OK);
+
+    // `sess_job_01.annex` job status and binary result must remain intact!
+    let (annex_st, annex_poll) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/ai/measurement-photo-jobs/req_annex_001?sessionId=sess_job_01.annex")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(annex_st, StatusCode::OK);
+    assert_eq!(annex_poll["state"], "ready");
+    assert_eq!(annex_poll["sourceSha256"], sha_hex);
+
+    let annex_bin = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/ai/measurement-photo-jobs/req_annex_001/result?sessionId=sess_job_01.annex")
+                .header(header::HOST, "127.0.0.1:5173")
+                .header(header::COOKIE, &cookie_hdr)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(annex_bin.status(), StatusCode::OK);
+    let annex_bytes = annex_bin.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(annex_bytes.as_ref(), png_bytes.as_slice());
 }
 
 #[tokio::test]
@@ -1058,4 +1192,316 @@ async fn ota_apk_and_exe_routes_verify_sha256_and_block_tampered_binaries() {
     )
     .await;
     assert_eq!(tamper_status, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn aud15_aud16_aud18_aud24_jobs_recovery_bounded_reads_catalog_and_disk_health() {
+    let dir = tempdir().unwrap();
+    let token = "sync_secret_token_1234567890";
+
+    // --- AUD-18: Invalid disk store path (regular file instead of directory) -> 503 + x-asbuildo-store-healthy: false ---
+    let regular_file = dir.path().join("not_a_directory.dat");
+    std::fs::write(&regular_file, b"bloqueio").unwrap();
+    let bad_disk_cfg = test_config(regular_file.clone(), token, false);
+    let bad_disk_app = build_router(AppState::new(
+        bad_disk_cfg,
+        AppStateOptions {
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(&regular_file))),
+            ..AppStateOptions::default()
+        },
+    ));
+    let bad_health_res = bad_disk_app
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/health")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_health_res.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        bad_health_res
+            .headers()
+            .get("x-asbuildo-store-healthy")
+            .unwrap(),
+        "false"
+    );
+
+    // --- Healthy DiskStore setup for AUD-16, AUD-15, and AUD-24 ---
+    let sync_root = dir.path().join("sync-ok");
+    std::fs::create_dir_all(&sync_root).unwrap();
+    let provider_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let calls_clone = provider_calls.clone();
+    let mock_xai_app = Router::new().route(
+        "/v1/images/edits",
+        post(move || {
+            let c = calls_clone.clone();
+            async move {
+                c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Json(json!({
+                    "model": "grok-imagine-image",
+                    "data": [{ "b64_json": TINY_PNG_B64 }]
+                }))
+            }
+        }),
+    );
+    let mock_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = mock_listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(mock_listener, mock_xai_app).await;
+    });
+
+    let cfg = test_config(sync_root.clone(), token, false);
+    let xai_client = XaiClient::with_test_base_url(format!("http://{mock_addr}/v1"));
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("tok_aud_wave3_12345".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(&sync_root))),
+            xai_client: Some(xai_client),
+            max_concurrent: 4,
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state.clone());
+    let cookie_hdr = format!("{SESSION_COOKIE_NAME}=tok_aud_wave3_12345");
+
+    // --- AUD-16: Truncated catalog.json returns 503 and preserves existing file bytes on PUT ---
+    let catalog_path = sync_root.join("catalog.json");
+    let corrupt_catalog_bytes = "{\"items\": [{\"id\": \"perfil_importante\"";
+    std::fs::write(&catalog_path, corrupt_catalog_bytes).unwrap();
+
+    let (cat_get_st, cat_get_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/catalog")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(cat_get_st, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(cat_get_body["code"], "CATALOG_CORRUPT");
+
+    let (cat_put_st, cat_put_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/catalog")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "items": [{ "id": "novo_perfil", "label": "Novo" }] }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(cat_put_st, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(cat_put_body["code"], "CATALOG_CORRUPT");
+    assert_eq!(
+        std::fs::read_to_string(&catalog_path).unwrap(),
+        corrupt_catalog_bytes,
+        "corrupted catalog.json bytes must never be overwritten"
+    );
+
+    // --- AUD-15: Interrupted job between `.source` and `.json` journal resumes by same requestId ---
+    use base64::Engine as _;
+    let png_bytes = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+    let sha_hex = {
+        let d = Sha256::digest(&png_bytes);
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let sid = "sess_aud15_resume";
+    let sdir_hash = {
+        let d = Sha256::digest(sid.as_bytes());
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let sdir = sync_root
+        .join("measurement-photo-jobs")
+        .join("sessions")
+        .join(format!("{sid}_{}", &sdir_hash[..32]));
+    std::fs::create_dir_all(&sdir).unwrap();
+    // Simulate crash right after `.source` was created, before `.json` was written (plus leftover `.tmp`)
+    std::fs::write(sdir.join("req_interrupted_01.source"), &png_bytes).unwrap();
+    std::fs::write(sdir.join("req_interrupted_01.source.partial.tmp"), b"trash").unwrap();
+
+    // Divergent image reusing same requestId must fail with 409
+    let mut alt_png = png_bytes.clone();
+    let iend = alt_png.len() - 12;
+    let mut alt_full = Vec::new();
+    alt_full.extend_from_slice(&alt_png[..iend]);
+    alt_full.extend_from_slice(&4_u32.to_be_bytes());
+    alt_full.extend_from_slice(b"caSH");
+    alt_full.extend_from_slice(b"DIFF");
+    alt_full.extend_from_slice(&[0_u8; 4]);
+    alt_full.extend_from_slice(&alt_png[iend..]);
+    alt_png = alt_full;
+    let alt_sha = {
+        let d = Sha256::digest(&alt_png);
+        d.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let alt_durl = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&alt_png)
+    );
+    let (div_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "sessionId": sid,
+                            "requestId": "req_interrupted_01",
+                            "photoId": "mp_01",
+                            "sourceAssetId": "ma_01",
+                            "sourceSha256": alt_sha,
+                            "sourceDataUrl": alt_durl,
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(div_st, StatusCode::CONFLICT);
+
+    // Retry with the matching requestId and source image completes journal, cleans `.tmp`, and finishes!
+    let (resumed_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "sessionId": sid,
+                            "requestId": "req_interrupted_01",
+                            "photoId": "mp_01",
+                            "sourceAssetId": "ma_01",
+                            "sourceSha256": sha_hex,
+                            "sourceDataUrl": tiny_png_data_url(),
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(resumed_st, StatusCode::ACCEPTED);
+    assert!(
+        !sdir.join("req_interrupted_01.source.partial.tmp").exists(),
+        "interrupted temp file must be cleaned up"
+    );
+
+    let mut resumed_ready = false;
+    for _ in 0..40 {
+        let (_, poll_body) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::GET)
+                        .uri(format!(
+                            "/api/ai/measurement-photo-jobs/req_interrupted_01?sessionId={sid}"
+                        ))
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header(header::COOKIE, &cookie_hdr)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        if poll_body["state"] == "ready" {
+            resumed_ready = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(resumed_ready, "resumed AUD-15 job must transition to ready");
+
+    // --- AUD-24: Seed 160 historical completed jobs on disk; new create() reads O(1) files ---
+    for i in 0..160 {
+        let hist_rec = json!({
+            "sessionId": sid,
+            "requestId": format!("req_hist_{i:04}"),
+            "photoId": format!("mp_hist_{i:04}"),
+            "sourceAssetId": format!("ma_hist_{i:04}"),
+            "sourceSha256": sha_hex,
+            "parameterHash": "hist_param",
+            "mime": "image/png",
+            "state": if i % 2 == 0 { "ready" } else { "expired" },
+            "updatedAt": "2026-11-29T12:00:00.000Z"
+        });
+        std::fs::write(
+            sdir.join(format!("req_hist_{i:04}.json")),
+            hist_rec.to_string(),
+        )
+        .unwrap();
+    }
+
+    let reads_before = state.photo_jobs.fs_read_count();
+    let (bounded_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "sessionId": sid,
+                            "requestId": "req_bounded_o1",
+                            "photoId": "mp_bounded_o1",
+                            "sourceAssetId": "ma_bounded_o1",
+                            "sourceSha256": sha_hex,
+                            "sourceDataUrl": tiny_png_data_url(),
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(bounded_st, StatusCode::ACCEPTED);
+    let reads_delta = state
+        .photo_jobs
+        .fs_read_count()
+        .saturating_sub(reads_before);
+    assert!(
+        reads_delta <= 12,
+        "AUD-24: expected O(1) file reads independent of 160 historical jobs, got {reads_delta}"
+    );
 }

@@ -92,6 +92,12 @@ pub async fn get_sync_status(
     };
 
     let mut entry_count = 0usize;
+    let store_kind = state
+        .sync_store
+        .as_ref()
+        .map(SyncBackend::kind)
+        .unwrap_or("none");
+    let disk_fallback_active = state.config.mongo_uri.is_some() && store_kind == "disk";
     if let Some(store) = state.sync_store.as_ref() {
         let lib = store.read_library().await?;
         entry_count = lib
@@ -102,7 +108,9 @@ pub async fn get_sync_status(
     }
 
     let session_auth = mode != SyncAuthMode::Token;
-    let hint = if session_auth {
+    let hint = if disk_fallback_active {
+        "Contingência ativa em disco local (.asbuildo-data/); reimporte ao restaurar o MongoDB."
+    } else if session_auth {
         "Conectado ao Atlas automaticamente (sessão segura / Tailscale)."
     } else {
         "Pronto para enviar/puxar ambientes neste PC."
@@ -117,6 +125,8 @@ pub async fn get_sync_status(
             "appVersion": APP_VERSION,
             "lanMode": state.config.sync_lan_mode,
             "entryCount": entry_count,
+            "storeKind": store_kind,
+            "diskFallbackActive": disk_fallback_active,
             "listenHint": hint,
         }),
     ))

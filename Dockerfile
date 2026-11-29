@@ -56,7 +56,7 @@ ENV PORT=5173 \
     ASBUILDO_TAILSCALE_SERVE=0 \
     RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
-  CMD ["/app/asbuildo-server", "--health-check", "5173", "127.0.0.1"]
+  CMD ["/app/asbuildo-server", "--health-check"]
 ENTRYPOINT ["/app/asbuildo-server"]
 
 # --- Estágio padrão (`runtime`): usa binário estático musl pré-compilado (CI artifact / VPS tarball) ---
@@ -74,5 +74,5 @@ ENV PORT=5173 \
     ASBUILDO_TAILSCALE_SERVE=0 \
     RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
-  CMD ["/app/asbuildo-server", "--health-check", "5173", "127.0.0.1"]
+  CMD ["/app/asbuildo-server", "--health-check"]
 ENTRYPOINT ["/app/asbuildo-server"]

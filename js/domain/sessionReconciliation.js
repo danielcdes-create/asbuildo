@@ -30,12 +30,39 @@ const PROTECTED_RECONCILE_KEYS = new Set([
   'photoOverlays',
   'surveyPoints',
   'surveyPointConflicts',
+  'planningZones',
+  'planningZoneRemovedIds',
+  'slopes',
+  'slopeRemovedIds',
+  'ceilingPanels',
+  'ceilingPanelRemovedIds',
   'id',
   'sessionSchemaVersion',
   '__proto__',
   'constructor',
   'prototype',
 ]);
+
+function reconcileEntityListById(baseItems, localItems, remoteItems, mergedItems, removedIds) {
+  const removed = new Set(removedIds || []);
+  const baseById = new Map((baseItems || []).filter((x) => x?.id).map((x) => [x.id, x]));
+  const localById = new Map((localItems || []).filter((x) => x?.id).map((x) => [x.id, x]));
+  const remoteById = new Map((remoteItems || []).filter((x) => x?.id).map((x) => [x.id, x]));
+  return (mergedItems || [])
+    .filter((item) => item?.id && !removed.has(item.id))
+    .map((item) => {
+      const b = baseById.get(item.id);
+      const l = localById.get(item.id);
+      const r = remoteById.get(item.id);
+      if (b && l && r) {
+        const localChanged = stablePhotoJson(l) !== stablePhotoJson(b);
+        const remoteChanged = stablePhotoJson(r) !== stablePhotoJson(b);
+        if (localChanged && !remoteChanged) return l;
+        if (!localChanged && remoteChanged) return r;
+      }
+      return item;
+    });
+}
 
 export function reconcileSessionRevision(base, local, remote) {
   if (local.id !== remote.id) throw new Error('Não é possível reconciliar cômodos diferentes.');
@@ -45,6 +72,20 @@ export function reconcileSessionRevision(base, local, remote) {
   local = normalizePosition(local);
   remote = normalizePosition(remote);
   const merged = mergeSessionBodies(local, remote).session;
+  merged.planningZones = reconcileEntityListById(
+    base?.planningZones,
+    local.planningZones,
+    remote.planningZones,
+    merged.planningZones,
+    merged.planningZoneRemovedIds
+  );
+  merged.slopes = reconcileEntityListById(
+    base?.slopes,
+    local.slopes,
+    remote.slopes,
+    merged.slopes,
+    merged.slopeRemovedIds
+  );
   const candidateKeys = new Set([...Object.keys(base || {}), ...Object.keys(local || {})]);
   for (const key of candidateKeys) {
     if (PROTECTED_RECONCILE_KEYS.has(key)) continue;

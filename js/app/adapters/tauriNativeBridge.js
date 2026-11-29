@@ -186,6 +186,8 @@ let storageBootstrapped = false;
 let storageWriteChain = Promise.resolve();
 /** @type {string | null} */
 let lastNativeStorageError = null;
+/** @type {string | null} */
+let nativeKvRecoverableError = null;
 
 /**
  * Enfileira mutações de `NativeLocalStore` estritamente em ordem FIFO.
@@ -214,15 +216,40 @@ export function getLastNativeStorageError() {
   return lastNativeStorageError;
 }
 
+export function getNativeKvRecoveryState() {
+  return nativeKvRecoverableError
+    ? { ok: false, recoverable: true, error: nativeKvRecoverableError }
+    : { ok: true, recoverable: false, error: null };
+}
+
 /**
  * Apaga atomicamente todos os dados locais nativos (`kv_store.json`, mídias, `sync-bases`,
  * `native_config.json` e caches OTA/relatórios) após drenar a fila FIFO pendente.
- * @returns {Promise<{ ok: boolean }>}
+ * @returns {Promise<{ ok: boolean, error?: string }>}
  */
 export async function tauriWipeAllLocalData() {
   if (!isTauriNativeRuntime()) return { ok: true };
-  const res = await enqueueStorageMutation(() => tauriInvoke('asbuildo_privacy_wipe_all'));
-  return { ok: res?.ok !== false };
+  try {
+    const res = await enqueueStorageMutation(() => tauriInvoke('asbuildo_privacy_wipe_all'));
+    if (res?.ok === false) {
+      return { ok: false, error: res.error || 'Falha na limpeza nativa.' };
+    }
+    const android = getAndroidBridge();
+    if (android && typeof android.clearPrivateCaches === 'function') {
+      const cacheRaw = android.clearPrivateCaches();
+      const cacheRes = cacheRaw ? JSON.parse(cacheRaw) : { ok: true };
+      if (cacheRes?.ok === false) {
+        return { ok: false, error: cacheRes.error || 'Falha ao limpar caches privados Android.' };
+      }
+    }
+    nativeKvRecoverableError = null;
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 /** @internal Usado apenas em testes unitários para reexecutar o bootstrap nativo. */
@@ -230,7 +257,9 @@ export function resetTauriBridgeStateForTests() {
   storageBootstrapped = false;
   storageWriteChain = Promise.resolve();
   lastNativeStorageError = null;
+  nativeKvRecoverableError = null;
   androidEventListeners.clear();
+  androidGlobalBridgeInstalled = false;
 }
 
 /**
@@ -317,13 +346,17 @@ export async function bootstrapTauriNativeRuntime() {
     proto.clear = function patchedClear() {
       rawClear.call(this);
       if (this === window.localStorage) {
-        void enqueueStorageMutation(() => tauriInvoke('asbuildo_storage_clear')).catch(() => {});
+        void enqueueStorageMutation(async () => {
+          await tauriInvoke('asbuildo_storage_clear');
+          nativeKvRecoverableError = null;
+        }).catch(() => {});
       }
     };
   }
 
   try {
     const persisted = await tauriInvoke('asbuildo_storage_bootstrap');
+    nativeKvRecoverableError = null;
     if (persisted && typeof persisted === 'object' && hasWebStorage) {
       for (const [k, v] of Object.entries(persisted)) {
         if (typeof v === 'string') {
@@ -361,7 +394,9 @@ export async function bootstrapTauriNativeRuntime() {
       }
     }
   } catch (err) {
-    lastNativeStorageError = err instanceof Error ? err.message : String(err);
+    const msg = err instanceof Error ? err.message : String(err);
+    lastNativeStorageError = msg;
+    nativeKvRecoverableError = msg;
   }
 }
 
@@ -499,11 +534,52 @@ export async function tauriExportBlob(blob, fileName, opts = {}) {
       .toLowerCase() || 'application/octet-stream';
   const android = getAndroidBridge();
   if (android && typeof android.saveToDownloads === 'function') {
-    const raw = android.saveToDownloads(fileName, cleanMime, b64, Boolean(opts.share));
+    ensureAndroidGlobalEventRouter();
+    /** @type {((payload: any) => void) | null} */
+    let resolvePending = null;
+    /** @type {string | null} */
+    let targetRequestId = null;
+    /** @type {any} */
+    let earlyPayload = null;
+    /** @param {string} kind @param {any} payload */
+    const onExportEvent = (kind, payload) => {
+      if (kind !== 'export-result' || !payload?.requestId) return;
+      if (targetRequestId && payload.requestId === targetRequestId) {
+        androidEventListeners.delete(onExportEvent);
+        if (resolvePending) resolvePending(payload);
+        else earlyPayload = payload;
+      } else if (!targetRequestId) {
+        earlyPayload = payload;
+      }
+    };
+    androidEventListeners.add(onExportEvent);
     try {
-      return JSON.parse(raw);
-    } catch {
-      return { ok: true };
+      const raw = android.saveToDownloads(fileName, cleanMime, b64, Boolean(opts.share));
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        androidEventListeners.delete(onExportEvent);
+        return { ok: false, error: 'Resposta inválida da ponte de exportação Android.' };
+      }
+      if (parsed?.pending === true && typeof parsed.requestId === 'string') {
+        targetRequestId = parsed.requestId;
+        if (earlyPayload && earlyPayload.requestId === targetRequestId) {
+          androidEventListeners.delete(onExportEvent);
+          return earlyPayload;
+        }
+        return await new Promise((resolve) => {
+          resolvePending = resolve;
+        });
+      }
+      androidEventListeners.delete(onExportEvent);
+      return parsed;
+    } catch (err) {
+      androidEventListeners.delete(onExportEvent);
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
     }
   }
   return tauriInvoke('asbuildo_export_file', {

@@ -740,6 +740,8 @@ export function formatLabeledMeasure(measureId, mm, settings, opts = {}) {
     unit: settings.unit,
     locale: settings.locale,
     precisionMm: settings.precisionMm,
+    applyPrecision: /** @type {any} */ (settings).applyPrecision,
+    preserveSubMm: /** @type {any} */ (settings).preserveSubMm,
   });
   const axis = role.axis ? ` (${axisWord} ${role.axis})` : '';
   const npa = role.fromNPA && settings.heightsFromNPA ? ' [NPA]' : '';
@@ -777,6 +779,8 @@ export function formatObjectBox(dims, settings, opts = {}) {
       unit: settings.unit,
       locale: settings.locale,
       precisionMm: settings.precisionMm,
+      applyPrecision: /** @type {any} */ (settings).applyPrecision,
+      preserveSubMm: /** @type {any} */ (settings).preserveSubMm,
       showUnit: false,
     });
     parts.push(fmt);
@@ -785,6 +789,8 @@ export function formatObjectBox(dims, settings, opts = {}) {
         unit: settings.unit,
         locale: settings.locale,
         precisionMm: settings.precisionMm,
+        applyPrecision: /** @type {any} */ (settings).applyPrecision,
+        preserveSubMm: /** @type {any} */ (settings).preserveSubMm,
       })}`
     );
   }
@@ -992,6 +998,8 @@ export function formatTripleStats(entry, settings) {
       unit: settings.unit,
       locale: settings.locale,
       precisionMm: settings.precisionMm,
+      applyPrecision: settings.applyPrecision,
+      preserveSubMm: settings.preserveSubMm,
     });
   const evidence = (mm) =>
     `${formatNumber(fromMm(mm, settings.unit), settings.locale, {

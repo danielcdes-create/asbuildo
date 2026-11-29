@@ -288,15 +288,17 @@ function measureEntriesEquivalent(a, b) {
 }
 
 /**
- * Une slopes por id.
+ * Une slopes por id, respeitando tombstones de remoção.
  * @param {Session['slopes']} a
  * @param {Session['slopes']} b
+ * @param {Iterable<string>|null|undefined} [removedIds]
  */
-function unionSlopes(a, b) {
+function unionSlopes(a, b, removedIds = null) {
+  const removed = removedIds ? new Set(removedIds) : null;
   /** @type {Map<string, import('./session.js').SlopeEntry>} */
   const map = new Map();
   for (const s of [...(a || []), ...(b || [])]) {
-    if (s && s.id) map.set(s.id, s);
+    if (s && s.id && !(removed && removed.has(s.id))) map.set(s.id, s);
   }
   return [...map.values()];
 }
@@ -574,6 +576,12 @@ export function mergeSessionBodies(base, other, opts = {}) {
   const removedPanels = [
     ...new Set([...(base.ceilingPanelRemovedIds || []), ...(other.ceilingPanelRemovedIds || [])]),
   ];
+  const removedZones = [
+    ...new Set([...(base.planningZoneRemovedIds || []), ...(other.planningZoneRemovedIds || [])]),
+  ];
+  const removedSlopes = [
+    ...new Set([...(base.slopeRemovedIds || []), ...(other.slopeRemovedIds || [])]),
+  ];
   for (const panel of [...(base.ceilingPanels || []), ...(other.ceilingPanels || [])])
     if (removedPanels.includes(panel.id))
       for (const id of panelMeasureIds(panel)) delete measures[id];
@@ -596,8 +604,10 @@ export function mergeSessionBodies(base, other, opts = {}) {
     createdAt: base.createdAt || other.createdAt,
     stage,
     measures: projectState.measures || measures,
-    slopes: unionSlopes(base.slopes, other.slopes),
-    planningZones: unionPlanningZones(base.planningZones, other.planningZones),
+    slopes: unionSlopes(base.slopes, other.slopes, removedSlopes),
+    slopeRemovedIds: removedSlopes,
+    planningZones: unionPlanningZones(base.planningZones, other.planningZones, removedZones),
+    planningZoneRemovedIds: removedZones,
     spatialSectors: unionSpatialSectors(base.spatialSectors, other.spatialSectors),
     ceilingPanels: unionCeilingPanels(
       preferFields === 'base' ? other.ceilingPanels : base.ceilingPanels,

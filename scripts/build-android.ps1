@@ -1,55 +1,96 @@
 ﻿param(
-    [switch]$AllowSignerRotation
+    [switch]$AllowSignerRotation,
+    [switch]$InitNewKeystore,
+    [switch]$ValidateKeystoreOnly,
+    [string]$KeysDirOverride = '',
+    [string]$RepoRootOverride = ''
 )
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+# Impressão digital pública de referência do certificado oficial de distribuição Android (OTA)
+$ReferenceProdSignerSha256 = '6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B'
+
+$repoRoot = if ($RepoRootOverride) { (Resolve-Path -LiteralPath $RepoRootOverride).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 $javaPath = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { Join-Path $env:ProgramFiles 'Android\Android Studio\jbr' }
-$ndkDir = Join-Path $sdkPath 'ndk\27.1.12297006'
-if (!(Test-Path -LiteralPath $ndkDir)) {
-    $ndkDir = Get-ChildItem -Path (Join-Path $sdkPath 'ndk') -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
-}
-
+$keytool = Join-Path $javaPath 'bin\keytool.exe'
 if (!(Test-Path -LiteralPath (Join-Path $javaPath 'bin\java.exe'))) {
     throw "Java (JBR) não encontrado em $javaPath"
 }
-if (!(Test-Path -LiteralPath $ndkDir)) {
-    throw "Android NDK não encontrado em $sdkPath\ndk"
-}
 
-$buildToolsDir = Join-Path $sdkPath 'build-tools\36.0.0'
-$aapt = Join-Path $buildToolsDir 'aapt.exe'
-$apksigner = Join-Path $buildToolsDir 'apksigner.bat'
-$zipalign = Join-Path $buildToolsDir 'zipalign.exe'
-$tauriCli = Join-Path $repoRoot 'node_modules\.bin\tauri.cmd'
-foreach ($tool in @($aapt, $apksigner, $zipalign, $tauriCli)) {
-    if (!(Test-Path -LiteralPath $tool -PathType Leaf)) {
-        throw "Ferramenta obrigatória de validação Android ausente: $tool"
+if (!$ValidateKeystoreOnly) {
+    $ndkDir = Join-Path $sdkPath 'ndk\27.1.12297006'
+    if (!(Test-Path -LiteralPath $ndkDir)) {
+        $ndkDir = Get-ChildItem -Path (Join-Path $sdkPath 'ndk') -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if (!(Test-Path -LiteralPath $ndkDir)) {
+        throw "Android NDK não encontrado em $sdkPath\ndk"
+    }
+
+    $buildToolsDir = Join-Path $sdkPath 'build-tools\36.0.0'
+    $aapt = Join-Path $buildToolsDir 'aapt.exe'
+    $apksigner = Join-Path $buildToolsDir 'apksigner.bat'
+    $zipalign = Join-Path $buildToolsDir 'zipalign.exe'
+    $tauriCli = Join-Path $repoRoot 'node_modules\.bin\tauri.cmd'
+    foreach ($tool in @($aapt, $apksigner, $zipalign, $tauriCli)) {
+        if (!(Test-Path -LiteralPath $tool -PathType Leaf)) {
+            throw "Ferramenta obrigatória de validação Android ausente: $tool"
+        }
+    }
+
+    $env:JAVA_HOME = $javaPath
+    $env:ANDROID_HOME = $sdkPath
+    $env:ANDROID_SDK_ROOT = $sdkPath
+    $env:NDK_HOME = $ndkDir
+    $env:ANDROID_NDK_HOME = $ndkDir
+    $env:PATH = "$javaPath\bin;$sdkPath\platform-tools;$env:PATH"
+    if ($env:JAVA_TOOL_OPTIONS -notmatch '--enable-native-access') {
+        $env:JAVA_TOOL_OPTIONS = "$env:JAVA_TOOL_OPTIONS --enable-native-access=ALL-UNNAMED".Trim()
     }
 }
 
-$env:JAVA_HOME = $javaPath
-$env:ANDROID_HOME = $sdkPath
-$env:ANDROID_SDK_ROOT = $sdkPath
-$env:NDK_HOME = $ndkDir
-$env:ANDROID_NDK_HOME = $ndkDir
-$env:PATH = "$javaPath\bin;$sdkPath\platform-tools;$env:PATH"
-if ($env:JAVA_TOOL_OPTIONS -notmatch '--enable-native-access') {
-    $env:JAVA_TOOL_OPTIONS = "$env:JAVA_TOOL_OPTIONS --enable-native-access=ALL-UNNAMED".Trim()
-}
-
 # Keystore persistente fora do repositório git (padrão Financial Twin / SpamShield)
-$keysDir = Join-Path (Split-Path $repoRoot -Parent) '.asbuildo-release-keys'
+$keysDir = if ($KeysDirOverride) { $KeysDirOverride } elseif ($env:ASBUILDO_KEYS_DIR) { $env:ASBUILDO_KEYS_DIR } else { Join-Path (Split-Path $repoRoot -Parent) '.asbuildo-release-keys' }
 $jksPath = Join-Path $keysDir 'asbuildo-release.jks'
 $cfgPath = Join-Path $keysDir 'asbuildo-release.json'
 $artifactsDir = Join-Path $repoRoot 'artifacts'
 $finalApk = Join-Path $artifactsDir 'asbuildo-arm64.apk'
 
+function Get-KeystoreCertSha256([string]$ksPath, [string]$ksPass, [string]$alias) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $env:ASBUILDO_TMP_KS_PASS = $ksPass
+    try {
+        $pemLines = & $keytool -exportcert -rfc -keystore $ksPath -alias $alias -storepass:env ASBUILDO_TMP_KS_PASS 2>&1
+        $ktExit = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:\ASBUILDO_TMP_KS_PASS -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $prevEap
+    }
+    if ($ktExit -ne 0) {
+        throw "Falha ao exportar certificado do keystore ${ksPath}: $($pemLines | Out-String)"
+    }
+    $pemText = ($pemLines | Out-String)
+    if ($pemText -notmatch '-----BEGIN CERTIFICATE-----\s*([A-Za-z0-9+/=\r\n]+?)\s*-----END CERTIFICATE-----') {
+        throw "Certificado PEM não encontrado no keystore $ksPath (alias $alias)."
+    }
+    $derBytes = [Convert]::FromBase64String(($Matches[1] -replace '\s+', ''))
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hashBytes = $sha.ComputeHash($derBytes)
+    } finally {
+        $sha.Dispose()
+    }
+    return ([BitConverter]::ToString($hashBytes) -replace '-', '').ToUpperInvariant()
+}
+
 function Get-ApkSignerSha([string]$apk) {
+    $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $sigOut = & $apksigner verify --verbose --print-certs $apk 2>&1
-    if ($LASTEXITCODE -ne 0) {
+    $sigExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($sigExit -ne 0) {
         throw "Assinatura Android inválida em ${apk}: $($sigOut | Out-String)"
     }
     $cert = @($sigOut | ForEach-Object { "$_" } | Select-String '^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$')
@@ -60,25 +101,27 @@ function Get-ApkSignerSha([string]$apk) {
 }
 
 $previousSignerSha = ''
-if ((Test-Path -LiteralPath $finalApk) -and !$AllowSignerRotation) {
+if (!$ValidateKeystoreOnly -and (Test-Path -LiteralPath $finalApk) -and !$AllowSignerRotation) {
     $previousSignerSha = Get-ApkSignerSha $finalApk
 }
 
 if (!(Test-Path -LiteralPath $cfgPath) -or !(Test-Path -LiteralPath $jksPath)) {
-    if (Test-Path -LiteralPath $jksPath) {
-        throw "Keystore existe mas metadados JSON estão ausentes em $cfgPath. Abortando para evitar rotação acidental."
+    if (!$InitNewKeystore) {
+        throw "Keystore de produção ausente em $keysDir ($jksPath / $cfgPath). O fluxo de build/release exige a chave oficial de produção ($ReferenceProdSignerSha256) mesmo em checkouts limpos. Restaure a chave antes de compilar."
     }
-    if (!$AllowSignerRotation -and ($previousSignerSha -or (Test-Path -LiteralPath $cfgPath))) {
-        throw "Keystore de release ausente em $jksPath. Restaure a chave de assinatura antes de compilar."
+    if (!$AllowSignerRotation) {
+        throw "Inicializar um novo keystore (-InitNewKeystore) exige -AllowSignerRotation explícito, pois gerará certificado distinto do oficial ($ReferenceProdSignerSha256)."
+    }
+    if ((Test-Path -LiteralPath $jksPath) -or (Test-Path -LiteralPath $cfgPath)) {
+        throw "Arquivo parcial de keystore já existe em $keysDir. Abortando inicialização para evitar sobrescrita acidental."
     }
     New-Item -ItemType Directory -Path $keysDir -Force | Out-Null
-    Write-Host "[asbuildo-ota] Gerando keystore de release dedicado em $keysDir (1x por máquina)..." -ForegroundColor Cyan
+    Write-Host "[asbuildo-ota] Inicializando novo keystore dedicado em $keysDir (-InitNewKeystore -AllowSignerRotation)..." -ForegroundColor Yellow
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $pwBytes = New-Object byte[] 24
     $rng.GetBytes($pwBytes)
     $storePass = [Convert]::ToBase64String($pwBytes) -replace '[^A-Za-z0-9]', 'A'
     $alias = 'asbuildo_release'
-    $keytool = Join-Path $javaPath 'bin\keytool.exe'
     & $keytool -genkeypair `
         -v `
         -keystore $jksPath `
@@ -103,7 +146,21 @@ if (!(Test-Path -LiteralPath $cfgPath) -or !(Test-Path -LiteralPath $jksPath)) {
 }
 
 $keyCfg = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
-$env:ASBUILDO_KEYSTORE_PATH = [string]$keyCfg.keystore_path
+$resolvedKsPath = if ([string]$keyCfg.keystore_path -and (Test-Path -LiteralPath ([string]$keyCfg.keystore_path))) {
+    [string]$keyCfg.keystore_path
+} else {
+    $jksPath
+}
+$keystoreSha = Get-KeystoreCertSha256 $resolvedKsPath ([string]$keyCfg.keystore_password) ([string]$keyCfg.key_alias)
+if (!$AllowSignerRotation -and $keystoreSha -ne $ReferenceProdSignerSha256) {
+    throw "Certificado do keystore ($keystoreSha) diverge da impressão digital pública de produção ($ReferenceProdSignerSha256). Abortando release."
+}
+if ($ValidateKeystoreOnly) {
+    Write-Output "KEYSTORE_VALIDATED_SHA256=$keystoreSha"
+    exit 0
+}
+
+$env:ASBUILDO_KEYSTORE_PATH = $resolvedKsPath
 $env:ASBUILDO_KEYSTORE_PASSWORD = [string]$keyCfg.keystore_password
 $env:ASBUILDO_KEY_ALIAS = [string]$keyCfg.key_alias
 $env:ASBUILDO_KEY_PASSWORD = [string]$keyCfg.key_password
@@ -210,8 +267,11 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Alinhamento de 16 KiB não confirmado no APK ($LASTEXITCODE)." }
     Write-Host "[asbuildo-ota] Badging verificado via aapt: com.asbuildo.app v$builtName (versionCode $builtCode)" -ForegroundColor Green
 
-    # 2. Valida assinatura criptográfica e protege continuidade do certificado local
+    # 2. Valida assinatura criptográfica e protege continuidade do certificado de produção
     $signerSha = Get-ApkSignerSha $candidateApk
+    if (!$AllowSignerRotation -and $signerSha -ne $ReferenceProdSignerSha256) {
+        throw "Certificado do APK compilado ($signerSha) diverge da impressão digital pública de produção ($ReferenceProdSignerSha256)."
+    }
     if ($previousSignerSha -and $previousSignerSha -ne $signerSha) {
         throw "Rotação de certificado detectada ($previousSignerSha -> $signerSha). Use -AllowSignerRotation se intencional."
     }

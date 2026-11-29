@@ -152,7 +152,7 @@ impl SyncBackend {
 
     pub async fn ping_ready(&self) -> bool {
         match self {
-            Self::Disk(_) => true,
+            Self::Disk(s) => s.ping_ready().await,
             Self::Mongo(s) => s.ping().await,
         }
     }

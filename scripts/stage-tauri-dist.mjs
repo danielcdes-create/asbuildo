@@ -1,110 +1,133 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import * as nodeFs from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkPrecacheManifest } from './build-pwa.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-await checkPrecacheManifest({ root });
-const outDir = join(root, 'dist-tauri');
-
-mkdirSync(outDir, { recursive: true });
+export const MANDATORY_STAGE_FILES = ['index.html', 'manifest.webmanifest', 'asbuildo.ico'];
+export const MANDATORY_STAGE_DIRS = ['css', 'js', 'assets'];
 
 /**
- * Sincroniza um arquivo apenas quando inexistente ou com bytes divergentes,
- * preservando o `mtime` dos arquivos inalterados para não invalidar o cache
- * incremental do `tauri-build` (`cargo:rerun-if-changed`).
- * @param {string} src
- * @param {string} dest
- * @returns {boolean} true se gravou
+ * Sincroniza `dist-tauri` em 3 fases estritas:
+ * 1) Inventário completo e leitura em memória de todas as entradas obrigatórias (sem descartar erros);
+ * 2) Gravação incremental dos arquivos novos/alterados;
+ * 3) Expurgo (`pruneStaleEntries`) SOMENTE após 100% do inventário e das cópias concluírem com sucesso.
+ *
+ * @param {{
+ *   root?: string,
+ *   outDir?: string,
+ *   fsImpl?: typeof nodeFs,
+ *   skipPrecacheCheck?: boolean,
+ * }} [opts]
  */
-function syncFileIncremental(src, dest) {
-  const srcBuf = readFileSync(src);
-  try {
-    const st = statSync(dest);
-    if (st.isFile() && st.size === srcBuf.byteLength) {
-      const dstBuf = readFileSync(dest);
-      if (srcBuf.equals(dstBuf)) return false;
-    }
-  } catch {
-    // destino ainda não existe
+export async function stageTauriDist(opts = {}) {
+  const fsImpl = opts.fsImpl || nodeFs;
+  const root = opts.root ? resolve(opts.root) : join(dirname(fileURLToPath(import.meta.url)), '..');
+  const outDir = opts.outDir ? resolve(opts.outDir) : join(root, 'dist-tauri');
+
+  if (!opts.skipPrecacheCheck) {
+    await checkPrecacheManifest({ root });
   }
-  mkdirSync(dirname(dest), { recursive: true });
-  writeFileSync(dest, srcBuf);
-  return true;
-}
 
-/**
- * @param {string} srcDir
- * @param {string} baseDir
- * @param {Set<string>} expectedRelPaths
- * @returns {number}
- */
-function syncDirectoryIncremental(srcDir, baseDir, expectedRelPaths) {
-  let updated = 0;
-  for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
-    const srcPath = join(srcDir, entry.name);
-    if (entry.isDirectory()) {
-      updated += syncDirectoryIncremental(srcPath, baseDir, expectedRelPaths);
-    } else if (entry.isFile()) {
-      const rel = relative(baseDir, srcPath).split('\\').join('/');
-      expectedRelPaths.add(rel);
-      if (syncFileIncremental(srcPath, join(outDir, rel))) updated += 1;
-    }
-  }
-  return updated;
-}
+  /** @type {Array<{ rel: string, buf: Buffer }>} */
+  const inventory = [];
+  const expected = new Set();
 
-/**
- * Remove entradas obsoletas em `dist-tauri` que não existem mais na árvore fonte.
- * @param {string} currentOutDir
- * @param {Set<string>} expectedRelPaths
- * @returns {number}
- */
-function pruneStaleEntries(currentOutDir, expectedRelPaths) {
-  let removed = 0;
-  for (const entry of readdirSync(currentOutDir, { withFileTypes: true })) {
-    const full = join(currentOutDir, entry.name);
-    const rel = relative(outDir, full).split('\\').join('/');
-    if (entry.isDirectory()) {
-      removed += pruneStaleEntries(full, expectedRelPaths);
-      if (readdirSync(full).length === 0) {
-        rmSync(full, { recursive: true, force: true });
+  /**
+   * @param {string} srcDir
+   */
+  function collectDirectory(srcDir) {
+    for (const entry of fsImpl.readdirSync(srcDir, { withFileTypes: true })) {
+      const srcPath = join(srcDir, entry.name);
+      if (entry.isDirectory()) {
+        collectDirectory(srcPath);
+      } else if (entry.isFile()) {
+        const rel = relative(root, srcPath).split('\\').join('/');
+        const buf = fsImpl.readFileSync(srcPath);
+        expected.add(rel);
+        inventory.push({ rel, buf });
       }
-    } else if (!expectedRelPaths.has(rel)) {
-      rmSync(full, { force: true });
-      removed += 1;
     }
   }
-  return removed;
-}
 
-const expected = new Set();
-let written = 0;
-
-for (const file of ['index.html', 'manifest.webmanifest', 'asbuildo.ico']) {
-  const src = join(root, file);
-  try {
-    if (statSync(src).isFile()) {
-      expected.add(file);
-      if (syncFileIncremental(src, join(outDir, file))) written += 1;
+  // Fase 1: leitura obrigatória integral antes de alterar ou remover qualquer destino
+  for (const file of MANDATORY_STAGE_FILES) {
+    const src = join(root, file);
+    const st = fsImpl.statSync(src);
+    if (!st.isFile()) {
+      throw new Error(`Arquivo obrigatório de staging inválido: ${src}`);
     }
-  } catch {
-    // opcional
+    const buf = fsImpl.readFileSync(src);
+    expected.add(file);
+    inventory.push({ rel: file, buf });
   }
-}
 
-for (const dir of ['css', 'js', 'assets']) {
-  const src = join(root, dir);
-  try {
-    if (statSync(src).isDirectory()) {
-      written += syncDirectoryIncremental(src, root, expected);
+  for (const dir of MANDATORY_STAGE_DIRS) {
+    const src = join(root, dir);
+    const st = fsImpl.statSync(src);
+    if (!st.isDirectory()) {
+      throw new Error(`Diretório obrigatório de staging inválido: ${src}`);
     }
-  } catch {
-    // opcional
+    collectDirectory(src);
   }
+
+  // Fase 2: escrita incremental somente após o inventário completo estar íntegro
+  fsImpl.mkdirSync(outDir, { recursive: true });
+  let written = 0;
+  for (const { rel, buf } of inventory) {
+    const dest = join(outDir, rel);
+    let unchanged = false;
+    try {
+      const st = fsImpl.statSync(dest);
+      if (st.isFile() && st.size === buf.byteLength) {
+        const dstBuf = fsImpl.readFileSync(dest);
+        if (buf.equals(dstBuf)) unchanged = true;
+      }
+    } catch (err) {
+      if (/** @type {any} */ (err)?.code && /** @type {any} */ (err).code !== 'ENOENT') {
+        throw err;
+      }
+    }
+    if (!unchanged) {
+      fsImpl.mkdirSync(dirname(dest), { recursive: true });
+      fsImpl.writeFileSync(dest, buf);
+      written += 1;
+    }
+  }
+
+  // Fase 3: expurgo de obsoletos exclusivamente após leitura e cópia completas
+  /**
+   * @param {string} currentOutDir
+   * @returns {number}
+   */
+  function pruneStaleEntries(currentOutDir) {
+    let removed = 0;
+    for (const entry of fsImpl.readdirSync(currentOutDir, { withFileTypes: true })) {
+      const full = join(currentOutDir, entry.name);
+      const rel = relative(outDir, full).split('\\').join('/');
+      if (entry.isDirectory()) {
+        removed += pruneStaleEntries(full);
+        if (fsImpl.readdirSync(full).length === 0) {
+          fsImpl.rmSync(full, { recursive: true, force: true });
+        }
+      } else if (!expected.has(rel)) {
+        fsImpl.rmSync(full, { force: true });
+        removed += 1;
+      }
+    }
+    return removed;
+  }
+
+  const pruned = pruneStaleEntries(outDir);
+  return { total: expected.size, written, pruned, root, outDir };
 }
 
-const pruned = pruneStaleEntries(outDir, expected);
-console.log(
-  `[tauri] dist-tauri sincronizado incrementalmente (${expected.size} ativos, ${written} atualizados, ${pruned} removidos) a partir de ${root}`
-);
+const isMain =
+  Boolean(process.argv[1]) &&
+  resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+
+if (isMain) {
+  const res = await stageTauriDist();
+  console.log(
+    `[tauri] dist-tauri sincronizado incrementalmente (${res.total} ativos, ${res.written} atualizados, ${res.pruned} removidos) a partir de ${res.root}`
+  );
+}

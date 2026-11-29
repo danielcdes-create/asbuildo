@@ -159,3 +159,82 @@ describe('lembrete de backup (fieldPrefs)', () => {
     );
   });
 });
+
+describe('AUD-04: completude do backup e preservação do rascunho ativo em memória', () => {
+  it('identifica cômodo ilegível sem avançar backup completo e preserva versão ativa em memória quando o save falha', async () => {
+    const { createAppStore } = await import('../js/app/store.js');
+    const { createStorageAdapter } = await import('../js/app/adapters/storageAdapter.js');
+    const { createLibraryController } = await import('../js/app/controllers/libraryController.js');
+    const { setRoomName } = await import('../js/domain/session.js');
+    const { sessionStorageKey } = await import('../js/domain/sessionLibrary.js');
+
+    const map = new Map();
+    let blockWrites = false;
+    const local = {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => {
+        if (blockWrites) throw new Error('QuotaExceededError');
+        map.set(k, String(valueOrEmpty(v)));
+      },
+      removeItem: (k) => void map.delete(k),
+      key: (i) => [...map.keys()][i] ?? null,
+      get length() {
+        return map.size;
+      },
+    };
+    function valueOrEmpty(v) {
+      return v ?? '';
+    }
+
+    const storage = createStorageAdapter({ local });
+    let room1 = setRoomName(createSession(), 'Antigo');
+    room1 = recordTripleMeasure(room1, 'wall_1_length', 3000, 3000, 3000).session;
+    let room2 = setRoomName(createSession(), 'Quarto Corrompido');
+    room2 = recordTripleMeasure(room2, 'wall_1_length', 2500, 2500, 2500).session;
+    assert.equal(storage.saveSessionToLibrary(room2).ok, true);
+    assert.equal(storage.saveSessionToLibrary(room1).ok, true);
+
+    // Active room edited in memory to 'Atual', while room2 becomes unreadable and writes fail
+    const activeUpdated = {
+      ...setRoomName(room1, 'Atual'),
+      updatedAt: new Date(Date.now() + 5000).toISOString(),
+    };
+    map.set(sessionStorageKey(room2.id), '{corrompido');
+    blockWrites = true;
+
+    let exportedSessions = null;
+    const store = createAppStore({ session: activeUpdated, library: storage.loadLibrary() });
+    const controller = createLibraryController(store, {
+      storage,
+      files: {
+        downloadLibraryBackup(sessions) {
+          exportedSessions = sessions;
+          return { ok: true };
+        },
+      },
+      ensureSession: (s) => s,
+      restoreStepIndex() {},
+      onlineSyncDelayMs: -1,
+    });
+
+    // 1. Default backup refuses silent partial export and names the unreadable room
+    const refused = controller.downloadLibraryBackup();
+    assert.equal(refused.ok, false);
+    assert.equal(refused.incomplete, true);
+    assert.equal(refused.partialAvailable, true);
+    assert.deepEqual(refused.omittedIds, [room2.id]);
+    assert.match(refused.error, /Quarto Corrompido/);
+    assert.equal(exportedSessions, null);
+
+    // 2. Explicit partial export preserves in-memory 'Atual' (never stale 'Antigo') and marks partial=true / complete=false
+    const partial = controller.downloadLibraryBackup({ allowPartial: true });
+    assert.equal(partial.ok, true);
+    assert.equal(partial.partial, true);
+    assert.equal(partial.complete, false);
+    assert.equal(partial.count, 1);
+    assert.equal(partial.expectedCount, 2);
+    assert.deepEqual(partial.omittedIds, [room2.id]);
+    assert.equal(exportedSessions.length, 1);
+    assert.equal(exportedSessions[0].roomName, 'Atual');
+  });
+});

@@ -89,21 +89,32 @@ export function addSlope(session, input) {
   });
   return {
     ok: true,
-    session: { ...session, slopes: [...(session.slopes || []), entry] },
+    session: {
+      ...session,
+      slopes: [...(session.slopes || []), entry],
+      slopeRemovedIds: (session.slopeRemovedIds || []).filter((id) => id !== entry.id),
+    },
     entry,
     report,
   };
 }
 
 /**
- * Remove uma inclinação pelo id.
+ * Remove uma inclinação pelo id e registra tombstone para não ressuscitar na reconciliação.
  * @param {import('./session.js').Session} session
  * @param {string} slopeId
  * @returns {import('./session.js').Session}
  */
 export function removeSlope(session, slopeId) {
+  const cleanId = typeof slopeId === 'string' ? slopeId.trim() : '';
+  const prevRemoved = Array.isArray(session.slopeRemovedIds)
+    ? session.slopeRemovedIds.filter((id) => typeof id === 'string' && id)
+    : [];
+  const nextRemoved =
+    cleanId && !prevRemoved.includes(cleanId) ? [...prevRemoved, cleanId] : prevRemoved;
   return {
     ...session,
-    slopes: (session.slopes || []).filter((s) => s.id !== slopeId),
+    slopes: (session.slopes || []).filter((s) => s.id !== cleanId),
+    slopeRemovedIds: nextRemoved,
   };
 }

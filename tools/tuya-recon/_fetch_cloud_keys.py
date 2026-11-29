@@ -15,8 +15,12 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
-import tinytuya
+try:
+    import tinytuya
+except ImportError:  # pragma: no cover - optional in unit test environments
+    tinytuya = None  # type: ignore[assignment]
 
 HERE = Path(__file__).resolve().parent
 CFG_PATH = HERE / "tinytuya.json"
@@ -37,15 +41,28 @@ def load_cfg() -> dict:
     return cfg
 
 
+def _norm_uuid(dev: dict) -> str:
+    return str(dev.get("uuid") or "").strip().lower()
+
+
+def _norm_mac(raw: str | dict) -> str:
+    if isinstance(raw, dict):
+        val = str(raw.get("mac") or raw.get("mac_addr") or "")
+    else:
+        val = str(raw or "")
+    return val.strip().upper().replace(":", "").replace("-", "")
+
+
 def summarize(dev: dict) -> str:
     name = dev.get("name") or dev.get("customName") or "?"
     cat = dev.get("category") or "?"
     pid = dev.get("productId") or dev.get("product_id") or "?"
     mac = dev.get("mac") or dev.get("mac_addr") or ""
-    uuid = str(dev.get("uuid") or "")
+    uuid = _norm_uuid(dev)
     has_key = bool(dev.get("key") or dev.get("local_key") or dev.get("localKey"))
     has_id = bool(dev.get("id") or dev.get("devId") or dev.get("device_id"))
-    uuid_match = bool(EXPECTED_UUID and uuid.lower() == EXPECTED_UUID)
+    exp_uuid = os.environ.get("TUYA_EXPECTED_UUID", EXPECTED_UUID).strip().lower()
+    uuid_match = bool(exp_uuid and uuid == exp_uuid)
     return (
         f"  name={name!r}  cat={cat}  pid={pid}  mac={mac or '-'}  "
         f"id={'yes' if has_id else 'NO'}  key={'yes' if has_key else 'NO'}  "
@@ -53,25 +70,72 @@ def summarize(dev: dict) -> str:
     )
 
 
-def pick_device(devices: list[dict]) -> dict | None:
+def pick_device(
+    devices: list[dict],
+    *,
+    expected_uuid: str | None = None,
+    expected_mac: str | None = None,
+) -> dict | None:
     if not devices:
         return None
-    for dev in devices:
-        uuid = str(dev.get("uuid") or "").lower()
-        mac = str(dev.get("mac") or dev.get("mac_addr") or "").upper().replace(":", "")
-        name = str(dev.get("name") or "").lower()
-        if EXPECTED_UUID and uuid == EXPECTED_UUID:
-            return dev
-        if EXPECTED_MAC and mac == EXPECTED_MAC:
-            return dev
-        if "d9" in name or "trena" in name or "laser" in name or "mile" in name:
-            return dev
+
+    exp_uuid = (
+        os.environ.get("TUYA_EXPECTED_UUID", EXPECTED_UUID)
+        if expected_uuid is None
+        else expected_uuid
+    ).strip().lower()
+    exp_mac = _norm_mac(
+        os.environ.get("TUYA_EXPECTED_MAC", EXPECTED_MAC)
+        if expected_mac is None
+        else expected_mac
+    )
+
+    # AUD-26: Com UUID e/ou MAC explícitos, exigir correspondência exata e unívoca na lista inteira,
+    # sem jamais cair em heurística de nome ou fallback de único aparelho.
+    if exp_uuid or exp_mac:
+        if exp_uuid and exp_mac:
+            uuid_hits = [d for d in devices if _norm_uuid(d) == exp_uuid]
+            mac_hits = [d for d in devices if _norm_mac(d) == exp_mac]
+            both_hits = [
+                d for d in devices if _norm_uuid(d) == exp_uuid and _norm_mac(d) == exp_mac
+            ]
+            if (
+                len(both_hits) == 1
+                and len(uuid_hits) == 1
+                and len(mac_hits) == 1
+                and uuid_hits[0] is mac_hits[0]
+            ):
+                return both_hits[0]
+            return None
+
+        if exp_uuid:
+            hits = [d for d in devices if _norm_uuid(d) == exp_uuid]
+            return hits[0] if len(hits) == 1 else None
+
+        hits = [d for d in devices if _norm_mac(d) == exp_mac]
+        return hits[0] if len(hits) == 1 else None
+
+    # Sem identidade explícita: usar heurística de nome apenas se for unívoca
+    heuristic_hits = [
+        d
+        for d in devices
+        if any(
+            tok in str(d.get("name") or "").lower()
+            for tok in ("d9", "trena", "laser", "mile")
+        )
+    ]
+    if len(heuristic_hits) == 1:
+        return heuristic_hits[0]
+    if len(heuristic_hits) > 1:
+        return None
     if len(devices) == 1:
         return devices[0]
     return None
 
 
-def cloud_for(cfg: dict, region: str) -> tinytuya.Cloud:
+def cloud_for(cfg: dict, region: str) -> Any:
+    if tinytuya is None:
+        raise RuntimeError("Biblioteca tinytuya nao instalada neste ambiente Python.")
     # "scan" e placeholder do wizard tinytuya — se passar isso, a lib
     # tenta GET /devices/scan e devolve erro sem aparelho nenhum.
     cloud = tinytuya.Cloud(

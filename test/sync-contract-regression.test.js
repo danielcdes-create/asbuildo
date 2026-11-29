@@ -406,3 +406,92 @@ it('falha de persistência do catálogo recebido impede confirmação de sync', 
   assert.match(result.error, /gravar o catálogo/);
   assert.equal(uploaded, false);
 });
+
+it('AUD-12: dois aparelhos convergem perante 410 SESSION_DELETED e edições locais divergentes viram cópia recuperável', async () => {
+  const shared = setRoomName(createSession(), 'Cozinha Compartilhada');
+
+  // Caso 1: Aparelho B sincronizou antes, não editou localmente, e o Aparelho A excluiu no servidor
+  let serverDeletedCase1 = false;
+  let putCalls1 = 0;
+  const deviceB1 = client(
+    {
+      putSyncSession: async (id) => {
+        putCalls1 += 1;
+        if (serverDeletedCase1) {
+          return json(
+            {
+              ok: false,
+              code: 'SESSION_DELETED',
+              error: 'Sessão excluída no servidor. Restaure como novo ambiente.',
+            },
+            410
+          );
+        }
+        return json({ ok: true, id, serverRevision: 1 });
+      },
+    },
+    shared
+  );
+  assert.equal((await deviceB1.controller.syncOnlineNow()).ok, true);
+  assert.equal(putCalls1, 1);
+
+  serverDeletedCase1 = true;
+  const syncAfterDeleteClean = await deviceB1.controller.syncOnlineNow();
+  assert.equal(syncAfterDeleteClean.ok, true);
+  assert.equal(putCalls1, 2);
+  assert.equal(deviceB1.storage.loadLibrary().entries.length, 0);
+  assert.notEqual(deviceB1.store.getState().session.id, shared.id);
+
+  // Rodada seguinte não reenvia o ID morto
+  const syncNextRound = await deviceB1.controller.syncOnlineNow();
+  assert.equal(syncNextRound.ok, true);
+  assert.equal(putCalls1, 2);
+
+  // Caso 2: Aparelho B sincronizou antes, fez edição local offline, e o Aparelho A excluiu no servidor
+  let serverDeletedCase2 = false;
+  const pushedIds2 = [];
+  const deviceB2 = client(
+    {
+      putSyncSession: async (id) => {
+        pushedIds2.push(id);
+        if (serverDeletedCase2 && id === shared.id) {
+          return json(
+            {
+              ok: false,
+              code: 'SESSION_DELETED',
+              error: 'Sessão excluída no servidor. Restaure como novo ambiente.',
+            },
+            410
+          );
+        }
+        return json({ ok: true, id, serverRevision: 1 });
+      },
+    },
+    shared
+  );
+  assert.equal((await deviceB2.controller.syncOnlineNow()).ok, true);
+
+  serverDeletedCase2 = true;
+  deviceB2.store.setState({
+    session: setRoomName(deviceB2.store.getState().session, 'Cozinha Editada Offline'),
+  });
+  assert.equal(deviceB2.controller.persist({ online: false }).ok, true);
+
+  const syncAfterDeleteDirty = await deviceB2.controller.syncOnlineNow();
+  assert.equal(syncAfterDeleteDirty.ok, true);
+  const libEntries = deviceB2.storage.loadLibrary().entries;
+  assert.equal(
+    libEntries.some((e) => e.id === shared.id),
+    false
+  );
+  assert.equal(libEntries.length, 1);
+  const recoveredEntry = libEntries[0];
+  assert.notEqual(recoveredEntry.id, shared.id);
+  assert.match(recoveredEntry.title, /\(recuperado\)/);
+  assert.equal(deviceB2.store.getState().session.id, recoveredEntry.id);
+  assert.equal(deviceB2.store.getState().session.roomName, 'Cozinha Editada Offline (recuperado)');
+
+  pushedIds2.length = 0;
+  assert.equal((await deviceB2.controller.syncOnlineNow()).ok, true);
+  assert.deepEqual(pushedIds2, [recoveredEntry.id]);
+});

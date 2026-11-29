@@ -4,6 +4,8 @@ import {
   dataUrlToBlob,
   sha256Bytes,
 } from './measurementMediaAdapter.js';
+import { sessionForPhotoSync } from '../../domain/photoManagement.js';
+import { loadSessionById, sessionStorageKey } from '../../domain/sessionLibrary.js';
 import { checkSessionDeletionState, loadDeletedSessionIds } from '../../domain/sessionSync.js';
 
 async function readJsonSafe(response) {
@@ -19,9 +21,44 @@ export function createMeasurementPhotoTransfer({
   fetchFn,
   headers,
   media = getDefaultMeasurementMediaAdapter(),
+  localStorage: injectedStorage,
+  getActiveSession,
 }) {
   const url = (sid, aid) =>
     `/api/sync/sessions/${encodeURIComponent(sid)}/measurement-assets/${encodeURIComponent(aid)}`;
+  function resolveAllowedUploadAssets(sessionId, journalAssets) {
+    const store = injectedStorage ?? globalThis.localStorage;
+    let raw = null;
+    if (store) {
+      try {
+        raw = store.getItem(sessionStorageKey(sessionId));
+      } catch {
+        return { status: 'unreadable', assets: {} };
+      }
+    }
+    const storedSession = raw !== null ? loadSessionById(sessionId, store) : null;
+    if (raw !== null && !storedSession) {
+      return { status: 'unreadable', assets: {} };
+    }
+    const active = typeof getActiveSession === 'function' ? getActiveSession() : null;
+    const activeMatch = active?.id === sessionId ? active : null;
+    if (!storedSession && !activeMatch) {
+      return { status: 'unreadable', assets: {} };
+    }
+    const allowedStored = storedSession
+      ? sessionForPhotoSync(storedSession)?.measurementPhotoAssets || {}
+      : null;
+    const allowedActive = activeMatch
+      ? sessionForPhotoSync(activeMatch)?.measurementPhotoAssets || {}
+      : null;
+    const intersected = {};
+    for (const [aid, asset] of Object.entries(journalAssets || {})) {
+      if (allowedStored && !allowedStored[aid]) continue;
+      if (allowedActive && !allowedActive[aid]) continue;
+      intersected[aid] = allowedActive?.[aid] || allowedStored?.[aid] || asset;
+    }
+    return { status: 'ok', assets: intersected };
+  }
   async function matchesAsset(stored, asset) {
     return (
       stored?.blob &&
@@ -60,6 +97,14 @@ export function createMeasurementPhotoTransfer({
           headers: { ...headers(token), 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...asset, dataUrl: await blobToDataUrl(stored.blob) }),
         });
+        if (response.status === 410) {
+          if (globalThis.indexedDB) {
+            await media
+              .putJournal({ ...journal, assets: {}, missing: [], state: 'committed' })
+              .catch(() => {});
+          }
+          return { missing, deletedResponse: response };
+        }
         if (!response.ok) throw new Error('Falha ao sincronizar imagem: ' + response.status);
         const acknowledged = await readJsonSafe(response);
         if (acknowledged.id !== asset.id || acknowledged.sha256 !== asset.sha256)
@@ -72,6 +117,22 @@ export function createMeasurementPhotoTransfer({
           missing,
         });
       return { missing };
+    },
+    async discardSession(sessionId) {
+      if (!globalThis.indexedDB || !sessionId) return;
+      for (const journalId of ['sync_upload', 'sync_download']) {
+        try {
+          await media.putJournal({
+            sessionId,
+            id: journalId,
+            assets: {},
+            missing: [],
+            state: 'committed',
+          });
+        } catch {
+          /* best-effort journal retirement */
+        }
+      }
     },
     async pull(session, token) {
       const missing = [];
@@ -120,7 +181,16 @@ export function createMeasurementPhotoTransfer({
       const deleted = new Set(loadDeletedSessionIds());
       const missing = [];
       for (const journal of await media.listJournals()) {
-        if (deleted.has(journal.sessionId)) continue;
+        if (deleted.has(journal.sessionId)) {
+          if (journal.id === 'sync_upload' && ['pending', 'uploaded'].includes(journal.state)) {
+            try {
+              await media.putJournal({ ...journal, assets: {}, missing: [], state: 'committed' });
+            } catch {
+              /* ignore journal cleanup failure */
+            }
+          }
+          continue;
+        }
         try {
           if (journal.state === 'pending' && journal.id === 'session_clone') {
             const copied = await copyMeasurementSessionAssets(
@@ -136,13 +206,48 @@ export function createMeasurementPhotoTransfer({
             !['sync_upload', 'sync_download'].includes(journal.id)
           )
             continue;
-          const session = { id: journal.sessionId, measurementPhotoAssets: journal.assets || {} };
-          if (journal.id === 'sync_download') missing.push(...(await this.pull(session, token)));
+          if (journal.id === 'sync_download') {
+            const session = {
+              id: journal.sessionId,
+              measurementPhotoAssets: journal.assets || {},
+            };
+            missing.push(...(await this.pull(session, token)));
+          }
           if (journal.id === 'sync_upload') {
-            if (journal.state === 'pending')
-              missing.push(...(await this.push(session, token)).missing);
+            const resolved = resolveAllowedUploadAssets(journal.sessionId, journal.assets || {});
+            if (resolved.status === 'unreadable') {
+              for (const asset of Object.values(journal.assets || {})) {
+                if (asset?.id) missing.push(asset.id);
+              }
+              continue;
+            }
+            const allowedAssets = resolved.assets;
+            const allowedIds = Object.keys(allowedAssets);
+            if (allowedIds.length === 0) {
+              await media.putJournal({
+                ...journal,
+                assets: {},
+                missing: [],
+                state: 'committed',
+              });
+              continue;
+            }
+            if (allowedIds.length !== Object.keys(journal.assets || {}).length) {
+              await media.putJournal({
+                ...journal,
+                assets: allowedAssets,
+                missing: (journal.missing || []).filter((id) => Boolean(allowedAssets[id])),
+              });
+            }
+            const session = { id: journal.sessionId, measurementPhotoAssets: allowedAssets };
+            if (journal.state === 'pending') {
+              const pushed = await this.push(session, token);
+              if (!pushed.deletedResponse) {
+                missing.push(...pushed.missing);
+              }
+            }
             const pending = [];
-            for (const asset of Object.values(journal.assets || {})) {
+            for (const asset of Object.values(allowedAssets)) {
               const response = await fetchFn(url(journal.sessionId, asset.id), {
                 credentials: 'same-origin',
                 cache: 'no-store',
@@ -160,6 +265,7 @@ export function createMeasurementPhotoTransfer({
             const current = await media.getJournal(journal.sessionId, 'sync_upload');
             await media.putJournal({
               ...current,
+              assets: allowedAssets,
               state: pending.length ? 'uploaded' : 'committed',
               missing: pending,
             });

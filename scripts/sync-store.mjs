@@ -604,13 +604,37 @@ export function createSyncStore(rootDir, storeOpts = {}) {
 
   async function getCatalogInternal() {
     await ensureLayout();
+    let rawText;
     try {
-      const raw = JSON.parse(await fs.readFile(catalogPath, 'utf8'));
-      const items = Array.isArray(raw?.items) ? raw.items : [];
-      return { items: unionCustomProfiles([], items) };
-    } catch {
-      return { items: [] };
+      rawText = await fs.readFile(catalogPath, 'utf8');
+    } catch (error) {
+      if (error?.code === 'ENOENT') return { ok: true, items: [] };
+      throw Object.assign(
+        new Error('Catálogo catalog.json ilegível. Arquivo preservado sem sobrescrita.', {
+          cause: error,
+        }),
+        { code: 'CATALOG_CORRUPT', status: 503 }
+      );
     }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch (cause) {
+      throw Object.assign(
+        new Error(
+          'Catálogo catalog.json corrompido. Preserve ou restaure o arquivo antes de gravar.',
+          { cause }
+        ),
+        { code: 'CATALOG_CORRUPT', status: 503 }
+      );
+    }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.items)) {
+      throw Object.assign(
+        new Error('Estrutura de catalog.json inválida (items ausente). Arquivo preservado.'),
+        { code: 'CATALOG_CORRUPT', status: 503 }
+      );
+    }
+    return { ok: true, items: unionCustomProfiles([], parsed.items) };
   }
 
   /**
@@ -619,10 +643,31 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   async function putCatalogInternal(body) {
     await ensureLayout();
     const incoming = Array.isArray(body?.items) ? body.items : [];
-    const current = await getCatalogInternal();
+    let current;
+    try {
+      current = await getCatalogInternal();
+    } catch (error) {
+      if (error?.code === 'CATALOG_CORRUPT') {
+        return { ok: false, status: 503, code: error.code, error: error.message };
+      }
+      throw error;
+    }
     const items = unionCustomProfiles(current.items, incoming);
     await atomicWriteText(catalogPath, JSON.stringify({ items }, null, 2));
     return { ok: true, items };
+  }
+
+  async function pingReady() {
+    try {
+      await ensureLayout();
+      await readLibrary();
+      const probe = path.join(root, `.health-probe-${randomUUID()}.tmp`);
+      await fs.writeFile(probe, 'ok', 'utf8');
+      await fs.unlink(probe);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async function putMeasurementAsset(sid, aid, body) {
@@ -673,7 +718,9 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   }
 
   return {
+    kind: 'disk',
     root,
+    pingReady: () => locked(pingReady).catch(() => false),
     isSessionDeleted,
     putMeasurementAsset: (sid, aid, body) => locked(() => putMeasurementAsset(sid, aid, body)),
     getMeasurementAsset: (sid, aid) => locked(() => getMeasurementAsset(sid, aid)),

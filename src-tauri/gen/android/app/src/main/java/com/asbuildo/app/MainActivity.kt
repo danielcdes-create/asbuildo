@@ -1,8 +1,13 @@
 package com.asbuildo.app
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.view.WindowManager
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
@@ -12,6 +17,9 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.IOException
+import java.util.concurrent.Executors
+import org.json.JSONObject
 
 class MainActivity : TauriActivity() {
   override val handleBackNavigation: Boolean = true
@@ -28,14 +36,32 @@ class MainActivity : TauriActivity() {
     val callback: (Map<String, Boolean>) -> Unit
   )
 
+  private data class CreateDocumentRequest(
+    val requestId: String,
+    val safeName: String,
+    val mimeType: String,
+    val bytes: ByteArray,
+    val share: Boolean,
+    val callback: (JSONObject) -> Unit
+  )
+
   private val blePermissionQueue = ArrayDeque<BlePermissionRequest>()
   private var activeBlePermissionRequest: BlePermissionRequest? = null
   private lateinit var blePermLauncher: ActivityResultLauncher<Array<String>>
+
+  private val createDocQueue = ArrayDeque<CreateDocumentRequest>()
+  private var activeCreateDocRequest: CreateDocumentRequest? = null
+  private lateinit var createDocLauncher: ActivityResultLauncher<Intent>
+  private val exportIoExecutor = Executors.newSingleThreadExecutor()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     blePermLauncher =
       registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         completeBlePermissionRequest(result)
+      }
+    createDocLauncher =
+      registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        completeCreateDocumentRequest(result.resultCode, result.data?.data)
       }
     applyImmersiveFullscreen()
     super.onCreate(savedInstanceState)
@@ -100,6 +126,136 @@ class MainActivity : TauriActivity() {
       request.callback(result)
     } finally {
       launchNextBlePermissionRequest()
+    }
+  }
+
+  fun requestCreateDocumentExport(
+    requestId: String,
+    safeName: String,
+    mimeType: String,
+    bytes: ByteArray,
+    share: Boolean,
+    callback: (JSONObject) -> Unit
+  ) {
+    runOnUiThread {
+      if (isFinishing || isDestroyed) {
+        callback(
+          JSONObject()
+            .put("ok", false)
+            .put("error", "Atividade encerrada antes de abrir o seletor de documentos.")
+        )
+        return@runOnUiThread
+      }
+      createDocQueue.addLast(
+        CreateDocumentRequest(requestId, safeName, mimeType, bytes, share, callback)
+      )
+      launchNextCreateDocumentRequest()
+    }
+  }
+
+  private fun launchNextCreateDocumentRequest() {
+    if (activeCreateDocRequest != null || isFinishing || isDestroyed) return
+    val request = createDocQueue.removeFirstOrNull() ?: return
+    activeCreateDocRequest = request
+    try {
+      val intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = request.mimeType
+          putExtra(Intent.EXTRA_TITLE, request.safeName)
+        }
+      createDocLauncher.launch(intent)
+    } catch (t: Throwable) {
+      activeCreateDocRequest = null
+      try {
+        request.callback(
+          JSONObject()
+            .put("ok", false)
+            .put("error", "Seletor de documentos indisponível neste aparelho: ${t.message}")
+        )
+      } finally {
+        launchNextCreateDocumentRequest()
+      }
+    }
+  }
+
+  private fun queryDocumentDisplayName(uri: Uri, fallback: String): String {
+    return try {
+      contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) {
+          val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (idx >= 0) {
+            val name = c.getString(idx)?.trim()
+            if (!name.isNullOrEmpty()) return name
+          }
+        }
+        fallback
+      } ?: fallback
+    } catch (_: Throwable) {
+      fallback
+    }
+  }
+
+  private fun completeCreateDocumentRequest(resultCode: Int, uri: Uri?) {
+    val request = activeCreateDocRequest ?: return
+    activeCreateDocRequest = null
+    if (resultCode != Activity.RESULT_OK || uri == null) {
+      try {
+        request.callback(JSONObject().put("ok", false).put("cancelled", true))
+      } finally {
+        launchNextCreateDocumentRequest()
+      }
+      return
+    }
+    exportIoExecutor.execute {
+      val outcome =
+        try {
+          val out =
+            contentResolver.openOutputStream(uri, "wt")
+              ?: contentResolver.openOutputStream(uri)
+              ?: throw IOException("Android não abriu o documento escolhido para gravação.")
+          out.use { stream ->
+            stream.write(request.bytes)
+            stream.flush()
+          }
+          contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            val statSize = pfd.statSize
+            if (statSize >= 0L && statSize != request.bytes.size.toLong()) {
+              throw IOException("Tamanho gravado no documento difere do esperado.")
+            }
+          } ?: throw IOException("Documento gravado não pôde ser confirmado pelo provedor.")
+
+          val displayName = queryDocumentDisplayName(uri, request.safeName)
+          if (request.share) {
+            runOnUiThread {
+              if (!isFinishing && !isDestroyed) {
+                runCatching {
+                  val shareIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                      type = request.mimeType
+                      putExtra(Intent.EXTRA_STREAM, uri)
+                      addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                  startActivity(Intent.createChooser(shareIntent, displayName))
+                }
+              }
+            }
+          }
+          JSONObject()
+            .put("ok", true)
+            .put("path", displayName)
+            .put("uri", uri.toString())
+        } catch (t: Throwable) {
+          runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
+          JSONObject()
+            .put("ok", false)
+            .put("error", "Falha ao gravar no destino selecionado: ${t.message}")
+        }
+      try {
+        request.callback(outcome)
+      } finally {
+        runOnUiThread { launchNextCreateDocumentRequest() }
+      }
     }
   }
 
@@ -195,6 +351,9 @@ class MainActivity : TauriActivity() {
   override fun onDestroy() {
     activeBlePermissionRequest = null
     blePermissionQueue.clear()
+    activeCreateDocRequest = null
+    createDocQueue.clear()
+    exportIoExecutor.shutdownNow()
     androidBridge?.onHostDestroy()
     androidBridge = null
     appWebView = null

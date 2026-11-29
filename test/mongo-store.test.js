@@ -660,3 +660,81 @@ it('exclusão de foto persiste no servidor e um cliente antigo não a ressuscita
   assert.equal(read.envelope.session.widePhotos.length, 0);
   assert.ok(read.envelope.session.mediaTombstones.some((r) => r.id === session.widePhotos[0].id));
 });
+
+it('AUD-06: recusa mutações em MongoDB standalone e reconcilia exclusão parcial preexistente', async () => {
+  // 1. Standalone topology (hello sem setName / isdbgrid) recusa mutação antes de gravar qualquer documento
+  const standaloneDb = memoryDb();
+  standaloneDb.command = async () => ({
+    ok: 1,
+    ismaster: true,
+    logicalSessionTimeoutMinutes: 30,
+  });
+  const standaloneClient = {
+    startSession() {
+      return {
+        async withTransaction(fn) {
+          return fn({ session: {} });
+        },
+        async endSession() {},
+      };
+    },
+  };
+  const standaloneStore = await createMongoStore({ db: standaloneDb, client: standaloneClient });
+  const s1 = { ...createSession(), roomName: 'Standalone Recusado' };
+  await assert.rejects(
+    () => standaloneStore.putSession({ ...buildSessionFile(s1), expectedServerRevision: 0 }),
+    (err) => err?.code === 'MONGO_TRANSACTIONS_UNSUPPORTED' && err?.status === 503
+  );
+  assert.equal(standaloneDb.maps.sessions.size, 0);
+
+  // 2. Instalação com exclusão parcial anterior (tombstone gravado + corpo/mídia/projeto remanescentes):
+  // readLibrary omite o ID tombstoned e repetir deleteSession limpa os remanescentes integralmente.
+  const rsDb = memoryDb({ transactional: true });
+  rsDb.command = async () => ({
+    ok: 1,
+    setName: 'rs0',
+    logicalSessionTimeoutMinutes: 30,
+  });
+  const rsStore = await createMongoStore({ db: rsDb });
+  const partialRoom = addWidePhoto(
+    { ...createSession(), id: 'sess_partial_del_01', roomName: 'Quarto Parcial' },
+    { dataUrl: TINY_PNG, fileName: 'q.png' }
+  ).session;
+  assert.equal(
+    (
+      await rsStore.putSession(
+        { ...buildSessionFile(partialRoom, { includePhoto: true }), expectedServerRevision: 0 },
+        { libraryMeta: { projectId: 'proj_partial_01', projectName: 'Obra Parcial' } }
+      )
+    ).ok,
+    true
+  );
+
+  // Simula falha parcial antiga: tombstone presente enquanto sessions/media/projects continuaram gravados
+  await rsDb
+    .collection('sessionTombstones')
+    .replaceOne(
+      { _id: partialRoom.id },
+      { _id: partialRoom.id, deletedAt: new Date(), deletionRevision: 2, operationId: 'op_legacy' },
+      { upsert: true }
+    );
+
+  // readLibrary e getSession já convergem (cômodo não aparece na lista e retorna 410 no GET)
+  const libBeforeRepeat = await rsStore.readLibrary();
+  assert.equal(
+    libBeforeRepeat.entries.some((e) => e.id === partialRoom.id),
+    false
+  );
+  assert.equal((await rsStore.getSession(partialRoom.id)).status, 410);
+
+  // Repetir deleteSession reconcilia todos os remanescentes em sessions, media e projects
+  const delRepeat = await rsStore.deleteSession(partialRoom.id);
+  assert.equal(delRepeat.ok, true);
+  assert.equal(rsDb.maps.sessions.has(partialRoom.id), false);
+  assert.equal(
+    [...rsDb.maps.media.values()].some((m) => m.sessionId === partialRoom.id),
+    false
+  );
+  const rebuiltProj = await rsDb.collection('projects').findOne({ _id: 'proj_partial_01' });
+  assert.equal(rebuiltProj.roomCount, 0);
+});

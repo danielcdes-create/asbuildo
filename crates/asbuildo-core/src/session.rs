@@ -967,8 +967,68 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
     if !obj.get("proSequence").is_some_and(Value::is_array) {
         obj.insert("proSequence".into(), json!([]));
     }
-    if !obj.get("planningZones").is_some_and(Value::is_array) {
+    let planning_zone_removed: HashSet<String> = obj
+        .get("planningZoneRemovedIds")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if planning_zone_removed.is_empty() {
+        if obj.contains_key("planningZoneRemovedIds") {
+            obj.insert("planningZoneRemovedIds".into(), json!([]));
+        }
+    } else {
+        let mut sorted_zone_removed: Vec<String> = planning_zone_removed.iter().cloned().collect();
+        sorted_zone_removed.sort();
+        obj.insert("planningZoneRemovedIds".into(), json!(sorted_zone_removed));
+    }
+    if let Some(zones) = obj.get_mut("planningZones").and_then(Value::as_array_mut) {
+        if !planning_zone_removed.is_empty() {
+            zones.retain(|z| {
+                z.get("id")
+                    .and_then(Value::as_str)
+                    .is_none_or(|id| !planning_zone_removed.contains(id))
+            });
+        }
+    } else {
         obj.insert("planningZones".into(), json!([]));
+    }
+
+    let slope_removed: HashSet<String> = obj
+        .get("slopeRemovedIds")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if slope_removed.is_empty() {
+        if obj.contains_key("slopeRemovedIds") {
+            obj.insert("slopeRemovedIds".into(), json!([]));
+        }
+    } else {
+        let mut sorted_slope_removed: Vec<String> = slope_removed.iter().cloned().collect();
+        sorted_slope_removed.sort();
+        obj.insert("slopeRemovedIds".into(), json!(sorted_slope_removed));
+    }
+    if let Some(slopes) = obj.get_mut("slopes").and_then(Value::as_array_mut) {
+        if !slope_removed.is_empty() {
+            slopes.retain(|s| {
+                s.get("id")
+                    .and_then(Value::as_str)
+                    .is_none_or(|id| !slope_removed.contains(id))
+            });
+        }
     }
     if !obj.contains_key("locationKind") {
         obj.insert("locationKind".into(), json!("room"));

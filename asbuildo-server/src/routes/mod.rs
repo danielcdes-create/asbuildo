@@ -304,14 +304,18 @@ async fn handle_health(
         && !is_trusted_tailscale_user_request(peer_ip, req.headers());
     let payload = build_health_payload(APP_VERSION, Some(sync_auth_required));
     let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+    let disk_fallback = state.config.mongo_uri.is_some() && store_kind == "disk";
 
-    let builder = Response::builder()
+    let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/json; charset=utf-8")
         .header(header::CACHE_CONTROL, "no-store")
         .header("x-asbuildo-store", store_kind)
         .header("x-asbuildo-store-healthy", "true")
         .header(header::CONTENT_LENGTH, bytes.len().to_string());
+    if disk_fallback {
+        builder = builder.header("x-asbuildo-disk-fallback", "true");
+    }
 
     if method == Method::HEAD {
         return Ok(builder.body(Body::empty()).unwrap());

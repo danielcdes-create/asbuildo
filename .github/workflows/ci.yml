@@ -372,6 +372,9 @@ jobs:
       - name: Build static musl release binary & verify PWA precache parity
         run: |
           cargo build --release -p asbuildo-server --target x86_64-unknown-linux-musl
+          EXPECTED_VER=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
+          ACTUAL_VER=$(./target/x86_64-unknown-linux-musl/release/asbuildo-server --version)
+          test "$ACTUAL_VER" = "asbuildo-server $EXPECTED_VER"
           ./target/x86_64-unknown-linux-musl/release/asbuildo-server --build-pwa --check
 
       - name: Build deterministic VPS release package & verify all version parity gates
@@ -383,7 +386,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: asbuildo-musl-bin
-          path: target/x86_64-unknown-linux-musl/release/asbuildo-server
+          path: |
+            target/x86_64-unknown-linux-musl/release/asbuildo-server
+            target/x86_64-unknown-linux-musl/release/asbuildo-server.manifest.json
           retention-days: 3
 
       - name: Upload deterministic VPS release tarball
@@ -427,22 +432,26 @@ jobs:
           cache-from: type=gha,scope=docker-runtime
           cache-to: type=gha,mode=max,scope=docker-runtime
 
-      - name: Smoke-test Docker container & cryptographic healthcheck
+      - name: Smoke-test Docker container & built-in HEALTHCHECK on alternate PORT
         run: |
+          EXPECTED_VER=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')
           docker run -d --rm --name asbuildo-ci-smoke --network host \
+            --health-interval=2s --health-timeout=5s --health-start-period=1s --health-retries=3 \
             -e HOST=127.0.0.1 \
             -e PORT=15173 \
             -e ASBUILDO_TAILSCALE_SERVE=0 \
             -e ASBUILDO_SYNC_TOKEN=ci-docker-smoke-token-123456 \
             asbuildo-server:ci-verify
           trap 'docker stop asbuildo-ci-smoke >/dev/null 2>&1 || true' EXIT
+          test "$(docker exec asbuildo-ci-smoke /app/asbuildo-server --version)" = "asbuildo-server $EXPECTED_VER"
           for i in $(seq 1 20); do
-            if docker exec asbuildo-ci-smoke /app/asbuildo-server --health-check 15173 127.0.0.1; then
+            STATUS=$(docker inspect --format '{{.State.Health.Status}}' asbuildo-ci-smoke)
+            if [ "$STATUS" = "healthy" ]; then
               break
             fi
-            sleep 0.5
+            sleep 1
           done
-          docker exec asbuildo-ci-smoke /app/asbuildo-server --health-check 15173 127.0.0.1
+          test "$(docker inspect --format '{{.State.Health.Status}}' asbuildo-ci-smoke)" = "healthy"
 
       - uses: actions/setup-node@v4
         with:

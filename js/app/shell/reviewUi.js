@@ -55,7 +55,11 @@ import { renderReviewStage } from '../../ui/reviewView.js';
 import { wireReviewGroupNav } from '../../ui/reviewGroups.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
-import { createPlanningZone, normalizePlanningZones } from '../../domain/planningZones.js';
+import {
+  createPlanningZone,
+  normalizePlanningZones,
+  removePlanningZone,
+} from '../../domain/planningZones.js';
 import { applyChromeI18n, t, localizeGuideStep } from '../../domain/i18n.js';
 import { parseUserLinear } from '../../domain/units.js';
 import { systemText, systemHtml, systemError, uiText } from '../../domain/uiSystemText.js';
@@ -563,15 +567,38 @@ export function createReviewUi(api) {
               updatedAt: new Date().toISOString(),
             });
             const next = zones.map((z) => (z.id === prev.id ? updated : z));
-            store.setState({ session: { ...sessionNow, planningZones: next } });
-          } else {
+            const nextRemoved = (sessionNow.planningZoneRemovedIds || []).filter(
+              (id) => id !== updated.id
+            );
             store.setState({
-              session: { ...sessionNow, planningZones: [...zones, zone] },
+              session: {
+                ...sessionNow,
+                planningZones: next,
+                planningZoneRemovedIds: nextRemoved,
+              },
+            });
+          } else {
+            const nextRemoved = (sessionNow.planningZoneRemovedIds || []).filter(
+              (id) => id !== zone.id
+            );
+            store.setState({
+              session: {
+                ...sessionNow,
+                planningZones: [...zones, zone],
+                planningZoneRemovedIds: nextRemoved,
+              },
             });
           }
         } else {
+          const nextRemoved = (sessionNow.planningZoneRemovedIds || []).filter(
+            (id) => id !== zone.id
+          );
           store.setState({
-            session: { ...sessionNow, planningZones: [...zones, zone] },
+            session: {
+              ...sessionNow,
+              planningZones: [...zones, zone],
+              planningZoneRemovedIds: nextRemoved,
+            },
           });
         }
         planningZoneDraft = emptyPlanningZoneDraft();
@@ -587,10 +614,7 @@ export function createReviewUi(api) {
       onDelete: (zoneId) => {
         const sessionNow = getSession();
         const prevDraft = planningZoneDraft;
-        const next = normalizePlanningZones(sessionNow.planningZones).filter(
-          (z) => z.id !== zoneId
-        );
-        store.setState({ session: { ...sessionNow, planningZones: next } });
+        store.setState({ session: removePlanningZone(sessionNow, zoneId) });
         if (planningZoneDraft.editingId === zoneId) {
           planningZoneDraft = emptyPlanningZoneDraft();
         }

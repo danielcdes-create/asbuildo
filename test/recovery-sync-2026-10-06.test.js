@@ -1064,8 +1064,8 @@ test('SP03 restarted upload commits verified bytes without replaying metadata PU
     try {
       await createNetworkAdapter({ fetch }).putSyncSession(
         f.session.id,
-        buildSessionFile(f.session),
-        { token }
+        buildSessionFile(f.session, { includePhoto: true }),
+        { token, includePhoto: true }
       );
     } catch {
       rejected = true;

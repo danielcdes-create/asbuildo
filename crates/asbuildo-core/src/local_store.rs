@@ -232,26 +232,115 @@ impl NativeLocalStore {
         ))
     }
 
-    fn read_kv_unlocked(&self) -> BTreeMap<String, String> {
-        let kv_file = self.kv_path();
-        let Ok(raw) = fs::read_to_string(&kv_file) else {
-            return BTreeMap::new();
-        };
-        if raw.trim().is_empty() {
-            return BTreeMap::new();
+    fn remove_file_verified(path: &Path) -> Result<(), String> {
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(format!(
+                    "Falha ao remover arquivo privado {}: {e}",
+                    path.display()
+                ))
+            }
         }
-        match serde_json::from_str::<BTreeMap<String, String>>(&raw) {
-            Ok(map) => map,
-            Err(_) => {
-                let ts = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_millis())
-                    .unwrap_or(0);
-                let backup = self
-                    .root
-                    .join(format!("kv_store.json.corrupt.{ts}.{}.bak", Uuid::new_v4()));
-                let _ = fs::copy(&kv_file, &backup);
-                BTreeMap::new()
+        if path.exists() {
+            return Err(format!(
+                "Arquivo privado permaneceu no disco após remoção: {}",
+                path.display()
+            ));
+        }
+        Ok(())
+    }
+
+    fn remove_dir_verified(path: &Path) -> Result<(), String> {
+        match fs::remove_dir_all(path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(format!(
+                    "Falha ao remover diretório privado {}: {e}",
+                    path.display()
+                ))
+            }
+        }
+        if path.exists() {
+            return Err(format!(
+                "Diretório privado permaneceu no disco após remoção: {}",
+                path.display()
+            ));
+        }
+        Ok(())
+    }
+
+    fn ensure_empty_dir(path: &Path) -> Result<(), String> {
+        fs::create_dir_all(path)
+            .map_err(|e| format!("Falha ao recriar diretório {}: {e}", path.display()))?;
+        let mut iter = fs::read_dir(path)
+            .map_err(|e| format!("Falha ao verificar diretório {}: {e}", path.display()))?;
+        if iter.next().is_some() {
+            return Err(format!(
+                "Diretório privado {} ainda contém entradas remanescentes após limpeza.",
+                path.display()
+            ));
+        }
+        Ok(())
+    }
+
+    fn quarantine_corrupt_kv(&self, kv_file: &Path, raw_bytes: &[u8]) -> Result<PathBuf, String> {
+        if let Ok(entries) = fs::read_dir(&self.root) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with("kv_store.json.corrupt.") {
+                    if let Ok(existing) = fs::read(entry.path()) {
+                        if existing == raw_bytes {
+                            return Ok(entry.path());
+                        }
+                    }
+                }
+            }
+        }
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let backup = self
+            .root
+            .join(format!("kv_store.json.corrupt.{ts}.{}.bak", Uuid::new_v4()));
+        fs::copy(kv_file, &backup).map_err(|e| {
+            format!(
+                "kv_store.json corrompido e falha ao gravar cópia de recuperação em {}: {e}",
+                backup.display()
+            )
+        })?;
+        Ok(backup)
+    }
+
+    fn read_kv_unlocked(&self) -> Result<BTreeMap<String, String>, String> {
+        let kv_file = self.kv_path();
+        let raw_bytes = match fs::read(&kv_file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+            Err(e) => {
+                return Err(format!(
+                "Falha de E/S ao ler kv_store.json (mutação bloqueada para preservar dados): {e}"
+            ))
+            }
+        };
+        let Ok(raw) = std::str::from_utf8(&raw_bytes) else {
+            let backup = self.quarantine_corrupt_kv(&kv_file, &raw_bytes)?;
+            return Err(format!(
+                "kv_store.json contém UTF-8 inválido; cópia preservada em {} e mutações bloqueadas.",
+                backup.display()
+            ));
+        };
+        match serde_json::from_str::<BTreeMap<String, String>>(raw) {
+            Ok(map) => Ok(map),
+            Err(parse_err) => {
+                let backup = self.quarantine_corrupt_kv(&kv_file, &raw_bytes)?;
+                Err(format!(
+                    "kv_store.json corrompido ({parse_err}); cópia de recuperação preservada em {} e mutações bloqueadas.",
+                    backup.display()
+                ))
             }
         }
     }
@@ -263,7 +352,7 @@ impl NativeLocalStore {
     }
 
     /// Lê todo o mapa KV persistido no disco nativo para hidratar o shell imediatamente antes do boot.
-    pub fn load_all_kv(&self) -> BTreeMap<String, String> {
+    pub fn load_all_kv(&self) -> Result<BTreeMap<String, String>, String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         self.read_kv_unlocked()
     }
@@ -281,14 +370,14 @@ impl NativeLocalStore {
             hydrate_session(&cleaned).map_err(|e| format!("Sessão inválida recusada: {e}"))?;
         }
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = self.read_kv_unlocked();
+        let mut map = self.read_kv_unlocked()?;
         map.insert(key.to_string(), value.to_string());
         self.write_kv_unlocked(&map)
     }
 
     pub fn set_kv_batch(&self, entries: BTreeMap<String, String>) -> Result<(), String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = self.read_kv_unlocked();
+        let mut map = self.read_kv_unlocked()?;
         for (k, v) in entries {
             if k.is_empty() || k.len() > 256 {
                 continue;
@@ -309,7 +398,7 @@ impl NativeLocalStore {
 
     pub fn remove_kv(&self, key: &str) -> Result<(), String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let mut map = self.read_kv_unlocked();
+        let mut map = self.read_kv_unlocked()?;
         if map.remove(key).is_some() {
             self.write_kv_unlocked(&map)?;
         }
@@ -325,25 +414,72 @@ impl NativeLocalStore {
     /// Limpa apenas mídias de medição e `sync-bases`, preservando `kv_store.json` e `native_config.json`.
     pub fn clear_media_only(&self) -> Result<(), String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        let _ = fs::remove_dir_all(self.root.join("measurement-assets"));
-        let _ = fs::remove_dir_all(self.root.join("sync-bases"));
-        fs::create_dir_all(self.root.join("measurement-assets"))
-            .map_err(|e| format!("Falha ao recriar measurement-assets: {e}"))?;
-        fs::create_dir_all(self.root.join("sync-bases"))
-            .map_err(|e| format!("Falha ao recriar sync-bases: {e}"))?;
+        let assets_dir = self.root.join("measurement-assets");
+        let bases_dir = self.root.join("sync-bases");
+        Self::remove_dir_verified(&assets_dir)?;
+        Self::remove_dir_verified(&bases_dir)?;
+        Self::ensure_empty_dir(&assets_dir)?;
+        Self::ensure_empty_dir(&bases_dir)?;
         Ok(())
     }
 
     pub fn clear_all_data(&self) -> Result<(), String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
-        self.write_kv_unlocked(&BTreeMap::new())?;
-        let _ = fs::remove_file(self.config_path());
-        let _ = fs::remove_dir_all(self.root.join("measurement-assets"));
-        let _ = fs::remove_dir_all(self.root.join("sync-bases"));
-        fs::create_dir_all(self.root.join("measurement-assets"))
-            .map_err(|e| format!("Falha ao recriar measurement-assets: {e}"))?;
-        fs::create_dir_all(self.root.join("sync-bases"))
-            .map_err(|e| format!("Falha ao recriar sync-bases: {e}"))?;
+        match fs::read_dir(&self.root) {
+            Ok(entries) => {
+                for entry_res in entries {
+                    let entry = entry_res.map_err(|e| {
+                        format!(
+                            "Falha ao enumerar pasta privada {}: {e}",
+                            self.root.display()
+                        )
+                    })?;
+                    let path = entry.path();
+                    let ft = entry.file_type().map_err(|e| {
+                        format!(
+                            "Falha ao inspecionar entrada privada {}: {e}",
+                            path.display()
+                        )
+                    })?;
+                    if ft.is_dir() {
+                        Self::remove_dir_verified(&path)?;
+                    } else {
+                        Self::remove_file_verified(&path)?;
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "Falha ao abrir pasta privada {} para limpeza: {e}",
+                    self.root.display()
+                ))
+            }
+        }
+        Self::remove_file_verified(&self.kv_path())?;
+        Self::remove_file_verified(&self.config_path())?;
+        let assets_dir = self.root.join("measurement-assets");
+        let bases_dir = self.root.join("sync-bases");
+        Self::remove_dir_verified(&assets_dir)?;
+        Self::remove_dir_verified(&bases_dir)?;
+        if self.root.exists() {
+            let mut rem = fs::read_dir(&self.root).map_err(|e| {
+                format!(
+                    "Falha ao confirmar esvaziamento de {}: {e}",
+                    self.root.display()
+                )
+            })?;
+            if let Some(leftover) = rem.next() {
+                let name = leftover
+                    .map(|e| e.path().display().to_string())
+                    .unwrap_or_else(|e| e.to_string());
+                return Err(format!(
+                    "Limpeza total incompleta: dado privado remanescente em {name}"
+                ));
+            }
+        }
+        Self::ensure_empty_dir(&assets_dir)?;
+        Self::ensure_empty_dir(&bases_dir)?;
         Ok(())
     }
 
@@ -512,7 +648,7 @@ mod tests {
             .unwrap();
         assert!(store.set_kv("asbuildo_session_v1", "{not-json").is_err());
 
-        let all = store.load_all_kv();
+        let all = store.load_all_kv().unwrap();
         assert!(all.contains_key("asbuildo_sess_001"));
 
         let png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -571,7 +707,10 @@ mod tests {
             .unwrap()
             .is_none());
         assert!(store.get_sync_base("sess_002").unwrap().is_none());
-        assert!(store.load_all_kv().contains_key("asbuildo_sess_002"));
+        assert!(store
+            .load_all_kv()
+            .unwrap()
+            .contains_key("asbuildo_sess_002"));
         assert_eq!(
             store.load_config().sync_token,
             "0123456789abcdef0123456789abcdef"
@@ -582,7 +721,7 @@ mod tests {
             .put_media_asset("sess_002", "wall_1:photo_01", "image/gif", gif_b64)
             .unwrap();
         store.clear_kv_only().unwrap();
-        assert!(store.load_all_kv().is_empty());
+        assert!(store.load_all_kv().unwrap().is_empty());
         assert!(store
             .get_media_asset("sess_002", "wall_1:photo_01")
             .unwrap()
@@ -592,9 +731,19 @@ mod tests {
             "0123456789abcdef0123456789abcdef"
         );
 
-        // Corrupt kv_store.json is quarantined into a .corrupt.*.bak file before recovery
+        // AUD-11: Corrupt kv_store.json is quarantined into a .corrupt.*.bak file AND blocks blind overwrite
         fs::write(tmp.join("kv_store.json"), b"{corrupt-kv-json").unwrap();
-        assert!(store.load_all_kv().is_empty());
+        assert!(store.load_all_kv().is_err());
+        assert!(store.set_kv("asbuildo_pref_theme", "dark").is_err());
+        let mut batch = BTreeMap::new();
+        batch.insert("asbuildo_pref_theme".to_string(), "dark".to_string());
+        assert!(store.set_kv_batch(batch).is_err());
+        assert!(store.remove_kv("asbuildo_sess_002").is_err());
+        // Original corrupt file is preserved untouched!
+        assert_eq!(
+            fs::read(tmp.join("kv_store.json")).unwrap(),
+            b"{corrupt-kv-json"
+        );
         let backups: Vec<_> = fs::read_dir(&tmp)
             .unwrap()
             .filter_map(Result::ok)
@@ -605,6 +754,17 @@ mod tests {
             })
             .collect();
         assert_eq!(backups.len(), 1);
+
+        // AUD-11: Non-NotFound read I/O error (e.g. kv_store.json temporarily unreadable / directory collision) blocks mutation
+        let io_err_dir = std::env::temp_dir().join(format!("asbuildo-kv-ioerr-{}", Uuid::new_v4()));
+        let io_store = NativeLocalStore::new(&io_err_dir).unwrap();
+        // Absent kv_store.json initializes empty
+        assert!(io_store.load_all_kv().unwrap().is_empty());
+        // Make kv_store.json a directory so fs::read fails with non-NotFound I/O error
+        fs::create_dir_all(io_err_dir.join("kv_store.json")).unwrap();
+        assert!(io_store.load_all_kv().is_err());
+        assert!(io_store.set_kv("asbuildo_pref", "1").is_err());
+        let _ = fs::remove_dir_all(&io_err_dir);
 
         assert!(normalize_allowed_native_server_url("http://127.0.0.1.evil.example").is_err());
         assert!(normalize_allowed_native_server_url("http://localhost@evil.example").is_err());
@@ -627,8 +787,39 @@ mod tests {
             })
             .unwrap();
 
+        // AUD-08: Simulated removal error causes clear_all_data to fail instead of confirming success
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let locked_path = tmp.join("locked_private_secret.json");
+            fs::write(&locked_path, b"secret").unwrap();
+            let _exclusive_handle = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&locked_path)
+                .unwrap();
+            assert!(
+                store.clear_all_data().is_err(),
+                "clear_all_data must propagate removal failure"
+            );
+        }
+
+        // Once unlocked, clear_all_data removes everything INCLUDING kv_store.json.corrupt.*.bak backups
         store.clear_all_data().unwrap();
-        assert!(store.load_all_kv().is_empty());
+        assert!(store.load_all_kv().unwrap().is_empty());
+        let remaining_backups: Vec<_> = fs::read_dir(&tmp)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("kv_store.json.corrupt.")
+            })
+            .collect();
+        assert!(
+            remaining_backups.is_empty(),
+            "AUD-08: corrupt recovery backups must be wiped by clear_all_data"
+        );
         assert!(store
             .get_media_asset("sess_002", "wall_1:photo_01")
             .unwrap()

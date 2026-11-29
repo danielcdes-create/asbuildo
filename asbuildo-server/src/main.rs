@@ -7,7 +7,9 @@ use asbuildo_server::{
     security::is_loopback_host,
     services::{
         pwa_builder::run_pwa_cli,
-        tailscale::{enable_tailscale_https_proxy, list_lan_addresses},
+        tailscale::{
+            enable_tailscale_https_proxy_async, list_lan_addresses, DEFAULT_TAILSCALE_CMD_TIMEOUT,
+        },
     },
     store::SyncBackend,
 };
@@ -17,6 +19,16 @@ use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::Duration;
 use tracing::{error, info, warn};
+
+const EMBEDDED_BUILD_STAMP: &str = concat!(
+    "ASBUILDO_BUILD_STAMP:{\"version\":\"",
+    env!("ASBUILDO_BUILD_VERSION"),
+    "\",\"commit\":\"",
+    env!("ASBUILDO_BUILD_COMMIT"),
+    "\",\"target\":\"",
+    env!("ASBUILDO_BUILD_TARGET"),
+    "\"}:END"
+);
 
 async fn run_health_check(args: &[String]) -> ExitCode {
     let idx = args.iter().position(|a| a == "--health-check").unwrap_or(0);
@@ -32,7 +44,8 @@ async fn run_health_check(args: &[String]) -> ExitCode {
         .or_else(|| {
             env::var("HOST")
                 .ok()
-                .filter(|s| !s.trim().is_empty() && s.trim() != "0.0.0.0")
+                .map(|s| s.trim().to_string())
+                .filter(|s| is_loopback_host(s))
         })
         .unwrap_or_else(|| "127.0.0.1".to_string());
 
@@ -105,6 +118,17 @@ async fn shutdown_signal() {
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
+
+    if args.iter().any(|a| a == "--print-build-stamp") {
+        println!("{EMBEDDED_BUILD_STAMP}");
+        return ExitCode::SUCCESS;
+    }
+
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        let _ = std::hint::black_box(EMBEDDED_BUILD_STAMP);
+        println!("asbuildo-server {}", asbuildo_core::APP_VERSION);
+        return ExitCode::SUCCESS;
+    }
 
     if args.iter().any(|a| a == "--health-check") {
         return run_health_check(&args).await;
@@ -203,10 +227,29 @@ async fn main() -> ExitCode {
     let sync_store = if let Some(uri) = config.mongo_uri.as_deref() {
         match MongoStore::connect(uri, config.mongo_direct_uri.as_deref(), &config.mongo_db).await {
             Ok(mongo) => {
-                if let Err(e) = mongo.ensure_mongo_schema().await {
-                    warn!("[asbuildo] aviso ao verificar schema MongoDB ({e})");
+                let schema_check = match mongo.ensure_mongo_schema().await {
+                    Ok(_) => mongo
+                        .verify_required_unique_indexes()
+                        .await
+                        .map_err(|e| format!("{e:?}")),
+                    Err(e) => Err(e),
+                };
+                match schema_check {
+                    Ok(()) => SyncBackend::Mongo(mongo),
+                    Err(schema_err) => {
+                        if !config.allow_disk_fallback {
+                            error!(
+                                "[asbuildo] falha crítica ao validar schema/índices obrigatórios do MongoDB ({schema_err}). \
+                                 Abortando para impedir mutações sem garantia de unicidade."
+                            );
+                            return ExitCode::FAILURE;
+                        }
+                        warn!(
+                            "[asbuildo] schema/índices MongoDB indisponíveis ({schema_err}); fallback explícito em .asbuildo-data/"
+                        );
+                        SyncBackend::Disk(DiskStore::new(&config.sync_dir))
+                    }
                 }
-                SyncBackend::Mongo(mongo)
             }
             Err(err) => {
                 if !config.allow_disk_fallback {
@@ -276,20 +319,24 @@ async fn main() -> ExitCode {
         );
     }
     if config.tailscale_serve {
-        let ts = enable_tailscale_https_proxy(local_port);
-        if ts.ok && !ts.url.is_empty() {
-            info!(
-                "[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): {}",
-                ts.url
-            );
-        } else if ts.reason == Some("not-installed") {
-            info!("[asbuildo] HTTPS no celular: instale o Tailscale no PC ou use adb reverse tcp:{local_port} tcp:{local_port}");
-        } else if let Some(reason) = ts.reason {
-            warn!(
-                "[asbuildo] Tailscale Serve não ligou ({reason}: {})",
-                ts.detail
-            );
-        }
+        tokio::spawn(async move {
+            let ts =
+                enable_tailscale_https_proxy_async(local_port, None, DEFAULT_TAILSCALE_CMD_TIMEOUT)
+                    .await;
+            if ts.ok && !ts.url.is_empty() {
+                info!(
+                    "[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): {}",
+                    ts.url
+                );
+            } else if ts.reason == Some("not-installed") {
+                info!("[asbuildo] HTTPS no celular: instale o Tailscale no PC ou use adb reverse tcp:{local_port} tcp:{local_port}");
+            } else if let Some(reason) = ts.reason {
+                warn!(
+                    "[asbuildo] Tailscale Serve não ligou ({reason}: {})",
+                    ts.detail
+                );
+            }
+        });
     }
 
     info!(

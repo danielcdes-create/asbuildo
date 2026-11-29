@@ -333,39 +333,30 @@ export function enableTailscaleHttpsProxy(port, opts = {}) {
   });
   const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
   let url = (combined.match(/https:\/\/[a-z0-9._-]+\.ts\.net(?::\d+)?/i) || [])[0] || '';
-  if (!url) {
-    const status = spawn(bin, ['serve', 'status'], {
-      encoding: 'utf8',
-      timeout: 10000,
-      windowsHide: true,
-    });
-    const st = `${status.stdout || ''}\n${status.stderr || ''}`;
-    url = (st.match(/https:\/\/[a-z0-9._-]+\.ts\.net(?::\d+)?/i) || [])[0] || '';
-  }
-  if (!url) {
-    const jsonStatus = spawn(bin, ['status', '--json'], {
-      encoding: 'utf8',
-      timeout: 10000,
-      windowsHide: true,
-    });
-    try {
-      const parsed = JSON.parse(jsonStatus.stdout || '{}');
-      const dns = String(parsed.Self?.DNSName || '')
-        .replace(/\.$/, '')
-        .trim();
-      if (dns.endsWith('.ts.net')) url = `https://${dns}`;
-    } catch {
-      // status --json indisponível nesta versão
-    }
-  }
-  if (result.status !== 0 && !url) {
+  if (result.status !== 0) {
     return {
       ok: false,
       reason: 'serve-failed',
       detail: combined.trim().slice(0, 400),
     };
   }
-  return { ok: true, url: url || '', detail: combined.trim().slice(0, 200) };
+  const status = spawn(bin, ['serve', 'status'], {
+    encoding: 'utf8',
+    timeout: 10000,
+    windowsHide: true,
+  });
+  const st = `${status.stdout || ''}\n${status.stderr || ''}`;
+  const verified = `${combined}\n${st}`;
+  url = (st.match(/https:\/\/[a-z0-9._-]+\.ts\.net(?::\d+)?/i) || [])[0] || url || '';
+  const portPattern = new RegExp(`(?:127\\.0\\.0\\.1|localhost|\\[::1\\]):${port}(?!\\d)`, 'i');
+  if (!url || status.status !== 0 || !portPattern.test(verified)) {
+    return {
+      ok: false,
+      reason: 'serve-not-confirmed',
+      detail: verified.trim().slice(0, 400),
+    };
+  }
+  return { ok: true, url, detail: combined.trim().slice(0, 200) };
 }
 
 /**
@@ -1045,6 +1036,8 @@ async function handleSyncApi(req, res, ctx) {
       return;
     }
     let entryCount = 0;
+    const storeKind = ctx.syncStore ? ctx.syncStore.kind || 'disk' : 'none';
+    const diskFallbackActive = Boolean(ctx.diskFallbackActive);
     if (ctx.syncStore) {
       const library = await ctx.syncStore.readLibrary();
       entryCount = library.entries.length;
@@ -1057,9 +1050,13 @@ async function handleSyncApi(req, res, ctx) {
       appVersion: APP_VERSION,
       lanMode: ctx.syncLanMode,
       entryCount,
-      listenHint: sessionAuth
-        ? 'Conectado ao Atlas automaticamente (sessão segura / Tailscale).'
-        : 'Pronto para enviar/puxar ambientes neste PC.',
+      storeKind,
+      diskFallbackActive,
+      listenHint: diskFallbackActive
+        ? 'Contingência ativa em disco local (.asbuildo-data/); reimporte ao restaurar o MongoDB.'
+        : sessionAuth
+          ? 'Conectado ao Atlas automaticamente (sessão segura / Tailscale).'
+          : 'Pronto para enviar/puxar ambientes neste PC.',
     });
     return;
   }
@@ -1175,8 +1172,18 @@ async function handleSyncApi(req, res, ctx) {
       sendJson(res, 200, { ok: true, items: [] });
       return;
     }
-    const catalog = await ctx.syncStore.getCatalog();
-    sendJson(res, 200, { ok: true, items: catalog.items || [] });
+    try {
+      const catalog = await ctx.syncStore.getCatalog();
+      sendJson(res, 200, { ok: true, items: catalog.items || [] });
+    } catch (error) {
+      const code = /** @type {any} */ (error)?.code;
+      const status = /** @type {any} */ (error)?.status || (code === 'CATALOG_CORRUPT' ? 503 : 500);
+      sendJson(res, status, {
+        ok: false,
+        code: code || undefined,
+        error: error instanceof Error ? error.message : 'Falha ao ler catálogo.',
+      });
+    }
     return;
   }
 
@@ -1394,6 +1401,14 @@ export function resolveSyncAuthorization(req, ctx) {
  *   syncStore?: ReturnType<typeof createSyncStore>,
  * }} [opts]
  */
+function computeAllowDiskFallback(explicitOpt) {
+  if (typeof explicitOpt === 'boolean') return explicitOpt;
+  const raw = String(process.env.ASBUILDO_ALLOW_DISK_FALLBACK || '')
+    .trim()
+    .toLowerCase();
+  return raw === '1' || raw === 'true';
+}
+
 export function createAsbuildoServer(opts = {}) {
   const sessionToken =
     String(opts.sessionToken || '').trim() || crypto.randomBytes(32).toString('base64url');
@@ -1408,6 +1423,7 @@ export function createAsbuildoServer(opts = {}) {
   const syncEnabled = Boolean(syncToken);
   const syncLanMode = opts.syncLanMode ?? (lanMode || syncEnabled);
   const syncStore = opts.syncStore || null;
+  const diskFallbackActive = Boolean(opts.diskFallbackActive);
   const buckets = new Map();
   let activeAiRequests = 0;
   let mediaUploadQueue = Promise.resolve();
@@ -1486,19 +1502,66 @@ export function createAsbuildoServer(opts = {}) {
           sendJson(res, 405, { ok: false, error: 'Method not allowed' });
           return;
         }
+        const storeKind = syncStore ? syncStore.kind || 'disk' : 'none';
+        if (syncStore && typeof syncStore.pingReady === 'function') {
+          let healthy = false;
+          try {
+            healthy = await Promise.race([
+              Promise.resolve(syncStore.pingReady()),
+              new Promise((resolve) => setTimeout(() => resolve(false), 2000).unref?.()),
+            ]);
+          } catch {
+            healthy = false;
+          }
+          if (!healthy) {
+            const errBody = {
+              ok: false,
+              app: APP_NAME,
+              version: APP_VERSION,
+              code: 'DATABASE_UNAVAILABLE',
+              error: 'Armazenamento de sincronização indisponível.',
+            };
+            const errHeaders = {
+              'x-asbuildo-store': storeKind,
+              'x-asbuildo-store-healthy': 'false',
+            };
+            if (req.method === 'HEAD') {
+              const buf = Buffer.from(JSON.stringify(errBody), 'utf8');
+              res.writeHead(503, {
+                'Content-Type': 'application/json; charset=utf-8',
+                'Cache-Control': 'no-store',
+                'Content-Length': buf.length,
+                ...errHeaders,
+              });
+              res.end();
+              return;
+            }
+            sendJson(res, 503, errBody, errHeaders);
+            return;
+          }
+        }
         const syncAuthRequired = syncEnabled && !lanMode && !isTrustedTailscaleUserRequest(req);
         const payload = buildHealthPayload(APP_VERSION, { syncAuthRequired });
+        /** @type {Record<string, string>} */
+        const healthHeaders = {
+          'x-asbuildo-store': storeKind,
+          'x-asbuildo-store-healthy': 'true',
+        };
+        if (diskFallbackActive) {
+          healthHeaders['x-asbuildo-disk-fallback'] = 'true';
+        }
         if (req.method === 'HEAD') {
           const buf = Buffer.from(JSON.stringify(payload), 'utf8');
           res.writeHead(200, {
             'Content-Type': 'application/json; charset=utf-8',
             'Cache-Control': 'no-store',
             'Content-Length': buf.length,
+            ...healthHeaders,
           });
           res.end();
           return;
         }
-        sendJson(res, 200, payload);
+        sendJson(res, 200, payload, healthHeaders);
         return;
       }
 
@@ -1519,6 +1582,7 @@ export function createAsbuildoServer(opts = {}) {
           lanMode,
           syncLanMode,
           sessionToken,
+          diskFallbackActive,
           withMediaUploadGate,
           measurementPhotoJobs,
         });
@@ -1618,7 +1682,7 @@ export function createAsbuildoServer(opts = {}) {
  * ligado, também /api/ai/* e /api/session. Com ASBUILDO_SYNC_TOKEN (≥ 16),
  * liga D-S5 (push/pull em .asbuildo-data/) e também abre a LAN para
  * estáticos + /api/sync/* — sem abrir o proxy IA, salvo ALLOW_LAN.
- * @param {{ port?: number, host?: string, lanMode?: boolean, syncToken?: string, syncDir?: string }} [opts]
+ * @param {{ port?: number, host?: string, lanMode?: boolean, syncToken?: string, syncDir?: string, allowDiskFallback?: boolean, mongoUri?: string }} [opts]
  */
 export function startAsbuildoServer(opts = {}) {
   // Carrega o .env ANTES de calcular port/lanMode/host: são lidos de
@@ -1631,6 +1695,7 @@ export function startAsbuildoServer(opts = {}) {
   const lanMode = opts.lanMode ?? computeLanMode();
   const syncToken = normalizeSyncToken(opts.syncToken ?? process.env.ASBUILDO_SYNC_TOKEN);
   const syncLanMode = lanMode || Boolean(syncToken);
+  const allowDiskFallback = computeAllowDiskFallback(opts.allowDiskFallback);
   const host =
     String(opts.host || process.env.HOST || (syncLanMode ? '0.0.0.0' : '127.0.0.1')).trim() ||
     '127.0.0.1';
@@ -1644,20 +1709,30 @@ export function startAsbuildoServer(opts = {}) {
 
   /**
    * @param {ReturnType<typeof createSyncStore> | Awaited<ReturnType<typeof import('./mongo-store.mjs').createMongoStore>>} store
+   * @param {{ diskFallbackActive?: boolean }} [listenOpts]
    */
-  function listenWith(store) {
-    const server = createAsbuildoServer({ lanMode, syncLanMode, syncToken, syncStore: store });
+  function listenWith(store, listenOpts = {}) {
+    const diskFallbackActive = Boolean(listenOpts.diskFallbackActive);
+    const server = createAsbuildoServer({
+      lanMode,
+      syncLanMode,
+      syncToken,
+      syncStore: store,
+      diskFallbackActive,
+    });
     server.listen(port, host, () => {
       const cfg = getXaiConfig();
-      console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${port}`);
+      const addr = server.address();
+      const boundPort = addr && typeof addr === 'object' ? addr.port : port;
+      console.log(`[asbuildo] http://${isLoopbackHost(host) ? host : '127.0.0.1'}:${boundPort}`);
       if (syncLanMode) {
         const lanAddresses = listLanAddresses();
         const printed = lanAddresses.filter(
-          (addr) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(addr)
+          (ip) => !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip)
         );
         if (printed.length) {
-          for (const addr of printed) {
-            console.log(`[asbuildo] na rede local: http://${addr}:${port}`);
+          for (const ip of printed) {
+            console.log(`[asbuildo] na rede local: http://${ip}:${boundPort}`);
           }
         } else {
           console.log('[asbuildo] LAN/sync ligado, mas nenhuma interface de rede local encontrada');
@@ -1674,7 +1749,7 @@ export function startAsbuildoServer(opts = {}) {
         );
       }
       if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {
-        const ts = enableTailscaleHttpsProxy(port);
+        const ts = enableTailscaleHttpsProxy(boundPort);
         if (ts.ok && ts.url) {
           console.log(`[asbuildo] HTTPS no celular (Tailscale Serve, só sua tailnet): ${ts.url}`);
           console.log(
@@ -1682,7 +1757,7 @@ export function startAsbuildoServer(opts = {}) {
           );
         } else if (ts.reason === 'not-installed') {
           console.log(
-            '[asbuildo] HTTPS no celular: instale o Tailscale no PC. Enquanto isso: adb reverse tcp:5173 tcp:5173 e abra http://localhost:5173 no Chrome do telefone.'
+            `[asbuildo] HTTPS no celular: instale o Tailscale no PC. Enquanto isso: adb reverse tcp:${boundPort} tcp:${boundPort} e abra http://localhost:${boundPort} no Chrome do telefone.`
           );
         } else {
           const extra = ts.detail ? `: ${ts.detail}` : '';
@@ -1704,6 +1779,11 @@ export function startAsbuildoServer(opts = {}) {
         console.log(
           `[asbuildo] persistência D-S5: MongoDB (db=${store.db.databaseName}) — localStorage continua cache do aparelho`
         );
+      } else if (diskFallbackActive) {
+        console.warn(
+          '[asbuildo] CONTINGÊNCIA ATIVA (ASBUILDO_ALLOW_DISK_FALLBACK=1): gravando em .asbuildo-data/. ' +
+            'Quando o MongoDB voltar, importe os JSONs de .asbuildo-data/sessions/ antes de desligar a contingência.'
+        );
       } else {
         console.log(
           '[asbuildo] persistência D-S5: pasta .asbuildo-data/ (defina MONGO_URI para Atlas)'
@@ -1714,8 +1794,9 @@ export function startAsbuildoServer(opts = {}) {
   }
 
   if (opts.syncStore) return listenWith(opts.syncStore);
-  const mongoUri = String(process.env.MONGO_URI || '').trim();
-  if (!mongoUri) return listenWith(createSyncStore(path.join(ROOT, syncDir)));
+  const resolvedSyncDir = path.resolve(ROOT, syncDir);
+  const mongoUri = String(opts.mongoUri ?? process.env.MONGO_URI ?? '').trim();
+  if (!mongoUri) return listenWith(createSyncStore(resolvedSyncDir));
 
   return (async () => {
     try {
@@ -1727,8 +1808,18 @@ export function startAsbuildoServer(opts = {}) {
       return listenWith(mongoStore);
     } catch (error) {
       const detail = formatMongoSetupError(error);
-      console.log(`[asbuildo] MongoDB indisponível (${detail}); usando .asbuildo-data/`);
-      return listenWith(createSyncStore(path.join(ROOT, syncDir)));
+      if (!allowDiskFallback) {
+        const msg =
+          `[asbuildo] falha crítica ao conectar ao MongoDB configurado (${detail}). ` +
+          'Abortando antes de escutar para evitar split-brain em disco local. ' +
+          'Defina ASBUILDO_ALLOW_DISK_FALLBACK=1 apenas para contingência explícita.';
+        console.error(msg);
+        throw Object.assign(new Error(msg, { cause: error }), { code: 'MONGO_STARTUP_FAILED' });
+      }
+      console.warn(
+        `[asbuildo] MongoDB indisponível (${detail}); fallback explícito autorizado em .asbuildo-data/`
+      );
+      return listenWith(createSyncStore(resolvedSyncDir), { diskFallbackActive: true });
     }
   })();
 }
@@ -1737,5 +1828,7 @@ const isMain =
   Boolean(process.argv[1]) &&
   path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
 if (isMain) {
-  startAsbuildoServer();
+  Promise.resolve(startAsbuildoServer()).catch(() => {
+    process.exitCode = 1;
+  });
 }

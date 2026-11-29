@@ -15,6 +15,120 @@ import subprocess
 import tarfile
 
 MUSL_BIN_REL = Path('target/x86_64-unknown-linux-musl/release/asbuildo-server')
+MUSL_MANIFEST_REL = Path('target/x86_64-unknown-linux-musl/release/asbuildo-server.manifest.json')
+EXPECTED_MUSL_TARGET = 'x86_64-unknown-linux-musl'
+STAMP_RE = re.compile(rb'ASBUILDO_BUILD_STAMP:(\{[^\x00\r\n]{1,512}?\}):END')
+
+
+def _git_clean_commit(root: Path) -> str | None:
+    if not (root / '.git').exists():
+        return None
+    head = subprocess.run(
+        ['git', '-C', str(root), 'rev-parse', 'HEAD'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    status = subprocess.run(
+        ['git', '-C', str(root), 'status', '--porcelain'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if head.returncode != 0 or status.returncode != 0:
+        return None
+    if status.stdout.strip():
+        return ''
+    return head.stdout.strip()
+
+
+def _verify_musl_binary_provenance(root: Path, pkg_version: str) -> dict:
+    musl_bin = root / MUSL_BIN_REL
+    if not musl_bin.is_file():
+        raise FileNotFoundError(
+            f'Missing static Linux musl binary at {MUSL_BIN_REL.as_posix()}. '
+            'Run `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` first.'
+        )
+
+    raw_bytes = musl_bin.read_bytes()
+    if len(raw_bytes) < 64 or raw_bytes[:4] != b'\x7fELF':
+        raise ValueError(f'{MUSL_BIN_REL.as_posix()} is not a valid ELF executable.')
+    ei_class = raw_bytes[4]
+    ei_data = raw_bytes[5]
+    e_machine = int.from_bytes(raw_bytes[18:20], 'little')
+    if ei_class != 2 or ei_data != 1 or e_machine != 62:
+        raise ValueError(
+            f'{MUSL_BIN_REL.as_posix()} is not an x86_64 little-endian ELF binary (class={ei_class}, machine={e_machine}).'
+        )
+
+    matches = STAMP_RE.findall(raw_bytes)
+    if not matches:
+        raise ValueError(
+            f'{MUSL_BIN_REL.as_posix()} is missing embedded ASBUILDO_BUILD_STAMP provenance. '
+            'Rebuild with `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl`.'
+        )
+    stamps = []
+    for m in matches:
+        try:
+            stamps.append(json.loads(m.decode('utf-8')))
+        except Exception as exc:
+            raise ValueError(f'Corrupt ASBUILDO_BUILD_STAMP in {MUSL_BIN_REL.as_posix()}: {exc}') from exc
+
+    stamp = stamps[0]
+    bin_ver = str(stamp.get('version') or '').strip()
+    bin_target = str(stamp.get('target') or '').strip()
+    bin_commit = str(stamp.get('commit') or '').strip()
+    if bin_ver != pkg_version:
+        raise ValueError(
+            f'Stale musl binary version mismatch: package.json={pkg_version!r} vs binary={bin_ver!r}. '
+            'Rebuild `asbuildo-server` for x86_64-unknown-linux-musl.'
+        )
+    if bin_target != EXPECTED_MUSL_TARGET:
+        raise ValueError(
+            f'Unexpected musl binary target: expected {EXPECTED_MUSL_TARGET!r}, got {bin_target!r}.'
+        )
+
+    expected_commit = _git_clean_commit(root)
+    if expected_commit is not None and expected_commit != '' and bin_commit != expected_commit:
+        raise ValueError(
+            f'Stale musl binary commit mismatch: HEAD={expected_commit!r} vs binary={bin_commit!r}. '
+            'Rebuild `asbuildo-server` after committing.'
+        )
+
+    bin_sha256 = hashlib.sha256(raw_bytes).hexdigest()
+    manifest_path = root / MUSL_MANIFEST_REL
+    if manifest_path.is_file():
+        existing_manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        # If an explicit cross-build manifest exists and matches the binary's sha256, enforce its metadata;
+        # if the binary was freshly recompiled, overwrite the manifest below ONLY after embedded stamp passed!
+        if existing_manifest.get('sha256') == bin_sha256:
+            if existing_manifest.get('version') != pkg_version:
+                raise ValueError(
+                    f'Musl manifest version mismatch: {existing_manifest.get("version")!r} != {pkg_version!r}'
+                )
+            if existing_manifest.get('target') != EXPECTED_MUSL_TARGET:
+                raise ValueError(
+                    f'Musl manifest target mismatch: {existing_manifest.get("target")!r} != {EXPECTED_MUSL_TARGET!r}'
+                )
+            if (
+                expected_commit
+                and existing_manifest.get('source_commit')
+                and existing_manifest.get('source_commit') != expected_commit
+            ):
+                raise ValueError(
+                    f'Musl manifest commit mismatch: {existing_manifest.get("source_commit")!r} != {expected_commit!r}'
+                )
+
+    manifest_data = {
+        'version': pkg_version,
+        'target': EXPECTED_MUSL_TARGET,
+        'source_commit': bin_commit,
+        'sha256': bin_sha256,
+        'size_bytes': len(raw_bytes),
+    }
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest_data, indent=2) + '\n', encoding='utf-8')
+    return manifest_data
 
 
 def _semver_to_version_code(version: str) -> int:
@@ -95,12 +209,7 @@ def _verify_release_gates(root: Path) -> str:
                 f'start-asbuildo.bat does not reference {expected_badge!r}. Update start-asbuildo.bat before packing.'
             )
 
-    musl_bin = root / MUSL_BIN_REL
-    if not musl_bin.is_file():
-        raise FileNotFoundError(
-            f'Missing static Linux musl binary at {MUSL_BIN_REL.as_posix()}. '
-            'Run `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` first.'
-        )
+    _verify_musl_binary_provenance(root, pkg_version)
 
     host_bin_win = root / 'target' / 'release' / 'asbuildo-server.exe'
     host_bin_unix = root / 'target' / 'release' / 'asbuildo-server'
@@ -143,6 +252,8 @@ def build_package(output: Path, *, force: bool = False, root: Path | None = None
 
     entries = [root / f for f in top_files if (root / f).is_file()]
     entries.append(root / MUSL_BIN_REL)
+    if (root / MUSL_MANIFEST_REL).is_file():
+        entries.append(root / MUSL_MANIFEST_REL)
 
     for d in ('css', 'js', 'assets'):
         for path in (root / d).rglob('*'):

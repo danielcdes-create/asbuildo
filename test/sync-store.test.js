@@ -187,3 +187,44 @@ it('exclusão de foto persiste no servidor e um cliente antigo não a ressuscita
   assert.equal(read.envelope.session.widePhotos.length, 0);
   assert.ok(read.envelope.session.mediaTombstones.some((r) => r.id === session.widePhotos[0].id));
 });
+
+describe('AUD-16 & AUD-18: integridade do catálogo e prontidão do disco', () => {
+  it('AUD-16: catalog.json corrompido falha com CATALOG_CORRUPT (503) e preserva os bytes existentes em PUT', async () => {
+    const isolatedDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-cat-corrupt-'));
+    try {
+      const catStore = createSyncStore(isolatedDir);
+      await catStore.ensureLayout();
+      const catalogFile = path.join(isolatedDir, 'catalog.json');
+      const truncated = '{"items": [{"id": "perfil_cliente_a"';
+      await fs.writeFile(catalogFile, truncated, 'utf8');
+
+      await assert.rejects(
+        () => catStore.getCatalog(),
+        (err) => err?.code === 'CATALOG_CORRUPT' && err?.status === 503
+      );
+
+      const putRes = await catStore.putCatalog({
+        items: [{ id: 'perfil_cliente_b', label: 'Novo Perfil' }],
+      });
+      assert.equal(putRes.ok, false);
+      assert.equal(putRes.status, 503);
+      assert.equal(putRes.code, 'CATALOG_CORRUPT');
+      assert.equal(await fs.readFile(catalogFile, 'utf8'), truncated);
+    } finally {
+      await fs.rm(isolatedDir, { recursive: true, force: true });
+    }
+  });
+
+  it('AUD-18: pingReady retorna true em diretório íntegro e false quando root aponta para arquivo comum', async () => {
+    assert.equal(await createSyncStore(tmpRoot).pingReady(), true);
+    const tmpFileDir = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-ping-bad-'));
+    try {
+      const regularFile = path.join(tmpFileDir, 'arquivo-comum.txt');
+      await fs.writeFile(regularFile, 'nao-e-diretorio', 'utf8');
+      const badStore = createSyncStore(regularFile);
+      assert.equal(await badStore.pingReady(), false);
+    } finally {
+      await fs.rm(tmpFileDir, { recursive: true, force: true });
+    }
+  });
+});

@@ -157,6 +157,67 @@ describe('Ponte Tauri, exportação nativa, mídia isolada e limpeza total (AUD-
     assert.deepEqual(androidCalls, [
       { fileName: 'asbuildo-levantamento-Suite-v1.txt', mimeType: 'text/plain', share: true },
     ]);
+
+    // AUD-09: Android API 26-28 SAF ACTION_CREATE_DOCUMENT (pending -> export-result event)
+    // Distinguishes user cancel vs confirmed persistent URI, never claiming Download/Asbuildo on cache
+    resetTauriBridgeStateForTests();
+    let safMode = /** @type {'cancel'|'ok'|'err'} */ ('cancel');
+    /** @type {Map<string, Uint8Array>} */
+    const persistentUserStorage = new Map();
+    globalThis.window = /** @type {any} */ ({
+      __TAURI__: { core: { invoke: async () => ({ ok: true }) } },
+      __ASBUILDO_ANDROID__: {
+        saveToDownloads: (fileName, _mimeType, b64) => {
+          const requestId = `exp_api28_${safMode}`;
+          setTimeout(() => {
+            if (safMode === 'cancel') {
+              /** @type {any} */ (globalThis.window).__ASBUILDO_ON_ANDROID_EVENT__(
+                'export-result',
+                { requestId, ok: false, cancelled: true }
+              );
+            } else if (safMode === 'err') {
+              /** @type {any} */ (globalThis.window).__ASBUILDO_ON_ANDROID_EVENT__(
+                'export-result',
+                { requestId, ok: false, error: 'Falha ao gravar no destino selecionado' }
+              );
+            } else {
+              const uri = `content://com.android.externalstorage.documents/document/primary%3ABackups%2F${fileName}`;
+              persistentUserStorage.set(uri, Uint8Array.from(Buffer.from(b64, 'base64')));
+              /** @type {any} */ (globalThis.window).__ASBUILDO_ON_ANDROID_EVENT__(
+                'export-result',
+                { requestId, ok: true, path: fileName, uri }
+              );
+            }
+          }, 5);
+          return JSON.stringify({ pending: true, requestId });
+        },
+        clearPrivateCaches: () => JSON.stringify({ ok: true }),
+      },
+    });
+
+    const api28Cancelled = await files.downloadLibraryBackup([session]);
+    assert.equal(api28Cancelled.ok, false);
+    assert.equal(api28Cancelled.cancelled, true);
+
+    safMode = 'err';
+    const api28Err = await files.downloadLibraryBackup([session]);
+    assert.equal(api28Err.ok, false);
+    assert.match(String(api28Err.error), /destino selecionado/);
+
+    safMode = 'ok';
+    const api28Ok = await files.downloadLibraryBackup([session]);
+    assert.equal(api28Ok.ok, true);
+    assert.equal(persistentUserStorage.size, 1);
+    const [[savedUri, savedBytes]] = [...persistentUserStorage.entries()];
+    // Wipe private cache: persistent SAF document remains intact and readable via Files provider!
+    const cacheWiped = JSON.parse(
+      /** @type {any} */ (globalThis.window).__ASBUILDO_ANDROID__.clearPrivateCaches()
+    );
+    assert.equal(cacheWiped.ok, true);
+    const reopenedBackup = files.parseLibraryBackup(Buffer.from(savedBytes).toString('utf8'));
+    assert.equal(reopenedBackup.ok, true);
+    assert.equal(reopenedBackup.sessions.length, 1);
+    assert.ok(savedUri.startsWith('content://'));
   });
 
   it('measurementMediaAdapter.clear() invoca asbuildo_media_clear_all sem tocar em asbuildo_storage_clear (BUG-06)', async () => {

@@ -62,7 +62,9 @@ fn asbuildo_runtime_info(state: State<'_, TauriAppState>) -> RuntimeInfo {
 }
 
 #[tauri::command]
-fn asbuildo_storage_bootstrap(state: State<'_, TauriAppState>) -> BTreeMap<String, String> {
+fn asbuildo_storage_bootstrap(
+    state: State<'_, TauriAppState>,
+) -> Result<BTreeMap<String, String>, String> {
     state.store.load_all_kv()
 }
 
@@ -98,6 +100,33 @@ fn asbuildo_media_clear_all(state: State<'_, TauriAppState>) -> Result<(), Strin
     state.store.clear_media_only()
 }
 
+pub fn wipe_private_cache_dirs(cache_dir: &std::path::Path) -> Result<(), String> {
+    for sub in ["ota", "reports", "exports"] {
+        let target = cache_dir.join(sub);
+        match fs::remove_dir_all(&target) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => match fs::remove_file(&target) {
+                Ok(()) => {}
+                Err(fe) if fe.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => {
+                    return Err(format!(
+                        "Falha ao remover cache privado {}: {e}",
+                        target.display()
+                    ))
+                }
+            },
+        }
+        if target.exists() {
+            return Err(format!(
+                "Cache privado permaneceu após remoção: {}",
+                target.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn asbuildo_privacy_wipe_all(
     app: AppHandle,
@@ -105,10 +134,11 @@ async fn asbuildo_privacy_wipe_all(
 ) -> Result<Value, String> {
     state.ble.disconnect(&app).await;
     state.store.clear_all_data()?;
-    if let Ok(cache_dir) = app.path().app_cache_dir() {
-        let _ = fs::remove_dir_all(cache_dir.join("ota"));
-        let _ = fs::remove_dir_all(cache_dir.join("reports"));
-    }
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|e| format!("Falha ao resolver diretório de cache privado: {e}"))?;
+    wipe_private_cache_dirs(&cache_dir)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -533,4 +563,45 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("falha ao iniciar aplicativo nativo Asbuildo");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wipe_private_cache_dirs;
+    use std::fs;
+    use uuid::Uuid;
+
+    #[test]
+    fn wipe_private_cache_dirs_removes_ota_reports_and_exports_and_propagates_errors() {
+        let tmp = std::env::temp_dir().join(format!("asbuildo-cache-wipe-{}", Uuid::new_v4()));
+        fs::create_dir_all(tmp.join("ota")).unwrap();
+        fs::create_dir_all(tmp.join("reports")).unwrap();
+        fs::create_dir_all(tmp.join("exports")).unwrap();
+        fs::write(tmp.join("ota").join("staged.apk"), b"apk").unwrap();
+        fs::write(tmp.join("reports").join("r.html"), b"html").unwrap();
+        fs::write(tmp.join("exports").join("b.json"), b"json").unwrap();
+
+        // Missing cache dirs are treated as success
+        let empty_tmp =
+            std::env::temp_dir().join(format!("asbuildo-cache-empty-{}", Uuid::new_v4()));
+        wipe_private_cache_dirs(&empty_tmp).unwrap();
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let locked = tmp.join("reports").join("r.html");
+            let _lock = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&locked)
+                .unwrap();
+            assert!(wipe_private_cache_dirs(&tmp).is_err());
+        }
+
+        wipe_private_cache_dirs(&tmp).unwrap();
+        assert!(!tmp.join("ota").exists());
+        assert!(!tmp.join("reports").exists());
+        assert!(!tmp.join("exports").exists());
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

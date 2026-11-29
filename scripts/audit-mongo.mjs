@@ -168,8 +168,25 @@ export async function auditMongo(db) {
     )
       report.findings.push({ kind: 'validation_options_drift', collection: name });
     for (const expected of INDEXES[name] || []) {
-      if (!indexes.some((index) => sameIndexKey(index.key, expected.key)))
+      const keyMatches = indexes.filter((index) => sameIndexKey(index.key, expected.key));
+      if (!keyMatches.length) {
         report.findings.push({ kind: 'missing_index', collection: name, name: expected.name });
+        continue;
+      }
+      const expUnique = Boolean(expected.unique);
+      const expPartial = expected.partialFilterExpression ?? null;
+      const optionsMatch = keyMatches.some(
+        (index) =>
+          Boolean(index.unique) === expUnique &&
+          equivalent(index.partialFilterExpression ?? null, expPartial)
+      );
+      if (!optionsMatch) {
+        report.findings.push({
+          kind: 'index_options_drift',
+          collection: name,
+          name: expected.name,
+        });
+      }
     }
     rows[name] =
       name === 'mediaChunks'

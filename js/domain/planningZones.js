@@ -614,16 +614,59 @@ export function normalizePlanningZones(raw) {
 }
 
 /**
+ * Normaliza lista de IDs de zonas explicitamente removidas.
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+export function normalizePlanningZoneRemovedIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/**
+ * Remove uma zona pelo ID e registra tombstone local/remota para reconciliação.
+ * @template {{ planningZones?: PlanningZone[], planningZoneRemovedIds?: string[] }} T
+ * @param {T} session
+ * @param {string} zoneId
+ * @returns {T}
+ */
+export function removePlanningZone(session, zoneId) {
+  const cleanId = typeof zoneId === 'string' ? zoneId.trim() : '';
+  const nextZones = normalizePlanningZones(session?.planningZones).filter((z) => z.id !== cleanId);
+  const removed = normalizePlanningZoneRemovedIds([
+    ...(session?.planningZoneRemovedIds || []),
+    ...(cleanId ? [cleanId] : []),
+  ]);
+  return {
+    ...session,
+    planningZones: nextZones,
+    planningZoneRemovedIds: removed,
+  };
+}
+
+/**
  * União multi-aba por id. Mesmo id ⇒ vence updatedAt mais recente.
  * @param {PlanningZone[]|null|undefined} a
  * @param {PlanningZone[]|null|undefined} b
+ * @param {Iterable<string>|null|undefined} [removedIds]
  * @returns {PlanningZone[]}
  */
-export function unionPlanningZones(a, b) {
+export function unionPlanningZones(a, b, removedIds = null) {
+  const removed = removedIds ? new Set(removedIds) : null;
   /** @type {Map<string, PlanningZone>} */
   const map = new Map();
   for (const z of [...(a || []), ...(b || [])]) {
     if (!z || typeof z !== 'object' || !z.id) continue;
+    if (removed && removed.has(z.id)) continue;
     const prev = map.get(z.id);
     if (!prev) {
       map.set(z.id, z);

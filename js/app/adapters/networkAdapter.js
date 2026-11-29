@@ -26,7 +26,11 @@ async function readJsonSafe(response) {
 }
 
 /**
- * @param {{ fetch?: typeof fetch }} [deps]
+ * @param {{
+ *   fetch?: typeof fetch,
+ *   localStorage?: Storage,
+ *   getActiveSession?: () => any,
+ * }} [deps]
  */
 export function createNetworkAdapter(deps = {}) {
   const rawFetch = deps.fetch ?? globalThis.fetch;
@@ -119,6 +123,8 @@ export function createNetworkAdapter(deps = {}) {
       ),
     headers: syncHeaders,
     media,
+    localStorage: deps.localStorage,
+    getActiveSession: deps.getActiveSession,
   });
   const revisions = new Map();
   const transientBases = new Map();
@@ -214,6 +220,18 @@ export function createNetworkAdapter(deps = {}) {
     resetSyncState: () => {
       revisions.clear();
       transientBases.clear();
+    },
+    getSyncBase: async (id) => {
+      try {
+        return (await bases.getSyncBase(id)) || null;
+      } catch {
+        return null;
+      }
+    },
+    discardSyncSession: async (id) => {
+      revisions.delete(id);
+      transientBases.delete(id);
+      await photoTransfer.discardSession?.(id);
     },
     acceptSyncBase: async (id, session, serverRevision) => {
       if (session?.id !== id || !Number.isSafeInteger(serverRevision) || serverRevision < 0)
@@ -330,7 +348,7 @@ export function createNetworkAdapter(deps = {}) {
         const body = await readJsonSafe(response.clone());
         const envelope = body.envelope || body;
         // Reading a remote copy does not mean the active local document accepted it.
-        if (envelope.session) {
+        if (envelope.session && opts?.includePhoto !== false) {
           const missing = await photoTransfer.pull(envelope.session, opts.token);
           if (missing.length) {
             envelope.measurementMediaAvailability = { ...envelope.measurementMediaAvailability };
@@ -365,11 +383,13 @@ export function createNetworkAdapter(deps = {}) {
           { status: 410, headers: { 'Content-Type': 'application/json' } }
         );
       body = globalThis.structuredClone(body);
+      const includePhoto = opts?.includePhoto === true;
       const modern = hasMeasurementData(body.session);
       const accepted = await bases.getSyncBase(id);
       let missingAssets = [];
-      if (modern) {
+      if (modern && includePhoto) {
         const uploaded = await photoTransfer.push(sessionForPhotoSync(body.session), opts.token);
+        if (uploaded.deletedResponse) return uploaded.deletedResponse;
         if (uploaded.missing.length)
           missingAssets = await photoTransfer.pull(body.session, opts.token);
       }
@@ -377,7 +397,7 @@ export function createNetworkAdapter(deps = {}) {
         ...body,
         expectedServerRevision: accepted?.serverRevision ?? revisions.get(id) ?? 0,
       };
-      const q = opts.includePhoto ? '?includePhoto=1' : '';
+      const q = includePhoto ? '?includePhoto=1' : '';
       const send = (payload) =>
         withSessionCookieRefresh(
           () =>
@@ -436,7 +456,9 @@ export function createNetworkAdapter(deps = {}) {
               }),
               { status: 409, headers: { 'Content-Type': 'application/json' } }
             );
-          missingAssets = await photoTransfer.pull(received.session, opts.token);
+          if (includePhoto) {
+            missingAssets = await photoTransfer.pull(received.session, opts.token);
+          }
           reconciledSession = reconcileSessionRevision(
             accepted?.session,
             body.session,
@@ -471,7 +493,9 @@ export function createNetworkAdapter(deps = {}) {
           revisions.set(id, result.serverRevision);
           await bases.putSyncBase(id, body.session, result.serverRevision);
         }
-        await photoTransfer.acknowledge(id, result.measurementMediaAvailability || {});
+        if (includePhoto) {
+          await photoTransfer.acknowledge(id, result.measurementMediaAvailability || {});
+        }
         if (reconciledSession || missingAssets.length)
           return new Response(
             JSON.stringify({

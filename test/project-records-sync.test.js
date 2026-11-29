@@ -181,7 +181,7 @@ describe('project lifecycle through sync and Mongo without external connections'
       library.entries[0].surveyProjects.find((project) => project.id === projectId).status,
       'completed'
     );
-    assert.deepEqual(db.calls, ['sessions.find', 'sessions.findOne']);
+    assert.deepEqual(db.calls, ['sessions.find', 'sessionTombstones.find', 'sessions.findOne']);
     assert.equal(JSON.stringify([...db.maps.get('sessions')]), before);
   });
 

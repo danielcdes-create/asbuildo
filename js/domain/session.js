@@ -127,7 +127,9 @@ import {
  *   surveyScope: import('./profiles.js').SurveyScope,
  *   measures: Record<string, MeasureEntry>,
  *   slopes: SlopeEntry[],
+ *   slopeRemovedIds: string[],
  *   planningZones: import('./planningZones.js').PlanningZone[],
+ *   planningZoneRemovedIds: string[],
  *   spatialSectors: import('./spatialLayout.js').SpatialSector[],
  *   ceilingPanelRemovedIds: string[],
  *   ceilingPanels: import('./spatialLayout.js').CeilingPanel[],
@@ -513,7 +515,9 @@ export function createSession(opts = {}) {
     measures: {},
     ...normalizeMeasurementPhotoState({}),
     slopes: [],
+    slopeRemovedIds: [],
     planningZones: [],
+    planningZoneRemovedIds: [],
     spatialSectors: [],
     ceilingPanels: [],
     ceilingPanelRemovedIds: [],
@@ -580,6 +584,26 @@ export function hydrateSession(raw, opts = {}) {
         (projectState.surveyProjects || []).map((p) => p.id)
       ) || rawStepId
     : null;
+  const slopeRemovedIds = Array.isArray(source.slopeRemovedIds)
+    ? [
+        ...new Set(
+          source.slopeRemovedIds
+            .filter((id) => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean)
+        ),
+      ]
+    : [];
+  const planningZoneRemovedIds = Array.isArray(source.planningZoneRemovedIds)
+    ? [
+        ...new Set(
+          source.planningZoneRemovedIds
+            .filter((id) => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter(Boolean)
+        ),
+      ]
+    : [];
   let partial = {
     ...base,
     ...source,
@@ -636,7 +660,9 @@ export function hydrateSession(raw, opts = {}) {
         ])
     ),
     slopes: Array.isArray(source.slopes) ? source.slopes : [],
+    slopeRemovedIds,
     planningZones: Array.isArray(source.planningZones) ? source.planningZones : [],
+    planningZoneRemovedIds,
     spatialSectors: Array.isArray(source.spatialSectors) ? source.spatialSectors : [],
     ceilingPanels: Array.isArray(source.ceilingPanels) ? source.ceilingPanels : [],
     ceilingPanelRemovedIds: Array.isArray(source.ceilingPanelRemovedIds)
@@ -669,6 +695,8 @@ export function hydrateSession(raw, opts = {}) {
   // EXP-01: revalida slopes antes da auditoria geral.
   const slopeNorm = normalizeSessionSlopes(partial.slopes);
   const zonesNorm = normalizePlanningZones(partial.planningZones);
+  const removedSlopeSet = new Set(slopeRemovedIds);
+  const removedZoneSet = new Set(planningZoneRemovedIds);
   const hadDuplicateProWalls = proSequenceHasDuplicateWalls(partial.proSequence);
   const seqNorm = normalizeProSequence(partial.proSequence).map((it) => {
     if (it.kind !== 'wall') return it;
@@ -676,8 +704,10 @@ export function hydrateSession(raw, opts = {}) {
   });
   partial = {
     ...partial,
-    slopes: /** @type {SlopeEntry[]} */ (slopeNorm.slopes),
-    planningZones: zonesNorm,
+    slopes: /** @type {SlopeEntry[]} */ (slopeNorm.slopes).filter(
+      (s) => !removedSlopeSet.has(s.id)
+    ),
+    planningZones: zonesNorm.filter((z) => !removedZoneSet.has(z.id)),
     spatialSectors: normalizeSpatialSectors(partial.spatialSectors),
     ceilingPanels: normalizeCeilingPanels(partial.ceilingPanels),
     proSequence: seqNorm,

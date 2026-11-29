@@ -67,7 +67,11 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
   const root = path.resolve(rootDir),
     running = new Map(),
     queuedArgs = new Map(),
+    activeByPhoto = new Map(),
+    readyDeadlines = new Map(),
     maxConcurrent = Math.max(1, Number(options.maxConcurrent) || 2);
+  let initialized = false;
+  let fsReadCount = 0;
   let queue = Promise.resolve();
   const locked = (fn) => {
     const task = queue.then(fn);
@@ -75,37 +79,245 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     return task;
   };
   const provider = options.provider || clarifyMeasurementPhotoToLineDrawing;
+  const activeIndexFile = () => path.join(root, 'active-jobs.json');
+  const sessionDir = (sid) => {
+    if (!safeSession(sid)) throw clientErr('ID de job inválido.', 400);
+    const prefix = sid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+    return path.join(root, 'sessions', `${prefix}_${hash(sid).slice(0, 32)}`);
+  };
   const filename = (sid, rid, suffix) => {
+    if (!safeSession(sid) || !isPhotoId(rid)) throw clientErr('ID de job inválido.', 400);
+    return path.join(sessionDir(sid), `${safeStem(rid)}.${suffix}`);
+  };
+  const legacyFilename = (sid, rid, suffix) => {
     if (!safeSession(sid) || !isPhotoId(rid)) throw clientErr('ID de job inválido.', 400);
     return path.join(root, `${sid}.${safeStem(rid)}.${suffix}`);
   };
-  async function write(job) {
-    const file = filename(job.sessionId, job.requestId, 'json'),
-      temp = file + '.' + randomUUID() + '.tmp';
-    await fs.writeFile(temp, JSON.stringify(job));
-    await fs.rename(temp, file);
-    if (options.saveJournal) await options.saveJournal(job);
+  async function trackedReadFile(targetPath, enc) {
+    fsReadCount += 1;
+    return enc ? fs.readFile(targetPath, enc) : fs.readFile(targetPath);
   }
-  async function read(sid, rid) {
-    filename(sid, rid, 'json');
-    if (options.loadJournal) {
-      const stored = await options.loadJournal(sid, rid);
-      if (stored) return stored;
+  async function persistActiveIndex() {
+    await fs.mkdir(root, { recursive: true });
+    const entries = [...activeByPhoto.entries()].map(([photoKey, requestId]) => {
+      const sep = photoKey.indexOf('\0');
+      return {
+        sessionId: photoKey.slice(0, sep),
+        photoId: photoKey.slice(sep + 1),
+        requestId,
+      };
+    });
+    const file = activeIndexFile(),
+      temp = `${file}.${randomUUID()}.tmp`;
+    await fs.writeFile(temp, JSON.stringify({ entries }));
+    await fs.rename(temp, file);
+  }
+  async function syncJobIndex(job) {
+    const pKey = `${job.sessionId}\0${job.photoId}`;
+    const rKey = `${job.sessionId}\0${job.requestId}`;
+    let activeChanged = false;
+    if (job.state === 'queued' || job.state === 'sending') {
+      if (activeByPhoto.get(pKey) !== job.requestId) {
+        activeByPhoto.set(pKey, job.requestId);
+        activeChanged = true;
+      }
+      readyDeadlines.delete(rKey);
+    } else {
+      if (activeByPhoto.get(pKey) === job.requestId) {
+        activeByPhoto.delete(pKey);
+        activeChanged = true;
+      }
+      if (job.state === 'ready') {
+        readyDeadlines.set(rKey, Date.parse(job.updatedAt || '') || Date.now());
+      } else {
+        readyDeadlines.delete(rKey);
+      }
     }
+    if (activeChanged) {
+      await persistActiveIndex().catch(() => {});
+    }
+  }
+  async function ensureIndexInitialized() {
+    if (initialized) return;
+    initialized = true;
+    await fs.mkdir(root, { recursive: true });
     try {
-      return JSON.parse(await fs.readFile(filename(sid, rid, 'json'), 'utf8'));
+      const raw = JSON.parse(await trackedReadFile(activeIndexFile(), 'utf8'));
+      if (Array.isArray(raw?.entries)) {
+        for (const item of raw.entries) {
+          if (
+            safeSession(item?.sessionId) &&
+            isPhotoId(item?.photoId) &&
+            isPhotoId(item?.requestId)
+          ) {
+            activeByPhoto.set(`${item.sessionId}\0${item.photoId}`, item.requestId);
+          }
+        }
+        return;
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    // One-time migration when active-jobs.json does not exist yet
+    const scanDirs = [root];
+    try {
+      const subdirs = await fs.readdir(path.join(root, 'sessions'), { withFileTypes: true });
+      for (const entry of subdirs) {
+        if (entry.isDirectory()) scanDirs.push(path.join(root, 'sessions', entry.name));
+      }
+    } catch {
+      /* no sessions dir yet */
+    }
+    for (const dirPath of scanDirs) {
+      let names = [];
+      try {
+        names = await fs.readdir(dirPath);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        if (!name.endsWith('.json') || name === 'active-jobs.json') continue;
+        try {
+          const j = JSON.parse(await trackedReadFile(path.join(dirPath, name), 'utf8'));
+          if (!j || !safeSession(j.sessionId) || !isPhotoId(j.requestId)) continue;
+          if (j.state === 'sending' && !running.has(`${j.sessionId}:${j.requestId}`)) {
+            j.state = 'outcome_unknown';
+            j.updatedAt = new Date().toISOString();
+            await write(j).catch(() => {});
+            await removeRasters(j, ['source']).catch(() => {});
+          } else if (j.state === 'queued' && isPhotoId(j.photoId)) {
+            activeByPhoto.set(`${j.sessionId}\0${j.photoId}`, j.requestId);
+          } else if (j.state === 'ready') {
+            readyDeadlines.set(
+              `${j.sessionId}\0${j.requestId}`,
+              Date.parse(j.updatedAt || '') || Date.now()
+            );
+          }
+        } catch {
+          /* ignore unreadable file */
+        }
+      }
+    }
+    await persistActiveIndex().catch(() => {});
+  }
+  async function writeIntent(intent) {
+    const sdir = sessionDir(intent.sessionId);
+    await fs.mkdir(sdir, { recursive: true });
+    const file = filename(intent.sessionId, intent.requestId, 'intent'),
+      temp = `${file}.${randomUUID()}.tmp`;
+    await fs.writeFile(temp, JSON.stringify(intent));
+    await fs.rename(temp, file);
+  }
+  async function readIntent(sid, rid) {
+    try {
+      return JSON.parse(await trackedReadFile(filename(sid, rid, 'intent'), 'utf8'));
     } catch (error) {
       if (error.code === 'ENOENT') return null;
       throw error;
     }
   }
+  async function clearIntentAndSourceTemps(sid, rid) {
+    await fs.unlink(filename(sid, rid, 'intent')).catch(() => {});
+    const sdir = sessionDir(sid);
+    const stemPrefix = `${safeStem(rid)}.source.`;
+    try {
+      const names = await fs.readdir(sdir);
+      for (const name of names) {
+        if (name.startsWith(stemPrefix) && name.endsWith('.tmp')) {
+          await fs.unlink(path.join(sdir, name)).catch(() => {});
+        }
+      }
+    } catch {
+      /* ignore missing sdir */
+    }
+  }
+  async function write(job) {
+    await fs.mkdir(sessionDir(job.sessionId), { recursive: true });
+    const file = filename(job.sessionId, job.requestId, 'json'),
+      temp = file + '.' + randomUUID() + '.tmp';
+    await fs.writeFile(temp, JSON.stringify(job));
+    await fs.rename(temp, file);
+    try {
+      const legacyJson = JSON.parse(
+        await trackedReadFile(legacyFilename(job.sessionId, job.requestId, 'json'), 'utf8')
+      );
+      if (legacyJson?.sessionId === job.sessionId && legacyJson?.requestId === job.requestId) {
+        await fs.unlink(legacyFilename(job.sessionId, job.requestId, 'json')).catch(() => {});
+      }
+    } catch {
+      /* no legacy json to clean */
+    }
+    if (options.saveJournal) await options.saveJournal(job);
+    await syncJobIndex(job);
+  }
+  async function read(sid, rid) {
+    filename(sid, rid, 'json');
+    if (options.loadJournal) {
+      const stored = await options.loadJournal(sid, rid);
+      if (stored && stored.sessionId === sid && stored.requestId === rid) return stored;
+    }
+    try {
+      return JSON.parse(await trackedReadFile(filename(sid, rid, 'json'), 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    try {
+      const legacy = JSON.parse(await trackedReadFile(legacyFilename(sid, rid, 'json'), 'utf8'));
+      return legacy?.sessionId === sid && legacy?.requestId === rid ? legacy : null;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    // Reconcile recoverable intent if source bytes were already promoted before interruption (AUD-15)
+    const intent = await readIntent(sid, rid);
+    if (intent && intent.sessionId === sid && intent.requestId === rid) {
+      try {
+        const srcBytes = await trackedReadFile(filename(sid, rid, 'source'));
+        if (hash(srcBytes) === intent.sourceSha256) {
+          const recovered = { ...intent, state: 'queued', updatedAt: new Date().toISOString() };
+          await write(recovered);
+          await clearIntentAndSourceTemps(sid, rid);
+          return recovered;
+        }
+      } catch {
+        /* source not promoted yet; POST create retry will complete it */
+      }
+    }
+    return null;
+  }
+  async function readRaster(sid, rid, suffix) {
+    try {
+      return await trackedReadFile(filename(sid, rid, suffix));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return await trackedReadFile(legacyFilename(sid, rid, suffix));
+    }
+  }
   async function removeRasters(job, suffixes = ['source', 'result']) {
+    let legacyForeign = false;
+    try {
+      const legacy = JSON.parse(
+        await fs.readFile(legacyFilename(job.sessionId, job.requestId, 'json'), 'utf8')
+      );
+      legacyForeign = legacy?.sessionId !== job.sessionId || legacy?.requestId !== job.requestId;
+    } catch {
+      legacyForeign = false;
+    }
     await Promise.all(
-      suffixes.map((suffix) =>
-        fs.unlink(filename(job.sessionId, job.requestId, suffix)).catch((error) => {
-          if (error.code !== 'ENOENT') throw error;
-        })
-      )
+      suffixes.flatMap((suffix) => {
+        const ops = [
+          fs.unlink(filename(job.sessionId, job.requestId, suffix)).catch((error) => {
+            if (error.code !== 'ENOENT') throw error;
+          }),
+        ];
+        if (!legacyForeign) {
+          ops.push(
+            fs.unlink(legacyFilename(job.sessionId, job.requestId, suffix)).catch((error) => {
+              if (error.code !== 'ENOENT') throw error;
+            })
+          );
+        }
+        return ops;
+      })
     );
   }
   const deleted = async (sid) => options.isDeleted && (await options.isDeleted(sid));
@@ -167,7 +379,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
         return true;
       });
       if (!allowed) return;
-      const source = await fs.readFile(filename(job.sessionId, job.requestId, 'source'));
+      const source = await readRaster(job.sessionId, job.requestId, 'source');
       const controller = new AbortController(),
         timeout = setTimeout(() => controller.abort(), 120000);
       timeout.unref?.();
@@ -199,6 +411,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           await removeRasters(job);
           return;
         }
+        await fs.mkdir(sessionDir(job.sessionId), { recursive: true });
         await fs.writeFile(filename(job.sessionId, job.requestId, 'result'), bytes);
         Object.assign(job, {
           state: 'ready',
@@ -257,8 +470,53 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     };
   }
 
+  async function sweepExpiredBatch(maxBatch = 8) {
+    await ensureIndexInitialized();
+    const nowMs = Date.now();
+    const candidates = [];
+    for (const [rKey, ts] of readyDeadlines.entries()) {
+      if (nowMs - ts > JOB_TTL_MS) {
+        candidates.push(rKey);
+        if (candidates.length >= maxBatch) break;
+      }
+    }
+    let expiredCount = 0;
+    for (const rKey of candidates) {
+      readyDeadlines.delete(rKey);
+      const sep = rKey.indexOf('\0');
+      const sid = rKey.slice(0, sep),
+        rid = rKey.slice(sep + 1);
+      try {
+        const j = await read(sid, rid);
+        if (j?.state === 'ready') {
+          j.state = 'expired';
+          await write(j);
+          await removeRasters(jobFromRecord(j, sid, rid));
+          expiredCount += 1;
+        }
+      } catch {
+        /* ignore missing/unreadable record */
+      }
+    }
+    return expiredCount;
+  }
+
   async function purgeSession(sid) {
     if (!safeSession(sid)) return;
+    let activeChanged = false;
+    for (const key of [...activeByPhoto.keys()]) {
+      if (key.startsWith(`${sid}\0`)) {
+        activeByPhoto.delete(key);
+        activeChanged = true;
+      }
+    }
+    for (const key of [...readyDeadlines.keys()]) {
+      if (key.startsWith(`${sid}\0`)) readyDeadlines.delete(key);
+    }
+    if (activeChanged && initialized) {
+      await persistActiveIndex().catch(() => {});
+    }
+    await fs.rm(sessionDir(sid), { recursive: true, force: true }).catch(() => {});
     let names = [];
     try {
       names = await fs.readdir(root);
@@ -266,12 +524,21 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       if (error.code === 'ENOENT') return;
       throw error;
     }
-    const prefix = `${sid}.`;
     for (const name of names) {
-      if (!name.startsWith(prefix)) continue;
-      await fs.unlink(path.join(root, name)).catch((error) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
+      if (!name.endsWith('.json') || name === 'active-jobs.json') continue;
+      let rec;
+      try {
+        rec = JSON.parse(await trackedReadFile(path.join(root, name), 'utf8'));
+      } catch {
+        continue;
+      }
+      if (rec?.sessionId === sid && isPhotoId(rec?.requestId)) {
+        for (const suffix of ['source', 'result', 'json']) {
+          await fs.unlink(legacyFilename(rec.sessionId, rec.requestId, suffix)).catch((error) => {
+            if (error.code !== 'ENOENT') throw error;
+          });
+        }
+      }
     }
     for (const key of queuedArgs.keys()) {
       if (key.startsWith(`${sid}:`)) queuedArgs.delete(key);
@@ -279,10 +546,12 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
   }
 
   return {
+    fsReadCount: () => fsReadCount,
+    sweepExpiredBatch: (maxBatch = 8) => locked(() => sweepExpiredBatch(maxBatch)),
     purgeSession: (sid) => locked(() => purgeSession(sid)),
     create(body, clientOpts = {}) {
       return locked(async () => {
-        await fs.mkdir(root, { recursive: true });
+        await ensureIndexInitialized();
         if (!safeSession(body?.sessionId)) throw clientErr('Identidade do job inválida.', 400);
         for (const field of ['requestId', 'photoId', 'sourceAssetId'])
           if (!isPhotoId(body?.[field])) throw clientErr('Identidade do job inválida.', 400);
@@ -316,45 +585,27 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
             throw clientErr('Request ID reutilizado com outra origem.', 409);
           return publicJob(await status(body.sessionId, body.requestId, clientOpts));
         }
-        const nowMs = Date.now();
-        for (const name of await fs.readdir(root)) {
-          if (!name.endsWith('.json')) continue;
-          let j;
-          try {
-            j = JSON.parse(await fs.readFile(path.join(root, name), 'utf8'));
-          } catch {
-            continue;
-          }
-          if (!j || typeof j !== 'object') continue;
-          const jobKey = `${j.sessionId}:${j.requestId}`;
-          if (
-            j.state === 'sending' &&
-            !running.has(jobKey) &&
-            safeSession(j.sessionId) &&
-            isPhotoId(j.requestId)
-          ) {
-            j.state = 'outcome_unknown';
-            j.updatedAt = new Date().toISOString();
-            await write(j).catch(() => {});
-            await removeRasters(j, ['source']).catch(() => {});
-          }
-          if (
-            j.state === 'ready' &&
-            nowMs - (Date.parse(j.updatedAt || '') || 0) > JOB_TTL_MS &&
-            safeSession(j.sessionId) &&
-            isPhotoId(j.requestId)
-          ) {
-            j.state = 'expired';
-            await write(j).catch(() => {});
-            await removeRasters(j).catch(() => {});
-          }
-          if (
-            j.sessionId === body.sessionId &&
-            j.photoId === body.photoId &&
-            ['queued', 'sending'].includes(j.state)
-          )
-            throw clientErr('Já existe uma geração pendente para esta foto.', 409);
+        const intent = await readIntent(body.sessionId, body.requestId);
+        if (intent && intent.parameterHash !== parameterHash) {
+          throw clientErr('Request ID reutilizado com outra origem.', 409);
         }
+
+        // O(1) active-by-photo check (AUD-24): never scan historical completed jobs
+        const pKey = `${body.sessionId}\0${body.photoId}`;
+        const activeRid = activeByPhoto.get(pKey);
+        if (activeRid && activeRid !== body.requestId) {
+          try {
+            const activeRec = await status(body.sessionId, activeRid, {});
+            if (activeRec.state === 'queued' || activeRec.state === 'sending') {
+              throw clientErr('Já existe uma geração pendente para esta foto.', 409);
+            }
+          } catch (err) {
+            if (err?.status === 409) throw err;
+          }
+          activeByPhoto.delete(pKey);
+          await persistActiveIndex().catch(() => {});
+        }
+
         if (running.size >= maxConcurrent) throw clientErr('Aguarde a geração em andamento.', 429);
         const job = {
           sessionId: body.sessionId,
@@ -367,29 +618,66 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           state: 'queued',
           updatedAt: new Date().toISOString(),
         };
-        await fs.writeFile(filename(job.sessionId, job.requestId, 'source'), bytes, { flag: 'wx' });
+        const sdir = sessionDir(body.sessionId);
+        await fs.mkdir(sdir, { recursive: true });
+        const srcFile = filename(job.sessionId, job.requestId, 'source');
+        let reuseExistingSource = false;
+        try {
+          const existingBytes = await trackedReadFile(srcFile);
+          if (existingBytes.length > 0 && hash(existingBytes) !== body.sourceSha256) {
+            throw clientErr('Request ID reutilizado com outra origem.', 409);
+          }
+          if (existingBytes.length > 0) reuseExistingSource = true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+
+        // 1. Persist recoverable intent before promoting `.source` (AUD-15)
+        await writeIntent(job);
+        const stemPrefix = `${safeStem(job.requestId)}.source.`;
+        const names = await fs.readdir(sdir).catch(() => []);
+        for (const name of names) {
+          if (name.startsWith(stemPrefix) && name.endsWith('.tmp')) {
+            await fs.unlink(path.join(sdir, name)).catch(() => {});
+          }
+        }
+        // 2. Promote `.source` atomically if not already verified on disk
+        if (!reuseExistingSource) {
+          const tmpSrc = `${srcFile}.${randomUUID()}.tmp`;
+          await fs.writeFile(tmpSrc, bytes);
+          await fs.rename(tmpSrc, srcFile);
+        }
+        // 3. Commit durable `.json` record and clear temporary intent
         await write(job);
+        await clearIntentAndSourceTemps(job.sessionId, job.requestId);
         start(job, clientOpts);
+        void locked(() => sweepExpiredBatch(8)).catch(() => {});
         return publicJob(job);
       });
     },
     get(sid, rid, clientOpts = {}) {
-      return locked(async () => publicJob(await status(sid, rid, clientOpts)));
+      return locked(async () => {
+        await ensureIndexInitialized();
+        return publicJob(await status(sid, rid, clientOpts));
+      });
     },
     result(sid, rid) {
       return locked(async () => {
+        await ensureIndexInitialized();
         const j = await status(sid, rid, {});
         if (j.state !== 'ready') throw clientErr('Resultado indisponível.', 409);
-        return { mime: j.resultMime, bytes: await fs.readFile(filename(sid, rid, 'result')) };
+        return { mime: j.resultMime, bytes: await readRaster(sid, rid, 'result') };
       });
     },
     cancel(sid, rid) {
       return locked(async () => {
+        await ensureIndexInitialized();
         const j = await read(sid, rid);
         if (!j) return;
         queuedArgs.delete(`${sid}:${rid}`);
         j.state = 'cancelled';
         await write(j);
+        await clearIntentAndSourceTemps(sid, rid);
         await removeRasters(j);
         return publicJob(j);
       });

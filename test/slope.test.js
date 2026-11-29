@@ -152,4 +152,64 @@ describe('session addSlope + listCeilingHeights', () => {
     assert.match(text, /1:167/);
     assert.ok(NOTABLE_SLOPE_PERCENT === 0.5);
   });
+
+  it('AUD-07: removeSlope persiste após saveSessionToLibrary e preserva adição simultânea com ID distinto', async () => {
+    const { removeSlope } = await import('../js/domain/session.js');
+    const { saveSessionToLibrary, loadSessionById } =
+      await import('../js/domain/sessionLibrary.js');
+    const { reconcileSessionRevision } = await import('../js/domain/sessionReconciliation.js');
+    const map = new Map();
+    const store = /** @type {any} */ ({
+      get length() {
+        return map.size;
+      },
+      key: (i) => [...map.keys()][i] ?? null,
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(String(k), String(v)),
+      removeItem: (k) => map.delete(String(k)),
+    });
+
+    let s = createSession({ toleranceMm: 5 });
+    s = setBasicDescription(s, 'Sala inclinação AUD-07');
+    s = recordTripleMeasure(s, 'ceiling_corner_1', 2650, 2650, 2650).session;
+    s = recordTripleMeasure(s, 'ceiling_corner_2', 2630, 2630, 2630).session;
+    const added1 = addSlope(s, {
+      point1Id: 'ceiling_corner_1',
+      point2Id: 'ceiling_corner_2',
+      h1Mm: 2650,
+      h2Mm: 2630,
+      lengthMm: 4000,
+    });
+    assert.equal(added1.ok, true);
+    const saved1 = saveSessionToLibrary(added1.session, store);
+    assert.equal(saved1.ok, true);
+    assert.equal(loadSessionById(s.id, store).slopes.length, 1);
+
+    // Remover em uma única aba e salvar novamente: não pode reaparecer!
+    const afterDelete = removeSlope(saved1.session, added1.entry.id);
+    assert.equal(afterDelete.slopes.length, 0);
+    const saved2 = saveSessionToLibrary(afterDelete, store);
+    assert.equal(saved2.ok, true);
+    const reloaded = loadSessionById(s.id, store);
+    assert.equal(reloaded.slopes.length, 0);
+
+    // Outra aba/aparelho adicionou simultaneamente outro caimento com ID distinto
+    const addedConcurrent = addSlope(saved1.session, {
+      point1Id: 'ceiling_corner_1',
+      point2Id: 'ceiling_corner_2',
+      h1Mm: 2650,
+      h2Mm: 2620,
+      lengthMm: 3000,
+    });
+    assert.equal(addedConcurrent.ok, true);
+    const reconciled = reconcileSessionRevision(
+      saved1.session,
+      afterDelete,
+      addedConcurrent.session
+    );
+    assert.deepEqual(
+      reconciled.slopes.map((x) => x.id),
+      [addedConcurrent.entry.id]
+    );
+  });
 });

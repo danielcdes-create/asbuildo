@@ -140,6 +140,28 @@ describe('auditoria MongoDB somente leitura', () => {
     assert.deepEqual(drift.findings, [
       { kind: 'missing_index', collection: 'snapshots', name: 'snapshots_session_saved' },
     ]);
+
+    // AUD-22: chaves corretas com opções de unicidade/filtro divergentes emitem index_options_drift
+    const nonUniqueMediaIndexes = {
+      media: [
+        { name: 'media_session_kind', key: { sessionId: 1, kind: 1 } },
+        {
+          name: 'measurement_asset_unique',
+          key: { sessionId: 1, assetId: 1 },
+          unique: false,
+          partialFilterExpression: { assetId: { $type: 'string' } },
+        },
+      ],
+    };
+    const optionsDrift = await auditMongo(readonlyDb(data, { indexes: nonUniqueMediaIndexes }));
+    assert.deepEqual(optionsDrift.findings, [
+      {
+        kind: 'index_options_drift',
+        collection: 'media',
+        name: 'measurement_asset_unique',
+      },
+    ]);
+    assert.equal(optionsDrift.ok, false);
   });
 
   it('X12b: body live com raster em measureConflicts emite embedded_conflict_media', async () => {

@@ -587,36 +587,122 @@ export function createLibraryController(store, deps) {
   /**
    * Backup da biblioteca inteira num único .json (F4.1). Salva a sessão
    * ativa antes, para o backup não perder o rascunho atual.
-   * @param {{ includeMedia?: boolean }} [opts]
+   * @param {{ includeMedia?: boolean, allowPartial?: boolean }} [opts]
    */
   function downloadLibraryBackup(opts = {}) {
     const state = store.getState();
-    if (sessionHasContent(state.session)) deps.storage.saveSessionToLibrary(state.session);
+    const active = state.session;
+    const activeHasContent = sessionHasContent(active);
+    const saveRes = activeHasContent ? deps.storage.saveSessionToLibrary(active) : { ok: true };
     const lib = deps.storage.loadLibrary();
     /** @type {import('../../domain/session.js').Session[]} */
     const sessions = [];
     /** @type {Record<string, { title?: string, projectId?: string, projectName?: string }>} */
     const entriesById = {};
+    /** @type {Array<{ id: string, title: string }>} */
+    const omittedEntries = [];
+    const indexedIds = new Set();
+
     for (const entry of lib?.entries || []) {
-      const s = deps.storage.loadSessionById(entry.id);
-      if (!s) continue;
-      sessions.push(deps.ensureSession(s));
+      if (!entry?.id) continue;
+      indexedIds.add(entry.id);
+      const stored = deps.storage.loadSessionById(entry.id);
+      let chosen = stored;
+      if (activeHasContent && active?.id === entry.id) {
+        if (!saveRes?.ok || saveRes.warning || !stored) {
+          chosen = active;
+        } else if (saveRes.session) {
+          chosen = saveRes.session;
+        } else {
+          const activeTs = Date.parse(active.updatedAt || '') || 0;
+          const storedTs = Date.parse(stored.updatedAt || '') || 0;
+          chosen = activeTs >= storedTs ? active : stored;
+        }
+      }
+      if (!chosen) {
+        omittedEntries.push({ id: entry.id, title: String(entry.title || '').trim() });
+        continue;
+      }
+      sessions.push(deps.ensureSession(chosen));
       // Título renomeado e vínculo de projeto vivem só no índice — sem levá-los
       // no arquivo, restaurar perde a organização inteira.
+      const activeTitle =
+        chosen === active && String(active.roomName || '').trim()
+          ? String(active.roomName).trim()
+          : entry.title;
       entriesById[entry.id] = {
-        title: entry.title,
+        title: activeTitle,
         projectId: entry.projectId,
         projectName: entry.projectName,
       };
     }
-    if (sessions.length === 0 && sessionHasContent(state.session)) sessions.push(state.session);
+
+    if (activeHasContent && active?.id && !indexedIds.has(active.id)) {
+      indexedIds.add(active.id);
+      sessions.push(deps.ensureSession(active));
+      entriesById[active.id] = {
+        title: String(active.roomName || active.basicDescription || '').trim() || undefined,
+        projectId: active.workId || undefined,
+        projectName: active.workName || undefined,
+      };
+    }
+
+    const exportedIds = new Set(sessions.map((s) => s.id));
+    for (const id of indexedIds) {
+      if (!exportedIds.has(id) && !omittedEntries.some((e) => e.id === id)) {
+        const idxEntry = (lib?.entries || []).find((e) => e?.id === id);
+        omittedEntries.push({ id, title: String(idxEntry?.title || '').trim() });
+      }
+    }
+
+    if (omittedEntries.length > 0 && opts.allowPartial !== true) {
+      const affected = omittedEntries
+        .map((e) => (e.title ? `${e.title} (${e.id})` : e.id))
+        .join(', ');
+      return {
+        ok: false,
+        incomplete: true,
+        partialAvailable: sessions.length > 0,
+        count: 0,
+        expectedCount: indexedIds.size,
+        omittedIds: omittedEntries.map((e) => e.id),
+        omittedEntries,
+        error: `Backup incompleto: não foi possível ler ${omittedEntries.length} ambiente(s): ${affected}.`,
+      };
+    }
+
     if (sessions.length === 0) {
       return { ok: false, error: 'Nenhum ambiente para incluir no backup.' };
     }
+
+    const buildOutcome = (result) => {
+      if (!result?.ok) return result;
+      if (omittedEntries.length > 0) {
+        const affected = omittedEntries
+          .map((e) => (e.title ? `${e.title} (${e.id})` : e.id))
+          .join(', ');
+        return {
+          ok: true,
+          partial: true,
+          complete: false,
+          count: sessions.length,
+          expectedCount: indexedIds.size,
+          omittedIds: omittedEntries.map((e) => e.id),
+          omittedEntries,
+          warning: `Backup parcial (${sessions.length} de ${indexedIds.size}): ambiente(s) ilegível(is) omitido(s): ${affected}.`,
+        };
+      }
+      return {
+        ok: true,
+        complete: true,
+        count: sessions.length,
+        ...(saveRes && !saveRes.ok ? { saveWarning: saveRes.error } : {}),
+      };
+    };
+
     const r = deps.files.downloadLibraryBackup(sessions, { ...opts, entriesById });
-    if (r && typeof r.then === 'function')
-      return r.then((result) => (result.ok ? { ok: true, count: sessions.length } : result));
-    return r.ok ? { ok: true, count: sessions.length } : r;
+    if (r && typeof r.then === 'function') return r.then(buildOutcome);
+    return buildOutcome(r);
   }
 
   /**
@@ -759,6 +845,137 @@ export function createLibraryController(store, deps) {
   }
 
   let sessionSyncAuthorized = false;
+  /** @type {Map<string, any>} */
+  const lastSyncedSessionsById = new Map();
+
+  /**
+   * @param {any} sessionObj
+   */
+  function canonicalSessionSnapshot(sessionObj) {
+    if (!sessionObj || typeof sessionObj !== 'object') return null;
+    const built = buildSessionFile(sessionObj, { includePhoto: true }).session;
+    if (!built || typeof built !== 'object') return null;
+    const { auditLog: _ignoredAudit, __evaluation: _ignoredEval, ...comparable } = built;
+    void _ignoredAudit;
+    void _ignoredEval;
+    return comparable;
+  }
+
+  /**
+   * @param {any} id
+   * @param {any} sessionObj
+   */
+  function rememberSyncedSession(id, sessionObj) {
+    if (!id || !sessionObj) return;
+    const snap = canonicalSessionSnapshot(sessionObj);
+    if (snap) lastSyncedSessionsById.set(id, snap);
+  }
+
+  /**
+   * @param {import('../../domain/session.js').Session} session
+   */
+  async function hasDivergentLocalEdits(session) {
+    const netBase = await deps.network?.getSyncBase?.(session.id);
+    const baseSession = netBase?.session || null;
+    const baseSnap = baseSession
+      ? canonicalSessionSnapshot(baseSession)
+      : lastSyncedSessionsById.get(session.id) || null;
+    if (!baseSnap) {
+      return sessionHasContent(session);
+    }
+    const currentSnap = canonicalSessionSnapshot(session);
+    return stablePhotoJson(currentSnap) !== stablePhotoJson(baseSnap);
+  }
+
+  /**
+   * Trata 410 SESSION_DELETED vindo de outro aparelho: preserva cópia local com nova
+   * identidade se houver edições divergentes e retira o ID antigo do índice, seleção e fila.
+   * @param {import('../../domain/session.js').Session} session
+   * @param {{ title?: string, projectId?: string, projectName?: string } | undefined} localEntry
+   */
+  async function reconcileRemoteDeletedSession(session, localEntry) {
+    const divergent = await hasDivergentLocalEdits(session);
+    let recoveredId = null;
+    let recoveredTitle = null;
+    if (divergent) {
+      const recovered = await deps.storage.importSessionAsNew(session);
+      if (!recovered?.ok || !recovered.session?.id) {
+        return {
+          ok: false,
+          error:
+            recovered?.error ||
+            'Cômodo excluído remotamente, mas falhou ao preservar cópia local recuperável.',
+        };
+      }
+      recoveredId = recovered.session.id;
+      const baseTitle =
+        String(localEntry?.title || deriveSessionTitle(session) || '').trim() || 'Ambiente';
+      recoveredTitle = baseTitle.includes('(recuperado)') ? baseTitle : `${baseTitle} (recuperado)`;
+      deps.storage.renameLibraryEntry(recoveredId, recoveredTitle);
+      if (localEntry?.projectId) {
+        deps.storage.setLibraryEntryProject(
+          recoveredId,
+          localEntry.projectId,
+          localEntry.projectName || ''
+        );
+      }
+    }
+
+    const markRes = markSessionDeleted(session.id, tokenStore);
+    if (markRes?.ok === false) {
+      return { ok: false, error: markRes.error || 'Falha ao registrar exclusão remota.' };
+    }
+    acknowledgeDeletedSession(session.id, tokenStore);
+    acknowledgeDeletedMedia(session.id, loadDeletedMedia(session.id, tokenStore), tokenStore);
+    lastSyncedSessionsById.delete(session.id);
+    await deps.network?.discardSyncSession?.(session.id);
+    void getDefaultMeasurementMediaAdapter()
+      .deleteSessionAssets(session.id)
+      .catch(() => {});
+
+    const wasActive = store.getState().session?.id === session.id;
+    const delRes = deps.storage.deleteSessionFromLibrary(session.id);
+    if (delRes?.ok === false) {
+      return { ok: false, error: delRes.error || 'Falha ao remover ID excluído remotamente.' };
+    }
+
+    if (wasActive) {
+      if (recoveredId) {
+        const libAfter = deps.storage.setActiveSessionId(recoveredId);
+        const loadedRecovered = deps.storage.loadSessionById(recoveredId);
+        if (loadedRecovered) {
+          const ensured = deps.ensureSession(loadedRecovered);
+          baseline = globalThis.structuredClone(ensured);
+          store.setState({ session: ensured, library: libAfter });
+          deps.restoreStepIndex();
+        }
+      } else {
+        const nextLib = delRes?.library || deps.storage.loadLibrary();
+        const nextActive = nextLib?.activeId
+          ? deps.storage.loadSessionById(nextLib.activeId)
+          : null;
+        if (nextActive) {
+          const ensured = deps.ensureSession(nextActive);
+          baseline = globalThis.structuredClone(ensured);
+          store.setState({ session: ensured, library: nextLib });
+          deps.restoreStepIndex();
+        } else {
+          const fresh = createSessionWithFirstRunDefaults();
+          baseline = globalThis.structuredClone(fresh);
+          store.setState({ session: fresh, library: nextLib, stepIndex: 0 });
+        }
+      }
+    } else {
+      store.setState({ library: deps.storage.loadLibrary() });
+    }
+
+    return {
+      ok: true,
+      recoveredId,
+      recoveredTitle,
+      divergent,
+    };
+  }
 
   /**
    * @returns {Promise<
@@ -894,6 +1111,22 @@ export function createLibraryController(store, deps) {
           ? { ok: false, error: 'O cômodo foi excluído durante o envio.' }
           : { ok: false, error: 'Exclusão remota pendente. Tente sincronizar novamente.' };
       }
+      if (res.status === 410 && body.code === 'SESSION_DELETED') {
+        const reconciledDel = await reconcileRemoteDeletedSession(session, localEntry);
+        if (!reconciledDel.ok) {
+          return { ok: false, status: 410, error: reconciledDel.error };
+        }
+        return {
+          ok: false,
+          status: 410,
+          code: 'SESSION_DELETED',
+          remotelyDeleted: true,
+          recoveredId: reconciledDel.recoveredId,
+          error: reconciledDel.recoveredId
+            ? `Cômodo excluído em outro aparelho. Suas edições locais foram preservadas em "${reconciledDel.recoveredTitle}".`
+            : 'Este cômodo foi excluído em outro aparelho e retirado da lista local.',
+        };
+      }
       if (!res.ok || body.ok !== true || body.id !== session.id) {
         return {
           ok: false,
@@ -923,6 +1156,9 @@ export function createLibraryController(store, deps) {
           body.reconciledSession,
           body.serverRevision
         );
+        rememberSyncedSession(session.id, saved.session || body.reconciledSession);
+      } else {
+        rememberSyncedSession(session.id, session);
       }
       acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
       return { ok: true, id: body.id, ...mediaSyncResult(body) };
@@ -956,6 +1192,27 @@ export function createLibraryController(store, deps) {
         includePhoto: opts.includePhoto === true,
       });
       const body = await readSyncJson(res);
+      if (res.status === 410 && body.code === 'SESSION_DELETED') {
+        const localForRemote =
+          store.getState().session?.id === remoteId
+            ? store.getState().session
+            : deps.storage.loadSessionById(remoteId);
+        if (localForRemote) {
+          const libEntry = (deps.storage.loadLibrary().entries || []).find(
+            (e) => e.id === remoteId
+          );
+          const reconciledDel = await reconcileRemoteDeletedSession(localForRemote, libEntry);
+          if (!reconciledDel.ok) {
+            return { ok: false, error: reconciledDel.error };
+          }
+          return {
+            ok: false,
+            error: reconciledDel.recoveredId
+              ? `Cômodo excluído em outro aparelho. Edições locais preservadas em "${reconciledDel.recoveredTitle}".`
+              : 'Este cômodo foi excluído em outro aparelho e retirado da lista local.',
+          };
+        }
+      }
       if (!res.ok) {
         return { ok: false, error: body.error || `Falha ao puxar (${res.status}).` };
       }
@@ -995,12 +1252,14 @@ export function createLibraryController(store, deps) {
           error: 'O ambiente mudou. O download foi preservado na biblioteca.',
         };
       }
-      if (mode === 'merge' && imported.id === saved.session.id)
+      if (mode === 'merge' && imported.id === saved.session.id) {
         await deps.network?.acceptSyncBase?.(
           imported.id,
           imported,
           (body.envelope || body).serverRevision
         );
+        rememberSyncedSession(imported.id, saved.session);
+      }
       const ensuredPulled = deps.ensureSession(saved.session);
       baseline = globalThis.structuredClone(ensuredPulled);
       store.setState({
@@ -1163,9 +1422,11 @@ export function createLibraryController(store, deps) {
     const includePhoto = opts.includePhoto === true;
     const deleted = new Set(loadDeletedSessionIds(tokenStore));
     const lib = deps.storage.loadLibrary();
-    const activeId = store.getState().session?.id;
+    const activeSession = store.getState().session;
+    const activeId = activeSession?.id;
+    const activeIndexed = Boolean((lib.entries || []).some((e) => e?.id === activeId));
     const ids = [];
-    if (activeId) ids.push(activeId);
+    if (activeId && (activeIndexed || sessionHasContent(activeSession))) ids.push(activeId);
     for (const entry of lib.entries || []) {
       if (entry?.id && entry.id !== activeId) ids.push(entry.id);
     }
@@ -1209,6 +1470,16 @@ export function createLibraryController(store, deps) {
           }
           continue;
         }
+        if (res.status === 410 && body.code === 'SESSION_DELETED') {
+          const reconciledDel = await reconcileRemoteDeletedSession(session, localEntry);
+          if (!reconciledDel.ok && !firstFailure) {
+            firstFailure = {
+              error: reconciledDel.error,
+              status: 410,
+            };
+          }
+          continue;
+        }
         if (!res.ok || body.ok !== true || body.id !== session.id) {
           if (!firstFailure) {
             firstFailure = {
@@ -1246,6 +1517,9 @@ export function createLibraryController(store, deps) {
             body.reconciledSession,
             body.serverRevision
           );
+          rememberSyncedSession(session.id, saved.session || body.reconciledSession);
+        } else {
+          rememberSyncedSession(session.id, session);
         }
         acknowledgeDeletedMedia(session.id, envelope.deletedMedia, tokenStore);
         missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
@@ -1334,6 +1608,7 @@ export function createLibraryController(store, deps) {
           imported,
           (body.envelope || body).serverRevision
         );
+        rememberSyncedSession(entry.id, saved.session || imported);
         missingAssets.push(...(mediaSyncResult(body).missingAssets || []));
         if (entry.title) deps.storage.renameLibraryEntry(imported.id, entry.title);
         if (entry.projectId) {

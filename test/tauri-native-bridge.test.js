@@ -503,4 +503,293 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
       },
     });
   });
+
+  it('AUD-08 / AUD-11: KV nativo ilegível bloqueia sobrescrita em lote no bootstrap e wipe propaga falha nativa/cache', async () => {
+    resetTauriBridgeStateForTests();
+    const { getNativeKvRecoveryState } = await import('../js/app/adapters/tauriNativeBridge.js');
+    const prevLocalStorage = globalThis.localStorage;
+    const mockLs = makeMockStorage();
+    mockLs.setItem('asbuildo_only_in_webview', 'do_not_clobber_rust_kv');
+    globalThis.localStorage = /** @type {any} */ (mockLs);
+    /** @type {string[]} */
+    const invoked = [];
+
+    globalThis.window = /** @type {any} */ ({
+      localStorage: mockLs,
+      addEventListener: () => {},
+      __TAURI__: {
+        core: {
+          invoke: async (cmd) => {
+            invoked.push(cmd);
+            if (cmd === 'asbuildo_storage_bootstrap') {
+              throw new Error('kv_store.json corrompido; mutações bloqueadas');
+            }
+            if (cmd === 'asbuildo_privacy_wipe_all') {
+              throw new Error('Falha ao remover diretório privado');
+            }
+            return { ok: true };
+          },
+        },
+      },
+    });
+
+    try {
+      await bootstrapTauriNativeRuntime();
+      assert.equal(invoked.includes('asbuildo_storage_set_batch'), false);
+      const recovery = getNativeKvRecoveryState();
+      assert.equal(recovery.ok, false);
+      assert.equal(recovery.recoverable, true);
+      assert.match(String(recovery.error), /corrompido/);
+
+      const wipeFailed = await tauriWipeAllLocalData();
+      assert.equal(wipeFailed.ok, false);
+      assert.match(String(wipeFailed.error), /remover diretório privado/);
+    } finally {
+      resetTauriBridgeStateForTests();
+      if (prevLocalStorage === undefined) {
+        delete (/** @type {any} */ (globalThis).localStorage);
+      } else {
+        globalThis.localStorage = prevLocalStorage;
+      }
+    }
+  });
+
+  it('AUD-10: scripts/build-android.ps1 recusa checkout limpo sem chave de produção e valida impressão digital oficial', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asbuildo-aud10-'));
+    const emptyKeysDir = path.join(tmpRoot, 'missing-keys');
+    const scriptPath = path.resolve('scripts/build-android.ps1');
+    try {
+      assert.throws(
+        () =>
+          execFileSync(
+            'powershell',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-File',
+              scriptPath,
+              '-ValidateKeystoreOnly',
+              '-RepoRootOverride',
+              tmpRoot,
+              '-KeysDirOverride',
+              emptyKeysDir,
+            ],
+            { stdio: 'pipe', encoding: 'utf8' }
+          ),
+        /Keystore de produção ausente/
+      );
+      assert.equal(
+        fs.existsSync(path.join(emptyKeysDir, 'asbuildo-release.jks')),
+        false,
+        'Não pode criar keystore substituto no fluxo comum'
+      );
+
+      const isolatedKeys = path.join(tmpRoot, 'isolated-keys');
+      const initOut = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          scriptPath,
+          '-ValidateKeystoreOnly',
+          '-InitNewKeystore',
+          '-AllowSignerRotation',
+          '-RepoRootOverride',
+          tmpRoot,
+          '-KeysDirOverride',
+          isolatedKeys,
+        ],
+        { stdio: 'pipe', encoding: 'utf8' }
+      );
+      assert.match(initOut, /KEYSTORE_VALIDATED_SHA256=[0-9A-F]{64}/);
+
+      assert.throws(
+        () =>
+          execFileSync(
+            'powershell',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-File',
+              scriptPath,
+              '-ValidateKeystoreOnly',
+              '-RepoRootOverride',
+              tmpRoot,
+              '-KeysDirOverride',
+              isolatedKeys,
+            ],
+            { stdio: 'pipe', encoding: 'utf8' }
+          ),
+        /diverge da impressão digital pública de produção/
+      );
+
+      const prodKeysDir = path.resolve('..', '.asbuildo-release-keys');
+      if (fs.existsSync(path.join(prodKeysDir, 'asbuildo-release.jks'))) {
+        const prodOut = execFileSync(
+          'powershell',
+          [
+            '-NoProfile',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-File',
+            scriptPath,
+            '-ValidateKeystoreOnly',
+          ],
+          { stdio: 'pipe', encoding: 'utf8' }
+        );
+        assert.match(
+          prodOut,
+          /KEYSTORE_VALIDATED_SHA256=6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B/
+        );
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('AUD-23: falha parcial de leitura ou escrita em stageTauriDist encerra com erro sem remover módulos existentes', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { stageTauriDist } = await import('../scripts/stage-tauri-dist.mjs');
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asbuildo-aud23-stage-'));
+    try {
+      const srcRoot = path.join(tmpRoot, 'src');
+      const outDir = path.join(tmpRoot, 'dist-tauri');
+      fs.mkdirSync(path.join(srcRoot, 'css'), { recursive: true });
+      fs.mkdirSync(path.join(srcRoot, 'js'), { recursive: true });
+      fs.mkdirSync(path.join(srcRoot, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(srcRoot, 'index.html'), '<html></html>');
+      fs.writeFileSync(path.join(srcRoot, 'manifest.webmanifest'), '{}');
+      fs.writeFileSync(path.join(srcRoot, 'asbuildo.ico'), 'ico');
+      fs.writeFileSync(path.join(srcRoot, 'css', 'main.css'), 'body{}');
+      fs.writeFileSync(path.join(srcRoot, 'js', 'a_first.js'), 'export const a = 1;');
+      fs.writeFileSync(path.join(srcRoot, 'js', 'z_sibling.js'), 'export const z = 2;');
+      fs.writeFileSync(path.join(srcRoot, 'assets', 'logo.svg'), '<svg/>');
+
+      // Initial clean stage
+      await stageTauriDist({ root: srcRoot, outDir, skipPrecacheCheck: true });
+      assert.equal(fs.existsSync(path.join(outDir, 'js', 'z_sibling.js')), true);
+
+      // Simulate mid-traversal read failure on `a_first.js`: `z_sibling.js` in `outDir` MUST NOT be pruned!
+      const faultyFs = {
+        ...fs,
+        readFileSync(p, ...rest) {
+          if (String(p).endsWith('a_first.js') && String(p).includes(path.join('src', 'js'))) {
+            throw Object.assign(new Error('Simulated EIO on a_first.js'), { code: 'EIO' });
+          }
+          return fs.readFileSync(p, ...rest);
+        },
+      };
+      await assert.rejects(
+        () =>
+          stageTauriDist({
+            root: srcRoot,
+            outDir,
+            fsImpl: /** @type {any} */ (faultyFs),
+            skipPrecacheCheck: true,
+          }),
+        /Simulated EIO/
+      );
+      assert.equal(
+        fs.existsSync(path.join(outDir, 'js', 'z_sibling.js')),
+        true,
+        'AUD-23: irmão não visitado não pode ser expurgado após falha parcial'
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('AUD-20: build-windows.ps1 recusa árvore Git suja por padrão e exige flag explícita para dev build', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const { execFileSync } = await import('node:child_process');
+
+    const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'asbuildo-aud20-win-'));
+    try {
+      execFileSync('git', ['init'], { cwd: tmpRepo, stdio: 'pipe' });
+      execFileSync('git', ['config', 'user.email', 'ci@asbuildo.test'], {
+        cwd: tmpRepo,
+        stdio: 'pipe',
+      });
+      execFileSync('git', ['config', 'user.name', 'Asbuildo CI'], { cwd: tmpRepo, stdio: 'pipe' });
+      fs.writeFileSync(path.join(tmpRepo, 'tracked.txt'), 'v1\n');
+      execFileSync('git', ['add', 'tracked.txt'], { cwd: tmpRepo, stdio: 'pipe' });
+      execFileSync('git', ['commit', '-m', 'clean'], { cwd: tmpRepo, stdio: 'pipe' });
+      const headSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: tmpRepo,
+        encoding: 'utf8',
+      }).trim();
+
+      const scriptPath = path.resolve('scripts/build-windows.ps1');
+      const cleanOut = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          scriptPath,
+          '-ValidateGitProvenanceOnly',
+          '-RepoRootOverride',
+          tmpRepo,
+        ],
+        { stdio: 'pipe', encoding: 'utf8' }
+      );
+      assert.match(cleanOut, new RegExp(`WIN_PROVENANCE_OK commit=${headSha} dirty=False`));
+
+      // Dirty a tracked file -> default release build MUST fail before attributing HEAD
+      fs.writeFileSync(path.join(tmpRepo, 'tracked.txt'), 'v2-uncommitted\n');
+      assert.throws(
+        () =>
+          execFileSync(
+            'powershell',
+            [
+              '-NoProfile',
+              '-ExecutionPolicy',
+              'Bypass',
+              '-File',
+              scriptPath,
+              '-ValidateGitProvenanceOnly',
+              '-RepoRootOverride',
+              tmpRepo,
+            ],
+            { stdio: 'pipe', encoding: 'utf8' }
+          ),
+        /modificações locais detectada/
+      );
+
+      // Explicit -AllowDirtyDevBuild marks dirty=True and clears commit attribution
+      const dirtyDevOut = execFileSync(
+        'powershell',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          scriptPath,
+          '-ValidateGitProvenanceOnly',
+          '-AllowDirtyDevBuild',
+          '-RepoRootOverride',
+          tmpRepo,
+        ],
+        { stdio: 'pipe', encoding: 'utf8' }
+      );
+      assert.match(dirtyDevOut, /WIN_PROVENANCE_OK commit= dirty=True/);
+    } finally {
+      fs.rmSync(tmpRepo, { recursive: true, force: true });
+    }
+  });
 });

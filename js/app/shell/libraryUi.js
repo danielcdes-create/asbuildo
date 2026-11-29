@@ -1464,29 +1464,50 @@ export function createLibraryUi(api, opts = {}) {
     msg.classList.remove('hidden');
   }
 
-  function onDownloadLibraryBackup() {
+  async function onDownloadLibraryBackup() {
     const includeMedia =
       /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
-    const r = library.downloadLibraryBackup({ includeMedia });
-    return r && typeof r.then === 'function' ? r.then(finish) : finish(r);
-    function finish(r) {
-      if (!r?.ok) {
-        if (r?.cancelled) return r;
-        showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
+    let r = await library.downloadLibraryBackup({ includeMedia });
+    if (!r?.ok && r?.partialAvailable) {
+      const confirmMsg = uiText(
+        `${r.error}\n\nDeseja exportar um backup parcial apenas com os ambientes legíveis? O carimbo de backup completo anterior será mantido.`,
+        `${r.error}\n\nDo you want to export a partial backup with only readable rooms? The previous full backup timestamp will be preserved.`,
+        locale()
+      );
+      if (!(await confirmDialog(confirmMsg))) {
+        showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
         return r;
       }
-      setLastBackupAt(new Date().toISOString());
-      $('backup-reminder')?.classList.add('hidden');
+      r = await library.downloadLibraryBackup({ includeMedia, allowPartial: true });
+    }
+    if (!r?.ok) {
+      if (r?.cancelled) return r;
+      showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
+      return r;
+    }
+    if (r.partial) {
       showBackupMsg(
-        'success',
-        uiText(
-          `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. Guarde o arquivo fora deste aparelho.`,
-          `Backup with ${r.count} room(s) downloaded${includeMedia ? ' (with photos)' : ' (without photos)'}. Keep the file outside this device.`,
-          locale()
-        )
+        'error',
+        r.warning ||
+          uiText(
+            `Backup parcial com ${r.count} ambiente(s). Ambientes ilegíveis ficaram de fora.`,
+            `Partial backup with ${r.count} room(s). Unreadable rooms were omitted.`,
+            locale()
+          )
       );
       return r;
     }
+    setLastBackupAt(new Date().toISOString());
+    $('backup-reminder')?.classList.add('hidden');
+    showBackupMsg(
+      'success',
+      uiText(
+        `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. Guarde o arquivo fora deste aparelho.`,
+        `Backup with ${r.count} room(s) downloaded${includeMedia ? ' (with photos)' : ' (without photos)'}. Keep the file outside this device.`,
+        locale()
+      )
+    );
+    return r;
   }
 
   /** @param {File|null|undefined} file */

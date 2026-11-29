@@ -862,18 +862,58 @@ impl DiskStore {
 
     async fn get_catalog_unlocked(&self) -> Result<Vec<Value>, AppError> {
         self.ensure_layout_unlocked().await?;
-        let Ok(txt) = tokio::fs::read_to_string(self.catalog_path()).await else {
-            return Ok(Vec::new());
+        let txt = match tokio::fs::read_to_string(self.catalog_path()).await {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => {
+                return Err(AppError::coded(
+                    axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                    "CATALOG_CORRUPT",
+                    format!("Catálogo catalog.json ilegível ({e}). Arquivo preservado."),
+                ));
+            }
         };
-        let Ok(val) = serde_json::from_str::<Value>(&txt) else {
-            return Ok(Vec::new());
+        let val = serde_json::from_str::<Value>(&txt).map_err(|_| {
+            AppError::coded(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "CATALOG_CORRUPT",
+                "Catálogo catalog.json corrompido. Preserve ou restaure o arquivo antes de gravar.",
+            )
+        })?;
+        let Some(items) = val.get("items").and_then(Value::as_array) else {
+            return Err(AppError::coded(
+                axum::http::StatusCode::SERVICE_UNAVAILABLE,
+                "CATALOG_CORRUPT",
+                "Estrutura de catalog.json inválida (items ausente). Arquivo preservado.",
+            ));
         };
-        let items = val
-            .get("items")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
-        Ok(union_custom_profiles(&[], &items))
+        Ok(union_custom_profiles(&[], items))
+    }
+
+    pub async fn ping_ready(&self) -> bool {
+        let Ok(_guard) = tokio::time::timeout(Duration::from_millis(1500), self.lock.lock()).await
+        else {
+            return false;
+        };
+        if self.ensure_layout_unlocked().await.is_err() {
+            return false;
+        }
+        let Ok(lib_raw) = tokio::fs::read_to_string(self.library_path()).await else {
+            return false;
+        };
+        let Ok(lib_val) = serde_json::from_str::<Value>(&lib_raw) else {
+            return false;
+        };
+        if !lib_val.get("entries").is_some_and(Value::is_array) {
+            return false;
+        }
+        let probe = self
+            .root
+            .join(format!(".health-probe-{}.tmp", Uuid::new_v4()));
+        if tokio::fs::write(&probe, b"ok").await.is_err() {
+            return false;
+        }
+        tokio::fs::remove_file(&probe).await.is_ok()
     }
 
     pub async fn get_catalog(&self) -> Result<Vec<Value>, AppError> {

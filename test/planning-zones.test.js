@@ -440,4 +440,49 @@ describe('export — zonas de projeto', () => {
     assert.match(html, /Zonas de projeto/);
     assert.match(html, /Armário da suíte/);
   });
+
+  it('AUD-07: removePlanningZone persiste após saveSessionToLibrary e preserva adição simultânea com ID distinto', async () => {
+    const { removePlanningZone } = await import('../js/domain/planningZones.js');
+    const { saveSessionToLibrary, loadSessionById } =
+      await import('../js/domain/sessionLibrary.js');
+    const { reconcileSessionRevision } = await import('../js/domain/sessionReconciliation.js');
+    const map = new Map();
+    const store = /** @type {any} */ ({
+      get length() {
+        return map.size;
+      },
+      key: (i) => [...map.keys()][i] ?? null,
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(String(k), String(v)),
+      removeItem: (k) => map.delete(String(k)),
+    });
+
+    const z1 = createPlanningZone({ id: 'zone_del_1', kind: 'cabinet', label: 'Armário 1' });
+    const initial = sessionWithMeasures(
+      { wall_1_length: mkMeasure('wall_1_length', 2400) },
+      { basicDescription: 'Quarto AUD-07', planningZones: [z1] }
+    );
+    const saved1 = saveSessionToLibrary(initial, store);
+    assert.equal(saved1.ok, true);
+    assert.equal(loadSessionById(initial.id, store).planningZones.length, 1);
+
+    // Remover em uma única aba e salvar novamente: não pode reaparecer!
+    const afterDelete = removePlanningZone(saved1.session, 'zone_del_1');
+    assert.equal(afterDelete.planningZones.length, 0);
+    const saved2 = saveSessionToLibrary(afterDelete, store);
+    assert.equal(saved2.ok, true);
+    assert.equal(loadSessionById(initial.id, store).planningZones.length, 0);
+
+    // Outra aba adicionou simultaneamente uma zona com ID distinto (zone_add_2)
+    const z2 = createPlanningZone({ id: 'zone_add_2', kind: 'curtain', label: 'Cortineiro' });
+    const concurrentOther = {
+      ...saved1.session,
+      planningZones: [...saved1.session.planningZones, z2],
+    };
+    const reconciled = reconcileSessionRevision(saved1.session, afterDelete, concurrentOther);
+    assert.deepEqual(
+      reconciled.planningZones.map((z) => z.id),
+      ['zone_add_2']
+    );
+  });
 });

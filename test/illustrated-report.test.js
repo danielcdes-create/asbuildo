@@ -443,4 +443,22 @@ describe('buildIllustratedReportHtml — assinatura/confirmação do cliente', (
     assert.ok(!html.toLowerCase().includes('onclick='));
     assert.ok(html.includes('<button type="button" class="no-print">'));
   });
+
+  it('AUD-03: grade de 10 mm preserva leituras de 997 mm e quantiza referência conservadora para 990 mm sem inflar vão para 1.000 mm', () => {
+    let s = createSession({
+      profileId: 'generic',
+      settings: { locale: 'pt-BR', unit: 'mm', precisionMm: 10 },
+    });
+    s = setSurveyQuantity(s, 'door', 1);
+    s = recordTripleMeasure(s, 'door_1_width', 997, 997, 997).session;
+    const steps = getMeasureSteps(s.surveyScope);
+    const html = buildIllustratedReportHtml(s, steps);
+    assert.equal(s.measures.door_1_width.minMm, 997);
+    assert.ok(!html.includes('1.000 mm'), 'Nunca deve publicar 997 mm como 1.000 mm');
+    assert.ok(html.includes('997 mm / 997 mm / 997 mm'), 'Anexo conserva as 3 leituras de 997 mm');
+    assert.ok(
+      html.includes('997 mm (grade: 990 mm ↓)'),
+      'Referência conservadora mostra observação 997 mm e quantização conservadora 990 mm'
+    );
+  });
 });

@@ -226,7 +226,19 @@ class BuildVpsPackageTests(unittest.TestCase):
         # Ephemeral bytecode that must never enter deterministic tarball
         (root / 'js' / '__pycache__').mkdir(parents=True, exist_ok=True)
         (root / 'js' / '__pycache__' / 'junk.pyc').write_bytes(b'junk')
-        musl_path.write_bytes(b'\x7fELF-static-musl-asbuildo-server')
+        elf_hdr = bytearray(64)
+        elf_hdr[0:4] = b'\x7fELF'
+        elf_hdr[4] = 2
+        elf_hdr[5] = 1
+        elf_hdr[6] = 1
+        elf_hdr[18:20] = (62).to_bytes(2, 'little')
+        stamp_bytes = json.dumps(
+            {'version': version, 'commit': '', 'target': 'x86_64-unknown-linux-musl'},
+            separators=(',', ':'),
+        ).encode('utf-8')
+        musl_path.write_bytes(
+            bytes(elf_hdr) + b'\x00ASBUILDO_BUILD_STAMP:' + stamp_bytes + b':END\x00'
+        )
 
     def test_deterministic_tarball_and_version_drift_gates(self) -> None:
         self.assertEqual(build_vps_pkg._semver_to_version_code('2.1.2'), 20102)

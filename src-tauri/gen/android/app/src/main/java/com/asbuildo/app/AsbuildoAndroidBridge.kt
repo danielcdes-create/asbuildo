@@ -895,6 +895,30 @@ class AsbuildoAndroidBridge(
     }
 
     @JavascriptInterface
+    fun clearPrivateCaches(): String {
+        if (!isTrustedWebViewOrigin()) {
+            return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
+        }
+        return try {
+            for (sub in listOf("exports", "ota", "reports")) {
+                val dir = File(activity.cacheDir, sub)
+                if (dir.exists() && !dir.deleteRecursively() && dir.exists()) {
+                    return JSONObject()
+                        .put("ok", false)
+                        .put("error", "Falha ao remover cache privado Android ($sub).")
+                        .toString()
+                }
+            }
+            JSONObject().put("ok", true).toString()
+        } catch (t: Throwable) {
+            JSONObject()
+                .put("ok", false)
+                .put("error", "Erro ao limpar caches privados Android: ${t.message}")
+                .toString()
+        }
+    }
+
+    @JavascriptInterface
     fun saveToDownloads(fileName: String, mimeType: String, base64Data: String, share: Boolean): String {
         if (!isTrustedWebViewOrigin()) {
             return JSONObject().put("ok", false).put("error", "Origem não autorizada.").toString()
@@ -903,38 +927,42 @@ class AsbuildoAndroidBridge(
         val mime = mimeType.substringBefore(';').trim().lowercase().ifEmpty { "application/octet-stream" }
         return try {
             val bytes = Base64.decode(base64Data.trim(), Base64.DEFAULT)
-            var savedUri: Uri? = null
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Asbuildo")
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                val requestId = "exp_${UUID.randomUUID()}"
+                activity.requestCreateDocumentExport(requestId, safeName, mime, bytes, share) { outcome ->
+                    val payload = JSONObject(outcome.toString()).put("requestId", requestId)
+                    dispatchToJs("export-result", payload.toString())
                 }
-                val resolver = activity.contentResolver
-                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                if (uri != null) {
-                    try {
-                        val out = resolver.openOutputStream(uri)
-                            ?: throw IOException("Android não abriu o arquivo de exportação para gravação.")
-                        out.use { it.write(bytes) }
-                        val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
-                        if (resolver.update(uri, completed, null, null) != 1) {
-                            throw IOException("Android não publicou o arquivo em Downloads.")
-                        }
-                        savedUri = uri
-                    } finally {
-                        if (savedUri == null) {
-                            runCatching { resolver.delete(uri, null, null) }
-                        }
+                return JSONObject()
+                    .put("pending", true)
+                    .put("requestId", requestId)
+                    .toString()
+            }
+
+            var savedUri: Uri? = null
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Asbuildo")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val resolver = activity.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                try {
+                    val out = resolver.openOutputStream(uri)
+                        ?: throw IOException("Android não abriu o arquivo de exportação para gravação.")
+                    out.use { it.write(bytes) }
+                    val completed = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                    if (resolver.update(uri, completed, null, null) != 1) {
+                        throw IOException("Android não publicou o arquivo em Downloads.")
+                    }
+                    savedUri = uri
+                } finally {
+                    if (savedUri == null) {
+                        runCatching { resolver.delete(uri, null, null) }
                     }
                 }
-            } else {
-                val outDir = File(activity.cacheDir, "exports")
-                outDir.mkdirs()
-                val outFile = File(outDir, safeName)
-                outFile.writeBytes(bytes)
-                savedUri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", outFile)
             }
 
             if (savedUri == null) {

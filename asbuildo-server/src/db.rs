@@ -35,6 +35,10 @@ use mongodb::{
 };
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashSet};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::Duration;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -64,10 +68,13 @@ fn is_tx_unsupported_standalone(err: &mongodb::error::Error) -> bool {
     }
 }
 
+fn is_unknown_commit_result(err: &mongodb::error::Error) -> bool {
+    err.contains_label(mongodb::error::UNKNOWN_TRANSACTION_COMMIT_RESULT)
+        && !err.contains_label(mongodb::error::TRANSIENT_TRANSACTION_ERROR)
+}
+
 fn is_transient_tx_error(err: &mongodb::error::Error) -> bool {
-    if err.contains_label(mongodb::error::TRANSIENT_TRANSACTION_ERROR)
-        || err.contains_label(mongodb::error::UNKNOWN_TRANSACTION_COMMIT_RESULT)
-    {
+    if err.contains_label(mongodb::error::TRANSIENT_TRANSACTION_ERROR) {
         return true;
     }
     match *err.kind {
@@ -83,6 +90,64 @@ fn is_transient_tx_error(err: &mongodb::error::Error) -> bool {
 
 fn is_retryable_tx_app_error(err: &AppError) -> bool {
     matches!(err, AppError::Database(ref e) if is_transient_tx_error(e))
+}
+
+fn bson_index_scalar_i64(val: &Bson) -> Option<i64> {
+    match val {
+        Bson::Int32(n) => Some(i64::from(*n)),
+        Bson::Int64(n) => Some(*n),
+        Bson::Double(f) if f.fract() == 0.0 && f.abs() <= 9_007_199_254_740_991.0 => {
+            Some(*f as i64)
+        }
+        _ => None,
+    }
+}
+
+fn same_ordered_index_keys(actual: &Document, expected: &Document) -> bool {
+    if actual.len() != expected.len() {
+        return false;
+    }
+    actual
+        .iter()
+        .zip(expected.iter())
+        .all(|((ak, av), (ek, ev))| {
+            if ak != ek {
+                return false;
+            }
+            match (bson_index_scalar_i64(av), bson_index_scalar_i64(ev)) {
+                (Some(a), Some(e)) => a == e,
+                _ => av == ev,
+            }
+        })
+}
+
+fn index_options_match(actual: &IndexModel, expected: &IndexModel) -> bool {
+    let exp_unique = expected
+        .options
+        .as_ref()
+        .and_then(|o| o.unique)
+        .unwrap_or(false);
+    let act_unique = actual
+        .options
+        .as_ref()
+        .and_then(|o| o.unique)
+        .unwrap_or(false);
+    if act_unique != exp_unique {
+        return false;
+    }
+    let exp_pfe = expected
+        .options
+        .as_ref()
+        .and_then(|o| o.partial_filter_expression.as_ref())
+        .and_then(|d| bson::from_bson::<Value>(Bson::Document(d.clone())).ok())
+        .unwrap_or(Value::Null);
+    let act_pfe = actual
+        .options
+        .as_ref()
+        .and_then(|o| o.partial_filter_expression.as_ref())
+        .and_then(|d| bson::from_bson::<Value>(Bson::Document(d.clone())).ok())
+        .unwrap_or(Value::Null);
+    canonicalize_json(&act_pfe) == canonicalize_json(&exp_pfe)
 }
 
 const MAX_TX_ATTEMPTS: u32 = 4;
@@ -223,10 +288,21 @@ async fn tx_delete_many(
     }
 }
 
+pub(crate) fn hello_supports_transactions(hello: &Document) -> bool {
+    let has_replica_or_router = hello.get_str("setName").is_ok_and(|s| !s.trim().is_empty())
+        || hello.get_str("msg").ok() == Some("isdbgrid");
+    let has_sessions = hello
+        .get("logicalSessionTimeoutMinutes")
+        .is_some_and(|v| !matches!(v, Bson::Null));
+    has_replica_or_router && has_sessions
+}
+
 #[derive(Clone)]
 pub struct MongoStore {
     pub client: Client,
     pub db: Database,
+    topology_verified: Arc<AtomicBool>,
+    required_indexes_verified: Arc<AtomicBool>,
 }
 
 impl MongoStore {
@@ -257,7 +333,12 @@ impl MongoStore {
             }
         };
         let db = client.database(&validated_db);
-        Ok(Self { client, db })
+        Ok(Self {
+            client,
+            db,
+            topology_verified: Arc::new(AtomicBool::new(false)),
+            required_indexes_verified: Arc::new(AtomicBool::new(false)),
+        })
     }
 
     async fn try_connect_uri(uri: &str) -> Result<Client, mongodb::error::Error> {
@@ -284,7 +365,12 @@ impl MongoStore {
         opts.connect_timeout = Some(Duration::from_millis(200));
         let client = Client::with_options(opts).expect("client");
         let db = client.database(db_name);
-        Self { client, db }
+        Self {
+            client,
+            db,
+            topology_verified: Arc::new(AtomicBool::new(false)),
+            required_indexes_verified: Arc::new(AtomicBool::new(false)),
+        }
     }
 
     pub fn sessions(&self) -> Collection<Document> {
@@ -324,7 +410,76 @@ impl MongoStore {
         .is_ok_and(|r| r.is_ok())
     }
 
-    async fn start_acid_tx(&self) -> Result<Option<ClientSession>, AppError> {
+    pub async fn ensure_transactional_topology(&self) -> Result<(), AppError> {
+        if self.topology_verified.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let hello = match self.db.run_command(doc! { "hello": 1 }).await {
+            Ok(doc) => doc,
+            Err(_) => self.db.run_command(doc! { "isMaster": 1 }).await?,
+        };
+        if !hello_supports_transactions(&hello) {
+            return Err(AppError::service_unavailable(
+                "Topologia MongoDB standalone recusada: o contrato de sincronização exige Replica Set ou mongos com transações ACID.",
+            ));
+        }
+        self.topology_verified.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn invalidate_index_verification(&self) {
+        self.required_indexes_verified
+            .store(false, Ordering::Release);
+    }
+
+    pub async fn verify_required_unique_indexes(&self) -> Result<(), AppError> {
+        if self.required_indexes_verified.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        for coll_name in ["mediaChunks", "measurementPhotoJobs", "media"] {
+            let expected_uniques: Vec<IndexModel> = Self::expected_indexes(coll_name)
+                .into_iter()
+                .filter(|idx| idx.options.as_ref().and_then(|o| o.unique).unwrap_or(false))
+                .collect();
+            if expected_uniques.is_empty() {
+                continue;
+            }
+            let actual: Vec<IndexModel> = self
+                .db
+                .collection::<Document>(coll_name)
+                .list_indexes()
+                .await?
+                .try_collect()
+                .await?;
+            for exp in expected_uniques {
+                let idx_name = exp
+                    .options
+                    .as_ref()
+                    .and_then(|o| o.name.clone())
+                    .unwrap_or_default();
+                let key_matches: Vec<&IndexModel> = actual
+                    .iter()
+                    .filter(|i| same_ordered_index_keys(&i.keys, &exp.keys))
+                    .collect();
+                if key_matches.is_empty() {
+                    return Err(AppError::service_unavailable(format!(
+                        "Índice único obrigatório ausente em {coll_name} ({idx_name}). Execute --ensure-mongo antes de gravar."
+                    )));
+                }
+                if !key_matches.iter().any(|i| index_options_match(i, &exp)) {
+                    return Err(AppError::service_unavailable(format!(
+                        "Índice obrigatório em {coll_name} ({idx_name}) apresenta opções de unicidade/filtro divergentes. Mutação bloqueada."
+                    )));
+                }
+            }
+        }
+        self.required_indexes_verified
+            .store(true, Ordering::Release);
+        Ok(())
+    }
+
+    async fn start_snapshot_read_tx(&self) -> Result<Option<ClientSession>, AppError> {
+        self.ensure_transactional_topology().await?;
         let mut s = self.client.start_session().await?;
         let tx_opts = TransactionOptions::builder()
             .read_concern(ReadConcern::snapshot())
@@ -332,16 +487,38 @@ impl MongoStore {
             .build();
         match s.start_transaction().with_options(tx_opts).await {
             Ok(()) => Ok(Some(s)),
-            Err(e) if is_tx_unsupported_standalone(&e) => Ok(None),
+            Err(e) if is_tx_unsupported_standalone(&e) => {
+                self.topology_verified.store(false, Ordering::Release);
+                Err(AppError::service_unavailable(
+                    "Topologia MongoDB sem suporte a leitura snapshot multi-documento (exige Replica Set ou mongos).",
+                ))
+            }
             Err(e) => Err(AppError::Database(e)),
         }
     }
 
+    async fn start_acid_tx(&self) -> Result<Option<ClientSession>, AppError> {
+        self.ensure_transactional_topology().await?;
+        self.verify_required_unique_indexes().await?;
+        self.start_snapshot_read_tx().await
+    }
+
     async fn commit_acid_tx(tx: &mut Option<ClientSession>) -> Result<(), AppError> {
-        if let Some(ref mut s) = tx {
-            s.commit_transaction().await?;
+        let Some(ref mut s) = tx else {
+            return Err(AppError::service_unavailable(
+                "Sessão transacional MongoDB ausente ao confirmar mutação.",
+            ));
+        };
+        for commit_attempt in 1..=MAX_TX_ATTEMPTS {
+            match s.commit_transaction().await {
+                Ok(()) => return Ok(()),
+                Err(e) if commit_attempt < MAX_TX_ATTEMPTS && is_unknown_commit_result(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(commit_attempt))).await;
+                }
+                Err(e) => return Err(AppError::Database(e)),
+            }
         }
-        Ok(())
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     async fn abort_acid_tx(tx: &mut Option<ClientSession>) {
@@ -358,6 +535,11 @@ impl MongoStore {
         if !is_safe_session_id(id) {
             return Err(AppError::bad_request("ID de sessão inválido."));
         }
+        if tx.is_none() {
+            return Err(AppError::service_unavailable(
+                "Sessão transacional MongoDB obrigatória para mutação.",
+            ));
+        }
         let res = tx_replace_one(
             &self.guards(),
             doc! { "_id": id },
@@ -372,22 +554,12 @@ impl MongoStore {
         .await;
         match res {
             Ok(_) => Ok(()),
-            Err(e) if tx.is_some() && is_tx_unsupported_standalone(&e) => {
+            Err(e) if is_tx_unsupported_standalone(&e) => {
+                self.topology_verified.store(false, Ordering::Release);
                 Self::abort_acid_tx(tx).await;
-                *tx = None;
-                tx_replace_one(
-                    &self.guards(),
-                    doc! { "_id": id },
-                    doc! {
-                        "_id": id,
-                        "nonce": Uuid::new_v4().to_string(),
-                        "updatedAt": BsonDateTime::now(),
-                    },
-                    true,
-                    tx,
-                )
-                .await?;
-                Ok(())
+                Err(AppError::service_unavailable(
+                    "Topologia MongoDB standalone recusada: mutação abortada sem escrita parcial.",
+                ))
             }
             Err(e) => Err(AppError::Database(e)),
         }
@@ -562,6 +734,10 @@ impl MongoStore {
                 report.push(format!("  indexes verified for {name}"));
             }
         }
+        self.invalidate_index_verification();
+        self.verify_required_unique_indexes()
+            .await
+            .map_err(|e| format!("Falha ao confirmar índices únicos obrigatórios: {e:?}"))?;
         Ok(report)
     }
 
@@ -636,15 +812,27 @@ impl MongoStore {
                 .await
                 .map_err(|e| e.to_string())?;
             for expected_idx in Self::expected_indexes(name) {
-                let has_keys = actual_indexes.iter().any(|i| i.keys == expected_idx.keys);
-                if !has_keys {
-                    let idx_name = expected_idx
-                        .options
-                        .as_ref()
-                        .and_then(|o| o.name.clone())
-                        .unwrap_or_default();
+                let idx_name = expected_idx
+                    .options
+                    .as_ref()
+                    .and_then(|o| o.name.clone())
+                    .unwrap_or_default();
+                let key_matches: Vec<&IndexModel> = actual_indexes
+                    .iter()
+                    .filter(|i| same_ordered_index_keys(&i.keys, &expected_idx.keys))
+                    .collect();
+                if key_matches.is_empty() {
                     findings.push(json!({
                         "kind": "missing_index",
+                        "collection": name,
+                        "name": idx_name,
+                    }));
+                } else if !key_matches
+                    .iter()
+                    .any(|i| index_options_match(i, &expected_idx))
+                {
+                    findings.push(json!({
+                        "kind": "index_options_drift",
                         "collection": name,
                         "name": idx_name,
                     }));
@@ -775,12 +963,14 @@ impl MongoStore {
             }
         }
 
+        let is_ok = findings.is_empty();
         Ok(json!({
             "capturedAt": now_rfc3339_millis_z(),
             "database": self.db.name(),
             "expectedSchemaRevision": MONGO_SCHEMA_REVISION,
             "collections": collections_map,
             "findings": findings,
+            "ok": is_ok,
         }))
     }
 
@@ -808,6 +998,31 @@ impl MongoStore {
             .build();
         let cursor = self.sessions().find(doc! {}).with_options(opts).await?;
         let mut docs: Vec<Document> = cursor.try_collect().await?;
+
+        let all_ids: Vec<String> = docs
+            .iter()
+            .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+            .collect();
+        if !all_ids.is_empty() {
+            let tomb_docs: Vec<Document> = self
+                .tombstones()
+                .find(doc! { "_id": { "$in": &all_ids } })
+                .with_options(FindOptions::builder().projection(doc! { "_id": 1 }).build())
+                .await?
+                .try_collect()
+                .await?;
+            let tomb_set: HashSet<String> = tomb_docs
+                .into_iter()
+                .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+                .collect();
+            if !tomb_set.is_empty() {
+                docs.retain(|d| {
+                    d.get_str("_id")
+                        .ok()
+                        .is_none_or(|id| !tomb_set.contains(id))
+                });
+            }
+        }
 
         let legacy_ids: Vec<String> = docs
             .iter()
@@ -851,19 +1066,52 @@ impl MongoStore {
         if !is_safe_session_id(session_id) {
             return Err(AppError::bad_request("ID inválido."));
         }
-        if self.is_session_deleted(session_id).await? {
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_snapshot_read_tx().await?;
+            let res = self
+                .get_session_tx(session_id, include_photo, &mut tx)
+                .await;
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
+                    Self::abort_acid_tx(&mut tx).await;
+                    Err(e)
+                }
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
+    }
+
+    async fn get_session_tx(
+        &self,
+        session_id: &str,
+        include_photo: bool,
+        tx: &mut Option<ClientSession>,
+    ) -> Result<Value, AppError> {
+        if self.is_session_deleted_tx(session_id, tx).await? {
             return Err(AppError::from_store_value(&deleted_session_result()));
         }
-        let Some(session_doc) = self.sessions().find_one(doc! { "_id": session_id }).await? else {
+        let Some(session_doc) =
+            tx_find_one(&self.sessions(), doc! { "_id": session_id }, tx).await?
+        else {
             return Err(AppError::not_found("Ambiente não encontrado no MongoDB."));
         };
 
         let media_docs: Vec<Document> = if include_photo {
-            self.media()
-                .find(doc! { "sessionId": session_id })
-                .await?
-                .try_collect()
-                .await?
+            tx_find_docs(&self.media(), doc! { "sessionId": session_id }, None, tx).await?
         } else {
             Vec::new()
         };
@@ -893,17 +1141,17 @@ impl MongoStore {
                         }
                     }
                 } else {
-                    let stored_rows: Vec<Document> = self
-                        .media()
-                        .find(doc! { "sessionId": session_id, "assetId": { "$in": &asset_ids } })
-                        .with_options(
+                    let stored_rows: Vec<Document> = tx_find_docs(
+                        &self.media(),
+                        doc! { "sessionId": session_id, "assetId": { "$in": &asset_ids } },
+                        Some(
                             FindOptions::builder()
                                 .projection(doc! { "assetId": 1, "sha256": 1 })
                                 .build(),
-                        )
-                        .await?
-                        .try_collect()
-                        .await?;
+                        ),
+                        tx,
+                    )
+                    .await?;
                     for d in stored_rows {
                         if let (Ok(aid), Ok(sha)) = (d.get_str("assetId"), d.get_str("sha256")) {
                             stored_sha_by_id.insert(aid.to_string(), sha.to_string());
@@ -1396,9 +1644,7 @@ impl MongoStore {
             let mut tx = self.start_acid_tx().await?;
             let res = async {
                 self.touch_guard_tx(session_id, &mut tx).await?;
-                if self.is_session_deleted_tx(session_id, &mut tx).await? {
-                    return Ok(json!({ "ok": true, "id": session_id }));
-                }
+                let already_tombstoned = self.is_session_deleted_tx(session_id, &mut tx).await?;
                 let existing =
                     tx_find_one(&self.sessions(), doc! { "_id": session_id }, &mut tx).await?;
                 let prev_rev = existing
@@ -1415,19 +1661,21 @@ impl MongoStore {
                     .filter(|s| !s.is_empty())
                     .map(str::to_string);
 
-                tx_replace_one(
-                    &self.tombstones(),
-                    doc! { "_id": session_id },
-                    doc! {
-                        "_id": session_id,
-                        "deletedAt": BsonDateTime::now(),
-                        "deletionRevision": prev_rev + 1,
-                        "operationId": Uuid::new_v4().to_string(),
-                    },
-                    true,
-                    &mut tx,
-                )
-                .await?;
+                if !already_tombstoned {
+                    tx_replace_one(
+                        &self.tombstones(),
+                        doc! { "_id": session_id },
+                        doc! {
+                            "_id": session_id,
+                            "deletedAt": BsonDateTime::now(),
+                            "deletionRevision": prev_rev + 1,
+                            "operationId": Uuid::new_v4().to_string(),
+                        },
+                        true,
+                        &mut tx,
+                    )
+                    .await?;
+                }
 
                 tx_delete_many(
                     &self.photo_jobs(),
@@ -1446,6 +1694,19 @@ impl MongoStore {
 
                 if let Some(pid) = prev_pid {
                     self.rebuild_one_project_tx(&pid, "", &mut tx).await?;
+                } else {
+                    let stale_projects = tx_find_docs(
+                        &self.projects(),
+                        doc! { "rooms.id": session_id },
+                        Some(FindOptions::builder().projection(doc! { "_id": 1 }).build()),
+                        &mut tx,
+                    )
+                    .await?;
+                    for pdoc in stale_projects {
+                        if let Ok(pid) = pdoc.get_str("_id") {
+                            self.rebuild_one_project_tx(pid, "", &mut tx).await?;
+                        }
+                    }
                 }
                 Ok::<Value, AppError>(json!({ "ok": true, "id": session_id }))
             }
@@ -1473,6 +1734,59 @@ impl MongoStore {
             }
         }
         unreachable!("MAX_TX_ATTEMPTS >= 1")
+    }
+
+    pub async fn reconcile_partial_deletions(&self) -> Result<usize, AppError> {
+        let tomb_docs: Vec<Document> = self
+            .tombstones()
+            .find(doc! {})
+            .with_options(FindOptions::builder().projection(doc! { "_id": 1 }).build())
+            .await?
+            .try_collect()
+            .await?;
+        let tomb_ids: Vec<String> = tomb_docs
+            .into_iter()
+            .filter_map(|d| d.get_str("_id").ok().map(str::to_string))
+            .filter(|id| is_safe_session_id(id))
+            .collect();
+        if tomb_ids.is_empty() {
+            return Ok(0);
+        }
+        let mut lingering = HashSet::new();
+        for d in self
+            .sessions()
+            .find(doc! { "_id": { "$in": &tomb_ids } })
+            .with_options(FindOptions::builder().projection(doc! { "_id": 1 }).build())
+            .await?
+            .try_collect::<Vec<Document>>()
+            .await?
+        {
+            if let Ok(id) = d.get_str("_id") {
+                lingering.insert(id.to_string());
+            }
+        }
+        for coll in [self.media(), self.media_chunks(), self.photo_jobs()] {
+            for d in coll
+                .find(doc! { "sessionId": { "$in": &tomb_ids } })
+                .with_options(
+                    FindOptions::builder()
+                        .projection(doc! { "sessionId": 1 })
+                        .build(),
+                )
+                .await?
+                .try_collect::<Vec<Document>>()
+                .await?
+            {
+                if let Ok(id) = d.get_str("sessionId") {
+                    lingering.insert(id.to_string());
+                }
+            }
+        }
+        let count = lingering.len();
+        for sid in lingering {
+            self.delete_session(&sid).await?;
+        }
+        Ok(count)
     }
 
     pub async fn list_snapshots(&self) -> Result<Vec<Value>, AppError> {
@@ -1818,23 +2132,62 @@ impl MongoStore {
         session_id: &str,
         asset_id: &str,
     ) -> Result<Value, AppError> {
-        if self.is_session_deleted(session_id).await? {
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_snapshot_read_tx().await?;
+            let res = self
+                .get_measurement_asset_tx(session_id, asset_id, &mut tx)
+                .await;
+            let final_res = match res {
+                Ok(val) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(val),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
+                    Self::abort_acid_tx(&mut tx).await;
+                    Err(e)
+                }
+            };
+            match final_res {
+                Ok(val) => return Ok(val),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
+    }
+
+    async fn get_measurement_asset_tx(
+        &self,
+        session_id: &str,
+        asset_id: &str,
+        tx: &mut Option<ClientSession>,
+    ) -> Result<Value, AppError> {
+        if self.is_session_deleted_tx(session_id, tx).await? {
             return Err(AppError::from_store_value(&deleted_session_result()));
         }
-        let Some(row) = self
-            .media()
-            .find_one(doc! { "sessionId": session_id, "assetId": asset_id })
-            .await?
+        let Some(row) = tx_find_one(
+            &self.media(),
+            doc! { "sessionId": session_id, "assetId": asset_id },
+            tx,
+        )
+        .await?
         else {
             return Err(AppError::not_found("Imagem ainda não disponível."));
         };
 
         let chunks = if row.get_str("storage").ok() == Some("chunks-v1") {
-            self.media_chunks()
-                .find(doc! { "sessionId": session_id, "assetId": asset_id })
-                .await?
-                .try_collect()
-                .await?
+            tx_find_docs(
+                &self.media_chunks(),
+                doc! { "sessionId": session_id, "assetId": asset_id },
+                None,
+                tx,
+            )
+            .await?
         } else {
             Vec::new()
         };
@@ -1848,7 +2201,7 @@ impl MongoStore {
         let verified =
             validate_measurement_asset_upload(session_id, asset_id, &Value::Object(check_body))?;
 
-        let referenced = self.sessions().find_one(doc! { "_id": session_id }).await?;
+        let referenced = tx_find_one(&self.sessions(), doc! { "_id": session_id }, tx).await?;
         let is_committed = referenced
             .as_ref()
             .and_then(|d| d.get_document("body").ok())
@@ -1875,23 +2228,54 @@ impl MongoStore {
         let Some(rid) = job.get("requestId").and_then(Value::as_str) else {
             return Ok(());
         };
-        let mut none_tx = None;
-        self.touch_guard_tx(sid, &mut none_tx).await?;
-        if self.is_session_deleted_tx(sid, &mut none_tx).await? {
-            return Ok(());
-        }
         let mut doc = bson::to_document(job).map_err(|_| AppError::bad_request("Job inválido."))?;
         let updated_dt = BsonDateTime::from_chrono(parse_rfc3339_or_now(job.get("updatedAt")));
         doc.insert("updatedAt", updated_dt);
 
-        self.photo_jobs()
-            .update_one(
-                doc! { "sessionId": sid, "requestId": rid },
-                doc! { "$set": doc },
-            )
-            .with_options(UpdateOptions::builder().upsert(true).build())
-            .await?;
-        Ok(())
+        for attempt in 1..=MAX_TX_ATTEMPTS {
+            let mut tx = self.start_acid_tx().await?;
+            let res = async {
+                self.touch_guard_tx(sid, &mut tx).await?;
+                if self.is_session_deleted_tx(sid, &mut tx).await? {
+                    return Ok(());
+                }
+                let opts = UpdateOptions::builder().upsert(true).build();
+                if let Some(ref mut s) = tx {
+                    self.photo_jobs()
+                        .update_one(
+                            doc! { "sessionId": sid, "requestId": rid },
+                            doc! { "$set": doc.clone() },
+                        )
+                        .with_options(opts)
+                        .session(s)
+                        .await?;
+                }
+                Ok::<(), AppError>(())
+            }
+            .await;
+
+            let final_res = match res {
+                Ok(()) => match Self::commit_acid_tx(&mut tx).await {
+                    Ok(()) => Ok(()),
+                    Err(e) => {
+                        Self::abort_acid_tx(&mut tx).await;
+                        Err(e)
+                    }
+                },
+                Err(e) => {
+                    Self::abort_acid_tx(&mut tx).await;
+                    Err(e)
+                }
+            };
+            match final_res {
+                Ok(()) => return Ok(()),
+                Err(e) if attempt < MAX_TX_ATTEMPTS && is_retryable_tx_app_error(&e) => {
+                    tokio::time::sleep(Duration::from_millis(25 * u64::from(attempt))).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!("MAX_TX_ATTEMPTS >= 1")
     }
 
     pub async fn purge_measurement_photo_jobs(&self, session_id: &str) -> Result<(), AppError> {

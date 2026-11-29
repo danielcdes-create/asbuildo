@@ -131,7 +131,6 @@ test('Imagine: uma edição JSON, sem medidas e sem fallback criativo', async ()
 
 test('jobs: idempotência, exclusão e reinício não reenviam imagem', async () => {
   const { createMeasurementPhotoJobs } = await import('../scripts/measurement-photo-jobs.mjs');
-  const { createHash } = await import('node:crypto');
   const { readFile, writeFile } = await import('node:fs/promises');
   const dir = await mkdtemp(path.join(os.tmpdir(), 'asbuildo-jobs-'));
   let calls = 0,
@@ -170,7 +169,8 @@ test('jobs: idempotência, exclusão e reinício não reenviam imagem', async ()
       (e) => e.status === 409
     );
     assert.ok((await jobs.result(body.sessionId, body.requestId)).bytes.length > 0);
-    const file = path.join(dir, body.sessionId + '.' + body.requestId + '.json');
+    const sdirPrefix = `${body.sessionId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32)}_${createHash('sha256').update(body.sessionId).digest('hex').slice(0, 32)}`;
+    const file = path.join(dir, 'sessions', sdirPrefix, body.requestId + '.json');
     const journal = JSON.parse(await readFile(file, 'utf8'));
     journal.state = 'sending';
     await writeFile(file, JSON.stringify(journal));
@@ -267,6 +267,150 @@ test('fallback: reinício desfaz publicação incompleta usando o journal', asyn
       read = await restarted.getSession(session.id);
     assert.equal(read.envelope.serverRevision, 1);
     assert.equal(read.envelope.session.roomName, session.roomName);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('AUD-05: purgeSession de ID curto não apaga jobs (atuais ou legados) de sessão com prefixo comum separado por ponto', async () => {
+  const { createMeasurementPhotoJobs } = await import('../scripts/measurement-photo-jobs.mjs');
+  const { writeFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'asbuildo-jobs-prefix-'));
+  const sha = createHash('sha256')
+    .update(Buffer.from(PNG.split(',')[1], 'base64'))
+    .digest('hex');
+  try {
+    const jobs = createMeasurementPhotoJobs(dir, {
+      provider: async () => ({
+        dataUrl: PNG,
+        modelRequested: 'mock-edit',
+        modelReturned: 'mock-edit',
+      }),
+    });
+    for (const sid of ['room_01', 'room_01.annex']) {
+      await jobs.create({
+        sessionId: sid,
+        photoId: 'mp_p1',
+        sourceAssetId: 'ma_a1',
+        requestId: 'req_r1',
+        sourceDataUrl: PNG,
+        sourceSha256: sha,
+      });
+      for (let i = 0; i < 60; i++) {
+        if ((await jobs.get(sid, 'req_r1')).state === 'ready') break;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+    const legacySid = 'room_01.legacy';
+    const pngBytes = Buffer.from(PNG.split(',')[1], 'base64');
+    await writeFile(
+      path.join(dir, `${legacySid}.req_leg.json`),
+      JSON.stringify({
+        sessionId: legacySid,
+        requestId: 'req_leg',
+        photoId: 'mp_leg',
+        sourceAssetId: 'ma_leg',
+        sourceSha256: sha,
+        parameterHash: 'h',
+        mime: 'image/png',
+        resultMime: 'image/png',
+        state: 'ready',
+        updatedAt: new Date().toISOString(),
+      })
+    );
+    await writeFile(path.join(dir, `${legacySid}.req_leg.result`), pngBytes);
+
+    await jobs.purgeSession('room_01');
+    await assert.rejects(
+      () => jobs.get('room_01', 'req_r1'),
+      (e) => e.status === 404
+    );
+    assert.equal((await jobs.get('room_01.annex', 'req_r1')).state, 'ready');
+    assert.deepEqual((await jobs.result('room_01.annex', 'req_r1')).bytes, pngBytes);
+    assert.equal((await jobs.get(legacySid, 'req_leg')).state, 'ready');
+    assert.deepEqual((await jobs.result(legacySid, 'req_leg')).bytes, pngBytes);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('AUD-15 & AUD-24: retomada de job interrompido pelo mesmo ID e leituras O(1) perante histórico grande', async () => {
+  const { createMeasurementPhotoJobs } = await import('../scripts/measurement-photo-jobs.mjs');
+  const { mkdir, writeFile } = await import('node:fs/promises');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'asbuildo-jobs-aud15-24-'));
+  const pngBytes = Buffer.from(PNG.split(',')[1], 'base64');
+  const sha = createHash('sha256').update(pngBytes).digest('hex');
+  try {
+    const sid = 'sess_aud15_node';
+    const sdir = path.join(
+      dir,
+      'sessions',
+      `${sid}_${createHash('sha256').update(sid).digest('hex').slice(0, 32)}`
+    );
+    await mkdir(sdir, { recursive: true });
+    // Simulate interrupted creation where `.source` and `.source.x.tmp` exist without `.json`
+    await writeFile(path.join(sdir, 'req_crash_1.source'), pngBytes);
+    await writeFile(path.join(sdir, 'req_crash_1.source.partial.tmp'), 'tmp');
+
+    const jobs = createMeasurementPhotoJobs(dir, {
+      provider: async () => ({
+        dataUrl: PNG,
+        modelRequested: 'mock-edit',
+        modelReturned: 'mock-edit',
+      }),
+    });
+
+    const resumed = await jobs.create({
+      sessionId: sid,
+      photoId: 'mp_resume_1',
+      sourceAssetId: 'ma_resume_1',
+      requestId: 'req_crash_1',
+      sourceDataUrl: PNG,
+      sourceSha256: sha,
+    });
+    assert.equal(resumed.requestId, 'req_crash_1');
+    for (let i = 0; i < 60; i++) {
+      if ((await jobs.get(sid, 'req_crash_1')).state === 'ready') break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal((await jobs.get(sid, 'req_crash_1')).state, 'ready');
+
+    // Seed 150 historical completed jobs on disk and measure fsReadCount on a new create()
+    for (let i = 0; i < 150; i++) {
+      await writeFile(
+        path.join(sdir, `req_hist_${i}.json`),
+        JSON.stringify({
+          sessionId: sid,
+          requestId: `req_hist_${i}`,
+          photoId: `mp_hist_${i}`,
+          sourceAssetId: `ma_hist_${i}`,
+          sourceSha256: sha,
+          parameterHash: 'hist',
+          mime: 'image/png',
+          state: i % 2 === 0 ? 'ready' : 'expired',
+          updatedAt: new Date().toISOString(),
+        })
+      );
+    }
+
+    const beforeReads = jobs.fsReadCount();
+    await jobs.create({
+      sessionId: sid,
+      photoId: 'mp_fresh_o1',
+      sourceAssetId: 'ma_fresh_o1',
+      requestId: 'req_fresh_o1',
+      sourceDataUrl: PNG,
+      sourceSha256: sha,
+    });
+    const deltaReads = jobs.fsReadCount() - beforeReads;
+    assert.ok(
+      deltaReads <= 8,
+      `AUD-24: esperado O(1) leituras independente de 150 jobs históricos, obteve ${deltaReads}`
+    );
+    for (let i = 0; i < 60; i++) {
+      if ((await jobs.get(sid, 'req_fresh_o1')).state === 'ready') break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

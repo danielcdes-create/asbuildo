@@ -40,7 +40,11 @@ export function createAppContext(deps = {}) {
   });
   const nativeRuntime = isTauriNativeRuntime();
   const effectiveFetch = deps.fetch ?? (nativeRuntime ? tauriNativeFetch : undefined);
-  const network = createNetworkAdapter({ ...deps, fetch: effectiveFetch });
+  const network = createNetworkAdapter({
+    ...deps,
+    fetch: effectiveFetch,
+    getActiveSession: () => store.getState().session,
+  });
   const files = createFileAdapter(deps);
   const customProfiles = createCustomProfilesAdapter({
     local: deps.localStorage,
