@@ -198,7 +198,7 @@ function normalizeRemovedProjectIds(raw) {
   const seen = new Set();
   const out = [];
   for (const item of raw) {
-    if (typeof item !== 'string' || item === 'whole' || !safeId(item) || seen.has(item)) continue;
+    if (typeof item !== 'string' || !safeId(item) || seen.has(item)) continue;
     seen.add(item);
     out.push(item);
   }
@@ -227,6 +227,39 @@ function normalizeMovedFrom(raw) {
 export function normalizeProjectState(source = {}) {
   const surveyProjectRemovedIds = normalizeRemovedProjectIds(source.surveyProjectRemovedIds);
   const removedSet = new Set(surveyProjectRemovedIds);
+  const wholeResetAt = stamp(source.wholeResetAt);
+  const wholeResetMs = stampMs(wholeResetAt);
+  const isRemovedMeasureKey = (key, entry = null) => {
+    if (typeof key !== 'string') return false;
+    if (key.startsWith('target_')) {
+      if (!removedSet.size) return false;
+      for (const remId of removedSet) {
+        if (remId !== 'whole' && key.startsWith(`target_${remId}${PROJECT_MEASURE_DELIM}`)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (removedSet.has('whole')) return true;
+    if (wholeResetMs > 0) {
+      return stampMs(entry?.updatedAt) <= wholeResetMs;
+    }
+    return false;
+  };
+  const filteredSourceMeasures =
+    source.measures && typeof source.measures === 'object'
+      ? Object.fromEntries(
+          Object.entries(source.measures).filter(([k, v]) => !isRemovedMeasureKey(k, v))
+        )
+      : source.measures;
+  const effectiveSource =
+    filteredSourceMeasures === source.measures && !removedSet.has('whole')
+      ? source
+      : {
+          ...source,
+          measures: filteredSourceMeasures,
+          ...(removedSet.has('whole') ? { proSequence: [], measureConflicts: {} } : {}),
+        };
   const rawProjects = (Array.isArray(source.surveyProjects) ? source.surveyProjects : []).filter(
     (raw) =>
       raw &&
@@ -238,6 +271,15 @@ export function normalizeProjectState(source = {}) {
   const byId = new Map();
   for (const raw of rawProjects) {
     if (projectIdIsAmbiguousPrefix(raw.id, rawIds)) continue;
+    if (raw.id === 'whole' && removedSet.has('whole')) {
+      const resetStamp = stamp(raw.updatedAt) || wholeResetAt;
+      byId.set('whole', {
+        ...initial(),
+        updatedAt: resetStamp,
+        statusUpdatedAt: stamp(raw.statusUpdatedAt) || resetStamp,
+      });
+      continue;
+    }
     const p = {
       ...initial(),
       id: raw.id,
@@ -263,13 +305,21 @@ export function normalizeProjectState(source = {}) {
     p.electricalCount =
       rawElecCount > 0 ? rawElecCount : intervention?.electrical === 'yes' ? 1 : 0;
     if (intervention) p.intervention = intervention;
-    Object.assign(p, normalizeProjectLifecycle(source, p, raw, rawIds));
+    Object.assign(p, normalizeProjectLifecycle(effectiveSource, p, raw, rawIds));
     const old = byId.get(p.id);
     if (!old || p.updatedAt >= old.updatedAt) byId.set(p.id, p);
   }
   if (!byId.has('whole')) {
     const whole = initial();
-    Object.assign(whole, normalizeProjectLifecycle(source, whole, {}, [...rawIds, 'whole']));
+    if (removedSet.has('whole')) {
+      whole.updatedAt = wholeResetAt;
+      whole.statusUpdatedAt = wholeResetAt;
+    } else {
+      Object.assign(
+        whole,
+        normalizeProjectLifecycle(effectiveSource, whole, {}, [...rawIds, 'whole'])
+      );
+    }
     byId.set('whole', whole);
   }
   const surveyProjects = [...byId.values()];
@@ -281,25 +331,22 @@ export function normalizeProjectState(source = {}) {
   const activeProjectId = surveyProjects.some((p) => p.id === source.activeProjectId && !p.archived)
     ? source.activeProjectId
     : 'whole';
-  const isRemovedMeasureKey = (key) => {
-    if (!removedSet.size || typeof key !== 'string' || !key.startsWith('target_')) return false;
-    for (const remId of removedSet) {
-      if (key.startsWith(`target_${remId}${PROJECT_MEASURE_DELIM}`)) return true;
-    }
-    return false;
-  };
-  /** @type {{ surveyProjects: SurveyProject[], surveyProjectRemovedIds: string[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
+  /** @type {{ surveyProjects: SurveyProject[], surveyProjectRemovedIds: string[], wholeResetAt?: string, activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
   const state = {
     surveyProjects,
     surveyProjectRemovedIds,
+    ...(wholeResetAt ? { wholeResetAt } : {}),
     activeProjectId,
     locationKind: source.locationKind === 'work' ? 'work' : 'room',
   };
   if (source.measures && typeof source.measures === 'object') {
     const migrated = migrateProjectMeasureMap(source.measures, acceptedIds);
-    state.measures = removedSet.size
-      ? Object.fromEntries(Object.entries(migrated).filter(([k]) => !isRemovedMeasureKey(k)))
-      : migrated;
+    state.measures =
+      removedSet.size || wholeResetMs > 0
+        ? Object.fromEntries(
+            Object.entries(migrated).filter(([k, v]) => !isRemovedMeasureKey(k, v))
+          )
+        : migrated;
   }
   if (source.measureConflicts && typeof source.measureConflicts === 'object') {
     /** @type {Record<string, unknown>} */
@@ -309,8 +356,9 @@ export function normalizeProjectState(source = {}) {
         conflicts[cid] = conflict;
         continue;
       }
-      const rawMid = /** @type {{ measureId?: string }} */ (conflict).measureId;
-      if (isRemovedMeasureKey(rawMid || '')) continue;
+      const rawMid = /** @type {{ measureId?: string }} */ (conflict).measureId || '';
+      if (!rawMid.startsWith('target_') && (removedSet.has('whole') || wholeResetMs > 0)) continue;
+      if (isRemovedMeasureKey(rawMid)) continue;
       const renamed = unambiguousLegacyProjectMeasureId(rawMid, acceptedIds);
       if (renamed && isRemovedMeasureKey(renamed)) continue;
       conflicts[cid] = renamed
@@ -732,18 +780,24 @@ export function addSurveyProject(session, { name, kind }) {
           session.settings?.locale
         )
       );
+    const wholeCur = state.surveyProjects.find((p) => p.id === 'whole') || initial();
+    const startClock = nextStamp(
+      new Date(Math.max(stampMs(state.wholeResetAt), stampMs(wholeCur.updatedAt))).toISOString()
+    );
     const started = {
-      ...state.surveyProjects.find((p) => p.id === 'whole'),
+      ...wholeCur,
       name: clean(name),
       status: 'started',
-      startedAt: now,
-      statusUpdatedAt: now,
-      updatedAt: now,
+      startedAt: startClock,
+      statusUpdatedAt: startClock,
+      updatedAt: startClock,
     };
+    const nextRemoved = (state.surveyProjectRemovedIds || []).filter((rid) => rid !== 'whole');
     return selectSurveyProject(
       {
         ...session,
         ...state,
+        surveyProjectRemovedIds: nextRemoved,
         surveyProjects: state.surveyProjects.map((p) => (p.id === 'whole' ? started : p)),
       },
       'whole'
@@ -800,6 +854,22 @@ export function deleteSurveyProject(session, id) {
   const wasActive = state.activeProjectId === id;
 
   if (id === 'whole') {
+    let maxPriorMs = Math.max(
+      stampMs(found.updatedAt),
+      stampMs(found.statusUpdatedAt),
+      stampMs(found.startedAt),
+      stampMs(state.wholeResetAt)
+    );
+    for (const [mid, m] of Object.entries(state.measures || session?.measures || {})) {
+      if (!mid.startsWith('target_')) {
+        maxPriorMs = Math.max(maxPriorMs, stampMs(m?.updatedAt));
+      }
+    }
+    const resetAt = nextStamp(maxPriorMs > 0 ? new Date(maxPriorMs).toISOString() : '');
+    const nextRemoved = normalizeRemovedProjectIds([
+      ...(state.surveyProjectRemovedIds || []),
+      'whole',
+    ]);
     const keptMeasures = Object.fromEntries(
       Object.entries(state.measures || session?.measures || {}).filter(([mid]) =>
         mid.startsWith('target_')
@@ -815,7 +885,42 @@ export function deleteSurveyProject(session, id) {
         )
       )
     );
-    const resetWhole = initial();
+    const keptPhotos = session?.measurementPhotos
+      ? Object.fromEntries(
+          Object.entries(session.measurementPhotos).filter(([, ph]) =>
+            Boolean(ph && typeof ph.measureId === 'string' && ph.measureId.startsWith('target_'))
+          )
+        )
+      : undefined;
+    const seqRemoved = [
+      ...new Set([
+        ...(session?.proSequenceRemovedIds || []),
+        ...(session?.proSequence || []).map((it) => it?.id).filter(Boolean),
+      ]),
+    ];
+    const slopeRemoved = [
+      ...new Set([
+        ...(session?.slopeRemovedIds || []),
+        ...(session?.slopes || []).map((it) => it?.id).filter(Boolean),
+      ]),
+    ];
+    const zoneRemoved = [
+      ...new Set([
+        ...(session?.planningZoneRemovedIds || []),
+        ...(session?.planningZones || []).map((it) => it?.id).filter(Boolean),
+      ]),
+    ];
+    const panelRemoved = [
+      ...new Set([
+        ...(session?.ceilingPanelRemovedIds || []),
+        ...(session?.ceilingPanels || []).map((it) => it?.id).filter(Boolean),
+      ]),
+    ];
+    const resetWhole = {
+      ...initial(),
+      updatedAt: resetAt,
+      statusUpdatedAt: resetAt,
+    };
     const nextProjects = state.surveyProjects.map((p) => (p.id === 'whole' ? resetWhole : p));
     return {
       ...session,
@@ -824,13 +929,24 @@ export function deleteSurveyProject(session, id) {
         ...state,
         activeProjectId: wasActive ? 'whole' : state.activeProjectId,
         surveyProjects: nextProjects,
+        surveyProjectRemovedIds: nextRemoved,
+        wholeResetAt: resetAt,
         measures: keptMeasures,
         measureConflicts: keptConflicts,
         proSequence: [],
       }),
+      wholeResetAt: resetAt,
+      ...(keptPhotos !== undefined ? { measurementPhotos: keptPhotos } : {}),
       proSequence: [],
+      proSequenceRemovedIds: seqRemoved,
       proSequenceClosed: false,
       proSequenceOpen: false,
+      slopes: [],
+      slopeRemovedIds: slopeRemoved,
+      planningZones: [],
+      planningZoneRemovedIds: zoneRemoved,
+      ceilingPanels: [],
+      ceilingPanelRemovedIds: panelRemoved,
       ...(wasActive ? { currentStepId: null, stage: 'intake' } : {}),
     };
   }
@@ -1093,16 +1209,46 @@ export function transferSurveyProjectBetweenRooms(
 export function mergeProjectState(base, other, writer) {
   const a = normalizeProjectState(base),
     b = normalizeProjectState(other);
-  const surveyProjectRemovedIds = normalizeRemovedProjectIds([
+  const resetCandidates = [a.wholeResetAt, b.wholeResetAt, stamp(writer?.wholeResetAt)].filter(
+    Boolean
+  );
+  resetCandidates.sort((x, y) => stampMs(y) - stampMs(x));
+  const wholeResetAt = resetCandidates[0] || '';
+  const resetMs = stampMs(wholeResetAt);
+
+  const rawRemoved = normalizeRemovedProjectIds([
     ...(a.surveyProjectRemovedIds || []),
     ...(b.surveyProjectRemovedIds || []),
     ...(writer?.surveyProjectRemovedIds || []),
   ]);
+  const wholeRestartedAfterReset =
+    resetMs > 0 &&
+    [...a.surveyProjects, ...b.surveyProjects].some(
+      (p) => p.id === 'whole' && p.status !== 'not_started' && stampMs(p.startedAt) > resetMs
+    );
+  const surveyProjectRemovedIds = wholeRestartedAfterReset
+    ? rawRemoved.filter((id) => id !== 'whole')
+    : rawRemoved;
   const removedSet = new Set(surveyProjectRemovedIds);
   // Stable union: independent creations survive concurrent writes. Recent archive wins.
   const rows = new Map();
   for (const p of [...a.surveyProjects, ...b.surveyProjects]) {
     if (p.id !== 'whole' && removedSet.has(p.id)) continue;
+    if (p.id === 'whole' && removedSet.has('whole')) {
+      rows.set('whole', {
+        ...initial(),
+        updatedAt: wholeResetAt || p.updatedAt || '',
+        statusUpdatedAt: wholeResetAt || p.statusUpdatedAt || '',
+      });
+      continue;
+    }
+    if (
+      p.id === 'whole' &&
+      resetMs > 0 &&
+      (p.status === 'not_started' || stampMs(p.startedAt) <= resetMs)
+    ) {
+      continue;
+    }
     const old = rows.get(p.id);
     const pUpd = stampMs(p.updatedAt);
     const oUpd = old ? stampMs(old.updatedAt) : 0;
@@ -1137,6 +1283,7 @@ export function mergeProjectState(base, other, writer) {
     ...writer,
     surveyProjects: [...rows.values()],
     surveyProjectRemovedIds,
+    ...(wholeResetAt ? { wholeResetAt } : {}),
   });
 }
 

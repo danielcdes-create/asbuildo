@@ -10,7 +10,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 **Obra › Cômodo › Projeto:** navegação progressiva em três níveis (`#/projects` → `#/projects/work/:workId` → `#/projects/work/:workId/room/:roomId`), permitindo criar obras vazias, gerenciar cômodos (editar nome/tipologia/abrangência, mover entre obras, exportar, arquivar/restaurar e excluir) e administrar projetos de coleta com escopo, medições, duplicação explícita, transferência com proveniência, conclusão/reabertura, arquivamento, exclusão com tombstone e exportação individual. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
-Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026).
+Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026) · [Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15](docs/DOCUMENTACAO.md#51-exclusão-definitiva-do-levantamento-completo-e-tombstones-de-sincronização-na-v2115-29112026).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
@@ -276,7 +276,7 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.14 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.15 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)

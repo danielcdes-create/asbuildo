@@ -1817,18 +1817,22 @@ export function createLibraryController(store, deps) {
     return { ok: true, library: r.library, session: r.session };
   }
 
-  function deleteProjectCascade(projectId) {
+  async function deleteProjectCascade(projectId) {
     const activeBefore = store.getState().session;
     const r = deps.storage.deleteLibraryProjectCascade(projectId);
     if (!r?.ok) return r || { ok: false, error: 'Falha ao excluir a obra.' };
     store.setState({ library: r.library });
+    const flushPromises = [];
     for (const rid of r.deletedRoomIds || []) {
       markSessionDeleted(rid, tokenStore);
       lastSyncedSessionsById.delete(rid);
       void getDefaultMeasurementMediaAdapter()
         .deleteSessionAssets(rid)
         .catch(() => {});
-      void flushDeletedSession(rid);
+      flushPromises.push(flushDeletedSession(rid));
+    }
+    if (flushPromises.length > 0) {
+      await Promise.allSettled(flushPromises);
     }
     if (activeBefore?.id && (r.deletedRoomIds || []).includes(activeBefore.id)) {
       if (r.library.activeId) {

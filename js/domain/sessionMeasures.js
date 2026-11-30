@@ -12,12 +12,16 @@ function canonicalStoredMm(value) {
 
 /**
  * @param {string|null|undefined} prevUpdatedAt
- * @param {{ surveyProjects?: Array<{ intervention?: { staleAt?: string }|null }> }|null|undefined} [session]
+ * @param {{ wholeResetAt?: string, surveyProjects?: Array<{ intervention?: { staleAt?: string }|null }> }|null|undefined} [session]
  * @returns {string}
  */
 function nextMeasureStamp(prevUpdatedAt, session = null) {
   const parsed = typeof prevUpdatedAt === 'string' ? Date.parse(prevUpdatedAt) : NaN;
   let minNext = Number.isFinite(parsed) ? parsed + 1 : 0;
+  if (typeof session?.wholeResetAt === 'string' && session.wholeResetAt) {
+    const pReset = Date.parse(session.wholeResetAt);
+    if (Number.isFinite(pReset) && pReset + 1 > minNext) minNext = pReset + 1;
+  }
   if (Array.isArray(session?.surveyProjects)) {
     for (const sp of session.surveyProjects) {
       const st = sp?.intervention?.staleAt;
@@ -362,7 +366,7 @@ export function setDesignMeasure(session, measureId, designMm) {
     id,
     designMm: mm,
     designFace: nextDesignFace(id, prev, mm),
-    updatedAt: nextMeasureStamp(prev.updatedAt),
+    updatedAt: nextMeasureStamp(prev.updatedAt, session),
   };
   if (entry.designMm === prev.designMm && entry.designFace === prev.designFace) return session;
   return invalidateFrozenDocument(
@@ -417,6 +421,7 @@ export function recordStepNote(session, stepId, notes) {
             needsRecollect: false,
             notApplicable: false,
             attachments: normalizeAttachments(prev.attachments),
+            updatedAt: nextMeasureStamp(prev.updatedAt, session),
           },
         },
       },
@@ -529,7 +534,7 @@ export function patchMeasureMeta(session, measureId, patch = {}) {
   const id = resolveCanonicalMeasureId(measureId);
   const prev = session.measures[id] || session.measures[measureId] || emptyMeasureEntry(id);
   /** @type {import('./session.js').MeasureEntry} */
-  const entry = { ...prev, id, updatedAt: nextMeasureStamp(prev.updatedAt) };
+  const entry = { ...prev, id, updatedAt: nextMeasureStamp(prev.updatedAt, session) };
   if (Object.prototype.hasOwnProperty.call(patch, 'notes')) {
     entry.notes =
       typeof patch.notes === 'string' ? clampSurveyText(patch.notes, MEASURE_NOTES_MAX) : '';
@@ -666,7 +671,7 @@ export function recordPointFunction(session, measureId, value, notes = '') {
     meanMm: null,
     medianMm: null,
     spreadMm: null,
-    updatedAt: nextMeasureStamp(prev.updatedAt),
+    updatedAt: nextMeasureStamp(prev.updatedAt, session),
   };
   const withMeasure = {
     ...session,
@@ -922,7 +927,7 @@ export function acceptSpreadMeasure(session, measureId, exception = {}) {
     spreadException,
     repeatRuleStatus: 'fail',
     status: 'ok',
-    updatedAt: nextMeasureStamp(prev.updatedAt),
+    updatedAt: nextMeasureStamp(prev.updatedAt, session),
   };
   return {
     ok: true,
@@ -1029,7 +1034,7 @@ export function markMeasureUnmeasured(session, measureId, reason, evidenceRef = 
     swing: prev?.swing,
     plumbDirection: prev?.plumbDirection,
     planeKind: prev?.planeKind,
-    updatedAt: nextMeasureStamp(prev?.updatedAt),
+    updatedAt: nextMeasureStamp(prev?.updatedAt, session),
   });
   return {
     ok: true,
@@ -1076,7 +1081,7 @@ export function clearMeasureAbsent(session, measureId) {
     swing: prev.swing,
     plumbDirection: prev.plumbDirection,
     planeKind: prev.planeKind,
-    updatedAt: nextMeasureStamp(prev.updatedAt),
+    updatedAt: nextMeasureStamp(prev.updatedAt, session),
   });
   const rest = { ...session.measures, [id]: entry };
   if (measureId !== id) delete rest[measureId];

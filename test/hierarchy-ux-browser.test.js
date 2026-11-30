@@ -176,13 +176,49 @@ describe('Hierarquia Obra -> Cômodo -> Projeto: UX/UI, responsividade e modais 
       await page.click('dialog.app-modal[open] .app-modal-confirm');
       assert.equal(await page.locator('.library-survey-project').count(), 1);
 
-      // Verificar proveniência no cômodo de destino ("Quarto Hóspedes")
+      // Verificar proveniência no cômodo de destino ("Quarto Hóspedes") e exclusão persistente de "Levantamento completo"
       await page.click('#btn-home-back');
       await page
         .locator('.library-card', { hasText: 'Quarto Hóspedes' })
         .locator('.library-card-nav')
         .click();
       assert.match(await page.locator('#library-list').innerText(), /Movido de Suíte Master/);
+      await page.click('#btn-new-survey-project-here');
+      await page.waitForSelector('dialog.app-modal[open]');
+      await page.selectOption('dialog.app-modal[open] select[name="kind"]', 'room');
+      await page.uncheck('dialog.app-modal[open] input[name="openNow"]');
+      await page.click('dialog.app-modal[open] .app-modal-confirm');
+      await page.waitForFunction(() => !document.querySelector('dialog.app-modal[open]'));
+      assert.equal(await page.locator('.library-survey-project').count(), 2);
+
+      const guestWholeCard = page.locator('.library-survey-project', {
+        hasText: 'Levantamento completo',
+      });
+      await guestWholeCard.locator('.library-card-menu-btn').click();
+      await guestWholeCard.locator('.library-delete-survey').click();
+      await page.waitForSelector('dialog.app-modal[open]');
+      await page.click('dialog.app-modal[open] .app-modal-confirm');
+      await page.waitForFunction(() => !document.querySelector('dialog.app-modal[open]'));
+      assert.equal(await page.locator('.library-survey-project').count(), 1);
+      assert.equal(
+        await page.locator('.library-survey-project', { hasText: 'Levantamento completo' }).count(),
+        0
+      );
+
+      // Recarregar a página confirma que "Levantamento completo" não ressuscita após persistência/hidratação
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !document.body.hasAttribute('data-app-loading'));
+      await page.click('#btn-open-home');
+      await page.locator('.library-card-nav.library-open-work', { hasText: '2304' }).click();
+      await page
+        .locator('.library-card', { hasText: 'Quarto Hóspedes' })
+        .locator('.library-card-nav')
+        .click();
+      assert.equal(await page.locator('.library-survey-project').count(), 1);
+      assert.equal(
+        await page.locator('.library-survey-project', { hasText: 'Levantamento completo' }).count(),
+        0
+      );
 
       // 4. Testar todas as resoluções representativas (360, 390, 412, 768, 1280, 1440 px) sem scroll horizontal
       for (const width of [360, 390, 412, 768, 1280, 1440]) {

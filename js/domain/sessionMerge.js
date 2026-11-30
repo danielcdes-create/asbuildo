@@ -482,6 +482,27 @@ export function mergeSessionBodies(base, other, opts = {}) {
       tombstonedMeasureIds.add(mid);
     }
   }
+  const prelimProjState = mergeProjectState(base, other, preferOnTie === 'base' ? base : other);
+  const prelimRemovedProj = new Set(prelimProjState.surveyProjectRemovedIds || []);
+  const prelimResetMs = prelimProjState.wholeResetAt ? Date.parse(prelimProjState.wholeResetAt) : 0;
+  for (const side of [base, other]) {
+    for (const [mid, mEntry] of Object.entries(side?.measures || {})) {
+      if (mid.startsWith('target_')) {
+        for (const remPid of prelimRemovedProj) {
+          if (remPid !== 'whole' && mid.startsWith(`target_${remPid}::`)) {
+            tombstonedMeasureIds.add(mid);
+          }
+        }
+      } else if (
+        prelimRemovedProj.has('whole') ||
+        (Number.isFinite(prelimResetMs) &&
+          prelimResetMs > 0 &&
+          measureUpdatedAtMs(mEntry) <= prelimResetMs)
+      ) {
+        tombstonedMeasureIds.add(mid);
+      }
+    }
+  }
   // Removed sink components retain permanent tombstones.
   const removedSinkMeasureIds = new Set(removedSinkComponentMeasureIds(mergedProSequence));
   const mergedPositionRefs = positionReferences(mergedProSequence);

@@ -415,6 +415,78 @@ describe('Hierarquia Obra -> Cômodo -> Projeto de coleta -> Medições (§13.1 
     assert.equal(restored.measures[keptStep]?.asBuiltMm, 2500);
   });
 
+  it('excluir Levantamento completo (whole) não ressuscita ao salvar na biblioteca, reconciliar ou sincronizar com réplica remota', () => {
+    const storage = createMockStorage();
+    let suite = beginSurveyProject(
+      {
+        ...createSession(),
+        id: 'sess_suite_2304',
+        roomName: 'Suíte',
+        proSequence: [{ id: 'pro_wall_1', kind: 'wall', order: 1 }],
+      },
+      'room',
+      'Levantamento completo'
+    );
+    suite = recordTripleMeasure(suite, 'wall_1_length', 3400, 3400, 3400).session;
+    suite = addSurveyProject(suite, { name: 'Painel TV Suíte', kind: 'wall' });
+    const tvPid = activeSurveyProject(suite).id;
+    const tvStep = projectSteps(suite)[0].id;
+    suite = recordTripleMeasure(suite, tvStep, 2420, 2420, 2420).session;
+
+    const initialSave = saveSessionToLibrary(suite, storage);
+    assert.equal(initialSave.ok, true);
+    const baseline = hydrateSession(JSON.parse(JSON.stringify(initialSave.session)));
+    const staleVpsCopy = hydrateSession(JSON.parse(JSON.stringify(initialSave.session)));
+    assert.equal(listSurveyProjects(baseline, { includeArchived: true }).length, 2);
+
+    // Usuário está com Painel TV Suíte aberto e exclui Levantamento completo ("whole")
+    const afterDelete = deleteSurveyProject(baseline, 'whole');
+    assert.ok(afterDelete.surveyProjectRemovedIds?.includes('whole'));
+    assert.ok(afterDelete.wholeResetAt);
+
+    // Simula exatamente libraryController.persist(): reconcileSessionRevision(baseline, session, stored) + saveSessionToLibrary
+    const storedBefore = loadSessionById('sess_suite_2304', storage);
+    const afterPersistReconcile = reconcileSessionRevision(baseline, afterDelete, storedBefore);
+    const savedAfterDelete = saveSessionToLibrary(afterPersistReconcile, storage);
+    assert.equal(savedAfterDelete.ok, true);
+    assert.deepEqual(
+      listSurveyProjects(savedAfterDelete.session, { includeArchived: true }).map((p) => p.id),
+      [tvPid]
+    );
+    assert.equal(savedAfterDelete.session.measures.wall_1_length, undefined);
+    assert.equal(savedAfterDelete.session.proSequence.length, 0);
+    assert.equal(savedAfterDelete.session.measures[tvStep]?.asBuiltMm, 2420);
+
+    // Simula syncOnlineNow reconciliando contra cópia antiga ainda armazenada na VPS/MongoDB
+    const afterVpsReconcile = reconcileSessionRevision(
+      savedAfterDelete.session,
+      savedAfterDelete.session,
+      staleVpsCopy
+    );
+    assert.deepEqual(
+      listSurveyProjects(afterVpsReconcile, { includeArchived: true }).map((p) => p.id),
+      [tvPid]
+    );
+    assert.equal(afterVpsReconcile.measures.wall_1_length, undefined);
+    assert.equal(afterVpsReconcile.measures[tvStep]?.asBuiltMm, 2420);
+
+    // Split/join MongoDB mantém o estado limpo sem ressuscitar "whole"
+    const { sessionDoc, measurementDocs } = splitSessionForMongo(afterVpsReconcile);
+    const fromMongo = hydrateSession(joinSessionFromMongo(sessionDoc, measurementDocs));
+    assert.deepEqual(
+      listSurveyProjects(fromMongo, { includeArchived: true }).map((p) => p.id),
+      [tvPid]
+    );
+
+    // Iniciar um NOVO Levantamento completo depois da exclusão não ressuscita medidas antigas da réplica obsoleta
+    let restarted = addSurveyProject(fromMongo, { name: 'Levantamento completo', kind: 'room' });
+    restarted = recordTripleMeasure(restarted, 'wall_2_length', 4100, 4100, 4100).session;
+    const mergedRestart = mergeSessionBodies(staleVpsCopy, restarted).session;
+    assert.equal(mergedRestart.measures.wall_1_length, undefined);
+    assert.equal(mergedRestart.measures.wall_2_length?.asBuiltMm, 4100);
+    assert.equal(mergedRestart.measures[tvStep]?.asBuiltMm, 2420);
+  });
+
   it('13.1 parseia e formata rotas progressivas Obra -> Cômodo -> Projetos', () => {
     assert.deepEqual(parseAppHash('#/projects'), { view: 'projects', homeLevel: 'works' });
     assert.deepEqual(parseAppHash('#/projects/work/obra_2304'), {

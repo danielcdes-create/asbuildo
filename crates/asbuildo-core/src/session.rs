@@ -474,8 +474,18 @@ pub fn merge_stored_session_media(
     }
 
     if merge {
+        let removed_proj_ids = extract_removed_survey_project_ids(&out);
+        let whole_reset_ms = parse_optional_rfc3339_ms(out.get("wholeResetAt"));
         if let Some(pm) = prev_measures {
             for (step_id, pm_val) in pm {
+                if is_measure_tombstoned_by_project(
+                    step_id,
+                    pm_val,
+                    &removed_proj_ids,
+                    whole_reset_ms,
+                ) {
+                    continue;
+                }
                 if !measures.contains_key(step_id)
                     && pm_val
                         .get("attachments")
@@ -489,6 +499,63 @@ pub fn merge_stored_session_media(
     }
     out.insert("measures".into(), Value::Object(measures));
     Value::Object(out)
+}
+
+fn safe_survey_project_re() -> &'static Regex {
+    static SAFE_PROJ_RE: OnceLock<Regex> = OnceLock::new();
+    SAFE_PROJ_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{1,100}$").unwrap())
+}
+
+fn extract_removed_survey_project_ids(session_obj: &Map<String, Value>) -> HashSet<String> {
+    let re = safe_survey_project_re();
+    session_obj
+        .get("surveyProjectRemovedIds")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| re.is_match(s))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn parse_optional_rfc3339_ms(val: Option<&Value>) -> Option<i64> {
+    let s = val.and_then(Value::as_str)?.trim();
+    if s.is_empty() {
+        return None;
+    }
+    chrono::DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|dt| dt.timestamp_millis())
+}
+
+fn is_measure_tombstoned_by_project(
+    step_id: &str,
+    mval: &Value,
+    removed_proj_ids: &HashSet<String>,
+    whole_reset_ms: Option<i64>,
+) -> bool {
+    if step_id.starts_with("target_") {
+        for rem in removed_proj_ids {
+            if rem != "whole" && step_id.starts_with(&format!("target_{rem}::")) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if removed_proj_ids.contains("whole") {
+        return true;
+    }
+    if let Some(reset_ms) = whole_reset_ms {
+        let upd_ms = parse_optional_rfc3339_ms(mval.get("updatedAt")).unwrap_or(0);
+        if upd_ms <= reset_ms {
+            return true;
+        }
+    }
+    false
 }
 
 pub const MAX_SAFE_CANONICAL_MM: f64 = 900_719_925_474_099.0;
@@ -540,10 +607,11 @@ fn parse_canonical_mm(val: Option<&Value>, key: &str) -> Result<Value, DomainErr
 }
 
 fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
-    static SAFE_PROJ_RE: OnceLock<Regex> = OnceLock::new();
-    let re = SAFE_PROJ_RE.get_or_init(|| Regex::new(r"^[a-zA-Z0-9_-]{1,100}$").unwrap());
+    let re = safe_survey_project_re();
     let valid_kinds = ["room", "niche", "wall", "sink", "curtain", "blind"];
     let valid_ceilings = ["unknown", "none", "lining", "recess", "planned"];
+    let removed_proj_ids = extract_removed_survey_project_ids(session_obj);
+    let whole_tombstoned = removed_proj_ids.contains("whole");
 
     let mut raw_list = session_obj
         .get("surveyProjects")
@@ -569,20 +637,21 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
     }
 
     let measures = session_obj.get("measures").and_then(Value::as_object);
-    let has_room_evidence = session_obj
-        .get("proSequence")
-        .and_then(Value::as_array)
-        .is_some_and(|a| !a.is_empty())
-        || measures.is_some_and(|m| {
-            m.iter().any(|(k, v)| {
-                !k.starts_with("target_")
-                    && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
-                        || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
-                        || v.get("status").and_then(Value::as_str).is_some_and(|s| {
-                            matches!(s, "ok" | "absent" | "unmeasured" | "recollect")
-                        }))
-            })
-        });
+    let has_room_evidence = !whole_tombstoned
+        && (session_obj
+            .get("proSequence")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+            || measures.is_some_and(|m| {
+                m.iter().any(|(k, v)| {
+                    !k.starts_with("target_")
+                        && (v.get("asBuiltMm").is_some_and(|x| !x.is_null())
+                            || v.get("notApplicable").and_then(Value::as_bool) == Some(true)
+                            || v.get("status").and_then(Value::as_str).is_some_and(|s| {
+                                matches!(s, "ok" | "absent" | "unmeasured" | "recollect")
+                            }))
+                })
+            }));
 
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -597,10 +666,35 @@ fn normalize_survey_projects(session_obj: &Map<String, Value>) -> Vec<Value> {
         else {
             continue;
         };
+        if id != "whole" && removed_proj_ids.contains(id) {
+            continue;
+        }
         if !seen.insert(id.to_string()) {
             continue;
         }
         let is_whole = id == "whole";
+        if is_whole && whole_tombstoned {
+            let mut reset_whole = Map::new();
+            reset_whole.insert("id".into(), json!("whole"));
+            reset_whole.insert("name".into(), json!("Levantamento completo"));
+            reset_whole.insert("kind".into(), json!("room"));
+            reset_whole.insert("archived".into(), json!(false));
+            reset_whole.insert("status".into(), json!("not_started"));
+            reset_whole.insert("ceiling".into(), json!("unknown"));
+            if let Some(upd) = pobj
+                .get("updatedAt")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                reset_whole.insert(
+                    "updatedAt".into(),
+                    json!(upd.chars().take(40).collect::<String>()),
+                );
+            }
+            out.push(Value::Object(reset_whole));
+            continue;
+        }
         let kind = if is_whole {
             "room"
         } else {
@@ -783,6 +877,22 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
         json!(clamp_survey_text(obj.get("workName"), 80)),
     );
 
+    // Normalize surveyProjectRemovedIds + wholeResetAt before measures and surveyProjects
+    let survey_proj_removed = extract_removed_survey_project_ids(&obj);
+    let whole_reset_ms = parse_optional_rfc3339_ms(obj.get("wholeResetAt"));
+    if survey_proj_removed.is_empty() {
+        if obj.contains_key("surveyProjectRemovedIds") {
+            obj.insert("surveyProjectRemovedIds".into(), json!([]));
+        }
+    } else {
+        let mut sorted_proj_removed: Vec<String> = survey_proj_removed.iter().cloned().collect();
+        sorted_proj_removed.sort();
+        obj.insert("surveyProjectRemovedIds".into(), json!(sorted_proj_removed));
+    }
+    if whole_reset_ms.is_none() {
+        obj.remove("wholeResetAt");
+    }
+
     // Normalize measures + canonical fields + alias migration
     let raw_measures = obj
         .get("measures")
@@ -793,6 +903,9 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
     let mut normalized_measures = Map::new();
 
     for (mkey, mval) in migrated_measures {
+        if is_measure_tombstoned_by_project(&mkey, &mval, &survey_proj_removed, whole_reset_ms) {
+            continue;
+        }
         let Some(mut mobj) = mval.as_object().cloned() else {
             continue;
         };
@@ -964,7 +1077,8 @@ pub fn hydrate_session(raw: &Value) -> Result<Value, DomainError> {
     let projects = normalize_survey_projects(&obj);
     obj.insert("surveyProjects".into(), Value::Array(projects));
 
-    if !obj.get("proSequence").is_some_and(Value::is_array) {
+    if survey_proj_removed.contains("whole") || !obj.get("proSequence").is_some_and(Value::is_array)
+    {
         obj.insert("proSequence".into(), json!([]));
     }
     let planning_zone_removed: HashSet<String> = obj
@@ -1631,5 +1745,95 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn survey_project_tombstones_and_whole_reset_strip_deleted_projects_and_measures() {
+        let tiny_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+        let prev_stored = json!({
+            "id": "room_suite_2304",
+            "measures": {
+                "wall_1_length": {
+                    "asBuiltMm": 3400,
+                    "status": "ok",
+                    "updatedAt": "2026-11-30T01:00:00.000Z",
+                    "attachments": [{ "id": "att_w1", "dataUrl": tiny_png }]
+                },
+                "target_p_drop::width_1": {
+                    "asBuiltMm": 1800,
+                    "status": "ok",
+                    "updatedAt": "2026-11-30T01:05:00.000Z",
+                    "attachments": [{ "id": "att_drop", "dataUrl": tiny_png }]
+                },
+                "target_p_keep::width_1": {
+                    "asBuiltMm": 2420,
+                    "status": "ok",
+                    "updatedAt": "2026-11-30T01:10:00.000Z",
+                    "attachments": [{ "id": "att_keep", "dataUrl": tiny_png }]
+                }
+            }
+        });
+        let incoming_deleted = json!({
+            "id": "room_suite_2304",
+            "wholeResetAt": "2026-11-30T01:30:00.000Z",
+            "surveyProjectRemovedIds": ["whole", "p_drop"],
+            "proSequence": [{ "id": "pro_wall_1", "kind": "wall", "order": 1 }],
+            "surveyProjects": [
+                {
+                    "id": "whole",
+                    "name": "Levantamento completo",
+                    "kind": "room",
+                    "archived": false,
+                    "status": "in_progress",
+                    "startedAt": "2026-11-30T00:50:00.000Z"
+                },
+                {
+                    "id": "p_drop",
+                    "name": "Descartado",
+                    "kind": "wall",
+                    "archived": false,
+                    "status": "in_progress"
+                },
+                {
+                    "id": "p_keep",
+                    "name": "Painel TV Suíte",
+                    "kind": "wall",
+                    "archived": false,
+                    "status": "in_progress"
+                }
+            ],
+            "measures": {
+                "wall_1_length": {
+                    "asBuiltMm": 3400,
+                    "status": "ok",
+                    "updatedAt": "2026-11-30T01:00:00.000Z"
+                },
+                "target_p_keep::width_1": {
+                    "asBuiltMm": 2420,
+                    "status": "ok",
+                    "updatedAt": "2026-11-30T01:10:00.000Z",
+                    "attachments": []
+                }
+            }
+        });
+
+        let media_merged =
+            merge_stored_session_media(&incoming_deleted, Some(&prev_stored), false, true, true);
+        let hydrated = hydrate_session(&media_merged).unwrap();
+        let visible = list_survey_projects(&hydrated, true);
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0]["id"], "p_keep");
+        assert!(hydrated["proSequence"].as_array().unwrap().is_empty());
+        let m_obj = hydrated["measures"].as_object().unwrap();
+        assert!(!m_obj.contains_key("wall_1_length"));
+        assert!(!m_obj.contains_key("target_p_drop::width_1"));
+        assert_eq!(m_obj["target_p_keep::width_1"]["asBuiltMm"], json!(2420.0));
+        assert_eq!(
+            m_obj["target_p_keep::width_1"]["attachments"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

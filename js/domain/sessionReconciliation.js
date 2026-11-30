@@ -135,11 +135,30 @@ export function reconcileSessionRevision(base, local, remote) {
     for (const mid of panelMeasureIds(panel)) removedMeasureIds.add(mid);
   }
   const removedProjSet = new Set(merged.surveyProjectRemovedIds || []);
-  if (removedProjSet.size > 0) {
+  const wholeResetMs =
+    typeof merged.wholeResetAt === 'string' && merged.wholeResetAt
+      ? Date.parse(merged.wholeResetAt)
+      : 0;
+  if (removedProjSet.size > 0 || (Number.isFinite(wholeResetMs) && wholeResetMs > 0)) {
     for (const s of [base, local, remote]) {
-      for (const mid of Object.keys(s?.measures || {})) {
-        for (const remPid of removedProjSet) {
-          if (mid.startsWith(`target_${remPid}::`)) removedMeasureIds.add(mid);
+      for (const [mid, mEntry] of Object.entries(s?.measures || {})) {
+        if (mid.startsWith('target_')) {
+          for (const remPid of removedProjSet) {
+            if (remPid !== 'whole' && mid.startsWith(`target_${remPid}::`)) {
+              removedMeasureIds.add(mid);
+            }
+          }
+        } else {
+          const updMs =
+            mEntry && typeof mEntry.updatedAt === 'string' ? Date.parse(mEntry.updatedAt) : 0;
+          if (
+            removedProjSet.has('whole') ||
+            (Number.isFinite(wholeResetMs) &&
+              wholeResetMs > 0 &&
+              (Number.isFinite(updMs) ? updMs : 0) <= wholeResetMs)
+          ) {
+            removedMeasureIds.add(mid);
+          }
         }
       }
     }

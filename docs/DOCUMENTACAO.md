@@ -1130,4 +1130,13 @@ asbuildo/
 
 ---
 
+### 51. Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15 (29/11/2026)
+
+- **Causa-raiz corrigida na exclusão de `Levantamento completo` (`whole`).** Na `v2.1.14`, `normalizeRemovedProjectIds` descartava `'whole'` e `deleteSurveyProject(session, 'whole')` zerava `whole.updatedAt = ''` sem gravar tombstone. Ao persistir (`libraryController.persist()` → `reconcileSessionRevision` + `saveSessionToLibrary` → `mergeSessionBodies`), a sessão prévia na biblioteca local ou a réplica remota no VPS/Atlas tinha `updatedAt` mais recente e reintroduzia imediatamente `whole` (`◐ Em andamento`), medidas gerais do cômodo e `proSequence` — fazendo o card permanecer visível mesmo após o aviso `Projeto “Levantamento completo” excluído.`.
+- **Tombstone `'whole'` + corte temporal monotônico `wholeResetAt`.** `deleteSurveyProject(session, 'whole')` passa a registrar `'whole'` em `surveyProjectRemovedIds`, gravar `wholeResetAt` estritamente posterior a todos os carimbos anteriores do cômodo, redefinir `whole` para `not_started` com `updatedAt = wholeResetAt`, expurgar medidas/fotos/conflitos fora de `target_*` e converter itens de `proSequence`, `slopes`, `planningZones` e `ceilingPanels` nos respectivos arrays `*RemovedIds`. Caso o usuário inicie intencionalmente um novo `Levantamento completo` depois, `addSurveyProject` remove `'whole'` de `surveyProjectRemovedIds` com `startedAt > wholeResetAt` e `nextMeasureStamp` avança além de `wholeResetAt + 1 ms`, impedindo que medidas pré-exclusão ressuscitem e permitindo novas coletas limpas.
+- **Convergência local, multi-aba e Rust/MongoDB (`asbuildo-core`).** `mergeProjectState`, `mergeSessionBodies` e `reconcileSessionRevision` propagam `surveyProjectRemovedIds` e `wholeResetAt` antes da reconciliação de `measures`, suprimindo ressurreição e falsos `measureConflicts` em merges locais e `syncOnlineNow`. No backend Rust (`crates/asbuildo-core/src/session.rs`), `merge_stored_session_media` (`merge = true`), `hydrate_session` e `normalize_survey_projects` preservam `surveyProjectRemovedIds` e `wholeResetAt`, impedindo que medidas excluídas com fotos anexadas (`attachments`) voltem do documento anterior no VPS/Atlas. `deleteProjectCascade` também aguarda o flush assíncrono dos tombstones antes de disparar o sync online.
+- Android `arm64-v8a`, `versionCode 20115` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
 *Documento gerado para o projeto Asbuildo. Atualize este arquivo quando o núcleo de produto ou a lista de dívidas mudar de forma material.*
