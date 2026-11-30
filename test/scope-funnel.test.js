@@ -135,9 +135,8 @@ describe('Escopo — funil na etapa real', () => {
       });
       await page.click('#btn-intake-new-project');
       await page.fill('#new-project-name', '2304');
-      await page.click('#btn-new-project-confirm');
+      await page.click('#btn-new-project-with-room');
       await page.waitForSelector('#new-env-name');
-      // Cancelar apaga a obra recém-nomeada sem cômodo (contrato «Obra cancelada»).
       // Confirmar o cômodo conserva a obra e deixa o nome na barra.
       await page.fill('#new-env-name', 'Suíte da obra');
       await page.click('#btn-new-env-confirm');
@@ -162,6 +161,8 @@ describe('Escopo — funil na etapa real', () => {
       await page.fill('#survey-project-new-name', 'Levantamento geral 2304');
       await page.click('#survey-project-add');
       assert.equal((await currentProjects(page)).projects.length, 1);
+      // Com projeto existente aberto, expandir edição de local para testar abrangência e criar segundo projeto pela hierarquia
+      await page.click('#btn-scope-edit-context');
       await page.click('#scope-group-queue');
       await page.waitForSelector('#scope-room-checklist:not([hidden])');
       const afterIds = await libraryIds(page);
@@ -172,12 +173,15 @@ describe('Escopo — funil na etapa real', () => {
       assert.equal(await page.locator('#scope-strategy-focus').isHidden(), true);
       assert.equal(await page.locator('#scope-level-strategy').isHidden(), true);
       assert.equal(await page.locator('#scope-strategy-grouping').isHidden(), true);
-      await page.locator('#survey-project-create > summary').click();
-      const beforeChoice = await currentProjects(page);
-      await page.selectOption('#survey-project-kind', 'niche');
-      assert.deepEqual(await currentProjects(page), beforeChoice);
-      await page.fill('#survey-project-new-name', 'Guarda-roupa da suíte');
-      await page.click('#survey-project-add');
+
+      await page.click('#btn-scope-manage-projects');
+      await page.waitForSelector('#panel-home:not(.hidden)');
+      await page.click('#btn-new-survey-project-here');
+      await page.waitForSelector('dialog.app-modal[open]');
+      await page.selectOption('dialog.app-modal[open] select[name="kind"]', 'niche');
+      await page.fill('dialog.app-modal[open] input[name="name"]', 'Guarda-roupa da suíte');
+      await page.click('dialog.app-modal[open] .app-modal-confirm');
+      await page.waitForSelector('#panel-intake:not(.hidden)');
       const niche = await currentProjects(page);
       assert.equal(niche.projects.length, 2);
       assert.equal(niche.projects.find((p) => p.id === niche.activeProjectId).kind, 'niche');
@@ -207,15 +211,21 @@ describe('Escopo — funil na etapa real', () => {
       assert.equal(await page.locator('#pending-finish-stone').isChecked(), true);
       assert.equal(await page.locator('#pending-finish-paint').isChecked(), false);
 
+      if (await page.locator('#scope-context-setup').isHidden()) {
+        await page.click('#btn-scope-edit-context');
+      }
       await page.click('#scope-extent-work');
       const beforePlan = await currentProjects(page);
       await page.click('#scope-group-plan');
-      assert.equal(await page.locator('#survey-project-create').evaluate((el) => el.open), true);
       assert.deepEqual(await currentProjects(page), beforePlan);
       assert.equal(await page.locator('#btn-capture-mode-pro').count(), 0);
       assert.equal(await page.locator('#btn-capture-mode-list').count(), 0);
-      // Open the existing complete survey, then choose its collection strategy.
-      await page.locator('.survey-project-open[data-project-id="whole"]').click();
+      // Open the existing complete survey via the room project manager, then choose its collection strategy.
+      await page.click('#btn-scope-manage-projects');
+      await page.locator('.library-open-survey[data-project-id="whole"]').click();
+      if (await page.locator('#scope-context-setup').isHidden()) {
+        await page.click('#btn-scope-edit-context');
+      }
       await page.click('#scope-group-plan');
       assert.equal(
         await page.evaluate(async () => {

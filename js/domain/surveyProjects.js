@@ -193,9 +193,46 @@ function normalizeProjectLifecycle(source, project, raw, ids) {
   };
 }
 
+function normalizeRemovedProjectIds(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    if (typeof item !== 'string' || item === 'whole' || !safeId(item) || seen.has(item)) continue;
+    seen.add(item);
+    out.push(item);
+  }
+  return out;
+}
+
+function normalizeMovedFrom(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const rIdRaw =
+    typeof raw.roomId === 'string' && raw.roomId.trim() ? raw.roomId : raw.sourceSessionId;
+  const rNameRaw =
+    typeof raw.roomName === 'string' && raw.roomName.trim() ? raw.roomName : raw.sourceRoomName;
+  const roomId = typeof rIdRaw === 'string' ? rIdRaw.trim().slice(0, 100) : '';
+  const roomName = clean(rNameRaw, 80);
+  const movedAt = stamp(raw.movedAt);
+  if (!roomId && !roomName) return undefined;
+  return {
+    roomId,
+    roomName,
+    sourceSessionId: roomId,
+    sourceRoomName: roomName,
+    movedAt: movedAt || '',
+  };
+}
+
 export function normalizeProjectState(source = {}) {
+  const surveyProjectRemovedIds = normalizeRemovedProjectIds(source.surveyProjectRemovedIds);
+  const removedSet = new Set(surveyProjectRemovedIds);
   const rawProjects = (Array.isArray(source.surveyProjects) ? source.surveyProjects : []).filter(
-    (raw) => raw && safeId(raw.id) && Object.hasOwn(PROJECT_KINDS, raw.kind)
+    (raw) =>
+      raw &&
+      safeId(raw.id) &&
+      Object.hasOwn(PROJECT_KINDS, raw.kind) &&
+      (raw.id === 'whole' || !removedSet.has(raw.id))
   );
   const rawIds = rawProjects.map((raw) => raw.id);
   const byId = new Map();
@@ -219,6 +256,8 @@ export function normalizeProjectState(source = {}) {
       guideViewMode: 'pro',
       currentStepId: clean(raw.currentStepId, 200) || null,
     };
+    const movedFrom = normalizeMovedFrom(raw.movedFrom);
+    if (movedFrom) p.movedFrom = movedFrom;
     const intervention = normalizeIntervention(raw.intervention);
     const rawElecCount = count(raw.electricalCount);
     p.electricalCount =
@@ -242,14 +281,26 @@ export function normalizeProjectState(source = {}) {
   const activeProjectId = surveyProjects.some((p) => p.id === source.activeProjectId && !p.archived)
     ? source.activeProjectId
     : 'whole';
-  /** @type {{ surveyProjects: SurveyProject[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
+  const isRemovedMeasureKey = (key) => {
+    if (!removedSet.size || typeof key !== 'string' || !key.startsWith('target_')) return false;
+    for (const remId of removedSet) {
+      if (key.startsWith(`target_${remId}${PROJECT_MEASURE_DELIM}`)) return true;
+    }
+    return false;
+  };
+  /** @type {{ surveyProjects: SurveyProject[], surveyProjectRemovedIds: string[], activeProjectId: string, locationKind: 'work'|'room', measures?: object, measureConflicts?: object }} */
   const state = {
     surveyProjects,
+    surveyProjectRemovedIds,
     activeProjectId,
     locationKind: source.locationKind === 'work' ? 'work' : 'room',
   };
-  if (source.measures && typeof source.measures === 'object')
-    state.measures = migrateProjectMeasureMap(source.measures, acceptedIds);
+  if (source.measures && typeof source.measures === 'object') {
+    const migrated = migrateProjectMeasureMap(source.measures, acceptedIds);
+    state.measures = removedSet.size
+      ? Object.fromEntries(Object.entries(migrated).filter(([k]) => !isRemovedMeasureKey(k)))
+      : migrated;
+  }
   if (source.measureConflicts && typeof source.measureConflicts === 'object') {
     /** @type {Record<string, unknown>} */
     const conflicts = {};
@@ -258,10 +309,10 @@ export function normalizeProjectState(source = {}) {
         conflicts[cid] = conflict;
         continue;
       }
-      const renamed = unambiguousLegacyProjectMeasureId(
-        /** @type {{ measureId?: string }} */ (conflict).measureId,
-        acceptedIds
-      );
+      const rawMid = /** @type {{ measureId?: string }} */ (conflict).measureId;
+      if (isRemovedMeasureKey(rawMid || '')) continue;
+      const renamed = unambiguousLegacyProjectMeasureId(rawMid, acceptedIds);
+      if (renamed && isRemovedMeasureKey(renamed)) continue;
       conflicts[cid] = renamed
         ? { .../** @type {object} */ (conflict), measureId: renamed }
         : conflict;
@@ -716,12 +767,342 @@ export function addSurveyProject(session, { name, kind }) {
   );
 }
 
+export function countSurveyProjectMeasures(session, id = session?.activeProjectId) {
+  const state = normalizeProjectState(session);
+  const project = state.surveyProjects.find((p) => p.id === id);
+  if (!project || project.status === 'not_started') {
+    return { measureCount: 0, hasEvidence: false };
+  }
+  const ids = state.surveyProjects.map((p) => p.id);
+  const measureCount = Object.entries(state.measures || session?.measures || {}).filter(
+    ([mid, measure]) => ownsMeasure(project, mid, ids) && hasRecordedEvidence(measure)
+  ).length;
+  return {
+    measureCount,
+    hasEvidence: measureCount > 0 || hasProjectEvidence(session || {}, project, ids),
+  };
+}
+
+/**
+ * Exclui um projeto de coleta, preservando integralmente o cômodo, a obra e os
+ * demais projetos irmãos. Registra tombstone `surveyProjectRemovedIds` para
+ * impedir ressuscitação em merge multi-aba ou sincronização com o Atlas.
+ */
+export function deleteSurveyProject(session, id) {
+  const state = normalizeProjectState(session);
+  const found = state.surveyProjects.find((p) => p.id === id);
+  if (!found || found.status === 'not_started') {
+    throw new Error(
+      surveyProjectText('Projeto não pertence a este local.', session?.settings?.locale)
+    );
+  }
+  const ids = state.surveyProjects.map((p) => p.id);
+  const wasActive = state.activeProjectId === id;
+
+  if (id === 'whole') {
+    const keptMeasures = Object.fromEntries(
+      Object.entries(state.measures || session?.measures || {}).filter(([mid]) =>
+        mid.startsWith('target_')
+      )
+    );
+    const keptConflicts = Object.fromEntries(
+      Object.entries(state.measureConflicts || session?.measureConflicts || {}).filter(([, c]) =>
+        Boolean(
+          c &&
+          typeof c === 'object' &&
+          typeof (/** @type {{ measureId?: string }} */ (c).measureId) === 'string' &&
+          /** @type {{ measureId: string }} */ (c).measureId.startsWith('target_')
+        )
+      )
+    );
+    const resetWhole = initial();
+    const nextProjects = state.surveyProjects.map((p) => (p.id === 'whole' ? resetWhole : p));
+    return {
+      ...session,
+      ...normalizeProjectState({
+        ...session,
+        ...state,
+        activeProjectId: wasActive ? 'whole' : state.activeProjectId,
+        surveyProjects: nextProjects,
+        measures: keptMeasures,
+        measureConflicts: keptConflicts,
+        proSequence: [],
+      }),
+      proSequence: [],
+      proSequenceClosed: false,
+      proSequenceOpen: false,
+      ...(wasActive ? { currentStepId: null, stage: 'intake' } : {}),
+    };
+  }
+
+  const nextRemoved = normalizeRemovedProjectIds([...(state.surveyProjectRemovedIds || []), id]);
+  const keptMeasures = Object.fromEntries(
+    Object.entries(state.measures || session?.measures || {}).filter(
+      ([mid]) => !ownsMeasure(found, mid, ids)
+    )
+  );
+  const keptConflicts = Object.fromEntries(
+    Object.entries(state.measureConflicts || session?.measureConflicts || {}).filter(([, c]) => {
+      const mid =
+        c && typeof c === 'object' ? /** @type {{ measureId?: string }} */ (c).measureId : '';
+      return !mid || !ownsMeasure(found, mid, ids);
+    })
+  );
+  const whole = state.surveyProjects.find((p) => p.id === 'whole') || initial();
+  const nextProjects = state.surveyProjects.filter((p) => p.id !== id);
+  // §12: Nunca seleciona arbitrariamente outro projeto irmão para continuar coleta.
+  const nextActiveId = wasActive ? 'whole' : state.activeProjectId;
+  return {
+    ...session,
+    ...normalizeProjectState({
+      ...session,
+      ...state,
+      activeProjectId: nextActiveId,
+      surveyProjects: nextProjects,
+      surveyProjectRemovedIds: nextRemoved,
+      measures: keptMeasures,
+      measureConflicts: keptConflicts,
+    }),
+    ...(wasActive
+      ? {
+          currentStepId: whole.currentStepId || null,
+          guideViewMode: 'pro',
+          stage: 'intake',
+        }
+      : {}),
+  };
+}
+
+/**
+ * Duplica um projeto focado distinguindo explicitamente a cópia apenas de
+ * configurações/escopo (`includeMeasures: false`, padrão) da cópia de medições.
+ * @param {object} session
+ * @param {string} id
+ * @param {{ name?: string, includeMeasures?: boolean }} [opts]
+ */
+export function duplicateSurveyProject(session, id, opts = {}) {
+  const state = normalizeProjectState(session);
+  const source = state.surveyProjects.find((p) => p.id === id && p.status !== 'not_started');
+  if (!source) {
+    throw new Error(
+      surveyProjectText('Projeto não pertence a este local.', session?.settings?.locale)
+    );
+  }
+  if (source.kind === 'room') {
+    throw new Error(
+      surveyProjectText(
+        'Há apenas um levantamento completo por cômodo. Crie um projeto focado (parede, nicho, pia, cortina ou persiana) para duplicar alvos.',
+        session?.settings?.locale
+      )
+    );
+  }
+  const now = new Date().toISOString();
+  const newId = `p_${globalThis.crypto.randomUUID().replaceAll('-', '')}`;
+  const defaultCopySuffix = session?.settings?.locale === 'en-US' ? '(copy)' : '(cópia)';
+  const copyName = clean(opts.name) || clean(`${source.name} ${defaultCopySuffix}`);
+  const includeMeasures = opts.includeMeasures === true;
+
+  const clonedProject = {
+    ...initial(),
+    id: newId,
+    name: copyName,
+    kind: source.kind,
+    archived: false,
+    status: 'started',
+    startedAt: now,
+    statusUpdatedAt: now,
+    updatedAt: now,
+    ceiling: source.ceiling,
+    mounting: source.mounting,
+    openingCount: source.openingCount,
+    obstacleCount: source.obstacleCount,
+    electricalCount: source.electricalCount,
+    notes: source.notes,
+    ...(source.intervention
+      ? { intervention: globalThis.structuredClone(source.intervention) }
+      : {}),
+  };
+
+  const nextMeasures = { ...(state.measures || session?.measures || {}) };
+  if (includeMeasures) {
+    const oldPrefix = `target_${source.id}${PROJECT_MEASURE_DELIM}`;
+    for (const [mid, entry] of Object.entries(state.measures || session?.measures || {})) {
+      if (!mid.startsWith(oldPrefix) || !entry || typeof entry !== 'object') continue;
+      const field = mid.slice(oldPrefix.length);
+      const nextMid = projectMeasureId(newId, field);
+      nextMeasures[nextMid] = {
+        ...globalThis.structuredClone(entry),
+        id: nextMid,
+        updatedAt: now,
+      };
+    }
+  }
+
+  return selectSurveyProject(
+    {
+      ...session,
+      ...state,
+      surveyProjects: [...state.surveyProjects, clonedProject],
+      measures: nextMeasures,
+    },
+    newId
+  );
+}
+
+/**
+ * Move um projeto focado de um cômodo para outro, preservando identidade,
+ * medições `target_<id>::*` e registrando proveniência (`movedFrom`).
+ * Quando há medições coletadas, exige `opts.confirmedWithMeasures === true`.
+ */
+export function transferSurveyProjectBetweenRooms(
+  sourceSession,
+  targetSession,
+  projectId,
+  opts = {}
+) {
+  if (!sourceSession?.id || !targetSession?.id || sourceSession.id === targetSession.id) {
+    throw new Error('Escolha um cômodo de destino diferente do cômodo atual.');
+  }
+  const srcState = normalizeProjectState(sourceSession);
+  const dstState = normalizeProjectState(targetSession);
+  const project = srcState.surveyProjects.find(
+    (p) => p.id === projectId && p.status !== 'not_started'
+  );
+  if (!project) {
+    throw new Error(
+      surveyProjectText('Projeto não pertence a este local.', sourceSession?.settings?.locale)
+    );
+  }
+  if (project.kind === 'room') {
+    throw new Error(
+      surveyProjectText(
+        'O levantamento completo representa a geometria física deste cômodo. Para alterar a obra do cômodo inteiro, use “Mover para outra obra”.',
+        sourceSession?.settings?.locale
+      )
+    );
+  }
+  const srcIds = srcState.surveyProjects.map((p) => p.id);
+  const ownedEntries = Object.entries(srcState.measures || sourceSession.measures || {}).filter(
+    ([mid]) => ownsMeasure(project, mid, srcIds)
+  );
+  const recordedCount = ownedEntries.filter(([, m]) => hasRecordedEvidence(m)).length;
+  if (recordedCount > 0 && opts.confirmedWithMeasures !== true) {
+    return {
+      ok: false,
+      requiresConfirmation: true,
+      measureCount: recordedCount,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const targetHasCollision = dstState.surveyProjects.some((p) => p.id === project.id);
+  const finalProjectId = targetHasCollision
+    ? `p_${globalThis.crypto.randomUUID().replaceAll('-', '')}`
+    : project.id;
+
+  const remappedMeasures = { ...(dstState.measures || targetSession.measures || {}) };
+  const oldPrefix = `target_${project.id}${PROJECT_MEASURE_DELIM}`;
+  for (const [mid, entry] of ownedEntries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const field = mid.startsWith(oldPrefix) ? mid.slice(oldPrefix.length) : mid;
+    const nextMid = finalProjectId === project.id ? mid : projectMeasureId(finalProjectId, field);
+    remappedMeasures[nextMid] = {
+      ...globalThis.structuredClone(entry),
+      id: nextMid,
+    };
+  }
+
+  const movedStepIds = new Set(ownedEntries.map(([mid]) => mid));
+  const transferredPhotos = {};
+  const transferredAssets = {};
+  for (const [photoId, photo] of Object.entries(sourceSession.measurementPhotos || {})) {
+    if (photo && typeof photo === 'object' && movedStepIds.has(photo.measureId)) {
+      const nextMeasureId =
+        finalProjectId === project.id
+          ? photo.measureId
+          : projectMeasureId(finalProjectId, String(photo.measureId).slice(oldPrefix.length));
+      transferredPhotos[photoId] = {
+        ...globalThis.structuredClone(photo),
+        sessionId: targetSession.id,
+        measureId: nextMeasureId,
+      };
+      for (const assetKey of ['originalAssetId', 'annotatedAssetId', 'thumbnailAssetId']) {
+        const aid = photo[assetKey];
+        if (aid && sourceSession.measurementPhotoAssets?.[aid]) {
+          transferredAssets[aid] = globalThis.structuredClone(
+            sourceSession.measurementPhotoAssets[aid]
+          );
+        }
+      }
+    }
+  }
+
+  const movedProject = {
+    ...globalThis.structuredClone(project),
+    id: finalProjectId,
+    archived: false,
+    // As medidas compartilhadas pertenciam ao cômodo anterior; exige nova conferência se houver.
+    reviewedShared: '',
+    updatedAt: now,
+    movedFrom: {
+      roomId: sourceSession.id,
+      roomName: clean(sourceSession.roomName || '', 80),
+      sourceSessionId: sourceSession.id,
+      sourceRoomName: clean(sourceSession.roomName || '', 80),
+      movedAt: now,
+    },
+  };
+
+  const nextSource = deleteSurveyProject(sourceSession, project.id);
+  const dstRemoved = (dstState.surveyProjectRemovedIds || []).filter((id) => id !== finalProjectId);
+  let nextTarget = {
+    ...targetSession,
+    ...normalizeProjectState({
+      ...targetSession,
+      ...dstState,
+      surveyProjectRemovedIds: dstRemoved,
+      surveyProjects: [
+        ...dstState.surveyProjects.filter((p) => p.id !== finalProjectId),
+        movedProject,
+      ],
+      measures: remappedMeasures,
+    }),
+    measurementPhotos: {
+      ...(targetSession.measurementPhotos || {}),
+      ...transferredPhotos,
+    },
+    measurementPhotoAssets: {
+      ...(targetSession.measurementPhotoAssets || {}),
+      ...transferredAssets,
+    },
+  };
+  if (opts.activateInTarget !== false) {
+    nextTarget = selectSurveyProject(nextTarget, finalProjectId);
+  }
+  return {
+    ok: true,
+    sourceSession: nextSource,
+    targetSession: nextTarget,
+    movedProjectId: finalProjectId,
+    hadMeasures: recordedCount > 0,
+    measureCount: recordedCount,
+    transferredAssetIds: Object.keys(transferredAssets),
+  };
+}
+
 export function mergeProjectState(base, other, writer) {
   const a = normalizeProjectState(base),
     b = normalizeProjectState(other);
+  const surveyProjectRemovedIds = normalizeRemovedProjectIds([
+    ...(a.surveyProjectRemovedIds || []),
+    ...(b.surveyProjectRemovedIds || []),
+    ...(writer?.surveyProjectRemovedIds || []),
+  ]);
+  const removedSet = new Set(surveyProjectRemovedIds);
   // Stable union: independent creations survive concurrent writes. Recent archive wins.
   const rows = new Map();
   for (const p of [...a.surveyProjects, ...b.surveyProjects]) {
+    if (p.id !== 'whole' && removedSet.has(p.id)) continue;
     const old = rows.get(p.id);
     const pUpd = stampMs(p.updatedAt);
     const oUpd = old ? stampMs(old.updatedAt) : 0;
@@ -752,7 +1133,11 @@ export function mergeProjectState(base, other, writer) {
       completionSignature: lifecycle.completionSignature,
     });
   }
-  return normalizeProjectState({ ...writer, surveyProjects: [...rows.values()] });
+  return normalizeProjectState({
+    ...writer,
+    surveyProjects: [...rows.values()],
+    surveyProjectRemovedIds,
+  });
 }
 
 /** Shared evidence stays in the room; projects acknowledge the actual values, not a copy. */

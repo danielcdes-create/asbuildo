@@ -13,6 +13,7 @@ import {
 import { createSessionWithFirstRunDefaults } from '../sessionHelpers.js';
 import { summarizeImportDiff } from '../../domain/sessionLibrary.js';
 import { deriveSessionTitle } from '../../domain/sessionLibrary.js';
+import { transferSurveyProjectBetweenRooms } from '../../domain/surveyProjects.js';
 import { sanitizeSessionMedia } from '../../domain/photo.js';
 import { buildSessionFile, parseSessionFile } from '../../domain/sessionFile.js';
 import {
@@ -481,11 +482,6 @@ export function createLibraryController(store, deps) {
       });
     scheduleOnlineSync();
     return { ok: true, library };
-  }
-
-  /** @returns {import('../../domain/sessionLibrary.js').LibraryProjectSummary[]} */
-  function listProjects() {
-    return deps.storage.listProjects(store.getState().library);
   }
 
   /**
@@ -1793,6 +1789,140 @@ export function createLibraryController(store, deps) {
     }
   }
 
+  function archiveProject(projectId, archived) {
+    const library = deps.storage.archiveLibraryProject(projectId, archived);
+    store.setState({ library });
+    scheduleOnlineSync();
+    return { ok: true, library };
+  }
+
+  function updateEntryRoom(id, patch) {
+    const r = deps.storage.updateLibraryEntryRoom(id, patch);
+    if (!r?.ok) return r || { ok: false, error: 'Falha ao atualizar o cômodo.' };
+    store.setState({ library: r.library });
+    if (store.getState().session?.id === id && r.session) {
+      const ensured = deps.ensureSession(r.session);
+      baseline = globalThis.structuredClone(ensured);
+      store.setState({ session: ensured });
+    } else if (r.library.activeId && r.library.activeId !== store.getState().session?.id) {
+      const nextActive = deps.storage.loadSessionById(r.library.activeId);
+      if (nextActive) {
+        const ensured = deps.ensureSession(nextActive);
+        baseline = globalThis.structuredClone(ensured);
+        store.setState({ session: ensured });
+        deps.restoreStepIndex();
+      }
+    }
+    scheduleOnlineSync();
+    return { ok: true, library: r.library, session: r.session };
+  }
+
+  function deleteProjectCascade(projectId) {
+    const activeBefore = store.getState().session;
+    const r = deps.storage.deleteLibraryProjectCascade(projectId);
+    if (!r?.ok) return r || { ok: false, error: 'Falha ao excluir a obra.' };
+    store.setState({ library: r.library });
+    for (const rid of r.deletedRoomIds || []) {
+      markSessionDeleted(rid, tokenStore);
+      lastSyncedSessionsById.delete(rid);
+      void getDefaultMeasurementMediaAdapter()
+        .deleteSessionAssets(rid)
+        .catch(() => {});
+      void flushDeletedSession(rid);
+    }
+    if (activeBefore?.id && (r.deletedRoomIds || []).includes(activeBefore.id)) {
+      if (r.library.activeId) {
+        const nextSess = deps.storage.loadSessionById(r.library.activeId);
+        if (nextSess) {
+          const ensured = deps.ensureSession(nextSess);
+          baseline = globalThis.structuredClone(ensured);
+          store.setState({ session: ensured, stepIndex: 0 });
+          deps.restoreStepIndex();
+          return {
+            ok: true,
+            library: r.library,
+            deletedRoomIds: r.deletedRoomIds,
+            kind: 'switched',
+          };
+        }
+      }
+      const fresh = createSessionWithFirstRunDefaults();
+      baseline = globalThis.structuredClone(fresh);
+      store.setState({ session: fresh, stepIndex: 0 });
+      return {
+        ok: true,
+        library: r.library,
+        deletedRoomIds: r.deletedRoomIds,
+        kind: 'new_session',
+      };
+    }
+    scheduleOnlineSync();
+    return { ok: true, library: r.library, deletedRoomIds: r.deletedRoomIds, kind: 'kept_active' };
+  }
+
+  async function moveProjectBetweenRooms(sourceRoomId, targetRoomId, projectId, opts = {}) {
+    const active = store.getState().session;
+    const sourceSession =
+      active?.id === sourceRoomId ? active : deps.storage.loadSessionById(sourceRoomId);
+    const targetSession =
+      active?.id === targetRoomId ? active : deps.storage.loadSessionById(targetRoomId);
+    if (!sourceSession || !targetSession) {
+      return { ok: false, error: 'Cômodo de origem ou destino não encontrado.' };
+    }
+    let transfer;
+    try {
+      transfer = transferSurveyProjectBetweenRooms(sourceSession, targetSession, projectId, opts);
+    } catch (cause) {
+      return {
+        ok: false,
+        error: cause instanceof Error ? cause.message : 'Não foi possível mover o projeto.',
+      };
+    }
+    if (!transfer.ok) return transfer;
+
+    if (transfer.transferredAssetIds?.length && deps.storage.copySessionAssets) {
+      try {
+        await deps.storage.copySessionAssets(sourceSession, targetSession.id);
+      } catch {
+        /* best effort copy; metadata remains valid */
+      }
+    }
+
+    const savedSource = deps.storage.replaceSessionInLibrary(transfer.sourceSession);
+    if (!savedSource?.ok) {
+      return { ok: false, error: savedSource?.error || 'Falha ao atualizar cômodo de origem.' };
+    }
+    const savedTarget = deps.storage.replaceSessionInLibrary(transfer.targetSession);
+    if (!savedTarget?.ok) {
+      // Reverte origem para preservar atomicidade local
+      deps.storage.replaceSessionInLibrary(sourceSession);
+      return { ok: false, error: savedTarget?.error || 'Falha ao atualizar cômodo de destino.' };
+    }
+
+    const nextLib = deps.storage.loadLibrary();
+    if (active?.id === sourceRoomId) {
+      const ensured = deps.ensureSession(savedSource.session);
+      baseline = globalThis.structuredClone(ensured);
+      store.setState({ session: ensured, library: nextLib, stepIndex: 0 });
+      deps.restoreStepIndex();
+    } else if (active?.id === targetRoomId) {
+      const ensured = deps.ensureSession(savedTarget.session);
+      baseline = globalThis.structuredClone(ensured);
+      store.setState({ session: ensured, library: nextLib, stepIndex: 0 });
+      deps.restoreStepIndex();
+    } else {
+      store.setState({ library: nextLib });
+    }
+    scheduleOnlineSync();
+    return {
+      ok: true,
+      movedProjectId: transfer.movedProjectId,
+      hadMeasures: transfer.hadMeasures,
+      measureCount: transfer.measureCount,
+      library: nextLib,
+    };
+  }
+
   return {
     persist,
     restore,
@@ -1803,7 +1933,13 @@ export function createLibraryController(store, deps) {
     deleteLibraryEntry,
     setEntryProject,
     renameProject,
-    listProjects,
+    archiveProject,
+    updateEntryRoom,
+    deleteProjectCascade,
+    moveProjectBetweenRooms,
+    inspectWorkImpact: (pid) => deps.storage.inspectLibraryWorkImpact(pid),
+    inspectRoomImpact: (id) => deps.storage.inspectLibraryRoomImpact(id),
+    listProjects: (opts) => deps.storage.listProjects(store.getState().library, opts),
     importSessionFile,
     downloadSessionFile,
     downloadLibraryBackup,

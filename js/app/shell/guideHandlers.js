@@ -64,6 +64,7 @@ import {
   applyInterventionPreset,
   beginSurveyProject,
   isRealSurveyProject,
+  listSurveyProjects,
 } from '../../domain/surveyProjects.js';
 import { effectiveElectricalCount } from '../../domain/interventionChecklist.js';
 import {
@@ -2511,6 +2512,21 @@ export function createGuideHandlers(api) {
       ),
       roomType: session.surveyScope.profileId,
     };
+    if (
+      !isRealSurveyProject(session) &&
+      listSurveyProjects(session, { includeArchived: true }).length > 0
+    ) {
+      const err = $('intake-error');
+      if (err) {
+        err.textContent =
+          session.settings?.locale === 'en-US'
+            ? 'Select an existing survey project or create a new one before measuring.'
+            : 'Selecione um projeto de coleta existente ou crie um novo antes de medir.';
+        err.classList.remove('hidden');
+      }
+      $('survey-project-panel')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     const result = advanceFromIntake(
       isRealSurveyProject(session) ? session : beginSurveyProject(session, 'room')
     );

@@ -100,12 +100,15 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
           ?.asBuiltMm != null
     );
     await page.click('#badge-intake');
-    await page.locator('#survey-project-create').evaluate((element) => {
-      element.open = true;
-    });
-    await page.selectOption('#survey-project-kind', 'room');
-    await page.click('#survey-project-add');
-    await page.locator(`.survey-project-open[data-project-id="${id}"]`).click();
+    await page.click('#btn-scope-manage-projects');
+    await page.waitForSelector('#panel-home:not(.hidden)');
+    await page.click('#btn-new-survey-project-here');
+    await page.waitForSelector('dialog.app-modal[open]');
+    await page.selectOption('dialog.app-modal[open] select[name="kind"]', 'room');
+    await page.click('dialog.app-modal[open] .app-modal-confirm');
+    await page.waitForSelector('#panel-intake:not(.hidden)');
+    await page.click('#btn-scope-manage-projects');
+    await page.locator(`.library-open-survey[data-project-id="${id}"]`).click();
     assert.equal(await page.locator('#survey-project-ceiling').inputValue(), 'recess');
     await page.reload();
     await page.waitForFunction(() => window.projectTest);
@@ -123,7 +126,9 @@ test('mobile hierarchy: create, collect, switch, reopen, archive and restore a p
     );
     await page.click('#survey-project-archive');
     assert.equal(await page.locator('#survey-project-select').inputValue(), 'whole');
-    await page.locator(`.survey-project-open[data-project-id="${id}"]`).click();
+    await page.click('#btn-scope-manage-projects');
+    await page.selectOption('#library-status-filter', 'archived');
+    await page.locator(`.library-open-survey[data-project-id="${id}"]`).click();
     assert.equal(await page.locator('#survey-project-select').inputValue(), id);
     await page.locator('#survey-project-panel').scrollIntoViewIfNeeded();
     assert.ok(
@@ -228,49 +233,40 @@ test('home administers several projects without removing the room or the work', 
     await page.waitForSelector('#panel-home:not(.hidden)');
     const work = page.locator('.library-project-group', { hasText: 'Casa Silva' });
     await work.waitFor();
-    const suite = work.locator('.library-card', { hasText: 'Suíte' });
-    const kitchen = work.locator('.library-card', { hasText: 'Cozinha' });
-    assert.equal(
-      await suite.locator('.library-open-survey', { hasText: 'Nicho esquerdo' }).count(),
-      1
-    );
-    assert.equal(
-      await suite.locator('.library-open-survey', { hasText: 'Nicho direito' }).count(),
-      1
-    );
-    assert.equal(await kitchen.count(), 1);
-    await suite
-      .locator('.library-survey-project', { hasText: 'Nicho esquerdo' })
-      .locator('.library-archive-survey')
-      .click();
-    await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
-    await suite.locator('.library-restore-survey').waitFor();
-    assert.match(await work.locator('.library-project-name').innerText(), /Casa Silva/);
-    assert.equal(await kitchen.count(), 1);
+    await work.locator('.library-card-nav.library-open-work').click();
+    const suite = page.locator('.library-card', { hasText: 'Suíte' });
+    const kitchen = page.locator('.library-card', { hasText: 'Cozinha' });
     assert.equal(await suite.count(), 1);
+    assert.equal(await kitchen.count(), 1);
+    await suite.locator('.library-card-nav').click();
     assert.equal(
-      await suite
-        .locator('.library-survey-project', { hasText: 'Nicho direito' })
-        .locator('.library-archive-survey')
-        .count(),
+      await page.locator('.library-survey-project', { hasText: 'Nicho esquerdo' }).count(),
       1
     );
-    assert.equal(await work.locator('.library-delete-project').count(), 0);
-    await suite.locator('.library-open-survey', { hasText: 'Nicho direito' }).click();
+    assert.equal(
+      await page.locator('.library-survey-project', { hasText: 'Nicho direito' }).count(),
+      1
+    );
+    const leftProj = page.locator('.library-survey-project', { hasText: 'Nicho esquerdo' });
+    await leftProj.locator('.library-card-menu-btn').click();
+    await leftProj.locator('.library-archive-survey').click();
+    await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
+    await page.selectOption('#library-status-filter', 'archived');
+    await leftProj.locator('.library-card-menu-btn').click();
+    assert.equal(await leftProj.locator('.library-restore-survey').count(), 1);
+    await page.keyboard.press('Escape');
+    await page
+      .locator('.library-survey-project', { hasText: 'Nicho direito' })
+      .locator('.library-open-survey')
+      .click();
     await page.waitForSelector('#panel-intake:not(.hidden)');
     assert.match(await page.locator('#survey-project-name').inputValue(), /Nicho direito/);
-    assert.equal(
-      await page.locator('.survey-project-roster-row', { hasText: 'Nicho esquerdo' }).count(),
-      1
-    );
-    await page.click('#btn-open-home');
+    await page.click('#btn-scope-manage-projects');
     await page.waitForSelector('#panel-home:not(.hidden)');
-    await page
-      .locator('.library-card', { hasText: 'Suíte' })
-      .locator('.library-add-survey')
-      .click();
-    await page.waitForSelector('#survey-project-create[open]');
-    assert.equal(await page.locator('#survey-project-new-name').isVisible(), true);
+    await page.click('#btn-new-survey-project-here');
+    await page.waitForSelector('dialog.app-modal[open]');
+    assert.equal(await page.locator('dialog.app-modal[open] input[name="name"]').isVisible(), true);
+    await page.keyboard.press('Escape');
   } finally {
     await context.close();
   }

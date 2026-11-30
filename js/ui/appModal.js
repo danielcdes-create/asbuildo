@@ -305,3 +305,284 @@ export async function alertDialog(message, opts = {}) {
     locale: opts.locale,
   });
 }
+
+/**
+ * @typedef {object} FormDialogField
+ * @property {string} name
+ * @property {string} label
+ * @property {'text'|'select'|'checkbox'} type
+ * @property {string|boolean} [value]
+ * @property {string} [placeholder]
+ * @property {boolean} [required]
+ * @property {number} [maxLength]
+ * @property {Array<{ value: string, label: string, disabled?: boolean }>} [options]
+ * @property {{ field: string, equals: string }} [showWhen]
+ */
+
+/**
+ * Modal estruturado com campos rotulados (<dialog class="app-modal">).
+ * @param {object} opts
+ * @param {string} opts.title
+ * @param {string} [opts.description]
+ * @param {string} [opts.warning]
+ * @param {FormDialogField[]} opts.fields
+ * @param {(values: Record<string, any>) => string|null} [opts.validate]
+ * @param {string} [opts.confirmLabel]
+ * @param {string} [opts.cancelLabel]
+ * @param {boolean} [opts.danger]
+ * @param {string} [opts.locale]
+ * @returns {Promise<Record<string, any>|null>}
+ */
+export function formDialog(opts) {
+  if (!canUseDomDialog()) {
+    /** @type {Record<string, any>} */
+    const defaults = {};
+    for (const f of opts.fields || []) {
+      defaults[f.name] = f.type === 'checkbox' ? Boolean(f.value) : String(f.value ?? '');
+    }
+    return Promise.resolve(defaults);
+  }
+  const loc =
+    opts.locale === 'en-US' || (!opts.locale && currentLocale() === 'en-US') ? 'en-US' : 'pt-BR';
+  const en = loc === 'en-US';
+
+  if (activeModal && cancelActiveModal) {
+    closeActiveAppModal();
+  }
+
+  return new Promise((resolve) => {
+    const returnFocusEl =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'app-modal';
+    dialog.setAttribute('data-modal-kind', 'form');
+
+    const headingId = 'app-modal-title-' + Math.random().toString(36).slice(2, 9);
+    dialog.setAttribute('aria-labelledby', headingId);
+
+    const panel = document.createElement('form');
+    panel.method = 'dialog';
+    panel.noValidate = true;
+    panel.className = 'app-modal-panel app-modal-form';
+
+    const heading = document.createElement('h3');
+    heading.id = headingId;
+    heading.className = 'app-modal-title';
+    heading.textContent = opts.title;
+    panel.appendChild(heading);
+
+    if (opts.description) {
+      const desc = document.createElement('p');
+      desc.className = 'help-rule';
+      desc.textContent = opts.description;
+      panel.appendChild(desc);
+    }
+
+    if (opts.warning) {
+      const warn = document.createElement('p');
+      warn.className = 'alert warn';
+      warn.textContent = opts.warning;
+      panel.appendChild(warn);
+    }
+
+    /** @type {Map<string, { wrap: HTMLElement, control: HTMLInputElement|HTMLSelectElement, def: FormDialogField }>} */
+    const controls = new Map();
+
+    for (const f of opts.fields || []) {
+      const wrap = document.createElement('div');
+      wrap.className = 'app-modal-field';
+      const fieldId = `app-modal-field-${f.name}-${Math.random().toString(36).slice(2, 7)}`;
+      if (f.type === 'checkbox') {
+        const lbl = document.createElement('label');
+        lbl.className = 'privacy-consent-label';
+        lbl.htmlFor = fieldId;
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.id = fieldId;
+        chk.name = f.name;
+        chk.checked = Boolean(f.value);
+        const span = document.createElement('span');
+        span.textContent = f.label;
+        lbl.appendChild(chk);
+        lbl.appendChild(span);
+        wrap.appendChild(lbl);
+        controls.set(f.name, { wrap, control: chk, def: f });
+      } else if (f.type === 'select') {
+        const lbl = document.createElement('label');
+        lbl.htmlFor = fieldId;
+        lbl.textContent = f.label;
+        const sel = document.createElement('select');
+        sel.id = fieldId;
+        sel.name = f.name;
+        for (const o of f.options || []) {
+          const opt = document.createElement('option');
+          opt.value = o.value;
+          opt.textContent = o.label;
+          if (o.disabled) opt.disabled = true;
+          if (String(f.value ?? '') === o.value) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        wrap.appendChild(lbl);
+        wrap.appendChild(sel);
+        controls.set(f.name, { wrap, control: sel, def: f });
+      } else {
+        const lbl = document.createElement('label');
+        lbl.htmlFor = fieldId;
+        lbl.textContent = f.label;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.id = fieldId;
+        inp.name = f.name;
+        inp.className = 'app-modal-input';
+        inp.value = String(f.value ?? '');
+        inp.autocomplete = 'off';
+        if (f.placeholder) inp.placeholder = f.placeholder;
+        if (f.maxLength) inp.maxLength = f.maxLength;
+        wrap.appendChild(lbl);
+        wrap.appendChild(inp);
+        controls.set(f.name, { wrap, control: inp, def: f });
+      }
+      panel.appendChild(wrap);
+    }
+
+    const errBox = document.createElement('p');
+    errBox.className = 'alert error hidden';
+    errBox.setAttribute('role', 'alert');
+    errBox.hidden = true;
+    panel.appendChild(errBox);
+
+    const updateConditionalVisibility = () => {
+      for (const { wrap, def } of controls.values()) {
+        if (!def.showWhen) continue;
+        const dep = controls.get(def.showWhen.field);
+        const curVal =
+          dep?.def.type === 'checkbox'
+            ? String(/** @type {HTMLInputElement} */ (dep.control).checked)
+            : String(dep?.control.value ?? '');
+        const visible = curVal === def.showWhen.equals;
+        wrap.hidden = !visible;
+        wrap.classList.toggle('hidden', !visible);
+      }
+    };
+    for (const { control } of controls.values()) {
+      control.addEventListener('change', updateConditionalVisibility);
+      control.addEventListener('input', () => {
+        if (!errBox.hidden) {
+          errBox.hidden = true;
+          errBox.classList.add('hidden');
+        }
+      });
+    }
+    updateConditionalVisibility();
+
+    const readValues = () => {
+      /** @type {Record<string, any>} */
+      const out = {};
+      for (const [name, { wrap, control, def }] of controls.entries()) {
+        if (wrap.hidden) {
+          out[name] = def.type === 'checkbox' ? false : '';
+          continue;
+        }
+        out[name] =
+          def.type === 'checkbox'
+            ? /** @type {HTMLInputElement} */ (control).checked
+            : control.value;
+      }
+      return out;
+    };
+
+    const actions = document.createElement('div');
+    actions.className = 'app-modal-actions';
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'secondary app-modal-cancel';
+    cancelBtn.dataset.modalAction = 'cancel';
+    cancelBtn.textContent = opts.cancelLabel || (en ? 'Cancel' : 'Cancelar');
+    actions.appendChild(cancelBtn);
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'submit';
+    confirmBtn.className = (opts.danger ? 'danger ' : '') + 'app-modal-confirm';
+    confirmBtn.dataset.modalAction = 'confirm';
+    confirmBtn.textContent = opts.confirmLabel || (en ? 'Confirm' : 'Confirmar');
+    actions.appendChild(confirmBtn);
+
+    panel.appendChild(actions);
+    dialog.appendChild(panel);
+    document.body.appendChild(dialog);
+
+    let settled = false;
+    /** @param {Record<string, any>|null} result */
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      activeModal = null;
+      cancelActiveModal = null;
+      try {
+        if (dialog.open) dialog.close();
+      } catch {
+        /* ignore */
+      }
+      dialog.remove();
+      if (returnFocusEl && returnFocusEl.isConnected) {
+        try {
+          returnFocusEl.focus({ preventScroll: true });
+        } catch {
+          /* ignore */
+        }
+      }
+      resolve(result);
+    };
+
+    cancelActiveModal = () => finish(null);
+    activeModal = dialog;
+
+    panel.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const vals = readValues();
+      for (const [name, { wrap, def }] of controls.entries()) {
+        if (wrap.hidden || !def.required) continue;
+        const v = vals[name];
+        const empty = def.type === 'checkbox' ? v !== true : !String(v || '').trim();
+        if (empty) {
+          errBox.textContent = en
+            ? `Required field: ${def.label}`
+            : `Preencha ou confirme: ${def.label}`;
+          errBox.hidden = false;
+          errBox.classList.remove('hidden');
+          controls.get(name)?.control.focus();
+          return;
+        }
+      }
+      if (typeof opts.validate === 'function') {
+        const msg = opts.validate(vals);
+        if (msg) {
+          errBox.textContent = msg;
+          errBox.hidden = false;
+          errBox.classList.remove('hidden');
+          return;
+        }
+      }
+      finish(vals);
+    });
+    cancelBtn.addEventListener('click', () => finish(null));
+    dialog.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      finish(null);
+    });
+    dialog.addEventListener('click', (ev) => {
+      if (ev.target === dialog) finish(null);
+    });
+
+    try {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    } catch {
+      dialog.setAttribute('open', '');
+    }
+
+    const firstVisible = [...controls.values()].find((c) => !c.wrap.hidden);
+    if (firstVisible) firstVisible.control.focus();
+    else confirmBtn.focus();
+  });
+}

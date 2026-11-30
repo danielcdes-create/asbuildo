@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-core"
-version = "2.1.13"
+version = "2.1.14"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "asbuildo-server"
-version = "2.1.13"
+version = "2.1.14"
 dependencies = [
  "asbuildo-core",
  "axum",

@@ -46,6 +46,7 @@ import {
   activeSurveyProject,
   canUseProfessionalProject,
   isRealSurveyProject,
+  listSurveyProjects,
 } from '../../domain/surveyProjects.js';
 import { createLibraryUi } from './libraryUi.js';
 import { createReviewUi } from './reviewUi.js';
@@ -237,9 +238,15 @@ function escapeHtml(str) {
  * @property {(status: 'saved'|'saving'|'error') => void} [setSaveStatus]
  * @property {() => void} [updateAppChrome]
  * @property {() => void} [openSettingsPanel]
+ * @property {() => void} [openSettingsToSync]
  * @property {() => void} [closeSettingsPanel]
- * @property {() => void} openHomeView
+ * @property {(nav?: { level?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }) => void} openHomeView
+ * @property {() => void} [openHomeAtCurrentRoom]
  * @property {() => void} closeHomeView
+ * @property {() => { level: 'works'|'rooms'|'projects', workId: string|null, roomId: string|null }} [getHomeRoute]
+ * @property {(nav: { level?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }, opts?: { render?: boolean }) => void} [setHomeRoute]
+ * @property {() => boolean} [stepUpHomeHierarchy]
+ * @property {(sessionId: string|null, projectId: string|null, opts?: { forceStage?: 'intake'|'guided_measure'|'review' }) => void} [openRoomOnProject]
  * @property {(target: 'intake'|'guided_measure'|'review') => void} onStageTabDom
  * @property {(opts?: { projectId?: string, projectName?: string }|null) => void} [openNewEnvironmentDialog]
  * @property {() => void} [openNewProjectDialog]
@@ -632,18 +639,41 @@ export function createDomShell(ctx) {
   api.setStageVisibility = setStageVisibility;
 
   /**
-   * Abre a Home (Ambientes) — fora do fluxo de Levantamento (§2 da UX spec).
+   * Abre a Home (Obras › Cômodos › Projetos) — fora do fluxo de Levantamento.
+   * @param {{ level?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }} [nav]
    */
-  function openHomeView() {
+  function openHomeView(nav) {
     if (api.prepareLeaveMeasure?.().blocked) return;
     if (settingsPanelOpen) closeSettingsPanel();
     intakeDraft.persistIntakeDraftNow();
+    if (nav) api.setHomeRoute?.(nav, { render: false });
     homeOpen = true;
     api.renderLibraryPanel();
     setStageVisibility();
     void api.onSyncStatus?.({ quiet: true });
   }
   api.openHomeView = openHomeView;
+
+  /**
+   * Abre diretamente a lista de projetos de coleta do cômodo atualmente aberto
+   * (mantendo breadcrumb completo Obras › Obra › Cômodo).
+   */
+  function openHomeAtCurrentRoom() {
+    const sess = getSession();
+    const lib = store.getState().library || ctx.storage.loadLibrary();
+    const existsInLib = Boolean(sess?.id && (lib.entries || []).some((e) => e.id === sess.id));
+    if (!existsInLib) {
+      openHomeView({ level: 'works', workId: null, roomId: null });
+      return;
+    }
+    const meta = api.activeProjectMeta?.() || { id: null, name: '' };
+    openHomeView({
+      level: 'projects',
+      workId: meta.id || '',
+      roomId: sess.id,
+    });
+  }
+  api.openHomeAtCurrentRoom = openHomeAtCurrentRoom;
 
   /**
    * Fecha a Home e volta para o levantamento (Escopo/Medir/Revisar) do
@@ -730,6 +760,8 @@ export function createDomShell(ctx) {
     store,
     isHomeOpen: () => homeOpen,
     isSettingsOpen: () => settingsPanelOpen,
+    getHomeRoute: () => api.getHomeRoute?.(),
+    stepUpHomeHierarchy: () => Boolean(api.stepUpHomeHierarchy?.()),
     openHomeView,
     closeHomeView,
     openSettingsPanel,
@@ -775,6 +807,17 @@ export function createDomShell(ctx) {
     setStageVisibility();
   }
   api.openSettingsPanel = openSettingsPanel;
+
+  function openSettingsToSync() {
+    openSettingsPanel();
+    const syncPanel = $('sync-lan-panel');
+    if (syncPanel) {
+      syncPanel.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      const focusTarget = $('btn-sync-status') || $('sync-token');
+      focusTarget?.focus?.({ preventScroll: true });
+    }
+  }
+  api.openSettingsToSync = openSettingsToSync;
 
   function closeSettingsPanel() {
     // Aplicar settings do form ao fechar Ajustes
@@ -1047,12 +1090,18 @@ export function createDomShell(ctx) {
     api.renderSurveyProjects();
     api.syncScopeFunnel?.();
     const start = $('btn-start');
-    if (start)
+    if (start) {
+      const hasExistingProjects = listSurveyProjects(session, { includeArchived: true }).length > 0;
       start.textContent = isRealSurveyProject(session)
         ? t('form.btn.continueGuide', session.settings?.locale)
-        : session.settings?.locale === 'en-US'
-          ? 'Start full survey'
-          : 'Iniciar levantamento completo';
+        : hasExistingProjects
+          ? session.settings?.locale === 'en-US'
+            ? 'Select or create a project above'
+            : 'Selecione ou crie um projeto acima'
+          : session.settings?.locale === 'en-US'
+            ? 'Start full survey'
+            : 'Iniciar levantamento completo';
+    }
   }
   api.renderIntake = renderIntake;
 
@@ -1326,9 +1375,24 @@ export function createDomShell(ctx) {
     void api.refreshAiStatus();
     api.renderClarifiedGalleries();
     api.renderSessionPhotoStrips();
-    $('btn-new-environment')?.addEventListener('click', api.onNewSession);
-    $('btn-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
-    $('btn-intake-new-project')?.addEventListener('click', () => api.beginNewProjectFlow?.());
+    /** @type {'home'|'intake'} */
+    let newProjectOrigin = 'home';
+    $('btn-new-environment')?.addEventListener('click', () => {
+      if (homeOpen && api.getHomeRoute?.().level === 'rooms') {
+        const wid = api.getHomeRoute().workId || '';
+        api.openNewEnvironmentDialog?.({ projectId: wid });
+        return;
+      }
+      api.onNewSession?.();
+    });
+    $('btn-new-project')?.addEventListener('click', () => {
+      newProjectOrigin = 'home';
+      api.beginNewProjectFlow?.();
+    });
+    $('btn-intake-new-project')?.addEventListener('click', () => {
+      newProjectOrigin = 'intake';
+      api.beginNewProjectFlow?.();
+    });
     $('btn-start')?.addEventListener('click', api.onStartGuide);
     for (const id of [
       'room-name',
@@ -1477,9 +1541,17 @@ export function createDomShell(ctx) {
     $('btn-open-settings')?.addEventListener('click', () => api.openSettingsPanel?.());
     $('btn-open-settings-from-chip')?.addEventListener('click', () => api.openSettingsPanel?.());
     $('btn-settings-back')?.addEventListener('click', () => api.closeSettingsPanel?.());
-    $('btn-open-home')?.addEventListener('click', () => api.openHomeView?.());
-    $('btn-open-home-context')?.addEventListener('click', () => api.openHomeView?.());
-    $('btn-home-back')?.addEventListener('click', () => api.closeHomeView?.());
+    $('btn-open-home')?.addEventListener('click', () =>
+      api.openHomeView?.({ level: 'works', workId: null, roomId: null })
+    );
+    $('btn-open-home-context')?.addEventListener('click', () => {
+      if (api.openHomeAtCurrentRoom) api.openHomeAtCurrentRoom();
+      else api.openHomeView?.();
+    });
+    $('btn-home-back')?.addEventListener('click', () => {
+      if (api.stepUpHomeHierarchy?.()) return;
+      api.closeHomeView?.();
+    });
     $('expert-mode-suggest-enable')?.addEventListener('click', () => {
       setExpertModeEnabled(true);
       markExpertModeSuggestionShown();
@@ -1524,7 +1596,8 @@ export function createDomShell(ctx) {
     document.querySelectorAll('[data-new-project-cancel]').forEach((el) => {
       el.addEventListener('click', () => closeNewProjectDialog());
     });
-    $('btn-new-project-confirm')?.addEventListener('click', () => {
+    /** @param {{ openRoomAfter: boolean }} opts */
+    const submitNewProjectDialog = ({ openRoomAfter }) => {
       const input = /** @type {HTMLInputElement|null} */ ($('new-project-name'));
       const name = input?.value?.trim() || '';
       const err = $('new-project-error');
@@ -1537,14 +1610,30 @@ export function createDomShell(ctx) {
         return;
       }
       closeNewProjectDialog();
-      api.renderLibraryPanel?.();
       const proj = r.project;
       if (!proj) return;
-      openNewEnvironmentDialog({
-        projectId: proj.id,
-        projectName: proj.name,
-      });
-    });
+      if (openRoomAfter) {
+        api.renderLibraryPanel?.();
+        openNewEnvironmentDialog({
+          projectId: proj.id,
+          projectName: proj.name,
+        });
+        return;
+      }
+      if (newProjectOrigin === 'intake') {
+        api.assignActiveRoomToProject?.(proj.id, proj.name);
+        api.fillProjectSelects?.(proj.id);
+        return;
+      }
+      api.setPendingNewProject?.(null);
+      api.setHomeRoute?.({ level: 'rooms', workId: proj.id, roomId: null });
+    };
+    $('btn-new-project-confirm')?.addEventListener('click', () =>
+      submitNewProjectDialog({ openRoomAfter: false })
+    );
+    $('btn-new-project-with-room')?.addEventListener('click', () =>
+      submitNewProjectDialog({ openRoomAfter: true })
+    );
     $('new-project-name')?.addEventListener('keydown', (ev) => {
       if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') {
         ev.preventDefault();

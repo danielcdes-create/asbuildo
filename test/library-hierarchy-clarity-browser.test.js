@@ -131,39 +131,27 @@ describe('library hierarchy clarity without changing saved evidence', { timeout:
         });
         await page.click('#btn-open-home');
         await page.waitForSelector('#panel-home:not(.hidden)');
+        // Nível 1: Obras
         const work = page.locator(
           '.library-project-group[data-project-id="obra_hierarchy_clarity"]'
         );
-        const suite = work.locator(`.library-card[data-id="${fixture.suiteId}"]`);
-        const general = work.locator(`.library-card[data-id="${fixture.generalId}"]`);
-        assert.equal(await page.locator('#home-heading').innerText(), 'Obras e cômodos');
-        assert.equal(await page.locator('#library-meta').innerText(), '2 locais · ativo: Suíte');
-        assert.equal(
-          await work.locator('.library-project-identity .library-entity-label').innerText(),
-          'Obra'
-        );
+        assert.equal(await page.locator('#home-heading').innerText(), 'Obras');
+        assert.equal(await page.locator('#library-meta').innerText(), '1 obra');
+        assert.equal(await work.locator('.library-entity-label').innerText(), 'Obra');
         assert.equal(await work.locator('.library-project-name').innerText(), '2304');
+        assert.equal(await work.locator('.library-project-meta').innerText(), '2 cômodos');
+        await assertNoOverflow(page);
+
+        // Nível 2: Cômodos da Obra
+        await work.locator('.library-card-nav.library-open-work').click();
+        const suite = page.locator(`.library-card[data-id="${fixture.suiteId}"]`);
+        const general = page.locator(`.library-card[data-id="${fixture.generalId}"]`);
         assert.equal(
           await suite.locator('.library-card-identity .library-entity-label').innerText(),
           'Cômodo'
         );
         assert.equal(await suite.locator('.library-card-title').innerText(), 'Suíte');
         assert.match(await suite.locator('.library-card-meta').innerText(), /2 projetos de coleta/);
-        assert.equal(
-          await suite.locator('.library-survey-heading').innerText(),
-          'Projetos de coleta'
-        );
-        assert.equal(await suite.locator('.library-survey-kind').count(), 0);
-        assert.equal(
-          await suite.locator('.library-survey-description').innerText(),
-          'Medidas gerais do local'
-        );
-        assert.deepEqual(
-          (await suite.locator('.library-open-survey').allTextContents()).map((name) =>
-            name.trim()
-          ),
-          ['Levantamento completo', 'Parede ou trecho']
-        );
         assert.equal(
           await general.locator('.library-card-identity .library-entity-label').innerText(),
           'Coleta geral'
@@ -173,30 +161,50 @@ describe('library hierarchy clarity without changing saved evidence', { timeout:
           await general.locator('.library-card-meta').innerText(),
           /1 projeto de coleta/
         );
+        if (width === 360) {
+          await suite.screenshot({ path: `${ARTIFACTS}/mobile-room.png` });
+        }
+
+        // Nível 3: Projetos de Suíte
+        await suite.locator('.library-card-nav').click();
         assert.equal(
-          await general.locator('.library-open-survey[data-project-id="whole"]').count(),
+          await page.locator('.library-survey-description').first().innerText(),
+          'Geometria geral compartilhada do cômodo'
+        );
+        assert.deepEqual(
+          (await page.locator('.library-survey-title').allTextContents()).map((name) =>
+            name.trim()
+          ),
+          ['Levantamento completo', 'Parede ou trecho']
+        );
+
+        // Nível 3: Projetos de Coleta geral 2304
+        await page.click('#btn-home-back');
+        await general.locator('.library-card-nav').click();
+        await page.selectOption('#library-status-filter', 'archived');
+        assert.equal(
+          await page.locator('.library-open-survey[data-project-id="whole"]').count(),
           0,
           'an unused general-survey placeholder is not a created project'
         );
-        const custom = general.locator(
-          `.library-survey-project:has([data-project-id="${fixture.customId}"])`
+        const custom = page.locator(
+          `.library-survey-project[data-project-id="${fixture.customId}"]`
         );
         assert.equal(
-          (await custom.locator('.library-open-survey').innerText()).trim(),
+          (await custom.locator('.library-survey-title').innerText()).trim(),
           fixture.customName.trim()
         );
         assert.equal(
-          await custom.locator('.library-survey-kind').innerText(),
+          await custom.locator('.library-survey-description').innerText(),
           'Nicho para guarda-roupa'
         );
-        const archived = general.locator(
-          `.library-survey-project:has([data-project-id="${fixture.archivedId}"])`
+        const archived = page.locator(
+          `.library-survey-project[data-project-id="${fixture.archivedId}"]`
         );
         assert.match(await archived.getAttribute('class'), /is-archived/);
-        assert.equal(await archived.locator('.library-restore-survey').innerText(), 'Restaurar');
         assert.equal(
-          await archived.locator('.library-open-survey').innerText(),
-          'Parede antiga preservada (arquivado)'
+          (await archived.locator('.library-survey-title').innerText()).trim(),
+          'Parede antiga preservada'
         );
 
         const renderState = await page.evaluate(async ({ suiteId, generalId }) => {
@@ -238,10 +246,8 @@ describe('library hierarchy clarity without changing saved evidence', { timeout:
           path: `${ARTIFACTS}/${width === 360 ? 'mobile' : 'desktop'}.png`,
           fullPage: true,
         });
-        if (width === 360) {
-          await suite.screenshot({ path: `${ARTIFACTS}/mobile-room.png` });
-        }
 
+        // Troca de idioma para en-US nos 3 níveis
         await page.evaluate(() => {
           const { ctx, ui } = window.hierarchyClarity;
           const session = ctx.store.getState().session;
@@ -251,15 +257,21 @@ describe('library hierarchy clarity without changing saved evidence', { timeout:
           ui.renderIntake();
           ui.renderLibraryPanel();
         });
-        assert.equal(await page.locator('#home-heading').innerText(), 'Properties and rooms');
         assert.equal(
-          await page.locator('#library-meta').innerText(),
-          '2 locations · active: Suíte'
+          (await custom.locator('.library-survey-title').innerText()).trim(),
+          fixture.customName.trim()
         );
         assert.equal(
-          await work.locator('.library-project-identity .library-entity-label').innerText(),
-          'Property'
+          await custom.locator('.library-survey-description').innerText(),
+          'Wardrobe niche'
         );
+        assert.match(await archived.locator('.library-survey-status').innerText(), /Archived/);
+
+        await page.locator('#home-breadcrumb [data-nav-level="works"]').click();
+        assert.equal(await page.locator('#home-heading').innerText(), 'Properties');
+        assert.equal(await work.locator('.library-entity-label').innerText(), 'Property');
+
+        await work.locator('.library-card-nav.library-open-work').click();
         assert.equal(
           await suite.locator('.library-card-identity .library-entity-label').innerText(),
           'Room'
@@ -268,33 +280,17 @@ describe('library hierarchy clarity without changing saved evidence', { timeout:
           await general.locator('.library-card-identity .library-entity-label').innerText(),
           'General survey'
         );
-        assert.equal(await suite.locator('.library-survey-heading').innerText(), 'Survey projects');
         assert.match(await suite.locator('.library-card-meta').innerText(), /2 survey projects/);
-        assert.equal(
-          await suite.locator('.library-survey-description').innerText(),
-          'General measurements of this location'
+        assert.equal(await suite.locator('.library-card-title').innerText(), 'Suíte');
+
+        await suite.locator('.library-card-nav').click();
+        assert.match(
+          await page.locator('.library-survey-description').first().innerText(),
+          /Shared room geometry/
         );
         assert.deepEqual(
-          (await suite.locator('.library-survey-kind').allTextContents()).map((kind) =>
-            kind.trim()
-          ),
-          ['Full survey', 'Wall or section']
-        );
-        assert.equal(
-          await suite
-            .locator(`[data-project-id="${fixture.wallId}"].library-open-survey`)
-            .innerText(),
-          'Parede ou trecho'
-        );
-        assert.equal(await suite.locator('.library-card-title').innerText(), 'Suíte');
-        assert.equal(
-          (await custom.locator('.library-open-survey').innerText()).trim(),
-          fixture.customName.trim()
-        );
-        assert.equal(await custom.locator('.library-survey-kind').innerText(), 'Wardrobe niche');
-        assert.equal(
-          await archived.locator('.library-open-survey').innerText(),
-          'Parede antiga preservada (archived)'
+          (await page.locator('.library-survey-title').allTextContents()).map((t) => t.trim()),
+          ['Full survey', 'Parede ou trecho']
         );
         await assertNoOverflow(page);
         assert.deepEqual(errors, []);

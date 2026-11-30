@@ -8,9 +8,9 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 ## Documentação
 
-**Obra › Cômodo › Projeto:** crie trabalhos de medição com nome, objetivo e situação próprios (Iniciado, Em andamento ou Concluído). Abra o registro para retomar suas medidas; Concluir/Reabrir registra a situação. Levantamento completo, nicho, parede, armário sob pia, cortina e persiana são objetivos definidos na criação. Parede avulsa também funciona no Profissional. “Coleta geral do imóvel” permite um levantamento sem separar ambientes. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
+**Obra › Cômodo › Projeto:** navegação progressiva em três níveis (`#/projects` → `#/projects/work/:workId` → `#/projects/work/:workId/room/:roomId`), permitindo criar obras vazias, gerenciar cômodos (editar nome/tipologia/abrangência, mover entre obras, exportar, arquivar/restaurar e excluir) e administrar projetos de coleta com escopo, medições, duplicação explícita, transferência com proveniência, conclusão/reabertura, arquivamento, exclusão com tombstone e exportação individual. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
-Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026).
+Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
@@ -276,14 +276,14 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.13 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.14 (LTO + strip)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
 ├── index.html            # HTML único da SPA / Shell nativo e PWA offline-first
 ├── js/app.js             # Composition root (~89 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
-├── js/ui/                # 33 views puras — intake/guia/revisão + appModal + lightbox + overlay + recuperação
+├── js/ui/                # 35 views puras — intake/guia/revisão + hierarquia + appModal + lightbox + overlay + recuperação
 ├── js/domain/            # 101 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 42 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates

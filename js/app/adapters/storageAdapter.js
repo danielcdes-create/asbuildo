@@ -14,8 +14,13 @@ import {
   renameLibraryEntry,
   setLibraryEntryProject,
   renameLibraryProject,
+  archiveLibraryProject,
+  inspectLibraryWorkImpact,
+  inspectLibraryRoomImpact,
+  updateLibraryEntryRoom,
   ensureLibraryProject,
   deleteLibraryProject,
+  deleteLibraryProjectCascade,
   listProjects,
   groupEntriesByProject,
   createProjectId,
@@ -71,10 +76,18 @@ export function createStorageAdapter(deps = {}) {
       setLibraryEntryProject(id, projectId, projectName, store ?? local),
     renameLibraryProject: (projectId, projectName, store) =>
       renameLibraryProject(projectId, projectName, store ?? local),
+    archiveLibraryProject: (projectId, archived, store) =>
+      archiveLibraryProject(projectId, archived, store ?? local),
+    inspectLibraryWorkImpact: (projectId, store) =>
+      inspectLibraryWorkImpact(projectId, store ?? local),
+    inspectLibraryRoomImpact: (id, store) => inspectLibraryRoomImpact(id, store ?? local),
+    updateLibraryEntryRoom: (id, patch, store) => updateLibraryEntryRoom(id, patch, store ?? local),
     ensureLibraryProject: (projectId, projectName, store) =>
       ensureLibraryProject(projectId, projectName, store ?? local),
     deleteLibraryProject: (projectId, store) => deleteLibraryProject(projectId, store ?? local),
-    listProjects: (library) => listProjects(library ?? loadLibrary(local)),
+    deleteLibraryProjectCascade: (projectId, store) =>
+      deleteLibraryProjectCascade(projectId, store ?? local),
+    listProjects: (library, opts) => listProjects(library ?? loadLibrary(local), opts),
     groupEntriesByProject: (entries, opts) => groupEntriesByProject(entries, opts),
     createProjectId: () => createProjectId(),
     shouldReconcileStorageKey: (key) => shouldReconcileStorageKey(key),

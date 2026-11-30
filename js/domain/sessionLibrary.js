@@ -65,6 +65,8 @@ export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
  *   hasPhoto: boolean,
  *   projectId?: string,
  *   projectName?: string,
+ *   locationKind?: 'room'|'work',
+ *   archived?: boolean,
  *   surveyProjectCount?: number,
  *   surveyProjects?: Array<{ id: string, name: string, kind: string, archived: boolean, status?:string, startedAt?:string, completedAt?:string, statusUpdatedAt?:string }>,
  * }} LibraryEntry
@@ -72,6 +74,7 @@ export const LIBRARY_INDEX_BACKUP_KEY = 'asbuildo_library_index_backup_v1';
  * @typedef {{
  *   id: string,
  *   name: string,
+ *   archived?: boolean,
  * }} LibraryWork
  *
  * @typedef {{
@@ -169,6 +172,8 @@ export function entryFromSession(session) {
     ...(session.workId
       ? { projectId: session.workId, projectName: session.workName || session.workId }
       : {}),
+    locationKind: session.locationKind === 'work' ? 'work' : 'room',
+    ...(session.archived === true ? { archived: true } : {}),
     surveyProjectCount: surveyProjects.filter((p) => !p.archived).length,
     surveyProjects,
     title: deriveSessionTitle(session),
@@ -199,18 +204,20 @@ export function createProjectId() {
 }
 
 /**
- * Lista projetos distintos presentes no índice (ignora "Sem projeto").
- * @param {SessionLibrary|{ entries?: LibraryEntry[] }|null|undefined} library
- * @returns {LibraryProjectSummary[]}
+ * Lista obras distintas presentes no índice (ignora "Sem projeto").
+ * @param {SessionLibrary|{ entries?: LibraryEntry[], projects?: Array<{ id?: string, name?: string, archived?: boolean }> }|null|undefined} library
+ * @param {{ includeArchived?: boolean }} [opts]
+ * @returns {Array<LibraryProjectSummary & { archived?: boolean }>}
  */
-export function listProjects(library) {
-  /** @type {Map<string, LibraryProjectSummary>} */
+export function listProjects(library, opts = {}) {
+  const includeArchived = opts.includeArchived === true;
+  /** @type {Map<string, LibraryProjectSummary & { archived?: boolean }>} */
   const byId = new Map();
   for (const project of library?.projects || []) {
     const id = typeof project?.id === 'string' ? project.id.trim() : '';
     if (!id) continue;
     const name = typeof project?.name === 'string' ? project.name.trim() : '';
-    byId.set(id, { id, name: name || id, count: 0 });
+    byId.set(id, { id, name: name || id, count: 0, archived: project?.archived === true });
   }
   for (const e of library?.entries || []) {
     const id = typeof e?.projectId === 'string' ? e.projectId.trim() : '';
@@ -218,41 +225,54 @@ export function listProjects(library) {
     const nameRaw = typeof e.projectName === 'string' ? e.projectName.trim() : '';
     const prev = byId.get(id);
     if (!prev) {
-      byId.set(id, { id, name: nameRaw || id, count: 1 });
+      byId.set(id, {
+        id,
+        name: nameRaw || id,
+        count: e?.archived === true ? 0 : 1,
+        archived: false,
+      });
     } else {
-      prev.count += 1;
+      if (e?.archived !== true) prev.count += 1;
       if (nameRaw) prev.name = nameRaw;
     }
   }
-  return [...byId.values()].sort((a, b) =>
-    String(a.name).localeCompare(String(b.name), 'pt-BR', { sensitivity: 'base' })
-  );
+  return [...byId.values()]
+    .filter((item) => includeArchived || !item.archived)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR', { sensitivity: 'base' }));
 }
 
 /**
- * Agrupa entradas por projeto. Entradas sem projectId caem em "Sem projeto"
+ * Agrupa entradas por obra. Entradas sem projectId caem em "Sem projeto"
  * (projectId null).
  * @param {LibraryEntry[]|null|undefined} entries
- * @param {{ noProjectLabel?: string, projects?: Array<{ id?: string, name?: string }> }} [opts]
- * @returns {LibraryProjectGroup[]}
+ * @param {{ noProjectLabel?: string, projects?: Array<{ id?: string, name?: string, archived?: boolean }>, includeArchivedWorks?: boolean }} [opts]
+ * @returns {Array<LibraryProjectGroup & { archived?: boolean }>}
  */
 export function groupEntriesByProject(entries, opts = {}) {
   const noProjectLabel = opts.noProjectLabel || NO_PROJECT_LABEL;
-  /** @type {Map<string, LibraryProjectGroup>} */
+  const includeArchivedWorks = opts.includeArchivedWorks === true;
+  /** @type {Map<string, LibraryProjectGroup & { archived?: boolean }>} */
   const groups = new Map();
+  /** @type {Set<string>} */
+  const archivedWorkIds = new Set();
   for (const project of opts.projects || []) {
     const id = typeof project?.id === 'string' ? project.id.trim() : '';
     if (!id) continue;
+    const isArch = project?.archived === true;
+    if (isArch) archivedWorkIds.add(id);
+    if (isArch && !includeArchivedWorks) continue;
     const name = typeof project?.name === 'string' ? project.name.trim() : '';
     groups.set(id, {
       projectId: id,
       projectName: name || id,
+      archived: isArch,
       entries: [],
     });
   }
   for (const e of entries || []) {
     if (!e?.id) continue;
     const pid = typeof e.projectId === 'string' && e.projectId.trim() ? e.projectId.trim() : null;
+    if (pid && archivedWorkIds.has(pid) && !includeArchivedWorks) continue;
     const key = pid || '';
     let g = groups.get(key);
     if (!g) {
@@ -260,6 +280,7 @@ export function groupEntriesByProject(entries, opts = {}) {
       g = {
         projectId: pid,
         projectName: pid ? nameRaw || pid : noProjectLabel,
+        archived: pid ? archivedWorkIds.has(pid) : false,
         entries: [],
       };
       groups.set(key, g);
@@ -277,7 +298,7 @@ export function groupEntriesByProject(entries, opts = {}) {
       })
     );
   const ungrouped = groups.get('');
-  /** @type {LibraryProjectGroup[]} */
+  /** @type {Array<LibraryProjectGroup & { archived?: boolean }>} */
   const out = [];
   if (ungrouped) out.push(ungrouped);
   out.push(...named);
@@ -285,24 +306,24 @@ export function groupEntriesByProject(entries, opts = {}) {
 }
 
 /**
- * @param {Storage|null} [store]
- * @returns {SessionLibrary}
- */
-/**
  * Obras explícitas mais as que ainda só existem no vínculo dos cômodos.
  * Uma obra sem cômodo permanece.
  * @param {unknown} raw
  * @param {LibraryEntry[]} entries
  */
 function normalizeProjects(raw, entries) {
-  /** @type {Map<string, { id: string, name: string }>} */
+  /** @type {Map<string, { id: string, name: string, archived?: boolean }>} */
   const byId = new Map();
   const list = Array.isArray(raw) ? raw : [];
   for (const item of list) {
     const id = typeof item?.id === 'string' ? item.id.trim() : '';
     if (!id) continue;
     const name = typeof item?.name === 'string' ? item.name.trim() : '';
-    byId.set(id, { id, name: name || id });
+    byId.set(id, {
+      id,
+      name: name || id,
+      ...(item?.archived === true ? { archived: true } : {}),
+    });
   }
   for (const entry of entries || []) {
     const id = typeof entry?.projectId === 'string' ? entry.projectId.trim() : '';
@@ -1023,6 +1044,12 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
         stage: e.stage,
         measureCount: e.measureCount,
         hasPhoto: e.hasPhoto,
+        ...(e.locationKind ? { locationKind: e.locationKind } : {}),
+        ...(e.archived === true ? { archived: true } : {}),
+        ...(typeof e.surveyProjectCount === 'number'
+          ? { surveyProjectCount: e.surveyProjectCount }
+          : {}),
+        ...(Array.isArray(e.surveyProjects) ? { surveyProjects: e.surveyProjects } : {}),
       };
       return cleared;
     }
@@ -1035,10 +1062,14 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
   });
   const projects = Array.isArray(lib.projects) ? lib.projects.map((p) => ({ ...p })) : [];
   if (pid) {
-    const name = pname || projects.find((p) => p.id === pid)?.name || pid;
+    const existingWork = projects.find((p) => p.id === pid);
+    const name = pname || existingWork?.name || pid;
     const index = projects.findIndex((p) => p.id === pid);
-    if (index >= 0) projects[index] = { id: pid, name };
-    else projects.push({ id: pid, name });
+    if (index >= 0) {
+      projects[index] = { ...existingWork, id: pid, name };
+    } else {
+      projects.push({ id: pid, name });
+    }
   }
   const next = { ...lib, entries, projects };
   const bodyKey = sessionStorageKey(id);
@@ -1078,7 +1109,7 @@ export function setLibraryEntryProject(id, projectId, projectName, store) {
 }
 
 /**
- * Renomeia um projeto em todas as entradas com o mesmo projectId.
+ * Renomeia uma obra em todas as entradas e corpos com o mesmo projectId.
  * @param {string} projectId
  * @param {string} projectName
  * @param {Storage|null} [store]
@@ -1096,14 +1127,226 @@ export function renameLibraryProject(projectId, projectName, store) {
   );
   const projects = Array.isArray(lib.projects) ? lib.projects.map((p) => ({ ...p })) : [];
   if (pid) {
-    const name = pname || projects.find((p) => p.id === pid)?.name || pid;
+    const prev = projects.find((p) => p.id === pid);
+    const name = pname || prev?.name || pid;
     const index = projects.findIndex((p) => p.id === pid);
-    if (index >= 0) projects[index] = { id: pid, name };
+    if (index >= 0) projects[index] = { ...prev, id: pid, name };
     else projects.push({ id: pid, name });
   }
   const next = { ...lib, entries, projects };
   saveLibrary(next, local);
+  if (local) {
+    for (const entry of entries) {
+      if (entry.projectId !== pid) continue;
+      const body = loadSessionById(entry.id, local);
+      if (body) {
+        writeSessionBody(local, sessionStorageKey(entry.id), {
+          ...body,
+          workId: pid,
+          workName: pname,
+          updatedAt: now,
+        });
+      }
+    }
+  }
   return next;
+}
+
+/**
+ * Arquiva ou restaura uma obra sem apagar cômodos, projetos ou medições.
+ * @param {string} projectId
+ * @param {boolean} archived
+ * @param {Storage|null} [store]
+ * @returns {SessionLibrary}
+ */
+export function archiveLibraryProject(projectId, archived, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const pid = String(projectId || '').trim();
+  if (!pid) return lib;
+  const projects = Array.isArray(lib.projects) ? lib.projects.map((p) => ({ ...p })) : [];
+  const index = projects.findIndex((p) => p.id === pid);
+  const fallbackName = (lib.entries || []).find((e) => e.projectId === pid)?.projectName || pid;
+  if (index >= 0) {
+    if (archived) projects[index] = { ...projects[index], archived: true };
+    else {
+      const { archived: _arch, ...rest } = projects[index];
+      projects[index] = rest;
+    }
+  } else {
+    projects.push({
+      id: pid,
+      name: fallbackName,
+      ...(archived ? { archived: true } : {}),
+    });
+  }
+  const next = { ...lib, projects };
+  saveLibrary(next, local);
+  return next;
+}
+
+/**
+ * Calcula impacto de exclusão de uma obra (quantidade de cômodos, projetos e medições).
+ * @param {string} projectId
+ * @param {Storage|null} [store]
+ */
+export function inspectLibraryWorkImpact(projectId, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const pid = String(projectId || '').trim();
+  const roomEntries = (lib.entries || []).filter((e) => e.projectId === pid);
+  let surveyProjectCount = 0;
+  let measureCount = 0;
+  for (const e of roomEntries) {
+    const body = local ? loadSessionById(e.id, local) : null;
+    if (body) {
+      surveyProjectCount += listSurveyProjects(body, { includeArchived: true }).length;
+      measureCount += countFilledMeasures(body.measures);
+    } else {
+      surveyProjectCount += Array.isArray(e.surveyProjects)
+        ? e.surveyProjects.length
+        : Number(e.surveyProjectCount) || 0;
+      measureCount += Number(e.measureCount) || 0;
+    }
+  }
+  const workMeta = (lib.projects || []).find((p) => p.id === pid);
+  return {
+    projectId: pid,
+    projectName: workMeta?.name || roomEntries[0]?.projectName || pid,
+    roomCount: roomEntries.length,
+    projectCount: surveyProjectCount,
+    surveyProjectCount,
+    measureCount,
+    roomIds: roomEntries.map((e) => e.id),
+  };
+}
+
+/**
+ * Calcula impacto de exclusão de um cômodo (quantidade de projetos e medições).
+ * @param {string} id
+ * @param {Storage|null} [store]
+ */
+export function inspectLibraryRoomImpact(id, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  const entry = (lib.entries || []).find((e) => e.id === id);
+  const body = local ? loadSessionById(id, local) : null;
+  const projects = body
+    ? listSurveyProjects(body, { includeArchived: true })
+    : Array.isArray(entry?.surveyProjects)
+      ? entry.surveyProjects
+      : [];
+  const measureCount = body ? countFilledMeasures(body.measures) : Number(entry?.measureCount) || 0;
+  return {
+    id,
+    title: entry?.title || (body ? deriveSessionTitle(body) : id),
+    projectCount: projects.length,
+    surveyProjectCount: projects.length,
+    measureCount,
+  };
+}
+
+/**
+ * Atualiza nome, tipologia (`profileId`), abrangência (`locationKind`) ou arquivamento de um cômodo.
+ * @param {string} id
+ * @param {{ title?: string, profileId?: string, locationKind?: 'room'|'work', archived?: boolean }} patch
+ * @param {Storage|null} [store]
+ */
+export function updateLibraryEntryRoom(id, patch, store) {
+  const local = resolveStore(store);
+  const lib = loadLibrary(local);
+  if (!local) return { ok: false, error: 'localStorage indisponível.', library: lib };
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) return { ok: false, error: state.error, library: lib };
+  if (loadDeletedSessionIds(local).includes(id)) {
+    return { ok: false, error: 'Cômodo excluído.', library: lib };
+  }
+  const existingEntry = (lib.entries || []).find((e) => e.id === id);
+  if (!existingEntry) return { ok: false, error: 'Cômodo não encontrado.', library: lib };
+  const bodyKey = sessionStorageKey(id);
+  const before = [bodyKey, LIBRARY_KEY, STORAGE_KEY].map((k) => [k, local.getItem(k)]);
+  const body = loadSessionById(id, local);
+  if (!body && local.getItem(bodyKey)) {
+    return { ok: false, error: 'Corpo do cômodo ilegível.', library: lib };
+  }
+  const now = new Date().toISOString();
+  const nextTitle =
+    patch.title !== undefined
+      ? clampSurveyText(String(patch.title || ''), ROOM_NAME_MAX) || existingEntry.title
+      : existingEntry.title;
+  const nextProfileId =
+    typeof patch.profileId === 'string' && patch.profileId.trim()
+      ? patch.profileId.trim()
+      : existingEntry.profileId;
+  const nextLocationKind =
+    patch.locationKind === 'work' || patch.locationKind === 'room'
+      ? patch.locationKind
+      : existingEntry.locationKind || (body?.locationKind === 'work' ? 'work' : 'room');
+  const nextArchived =
+    typeof patch.archived === 'boolean' ? patch.archived : existingEntry.archived === true;
+
+  const entries = (lib.entries || []).map((e) => {
+    if (e.id !== id) return e;
+    const updated = {
+      ...e,
+      title: nextTitle,
+      profileId: nextProfileId,
+      locationKind: nextLocationKind,
+      updatedAt: now,
+    };
+    if (nextArchived) updated.archived = true;
+    else delete updated.archived;
+    return updated;
+  });
+  let nextActiveId = lib.activeId;
+  if (nextArchived && lib.activeId === id) {
+    nextActiveId = entries.find((e) => e.id !== id && !e.archived)?.id || null;
+  }
+  const nextLib = { ...lib, activeId: nextActiveId, entries };
+  try {
+    let updatedSession = null;
+    if (body) {
+      const nextBody = hydrateSession({
+        ...body,
+        roomName: nextTitle,
+        locationKind: nextLocationKind,
+        roomType: nextProfileId,
+        surveyScope: {
+          ...(body.surveyScope || {}),
+          profileId: nextProfileId,
+        },
+        ...(nextArchived ? { archived: true } : { archived: false }),
+        updatedAt: now,
+      });
+      if (!nextArchived) delete nextBody.archived;
+      const wrote = writeSessionBody(local, bodyKey, nextBody);
+      if (!wrote.ok) throw new Error(wrote.error);
+      updatedSession = wrote.session;
+      if (nextActiveId === id) {
+        const mirror = writeSessionBody(local, STORAGE_KEY, leanMirrorSession(wrote.session));
+        if (!mirror.ok) throw new Error(mirror.error);
+      }
+    }
+    const saved = saveLibrary(nextLib, local);
+    if (!saved.ok) throw new Error(saved.error);
+    if (nextActiveId && nextActiveId !== id) setActiveSessionId(nextActiveId, local);
+    else if (!nextActiveId) local.removeItem(STORAGE_KEY);
+    return { ok: true, library: nextLib, session: updatedSession };
+  } catch (cause) {
+    for (const [k, v] of before) {
+      try {
+        if (v === null) local.removeItem(k);
+        else local.setItem(k, v);
+      } catch {
+        /* ignore */
+      }
+    }
+    return {
+      ok: false,
+      error: cause instanceof Error ? cause.message : 'Falha ao atualizar o cômodo.',
+      library: loadLibrary(local),
+    };
+  }
 }
 
 /**
@@ -1118,7 +1361,7 @@ export function ensureLibraryProject(projectId, projectName, store) {
 }
 
 /**
- * Remove uma obra vazia. Com cômodos ligados, não altera nada.
+ * Remove uma obra vazia. Com cômodos ligados, não altera nada (compatibilidade legada).
  * @param {string} projectId
  * @param {Storage|null} [store]
  * @returns {SessionLibrary}
@@ -1135,6 +1378,93 @@ export function deleteLibraryProject(projectId, store) {
   };
   saveLibrary(next, local);
   return next;
+}
+
+/**
+ * Exclui uma obra atomicamente, removendo também seus cômodos subordinados e
+ * registrando tombstones sincronizáveis (`markSessionDeleted`) para que o Atlas
+ * não recrie registros excluídos. Em caso de falha parcial, reverte integralmente.
+ * @param {string} projectId
+ * @param {Storage|null} [store]
+ */
+export function deleteLibraryProjectCascade(projectId, store) {
+  const local = resolveStore(store);
+  if (!local) {
+    return {
+      ok: false,
+      error: 'localStorage indisponível.',
+      library: loadLibrary(),
+      deletedRoomIds: [],
+    };
+  }
+  const state = checkSessionDeletionState(local);
+  if (!state.ok) {
+    return {
+      ok: false,
+      error: state.error,
+      library: loadLibrary(local),
+      deletedRoomIds: [],
+    };
+  }
+  const pid = String(projectId || '').trim();
+  const lib = loadLibrary(local);
+  if (!pid) {
+    return { ok: false, error: 'Obra inválida.', library: lib, deletedRoomIds: [] };
+  }
+  const targetRooms = (lib.entries || []).filter((e) => e.projectId === pid);
+  const deletedRoomIds = targetRooms.map((e) => e.id);
+  const remainingEntries = (lib.entries || []).filter((e) => e.projectId !== pid);
+  const activeWasDeleted = Boolean(lib.activeId && deletedRoomIds.includes(lib.activeId));
+  const nextActiveId = activeWasDeleted
+    ? remainingEntries.find((e) => !e.archived)?.id || remainingEntries[0]?.id || null
+    : lib.activeId;
+  const nextLib = {
+    ...lib,
+    activeId: nextActiveId,
+    entries: remainingEntries,
+    projects: (lib.projects || []).filter((p) => p.id !== pid),
+  };
+  const keys = [
+    ...deletedRoomIds.map((rid) => sessionStorageKey(rid)),
+    LIBRARY_KEY,
+    STORAGE_KEY,
+    SYNC_DELETED_SESSIONS_KEY,
+    SYNC_PENDING_DELETIONS_KEY,
+  ];
+  const before = keys.map((k) => [k, local.getItem(k)]);
+  try {
+    for (const rid of deletedRoomIds) {
+      if (!markSessionDeleted(rid, local).ok) {
+        throw new Error('Não foi possível registrar a exclusão sincronizável dos cômodos.');
+      }
+    }
+    const saved = saveLibrary(nextLib, local);
+    if (!saved.ok) throw new Error(saved.error);
+    for (const rid of deletedRoomIds) {
+      local.removeItem(sessionStorageKey(rid));
+      if (local.getItem(sessionStorageKey(rid)) !== null) {
+        throw new Error('Falha ao excluir corpo de cômodo subordinado.');
+      }
+    }
+    if (nextActiveId) setActiveSessionId(nextActiveId, local);
+    else local.removeItem(STORAGE_KEY);
+    return { ok: true, library: nextLib, deletedRoomIds };
+  } catch (cause) {
+    for (const [k, v] of before) {
+      try {
+        if (v === null) local.removeItem(k);
+        else local.setItem(k, v);
+      } catch {
+        /* preserve remaining evidence */
+      }
+    }
+    return {
+      ok: false,
+      error: cause instanceof Error ? cause.message : 'Falha ao excluir a obra.',
+      library: loadLibrary(local),
+      deletedRoomIds: [],
+    };
+  }
 }
 
 /**

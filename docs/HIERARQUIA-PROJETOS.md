@@ -1,6 +1,6 @@
 # Obra → Cômodo → Projeto
 
-Implementado em 2026-09-16; revisado em 2026-10-06 para registros e situação de trabalho. A ajuda `?` e este contrato descrevem o fluxo atual.
+Implementado em 2026-09-16; revisado em 2026-10-06 para registros e situação de trabalho e em 2026-11-29 (`v2.1.14`) para navegação hierárquica progressiva, gerenciamento integral de Obras/Cômodos/Projetos, tombstones de projetos (`surveyProjectRemovedIds`), duplicação e transferência rastreável (`movedFrom`). A ajuda `?` e este contrato descrevem o fluxo atual.
 
 ## Entidades e identidade
 
@@ -38,7 +38,7 @@ JSON de sessão/backup, IndexedDB de mídia e split/join Mongo mantêm os identi
 
 Sem forro, com forro sem cortineiro, cortineiro existente e instalação futura são estados distintos; “não conferido” continua visível como pendência. As medidas livres de cortineiro só entram para existente. Dimensões futuras e decisões de montagem ficam nas notas, identificadas como PREVISTO; não são leituras observadas. Fixação/ reforços, energia, comando e acesso exigem conferência no local. O app não calcula capacidade de ancoragem nem dimensiona trilhos/tecido automaticamente.
 
-Um projeto não atravessa sessões de cômodos distintos nesta versão. Use uma coleta `work` para um levantamento geral ou projetos separados por cômodo para detalhe. Não há transferência automática de medidas de cômodos existentes para a coleta geral do imóvel.
+Projetos específicos (`wall`, `niche`, `sink`, `curtain`, `blind`) podem ser duplicados (escopo apenas ou cópia explícita das medições) ou movidos para outro cômodo mediante aviso geométrico, confirmação explícita das medições existentes, cópia dos ativos fotográficos, registro de origem em `movedFrom` e tombstone `surveyProjectRemovedIds` no cômodo de origem. O `Levantamento completo` (`whole`) permanece vinculado ao cômodo que representa sua geometria compartilhada. Use uma coleta `work` para um levantamento geral ou projetos separados por cômodo para detalhe. Não há transferência silenciosa de medidas de cômodos existentes para a coleta geral do imóvel.
 
 A conferência de instalação deve ser registrada nas notas e marcada no controle próprio. Mudar forro ou montagem invalida essa confirmação. A completude dos projetos específicos verifica seus pontos, limites/origem, condição do piso, tipo de visita, foto e referências pendentes, sem exigir paredes ou diagonais do cômodo inteiro. Relatórios permanecem parciais quando faltam referências de projeto.
 

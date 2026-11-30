@@ -97,16 +97,22 @@ describe('UX — navegação, cabeçalho e legibilidade', () => {
         const layout = await page.evaluate(() => ({
           width: window.innerWidth,
           contentWidth: document.documentElement.scrollWidth,
-          passwordHeight: document.getElementById('sync-token').getBoundingClientRect().height,
+          syncBadgeVisible: Boolean(
+            document.getElementById('home-sync-indicator')?.getBoundingClientRect().height
+          ),
           actions: ['btn-open-settings', 'btn-open-help'].map((id) => {
             const rect = document.getElementById(id).getBoundingClientRect();
             return { width: rect.width, height: rect.height };
           }),
         }));
         assert.ok(layout.contentWidth <= layout.width + 1, JSON.stringify(layout));
-        assert.ok(layout.passwordHeight >= 44, 'Campo de sincronização deve ter altura de toque');
+        assert.equal(layout.syncBadgeVisible, true);
         assert.ok(layout.actions.every((rect) => rect.width >= 44 && rect.height >= 44));
         await openSettings(page);
+        const syncTokenHeight = await page.evaluate(
+          () => document.getElementById('sync-token')?.getBoundingClientRect().height || 0
+        );
+        assert.ok(syncTokenHeight >= 44, 'Campo de sincronização deve ter altura de toque');
         await page.check('#cfg-sun-mode');
         const colors = await page.evaluate(() => ({
           brand: window.getComputedStyle(document.getElementById('btn-open-home')).color,

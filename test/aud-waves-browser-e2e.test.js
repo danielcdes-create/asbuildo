@@ -264,17 +264,14 @@ describe('Ondas 1–5 (AUD-06, AUD-10, AUD-11, AUD-17, AUD-24) — fluxos críti
       await page.waitForFunction(() => document.getElementById('help-drawer')?.hidden === true);
       assert.equal(await page.locator('#panel-review').isVisible(), true);
 
-      // Home: filtro #library-status-filter e renomeação do cômodo INATIVO ("Lavabo Entrada")
+      // Home: navegação progressiva Obras -> Cômodos, filtro e renomeação do cômodo INATIVO ("Lavabo Entrada")
       await page.click('#btn-open-home');
       await page.waitForSelector('#panel-home:not(.hidden)');
+      await page.locator('.library-card-nav.library-open-work').first().click();
 
-      await page.selectOption('#library-status-filter', 'review');
+      await page.selectOption('#library-status-filter', 'in_progress');
       assert.equal(await page.locator('#library-list .library-card').count(), 1);
       assert.match(await page.locator('#library-list').innerText(), /Varanda Gourmet/);
-
-      await page.selectOption('#library-status-filter', 'intake');
-      assert.equal(await page.locator('#library-list .library-card').count(), 1);
-      assert.match(await page.locator('#library-list').innerText(), /Lavabo Entrada/);
 
       await page.selectOption('#library-status-filter', 'all');
       assert.equal(await page.locator('#library-list .library-card').count(), 2);
@@ -285,7 +282,7 @@ describe('Ondas 1–5 (AUD-06, AUD-10, AUD-11, AUD-17, AUD-24) — fluxos críti
       await inactiveCard.locator('.library-card-menu-btn').click();
       await inactiveCard.locator('.library-rename').click();
       await page.waitForSelector('dialog.app-modal[open]');
-      await page.locator('dialog.app-modal[open] .app-modal-input').fill('Lavabo Social Novo');
+      await page.locator('dialog.app-modal[open] input[name="title"]').fill('Lavabo Social Novo');
       await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       await page.waitForFunction(() => !document.querySelector('dialog.app-modal[open]'));
 
@@ -293,6 +290,10 @@ describe('Ondas 1–5 (AUD-06, AUD-10, AUD-11, AUD-17, AUD-24) — fluxos críti
         hasText: 'Lavabo Social Novo',
       });
       await renamedCard.locator('.library-open').click();
+      assert.equal((await page.locator('#home-heading').innerText()).trim(), 'Lavabo Social Novo');
+      await page.click('#btn-new-survey-project-here');
+      await page.waitForSelector('dialog.app-modal[open]');
+      await page.click('dialog.app-modal[open] .app-modal-confirm');
       await page.waitForSelector('#panel-intake:not(.hidden)');
       assert.equal(await page.inputValue('#room-name'), 'Lavabo Social Novo');
     } finally {

@@ -702,70 +702,86 @@ const STATIC_STRINGS = {
     'en-US': '{count} environment(s)',
   },
   'library.btn.moveProject': {
-    'pt-BR': 'Mover para projeto…',
-    'en-US': 'Move to project…',
+    'pt-BR': 'Mover para outra obra…',
+    'en-US': 'Move to another property…',
   },
   'library.btn.moveProjectAria': {
-    'pt-BR': 'Mover ambiente para um projeto',
-    'en-US': 'Move environment to a project',
+    'pt-BR': 'Mover cômodo para outra obra',
+    'en-US': 'Move room to another property',
+  },
+  'aria.homeBreadcrumb': {
+    'pt-BR': 'Caminho da hierarquia',
+    'en-US': 'Hierarchy breadcrumb',
+  },
+  'aria.scopeContextSummary': {
+    'pt-BR': 'Contexto do levantamento atual',
+    'en-US': 'Current survey context',
+  },
+  'aria.homeSyncIndicator': {
+    'pt-BR': 'Estado da sincronização',
+    'en-US': 'Sync status',
+  },
+  'settings.syncHeading': {
+    'pt-BR': 'Sincronização (Atlas / Rede)',
+    'en-US': 'Synchronization (Atlas / Network)',
   },
   'library.btn.newProject': {
-    'pt-BR': 'Novo projeto',
-    'en-US': 'New project',
+    'pt-BR': 'Nova obra',
+    'en-US': 'New property',
   },
   'library.btn.renameProject': {
-    'pt-BR': 'Renomear projeto',
-    'en-US': 'Rename project',
+    'pt-BR': 'Renomear obra',
+    'en-US': 'Rename property',
   },
   'library.btn.renameProjectAria': {
-    'pt-BR': 'Renomear projeto {name}',
-    'en-US': 'Rename project {name}',
+    'pt-BR': 'Renomear obra {name}',
+    'en-US': 'Rename property {name}',
   },
   'library.btn.exportProject': {
-    'pt-BR': 'Exportar projeto',
-    'en-US': 'Export project',
+    'pt-BR': 'Exportar obra',
+    'en-US': 'Export property',
   },
   'library.btn.exportProjectAria': {
-    'pt-BR': 'Exportar relatório consolidado do projeto {name}',
-    'en-US': 'Export consolidated report for project {name}',
+    'pt-BR': 'Exportar relatório consolidado da obra {name}',
+    'en-US': 'Export consolidated report for property {name}',
   },
   'library.prompt.newProject': {
-    'pt-BR': 'Nome do novo projeto:',
-    'en-US': 'New project name:',
+    'pt-BR': 'Nome da nova obra:',
+    'en-US': 'New property name:',
   },
   'library.prompt.renameProject': {
-    'pt-BR': 'Novo nome do projeto (atualiza todos os ambientes do projeto):',
-    'en-US': 'New project name (updates all environments in the project):',
+    'pt-BR': 'Novo nome da obra (atualiza todos os cômodos vinculados):',
+    'en-US': 'New property name (updates all linked rooms):',
   },
   'library.prompt.moveProject': {
     'pt-BR':
-      'Mover para qual projeto?\n\nDigite o número da opção:\n{options}\n\n0 = Sem projeto\nN = Novo projeto',
+      'Mover para qual obra?\n\nDigite o número da opção:\n{options}\n\n0 = Avulso (sem obra)\nN = Nova obra',
     'en-US':
-      'Move to which project?\n\nEnter the option number:\n{options}\n\n0 = No project\nN = New project',
+      'Move to which property?\n\nEnter the option number:\n{options}\n\n0 = Ungrouped (no property)\nN = New property',
   },
   'library.msg.movedProject': {
-    'pt-BR': 'Ambiente movido para “{name}”.',
-    'en-US': 'Environment moved to “{name}”.',
+    'pt-BR': 'Cômodo movido para a obra “{name}”.',
+    'en-US': 'Room moved to property “{name}”.',
   },
   'library.msg.clearedProject': {
-    'pt-BR': 'Ambiente removido do projeto (Sem projeto).',
-    'en-US': 'Environment removed from project (No project).',
+    'pt-BR': 'Cômodo movido para Avulsos (sem obra).',
+    'en-US': 'Room moved to Ungrouped (no property).',
   },
   'library.msg.projectRenamed': {
-    'pt-BR': 'Projeto renomeado para “{name}” ({count} ambiente(s)).',
-    'en-US': 'Project renamed to “{name}” ({count} environment(s)).',
+    'pt-BR': 'Obra renomeada para “{name}” ({count} cômodo(s)).',
+    'en-US': 'Property renamed to “{name}” ({count} room(s)).',
   },
   'library.msg.projectExportOk': {
-    'pt-BR': 'Relatório consolidado do projeto “{name}” baixado ({count} ambiente(s)).',
-    'en-US': 'Consolidated project report “{name}” downloaded ({count} environment(s)).',
+    'pt-BR': 'Relatório consolidado da obra “{name}” baixado ({count} cômodo(s)).',
+    'en-US': 'Consolidated property report “{name}” downloaded ({count} room(s)).',
   },
   'library.msg.projectExportFail': {
-    'pt-BR': 'Falha ao exportar o projeto.',
-    'en-US': 'Failed to export the project.',
+    'pt-BR': 'Falha ao exportar a obra.',
+    'en-US': 'Failed to export the property.',
   },
   'library.msg.projectExportEmpty': {
-    'pt-BR': 'Nenhum ambiente legível neste projeto para exportar.',
-    'en-US': 'No readable environments in this project to export.',
+    'pt-BR': 'Nenhum cômodo legível nesta obra para exportar.',
+    'en-US': 'No readable rooms in this property to export.',
   },
   'guide.final.absentTitle': {
     'pt-BR': 'N/A — elemento ausente',

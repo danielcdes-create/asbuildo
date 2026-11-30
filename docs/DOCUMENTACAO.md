@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.13 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.14 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
@@ -763,13 +763,15 @@ js/app/shell/                 — única camada que toca o DOM de verdade (10 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (33 arquivos)
+### 9.4 Camada `js/ui/` — views puras (35 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
 | Módulo | Responsabilidade |
 |--------|-------------------|
-| `appModal.js` | Diálogo acessível unificado (`<dialog class="app-modal">`) substituindo `confirm`/`prompt`/`alert` nativos e integrado ao botão Voltar (`popstate`) |
+| `appModal.js` | Diálogo acessível unificado (`<dialog class="app-modal">`) com `confirmDialog`/`promptDialog`/`alertDialog`/`formDialog` estruturado e integrado ao botão Voltar (`popstate`) |
+| `hierarchyView.js` | Cards, menus contextuais, breadcrumbs, estados vazios e especificações de modais da navegação progressiva `Obra › Cômodo › Projeto de coleta` |
+| `surveyProjectView.js` | Resumo contextual compacto (`#scope-context-summary`) e editor técnico de projeto de coleta em `1 · Escopo` |
 | `intakeView.js` | Render do estágio intake (D-P6) |
 | `guideView.js` | Render do estágio guia de medidas (D-P6) |
 | `reviewView.js` | Render do estágio revisão/export (D-P6) |
@@ -959,7 +961,7 @@ asbuildo/
 │   │   ├── controllers/           #   lógica de app testável sem DOM (5): intake · library · privacyAi · guide · pro
 │   │   └── shell/                 #   DOM (10): domShell + Ui/Handlers + banners/pwa/toast
 │   │
-│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 33 arquivos)
+│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 35 arquivos)
 │   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
 │   │   ├── recoveryView.js · reviewPanels.js · glossary.js
 │   │   ├── infoTips.js            #   ajuda clicável "i"
@@ -1112,6 +1114,19 @@ asbuildo/
 - **Armazenamento nativo, Android 8/9 e assinatura OTA (`AUD-08`, `AUD-09`, `AUD-10`, `AUD-11`).** `NativeLocalStore` inicializa vazio somente em `NotFound`, isola `kv_store.json` corrompido em `.corrupt.<ts>.<uuid>.bak` bloqueando sobrescritas cegas, e a limpeza total remove todo o diretório privado e caches privados (`ota/`, `reports/`, `exports/`) propagando falhas reais. Em Android 8 e 9 (APIs 26–28), exportações sem compartilhamento abrem o seletor SAF (`ACTION_CREATE_DOCUMENT`) e confirmam a gravação persistente. `scripts/build-android.ps1` fixa a impressão digital SHA-256 do certificado público de produção e falha fechado em checkouts sem a chave oficial.
 - **Operação, contingência em disco, empacotamento e Tuya (`AUD-16`..`AUD-21`, `AUD-23`, `AUD-25`, `AUD-26`).** `DiskStore` retorna `503 CATALOG_CORRUPT` preservando `catalog.json` ilegível e executa sonda real de leitura/escrita em `/api/health`. O backend Node (`scripts/dev-server.mjs`) honra `ASBUILDO_ALLOW_DISK_FALLBACK=1` igual ao Rust: sem essa flag, falha antes do bind quando `MONGO_URI` falha; quando ativada em contingência, anuncia `x-asbuildo-disk-fallback: true` e `diskFallbackActive: true` (ao restabelecer o MongoDB, importe os arquivos `.asbuildo-data/sessions/*.json` antes de desligar a flag). O `HEALTHCHECK` do Docker respeita `PORT`, o Tailscale Serve roda em segundo plano com timeout estrito e confirmação de porta, `stage-tauri-dist.mjs` só expurga obsoletos após inventário e cópia 100% concluídos, `build-windows.ps1` valida árvore Git limpa antes e depois do build, `build-vps-package.py` verifica o carimbo `ASBUILDO_BUILD_STAMP` embutido no ELF `musl`, e `_fetch_cloud_keys.py` seleciona a trena por correspondência exata e unívoca de UUID/MAC na lista inteira.
 - Android `arm64-v8a`, `versionCode 20113` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 50. Refatoração da Hierarquia, Gerenciamento de Entidades e UX/UI na v2.1.14 (29/11/2026)
+
+- **Navegação hierárquica progressiva e contexto explícito.** `#panel-home` passa a operar em três níveis dedicados com breadcrumbs e botão Voltar hierárquico (`stepUpHomeHierarchy` integrado ao `popstate` e Voltar do Android): **Tela de Obras** (`#/projects`) → **Tela de Cômodos da Obra** (`#/projects/work/:workId` ou `#/projects/loose`) → **Tela de Projetos de Coleta do Cômodo** (`#/projects/work/:workId/room/:roomId`). Excluir, arquivar ou mover o projeto ativo limpa a seleção sem auto-selecionar silenciosamente outro projeto do cômodo.
+- **Gerenciamento completo em todos os níveis.**
+  - **Obras:** criação de obra vazia sem exigir cômodo simultâneo (`#btn-new-project-only`), renomeação propagada aos corpos salvos, exportação consolidada, arquivamento/restauração e exclusão em cascata atômica com rollback de storage, tombstones sincronizáveis e confirmação proporcional (`X cômodos e Y projetos de coleta`).
+  - **Cômodos:** criação sem projetos iniciais, edição estruturada de nome + tipologia (`profileId`) + abrangência (`locationKind`), movimentação entre obras via modal estruturado (`Mover para outra obra…`, substituindo prompts numéricos), exportação do cômodo, arquivamento/restauração e exclusão com confirmação proporcional.
+  - **Projetos de coleta:** criação via modal dedicado, abertura/continuação/consulta, renomeação, edição de escopo, duplicação explícita distinguindo escopo/configurações vs cópia de medições (`duplicateSurveyProject`), movimentação entre cômodos com aviso geométrico, confirmação explícita quando há medidas, transferência de mídias, proveniência auditável (`movedFrom`) e tombstone na origem (`transferSurveyProjectBetweenRooms`), conclusão/reabertura, arquivamento/restauração, exclusão com tombstone sincronizável (`deleteSurveyProject` + `surveyProjectRemovedIds` respeitado em `mergeSessionBodies` e `reconcileSessionRevision`) e exportação individual.
+- **Eliminação de metadados ambíguos e refatoração de `1 · Escopo` e Sincronização.** Removidas contagens agregadas de pontos (`18 pontos`), `"início"`, `"editado agora"` e ícones de câmera fora do projeto em execução; dentro do projeto aberto, o resumo explicita `X pontos previstos · Y pontos coletados · Z pendentes`, e reduções de escopo com leituras gravadas solicitam confirmação preservando os dados históricos. Em `1 · Escopo`, `#scope-context-summary` apresenta resumo somente leitura (`Obra › Cômodo › Projeto`) com atalhos para `Projetos do cômodo` e `Editar local`. O painel técnico `#sync-lan-panel` foi transferido da Home para `⚙ Ajustes → Sincronização`, mantendo na Home apenas o indicador discreto `#home-sync-indicator`.
+- **Padronização visual, menus contextuais e arquitetura `js/ui/`.** Títulos de projetos renderizados como tipografia pura (sem aparência de caixa/botão), badges com ícone + texto distinguindo seleção (`● Aberto`) de execução (`○ Iniciado`, `◐ Em andamento`, `✓ Concluído`, `▣ Arquivado`), menus `⋯` padronizados (bottom-sheet móvel com alvos ≥ 48 px e popover desktop com auto-flip `.drop-up`) e extração pura para `js/ui/hierarchyView.js` e `js/ui/surveyProjectView.js` (`101 módulos` em `js/domain`, `35 arquivos` em `js/ui`), zero overflow horizontal de `320px` a `1440px`.
+- Android `arm64-v8a`, `versionCode 20114` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

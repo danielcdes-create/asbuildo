@@ -37,6 +37,10 @@ const EN = {
   novo: 'new',
   '— nada é sobrescrito.': '— nothing is overwritten.',
   'Nova obra / projeto': 'New property / project',
+  'Identifica o empreendimento, imóvel ou unidade (ex.: 2304, Casa Silva). A obra pode ser criada vazia e receber cômodos depois.':
+    'Identifies the building, property or unit (e.g. 2304, Silva House). The property can be created empty and receive rooms later.',
+  'Criar obra': 'Create property',
+  'Criar e adicionar cômodo': 'Create and add room',
   'Nome da obra': 'Property name',
   'Nome do cômodo:': 'Room name:',
   'Nome do cômodo': 'Room name',

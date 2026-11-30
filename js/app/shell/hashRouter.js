@@ -19,6 +19,8 @@ import { activeReviewGroup, normalizeReviewGroup } from '../../ui/reviewGroups.j
 /**
  * @typedef {{
  *   view: 'projects'|'settings'|'room',
+ *   homeLevel?: 'works'|'rooms'|'projects',
+ *   workId?: string|null,
  *   roomId?: string,
  *   stage?: 'scope'|'measure'|'review',
  *   stepId?: string|null,
@@ -49,7 +51,37 @@ export function parseAppHash(rawHash) {
     });
 
   if (segs[0] === 'projects') {
-    return { view: 'projects' };
+    if (segs[1] === 'work' && segs[2]) {
+      if (segs[3] === 'room' && segs[4]) {
+        return {
+          view: 'projects',
+          homeLevel: 'projects',
+          workId: segs[2],
+          roomId: segs[4],
+        };
+      }
+      return {
+        view: 'projects',
+        homeLevel: 'rooms',
+        workId: segs[2],
+      };
+    }
+    if (segs[1] === 'loose') {
+      if (segs[2] === 'room' && segs[3]) {
+        return {
+          view: 'projects',
+          homeLevel: 'projects',
+          workId: '',
+          roomId: segs[3],
+        };
+      }
+      return {
+        view: 'projects',
+        homeLevel: 'rooms',
+        workId: '',
+      };
+    }
+    return { view: 'projects', homeLevel: 'works' };
   }
   if (segs[0] === 'settings') {
     return { view: 'settings' };
@@ -88,7 +120,21 @@ export function parseAppHash(rawHash) {
  * @returns {string}
  */
 export function formatAppHash(state) {
-  if (state.view === 'projects') return '#/projects';
+  if (state.view === 'projects') {
+    if (state.homeLevel === 'projects' && state.roomId) {
+      if (state.workId) {
+        return `#/projects/work/${encodeURIComponent(state.workId)}/room/${encodeURIComponent(state.roomId)}`;
+      }
+      return `#/projects/loose/room/${encodeURIComponent(state.roomId)}`;
+    }
+    if (state.homeLevel === 'rooms') {
+      if (state.workId) {
+        return `#/projects/work/${encodeURIComponent(state.workId)}`;
+      }
+      return '#/projects/loose';
+    }
+    return '#/projects';
+  }
   if (state.view === 'settings') return '#/settings';
   const id = encodeURIComponent(state.roomId || 'active');
   if (state.stage === 'measure') {
@@ -112,8 +158,10 @@ export function formatAppHash(state) {
  *   store: import('../store.js').AppStore,
  *   isHomeOpen: () => boolean,
  *   isSettingsOpen: () => boolean,
- *   openHomeView: () => void,
+ *   openHomeView: (nav?: { level?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }) => void,
  *   closeHomeView: () => void,
+ *   getHomeRoute?: () => { level?: 'works'|'rooms'|'projects', homeLevel?: 'works'|'rooms'|'projects', workId?: string|null, roomId?: string|null }|undefined,
+ *   stepUpHomeHierarchy?: () => boolean,
  *   openSettingsPanel: () => void,
  *   closeSettingsPanel: () => void,
  *   onStageTabDom: (target: 'intake'|'guided_measure'|'review') => void,
@@ -137,7 +185,15 @@ export function createHashRouter(deps) {
 
   function computeCurrentRoute() {
     if (deps.isSettingsOpen()) return /** @type {RouteState} */ ({ view: 'settings' });
-    if (deps.isHomeOpen()) return /** @type {RouteState} */ ({ view: 'projects' });
+    if (deps.isHomeOpen()) {
+      const homeNav = deps.getHomeRoute?.() || {};
+      return /** @type {RouteState} */ ({
+        view: 'projects',
+        homeLevel: homeNav.level || homeNav.homeLevel || 'works',
+        workId: homeNav.workId ?? null,
+        roomId: homeNav.roomId || undefined,
+      });
+    }
     const session = deps.getSession();
     const roomId = session?.id || 'active';
     if (session?.stage === 'guided_measure') {
@@ -205,7 +261,11 @@ export function createHashRouter(deps) {
       if (deps.isSettingsOpen()) deps.closeSettingsPanel();
 
       if (route.view === 'projects') {
-        if (!deps.isHomeOpen()) deps.openHomeView();
+        deps.openHomeView({
+          level: route.homeLevel || 'works',
+          workId: route.workId ?? null,
+          roomId: route.roomId || null,
+        });
         return true;
       }
       if (deps.isHomeOpen()) deps.closeHomeView();
@@ -247,7 +307,14 @@ export function createHashRouter(deps) {
   }
 
   window.addEventListener('asbuildo:android-back', (event) => {
-    if (closeOverlayForBack()) event.preventDefault();
+    if (closeOverlayForBack()) {
+      event.preventDefault();
+      return;
+    }
+    if (deps.isHomeOpen() && deps.stepUpHomeHierarchy?.()) {
+      event.preventDefault();
+      syncHashFromState({ replace: true });
+    }
   });
 
   window.addEventListener('popstate', () => {

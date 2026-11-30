@@ -78,10 +78,14 @@ test(
         );
       }
       await page.click('#badge-intake');
-      await page.click('#survey-project-create summary');
-      await page.fill('#survey-project-new-name', 'Projeto adversarial');
-      await page.selectOption('#survey-project-kind', 'curtain');
-      await page.click('#survey-project-add');
+      await page.click('#btn-scope-manage-projects');
+      await page.waitForSelector('#panel-home:not(.hidden)');
+      await page.click('#btn-new-survey-project-here');
+      await page.waitForSelector('dialog.app-modal[open]');
+      await page.selectOption('dialog.app-modal[open] select[name="kind"]', 'curtain');
+      await page.fill('dialog.app-modal[open] input[name="name"]', 'Projeto adversarial');
+      await page.click('dialog.app-modal[open] .app-modal-confirm');
+      await page.waitForSelector('#panel-intake:not(.hidden)');
       await page.fill('#survey-project-notes', 'Anotação antes de recarregar');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await awaitAppReady(page, { auditGlobal: 'audit' });
@@ -98,7 +102,7 @@ test(
       });
       const panel = await page.locator('#survey-project-panel').innerText();
       for (const expected of [
-        'Projects at this location',
+        'Project technical configuration',
         'Open project',
         'Project boundaries, references and decisions',
         'Ceiling lining and curtain recess',
@@ -107,7 +111,9 @@ test(
       ])
         assert.ok(panel.includes(expected), expected);
       assert.ok(!/Forro|cortineiro|Conferir|Objetivo|Criar projeto/.test(panel));
-      await page.locator('.survey-project-open[data-project-id="whole"]').click();
+      await page.click('#btn-scope-manage-projects');
+      await page.locator('.library-open-survey[data-project-id="whole"]').click();
+      await page.click('#btn-scope-edit-context');
       const page2 = await ctx.newPage();
       await page2.goto(url, { waitUntil: 'domcontentloaded' });
       await awaitAppReady(page2, { auditGlobal: 'audit' });

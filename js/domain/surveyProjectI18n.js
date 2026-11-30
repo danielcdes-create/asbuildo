@@ -170,6 +170,28 @@ const en = {
     'Affected points present: record horizontal position (X) and floor-to-center height (Y) for each point (function is recommended; plate width/height are bonus).',
   'Posição horizontal (X) e altura (Y) dos pontos afetados registradas.':
     'Horizontal position (X) and height (Y) of affected points recorded.',
+  'Projetos deste cômodo': 'Projects in this room',
+  '+ Novo projeto neste cômodo': '+ New project in this room',
+  'Projetos do cômodo': 'Room projects',
+  'Editar local': 'Edit location',
+  'Ocultar local': 'Hide location',
+  'Configuração técnica do projeto': 'Project technical configuration',
+  'Nenhum projeto aberto neste cômodo. Selecione um projeto existente para continuar ou crie um novo abaixo.':
+    'No project is currently open in this room. Select an existing project to continue or create a new one below.',
+  'Nenhum projeto de coleta iniciado neste cômodo. Defina o objetivo abaixo para criar o primeiro projeto.':
+    'No survey project has been started in this room. Choose a purpose below to create the first project.',
+  'pontos previstos': 'planned points',
+  'pontos coletados': 'collected points',
+  pendentes: 'pending',
+  Obra: 'Property',
+  Cômodo: 'Room',
+  'Coleta geral': 'General survey',
+  Projeto: 'Project',
+  'Avulso (sem obra)': 'Standalone (no property)',
+  'Sem nome': 'Unnamed',
+  'Nenhum projeto selecionado': 'No project selected',
+  'O levantamento completo guarda a geometria geral deste cômodo. Para gerenciá-lo ou excluí-lo, abra Projetos do cômodo.':
+    'The full survey stores the shared geometry of this room. To manage or delete it, open Room projects.',
 };
 export function surveyProjectText(text, locale) {
   return locale === 'en-US' ? (en[text] ?? text) : text;

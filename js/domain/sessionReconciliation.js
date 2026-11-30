@@ -36,6 +36,8 @@ const PROTECTED_RECONCILE_KEYS = new Set([
   'slopeRemovedIds',
   'ceilingPanels',
   'ceilingPanelRemovedIds',
+  'surveyProjects',
+  'surveyProjectRemovedIds',
   'id',
   'sessionSchemaVersion',
   '__proto__',
@@ -131,6 +133,16 @@ export function reconcileSessionRevision(base, local, remote) {
   ]) {
     if (!panel || !removedPanelSet.has(panel.id) || activePanelSet.has(panel.id)) continue;
     for (const mid of panelMeasureIds(panel)) removedMeasureIds.add(mid);
+  }
+  const removedProjSet = new Set(merged.surveyProjectRemovedIds || []);
+  if (removedProjSet.size > 0) {
+    for (const s of [base, local, remote]) {
+      for (const mid of Object.keys(s?.measures || {})) {
+        for (const remPid of removedProjSet) {
+          if (mid.startsWith(`target_${remPid}::`)) removedMeasureIds.add(mid);
+        }
+      }
+    }
   }
   const expectedPosition = positionReferences(merged.proSequence);
   const inContext = (session) =>

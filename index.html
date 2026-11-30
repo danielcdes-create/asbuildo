@@ -29,7 +29,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.13</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.14</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -306,13 +306,16 @@
          diálogos) ficam FORA: são irmãos do body que o
          lockBackground() precisa marcar como inert. -->
     <main id="app-main">
-      <!-- HOME (Obra › Cômodo) -->
+      <!-- HOME (Obras › Cômodos › Projetos de coleta) -->
       <section id="panel-home" class="card hidden" aria-labelledby="home-heading" hidden>
-        <div class="settings-header">
+        <div class="settings-header home-header-bar">
           <button type="button" id="btn-home-back" class="secondary" data-i18n="chrome.homeBack">
-            ← Voltar ao cômodo
+            ← Voltar
           </button>
-          <h2 id="home-heading" data-i18n="heading.home">Obras e cômodos</h2>
+          <div class="home-heading-group">
+            <p id="home-kicker" class="hierarchy-kicker hidden" hidden></p>
+            <h2 id="home-heading" data-i18n="heading.home">Obras</h2>
+          </div>
           <button
             type="button"
             class="info-tip-btn"
@@ -334,9 +337,16 @@
             situação.</span
           >
         </div>
-        <p id="library-meta" class="help-rule" role="status" style="margin-top: 0.35rem"></p>
-        <div class="session-file-bar home-primary-actions">
-          <button type="button" id="btn-new-project" class="secondary btn-with-icon">
+        <nav
+          id="home-breadcrumb"
+          class="hierarchy-breadcrumb"
+          data-i18n="aria.homeBreadcrumb"
+          data-i18n-attr="aria-label"
+          aria-label="Caminho da hierarquia"
+        ></nav>
+        <p id="library-meta" class="help-rule" role="status" style="margin-top: 0.25rem"></p>
+        <div id="home-primary-actions" class="session-file-bar home-primary-actions">
+          <button type="button" id="btn-new-project" class="btn-with-icon">
             <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="currentColor"
@@ -345,7 +355,7 @@
             </svg>
             <span><span data-system-text="Nova obra">Nova obra</span></span>
           </button>
-          <button type="button" id="btn-new-environment" class="btn-with-icon">
+          <button type="button" id="btn-new-environment" class="secondary btn-with-icon">
             <svg class="ui-icon ui-icon--sm" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z" />
             </svg>
@@ -357,7 +367,7 @@
             type="search"
             id="library-search"
             class="library-search-input"
-            placeholder="Buscar obra ou cômodo…"
+            placeholder="Buscar…"
             data-i18n="aria.librarySearch"
             data-i18n-attr="aria-label"
             aria-label="Buscar obra ou cômodo"
@@ -367,100 +377,31 @@
             class="library-status-select"
             data-i18n="aria.libraryStageFilter"
             data-i18n-attr="aria-label"
-            aria-label="Filtrar por etapa"
+            aria-label="Filtrar listagem"
           >
-            <option value="all" data-system-text="Todas as etapas">Todas as etapas</option>
-            <option value="intake" data-i18n="library.stage.intake">início</option>
-            <option value="guided_measure" data-i18n="library.stage.guide">medindo</option>
-            <option value="review" data-i18n="library.stage.review">revisão</option>
+            <option value="all">Ativos</option>
+            <option value="archived">Incluir arquivados</option>
+            <option value="in_progress">Em andamento</option>
+            <option value="completed">Concluídos</option>
           </select>
         </div>
         <div id="library-list" class="library-list" style="margin-bottom: 0.75rem"></div>
         <div id="home-session-msg" class="alert hidden" role="status"></div>
-
-        <section id="sync-lan-panel" class="sync-lan-panel" aria-labelledby="sync-lan-heading">
-          <div class="heading-with-info">
-            <h3 id="sync-lan-heading" data-i18n="sync.heading">Sync (Atlas)</h3>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-sync-lan"
-              data-i18n="help.syncLan"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Sync"
-            >
-              i
-            </button>
-          </div>
-          <div
-            id="info-sync-lan"
-            class="info-tip-panel help-rule hidden"
-            hidden
-            data-i18n="sync.help"
+        <div
+          id="home-sync-indicator"
+          class="home-sync-indicator"
+          role="status"
+          data-i18n="aria.homeSyncIndicator"
+          data-i18n-attr="aria-label"
+          aria-label="Estado da sincronização"
+        >
+          <span id="home-sync-badge" class="home-sync-badge" data-sync-state="saved"
+            >✓ Salvo neste aparelho</span
           >
-            Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho
-            com o Atlas. Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.
-          </div>
-          <label for="sync-token" data-i18n="sync.tokenLabel">Token de sync</label>
-          <input
-            id="sync-token"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            maxlength="200"
-          />
-          <div class="session-file-bar" style="margin: 0.5rem 0">
-            <button type="button" class="secondary" id="btn-sync-status" data-i18n="sync.statusBtn">
-              Conferir status
-            </button>
-          </div>
-          <p id="sync-status" class="help-rule" role="status"></p>
-          <details class="sync-manual-details">
-            <summary>
-              <span data-system-text="Transferência manual (enviar / puxar)"
-                >Transferência manual (enviar / puxar)</span
-              >
-            </summary>
-            <div class="sync-manual-body">
-              <label for="sync-remote-id" data-i18n="sync.remoteLabel">Ambiente no PC</label>
-              <select id="sync-remote-id">
-                <option value="" data-i18n="sync.remoteEmpty">Conferir status para listar</option>
-              </select>
-              <label
-                class="privacy-consent-label"
-                for="sync-include-photo"
-                style="margin-top: 0.5rem"
-              >
-                <input type="checkbox" id="sync-include-photo" />
-                <span data-i18n="sync.includePhoto">Incluir fotos (até 16 MB)</span>
-              </label>
-              <div class="session-file-bar" style="margin-top: 0.65rem">
-                <button type="button" id="btn-sync-push" data-i18n="sync.push">
-                  Enviar ambiente ativo
-                </button>
-                <button
-                  type="button"
-                  class="secondary"
-                  id="btn-sync-pull-new"
-                  data-i18n="sync.pullNew"
-                >
-                  Puxar como novo
-                </button>
-                <button
-                  type="button"
-                  class="secondary"
-                  id="btn-sync-pull-merge"
-                  data-i18n="sync.pullMerge"
-                >
-                  Puxar e mesclar no ativo
-                </button>
-              </div>
-            </div>
-          </details>
-          <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.13</p>
-        </section>
+          <button type="button" id="btn-home-open-sync-settings" class="secondary btn-compact">
+            Sincronização →
+          </button>
+        </div>
       </section>
 
       <!-- ESCOPO (Levantamento · 1 de 3) -->
@@ -490,6 +431,16 @@
         <div class="scope-primary-col">
         <p class="intake-required-kicker"><span data-system-text="Obrigatório para medir">Obrigatório para medir</span></p>
 
+        <div
+          id="scope-context-summary"
+          class="scope-context-summary hidden"
+          hidden
+          role="region"
+          data-i18n="aria.scopeContextSummary"
+          data-i18n-attr="aria-label"
+          aria-label="Contexto do levantamento atual"
+        ></div>
+
         <section id="scope-level-author" class="scope-level scope-level--author">
           <p id="scope-author" class="scope-author-line">
             <span class="scope-kicker" data-i18n="scope.author.kicker">Responsável</span>
@@ -507,6 +458,7 @@
           </button>
         </section>
 
+        <div id="scope-context-setup" class="scope-context-setup">
         <section id="scope-level-work" class="scope-level">
           <div class="label-with-info">
             <h3 id="scope-work-heading" data-i18n="scope.level.work">Obra</h3>
@@ -680,6 +632,7 @@
             placeholder="Ex.: Cozinha, Salinha, Banheiro social"
             required
           />
+        </div>
         </div>
 
         <fieldset id="survey-project-panel" class="survey-project-panel scope-level"></fieldset>
@@ -3099,7 +3052,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.13</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.14</p>
 
         <section
           id="settings-native-ota"
@@ -3211,7 +3164,96 @@
           <p id="native-ota-status" class="help-rule" role="status"></p>
         </section>
 
-        <h3 data-i18n="settings.measurement">Padrões de medição</h3>
+        <section
+          id="sync-lan-panel"
+          class="sync-lan-panel"
+          aria-labelledby="sync-lan-heading"
+          style="margin-top: 1.25rem"
+        >
+          <div class="heading-with-info">
+            <h3 id="sync-lan-heading" data-i18n="settings.syncHeading">Sincronização (Atlas)</h3>
+            <button
+              type="button"
+              class="info-tip-btn"
+              aria-expanded="false"
+              aria-controls="info-sync-lan"
+              data-i18n="help.syncLan"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Sync"
+            >
+              i
+            </button>
+          </div>
+          <div
+            id="info-sync-lan"
+            class="info-tip-panel help-rule hidden"
+            hidden
+            data-i18n="sync.help"
+          >
+            Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho
+            com o Atlas. Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.
+          </div>
+          <label for="sync-token" data-i18n="sync.tokenLabel">Token de sync</label>
+          <input
+            id="sync-token"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="200"
+          />
+          <div class="session-file-bar" style="margin: 0.5rem 0">
+            <button type="button" class="secondary" id="btn-sync-status" data-i18n="sync.statusBtn">
+              Conferir status
+            </button>
+          </div>
+          <p id="sync-status" class="help-rule" role="status"></p>
+          <details class="sync-manual-details">
+            <summary>
+              <span data-system-text="Transferência manual (enviar / puxar)"
+                >Transferência manual (enviar / puxar)</span
+              >
+            </summary>
+            <div class="sync-manual-body">
+              <label for="sync-remote-id" data-i18n="sync.remoteLabel">Ambiente no PC</label>
+              <select id="sync-remote-id">
+                <option value="" data-i18n="sync.remoteEmpty">Conferir status para listar</option>
+              </select>
+              <label
+                class="privacy-consent-label"
+                for="sync-include-photo"
+                style="margin-top: 0.5rem"
+              >
+                <input type="checkbox" id="sync-include-photo" />
+                <span data-i18n="sync.includePhoto">Incluir fotos (até 16 MB)</span>
+              </label>
+              <div class="session-file-bar" style="margin-top: 0.65rem">
+                <button type="button" id="btn-sync-push" data-i18n="sync.push">
+                  Enviar ambiente ativo
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  id="btn-sync-pull-new"
+                  data-i18n="sync.pullNew"
+                >
+                  Puxar como novo
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  id="btn-sync-pull-merge"
+                  data-i18n="sync.pullMerge"
+                >
+                  Puxar e mesclar no ativo
+                </button>
+              </div>
+            </div>
+          </details>
+          <div id="sync-msg" class="alert hidden" role="status"></div>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.14</p>
+        </section>
+
+        <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
         <div class="heading-with-info">
           <h4 data-i18n="heading.intake.settings">Configurações de medidas (SI / ABNT)</h4>
           <button
@@ -3727,7 +3769,7 @@
       <div class="app-dialog-panel">
         <div class="heading-with-info">
           <h3 id="new-project-heading">
-            <span data-system-text="Nova obra / projeto">Nova obra / projeto</span>
+            <span data-system-text="Nova obra">Nova obra</span>
           </h3>
           <button
             type="button"
@@ -3743,11 +3785,10 @@
         </div>
         <div id="info-new-project" class="info-tip-panel help-rule hidden" hidden>
           <span
-            data-system-text="Nome da obra ou cliente (ex.: Casa Silva, Apt 302). Em seguida você cria o"
-            >Nome da obra ou cliente (ex.: Casa Silva, Apt 302). Em seguida você cria o</span
+            data-system-text="Identifica o empreendimento, imóvel ou unidade (ex.: 2304, Casa Silva). A obra pode ser criada vazia e receber cômodos depois."
+            >Identifica o empreendimento, imóvel ou unidade (ex.: 2304, Casa Silva). A obra pode ser
+            criada vazia e receber cômodos depois.</span
           >
-          <strong><span data-system-text="primeiro cômodo">primeiro cômodo</span></strong
-          >.
         </div>
         <label for="new-project-name"
           ><span data-system-text="Nome da obra">Nome da obra</span></label
@@ -3766,8 +3807,11 @@
           <button type="button" class="secondary" data-new-project-cancel>
             <span data-system-text="Cancelar">Cancelar</span>
           </button>
+          <button type="button" class="secondary" id="btn-new-project-with-room">
+            <span data-system-text="Criar e adicionar cômodo">Criar e adicionar cômodo</span>
+          </button>
           <button type="button" id="btn-new-project-confirm">
-            <span data-system-text="Continuar → cômodo">Continuar → cômodo</span>
+            <span data-system-text="Criar obra">Criar obra</span>
           </button>
         </div>
       </div>
@@ -4037,7 +4081,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.13</footer>
+    <footer class="app-footer">Asbuildo v2.1.14</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

@@ -213,50 +213,48 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         ui.renderIntake();
         return { wallId, blindId, ids, names, description: session.basicDescription };
       });
-      await page.click('#btn-open-home');
-      const card = page.locator('.library-card.active');
-      assert.equal(await card.locator('.library-archive-survey').first().innerText(), 'Archive');
-      assert.equal(await card.locator('.library-restore-survey').innerText(), 'Restore');
-      assert.equal(await card.locator('.library-add-survey').innerText(), '+ New project');
+      await page.click('#btn-open-home-context');
+      await page.waitForSelector('#panel-home:not(.hidden)');
+      await page.selectOption('#library-status-filter', 'archived');
+      assert.equal(
+        (await page.locator('#btn-new-survey-project-here').innerText()).trim(),
+        'New project'
+      );
       assert.match(
-        await card.locator('.library-survey-projects').getAttribute('aria-label'),
+        await page.locator('.library-survey-projects').getAttribute('aria-label'),
         /^Projects at /
       );
-      assert.deepEqual(await card.locator('.library-survey-kind').allTextContents(), [
+      assert.deepEqual(await page.locator('.library-survey-description').allTextContents(), [
         'Wardrobe niche',
         'Wall or section',
         'Under-sink cabinet',
         'Fabric curtain',
         'Window blind',
       ]);
-      assert.equal(
-        await card.locator(`[data-project-id="${fixture.wallId}"].library-open-survey`).innerText(),
-        fixture.names.wall
-      );
-      assert.equal(
-        await card
-          .locator(`[data-project-id="${fixture.blindId}"].library-open-survey`)
-          .innerText(),
-        `${fixture.names.blind} (archived)`
-      );
       for (const [kind, id] of Object.entries(fixture.ids)) {
-        const name = await card
-          .locator(`[data-project-id="${id}"].library-open-survey`)
-          .innerText();
-        assert.equal(name, `${fixture.names[kind]}${kind === 'blind' ? ' (archived)' : ''}`);
+        const row = page.locator(`.library-survey-project[data-project-id="${id}"]`);
+        assert.equal(
+          (await row.locator('.library-survey-title').innerText()).trim(),
+          fixture.names[kind]
+        );
+        if (kind === 'blind') {
+          assert.match(await row.locator('.library-survey-status').innerText(), /Archived/);
+        }
       }
-      assert.equal(await card.locator('.library-open-survey[data-project-id="whole"]').count(), 0);
-      assert.match(await card.locator('.library-card-meta').innerText(), /4 survey projects/);
-      assert.match(await card.locator('.library-card-meta').innerText(), /edited just now/);
-      await card.locator(`[data-project-id="${fixture.wallId}"].library-archive-survey`).click();
+      assert.equal(await page.locator('.library-open-survey[data-project-id="whole"]').count(), 0);
+      assert.match(await page.locator('#library-meta').innerText(), /5 survey projects/);
+      const wallRow = page.locator(`.library-survey-project[data-project-id="${fixture.wallId}"]`);
+      await wallRow.locator('.library-card-menu-btn').click();
+      await wallRow.locator('.library-archive-survey').click();
       const archiveMsg = await page
         .locator('dialog.app-modal[open]')
         .getAttribute('data-modal-message');
       assert.match(archiveMsg, /^Archive “Parede ou trecho”\?/);
       await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
-      await card.locator(`[data-project-id="${fixture.wallId}"].library-restore-survey`).click();
+      await wallRow.locator('.library-card-menu-btn').click();
+      await wallRow.locator('.library-restore-survey').click();
       assert.equal(
-        await card.locator(`[data-project-id="${fixture.wallId}"].library-open-survey`).innerText(),
+        (await wallRow.locator('.library-survey-title').innerText()).trim(),
         fixture.names.wall
       );
       assert.equal(
@@ -273,37 +271,36 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
         description: window.recoveryUi.ctx.store.getState().session.basicDescription,
       }));
       await page.click('#btn-open-home');
+      await page.locator('.library-card-nav.library-open-work').first().click();
       const card = page.locator(`.library-card[data-id="${original.id}"]`);
       await card.locator('.library-card-menu-btn').click();
       await card.locator('.library-move-project').click();
+      await page.waitForSelector('dialog.app-modal[open]');
       assert.match(
-        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
-        /^Move.*project/i
+        await page.locator('dialog.app-modal[open]').innerText(),
+        /Move room to another property/i
       );
-      await page.locator('dialog.app-modal[open] .app-modal-input').fill('N');
-      await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
-      assert.match(
-        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
-        /New project|New property/
-      );
+      await page.selectOption('dialog.app-modal[open] select[name="targetWorkId"]', '__new__');
       await page
-        .locator('dialog.app-modal[open] .app-modal-input')
+        .locator('dialog.app-modal[open] input[name="newWorkName"]')
         .fill('Obra da suíte — não traduzir');
       await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
+      // Sem cômodos avulsos restantes, sobe para Tela de Obras
       assert.equal(
         await page.locator('.library-project-name').innerText(),
         'Obra da suíte — não traduzir'
       );
-      assert.equal(await page.locator('.library-rename-project').innerText(), 'Rename');
-      assert.equal(await page.locator('.library-export-project').innerText(), 'Export');
+      await page.locator('.library-project-group .library-card-menu-btn').click();
+      assert.match(await page.locator('.library-rename-project').innerText(), /Rename property/);
+      assert.match(await page.locator('.library-export-project').innerText(), /Export property/);
+      await page.keyboard.press('Escape');
+      await page.locator('.library-card-nav.library-open-work').first().click();
       await card.locator('.library-card-menu-btn').click();
-      assert.match(await card.locator('.library-del').innerText(), /Delete/);
+      assert.match(await card.locator('.library-del').innerText(), /Delete room/);
       await card.locator('.library-rename').click();
-      assert.equal(
-        await page.locator('dialog.app-modal[open]').getAttribute('data-modal-message'),
-        'Room name:'
-      );
-      await page.locator('dialog.app-modal[open] .app-modal-input').fill('Sala do João');
+      await page.waitForSelector('dialog.app-modal[open]');
+      assert.match(await page.locator('dialog.app-modal[open]').innerText(), /Edit room/);
+      await page.locator('dialog.app-modal[open] input[name="title"]').fill('Sala do João');
       await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
       const final = await page.evaluate(async (id) => {
         const { loadSessionById } = await import('/js/domain/sessionLibrary.js');
@@ -336,17 +333,14 @@ describe('UI-06 e OP03: idiomas, callbacks e limpeza parcial', { timeout: 240000
       });
       await page.click('#btn-open-home');
       await page.click('#btn-new-project');
-      assert.equal(
-        await page.locator('#new-project-heading').innerText(),
-        'New property / project'
-      );
+      assert.equal(await page.locator('#new-project-heading').innerText(), 'New property');
       await page.click('#btn-new-project-confirm');
       assert.match(
         await page.locator('#new-project-error').innerText(),
         /^Enter the property name/
       );
       await page.fill('#new-project-name', 'Casa do João — não traduzir');
-      await page.click('#btn-new-project-confirm');
+      await page.click('#btn-new-project-with-room');
       assert.equal(await page.locator('#new-env-name').getAttribute('placeholder'), 'E.g. Kitchen');
       const dialogText = await page.locator('#new-env-dialog').innerText();
       assert.doesNotMatch(

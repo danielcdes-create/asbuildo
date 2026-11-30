@@ -57,7 +57,7 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         await page.click('#btn-open-home');
         await page.click('#btn-new-project');
         await page.fill('#new-project-name', '2304');
-        await page.click('#btn-new-project-confirm');
+        await page.click('#btn-new-project-with-room');
         await page.waitForSelector('#new-env-dialog:not(.hidden)');
         assert.equal(await page.locator('#new-env-kind').inputValue(), '');
         await page.fill('#new-env-name', 'Suíte');
@@ -70,10 +70,13 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         assert.equal(await page.locator('.survey-project-roster-row').count(), 0);
         assert.equal(await page.locator('#survey-project-objective').count(), 0);
         await page.click('#btn-open-home');
+        await page.locator('.library-card-nav.library-open-work', { hasText: '2304' }).click();
         const card = page.locator(`.library-card[data-id="${roomId}"]`);
         assert.match(await card.locator('.library-card-meta').innerText(), /0 projetos de coleta/);
         assert.equal(await card.locator('.library-open-survey').count(), 0);
-        await card.locator('.library-open').click();
+        await page.click('#btn-home-back');
+        await page.click('#btn-home-back');
+        await page.waitForSelector('#panel-intake:not(.hidden)');
 
         // A general room photo does not silently create the full-survey project.
         await page.setInputFiles('#photo-input', {
@@ -102,21 +105,25 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         assert.equal(first.projects[0].id, firstId);
         assert.equal(first.projects[0].status, 'started');
         assert.equal(first.projects[0].kind, 'wall');
-        assert.equal(
-          await page.locator('.survey-project-roster-row .survey-project-status').innerText(),
-          'Iniciado'
+        assert.match(
+          await page.locator('.survey-project-editor-bar .survey-project-status').innerText(),
+          /Iniciado/
         );
         assert.equal(
           await page.locator('#survey-project-kind-readonly').innerText(),
           'Parede ou trecho'
         );
 
-        await page.locator('#survey-project-create > summary').click();
+        await page.click('#btn-scope-manage-projects');
+        await page.waitForSelector('#panel-home:not(.hidden)');
+        await page.click('#btn-new-survey-project-here');
+        await page.waitForSelector('dialog.app-modal[open]');
         const beforeSecondChoice = await recordState(page);
-        await page.selectOption('#survey-project-kind', 'wall');
+        await page.selectOption('dialog.app-modal[open] select[name="kind"]', 'wall');
         assert.deepEqual(await recordState(page), beforeSecondChoice);
-        await page.fill('#survey-project-new-name', 'Parede da janela');
-        await page.click('#survey-project-add');
+        await page.fill('dialog.app-modal[open] input[name="name"]', 'Parede da janela');
+        await page.click('dialog.app-modal[open] .app-modal-confirm');
+        await page.waitForSelector('#panel-intake:not(.hidden)');
         const second = await recordState(page);
         const secondId = second.activeProjectId;
         assert.notEqual(firstId, secondId);
@@ -126,7 +133,8 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           'Parede da cabeceira'
         );
         assert.equal(second.projects.find((project) => project.id === secondId).status, 'started');
-        await page.locator(`.survey-project-open[data-project-id="${firstId}"]`).click();
+        await page.click('#btn-scope-manage-projects');
+        await page.locator(`.library-open-survey[data-project-id="${firstId}"]`).click();
         const firstMeasureId = await page.evaluate(async () => {
           const { projectSteps } = await import('/js/domain/surveyProjects.js');
           const { ctx, ui } = window.projectRecords;
@@ -159,20 +167,19 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         );
         const evidence = measured.measures[firstMeasureId];
 
-        await page.click('#btn-open-home');
-        assert.match(await card.locator('.library-card-meta').innerText(), /2 projetos de coleta/);
-        const firstRow = card.locator(
-          `.library-survey-project:has(.library-open-survey[data-project-id="${firstId}"])`
-        );
-        const secondRow = card.locator(
-          `.library-survey-project:has(.library-open-survey[data-project-id="${secondId}"])`
-        );
-        assert.equal(await firstRow.locator('.library-survey-status').innerText(), 'Em andamento');
+        await page.click('#btn-open-home-context');
+        assert.match(await page.locator('#library-meta').innerText(), /2 projetos de coleta/);
+        const firstRow = page.locator(`.library-survey-project[data-project-id="${firstId}"]`);
+        const secondRow = page.locator(`.library-survey-project[data-project-id="${secondId}"]`);
+        assert.match(await firstRow.locator('.library-survey-status').innerText(), /Em andamento/);
+        await firstRow.locator('.library-card-menu-btn').click();
         await firstRow.locator('.library-complete-survey').click();
-        assert.equal(await firstRow.locator('.library-survey-status').innerText(), 'Concluído');
-        assert.equal(await secondRow.locator('.library-survey-status').innerText(), 'Iniciado');
+        assert.match(await firstRow.locator('.library-survey-status').innerText(), /Concluído/);
+        assert.match(await secondRow.locator('.library-survey-status').innerText(), /Iniciado/);
+        await firstRow.locator('.library-card-menu-btn').click();
         await firstRow.locator('.library-reopen-survey').click();
-        assert.equal(await firstRow.locator('.library-survey-status').innerText(), 'Em andamento');
+        assert.match(await firstRow.locator('.library-survey-status').innerText(), /Em andamento/);
+        await firstRow.locator('.library-card-menu-btn').click();
         await firstRow.locator('.library-complete-survey').click();
         await secondRow.locator('.library-open-survey').click();
         assert.equal((await recordState(page)).activeProjectId, secondId);
@@ -197,10 +204,9 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           await page.locator('#survey-project-notes').inputValue(),
           'Limite entre janela e pilar.'
         );
-        const activeRoster = page.locator('.survey-project-roster-row.is-active');
-        assert.equal(
-          await activeRoster.locator('.survey-project-status').innerText(),
-          'Em andamento'
+        assert.match(
+          await page.locator('.survey-project-editor-bar .survey-project-status').innerText(),
+          /Em andamento/
         );
         assert.equal(
           await page.locator(`.survey-project-complete[data-project-id="${secondId}"]`).innerText(),
@@ -232,12 +238,13 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           /Não foi possível salvar/
         );
         await failPersistence(page, false);
-        await page.click('#btn-open-home');
+        await page.click('#btn-open-home-context');
         const beforeHomeFailure = await recordState(page, true);
         await failPersistence(page, true);
+        await secondRow.locator('.library-card-menu-btn').click();
         await secondRow.locator('.library-complete-survey').click();
         assert.deepEqual(await recordState(page, true), beforeHomeFailure);
-        assert.equal(await secondRow.locator('.library-survey-status').innerText(), 'Em andamento');
+        assert.match(await secondRow.locator('.library-survey-status').innerText(), /Em andamento/);
         await failPersistence(page, false);
 
         // Failed navigation cannot activate a different project in the same room.
@@ -248,6 +255,7 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         assert.equal(await page.locator('#panel-home').isVisible(), true);
 
         // Failed save of the current room prevents creation and keeps the dialog retryable.
+        await page.click('#btn-home-back');
         await page.click('#btn-new-environment');
         await page.fill('#new-env-name', 'Não deve ser criado');
         assert.equal(await page.locator('#new-env-kind').inputValue(), '');
@@ -279,13 +287,14 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         );
         assert.deepEqual(reopened.measures[firstMeasureId], evidence);
         assert.equal(await page.locator('#survey-project-objective').count(), 0);
-        await page.click('#btn-open-home');
+        await page.click('#btn-open-home-context');
         await firstRow.locator('.library-open-survey').click();
         assert.equal((await recordState(page)).activeProjectId, firstId);
         assert.equal((await recordState(page)).projects.length, 2);
-        await page.click('#btn-open-home');
+        await page.click('#btn-open-home-context');
         const beforeArchive = await recordState(page);
         const completedProject = beforeArchive.projects.find((project) => project.id === firstId);
+        await firstRow.locator('.library-card-menu-btn').click();
         await firstRow.locator('.library-archive-survey').click();
         await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
         const archived = await recordState(page);
@@ -307,12 +316,15 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           archived.projects.some((project) => project.id === 'whole'),
           false
         );
-        assert.match(await card.locator('.library-card-meta').innerText(), /1 projeto de coleta/);
+        assert.match(await page.locator('#library-meta').innerText(), /1 projeto de coleta/);
+        await page.selectOption('#library-status-filter', 'archived');
         assert.equal(
           await firstRow.locator('.library-complete-survey, .library-reopen-survey').count(),
           0
         );
+        await firstRow.locator('.library-card-menu-btn').click();
         await firstRow.locator('.library-restore-survey').click();
+        await page.selectOption('#library-status-filter', 'all');
         const restored = await recordState(page);
         assert.equal(restored.projects.find((project) => project.id === firstId).archived, false);
         assert.equal(
@@ -324,14 +336,13 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           completedProject.completionSignature
         );
         assert.deepEqual(restored.measures, beforeArchive.measures);
-        assert.match(await card.locator('.library-card-meta').innerText(), /2 projetos de coleta/);
+        assert.match(await page.locator('#library-meta').innerText(), /2 projetos de coleta/);
         await firstRow.locator('.library-open-survey').click();
         assert.equal((await recordState(page)).activeProjectId, firstId);
-        await page.click('#btn-open-home');
+        await page.click('#btn-open-home-context');
         await assertNoOverflow(page);
         await assertLifecycleButtons(page);
-        const group = page.locator('.library-project-group', { has: card });
-        await group.screenshot({
+        await page.locator('#library-list').screenshot({
           path: `${ARTIFACTS}/${width === 360 ? 'mobile' : 'desktop'}.png`,
         });
 
@@ -346,21 +357,22 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
           ui.renderLibraryPanel();
         });
         assert.deepEqual(await recordState(page), beforeLanguage);
-        assert.equal(await firstRow.locator('.library-survey-status').innerText(), 'Completed');
-        assert.equal(await secondRow.locator('.library-survey-status').innerText(), 'In progress');
-        assert.match(await card.locator('.library-card-meta').innerText(), /2 survey projects/);
+        assert.match(await firstRow.locator('.library-survey-status').innerText(), /Completed/);
+        assert.match(await secondRow.locator('.library-survey-status').innerText(), /In progress/);
+        assert.match(await page.locator('#library-meta').innerText(), /2 survey projects/);
         assert.equal(
-          await firstRow.locator('.library-open-survey').innerText(),
+          (await firstRow.locator('.library-survey-title').innerText()).trim(),
           'Parede da cabeceira'
         );
         assert.equal(
-          await secondRow.locator('.library-open-survey').innerText(),
+          (await secondRow.locator('.library-survey-title').innerText()).trim(),
           'Parede da janela'
         );
         await assertNoOverflow(page);
         await assertLifecycleButtons(page);
 
         // Open projects across real room identities after saving the requested selection.
+        await page.click('#btn-home-back');
         await page.click('#btn-new-environment');
         await page.fill('#new-env-name', 'Sala');
         await page.selectOption('#new-env-kind', 'wall');
@@ -375,6 +387,8 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         assert.equal(otherRoom.projects[0].name, 'Parede da sala');
         assert.equal(await captureMode(page), 'pro');
         await page.click('#btn-open-home');
+        await page.locator('.library-card-nav.library-open-work', { hasText: '2304' }).click();
+        await page.locator(`.library-card[data-id="${roomId}"] .library-card-nav`).click();
         await secondRow.locator('.library-open-survey').click();
         const firstRoomOpened = await recordState(page);
         assert.equal(firstRoomOpened.id, roomId);
@@ -383,11 +397,9 @@ describe('real project records in the work-room hierarchy', { timeout: 180000 },
         assert.equal(firstRoomOpened.projects.length, 2);
         assert.equal(await captureMode(page), 'pro');
         await page.click('#btn-open-home');
-        await page
-          .locator(
-            `.library-card[data-id="${otherRoom.id}"] .library-open-survey[data-project-id="${otherProjectId}"]`
-          )
-          .click();
+        await page.locator('.library-card-nav.library-open-work', { hasText: '2304' }).click();
+        await page.locator(`.library-card[data-id="${otherRoom.id}"] .library-card-nav`).click();
+        await page.locator(`.library-open-survey[data-project-id="${otherProjectId}"]`).click();
         const otherOpened = await recordState(page);
         assert.equal(otherOpened.id, otherRoom.id);
         assert.equal(otherOpened.activeProjectId, otherProjectId);
