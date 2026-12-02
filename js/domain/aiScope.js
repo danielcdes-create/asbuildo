@@ -162,7 +162,7 @@ export function normalizeScopeAnalysis(raw) {
     const rec = /** @type {Record<string, unknown>} */ (e);
     const rawPresent = rec.present;
     /** @type {boolean|null} */
-    let present = null;
+    let present;
     if (rawPresent === true || rawPresent === 'true') present = true;
     else if (rawPresent === false || rawPresent === 'false') present = false;
     else {

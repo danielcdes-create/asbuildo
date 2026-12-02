@@ -20,7 +20,7 @@ use std::sync::{
 };
 use std::time::Duration;
 use tauri::AppHandle;
-#[cfg(not(test))]
+#[cfg(any(not(test), not(target_os = "windows")))]
 use tauri::Emitter;
 use tokio::sync::{mpsc, oneshot, Mutex};
 use uuid::Uuid;

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Faces de medição: Interno (Int / Lint) vs Externo (Ext / Lext).
  *

@@ -5,6 +5,11 @@ import { checkPrecacheManifest } from './build-pwa.mjs';
 
 export const MANDATORY_STAGE_FILES = ['index.html', 'manifest.webmanifest', 'asbuildo.ico'];
 export const MANDATORY_STAGE_DIRS = ['css', 'js', 'assets'];
+/** Server/Node-only or test-only shims never loaded by the browser ESM graph (`js/app.js`). */
+export const EXCLUDED_STAGE_REL_PATHS = new Set([
+  'js/domain/xaiClient.js',
+  'js/ui/photoAnnotator.js',
+]);
 
 /**
  * Sincroniza `dist-tauri` em 3 fases estritas:
@@ -42,6 +47,7 @@ export async function stageTauriDist(opts = {}) {
         collectDirectory(srcPath);
       } else if (entry.isFile()) {
         const rel = relative(root, srcPath).split('\\').join('/');
+        if (EXCLUDED_STAGE_REL_PATHS.has(rel)) continue;
         const buf = fsImpl.readFileSync(srcPath);
         expected.add(rel);
         inventory.push({ rel, buf });

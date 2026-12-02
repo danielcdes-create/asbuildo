@@ -255,10 +255,13 @@ def build_package(output: Path, *, force: bool = False, root: Path | None = None
     if (root / MUSL_MANIFEST_REL).is_file():
         entries.append(root / MUSL_MANIFEST_REL)
 
+    excluded_rel = {'js/domain/xaiClient.js', 'js/ui/photoAnnotator.js'}
     for d in ('css', 'js', 'assets'):
         for path in (root / d).rglob('*'):
             if path.is_file():
                 if path.suffix in {'.pyc', '.pyo', '.swp'} or '__pycache__' in path.parts:
+                    continue
+                if path.relative_to(root).as_posix() in excluded_rel:
                     continue
                 entries.append(path)
 

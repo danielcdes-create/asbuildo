@@ -49,16 +49,6 @@ export function triAnd(values) {
   return unknown ? 'unknown' : 'true';
 }
 
-/** @returns {'true'|'false'|'unknown'} */
-export function triOr(values) {
-  let unknown = false;
-  for (const value of values || []) {
-    if (value === true || value === 'true') return 'true';
-    if (value !== false && value !== 'false') unknown = true;
-  }
-  return unknown ? 'unknown' : 'false';
-}
-
 export function normalizeIntervention(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const components = [];

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Ilustrações por etapa (SVG em assets/guide).
  *

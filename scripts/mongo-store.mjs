@@ -48,7 +48,7 @@ export async function createMongoStore(opts = {}) {
   async function ensureTransactionalTopology() {
     if (!client?.startSession || topologyVerified) return;
     if (typeof db?.command === 'function') {
-      let hello = null;
+      let hello;
       try {
         hello = await db.command({ hello: 1 });
       } catch {

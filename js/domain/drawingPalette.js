@@ -1,3 +1,4 @@
+// @ts-check
 /** Paleta semântica dos desenhos. Temas mantêm a categoria e ajustam contraste. */
 import { systemText } from './uiSystemText.js';
 export const DRAWING_CATEGORIES = Object.freeze({

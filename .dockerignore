@@ -33,3 +33,5 @@ tmp
 /*.bat
 /*.md
 !assets/**
+js/domain/xaiClient.js
+js/ui/photoAnnotator.js

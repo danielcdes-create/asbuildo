@@ -50,4 +50,4 @@ O contador dos elementos hospedados identifica também a parede (por exemplo, Pa
 
 Preparação e segurança e os requisitos para planejar precedem o percurso. Explicações e resumo do ambiente ficam recolhidos. Submedidas pendentes usam fonte vermelha; os desenhos mantêm a cor semântica de cada categoria e as cotas afastadas do segmento. No Escopo, Itens complementares trata o que fica fora do percurso; o menu avançado de quantidades não aparece.
 
-A atualização da mesma tela mantém a posição. Entrar em outra coleta/tela começa no topo; atalhos explícitos levam ao início da seção. Referências: [mudanças da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md) e [navegação e estado](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
+A atualização da mesma tela mantém a posição. Entrar em outra coleta/tela começa no topo; atalhos explícitos levam ao início da seção. Referências: [contratos operacionais](CONTRATOS-OPERACIONAIS.md) e [manual de arquitetura](DOCUMENTACAO.md).

@@ -1,9 +1,9 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.14 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.16 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
-**Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.20` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
-**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Auditorias datadas descrevem o estado observado na data; não substituem essa matriz. Consistência 20/09: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
+**Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
+**Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
 
 ---
 
@@ -42,7 +42,7 @@ Opcionalmente, no intake, um **pipeline de IA** (Grok Imagine + visão) ajuda a 
 
 ## 2. Fluxo do usuário
 
-Atualização de 16/09/2026: [registro consolidado da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md). Os relatos datados no histórico descrevem a versão da época; as regras deste fluxo, o guia de campo e o **? do app** descrevem o comportamento atual.
+Os relatos datados no histórico (§15) descrevem a versão da época; as regras deste fluxo, [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md), o [GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md) e o **? do app** descrevem o comportamento atual.
 
 ### Organização da coleta e consistência visual
 
@@ -126,7 +126,7 @@ A etapa **2. Medir** opera com `session.guideViewMode: 'pro'` unificado no schem
 
 Hierarquia: **Obra › Cômodo › Projeto**. Cada projeto é um registro de trabalho com nome, objetivo, medidas e situação próprios (**Iniciado**, **Em andamento** e **Concluído**, com ações **Concluir/Reabrir**). Escolher o tipo só prepara a criação; **Criar projeto** inicia um novo registro e **Abrir** retoma um existente. É possível criar apenas o cômodo e iniciar seus projetos depois. [Contrato de hierarquia](HIERARQUIA-PROJETOS.md).
 
-Nos dois modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem a [matriz de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md).
+Nos dois modos, avançar, abrir ou voltar de uma coleta **começa no topo da tela**, sem focar automaticamente um campo nem abrir o teclado. Atalhos explícitos levam ao início da seção escolhida. Salvar, digitar ou atualizar a mesma tela mantém a posição. Biblioteca, ajustes, ajuda, diálogos e editores seguem as regras de navegação em [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
 **Editar, organizar e excluir fotos** vale em qualquer modo. Vetores e ajustes permanecem separados da base. Favorita, capa e exclusão individual dos próximos envios não alteram os pixels. A substituição assistida cria outra identidade e preserva a anterior. Ao excluir um original com croquis, o diálogo decide se os filhos são mantidos ou excluídos; tombstones impedem ressurreição por merge.
 
@@ -136,7 +136,7 @@ Detalhes de implementação relevantes para manutenção futura:
 
 - A identidade de sessão, tela, modo, subvista e etapa controla a entrada no topo. O shell e o guia coordenam foco sem rolagem; não há salto automático para r1, referência ou botão. Diálogos e visualizadores reiniciam também o painel interno ao abrir; a atualização do mesmo conteúdo preserva a posição.
 - Uma leitura **digitada mas não confirmada** (r1/r2/r3 preenchidos, botão "Salvar" não tocado) é **salva automaticamente** antes de qualquer navegação para longe da etapa (Próxima/Anterior/Ir à revisão/Voltar ao início/trocar de modo/voltar à lista) — `autoSaveCurrentMeasureIfNeeded()` em `js/app/shell/guideHandlers.js`. Se a etapa é uma **medida extra** (`custom_1..10`) sem nome preenchido, a navegação é **bloqueada** (fica na etapa, com aviso) em vez de perder a leitura em silêncio. Duas guardas do autosave, ambas de defeitos reais encontrados em 2026-08-05: (1) ele **não regrava** quando o formulário apenas **espelha** o que já está salvo — regravar recalculava o consenso e desfazia um ponto aceito por "Aceitar assim mesmo", devolvendo-o a 'recoleta'; (2) ele **só grava com as 3 leituras preenchidas**; um trio parcial alterado **bloqueia a navegação** e mantém o formulário recuperável. Falha de persistência também impede “Confirmar e avançar”, N/A, aceite de spread, Refazer, voltar ao guia e troca de modo — a UI reverte e pede retry/export. O save **explícito** continua avisando normalmente nos dois casos.
-- Trocar de ambiente invalida o contexto transitório no store e nos controladores, independentemente de passar pelo Escopo. Formulário, voz, fotos, IA, fila e ajustes conferem sua sessão/etapa de origem. Fotos concluídas em segundo plano não restauram a navegação anterior. Ver [auditoria de estados](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md).
+- Trocar de ambiente invalida o contexto transitório no store e nos controladores, independentemente de passar pelo Escopo. Formulário, voz, fotos, IA, fila e ajustes conferem sua sessão/etapa de origem. Fotos concluídas em segundo plano não restauram a navegação anterior. Ver [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 - **Modo Profissional é um caminho de dados paralelo, auto-contido** (`js/domain/proSequence.js`): sua própria lista ordenada (`session.proSequence`), seu próprio motor geométrico (`walkProSequence` — anda o polígono com os ângulos reais, N ilimitado, generaliza `floorPlanLayout.js`'s `walkPolygon`), e um único ponto de funil (`stepsFromProSequence` + `stepsFromSpatialLayout`, consumido por `js/app/sessionHelpers.js`'s `stepsForSession`/`measureStepsForSession`) que faz export/progresso/checklist/auditoria "enxergarem" o modo sem precisar de consciência dele espalhada por esses módulos. Ids `pro_wall_N_*`/`pro_<tipo>_N_*` nunca colidem com o catálogo estático (`wall_N_length` etc.) — namespace deliberadamente separado. Depois de cada comprimento o coach pergunta abertura **nesta parede** e se o próximo trecho vira **à esquerda ou à direita** (não 90°/270° interno). A planta desenha croqui de partida com 0 paredes e o trecho + fantasma do próximo; a elevação da última parede aparece no guia. Extras do perfil (pilar, viga…) nascem colapsados com “Tem X? / Não tem”.
 
 #### Envelope no Profissional (NT-IA-002)
@@ -324,8 +324,8 @@ Perfil **living** liga o módulo por padrão.
 ### Anexos de foto por etapa
 
 No guia, cada etapa pode receber até **6** fotos (croqui no papel, ângulos, detalhe com trena). A **Foto recomendada** fica no **i** de “Fotos desta etapa” e adapta o enquadramento a vãos, pontos, superfícies, acabamentos e pia. A miniatura abre o editor vetorial/cotas ou permite excluir somente o vínculo escolhido. Remover foto/anexo preserva as medidas numéricas.
-Toda mídia persistida usa a mesma política pura (`mediaPolicy.js`): somente data URL
-base64 JPEG/PNG/WebP/GIF, com MIME igual à assinatura mágica e até 750 000 bytes.
+Toda mídia inline persistida em data URL usa a mesma política pura (`mediaPolicy.js`): somente data URL
+base64 JPEG/PNG/WebP/GIF, com MIME igual à assinatura mágica e até 750 000 bytes (enquanto ativos binários de fotos cotadas no IndexedDB / `measurement-assets` / `mediaChunks` suportam até 16 MiB).
 SVG, URL `http(s)`, base64 inválido e MIME falso são descartados. Na hidratação,
 legados inseguros geram o finding `unsafe_attachment_stripped` e o corpo reparado
 é regravado no mesmo slot/ID.
@@ -364,7 +364,7 @@ Antes do primeiro envio de fotos, a UI exige consentimento explícito e persisti
 - `mep` = tomada **ou** interruptor (só se as chaves forem citadas).  
 - **core** permanece ligado.
 
-**Proxy:** `asbuildo-server` (`asbuildo-server/src/routes/ai.rs` + `scripts/dev-server.mjs`) expõe `/api/ai/status|clarify|analyze|pipeline` e `/api/ai/measurement-photo-jobs` (suportando fotos cotadas até 16 MiB).
+**Proxy:** `asbuildo-server` (`asbuildo-server/src/routes/ai.rs` + `scripts/dev-server.mjs`) expõe `/api/ai/status|clarify|analyze|pipeline|diagnostics`, `/api/ai/measurement-photo-jobs` e `/api/ai/measurement-photo-jobs/:id[/result]` (suportando fotos cotadas até 16 MiB e respeitando `XAI_HTTP_TIMEOUT_MS`).
 Por padrão o listener aceita somente **localhost / 127.0.0.1 / ::1**. Com
 **modo LAN** ligado (`ASBUILDO_ALLOW_LAN=1`), estáticos,
 `/api/health`, `/api/session` e **`/api/ai/*`** passam a aceitar peers na
@@ -512,10 +512,10 @@ O PWA trabalha offline com `localStorage` para índice/corpo da sessão e Indexe
 
 | Peça | Detalhe |
 |------|---------|
-| Token | `ASBUILDO_SYNC_TOKEN` ≥ 16 no `.env` do PC; o tablet/celular cola **uma vez** em **Home → Sync (Atlas)** (`localStorage` `asbuildo_sync_token_v1`; migra `sessionStorage` legado) |
-| Disco / Atlas | Sem `MONGO_URI`: `.asbuildo-data/` no PC. Com URI: database **`asbuildo`** no Atlas (coleções `projects` / `sessions` / `media` / `snapshots`). Fotos fora do body (limite 16 MB). [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) |
-| Rotas | `GET /api/sync/status\|library\|snapshots\|catalog`, `GET/PUT/DELETE /api/sync/sessions/:id`, `PUT/DELETE /api/sync/snapshots/:id`, `PUT /api/sync/catalog` — Bearer ou `X-Asbuildo-Sync-Token` |
-| Fotos | Push automático de medidas sem bytes (`keepPhotoMeta` — ids ficam, JPEG não). Anotar/excluir (qualquer modo) sobe ou apaga a mídia na hora. Checkbox da Home para forçar envio com foto (cap 8 MB / 16 MB) |
+| Autenticação | Na URL HTTPS via Tailscale Serve (`Tailscale-User-Login` verificado pelo `tailscaled`), a autenticação é automática; em LAN tradicional ou nos apps nativos, usa `ASBUILDO_SYNC_TOKEN` ≥ 16 informado uma vez em **⚙ Ajustes → Sincronização** (`localStorage` `asbuildo_sync_token_v1`; migra `sessionStorage` legado) |
+| Disco / Atlas | Sem `MONGO_URI`: `.asbuildo-data/` no servidor. Com URI: database **`asbuildo`** no Atlas (nove coleções DDL v7, incluindo `projects` / `sessions` / `media` / `mediaChunks` / `snapshots`). Fotos fora do body (limite 16 MiB). [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md) |
+| Rotas | `GET /api/sync/status\|library\|snapshots\|catalog\|tuya-ble-credentials`, `GET/PUT/DELETE /api/sync/sessions/:id`, `GET/PUT /api/sync/sessions/:id/measurement-assets/:assetId`, `PUT/DELETE /api/sync/snapshots/:id`, `PUT /api/sync/catalog` — sessão Tailscale verificada, Bearer ou `X-Asbuildo-Sync-Token` |
+| Fotos | Push automático de medidas sem bytes (`keepPhotoMeta` — ids ficam, JPEG não). Anotar/excluir/croqui Imagine sobe ou apaga a mídia correspondente. Opção em **⚙ Ajustes → Sincronização** para forçar envio com foto (cap 8 MB / 16 MiB) |
 | Auto | `syncOnlineNow`: ao gravar (1,5 s), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano. Sobe/baixa cômodos, snapshots da Central e perfis custom. **Excluir cômodo** no aparelho apaga também no Atlas (`DELETE`); lápide local impede o pull de ressuscitar. Anotar/excluir foto sobe ou apaga no Atlas (`includePhoto: true`). |
 | Merge | `mergeImportedSession` / `mergeSessionBodies` (mesmo critério do import de arquivo) — só no botão Puxar e mesclar |
 | LAN | Token sozinho abre estáticos + `/api/sync/*` em `0.0.0.0`. `/api/ai/*` só na LAN se `ASBUILDO_ALLOW_LAN=1` |
@@ -593,10 +593,10 @@ Refs. citadas no app: SI/Inmetro; ABNT NBR 6492:2021; NBR 17068 / ISO 129; NBR 9
 O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por grep, sem exceção hoje** (zero import na direção proibida):
 
 ```
-        index.html  →  js/app.js   (composition root, ~44 linhas)
+        index.html  →  js/app.js   (composition root, ~96 linhas)
                              │
                              ├──▶ js/app/store.js               (estado)
-                             ├──▶ js/app/adapters/*              (storage / rede / arquivo)
+                             ├──▶ js/app/adapters/*              (storage / rede / arquivo / BLE / Tauri)
                              ├──▶ js/app/controllers/*           (lógica de app testável, sem DOM)
                              ├──▶ js/app/shell/*                 (só aqui o DOM é tocado de verdade)
                              │        │
@@ -613,7 +613,7 @@ O código-fonte (`js/`) tem três camadas. A regra é simples e **verificada por
 | `js/ui/` | `js/domain/` | `js/app/` | Funções de render "puras" — recebem um objeto `ctx` (elementos DOM + estado + callbacks) e devolvem o que mudou; não leem `localStorage`/`fetch` diretamente. |
 | `js/app/` | `js/domain/` **e** `js/ui/` | — (é o topo) | *Composition root*: o único lugar que instancia adapters de I/O real, monta o `AppContext`, decide o que vai na tela e liga eventos do DOM. |
 
-**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 97 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
+**Por que essa separação:** o domínio (a parte que decide "3 leituras viram um as-built", "esse perímetro fecha", "esse módulo liga com esse perfil") não precisa de browser nenhum para ser testado — por isso 101 arquivos de `js/domain/` rodam inteiros sob `node:test` sem jsdom, sem mock de DOM, em milissegundos. A contagem viva também sai em `npm run review` (`readdir` de `js/domain/`). Cada camada acima só entra quando o passo anterior exige DOM/rede/storage de verdade. Essa é também a razão histórica do achado de arquitetura "inversão domain→ui" (D-A1, já corrigido — `js/ui/i18n.js` morava fora do lugar e o domain importava dele): a regra da tabela acima é o que se está protegendo.
 
 ### 9.2 Camada `js/domain/` — módulos agrupados por assunto
 
@@ -707,7 +707,7 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 | `aiConfig.js` | Modelos/schema pinados (D-AI1), allowlist de baseURL |
 | `aiPrompts.js` | Prompts de Imagine (croqui B&W) e de análise multi-visão |
 | `aiScope.js` | Merge evidence-based do JSON de análise em `modules`/`quantities` |
-| `xaiClient.js` | Cliente HTTP puro (fetch injetável) para os 3 endpoints xAI usados |
+| `xaiClient.js` | Cliente HTTP puro (fetch injetável) consumido pelo backend Node de paridade (`scripts/dev-server.mjs`); excluído do precache PWA e dos pacotes de produção Tauri/Docker |
 
 #### Internacionalização (2 arquivos)
 
@@ -731,34 +731,26 @@ Um "god module" de 52 exports (`session.js`) foi dividido em 2026-07-26 em 5 mó
 Único lugar que instancia I/O real (storage, fetch, DOM). Estrutura interna, do mais abstrato ao mais concreto:
 
 ```
-js/app.js                     — ~44 linhas: cria o AppContext, cria o DomShell, chama wire(). Só isso.
+js/app.js                     — ~96 linhas: cria o AppContext, cria o DomShell, chama wire() e bootstrap().
 js/app/createAppContext.js    — monta store + adapters + controllers num objeto único (AppContext)
 js/app/store.js               — estado mínimo: { session, library, stepIndex, flags de IA/UI }; get/set/subscribe
 js/app/sessionHelpers.js      — glue puro (sem DOM) entre domain e os controllers: ensureScope, ensureSettings…
-js/app/adapters/              — fronteira de I/O real (5 arquivos)
-  ├── storageAdapter.js         localStorage / biblioteca
-  ├── networkAdapter.js         fetch proxy IA / sessão / D-S5 `/api/sync/*`
-  ├── fileAdapter.js            import/export de arquivo de sessão
-  ├── customProfilesAdapter.js  perfis custom em localStorage
-  └── laserAdapter.js           Web Bluetooth (único dono de `navigator.bluetooth`)
-js/app/controllers/           — lógica de aplicação testável SEM DOM (5 arquivos)
-  ├── intakeDraftController.js  rascunho do intake (debounce + dirty fields)
-  ├── libraryController.js      biblioteca, import/export, recovery, D-S5 push/pull
-  ├── privacyAiController.js    privacidade + pipeline IA
-  ├── guideMeasuresController.js navegação e gravação de medidas no guia
-  └── proSequenceController.js  fila de criação do Modo Profissional
-js/app/shell/                 — única camada que toca o DOM de verdade (10 arquivos)
-  ├── domShell.js                orquestrador fino: monta um objeto `api` incrementalmente
-  │                               (Object.assign dos 6 módulos abaixo) e liga todos os listeners em wire()
+js/app/adapters/              — fronteira de I/O real (10 arquivos: storage, IndexedDB mídia, rede, arquivo, perfis, trena BLE, ponte nativa Tauri, APK OTA…)
+js/app/controllers/           — lógica de aplicação testável SEM DOM (12 arquivos: intake, library, privacyAi, guideMeasures, proSequence, measurementPhotos, laser…)
+js/app/shell/                 — única camada que toca o DOM de verdade (13 arquivos)
+  ├── domShell.js                orquestrador fino: monta um objeto `api` incrementalmente e liga listeners em wire()
+  ├── router.js                  Hash Router bidirecional (`#/projects`, `#/settings`, `#/room/:id/...`)
   ├── scopeControls.js           controles de escopo (perfil/módulos/quantidades/croqui)
-  ├── photoGalleries.js          galerias (wide/clarified/anexos) + Anotar/Excluir (qualquer modo) + persistAndSyncPhotos
-  ├── libraryUi.js                biblioteca, recuperação (+ modo revisita: comparar snapshot × atual), import/export, multi-aba (DOM)
-  ├── reviewUi.js                 revisão: checklist, auditoria, export (+ relatório PDF ilustrado, assinatura), inclinações
-  ├── guideHandlers.js            guia: render de etapa + handlers de gravação/navegação
-  ├── aiHandlers.js                pipeline IA: consentimento, disparo, aplicar sugestão
-  ├── banners.js                   banners e mensagens de storage
-  ├── pwa.js                       registro de service worker / aviso de atualização
-  └── toast.js                     toasts curtos (perfil inerte no Pro, etc.)
+  ├── surveyProjectUi.js         gestão e seleção de projetos de coleta por cômodo
+  ├── photoGalleries.js          galerias (wide/clarified/anexos) + overlay vetorial + persistAndSyncPhotos
+  ├── measurementPhotoUi.js      fotos cotadas de etapa + editor vetorial + jobs Imagine
+  ├── libraryUi.js               hierarquia Obras › Cômodos › Projetos, recuperação, revisita, import/export, Sync
+  ├── reviewUi.js                revisão: conferência, desenhos, tabela nominal/Δ, export ZIP/PDF/CSV/DXF
+  ├── guideHandlers.js           guia: render de etapa + handlers de gravação/navegação
+  ├── aiHandlers.js              pipeline IA: consentimento, disparo, aplicar sugestão
+  ├── banners.js                 banners e mensagens de storage
+  ├── pwa.js                     registro de service worker / trava atômica de atualização multi-aba
+  └── toast.js                   toasts curtos (perfil inerte no Pro, etc.)
 ```
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
@@ -785,7 +777,7 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `signaturePad.js` | Captura de assinatura informal via `<canvas>`/pointer events (`createSignaturePad`) — efêmera, nunca persiste na sessão |
 | `photoOverlayEditor.js` / `photoOverlay.js` | Editor atual de fotos amplas/croquis: vetores, calibração, comparação, ajustes, gestão e reset persistente sem alterar o original |
 | `measurementPhotoEditor.js` / `photoDimensions.js` | Fotos de etapa no IndexedDB e cotas vinculadas às medidas; posicionamento independente por fundo |
-| `photoAnnotator.js` | Anotador raster anterior mantido para compatibilidade interna; as galerias atuais abrem o editor de overlay |
+| `photoAnnotator.js` | Utilitário legado de anotação raster mantido apenas para suíte histórica de testes; fora do precache PWA e dos pacotes Tauri/Docker (as galerias usam `photoOverlayEditor.js`) |
 | `freeGuideView.js` | Lista do Modo Livre (`renderFreeGuideList`): todas as medidas ativas por seção + card fixo de Segurança/Preparação + rodapé "+ Adicionar elemento" (F1.b) |
 
 ### 9.5 Estágios e fluxo de eventos
@@ -803,22 +795,22 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `npm test` | Suite `node:test` — domínio + integração + E2E Playwright (concorrência 4). Contagem viva de `*.test.js`: o próprio comando. |
 | `npm run coverage` | Gate c8 em `js/domain` (agregado lines≥85% branches≥65% functions≥80%, **e** floor por arquivo 50/35/40). Orçamento 30 min; falha de teste, timeout e resumo ausente não viram `NaN`. Snapshot 19/09/2026: lines 93,36% / branches 79,42% / functions 97,42% |
 | `npm run lint` | ESLint em `js/`, `scripts/` e `test/` (`max-warnings 0`) |
-| `npm run typecheck` | `tsc --noEmit` sobre `jsconfig.json` + todos os 57 arquivos com `// @ts-check` em modo estrito (`jsconfig.check.json`) |
+| `npm run typecheck` | `tsc --noEmit` sobre todos os 111 arquivos com `// @ts-check` (`js/` + `sw.js`) em modo estrito (`jsconfig.check.json`) |
 | `npm run audit` | `scripts/mega-audit.mjs` — auditoria de consistência (catálogo, faces, IDs) |
 | `npm run review` | `scripts/final-review.mjs` — revisão estrutural (wiring, HTML, contagem de módulos) |
 | `npm run probe` | `scripts/exhaustive-probe.mjs` — integridade pós-mudança (domain + wiring + PWA) |
 | `npm run pwa:check` | Confere se `sw-precache.js` está sincronizado com o grafo ESM real (`scripts/build-pwa.mjs --check` e `asbuildo-server --build-pwa --check`) |
 
-Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam o próprio código-fonte** (ex.: `mega-audit`/`final-review`/`exhaustive-probe` fazem `readdirSync('js/domain')` e comparam contra expectativas, então a contagem de módulos deste documento e a delas nunca diverge por muito tempo sem um teste quebrar). Relatórios de auditoria externa datados foram removidos do tree (só histórico git); a fila aberta está em [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md); o arquivo das fases fechadas é [PLANO-VIGENTE.md](./PLANO-VIGENTE.md); dívidas riscadas em [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md).
+Essas ferramentas foram escritas pelo mesmo autor do produto e **auto-verificam o próprio código-fonte** (ex.: `mega-audit`/`final-review`/`exhaustive-probe` fazem `readdirSync('js/domain')` e comparam contra expectativas, então a contagem de módulos deste documento e a delas nunca diverge por muito tempo sem um teste quebrar). Relatórios pontuais de auditorias intermediárias já incorporadas ao código foram removidos da árvore ativa (preservados no histórico Git); a matriz normativa viva está em [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
-### 9.7 Servidor local, CI e PWA
+### 9.7 Servidor local, CI, OTA e PWA
 
 | Item | Detalhe |
 |------|---------|
-| `npm start` | Compila e inicia `asbuildo-server` em Rust em `:5173`; `GET /api/health` assinado (OPS-01 + prontidão do store); Tailscale Serve; D-S5 `/api/sync/*` se `ASBUILDO_SYNC_TOKEN` (MongoDB `asbuildo` com fail-fast se `MONGO_URI`, senão `.asbuildo-data/`) |
-| `npm run mongo:ensure` | Cria db `asbuildo` + coleções/índices/validadores DDL v7 no Atlas |
-| `asbuildo-server --health-check` / `node scripts/check-health.mjs [port]` | Valida health local (usado por `Dockerfile` e `start-asbuildo.bat`) |
-| **CI** | `.github/workflows/ci.yml` — workspace Rust (`asbuildo-core` + `asbuildo-server`), workspace Tauri (`src-tauri`), smoke Node **20.19** e suite completa Node **22** |
+| `npm start` | Compila e inicia `asbuildo-server` em Rust em `:5173`; `GET /api/health` assinado (OPS-01 + prontidão do store); Tailscale Serve; D-S5 `/api/sync/*` (MongoDB `asbuildo` com fail-fast se `MONGO_URI`, senão `.asbuildo-data/`); distribuição OTA verificada por SHA-256 (`/api/apk/info`, `/api/v1/apk/info`, `/apk`, `/api/exe/info`, `/exe`) |
+| Flags CLI do `asbuildo-server` | `--health-check [port] [host]`, `--ensure-mongo`, `--audit-mongo [--output <json>]`, `--build-pwa [--check]`, `--print-build-stamp` |
+| `npm run mongo:ensure` | Cria db `asbuildo` + coleções/índices/validadores DDL v7 no Atlas (paridade 1:1 com `--ensure-mongo`) |
+| **CI** | `.github/workflows/ci.yml` — workspace Rust (`asbuildo-core` + `asbuildo-server`), workspace Tauri (`src-tauri`), smoke Node **20.19**, suíte completa Node **22** (8 shards Playwright) e `release-gate` Docker/VPS |
 | **PWA** | `manifest.webmanifest` + `sw.js` + `sw-precache.js` gerado (`scripts/build-pwa.mjs` / `asbuildo-server --build-pwa`, grafo ESM real + assets de campo, cache por hash, atualização confirmada pelo usuário; `/api/*`, `/apk` e `/exe` sempre bypassam o cache) |
 
 ### 9.8 Como iniciar
@@ -832,7 +824,7 @@ npm start
 Windows: `start-asbuildo.bat` (abre o executável nativo `asbuildo-windows-x64.exe` quando disponível, ou conecta o túnel SSH `scripts/proxy_to_vps.py` / inicia `asbuildo-server` local com `--local`).  
 **Não** use `file://` para desenvolvimento — módulos ES podem ser bloqueados.
 
-Sync (D-S5): `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16). Token colado **uma vez** (Home → **Sync (Atlas)**). Com o PC no ar o PWA sobe/baixa sozinho. Persistência: `MONGO_URI` + `npm run mongo:ensure` (db `asbuildo`) ou pasta `.asbuildo-data/`. Ritual: [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md). Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
+Sync (D-S5): automático via Tailscale Serve (`Tailscale-User-Login`) ou com `ASBUILDO_SYNC_TOKEN` no `.env` (≥ 16) informado uma vez em **⚙ Ajustes → Sincronização**. Persistência: `MONGO_URI` + `npm run mongo:ensure` (db `asbuildo`) ou pasta `.asbuildo-data/`. Ritual: [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md). Detalhe: [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 
 ---
 
@@ -898,32 +890,30 @@ npm run pwa:check && npm test && npm run lint && npm run typecheck && npm run au
 
 ---
 
-## 12. Dívidas residuais (backlog consciente)
+## 12. Contratos fechados e escopo deliberado
 
-A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)** (seção **Pendências abertas** no topo).
+A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md)**.
 
-### Pendências abertas (atualizado 2026-09-02)
+### Entregas estruturais consolidadas
 
-**Plano aberto:** [PLANO-PENDENCIAS.md](./PLANO-PENDENCIAS.md) (fila de código só NT-MEDIA). **M02, M03 e M04 fechados** em 03/10/2026: corpo, projeção, largura externa e espessura de arremate publicam o máximo observado ao lado do mínimo legado; cadeia de paredes partida não assume junta na origem. Convergência 23/09 **K01–K04 feita**: largura fora do vão ou no teto só com os dois recolhimentos finitos; ocupação mostra o máximo ao lado do mínimo legado; `insufficient_data` da diagonal pede confirmação; frase do residual e nove coleções Mongo. Itens 1–12 da avaliação dimensional não se riscam. Bloco posterior da nota dimensional **feito 22/09/2026**: plano da grade ao lado do pico a pico cru, grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo. Arquivo das fases fechadas: [PLANO-VIGENTE.md](./PLANO-VIGENTE.md) (§5 coleta/UX **feito 2026-09-05**; P1–P3 históricos fechados).
+**M02, M03 e M04 fechados**: corpo, projeção, largura externa e espessura de arremate publicam o máximo observado ao lado do mínimo legado; cadeia de paredes partida não assume junta na origem. **K01–K04 fechados**: largura fora do vão ou no teto só com os dois recolhimentos finitos; ocupação mostra o máximo ao lado do mínimo legado; `insufficient_data` da diagonal pede confirmação; frase do residual e nove coleções Mongo DDL 7. **Bloco dimensional complementar consolidado**: plano da grade ao lado do pico a pico cru (`fitReferencePlane`), grau A–D só com modelo nomeado, área de giro de 90° da folha e mínimo/máximo dos cantos medidos do rebaixo.
 
-| Item | Prioridade |
-|------|------------|
-| ~~**D-S5** — Backend / sync multi-dispositivo~~ | **Feito 2026-08-31**; Atlas + auto-sync 2026-09-02 — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). Token + Mongo `asbuildo` + Home → **Sync (Atlas)**. Anotar/Excluir (qualquer modo) persiste/prune `media`. **Modo LAN simples** (`ASBUILDO_ALLOW_LAN=1`) continua separado (§7) |
-| ~~Higiene: commit da entrega de perfis (11 perfis / 26 tipos)~~ | **Feito 2026-08-07** — ver [PLANO-VIGENTE §1](./PLANO-VIGENTE.md) |
-| ~~Split adicional de `domShell.js`~~ | **Feito** |
-| ~~Validação leitor de tela / móvel (gates)~~ | **Feito** — checklist humano opcional: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
-
-**P1/P2 históricos:** todos feitos. **Removido do backlog:** D-G4 (FF/FL ASTM).
+| Item | Situação |
+|------|----------|
+| **D-S5** — Backend / sync multi-dispositivo | **Consolidado** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). `asbuildo-server` Rust + Atlas `asbuildo` DDL 7 ACID + Tailscale Serve / **⚙ Ajustes → Sincronização** |
+| **Aplicativos Nativos Tauri v2** | **Consolidado** — Windows `.exe` (WinRT BLE nativo) e Android `.apk` (`BluetoothGatt` BLE nativo, Full Screen imersivo, OTA SHA-256) |
+| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `35 arquivos` em `js/ui/`, `111 arquivos` `@ts-check` |
+| **Validação leitor de tela / móvel (gates)** | **Consolidado** — checklist humano complementar: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
 
 ### Explicitamente fora de escopo (não planejar como bug)
 
-- **Cotas as-built (mm) geradas só por visão/IA** (sem 3 leituras)  
-- Bluetooth da Mileseey **fora do Chrome / sem HTTPS** (no PWA o botão 📡 Trena já mede no Chrome do PC e no WebAPK do celular via `https://….ts.net`; ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md))
-- PDF/planta em escala certificada  
+- **Cotas as-built (mm) geradas só por visão/IA** (sem 3 leituras reais)  
+- Bluetooth Web em navegadores sem Web Bluetooth / sem HTTPS (nos apps nativos Tauri v2 Windows `.exe` e Android `.apk` o BLE opera nativamente sem navegador; no PWA opera em Chrome/Edge via `localhost` ou `https://….ts.net`; ver [tools/tuya-recon/README.md](../tools/tuya-recon/README.md))
+- PDF/planta em escala certificada ou CAD/IFC editável  
 - Certificação ABNT formal do software  
-- Multi-usuário realtime / contas em nuvem  
+- Multi-usuário realtime (CRDT) / contas em nuvem / Tailscale Funnel  
 
-> **IA de escopo** (Imagine + sugestão de módulos) **está no produto** (opcional).  
+> **IA de escopo** (Imagine + sugestão de módulos) e **síntese executiva assistida** (`/api/ai/diagnostics`) **estão no produto** (opcionais).  
 > Não confundir com “medir sem trena”.
 
 ---
@@ -944,90 +934,59 @@ A lista canônica e atualizada está em **[DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESID
 
 ```
 asbuildo/
-├── index.html                     # HTML único da SPA (3 painéis: intake/guia/revisão)
-├── css/styles.css                 # Tema único (escuro), sem framework CSS
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.16 (asbuildo-core + asbuildo-server)
+├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
+├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
+├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
+├── Dockerfile / docker-compose.yml# Container alpine:3.21 estático musl (network_mode: host, 127.0.0.1:5173)
+├── index.html                     # HTML único da SPA / Shell nativo (Home/Escopo/Medir/Revisão/Ajustes)
+├── css/styles.css                 # Folha de estilo responsiva (Dark + Modo Sol WCAG AA/AAA)
 ├── manifest.webmanifest           # PWA: nome, ícones, display
-├── sw.js                          # Service worker (registra/versiona o cache)
-├── sw-precache.js                 # [gerado] npm run pwa:build — lista de assets por hash
+├── sw.js                          # Service worker (trava atômica multi-aba e cache versionado)
+├── sw-precache.js                 # [gerado] npm run pwa:build — lista de assets verificados por SHA-256
 │
 ├── js/
-│   ├── app.js                     # Composition root — curto; cria AppContext + DomShell, chama wire()
-│   │
+│   ├── app.js                     # Composition root (~96 linhas) — cria AppContext + DomShell, chama wire()
 │   ├── app/                       # Camada app — único lugar que toca storage/fetch/DOM real (§9.3)
-│   │   ├── createAppContext.js    #   monta store + adapters + controllers num objeto único
-│   │   ├── store.js               #   estado mínimo (session/library/stepIndex/flags)
-│   │   ├── sessionHelpers.js      #   glue puro entre domain e controllers (sem DOM)
-│   │   ├── adapters/              #   fronteira de I/O: storage · rede · arquivo · perfis · trena BLE
-│   │   ├── controllers/           #   lógica de app testável sem DOM (5): intake · library · privacyAi · guide · pro
-│   │   └── shell/                 #   DOM (10): domShell + Ui/Handlers + banners/pwa/toast
-│   │
-│   ├── ui/                        # Camada ui — views puras, recebem ctx, nunca tocam storage/fetch (§9.4, 35 arquivos)
-│   │   ├── intakeView.js · guideView.js · reviewView.js    # uma view por estágio (D-P6)
-│   │   ├── recoveryView.js · reviewPanels.js · glossary.js
-│   │   ├── infoTips.js            #   ajuda clicável "i"
-│   │   ├── lightboxController.js · lightboxView.js         # lightbox acessível (A11Y)
-│   │   ├── photoThumbs.js         #   miniaturas seguras (DOM API, nunca string HTML)
-│   │   ├── signaturePad.js        #   captura de assinatura informal via canvas (efêmera)
-│   │   ├── photoOverlayEditor.js  #   editor vetorial, calibração, comparação e ajustes
-│   │   ├── measurementPhotoEditor.js # fotos cotadas vinculadas à coleta
-│   │   ├── photoAnnotator.js      #   compatibilidade do anotador raster anterior
-│   │   └── freeGuideView.js       #   lista do Modo Livre + "+ Adicionar elemento" (F1.b)
-│   │
+│   │   ├── createAppContext.js · store.js · sessionHelpers.js
+│   │   ├── adapters/              #   fronteira de I/O (10 arquivos)
+│   │   ├── controllers/           #   lógica de app testável sem DOM (12 arquivos)
+│   │   └── shell/                 #   DOM e roteamento (13 arquivos)
+│   ├── ui/                        # Camada ui — views puras, sem storage/fetch (§9.4, 35 arquivos)
 │   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 101 módulos (§9.2)
-│       ├── session*.js            #   núcleo + split (session/Photos/Scope/Measures/Stages/Slopes) — 6
-│       ├── session{Library,History,Revisit,File,Merge,Sync}.js, storageQuota.js  # persistência — 7
-│       ├── consensus/perimeter/geometryHints/slope/plumb/…          # geometria — 10
-│       ├── proSequence/spatialLayout/proPlanView/proElevationView.js  # Modo Profissional — 4
-│       ├── elementCatalog/profiles/guide/guideImages/units/settings.js  # catálogo — 6
-│       ├── photo/mediaPolicy/privacy.js                             # mídia — 3
-│       ├── export/audit/measureIds/designCompare/planningZones/cutList.js
-│       ├── ai{Config,Prompts,Scope}.js, xaiClient.js                # IA — 4
-│       ├── tuyaBle/laserReading/measureField/fieldPrefs/voiceInput.js  # campo/trena — 5
-│       └── i18n.js, i18n-guide-en.js                                # i18n — 2
 │
 ├── assets/
-│   ├── guide/*.svg                # 42 ilustrações do guia (geradas por scripts/gen-guide-illustrations.mjs)
+│   ├── guide/*.svg                # 48 ilustrações vetoriais do guia de campo
 │   └── icon-192.png, icon-512.png # ícones PWA
 │
-├── scripts/                       # Tooling (ficheiros `.mjs` + PDF do guia; contagem viva no disco)
-│   ├── dev-server.mjs             #   estáticos + proxy /api/ai/* + /api/sync/* + /api/health
-│   ├── sync-store.mjs             #   D-S5: disco `.asbuildo-data/` (library + sessions)
-│   ├── mongo-documents.mjs        #   split/join sessão ↔ docs Atlas (fotos/anotações em `media`; keepPhotoMeta)
-│   ├── mongo-store.mjs            #   D-S5 em MongoDB (db `asbuildo`)
-│   ├── mongo-client.mjs           #   MongoClient único (pool pequeno, servidor de campo)
-│   ├── ensure-mongo.mjs           #   cria db/coleções/índices/validadores
-│   ├── check-health.mjs           #   valida /api/health (usado por start-asbuildo.bat)
-│   ├── build-pwa.mjs              #   gera sw-precache.js a partir do grafo ESM real
-│   ├── coverage-gate.mjs          #   gate c8 (agregado + floor por arquivo)
-│   ├── mega-audit.mjs             #   auditoria de consistência do catálogo/IDs/faces
-│   ├── final-review.mjs           #   revisão estrutural (wiring, HTML, contagem de módulos)
-│   ├── exhaustive-probe.mjs       #   integridade pós-mudança (domain + wiring + PWA)
-│   ├── gen-guide-illustrations.mjs #  gera os SVGs de assets/guide/
-│   ├── pack-audit-bundle.mjs      #   empacota arquivos de alto sinal p/ revisor externo
-│   └── copy-xai-env-from-xsearch.mjs # utilitário pontual de setup local
+├── scripts/                       # Automação de build, empacotamento OTA/VPS, paridade Mongo/HTTP e gates
+│   ├── build-android.ps1 · build-windows.ps1 · stage-tauri-dist.mjs · build-vps-package.py
+│   ├── proxy_to_vps.py · gen-guia-campo-pdf.py · build-pwa.mjs · check-fast.mjs · run-tests.mjs
+│   ├── dev-server.mjs · sync-store.mjs · mongo-documents.mjs · mongo-store.mjs · ensure-mongo.mjs · audit-mongo.mjs
+│   └── coverage-gate.mjs · mega-audit.mjs · final-review.mjs · exhaustive-probe.mjs · pack-audit-bundle.mjs
 │
-├── test/                          # node:test + Playwright E2E — contagem viva de *.test.js (§11)
+├── test/                          # node:test + Playwright E2E + unittest Python (§11)
 │
 ├── docs/
-│   ├── GUIA-DE-CAMPO.md           #   guia de obra (ritual §2, Anotar/Excluir, sync Atlas)
+│   ├── README.md                  #   índice canônico da documentação viva e notas técnicas
+│   ├── GUIA-DE-CAMPO.md / .pdf    #   guia de obra (Markdown + PDF gerado)
 │   ├── DOCUMENTACAO.md            #   este arquivo — manual completo
-│   ├── PLANO-PENDENCIAS.md        #   único plano aberto (NT-MEDIA; posterior da nota feito)
-│   ├── PLANO-VIGENTE.md           #   arquivo das fases fechadas (§5, D-S5, D2, X11…)
-│   ├── DIVIDAS-RESIDUAIS.md       #   backlog consciente (P1–P3 feitos + "já resolvido")
-│   ├── D-S5-SYNC-LAN.md           #   spec shipped do sync (Atlas, keepPhotoMeta, Anotar/Excluir)
-│   ├── MODELO-DADOS-MONGODB.md    #   db `asbuildo` (projects/sessions/media/snapshots/catalog)
-│   └── AUDITORIA-COMPLETA-2026-08-31.md  # ata da auditoria (não reescrever achados)
+│   ├── CONTRATOS-OPERACIONAIS.md  #   matriz normativa consolidada
+│   ├── HIERARQUIA-PROJETOS.md     #   contrato Obra › Cômodo › Projeto
+│   ├── D-S5-SYNC-LAN.md           #   especificação do Sync multi-dispositivo
+│   ├── MODELO-DADOS-MONGODB.md    #   database `asbuildo` DDL 7 no MongoDB Atlas
+│   └── NT-ASB-VALIDACAO-001.md · NOTA-TECNICA-*.md · ENSAIO-D9-XAI-2026-09-13.md
 │
-├── jsconfig.json                  # tsconfig base p/ editor + `npm run typecheck` (checkJs:false, strictNullChecks:true)
-├── jsconfig.check.json            # estende o base; lista explícita dos arquivos com `// @ts-check` hoje
-├── eslint.config.js               # flat config ESLint
-├── .prettierrc.json / .prettierignore
-├── .env.example                   # modelo sem segredo p/ criar asbuildo/.env
-├── .github/workflows/ci.yml       # CI: smoke Node 20.19 + suite completa Node 22
+├── AGENTS.md                      # Diretrizes de validação, contenção zero de CPU, build e release
+├── nota_tecnica_deploy_vps.md     # Arquitetura e runbook de produção na VPS Linux
+├── jsconfig.json / jsconfig.check.json # Checagem estrita TypeScript (`111` arquivos `@ts-check`)
+├── eslint.config.js / .prettierrc.json
+├── .env.example                   # Modelo sem segredo para criar `asbuildo/.env`
+├── .github/workflows/ci.yml       # Pipeline CI/CD (Rust, Tauri, Node 20.19/22, 8 shards E2E e Docker release-gate)
 ├── package.json / package-lock.json
-├── start-asbuildo.bat             # launcher Windows (janela visível: logs + health + Tailscale Serve)
-├── asbuildo.ico                   # ícone do atalho da área de trabalho
-└── README.md                      # ponto de entrada — início rápido + link para este documento
+├── start-asbuildo.bat             # Launcher Windows (app nativo / túnel VPS / servidor local)
+├── asbuildo.ico                   # Favicon e ícone Windows
+└── README.md                      # Ponto de entrada rápido do repositório
 ```
 
 ---
@@ -1054,7 +1013,7 @@ asbuildo/
 18. **Polish residual:** galerias com DOM seguro (`photoThumbs`); i18n chrome `en-US` (catálogo + `data-i18n`); E2E cliques Playwright; `npm run lint` / `typecheck` no CI; status IA via mensagem pura
 19. **Hardening IA/privacidade:** mídia raster validada por assinatura, endpoint xAI fechado, consentimento/revogação/limpeza, export sem mídia por padrão, diff sem auto-apply e headers HTTP defensivos
 20. **Fechamento auditoria 23/07/2026 (28 achados):** schema/reindex/recuperação; slopes revalidados; A11Y lightbox+progress; i18n completo; ARCH composition root; gates c8/lint/E2E honestos; `/api/health` + CI Node 20.19/22 — ver canvas `auditoria-exaustiva-asbuildo` e plano `fechar_achados_restantes`
-21. **Auditoria exaustiva 2026-07-25 + fechamento 2026-07-26 (43 achados: 5 alto, 14 médio, 23 baixo — todos corrigidos):** bug de parsing pt-BR 1000x e falso-positivo de perímetro em L (os dois de maior impacto real); `start:static` exposto na LAN; race condition e timeout do pipeline IA; i18n do intake/rótulos completo; **arquitetura:** `session.js` (52 exports/"god module") dividido em 6 módulos coesos (§9.2), inversão domain→ui fechada de verdade (`i18n.js` movido para `js/domain/`, D-A1), split de `domShell.js` ganhou tipagem real (`ShellApi`, §9.3), `strictNullChecks` ligado no typecheck. Ver **AUDITORIA-EXAUSTIVA-2026-07-25.md** e [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md)
+21. **Auditoria exaustiva 2026-07-25 + fechamento 2026-07-26 (43 achados: 5 alto, 14 médio, 23 baixo — todos corrigidos):** bug de parsing pt-BR 1000x e falso-positivo de perímetro em L (os dois de maior impacto real); `start:static` exposto na LAN; race condition e timeout do pipeline IA; i18n do intake/rótulos completo; **arquitetura:** `session.js` (52 exports/"god module") dividido em 6 módulos coesos (§9.2), inversão domain→ui fechada de verdade (`i18n.js` movido para `js/domain/`, D-A1), split de `domShell.js` ganhou tipagem real (`ShellApi`, §9.3), `strictNullChecks` ligado no typecheck. Ver **AUDITORIA-EXAUSTIVA-2026-07-25.md** (histórico git) e [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md)
 22. **Modo Livre (Guiado/Lista livre) + auditoria de fluidez 2026-07-31:** segundo modo de navegação do guia — menu de etapas (`js/ui/freeGuideView.js`) com card fixo de Segurança/Preparação, alternável sem perda de dados com o Guiado clássico via botão segmentado (§2, "Modo de captura"); sessão nova abre em Lista livre. Auditoria de fluidez (4 agentes) recomendou e eu apliquei **13 ajustes rápidos**: scroll-to-topo ao navegar, esconder nav de etapa redundante na Lista livre, esconder "Ir à revisão" só na última etapa real (não num índice fiel desatualizado), reordenar intake (fotos/IA/descrição antes da biblioteca), renomear export "Exportação avançada (CAD/BIM/CSV)", entre outros. Revisão adversarial direta (sem workflow, que bateu limite de sessão) encontrou e corrigiu mais **4 bugs reais**: medida extra sem nome perdia a leitura em silêncio ao avançar (agora bloqueia e avisa); `guideListSubview` ficava "presa" no formulário da etapa ao trocar de sessão sem passar por "Voltar à lista"; a mesma lacuna de auto-save (leitura digitada mas não confirmada) existia em Anterior/Ir à revisão/Voltar ao início além de Próxima etapa; e o mais sério — **sugestão de IA vazava entre ambientes** (`lastAiAnalysis`/`lastAiSuggestedScope` e o botão "Aplicar sugestão" não eram resetados ao trocar de sessão, permitindo aplicar a sugestão de um ambiente em outro). Todos os resets de estado entre sessões agora passam por `renderIntake()` (`js/app/shell/domShell.js`), o ponto único já usado para o vazamento do anotador de fotos. Cobertura nova: `test/guide-flow-fluidity.test.js` (3 testes E2E) e `test/ai-session-switch-leak.test.js` (1 teste E2E, mocka `/api/ai/pipeline` via `page.route`).
 23. **F1 + F2 do plano de planejamento (2026-08-01):** (F1) seletor de modo de captura no intake + "+ Adicionar elemento" sob demanda na Lista livre. (F2) catálogo dirigido por dados — `js/domain/elementCatalog.js` extrai os tipos de elemento; snapshot byte-a-byte. Ver **PLANO-EVOLUCAO-PLANEJAMENTO.md**.
 24. **Plano de planejamento completo F1–F6 (2026-08-01) — aprovado para uso:** F3 tipos novos + tetos + perfis customizáveis; F4 zonas de projeto (schema v3); F5 lista de corte + fichas; F6 projetos multi-ambiente na biblioteca. Domain 43 módulos; 754 testes; audit/coverage/review/probe/pwa verdes. UI em pt-BR.
@@ -1071,12 +1030,12 @@ asbuildo/
 35. **Continuidade da coleta (03/09/2026; comportamento substituído em 15/09/2026 pela entrada no topo):** troca de medida (Guiado / Lista livre / Pro) pinça a viewport no campo de coleta (`pinCollectField`); fotos/ilustração compactam (`#panel-guide.is-collecting`). Campo de obra: [GUIA-DE-CAMPO.md §3.4](./GUIA-DE-CAMPO.md). Detalhe: §2 acima.
 36. **Diagonal por vão (05/09/2026):** prova de esquadro da abertura (`diagonal_1`/`diagonal_2` em porta, janela e corrida de armário). Opcional; não substitui as diagonais do ambiente; essencial continua em 22 pontos. Auditoria `opening_diagonal_spread` se \|D1−D2\| > 15 mm (ambiente continua 30 mm / `diagonal_spread`). Painel na revisão, JSON `opening_square_proofs`, relatório humano e pacote documental. Pro inclui as duas diagonais na fila da abertura (N/A se não for medir). Testes: `test/opening-square-proof.test.js`.
 37. **Interiores além da marcenaria (07/09/2026):** perfis `gypsum` (rebaixo/forro) e `window_treatments` (cortinas/persianas como trabalho principal); tipos `table` e `rug`; rebaixo ganha `plan_length`/`plan_width` em planta. Sala / genérico / comercial ligam mesa+tapete; varanda liga mesa. Essencial permanece 22. Domain 55 módulos. Testes: `test/element-types-interior.test.js`, `test/profiles-new.test.js`.
-38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope e [PLANO-VIGENTE.md §9](./PLANO-VIGENTE.md).
+38. **Hierarquia espacial NT-IA-002 + schema v6 (07/09/2026):** espaço ≠ face ≠ intervenção. Envelope no Profissional (`resolveFaceHeight`/`Drop`/`FreeHeight`); setor espacial, trecho de parede, pano de forro e multi-âncora — todos opt-in. Schema v6 (`spatialSectors`, `ceilingPanels`, `wall.segments`). Intervenção sem âncora exigida não entra no export de execução. Nomes com “+” **não** viram setor sozinhos. Fixture: `test/spatial-hierarchy.test.js` + `test/spatial-layout.test.js`. Ver §2 Envelope.
 39. **D2 unificação Guiado × Lista livre (19/09/2026):** um único modo **Medir** (`list`): lista + formulário passo a passo + “+ Adicionar elemento”. Toggle Guiado ⟷ Lista removido. `'wizard'` hidrata para `'list'`. Profissional inalterado. Testes: `test/d2-unified-guide.test.js`.
-40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-19.md](./AUDITORIA-CONSISTENCIA-2026-09-19.md).
+40. **Auditoria de consistência 19/09/2026:** persist falho reverte gravar trio, N/A no controller e abrir etapa; Pro+perfil inerte num único persist; CSV ganha papel geométrico no fim; `wizard` não reexporta no projeto. Contratos em [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 41. **Desenhos da Revisão em todo modo e projeto (19/09/2026):** planta, frontal e perfil gerados do as-built no Medir e no Profissional, no levantamento completo e em nicho/parede/pia/cortina/persiana. Polilinha parcial e envelope L×P×A; empty só no eixo ausente. Celular sem distorção do `viewBox`. Testes: `test/review-drawings.test.js`. Ver §7c.
-42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Ata: [AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md](./AUDITORIA-ADVERSARIAL-TOTAL-2026-09-19.md). Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
-43. **Auditoria de consistência 20/09/2026:** largura ocupada de cuba/sifão/tubo/apoio no projeto sob pia passa a `obstacle_extent` (máximo observado, NT-ASB D05); GUIA/PDF alinhados ao Escopo em duas faixas e a **Falta** vs **Atenção**; progresso de campo ignora recomendações como o checklist; planta Pro nomeia o piso como a Medir; contagens de `js/domain` (89) e `js/ui` (30) alinhadas ao tree. Relatório: [AUDITORIA-CONSISTENCIA-2026-09-20.md](./AUDITORIA-CONSISTENCIA-2026-09-20.md).
+42. **Auditoria adversarial total 19/09/2026 (X11→X10, X12, X05, X07, Escopo):** DDL 6 com grade 0,1 mm (`multipleOf: 0.1`) e IT `1002.3` em `asbuildo_it_*` antes do `mongo:ensure` no `asbuildo`; coleção `mediaChunks` + índices no Atlas de campo; `splitSessionForMongo` stripa raster em `measureConflicts`; trapézio Medir não fecha retângulo (`fitErrorMm` real + `nudgePro`); vão maior que a hospedeira falha assim que existem width+parede (Pro e Medir); Escopo em duas faixas (obrigatório / Ajustar depois), glossário Obra › Cômodo › Objectivo, alvos ≥44 px. Testes: `test/mongo-schema.test.js`, `test/mongo-documents.test.js`, `test/floor-plan-layout.test.js`, `test/pro-opening-end-offset.test.js`, `test/intake-zero-friction.test.js`.
+43. **Auditoria de consistência 20/09/2026:** largura ocupada de cuba/sifão/tubo/apoio no projeto sob pia passa a `obstacle_extent` (máximo observado, NT-ASB D05); GUIA/PDF alinhados ao Escopo em duas faixas e a **Falta** vs **Atenção**; progresso de campo ignora recomendações como o checklist; planta Pro nomeia o piso como a Medir; contagens de `js/domain` e `js/ui` alinhadas ao tree.
 44. **Migração para Rust + Redesign Integral UX/UI v2.0.0 (21/11/2026):** backend migrado integralmente para workspace Cargo em Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1`, `reqwest` `rustls-tls`, fila assíncrona de fotos, gerador determinístico `--build-pwa`, healthcheck criptográfico nativo `--health-check` e imagem Docker estática `x86_64-unknown-linux-musl` sobre `alpine:3.20`). Aplicados integralmente os 20 achados do `UX_AUDIT_REPORT.md` (`F-01`–`F-20`) e aposentadoria de código morto (`INA01`–`INA03`): auto-inferência de perfil pelo nome do cômodo, fim de snapshots fantasmas `"Sem nome"`, barra rápida 1-toque de pé-direito padrão, humanização de zonas de projeto, Hash Router bidirecional (`#/projects`, `#/settings`, `#/room/:id/...`) com guarda de `popstate`, clique direto em `3 · Revisar`, stepper horizontal de paredes `P1..Pn`, layout split-pane Desktop `1320px` + KPI strip e tabela filtrável na Revisão, cotas externas paralelas em SVG 2D, semântica neutra de pendências (`--status-pending-fg`), `<dialog class="app-modal">` unificado, contraste WCAG AA/AAA em Dark e Modo Sol (`--accent-fill`), `tabular-nums` universal e supressão de `401` ruidoso no boot sem token. Contagens vivas alinhadas (`97 módulos` em `js/domain`, `32 arquivos` em `js/ui`).
 
 45. **Evolução da inteligência geométrica, metrológica e documental v2.1.9 (28/11/2026):** fonte canônica única (`resolveCanonicalMeasurement`, `NT-ASB-GEO-2.0`) compartilhada entre UI, CSV, CAD JSON e PDF; medida conservadora por papel geométrico (`clearance` mín., `obstacle_extent` máx., `geometric_deviation` maior magnitude, `qualitative` semântica) e quantização direcional preservando sub-milímetros (`11,5 mm`); status em 5 dimensões independentes; desvio-padrão amostral de Bessel ($s$) e incerteza combinada $u_c$; motor `geometricIntelligence.js` (malha 3×3 de planicidade por mínimos quadrados + mapa SVG, 4 envelopes + maior retângulo útil, prumo com sinal e vão parcial $H$, relação entre espelhos elétricos sem inventar `120 mm`, circulação frontal paramétrica, completude ponderada e portão de aptidão para fabricação com invalidação automática); motor híbrido `technicalDiagnostics.js` + síntese executiva opcional `/api/ai/diagnostics` com cache por `inputHash`; eliminação definitiva da planta falsa `2420 × 12 mm` em painéis sobrepostos e Perfil Lateral Esquemático `Y × Z`; PDF executivo reestruturado com Página 1, Anexo Metrológico e supressão de corte vazio `0 m²`. Relatório e rastreabilidade: [NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md](./NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md). Contagens vivas alinhadas (`100 módulos` em `js/domain`, `33 arquivos` em `js/ui`).
@@ -1139,4 +1098,13 @@ asbuildo/
 
 ---
 
-*Documento gerado para o projeto Asbuildo. Atualize este arquivo quando o núcleo de produto ou a lista de dívidas mudar de forma material.*
+### 52. Auditoria profunda de higiene, código morto e endurecimento estático na v2.1.16 (01/12/2026)
+
+- **Endurecimento estático em Rust, Tauri e Android.** Em `src-tauri/src/lib.rs`, os submódulos internos (`ble_engine`, `http_bridge`, `winrt_ble`) passaram de `pub mod` para `mod` privado, eliminando o ponto cego de `dead_code` no crate da biblioteca Tauri; habilitado `unused_qualifications = "warn"` nos dois workspaces Cargo; movidos `tower` (`asbuildo-server`) e `tokio` feature `"macros"` (`src-tauri`) para `[dev-dependencies]`; removidas features ociosas de `axum`, `tower-http`, `chrono` e `uuid`; isoladas estruturas e funções exclusivas de teste atrás de `#[cfg(test)]` em `geometry.rs` e `ota.rs`; unificada a leitura e validação de credenciais Tuya BLE em `asbuildo_core::tuya_ble`; ligado `XAI_HTTP_TIMEOUT_MS` em `AppConfig` → `AppState::upstream_timeout_ms` e `MongoStore::reconcile_partial_deletions()` no boot do servidor Rust; removidos `android.software.leanback` e `LEANBACK_LAUNCHER` do `AndroidManifest.xml`.
+- **Endurecimento estático no Frontend, ESLint, TypeScript e empacotamento.** Em `eslint.config.js`, todas as regras ativas foram elevadas a `'error'`, adicionadas `no-unreachable`, `no-dupe-keys`, `no-duplicate-case`, `no-constant-binary-expression`, `no-self-assign` e `no-useless-assignment` (corrigindo 23 atribuições mortas), e removidos `process`/`Buffer` de `browserGlobals`. Cobertura estrita de `// @ts-check` ampliada de 61 para **111 módulos** (`js/` + `sw.js`), eliminando a invocação duplicada de `tsc` em `check:fast`. Removidos exports/re-exports mortos em `js/app/`, `js/ui/` e `js/domain/`, corrigidas 2 chaves i18n ausentes (`err.storageSave` e prompt inicial de preferências), podadas 80 chaves i18n mortas e 525 linhas de seletores CSS órfãos, conectado `asbuildo.ico` em `index.html`, movido `mongodb` para `devDependencies` e isolados `js/domain/xaiClient.js` e `js/ui/photoAnnotator.js` fora do precache PWA e dos pacotes Tauri/Docker/VPS.
+- **Higiene documental e limpeza de repositório.** Removidos 182 artefatos transitórios rastreados em `artifacts/` (preservando os 20 arquivos formais vinculados às notas técnicas), 28 relatórios pontuais superados, 8 capturas soltas na raiz e 3 scripts legados sem uso; `.gitignore`, `README.md`, `docs/README.md`, `docs/CONTRATOS-OPERACIONAIS.md`, `docs/GUIA-DE-CAMPO.md` + `.pdf`, `docs/DOCUMENTACAO.md`, `docs/D-S5-SYNC-LAN.md`, `docs/MODELO-DADOS-MONGODB.md` e `nota_tecnica_deploy_vps.md` alinhados 100% ao código real com zero links quebrados.
+- Android `arm64-v8a`, `versionCode 20116` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+*Documento gerado para o projeto Asbuildo. Atualize este arquivo quando o núcleo de produto ou os contratos operacionais mudarem de forma material.*

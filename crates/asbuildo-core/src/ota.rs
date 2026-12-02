@@ -145,6 +145,7 @@ pub fn parse_ota_manifest_json(
     })
 }
 
+#[cfg(test)]
 pub fn verify_binary_against_manifest(
     binary_bytes: &[u8],
     manifest: &OtaReleaseManifest,
@@ -183,6 +184,7 @@ pub fn verify_binary_digest_against_manifest(
 
 /// Verificação estrita no cliente nativo: exige obrigatoriamente `size_bytes > 0` e `sha256` (64 hex)
 /// presentes no manifesto remoto, impedindo bypass quando o manifesto omite hash.
+#[cfg(test)]
 pub fn verify_client_ota_binary_strict(
     binary_bytes: &[u8],
     manifest: &OtaReleaseManifest,

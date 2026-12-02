@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Fechamento de perímetro (D-G1): opostos e soma de paredes vs larguras.
  * Só usa asBuiltMm reais — não inventa cotas.
@@ -213,7 +214,7 @@ export function analyzePerimeterClosure(session, opts = {}) {
 
   const warnCount = alerts.filter((a) => a.severity === 'warn').length;
   const ok = warnCount === 0 && topologyComplete;
-  let summaryLine = '';
+  let summaryLine;
   if (wallCount === 0) {
     summaryLine = 'Nenhuma parede com as-built ainda — meça P1…Pn no guia.';
   } else if (!topologyComplete) {

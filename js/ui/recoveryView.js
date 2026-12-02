@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Central de recuperação — listagem de snapshots e ações (DATA-04).
  */

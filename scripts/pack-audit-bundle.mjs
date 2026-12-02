@@ -24,13 +24,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Contexto + gates */
 const CONTEXT = [
   'README.md',
+  'AGENTS.md',
   'package.json',
+  'Cargo.toml',
   '.env.example',
   '.github/workflows/ci.yml',
   'docs/README.md',
   'docs/DOCUMENTACAO.md',
-  'docs/DIVIDAS-RESIDUAIS.md',
-  'docs/PLANO-VIGENTE.md',
+  'docs/CONTRATOS-OPERACIONAIS.md',
   'docs/D-S5-SYNC-LAN.md',
   'docs/VALIDACAO-CAMPO-A11Y.md',
   'docs/GUIA-DE-CAMPO.md',
@@ -86,6 +87,12 @@ const SECURITY = [
 
 /** Núcleo de dados + composição */
 const ARCHITECTURE = [
+  'crates/asbuildo-core/src/lib.rs',
+  'crates/asbuildo-core/src/session.rs',
+  'asbuildo-server/src/main.rs',
+  'asbuildo-server/src/routes/mod.rs',
+  'asbuildo-server/src/db.rs',
+  'src-tauri/src/lib.rs',
   'js/app.js',
   'js/app/store.js',
   'js/app/createAppContext.js',
@@ -94,6 +101,7 @@ const ARCHITECTURE = [
   'js/app/shell/libraryUi.js',
   'js/app/shell/guideHandlers.js',
   'js/app/adapters/storageAdapter.js',
+  'js/app/adapters/tauriNativeBridge.js',
   'js/domain/session.js',
   'js/domain/sessionLibrary.js',
   'js/domain/sessionMerge.js',
@@ -111,8 +119,6 @@ const ARCHITECTURE = [
   '.dockerignore',
   'scripts/build-vps-package.py',
   'scripts/proxy_to_vps.py',
-  'scripts/mongo-documents.mjs',
-  'scripts/mongo-store.mjs',
   'docs/MODELO-DADOS-MONGODB.md',
   'js/domain/sessionHistory.js',
   'js/domain/guide.js',
@@ -181,15 +187,15 @@ Faça uma auditoria **independente** (não assuma que a auditoria interna está 
 Entregue:
 1. Veredito (APTO / APTO COM RESSALVAS / NÃO APTO)
 2. Achados Critical / High / Medium / Low / Info com ficheiro:linha
-3. Trust boundaries: import de sessão, localStorage, proxy IA, service worker, EXIF/GPS
+3. Trust boundaries: import de sessão, localStorage/AppLocalData, proxy IA, sync MongoDB/disco, OTA assinada, service worker, EXIF/GPS
 4. XSS / injecção no DOM
-5. Inconsistências vs \`docs/DIVIDAS-RESIDUAIS.md\` e auditoria ciclo 2
-6. O que **não** reabrir como dívida (fora de escopo consciente: D-S5 até pedido, mm só por visão, IFC, FF/FL ASTM)
+5. Inconsistências vs \`docs/CONTRATOS-OPERACIONAIS.md\` e \`docs/DOCUMENTACAO.md\`
+6. O que **não** reabrir como dívida (fora de escopo consciente: mm só por visão/IA, BIM IFC completo, multi-usuário realtime CRDT, FF/FL ASTM)
 
 ## Restrições do produto
 
-- App de campo as-built residencial (trena / laser); cotas em mm **não** vêm só de visão/IA
-- Dev-server: loopback + cookie sessão; chave xAI só no servidor
+- App de campo as-built residencial (trena / laser D9 Pro); cotas em mm **não** vêm só de visão/IA
+- Servidor Rust (\`asbuildo-server\`) + apps nativos Tauri v2 (\`.exe\` Windows / \`.apk\` Android): loopback/Tailscale Serve + cookie de sessão / sync token; chave xAI só no servidor
 - Export de sessão omite fotos por padrão
 
 ## Conteúdo deste pacote

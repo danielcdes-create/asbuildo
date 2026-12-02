@@ -1,4 +1,3 @@
-import { contextHelpHtml } from './contextHelp.js';
 /**
  * View do Modo Livre (D-P6-lite): lista de todas as medidas ativas,
  * agrupada por seção, sem ordem imposta. Tocar numa linha usa o mesmo
@@ -11,8 +10,7 @@ import {
   OPTIONAL_UNTIL_OPTIN_KINDS,
   hasOptedIntoSurveyKind,
 } from '../domain/session.js';
-import { QTY_UI, parseCountableStep } from '../domain/profiles.js';
-import { infoTipPair } from './infoTips.js';
+import { QTY_UI } from '../domain/profiles.js';
 import { collectionCountsAsDone, collectionPresentation } from '../domain/interventionChecklist.js';
 
 /** Tipos que o perfil liga por default mas muitas vezes NÃO existem no cômodo.
@@ -105,8 +103,6 @@ const PREP_SECTIONS = new Set(['Segurança', 'Preparação']);
  * @property {() => { countKey: string, moduleId: string|null, current: number, max: number, atMax: boolean }[]} [listAddable]
  * @property {(countKey: string) => void} [onAddElement]
  * @property {boolean} [proMode]
- * @property {(countKey: string) => void} [onDismissCountKey]
- * @property {(kind: string, stepId: string) => void} [onPresenceYes]
  * @property {{ supportsElectrical?: boolean, electricalCount: number, obstacleCount: number, openingCount: number }|null} [focusedProjectCounts]
  * @property {(family: 'electrical'|'obstacle'|'opening', delta: number) => void} [onAdjustProjectCount]
  */
@@ -268,89 +264,6 @@ export function renderFreeGuideList(ctx) {
       });
     });
   }
-
-  host.querySelectorAll('[data-presence-yes]').forEach((el) => {
-    el.addEventListener('click', () => {
-      const stepId = el.getAttribute('data-presence-yes') || '';
-      const kind = el.getAttribute('data-presence-kind') || '';
-      if (typeof ctx.onPresenceYes === 'function' && kind) {
-        ctx.onPresenceYes(kind, stepId);
-      } else if (stepId) {
-        onOpenStep(stepId);
-      }
-    });
-  });
-  if (typeof ctx.onDismissCountKey === 'function') {
-    const onDismiss = ctx.onDismissCountKey;
-    host.querySelectorAll('[data-presence-no]').forEach((el) => {
-      el.addEventListener('click', () => {
-        const countKey = el.getAttribute('data-presence-no') || '';
-        if (countKey) onDismiss(countKey);
-      });
-    });
-  }
-}
-
-/**
- * @param {ReturnType<typeof buildFullMeasureChecklist>['sections']} sections
- * @param {(s: string) => string} escapeHtml
- * @param {import('../domain/session.js').Session} session
- * @param {{ id: string, kind?: string }[]} [measureSteps]
- */
-export function renderPresencePanel(sections, escapeHtml, session, measureSteps = []) {
-  if (!sessionHasProWall(session)) {
-    return `<p class="pro-presence-wait" role="status">Pilar, viga e rodapé só depois da primeira parede. Pé-direito (3 pontos) e rebaixo de gesso ligam <strong>na parede</strong> — não aqui.</p>`;
-  }
-  /** @type {Map<string, string>} */
-  const firstPendingByKind = new Map();
-  const progressed = new Set();
-  const source = measureSteps.length
-    ? measureSteps.map((s) => ({ id: s.id, kind: 'missing' }))
-    : sections.flatMap((sec) => sec.items);
-  for (const it of source) {
-    const parsed = parseCountableStep(it.id);
-    if (!parsed || !PRO_PRESENCE_COUNT_KEYS.has(parsed.kind)) continue;
-    if (hasOptedIntoSurveyKind(session, parsed.kind)) {
-      progressed.add(parsed.kind);
-      continue;
-    }
-    if (!firstPendingByKind.has(parsed.kind)) firstPendingByKind.set(parsed.kind, it.id);
-  }
-  const kinds = [...firstPendingByKind.keys()].filter((k) => !progressed.has(k));
-  if (!kinds.length) return '';
-  const seenQuestions = new Set();
-  const rows = kinds
-    .map((kind) => {
-      const question = presenceQuestionFor(kind);
-      const qKey = question.toLowerCase();
-      if (seenQuestions.has(qKey)) return '';
-      seenQuestions.add(qKey);
-      const firstId = preferredPresenceStepId(kind, sections, firstPendingByKind.get(kind) || '');
-      return `<div class="pro-presence-row">
-        <p class="pro-presence-q">${escapeHtml(question)}</p>
-        <div class="pro-presence-actions">
-          <button type="button" class="pro-presence-yes" data-presence-yes="${escapeHtml(firstId)}" data-presence-kind="${escapeHtml(kind)}">Sim, medir</button>
-          <button type="button" class="pro-presence-no" data-presence-no="${escapeHtml(kind)}">Não tem</button>
-        </div>
-      </div>`;
-    })
-    .filter(Boolean)
-    .join('');
-  if (!rows) return '';
-  const tip = infoTipPair(
-    'info-pro-presence',
-    'Ajuda: o que existe neste cômodo',
-    'Forro/gesso que desce é <strong>rebaixo na parede</strong>. Rodapé, prumo, porta e janela também ligam na parede e dão para remover. Viga = concreto/aço com seção visível. Sem o extra de cômodo? Toque <strong>Não tem</strong>.'
-  );
-  return `<div class="pro-presence" role="group" aria-label="O que existe neste cômodo">
-    <div class="heading-with-info">
-      <p class="pro-presence-heading">O que existe neste cômodo?</p>
-      ${tip.btn}
-    </div>
-    ${tip.panel}
-    ${contextHelpHtml('Onde cadastrar cada elemento', '<p>Pé-direito em 3 pontos e rebaixo de gesso: use os controles da parede. Esta lista reúne os extras do cômodo.</p>')}
-    ${rows}
-  </div>`;
 }
 
 /**

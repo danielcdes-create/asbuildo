@@ -50,7 +50,7 @@ pub fn enforce_ai_or_session_network_gate(
         && !sync_token_matches(&sync_token_from_headers(headers), &state.config.sync_token)
     {
         return Err(AppError::forbidden(
-            "IA pelo Tailscale exige o token de sync (Home → Sync).",
+            "IA pelo Tailscale exige o token de sync (⚙ Ajustes → Sincronização).",
         ));
     }
     Ok(())

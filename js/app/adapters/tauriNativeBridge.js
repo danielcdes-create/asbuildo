@@ -185,8 +185,6 @@ let storageBootstrapped = false;
 /** @type {Promise<any>} */
 let storageWriteChain = Promise.resolve();
 /** @type {string | null} */
-let lastNativeStorageError = null;
-/** @type {string | null} */
 let nativeKvRecoverableError = null;
 
 /**
@@ -198,22 +196,14 @@ let nativeKvRecoverableError = null;
 function enqueueStorageMutation(task) {
   const run = storageWriteChain.then(task, task);
   storageWriteChain = run.then(
-    () => {
-      lastNativeStorageError = null;
-    },
-    (err) => {
-      lastNativeStorageError = err instanceof Error ? err.message : String(err);
-    }
+    () => {},
+    () => {}
   );
   return run;
 }
 
 export function flushNativeStorageQueue() {
   return storageWriteChain;
-}
-
-export function getLastNativeStorageError() {
-  return lastNativeStorageError;
 }
 
 export function getNativeKvRecoveryState() {
@@ -256,7 +246,6 @@ export async function tauriWipeAllLocalData() {
 export function resetTauriBridgeStateForTests() {
   storageBootstrapped = false;
   storageWriteChain = Promise.resolve();
-  lastNativeStorageError = null;
   nativeKvRecoverableError = null;
   androidEventListeners.clear();
   androidGlobalBridgeInstalled = false;
@@ -394,9 +383,7 @@ export async function bootstrapTauriNativeRuntime() {
       }
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    lastNativeStorageError = msg;
-    nativeKvRecoverableError = msg;
+    nativeKvRecoverableError = err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -605,23 +592,6 @@ export async function tauriPresentIllustratedReport(title, html) {
     }
   }
   return tauriInvoke('asbuildo_open_report_window', { title, html });
-}
-
-/**
- * Define wake-lock nativo no Android quando disponível.
- * @param {boolean} enabled
- */
-export function tauriSetKeepScreenOn(enabled) {
-  const android = getAndroidBridge();
-  if (android && typeof android.setKeepScreenOn === 'function') {
-    try {
-      android.setKeepScreenOn(Boolean(enabled));
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  return false;
 }
 
 /**
@@ -974,11 +944,6 @@ export function createTauriNativeLaserAdapter(deps = {}) {
 export async function tauriGetRuntimeInfo() {
   if (!isTauriNativeRuntime()) return null;
   return tauriInvoke('asbuildo_runtime_info');
-}
-
-export async function tauriGetNativeConfig() {
-  if (!isTauriNativeRuntime()) return null;
-  return tauriInvoke('asbuildo_get_native_config');
 }
 
 /**

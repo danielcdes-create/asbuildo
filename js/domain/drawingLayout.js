@@ -1,3 +1,4 @@
+// @ts-check
 /** Position a wall label clear of its segment (rotated along steep/vertical walls so labels stay outside the polygon without colliding), within the drawing viewport.
  * @param {{x:number,y:number}} from
  * @param {{x:number,y:number}} to

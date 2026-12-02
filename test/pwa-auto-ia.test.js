@@ -91,12 +91,11 @@ describe('PWA shell (D-P5)', () => {
   });
 });
 
-describe('docs residual backlog accuracy', () => {
-  it('DIVIDAS marca PWA e auto-IA; D-S2 merge e D-P6 split ainda dívida se incompletos', () => {
-    const debt = readFileSync(join(root, 'docs/DIVIDAS-RESIDUAIS.md'), 'utf8');
-    assert.match(debt, /D-P5|PWA|service worker/i);
-    assert.match(debt, /D-P7|auto|IA/i);
-    // full measure merge still debt
-    assert.match(debt, /D-S2|last-write|multi-aba/i);
+describe('docs operational contracts accuracy', () => {
+  it('CONTRATOS-OPERACIONAIS documenta PWA/service worker, auto-IA e conciliação multi-aba', () => {
+    const contracts = readFileSync(join(root, 'docs/CONTRATOS-OPERACIONAIS.md'), 'utf8');
+    assert.match(contracts, /PWA|service worker/i);
+    assert.match(contracts, /#ai-auto-pipeline|auto.*IA/i);
+    assert.match(contracts, /multi-aba|mergeSessionBodies/i);
   });
 });

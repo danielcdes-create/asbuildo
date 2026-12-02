@@ -270,9 +270,6 @@ import {
   normalizeReferencePlanes,
 } from './openingControl.js';
 
-export { isSafeImageDataUrl } from './mediaPolicy.js';
-export { computeDesignDelta, normalizeDesignMm, mergeDesignMmOntoWinner } from './designCompare.js';
-
 /** Versão de schema do corpo vivo (localStorage / arquivo). */
 export const SESSION_SCHEMA_VERSION = 10;
 
@@ -774,7 +771,6 @@ export function exportSummaryText(session, steps) {
 // --- Fotos: fotos amplas (intake) + croquis Imagine — sessionPhotos.js ---
 export {
   MAX_WIDE_PHOTOS,
-  normalizeWidePhotos,
   listWidePhotos,
   listWidePhotoDataUrls,
   addWidePhoto,
@@ -782,13 +778,10 @@ export {
   bindWidePhotoToStep,
   setWidePhoto,
   hasWidePhoto,
-  normalizeClarifiedPhotos,
   listClarifiedPhotos,
   setClarifiedPhotosFromPipeline,
   addClarifiedPhoto,
   removeClarifiedPhoto,
-  rasterContentHash,
-  hasDurableImagineRef,
 } from './sessionPhotos.js';
 
 // --- Escopo: perfil, módulos, quantidades — sessionScope.js ---
@@ -825,18 +818,13 @@ export {
   hasOptedIntoSurveyKind,
   isSurveyDebtStep,
   optIntoSurveyKind,
-  normalizeOptedSurveyKinds,
 } from './sessionMeasures.js';
 
 export {
-  previewLiveTriple,
   classifyPointMapState,
-  pointMapStateClass,
   markMeasureLater,
   setMeasureInstrument,
   listReviewPendencies,
-  groupMeasureStepsBySection,
-  naReasonNote,
 } from './measureField.js';
 
 // --- Estágios: gates de navegação, settings, step atual, auditoria — sessionStages.js ---
@@ -864,26 +852,4 @@ export {
 // --- Inclinações de teto — sessionSlopes.js ---
 export { listCeilingHeights, addSlope, removeSlope } from './sessionSlopes.js';
 
-export {
-  evaluateSession,
-  evaluateRepeatRule,
-  evaluateRectangleDiagonalHypothesis,
-  evaluateQuadrilateralConsistency,
-  evaluatePlumbContext,
-  intersectAxisIntervals,
-  evaluateAlignedEnvelope,
-  evaluateInterference,
-  reportedQuantities,
-  conservativeReferenceMm,
-  geometricRoleForMeasureId,
-  canApproveTechnicalReview,
-  approveTechnicalReview,
-  applyInvalidatingChange,
-  freezeDocumentRevision,
-  applyAiWithoutTouchingObservations,
-  mergeEditConflictExplicit,
-  parseLocalizedLinear,
-  evaluateUncertainty,
-  measureLayerView,
-  DIAGNOSTIC_MAP,
-} from './validationEngine.js';
+export { evaluateSession, canApproveTechnicalReview } from './validationEngine.js';

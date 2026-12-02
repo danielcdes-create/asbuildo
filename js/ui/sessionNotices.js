@@ -14,10 +14,6 @@ export function dismissSessionNotice(key, sessionId = '') {
   dismissed.add(sessionId ? `${sessionId}:${key}` : String(key));
 }
 
-export function clearDismissedSessionNotices() {
-  dismissed.clear();
-}
-
 /**
  * @param {HTMLElement|null|undefined} el
  * @param {string} key

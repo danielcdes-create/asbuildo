@@ -1,3 +1,4 @@
+// @ts-check
 /** Project UI catalogue. User-entered content is never translated. */
 const en = {
   Iniciado: 'Started',
@@ -7,8 +8,6 @@ const en = {
   Reabrir: 'Reopen',
   'Projeto aberto': 'Open project',
   'já criado': 'already created',
-  'Nenhum projeto iniciado neste local. Crie o primeiro projeto abaixo.':
-    'No project has been started at this location. Create the first project below.',
   'Escolher o objetivo não cria nem troca projetos. Toque em Criar projeto para iniciar este novo registro.':
     'Choosing the purpose does not create or switch projects. Tap Create project to start this new record.',
   'O objetivo é definido ao criar o projeto. Abrir um projeto retoma o mesmo registro e suas medidas.':
@@ -16,8 +15,6 @@ const en = {
   'Abra um projeto iniciado antes de concluí-lo.': 'Open a started project before completing it.',
   'O levantamento completo deste local já foi iniciado. Abra o projeto existente para continuar.':
     'The full survey at this location has already been started. Open the existing project to continue.',
-  'Projeto · o que vou levantar': 'Project · what I will survey',
-  'Projeto deste local': 'Project at this location',
   'Como organizar os projetos?': 'How should I organize projects?',
   'Sobre o objetivo': 'About the purpose',
   'Sobre vãos e obstáculos': 'About openings and obstacles',
@@ -50,15 +47,10 @@ const en = {
   'Para corrigir estas medidas, selecione “Levantamento completo”. Os outros projetos verão a alteração e pedirão nova conferência. As medidas deste projeto ficam em “2 · Medir”.':
     'To correct these measurements, select “Full survey”. Other projects will see the change and request another review. This project’s measurements are in “2 · Measure”.',
   'Conferi as medidas compartilhadas do local': 'I checked the shared location measurements',
-  '+ Novo projeto neste local': '+ New project at this location',
   'Nome do novo projeto': 'New project name',
   'Ex.: Guarda-roupa da suíte': 'Example: bedroom wardrobe',
   Objetivo: 'Purpose',
   'Objetivo do levantamento': 'Survey purpose',
-  'Escolha o que vai medir neste local. Um objetivo específico abre o projeto já neste passo, sem exigir o perímetro inteiro. Depois você pode acrescentar outros.':
-    'Choose what you will measure here. A focused purpose opens that project now and does not require the full perimeter. You can add others later.',
-  'O objetivo não muda depois de criado. Para outro alvo, use “+ Novo projeto neste local”.':
-    'The purpose does not change after creation. For another target, use “+ New project at this location”.',
   'Criar projeto': 'Create project',
   'Arquivar este projeto': 'Archive this project',
   ' (arquivado)': ' (archived)',
@@ -68,7 +60,6 @@ const en = {
   Restaurar: 'Restore',
   Ativo: 'Active',
   'O levantamento completo permanece neste local.': 'The full survey stays at this location.',
-  'Nome do levantamento geral (obrigatório)': 'General survey name (required)',
   'Nome desta coleta (obrigatório)': 'Name of this survey (required)',
   'Nome do cômodo (obrigatório)': 'Room name (required)',
   'Não foi possível salvar. Exporte um backup antes de sair.':
@@ -118,8 +109,6 @@ const en = {
   'No piso': 'On the floor',
   'Parede e piso': 'Wall and floor',
   ' Há uma coluna até o encontro superior.': ' There is a column up to the top meeting.',
-  ' Há nichos do móvel. Isso não cria um vão na parede.':
-    ' There are furniture niches. That does not create a wall cavity.',
   'Como será instalada?': 'How will it be installed?',
   'Estrutura ou trilho com ajuste': 'Adjustable frame or rail',
   'Colagem direta': 'Direct adhesive',

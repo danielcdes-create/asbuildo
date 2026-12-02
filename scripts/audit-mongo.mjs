@@ -214,7 +214,7 @@ export async function auditMongo(db) {
       );
       if (row) {
         referenced.add(row._id);
-        let bytesHash = '';
+        let bytesHash;
         try {
           const dataUrl =
             row.storage === 'chunks-v1'

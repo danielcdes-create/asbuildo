@@ -1,3 +1,4 @@
+// @ts-check
 import { drawingLegendListHtml } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { systemText } from '../domain/uiSystemText.js';

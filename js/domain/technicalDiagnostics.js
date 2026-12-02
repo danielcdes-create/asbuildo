@@ -24,18 +24,6 @@ import {
 export const TECHNICAL_DIAGNOSTICS_RULE_VERSION = 'nt-diag-2026.11';
 export const AI_DIAGNOSTICS_SCHEMA_VERSION = 1;
 
-export const DIAGNOSTIC_CATEGORIES = Object.freeze([
-  'dimensional_variation',
-  'geometric_deviation',
-  'interference',
-  'metrological_inconsistency',
-  'insufficient_data',
-  'fabrication_restriction',
-  'installation_restriction',
-  'recollection_recommendation',
-  'simplification_opportunity',
-]);
-
 /** @type {Record<string, string>} */
 export const DIAGNOSTIC_CATEGORY_LABELS = Object.freeze({
   dimensional_variation: 'Variação dimensional',

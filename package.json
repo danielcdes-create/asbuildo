@@ -1,17 +1,15 @@
 {
   "name": "asbuildo",
-  "version": "2.1.15",
+  "version": "2.1.16",
   "description": "Guia de as-built para leigos — marcenaria de precisão (Mileseey D9 Pro + trena 5 m)",
   "type": "module",
   "scripts": {
     "start": "cargo run --release -p asbuildo-server",
     "dev": "cargo run -p asbuildo-server",
     "start:node": "node scripts/dev-server.mjs",
-    "rust:build": "cargo build --release -p asbuildo-server",
     "rust:test": "cargo test --workspace",
     "rust:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
     "rust:fmt": "cargo fmt --all -- --check",
-    "env:from-xsearch": "node scripts/copy-xai-env-from-xsearch.mjs",
     "test": "node --test --test-concurrency=2 test/**/*.test.js",
     "test:unit": "node scripts/run-tests.mjs --mode=unit",
     "test:e2e": "node scripts/run-tests.mjs --mode=e2e",
@@ -21,35 +19,28 @@
     "audit": "node scripts/mega-audit.mjs",
     "audit:pack": "node scripts/pack-audit-bundle.mjs",
     "review": "node scripts/final-review.mjs",
-    "serve": "node scripts/dev-server.mjs",
-    "gen:illustrations": "node scripts/gen-guide-illustrations.mjs",
     "gen:guia-campo-pdf": "python scripts/gen-guia-campo-pdf.py",
-    "lint": "eslint --cache --cache-location .eslintcache js scripts test sw.js --max-warnings 0",
+    "lint": "eslint --cache --cache-location .eslintcache js scripts test sw.js eslint.config.js --max-warnings 0",
     "format": "prettier --cache --cache-location .cache/prettier --write \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"sw.js\" \"*.json\" \"eslint.config.js\"",
     "format:check": "prettier --cache --cache-location .cache/prettier --check \"js/**/*.js\" \"scripts/**/*.mjs\" \"test/**/*.js\" \"sw.js\" \"*.json\" \"eslint.config.js\"",
-    "typecheck": "tsc -p jsconfig.json --noEmit && tsc -p jsconfig.check.json --noEmit",
+    "typecheck": "tsc -p jsconfig.check.json --noEmit",
     "coverage": "node scripts/coverage-gate.mjs",
     "probe": "node scripts/exhaustive-probe.mjs",
     "pwa:build": "node scripts/build-pwa.mjs",
     "pwa:check": "node scripts/build-pwa.mjs --check",
     "tauri:stage": "node scripts/stage-tauri-dist.mjs",
-    "tauri:build:win": "npx tauri build --no-bundle",
     "tauri:build:android": "powershell -ExecutionPolicy Bypass -File scripts/build-android.ps1",
     "mongo:ensure": "node scripts/ensure-mongo.mjs",
     "browser:install": "playwright install chromium",
     "browser:install:ci": "playwright install --with-deps chromium",
     "mongo:audit": "node scripts/audit-mongo.mjs",
     "mongo:test:integration": "node scripts/test-mongo-integration.mjs",
-    "vps:pack": "python scripts/build-vps-package.py --force --output deploy/packages/asbuildo-vps-latest.tar.gz",
-    "vps:relay": "python scripts/proxy_to_vps.py"
+    "vps:pack": "python scripts/build-vps-package.py --force --output deploy/packages/asbuildo-vps-latest.tar.gz"
   },
   "engines": {
     "node": ">=20.19"
   },
   "private": true,
-  "dependencies": {
-    "mongodb": "^6.21.0"
-  },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6",
     "@types/node": "20.19.0",
@@ -57,6 +48,7 @@
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "heic-to": "1.5.2",
+    "mongodb": "^6.21.0",
     "playwright": "^1.61.1",
     "prettier": "^3.9.6",
     "typescript": "^7.0.2"

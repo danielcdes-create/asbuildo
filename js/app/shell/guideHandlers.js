@@ -26,7 +26,6 @@ import {
   setSessionSettings,
   advanceFromIntake,
   addElementInstance,
-  setSurveyModule,
   optIntoSurveyKind,
   markMeasureAbsent,
   markMeasureLater,
@@ -41,11 +40,7 @@ import {
   formatTripleStats,
   getMeasureRole,
 } from '../../domain/dimensions.js';
-import {
-  parseCountableStep,
-  listAddableElements,
-  moduleIdForCountKey,
-} from '../../domain/profiles.js';
+import { parseCountableStep, listAddableElements } from '../../domain/profiles.js';
 import { formatWorkUnitInput, parseUserLinear } from '../../domain/units.js';
 import { resolveSpreadToleranceMm } from '../../domain/consensus.js';
 import { LEGACY_REPEAT_CRITERION_MM } from '../../domain/validationEngine.js';
@@ -601,7 +596,6 @@ export function createGuideHandlers(api) {
         onOpenStep: onOpenStepFromList,
         listAddable: () => listAddableElements(ensureScope(getSession()).surveyScope),
         onAddElement: onAddElementDom,
-        onPresenceYes: onPresenceYesDom,
         focusedProjectCounts: {
           supportsElectrical: activeProj.kind === 'niche',
           electricalCount: effectiveElectricalCount(activeProj),
@@ -653,8 +647,6 @@ export function createGuideHandlers(api) {
           ),
         onAddElement: onAddElementDom,
         proMode: true,
-        onDismissCountKey: onDismissExtraDom,
-        onPresenceYes: onPresenceYesDom,
       });
       renderProGuideView({
         $,
@@ -886,27 +878,6 @@ export function createGuideHandlers(api) {
    * o usuário decide o que medir olhando o cômodo, sem voltar ao intake.
    * @param {string} countKey
    */
-  /**
-   * Modo Profissional: "Não tem" num extra opcional (pilar, viga…) desliga
-   * o módulo — some da lista em vez de ficar como 5 pontos obrigatórios
-   * de um elemento que talvez nem exista no cômodo.
-   * @param {string} countKey
-   */
-  function onDismissExtraDom(countKey) {
-    const moduleId = moduleIdForCountKey(countKey);
-    if (!moduleId) return;
-    store.setState({ session: setSurveyModule(getSession(), moduleId, false) });
-    api.persist();
-    renderGuidePanel();
-  }
-
-  function onPresenceYesDom(kind, stepId) {
-    store.setState({ session: optIntoSurveyKind(getSession(), kind) });
-    api.persist();
-    if (stepId) onOpenStepFromList(stepId);
-    else renderGuidePanel();
-  }
-
   function onAddElementDom(countKey) {
     const before = getSession();
     // Perfis podem disponibilizar uma primeira instância (ex.: uma mesa),

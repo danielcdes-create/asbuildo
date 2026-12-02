@@ -13,26 +13,33 @@ docs/_dead-code-scan.json
 # Deploy packages and temporary artifacts
 deploy/
 data/
+apk/
+dist/
 
-dist/audit-bundle*/
-dist/audit-bundle*.zip
-
-# Coverage / c8 / nyc regenerable output
+# Coverage / c8 / nyc / Playwright regenerable output
 coverage/
 .nyc_output/
 .nyc_output
 *.lcov
+test-results/
+playwright-report/
+blob-report/
 
 # Tool caches
 .eslintcache
 .cache/
 .tmp/
 temp/
+.claude/
 
-# Python (tools/tuya-recon — recon exploratório do D9 Pro)
+# Python (tools/tuya-recon & scripts)
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 # Lib de referência clonada de terceiros — não versionar
 tools/tuya-recon/vendor/
 
@@ -57,17 +64,14 @@ tools/tuya-recon/ty_*.csv
 tools/tuya-recon/*.json
 !tools/tuya-recon/.env.example
 
-# Local scratch (one-off scripts, logs, PDF previews, leaked analyses)
+# Local scratch (one-off scripts, logs, root screenshots, leaked analyses)
 tmp/
-artifacts/audit-2026-10-06/
-artifacts/plan-consolidation-2026-10-06/
-artifacts/recovery-implementation-2026-10-06/
-artifacts/recovery-tests-2026-10-06/
+/*.png
 
 # Agent/editor attachment dumps (never product)
 .codex-remote-attachments/
 
-# Tauri staged frontend & build artifacts
+# Tauri staged frontend & build artifacts (preserve only formal technical-note evidence)
 dist-tauri/
 src-tauri/gen/android/.gradle/
 src-tauri/gen/android/.kotlin/
@@ -75,11 +79,10 @@ src-tauri/gen/android/build/
 src-tauri/gen/android/app/build/
 src-tauri/gen/android/app/src/main/jniLibs/
 src-tauri/gen/android/local.properties
-artifacts/*.apk
-artifacts/*.exe
-artifacts/*-info.json
-artifacts/*.manifest.json
-artifacts/candidate/
+artifacts/*
+!artifacts/ensaio-d9-xai/
+!artifacts/measurement-guidance/
+!artifacts/nota-tecnica-2026-11-27/
 
 # OS / editor
 Thumbs.db

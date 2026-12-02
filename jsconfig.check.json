@@ -9,6 +9,6 @@
     "strict": true,
     "noImplicitAny": false
   },
-  "include": ["js/**/*.js"],
+  "include": ["js/**/*.js", "sw.js"],
   "exclude": ["node_modules"]
 }

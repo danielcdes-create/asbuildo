@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * View do estágio intake (D-P6).
  * Orquestração de sessão/persist fica no app; esta view preenche o DOM do painel.

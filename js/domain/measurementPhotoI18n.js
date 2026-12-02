@@ -1,9 +1,8 @@
+// @ts-check
 /** Messages shared by the measurement-photo editor (pt-BR / en-US). */
 const EN = {
   'Concluir edição': 'Finish editing',
   'Posição confirmada': 'Position confirmed',
-  'Posição confirmada e salva. Toque em Concluir edição para voltar à coleta.':
-    'Position confirmed and saved. Select Finish editing to return to collection.',
   'Posição confirmada e salva. Escolha outra medida e toque em Adicionar cota, ou Concluir edição quando terminar.':
     'Position confirmed and saved. Choose another measurement and select Add dimension, or Finish editing when you are done.',
   'Posição confirmada. Pode adicionar outra cota nesta foto ou toque em Concluir edição quando terminar.':
@@ -26,8 +25,6 @@ const EN = {
     'Dimension added. Drag A and B or use Mark 2 points.',
   'Ainda não há medidas validadas para cotar. Conclua as 3 leituras e confirme cada ponto (ou N/A); depois volte a esta foto.':
     'There are no validated measurements to dimension yet. Complete the 3 readings and confirm each point (or N/A), then return to this photo.',
-  'Ainda não há medidas validadas para cotar. Conclua as leituras e confirme a medida; depois volte a esta foto.':
-    'There are no validated measurements to dimension yet. Complete the readings and confirm the measurement, then return to this photo.',
   'Toque para guardar': 'Tap to save',
   'Arquivo pronto. Se o download não começou, toque em «Toque para guardar».':
     'File ready. If the download did not start, tap “Tap to save”.',
@@ -84,8 +81,6 @@ const EN = {
   'Aguarde a gravação antes de fechar.': 'Wait for saving before closing.',
   'Imagem ainda não disponível neste aparelho.': 'Image not yet available on this device.',
   'Medida indisponível': 'Measurement unavailable',
-  'Posicione as pontas nos limites medidos e confirme. A imagem não tem escala.':
-    'Place the endpoints on the measured boundaries and confirm. The image is not to scale.',
   'Revisar conflito': 'Review conflict',
   Confirmada: 'Confirmed',
   Posicionar: 'Place dimension',

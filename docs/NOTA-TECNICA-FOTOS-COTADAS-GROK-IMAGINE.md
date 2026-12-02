@@ -1,6 +1,6 @@
 # Nota técnica — Fotos cotadas, controle remoto da D9 Pro e contratos MongoDB
 
-**Estado posterior da sessão (15/09/2026):** ver [registro consolidado](ATUALIZACOES-SESSAO-2026-09-13-A-15.md) e [matriz de implementação](IMPLEMENTACAO-FOTOS-COTADAS.md). Esta nota conserva os requisitos e diagnósticos originais; os documentos vinculados registram correções e validações posteriores.
+**Estado consolidado vigente:** ver [contratos operacionais](CONTRATOS-OPERACIONAIS.md) e [matriz de implementação](IMPLEMENTACAO-FOTOS-COTADAS.md). Esta nota conserva os requisitos e diagnósticos originais; os documentos vinculados registram o comportamento normativo e as validações posteriores.
 
 **Produto:** Asbuildo  
 **Data:** 13 de setembro de 2026  

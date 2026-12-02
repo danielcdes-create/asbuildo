@@ -1,42 +1,5 @@
+#[cfg(test)]
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TripleStats {
-    pub min_mm: f64,
-    pub max_mm: f64,
-    pub mean_mm: f64,
-    pub median_mm: f64,
-    pub spread_mm: f64,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct WallSegmentInput {
-    pub length_mm: f64,
-    pub turn_deg: f64,
-    pub turn_right: bool,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PolygonClosure {
-    pub delta_x_mm: f64,
-    pub delta_y_mm: f64,
-    pub closure_error_mm: f64,
-    pub area_m2: f64,
-    pub counter_clockwise: bool,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct SlopeStats {
-    pub delta_mm: f64,
-    pub slope_percent: f64,
-    pub slope_permille: f64,
-    pub angle_deg: f64,
-}
 
 pub fn round_tenth_mm(v: f64) -> f64 {
     let r = (v * 10.0).round() / 10.0;
@@ -47,7 +10,39 @@ pub fn round_tenth_mm(v: f64) -> f64 {
     }
 }
 
-pub fn snap_zero(v: f64) -> f64 {
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct TripleStats {
+    min_mm: f64,
+    max_mm: f64,
+    mean_mm: f64,
+    median_mm: f64,
+    spread_mm: f64,
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct WallSegmentInput {
+    length_mm: f64,
+    turn_deg: f64,
+    turn_right: bool,
+}
+
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct PolygonClosure {
+    delta_x_mm: f64,
+    delta_y_mm: f64,
+    closure_error_mm: f64,
+    area_m2: f64,
+    counter_clockwise: bool,
+}
+
+#[cfg(test)]
+fn snap_zero(v: f64) -> f64 {
     if v.abs() < 1e-10 {
         0.0
     } else {
@@ -55,7 +50,8 @@ pub fn snap_zero(v: f64) -> f64 {
     }
 }
 
-pub fn compute_triple_stats(r1: f64, r2: f64, r3: f64) -> Option<TripleStats> {
+#[cfg(test)]
+fn compute_triple_stats(r1: f64, r2: f64, r3: f64) -> Option<TripleStats> {
     if !r1.is_finite() || !r2.is_finite() || !r3.is_finite() {
         return None;
     }
@@ -75,7 +71,8 @@ pub fn compute_triple_stats(r1: f64, r2: f64, r3: f64) -> Option<TripleStats> {
     })
 }
 
-pub fn compute_polygon_closure(segments: &[WallSegmentInput]) -> PolygonClosure {
+#[cfg(test)]
+fn compute_polygon_closure(segments: &[WallSegmentInput]) -> PolygonClosure {
     let mut x = 0.0_f64;
     let mut y = 0.0_f64;
     let mut heading_deg = 0.0_f64;
@@ -105,60 +102,6 @@ pub fn compute_polygon_closure(segments: &[WallSegmentInput]) -> PolygonClosure 
         area_m2,
         counter_clockwise: twice_area >= 0.0,
     }
-}
-
-pub fn compute_slope(h1_mm: f64, h2_mm: f64, distance_mm: f64) -> Option<SlopeStats> {
-    if !h1_mm.is_finite() || !h2_mm.is_finite() || !distance_mm.is_finite() || distance_mm <= 0.0 {
-        return None;
-    }
-    let delta_mm = round_tenth_mm(h2_mm - h1_mm);
-    let ratio = (h2_mm - h1_mm) / distance_mm;
-    Some(SlopeStats {
-        delta_mm,
-        slope_percent: ((ratio * 100.0) * 100.0).round() / 100.0,
-        slope_permille: ((ratio * 1000.0) * 100.0).round() / 100.0,
-        angle_deg: (ratio.atan().to_degrees() * 100.0).round() / 100.0,
-    })
-}
-
-pub fn route_is_counter_clockwise(session: &Value) -> bool {
-    let Some(seq) = session.get("proSequence").and_then(Value::as_array) else {
-        return true;
-    };
-    let measures = session.get("measures").and_then(Value::as_object);
-    let mut segs = Vec::new();
-    for item in seq {
-        if item.get("kind").and_then(Value::as_str) != Some("wall") {
-            continue;
-        }
-        let mid = item
-            .get("lengthMeasureId")
-            .and_then(Value::as_str)
-            .unwrap_or("");
-        let mm = measures
-            .and_then(|m| m.get(mid))
-            .and_then(|entry| {
-                let status = entry.get("status").and_then(Value::as_str).unwrap_or("");
-                let na = entry
-                    .get("notApplicable")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                if na || status == "absent" || status == "later" || status == "unmeasured" {
-                    None
-                } else {
-                    entry.get("asBuiltMm").and_then(Value::as_f64)
-                }
-            })
-            .unwrap_or(0.0);
-        let turn_deg = item.get("turnDeg").and_then(Value::as_f64).unwrap_or(0.0);
-        let turn_right = item.get("turnDirection").and_then(Value::as_str) == Some("right");
-        segs.push(WallSegmentInput {
-            length_mm: mm,
-            turn_deg,
-            turn_right,
-        });
-    }
-    compute_polygon_closure(&segs).counter_clockwise
 }
 
 #[cfg(test)]

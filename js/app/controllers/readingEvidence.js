@@ -1,3 +1,4 @@
+// @ts-check
 /** Ephemeral input evidence; never serialized or replayed. */
 import { parseUserLinear } from '../../domain/units.js';
 import { sampleModeForMeasureId } from '../../domain/sampleStrategy.js';

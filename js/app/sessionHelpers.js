@@ -174,9 +174,9 @@ export function resolveActiveGuideStep(session, stepIndex = 0) {
 
 /**
  * @param {import('../domain/session.js').Session} session
- * @param {number} stepIndex
+ * @param {number} [_stepIndex]
  */
-export function restoreStepIndexFromSession(session, stepIndex = 0) {
+export function restoreStepIndexFromSession(session, _stepIndex = 0) {
   const scoped = ensureScope(session);
   const all = stepsForSession(scoped);
   if (scoped.currentStepId && !all.some((s) => s.id === scoped.currentStepId)) {
@@ -186,7 +186,7 @@ export function restoreStepIndexFromSession(session, stepIndex = 0) {
   }
   const clamped = clampCurrentStepId(scoped, all);
   const id = clamped.currentStepId;
-  let nextIndex = stepIndex;
+  let nextIndex;
   if (id) {
     const idx = all.findIndex((s) => s.id === id);
     nextIndex = idx >= 0 ? idx : 0;

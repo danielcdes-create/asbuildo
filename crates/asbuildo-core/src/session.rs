@@ -527,7 +527,7 @@ fn parse_optional_rfc3339_ms(val: Option<&Value>) -> Option<i64> {
     if s.is_empty() {
         return None;
     }
-    chrono::DateTime::parse_from_rfc3339(s)
+    DateTime::parse_from_rfc3339(s)
         .ok()
         .map(|dt| dt.timestamp_millis())
 }
@@ -560,7 +560,7 @@ fn is_measure_tombstoned_by_project(
 
 pub const MAX_SAFE_CANONICAL_MM: f64 = 900_719_925_474_099.0;
 
-pub fn dt_rfc3339_millis_z(dt: chrono::DateTime<Utc>) -> String {
+pub fn dt_rfc3339_millis_z(dt: DateTime<Utc>) -> String {
     dt.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 
@@ -1550,24 +1550,6 @@ pub fn lean_mirror_session(session: &Value) -> Value {
         }
     }
     strip_embedded_media(&Value::Object(obj), 0)
-}
-
-pub fn has_measurement_data(session: Option<&Value>) -> bool {
-    let Some(s) = session else {
-        return false;
-    };
-    s.get("measurementPhotos")
-        .and_then(Value::as_object)
-        .is_some_and(|m| !m.is_empty())
-        || s.get("measureConflicts")
-            .and_then(Value::as_object)
-            .is_some_and(|m| !m.is_empty())
-        || s.get("measures")
-            .and_then(Value::as_object)
-            .is_some_and(|m| {
-                m.values()
-                    .any(|e| e.get("acquisition").is_some_and(|a| !a.is_null()))
-            })
 }
 
 pub fn check_expected_revision(body: &Value, previous_revision: u64) -> Option<Value> {

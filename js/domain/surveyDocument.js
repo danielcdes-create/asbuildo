@@ -381,16 +381,6 @@ export function usesNamedHeightStations(measureId) {
 }
 
 /**
- * @param {string|null|undefined} measureId
- * @param {0|1|2} index
- * @returns {ReadingPosition|null}
- */
-export function readingPositionForIndex(measureId, index) {
-  if (!usesNamedHeightStations(measureId)) return null;
-  return READING_POSITIONS[index] || null;
-}
-
-/**
  * @param {string} measureId
  * @param {number|null} p1
  * @param {number|null} p2

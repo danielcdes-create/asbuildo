@@ -1,3 +1,4 @@
+// @ts-check
 /** Keyboard and focus behavior for the creation and onboarding dialogs. */
 
 /** @param {HTMLElement|null} element */

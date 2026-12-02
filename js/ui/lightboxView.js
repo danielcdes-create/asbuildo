@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * DOM do lightbox de fotos (A11Y-01).
  */

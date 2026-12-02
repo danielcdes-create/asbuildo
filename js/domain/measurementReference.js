@@ -1,8 +1,6 @@
 // @ts-check
 import { sinkMeasurementReference } from './sinkAssembly.js';
 import { getMeasureRole } from './dimensions.js';
-
-export { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
 import { PLAN_REFERENCE, DIAGONAL_REFERENCE } from './coordinateAxes.js';
 
 /** Orientação da coleta, compartilhada pelos modos Guiado, Lista e Profissional.

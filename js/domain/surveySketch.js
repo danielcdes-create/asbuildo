@@ -1,3 +1,4 @@
+// @ts-check
 import { segmentLabelPosition } from './drawingLayout.js';
 import { drawingColor, drawingTheme } from './drawingPalette.js';
 /**

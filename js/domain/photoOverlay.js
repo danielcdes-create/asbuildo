@@ -234,20 +234,6 @@ export function normalizePhotoOverlays(raw = {}) {
   );
 }
 
-export function patchPhotoOverlay(session, imageId, patch, writerId) {
-  const previous = session.photoOverlays?.[imageId];
-  photoContract(previous, 'overlay.missing');
-  const next = {
-    ...previous,
-    ...patch,
-    id: imageId,
-    width: previous.width,
-    height: previous.height,
-    version: nextPhotoVersion(previous.version, writerId, newPhotoId('op')),
-  };
-  const photoOverlays = normalizePhotoOverlays({ ...session.photoOverlays, [imageId]: next });
-  return { ...session, photoOverlays };
-}
 export function addOverlayAnnotation(overlay, kind, points, text, writerId, opts = {}) {
   const id = newPhotoId('ann');
   const annotation = {

@@ -4,8 +4,8 @@
 **Projetos:**
 - **SpamShield BR** (`spamshield-server` & Distribuição OTA `v1.2.9` Build `13`)
 - **Financial Digital Twin** (`financial-twin-server` & Distribuição OTA `v1.20.82` Build `128`)  
-- **Asbuildo** (`asbuildo-server` Rust `musl` `v2.1.5` + Aplicativo Nativo Tauri v2 `.exe` Windows & `.apk` Android OTA Build `20105` — Full Screen Imersivo + Zero Chrome)  
-**Data:** 26 de Novembro de 2026 (Rev. 15 — `asbuildo` `v2.1.5`: Múltiplos pontos elétricos/dados `1..12` com coordenadas `X` e `Y` em tripla leitura, inclusão rápida de obstáculos e portas/janelas direto em `2 · Medir`, atalhos de função elétrica e plotagem em escala na Vista frontal do projeto)  
+- **Asbuildo** (`asbuildo-server` Rust `musl` `v2.1.16` + Aplicativo Nativo Tauri v2 `.exe` Windows & `.apk` Android OTA Build `20116` — Full Screen Imersivo + Zero Chrome)  
+**Data:** 1 de Dezembro de 2026 (Rev. 16 — `asbuildo` `v2.1.16`: Auditoria profunda de higiene, isolamento de código de teste, endurecimento de análise estática em Rust e JS, paridade documental e empacotamento enxuto na VPS)  
 **Status:** Produção Ativa (`ONLINE` — Coexistência Tri-Container)  
 
 ---
@@ -16,13 +16,13 @@ Esta Nota Técnica documenta a arquitetura de compilação, empacotamento em con
 
 1. **SpamShield BR (`spamshield-server`):** Compilação cruzada estática no host Windows (`x86_64-pc-windows-msvc` ➔ `x86_64-unknown-linux-musl`) utilizando **Zig (`0.13.0`)** e **Rustls**, empacotado em imagem `alpine:3.20` (`34,5 MB`).
 2. **Financial Digital Twin (`financial-twin-server`):** Empacotamento determinístico da árvore de fontes FastAPI/Uvicorn/PyMongo via `Build-OraclePackage.py` (`76 arquivos`), execução em container `python:3.12-slim` com `uvloop`/`httptools`, migração integral de comprovantes (`data/media`) e relocação auditada/reversível de caminhos absolutos Windows ➔ Linux (`/app/data/media/<sha256>`) no MongoDB Atlas (`financas`).
-3. **Asbuildo (`asbuildo-server` `v2.1.5` em Rust):** Workspace Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1` com transações ACID `ClientSession` e `reqwest` `rustls-tls`), compilado estaticamente via `cargo zigbuild --release --target x86_64-unknown-linux-musl` e empacotado via `scripts/build-vps-package.py` em container `alpine:3.20` sem runtime Node.js, com healthcheck nativo `/app/asbuildo-server --health-check 5173 127.0.0.1` (incluindo verificação de prontidão do MongoDB), persistência local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
+3. **Asbuildo (`asbuildo-server` `v2.1.16` em Rust):** Workspace Rust (`crates/asbuildo-core` + `asbuildo-server` com `axum 0.7`, `tokio`, `mongodb 3.1` com transações ACID `ClientSession` e `reqwest` `rustls-tls`), compilado estaticamente via `cargo zigbuild --release -p asbuildo-server --target x86_64-unknown-linux-musl` e empacotado via `scripts/build-vps-package.py` em container `alpine:3.21` sem runtime Node.js, com healthcheck nativo `/app/asbuildo-server --health-check` (incluindo verificação de prontidão do MongoDB), persistência local (`/app/.asbuildo-data`) e banco MongoDB Atlas (`asbuildo` DDL v7).
 
 > [!IMPORTANT]
 > **Resultado Operacional Consolidado em Produção (Tri-Serviço):** Os três servidores operam simultaneamente na VPS utilizando no total apenas **322 MiB de RAM usada no host (633 MiB disponíveis de 956 MiB)**:
 > - `spamshield-server`: **3,02 MiB RAM (0,32%)** | Porta `:8080` (Tailscale TCP Proxy)
 > - `financial-twin-server`: **68,7 MiB RAM (7,19%)** | Porta `:8443` (Tailscale HTTPS Serve Proxy ➔ `:8000`)
-> - `asbuildo-server` (`v2.1.5` Rust `musl`): **3,25 MiB RAM (0,34%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://seu-servidor.tailnet.ts.net/` ➔ `127.0.0.1:5173`, redução de **97% de RAM** frente aos `109,9 MiB` do runtime legado em Node.js 22)
+> - `asbuildo-server` (`v2.1.16` Rust `musl`): **3,25 MiB RAM (0,34%)** | Porta `:443` (Tailscale HTTPS Serve Proxy `https://seu-servidor.tailnet.ts.net/` ➔ `127.0.0.1:5173`, redução de **97% de RAM** frente aos `109,9 MiB` do runtime legado em Node.js 22)
 
 ---
 
@@ -80,7 +80,7 @@ flowchart LR
     subgraph PC["Estação Windows (estacao-pc)"]
         SS_SRC["SpamShield Rust\n(cargo-zigbuild musl)"]
         FIN_SRC["Financial Twin\n(FastAPI + APK)"]
-        ASB_SRC["Asbuildo Rust v2.1.5\n(cargo-zigbuild musl + build-vps-package.py)"]
+        ASB_SRC["Asbuildo Rust v2.1.16\n(cargo-zigbuild musl + build-vps-package.py)"]
         PC_RELAY["Launcher / Relay Windows\n(start-asbuildo.bat & proxy_to_vps.py)"]
     end
 
@@ -99,8 +99,8 @@ flowchart LR
             VOL_APK["Volume OTA Read-Only\n(/app/apk)"]
         end
 
-        subgraph DOCKER_ASB["Container: asbuildo-server (alpine:3.20)"]
-            SRV_ASB["/app/asbuildo-server (Rust Axum v2.1.5)\n(127.0.0.1:5173:5173 | musl estático)"]
+        subgraph DOCKER_ASB["Container: asbuildo-server (alpine:3.21)"]
+            SRV_ASB["/app/asbuildo-server (Rust Axum v2.1.16)\n(network_mode: host | 127.0.0.1:5173 | musl estático)"]
             VOL_ASB["Volume Persistente\n(/app/.asbuildo-data)"]
             VOL_TUYA["Credenciais Trena BLE\n(/app/tools/tuya-recon:ro)"]
         end
@@ -141,15 +141,15 @@ flowchart LR
 /opt/asbuildo/
 ├── .dockerignore         # Exclusão de testes, fontes Rust/Node e caches
 ├── .env                  # Segredos, XAI_API_KEY, ASBUILDO_SYNC_TOKEN e MONGO_URI (asbuildo)
-├── Dockerfile            # Imagem alpine:3.20 + ca-certificates + tzdata + binário estático musl
-├── docker-compose.yml    # Container asbuildo-server (127.0.0.1:5173:5173, mem_limit 192m) + healthcheck
-├── index.html            # Shell unificado Tauri v2 + PWA da aplicação (v2.1.5)
+├── Dockerfile            # Imagem alpine:3.21 + ca-certificates + tzdata + binário estático musl
+├── docker-compose.yml    # Container asbuildo-server (network_mode: host, HOST=127.0.0.1:5173, mem_limit 192m)
+├── index.html            # Shell unificado Tauri v2 + PWA da aplicação (v2.1.16)
 ├── manifest.webmanifest  # Manifesto PWA / WebAPK com temas e ícones
 ├── asbuildo.ico          # Favicon e atalho
-├── sw.js / sw-precache.js# Service Worker com cache offline verificado por SHA-256 (222 assets)
+├── sw.js / sw-precache.js# Service Worker com cache offline verificado por SHA-256
 ├── target/x86_64-unknown-linux-musl/release/asbuildo-server # Binário ELF estático Rust
 ├── css/                  # Folhas de estilo
-├── js/                   # Domínio (97 módulos), UI (32 views), adapters, controllers e shell
+├── js/                   # Domínio (101 módulos), UI (35 views), adapters, controllers e shell
 ├── assets/               # Vetores, ícones e ilustrações visuais de medição
 ├── apk/                  # Volume OTA Read-Only montado em /app/apk (:ro)
 │   ├── asbuildo-arm64.apk
@@ -186,7 +186,7 @@ ENV PORT=5173 \
     ASBUILDO_TAILSCALE_SERVE=0 \
     RUST_LOG=info
 HEALTHCHECK --interval=30s --timeout=15s --start-period=15s --retries=3 \
-  CMD ["/app/asbuildo-server", "--health-check", "5173", "127.0.0.1"]
+  CMD ["/app/asbuildo-server", "--health-check"]
 ENTRYPOINT ["/app/asbuildo-server"]
 ```
 
@@ -197,13 +197,12 @@ services:
     build: .
     container_name: asbuildo-server
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:5173:5173"
+    network_mode: "host"
     mem_limit: 192m
     security_opt:
       - no-new-privileges:true
     environment:
-      HOST: "0.0.0.0"
+      HOST: "127.0.0.1"
       PORT: "5173"
       ASBUILDO_TAILSCALE_SERVE: "0"
       RUST_LOG: "info"
@@ -231,7 +230,7 @@ https://seu-servidor.tailnet.ts.net:8443 (tailnet only)
 
 ## 6. Métricas de Desempenho, Integridade e Validação
 
-| Métrica / Parâmetro | SpamShield BR (`spamshield`) | Financial Twin (`financial-twin`) | Asbuildo (`asbuildo` `v2.1.5`) |
+| Métrica / Parâmetro | SpamShield BR (`spamshield`) | Financial Twin (`financial-twin`) | Asbuildo (`asbuildo` `v2.1.16`) |
 | :--- | :--- | :--- | :--- |
 | **Tecnologia / Runtime** | Rust (`musl` estático) | Python 3.12 (`uvloop`) | Rust (`musl` estático, `axum` + `mongodb` ACID) |
 | **Tamanho da Imagem Docker** | `34,5 MB` (`9,7 MB` comprimida) | `398 MB` (`99,2 MB` comprimida) | `42,6 MB` (`11,6 MB` comprimida) |
@@ -253,7 +252,7 @@ https://seu-servidor.tailnet.ts.net:8443 (tailnet only)
      {
        "ok": true,
        "app": "asbuildo",
-       "version": "2.1.5",
+       "version": "2.1.16",
        "signature": "FmSBQPLvbZKj4aae7wXgiwNy59rD1k4HIwLdfy2KMYs",
        "syncAuthRequired": false
      }
@@ -264,13 +263,13 @@ https://seu-servidor.tailnet.ts.net:8443 (tailnet only)
 
 ---
 
-## 7. Procedimento Operacional Padrão (Runbook de Atualização `v2.1.5`)
+## 7. Procedimento Operacional Padrão (Runbook de Atualização `v2.1.16`)
 
 > [!WARNING]
 > **Regras Invioláveis de Publicação do Asbuildo:**
-> 1. **Bump de Versão Visível em Paridade Completa:** Incremente simultaneamente `Cargo.toml`, `src-tauri/Cargo.toml`, `package.json`, `js/domain/appVersion.js` (`APP_VERSION`), `src-tauri/tauri.conf.json` (`version` + `bundle.android.versionCode`), `start-asbuildo.bat` e os selos de `index.html` (verificado automaticamente por `scripts/build-vps-package.py` localmente e no CI).
+> 1. **Bump de Versão Visível em Paridade Completa:** Incremente simultaneamente `Cargo.toml`, `src-tauri/Cargo.toml`, `package.json`, `package-lock.json`, `js/domain/appVersion.js` (`APP_VERSION`), `src-tauri/tauri.conf.json` (`version` + `bundle.android.versionCode`), `start-asbuildo.bat`, `README.md`, `docs/DOCUMENTACAO.md` e os selos de `index.html`, commitando antes dos builds finais para preencher `source_commit` nos manifestos OTA (verificado automaticamente por `scripts/build-vps-package.py`).
 > 2. **Ordem Estrita `format` ➔ `pwa:build` ➔ `check:fast`:** Rode `npm run format` antes de `npm run pwa:build` (paridade byte a byte com `--build-pwa`, sem exigir compilação prévia do binário Windows host apenas para gerar o manifesto).
-> 3. **Sem Disparo Duplicado Branch + Tag no CI:** O workflow `.github/workflows/ci.yml` deduplica automaticamente pushes simultâneos (`git push origin master --follow-tags`) e reaproveita o artefato `asbuildo-vps-release` já aprovado quando uma tag `v*.*.*` é publicada sobre um commit SHA previamente validado.
+> 3. **Push Explícito de Branch e Tag:** Use `git push origin master && git push origin vX.Y.Z` (tags leves não sobem com `--follow-tags`); o workflow `.github/workflows/ci.yml` reaproveita o artefato `asbuildo-vps-release` já aprovado quando uma tag `v*.*.*` é publicada sobre um commit SHA validado.
 > 4. **Extração com `tar -mxzf` e Permissões UID 1000 na VPS:** Extraia com `tar -mxzf` e assegure `mkdir -p data apk tools/tuya-recon && chown -R 1000:1000 data`.
 > 5. **Assinatura Persistente Android OTA (`<PASTA_PAI>/.asbuildo-release-keys/`):** `scripts/build-android.ps1` sincroniza `dist-tauri` incrementalmente (preservando `mtime`), usa cache paralelo do Gradle, alinha em 16 KiB (`zipalign -P 16 -f 4`), assina via `env:ASBUILDO_KEYSTORE_PASSWORD` e valida `signer_sha256` contra rotação acidental.
 

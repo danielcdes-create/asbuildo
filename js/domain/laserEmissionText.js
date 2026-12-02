@@ -1,3 +1,4 @@
+// @ts-check
 /** Indicador de interface: estimativa do ciclo, nunca evidência física de emissão. */
 export function laserEmissionText(state, verifiedCycle = false) {
   if (!state.connectionEpoch) return 'Emissão: sem conexão.';

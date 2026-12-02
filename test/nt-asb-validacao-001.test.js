@@ -174,19 +174,7 @@ describe('NT-ASB-VALIDACAO-001 T01–T20', () => {
   });
 
   it('T03: baixo/meio/alto are distinct positions', () => {
-    let s = createSession();
-    s = {
-      ...s,
-      ...hydrateSession({
-        ...s,
-        activeProjectId: 'nicho_2304',
-        surveyProjects: [
-          ...(s.surveyProjects || []),
-          { id: 'nicho_2304', name: 'Nicho', kind: 'niche', ceiling: 'none' },
-        ],
-      }),
-    };
-    s = hydrateSession({
+    let s = hydrateSession({
       ...createSession(),
       activeProjectId: 'nicho_2304',
       surveyProjects: [

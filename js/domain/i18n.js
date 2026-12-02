@@ -318,18 +318,8 @@ const STATIC_STRINGS = {
     'pt-BR': 'Quem está medindo',
     'en-US': 'Who is surveying',
   },
-  'form.label.profile': { 'pt-BR': 'Perfil do ambiente', 'en-US': 'Room profile' },
-  'form.label.surveyor': { 'pt-BR': 'Seu nome (opcional)', 'en-US': 'Your name (optional)' },
   'form.label.importMode': { 'pt-BR': 'Modo da importação', 'en-US': 'Import mode' },
   'form.label.modules': { 'pt-BR': 'Módulos de medição', 'en-US': 'Measurement modules' },
-  'form.label.scopeHeading': {
-    'pt-BR': 'O que existe neste cômodo? (perfil + módulos)',
-    'en-US': 'What is in this room? (profile + modules)',
-  },
-  'form.label.settings': {
-    'pt-BR': 'Configurações de medidas (SI / ABNT)',
-    'en-US': 'Measurement settings (SI / ABNT)',
-  },
   'form.btn.continueGuide': {
     'pt-BR': 'Continuar a medir',
     'en-US': 'Continue measuring',
@@ -345,10 +335,6 @@ const STATIC_STRINGS = {
   'scope.extent.room': { 'pt-BR': 'Cômodo isolado', 'en-US': 'Single room' },
   'scope.extent.work': { 'pt-BR': 'Imóvel inteiro', 'en-US': 'Whole property' },
   'scope.focus.wall': { 'pt-BR': 'Parede ou trecho', 'en-US': 'Single wall' },
-  'scope.focus.perimeter': {
-    'pt-BR': 'Perímetro completo (360°)',
-    'en-US': 'Full perimeter (360°)',
-  },
   'scope.focus.niche': { 'pt-BR': 'Nicho para guarda-roupa', 'en-US': 'Wardrobe niche' },
   'scope.group.queue': {
     'pt-BR': 'Fila de ambientes isolados',
@@ -588,10 +574,6 @@ const STATIC_STRINGS = {
     'pt-BR': 'Nenhum ambiente salvo ainda — o atual será gravado ao medir ou ao avançar.',
     'en-US': 'No saved environments yet — the current one is saved when you measure or continue.',
   },
-  'library.emptyList': {
-    'pt-BR': 'Biblioteca vazia. Comece um levantamento; ele fica salvo ao fechar o browser.',
-    'en-US': 'Empty library. Start a survey; it is saved when you close the browser.',
-  },
   'library.importSession': { 'pt-BR': 'Importar arquivo…', 'en-US': 'Import file…' },
   'library.downloadNoMedia': {
     'pt-BR': 'Baixar sessão sem mídia (padrão)',
@@ -601,31 +583,9 @@ const STATIC_STRINGS = {
     'pt-BR': 'Baixar sessão com mídia…',
     'en-US': 'Download session with media…',
   },
-  'library.stage.intake': { 'pt-BR': 'início', 'en-US': 'start' },
-  'library.stage.guide': { 'pt-BR': 'medindo', 'en-US': 'measuring' },
-  'library.stage.review': { 'pt-BR': 'revisão', 'en-US': 'review' },
-  'library.badge.active': { 'pt-BR': 'Ativo', 'en-US': 'Active' },
-  'library.btn.open': { 'pt-BR': 'Abrir', 'en-US': 'Open' },
-  'library.btn.continue': { 'pt-BR': 'Continuar', 'en-US': 'Continue' },
   'library.btn.moreActionsAria': {
     'pt-BR': 'Mais ações para {title}',
     'en-US': 'More actions for {title}',
-  },
-  'library.meta.count': {
-    'pt-BR': '{count} ambiente(s) neste navegador · ativo: {title}',
-    'en-US': '{count} environment(s) in this browser · active: {title}',
-  },
-  'library.btn.openAria': {
-    'pt-BR': 'Abrir ambiente {title}',
-    'en-US': 'Open room {title}',
-  },
-  'library.btn.renameAria': {
-    'pt-BR': 'Renomear na lista',
-    'en-US': 'Rename room',
-  },
-  'library.btn.deleteAria': {
-    'pt-BR': 'Apagar ambiente da biblioteca',
-    'en-US': 'Delete room',
   },
   'library.prompt.rename': {
     'pt-BR': 'Nome do ambiente (só na lista):',
@@ -693,21 +653,9 @@ const STATIC_STRINGS = {
     'pt-BR': 'Falha ao apagar snapshot.',
     'en-US': 'Failed to delete snapshot.',
   },
-  'library.project.none': {
-    'pt-BR': 'Sem projeto',
-    'en-US': 'No project',
-  },
-  'library.project.count': {
-    'pt-BR': '{count} ambiente(s)',
-    'en-US': '{count} environment(s)',
-  },
   'library.btn.moveProject': {
     'pt-BR': 'Mover para outra obra…',
     'en-US': 'Move to another property…',
-  },
-  'library.btn.moveProjectAria': {
-    'pt-BR': 'Mover cômodo para outra obra',
-    'en-US': 'Move room to another property',
   },
   'aria.homeBreadcrumb': {
     'pt-BR': 'Caminho da hierarquia',
@@ -725,39 +673,13 @@ const STATIC_STRINGS = {
     'pt-BR': 'Sincronização (Atlas / Rede)',
     'en-US': 'Synchronization (Atlas / Network)',
   },
-  'library.btn.newProject': {
-    'pt-BR': 'Nova obra',
-    'en-US': 'New property',
-  },
   'library.btn.renameProject': {
     'pt-BR': 'Renomear obra',
     'en-US': 'Rename property',
   },
-  'library.btn.renameProjectAria': {
-    'pt-BR': 'Renomear obra {name}',
-    'en-US': 'Rename property {name}',
-  },
-  'library.btn.exportProject': {
-    'pt-BR': 'Exportar obra',
-    'en-US': 'Export property',
-  },
-  'library.btn.exportProjectAria': {
-    'pt-BR': 'Exportar relatório consolidado da obra {name}',
-    'en-US': 'Export consolidated report for property {name}',
-  },
-  'library.prompt.newProject': {
-    'pt-BR': 'Nome da nova obra:',
-    'en-US': 'New property name:',
-  },
   'library.prompt.renameProject': {
     'pt-BR': 'Novo nome da obra (atualiza todos os cômodos vinculados):',
     'en-US': 'New property name (updates all linked rooms):',
-  },
-  'library.prompt.moveProject': {
-    'pt-BR':
-      'Mover para qual obra?\n\nDigite o número da opção:\n{options}\n\n0 = Avulso (sem obra)\nN = Nova obra',
-    'en-US':
-      'Move to which property?\n\nEnter the option number:\n{options}\n\n0 = Ungrouped (no property)\nN = New property',
   },
   'library.msg.movedProject': {
     'pt-BR': 'Cômodo movido para a obra “{name}”.',
@@ -872,10 +794,6 @@ const STATIC_STRINGS = {
     'pt-BR': 'Excluir esta foto',
     'en-US': 'Delete this photo',
   },
-  'aria.annotatorClose': {
-    'pt-BR': 'Fechar editor de marcação',
-    'en-US': 'Close markup editor',
-  },
   'aria.about': {
     'pt-BR': 'Sobre {label}',
     'en-US': 'About {label}',
@@ -883,10 +801,6 @@ const STATIC_STRINGS = {
   'measure.axisWord': {
     'pt-BR': 'eixo',
     'en-US': 'axis',
-  },
-  'measure.defaultLabel': {
-    'pt-BR': 'Dimensão',
-    'en-US': 'Dimension',
   },
   'aria.widePhotos': {
     'pt-BR': 'Fotos amplas do ambiente (ordem anti-horária)',
@@ -924,10 +838,6 @@ const STATIC_STRINGS = {
     'pt-BR': 'Nomes rápidos do local',
     'en-US': 'Quick place names',
   },
-  'aria.roomFocus': {
-    'pt-BR': 'Foco do cômodo',
-    'en-US': 'Room focus',
-  },
   'aria.propertyGrouping': {
     'pt-BR': 'Agrupamento do imóvel',
     'en-US': 'Property grouping',
@@ -960,10 +870,6 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Primeiro projeto',
     'en-US': 'Help: First project',
   },
-  'aria.guideModeToggle': {
-    'pt-BR': 'Modo de captura',
-    'en-US': 'Capture mode',
-  },
   'aria.guideSketch': {
     'pt-BR': 'Croqui esquemático da convenção de levantamento',
     'en-US': 'Schematic sketch of the survey convention',
@@ -987,10 +893,6 @@ const STATIC_STRINGS = {
   'help.widePhotos': {
     'pt-BR': 'Ajuda: Fotos amplas do local',
     'en-US': 'Help: Wide site photos',
-  },
-  'help.captureMode': {
-    'pt-BR': 'Ajuda: Como você quer levantar este ambiente',
-    'en-US': 'Help: How to survey this room',
   },
   'help.scope': {
     'pt-BR': 'Ajuda: O que existe neste cômodo',
@@ -1188,15 +1090,10 @@ const STATIC_STRINGS = {
     'pt-BR': 'Ajuda: Direção da inclinação (croqui)',
     'en-US': 'Help: Slope direction (sketch)',
   },
-  'help.exportMode': {
-    'pt-BR': 'Ajuda: Formato',
-    'en-US': 'Help: Format',
-  },
   'help.reviewTable': {
     'pt-BR': 'Ajuda: Tabela de medidas',
     'en-US': 'Help: Measures table',
   },
-  'help.annotator': { 'pt-BR': 'Ajuda: Marcar na foto', 'en-US': 'Help: Annotate photo' },
   'help.signature': {
     'pt-BR': 'Ajuda: Assinatura informal',
     'en-US': 'Help: Informal signature',
@@ -1215,10 +1112,6 @@ const STATIC_STRINGS = {
   },
   'help.newProject': { 'pt-BR': 'Ajuda: Nova obra', 'en-US': 'Help: New project' },
   'help.newEnv': { 'pt-BR': 'Ajuda: Novo cômodo', 'en-US': 'Help: New room' },
-  'help.newEnvMode': {
-    'pt-BR': 'Ajuda: Como você vai medir?',
-    'en-US': 'Help: How will you measure?',
-  },
   'help.onboarding': {
     'pt-BR': 'Ajuda: Preferências iniciais',
     'en-US': 'Help: Initial preferences',
@@ -1266,14 +1159,6 @@ const STATIC_STRINGS = {
   },
   'recovery.heading': { 'pt-BR': 'Central de recuperação', 'en-US': 'Recovery center' },
   'recovery.reindex': { 'pt-BR': 'Reindexar biblioteca…', 'en-US': 'Reindex library…' },
-  'recovery.empty': {
-    'pt-BR':
-      'Nenhum snapshot ainda. Ao usar Novo ambiente, o atual é guardado aqui (sem fotos) para recuperação.',
-    'en-US':
-      'No snapshots yet. When using New environment, the current one is saved here (no photos) for recovery.',
-  },
-  'recovery.restore': { 'pt-BR': 'Restaurar como novo', 'en-US': 'Restore as new' },
-  'recovery.delete': { 'pt-BR': 'Apagar', 'en-US': 'Delete' },
   'glossary.title': { 'pt-BR': 'Glossário', 'en-US': 'Glossary' },
   'glossary.titleFull': {
     'pt-BR': 'Glossário (NPA · Int · Ext)',
@@ -1528,12 +1413,6 @@ const STATIC_STRINGS = {
     'pt-BR': 'Diferença máxima entre as 3 leituras (mm)',
     'en-US': 'Maximum difference between the 3 readings (mm)',
   },
-  'settings.tripleRuleInfo': {
-    'pt-BR':
-      'Regra das 3 leituras (sempre ligada): registra média, mínima e máxima. As-built = média (mediana se outlier). O mínimo legado não é o encaixe de toda medida: em ocupação (obstáculo) a referência conservadora é o máximo observado. Spread > tolerância → recoleta.',
-    'en-US':
-      '3-reading rule (always on): records mean, min and max. As-built = mean (median if outlier). The legacy minimum is not the fit of every measure: for occupancy (obstacle) the conservative reference is the observed maximum. Spread > tolerance → re-measure.',
-  },
   'library.prompt.envName': {
     'pt-BR': 'Nome do ambiente (obrigatório)',
     'en-US': 'Room name (required)',
@@ -1542,9 +1421,9 @@ const STATIC_STRINGS = {
     'pt-BR': 'Informe um nome para o ambiente.',
     'en-US': 'Enter a name for the room.',
   },
-  'sync.heading': {
-    'pt-BR': 'Sync (Atlas)',
-    'en-US': 'Sync (Atlas)',
+  'err.storageSave': {
+    'pt-BR': 'Não foi possível salvar no armazenamento local.',
+    'en-US': 'Could not save to local storage.',
   },
   'help.syncLan': { 'pt-BR': 'Ajuda: Sync', 'en-US': 'Help: Sync' },
   'sync.help': {
@@ -1552,10 +1431,6 @@ const STATIC_STRINGS = {
       'Cole o token UMA VEZ. Com o PC no atalho Asbuildo (Tailscale), o app sincroniza sozinho com o Atlas: sobe o cômodo ao gravar e baixa os que faltam ao abrir a Home. Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.',
     'en-US':
       'Paste the token ONCE. With the PC Asbuildo shortcut running (Tailscale), the app syncs to Atlas on its own: it uploads the room on save and downloads missing rooms on Home. Online: saved to Atlas. Offline: this device only, uploads later.',
-  },
-  'sync.helpShort': {
-    'pt-BR': 'Online: grava no Atlas. Offline: só neste aparelho, sobe sozinho depois.',
-    'en-US': 'Online: saved to Atlas. Offline: this device only, uploads later.',
   },
   'sync.tokenLabel': { 'pt-BR': 'Token de sync', 'en-US': 'Sync token' },
   'sync.tokenAutoPlaceholder': {
@@ -1632,7 +1507,6 @@ const STATIC_STRINGS = {
   'library.chip.living': { 'pt-BR': 'Sala', 'en-US': 'Living room' },
   'library.chip.service': { 'pt-BR': 'Área de serviço', 'en-US': 'Utility room' },
   'library.chip.other': { 'pt-BR': 'Outro', 'en-US': 'Other' },
-  'library.unnamed': { 'pt-BR': 'Sem nome', 'en-US': 'Unnamed room' },
   'library.newEnv.chipsAria': {
     'pt-BR': 'Sugestões de nome',
     'en-US': 'Name suggestions',
@@ -1784,10 +1658,6 @@ const STATIC_STRINGS = {
     'en-US': '(no 3D groups in scope with data)',
   },
   'report.notCollected': { 'pt-BR': '(não coletada)', 'en-US': '(not collected)' },
-  'report.absent': {
-    'pt-BR': 'AUSENTE / N/A (elemento não existe neste trecho)',
-    'en-US': 'ABSENT / N/A (element does not exist in this segment)',
-  },
   'report.recollect': { 'pt-BR': 'RECOLETA NECESSÁRIA', 'en-US': 'RE-MEASURE REQUIRED' },
   'report.later': {
     'pt-BR': 'MEDIR DEPOIS (pendência de campo)',

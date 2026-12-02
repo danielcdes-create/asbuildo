@@ -1,3 +1,4 @@
+// @ts-check
 import { adjustPhotoCanvas, correctLensPoint } from './photoAdjustments.js';
 /** Render overlays into an export only. The stored photograph remains immutable. */
 export function composePhotoOverlayCanvas(source, overlay) {

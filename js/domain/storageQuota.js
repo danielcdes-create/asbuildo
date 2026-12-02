@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Estimativa de uso do localStorage e avisos de cota (D-S1).
  * Não inventa dados — só mede bytes das chaves do Asbuildo.

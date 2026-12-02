@@ -1,3 +1,4 @@
+// @ts-check
 import { correctLensPoint, uncorrectLensPoint } from '../domain/photoGeometry.js';
 export { correctLensPoint };
 /** Local SDR tone mapping for HDR-looking captures. No recovery of clipped samples. */

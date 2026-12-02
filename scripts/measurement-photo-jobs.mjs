@@ -169,7 +169,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       /* no sessions dir yet */
     }
     for (const dirPath of scanDirs) {
-      let names = [];
+      let names;
       try {
         names = await fs.readdir(dirPath);
       } catch {
@@ -517,7 +517,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
       await persistActiveIndex().catch(() => {});
     }
     await fs.rm(sessionDir(sid), { recursive: true, force: true }).catch(() => {});
-    let names = [];
+    let names;
     try {
       names = await fs.readdir(root);
     } catch (error) {

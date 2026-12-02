@@ -25,7 +25,7 @@ import { pushSessionSnapshot, restoreSessionSnapshot } from '../../domain/sessio
 import { renderRecoveryCenterHtml, renderRevisitDiffHtml } from '../../ui/recoveryView.js';
 import { diffSessionMeasures, summarizeRevisitDiff } from '../../domain/sessionRevisit.js';
 import { measureStepsForSession } from '../sessionHelpers.js';
-import { closePhotoAnnotator } from '../../ui/photoAnnotator.js';
+import { closePhotoOverlayEditors as closePhotoAnnotator } from '../../ui/photoOverlayEditor.js';
 import { t, localizeGuideStep } from '../../domain/i18n.js';
 import { systemHtml, systemText, systemError, uiText } from '../../domain/uiSystemText.js';
 import {

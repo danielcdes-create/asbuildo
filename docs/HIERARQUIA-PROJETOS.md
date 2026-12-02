@@ -1,6 +1,6 @@
 # Obra → Cômodo → Projeto
 
-Implementado em 2026-09-16; revisado em 2026-10-06 para registros e situação de trabalho e em 2026-11-29 (`v2.1.14`) para navegação hierárquica progressiva, gerenciamento integral de Obras/Cômodos/Projetos, tombstones de projetos (`surveyProjectRemovedIds`), duplicação e transferência rastreável (`movedFrom`). A ajuda `?` e este contrato descrevem o fluxo atual.
+Implementado em 2026-09-16; revisado em 2026-10-06 para registros e situação de trabalho, em 2026-11-29 (`v2.1.14`–`v2.1.15`) para navegação hierárquica progressiva, gerenciamento integral de Obras/Cômodos/Projetos, tombstones de projetos (`surveyProjectRemovedIds` e `surveyProjectTombstones`, incluindo exclusão explícita do `whole`), duplicação e transferência rastreável (`movedFrom`), e consolidado em 2026-12-01 (`v2.1.16`). A ajuda `?` e este contrato descrevem o fluxo atual.
 
 ## Entidades e identidade
 
@@ -60,7 +60,7 @@ Tanto em **2 · Medir** quanto em **1 · Escopo**, projetos focados permitem adi
 
 Atualização de 06/10/2026: execução ampla de **2.071 testes**, sem cancelados ou ignorados. A primeira execução registrou 2.066 aprovados e cinco falhas: expectativa antiga de título, contagem documental de views, texto novo de ajuda apagado pelo marcador de idioma vazio, timeout na atualização entre três abas e cabeçalho móvel alto demais. Os quatro ajustes foram aplicados e seus arquivos/cenários reexecutados com sucesso. O cenário de atualização passou isolado, com as assertions originais, sem mudar PWA ou timeouts; carga/tempo é hipótese, não causa demonstrada. Não houve uma segunda execução completa depois desses ajustes.
 
-Os aceites novos de hierarquia em 360/1440 verificam criação explícita, situação, conclusão/reabertura, arquivamento/restauração, recarga, isolamento, falhas de salvamento e retomada entre cômodos. Parede Profissional verifica coleta, alternância de modo, irmãos, recarga e revisão. O DXF usa a geometria do projeto ativo. Os 22 testes de situação cobrem também arquivamento preservando modo/etapa de irmãos e migração de um levantamento legado com nome próprio. Lint, TypeScript, formatação e manifesto PWA passaram. Logs e capturas atuais: [`artifacts/project-records-2026-10-06`](../artifacts/project-records-2026-10-06/).
+Os aceites novos de hierarquia em 360/1440 verificam criação explícita, situação, conclusão/reabertura, arquivamento/restauração, recarga, isolamento, falhas de salvamento e retomada entre cômodos. Parede Profissional verifica coleta, alternância de modo, irmãos, recarga e revisão. O DXF usa a geometria do projeto ativo. Os testes de situação cobrem também arquivamento preservando modo/etapa de irmãos e migração de um levantamento legado com nome próprio. Lint, TypeScript, formatação e manifesto PWA passaram. Suítes automatizadas: `test/survey-projects.test.js`, `test/survey-project-lifecycle.test.js` e `test/survey-projects-browser.test.js`.
 
 O servidor local foi recarregado e voltou com MongoDB, sem fallback para disco. O endereço HTTPS do celular serve o mesmo manifesto da workspace. Os testes usaram dados sintéticos e viewport de navegador; não houve teste no aparelho físico nem aplicação de DDL no Atlas.
 

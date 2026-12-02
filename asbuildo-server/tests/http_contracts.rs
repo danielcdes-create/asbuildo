@@ -61,6 +61,7 @@ fn test_config(sync_dir: PathBuf, sync_token: &str, lan_mode: bool) -> AppConfig
             custom_base_url: false,
             config_warning: None,
         },
+        xai_http_timeout_ms: None,
     }
 }
 

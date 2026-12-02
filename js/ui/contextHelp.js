@@ -1,3 +1,4 @@
+// @ts-check
 /** Ajuda complementar: conteúdo HTML produzido e escapado pelo componente chamador. */
 export function contextHelpHtml(title, bodyHtml) {
   const label = String(title).replace(

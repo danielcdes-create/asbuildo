@@ -9,7 +9,7 @@ import prettier from 'eslint-config-prettier';
 const sharedRules = {
   'no-undef': 'error',
   'no-unused-vars': [
-    'warn',
+    'error',
     {
       argsIgnorePattern: '^_',
       varsIgnorePattern: '^_',
@@ -17,15 +17,19 @@ const sharedRules = {
     },
   ],
   'no-var': 'error',
-  'prefer-const': 'warn',
-  eqeqeq: ['warn', 'smart'],
+  'prefer-const': 'error',
+  eqeqeq: ['error', 'smart'],
   'no-throw-literal': 'error',
+  'no-unreachable': 'error',
+  'no-dupe-keys': 'error',
+  'no-duplicate-case': 'error',
+  'no-constant-binary-expression': 'error',
+  'no-self-assign': 'error',
+  'no-useless-assignment': 'error',
 };
 
-const nodeGlobals = {
+const sharedIsoGlobals = {
   console: 'readonly',
-  process: 'readonly',
-  Buffer: 'readonly',
   setTimeout: 'readonly',
   clearTimeout: 'readonly',
   setInterval: 'readonly',
@@ -42,10 +46,20 @@ const nodeGlobals = {
   Headers: 'readonly',
   StorageEvent: 'readonly',
   caches: 'readonly',
+  atob: 'readonly',
+  btoa: 'readonly',
+  TextEncoder: 'readonly',
+  TextDecoder: 'readonly',
+};
+
+const nodeGlobals = {
+  ...sharedIsoGlobals,
+  process: 'readonly',
+  Buffer: 'readonly',
 };
 
 const browserGlobals = {
-  ...nodeGlobals,
+  ...sharedIsoGlobals,
   document: 'readonly',
   window: 'readonly',
   localStorage: 'readonly',
@@ -58,13 +72,14 @@ const browserGlobals = {
   confirm: 'readonly',
   alert: 'readonly',
   prompt: 'readonly',
-  atob: 'readonly',
-  btoa: 'readonly',
   Image: 'readonly',
   File: 'readonly',
   Event: 'readonly',
-  TextEncoder: 'readonly',
-  TextDecoder: 'readonly',
+};
+
+const testGlobals = {
+  ...browserGlobals,
+  ...nodeGlobals,
 };
 
 const swGlobals = {
@@ -112,7 +127,16 @@ export default [
     rules: sharedRules,
   },
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['js/domain/aiConfig.js', 'js/domain/photo.js', 'js/domain/xaiClient.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'module',
+      globals: testGlobals,
+    },
+    rules: sharedRules,
+  },
+  {
+    files: ['scripts/**/*.mjs', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -125,7 +149,7 @@ export default [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
-      globals: browserGlobals,
+      globals: testGlobals,
     },
     rules: sharedRules,
   },

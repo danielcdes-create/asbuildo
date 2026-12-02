@@ -14,7 +14,7 @@ Cotas da planta profissional são afastadas pela normal do segmento, com tratame
 
 A fonte única é js/domain/drawingPalette.js, com categoria por tipo e aliases para componentes da pia. O modo sol usa tons mais escuros da mesma família. Preenchimentos usam transparência da cor-base.
 
-A paleta é consumida por plantas do catálogo e Profissional, croqui do percurso, elevações, contatos de piso/teto, cortes laterais, esquema da pia e gerador das 38 ilustrações do guia. Relatórios que reutilizam esses SVGs herdam a paleta. A legenda fica recolhida na visão profissional e na ajuda didática de cada etapa. Fotografias e rasters recebidos da IA não são recoloridos.
+A paleta é consumida por plantas do catálogo e Profissional, croqui do percurso, elevações, contatos de piso/teto, cortes laterais, esquema da pia e pelas 48 ilustrações SVG do guia (`assets/guide/`). Relatórios que reutilizam esses SVGs herdam a paleta. A legenda fica recolhida na visão profissional e na ajuda didática de cada etapa. Fotografias e rasters recebidos da IA não são recoloridos.
 
 Um elemento com aviso mantém sua cor de categoria; texto e tracejado indicam o problema. Seleção, setas de medição, origem e alertas têm funções gráficas próprias.
 
@@ -59,7 +59,7 @@ Um elemento com aviso mantém sua cor de categoria; texto e tracejado indicam o 
 - Plantas de catálogo (retângulo/L) e profissionais (percurso livre, parede única e colineares) usam a mesma função de afastamento pela normal do segmento: js/domain/drawingLayout.js.
 - Cotas e identificadores mantêm margem, limites do viewport e contorno de contraste. A cor de P1 não muda em relação às demais cotas.
 - Croquis do Escopo/guia usam o mesmo afastamento; a geometria reserva espaço para ENTRADA e rodapé, incluindo seis paredes.
-- As 38 ilustrações didáticas recebem contorno de fundo nos textos. Elevações já usam contorno nos identificadores; fotos cotadas já usam contorno de contraste na edição e na composição exportada.
+- As 48 ilustrações didáticas recebem contorno de fundo nos textos. Elevações já usam contorno nos identificadores; fotos cotadas já usam contorno de contraste na edição e na composição exportada.
 
 ### Temas, legenda e entrega
 
@@ -82,4 +82,4 @@ Um elemento com aviso mantém sua cor de categoria; texto e tracejado indicam o 
 
 ## Pendências na interface - 15/09/2026
 
-A fonte de itens pendentes usa var(--danger) nas submedidas, Lista livre, navegação do guia, componentes da pia, contadores e revisão. Medidas concluídas conservam sua apresentação habitual. Essa regra é independente da paleta dos desenhos: parede, piso, rodapé e demais elementos mantêm a cor da categoria quando há pendência. A indicação textual acompanha a cor. Verificação de estilos calculados em test/pending-text-color-browser.test.js e [registro da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md).
+A fonte de itens pendentes usa var(--danger) nas submedidas, Lista livre, navegação do guia, componentes da pia, contadores e revisão. Medidas concluídas conservam sua apresentação habitual. Essa regra é independente da paleta dos desenhos: parede, piso, rodapé e demais elementos mantêm a cor da categoria quando há pendência. A indicação textual acompanha a cor. Verificação de estilos calculados em `test/pending-text-color-browser.test.js` e contratos em [CONTRATOS-OPERACIONAIS.md](CONTRATOS-OPERACIONAIS.md).

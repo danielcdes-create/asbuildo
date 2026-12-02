@@ -12,7 +12,7 @@ import {
   computeTripleStats,
   roundMm,
 } from './consensus.js';
-import { parseUserLinear, quantizeConservativeMm } from './units.js';
+import { quantizeConservativeMm } from './units.js';
 import { DEFAULT_MATERIAL_THICKNESS_MM } from './settings.js';
 import {
   WALL_PLUMB_LIMIT_ABS_MM,
@@ -58,20 +58,6 @@ export const GEOMETRIC_ROLES = /** @type {const} */ ([
   'position',
   'qualitative',
   'other',
-]);
-
-export const PROCESS_COLLECTION = /** @type {const} */ (['in_progress', 'closed']);
-export const PROCESS_DOCUMENT = /** @type {const} */ (['draft', 'frozen', 'superseded']);
-export const PROCESS_VERIFICATION = /** @type {const} */ ([
-  'not_run',
-  'incomplete',
-  'inconsistencies',
-  'consistent_on_executed',
-]);
-export const PROCESS_REVIEW = /** @type {const} */ ([
-  'not_done',
-  'reviewed_with_restrictions',
-  'approved_for_declared_purpose',
 ]);
 
 /**
@@ -1737,7 +1723,7 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
 
   // 2. Dimensão Qualidade Metrológica (§6.2): not_evaluated | acceptable | inconsistent | requires_recollection | not_applicable
   /** @type {'not_evaluated'|'acceptable'|'inconsistent'|'requires_recollection'|'not_applicable'} */
-  let metrologicalStatus = 'not_evaluated';
+  let metrologicalStatus;
   if (collectionStatus === 'not_applicable' || role === 'qualitative') {
     metrologicalStatus = role === 'qualitative' ? 'not_applicable' : 'not_evaluated';
   } else if (conflict || rawEntry?.evidenceIssues?.length) {
@@ -2127,79 +2113,6 @@ export function evaluateSession(session) {
 }
 
 /**
- * Nova revisão após alteração de datum/leitura em documento emitido (T17).
- * @param {object} session
- * @param {{ reason: string, kind?: string }} change
- */
-export function applyInvalidatingChange(session, change) {
-  const prevFrozen = session?.frozenRevisionId
-    ? {
-        id: session.frozenRevisionId,
-        surveyRevision: session.surveyRevision,
-        issuedAt: session.frozenIssuedAt || null,
-        snapshot: session.frozenSnapshot || null,
-      }
-    : null;
-  const nextRev = (Number(session?.surveyRevision) || 1) + 1;
-  const nextId = `rev_${nextRev}_${Date.now().toString(36)}`;
-  const history = Array.isArray(session?.documentRevisions)
-    ? session.documentRevisions.slice()
-    : [];
-  if (prevFrozen) history.push(prevFrozen);
-  return {
-    session: {
-      ...session,
-      surveyRevision: nextRev,
-      evaluationRevisionId: nextId,
-      frozenRevisionId: null,
-      documentStatus: 'draft',
-      previousFrozenRevision: prevFrozen,
-      documentRevisions: history,
-      lastInvalidation: {
-        reason: change.reason,
-        kind: change.kind || 'reading_or_datum',
-        at: new Date().toISOString(),
-      },
-      technicalReviewStatus: 'not_done',
-      fabricationApproval: null,
-    },
-    previousRevision: prevFrozen,
-    newRevisionId: nextId,
-  };
-}
-
-/**
- * Congela revisão documental (não é aprovação técnica).
- * @param {object} session
- */
-export function freezeDocumentRevision(session) {
-  const evaluation = evaluateSession(session);
-  const id = `frozen_${session?.id || 'sess'}_${session?.surveyRevision || 1}`;
-  const snapshot = {
-    revisionId: id,
-    surveyRevision: session?.surveyRevision || 1,
-    evaluation: {
-      revisionId: id,
-      process: evaluation.process,
-      pendencies: evaluation.pendencies,
-      quantities: evaluation.quantities,
-    },
-  };
-  return {
-    session: {
-      ...session,
-      frozenRevisionId: id,
-      frozenIssuedAt: new Date().toISOString(),
-      frozenSnapshot: snapshot,
-      documentStatus: 'frozen',
-      evaluationRevisionId: id,
-    },
-    revisionId: id,
-    evaluation: { ...evaluation, revisionId: id },
-  };
-}
-
-/**
  * IA não sobrescreve observações, regras nem aprovações (T20).
  * @param {object} session
  * @param {object} proposal
@@ -2247,18 +2160,6 @@ export function mergeEditConflictExplicit(base, local, remote) {
     conflicts,
     explicit: Object.keys(conflicts).length > 0,
   };
-}
-
-/**
- * Conversão pt-BR com unidade explícita (T13).
- * @param {unknown} input
- * @param {{ defaultUnit?: string, locale?: string }} [opts]
- */
-export function parseLocalizedLinear(input, opts = {}) {
-  return parseUserLinear(input, {
-    defaultUnit: opts.defaultUnit || 'mm',
-    locale: opts.locale || 'pt-BR',
-  });
 }
 
 /**

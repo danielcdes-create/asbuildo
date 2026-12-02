@@ -1,3 +1,4 @@
+// @ts-check
 import { contextHelpHtml } from './contextHelp.js';
 import { systemHtml, systemText } from '../domain/uiSystemText.js';
 /**

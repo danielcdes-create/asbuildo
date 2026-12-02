@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * IDs canônicos + aliases de migração (storage antigo).
  * Canônico multi-instância: wall_1_length, door_1_width, fridge_1_width, width_1…

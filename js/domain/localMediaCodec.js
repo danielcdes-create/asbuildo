@@ -1,3 +1,4 @@
+// @ts-check
 /** Opaque local references only. Portable exports and network envelopes use hydrated bytes. */
 const byReference = new Map(),
   byData = new Map();

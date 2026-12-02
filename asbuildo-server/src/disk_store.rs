@@ -36,10 +36,6 @@ impl DiskStore {
         }
     }
 
-    pub fn root_path(&self) -> &Path {
-        &self.root
-    }
-
     fn sessions_dir(&self) -> PathBuf {
         self.root.join("sessions")
     }

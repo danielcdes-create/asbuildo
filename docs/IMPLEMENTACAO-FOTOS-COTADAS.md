@@ -82,10 +82,10 @@ Verificação final: aprovados o teste de layout de celular e os dois fluxos Chr
 
 ### Revisão integral do percurso — 14/09/2026
 
-Abrangência estendida a todas as etapas do catálogo e aos tipos profissionais, incluindo os componentes da pia. Matriz, alterações e evidências na [revisão do percurso](REVISAO-PERCURSO-COLETA-2026-09-14.md). A varredura automatizada cobre 750 IDs de etapa distintos em 5.004 cenários de renderização; testes de interação separados validam os fluxos de coleta.
+Abrangência estendida a todas as etapas do catálogo e aos tipos profissionais, incluindo os componentes da pia. Cobertura visual e evidências em [ORIENTACAO-VISUAL-MEDICOES.md](ORIENTACAO-VISUAL-MEDICOES.md). A varredura automatizada cobre 750 IDs de etapa distintos em cenários de renderização; testes de interação separados validam os fluxos de coleta.
 
-### Estado consolidado em 15/09/2026
+### Estado consolidado
 
-O indicador de emissão por fase está descrito no [ensaio](ENSAIO-D9-XAI-2026-09-13.md#indicador-de-emissão-durante-aquisição--14092026). As correções posteriores de validação da medida antes da foto, respostas assíncronas e rolagem do editor estão na [revisão de navegação](REVISAO-NAVEGACAO-ESTADO-2026-09-14.md). Pendências em vermelho, escopo por modo, croqui da convenção e demais ajustes da interface estão no [registro da sessão](ATUALIZACOES-SESSAO-2026-09-13-A-15.md).
+O indicador de emissão por fase está descrito no [ensaio](ENSAIO-D9-XAI-2026-09-13.md#indicador-de-emissão-durante-aquisição--14092026). As regras normativas vigentes de validação da medida antes da foto, respostas assíncronas, rolagem do editor, pendências em vermelho e escopo por modo constam em [CONTRATOS-OPERACIONAIS.md](CONTRATOS-OPERACIONAIS.md) e [DOCUMENTACAO.md](DOCUMENTACAO.md).
 
-As falhas e limitações citadas nas rodadas datadas acima são registros daquela execução. A falha posterior de Refazer foi corrigida e revalidada na [auditoria de estados de 15/09](AUDITORIA-ESTADOS-TRANSICOES-2026-09-15.md). As contagens de rodadas diferentes não devem ser somadas como uma suíte única.
+As falhas e limitações citadas nas rodadas datadas acima são registros históricos daquelas execuções; a falha pontual de Refazer foi corrigida e coberta na suíte automatizada (`npm test`). As contagens de rodadas diferentes não devem ser somadas como uma suíte única.

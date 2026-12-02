@@ -1,3 +1,4 @@
+// @ts-check
 const fold = (value) =>
   String(value || '')
     .normalize('NFD')

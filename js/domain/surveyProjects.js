@@ -498,10 +498,6 @@ export function projectFieldTier(key, project = null) {
   return 'required';
 }
 
-export function isRequiredProjectField(key, project = null) {
-  return projectFieldTier(key, project) === 'required';
-}
-
 export { INTERVENTION_PRESETS };
 
 /** Contexto confirmado da intervenção. Não altera leituras já gravadas. */

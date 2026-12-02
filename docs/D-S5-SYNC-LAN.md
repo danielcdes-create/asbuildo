@@ -1,12 +1,12 @@
 # D-S5 — Sync LAN multi-dispositivo
 
-**Status:** ✅ **Entregue 2026-08-31** (`0b2eb3c`); persistência Atlas + sync automático 2026-09-02.  
-**Decisão de produto:** 2026-07-24 — sync via o `npm start` do PC (não sync-por-arquivo puro; não Funnel).  
+**Status:** ✅ **Entregue 2026-08-31** (`0b2eb3c`); persistência Atlas + sync automático 2026-09-02; consolidado em Rust (`asbuildo-server` + `asbuildo-core`) e paridade Node em `v2.1.16` (01/12/2026).  
+**Decisão de produto:** sync via `asbuildo-server` no PC ou na VPS privada Tailscale (não sync-por-arquivo puro; não Funnel).  
 **Como usar no campo:** [GUIA-DE-CAMPO.md §2](./GUIA-DE-CAMPO.md) (ritual único) · [§3.6](./GUIA-DE-CAMPO.md) · [DOCUMENTACAO.md §7](./DOCUMENTACAO.md#sync-atlas-d-s5) · [MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md).
 
-**Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health + IA) na rede. D-S5 é o push/pull de cômodos contra o PC (`ASBUILDO_SYNC_TOKEN`, MongoDB `asbuildo` ou `.asbuildo-data/`, `/api/sync/*`). O PWA sincroniza **sozinho** quando alcança o Tailscale HTTPS. Reusa `isAllowedGeneralPeer` — não há segundo portão de LAN.
+**Não confundir com `ASBUILDO_ALLOW_LAN=1`:** esse flag só abre o PWA (estáticos + health + IA) na rede local. D-S5 é o push/pull de cômodos contra o servidor (`ASBUILDO_SYNC_TOKEN` ou identidade `Tailscale-User-Login`, MongoDB `asbuildo` ou `.asbuildo-data/`, `/api/sync/*`). O PWA e os apps nativos Tauri v2 sincronizam **sozinhos** quando alcançam o servidor. Reusa `is_allowed_general_peer` / `isAllowedGeneralPeer` — não há segundo portão de LAN.
 
-**`/api/ai/*` na LAN (2026-08-01):** com `ALLOW_LAN=1`, um peer da rede pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session` por IP de LAN. **Tailscale Serve** chega como socket loopback + `Host: *.ts.net`: `/api/ai/*` e `/api/session` exigem o **mesmo token de sync** (o WebAPK já o tem). `/api/sync/*` sempre exige o token.
+**`/api/ai/*` na LAN e no Tailscale:** com `ALLOW_LAN=1`, um peer da rede local pode *chamar* o proxy xAI (uso pessoal, rede própria). A chave nunca vai ao browser. **Token-only** (sync sem `ALLOW_LAN`) **não** abre `/api/ai/*` nem `/api/session` por IP de LAN puro. **Tailscale Serve** chega por socket loopback + `Host: *.ts.net` com `Tailscale-User-Login` verificado pelo `tailscaled` local (recusando `Tailscale-Funnel-Request`), autenticando automaticamente a sessão `HttpOnly` e o Sync sem exigir colar token manualmente no aparelho (o token segue aceito via `Bearer` / `X-Asbuildo-Sync-Token` para LAN tradicional e apps nativos).
 
 > Multi-usuário realtime / CRDT / contas em nuvem / Tailscale Funnel permanecem **fora de escopo**.
 
@@ -60,11 +60,11 @@ flowchart LR
 
 ## Backend
 
-Arquivos:
+Arquivos (servidor primário em Rust + harness Node de paridade em testes):
 
-- `scripts/sync-store.mjs` (fs puro, testável; fallback sem `MONGO_URI`)
-- `scripts/mongo-store.mjs` + `mongo-documents.mjs` (Atlas, db `asbuildo`; `putSession` preserva `projectId` se `libraryMeta` omitir — paridade com o store em disco; troca de obra reconstrói os dois `projects`)
-- `scripts/dev-server.mjs` (`createAsbuildoServer` / `startAsbuildoServer`)
+- `asbuildo-server/src/db.rs` + `asbuildo-server/src/mongo_docs.rs` + `asbuildo-server/src/disk_store.rs` + `asbuildo-server/src/routes/sync.rs` (produção em Rust Axum/Tokio)
+- `scripts/sync-store.mjs` (fs puro Node, paridade em testes; fallback sem `MONGO_URI`)
+- `scripts/mongo-store.mjs` + `scripts/mongo-documents.mjs` + `scripts/dev-server.mjs` (paridade DDL v7 e testes de contrato HTTP)
 - `.env.example` (`ASBUILDO_SYNC_TOKEN`, `ASBUILDO_SYNC_DIR`, `MONGO_URI`, `MONGO_DB`)
 
 Layout em disco (sem Mongo):
@@ -89,8 +89,11 @@ Com `MONGO_URI`: database `asbuildo` (`projects`, `sessions`, `media`, `snapshot
 | GET | `/api/sync/catalog` | perfis personalizados |
 | PUT | `/api/sync/catalog` | união por id (`updatedAt` vence no empate) |
 | GET | `/api/sync/sessions/:id` | corpo (query `includePhoto=0` default) |
-| PUT | `/api/sync/sessions/:id` | upsert (body = session file JSON) |
-| DELETE | `/api/sync/sessions/:id` | remove do store |
+| PUT | `/api/sync/sessions/:id` | upsert (body = session file JSON, `expectedServerRevision`) |
+| DELETE | `/api/sync/sessions/:id` | remove do store e grava tombstone central |
+| GET | `/api/sync/sessions/:id/measurement-assets/:assetId` | download binário de foto cotada / croqui (`media` + `mediaChunks`) |
+| PUT | `/api/sync/sessions/:id/measurement-assets/:assetId` | upload binário idempotente com verificação SHA-256 (até 16 MiB) |
+| GET | `/api/sync/tuya-ble-credentials` | entrega credenciais locais da trena D9 Pro apenas a pares autenticados de Sync |
 
 ### Env
 
@@ -118,14 +121,14 @@ Comportamento do servidor:
 | Domain | `js/domain/sessionSync.js` | token em `localStorage` (migra `sessionStorage` legado) + `applyPulledSession` (novo vs merge) |
 | Adapter | `js/app/adapters/networkAdapter.js` | fetch/put sync + headers Bearer / `X-Asbuildo-Sync-Token` |
 | Controller | `js/app/controllers/libraryController.js` | `pushActiveToSync`, `pullFromSync`, **`syncOnlineNow`** (auto) |
-| UI | `index.html` + `js/app/shell/libraryUi.js` | Home → **Sync (Atlas)** |
+| UI | `index.html` + `js/app/shell/libraryUi.js` | `⚙ Ajustes` → **Sincronização** |
 
-UI na Home (`#sync-lan-panel`):
+UI de Sincronização (`#sync-lan-panel` em `⚙ Ajustes`):
 
-- campo token (`localStorage` `asbuildo_sync_token_v1`; cola **uma vez** no WebAPK — tablet e celular; Home pré-preenche)
+- campo token (`localStorage` `asbuildo_sync_token_v1`; dispensável em HTTPS via Tailscale Serve com `Tailscale-User-Login`, ou colado **uma vez** em LAN tradicional)
 - **sync automático:** ao gravar (debounce 1,5 s, medidas sem JPEG — `keepPhotoMeta` preserva ids em `media`), ao abrir a Home, ao voltar online / ao app voltar ao primeiro plano
-- **Anotar / Excluir** (qualquer modo): `persistAndSyncPhotos` → `includePhoto: true`; exclusão prune na coleção `media`
-- **Conferir status** + select de ambientes no PC
+- **Anotar / Excluir / Croqui Imagine**: sincroniza ou apaga a mídia correspondente (`media` / `measurement-assets`)
+- **Conferir status** + seletor de ambientes remotos
 - **Enviar** / **Puxar como novo** / **Puxar e mesclar** — forçar; checkbox **Incluir fotos** (off no automático de medidas)
 
 Push: `buildSessionFile(session, { includePhoto, keepPhotoMeta: !includePhoto })`. Sem bytes, o store **não** apaga JPEGs ainda referenciados. Cap 8–16 MB com mídia. Launcher: `start-asbuildo.bat` deixa a janela **visível** (não minimizar).
@@ -150,7 +153,7 @@ Push: `buildSessionFile(session, { includePhoto, keepPhotoMeta: !includePhoto })
 2. ~~Rotas `/api/sync/*` + `HOST`/token LAN; AI continua loopback-only (token-only; ALLOW_LAN não revogado)~~
 3. ~~`sessionSync` + `networkAdapter` + `libraryController` + UI biblioteca (Home)~~
 4. ~~Testes sync-store, security LAN/token, merge pull~~
-5. ~~Fechar D-S5 em `DIVIDAS-RESIDUAIS.md` / `DOCUMENTACAO.md` + `.env.example`~~
+5. ~~Documentar contrato em `CONTRATOS-OPERACIONAIS.md` / `DOCUMENTACAO.md` + `.env.example`~~
 
 ---
 

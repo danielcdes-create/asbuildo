@@ -1,6 +1,8 @@
-use asbuildo_core::ai::{get_xai_config, parse_dot_env, XaiConfig};
+use asbuildo_core::{
+    ai::{get_xai_config, parse_dot_env, XaiConfig},
+    tuya_ble::{parse_tuya_credentials_env, TuyaCredentials},
+};
 use regex::Regex;
-use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
@@ -9,38 +11,6 @@ use std::sync::OnceLock;
 pub const DEFAULT_SYNC_DIR: &str = ".asbuildo-data";
 pub const SYNC_TOKEN_MIN_LENGTH: usize = 16;
 pub const MONGO_DB_DEFAULT: &str = "asbuildo";
-
-#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct TuyaCredentials {
-    pub uuid: String,
-    #[serde(skip_serializing)]
-    pub local_key: String,
-    pub device_id: String,
-    pub address: String,
-    pub category: String,
-    pub product_id: String,
-    pub configured: bool,
-}
-
-impl std::fmt::Debug for TuyaCredentials {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let masked = if self.local_key.is_empty() {
-            ""
-        } else {
-            "[REDACTED]"
-        };
-        f.debug_struct("TuyaCredentials")
-            .field("uuid", &self.uuid)
-            .field("local_key", &masked)
-            .field("device_id", &self.device_id)
-            .field("address", &self.address)
-            .field("category", &self.category)
-            .field("product_id", &self.product_id)
-            .field("configured", &self.configured)
-            .finish()
-    }
-}
 
 #[derive(Clone)]
 pub struct AppConfig {
@@ -59,6 +29,7 @@ pub struct AppConfig {
     pub mongo_db: String,
     pub allow_disk_fallback: bool,
     pub xai: XaiConfig,
+    pub xai_http_timeout_ms: Option<u64>,
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -87,6 +58,7 @@ impl std::fmt::Debug for AppConfig {
             .field("mongo_db", &self.mongo_db)
             .field("allow_disk_fallback", &self.allow_disk_fallback)
             .field("xai", &self.xai)
+            .field("xai_http_timeout_ms", &self.xai_http_timeout_ms)
             .finish()
     }
 }
@@ -149,36 +121,9 @@ pub fn resolve_sync_dir(root_dir: &Path, configured: Option<&str>) -> PathBuf {
 pub fn read_tuya_recon_credentials(root_dir: &Path) -> TuyaCredentials {
     let env_path = root_dir.join("tools").join("tuya-recon").join(".env");
     let Ok(text) = std::fs::read_to_string(env_path) else {
-        return TuyaCredentials {
-            uuid: String::new(),
-            local_key: String::new(),
-            device_id: String::new(),
-            address: String::new(),
-            category: String::new(),
-            product_id: String::new(),
-            configured: false,
-        };
+        return TuyaCredentials::default();
     };
-    let parsed = parse_dot_env(&text);
-    let get = |k: &str| {
-        parsed
-            .get(k)
-            .map(|s| s.trim().to_string())
-            .unwrap_or_default()
-    };
-    let uuid = get("TUYA_UUID");
-    let local_key = get("TUYA_LOCAL_KEY");
-    let device_id = get("TUYA_DEVICE_ID");
-    let configured = !uuid.is_empty() && !local_key.is_empty() && !device_id.is_empty();
-    TuyaCredentials {
-        uuid,
-        local_key,
-        device_id,
-        address: get("TUYA_ADDRESS"),
-        category: get("TUYA_CATEGORY"),
-        product_id: get("TUYA_PRODUCT_ID"),
-        configured,
-    }
+    parse_tuya_credentials_env(&text)
 }
 
 impl AppConfig {
@@ -290,6 +235,11 @@ impl AppConfig {
             .unwrap_or(false);
 
         let xai = get_xai_config(&merged_env);
+        let xai_http_timeout_ms = merged_env
+            .get("XAI_HTTP_TIMEOUT_MS")
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .filter(|&ms| ms > 0)
+            .map(|ms| ms.clamp(1_000, 600_000));
 
         Ok(Self {
             root_dir,
@@ -307,6 +257,7 @@ impl AppConfig {
             mongo_db,
             allow_disk_fallback,
             xai,
+            xai_http_timeout_ms,
         })
     }
 }
@@ -345,17 +296,9 @@ mod tests {
             mongo_db: "asbuildo".to_string(),
             allow_disk_fallback: false,
             xai: xai.clone(),
+            xai_http_timeout_ms: None,
         };
-        let server_tuya = TuyaCredentials {
-            uuid: "u1".to_string(),
-            local_key: "tuya_secret_local_key".to_string(),
-            device_id: "d1".to_string(),
-            address: "".to_string(),
-            category: "ce".to_string(),
-            product_id: "p1".to_string(),
-            configured: true,
-        };
-        let core_tuya = asbuildo_core::tuya_ble::TuyaCredentials {
+        let core_tuya = TuyaCredentials {
             uuid: "u1".to_string(),
             local_key: "core_secret_local_key".to_string(),
             device_id: "d1".to_string(),
@@ -374,7 +317,6 @@ mod tests {
         let json_xai = serde_json::to_string(&xai).unwrap();
         assert!(!json_xai.contains("xai-super-secret-api-key-999"));
 
-        assert!(!format!("{server_tuya:?}").contains("tuya_secret_local_key"));
         assert!(!format!("{core_tuya:?}").contains("core_secret_local_key"));
     }
 
@@ -405,7 +347,7 @@ mod tests {
 
     #[test]
     fn read_tuya_recon_credentials_parses_valid_env_and_handles_missing_file() {
-        let tmp = std::env::temp_dir().join(format!("asbuildo-cfg-{}", uuid::Uuid::new_v4()));
+        let tmp = env::temp_dir().join(format!("asbuildo-cfg-{}", uuid::Uuid::new_v4()));
         let missing = read_tuya_recon_credentials(&tmp);
         assert!(!missing.configured);
 

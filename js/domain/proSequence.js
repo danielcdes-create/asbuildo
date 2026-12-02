@@ -483,60 +483,6 @@ export function interiorAngleFromTurn(turnDeg, turnDirection) {
   return 180 - signed;
 }
 
-/**
- * Grava OA, OB e AB e o ângulo pelo cosseno. Não altera o turn digitado.
- * @param {import('./session.js').Session} session
- * @param {string} wallItemId
- * @param {{ oaMm: number, obMm: number, abMm: number, shortcut?: string|null }} lengths
- */
-export function recordCornerLengths(session, wallItemId, lengths) {
-  const angle = cornerAngleFromLengths(lengths.oaMm, lengths.obMm, lengths.abMm);
-  if (!angle.ok) return { ok: false, session, reason: angle.reason };
-  const cornerLengths = {
-    oaMm: angle.oaMm,
-    obMm: angle.obMm,
-    abMm: angle.abMm,
-    degrees: angle.degrees,
-    shortcut: lengths.shortcut === '3-4-5' ? '3-4-5' : null,
-  };
-  const found = sequenceOf(session).some((it) => it.kind === 'wall' && it.id === wallItemId);
-  if (!found) return { ok: false, session, reason: 'parede_ausente' };
-  return {
-    ok: true,
-    angle,
-    session: {
-      ...session,
-      proSequence: sequenceOf(session).map((it) =>
-        it.kind === 'wall' && it.id === wallItemId ? { ...it, cornerLengths } : it
-      ),
-    },
-  };
-}
-
-/**
- * Tipo de serviço da placa. O centro X/Y já gravado não muda.
- * @param {import('./session.js').Session} session
- * @param {string} itemId
- * @param {string} service
- */
-export function setTechnicalService(session, itemId, service) {
-  const serviceType = normalizeServiceType(service);
-  if (!serviceType) return { ok: false, session, reason: 'servico_desconhecido' };
-  const item = sequenceOf(session).find((it) => it.kind === 'opening' && it.id === itemId);
-  if (!item || item.kind !== 'opening' || !WALL_TECHNICAL_TYPES[item.typeId]?.point)
-    return { ok: false, session, reason: 'nao_e_ponto' };
-  return {
-    ok: true,
-    serviceType,
-    session: {
-      ...session,
-      proSequence: sequenceOf(session).map((it) =>
-        it.id === itemId ? { ...it, serviceType } : it
-      ),
-    },
-  };
-}
-
 export function setProWallTurn(session, wallItemId, turnDeg, turnDirection) {
   const sequence = sequenceOf(session);
   const deg = Number.isFinite(turnDeg) ? Math.min(180, Math.max(0, turnDeg)) : 90;

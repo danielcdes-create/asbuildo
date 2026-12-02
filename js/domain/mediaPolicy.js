@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Política única de mídia incorporada do Asbuildo.
  *

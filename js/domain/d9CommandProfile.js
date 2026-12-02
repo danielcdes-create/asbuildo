@@ -1,3 +1,4 @@
+// @ts-check
 /** Profile backed by ten acquisitions, changed target and reconnection in the field log. */
 export const D9_COMMAND_PROFILE = Object.freeze({
   id: 'd9-tuya-4.2-3.3-1.0',

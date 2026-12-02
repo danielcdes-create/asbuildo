@@ -1,3 +1,4 @@
+// @ts-check
 import { sinkAssemblySummary, sinkAssemblySteps, sinkComponentWallBounds } from './sinkAssembly.js';
 
 export function sinkAssemblyReports(session) {

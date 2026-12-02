@@ -2193,7 +2193,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     let asBuiltCell = '—';
     let deltaCell = '—';
     let collectionCell = 'Pendente';
-    let statusLabel = 'Pendente';
+    let statusLabel;
     let rowClass = '';
 
     if (rm.statuses.collection_status === 'not_applicable') {

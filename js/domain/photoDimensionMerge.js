@@ -1,3 +1,4 @@
+// @ts-check
 /** Version vectors for independently editable photo entities. No wall-clock arbitration. */
 const MAX_JSON_DEPTH = 64;
 export function stablePhotoJson(value, depth = 0) {

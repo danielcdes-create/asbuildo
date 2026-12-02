@@ -9,6 +9,7 @@
       name="description"
       content="Guia de as-built para marcenaria de precisão (trena + 3 leituras)."
     />
+    <link rel="icon" href="asbuildo.ico" sizes="any" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
@@ -29,7 +30,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.15</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.16</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -139,7 +140,7 @@
     </div>
 
     <div id="offline-banner" class="multi-tab-banner hidden" role="status" hidden>
-      <span id="offline-banner-text" class="multi-tab-banner-text">
+      <span class="multi-tab-banner-text">
         Sem rede — medidas e fotos ficam neste aparelho. Análise IA indisponível até voltar o sinal.
       </span>
     </div>
@@ -442,7 +443,7 @@
         ></div>
 
         <section id="scope-level-author" class="scope-level scope-level--author">
-          <p id="scope-author" class="scope-author-line">
+          <p class="scope-author-line">
             <span class="scope-kicker" data-i18n="scope.author.kicker">Responsável</span>
             <strong id="scope-author-name"
               ><span data-i18n="scope.author.unknown">Responsável não informado</span></strong
@@ -461,7 +462,7 @@
         <div id="scope-context-setup" class="scope-context-setup">
         <section id="scope-level-work" class="scope-level">
           <div class="label-with-info">
-            <h3 id="scope-work-heading" data-i18n="scope.level.work">Obra</h3>
+            <h3 data-i18n="scope.level.work">Obra</h3>
             <button
               type="button"
               class="info-tip-btn"
@@ -494,7 +495,7 @@
 
         <section id="scope-level-extent" class="scope-level">
           <div class="label-with-info">
-            <h3 id="scope-extent-heading" data-i18n="scope.level.extent">Abrangência</h3>
+            <h3 data-i18n="scope.level.extent">Abrangência</h3>
             <button
               type="button"
               class="info-tip-btn"
@@ -514,7 +515,6 @@
             não diz “cômodo”.
           </div>
           <div
-            id="scope-extent"
             class="scope-choice-row"
             role="group"
             data-i18n="aria.scopeExtent"
@@ -547,7 +547,7 @@
         </section>
 
         <section id="scope-level-strategy" class="scope-level" hidden>
-          <h3 id="scope-strategy-heading" data-i18n="scope.level.strategy">Estratégia</h3>
+          <h3 data-i18n="scope.level.strategy">Estratégia</h3>
           <div
             id="scope-strategy-grouping"
             class="scope-choice-row scope-strategy-set"
@@ -743,7 +743,7 @@
           ></textarea>
 
           <details id="survey-document-panel" class="capture-mode-panel survey-document-panel">
-            <summary id="survey-document-heading" data-i18n="heading.intake.surveyDocument">
+            <summary data-i18n="heading.intake.surveyDocument">
               Documento do levantamento
             </summary>
             <div class="label-with-info">
@@ -1019,7 +1019,7 @@
                   style="margin-top: 0.5rem"
                 ></p>
                 <div id="ai-diff-panel" class="ai-diff-panel hidden" hidden>
-                  <p id="ai-diff-lead" style="margin: 0 0 0.4rem">
+                  <p style="margin: 0 0 0.4rem">
                     Selecione as sugestões que deseja incluir no roteiro:
                   </p>
                   <div id="ai-diff-list" class="ai-diff-list"></div>
@@ -1637,7 +1637,7 @@
             </div>
             <div class="design-mm-row" style="margin-top: 0.5rem">
               <div class="label-with-info">
-                <label for="design-mm" id="label-design-mm">Cota de projeto (opcional)</label>
+                <label for="design-mm">Cota de projeto (opcional)</label>
                 <button
                   type="button"
                   class="info-tip-btn"
@@ -2204,7 +2204,7 @@
           </div>
           <div id="trade-completeness" class="missing-checklist trade-completeness">
             <div class="heading-with-info">
-              <h3 id="trade-completeness-heading" data-i18n="heading.review.tradeCompleteness">
+              <h3 data-i18n="heading.review.tradeCompleteness">
                 O que falta para planejar (ofício)
               </h3>
               <button
@@ -3052,7 +3052,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.15</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.16</p>
 
         <section
           id="settings-native-ota"
@@ -3250,7 +3250,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.15</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.16</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -3579,7 +3579,6 @@
               />
               <span
                 class="btn-like secondary"
-                id="btn-open-session-intake"
                 data-i18n="library.importSession"
                 >Importar arquivo…</span
               >
@@ -4081,7 +4080,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.15</footer>
+    <footer class="app-footer">Asbuildo v2.1.16</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

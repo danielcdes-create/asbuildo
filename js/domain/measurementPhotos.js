@@ -1,3 +1,4 @@
+// @ts-check
 /** Shared, byte-free schema for collection photos. Invalid input is rejected, never truncated. */
 import { resolveCanonicalMeasureId } from './measureIds.js';
 

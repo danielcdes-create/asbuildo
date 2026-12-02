@@ -91,9 +91,9 @@ export function buildSpatialElements(session, walk) {
       ['profundidade', size.depth],
     ])
       if (value == null || Number(value) <= 0) missing.push(String(name));
-    /** @type {number|null} */ let x = null;
-    /** @type {number|null} */ let y = null;
-    /** @type {number|null} */ let z = null;
+    /** @type {number|null} */ let x;
+    /** @type {number|null} */ let y;
+    /** @type {number|null} */ let z;
     if (subject.position3d) {
       const box = resolveWallPosition(
         subject.position3d,

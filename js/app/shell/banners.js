@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Banners e mensagens de storage (DOM).
  */
@@ -89,7 +90,7 @@ export function createBanners($, getSession) {
     const prefixed =
       kind === 'success' ? msg : t('chrome.storagePrefix', locale, { msg: String(msg) });
     /** @type {string[]} */
-    let order = ['intake-session-msg', 'intake-error', 'measure-msg', 'session-file-msg'];
+    let order;
     if (stage === 'review') {
       order = ['session-file-msg', 'intake-session-msg', 'intake-error'];
     } else if (stage === 'guided_measure') {

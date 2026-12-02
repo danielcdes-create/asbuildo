@@ -1,7 +1,7 @@
-pub mod ble_engine;
-pub mod http_bridge;
+mod ble_engine;
+mod http_bridge;
 #[cfg(target_os = "windows")]
-pub mod winrt_ble;
+mod winrt_ble;
 
 use asbuildo_core::{
     local_store::{
@@ -268,7 +268,7 @@ async fn asbuildo_ble_connect(
     app: AppHandle,
     state: State<'_, TauriAppState>,
     credentials: TuyaCredentials,
-    #[allow(unused_variables)] android_bridge_ready: Option<bool>,
+    android_bridge_ready: Option<bool>,
 ) -> Result<BleDeviceStatePayload, String> {
     state
         .ble

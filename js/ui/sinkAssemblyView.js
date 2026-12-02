@@ -1,3 +1,4 @@
+// @ts-check
 import { drawingColor } from '../domain/drawingPalette.js';
 import { contextHelpHtml } from './contextHelp.js';
 import { infoTipPair } from './infoTips.js';

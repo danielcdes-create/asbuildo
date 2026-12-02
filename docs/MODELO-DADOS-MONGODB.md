@@ -1,6 +1,6 @@
 # Modelo de dados MongoDB — Asbuildo
 
-Revisado em 22/11/2026 (`v2.1.2`). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
+Revisado em 01/12/2026 (`v2.1.16`). O banco de produção é `asbuildo`; os servidores (`asbuildo-server` em Rust e scripts Node) aceitam somente esse nome ou ambientes explícitos `asbuildo_*` / `asbuildo-*`. A conexão vem de `MONGO_URI` no `.env`, ignorado pelo Git. Nenhuma credencial é registrada em logs, `Debug` ou relatórios.
 
 O aplicativo trabalha primeiro localmente (`localStorage` + `IndexedDB` no navegador/PWA, ou `NativeLocalStore` atômico nos apps nativos Tauri v2). O cliente acessa `/api/sync/*` no `asbuildo-server` (autenticado via identidade verificada `Tailscale-User-Login` ou `X-Asbuildo-Sync-Token`); somente o servidor conecta ao MongoDB. A biblioteca local, o banco MongoDB e o armazenamento em `.asbuildo-data/` são armazenamentos distintos. Quando `MONGO_URI` está configurada, o `asbuildo-server` recusa fallback silencioso em disco no boot (prevenindo *split-brain*, salvo `ASBUILDO_ALLOW_DISK_FALLBACK=1` explícito); sem `MONGO_URI`, opera em `.asbuildo-data/`.
 
@@ -61,7 +61,7 @@ Os IDs de sessão e obra seguem `^[A-Za-z0-9._-]{6,80}$`. A API verifica se o ID
 {
   _id: 'sess_exemplo::wide::foto_1',
   sessionId: 'sess_exemplo',
-  kind: 'wide' | 'clarified' | 'attachment' | 'legacyWide',
+  kind: 'wide' | 'clarified' | 'attachment' | 'legacyWide' | 'measurementOriginal' | 'measurementImagine',
   stepId, fileName, contentType, byteLength,
   dataUrl,
   addedAt, // BSON Date
@@ -69,7 +69,7 @@ Os IDs de sessão e obra seguem `^[A-Za-z0-9._-]{6,80}$`. A API verifica se o ID
 }
 ```
 
-Fotos amplas, croquis e anotações ficam separados do corpo para evitar carregar imagens na biblioteca e controlar o tamanho de cada documento. Uma anotação gera uma nova imagem. O aplicativo limita a cinco fotos amplas e aplica as políticas de tamanho e formato do domínio antes da persistência.
+Fotos amplas, croquis e ativos de fotos cotadas ficam separados do corpo para evitar carregar imagens na biblioteca e controlar o tamanho de cada documento. Anotações e cotas são camadas vetoriais independentes sobre o original preservado ou sobre o croqui derivado (`measurementImagine`). O aplicativo limita a cinco fotos amplas e aplica as políticas de tamanho e formato do domínio antes da persistência (até 750 KB inline em `media`, ou fatiado em blocos de 4 MiB até 16 MiB em `mediaChunks`).
 
 A identidade usa sessão, tipo e ID local. Para anexos inclui também a etapa canônica: `mediaDocId(sessionId, 'att', JSON.stringify([stepId, attachmentId]))`. IDs longos recebem um hash determinístico. A leitura aceita o ID legado do anexo, mas confere sessão, tipo e etapa antes de associar o arquivo. Nomes iguais não são usados para associar imagens.
 

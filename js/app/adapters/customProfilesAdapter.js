@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Adaptador de perfis personalizados (F3.c) — localStorage.
  * Chave: asbuildo_custom_profiles_v1

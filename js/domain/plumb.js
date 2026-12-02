@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Desnível de parede (desaprumo / verticalidade) e flags de desnível de piso.
  * Fórmulas alinhadas a práticas as-built / NBR 15961-2 (desaprumo) e NBR 9050 (piso).
@@ -41,25 +42,6 @@ export function plumbMeasureCollectsMinPosition(id) {
     typeof id === 'string' &&
     (/^target_[A-Za-z0-9_-]+_plumb$/.test(id) || /^target_[A-Za-z0-9_-]+::plumb$/.test(id))
   );
-}
-
-/**
- * @param {Record<string, { asBuiltMm?: number|null }>|null|undefined} measures
- * @param {string} measureId
- * @returns {number|null}
- */
-export function focusedPlumbHostHeightMm(measures, measureId) {
-  const m = String(measureId || '').match(/^target_([A-Za-z0-9_-]+)(?:::|_)plumb$/);
-  if (!m) return null;
-  const heights = [1, 2, 3]
-    .map((n) => {
-      const entry =
-        measures?.[`target_${m[1]}::height_${n}`] ?? measures?.[`target_${m[1]}_height_${n}`];
-      return entry?.asBuiltMm;
-    })
-    .filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
-  if (!heights.length) return null;
-  return Math.min(...heights);
 }
 
 /**

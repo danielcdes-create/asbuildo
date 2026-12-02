@@ -163,7 +163,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
 
   async function removeSessionAssets(id) {
     await fs.rm(sessionAssetDir(id), { recursive: true, force: true }).catch(() => {});
-    let entries = [];
+    let entries;
     try {
       entries = await fs.readdir(assetsDir, { withFileTypes: true });
     } catch (err) {
@@ -520,7 +520,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     await ensureLayout();
     /** @type {object[]} */
     const items = [];
-    let names = [];
+    let names;
     try {
       names = await fs.readdir(snapshotsDir);
     } catch (error) {

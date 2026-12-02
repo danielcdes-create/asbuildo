@@ -104,6 +104,15 @@ impl AppState {
             )
         });
 
+        let upstream_timeout_ms = if opts.upstream_timeout_ms == AI_UPSTREAM_TIMEOUT_MS {
+            config
+                .xai_http_timeout_ms
+                .unwrap_or(AI_UPSTREAM_TIMEOUT_MS)
+                .max(1)
+        } else {
+            opts.upstream_timeout_ms.max(1)
+        };
+
         Arc::new(Self {
             config,
             session_token,
@@ -116,7 +125,7 @@ impl AppState {
             media_upload_gate: AsyncMutex::new(()),
             ai_body_max_bytes: opts.ai_body_max_bytes.max(1),
             body_timeout_ms: opts.body_timeout_ms.max(1),
-            upstream_timeout_ms: opts.upstream_timeout_ms.max(1),
+            upstream_timeout_ms,
         })
     }
 }

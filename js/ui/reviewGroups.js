@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Navegação da Revisão: um grupo visível por vez (conferência, desenhos,
  * medidas, exportar). Sem store — o painel guarda o grupo ativo no DOM.

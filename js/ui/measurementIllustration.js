@@ -203,9 +203,9 @@ export function guidanceDiagram(g, locale = 'pt-BR') {
     'Mantenha a trena alinhada com a cota azul.',
     'Keep the tape aligned with the blue dimension.'
   );
-  let instruction = '';
+  let instruction;
   const measure = (a, b) => say(`Meça de “${a}” até “${b}”.`, `Measure from “${a}” to “${b}”.`);
-  let svg = '';
+  let svg;
   // Shared coordinate system in elevation and section.
   const L = 34,
     R = 326,

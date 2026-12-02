@@ -1490,7 +1490,7 @@ export function createAsbuildoServer(opts = {}) {
           if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
             sendJson(res, 403, {
               ok: false,
-              error: 'IA pelo Tailscale exige o token de sync (Home → Sync).',
+              error: 'IA pelo Tailscale exige o token de sync (⚙ Ajustes → Sincronização).',
             });
             return;
           }
@@ -1745,7 +1745,7 @@ export function startAsbuildoServer(opts = {}) {
       }
       if (syncToken) {
         console.log(
-          '[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no tablet (Home → Sync na LAN)'
+          '[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no aparelho (⚙ Ajustes → Sincronização)'
         );
       }
       if (String(process.env.ASBUILDO_TAILSCALE_SERVE || '1').trim() !== '0') {

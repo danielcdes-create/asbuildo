@@ -10,27 +10,26 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 **Obra › Cômodo › Projeto:** navegação progressiva em três níveis (`#/projects` → `#/projects/work/:workId` → `#/projects/work/:workId/room/:roomId`), permitindo criar obras vazias, gerenciar cômodos (editar nome/tipologia/abrangência, mover entre obras, exportar, arquivar/restaurar e excluir) e administrar projetos de coleta com escopo, medições, duplicação explícita, transferência com proveniência, conclusão/reabertura, arquivamento, exclusão com tombstone e exportação individual. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
-Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026) · [Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15](docs/DOCUMENTACAO.md#51-exclusão-definitiva-do-levantamento-completo-e-tombstones-de-sincronização-na-v2115-29112026).
+Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026) · [Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15](docs/DOCUMENTACAO.md#51-exclusão-definitiva-do-levantamento-completo-e-tombstones-de-sincronização-na-v2115-29112026) · [Auditoria profunda de higiene, código morto e endurecimento estático na v2.1.16](docs/DOCUMENTACAO.md#52-auditoria-profunda-de-higiene-código-morto-e-endurecimento-estático-na-v2116-01122026).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
-
-Mudanças de 13 a 15/09/2026: [registro consolidado da sessão](docs/ATUALIZACOES-SESSAO-2026-09-13-A-15.md), com comportamento atual e referências de validação.
 
 | Documento | Conteúdo |
 | --------- | -------- |
 | **[docs/GUIA-DE-CAMPO.md](docs/GUIA-DE-CAMPO.md)** · [PDF](docs/GUIA-DE-CAMPO.pdf) | **Guia de obra** (ritual de campo, hierarquia, modo, convenção, checklist) |
 | **[docs/DOCUMENTACAO.md](docs/DOCUMENTACAO.md)** | Manual completo: fluxo, convenção, Int/Ext, módulos, persistência, arquitetura, export, testes |
+| **[docs/CONTRATOS-OPERACIONAIS.md](docs/CONTRATOS-OPERACIONAIS.md)** | Matriz normativa vigente: schema 10, sync ACID, concorrência multi-aba, referência conservadora, privacidade, PWA e geometria |
+| **[docs/HIERARQUIA-PROJETOS.md](docs/HIERARQUIA-PROJETOS.md)** | Navegação progressiva `Obra › Cômodo › Projeto`, ciclo de vida, duplicação, transferência e tombstones |
 | **[Evolução geométrica, metrológica e documental (v2.1.9)](docs/NOTA-TECNICA-EVOLUCAO-GEOMETRICA-2026-11-27.md)** | Diagnóstico inicial, causas-raiz, fonte canônica única, portão de fabricação, validação do caso real *Painel TV Suíte* e matriz de rastreabilidade |
-| **[Auditoria da versão 2.1.7](docs/AUDITORIA-ADVERSARIAL-2026-11-27.md)** | Correções, evidências de validação e publicação Android |
-| **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)** | **Fila canônica** — auditoria de 06/10: 31 achados principais (17 P1, 14 P2) e dois advisórios P3. [Plano de recuperação](docs/PLANO-RECUPERACAO-2026-10-06.md). Histórico fechado preservado |
-| **[docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md)** | Arquivo das fases já fechadas (não é fila) |
-| **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (sessions/media; sync online via PC) |
-| **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)** | Backlog consciente (P1–P3) e o que já foi resolvido |
+| **[docs/NT-ASB-VALIDACAO-001.md](docs/NT-ASB-VALIDACAO-001.md)** | Motor metrológico e de validação (`D01`–`D10` e suíte `T01`–`T20`) |
+| **[docs/MODELO-DADOS-MONGODB.md](docs/MODELO-DADOS-MONGODB.md)** | Database `asbuildo` no Atlas (DDL 7, nove coleções, transações ACID e `mediaChunks`) |
+| **[docs/D-S5-SYNC-LAN.md](docs/D-S5-SYNC-LAN.md)** | Sincronização multi-dispositivo (`asbuildo-server` Rust, Tailscale Serve e fallback em disco) |
+| **[nota_tecnica_deploy_vps.md](nota_tecnica_deploy_vps.md)** | Arquitetura de produção e runbook de deploy na VPS Linux (`alpine:3.21` + `musl` + OTA SHA-256) |
 | **[docs/VALIDACAO-CAMPO-A11Y.md](docs/VALIDACAO-CAMPO-A11Y.md)** | Checklist humano de leitor de tela / aparelho real |
-| **[docs/README.md](docs/README.md)** | Índice: plano vigente + histórico de planos/auditorias |
-| **[tools/tuya-recon/README.md](tools/tuya-recon/README.md)** | Trena D9 Pro por BLE: protocolo, chaves, capturas. **No PWA:** botão 📡 Trena (Chrome PC + WebAPK do celular). HTTPS: Tailscale Serve |
+| **[docs/README.md](docs/README.md)** | Índice completo da documentação viva e das notas técnicas preservadas |
+| **[tools/tuya-recon/README.md](tools/tuya-recon/README.md)** | Trena D9 Pro por BLE: protocolo, chaves, capturas. **No PWA e nos apps Tauri v2:** botão 📡 Trena |
 
-M02, M03 e M04 estão fechados nos caminhos antigos retestados. Corpo, projeção e largura externa (coifa, geladeira, quadro) e a espessura de arremate (porta, janela, guarda-corpo e a dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado `safeMm`. O vão do fogão continua no mínimo; a cadeia Medir partida não assume junta na origem. A [auditoria de 06/10](docs/AUDITORIA-ADVERSARIAL-CONVERGENCIA-2026-10-06.md) encontrou novas divergências em outras namespaces, derivados, sync, fotos, interface e operação. As 32 correções de código foram implementadas e validadas; os resultados finais e a situação por ID constam no plano de recuperação. OP06 e NT-MEDIA permanecem dados-pendentes, com [ausência delimitada e prova de preservação](docs/PRESERVACAO-E-MIDIA-2026-10-06.md).
+Corpo, projeção e largura externa (coifa, geladeira, quadro) e a espessura de arremate (porta, janela, guarda-corpo e a dimensão externa da cuba) publicam o máximo observado ao lado do mínimo legado `safeMm`. O vão do fogão continua no mínimo; a cadeia Medir partida não assume junta na origem. Todos os contratos operacionais consolidados estão em [docs/CONTRATOS-OPERACIONAIS.md](docs/CONTRATOS-OPERACIONAIS.md) e são validados pelas suítes automatizadas de regressão.
 
 ---
 
@@ -70,7 +69,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.6`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.16`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -164,16 +163,16 @@ No desenvolvimento local, evite recompilar com LTO (`--release`), reempacotar co
 
 ```bash
 npm run dev          # sobe o asbuildo-server em modo incremental rápido (sem LTO de release)
-npm run check:fast   # roda em paralelo: pwa:check + eslint (--cache) + prettier (--cache) + tsc incremental + python unittest
-npm run test:unit    # roda apenas as 172 suítes puras Node/domínio em alta concorrência (sem abrir Chromium)
+npm run check:fast   # roda em paralelo: pwa:check + eslint (--cache) + prettier (--cache) + tsc (@ts-check) + python unittest
+npm run test:unit    # roda apenas as suítes puras Node/domínio em alta concorrência (sem abrir Chromium)
 ```
 
 Para validar apenas um shard ou teste específico de navegador localmente:
 
 ```bash
-npm run browser:install                                    # uma vez: instala Chromium para Playwright
-node --test test/pro-guide-flow.test.js                    # suíte E2E pontual da tela alterada
-node scripts/run-tests.mjs --mode=e2e --shard=1/8          # 1/8 balanceado (LPT) da suíte Playwright
+npm run browser:install                                            # uma vez: instala Chromium para Playwright
+node --test --test-concurrency=2 test/pro-guide-flow.test.js       # suíte E2E pontual da tela alterada
+node scripts/run-tests.mjs --mode=e2e --shard=1/8                  # 1/8 balanceado (LPT) da suíte Playwright
 ```
 
 #### Suíte integral e gates completos (idênticos ao CI)
@@ -183,21 +182,19 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace   # testes unitários + contratos HTTP/Mongo/PWA do servidor Rust
 npm test                 # suíte completa (domínio + integração + E2E Playwright)
-npm run test:recovery    # regressões adversariais de 06/10, incluindo invariantes e falhas concorrentes
+npm run test:recovery    # regressões adversariais consolidadas, incluindo invariantes e falhas concorrentes
 npm run audit            # mega-auditoria de consistência
 npm run review
 npm run probe
 npm run coverage         # c8 obrigatório: lines≥85% branches≥65% functions≥80% em js/domain
 npm run lint             # eslint com cache incremental em js/, scripts/ e test/ (max-warnings 0)
-npm run typecheck        # tsc incremental em jsconfig (domain/ui) + jsconfig.check (@ts-check)
+npm run typecheck        # tsc incremental estrito nos 111 arquivos @ts-check (jsconfig.check.json)
 npm run pwa:check
 ```
 
-E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI.
+E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas.
 
-As suítes adicionais de [recuperação de 06/10](docs/TESTES-RECUPERACAO-2026-10-06.md) exigem o comportamento correto e também fazem parte de `npm test`. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas. O resultado verde anterior de 1.895 testes pertence ao estado auditado antes dessa inclusão.
-
-O launcher Windows (`start-asbuildo.bat` `v2.1.6`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
+O launcher Windows (`start-asbuildo.bat` `v2.1.16`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
 
 ---
 
@@ -276,34 +273,33 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.15 (LTO + strip)
+├── Cargo.toml            # Workspace Rust v2.1.16 (LTO + strip + unused_qualifications)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
 ├── index.html            # HTML único da SPA / Shell nativo e PWA offline-first
-├── js/app.js             # Composition root (~89 linhas)
+├── js/app.js             # Composition root (~96 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
 ├── js/ui/                # 35 views puras — intake/guia/revisão + hierarquia + appModal + lightbox + overlay + recuperação
 ├── js/domain/            # 101 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
-├── assets/guide/         # 42 ilustrações SVG do guia
+├── assets/guide/         # 48 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates
 ├── test/                 # node:test + Playwright E2E (contagem viva: npm test)
-└── docs/                 # Documentação (ver tabela acima)
+└── docs/                 # Documentação viva e notas técnicas (ver tabela acima)
 ```
 
 **Explicação completa da arquitetura, camada por camada:** [DOCUMENTACAO.md §9](docs/DOCUMENTACAO.md#9-arquitetura-técnica) (101 domain + `js/ui/` + `js/app/`). Mapa de arquivos: [DOCUMENTACAO.md §14](docs/DOCUMENTACAO.md#14-mapa-de-arquivos-úteis).
 
 ---
 
-## Dívidas residuais (visão rápida)
+## Contratos e escopo deliberado
 
-Não são bugs do núcleo atual. Backlog: **[docs/DIVIDAS-RESIDUAIS.md](docs/DIVIDAS-RESIDUAIS.md)**.  
-**Plano aberto:** **[docs/PLANO-PENDENCIAS.md](docs/PLANO-PENDENCIAS.md)**. Fases fechadas: [docs/PLANO-VIGENTE.md](docs/PLANO-VIGENTE.md).
+Contratos operacionais vigentes e invariantes consolidados: **[docs/CONTRATOS-OPERACIONAIS.md](docs/CONTRATOS-OPERACIONAIS.md)**.
 
-| Prioridade | Exemplos |
+| Categoria | Situação |
 | ---------- | -------- |
-| **P1 / P2 / P3** | ~~fechados~~ (essencial, croqui, checklist, CSV/DXF, CI, PWA, merge, perímetro, lint/TS, **sync LAN D-S5**, …) |
-| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário, **cotas mm só por visão**, BIM IFC, CRDT, Tailscale Funnel |
+| **Entregue e travado em CI** | Essencial, croqui, checklist adaptativo, CSV/DXF/ZIP, PWA offline-first, merge multi-aba, perímetro Pro, lint/TS estrito (`111` módulos `@ts-check`), Sync D-S5 Atlas ACID, servidor Rust `musl` e apps nativos Tauri v2 (`.exe` + `.apk`) |
+| **Fora de escopo** | FF/FL industrial, nuvem multi-usuário com contas, **cotas mm só por visão**, BIM IFC completo, CRDT, Tailscale Funnel |
 
 ---
 

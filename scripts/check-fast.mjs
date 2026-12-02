@@ -35,6 +35,7 @@ const GATES = [
       'scripts',
       'test',
       'sw.js',
+      'eslint.config.js',
       '--max-warnings',
       '0',
     ],
@@ -55,11 +56,6 @@ const GATES = [
       '*.json',
       'eslint.config.js',
     ],
-  },
-  {
-    name: 'typecheck:domain+ui',
-    cmd: nodeBin,
-    args: [tscBin, '-p', 'jsconfig.json', '--noEmit'],
   },
   {
     name: 'typecheck:checkJs',

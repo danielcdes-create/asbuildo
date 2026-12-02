@@ -2,8 +2,8 @@
 
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
-**PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `python scripts/gen-guia-campo-pdf.py`.  
-**Atualizado:** 2026-10-08. A coleta é o percurso profissional. Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
+**PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `npm run gen:guia-campo-pdf` (`python scripts/gen-guia-campo-pdf.py`).  
+**Atualizado:** 2026-12-01 (`v2.1.16`). A coleta usa o fluxo profissional unificado (percurso de paredes no cômodo ou lista focalizada no alvo). Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
 
 ---
 
@@ -46,16 +46,15 @@ Cada passo extra na obra é um ponto de falha. O setup é **uma vez na oficina**
 
 **PC**
 
-1. Atalho **Asbuildo** na área de trabalho (`start-asbuildo.bat`) — a janela **fica aberta** com os logs (Tailscale, Mongo, token). Não feche.
-2. No `.env`: `ASBUILDO_SYNC_TOKEN` (≥ 16) e `MONGO_URI` (database `asbuildo`). Se for usar IA: `XAI_API_KEY`.
+1. Atalho **Asbuildo** na área de trabalho (`start-asbuildo.bat`) — abre o aplicativo nativo Windows (ou estabelece túnel seguro para a VPS / sobe o `asbuildo-server` local com logs visíveis).
+2. No `.env` do servidor: `ASBUILDO_SYNC_TOKEN` (≥ 16) e `MONGO_URI` (database `asbuildo`). Se for usar IA: `XAI_API_KEY`.
 3. Tailscale na **mesma conta** do tablet/celular.
 
 **Tablet e celular (mesmo ritual)**
 
 1. Tailscale na mesma conta, ligado.
-2. Chrome → `https://estacao-pc.tailnet.ts.net` (a URL que o atalho imprime — **não** `http://192.168.x.x`).
-3. Instalar o app (WebAPK). Origem nova = reinstalar.
-4. Abrir o **ícone Asbuildo**, Home → **Sync (Atlas)**, colar o token **uma vez**. Fica gravado neste aparelho. Cole de novo só se limpar os dados do site.
+2. Instale o **APK Android nativo** (`asbuildo-arm64.apk`) ou abra o Chrome na URL Tailscale HTTPS (`https://seu-servidor.tailnet.ts.net` — **não** `http://192.168.x.x`) e instale o app (WebAPK). Origem nova = reinstalar o WebAPK.
+3. Na URL HTTPS do Tailscale Serve a identidade da conta autentica a sincronização automaticamente; em LAN tradicional ou se solicitado em **⚙ Ajustes → Sincronização**, informe o token **uma vez** (fica gravado neste aparelho).
 
 Fallback sem Tailscale (laboratório, não é obra): cabo + `adb reverse tcp:5173 tcp:5173` e `http://localhost:5173` no Chrome.
 
@@ -103,7 +102,7 @@ Duas faixas. A aberta é **Obrigatório para medir**; o resto fica em **Ajustar 
 1. **Responsável** — texto no topo, preenchido com o nome guardado neste aparelho. Não é um campo vazio a cada levantamento.
 2. **Obra** — toque a obra recente (ou Avulso). O breadcrumb acompanha a escolha.
 3. **Abrangência** — **Cômodo isolado** ou **Imóvel inteiro** (coleta geral do imóvel; o rótulo do nome não diz “cômodo”). No cômodo isolado, nomeie o local ou use Suíte, Cozinha, Fachada.
-4. **Estratégia** — no cômodo: **Parede ou trecho**, **Perímetro completo (360°)** ou **Nicho para guarda-roupa**. Essa escolha não confirma vão arquitetônico. No imóvel: **Fila de ambientes isolados** (cada cômodo continua separado; nada é mesclado nem apagado) ou **Planta baixa contínua** (percurso desta coleta, sem juntar cômodos já salvos).
+4. **Projetos deste local** — escolha o objetivo ao criar o projeto no cômodo (**Levantamento completo**, **Parede ou trecho**, **Nicho**, **Armário sob a pia**, **Cortina** ou **Persiana**). Essa escolha prepara o trabalho e não confirma vão arquitetônico por conta própria. No imóvel (`Coleta geral do imóvel`), os cômodos já salvos permanecem separados; nada é mesclado nem apagado automaticamente.
 
 **Fotos amplas** (1–5, anti-horário desde a entrada) — **obrigatório** para começar a medir. O botão principal é **Tirar foto**. Use **← / →** para corrigir a ordem. Toque a miniatura para ampliar; use **⋯** para editar, organizar ou excluir. O editor mantém o arquivo original e salva ajustes/vetores separadamente. Vale no Escopo e na coleta.
 
@@ -156,15 +155,15 @@ Depois confira a tabela, **esquadro dos vãos**, desníveis, export, relatório 
 
 ### 3.6 Sync (Atlas)
 
-Cada aparelho trabalha offline: índice/corpo da sessão ficam no `localStorage` e os originais/assets das fotos de medição no IndexedDB. Com o PC no atalho, o WebAPK alcança `https://….ts.net` e o app **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa o que falta na Home (ou ao voltar online). Também sobe/baixa snapshots da Central e perfis personalizados. O token já foi colado **uma vez** na oficina (§2.1). Token, chaves da trena e consentimentos **não** vão ao Mongo.
+Cada aparelho trabalha offline: índice/corpo da sessão ficam no `localStorage` e os originais/assets das fotos de medição no IndexedDB (ou no armazenamento atômico nativo nos apps Tauri). Quando alcança `https://….ts.net`, o WebAPK ou app nativo **sincroniza sozinho com o Atlas**: sobe o cômodo ao gravar e baixa o que falta na Home (ou ao voltar online). Também sobe/baixa snapshots da Central e perfis personalizados. Chaves da trena, token local e consentimentos **não** vão ao Mongo.
 
-1. PC no atalho **Asbuildo** (janela aberta; `.env` com `ASBUILDO_SYNC_TOKEN` + `MONGO_URI`).
-2. Tablet/celular: ícone **Asbuildo**. Token já preenchido; status **Online — … no Atlas**.
+1. Servidor ativo (VPS na tailnet ou PC no atalho **Asbuildo** com `MONGO_URI`).
+2. Tablet/celular: ícone **Asbuildo**; status **Online — … no Atlas** (controle manual em **⚙ Ajustes → Sincronização**).
 3. Botões **Enviar** / **Puxar** só se quiser forçar (fotos: marque a opção).
 
-O browser **não** fala com o Mongo — só o Node no PC. Sem o atalho, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Dois aparelhos no **mesmo** cômodo: confira as pendências de sincronização. Fotos cotadas e aquisições têm revisão e reconciliação; conflitos de leituras preservam as séries para escolha, sem combinar amostras incompatíveis. Limpar dados do site apaga o token — cole de novo na oficina. Sem `MONGO_URI`, o PC grava em `.asbuildo-data/` (gitignored).
+O cliente **não** fala direto com o Mongo — só o `asbuildo-server` (no PC ou na VPS). Offline, o cômodo fica no aparelho e sobe na próxima vez. Mesclar (botão) usa a mesma regra do import de arquivo. Dois aparelhos no **mesmo** cômodo: confira as pendências de sincronização. Fotos cotadas e aquisições têm revisão e reconciliação; conflitos de leituras preservam as séries para escolha, sem combinar amostras incompatíveis. Sem `MONGO_URI`, o servidor local grava em `.asbuildo-data/` (gitignored).
 
-Análise de IA no celular (URL `https://….ts.net`) usa o **mesmo token** já colado em Sync. Sem token, o proxy xAI responde 403. No PC (`localhost`) a IA continua só com o cookie da sessão.
+Análise de IA no celular (URL `https://….ts.net` via Tailscale Serve) usa a sessão autenticada da própria tailnet (`Tailscale-User-Login` + cookie `HttpOnly`, ou o token de Sync em `⚙ Ajustes → Sincronização` fora do Tailscale Serve). No PC (`localhost`) a IA também opera com o cookie da sessão local.
 
 ---
 

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Coalesce overlapping syncOnlineNow calls. A caller that arrives while a run
  * is in flight waits for the *follow-up* run (which ORs includePhoto), not for

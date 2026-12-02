@@ -732,7 +732,7 @@ export function createLibraryController(store, deps) {
     if (isWiped()) return { ok: false, cancelled: true, error: 'Operação cancelada após limpeza.' };
     const parsed = deps.files.parseLibraryBackup(read.text);
     if (!parsed.ok) return { ok: false, error: parsed.error };
-    let backupObj = {};
+    let backupObj;
     try {
       backupObj = JSON.parse(read.text) || {};
     } catch {
@@ -831,7 +831,7 @@ export function createLibraryController(store, deps) {
    * @returns {Promise<Record<string, any>>}
    */
   async function readSyncJson(res) {
-    let body = null;
+    let body;
     try {
       body = await res.json();
     } catch {
@@ -1292,12 +1292,11 @@ export function createLibraryController(store, deps) {
     }
     const startWipe = store.getState().wipeEpoch || 0;
     const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
-    let token = loadSyncToken(tokenStore);
     const status = await fetchSyncStatus();
     if (isWiped()) return { ok: false, cancelled: true };
     if (!status.ok) return status;
     if (!status.syncEnabled) return { ok: true, syncEnabled: false, pushed: 0, pulled: 0 };
-    token = loadSyncToken(tokenStore);
+    const token = loadSyncToken(tokenStore);
     if (!token && !sessionSyncAuthorized) return { ok: false, error: 'Cole o token de sync.' };
     const deleted = await flushDeletedSessions();
     if (isWiped()) return { ok: false, cancelled: true };

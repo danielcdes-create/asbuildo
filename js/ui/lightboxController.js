@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Lightbox acessível de fotos (A11Y-01): foco inicial, trap, Escape, setas, inert.
  */

@@ -1,9 +1,7 @@
 use crate::{is_forbidden_key, media::is_stored_image_payload, MAX_STEP_ATTACHMENTS};
 use chrono::DateTime;
-use regex::Regex;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
 
 pub const MEASURE_ID_ALIASES: &[(&str, &str)] = &[
     ("width_near_fridge", "width_1"),
@@ -53,18 +51,6 @@ pub fn resolve_canonical_measure_id(id: &str) -> &str {
         }
     }
     id
-}
-
-pub fn is_custom_measure_id(id: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^custom_\d+$").unwrap())
-        .is_match(id)
-}
-
-pub fn allows_signed_measure(id: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"_sink_[a-z_]+_[1-9]\d*_(?:[a-z_]+_)?[xz]$").unwrap())
-        .is_match(id)
 }
 
 fn entry_completeness(entry: &Map<String, Value>) -> u8 {

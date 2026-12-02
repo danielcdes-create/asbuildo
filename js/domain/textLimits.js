@@ -1,3 +1,4 @@
+// @ts-check
 /** Canonical text caps. HTML maxlength must match; hydrate/import cannot bypass. */
 export const ROOM_NAME_MAX = 80;
 export const BASIC_DESCRIPTION_MAX = 4000;

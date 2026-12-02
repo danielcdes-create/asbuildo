@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Glossário fixo NPA / Int / Ext (D-C2) — reutilizável em guia e revisão.
  */

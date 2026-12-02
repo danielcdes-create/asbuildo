@@ -6,9 +6,12 @@ members = [
 ]
 
 [workspace.package]
-version = "2.1.15"
+version = "2.1.16"
 edition = "2021"
 description = "Asbuildo — Ecossistema As-Built de Precisão (Domínio + Servidor Rust Axum/MongoDB)"
+
+[workspace.lints.rust]
+unused_qualifications = "warn"
 
 [profile.dev.package."*"]
 debug = false

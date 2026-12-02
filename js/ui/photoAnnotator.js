@@ -1,3 +1,4 @@
+// @ts-check
 /** Compatibility geometry export. Raster annotation was retired in schema 8.
  * Live galleries use photoOverlayEditor and persist vectors separately. */
 export function computeArrowHeadPoints(
@@ -20,6 +21,3 @@ export function computeArrowHeadPoints(
     },
   };
 }
-// Kept for older shell compositions. The editor now builds its accessible dialog on demand.
-export function wirePhotoAnnotator(_root) {}
-export { closePhotoOverlayEditors as closePhotoAnnotator } from './photoOverlayEditor.js';

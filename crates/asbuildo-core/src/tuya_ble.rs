@@ -216,10 +216,6 @@ pub fn parse_tuya_credentials_env(env_text: &str) -> TuyaCredentials {
     }
 }
 
-pub fn bluetooth_uuid_128(short_uuid: u16) -> String {
-    format!("0000{short_uuid:04x}-0000-1000-8000-00805f9b34fb")
-}
-
 pub fn local_key_prefix(local_key: &str) -> Result<[u8; 6], &'static str> {
     let bytes = local_key.as_bytes();
     if bytes.len() < 6 {

@@ -1,14 +1,9 @@
+// @ts-check
 /** Explicit system messages only. Never pass descriptions, notes, names or annotation text here. */
 const EN = {
   'Hierarquia: Obra › Cômodo › Projeto. Cada projeto é um trabalho de medição com nome, objetivo e situação próprios. Crie um novo projeto ou abra um já iniciado para continuar suas medidas.':
     'Hierarchy: Property › Room › Project. Each project is a measurement task with its own name, purpose and status. Create a new project or open an existing one to continue its measurements.',
   'Escopo de medidas ainda a definir.': 'Measurement scope still needs to be defined.',
-  'O modo de coleta pertence ao projeto. Escolha o modo disponível ao criar o projeto; uma parede avulsa pode alternar entre Medir e Profissional sem mudar suas medidas.':
-    'The collection mode belongs to the project. Choose an available mode when creating the project; a single wall can switch between Measure and Professional without changing its measurements.',
-  'Medir: lista das medidas do projeto; abra um ponto para registrar suas leituras.':
-    'Measure: a list of project measurements; open a point to record its readings.',
-  'Profissional: no levantamento completo, registre o percurso com paredes e ângulos reais, fechado ou aberto. Na parede avulsa, registre as medidas próprias do trecho, sem exigir o perímetro do cômodo.':
-    'Professional: in a full survey, record the route with walls and measured angles, closed or open. For a single wall, record the measurements of that section without requiring the room perimeter.',
   'Primeiro projeto (opcional)': 'First project (optional)',
   'Criar o projeto depois': 'Create the project later',
   'Nome do primeiro projeto': 'First project name',
@@ -36,34 +31,22 @@ const EN = {
     'with all rooms (without photos by default). Restoring adds each room as',
   novo: 'new',
   '— nada é sobrescrito.': '— nothing is overwritten.',
-  'Nova obra / projeto': 'New property / project',
+  'Antes de começar, 4 preferências rápidas': 'Before starting, 4 quick preferences',
   'Identifica o empreendimento, imóvel ou unidade (ex.: 2304, Casa Silva). A obra pode ser criada vazia e receber cômodos depois.':
     'Identifies the building, property or unit (e.g. 2304, Silva House). The property can be created empty and receive rooms later.',
   'Criar obra': 'Create property',
   'Criar e adicionar cômodo': 'Create and add room',
   'Nome da obra': 'Property name',
-  'Nome do cômodo:': 'Room name:',
   'Nome do cômodo': 'Room name',
-  'Continuar → cômodo': 'Continue → room',
   'Criar cômodo': 'Create room',
   'Informe o nome da obra (ex.: Casa Silva).': 'Enter the property name (e.g. Silva House).',
-  'Nome da obra ou cliente (ex.: Casa Silva, Apt 302). Em seguida você cria o':
-    'Property or client name (e.g. Silva House, Apt 302). Next, create the',
   'primeiro cômodo': 'first room',
   'Nome curto do cômodo (não é o checklist de medidas). A obra é opcional — cômodos avulsos ficam em “Avulsos”.':
     'Short room name (separate from the measurement checklist). The property is optional — standalone rooms stay under “Standalone”.',
   'Objetivo do levantamento': 'Survey purpose',
-  'O que você vai medir neste cômodo. Já vale no primeiro projeto; depois dá para acrescentar outros no Escopo.':
-    'What you will measure in this room. This applies to the first project; add others in Scope later.',
   'Como você vai medir?': 'How will you measure?',
   Medir: 'Measure',
   Profissional: 'Professional',
-  'Lista das medidas; ao abrir um ponto, passo a passo. Adicione o que aparecer.':
-    'Measurement list with a step-by-step guide for each point. Add items as you find them.',
-  'Meça parede por parede e acompanhe a planta, os elementos e as pendências.':
-    'Measure wall by wall and follow the floor plan, elements and pending items.',
-  'Decisão de fluxo (não de obra/cômodo). Dá pra mudar no Escopo antes de Medir. Medir = lista + passo a passo ao abrir cada ponto; Profissional = paredes + ângulos reais, inclusive ambiente aberto (U, L, integrado).':
-    'Choose the measurement workflow; change it in Scope before measuring. Measure combines a list and a guide for each point; Professional uses walls and measured angles, including open rooms (U, L, integrated).',
   'Levantamento completo': 'Full survey',
   'Nicho para guarda-roupa': 'Wardrobe niche',
   'Parede ou trecho': 'Wall or section',
@@ -73,7 +56,6 @@ const EN = {
   Arquivar: 'Archive',
   ' (arquivado)': ' (archived)',
   '+ Novo projeto': '+ New project',
-  'Cômodo avulso': 'Standalone room',
   'Avulso (sem obra)': 'Standalone (no property)',
   'Avulsos (sem obra)': 'Standalone (no property)',
   Avulso: 'Standalone',
@@ -83,7 +65,6 @@ const EN = {
   Exportar: 'Export',
   'Excluir obra': 'Delete property',
   Excluir: 'Delete',
-  'Com foto': 'With photo',
   'Nova obra': 'New property',
   'Comece pela obra': 'Start with the property',
   'Passos para começar': 'Getting started steps',
@@ -174,10 +155,6 @@ const EN = {
     'Front view: measured length and height are missing for this project.',
   'Vista de perfil: falta profundidade (Z) ou altura medida neste projeto.':
     'Profile view: measured depth (Z) or height is missing for this project.',
-  'Área do cômodo, trecho e pano de forro são opt-in do Modo Profissional. O Essencial não pede isto.':
-    'Room area, wall run and ceiling panel are optional in Professional mode. Essential mode does not require them.',
-  'Nenhuma intervenção ainda. O ambiente é o lugar; armário, rebaixo ou persiana ancoram numa parede ou vão já medido — não criam outro cômodo.':
-    'No intervention yet. Cabinets, ceiling drops and blinds attach to a measured wall or opening within the room; they do not create another room.',
   'Nova intervenção': 'New intervention',
   'Editar intervenção': 'Edit intervention',
   Tipo: 'Type',
@@ -188,15 +165,12 @@ const EN = {
   Rótulo: 'Label',
   'Paredes-anfitriãs (multi-âncora)': 'Host walls (multiple anchors)',
   'Vãos-anfitriões (multi-âncora)': 'Host openings (multiple anchors)',
-  'Nenhuma parede Pro ainda.': 'No Pro wall yet.',
-  'Nenhum vão Pro ainda.': 'No Pro opening yet.',
   'Pano de forro': 'Ceiling panel',
   '(nenhum)': '(none)',
   '(sem rótulo)': '(unlabelled)',
   'Medidas de largura': 'Width measurements',
   'Medidas de altura': 'Height measurements',
   'Medidas de profundidade': 'Depth measurements',
-  'nenhuma medida coletada ainda.': 'no measurements collected yet.',
   'Desaprumo (prumo) associado': 'Associated wall plumb',
   'Par de desnível de piso': 'Floor level pair',
   'Obstáculos nesta intervenção (tomadas, vigas…)':
@@ -211,12 +185,6 @@ const EN = {
   'Alt. controlante:': 'Controlling height:',
   'Prumo:': 'Plumb:',
   'Calço:': 'Shim:',
-  'Nenhuma área extra — o espaço composto continua um só cômodo.':
-    'No additional area — the combined space remains one room.',
-  'Nenhum pano de forro. Um pano é um retângulo de gesso ancorado em uma ou mais paredes — não é outro cômodo.':
-    'No ceiling panel. A panel is a plaster rectangle anchored to one or more walls within the room.',
-  'O ambiente continua um só. Área (Cozinha / Área de Serviço), trecho no meio da parede e pano de forro são opcionais.':
-    'This remains one room. Areas (Kitchen / Utility), wall runs and ceiling panels are optional.',
   'Áreas do cômodo': 'Room areas',
   'Adicionar área': 'Add area',
   'Trechos de parede': 'Wall runs',
@@ -282,7 +250,6 @@ const EN = {
   'Medir depois': 'Measure later',
   'NÃO MEDIDO': 'NOT MEASURED',
   'N/A (ausente)': 'N/A (absent)',
-  'sem elemento': 'no element',
   'pendência de campo': 'field work pending',
   'Foto anexada': 'Photo attached',
   'Resolva as versões na revisão.': 'Resolve the versions in review.',
@@ -299,8 +266,6 @@ const EN = {
   'Responsável do levantamento': 'Surveyor',
   'Pendências críticas de verificação impedem aprovação e planejamento':
     'Critical verification issues prevent approval and planning',
-  'Revisão técnica aprovada para a finalidade declarada':
-    'Technical review approved for the declared purpose',
   'Conjuntos de pia: medidas, presença e evidências completas':
     'Sink assemblies: complete measurements, presence and evidence',
   'Nenhuma interferência cotada ainda.': 'No dimensioned interference yet.',
@@ -356,7 +321,6 @@ const EN = {
     'The change could not be saved. The editor remains open.',
   Desfazer: 'Undo',
   Refazer: 'Redo',
-  'Restaurar nível zero': 'Restore baseline',
   'Nível zero restaurado. A foto original foi preservada.':
     'Baseline restored. The original photo was preserved.',
   'Rotacionar 90°': 'Rotate 90°',
@@ -409,7 +373,6 @@ const EN = {
   'Restaurar lente e tons': 'Restore lens and tones',
   'Anotações e vínculos': 'Annotations and links',
   'Referência geométrica': 'Geometric reference',
-  'Ferramentas · deslize a barra para ver todas': 'Tools · scroll the bar to see all',
   'Ferramentas de edição': 'Editing tools',
   'Agora toque no segundo ponto.': 'Now select the second point.',
   'Recorte salvo. Sem escala: recalibre o rodapé.':
@@ -448,7 +411,6 @@ const EN = {
     'Listening… say only the number (for example, “two thousand six hundred fifty”).',
   'Não deu para ouvir — tente de novo.': 'Could not hear you — retry.',
   'Leitura por voz cancelada — nada foi gravado.': 'Voice reading cancelled — nothing was saved.',
-  'As 3 leituras já estão preenchidas.': 'All 3 readings are filled.',
   'Aguardando leitura…': 'Waiting for a reading…',
   'Pronta para medir.': 'Ready to measure.',
   '📡 Trena · ligada': '📡 Laser · listening',
@@ -480,17 +442,13 @@ const EN = {
     'Check and select the reference shown on the laser display.',
   'Transferência manual (enviar / puxar)': 'Manual transfer (push / pull)',
   Definir: 'Set',
-  Editar: 'Edit',
   '← Voltar': '← Back',
   'Ajuda: Primeiro projeto': 'Help: First project',
-  'Ajuda: Como usar a ajuda': 'Help: How to use help',
   'Ajuda: Medir com a trena pelo app': 'Help: Measure with the laser from the app',
   'Ajuda: Documentar restrição': 'Help: Document restriction',
   'Ajuda: Referência de evidência': 'Help: Evidence reference',
   'Configurar áreas, trechos e panos de forro': 'Configure areas, wall runs and ceiling panels',
   '+ Nova intervenção': '+ New intervention',
-  'Editar intervenção': 'Edit intervention',
-  'Todas as etapas': 'All stages',
   'Obrigatório para medir': 'Required before measuring',
   'Nome do cômodo (obrigatório)': 'Room name (required)',
   Cozinha: 'Kitchen',
@@ -540,7 +498,6 @@ const EN = {
   'Espessura de chapa (lista de corte, mm)': 'Board thickness (cut list, mm)',
   'Espessura da fita de borda (mm)': 'Edge banding thickness (mm)',
 };
-export const SYSTEM_MESSAGE_TRANSLATIONS = Object.freeze(EN);
 
 /** Translates a known product message. User-authored values remain separate from this function. */
 export function systemText(text, locale) {

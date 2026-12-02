@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Adaptador de persistência local (localStorage / biblioteca).
  */

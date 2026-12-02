@@ -197,19 +197,6 @@ function buildWallSegments(wallsInOrder, points) {
 }
 
 /**
- * Leitura as-built utilizável (ignora N/A, ausente e recoleta).
- * @param {import('./session.js').Session|null|undefined} session
- * @param {string} id
- * @returns {number|null}
- */
-export function asBuiltMmOf(session, id) {
-  const measure = publishableMeasure(session, id);
-  if (!measure) return null;
-  if (measure.notApplicable || measure.status === 'absent' || measure.needsRecollect) return null;
-  return measure.asBuiltMm != null && Number.isFinite(measure.asBuiltMm) ? measure.asBuiltMm : null;
-}
-
-/**
  * Chaves válidas de profundidade em planta por tipologia (§14).
  * IMPORTANTE: projeção de rodapé (`baseboard_depth`) é dimensão de obstáculo em Z,
  * NUNCA profundidade do ambiente ou envelope de planta da parede!

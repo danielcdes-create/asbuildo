@@ -34,7 +34,7 @@ Anote: data · leitor + versão · navegador · resultado por item.
 ## 2. Android — TalkBack + Chrome
 
 - [ ] Instalado como PWA (⋮ → "Instalar app" na URL Tailscale `https://….ts.net`) e abrindo em tela cheia.
-- [ ] Home → **Sync (Atlas)**: token colado uma vez permanece ao fechar o WebAPK; com o PC no atalho o status vira **Online**.
+- [ ] `⚙ Ajustes` → **Sincronização**: em sessão HTTPS via Tailscale Serve a autenticação é automática (`Tailscale-User-Login`); em LAN tradicional, o token colado uma vez permanece ao fechar o WebAPK e o status vira **Online**.
 - [ ] Explorar por toque anuncia os controles com nomes úteis (nada como "botão sem rótulo").
 - [ ] Teclado numérico aparece direto nos campos de leitura (não o alfabético).
 - [ ] Gesto de rolagem não gera rolagem lateral em nenhuma tela.
@@ -62,6 +62,6 @@ Anote: data · leitor + versão · navegador · resultado por item.
 |---|---|---|---|---|
 | — | — | — | — | — |
 
-> Preencha uma linha por rodada. Achado que vire correção de código entra em [DIVIDAS-RESIDUAIS.md](./DIVIDAS-RESIDUAIS.md) com o link para a linha.
+> Preencha uma linha por rodada. Achado que vire correção de código deve ganhar teste de regressão automatizado e atualizar [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md).
 
 Voltar ao [índice de documentação](./README.md).

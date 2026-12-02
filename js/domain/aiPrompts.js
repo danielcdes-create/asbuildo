@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Prompts do pipeline IA as-built (Imagine line drawing + análise de escopo).
  * Não inventa cotas numéricas — só clareza visual e lista de elementos a medir.

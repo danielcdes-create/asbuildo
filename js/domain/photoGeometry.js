@@ -1,3 +1,4 @@
+// @ts-check
 /** Four-point planar projectivity, normalized coordinates; no camera pose/depth inference.
  * Derivation: https://docs.opencv.org/4.0.0/d9/dab/tutorial_homography.html */
 export function validateQuad(points, inside = true) {

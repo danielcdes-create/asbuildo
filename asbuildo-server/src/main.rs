@@ -235,7 +235,18 @@ async fn main() -> ExitCode {
                     Err(e) => Err(e),
                 };
                 match schema_check {
-                    Ok(()) => SyncBackend::Mongo(mongo),
+                    Ok(()) => {
+                        match mongo.reconcile_partial_deletions().await {
+                            Ok(n) if n > 0 => {
+                                info!("[mongo] reconciliadas {n} exclusões parciais pendentes");
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                warn!("[mongo] falha não-bloqueante ao reconciliar exclusões parciais: {e}");
+                            }
+                        }
+                        SyncBackend::Mongo(mongo)
+                    }
                     Err(schema_err) => {
                         if !config.allow_disk_fallback {
                             error!(
@@ -315,7 +326,7 @@ async fn main() -> ExitCode {
     }
     if config.sync_enabled {
         info!(
-            "[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no tablet (Home → Sync na LAN)"
+            "[asbuildo] D-S5 sync LAN ligado — cole o mesmo ASBUILDO_SYNC_TOKEN no aparelho (⚙ Ajustes → Sincronização)"
         );
     }
     if config.tailscale_serve {

@@ -36,9 +36,8 @@ Quatro caminhos independentes chegaram no mesmo schema:
 4. **Asbuildo no Chrome / WebAPK do celular** (`https://estacao-pc.tailnet.ts.net`)
    — confirmado 31/08: mesmo botão, escuta contínua.
 
-Números: [`ty_medidas_decifradas.txt`](ty_medidas_decifradas.txt). Dump ATT
-bruto da captura: [`ty_trena_laser.txt`](ty_trena_laser.txt) +
-[`ty_att_frames.csv`](ty_att_frames.csv).
+Números (capturas locais gitignoradas): `ty_medidas_decifradas.txt`. Dump ATT
+bruto da captura local: `ty_trena_laser.txt` + `ty_att_frames.csv`.
 
 ### Como usar no Asbuildo
 

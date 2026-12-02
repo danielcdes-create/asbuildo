@@ -275,7 +275,7 @@ function portugueseNumberReading(raw) {
   const intParts = commaIdx < 0 ? parts : parts.slice(0, commaIdx);
   const milIdx = intParts.indexOf('mil');
   /** @type {number|null} */
-  let intVal = null;
+  let intVal;
   if (milIdx >= 0) {
     const leadTokens = intParts.slice(0, milIdx);
     const lead = leadTokens.length === 0 ? 1 : portugueseGroup(leadTokens);

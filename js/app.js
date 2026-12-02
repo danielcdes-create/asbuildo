@@ -1,3 +1,4 @@
+// @ts-check
 import { migrateLegacyMediaStorage } from './app/adapters/legacyMediaAdapter.js';
 import {
   bootstrapTauriNativeRuntime,

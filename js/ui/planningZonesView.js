@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * View: painel de zonas de projeto (F4) na revisão.
  * Só HTML string + listeners via callbacks do shell — sem store próprio.

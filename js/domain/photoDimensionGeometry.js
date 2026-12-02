@@ -1,3 +1,4 @@
+// @ts-check
 /** One intrinsic-pixel geometry shared by SVG and Canvas. */
 export function linearDimensionGeometry(placement, width, height) {
   if (!placement || ![width, height].every((n) => Number.isFinite(n) && n > 0)) return null;

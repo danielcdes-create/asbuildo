@@ -221,7 +221,7 @@ export function createTuyaBleLink(opts) {
       });
     }
     if (frame.code === TuyaBleCode.RECEIVE_DP && frame.responseTo === 0) {
-      let points = [];
+      let points;
       try {
         points = parseDatapoints(frame.data);
       } catch (error) {

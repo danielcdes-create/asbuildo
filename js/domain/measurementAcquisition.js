@@ -1,3 +1,4 @@
+// @ts-check
 /** Persistible evidence allowlist. Runtime reservations and secrets never enter a measure. */
 export function normalizeAcquisition(raw, entry) {
   if (raw == null) return undefined;

@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Store mínimo de estado da aplicação (ARCH-01).
  * session · library · stepIndex · IA · flags de UI.
