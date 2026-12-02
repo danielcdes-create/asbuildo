@@ -625,7 +625,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd deploy/packages && sha256sum -c asbuildo-vps-latest.tar.gz.sha256)
-          tar -tzf deploy/packages/asbuildo-vps-latest.tar.gz | grep -q '^target/x86_64-unknown-linux-musl/release/asbuildo-server$'
+          tar -tzf deploy/packages/asbuildo-vps-latest.tar.gz 'target/x86_64-unknown-linux-musl/release/asbuildo-server' >/dev/null
           pkg_ver="$(node -p "require('./package.json').version")"
           sha_val="$(awk '{print $1}' deploy/packages/asbuildo-vps-latest.tar.gz.sha256)"
           size_bytes="$(wc -c < deploy/packages/asbuildo-vps-latest.tar.gz | tr -d ' ')"
