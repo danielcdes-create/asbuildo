@@ -1790,10 +1790,8 @@ export function createGuideHandlers(api) {
   }
 
   const fieldConfirmGuard = createFieldConfirmGuard({
-    getButtons: () => [
-      /** @type {HTMLButtonElement|null} */ ($('btn-field-confirm')),
-      /** @type {HTMLButtonElement|null} */ ($('btn-sink-note-continue')),
-    ],
+    getButton: () => /** @type {HTMLButtonElement|null} */ ($('btn-field-confirm')),
+    getButtons: () => [/** @type {HTMLButtonElement|null} */ ($('btn-sink-note-continue'))],
   });
 
   function showStorageFailedMsg() {

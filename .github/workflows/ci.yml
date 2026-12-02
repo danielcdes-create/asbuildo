@@ -29,7 +29,7 @@ env:
 jobs:
   dedup:
     name: Preflight & Deduplicação (SHA / Tag)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       run_ci: ${{ steps.check.outputs.run_ci }}
@@ -117,7 +117,7 @@ jobs:
     name: Static Gates + Smoke (Node 20.19)
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -183,7 +183,7 @@ jobs:
     name: Domain/Unit Suite + c8 Coverage + Audits (Node 22)
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -256,7 +256,7 @@ jobs:
     name: Playwright E2E (Node 22 · Shard ${{ matrix.shard }}/8)
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -321,7 +321,7 @@ jobs:
     name: Rust Workspace QA (fmt + clippy + test)
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -351,7 +351,7 @@ jobs:
     name: Build Static Linux musl Binary & VPS Package
     needs: [dedup]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -404,7 +404,7 @@ jobs:
     name: Docker Image (GHA Cache) + Rust Server E2E
     needs: [dedup, rust-musl-build]
     if: needs.dedup.outputs.run_ci == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -551,7 +551,7 @@ jobs:
       - rust-musl-build
       - docker-and-rust-e2e
       - rust-tauri
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write

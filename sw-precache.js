@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '1e59301a95e4d46d',
+  version: 'f5bd0e43656464fb',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -314,7 +314,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app/shell/aiHandlers.js": "684d50e493f6c5a7f060f6703db335354dde0bff188df4dac306917cb712706c",
     "./js/app/shell/banners.js": "366b404e44f01227e96214d6e8a3bf4bc352a46740b97f9412250ec088b2e774",
     "./js/app/shell/domShell.js": "e874ebe925d8005d6453b742eac7f3a95550b7b867c7b95192eaf8298646e1a2",
-    "./js/app/shell/guideHandlers.js": "194b731f5f4b8e5fda61ceafa69e90d34f6f8ab2a77cd3d59ebb7bfa3b872ce0",
+    "./js/app/shell/guideHandlers.js": "7beb7eaf5835b70f4785b47ec4e54bd46316feb096b3d0b0daa4dfb0d1f380ce",
     "./js/app/shell/hashRouter.js": "f1c2ecb4b0dc5dd079f8c3fcadd9150bfabdd065a7290bfc1663a700b39e5262",
     "./js/app/shell/libraryUi.js": "ca2052b15aa02d110fb679f24363213f9c8a17645c8ac4e1e470a3fd71f6d4ac",
     "./js/app/shell/photoGalleries.js": "cdd832e2f1e9906084ef3d8359f897672db02d1229688b171055880aa9cd0004",

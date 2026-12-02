@@ -563,11 +563,12 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'asbuildo-aud10-'));
     const emptyKeysDir = path.join(tmpRoot, 'missing-keys');
     const scriptPath = path.resolve('scripts/build-android.ps1');
+    const pwshBin = process.platform === 'win32' ? 'powershell' : 'pwsh';
     try {
       assert.throws(
         () =>
           execFileSync(
-            'powershell',
+            pwshBin,
             [
               '-NoProfile',
               '-ExecutionPolicy',
@@ -592,7 +593,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
 
       const isolatedKeys = path.join(tmpRoot, 'isolated-keys');
       const initOut = execFileSync(
-        'powershell',
+        pwshBin,
         [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -614,7 +615,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
       assert.throws(
         () =>
           execFileSync(
-            'powershell',
+            pwshBin,
             [
               '-NoProfile',
               '-ExecutionPolicy',
@@ -635,7 +636,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
       const prodKeysDir = path.resolve('..', '.asbuildo-release-keys');
       if (fs.existsSync(path.join(prodKeysDir, 'asbuildo-release.jks'))) {
         const prodOut = execFileSync(
-          'powershell',
+          pwshBin,
           [
             '-NoProfile',
             '-ExecutionPolicy',
@@ -734,8 +735,9 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
       }).trim();
 
       const scriptPath = path.resolve('scripts/build-windows.ps1');
+      const pwshBin = process.platform === 'win32' ? 'powershell' : 'pwsh';
       const cleanOut = execFileSync(
-        'powershell',
+        pwshBin,
         [
           '-NoProfile',
           '-ExecutionPolicy',
@@ -755,7 +757,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
       assert.throws(
         () =>
           execFileSync(
-            'powershell',
+            pwshBin,
             [
               '-NoProfile',
               '-ExecutionPolicy',
@@ -773,7 +775,7 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
 
       // Explicit -AllowDirtyDevBuild marks dirty=True and clears commit attribution
       const dirtyDevOut = execFileSync(
-        'powershell',
+        pwshBin,
         [
           '-NoProfile',
           '-ExecutionPolicy',

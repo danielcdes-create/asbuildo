@@ -11,11 +11,30 @@ $ErrorActionPreference = 'Stop'
 $ReferenceProdSignerSha256 = '6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B'
 
 $repoRoot = if ($RepoRootOverride) { (Resolve-Path -LiteralPath $RepoRootOverride).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
-$sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
-$javaPath = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { Join-Path $env:ProgramFiles 'Android\Android Studio\jbr' }
-$keytool = Join-Path $javaPath 'bin\keytool.exe'
-if (!(Test-Path -LiteralPath (Join-Path $javaPath 'bin\java.exe'))) {
-    throw "Java (JBR) não encontrado em $javaPath"
+$onWindowsHost = ($env:OS -eq 'Windows_NT') -or ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
+if ($onWindowsHost) {
+    $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Android\Sdk' } else { '' }
+    $javaPath = if ($env:JAVA_HOME) { $env:JAVA_HOME } elseif ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'Android\Android Studio\jbr' } else { '' }
+    $javaExe = if ($javaPath) { Join-Path $javaPath 'bin\java.exe' } else { '' }
+    $keytool = if ($javaPath) { Join-Path $javaPath 'bin\keytool.exe' } else { '' }
+    if (!$javaExe -or !(Test-Path -LiteralPath $javaExe)) {
+        $javaCmd = Get-Command java -ErrorAction SilentlyContinue
+        $ktCmd = Get-Command keytool -ErrorAction SilentlyContinue
+        if ($javaCmd -and $ktCmd) {
+            $javaExe = $javaCmd.Source
+            $keytool = $ktCmd.Source
+        } else {
+            throw "Java (JBR) não encontrado em $javaPath"
+        }
+    }
+} else {
+    $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { '' }
+    $javaPath = if ($env:JAVA_HOME) { $env:JAVA_HOME } else { '' }
+    $javaExe = if ($javaPath -and (Test-Path -LiteralPath (Join-Path $javaPath 'bin/java'))) { Join-Path $javaPath 'bin/java' } else { (Get-Command java -ErrorAction SilentlyContinue).Source }
+    $keytool = if ($javaPath -and (Test-Path -LiteralPath (Join-Path $javaPath 'bin/keytool'))) { Join-Path $javaPath 'bin/keytool' } else { (Get-Command keytool -ErrorAction SilentlyContinue).Source }
+    if (!$javaExe -or !$keytool) {
+        throw "Java / keytool não encontrado no ambiente."
+    }
 }
 
 if (!$ValidateKeystoreOnly) {
