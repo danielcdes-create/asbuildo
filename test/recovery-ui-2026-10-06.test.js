@@ -291,20 +291,16 @@ describe(
           1
         );
         await page.click('#btn-open-home');
+        await page.locator('.library-card-nav.library-open-work').first().click();
         const card = page.locator('.library-card.active');
         assert.equal(
           await card.locator('.library-open').getAttribute('aria-label'),
-          'Continuar: Sala sintética UI'
+          'Abrir projetos de Sala sintética UI'
         );
         assert.equal(await card.locator('.library-open').getAttribute('title'), null);
-        assert.equal(
-          await card.locator('.library-rename').getAttribute('aria-label'),
-          'Renomear na lista'
-        );
-        assert.equal(
-          await card.locator('.library-del').getAttribute('aria-label'),
-          'Apagar ambiente da biblioteca'
-        );
+        await card.locator('.library-card-menu-btn').click();
+        assert.match(await card.locator('.library-rename').innerText(), /Editar nome e tipologia/);
+        assert.match(await card.locator('.library-del').innerText(), /Excluir cômodo/);
         assert.deepEqual(errors, []);
       }));
 
@@ -327,17 +323,16 @@ describe(
           'UI-06: o contrato en-US precisa incluir estados e instruções de sistema'
         );
         await page.click('#btn-open-home');
+        await page.locator('.library-card-nav.library-open-work').first().click();
         const card = page.locator('.library-card.active');
         assert.equal(
           await card.locator('.library-open').getAttribute('aria-label'),
-          'Continue: Sala sintética UI'
+          'Open projects of Sala sintética UI'
         );
         assert.equal(await card.locator('.library-open').getAttribute('title'), null);
-        assert.equal(
-          await card.locator('.library-rename').getAttribute('aria-label'),
-          'Rename room'
-        );
-        assert.equal(await card.locator('.library-del').getAttribute('aria-label'), 'Delete room');
+        await card.locator('.library-card-menu-btn').click();
+        assert.match(await card.locator('.library-rename').innerText(), /Edit name and typology/);
+        assert.match(await card.locator('.library-del').innerText(), /Delete room/);
         assert.deepEqual(errors, []);
       }));
 
@@ -345,12 +340,15 @@ describe(
       scenario(async ({ page, errors }) => {
         await page.click('#btn-open-home');
         await page.waitForSelector('#panel-home:not(.hidden)');
+        await page.locator('.library-card-nav.library-open-work').first().click();
         await page.locator('.library-card.active .library-card-menu-btn').click();
         const projectName = 'Obra sintética UI-07';
         await page.locator('.library-card.active .library-move-project').click();
-        await page.locator('dialog.app-modal[open] .app-modal-input').fill('N');
-        await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
-        await page.locator('dialog.app-modal[open] .app-modal-input').fill(projectName);
+        await page.waitForSelector('dialog.app-modal[open]');
+        await page
+          .locator('dialog.app-modal[open] select[name="targetWorkId"]')
+          .selectOption('__new__');
+        await page.locator('dialog.app-modal[open] input[name="newWorkName"]').fill(projectName);
         await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
         const state = await page.evaluate(async () => {
           const { loadSessionById } = await import('/js/domain/sessionLibrary.js');
@@ -460,9 +458,12 @@ describe(
       it(`UI-07 positivo: Home, menus, novo cômodo e ajuda preservam foco em ${width}px`, () =>
         scenario(async ({ page, errors }) => {
           await page.click('#btn-open-home');
+          await page.locator('.library-card-nav.library-open-work').first().click();
           const trigger = page.locator('.library-card.active .library-card-menu-btn');
           await trigger.focus();
           await page.keyboard.press('Enter');
+          await page.keyboard.press('ArrowDown');
+          await page.keyboard.press('ArrowDown');
           await page.keyboard.press('ArrowDown');
           assert.equal(
             await page
@@ -493,6 +494,7 @@ describe(
             true
           );
           await page.click('#btn-open-home');
+          await page.locator('.library-card-nav.library-open-work').first().click();
           assert.equal(await page.locator('.library-card').count(), 2);
           await page.click('#btn-open-help');
           await page.keyboard.press('Escape');

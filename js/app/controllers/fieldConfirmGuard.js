@@ -13,14 +13,20 @@
 export const FIELD_CONFIRM_BUSY_MS = 300;
 
 /**
+ * @typedef {{ disabled: boolean, setAttribute?: Function, removeAttribute?: Function }} GuardedButton
+ */
+
+/**
  * @param {{
- *   getButton?: () => { disabled: boolean, setAttribute?: Function, removeAttribute?: Function } | null,
+ *   getButton?: () => GuardedButton | null,
+ *   getButtons?: () => Array<GuardedButton | null>,
  *   busyMs?: number,
  *   now?: () => number,
  * }} [options]
  */
 export function createFieldConfirmGuard(options = {}) {
   const getButton = options.getButton;
+  const getButtons = options.getButtons;
   const busyMs =
     Number.isFinite(options.busyMs) && options.busyMs >= 0 ? options.busyMs : FIELD_CONFIRM_BUSY_MS;
   let busyUntil = 0;
@@ -31,8 +37,19 @@ export function createFieldConfirmGuard(options = {}) {
     return typeof options.now === 'function' ? options.now() : Date.now();
   }
 
-  function button() {
-    return typeof getButton === 'function' ? getButton() : null;
+  function buttons() {
+    /** @type {GuardedButton[]} */
+    const out = [];
+    if (typeof getButton === 'function') {
+      const b = getButton();
+      if (b) out.push(b);
+    }
+    if (typeof getButtons === 'function') {
+      for (const b of getButtons() || []) {
+        if (b && !out.includes(b)) out.push(b);
+      }
+    }
+    return out;
   }
 
   function isBusy() {
@@ -41,12 +58,12 @@ export function createFieldConfirmGuard(options = {}) {
   }
 
   function syncButton() {
-    const btn = button();
-    if (!btn) return;
     const locked = isBusy();
-    btn.disabled = locked;
-    if (locked) btn.setAttribute?.('aria-busy', 'true');
-    else btn.removeAttribute?.('aria-busy');
+    for (const btn of buttons()) {
+      btn.disabled = locked;
+      if (locked) btn.setAttribute?.('aria-busy', 'true');
+      else btn.removeAttribute?.('aria-busy');
+    }
   }
 
   function armTimer() {

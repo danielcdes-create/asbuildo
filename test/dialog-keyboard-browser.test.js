@@ -345,7 +345,9 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
       await page.waitForSelector('#panel-intake:not(.hidden)');
 
       await page.locator('#btn-open-home').click();
-      await page.locator('.library-add-room-to-project').click();
+      const houseWork = page.locator('.library-project-group', { hasText: 'Casa com cômodo' });
+      await houseWork.locator('.library-card-menu-btn').click();
+      await houseWork.locator('.library-add-room-to-project').click();
       assert.equal(await page.evaluate(() => document.activeElement.id), 'new-env-name');
       await page.keyboard.press('Escape');
       await page.locator('#btn-new-environment').click();
@@ -382,13 +384,18 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
       await page.waitForSelector('#panel-intake:not(.hidden)');
 
       await page.locator('#btn-open-home').click();
+      await page
+        .locator('.library-card-nav.library-open-work', { hasText: 'Obra vazia guardada' })
+        .click();
       const room = page.locator('.library-card', { hasText: 'Sala temporária' });
       await room.locator('.library-card-menu-btn').click();
       await room.locator('.library-del').click();
       await page.locator('dialog.app-modal[open] [data-modal-action="confirm"]').click();
-      const kept = page.locator('.library-project-group', { hasText: 'Obra vazia guardada' });
-      await kept.locator('.library-delete-project').waitFor();
+      await page.locator('#btn-home-back').click();
 
+      const kept = page.locator('.library-project-group', { hasText: 'Obra vazia guardada' });
+      await kept.locator('.library-card-menu-btn').click();
+      await kept.locator('.library-delete-project').waitFor();
       await kept.locator('.library-add-room-to-project').click();
       assert.equal(await page.evaluate(() => document.activeElement.id), 'new-env-name');
       await page.keyboard.press('Escape');
@@ -396,10 +403,13 @@ describe('Diálogos de criação — teclado e retorno ao fluxo', () => {
       assert.match(await page.locator('#new-env-project').textContent(), /Obra vazia guardada/);
       await page.locator('#btn-new-env-cancel').click();
 
+      await kept.locator('.library-card-menu-btn').click();
       await kept.locator('.library-add-room-to-project').click();
       await page.locator('#btn-new-env-cancel').click();
       await page.locator('#btn-new-environment').click();
       assert.match(await page.locator('#new-env-project').textContent(), /Obra vazia guardada/);
+      await page.locator('#btn-new-env-cancel').click();
+      await kept.locator('.library-card-menu-btn').click();
       assert.equal(await kept.locator('.library-delete-project').count(), 1);
     } finally {
       await context.close();

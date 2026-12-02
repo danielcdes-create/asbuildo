@@ -258,6 +258,7 @@ function escapeHtml(str) {
  * @property {() => { id: string|null, name: string }} [activeProjectMeta]
  * @property {() => { id: string, name: string }|null} [getPendingNewProject]
  * @property {(p: { id: string, name: string }|null) => void} [setPendingNewProject]
+ * @property {() => void} [commitPendingNewProject]
  * @property {() => void} [openHelpDrawer]
  * @property {() => void} [closeHelpDrawer]
  * @property {() => void} [syncHashFromState]
@@ -1519,7 +1520,7 @@ export function createDomShell(ctx) {
     // Autosave de anotações (sem botão "Salvar anotação")
     $('free-notes')?.addEventListener('input', () => api.queueNoteAutosave?.());
     $('sink-note-evidence')?.addEventListener('input', () => api.queueNoteAutosave?.());
-    $('btn-sink-note-continue')?.addEventListener('click', () => api.onFieldConfirmDom?.());
+    $('btn-sink-note-continue')?.addEventListener('click', (ev) => api.onFieldConfirmDom?.(ev));
     $('btn-save-unmeasured')?.addEventListener('click', () => api.onNaReasonDom?.('inaccessible'));
     for (const id of ['datum-origin-note', 'datum-level-label', 'datum-level-mm']) {
       $(id)?.addEventListener('input', () => api.queueNoteAutosave?.());
@@ -1621,11 +1622,12 @@ export function createDomShell(ctx) {
         return;
       }
       if (newProjectOrigin === 'intake') {
+        api.commitPendingNewProject?.();
         api.assignActiveRoomToProject?.(proj.id, proj.name);
         api.fillProjectSelects?.(proj.id);
         return;
       }
-      api.setPendingNewProject?.(null);
+      api.commitPendingNewProject?.();
       api.setHomeRoute?.({ level: 'rooms', workId: proj.id, roomId: null });
     };
     $('btn-new-project-confirm')?.addEventListener('click', () =>
@@ -1637,7 +1639,8 @@ export function createDomShell(ctx) {
     $('new-project-name')?.addEventListener('keydown', (ev) => {
       if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') {
         ev.preventDefault();
-        $('btn-new-project-confirm')?.click();
+        if (newProjectOrigin === 'intake') $('btn-new-project-confirm')?.click();
+        else $('btn-new-project-with-room')?.click();
       }
     });
     $('new-env-kind')?.addEventListener('change', () => syncNewEnvKindWithMode());

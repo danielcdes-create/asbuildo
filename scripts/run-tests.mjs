@@ -35,6 +35,7 @@ export const E2E_SUITE_WEIGHTS_SEC = Object.freeze({
   'test/navigation-scroll-top-browser.test.js': 35,
   'test/ux-navigation-browser.test.js': 30,
   'test/i18n-screens.test.js': 28,
+  'test/hierarchy-ux-browser.test.js': 25,
   'test/measurement-guidance-browser.test.js': 25,
   'test/scope-funnel.test.js': 23,
   'test/sink-collection-browser.test.js': 23,
@@ -95,8 +96,12 @@ export function listAllTestFiles(dir) {
  * @returns {boolean}
  */
 export function isPlaywrightTestFile(filePath) {
-  const src = readFileSync(filePath, 'utf8');
-  return /\bfrom\s+['"]playwright['"]/.test(src);
+  const src = readFileSync(filePath, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  return /\b(?:from\s+['"]playwright['"]|(?:require|import)\s*\(\s*['"]playwright['"]\s*\))/.test(
+    src
+  );
 }
 
 /**

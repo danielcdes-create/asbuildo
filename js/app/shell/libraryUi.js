@@ -71,12 +71,16 @@ import { isTauriNativeRuntime, tauriExportBlob } from '../adapters/tauriNativeBr
 /** Prefill ao encadear "Nova obra" → "Novo cômodo" (efêmero). */
 /** @type {{ id: string, name: string }|null} */
 let pendingNewProject = null;
+/** Só a obra gravada agora por confirmNewProjectName sai no cancelamento do primeiro cômodo. */
+let pendingCreatedByConfirm = false;
 
 /**
  * @param {{ id: string, name: string }|null} project
+ * @param {boolean} [createdNow]
  */
-function setPendingDraft(project) {
+function setPendingDraft(project, createdNow = false) {
   pendingNewProject = project;
+  pendingCreatedByConfirm = Boolean(createdNow && project);
 }
 
 /**
@@ -618,7 +622,7 @@ export function createLibraryUi(api, opts = {}) {
     const trimmed = String(projectName || '').trim();
     if (!trimmed) return { ok: false, reason: 'name_required' };
     const project = { id: createProjectId(), name: trimmed };
-    setPendingDraft(project);
+    setPendingDraft(project, true);
     store.setState({
       library: ctx.storage.ensureLibraryProject(project.id, trimmed),
     });
@@ -2624,8 +2628,26 @@ export function createLibraryUi(api, opts = {}) {
     confirmNewProjectName,
     assignActiveRoomToProject,
     getPendingNewProject: () => pendingNewProject,
+    commitPendingNewProject: () => {
+      setPendingDraft(null, false);
+    },
     setPendingNewProject: (p) => {
-      setPendingDraft(p);
+      const pending = pendingNewProject;
+      const dropFresh = Boolean(!p && pendingCreatedByConfirm && pending?.id);
+      if (dropFresh && pending) {
+        const libraryState = store.getState().library || ctx.storage.loadLibrary();
+        const hasRoom = (libraryState.entries || []).some(
+          (entry) => entry.projectId === pending.id
+        );
+        if (!hasRoom) {
+          store.setState({ library: ctx.storage.deleteLibraryProject(pending.id) });
+        }
+      }
+      setPendingDraft(p, false);
+      if (dropFresh) {
+        fillProjectSelects('');
+        renderLibraryPanel();
+      }
     },
     onSyncStatus,
     onSyncPush,

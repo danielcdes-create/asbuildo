@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'edbca8475fc93143',
+  version: '1e59301a95e4d46d',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -297,7 +297,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app/adapters/networkAdapter.js": "5495856135ccfbc397a47376a9fc47d7b6b801f4fd2a02367fe355e3943bdd2d",
     "./js/app/adapters/storageAdapter.js": "869ba47a327b8969d31278ccc41bbe7214be16e51b49a1ff39b2bda2755f1a69",
     "./js/app/adapters/tauriNativeBridge.js": "b7c841fec3a561d81d51886f2b40d88cedc42617b7ca589b727131f6a64dcb49",
-    "./js/app/controllers/fieldConfirmGuard.js": "27aa14e6eff47ef033615bb63c1bbb20de9c2dd162b8d471227cb8cff8c57157",
+    "./js/app/controllers/fieldConfirmGuard.js": "402dc7a5a154ceab88f664f6387fff5989c4db4072ba2b991d019a2aaf95ba53",
     "./js/app/controllers/guideMeasuresController.js": "1ab636db1a42929f85e5aa273ecf993bf93cbb5dcb4b142be0178a4965d92e3c",
     "./js/app/controllers/intakeDraftController.js": "79b9c283670e54d7e191810889d6758bdb29f9c90e528a322f4ce4ffb6bbdbc2",
     "./js/app/controllers/laserAcquisitionController.js": "26b3c9f72a5145195dc647e6ed3fe40a6cf1816957b5af59a6ace6263e7687aa",
@@ -313,10 +313,10 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app/sessionHelpers.js": "ede5d53923661573072bf530619dea40999ebfcfad65b2925e3ac9e3abf4105b",
     "./js/app/shell/aiHandlers.js": "684d50e493f6c5a7f060f6703db335354dde0bff188df4dac306917cb712706c",
     "./js/app/shell/banners.js": "366b404e44f01227e96214d6e8a3bf4bc352a46740b97f9412250ec088b2e774",
-    "./js/app/shell/domShell.js": "bb49511a3b18a5ae40d4bcfa971d4d703a629156d197a6a0b7bd2008aa0515ea",
-    "./js/app/shell/guideHandlers.js": "4e1f8f01af933f2359b7fd44a8cd611f1f9b91583421500770ce987d70e1e47d",
+    "./js/app/shell/domShell.js": "e874ebe925d8005d6453b742eac7f3a95550b7b867c7b95192eaf8298646e1a2",
+    "./js/app/shell/guideHandlers.js": "194b731f5f4b8e5fda61ceafa69e90d34f6f8ab2a77cd3d59ebb7bfa3b872ce0",
     "./js/app/shell/hashRouter.js": "f1c2ecb4b0dc5dd079f8c3fcadd9150bfabdd065a7290bfc1663a700b39e5262",
-    "./js/app/shell/libraryUi.js": "bce65f717df1169315730c1dfb0519bd570753746f1b8eaaf10a668450fbad4b",
+    "./js/app/shell/libraryUi.js": "ca2052b15aa02d110fb679f24363213f9c8a17645c8ac4e1e470a3fd71f6d4ac",
     "./js/app/shell/photoGalleries.js": "cdd832e2f1e9906084ef3d8359f897672db02d1229688b171055880aa9cd0004",
     "./js/app/shell/pwa.js": "1a105556242c297d6b0019bb7242a94bc65e9c9afbd290886de7f3c514771b0a",
     "./js/app/shell/reviewUi.js": "77aba8839a51c5d0ad34b3e08b5ba8d45910c56a9f38d02cf14474b264fc7069",

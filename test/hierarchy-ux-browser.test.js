@@ -1,10 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
 import { createAsbuildoServer } from '../scripts/dev-server.mjs';
-
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
 
 async function startServer() {
   const server = createAsbuildoServer();

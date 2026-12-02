@@ -216,10 +216,8 @@ fn bson_matches_val(doc_val: Option<&Bson>, cond: &Bson) -> bool {
                         let Some(arr) = expected.as_array() else {
                             return false;
                         };
-                        if let Some(v) = doc_val {
-                            if arr.contains(v) {
-                                return false;
-                            }
+                        if doc_val.is_some_and(|v| arr.contains(v)) {
+                            return false;
                         }
                     }
                     "$exists" => {
@@ -228,17 +226,14 @@ fn bson_matches_val(doc_val: Option<&Bson>, cond: &Bson) -> bool {
                             return false;
                         }
                     }
-                    "$ne" => {
-                        if doc_val == Some(expected) {
-                            return false;
-                        }
+                    "$ne" if doc_val == Some(expected) => {
+                        return false;
                     }
-                    "$type" => {
+                    "$type"
                         if expected.as_str() == Some("string")
-                            && doc_val.is_none_or(|v| v.as_str().is_none())
-                        {
-                            return false;
-                        }
+                            && doc_val.is_none_or(|v| v.as_str().is_none()) =>
+                    {
+                        return false;
                     }
                     _ => {}
                 }
