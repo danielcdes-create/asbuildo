@@ -375,9 +375,12 @@ pub fn sync_token_from_headers(headers: &HeaderMap) -> String {
         .and_then(|v| v.to_str().ok())
     {
         let trimmed = auth.trim();
-        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
-            let tok = trimmed[7..].split_whitespace().next().unwrap_or("").trim();
-            return tok.to_string();
+        let bytes = trimmed.as_bytes();
+        if bytes.len() > 7 && bytes[..7].eq_ignore_ascii_case(b"bearer ") {
+            if let Ok(rest) = std::str::from_utf8(&bytes[7..]) {
+                let tok = rest.split_whitespace().next().unwrap_or("").trim();
+                return tok.to_string();
+            }
         }
     }
     String::new()

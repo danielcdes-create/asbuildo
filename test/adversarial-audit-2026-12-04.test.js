@@ -399,3 +399,176 @@ describe('Adversarial Audit 2026-12-04 — Commit 2 (Photo Jobs Crash Recovery, 
     assert.ok(diagRes.fieldActionItems.length <= 12);
   });
 });
+
+describe('Adversarial Audit 2026-12-04 — Commit 3 (MongoDB Integrity, Catalog Caps & Disk/NTFS Parity)', () => {
+  it('AUDIT-07 & AUDIT-13: deleteSession limpa projects via rooms.sessionId, define índices compostos/TTL e protege null asset', async () => {
+    const { createMongoStore } = await import('../scripts/mongo-store.mjs');
+    const { INDEXES } = await import('../scripts/ensure-mongo.mjs');
+    const { COLLECTIONS } = await import('../scripts/mongo-documents.mjs');
+
+    // Verify new indexes exist in ensure-mongo.mjs
+    assert.equal(
+      INDEXES[COLLECTIONS.projects].some((idx) => idx.key?.['rooms.sessionId'] === 1),
+      true,
+      'AUDIT-07: INDEXES.projects deve conter índice em rooms.sessionId'
+    );
+    assert.equal(
+      INDEXES[COLLECTIONS.snapshots].some(
+        (idx) => idx.key?.['deletedSnapshot.version'] === 1 && idx.key?.savedAt === -1
+      ),
+      true,
+      'AUDIT-13: INDEXES.snapshots deve conter índice composto deletedSnapshot.version + savedAt'
+    );
+    assert.equal(
+      INDEXES[COLLECTIONS.sessionMutationGuards].some(
+        (idx) => idx.key?.updatedAt === 1 && idx.expireAfterSeconds === 604800
+      ),
+      true,
+      'AUDIT-13: INDEXES.sessionMutationGuards deve conter índice TTL em updatedAt'
+    );
+
+    // Mock in-memory MongoDB collections to prove deleteSession cleans stale projects.rooms via `rooms.sessionId`
+    const docsByCol = new Map(Object.values(COLLECTIONS).map((c) => [c, new Map()]));
+    docsByCol.get(COLLECTIONS.projects).set('proj_orphan_1', {
+      _id: 'proj_orphan_1',
+      name: 'Obra Órfã',
+      roomCount: 1,
+      rooms: [{ sessionId: 'sess_orphan_room', title: 'Sala', roomName: 'Sala', stage: 'intake' }],
+      updatedAt: new Date(),
+      createdAt: new Date(),
+    });
+    const fakeDb = {
+      collection(name) {
+        const col = docsByCol.get(name) || new Map();
+        return {
+          findOne: async (filter) => (filter?._id ? col.get(filter._id) || null : null),
+          find: (filter = {}) => ({
+            toArray: async () => {
+              const all = [...col.values()];
+              if (filter?.projectId) return all.filter((d) => d.projectId === filter.projectId);
+              if (filter?.['rooms.sessionId']) {
+                return all.filter(
+                  (d) =>
+                    Array.isArray(d.rooms) &&
+                    d.rooms.some((r) => r?.sessionId === filter['rooms.sessionId'])
+                );
+              }
+              return all;
+            },
+          }),
+          replaceOne: async (filter, doc) => {
+            col.set(filter._id, doc);
+            return { matchedCount: 1 };
+          },
+          deleteOne: async (filter) => {
+            col.delete(filter._id);
+            return { deletedCount: 1 };
+          },
+          deleteMany: async () => ({ deletedCount: 0 }),
+        };
+      },
+    };
+    const store = await createMongoStore({ db: fakeDb, client: null });
+    const delRes = await store.deleteSession('sess_orphan_room');
+    assert.equal(delRes.ok, true);
+    const updatedProj = docsByCol.get(COLLECTIONS.projects).get('proj_orphan_1');
+    assert.equal(
+      updatedProj.roomCount,
+      0,
+      'AUDIT-07: deleteSession deve limpar projects.rooms usando rooms.sessionId quando a sessão já não tem projectId'
+    );
+    assert.deepEqual(updatedProj.rooms, []);
+  });
+
+  it('AUDIT-13 & AUDIT-14: limita perfis custom (<=200 e ID<=80), bloqueia colisão case-insensitive, limpa rasters de snapshot e aceita assetId com dois-pontos', async () => {
+    const { unionCustomProfiles, normalizeCustomProfile } =
+      await import('../js/domain/profiles.js');
+    const { createSession } = await import('../js/domain/session.js');
+    const { buildSessionFile } = await import('../js/domain/sessionFile.js');
+
+    const giantIdProfile = normalizeCustomProfile({
+      id: `custom:${'x'.repeat(5000)}`,
+      label: 'Gigante',
+      modules: ['core'],
+    });
+    assert.ok(
+      !giantIdProfile || giantIdProfile.id.length <= 80,
+      'AUDIT-13: ID de perfil customizado não pode exceder 80 caracteres'
+    );
+
+    const manyProfiles = Array.from({ length: 260 }, (_, i) => ({
+      id: `custom:p_${String(i).padStart(4, '0')}`,
+      label: `Perfil ${i}`,
+      modules: ['core'],
+      updatedAt: new Date(1700000000000 + i * 1000).toISOString(),
+    }));
+    const merged = unionCustomProfiles(manyProfiles, []);
+    assert.ok(merged.length <= 200, 'AUDIT-13: catálogo deve limitar-se a no máximo 200 perfis');
+
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'asbuildo-audit14-'));
+    try {
+      const store = createSyncStore(tmp);
+      const sLower = { ...createSession(), id: 'room_case_test', roomName: 'Térreo' };
+      const put1 = await store.putSession({
+        ...buildSessionFile(sLower),
+        expectedServerRevision: 0,
+      });
+      assert.equal(put1.ok, true);
+
+      if (process.platform === 'win32') {
+        const sUpper = { ...createSession(), id: 'ROOM_CASE_TEST', roomName: 'Superior' };
+        const putCollision = await store.putSession({
+          ...buildSessionFile(sUpper),
+          expectedServerRevision: 0,
+        });
+        assert.equal(
+          putCollision.ok,
+          false,
+          'AUDIT-14: colisão case-insensitive NTFS deve ser recusada com 409'
+        );
+        assert.equal(putCollision.status, 409);
+      }
+
+      // Snapshot should strip embedded data:image rasters in DiskStore
+      const pngDataUrl =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const snapRes = await store.putSnapshot({
+        id: 'snap_lean_01',
+        sessionId: sLower.id,
+        savedAt: new Date().toISOString(),
+        session: {
+          ...sLower,
+          widePhotoDataUrl: pngDataUrl,
+        },
+      });
+      assert.equal(snapRes.ok, true);
+      const snaps = await store.listSnapshots();
+      assert.equal(
+        JSON.stringify(snaps).includes('data:image/png;base64,'),
+        false,
+        'AUDIT-14: putSnapshot em disco deve remover rasters base64 embutidos'
+      );
+
+      // Asset ID with colon `:` must work in Node just like Rust
+      const { createHash } = await import('node:crypto');
+      const pngBytes = Buffer.from(pngDataUrl.split(',')[1], 'base64');
+      const sha = createHash('sha256').update(pngBytes).digest('hex');
+      const colonAid = 'ma_colon:v1';
+      const assetRes = await store.putMeasurementAsset(sLower.id, colonAid, {
+        id: colonAid,
+        photoId: 'mp_colon_01',
+        kind: 'original',
+        mime: 'image/png',
+        byteLength: pngBytes.length,
+        width: 1,
+        height: 1,
+        sha256: sha,
+        createdAt: '2026-12-04T00:00:00.000Z',
+        dataUrl: pngDataUrl,
+      });
+      assert.equal(assetRes.ok, true, 'AUDIT-14: assetId com dois-pontos deve ser aceito no Node');
+    } finally {
+      await fs.rm(tmp, { recursive: true, force: true });
+    }
+  });
+});

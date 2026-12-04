@@ -325,13 +325,18 @@ export const INDEXES = {
   [COLLECTIONS.mediaChunks]: [
     { key: { sessionId: 1, assetId: 1, seq: 1 }, name: 'media_chunk_unique', unique: true },
   ],
-  [COLLECTIONS.sessionMutationGuards]: [],
+  [COLLECTIONS.sessionMutationGuards]: [
+    { key: { updatedAt: 1 }, name: 'guard_updatedAt_ttl', expireAfterSeconds: 7 * 24 * 3600 },
+  ],
   [COLLECTIONS.sessionTombstones]: [],
   [COLLECTIONS.measurementPhotoJobs]: [
     { key: { sessionId: 1, requestId: 1 }, name: 'session_request_unique', unique: true },
     { key: { state: 1, updatedAt: 1 }, name: 'job_state_updated' },
   ],
-  [COLLECTIONS.projects]: [{ key: { updatedAt: -1 }, name: 'projects_updatedAt' }],
+  [COLLECTIONS.projects]: [
+    { key: { updatedAt: -1 }, name: 'projects_updatedAt' },
+    { key: { 'rooms.sessionId': 1 }, name: 'projects_room_sessionId' },
+  ],
   [COLLECTIONS.sessions]: [
     { key: { projectId: 1, updatedAt: -1 }, name: 'sessions_project_updated' },
     { key: { updatedAt: -1 }, name: 'sessions_updatedAt' },
@@ -348,6 +353,7 @@ export const INDEXES = {
   [COLLECTIONS.snapshots]: [
     { key: { sessionId: 1, savedAt: -1 }, name: 'snapshots_session_saved' },
     { key: { savedAt: -1 }, name: 'snapshots_savedAt' },
+    { key: { 'deletedSnapshot.version': 1, savedAt: -1 }, name: 'snapshots_active_saved' },
   ],
   [COLLECTIONS.catalog]: [],
 };

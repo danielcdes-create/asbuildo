@@ -243,7 +243,7 @@ pub async fn handle_sync_catalog(
             let body = read_json_body(
                 req.into_body(),
                 &headers,
-                SYNC_BODY_MAX_BYTES,
+                256 * 1024,
                 Duration::from_millis(state.body_timeout_ms),
             )
             .await?;

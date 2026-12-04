@@ -2096,3 +2096,175 @@ async fn audit_2026_12_04_commit2_jobs_restart_queue_cap_exif_and_diagnostics_pa
         "AUDIT-08: Rust system prompt must include Rule (5) for pending_approval"
     );
 }
+
+#[tokio::test]
+async fn audit_2026_12_04_commit3_catalog_caps_disk_case_collision_and_lean_snapshots() {
+    let dir = tempdir().unwrap();
+    let token = "0123456789abcdef0123456789abcdef";
+    let cfg = test_config(dir.path().to_path_buf(), token, false);
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("tok_commit3".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state);
+
+    // 1. AUDIT-13: Catalog profile ID length cap (<= 80) and max 200 items
+    let profiles: Vec<Value> = (0..250)
+        .map(|i| {
+            json!({
+                "id": if i == 0 { format!("custom:{}", "z".repeat(500)) } else { format!("custom:prof_{i:04}") },
+                "label": format!("Perfil {i}"),
+                "modules": ["core"],
+                "updatedAt": format!("2026-12-04T00:{:02}:{:02}.000Z", (i / 60) % 60, i % 60)
+            })
+        })
+        .collect();
+    let (cat_st, cat_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/catalog")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "items": profiles }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(cat_st, StatusCode::OK);
+    let cat_items = cat_body["items"].as_array().unwrap();
+    assert!(
+        cat_items.len() <= 200
+            && cat_items
+                .iter()
+                .all(|p| p["id"].as_str().unwrap_or("").len() <= 80),
+        "AUDIT-13: catalog must cap count <= 200 and profile ID length <= 80"
+    );
+
+    // 2. AUDIT-14: Snapshot stored in DiskStore must strip embedded data:image/* rasters
+    let (snap_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/snapshots/snap_lean_rust_01")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "id": "snap_lean_rust_01",
+                            "sessionId": "room_lean_01",
+                            "savedAt": "2026-12-04T12:00:00.000Z",
+                            "session": {
+                                "id": "room_lean_01",
+                                "roomName": "Sala",
+                                "widePhotoDataUrl": tiny_png_data_url()
+                            }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(snap_st, StatusCode::OK);
+    let (_, list_snaps) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/snapshots")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        !list_snaps.to_string().contains("data:image/png;base64,"),
+        "AUDIT-14: DiskStore::put_snapshot must strip embedded image rasters"
+    );
+
+    // UTF-8 multi-byte payload in inspect_image_data_url and strip_embedded_media must never panic on char boundary
+    assert!(
+        asbuildo_core::media::inspect_image_data_url("data:image/png;base64,a—", 1024).is_err()
+    );
+    let _ = asbuildo_core::session::strip_embedded_media(&json!("Apto 402 — Cozinha Gourmet"), 0);
+
+    // 3. AUDIT-14: On case-insensitive filesystems (Windows NTFS), colliding case session IDs must return 409
+    if cfg!(windows) {
+        let (p1_st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri("/api/sync/sessions/room_ntfs_case")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header("x-asbuildo-sync-token", token)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "id": "room_ntfs_case",
+                                "sessionSchemaVersion": 10,
+                                "expectedServerRevision": 0,
+                                "roomName": "Original",
+                                "stage": "intake",
+                                "measures": {}
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(p1_st, StatusCode::OK);
+
+        let (p2_st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri("/api/sync/sessions/ROOM_NTFS_CASE")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header("x-asbuildo-sync-token", token)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "id": "ROOM_NTFS_CASE",
+                                "sessionSchemaVersion": 10,
+                                "expectedServerRevision": 0,
+                                "roomName": "Collision",
+                                "stage": "intake",
+                                "measures": {}
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            p2_st,
+            StatusCode::CONFLICT,
+            "AUDIT-14: NTFS case-insensitive session ID collision must return 409"
+        );
+    }
+}

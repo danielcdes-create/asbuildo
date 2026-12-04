@@ -264,17 +264,21 @@ export async function createMongoStore(opts = {}) {
     );
     if (conflict) return conflict;
     const incomingAssetEntries = Object.values(rawSession.measurementPhotoAssets || {});
-    const incomingAssetIds = incomingAssetEntries.map((a) => a.id).filter(Boolean);
+    const incomingAssetIds = incomingAssetEntries.map((a) => a?.id).filter(Boolean);
     const existingAssetsById = new Map();
     if (incomingAssetIds.length) {
       const existingAssets = await media
-        .find({ sessionId: rawSession.id, assetId: { $in: incomingAssetIds } }, mongoOpts)
+        .find(
+          { sessionId: rawSession.id, assetId: { $in: incomingAssetIds } },
+          { projection: { assetId: 1, sha256: 1 }, ...mongoOpts }
+        )
         .toArray();
       for (const stored of existingAssets) {
         if (stored?.assetId) existingAssetsById.set(stored.assetId, stored);
       }
     }
     for (const asset of incomingAssetEntries) {
+      if (!asset?.id) continue;
       const stored = existingAssetsById.get(asset.id);
       if (stored && stored.sha256 !== asset.sha256)
         return { ok: false, status: 409, error: 'Asset divergente.' };
@@ -319,11 +323,14 @@ export async function createMongoStore(opts = {}) {
     split.sessionDoc.measurementMediaAvailability = {};
     const mergedAssets = Object.values(split.sessionDoc.body.measurementPhotoAssets || {});
     const missingCheckIds = mergedAssets
-      .map((a) => a.id)
+      .map((a) => a?.id)
       .filter((id) => id && !existingAssetsById.has(id));
     if (missingCheckIds.length) {
       const extraStored = await media
-        .find({ sessionId: rawSession.id, assetId: { $in: missingCheckIds } }, mongoOpts)
+        .find(
+          { sessionId: rawSession.id, assetId: { $in: missingCheckIds } },
+          { projection: { assetId: 1, sha256: 1 }, ...mongoOpts }
+        )
         .toArray();
       for (const stored of extraStored) {
         if (stored?.assetId) existingAssetsById.set(stored.assetId, stored);
@@ -444,9 +451,11 @@ export async function createMongoStore(opts = {}) {
     if (existing?.projectId) {
       await rebuildOneProject(existing.projectId, '', mongoOpts);
     } else {
-      const allProjects = await projects.find({}, mongoOpts).toArray();
-      for (const proj of allProjects) {
-        if (Array.isArray(proj?.rooms) && proj.rooms.some((r) => r?.id === id)) {
+      const staleProjects = await projects
+        .find({ 'rooms.sessionId': id }, { projection: { _id: 1, rooms: 1 }, ...mongoOpts })
+        .toArray();
+      for (const proj of staleProjects) {
+        if (Array.isArray(proj?.rooms) && proj.rooms.some((r) => r?.sessionId === id)) {
           await rebuildOneProject(proj._id, '', mongoOpts);
         }
       }

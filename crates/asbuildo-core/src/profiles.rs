@@ -437,6 +437,16 @@ fn truncate_chars(raw: &str, max_chars: usize) -> String {
     raw.trim().chars().take(max_chars).collect()
 }
 
+pub const MAX_CUSTOM_PROFILES: usize = 200;
+pub const MAX_CUSTOM_PROFILE_ID_LEN: usize = 80;
+
+fn sanitize_custom_profile_id_suffix(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(*c, ':' | '.' | '_' | '-'))
+        .take(MAX_CUSTOM_PROFILE_ID_LEN.saturating_sub(7))
+        .collect()
+}
+
 pub fn normalize_custom_profile(raw: &Value) -> Option<Value> {
     let obj = raw.as_object()?;
     let raw_id = obj
@@ -444,16 +454,16 @@ pub fn normalize_custom_profile(raw: &Value) -> Option<Value> {
         .and_then(Value::as_str)
         .map(str::trim)
         .unwrap_or("");
-    let id = if raw_id.is_empty() {
+    let stripped_id = raw_id.strip_prefix("custom:").unwrap_or(raw_id);
+    let safe_suffix = sanitize_custom_profile_id_suffix(stripped_id);
+    let id = if safe_suffix.is_empty() {
         format!(
             "custom:{}_{}",
             Utc::now().timestamp_millis(),
             &uuid::Uuid::new_v4().simple().to_string()[..6]
         )
-    } else if raw_id.starts_with("custom:") && raw_id.len() > 7 {
-        raw_id.to_string()
     } else {
-        format!("custom:{raw_id}")
+        format!("custom:{safe_suffix}")
     };
 
     let raw_label = obj
@@ -499,9 +509,8 @@ pub fn normalize_custom_profile(raw: &Value) -> Option<Value> {
     let updated_at = obj
         .get("updatedAt")
         .and_then(Value::as_str)
-        .map(str::trim)
+        .map(|s| truncate_chars(s, 40))
         .filter(|s| !s.is_empty())
-        .map(str::to_string)
         .unwrap_or_else(|| Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
 
     let mut result = Map::new();
@@ -543,6 +552,17 @@ pub fn union_custom_profiles(base_list: &[Value], other_list: &[Value]) -> Vec<V
         if replace {
             by_id.insert(id, norm);
         }
+    }
+    if by_id.len() > MAX_CUSTOM_PROFILES {
+        let mut entries: Vec<(String, Value)> = by_id.into_iter().collect();
+        entries.sort_by(|a, b| {
+            parse_iso_ms(&b.1)
+                .cmp(&parse_iso_ms(&a.1))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+        entries.truncate(MAX_CUSTOM_PROFILES);
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        return entries.into_iter().map(|(_, v)| v).collect();
     }
     by_id.into_values().collect()
 }

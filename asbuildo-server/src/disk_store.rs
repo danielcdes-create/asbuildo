@@ -10,7 +10,7 @@ use asbuildo_core::{
         check_sync_session_schema, deleted_session_result, entry_from_session, hydrate_session,
         is_safe_session_id, merge_stored_session_media, normalize_deleted_media,
         parse_rfc3339_or_now, parse_session_file_str, parse_session_file_value,
-        raw_session_from_sync_body, should_prune_stored_media,
+        raw_session_from_sync_body, should_prune_stored_media, strip_embedded_media,
     },
 };
 use chrono::Utc;
@@ -444,6 +444,9 @@ impl DiskStore {
         let parsed = parse_session_file_value(&raw_json).map_err(|e| {
             AppError::status_msg(axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
         })?;
+        if parsed.get("id").and_then(Value::as_str) != Some(session_id) {
+            return Err(AppError::not_found("Ambiente não encontrado no PC."));
+        }
 
         let mut availability = Map::new();
         if let Some(assets) = parsed
@@ -530,6 +533,12 @@ impl DiskStore {
                         )
                     }
                 })?;
+                if prev_parsed.get("id").and_then(Value::as_str) != Some(sid.as_str()) {
+                    return Err(AppError::conflict(
+                        Some("CASE_COLLISION"),
+                        "Colisão de identificador case-insensitive no armazenamento local.",
+                    ));
+                }
                 previous = Some(prev_parsed);
                 previous_text = Some(existing);
             }
@@ -815,7 +824,33 @@ impl DiskStore {
             ));
         }
         let sp = self.snapshot_path(id)?;
-        Self::atomic_write_text(&sp, &serde_json::to_string_pretty(snap).unwrap()).await?;
+        if let Ok(existing_snap_txt) = tokio::fs::read_to_string(&sp).await {
+            if let Ok(existing_snap) = serde_json::from_str::<Value>(&existing_snap_txt) {
+                if let Some(stored_id) = existing_snap.get("id").and_then(Value::as_str) {
+                    if stored_id != id {
+                        return Err(AppError::conflict(
+                            Some("CASE_COLLISION"),
+                            "Colisão de identificador de snapshot no armazenamento local.",
+                        ));
+                    }
+                }
+            }
+        }
+        let mut clean_snap = obj.clone();
+        if let Some(sess_val) = obj.get("session") {
+            let mut stripped = strip_embedded_media(sess_val, 0);
+            if let Some(sobj) = stripped.as_object_mut() {
+                if sobj.get("widePhotoDataUrl").and_then(Value::as_str) == Some("") {
+                    sobj.insert("widePhotoDataUrl".to_string(), Value::Null);
+                }
+            }
+            clean_snap.insert("session".to_string(), stripped);
+        }
+        Self::atomic_write_text(
+            &sp,
+            &serde_json::to_string_pretty(&Value::Object(clean_snap)).unwrap(),
+        )
+        .await?;
 
         let all = self.list_all_active_snapshots_unlocked().await?;
         for excess in all.into_iter().skip(MAX_STORE_SNAPSHOTS) {

@@ -1215,6 +1215,8 @@ async function handleSyncApi(req, res, ctx) {
   const assetMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)\/measurement-assets\/([^/]+)$/);
   if (assetMatch) {
     try {
+      const sidParam = decodeURIComponent(assetMatch[1]);
+      const aidParam = decodeURIComponent(assetMatch[2]);
       let result;
       if (req.method === 'PUT') {
         // 16 MiB binary + base64 expansion and a bounded metadata envelope.
@@ -1223,10 +1225,10 @@ async function handleSyncApi(req, res, ctx) {
             maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
             timeoutMs: AI_BODY_TIMEOUT_MS,
           });
-          return ctx.syncStore.putMeasurementAsset(assetMatch[1], assetMatch[2], body);
+          return ctx.syncStore.putMeasurementAsset(sidParam, aidParam, body);
         });
       } else if (req.method === 'GET')
-        result = await ctx.syncStore.getMeasurementAsset(assetMatch[1], assetMatch[2]);
+        result = await ctx.syncStore.getMeasurementAsset(sidParam, aidParam);
       else {
         sendJson(res, 405, { ok: false });
         return;
@@ -1330,7 +1332,7 @@ async function handleSyncApi(req, res, ctx) {
     let body;
     try {
       body = await readJsonBody(req, {
-        maxBytes: SYNC_BODY_MAX_BYTES,
+        maxBytes: 256 * 1024,
         timeoutMs: AI_BODY_TIMEOUT_MS,
       });
     } catch (error) {

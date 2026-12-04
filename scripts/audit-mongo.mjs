@@ -175,10 +175,12 @@ export async function auditMongo(db) {
       }
       const expUnique = Boolean(expected.unique);
       const expPartial = expected.partialFilterExpression ?? null;
+      const expExpire = expected.expireAfterSeconds ?? null;
       const optionsMatch = keyMatches.some(
         (index) =>
           Boolean(index.unique) === expUnique &&
-          equivalent(index.partialFilterExpression ?? null, expPartial)
+          equivalent(index.partialFilterExpression ?? null, expPartial) &&
+          (index.expireAfterSeconds ?? null) === expExpire
       );
       if (!optionsMatch) {
         report.findings.push({

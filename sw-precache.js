@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'd0e65b9b01648d9a',
+  version: '2c41c200b10d0f3e',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -384,7 +384,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/privacy.js": "6f50fe8ef5f78b489435fa0adc0c9d27bb5451325e607decdc5369aac044a6cb",
     "./js/domain/proElevationModel.js": "f6c93c117933d6028f5b30610ab0701e090a66b4027bfa068c78e8cefdfccef7",
     "./js/domain/proElevationView.js": "e4e72d9b04142962889b9f994e8d2b2c61ea5eddc21afd199a3054433f1f0116",
-    "./js/domain/profiles.js": "3528daaf42713cba87c972b53a3d56de7d6083eff030dfb37efff4feb2e78b90",
+    "./js/domain/profiles.js": "326d375ee849d80bacab7a08127f899cd0cc0554d1e544b2ca36ae3e9ddf7c41",
     "./js/domain/proPlanView.js": "c93b399065dc2089a8cd94171ebcb39b2dc961c75934e51aecb4aff14c1f4edb",
     "./js/domain/proSequence.js": "a4c98316f45d01da535f59357bec3ef22c70397c45e20928cb99c7c6915d70f7",
     "./js/domain/rigidBody.js": "ff1dc2503624182b92ad6105c219f19ebed40446f4645377a7f2c6f6d203fb18",

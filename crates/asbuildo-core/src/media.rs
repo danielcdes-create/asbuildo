@@ -79,8 +79,9 @@ pub fn inspect_image_data_url(
     if payload.is_empty() {
         return Err(ImageInspectFailure::EmptyPayload);
     }
-    if payload.len() % 4 != 0
-        || payload[..payload.len().saturating_sub(2)].contains('=')
+    if !payload.is_ascii()
+        || payload.len() % 4 != 0
+        || payload.as_bytes()[..payload.len().saturating_sub(2)].contains(&b'=')
         || (payload.ends_with("==") && payload.len() < 4)
     {
         return Err(ImageInspectFailure::InvalidBase64);
