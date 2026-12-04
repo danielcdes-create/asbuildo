@@ -34,7 +34,18 @@ export function isPrivateOrLocalHostname(hostname) {
     .trim()
     .toLowerCase()
     .replace(/^\[|\]$/g, '');
-  if (!h || h === 'localhost' || h.endsWith('.localhost') || h === '::1' || h === '0:0:0:0:0:0:0:1')
+  if (
+    !h ||
+    h.includes('%') ||
+    h === 'localhost' ||
+    h.endsWith('.localhost') ||
+    h.endsWith('.local') ||
+    h === '::1' ||
+    h === '::' ||
+    h === '0:0:0:0:0:0:0:1' ||
+    h === '0:0:0:0:0:0:0:0' ||
+    /^0*::0*1$/.test(h)
+  )
     return true;
   if (/^fe80:/i.test(h) || /^f[cd][0-9a-f]{2}:/i.test(h) || /^::ffff:/i.test(h)) return true;
   const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);

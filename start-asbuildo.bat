@@ -9,7 +9,7 @@ set "RUST_BIN=%~dp0target\release\asbuildo-server.exe"
 set "NATIVE_EXE_ART=%~dp0artifacts\asbuildo-windows-x64.exe"
 set "NATIVE_EXE_TAURI=%~dp0src-tauri\target\release\asbuildo.exe"
 
-title Asbuildo v2.1.19 (Aplicativo Nativo Windows / Rust)
+title Asbuildo v2.2.0 (Aplicativo Nativo Windows / Rust)
 color 07
 
 if "%~1"=="" (
@@ -25,7 +25,7 @@ if "%~1"=="" (
 
 echo.
 echo  ==============================================================
-echo   Asbuildo v2.1.19 — Servidor / Relay Auxiliar em Rust
+echo   Asbuildo v2.2.0 — Servidor / Relay Auxiliar em Rust
 echo  ==============================================================
 echo.
 
@@ -94,9 +94,9 @@ if errorlevel 1 (
 
 echo  Iniciando relay seguro Windows -> VPS (evita split-brain com o Atlas)...
 if exist "%RUST_BIN%" (
-  start /b powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; & '%RUST_BIN%' --health-check %PORT% 127.0.0.1 >$null 2>&1; if ($LASTEXITCODE -eq 0) { Start-Process '%URL%'; break } }"
+  start /b powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; & $env:RUST_BIN --health-check ([int]$env:PORT) 127.0.0.1 >$null 2>&1; if ($LASTEXITCODE -eq 0) { Start-Process -FilePath $env:URL; break } }"
 ) else (
-  start /b powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; node scripts\check-health.mjs %PORT% 127.0.0.1 >$null 2>&1; if ($LASTEXITCODE -eq 0) { Start-Process '%URL%'; break } }"
+  start /b powershell -NoProfile -Command "for ($i=0; $i -lt 30; $i++) { Start-Sleep -Seconds 1; node scripts\check-health.mjs $env:PORT 127.0.0.1 >$null 2>&1; if ($LASTEXITCODE -eq 0) { Start-Process -FilePath $env:URL; break } }"
 )
 
 python scripts\proxy_to_vps.py

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { inspectImageDataUrl } from '../js/domain/mediaPolicy.js';
 import {
+  isPhotoId,
   normalizeMeasurementAsset,
   hasMeasurementData,
   MEASUREMENT_MEDIA_KINDS,
@@ -22,8 +23,19 @@ export function decodeDataUrlBase64(dataUrl) {
   return Buffer.from(comma >= 0 ? dataUrl.slice(comma + 1) : '', 'base64');
 }
 
+export function safeAssetFileStem(assetId) {
+  const raw = String(assetId || '');
+  if (raw.length <= 80 && !raw.includes(':')) return raw;
+  const prefix = [...raw]
+    .filter((c) => /[A-Za-z0-9._-]/.test(c))
+    .slice(0, 40)
+    .join('');
+  const digest = createHash('sha256').update(raw, 'utf8').digest('hex').slice(0, 16);
+  return `${prefix}_${digest}`;
+}
+
 export function measurementAssetDocument(sessionId, assetId, body) {
-  if (!isSafeMongoId(sessionId) || !isSafeMongoId(assetId) || body?.id !== assetId)
+  if (!isSafeMongoId(sessionId) || !isPhotoId(assetId) || body?.id !== assetId)
     throw new Error('Identidade do asset inválida.');
   const asset = normalizeMeasurementAsset(body);
   const image = inspectImageDataUrl(body.dataUrl, { maxBytes: MAX_MEASUREMENT_IMAGE_BYTES });

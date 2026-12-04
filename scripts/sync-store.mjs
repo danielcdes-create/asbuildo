@@ -6,10 +6,12 @@ import fs from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import {
   measurementAssetDocument,
+  safeAssetFileStem,
   checkExpectedRevision,
   hasMeasurementPhotos,
   deletedSessionResult,
 } from './measurement-assets.mjs';
+import { isPhotoId } from '../js/domain/measurementPhotos.js';
 import path from 'node:path';
 import {
   buildSessionFile,
@@ -17,6 +19,7 @@ import {
   mergeStoredSessionMedia,
   parseSessionFile,
   shouldPruneStoredMedia,
+  stripEmbeddedMedia,
 } from '../js/domain/sessionFile.js';
 import { hydrateSession } from '../js/domain/session.js';
 import { entryFromSession } from '../js/domain/sessionLibrary.js';
@@ -104,7 +107,7 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   }
 
   function validateAssetIds(sid, aid) {
-    if (!isSafeSessionId(sid) || !isSafeSessionId(aid)) throw new Error('ID de asset inválido.');
+    if (!isSafeSessionId(sid) || !isPhotoId(aid)) throw new Error('ID de asset inválido.');
   }
   const sessionAssetDir = (sid) => {
     if (!isSafeSessionId(sid)) throw new Error('ID de sessão inválido.');
@@ -112,15 +115,15 @@ export function createSyncStore(rootDir, storeOpts = {}) {
   };
   const assetPath = (sid, aid) => {
     validateAssetIds(sid, aid);
-    return path.join(assetsDir, sid, `${aid}.json`);
+    return path.join(assetsDir, sid, `${safeAssetFileStem(aid)}.json`);
   };
   const assetMetaPath = (sid, aid) => {
     validateAssetIds(sid, aid);
-    return path.join(assetsDir, sid, `${aid}.meta`);
+    return path.join(assetsDir, sid, `${safeAssetFileStem(aid)}.meta`);
   };
   const legacyAssetPath = (sid, aid) => {
     validateAssetIds(sid, aid);
-    return path.join(assetsDir, `${sid}.${aid}.json`);
+    return path.join(assetsDir, `${sid}.${safeAssetFileStem(aid)}.json`);
   };
 
   async function readStoredAssetRow(sid, aid) {
@@ -323,6 +326,9 @@ export function createSyncStore(rootDir, storeOpts = {}) {
     if (await isSessionDeleted(id)) return deletedSessionResult();
     const parsed = parseSessionFile(raw);
     if (!parsed.ok) return { ok: false, error: parsed.error, status: 500 };
+    if (parsed.session.id !== id) {
+      return { ok: false, error: 'Ambiente não encontrado no PC.', status: 404 };
+    }
     const includePhoto = opts.includePhoto === true;
     const availability = {};
     for (const asset of Object.values(parsed.session.measurementPhotoAssets || {})) {
@@ -397,6 +403,14 @@ export function createSyncStore(rootDir, storeOpts = {}) {
               ? 'Atualize o servidor Asbuildo antes de alterar esta sessão.'
               : 'O arquivo do cômodo no PC está inválido. Recupere o backup antes de enviar.',
         };
+      if (prevParsed.session.id !== parsedSession.id) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'CASE_COLLISION',
+          error: 'Colisão de identificador case-insensitive no armazenamento local.',
+        };
+      }
       previous = prevParsed.session;
     } catch (error) {
       if (error.code !== 'ENOENT')
@@ -572,7 +586,35 @@ export function createSyncStore(rootDir, storeOpts = {}) {
         status: 410,
         error: 'Snapshot excluído; restaure como nova identidade.',
       };
-    await atomicWriteText(snapshotPath(id), JSON.stringify(row, null, 2));
+    const targetSnapPath = snapshotPath(id);
+    try {
+      const existingSnapRaw = JSON.parse(await fs.readFile(targetSnapPath, 'utf8'));
+      if (existingSnapRaw?.id && existingSnapRaw.id !== id) {
+        return {
+          ok: false,
+          status: 409,
+          code: 'CASE_COLLISION',
+          error: 'Colisão de identificador de snapshot no armazenamento local.',
+        };
+      }
+    } catch (err) {
+      if (err?.code !== 'ENOENT') {
+        /* ignore unreadable */
+      }
+    }
+    const strippedSession = stripEmbeddedMedia(row.session);
+    if (
+      strippedSession &&
+      typeof strippedSession === 'object' &&
+      strippedSession.widePhotoDataUrl === ''
+    ) {
+      strippedSession.widePhotoDataUrl = null;
+    }
+    const cleanSnap = {
+      ...row,
+      session: strippedSession,
+    };
+    await atomicWriteText(targetSnapPath, JSON.stringify(cleanSnap, null, 2));
     const all = await listAllActiveSnapshotsSorted();
     for (const excess of all.slice(MAX_STORE_SNAPSHOTS)) {
       if (excess?.id && excess.id !== id && isSafeSessionId(excess.id)) {

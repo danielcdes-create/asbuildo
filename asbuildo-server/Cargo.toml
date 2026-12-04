@@ -2,6 +2,7 @@
 name = "asbuildo-server"
 version.workspace = true
 edition.workspace = true
+publish = false
 description = "Servidor Rust (Axum + MongoDB + xAI + PWA) do Asbuildo"
 
 [lints]

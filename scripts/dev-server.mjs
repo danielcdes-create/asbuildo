@@ -248,31 +248,130 @@ export function isAllowedGeneralPeer(address, lanMode) {
   return Boolean(lanMode) && isPrivateLanAddress(address);
 }
 
+function extractHostnameFromAuthority(hostHeader) {
+  const raw = String(hostHeader || '')
+    .trim()
+    .toLowerCase();
+  if (!raw || /[\s@/\\?#]/.test(raw)) return '';
+  try {
+    const url = new URL(`http://${raw}`);
+    return String(url.hostname || '')
+      .replace(/^\[|\]$/g, '')
+      .toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function isTailscalePeerAddress(value) {
+  if (isLoopbackAddress(value)) return true;
+  const address = String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^::ffff:/, '');
+  if (/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}$/.test(address)) {
+    const parts = address.split('.').map(Number);
+    return parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255);
+  }
+  return /^fd7a:115c:/.test(address);
+}
+
 /**
  * MagicDNS / certificado do Tailscale Serve (`*.ts.net`).
+ * Exige estrutura mínima `<node>.<tailnet>.ts.net` (>= 4 labels RFC 1123 válidos).
  * @param {unknown} host
  */
 export function isTailscaleHost(host) {
-  const hostname = String(host || '')
+  const hostname = extractHostnameFromAuthority(host);
+  if (!hostname || !hostname.endsWith('.ts.net') || hostname.length > 253) return false;
+  const labels = hostname.split('.');
+  if (
+    labels.length < 4 ||
+    labels[labels.length - 2] !== 'ts' ||
+    labels[labels.length - 1] !== 'net'
+  ) {
+    return false;
+  }
+  return labels.every(
+    (label) =>
+      label.length >= 1 &&
+      label.length <= 63 &&
+      !label.startsWith('-') &&
+      !label.endsWith('-') &&
+      /^[a-z0-9-]+$/.test(label)
+  );
+}
+
+/**
+ * Valida o header `Host` contra DNS rebinding (somente loopback, FQDN `.ts.net` válido
+ * ou IP literal privado quando `syncLanMode` está ativo).
+ * @param {unknown} hostHeader
+ * @param {boolean} syncLanMode
+ * @param {string} [configuredHost]
+ */
+export function isAllowedHttpHost(hostHeader, syncLanMode, configuredHost = '') {
+  const raw = String(hostHeader || '').trim();
+  if (!raw) return true;
+  const hostname = extractHostnameFromAuthority(raw);
+  if (!hostname) return false;
+  if (isLoopbackHost(hostname) || isTailscaleHost(raw)) return true;
+  const cfgHost = String(configuredHost || '')
     .trim()
     .toLowerCase()
-    .replace(/^\[|\]$/g, '')
-    .split(':')[0];
-  return hostname.endsWith('.ts.net');
+    .replace(/^\[|\]$/g, '');
+  if (cfgHost && cfgHost !== '0.0.0.0' && cfgHost !== '::' && hostname === cfgHost) {
+    return true;
+  }
+  if (syncLanMode) {
+    return isLoopbackAddress(hostname) || isPrivateLanAddress(hostname);
+  }
+  return false;
 }
 
 /**
  * Pedido autenticado pelo `tailscaled` local via `tailscale serve` (somente
  * tailnet, nunca Funnel público): socket loopback + Host `*.ts.net` +
  * `Tailscale-User-Login` injetado pelo daemon (que limpa headers `Tailscale-*`
- * vindos de fora).
+ * vindos de fora), sem saltos externos em `X-Forwarded-For` e respeitando
+ * pinning opcional de host/usuário.
  * @param {import('http').IncomingMessage} req
+ * @param {{ expectedHost?: string, allowedUsers?: string[] }} [policy]
  */
-export function isTrustedTailscaleUserRequest(req) {
+export function isTrustedTailscaleUserRequest(req, policy = {}) {
   if (!isLoopbackAddress(req?.socket?.remoteAddress)) return false;
   if (!isTailscaleHost(req?.headers?.host)) return false;
+  const expectedHost = String(policy.expectedHost || '')
+    .trim()
+    .toLowerCase();
+  if (expectedHost) {
+    const actualHost = extractHostnameFromAuthority(req?.headers?.host);
+    if (!actualHost || actualHost !== expectedHost) return false;
+  }
   if (req?.headers?.['tailscale-funnel-request']) return false;
-  return Boolean(String(req?.headers?.['tailscale-user-login'] || '').trim());
+  const rawXff = req?.headers?.['x-forwarded-for'];
+  const xffValues = Array.isArray(rawXff) ? rawXff : rawXff ? [rawXff] : [];
+  for (const entry of xffValues) {
+    for (const hop of String(entry).split(',')) {
+      const trimmedHop = hop.trim();
+      if (!trimmedHop) continue;
+      if (!isTailscalePeerAddress(trimmedHop)) return false;
+    }
+  }
+  const login = String(req?.headers?.['tailscale-user-login'] || '').trim();
+  if (!login || login.length > 254 || /[\x00-\x1f\x7f\s]/.test(login)) return false;
+  const allowedUsers = Array.isArray(policy.allowedUsers)
+    ? policy.allowedUsers
+        .map((u) =>
+          String(u || '')
+            .trim()
+            .toLowerCase()
+        )
+        .filter(Boolean)
+    : [];
+  if (allowedUsers.length > 0 && !allowedUsers.includes(login.toLowerCase())) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -711,11 +810,16 @@ async function handleApi(req, res, opts = {}) {
           sendJson(res, 415, { ok: false, error: 'Use application/json.' });
           return;
         }
-        const body = await readJsonBody(req, {
-          maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
-          timeoutMs: AI_BODY_TIMEOUT_MS,
+        const gate =
+          typeof opts.withMediaUploadGate === 'function' ? opts.withMediaUploadGate : (fn) => fn();
+        const created = await gate(async () => {
+          const body = await readJsonBody(req, {
+            maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
+            timeoutMs: AI_BODY_TIMEOUT_MS,
+          });
+          return measurementPhotoJobs.create(body, clientOpts);
         });
-        sendJson(res, 202, { ok: true, ...(await measurementPhotoJobs.create(body, clientOpts)) });
+        sendJson(res, 202, { ok: true, ...created });
         return;
       }
       const match = url.match(/^\/api\/ai\/measurement-photo-jobs\/([^/]+)(\/result)?$/);
@@ -823,8 +927,12 @@ async function handleApi(req, res, opts = {}) {
 
   let body;
   try {
+    const routeMaxBytes =
+      url === '/api/ai/diagnostics'
+        ? Math.min(Number(opts.bodyMaxBytes) || 256 * 1024, 256 * 1024)
+        : opts.bodyMaxBytes;
     body = await readJsonBody(req, {
-      maxBytes: opts.bodyMaxBytes,
+      maxBytes: routeMaxBytes,
       timeoutMs: opts.bodyTimeoutMs,
     });
   } catch (error) {
@@ -975,7 +1083,8 @@ export function isSameOriginRequest(req) {
   const origin = String(req.headers.origin || '');
   const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
   const mode = String(req.headers['sec-fetch-mode'] || '').toLowerCase();
-  const isTopLevelNavigation = mode === 'navigate';
+  const method = String(req.method || 'GET').toUpperCase();
+  const isTopLevelNavigation = mode === 'navigate' && (method === 'GET' || method === 'HEAD');
   if (process.env.ASBUILDO_DEBUG_ORIGIN === '1') {
     const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
     console.log(
@@ -1032,6 +1141,21 @@ async function handleSyncApi(req, res, ctx) {
     }
     const auth = resolveSyncAuthorization(req, ctx);
     if (!auth.ok) {
+      if (typeof ctx.checkSyncUnauthRateLimit === 'function') {
+        const retrySecs = ctx.checkSyncUnauthRateLimit(req);
+        if (retrySecs) {
+          sendJson(
+            res,
+            429,
+            {
+              ok: false,
+              error: 'Muitas tentativas de autenticação de sync. Aguarde e tente novamente.',
+            },
+            { 'Retry-After': String(retrySecs) }
+          );
+          return;
+        }
+      }
       sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
       return;
     }
@@ -1069,6 +1193,21 @@ async function handleSyncApi(req, res, ctx) {
     return;
   }
   if (!resolveSyncAuthorization(req, ctx).ok) {
+    if (typeof ctx.checkSyncUnauthRateLimit === 'function') {
+      const retrySecs = ctx.checkSyncUnauthRateLimit(req);
+      if (retrySecs) {
+        sendJson(
+          res,
+          429,
+          {
+            ok: false,
+            error: 'Muitas tentativas de autenticação de sync. Aguarde e tente novamente.',
+          },
+          { 'Retry-After': String(retrySecs) }
+        );
+        return;
+      }
+    }
     sendJson(res, 401, { ok: false, error: 'Token de sync ausente ou inválido.' });
     return;
   }
@@ -1076,6 +1215,8 @@ async function handleSyncApi(req, res, ctx) {
   const assetMatch = url.match(/^\/api\/sync\/sessions\/([^/]+)\/measurement-assets\/([^/]+)$/);
   if (assetMatch) {
     try {
+      const sidParam = decodeURIComponent(assetMatch[1]);
+      const aidParam = decodeURIComponent(assetMatch[2]);
       let result;
       if (req.method === 'PUT') {
         // 16 MiB binary + base64 expansion and a bounded metadata envelope.
@@ -1084,10 +1225,10 @@ async function handleSyncApi(req, res, ctx) {
             maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
             timeoutMs: AI_BODY_TIMEOUT_MS,
           });
-          return ctx.syncStore.putMeasurementAsset(assetMatch[1], assetMatch[2], body);
+          return ctx.syncStore.putMeasurementAsset(sidParam, aidParam, body);
         });
       } else if (req.method === 'GET')
-        result = await ctx.syncStore.getMeasurementAsset(assetMatch[1], assetMatch[2]);
+        result = await ctx.syncStore.getMeasurementAsset(sidParam, aidParam);
       else {
         sendJson(res, 405, { ok: false });
         return;
@@ -1191,7 +1332,7 @@ async function handleSyncApi(req, res, ctx) {
     let body;
     try {
       body = await readJsonBody(req, {
-        maxBytes: SYNC_BODY_MAX_BYTES,
+        maxBytes: 256 * 1024,
         timeoutMs: AI_BODY_TIMEOUT_MS,
       });
     } catch (error) {
@@ -1371,7 +1512,12 @@ export function resolveSyncAuthorization(req, ctx) {
   if (syncTokenMatches(syncTokenFromRequest(req), ctx.syncToken)) {
     return { ok: true, mode: 'token' };
   }
-  if (isTrustedTailscaleUserRequest(req)) {
+  if (
+    isTrustedTailscaleUserRequest(req, {
+      expectedHost: ctx.tailscaleHost,
+      allowedUsers: ctx.tailscaleAllowedUsers,
+    })
+  ) {
     return { ok: true, mode: 'tailscale' };
   }
   if (
@@ -1424,7 +1570,44 @@ export function createAsbuildoServer(opts = {}) {
   const syncLanMode = opts.syncLanMode ?? (lanMode || syncEnabled);
   const syncStore = opts.syncStore || null;
   const diskFallbackActive = Boolean(opts.diskFallbackActive);
+  const configuredHost = String(opts.host || process.env.HOST || '').trim();
+  const tailscaleHost = String(opts.tailscaleHost ?? process.env.ASBUILDO_TAILSCALE_HOST ?? '')
+    .trim()
+    .toLowerCase();
+  const rawAllowedTsUsers =
+    opts.tailscaleAllowedUsers ?? process.env.ASBUILDO_TAILSCALE_ALLOWED_USERS ?? '';
+  const tailscaleAllowedUsers = (
+    Array.isArray(rawAllowedTsUsers) ? rawAllowedTsUsers : String(rawAllowedTsUsers).split(',')
+  )
+    .map((u) =>
+      String(u || '')
+        .trim()
+        .toLowerCase()
+    )
+    .filter(Boolean);
+  const tsPolicy = { expectedHost: tailscaleHost, allowedUsers: tailscaleAllowedUsers };
   const buckets = new Map();
+  const consumeRateBucket = (bucketKey, limit) => {
+    const t = now();
+    if (buckets.size > 256) {
+      for (const [bKey, bVal] of buckets.entries()) {
+        if (t - bVal.startedAt >= rateWindowMs) buckets.delete(bKey);
+      }
+    }
+    if (buckets.size >= 2048 && !buckets.has(bucketKey)) {
+      return 1;
+    }
+    let bucket = buckets.get(bucketKey);
+    if (!bucket || t - bucket.startedAt >= rateWindowMs) {
+      bucket = { startedAt: t, count: 0 };
+      buckets.set(bucketKey, bucket);
+    }
+    bucket.count += 1;
+    if (bucket.count > limit) {
+      return Math.max(1, Math.ceil((rateWindowMs - (t - bucket.startedAt)) / 1000));
+    }
+    return 0;
+  };
   let activeAiRequests = 0;
   let mediaUploadQueue = Promise.resolve();
   const withMediaUploadGate = (work) => {
@@ -1459,6 +1642,10 @@ export function createAsbuildoServer(opts = {}) {
         sendJson(res, 403, { ok: false, error: 'Asbuildo aceita somente conexões locais.' });
         return;
       }
+      if (!isAllowedHttpHost(req.headers.host, syncLanMode, configuredHost)) {
+        sendJson(res, 403, { ok: false, error: 'Host não permitido.' });
+        return;
+      }
       if (!isSameOriginRequest(req)) {
         sendJson(res, 403, { ok: false, error: 'Origem não permitida.' });
         return;
@@ -1485,7 +1672,7 @@ export function createAsbuildoServer(opts = {}) {
         if (
           !lanMode &&
           !isLoopbackHttpHost(req.headers.host) &&
-          !isTrustedTailscaleUserRequest(req)
+          !isTrustedTailscaleUserRequest(req, tsPolicy)
         ) {
           if (!syncTokenMatches(syncTokenFromRequest(req), syncToken)) {
             sendJson(res, 403, {
@@ -1540,7 +1727,8 @@ export function createAsbuildoServer(opts = {}) {
             return;
           }
         }
-        const syncAuthRequired = syncEnabled && !lanMode && !isTrustedTailscaleUserRequest(req);
+        const syncAuthRequired =
+          syncEnabled && !lanMode && !isTrustedTailscaleUserRequest(req, tsPolicy);
         const payload = buildHealthPayload(APP_VERSION, { syncAuthRequired });
         /** @type {Record<string, string>} */
         const healthHeaders = {
@@ -1582,6 +1770,13 @@ export function createAsbuildoServer(opts = {}) {
           lanMode,
           syncLanMode,
           sessionToken,
+          tailscaleHost,
+          tailscaleAllowedUsers,
+          checkSyncUnauthRateLimit: (r) =>
+            consumeRateBucket(
+              `sync_unauth:${String(r.socket?.remoteAddress || 'local')}`,
+              rateLimit
+            ),
           diskFallbackActive,
           withMediaUploadGate,
           measurementPhotoJobs,
@@ -1601,25 +1796,10 @@ export function createAsbuildoServer(opts = {}) {
         if (url.startsWith('/api/ai')) {
           const isJobPoll =
             req.method === 'GET' && url.startsWith('/api/ai/measurement-photo-jobs/');
-          const t = now();
-          if (buckets.size > 256) {
-            for (const [bKey, bVal] of buckets.entries()) {
-              if (t - bVal.startedAt >= rateWindowMs) buckets.delete(bKey);
-            }
-          }
           const bucketKey = `${String(req.socket.remoteAddress || 'local')}:${isJobPoll ? 'poll' : 'main'}`;
           const limit = isJobPoll ? Math.max(rateLimit, 240) : rateLimit;
-          let bucket = buckets.get(bucketKey);
-          if (!bucket || t - bucket.startedAt >= rateWindowMs) {
-            bucket = { startedAt: t, count: 0 };
-            buckets.set(bucketKey, bucket);
-          }
-          bucket.count += 1;
-          if (bucket.count > limit) {
-            const retrySeconds = Math.max(
-              1,
-              Math.ceil((rateWindowMs - (t - bucket.startedAt)) / 1000)
-            );
+          const retrySeconds = consumeRateBucket(bucketKey, limit);
+          if (retrySeconds > 0) {
             sendJson(
               res,
               429,
@@ -1645,7 +1825,7 @@ export function createAsbuildoServer(opts = {}) {
         }
         if (isAiPost) activeAiRequests += 1;
         try {
-          await handleApi(req, res, { ...opts, measurementPhotoJobs });
+          await handleApi(req, res, { ...opts, measurementPhotoJobs, withMediaUploadGate });
         } finally {
           if (isAiPost) activeAiRequests = Math.max(0, activeAiRequests - 1);
         }

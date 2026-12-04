@@ -1,4 +1,4 @@
-use axum::http::{header, HeaderMap, HeaderName, HeaderValue};
+use axum::http::{header, HeaderMap, HeaderName, HeaderValue, Method};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -63,7 +63,11 @@ pub fn is_loopback_host(raw: &str) -> bool {
 
 pub fn extract_hostname_from_authority(authority: &str) -> Option<String> {
     let trimmed = authority.trim().to_ascii_lowercase();
-    if trimmed.is_empty() {
+    if trimmed.is_empty()
+        || trimmed
+            .bytes()
+            .any(|b| b.is_ascii_whitespace() || matches!(b, b'@' | b'/' | b'\\' | b'?' | b'#'))
+    {
         return None;
     }
     if let Ok(url) = reqwest::Url::parse(&format!("http://{trimmed}")) {
@@ -73,20 +77,7 @@ pub fn extract_hostname_from_authority(authority: &str) -> Option<String> {
                 .to_ascii_lowercase()
         });
     }
-    let without_zone = trimmed.split('%').next().unwrap_or(&trimmed);
-    let host = without_zone
-        .trim_start_matches('[')
-        .split(']')
-        .next()
-        .unwrap_or(without_zone)
-        .split(':')
-        .next()
-        .unwrap_or("");
-    if host.is_empty() {
-        None
-    } else {
-        Some(host.to_string())
-    }
+    None
 }
 
 pub fn is_loopback_http_host(host_header: Option<&str>) -> bool {
@@ -141,27 +132,139 @@ pub fn is_allowed_general_peer(peer_ip: IpAddr, lan_mode: bool) -> bool {
     is_loopback_ip(peer_ip) || (lan_mode && is_private_lan_ip(peer_ip))
 }
 
-pub fn is_tailscale_host(host_header: Option<&str>) -> bool {
-    host_header
-        .and_then(extract_hostname_from_authority)
-        .is_some_and(|h| h.ends_with(".ts.net"))
+pub fn is_tailscale_peer_ip(ip: IpAddr) -> bool {
+    if is_loopback_ip(ip) {
+        return true;
+    }
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, _, _] = v4.octets();
+            a == 100 && (64..=127).contains(&b)
+        }
+        IpAddr::V6(v6) => {
+            if let Some(mapped) = v6.to_ipv4_mapped() {
+                let [a, b, _, _] = mapped.octets();
+                return a == 100 && (64..=127).contains(&b);
+            }
+            let segs = v6.segments();
+            segs[0] == 0xfd7a && segs[1] == 0x115c
+        }
+    }
 }
 
-pub fn is_trusted_tailscale_user_request(peer_ip: IpAddr, headers: &HeaderMap) -> bool {
+fn is_valid_dns_label(label: &str) -> bool {
+    !label.is_empty()
+        && label.len() <= 63
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+pub fn is_tailscale_host(host_header: Option<&str>) -> bool {
+    let Some(host) = host_header.and_then(extract_hostname_from_authority) else {
+        return false;
+    };
+    if !host.ends_with(".ts.net") || host.len() > 253 {
+        return false;
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    // MagicDNS FQDN requires `<node>.<tailnet>.ts.net` (>= 4 valid labels).
+    labels.len() >= 4
+        && labels[labels.len() - 2] == "ts"
+        && labels[labels.len() - 1] == "net"
+        && labels.iter().copied().all(is_valid_dns_label)
+}
+
+pub fn is_allowed_http_host(
+    host_header: Option<&str>,
+    sync_lan_mode: bool,
+    configured_host: &str,
+) -> bool {
+    let Some(raw) = host_header.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    let Some(host) = extract_hostname_from_authority(raw) else {
+        return false;
+    };
+    if is_loopback_host(&host) || is_tailscale_host(Some(raw)) {
+        return true;
+    }
+    let cfg_host = configured_host
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']');
+    if !cfg_host.is_empty()
+        && !matches!(cfg_host, "0.0.0.0" | "::")
+        && host.eq_ignore_ascii_case(cfg_host)
+    {
+        return true;
+    }
+    if sync_lan_mode {
+        if let Ok(ip) = host.parse::<IpAddr>() {
+            return is_loopback_ip(ip) || is_private_lan_ip(ip);
+        }
+    }
+    false
+}
+
+pub fn is_trusted_tailscale_user_request_with_policy(
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+    expected_host: Option<&str>,
+    allowed_users: &[String],
+) -> bool {
     if !is_loopback_ip(peer_ip) {
         return false;
     }
-    let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    if !is_tailscale_host(host) {
+    let host_raw = headers.get(header::HOST).and_then(|v| v.to_str().ok());
+    if !is_tailscale_host(host_raw) {
         return false;
+    }
+    if let Some(exp) = expected_host.map(str::trim).filter(|s| !s.is_empty()) {
+        let Some(actual_host) = host_raw.and_then(extract_hostname_from_authority) else {
+            return false;
+        };
+        if !actual_host.eq_ignore_ascii_case(exp) {
+            return false;
+        }
     }
     if headers.contains_key("tailscale-funnel-request") {
         return false;
     }
-    headers
+    for val in headers.get_all("x-forwarded-for") {
+        let Ok(raw_xff) = val.to_str() else {
+            return false;
+        };
+        for hop in raw_xff.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let Ok(ip) = hop.parse::<IpAddr>() else {
+                return false;
+            };
+            if !is_tailscale_peer_ip(ip) {
+                return false;
+            }
+        }
+    }
+    let Some(login) = headers
         .get("tailscale-user-login")
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|s| !s.trim().is_empty())
+        .map(str::trim)
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 254
+                && !s
+                    .bytes()
+                    .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        })
+    else {
+        return false;
+    };
+    allowed_users.is_empty() || allowed_users.iter().any(|u| u.eq_ignore_ascii_case(login))
+}
+
+pub fn is_trusted_tailscale_user_request(peer_ip: IpAddr, headers: &HeaderMap) -> bool {
+    is_trusted_tailscale_user_request_with_policy(peer_ip, headers, None, &[])
 }
 
 pub fn is_https_request(headers: &HeaderMap) -> bool {
@@ -183,7 +286,7 @@ pub fn is_https_request(headers: &HeaderMap) -> bool {
     is_tailscale_host(headers.get(header::HOST).and_then(|v| v.to_str().ok()))
 }
 
-pub fn is_same_origin_request(headers: &HeaderMap) -> bool {
+pub fn is_same_origin_method_request(method: &Method, headers: &HeaderMap) -> bool {
     let origin = headers
         .get(header::ORIGIN)
         .and_then(|v| v.to_str().ok())
@@ -198,7 +301,8 @@ pub fn is_same_origin_request(headers: &HeaderMap) -> bool {
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let is_top_level_navigation = mode == "navigate";
+    let is_top_level_navigation =
+        mode == "navigate" && matches!(*method, Method::GET | Method::HEAD);
 
     if !site.is_empty() && site != "same-origin" && site != "none" && !is_top_level_navigation {
         return false;
@@ -221,6 +325,10 @@ pub fn is_same_origin_request(headers: &HeaderMap) -> bool {
         None => parsed.host_str().unwrap_or("").to_string(),
     };
     parsed_authority.eq_ignore_ascii_case(host_header.trim())
+}
+
+pub fn is_same_origin_request(headers: &HeaderMap) -> bool {
+    is_same_origin_method_request(&Method::GET, headers)
 }
 
 pub fn session_cookie_value(token: &str, secure: bool) -> String {
@@ -264,9 +372,12 @@ pub fn sync_token_from_headers(headers: &HeaderMap) -> String {
         .and_then(|v| v.to_str().ok())
     {
         let trimmed = auth.trim();
-        if trimmed.len() > 7 && trimmed[..7].eq_ignore_ascii_case("bearer ") {
-            let tok = trimmed[7..].split_whitespace().next().unwrap_or("").trim();
-            return tok.to_string();
+        let bytes = trimmed.as_bytes();
+        if bytes.len() > 7 && bytes[..7].eq_ignore_ascii_case(b"bearer ") {
+            if let Ok(rest) = std::str::from_utf8(&bytes[7..]) {
+                let tok = rest.split_whitespace().next().unwrap_or("").trim();
+                return tok.to_string();
+            }
         }
     }
     String::new()
@@ -307,17 +418,24 @@ pub enum SyncAuthMode {
     Session,
 }
 
-pub fn resolve_sync_authorization(
+pub fn resolve_sync_authorization_with_policy(
     peer_ip: IpAddr,
     headers: &HeaderMap,
     sync_token: &str,
     lan_mode: bool,
     session_token: &str,
+    expected_ts_host: Option<&str>,
+    allowed_ts_users: &[String],
 ) -> Option<SyncAuthMode> {
     if sync_token_matches(&sync_token_from_headers(headers), sync_token) {
         return Some(SyncAuthMode::Token);
     }
-    if is_trusted_tailscale_user_request(peer_ip, headers) {
+    if is_trusted_tailscale_user_request_with_policy(
+        peer_ip,
+        headers,
+        expected_ts_host,
+        allowed_ts_users,
+    ) {
         return Some(SyncAuthMode::Tailscale);
     }
     if lan_mode
@@ -327,6 +445,24 @@ pub fn resolve_sync_authorization(
         return Some(SyncAuthMode::Session);
     }
     None
+}
+
+pub fn resolve_sync_authorization(
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+    sync_token: &str,
+    lan_mode: bool,
+    session_token: &str,
+) -> Option<SyncAuthMode> {
+    resolve_sync_authorization_with_policy(
+        peer_ip,
+        headers,
+        sync_token,
+        lan_mode,
+        session_token,
+        None,
+        &[],
+    )
 }
 
 #[derive(Debug)]
@@ -357,6 +493,9 @@ impl RateLimiter {
         if map.len() > 256 {
             let win = self.window;
             map.retain(|_, b| now.duration_since(b.started_at) < win);
+        }
+        if map.len() >= 2048 && !map.contains_key(key) {
+            return Err(1);
         }
         let max_allowed = if is_poll {
             self.limit.max(240)
@@ -456,8 +595,19 @@ impl AiConcurrencyGate {
     }
 }
 
-pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
-    if is_trusted_tailscale_user_request(peer_ip, headers) {
+pub fn rate_limit_subject_key_verified(
+    peer_ip: IpAddr,
+    headers: &HeaderMap,
+    expected_session_token: &str,
+    expected_ts_host: Option<&str>,
+    allowed_ts_users: &[String],
+) -> String {
+    if is_trusted_tailscale_user_request_with_policy(
+        peer_ip,
+        headers,
+        expected_ts_host,
+        allowed_ts_users,
+    ) {
         if let Some(login) = headers
             .get("tailscale-user-login")
             .and_then(|v| v.to_str().ok())
@@ -467,25 +617,18 @@ pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
             return format!("ts:{login}");
         }
     }
-    if is_loopback_ip(peer_ip) {
-        for val in headers.get_all(header::COOKIE) {
-            if let Ok(raw) = val.to_str() {
-                for part in raw.split(';') {
-                    if let Some(tok) = part.trim().strip_prefix(&format!("{SESSION_COOKIE_NAME}="))
-                    {
-                        if !tok.is_empty() {
-                            let digest = Sha256::digest(tok.as_bytes());
-                            return format!(
-                                "{peer_ip}:{:02x}{:02x}{:02x}{:02x}",
-                                digest[0], digest[1], digest[2], digest[3]
-                            );
-                        }
-                    }
-                }
-            }
-        }
+    if is_loopback_ip(peer_ip) && session_cookie_ok(headers, expected_session_token) {
+        let digest = Sha256::digest(expected_session_token.as_bytes());
+        return format!(
+            "{peer_ip}:{:02x}{:02x}{:02x}{:02x}",
+            digest[0], digest[1], digest[2], digest[3]
+        );
     }
     peer_ip.to_string()
+}
+
+pub fn rate_limit_subject_key(peer_ip: IpAddr, headers: &HeaderMap) -> String {
+    rate_limit_subject_key_verified(peer_ip, headers, "", None, &[])
 }
 
 #[cfg(test)]
@@ -548,10 +691,22 @@ mod tests {
                 .parse()
                 .unwrap(),
         );
-        let key_a = rate_limit_subject_key(mapped_lo, &h);
+        let key_a = rate_limit_subject_key_verified(mapped_lo, &h, "tok_alpha", None, &[]);
         assert!(
             key_a.starts_with("::ffff:127.0.0.1:") && key_a.len() > "::ffff:127.0.0.1:".len(),
-            "IPv4-mapped loopback must isolate rate limit buckets per cookie: {key_a}"
+            "IPv4-mapped loopback must isolate rate limit buckets per verified cookie: {key_a}"
+        );
+
+        let mut h_multi = HeaderMap::new();
+        h_multi.insert(
+            header::COOKIE,
+            format!("{SESSION_COOKIE_NAME}=nonce_spoof; {SESSION_COOKIE_NAME}=tok_alpha")
+                .parse()
+                .unwrap(),
+        );
+        assert_eq!(
+            rate_limit_subject_key_verified(mapped_lo, &h_multi, "tok_alpha", None, &[]),
+            key_a
         );
 
         let mut h2 = HeaderMap::new();
@@ -559,7 +714,7 @@ mod tests {
             header::COOKIE,
             format!("{SESSION_COOKIE_NAME}=tok_beta").parse().unwrap(),
         );
-        let key_b = rate_limit_subject_key(mapped_lo, &h2);
+        let key_b = rate_limit_subject_key_verified(mapped_lo, &h2, "tok_beta", None, &[]);
         assert_ne!(key_a, key_b);
 
         let gate = std::sync::Arc::new(AiConcurrencyGate::new(2));

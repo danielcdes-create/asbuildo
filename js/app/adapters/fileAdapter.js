@@ -83,7 +83,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)?.unref?.();
         return { ok: true };
       } catch (e) {
         return {
@@ -124,7 +124,7 @@ export function createFileAdapter(deps = {}) {
         doc.body.appendChild(a);
         a.click();
         a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000)?.unref?.();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)?.unref?.();
         return { ok: true };
       } catch (e) {
         return {

@@ -24,17 +24,22 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Contexto + gates */
 const CONTEXT = [
   'README.md',
+  'LICENSE',
+  'CHANGELOG.md',
   'AGENTS.md',
   'package.json',
   'Cargo.toml',
   '.env.example',
   '.github/workflows/ci.yml',
   'docs/README.md',
+  'docs/architecture.md',
+  'docs/runbook.md',
   'docs/DOCUMENTACAO.md',
   'docs/CONTRATOS-OPERACIONAIS.md',
   'docs/D-S5-SYNC-LAN.md',
   'docs/VALIDACAO-CAMPO-A11Y.md',
   'docs/GUIA-DE-CAMPO.md',
+  'docs/audit/2026-12-04.md',
 ];
 
 /** Superfície de ataque / rede / mídia */

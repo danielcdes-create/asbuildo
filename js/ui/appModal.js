@@ -126,6 +126,8 @@ function openAppModal(opts) {
       input = document.createElement('input');
       input.type = 'text';
       input.className = 'app-modal-input';
+      input.setAttribute('aria-labelledby', headingId);
+      input.setAttribute('aria-describedby', bodyId);
       input.value = opts.defaultValue ?? '';
       if (opts.placeholder) input.placeholder = opts.placeholder;
       input.autocomplete = 'off';

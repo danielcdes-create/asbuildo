@@ -1015,16 +1015,24 @@ export function isCustomProfileId(id) {
  * @param {string} rawId
  * @returns {string}
  */
+export const MAX_CUSTOM_PROFILES = 200;
+export const MAX_CUSTOM_PROFILE_ID_LEN = 80;
+
+/**
+ * @param {string} rawId
+ * @returns {string}
+ */
 export function ensureCustomProfileId(rawId) {
   const trimmed = String(rawId || '').trim();
-  if (!trimmed) {
+  const stripped = trimmed.startsWith(CUSTOM_PROFILE_ID_PREFIX)
+    ? trimmed.slice(CUSTOM_PROFILE_ID_PREFIX.length)
+    : trimmed;
+  const maxSuffix = MAX_CUSTOM_PROFILE_ID_LEN - CUSTOM_PROFILE_ID_PREFIX.length;
+  const safeSuffix = stripped.replace(/[^A-Za-z0-9:._-]/g, '').slice(0, maxSuffix);
+  if (!safeSuffix) {
     return `${CUSTOM_PROFILE_ID_PREFIX}${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   }
-  if (isBuiltinProfileId(trimmed)) {
-    return `${CUSTOM_PROFILE_ID_PREFIX}${trimmed}`;
-  }
-  if (trimmed.startsWith(CUSTOM_PROFILE_ID_PREFIX)) return trimmed;
-  return `${CUSTOM_PROFILE_ID_PREFIX}${trimmed}`;
+  return `${CUSTOM_PROFILE_ID_PREFIX}${safeSuffix}`;
 }
 
 /**
@@ -1103,7 +1111,7 @@ export function normalizeCustomProfile(raw) {
       : `Perfil personalizado: ${label}`;
   const updatedAt =
     typeof r.updatedAt === 'string' && r.updatedAt.trim()
-      ? r.updatedAt.trim()
+      ? r.updatedAt.trim().slice(0, 40)
       : new Date().toISOString();
   /** @type {CustomProfileDef} */
   const out = { id, label, description, modules, updatedAt };
@@ -1135,7 +1143,16 @@ export function unionCustomProfiles(baseList, otherList) {
   }
   for (const item of Array.isArray(baseList) ? baseList : []) consider(item);
   for (const item of Array.isArray(otherList) ? otherList : []) consider(item);
-  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
+  let values = [...byId.values()];
+  if (values.length > MAX_CUSTOM_PROFILES) {
+    values.sort((a, b) => {
+      const bt = Date.parse(b.updatedAt || '') || 0;
+      const at = Date.parse(a.updatedAt || '') || 0;
+      return bt - at || a.id.localeCompare(b.id);
+    });
+    values = values.slice(0, MAX_CUSTOM_PROFILES);
+  }
+  return values.sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /**

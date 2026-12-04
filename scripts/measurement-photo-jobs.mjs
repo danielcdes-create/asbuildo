@@ -107,33 +107,45 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
         requestId,
       };
     });
+    const ready = [...readyDeadlines.entries()].map(([readyKey, updatedAtMs]) => {
+      const sep = readyKey.indexOf('\0');
+      return {
+        sessionId: readyKey.slice(0, sep),
+        requestId: readyKey.slice(sep + 1),
+        updatedAtEpoch: Math.floor(updatedAtMs / 1000),
+      };
+    });
     const file = activeIndexFile(),
       temp = `${file}.${randomUUID()}.tmp`;
-    await fs.writeFile(temp, JSON.stringify({ entries }));
+    await fs.writeFile(temp, JSON.stringify({ entries, hasReadyIndex: true, ready }));
     await fs.rename(temp, file);
   }
   async function syncJobIndex(job) {
     const pKey = `${job.sessionId}\0${job.photoId}`;
     const rKey = `${job.sessionId}\0${job.requestId}`;
-    let activeChanged = false;
+    let indexChanged = false;
     if (job.state === 'queued' || job.state === 'sending') {
       if (activeByPhoto.get(pKey) !== job.requestId) {
         activeByPhoto.set(pKey, job.requestId);
-        activeChanged = true;
+        indexChanged = true;
       }
-      readyDeadlines.delete(rKey);
+      if (readyDeadlines.delete(rKey)) indexChanged = true;
     } else {
       if (activeByPhoto.get(pKey) === job.requestId) {
         activeByPhoto.delete(pKey);
-        activeChanged = true;
+        indexChanged = true;
       }
       if (job.state === 'ready') {
-        readyDeadlines.set(rKey, Date.parse(job.updatedAt || '') || Date.now());
-      } else {
-        readyDeadlines.delete(rKey);
+        const tsMs = Date.parse(job.updatedAt || '') || Date.now();
+        if (readyDeadlines.get(rKey) !== tsMs) {
+          readyDeadlines.set(rKey, tsMs);
+          indexChanged = true;
+        }
+      } else if (readyDeadlines.delete(rKey)) {
+        indexChanged = true;
       }
     }
-    if (activeChanged) {
+    if (indexChanged) {
       await persistActiveIndex().catch(() => {});
     }
   }
@@ -144,15 +156,81 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
     try {
       const raw = JSON.parse(await trackedReadFile(activeIndexFile(), 'utf8'));
       if (Array.isArray(raw?.entries)) {
+        let dirty = false;
         for (const item of raw.entries) {
           if (
-            safeSession(item?.sessionId) &&
-            isPhotoId(item?.photoId) &&
-            isPhotoId(item?.requestId)
+            !safeSession(item?.sessionId) ||
+            !isPhotoId(item?.photoId) ||
+            !isPhotoId(item?.requestId)
           ) {
+            dirty = true;
+            continue;
+          }
+          const j = await read(item.sessionId, item.requestId).catch(() => null);
+          if (!j) {
+            dirty = true;
+            continue;
+          }
+          if (j.state === 'sending' && !running.has(`${j.sessionId}:${j.requestId}`)) {
+            j.state = 'outcome_unknown';
+            j.updatedAt = new Date().toISOString();
+            await write(j).catch(() => {});
+            await removeRasters(jobFromRecord(j, item.sessionId, item.requestId), ['source']).catch(
+              () => {}
+            );
+            dirty = true;
+          } else if (j.state === 'queued') {
             activeByPhoto.set(`${item.sessionId}\0${item.photoId}`, item.requestId);
+          } else {
+            dirty = true;
+            if (j.state === 'ready') {
+              readyDeadlines.set(
+                `${item.sessionId}\0${item.requestId}`,
+                Date.parse(j.updatedAt || '') || Date.now()
+              );
+            }
           }
         }
+        if (raw.hasReadyIndex && Array.isArray(raw.ready)) {
+          for (const r of raw.ready) {
+            if (safeSession(r?.sessionId) && isPhotoId(r?.requestId)) {
+              const epochMs = Number(r.updatedAtEpoch || 0) * 1000 || Date.now();
+              readyDeadlines.set(`${r.sessionId}\0${r.requestId}`, epochMs);
+            } else {
+              dirty = true;
+            }
+          }
+        } else {
+          dirty = true;
+          const scanDirs = [root];
+          try {
+            const subdirs = await fs.readdir(path.join(root, 'sessions'), { withFileTypes: true });
+            for (const entry of subdirs) {
+              if (entry.isDirectory()) scanDirs.push(path.join(root, 'sessions', entry.name));
+            }
+          } catch {
+            /* no sessions dir yet */
+          }
+          for (const dirPath of scanDirs) {
+            const names = await fs.readdir(dirPath).catch(() => []);
+            for (const name of names) {
+              if (!name.endsWith('.result')) continue;
+              try {
+                const jsonFile = path.join(dirPath, `${name.slice(0, -'.result'.length)}.json`);
+                const j = JSON.parse(await trackedReadFile(jsonFile, 'utf8'));
+                if (j?.state === 'ready' && safeSession(j.sessionId) && isPhotoId(j.requestId)) {
+                  readyDeadlines.set(
+                    `${j.sessionId}\0${j.requestId}`,
+                    Date.parse(j.updatedAt || '') || Date.now()
+                  );
+                }
+              } catch {
+                /* ignore unreadable file */
+              }
+            }
+          }
+        }
+        if (dirty) await persistActiveIndex().catch(() => {});
         return;
       }
     } catch (error) {
@@ -412,7 +490,10 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           return;
         }
         await fs.mkdir(sessionDir(job.sessionId), { recursive: true });
-        await fs.writeFile(filename(job.sessionId, job.requestId, 'result'), bytes);
+        const resFile = filename(job.sessionId, job.requestId, 'result');
+        const tmpRes = `${resFile}.${randomUUID()}.tmp`;
+        await fs.writeFile(tmpRes, bytes);
+        await fs.rename(tmpRes, resFile);
         Object.assign(job, {
           state: 'ready',
           resultMime: inspected.mime,
@@ -595,7 +676,7 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
         const activeRid = activeByPhoto.get(pKey);
         if (activeRid && activeRid !== body.requestId) {
           try {
-            const activeRec = await status(body.sessionId, activeRid, {});
+            const activeRec = await status(body.sessionId, activeRid, clientOpts);
             if (activeRec.state === 'queued' || activeRec.state === 'sending') {
               throw clientErr('Já existe uma geração pendente para esta foto.', 409);
             }
@@ -606,7 +687,8 @@ export function createMeasurementPhotoJobs(rootDir, options = {}) {
           await persistActiveIndex().catch(() => {});
         }
 
-        if (running.size >= maxConcurrent) throw clientErr('Aguarde a geração em andamento.', 429);
+        if (running.size >= maxConcurrent || running.size + queuedArgs.size >= maxConcurrent * 2)
+          throw clientErr('Aguarde a geração em andamento.', 429);
         const job = {
           sessionId: body.sessionId,
           requestId: body.requestId,

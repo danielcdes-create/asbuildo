@@ -19,7 +19,11 @@ import { readAndCompressImageFile } from '../../domain/photo.js';
 import { fillPhotoGallery } from '../../ui/photoThumbs.js';
 import { openPhotoLightbox } from '../../ui/lightboxController.js';
 import { openPhotoOverlayEditor } from '../../ui/photoOverlayEditor.js';
-import { stepsForSession } from '../sessionHelpers.js';
+import {
+  resolveActiveGuideStep,
+  resolveAuxiliaryGuideStep,
+  stepsForSession,
+} from '../sessionHelpers.js';
 import { createMeasurementPhotoController } from '../controllers/measurementPhotoController.js';
 import { openMeasurementPhotoEditor } from '../../ui/measurementPhotoEditor.js';
 import {
@@ -99,11 +103,19 @@ export function createPhotoGalleries(api, opts = {}) {
     );
     msg.classList.remove('hidden');
   }
+  function findGuideStepById(session, stepId) {
+    return (
+      stepsForSession(session).find((item) => item.id === stepId) ||
+      resolveAuxiliaryGuideStep(stepId) ||
+      undefined
+    );
+  }
   function isCurrentCollection(sessionId, stepId) {
     const state = store.getState();
+    const activeStep = resolveActiveGuideStep(state.session, state.stepIndex);
     return (
       state.session.id === sessionId &&
-      state.session.currentStepId === stepId &&
+      (activeStep?.id === stepId || state.session.currentStepId === stepId) &&
       state.session.stage === 'guided_measure' &&
       state.guideListSubview === 'form'
     );
@@ -118,7 +130,7 @@ export function createPhotoGalleries(api, opts = {}) {
       api.autoSaveCurrentMeasureIfNeeded?.();
   }
   function captureStepPhotoContext(openPicker) {
-    const step = stepsForSession(getSession())[store.getState().stepIndex];
+    const step = resolveActiveGuideStep(getSession(), store.getState().stepIndex);
     captureContext = step
       ? { sessionId: getSession().id, measureId: step.id, caption: step.title || step.id }
       : null;
@@ -145,7 +157,9 @@ export function createPhotoGalleries(api, opts = {}) {
         opener,
         onClose: () => {
           unsubscribe();
-          const step = stepsForSession(getSession())[store.getState().stepIndex];
+          const step =
+            resolveActiveGuideStep(getSession(), store.getState().stepIndex) ||
+            (originStepId ? findGuideStepById(getSession(), originStepId) : undefined);
           if (step) renderStepAttachments(step.id);
         },
       });
@@ -503,7 +517,7 @@ export function createPhotoGalleries(api, opts = {}) {
   function renderFieldPhotoGuidance(stepId, attachmentCount, dimensionCount) {
     const host = $('step-photo-guidance');
     if (!host) return;
-    const step = stepsForSession(getSession()).find((item) => item.id === stepId);
+    const step = findGuideStepById(getSession(), stepId);
     const plan = buildFieldPhotoGuidance({
       step,
       entry: getSession().measures[stepId],
@@ -642,7 +656,13 @@ export function createPhotoGalleries(api, opts = {}) {
       void photoController.media
         .getAsset(originSessionId, p.activeBaseId)
         .then((asset) => {
-          if (!asset || !button.isConnected || getSession().id !== originSessionId) return;
+          if (
+            !asset ||
+            (button.isConnected === false && button.parentNode !== gallery) ||
+            button.parentNode !== gallery ||
+            getSession().id !== originSessionId
+          )
+            return;
           const url = URL.createObjectURL(asset.blob);
           galleryUrls.push(url);
           const image = document.createElement('img');
@@ -658,7 +678,7 @@ export function createPhotoGalleries(api, opts = {}) {
 
   async function onAnnotateStepAttachment(stepId, index) {
     const sessionId = getSession().id;
-    const step = stepsForSession(getSession()).find((item) => item.id === stepId);
+    const step = findGuideStepById(getSession(), stepId);
     const attachment = normalizeAttachments(getSession().measures[stepId]?.attachments)[index];
     if (!attachment) return;
     try {

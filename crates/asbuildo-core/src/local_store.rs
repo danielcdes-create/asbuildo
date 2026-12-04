@@ -14,7 +14,10 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
@@ -155,6 +158,7 @@ pub struct StoredMediaAssetPayload {
 pub struct NativeLocalStore {
     root: PathBuf,
     lock: Arc<Mutex<()>>,
+    wipe_generation: Arc<AtomicU64>,
 }
 
 impl NativeLocalStore {
@@ -167,7 +171,12 @@ impl NativeLocalStore {
         Ok(Self {
             root,
             lock: Arc::new(Mutex::new(())),
+            wipe_generation: Arc::new(AtomicU64::new(0)),
         })
+    }
+
+    pub fn wipe_generation(&self) -> u64 {
+        self.wipe_generation.load(Ordering::SeqCst)
     }
 
     pub fn root_path(&self) -> &Path {
@@ -425,6 +434,7 @@ impl NativeLocalStore {
 
     pub fn clear_all_data(&self) -> Result<(), String> {
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.wipe_generation.fetch_add(1, Ordering::SeqCst);
         match fs::read_dir(&self.root) {
             Ok(entries) => {
                 for entry_res in entries {
@@ -503,6 +513,28 @@ impl NativeLocalStore {
         config.tuya_credentials = config.tuya_credentials.and_then(TuyaCredentials::normalize);
 
         let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = serde_json::to_vec_pretty(&config)
+            .map_err(|e| format!("Falha ao serializar native_config: {e}"))?;
+        Self::atomic_write_bytes(&self.config_path(), &bytes)?;
+        Ok(config)
+    }
+
+    pub fn save_config_if_unwiped(
+        &self,
+        mut config: NativeClientConfig,
+        expected_generation: u64,
+    ) -> Result<NativeClientConfig, String> {
+        config.server_url = normalize_allowed_native_server_url(&config.server_url)?;
+        config.sync_token = config.sync_token.trim().to_string();
+        config.tuya_credentials = config.tuya_credentials.and_then(TuyaCredentials::normalize);
+
+        let _guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        if self.wipe_generation.load(Ordering::SeqCst) != expected_generation {
+            return Err(
+                "Gravação de configuração abortada: limpeza de privacidade ocorreu em paralelo."
+                    .to_string(),
+            );
+        }
         let bytes = serde_json::to_vec_pretty(&config)
             .map_err(|e| format!("Falha ao serializar native_config: {e}"))?;
         Self::atomic_write_bytes(&self.config_path(), &bytes)?;
@@ -805,7 +837,22 @@ mod tests {
         }
 
         // Once unlocked, clear_all_data removes everything INCLUDING kv_store.json.corrupt.*.bak backups
+        let pre_wipe_gen = store.wipe_generation();
         store.clear_all_data().unwrap();
+        assert!(store.wipe_generation() > pre_wipe_gen);
+        assert!(
+            store
+                .save_config_if_unwiped(
+                    NativeClientConfig {
+                        server_url: "https://vps.tailnet.ts.net".to_string(),
+                        sync_token: "stale_token_from_inflight_call".to_string(),
+                        tuya_credentials: None,
+                    },
+                    pre_wipe_gen,
+                )
+                .is_err(),
+            "AUDIT-09: stale in-flight save_config_if_unwiped must not resurrect native_config after wipe"
+        );
         assert!(store.load_all_kv().unwrap().is_empty());
         let remaining_backups: Vec<_> = fs::read_dir(&tmp)
             .unwrap()

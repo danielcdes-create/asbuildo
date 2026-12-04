@@ -147,7 +147,15 @@ export function createMeasurementPhotoController({
         } catch (error) {
           if (getWipeEpoch() !== startWipe) return;
           const msg = error instanceof Error ? error.message : String(error);
-          await media.putIntent({ ...intent, error: msg }).catch(() => {});
+          const latestIntent = await media.getIntent(intent.sessionId, intent.id).catch(() => null);
+          if (
+            latestIntent &&
+            !['failed', 'cancelled', 'ready_for_review', 'outcome_unknown', 'expired'].includes(
+              latestIntent.state
+            )
+          ) {
+            await media.putIntent({ ...latestIntent, error: msg }).catch(() => {});
+          }
         }
       }
     },
@@ -166,8 +174,29 @@ export function createMeasurementPhotoController({
           'Autorize o envio de fotos na Central de privacidade antes de gerar o croqui.'
         );
       const sessionId = originSessionId,
-        photo = current(sessionId).measurementPhotos[photoId];
-      if (!photo || photo.deleted) throw new Error('Foto removida.');
+        sessSnap = current(sessionId),
+        photo = sessSnap.measurementPhotos[photoId];
+      const markPermanentIntentFailure = async (reason) => {
+        const prev = await media.getIntent(sessionId, photoId).catch(() => null);
+        if (prev && !['failed', 'cancelled', 'ready_for_review'].includes(prev.state)) {
+          await media.putIntent({ ...prev, state: 'failed', error: reason }).catch(() => {});
+        }
+      };
+      if (!photo || photo.deleted) {
+        await markPermanentIntentFailure('Foto removida.');
+        throw new Error('Foto removida.');
+      }
+      const isSyncExcluded = Boolean(
+        photo.syncExcluded ||
+        sessSnap.photoOverlays?.[photoId]?.library?.syncExcluded ||
+        sessSnap.photoOverlays?.[photo.originalAssetId]?.library?.syncExcluded
+      );
+      if (isSyncExcluded) {
+        await markPermanentIntentFailure(
+          'Foto marcada como somente neste aparelho (excluída de envio externo).'
+        );
+        throw new Error('Foto marcada como somente neste aparelho (excluída de envio externo).');
+      }
       const previousIntent = await media.getIntent(sessionId, photoId);
       const previouslyApplied =
         previousIntent &&
@@ -176,7 +205,10 @@ export function createMeasurementPhotoController({
         await media.putIntent({ ...previousIntent, state: 'ready_for_review' });
         return previouslyApplied.id;
       }
-      if (photo.baseIds.length >= 3) throw new Error('Esta foto já possui duas versões Imagine.');
+      if (photo.baseIds.length >= 3) {
+        await markPermanentIntentFailure('Esta foto já possui duas versões Imagine.');
+        throw new Error('Esta foto já possui duas versões Imagine.');
+      }
       const startWipe = getWipeEpoch();
       const ensureNotWiped = () => {
         if (getWipeEpoch() !== startWipe)
@@ -221,7 +253,18 @@ export function createMeasurementPhotoController({
       );
       ensureNotWiped();
       let job = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(job.error || 'Falha ao iniciar geração.');
+      if (!response.ok) {
+        const errMsg = job.error || 'Falha ao iniciar geração.';
+        if (
+          response.status >= 400 &&
+          response.status < 500 &&
+          response.status !== 408 &&
+          response.status !== 429
+        ) {
+          await media.putIntent({ ...intent, state: 'failed', error: errMsg }).catch(() => {});
+        }
+        throw new Error(errMsg);
+      }
       const pollDeadline = Date.now() + maxPollMs;
       while (['queued', 'sending', 'running'].includes(job.state)) {
         if (Date.now() > pollDeadline) {
@@ -238,7 +281,13 @@ export function createMeasurementPhotoController({
         const poll = await network.getMeasurementPhotoJob(sessionId, intent.requestId, token);
         ensureNotWiped();
         job = await poll.json().catch(() => ({}));
-        if (!poll.ok) throw new Error(job.error || 'Falha ao consultar croqui.');
+        if (!poll.ok) {
+          const pollMsg = job.error || 'Falha ao consultar croqui.';
+          if (poll.status === 404 || poll.status === 410) {
+            await media.putIntent({ ...intent, state: 'failed', error: pollMsg }).catch(() => {});
+          }
+          throw new Error(pollMsg);
+        }
         await media.putIntent({ ...intent, state: job.state });
       }
       ensureNotWiped();
@@ -282,7 +331,7 @@ export function createMeasurementPhotoController({
       ensureNotWiped();
       const session = current(sessionId),
         latest = session.measurementPhotos[photoId];
-      if (!hasAiPhotoConsent() || latest.deleted)
+      if (!hasAiPhotoConsent() || !latest || latest.deleted)
         throw new Error('Croqui não aplicado: consentimento ou foto removidos.');
       const dimensions = { ...session.photoDimensions };
       for (const d of Object.values(dimensions))

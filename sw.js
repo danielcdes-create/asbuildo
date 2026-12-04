@@ -190,8 +190,12 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Nunca interceptar API (proxy IA / status) nem pacotes binários OTA
+  const scopePath = new URL(self.registration.scope).pathname.replace(/\/$/, '');
   if (
-    url.pathname.includes('/api/') ||
+    url.pathname === `${scopePath}/api` ||
+    url.pathname.startsWith(`${scopePath}/api/`) ||
+    url.pathname === '/api' ||
+    url.pathname.startsWith('/api/') ||
     url.pathname === '/apk' ||
     url.pathname === '/asbuildo.apk' ||
     url.pathname === '/exe' ||

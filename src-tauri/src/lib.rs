@@ -401,17 +401,6 @@ async fn asbuildo_open_report_window(
 ) -> Result<Value, String> {
     #[cfg(not(mobile))]
     {
-        let dist_dir = app
-            .path()
-            .app_cache_dir()
-            .map_err(|e| format!("Cache indisponível: {e}"))?
-            .join("reports");
-        fs::create_dir_all(&dist_dir)
-            .map_err(|e| format!("Falha ao preparar pasta de relatórios: {e}"))?;
-        let report_file = dist_dir.join("relatorio-ativo.html");
-        fs::write(&report_file, html.as_bytes())
-            .map_err(|e| format!("Falha ao preparar relatório ilustrado: {e}"))?;
-
         let label = format!("report-{}", Uuid::new_v4().simple());
         let blank_url =
             tauri::Url::parse("about:blank").map_err(|e| format!("URL inválida: {e}"))?;
@@ -440,7 +429,7 @@ async fn asbuildo_open_report_window(
 
         Ok(json!({
             "ok": true,
-            "path": report_file.to_string_lossy().to_string(),
+            "windowLabel": label,
         }))
     }
 

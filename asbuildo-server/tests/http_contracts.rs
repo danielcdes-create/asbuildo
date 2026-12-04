@@ -47,6 +47,8 @@ fn test_config(sync_dir: PathBuf, sync_token: &str, lan_mode: bool) -> AppConfig
         sync_dir,
         apk_dir: None,
         tailscale_serve: false,
+        tailscale_host: None,
+        tailscale_allowed_users: Vec::new(),
         mongo_uri: None,
         mongo_direct_uri: None,
         mongo_db: "asbuildo_test".to_string(),
@@ -1505,4 +1507,764 @@ async fn aud15_aud16_aud18_aud24_jobs_recovery_bounded_reads_catalog_and_disk_he
         reads_delta <= 12,
         "AUD-24: expected O(1) file reads independent of 160 historical jobs, got {reads_delta}"
     );
+}
+
+#[tokio::test]
+async fn audit_2026_12_04_commit1_dns_rebinding_tailscale_ratelimit_and_ota_sha() {
+    // 1. AUDIT-03: DNS Rebinding Host header must be rejected with 403 even when Origin == Host and lan_mode=true
+    let dir = tempdir().unwrap();
+    let token = "0123456789abcdef0123456789abcdef";
+    let cfg = test_config(dir.path().to_path_buf(), token, true);
+    let ota_dir = dir.path().join("ota");
+    std::fs::create_dir_all(&ota_dir).unwrap();
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("sess_valid_fixed_token".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            rate_limit: 4,
+            ota_dir: Some(ota_dir.clone()),
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state);
+
+    let rebind_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/session")
+                .header(header::HOST, "evil-rebind.attacker.example:5173")
+                .header(header::ORIGIN, "http://evil-rebind.attacker.example:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rebind_res.status(),
+        StatusCode::FORBIDDEN,
+        "AUDIT-03: DNS rebinding Host must be rejected with 403"
+    );
+
+    // AUDIT-03: Cross-site POST with Sec-Fetch-Mode: navigate must be rejected with 403
+    let cross_post_nav = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/ai/analyze")
+                .header(header::HOST, "127.0.0.1:5173")
+                .header("sec-fetch-site", "cross-site")
+                .header("sec-fetch-mode", "navigate")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        cross_post_nav.status(),
+        StatusCode::FORBIDDEN,
+        "AUDIT-03: Cross-site POST navigate must be rejected with 403"
+    );
+
+    // Private LAN literal IP Host is allowed when lan_mode=true
+    let mut lan_req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/health")
+        .header(header::HOST, "192.168.1.50:5173")
+        .header(header::ORIGIN, "http://192.168.1.50:5173")
+        .body(Body::empty())
+        .unwrap();
+    lan_req
+        .extensions_mut()
+        .insert(TestPeerIp(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20))));
+    let lan_ok = app.clone().oneshot(lan_req).await.unwrap();
+    assert_eq!(lan_ok.status(), StatusCode::OK);
+
+    // 2. AUDIT-04: Malformed Tailscale Host and external X-Forwarded-For must be rejected
+    let dir2 = tempdir().unwrap();
+    let cfg2 = test_config(dir2.path().to_path_buf(), token, false);
+    let state2 = AppState::new(
+        cfg2,
+        AppStateOptions {
+            session_token: Some("sess_valid_ts".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir2.path()))),
+            rate_limit: 5,
+            ..AppStateOptions::default()
+        },
+    );
+    let app2 = build_router(state2);
+
+    for bad_ts_host in [".ts.net", "..ts.net", "singlelabel.ts.net"] {
+        let res = app2
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/status")
+                    .header(header::HOST, bad_ts_host)
+                    .header("tailscale-user-login", "daniel@example.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(
+                res.status(),
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+            ),
+            "AUDIT-04: malformed Tailscale host {bad_ts_host} must not authenticate"
+        );
+    }
+
+    let xff_spoof = app2
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/sync/status")
+                .header(header::HOST, "vps.tailnet.ts.net")
+                .header("tailscale-user-login", "daniel@example.com")
+                .header("x-forwarded-for", "203.0.113.42")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        xff_spoof.status(),
+        StatusCode::UNAUTHORIZED,
+        "AUDIT-04: external X-Forwarded-For must prevent Tailscale implicit auth"
+    );
+
+    // 3. AUDIT-11: Multi-cookie nonce prefix must NOT bypass RateLimiter
+    let mut saw_429 = false;
+    for i in 0..8 {
+        let cookie_val = format!(
+            "{SESSION_COOKIE_NAME}=nonce_{i}; {SESSION_COOKIE_NAME}=sess_valid_fixed_token"
+        );
+        let r = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/ai/status")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, cookie_val)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        if r.status() == StatusCode::TOO_MANY_REQUESTS {
+            saw_429 = true;
+            break;
+        }
+    }
+    assert!(
+        saw_429,
+        "AUDIT-11: multi-cookie nonce prefix must not bypass RateLimiter"
+    );
+
+    // AUDIT-11: Repeated 401 sync auth failures must be rate-limited (429)
+    let mut saw_sync_429 = false;
+    for _ in 0..40 {
+        let r = app2
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/library")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", "wrong-token-value-123456")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        if r.status() == StatusCode::TOO_MANY_REQUESTS {
+            saw_sync_429 = true;
+            break;
+        }
+    }
+    assert!(
+        saw_sync_429,
+        "AUDIT-11: brute-force 401 on /api/sync/* must hit 429 rate limit"
+    );
+
+    // 4. AUDIT-18: Public domains starting with fc/fd allowed; IPv6 shorthand loopback blocked; OTA without sha256 rejected
+    assert!(!asbuildo_core::ai::is_private_or_local_hostname(
+        "fcloud.example.com"
+    ));
+    assert!(!asbuildo_core::ai::is_private_or_local_hostname(
+        "fdroid.org"
+    ));
+    assert!(asbuildo_core::ai::is_private_or_local_hostname("0::1"));
+    assert!(asbuildo_core::ai::is_private_or_local_hostname("fd00::1"));
+
+    std::fs::write(
+        ota_dir.join("asbuildo-arm64.apk"),
+        b"PK\x03\x04unsigned-ota",
+    )
+    .unwrap();
+    std::fs::write(
+        ota_dir.join("apk-info.json"),
+        json!({
+            "version_code": 20200,
+            "version_name": "2.2.0",
+            "size_bytes": 17
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let ota_no_sha = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/apk/info")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ota_no_sha.status(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "AUDIT-18: OTA manifest missing sha256 must be rejected with 503"
+    );
+}
+
+fn png_with_secret_text_chunk(secret: &str) -> Vec<u8> {
+    use base64::Engine as _;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+    // Insert a PNG `tEXt` chunk right before `IEND` (last 12 bytes)
+    let iend_offset = raw.len() - 12;
+    let mut payload = b"Comment\0".to_vec();
+    payload.extend_from_slice(secret.as_bytes());
+    let mut out = Vec::from(&raw[..iend_offset]);
+    out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    out.extend_from_slice(b"tEXt");
+    out.extend_from_slice(&payload);
+    out.extend_from_slice(&0u32.to_be_bytes()); // CRC not checked by stripper
+    out.extend_from_slice(&raw[iend_offset..]);
+    out
+}
+
+#[tokio::test]
+async fn audit_2026_12_04_commit2_jobs_restart_queue_cap_exif_and_diagnostics_parity() {
+    use base64::Engine as _;
+    use std::sync::{Arc, Mutex};
+
+    let captured_diag_bodies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_edit_urls: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+    let diag_cap = captured_diag_bodies.clone();
+    let edit_cap = captured_edit_urls.clone();
+    let mock_xai = Router::new()
+        .route(
+            "/responses",
+            post(move |Json(body): Json<Value>| {
+                let cap = diag_cap.clone();
+                async move {
+                    cap.lock().unwrap().push(body);
+                    let items: Vec<String> = (0..20)
+                        .map(|i| {
+                            if i == 0 {
+                                "   ".to_string()
+                            } else {
+                                format!(" Item {i} ")
+                            }
+                        })
+                        .collect();
+                    let out_json = json!({
+                        "executiveSummary": " Levantamento consistente aguardando assinatura. ",
+                        "fieldActionItems": items,
+                        "fabricationGuidance": " Seguir folga técnica. ",
+                        "limitationsNote": " Sem restrições adicionais. "
+                    });
+                    Json(json!({
+                        "model": "grok-4.7",
+                        "output": [{
+                            "type": "message",
+                            "content": [{ "type": "output_text", "text": out_json.to_string() }]
+                        }]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/images/edits",
+            post(move |Json(body): Json<Value>| {
+                let cap = edit_cap.clone();
+                async move {
+                    if let Some(u) = body
+                        .get("image")
+                        .and_then(|i| i.get("url"))
+                        .and_then(Value::as_str)
+                    {
+                        cap.lock().unwrap().push(u.to_string());
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                    Json(json!({
+                        "model": "grok-imagine-image-2.0",
+                        "data": [{ "b64_json": TINY_PNG_B64 }]
+                    }))
+                }
+            }),
+        );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_xai).await.unwrap();
+    });
+    let xai_client = XaiClient::with_test_base_url(format!("http://{mock_addr}"));
+
+    // Pre-seed crash state BEFORE constructing AppState (`AUDIT-06`)
+    let dir = tempdir().unwrap();
+    let jobs_root = dir.path().join("measurement-photo-jobs");
+    let sid = "sess_restart_01";
+    let sid_hash = {
+        let mut h = Sha256::new();
+        h.update(sid.as_bytes());
+        format!("{:x}", h.finalize())
+    };
+    let sdir = jobs_root
+        .join("sessions")
+        .join(format!("{sid}_{}", &sid_hash[..32]));
+    std::fs::create_dir_all(&sdir).unwrap();
+
+    let png_with_secret = png_with_secret_text_chunk("GPS_SECRET_23_5505S");
+    let png_secret_b64 = base64::engine::general_purpose::STANDARD.encode(&png_with_secret);
+    let png_secret_durl = format!("data:image/png;base64,{png_secret_b64}");
+    let png_secret_sha = {
+        let mut h = Sha256::new();
+        h.update(&png_with_secret);
+        format!("{:x}", h.finalize())
+    };
+
+    // 1) Orphan `sending` job with `.source`
+    std::fs::write(sdir.join("req_orphan_send.source"), &png_with_secret).unwrap();
+    std::fs::write(
+        sdir.join("req_orphan_send.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_orphan_send",
+            "photoId": "mp_send",
+            "sourceAssetId": "ma_send",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_send",
+            "mime": "image/png",
+            "state": "sending",
+            "updatedAt": "2026-12-01T00:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // 2) Expired `ready` job from 48h ago with `.result` (while `active-jobs.json` ALREADY exists!)
+    std::fs::write(sdir.join("req_stale_ready.result"), b"stale_result_bytes").unwrap();
+    std::fs::write(
+        sdir.join("req_stale_ready.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_stale_ready",
+            "photoId": "mp_ready",
+            "sourceAssetId": "ma_ready",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_ready",
+            "mime": "image/png",
+            "resultMime": "image/png",
+            "state": "ready",
+            "updatedAt": "2020-01-01T00:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // 3) Pre-restart `queued` job listed in `active-jobs.json`
+    std::fs::write(sdir.join("req_stuck_queued.source"), &png_with_secret).unwrap();
+    std::fs::write(
+        sdir.join("req_stuck_queued.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_stuck_queued",
+            "photoId": "mp_stuck",
+            "sourceAssetId": "ma_stuck",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_stuck",
+            "mime": "image/png",
+            "state": "queued",
+            "updatedAt": "2026-12-04T12:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        jobs_root.join("active-jobs.json"),
+        json!({
+            "entries": [
+                { "sessionId": sid, "photoId": "mp_send", "requestId": "req_orphan_send" },
+                { "sessionId": sid, "photoId": "mp_stuck", "requestId": "req_stuck_queued" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let cfg = test_config(
+        dir.path().to_path_buf(),
+        "0123456789abcdef0123456789abcdef",
+        false,
+    );
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("tok_commit2".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            xai_client: Some(xai_client),
+            max_concurrent: 1,
+            rate_limit: 60,
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state.clone());
+    let cookie_hdr = format!("{SESSION_COOKIE_NAME}=tok_commit2");
+
+    // Trigger create on a DIFFERENT requestId for `mp_stuck`: previously left `req_stuck_queued` deadlocked in `queued` forever!
+    let (conflict_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "sessionId": sid,
+                            "requestId": "req_new_after_restart",
+                            "photoId": "mp_stuck",
+                            "sourceAssetId": "ma_stuck",
+                            "sourceSha256": png_secret_sha,
+                            "sourceDataUrl": png_secret_durl,
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    // Wait briefly for resumed `req_stuck_queued` WITHOUT polling GET /req_stuck_queued (proving create() itself resumed it!)
+    let mut stuck_finished = false;
+    for _ in 0..40 {
+        if let Ok(raw_j) = std::fs::read_to_string(sdir.join("req_stuck_queued.json")) {
+            let jb: Value = serde_json::from_str(&raw_j).unwrap_or_default();
+            if jb["state"] == "ready" {
+                stuck_finished = true;
+                break;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        conflict_st == StatusCode::CONFLICT && stuck_finished,
+        "AUDIT-06: pre-restart queued job must resume and finish instead of deadlocking"
+    );
+
+    // Verify `req_orphan_send` was reconciled on boot without even polling it, and `.source` removed!
+    assert!(
+        !sdir.join("req_orphan_send.source").exists(),
+        "AUDIT-06: orphan sending .source raster must be cleaned on index init"
+    );
+    // Sweep expired batch and verify `req_stale_ready.result` was cleaned even when `active-jobs.json` existed!
+    let _ = state.photo_jobs.sweep_expired_batch(16).await;
+    assert!(
+        !sdir.join("req_stale_ready.result").exists(),
+        "AUDIT-06: pre-restart expired ready .result raster must be cleaned"
+    );
+
+    // AUDIT-12: Verify EXIF/tEXt secret chunk was stripped before sending to xAI `/images/edits`
+    {
+        let urls = captured_edit_urls.lock().unwrap();
+        assert!(!urls.is_empty(), "mock Imagine should have received image");
+        for u in urls.iter() {
+            let b64_part = u.split(',').nth(1).unwrap_or("");
+            let sent_bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64_part)
+                .unwrap_or_default();
+            let sent_lossy = String::from_utf8_lossy(&sent_bytes);
+            assert!(
+                !sent_lossy.contains("GPS_SECRET_23_5505S"),
+                "AUDIT-12: tEXt/EXIF metadata must be stripped before sending to xAI Imagine"
+            );
+        }
+    }
+
+    // AUDIT-05: Hold the single `ai_gate` permit and verify bounded queue cap returns 429
+    let held_permit = state.ai_gate.try_acquire_owned().expect("acquire ai_gate");
+    let mut saw_queue_429 = false;
+    for i in 0..5 {
+        let (st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/api/ai/measurement-photo-jobs")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header(header::COOKIE, &cookie_hdr)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "sessionId": sid,
+                                "requestId": format!("req_qcap_{i}"),
+                                "photoId": format!("mp_qcap_{i}"),
+                                "sourceAssetId": format!("ma_qcap_{i}"),
+                                "sourceSha256": png_secret_sha,
+                                "sourceDataUrl": png_secret_durl,
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        if st == StatusCode::TOO_MANY_REQUESTS {
+            saw_queue_429 = true;
+            break;
+        }
+    }
+    drop(held_permit);
+    assert!(
+        saw_queue_429,
+        "AUDIT-05: unbounded photo job queue when ai_gate is busy must reject with 429"
+    );
+
+    // AUDIT-08: POST /api/ai/diagnostics must include Rule (5) (`pending_approval`), untrusted-input guard, and normalize fieldActionItems
+    let (diag_st, diag_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/diagnostics")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "diagnostics": {
+                                "fabricationReadiness": {
+                                    "status": "pending_approval",
+                                    "labelPtBr": "APTA TECNICAMENTE (aguardando assinatura)"
+                                }
+                            }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(diag_st, StatusCode::OK);
+    let items_out = diag_body["fieldActionItems"].as_array().unwrap();
+    assert!(
+        items_out.len() <= 12
+            && items_out
+                .iter()
+                .all(|v| !v.as_str().unwrap_or("").trim().is_empty()),
+        "AUDIT-08: fieldActionItems must be trimmed, non-empty, and capped at 12 items"
+    );
+    let sent_diag = captured_diag_bodies.lock().unwrap();
+    let sys_prompt = sent_diag[0]["input"][0]["content"].as_str().unwrap_or("");
+    assert!(
+        sys_prompt.contains("pending_approval") && sys_prompt.contains("NÃO APTA"),
+        "AUDIT-08: Rust system prompt must include Rule (5) for pending_approval"
+    );
+}
+
+#[tokio::test]
+async fn audit_2026_12_04_commit3_catalog_caps_disk_case_collision_and_lean_snapshots() {
+    let dir = tempdir().unwrap();
+    let token = "0123456789abcdef0123456789abcdef";
+    let cfg = test_config(dir.path().to_path_buf(), token, false);
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("tok_commit3".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state);
+
+    // 1. AUDIT-13: Catalog profile ID length cap (<= 80) and max 200 items
+    let profiles: Vec<Value> = (0..250)
+        .map(|i| {
+            json!({
+                "id": if i == 0 { format!("custom:{}", "z".repeat(500)) } else { format!("custom:prof_{i:04}") },
+                "label": format!("Perfil {i}"),
+                "modules": ["core"],
+                "updatedAt": format!("2026-12-04T00:{:02}:{:02}.000Z", (i / 60) % 60, i % 60)
+            })
+        })
+        .collect();
+    let (cat_st, cat_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/catalog")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({ "items": profiles }).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(cat_st, StatusCode::OK);
+    let cat_items = cat_body["items"].as_array().unwrap();
+    assert!(
+        cat_items.len() <= 200
+            && cat_items
+                .iter()
+                .all(|p| p["id"].as_str().unwrap_or("").len() <= 80),
+        "AUDIT-13: catalog must cap count <= 200 and profile ID length <= 80"
+    );
+
+    // 2. AUDIT-14: Snapshot stored in DiskStore must strip embedded data:image/* rasters
+    let (snap_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri("/api/sync/snapshots/snap_lean_rust_01")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "id": "snap_lean_rust_01",
+                            "sessionId": "room_lean_01",
+                            "savedAt": "2026-12-04T12:00:00.000Z",
+                            "session": {
+                                "id": "room_lean_01",
+                                "roomName": "Sala",
+                                "widePhotoDataUrl": tiny_png_data_url()
+                            }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(snap_st, StatusCode::OK);
+    let (_, list_snaps) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/snapshots")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", token)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert!(
+        !list_snaps.to_string().contains("data:image/png;base64,"),
+        "AUDIT-14: DiskStore::put_snapshot must strip embedded image rasters"
+    );
+
+    // UTF-8 multi-byte payload in inspect_image_data_url and strip_embedded_media must never panic on char boundary
+    assert!(
+        asbuildo_core::media::inspect_image_data_url("data:image/png;base64,a—", 1024).is_err()
+    );
+    let _ = asbuildo_core::session::strip_embedded_media(&json!("Apto 402 — Cozinha Gourmet"), 0);
+
+    // 3. AUDIT-14: On case-insensitive filesystems (Windows NTFS), colliding case session IDs must return 409
+    if cfg!(windows) {
+        let (p1_st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri("/api/sync/sessions/room_ntfs_case")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header("x-asbuildo-sync-token", token)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "id": "room_ntfs_case",
+                                "sessionSchemaVersion": 10,
+                                "expectedServerRevision": 0,
+                                "roomName": "Original",
+                                "stage": "intake",
+                                "measures": {}
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(p1_st, StatusCode::OK);
+
+        let (p2_st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PUT)
+                        .uri("/api/sync/sessions/ROOM_NTFS_CASE")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header("x-asbuildo-sync-token", token)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "id": "ROOM_NTFS_CASE",
+                                "sessionSchemaVersion": 10,
+                                "expectedServerRevision": 0,
+                                "roomName": "Collision",
+                                "stage": "intake",
+                                "measures": {}
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(
+            p2_st,
+            StatusCode::CONFLICT,
+            "AUDIT-14: NTFS case-insensitive session ID collision must return 409"
+        );
+    }
 }

@@ -2005,14 +2005,28 @@ export function createLibraryUi(api, opts = {}) {
   }
 
   function onStorageSync(ev) {
+    const activeEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ (
+      typeof document !== 'undefined' ? document.activeElement : null
+    );
+    const activeId = activeEl?.id || '';
+    const isEditingMeasureField =
+      store.getState().guideListSubview === 'form' &&
+      ['r1', 'r2', 'r3', 'design-mm', 'measure-notes'].includes(activeId);
+    const savedActiveVal = isEditingMeasureField ? activeEl?.value : null;
+
     const r = library.onStorageSync(ev);
     if (!r) return;
     if (r.kind === 'same_session') {
       banners.showMultiTabBanner(r.banner);
       if (r.session.stage !== r.prevStage) api.setStageVisibility();
       else if (r.session.stage === 'intake') api.renderIntake();
-      else if (r.session.stage === 'guided_measure') api.renderGuideStep();
-      else if (r.session.stage === 'review') api.renderReview();
+      else if (r.session.stage === 'guided_measure') {
+        api.renderGuideStep();
+        if (isEditingMeasureField && typeof savedActiveVal === 'string') {
+          const restoredEl = /** @type {HTMLInputElement|HTMLTextAreaElement|null} */ ($(activeId));
+          if (restoredEl) restoredEl.value = savedActiveVal;
+        }
+      } else if (r.session.stage === 'review') api.renderReview();
     } else {
       renderLibraryPanel();
     }
@@ -2073,50 +2087,60 @@ export function createLibraryUi(api, opts = {}) {
     msg.classList.remove('hidden');
   }
 
+  let backupBusy = false;
   async function onDownloadLibraryBackup() {
-    const includeMedia =
-      /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
-    let r = await library.downloadLibraryBackup({ includeMedia });
-    if (!r?.ok && r?.partialAvailable) {
-      const confirmMsg = uiText(
-        `${r.error}\n\nDeseja exportar um backup parcial apenas com os ambientes legíveis? O carimbo de backup completo anterior será mantido.`,
-        `${r.error}\n\nDo you want to export a partial backup with only readable rooms? The previous full backup timestamp will be preserved.`,
-        locale()
-      );
-      if (!(await confirmDialog(confirmMsg))) {
-        showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+    if (backupBusy) return { ok: false, busy: true };
+    backupBusy = true;
+    const backupBtn = /** @type {HTMLButtonElement|null} */ ($('btn-download-library-backup'));
+    if (backupBtn) backupBtn.disabled = true;
+    try {
+      const includeMedia =
+        /** @type {HTMLInputElement|null} */ ($('backup-include-media'))?.checked === true;
+      let r = await library.downloadLibraryBackup({ includeMedia });
+      if (!r?.ok && r?.partialAvailable) {
+        const confirmMsg = uiText(
+          `${r.error}\n\nDeseja exportar um backup parcial apenas com os ambientes legíveis? O carimbo de backup completo anterior será mantido.`,
+          `${r.error}\n\nDo you want to export a partial backup with only readable rooms? The previous full backup timestamp will be preserved.`,
+          locale()
+        );
+        if (!(await confirmDialog(confirmMsg))) {
+          showBackupMsg('error', r.error || 'Falha ao gerar o backup.');
+          return r;
+        }
+        r = await library.downloadLibraryBackup({ includeMedia, allowPartial: true });
+      }
+      if (!r?.ok) {
+        if (r?.cancelled) return r;
+        showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
         return r;
       }
-      r = await library.downloadLibraryBackup({ includeMedia, allowPartial: true });
-    }
-    if (!r?.ok) {
-      if (r?.cancelled) return r;
-      showBackupMsg('error', r?.error || 'Falha ao gerar o backup.');
-      return r;
-    }
-    if (r.partial) {
+      if (r.partial) {
+        showBackupMsg(
+          'error',
+          r.warning ||
+            uiText(
+              `Backup parcial com ${r.count} ambiente(s). Ambientes ilegíveis ficaram de fora.`,
+              `Partial backup with ${r.count} room(s). Unreadable rooms were omitted.`,
+              locale()
+            )
+        );
+        return r;
+      }
+      setLastBackupAt(new Date().toISOString());
+      $('backup-reminder')?.classList.add('hidden');
       showBackupMsg(
-        'error',
-        r.warning ||
-          uiText(
-            `Backup parcial com ${r.count} ambiente(s). Ambientes ilegíveis ficaram de fora.`,
-            `Partial backup with ${r.count} room(s). Unreadable rooms were omitted.`,
-            locale()
-          )
+        'success',
+        uiText(
+          `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. Guarde o arquivo fora deste aparelho.`,
+          `Backup with ${r.count} room(s) downloaded${includeMedia ? ' (with photos)' : ' (without photos)'}. Keep the file outside this device.`,
+          locale()
+        )
       );
       return r;
+    } finally {
+      backupBusy = false;
+      if (backupBtn) backupBtn.disabled = false;
     }
-    setLastBackupAt(new Date().toISOString());
-    $('backup-reminder')?.classList.add('hidden');
-    showBackupMsg(
-      'success',
-      uiText(
-        `Backup com ${r.count} ambiente(s) baixado${includeMedia ? ' (com fotos)' : ' (sem fotos)'}. Guarde o arquivo fora deste aparelho.`,
-        `Backup with ${r.count} room(s) downloaded${includeMedia ? ' (with photos)' : ' (without photos)'}. Keep the file outside this device.`,
-        locale()
-      )
-    );
-    return r;
   }
 
   /** @param {File|null|undefined} file */
@@ -2481,70 +2505,99 @@ export function createLibraryUi(api, opts = {}) {
     return r;
   }
 
+  let syncActionBusy = false;
+  function setSyncButtonsDisabled(disabled) {
+    for (const id of [
+      'btn-sync-status',
+      'btn-sync-push',
+      'btn-sync-pull-new',
+      'btn-sync-pull-merge',
+    ]) {
+      const btn = /** @type {HTMLButtonElement|null} */ ($(id));
+      if (btn) btn.disabled = disabled;
+    }
+  }
+
   async function onSyncPush() {
-    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    const savedToken = persistManualSyncToken(tokenInput);
-    if (!savedToken.ok) {
-      const errText = savedToken.error || t('sync.msg.fail', locale());
-      updateOperationalSyncIndicator('error');
-      showSyncMsg('error', errText);
-      return { ok: false, error: errText };
-    }
-    const r = await library.pushActiveToSync({ includePhoto: includePhotoChecked() });
-    if (!r.ok) {
-      updateOperationalSyncIndicator('error');
-      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+    if (syncActionBusy) return { ok: false, busy: true };
+    syncActionBusy = true;
+    setSyncButtonsDisabled(true);
+    try {
+      const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+      const savedToken = persistManualSyncToken(tokenInput);
+      if (!savedToken.ok) {
+        const errText = savedToken.error || t('sync.msg.fail', locale());
+        updateOperationalSyncIndicator('error');
+        showSyncMsg('error', errText);
+        return { ok: false, error: errText };
+      }
+      const r = await library.pushActiveToSync({ includePhoto: includePhotoChecked() });
+      if (!r.ok) {
+        updateOperationalSyncIndicator('error');
+        showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+        return r;
+      }
+      updateOperationalSyncIndicator('synced');
+      showSyncMsg(
+        r.partial ? 'warn' : 'success',
+        t(r.partial ? 'sync.msg.partialMedia' : 'sync.msg.pushed', locale())
+      );
+      void onSyncStatus({ quiet: true });
       return r;
+    } finally {
+      syncActionBusy = false;
+      setSyncButtonsDisabled(false);
     }
-    updateOperationalSyncIndicator('synced');
-    showSyncMsg(
-      r.partial ? 'warn' : 'success',
-      t(r.partial ? 'sync.msg.partialMedia' : 'sync.msg.pushed', locale())
-    );
-    void onSyncStatus();
-    return r;
   }
 
   /**
    * @param {'new'|'merge'} mode
    */
   async function onSyncPull(mode) {
-    const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
-    const savedToken = persistManualSyncToken(tokenInput);
-    if (!savedToken.ok) {
-      const errText = savedToken.error || t('sync.msg.fail', locale());
-      updateOperationalSyncIndicator('error');
-      showSyncMsg('error', errText);
-      return { ok: false, error: errText };
-    }
-    if (mode === 'merge' && !(await confirmDialog(t('sync.confirm.merge', locale())))) {
-      return { ok: false, cancelled: true };
-    }
-    const r = await library.pullFromSync({
-      mode,
-      remoteId: selectedRemoteId(),
-      includePhoto: includePhotoChecked(),
-    });
-    if (!r.ok) {
-      updateOperationalSyncIndicator('error');
-      showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+    if (syncActionBusy) return { ok: false, busy: true };
+    syncActionBusy = true;
+    setSyncButtonsDisabled(true);
+    try {
+      const tokenInput = /** @type {HTMLInputElement|null} */ ($('sync-token'));
+      const savedToken = persistManualSyncToken(tokenInput);
+      if (!savedToken.ok) {
+        const errText = savedToken.error || t('sync.msg.fail', locale());
+        updateOperationalSyncIndicator('error');
+        showSyncMsg('error', errText);
+        return { ok: false, error: errText };
+      }
+      if (mode === 'merge' && !(await confirmDialog(t('sync.confirm.merge', locale())))) {
+        return { ok: false, cancelled: true };
+      }
+      const r = await library.pullFromSync({
+        mode,
+        remoteId: selectedRemoteId(),
+        includePhoto: includePhotoChecked(),
+      });
+      if (!r.ok) {
+        updateOperationalSyncIndicator('error');
+        showSyncMsg('error', r.error || t('sync.msg.fail', locale()));
+        return r;
+      }
+      updateOperationalSyncIndicator('synced');
+      api.resetIllustratedReportState?.();
+      closePhotoAnnotator();
+      api.renderIntake();
+      api.setStageVisibility();
+      renderLibraryPanel();
+      showSyncMsg(
+        r.partial ? 'warn' : 'success',
+        r.partial
+          ? t('sync.msg.partialMedia', locale())
+          : mode === 'merge'
+            ? t('sync.msg.pulledMerge', locale())
+            : t('sync.msg.pulledNew', locale())
+      );
       return r;
+    } finally {
+      syncActionBusy = false;
+      setSyncButtonsDisabled(false);
     }
-    updateOperationalSyncIndicator('synced');
-    api.resetIllustratedReportState?.();
-    closePhotoAnnotator();
-    api.renderIntake();
-    api.setStageVisibility();
-    renderLibraryPanel();
-    showSyncMsg(
-      r.partial ? 'warn' : 'success',
-      r.partial
-        ? t('sync.msg.partialMedia', locale())
-        : mode === 'merge'
-          ? t('sync.msg.pulledMerge', locale())
-          : t('sync.msg.pulledNew', locale())
-    );
-    return r;
   }
 
   /**

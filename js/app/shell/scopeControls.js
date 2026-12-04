@@ -203,6 +203,7 @@ export function createScopeControls(api) {
     // Reversível por toast, não confirm() bloqueante (§7.5 da UX spec) —
     // "excluir ambiente"/"limpar tudo" continuam com confirmação forte,
     // isto não é destrutivo real (a sessão atual não é apagada).
+    const originSessionId = getSession().id;
     api.ctx.customProfiles.remove(pid);
     store.setState({
       session: setSurveyProfile(getSession(), 'generic'),
@@ -213,6 +214,7 @@ export function createScopeControls(api) {
       message: `Perfil “${label}” excluído.`,
       onUndo: () => {
         if (def) api.ctx.customProfiles.save(def);
+        if (getSession().id !== originSessionId) return;
         store.setState({
           session: setSurveyProfile(getSession(), pid, { customProfiles: listCustomProfiles() }),
         });
@@ -343,11 +345,13 @@ export function createScopeControls(api) {
         const suggestion = getRelatedModuleSuggestion(getSession().surveyScope);
         if (cb.checked && id === 'pillar' && suggestion) {
           const moduleId = suggestion.moduleId;
+          const originSessionId = getSession().id;
           store.setState({ session: setSurveyModule(getSession(), moduleId, true) });
           api.persist();
           api.toast?.showUndoToast({
             message: `${suggestion.prompt} Liguei ${suggestion.actionLabel.replace(/^Ligar\s+/i, '')}.`,
             onUndo: () => {
+              if (getSession().id !== originSessionId) return;
               store.setState({ session: setSurveyModule(getSession(), moduleId, false) });
               api.persist();
               renderScopeControls();

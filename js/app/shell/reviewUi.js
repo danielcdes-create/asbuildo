@@ -73,6 +73,7 @@ import { applyChromeI18n, t, localizeGuideStep } from '../../domain/i18n.js';
 import { parseUserLinear } from '../../domain/units.js';
 import { systemText, systemHtml, systemError, uiText } from '../../domain/uiSystemText.js';
 import { getLastBackupAt, shouldRemindBackup } from '../../domain/fieldPrefs.js';
+import { hasAiPhotoConsent } from '../../domain/privacy.js';
 import { ensureSettings, ensureScope, measureStepsForSession } from '../sessionHelpers.js';
 import { approveSessionForFabrication } from '../../domain/geometricIntelligence.js';
 import {
@@ -94,6 +95,7 @@ export function createReviewUi(api) {
 
   /** @type {import('../../ui/planningZonesView.js').PlanningZoneDraft} */
   let planningZoneDraft = emptyPlanningZoneDraft();
+  let aiDiagBusy = false;
   store.subscribe((state, previous) => {
     if (state.session.id === previous.session.id) return;
     collapseAllReviewSections($('panel-review'));
@@ -1210,17 +1212,23 @@ export function createReviewUi(api) {
           aiBtn?.click();
         };
       }
+      if (aiBtn) aiBtn.disabled = aiDiagBusy;
       aiBtn?.addEventListener('click', async () => {
+        if (aiDiagBusy) return;
         const msgEl = $('ai-diagnostics-msg');
+        aiDiagBusy = true;
         const current = getSession();
         const steps = measureStepsForSession(current);
         const diag = buildTechnicalDiagnostics(current, steps);
         const payload = buildAiDiagnosticsPromptPayload(diag, current);
+        if (!hasAiPhotoConsent()) {
+          payload.workName = 'Obra local';
+        }
         if (aiBtn) aiBtn.disabled = true;
         if (msgEl)
           msgEl.textContent = uiText('Consultando síntese…', 'Generating synthesis…', loc());
         try {
-          const token = api.ctx?.sync?.getSyncToken?.() || '';
+          const token = api.library?.loadSyncToken?.() || '';
           const resp = await api.ctx?.network?.fetchAiDiagnostics?.(
             { diagnostics: payload },
             { token }
@@ -1263,6 +1271,7 @@ export function createReviewUi(api) {
               );
             return;
           }
+          aiDiagBusy = false;
           renderReview();
         } catch {
           if (msgEl) {
@@ -1273,7 +1282,14 @@ export function createReviewUi(api) {
             );
           }
         } finally {
+          aiDiagBusy = false;
           if (aiBtn) aiBtn.disabled = false;
+          const liveBtn = /** @type {HTMLButtonElement|null} */ (
+            $('technical-diagnostics-review')?.querySelector?.(
+              '[data-action="synthesize-ai-diagnostics"]'
+            ) ?? null
+          );
+          if (liveBtn) liveBtn.disabled = false;
         }
       });
     }

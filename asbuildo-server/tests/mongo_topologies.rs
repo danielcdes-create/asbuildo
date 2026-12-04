@@ -32,11 +32,18 @@ fn default_mock_indexes(coll_name: &str) -> Vec<Document> {
                 "name": "job_state_updated",
             },
         ],
-        "projects" => vec![doc! {
-            "v": 2_i32,
-            "key": { "updatedAt": -1_i32 },
-            "name": "projects_updatedAt",
-        }],
+        "projects" => vec![
+            doc! {
+                "v": 2_i32,
+                "key": { "updatedAt": -1_i32 },
+                "name": "projects_updatedAt",
+            },
+            doc! {
+                "v": 2_i32,
+                "key": { "rooms.sessionId": 1_i32 },
+                "name": "projects_room_sessionId",
+            },
+        ],
         "sessions" => vec![
             doc! {
                 "v": 2_i32,
@@ -74,7 +81,18 @@ fn default_mock_indexes(coll_name: &str) -> Vec<Document> {
                 "key": { "savedAt": -1_i32 },
                 "name": "snapshots_savedAt",
             },
+            doc! {
+                "v": 2_i32,
+                "key": { "deletedSnapshot.version": 1_i32, "savedAt": -1_i32 },
+                "name": "snapshots_active_saved",
+            },
         ],
+        "sessionMutationGuards" => vec![doc! {
+            "v": 2_i32,
+            "key": { "updatedAt": 1_i32 },
+            "name": "guard_updatedAt_ttl",
+            "expireAfterSeconds": 604800_i32,
+        }],
         _ => Vec::new(),
     }
 }

@@ -134,6 +134,7 @@ describe('auditoria MongoDB somente leitura', () => {
       snapshots: [
         { name: 'snapshots_session_saved', key: { savedAt: -1, sessionId: 1 } },
         { name: 'snapshots_savedAt', key: { savedAt: -1 } },
+        { name: 'snapshots_active_saved', key: { 'deletedSnapshot.version': 1, savedAt: -1 } },
       ],
     };
     const drift = await auditMongo(readonlyDb(data, { indexes }));

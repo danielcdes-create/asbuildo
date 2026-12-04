@@ -222,6 +222,20 @@ impl std::fmt::Debug for XaiConfig {
     }
 }
 
+fn is_non_public_ipv4(v4: std::net::Ipv4Addr) -> bool {
+    let [a, b, _, _] = v4.octets();
+    a == 0
+        || a == 10
+        || a == 127
+        || (a == 169 && b == 254)
+        || (a == 172 && (16..=31).contains(&b))
+        || (a == 192 && b == 168)
+        || (a == 100 && (64..=127).contains(&b))
+        || v4.is_broadcast()
+        || v4.is_multicast()
+        || a >= 240
+}
+
 pub fn is_private_or_local_hostname(hostname: &str) -> bool {
     let h = hostname
         .trim()
@@ -230,38 +244,50 @@ pub fn is_private_or_local_hostname(hostname: &str) -> bool {
         .trim_end_matches(']')
         .to_string();
     if h.is_empty()
+        || h.contains('%')
         || h == "localhost"
         || h.ends_with(".localhost")
-        || h == "::1"
-        || h == "0:0:0:0:0:0:0:1"
-        || h.starts_with("fe80:")
-        || h.starts_with("fc")
-        || h.starts_with("fd")
-        || h.starts_with("::ffff:")
+        || h.ends_with(".local")
     {
         return true;
     }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => is_non_public_ipv4(v4),
+            std::net::IpAddr::V6(v6) => {
+                if let Some(mapped) = v6.to_ipv4_mapped() {
+                    return is_non_public_ipv4(mapped);
+                }
+                let segs = v6.segments();
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || v6.is_multicast()
+                    || (segs[0] & 0xffc0) == 0xfe80
+                    || (segs[0] & 0xfe00) == 0xfc00
+            }
+        };
+    }
+    if h.contains(':') {
+        return true;
+    }
     let parts: Vec<&str> = h.split('.').collect();
-    if parts.len() == 4
-        && parts
-            .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    if parts
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
     {
+        if parts.len() != 4 {
+            return true;
+        }
         let octets: Vec<u16> = parts.iter().filter_map(|p| p.parse::<u16>().ok()).collect();
         if octets.len() != 4 || octets.iter().any(|&o| o > 255) {
             return true;
         }
-        let (a, b) = (octets[0], octets[1]);
-        if a == 0
-            || a == 10
-            || a == 127
-            || (a == 169 && b == 254)
-            || (a == 172 && (16..=31).contains(&b))
-            || (a == 192 && b == 168)
-            || (a == 100 && (64..=127).contains(&b))
-        {
-            return true;
-        }
+        return is_non_public_ipv4(std::net::Ipv4Addr::new(
+            octets[0] as u8,
+            octets[1] as u8,
+            octets[2] as u8,
+            octets[3] as u8,
+        ));
     }
     false
 }

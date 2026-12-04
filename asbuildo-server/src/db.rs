@@ -147,7 +147,15 @@ fn index_options_match(actual: &IndexModel, expected: &IndexModel) -> bool {
         .and_then(|o| o.partial_filter_expression.as_ref())
         .and_then(|d| bson::from_bson::<Value>(Bson::Document(d.clone())).ok())
         .unwrap_or(Value::Null);
-    canonicalize_json(&act_pfe) == canonicalize_json(&exp_pfe)
+    let exp_ttl = expected
+        .options
+        .as_ref()
+        .and_then(|o| o.expire_after.map(|d| d.as_secs()));
+    let act_ttl = actual
+        .options
+        .as_ref()
+        .and_then(|o| o.expire_after.map(|d| d.as_secs()));
+    act_ttl == exp_ttl && canonicalize_json(&act_pfe) == canonicalize_json(&exp_pfe)
 }
 
 const MAX_TX_ATTEMPTS: u32 = 4;
@@ -576,6 +584,15 @@ impl MongoStore {
                         .build(),
                 )
                 .build()],
+            "sessionMutationGuards" => vec![IndexModel::builder()
+                .keys(doc! { "updatedAt": 1 })
+                .options(
+                    IndexOptions::builder()
+                        .name("guard_updatedAt_ttl".to_string())
+                        .expire_after(Duration::from_secs(7 * 24 * 3600))
+                        .build(),
+                )
+                .build()],
             "measurementPhotoJobs" => vec![
                 IndexModel::builder()
                     .keys(doc! { "sessionId": 1, "requestId": 1 })
@@ -595,14 +612,24 @@ impl MongoStore {
                     )
                     .build(),
             ],
-            "projects" => vec![IndexModel::builder()
-                .keys(doc! { "updatedAt": -1 })
-                .options(
-                    IndexOptions::builder()
-                        .name("projects_updatedAt".to_string())
-                        .build(),
-                )
-                .build()],
+            "projects" => vec![
+                IndexModel::builder()
+                    .keys(doc! { "updatedAt": -1 })
+                    .options(
+                        IndexOptions::builder()
+                            .name("projects_updatedAt".to_string())
+                            .build(),
+                    )
+                    .build(),
+                IndexModel::builder()
+                    .keys(doc! { "rooms.sessionId": 1 })
+                    .options(
+                        IndexOptions::builder()
+                            .name("projects_room_sessionId".to_string())
+                            .build(),
+                    )
+                    .build(),
+            ],
             "sessions" => vec![
                 IndexModel::builder()
                     .keys(doc! { "projectId": 1, "updatedAt": -1 })
@@ -655,6 +682,14 @@ impl MongoStore {
                     .options(
                         IndexOptions::builder()
                             .name("snapshots_savedAt".to_string())
+                            .build(),
+                    )
+                    .build(),
+                IndexModel::builder()
+                    .keys(doc! { "deletedSnapshot.version": 1, "savedAt": -1 })
+                    .options(
+                        IndexOptions::builder()
+                            .name("snapshots_active_saved".to_string())
                             .build(),
                     )
                     .build(),
@@ -1361,7 +1396,11 @@ impl MongoStore {
             let found = tx_find_docs(
                 &self.media(),
                 doc! { "sessionId": sid, "assetId": { "$in": &incoming_asset_ids } },
-                None,
+                Some(
+                    FindOptions::builder()
+                        .projection(doc! { "assetId": 1, "sha256": 1 })
+                        .build(),
+                ),
                 tx,
             )
             .await?;
@@ -1456,7 +1495,11 @@ impl MongoStore {
             let extra_found = tx_find_docs(
                 &self.media(),
                 doc! { "sessionId": sid, "assetId": { "$in": &extra_merged_ids } },
-                None,
+                Some(
+                    FindOptions::builder()
+                        .projection(doc! { "assetId": 1, "sha256": 1 })
+                        .build(),
+                ),
                 tx,
             )
             .await?;
@@ -1697,7 +1740,7 @@ impl MongoStore {
                 } else {
                     let stale_projects = tx_find_docs(
                         &self.projects(),
-                        doc! { "rooms.id": session_id },
+                        doc! { "rooms.sessionId": session_id },
                         Some(FindOptions::builder().projection(doc! { "_id": 1 }).build()),
                         &mut tx,
                     )
@@ -2327,13 +2370,17 @@ mod tests {
     fn expected_indexes_and_standalone_error_detection_cover_all_ddl7_collections() {
         assert_eq!(MongoStore::expected_indexes("mediaChunks").len(), 1);
         assert_eq!(
+            MongoStore::expected_indexes("sessionMutationGuards").len(),
+            1
+        );
+        assert_eq!(
             MongoStore::expected_indexes("measurementPhotoJobs").len(),
             2
         );
-        assert_eq!(MongoStore::expected_indexes("projects").len(), 1);
+        assert_eq!(MongoStore::expected_indexes("projects").len(), 2);
         assert_eq!(MongoStore::expected_indexes("sessions").len(), 2);
         assert_eq!(MongoStore::expected_indexes("media").len(), 2);
-        assert_eq!(MongoStore::expected_indexes("snapshots").len(), 2);
+        assert_eq!(MongoStore::expected_indexes("snapshots").len(), 3);
         assert!(MongoStore::expected_indexes("catalog").is_empty());
 
         let standalone_err = mongodb::error::Error::custom(

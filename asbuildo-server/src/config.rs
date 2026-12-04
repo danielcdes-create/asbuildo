@@ -24,6 +24,8 @@ pub struct AppConfig {
     pub sync_dir: PathBuf,
     pub apk_dir: Option<PathBuf>,
     pub tailscale_serve: bool,
+    pub tailscale_host: Option<String>,
+    pub tailscale_allowed_users: Vec<String>,
     pub mongo_uri: Option<String>,
     pub mongo_direct_uri: Option<String>,
     pub mongo_db: String,
@@ -50,6 +52,8 @@ impl std::fmt::Debug for AppConfig {
             .field("sync_dir", &self.sync_dir)
             .field("apk_dir", &self.apk_dir)
             .field("tailscale_serve", &self.tailscale_serve)
+            .field("tailscale_host", &self.tailscale_host)
+            .field("tailscale_allowed_users", &self.tailscale_allowed_users)
             .field("mongo_uri", &self.mongo_uri.as_ref().map(|_| "[REDACTED]"))
             .field(
                 "mongo_direct_uri",
@@ -209,6 +213,21 @@ impl AppConfig {
             .map(|s| s.trim() != "0")
             .unwrap_or(true);
 
+        let tailscale_host = merged_env
+            .get("ASBUILDO_TAILSCALE_HOST")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty());
+
+        let tailscale_allowed_users = merged_env
+            .get("ASBUILDO_TAILSCALE_ALLOWED_USERS")
+            .map(|raw| {
+                raw.split(',')
+                    .map(|s| s.trim().to_ascii_lowercase())
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+
         let mongo_uri = merged_env
             .get("MONGO_URI")
             .or_else(|| merged_env.get("MONGODB_URI"))
@@ -252,6 +271,8 @@ impl AppConfig {
             sync_dir,
             apk_dir,
             tailscale_serve,
+            tailscale_host,
+            tailscale_allowed_users,
             mongo_uri,
             mongo_direct_uri,
             mongo_db,
@@ -289,6 +310,8 @@ mod tests {
             sync_dir: PathBuf::from(".asbuildo-data"),
             apk_dir: None,
             tailscale_serve: false,
+            tailscale_host: None,
+            tailscale_allowed_users: Vec::new(),
             mongo_uri: Some(
                 "mongodb+srv://admin:ultra_secret_pw@cluster0.exemplo.mongodb.net/".to_string(),
             ),

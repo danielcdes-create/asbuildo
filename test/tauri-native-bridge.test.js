@@ -401,8 +401,8 @@ describe('Ponte Nativa Tauri v2 (Windows .exe + Android .apk)', () => {
             }
             if (cmd === 'asbuildo_get_native_config') {
               return {
-                server_url: 'https://seu-servidor.tailnet.ts.net',
-                sync_token: 'tok_from_rust_123456',
+                serverUrl: 'https://seu-servidor.tailnet.ts.net',
+                syncToken: 'tok_from_rust_123456',
               };
             }
             if (cmd === 'asbuildo_storage_set' && args.value === 'v1') {

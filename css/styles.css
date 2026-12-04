@@ -29,7 +29,7 @@
   --state-active: var(--accent-fill);
   --state-ok: var(--ok);
   --state-warn: var(--warn);
-  --state-na: #6b7a8f;
+  --state-na: #8494ab;
   --state-danger: var(--danger);
   --radius: 12px;
   --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -206,7 +206,7 @@ main#app-main > section.card:not(.hidden):not([hidden]) {
 .session-photos-regen-btn {
   margin: 0;
   padding: 0.28rem 0.6rem;
-  min-height: 36px;
+  min-height: 44px;
   font-size: 0.78rem;
 }
 
@@ -1286,7 +1286,7 @@ button.danger {
   white-space: nowrap;
   margin: 0;
   padding: 0.32rem 0.65rem;
-  min-height: 36px;
+  min-height: 44px;
   font-size: 0.78rem;
   font-weight: 600;
   border-radius: 8px;
@@ -2977,7 +2977,7 @@ footer {
 
 .preset-chip-btn {
   margin: 0 !important;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.45rem 0.7rem;
   font-size: 0.82rem;
   text-align: left;
@@ -4427,7 +4427,7 @@ input.sr-only[type='text'] {
 
 .library-survey-projects button {
   margin: 0;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.28rem 0.5rem;
   font-size: 0.75rem;
   white-space: normal;
@@ -4632,8 +4632,8 @@ input.sr-only[type='text'] {
 }
 
 .library-card-menu-list button[role='menuitem'].danger {
-  color: #fca5a5;
-  background: color-mix(in srgb, #ef4444 10%, transparent);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .library-card-menu-list button[role='menuitem'].danger:hover,
@@ -5446,7 +5446,7 @@ input.sr-only[type='text'] {
 .sink-stage > summary,
 .sink-reference > summary {
   cursor: pointer;
-  min-height: 34px;
+  min-height: 44px;
   font-weight: 650;
 }
 .sink-kind {
@@ -6701,7 +6701,7 @@ body.sun-mode .drawing-color-legend li span {
 .survey-project-roster-name { margin: 0; min-width: 0; max-width: 100%; }
 .survey-project-roster-kind { margin: 0; color: var(--muted); font-size: .75rem; font-weight: 450; }
 .survey-project-roster-actions { display: flex; flex-direction: column; gap: .25rem; }
-.survey-project-roster-actions button { margin: 0; min-height: 40px; padding: .25rem .6rem; font-size: .78rem; }
+.survey-project-roster-actions button { margin: 0; min-height: 44px; padding: .25rem .6rem; font-size: .78rem; }
 .survey-project-panel details { margin-top: 1rem; }
 .survey-project-panel p { white-space: normal; overflow-wrap: anywhere; }
 .survey-project-panel .survey-project-check { display: flex; align-items: flex-start; gap: .6rem; }
@@ -7659,7 +7659,7 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
 
 .hierarchy-breadcrumb .breadcrumb-link {
   margin: 0;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0.2rem 0.45rem;
   border-radius: 6px;
   background: transparent;
@@ -7876,8 +7876,8 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
   gap: 0.25rem;
   width: fit-content;
   font-size: 0.74rem;
-  color: #fbbf24;
-  background: color-mix(in srgb, #f59e0b 14%, var(--surface2));
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 14%, var(--surface2));
   border-radius: 999px;
   padding: 0.12rem 0.55rem;
 }
@@ -7943,9 +7943,9 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
 
 .library-survey-status[data-status='in_progress'],
 .survey-project-status[data-status='in_progress'] {
-  color: #fde68a;
-  background: color-mix(in srgb, #f59e0b 16%, var(--surface2));
-  border-color: color-mix(in srgb, #f59e0b 38%, var(--border));
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 16%, var(--surface2));
+  border-color: color-mix(in srgb, var(--warn) 38%, var(--border));
 }
 
 .library-survey-status[data-status='completed'],
@@ -7986,11 +7986,11 @@ body.sun-mode .review-filter-pill:not(.is-active) .review-filter-count {
 }
 
 .home-sync-badge[data-sync-state='pending'] {
-  color: #fbbf24;
+  color: var(--warn);
 }
 
 .home-sync-badge[data-sync-state='error'] {
-  color: #fca5a5;
+  color: var(--danger);
 }
 
 /* Resumo compacto de contexto em 1 · Escopo */

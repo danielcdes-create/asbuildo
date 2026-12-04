@@ -1073,8 +1073,11 @@ export function createLibraryController(store, deps) {
    * @returns {Promise<{ok: boolean, id?: string, status?: number, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pushActiveToSync(opts = {}) {
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     const auth = await resolveSyncCredentials('Cole o token de sync (mesmo do .env do PC).');
+    if (isWiped()) return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
     if (!auth.ok) return auth;
     const { token } = auth;
     const persisted = persist({ online: false });
@@ -1100,7 +1103,11 @@ export function createLibraryController(store, deps) {
     };
     try {
       const res = await deps.network.putSyncSession(session.id, envelope, { token, includePhoto });
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       const body = await readSyncJson(res);
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       if (loadDeletedSessionIds(tokenStore).includes(session.id)) {
         const deleted = await flushDeletedSession(session.id);
         return deleted.ok
@@ -1149,7 +1156,7 @@ export function createLibraryController(store, deps) {
         }
         await deps.network.acceptSyncBase?.(
           session.id,
-          body.reconciledSession,
+          saved.session || body.reconciledSession,
           body.serverRevision
         );
         rememberSyncedSession(session.id, saved.session || body.reconciledSession);
@@ -1168,15 +1175,20 @@ export function createLibraryController(store, deps) {
    * @returns {Promise<{ok: boolean, cancelled?: boolean, id?: string, mode?: string, error?: string, warning?: string, partial?: boolean, missingAssets?: string[]}>}
    */
   async function pullFromSync(opts = {}) {
+    const startWipe = store.getState().wipeEpoch || 0;
+    const isWiped = () => (store.getState().wipeEpoch || 0) !== startWipe;
     const origin = store.getState().session;
     if (!deps.network) return { ok: false, error: 'Rede indisponível.' };
     const auth = await resolveSyncCredentials('Cole o token de sync (mesmo do .env do PC).');
+    if (isWiped()) return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
     if (!auth.ok) return auth;
     const { token } = auth;
     const mode = opts.mode === 'merge' ? 'merge' : 'new';
     let remoteId = String(opts.remoteId || '').trim();
     if (!remoteId) {
       const listed = await fetchSyncLibrary();
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       if (!listed.ok) return listed;
       const entries = listed.library?.entries || [];
       if (entries.length === 0) return { ok: false, error: 'Nenhum ambiente no PC para puxar.' };
@@ -1187,7 +1199,11 @@ export function createLibraryController(store, deps) {
         token,
         includePhoto: opts.includePhoto === true,
       });
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       const body = await readSyncJson(res);
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       if (res.status === 410 && body.code === 'SESSION_DELETED') {
         const localForRemote =
           store.getState().session?.id === remoteId
@@ -1219,6 +1235,8 @@ export function createLibraryController(store, deps) {
       }
       const imported = await sanitizeSessionMedia(parsed.session);
       await prepareLegacyMedia(imported);
+      if (isWiped())
+        return { ok: false, error: 'Operação cancelada após limpeza de dados locais.' };
       if (store.getState().session !== origin)
         return {
           ok: false,
@@ -1509,7 +1527,7 @@ export function createLibraryController(store, deps) {
           }
           await deps.network.acceptSyncBase?.(
             session.id,
-            body.reconciledSession,
+            saved.session || body.reconciledSession,
             body.serverRevision
           );
           rememberSyncedSession(session.id, saved.session || body.reconciledSession);
