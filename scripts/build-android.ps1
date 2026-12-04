@@ -1,7 +1,9 @@
 ﻿param(
     [switch]$AllowSignerRotation,
+    [switch]$AllowDirtyDevBuild,
     [switch]$InitNewKeystore,
     [switch]$ValidateKeystoreOnly,
+    [switch]$ValidateGitProvenanceOnly,
     [string]$KeysDirOverride = '',
     [string]$RepoRootOverride = ''
 )
@@ -11,6 +13,33 @@ $ErrorActionPreference = 'Stop'
 $ReferenceProdSignerSha256 = '6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B'
 
 $repoRoot = if ($RepoRootOverride) { (Resolve-Path -LiteralPath $RepoRootOverride).Path } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
+
+function Get-GitProvenance([string]$root) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $headRaw = (& git -C $root rev-parse HEAD 2>$null)
+    $headExit = $LASTEXITCODE
+    $dirtyRaw = (& git -C $root status --porcelain 2>$null)
+    $statusExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    if ($headExit -ne 0 -or !$headRaw -or $statusExit -ne 0) {
+        throw "Não foi possível verificar HEAD/status Git em $root."
+    }
+    return @{
+        head = ([string]$headRaw).Trim()
+        dirty = [bool]($dirtyRaw -and ([string]($dirtyRaw | Out-String)).Trim().Length -gt 0)
+    }
+}
+
+if ($ValidateGitProvenanceOnly) {
+    $preGitOnly = Get-GitProvenance $repoRoot
+    if ($preGitOnly.dirty -and !$AllowDirtyDevBuild) {
+        throw "Árvore de trabalho com modificações locais detectada em $repoRoot. Faça commit antes do build de distribuição Android (ou use -AllowDirtyDevBuild apenas para build local de desenvolvimento)."
+    }
+    $verifiedShaOnly = if ($preGitOnly.dirty) { '' } else { [string]$preGitOnly.head }
+    Write-Output "ANDROID_PROVENANCE_OK commit=$verifiedShaOnly dirty=$($preGitOnly.dirty)"
+    exit 0
+}
 $onWindowsHost = ($env:OS -eq 'Windows_NT') -or ([System.Environment]::OSVersion.Platform -eq 'Win32NT')
 if ($onWindowsHost) {
     $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Android\Sdk' } else { '' }
@@ -191,14 +220,11 @@ $expectedVersionCode = [int]$tauriConf.bundle.android.versionCode
 if ($expectedVersionCode -le 0 -or $expectedVersionName -ne [string]$tauriConf.version) {
     throw 'A versão Android deve ser positiva e o versionName deve coincidir em package.json e tauri.conf.json.'
 }
-$commitSha = (& git -C $repoRoot rev-parse HEAD 2>$null)
-$sourceChanges = (& git -C $repoRoot status --porcelain 2>$null)
-if ($LASTEXITCODE -ne 0 -or !$commitSha -or $sourceChanges) {
-    Write-Warning 'Árvore de trabalho sem commit verificável. O manifesto OTA não indicará source_commit.'
-    $commitSha = ''
-} else {
-    $commitSha = $commitSha.Trim()
+$preGit = Get-GitProvenance $repoRoot
+if ($preGit.dirty -and !$AllowDirtyDevBuild) {
+    throw "Árvore de trabalho com modificações locais detectada em $repoRoot. Faça commit antes do build de distribuição Android (ou use -AllowDirtyDevBuild apenas para build local de desenvolvimento)."
 }
+$commitSha = if ($preGit.dirty -or $AllowDirtyDevBuild) { '' } else { [string]$preGit.head }
 
 Push-Location $repoRoot
 try {
@@ -295,6 +321,15 @@ try {
         throw "Rotação de certificado detectada ($previousSignerSha -> $signerSha). Use -AllowSignerRotation se intencional."
     }
     Write-Host "[asbuildo-ota] Assinatura APK verificada via apksigner (Signer SHA-256: $signerSha)" -ForegroundColor Green
+
+    $postGit = Get-GitProvenance $repoRoot
+    if ($postGit.head -ne $preGit.head) {
+        throw "HEAD Git mudou durante o build Android ($($preGit.head) -> $($postGit.head)). Abortando promoção do APK."
+    }
+    if ($postGit.dirty -and !$AllowDirtyDevBuild) {
+        throw "A árvore de trabalho ficou suja durante o build Android. Abortando promoção do APK e do manifesto."
+    }
+    $commitSha = if ($postGit.dirty -or $AllowDirtyDevBuild) { '' } else { [string]$postGit.head }
 
     # 3. Promove artefato verificado e grava manifesto OTA unificado
     Copy-Item -LiteralPath $candidateApk -Destination $finalApk -Force

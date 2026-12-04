@@ -22,6 +22,7 @@ use uuid::Uuid;
 
 const MAX_OTA_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_OTA_BINARY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_BRIDGE_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -212,12 +213,19 @@ impl NativeHttpBridge {
             }
         }
 
-        let resp = builder.send().await.map_err(|e| {
+        let mut resp = builder.send().await.map_err(|e| {
             format!(
                 "Falha de conexão com o servidor Asbuildo ({}): {e}",
                 url.host_str().unwrap_or("VPS")
             )
         })?;
+
+        if resp
+            .content_length()
+            .is_some_and(|len| len > MAX_BRIDGE_RESPONSE_BYTES as u64)
+        {
+            return Err("Resposta HTTP excede o limite de 32 MiB da ponte nativa.".to_string());
+        }
 
         let status = resp.status().as_u16();
         let ok = resp.status().is_success();
@@ -228,10 +236,17 @@ impl NativeHttpBridge {
             }
         }
 
-        let bytes = resp
-            .bytes()
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| format!("Falha ao ler resposta HTTP: {e}"))?;
+            .map_err(|e| format!("Falha ao ler resposta HTTP: {e}"))?
+        {
+            if bytes.len().saturating_add(chunk.len()) > MAX_BRIDGE_RESPONSE_BYTES {
+                return Err("Resposta HTTP excede o limite de 32 MiB da ponte nativa.".to_string());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
 
         if ok && url.path() == "/api/health" {
             let val: Value = serde_json::from_slice(&bytes).map_err(|_| {
@@ -256,7 +271,8 @@ impl NativeHttpBridge {
     /// 2) `.env` local em `tools/tuya-recon/.env` (quando executado na estação Windows local)
     /// 3) Rota autenticada Tailscale/Token `GET /api/sync/tuya-ble-credentials` na VPS (persiste localmente após sucesso)
     pub async fn resolve_tuya_credentials(&self) -> Option<TuyaCredentials> {
-        let mut cfg = self.store.load_config();
+        let initial_gen = self.store.wipe_generation();
+        let cfg = self.store.load_config();
         if let Some(saved) = cfg
             .tuya_credentials
             .clone()
@@ -269,8 +285,9 @@ impl NativeHttpBridge {
             if let Ok(raw) = fs::read_to_string(&candidate) {
                 let parsed = parse_tuya_credentials_env(&raw);
                 if let Some(valid) = parsed.normalize() {
-                    cfg.tuya_credentials = Some(valid.clone());
-                    let _ = self.store.save_config(cfg);
+                    let mut latest = self.store.load_config();
+                    latest.tuya_credentials = Some(valid.clone());
+                    let _ = self.store.save_config_if_unwiped(latest, initial_gen);
                     return Some(valid);
                 }
             }
@@ -297,8 +314,9 @@ impl NativeHttpBridge {
             }
             if let Ok(creds) = resp.json::<TuyaCredentials>().await {
                 if let Some(valid) = creds.normalize() {
-                    cfg.tuya_credentials = Some(valid.clone());
-                    let _ = self.store.save_config(cfg);
+                    let mut latest = self.store.load_config();
+                    latest.tuya_credentials = Some(valid.clone());
+                    let _ = self.store.save_config_if_unwiped(latest, initial_gen);
                     return Some(valid);
                 }
             }
@@ -613,6 +631,11 @@ async fn stream_ota_binary(
 }
 
 fn candidate_local_tuya_env_paths() -> Vec<PathBuf> {
+    if !(cfg!(debug_assertions)
+        || std::env::var("ASBUILDO_DEV_TUYA_RECON").ok().as_deref() == Some("1"))
+    {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
         out.push(cwd.join("tools").join("tuya-recon").join(".env"));

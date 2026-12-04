@@ -1141,15 +1141,22 @@ export function createDomShell(ctx) {
       exeLink?.classList.add('hidden');
       exeLink?.setAttribute('hidden', '');
 
+      const curLoc = () => getSession()?.settings?.locale;
+      installBtn?.classList.add('hidden');
+      installBtn?.setAttribute('hidden', '');
       if (isAndroidNativeApk()) {
-        installBtn?.classList.remove('hidden');
-        installBtn?.removeAttribute('hidden');
-        if (fullscreenBtn) fullscreenBtn.textContent = 'Tela cheia imersiva';
+        if (fullscreenBtn) {
+          fullscreenBtn.textContent = uiText(
+            'Tela cheia imersiva',
+            'Immersive fullscreen',
+            curLoc()
+          );
+        }
       } else if (installBtn) {
         installBtn.textContent = uiText(
           'Baixar atualização verificada (.exe)',
           'Download verified update (.exe)',
-          getSession()?.settings?.locale
+          curLoc()
         );
       }
 
@@ -1159,8 +1166,16 @@ export function createDomShell(ctx) {
           if (badgeEl) {
             const label =
               info.platform === 'android'
-                ? `Modo nativo Android APK (${info.arch}) · BLE nativo Rust ativo (zero Chrome)`
-                : `Modo nativo Windows EXE (${info.arch}) · BLE nativo WinRT/Rust ativo (zero Chrome)`;
+                ? uiText(
+                    `Modo nativo Android APK (${info.arch}) · BLE nativo Rust ativo (zero Chrome)`,
+                    `Native Android APK mode (${info.arch}) · Rust native BLE active (zero Chrome)`,
+                    curLoc()
+                  )
+                : uiText(
+                    `Modo nativo Windows EXE (${info.arch}) · BLE nativo WinRT/Rust ativo (zero Chrome)`,
+                    `Native Windows EXE mode (${info.arch}) · WinRT/Rust native BLE active (zero Chrome)`,
+                    curLoc()
+                  );
             badgeEl.textContent = label;
           }
           if (urlInput && info.serverUrl) {
@@ -1169,22 +1184,39 @@ export function createDomShell(ctx) {
         })
         .catch(() => {});
     } else if (badgeEl) {
-      badgeEl.textContent =
-        'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.';
+      badgeEl.textContent = uiText(
+        'Modo navegador — baixe abaixo o APK Android ou o executável nativo Windows (.exe) para operar sem Chrome.',
+        'Browser mode — download the Android APK or native Windows (.exe) below to operate without Chrome.',
+        getSession()?.settings?.locale
+      );
     }
 
     /** @type {{ sha256?: string | null, versionCode?: number | null } | null} */
     let lastOtaCheck = null;
+    let saveUrlBusy = false;
 
     saveUrlBtn?.addEventListener('click', async () => {
+      if (saveUrlBusy) return;
+      saveUrlBusy = true;
+      if (saveUrlBtn instanceof HTMLButtonElement) saveUrlBtn.disabled = true;
       const nextUrl = String(urlInput?.value || '').trim();
+      const existingToken = String(library.loadSyncToken?.() || '').trim();
       try {
-        const res = await tauriSaveNativeConfig(nextUrl, library.loadSyncToken?.() || '');
+        const res = await tauriSaveNativeConfig(nextUrl, existingToken ? existingToken : undefined);
         if (urlInput && res?.serverUrl) urlInput.value = res.serverUrl;
-        setStatus(`Servidor nativo salvo: ${res?.serverUrl || nextUrl}`);
+        setStatus(
+          uiText(
+            `Servidor nativo salvo: ${res?.serverUrl || nextUrl}`,
+            `Native server saved: ${res?.serverUrl || nextUrl}`,
+            getSession()?.settings?.locale
+          )
+        );
         void api.refreshAiStatus();
       } catch (err) {
         setStatus(err instanceof Error ? err.message : String(err));
+      } finally {
+        saveUrlBusy = false;
+        if (saveUrlBtn instanceof HTMLButtonElement) saveUrlBtn.disabled = false;
       }
     });
 

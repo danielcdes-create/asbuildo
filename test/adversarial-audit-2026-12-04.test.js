@@ -895,3 +895,138 @@ describe('Adversarial Audit 2026-12-04 — Commit 4 (409 Photo Preservation, Job
     );
   });
 });
+
+describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Sun-Mode Contrast, A11y & CSP)', () => {
+  it('AUDIT-09 [ALTO]: desativa Android Auto Backup de dados privados, protege AsbuildoAndroidBridge no R8 e hidrata syncToken camelCase do Rust', async () => {
+    const manifestXml = await fs.readFile(
+      path.resolve('src-tauri/gen/android/app/src/main/AndroidManifest.xml'),
+      'utf8'
+    );
+    assert.match(
+      manifestXml,
+      /android:allowBackup="false"/,
+      'AUDIT-09: AndroidManifest.xml deve declarar android:allowBackup="false"'
+    );
+    assert.match(
+      manifestXml,
+      /android:fullBackupContent="false"/,
+      'AUDIT-09: AndroidManifest.xml deve declarar android:fullBackupContent="false"'
+    );
+
+    const proguard = await fs.readFile(
+      path.resolve('src-tauri/gen/android/app/proguard-rules.pro'),
+      'utf8'
+    );
+    assert.match(
+      proguard,
+      /-keep\s+class\s+com\.asbuildo\.app\.AsbuildoAndroidBridge/,
+      'AUDIT-09: proguard-rules.pro deve preservar AsbuildoAndroidBridge contra R8'
+    );
+
+    const { bootstrapTauriNativeRuntime, resetTauriBridgeStateForTests } =
+      await import('../js/app/adapters/tauriNativeBridge.js');
+
+    const prevWindow = globalThis.window;
+    const prevLs = globalThis.localStorage;
+    const storeMap = new Map();
+    class FakeStorage {
+      get length() {
+        return storeMap.size;
+      }
+      key(i) {
+        return [...storeMap.keys()][i] ?? null;
+      }
+      getItem(k) {
+        return storeMap.has(k) ? storeMap.get(k) : null;
+      }
+      setItem(k, v) {
+        storeMap.set(String(k), String(v));
+      }
+      removeItem(k) {
+        storeMap.delete(String(k));
+      }
+      clear() {
+        storeMap.clear();
+      }
+    }
+    const fakeLs = new FakeStorage();
+    resetTauriBridgeStateForTests();
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: fakeLs,
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'window', {
+      value: {
+        localStorage: fakeLs,
+        addEventListener: () => {},
+        __TAURI__: {
+          core: {
+            invoke: async (cmd) => {
+              if (cmd === 'asbuildo_storage_bootstrap') return {};
+              if (cmd === 'asbuildo_get_native_config') {
+                // Real Rust NativeClientConfig uses #[serde(rename_all = "camelCase")]
+                return {
+                  serverUrl: 'https://vps.tailnet.ts.net',
+                  syncToken: 'tok_camel_case_from_rust_999',
+                };
+              }
+              return { ok: true };
+            },
+          },
+        },
+      },
+      configurable: true,
+    });
+    try {
+      await bootstrapTauriNativeRuntime();
+      assert.equal(
+        fakeLs.getItem('asbuildo_sync_token_v1'),
+        'tok_camel_case_from_rust_999',
+        'AUDIT-09: bootstrapTauriNativeRuntime deve hidratar syncToken serializado em camelCase pelo Rust'
+      );
+    } finally {
+      resetTauriBridgeStateForTests();
+      Object.defineProperty(globalThis, 'window', { value: prevWindow, configurable: true });
+      Object.defineProperty(globalThis, 'localStorage', { value: prevLs, configurable: true });
+    }
+  });
+
+  it('AUDIT-10 [ALTO], AUDIT-15 & AUDIT-17: elimina cores pastel ilegíveis no Modo Sol, aplica CSP no relatório HTML e rotula input de promptDialog', async () => {
+    const css = await fs.readFile(path.resolve('css/styles.css'), 'utf8');
+    assert.equal(
+      css.includes('--state-na: #6b7a8f'),
+      false,
+      'AUDIT-10: --state-na escuro não deve usar #6b7a8f (< 4.5:1 contra surface2)'
+    );
+    assert.equal(
+      css.includes('color: #fde68a') ||
+        css.includes('color: #fbbf24') ||
+        css.includes('color: #fca5a5'),
+      false,
+      'AUDIT-10: badges e itens de menu não podem fixar cores pastel claras ilegíveis no Modo Sol'
+    );
+
+    const { createSession } = await import('../js/domain/session.js');
+    const { buildIllustratedReportHtml } = await import('../js/domain/export.js');
+    const reportHtml = buildIllustratedReportHtml(createSession(), []);
+    assert.match(
+      reportHtml,
+      /<meta\s+http-equiv="Content-Security-Policy"/i,
+      'AUDIT-15: relatório HTML ilustrado deve embutir meta CSP restritiva'
+    );
+
+    const appModalSrc = await fs.readFile(path.resolve('js/ui/appModal.js'), 'utf8');
+    assert.match(
+      appModalSrc,
+      /input\.setAttribute\('aria-labelledby',\s*headingId\)/,
+      'AUDIT-17: input de promptDialog deve referenciar headingId via aria-labelledby'
+    );
+
+    const buildAndroidSrc = await fs.readFile(path.resolve('scripts/build-android.ps1'), 'utf8');
+    assert.match(
+      buildAndroidSrc,
+      /\$AllowDirtyDevBuild/,
+      'AUDIT-15: scripts/build-android.ps1 deve exigir árvore Git limpa por padrão (AllowDirtyDevBuild)'
+    );
+  });
+});

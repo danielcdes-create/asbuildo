@@ -59,7 +59,7 @@ pub fn strip_embedded_media(val: &Value, depth: usize) -> Value {
     match val {
         Value::String(s) => {
             let t = s.trim();
-            if (t.as_bytes().len() >= 11 && t.as_bytes()[..11].eq_ignore_ascii_case(b"data:image/"))
+            if (t.len() >= 11 && t.as_bytes()[..11].eq_ignore_ascii_case(b"data:image/"))
                 || is_local_media_ref(s)
             {
                 Value::String(String::new())

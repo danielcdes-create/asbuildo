@@ -371,7 +371,8 @@ export async function bootstrapTauriNativeRuntime() {
     if (hasWebStorage) {
       const cfg = await tauriInvoke('asbuildo_get_native_config').catch(() => null);
       const localToken = (localStorage.getItem('asbuildo_sync_token_v1') || '').trim();
-      const nativeToken = typeof cfg?.sync_token === 'string' ? cfg.sync_token.trim() : '';
+      const rawNativeToken = cfg?.syncToken ?? cfg?.sync_token;
+      const nativeToken = typeof rawNativeToken === 'string' ? rawNativeToken.trim() : '';
       if (nativeToken && !localToken) {
         if (origSet) origSet.call(localStorage, 'asbuildo_sync_token_v1', nativeToken);
         else localStorage.setItem('asbuildo_sync_token_v1', nativeToken);
