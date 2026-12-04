@@ -570,32 +570,111 @@ export function buildTechnicalDiagnostics(session, steps = null) {
   const sevRank = { high: 0, medium: 1, low: 2, info: 3 };
   findings.sort((a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9));
 
-  const canonicalDigestPayload = JSON.stringify({
-    ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
-    interpVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
-    surveyRevision: session?.surveyRevision ?? 1,
-    surveyType: session?.surveyType || null,
-    projectId: project?.id || 'whole',
-    completeness: geo.completeness,
-    readinessStatus: geo.readiness.status,
-    envelopes: geo.envelopes,
-    measures: resolvedList.map((m) => [
-      m.measurementId,
-      m.observations,
-      m.representative,
-      m.statuses,
-      m.conformityReference.nominalMm,
-    ]),
-    findings: findings.map((f) => ({
-      id: f.finding_id,
-      sev: f.severity,
-      desc: f.description,
-      action: f.recommended_action,
-      src: f.source_measurements,
-    })),
-  });
-  const inputHash = deterministicHashHex(canonicalDigestPayload);
-  const cachedAi = getValidCachedAiDiagnostics(session, inputHash);
+  const serializeDigest = (completenessObj, readinessStatusVal, findingsList) =>
+    JSON.stringify({
+      ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
+      interpVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+      surveyRevision: session?.surveyRevision ?? 1,
+      surveyType: session?.surveyType || null,
+      projectId: project?.id || 'whole',
+      completeness: completenessObj,
+      readinessStatus: readinessStatusVal,
+      envelopes: geo.envelopes,
+      measures: resolvedList.map((m) => [
+        m.measurementId,
+        m.observations,
+        m.representative,
+        m.statuses.collection_status,
+        m.statuses.metrological_status,
+        m.statuses.conformity_status,
+        m.conformityReference.nominalMm,
+      ]),
+      findings: findingsList.map((f) => ({
+        id: f.finding_id,
+        sev: f.severity,
+        desc: f.description,
+        action: f.recommended_action,
+        src: f.source_measurements,
+      })),
+    });
+
+  // Assinatura/aprovação formal não altera nenhuma medição física nem condição de obra:
+  // normalizar estado pós-coleta ("pending_approval" ↔ "apt") evita invalidar aiDiagnostics ao aprovar (§24.4).
+  const isAptOrPendingSignoff =
+    geo.readiness.status === 'pending_approval' || geo.readiness.status === 'apt';
+  const normalizedReadiness = isAptOrPendingSignoff
+    ? 'apt_or_pending_signoff'
+    : geo.readiness.status;
+  const normalizedCompleteness = isAptOrPendingSignoff
+    ? { ...geo.completeness, technicalReviewPendenciesCount: 0 }
+    : geo.completeness;
+  const physicalFindings = findings.filter((f) => f.finding_id !== 'fab_gate_pending_signature');
+  const inputHash = deterministicHashHex(
+    serializeDigest(normalizedCompleteness, normalizedReadiness, physicalFindings)
+  );
+
+  /** @type {string[]} */
+  const legacyCompatibleHashes = [];
+  if (
+    session?.aiDiagnostics?.inputHash &&
+    session.aiDiagnostics.inputHash !== inputHash &&
+    (session.aiDiagnostics.surveyRevision ?? 1) === (session?.surveyRevision ?? 1)
+  ) {
+    const legacySerialize = (compObj, readyStr, resArr, findArr) =>
+      deterministicHashHex(
+        JSON.stringify({
+          ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
+          interpVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+          surveyRevision: session?.surveyRevision ?? 1,
+          surveyType: session?.surveyType || null,
+          projectId: project?.id || 'whole',
+          completeness: compObj,
+          readinessStatus: readyStr,
+          envelopes: geo.envelopes,
+          measures: resArr.map((m) => [
+            m.measurementId,
+            m.observations,
+            m.representative,
+            m.statuses,
+            m.conformityReference.nominalMm,
+          ]),
+          findings: findArr.map((f) => ({
+            id: f.finding_id,
+            sev: f.severity,
+            desc: f.description,
+            action: f.recommended_action,
+            src: f.source_measurements,
+          })),
+        })
+      );
+    legacyCompatibleHashes.push(
+      legacySerialize(geo.completeness, geo.readiness.status, resolvedList, findings)
+    );
+    if (session?.technicalReviewStatus === 'approved_for_declared_purpose') {
+      const preSession = {
+        ...session,
+        aiDiagnostics: null,
+        technicalReviewStatus: 'not_done',
+        technicalReviewPurpose: null,
+        documentStatus: 'draft',
+        fabricationApproval: null,
+      };
+      const preDiag = buildTechnicalDiagnostics(preSession, steps);
+      const preResolved = resolvedList
+        .map((r) => preDiag.resolvedMeasures[r.measurementId])
+        .filter(Boolean);
+      legacyCompatibleHashes.push(
+        legacySerialize(
+          preDiag.geometricIntelligence.completeness,
+          preDiag.geometricIntelligence.readiness.status,
+          preResolved,
+          preDiag.findings
+        )
+      );
+    }
+  }
+
+  const cachedAi = getValidCachedAiDiagnostics(session, inputHash, legacyCompatibleHashes);
 
   const countsBySeverity = {
     high: findings.filter((f) => f.severity === 'high').length,
@@ -620,16 +699,20 @@ export function buildTechnicalDiagnostics(session, steps = null) {
  * Verifica se `session.aiDiagnostics` contém síntese em cache válida para o `inputHash` e revisão atuais (§24.4).
  * @param {import('./session.js').Session|null|undefined} session
  * @param {string} expectedInputHash
+ * @param {string[]} [compatibleHashes]
  */
-export function getValidCachedAiDiagnostics(session, expectedInputHash) {
+export function getValidCachedAiDiagnostics(session, expectedInputHash, compatibleHashes = []) {
   const raw = session?.aiDiagnostics;
   if (!raw || typeof raw !== 'object') return null;
-  if (raw.inputHash !== expectedInputHash) return null;
+  const hashMatches =
+    raw.inputHash === expectedInputHash ||
+    (Array.isArray(compatibleHashes) && compatibleHashes.includes(raw.inputHash));
+  if (!hashMatches) return null;
   if ((raw.surveyRevision ?? 1) !== (session?.surveyRevision ?? 1)) return null;
   if (typeof raw.executiveSummary !== 'string' || !raw.executiveSummary.trim()) return null;
   return {
     schemaVersion: AI_DIAGNOSTICS_SCHEMA_VERSION,
-    inputHash: raw.inputHash,
+    inputHash: expectedInputHash,
     surveyRevision: raw.surveyRevision ?? 1,
     model: typeof raw.model === 'string' ? raw.model : 'cached',
     generatedAt: typeof raw.generatedAt === 'string' ? raw.generatedAt : null,

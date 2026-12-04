@@ -670,11 +670,13 @@ export function stageReadiness(project, measures = null) {
   return evaluateIntervention(project, measures);
 }
 
-export function interventionReportLines(project, measures = null) {
+export function interventionReportLines(project, measures = null, opts = {}) {
   const ready = stageReadiness(project, measures);
   if (!ready.adaptive) return [];
   const lines = [
-    'Checklist adaptativo: a conclusão vale para as regiões e os métodos registrados. Isto não libera fabricação.',
+    opts?.fabricationApproved
+      ? 'Checklist adaptativo: a conclusão vale para as regiões e os métodos registrados (liberação formal para fabricação emitida nesta revisão).'
+      : 'Checklist adaptativo: a conclusão vale para as regiões e os métodos registrados. Isto não libera fabricação.',
   ];
   if (!ready.allowsTechnicalConclusion) {
     lines.push(

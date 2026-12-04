@@ -485,8 +485,15 @@ export function patchSurveyDocument(session, patch) {
  */
 export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
   if (!session?.frozenRevisionId) {
-    return session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done'
-      ? { ...session, technicalReviewStatus: 'not_done', documentStatus: 'draft' }
+    return (session?.technicalReviewStatus && session.technicalReviewStatus !== 'not_done') ||
+      session?.documentStatus === 'frozen' ||
+      session?.fabricationApproval
+      ? {
+          ...session,
+          technicalReviewStatus: 'not_done',
+          documentStatus: 'draft',
+          fabricationApproval: null,
+        }
       : session;
   }
   const prev = {
@@ -508,6 +515,7 @@ export function invalidateFrozenDocument(session, kind = 'reading_or_datum') {
     frozenSnapshot: null,
     frozenIssuedAt: null,
     technicalReviewStatus: 'not_done',
+    fabricationApproval: null,
     lastInvalidation: { reason: kind, at: new Date().toISOString() },
   };
 }
@@ -982,11 +990,20 @@ export function formatSurveyDocumentHeader(session) {
     session?.collectionStatus === 'closed' || session?.stage === 'review'
       ? 'coleta encerrada'
       : 'coleta em andamento';
+  const hasValidFabricationSignoff = Boolean(
+    session?.fabricationApproval &&
+    session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    session?.technicalReviewStatus === 'approved_for_declared_purpose'
+  );
   const documentState =
-    session?.documentStatus === 'frozen'
-      ? 'documento congelado'
-      : session?.documentStatus === 'superseded'
-        ? 'documento substituído'
+    session?.documentStatus === 'superseded'
+      ? 'documento substituído'
+      : session?.documentStatus === 'frozen' ||
+          Boolean(session?.frozenRevisionId) ||
+          hasValidFabricationSignoff
+        ? hasValidFabricationSignoff
+          ? 'documento congelado (revisão técnica aprovada)'
+          : 'documento congelado'
         : 'documento rascunho';
   return [
     `Levantamento v${doc.surveyRevision} · tipo de visita: ${typeLabel} (não implica verificado nem apto para fabricação)`,

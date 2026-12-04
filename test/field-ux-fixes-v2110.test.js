@@ -202,7 +202,6 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
       [
         'relatorio.txt',
         'medidas.csv',
-        'planta.dxf',
         'cad-bim.txt',
         'cad-bim.json',
         'lista-de-corte.txt',
@@ -211,6 +210,16 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
       ]
     );
     assert.match(files.get('relatorio.txt'), /Coleta básica completa/);
+    assert.doesNotMatch(
+      files.get('conferencia-do-levantamento.txt'),
+      /\(nenhuma interferência registrada\)/
+    );
+    assert.equal(
+      await page
+        .locator('#export-mode option[value="dxf"]')
+        .evaluate((el) => /** @type {HTMLOptionElement} */ (el).disabled),
+      true
+    );
     assert.match(
       await page.locator('#copy-msg').innerText(),
       /Arquivo salvo em Download\/Asbuildo\//

@@ -1627,7 +1627,8 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
   let weightedNum = 0;
   let weightedDen = 0;
   let recollectionPendencies = 0;
-  let technicalReviewPendencies = 0;
+  let blockingTechReviewPendencies = 0;
+  let advisoryTechReviewPendencies = 0;
 
   const missingBreakdown = {
     not_yet_collected: 0,
@@ -1699,7 +1700,11 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
       r.statuses.metrological_status === 'inconsistent' ||
       r.statuses.purpose_aptitude_status === 'conditional'
     ) {
-      technicalReviewPendencies += 1;
+      if (cls === 'optional' && r.statuses.metrological_status !== 'inconsistent') {
+        advisoryTechReviewPendencies += 1;
+      } else {
+        blockingTechReviewPendencies += 1;
+      }
     }
 
     const ms = r.statuses.missing_state;
@@ -1715,7 +1720,18 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
   const datum = evaluateSpatialDatum(session, project);
   criticalTotal += 1;
   if (datum.datumRegistered) criticalDone += 1;
-  else technicalReviewPendencies += 1;
+  else blockingTechReviewPendencies += 1;
+
+  const formalReviewApprovedOnRevision = Boolean(
+    session?.technicalReviewStatus === 'approved_for_declared_purpose' &&
+    (!session?.fabricationApproval ||
+      session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1)) &&
+    blockingTechReviewPendencies === 0 &&
+    recollectionPendencies === 0
+  );
+  const technicalReviewPendencies = formalReviewApprovedOnRevision
+    ? 0
+    : blockingTechReviewPendencies + advisoryTechReviewPendencies;
 
   const pct = (num, den) => (den > 0 ? roundMm((num / den) * 100) : 100);
 
@@ -1938,6 +1954,7 @@ export function approveSessionForFabrication(session, meta) {
   }
   const candidate = {
     ...session,
+    documentStatus: 'frozen',
     technicalReviewStatus: 'approved_for_declared_purpose',
     technicalReviewPurpose: 'fabrication',
     technicalReviewResponsible: responsible,

@@ -391,6 +391,7 @@ function reportCollectionSummary(session, steps) {
  * @returns {string}
  */
 export function exportHumanReport(session, steps) {
+  const rawSession = session;
   session = publicationSession(session);
   steps = projectSteps(session) || steps;
   const project = projectReportContext(session);
@@ -401,7 +402,7 @@ export function exportHumanReport(session, steps) {
     .filter(([, on]) => on)
     .map(([id]) => id)
     .join(', ');
-  const evaluation = evaluateSession(session);
+  const evaluation = evaluateSession(rawSession);
   const q = scope.quantities || {};
   const reported = reportedQuantities(session);
   const qtyLine = `${t('report.quantities', loc)} (confirmadas/medidas, não padrão do formulário): paredes=${reported.wall.confirmed}, larguras=${reported.width.confirmed}, portas=${reported.door.confirmed}, janelas=${reported.window.confirmed}, pilares=${reported.pillar.confirmed}, rebaixos=${reported.ceiling_drop.confirmed}, pares_piso=${reported.floor_pair.confirmed}, desaprumo=${reported.wall_plumb.confirmed}, cortinas=${reported.curtain.confirmed}, bancadas=${reported.counter.confirmed}, gelad=${reported.fridge.confirmed}, fogão=${reported.stove.confirmed}, cubas=${reported.sink.confirmed}, tomadas=${reported.outlet.confirmed}, interruptores=${reported.switch.confirmed}, rodape=${reported.baseboard.confirmed}, extras=${reported.custom.confirmed}`;
@@ -424,14 +425,16 @@ export function exportHumanReport(session, steps) {
       ? [
           `Forro: ${project.ceiling}`,
           `Notas do projeto: ${project.notes || '—'}`,
-          ...interventionReportLines(activeSurveyProject(session), session.measures),
+          ...interventionReportLines(activeSurveyProject(rawSession), rawSession.measures, {
+            fabricationApproved: Boolean(evaluation.publication.fabricationReady),
+          }),
           ...project.warnings.map((w) => `CONFERIR: ${w}`),
         ]
       : []),
     `${t('report.session', loc)}: ${session.id}`,
     `${t('report.date', loc)}: ${formatReportDateDisplay(session.createdAt, loc)}`,
     `${t('report.surveyor', loc)}: ${session.surveyorName || t('report.surveyorUnknown', loc)}`,
-    formatSurveyDocumentHeader(session),
+    formatSurveyDocumentHeader(rawSession),
     ...(() => {
       const blocks = [];
       const niche = formatNicheReport(session);
@@ -786,7 +789,12 @@ export function exportHumanReport(session, steps) {
 export function exportCutListText(session, zones, opts = {}) {
   session = publicationSession(session);
   const s = settingsOf(session);
-  const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
+  const fmtMm = (mm) =>
+    mm == null
+      ? '—'
+      : Math.abs(mm - Math.round(mm)) > 1e-6
+        ? formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })
+        : formatLinear(mm, s);
   const zoneList = executablePlanningZones(session, zones != null ? zones : session.planningZones);
   const cutList = buildCutList(session, zoneList, {
     materialThicknessMm: opts.materialThicknessMm ?? s.materialThicknessMm,
@@ -1083,6 +1091,11 @@ export function exportCadBimText(session, steps) {
       continue;
     }
     if (m.needsRecollect || m.status === 'recollect') {
+      const rm = resolveCanonicalMeasurement(session, step.id, step);
+      const recollectTag =
+        rm.applicability.classification === 'optional' && !rm.applicability.stale
+          ? 'OPTIONAL_RETAINED'
+          : 'RECOLLECT';
       lines.push(
         [
           step.id,
@@ -1096,7 +1109,7 @@ export function exportCadBimText(session, steps) {
           m.meanMm != null ? fmtEvidence(m.meanMm) : '',
           m.safeMm != null ? fmtEvidence(m.safeMm) : '',
           unit,
-          notes ? `${notes}; RECOLLECT` : 'RECOLLECT',
+          notes ? `${notes}; ${recollectTag}` : recollectTag,
         ].join(' | ')
       );
       continue;
@@ -1747,6 +1760,19 @@ function collectDxfPlanLines(session) {
 }
 
 /**
+ * Indica se a planta horizontal 2D está explicitamente dispensada para o escopo ativo (§14 / §21.2),
+ * evitando exportar `planta.dxf` contraditório no pacote de paredes/painéis sobrepostos sem cavidade.
+ * @param {import('./session.js').Session|null|undefined} session
+ * @returns {boolean}
+ */
+export function isHorizontalFloorPlanDispensed(session) {
+  if (!session || !isFocusedProject(session)) return false;
+  const selected = selectViewsForSession(session);
+  const floorView = selected.views.find((v) => v.id === 'floor_plan');
+  return Boolean(floorView && !floorView.applicable && floorView.role === 'dispensed');
+}
+
+/**
  * DXF R12 ASCII — planta LINE em mm (X=planta X, Y=planta Z) + lista TEXT de cotas.
  * Só desenha arestas já medidas; não fecha trapézio como retângulo nem inventa vão.
  * @param {import('./session.js').Session} session
@@ -1901,6 +1927,10 @@ export function exportDxfR12(session, steps) {
     '$ACADVER',
     '1',
     'AC1009',
+    '9',
+    '$DWGCODEPAGE',
+    '3',
+    'ANSI_1252',
     '9',
     '$INSUNITS',
     '70',
@@ -2288,11 +2318,12 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         rm.statistics.minMm != null &&
         rm.statistics.maxMm != null
       ) {
-        conservativeCell = escapeHtml(
+        conservativeCell =
           rm.statistics.minMm === rm.statistics.maxMm
-            ? `${formatObserved(rm.statistics.minMm)} (coord.)`
-            : `${formatObserved(rm.statistics.minMm)}–${formatObserved(rm.statistics.maxMm)}`
-        );
+            ? `${escapeHtml(formatObserved(rm.statistics.minMm))} <span class="nowrap">(coord.)</span>`
+            : escapeHtml(
+                `${formatObserved(rm.statistics.minMm)}–${formatObserved(rm.statistics.maxMm)}`
+              );
       }
     }
 
@@ -2407,7 +2438,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   const measuresHtml = `
     <div class="section">
       <h2>Medidas</h2>
-      <p class="muted">Projeto indica a cota nominal informada. Δ é a medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
+      <p class="muted">Projeto indica a cota nominal informada. O desvio (Δ) corresponde à medida coletada menos a cota de projeto, quando ambas são comparáveis.</p>
       <p class="muted">${escapeHtml(roundingPolicySummary(s))}</p>
       <table>
         <thead>
@@ -2620,7 +2651,12 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   // --- Lista de corte (F5, opt-in condicional §26.1: NUNCA imprimir área = 0 m²) ---
   let cutListHtml = '';
   if (includeCutList) {
-    const fmtMm = (mm) => (mm == null ? '—' : formatLinear(mm, s));
+    const fmtMm = (mm) =>
+      mm == null
+        ? '—'
+        : Math.abs(mm - Math.round(mm)) > 1e-6
+          ? formatLinear(mm, { ...s, applyPrecision: false, preserveSubMm: true })
+          : formatLinear(mm, s);
     const cutList = buildCutList(session, execZones, {
       materialThicknessMm: s.materialThicknessMm,
       edgeBandMm: s.edgeBandMm,
@@ -2665,11 +2701,15 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     const photoItems = [];
     const usedMeasurementPhotos = new Set();
     const emittedRasters = new Set();
-    const emitFigure = (dataUrl, caption, alt) => {
+    let boundPhotoCount = 0;
+    let unboundWideCount = 0;
+    const emitFigure = (dataUrl, caption, alt, kind = 'bound') => {
       if (!isSafeImageDataUrl(dataUrl)) return;
       const key = rasterContentHash(dataUrl);
       if (emittedRasters.has(key)) return;
       emittedRasters.add(key);
+      if (kind === 'bound') boundPhotoCount += 1;
+      else if (kind === 'unbound') unboundWideCount += 1;
       photoItems.push(
         `<figure><img src="${escapeHtml(dataUrl)}" alt="${escapeHtml(alt)}"><figcaption>${escapeHtml(caption)}</figcaption></figure>`
       );
@@ -2677,34 +2717,43 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     for (const p of opts.measurementCompositions || []) {
       if (usedMeasurementPhotos.has(p.id) || !isSafeImageDataUrl(p.dataUrl)) continue;
       usedMeasurementPhotos.add(p.id);
-      emitFigure(p.dataUrl, p.caption, 'Foto cotada');
+      emitFigure(p.dataUrl, p.caption, 'Foto cotada', 'bound');
     }
     for (const p of session.widePhotos || []) {
-      const linkedStep = p?.stepId
+      const isStepBound = Boolean(p?.stepId);
+      const linkedStep = isStepBound
         ? steps.find((st) => st.id === p.stepId)?.title || p.stepId
         : 'Vista geral do ambiente';
       const cap = `${linkedStep}${p?.fileName ? ` · ${p.fileName}` : ''}`;
-      emitFigure(p?.dataUrl, cap, cap);
+      emitFigure(p?.dataUrl, cap, cap, isStepBound ? 'bound' : 'unbound');
     }
     for (const p of session.clarifiedPhotos || []) {
       const aiNote = isIllustrativeAiSketchImage(session, p?.id)
         ? ' [Croqui ilustrativo por IA — sem escala metrológica]'
         : '';
       const cap = `${p.fileName || 'Croqui de referência'}${aiNote}`;
-      emitFigure(p?.dataUrl, cap, cap);
+      emitFigure(p?.dataUrl, cap, cap, 'sketch');
     }
     for (const step of steps) {
       const entry = session.measures?.[step.id];
       for (const p of entry?.attachments || []) {
         const caption = step.title + ' · ' + p.id + ' · ' + p.fileName;
-        emitFigure(p?.dataUrl, caption, caption);
+        emitFigure(p?.dataUrl, caption, caption, 'bound');
       }
     }
     if (photoItems.length > 0) {
+      const photosDescription =
+        boundPhotoCount > 0 && unboundWideCount === 0
+          ? 'Evidências visuais deduplicadas e vinculadas às etapas. Croquis gerados por IA possuem caráter exclusivamente ilustrativo.'
+          : boundPhotoCount === 0 && unboundWideCount > 0
+            ? 'Evidências visuais deduplicadas de vista geral do escopo (sem vínculo individual por etapa). Croquis gerados por IA possuem caráter exclusivamente ilustrativo.'
+            : boundPhotoCount > 0 && unboundWideCount > 0
+              ? `Evidências visuais deduplicadas (${boundPhotoCount} vinculada(s) às etapas e ${unboundWideCount} vista(s) geral(is) sem amarração individual). Croquis gerados por IA possuem caráter exclusivamente ilustrativo.`
+              : 'Croquis de referência deduplicados. Imagens geradas por IA possuem caráter exclusivamente ilustrativo, sem escala metrológica.';
       photosHtml = `
     <div class="section">
       <h2>Fotos</h2>
-      <p class="muted">Evidências visuais deduplicadas e vinculadas às etapas. Croquis gerados por IA possuem caráter exclusivamente ilustrativo.</p>
+      <p class="muted">${escapeHtml(photosDescription)}</p>
       <div class="photo-grid">${photoItems.join('\n        ')}</div>
     </div>`;
     }
@@ -2719,10 +2768,16 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       sig.signerName && String(sig.signerName).trim()
         ? escapeHtml(sig.signerName)
         : 'Não informado';
+    const evalState = evaluateSession(rawSession);
+    const internalReviewDone = Boolean(
+      fabApproved ||
+      evalState.publication.verified ||
+      session.technicalVerification?.status === 'verified'
+    );
     signatureHtml = `
     <div class="section">
       <h2>Confirmação do cliente</h2>
-      <p class="callout"><strong>Esta NÃO é uma assinatura digital certificada nem liberação para fabricação</strong> — registra apenas confirmação informal de acompanhamento em campo pelo cliente em ${escapeHtml(signedDate)}. Revisão técnica interna (${escapeHtml(session.technicalVerification?.status === 'verified' ? 'concluída' : 'pendente')}) e liberação para fabricação (${escapeHtml(fabBadgeText)}) são controles de engenharia independentes.</p>
+      <p class="callout"><strong>Esta NÃO é uma assinatura digital certificada nem liberação para fabricação</strong> — registra apenas confirmação informal de acompanhamento em campo pelo cliente em ${escapeHtml(signedDate)}. Revisão técnica interna (${escapeHtml(internalReviewDone ? 'concluída' : 'pendente')}) e liberação para fabricação (${escapeHtml(fabBadgeText)}) são controles de engenharia independentes.</p>
       <img class="signature" src="${escapeHtml(sig.dataUrl)}" alt="Assinatura do cliente">
       <p>Assinado por: ${signerName}</p>
     </div>`;
@@ -2773,6 +2828,7 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   tr { page-break-inside: avoid; }
   tr.warn td { background: #fff3cd; }
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 0.7rem; margin: 0.45rem 0; page-break-inside: avoid; }
+  .nowrap { white-space: nowrap; }
   .muted { color: #555; font-size: 0.84rem; }
   .derived { color: #444; font-size: 0.84rem; }
   pre { white-space: pre-wrap; background: #f7f7f7; border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem; font-size: 0.84rem; page-break-inside: avoid; }
@@ -2829,9 +2885,13 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
  * @returns {string}
  */
 export function buildSurveyPackText(session, steps) {
+  const rawSession = session;
   session = publicationSession(session);
   const trade = buildTradeCompleteness(session, steps);
   const interferences = listInterferences(session);
+  const diag = buildTechnicalDiagnostics(rawSession, steps);
+  const structuredInterferences =
+    diag.geometricIntelligence?.electricalAndObstacles?.interferences || [];
   const openingProofs = listOpeningSquareProofs(session);
   const photos = Array.isArray(session.widePhotos) ? session.widePhotos : [];
   const photoLines = photos.length
@@ -2839,11 +2899,17 @@ export function buildSurveyPackText(session, steps) {
         (p) => `- ${p.id} · ${p.fileName || 'foto'} · ponto=${p.stepId || '(sem amarração)'}`
       )
     : ['- (nenhuma foto ampla)'];
-  const interLines = interferences.length
-    ? interferences.map(
-        (row) =>
-          `- ${row.title} · parede=${row.hostWallId || 'não amarrada'} · as-built=${row.asBuiltMm ?? '—'} mm · fotos=${row.photoCount}`
-      )
+  const roomInterLines = interferences.map(
+    (row) =>
+      `- ${row.title} · parede=${row.hostWallId || 'não amarrada'} · as-built=${row.asBuiltMm ?? '—'} mm · fotos=${row.photoCount}`
+  );
+  const structuredInterLines = structuredInterferences.map((inter) => {
+    const sevLabel = DIAGNOSTIC_SEVERITY_LABELS[inter.severity] || inter.severity || 'Info';
+    return `- [${sevLabel}] ${inter.descriptionPtBr}`;
+  });
+  const combinedInterLines = [...roomInterLines, ...structuredInterLines];
+  const interLines = combinedInterLines.length
+    ? combinedInterLines
     : ['- (nenhuma interferência registrada)'];
   const squareLines = openingProofs.length
     ? openingProofs.map((row) => {
@@ -2869,14 +2935,14 @@ export function buildSurveyPackText(session, steps) {
           : {
               bonus: 'opcional',
               attention: 'recomendada',
-              note: presentation.label,
+              note: String(presentation.label || 'opcional').toLowerCase(),
               stale: 'desatualizada',
             }[presentation.kind] || 'falta';
     return `- [${mark}] ${it.title}`;
   });
   return [
     'ASBUILDO — PACOTE DO LEVANTAMENTO',
-    formatSurveyDocumentHeader(session),
+    formatSurveyDocumentHeader(rawSession),
     `Responsável: ${session.surveyorName || 'Não informado'}`,
     `Cômodo: ${session.roomName || session.basicDescription || session.id}`,
     `Completude de ofício: ${trade.summaryLine}`,
@@ -2894,7 +2960,7 @@ export function buildSurveyPackText(session, steps) {
     ...photoLines,
     '',
     '— Relatório —',
-    exportHumanReport(session, steps),
+    exportHumanReport(rawSession, steps),
     '',
     '— CSV —',
     exportMeasuresCsv(session, steps),

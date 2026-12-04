@@ -1310,7 +1310,22 @@ export function evaluateProcessStates(session, rules) {
   const collectionClosed = session?.collectionStatus === 'closed' || session?.stage === 'review';
   /** @type {CollectionState} */
   const collection = collectionClosed ? 'closed' : 'in_progress';
-  const frozen = session?.documentStatus === 'frozen' || Boolean(session?.frozenRevisionId);
+  const blocking = blockingPendencies(evaluated);
+  const canApprove =
+    evaluated.length > 0 &&
+    blocking.length === 0 &&
+    mandatoryFails.length === 0 &&
+    mandatoryInsuff.length === 0;
+  const hasActiveFabricationApproval = Boolean(
+    canApprove &&
+    session?.fabricationApproval &&
+    session.fabricationApproval.surveyRevision === (session?.surveyRevision || 1) &&
+    session?.technicalReviewStatus === 'approved_for_declared_purpose'
+  );
+  const frozen =
+    session?.documentStatus === 'frozen' ||
+    Boolean(session?.frozenRevisionId) ||
+    hasActiveFabricationApproval;
   const superseded = session?.documentStatus === 'superseded';
   /** @type {DocumentState} */
   const document = superseded ? 'superseded' : frozen ? 'frozen' : 'draft';
@@ -1324,7 +1339,6 @@ export function evaluateProcessStates(session, rules) {
   }
   const declaredPurpose =
     typeof session?.technicalReviewPurpose === 'string' ? session.technicalReviewPurpose : null;
-  const blocking = blockingPendencies(evaluated);
   /** @type {TechnicalReviewState} */
   let technicalReview = 'not_done';
   if (session?.technicalReviewStatus === 'approved_for_declared_purpose' && !blocking.length)
@@ -1344,12 +1358,8 @@ export function evaluateProcessStates(session, rules) {
     surveyTypeIsNotVerification: true,
     declaredPurpose,
     blockingPendencies: blocking,
-    canApprove:
-      evaluated.length > 0 &&
-      blocking.length === 0 &&
-      mandatoryFails.length === 0 &&
-      mandatoryInsuff.length === 0,
-    technicallyVerified: false,
+    canApprove,
+    technicallyVerified: Boolean(canApprove && technicalReview === 'approved_for_declared_purpose'),
     fabricationReady: false,
   };
 }
@@ -2371,8 +2381,17 @@ export function evaluateSession(session) {
     mandatoryStepsComplete &&
     !hasValidFabricationSignoff &&
     process.technicalReview !== 'approved_for_declared_purpose';
+  const isVerifiedForDeclaredPurpose =
+    process.canApprove === true && process.technicalReview === 'approved_for_declared_purpose';
   const publicationLabels = [];
-  if (isPendingSignatureOnly) {
+  if (hasValidFabricationSignoff && pendencies.length === 0) {
+    publicationLabels.push('revisão técnica aprovada', 'aprovada para fabricação');
+  } else if (isVerifiedForDeclaredPurpose && pendencies.length === 0) {
+    publicationLabels.push(
+      `revisão técnica aprovada (${process.declaredPurpose || 'finalidade declarada'})`,
+      'não apta para fabricação'
+    );
+  } else if (isPendingSignatureOnly) {
     publicationLabels.push('coleta obrigatória concluída', 'aguardando assinatura técnica');
     if (process.surveyType === 'final') {
       publicationLabels.push('tipo de visita: final (não implica verificado)');

@@ -45,6 +45,7 @@ import {
   exportInstallSheetsText,
   buildIllustratedReportHtml,
   buildSurveyPackText,
+  isHorizontalFloorPlanDispensed,
 } from '../../domain/export.js';
 import {
   buildTradeCompleteness,
@@ -367,10 +368,14 @@ export function createReviewUi(api) {
       const steps = measureStepsForSession(session);
       const format = selectedExportFormat();
       const entry = individual ? exportEntry(session, steps, format) : null;
+      const dxfDispensed = isHorizontalFloorPlanDispensed(session);
+      const applicableModes = Object.keys(exportFormats).filter(
+        (mode) => !(dxfDispensed && mode === 'dxf')
+      );
       const blob = entry
         ? new Blob([entry.text], { type: entry.mime })
         : buildSurveyZip([
-            ...Object.keys(exportFormats).map((mode) => exportEntry(session, steps, mode)),
+            ...applicableModes.map((mode) => exportEntry(session, steps, mode)),
             { name: 'conferencia-do-levantamento.txt', text: buildSurveyPackText(session, steps) },
           ]);
       const rawRoom =
@@ -1352,8 +1357,22 @@ export function createReviewUi(api) {
     renderReview();
   }
 
+  function syncExportFormatAvailability(session) {
+    const sel = /** @type {HTMLSelectElement|null} */ ($('export-mode'));
+    if (!sel || typeof sel.querySelector !== 'function') return;
+    const dxfOpt = /** @type {HTMLOptionElement|null} */ (sel.querySelector('option[value="dxf"]'));
+    if (!dxfOpt) return;
+    const dispensed = isHorizontalFloorPlanDispensed(session);
+    dxfOpt.disabled = dispensed;
+    dxfOpt.hidden = dispensed;
+    if (dispensed && sel.value === 'dxf') {
+      sel.value = 'human';
+    }
+  }
+
   function renderReview() {
     const session = getSession();
+    syncExportFormatAvailability(session);
     const out = renderReviewStage({
       $,
       session,

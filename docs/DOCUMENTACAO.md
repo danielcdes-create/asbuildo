@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.18 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.19 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.18 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.19 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1128,6 +1128,18 @@ asbuildo/
 - **Isolamento de botões `i` e preservação de estado em ações internas.** Todos os botões `.review-collapsible-info-btn` operam fora de `<summary>`/`<details>`, exibindo a ajuda logo abaixo do cabeçalho tanto recolhido quanto expandido sem disparar toggle acidental; ações internas (`Manter referência`, `Descartar leitura`, `Recoletar`, `Abrir etapa →`, `Gerar/Atualizar síntese executiva (IA)`, `Nova versão do levantamento`, edição de cota de projeto e cálculo de inclinação) preservam a seção aberta na sessão/projeto ativos.
 - **Integridade documental e metrológica (`NT-ASB-HOTFIX-2026-12-02`, `A1`..`A6`).** Eliminados literais `(undefined)` em avisos de estação (`stationWarnings`), alinhado o status `pending_approval` (`APTA TECNICAMENTE (aguardando assinatura)`) entre capa PDF, JSON e diagnóstico sem emitir `fab_gate_blocked` espúrio, zeradas pendências em itens opcionais retidos, garantida coerência `severity: 'warn'` ↔ `status: 'warn'` em `station_coord_sanity`, sincronizado `hierarchy.status: 'completed'` em sessões encerradas e ampliado o `viewBox` do perfil lateral esquemático no PDF com substituição de setas Unicode por notação explícita `(piso ...)` / `(teto ...)` e coluna `Instrumento` sem quebra.
 - Android `arm64-v8a`, `versionCode 20118` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 55. Sincronização integral pós-aprovação e consistência transversal do pacote exportado na v2.1.19 (04/12/2026)
+
+- **Propagação completa do estado de revisão técnica e liberação para fabricação (`NT-ASB-ENG-2026-12-03` `#1`).** Alinhados todos os artefatos exportados (`cad-bim.json`, `relatorio.txt`, `conferencia-do-levantamento.txt` e PDF): `validation.process.technicallyVerified` reflete `true` quando aprovado sem bloqueadores, `validation.process.document` e `documentStatus` assumem `'frozen'` (`documento congelado (revisão técnica aprovada)` em vez de `documento rascunho`), `completeness.technicalReviewPendenciesCount` zera itens opcionais consultivos já revisados na aprovação formal (`0`), `validation.publication.labels` emite `['revisão técnica aprovada', 'aprovada para fabricação']`, `interventionReportLines` suprime `"Isto não libera fabricação"` quando há liberação ativa na revisão e a seção `Confirmação do cliente` do PDF exibe `Revisão técnica interna (concluída) e liberação para fabricação (APROVADA PARA FABRICAÇÃO)`, mantendo invalidação imediata ao editar qualquer leitura ou datum.
+- **Preservação de sub-milímetro na lista de corte (`#2`).** `exportCutListText` (`lista-de-corte.txt`) e a seção `Lista de corte` do PDF preservam casas sub-milimétricas (`preserveSubMm: true` para valores fracionários como `edgeBandMm: 0.4`), imprimindo `Fita de borda (ref.): 0,4 mm` em paridade exata com `cad-bim.json` e `relatorio.txt`.
+- **Interferências estruturadas e uniformidade de etiquetas em `conferencia-do-levantamento.txt` (`#3`).** `buildSurveyPackText` incorpora as interferências estruturadas de projetos focados (`electricalAndObstacles.interferences`: rodapé e interfaces de pontos elétricos) na seção `— Interferências —` e uniformiza a grafia minúscula `[opcional]` em todos os itens opcionais de `— Conferência de ofício —`.
+- **Persistência e recuperação da síntese executiva assistida pós-aprovação (`#4`).** O digest canônico de `buildTechnicalDiagnostics` normaliza a transição puramente administrativa `pending_approval` ↔ `apt` (sem mudança em medidas, envelopes, escopo ou revisão), impedindo que a assinatura formal invalide `session.aiDiagnostics`, além de recuperar retroativamente caches pré-aprovação já gravados em sessões `v2.1.18` enquanto invalida qualquer edição metrológica real.
+- **Marcador `OPTIONAL_RETAINED` em `cad-bim.txt` e dispensa coerente de `planta.dxf` (`#5`).** Etapas opcionais retidas por dispersão (como diagonais consultivas) exportam `OPTIONAL_RETAINED` em `cad-bim.txt` (reservando `RECOLLECT` às medidas obrigatórias/condicionais); quando a planta horizontal 2D está explicitamente dispensada na tipologia ativa (ex.: parede/painel sobreposto sem profundidade de cavidade), `isHorizontalFloorPlanDispensed` omite `planta.dxf` do pacote ZIP e desabilita a opção individual no seletor de exportação, mantendo `$DWGCODEPAGE` (`ANSI_1252`) explícito no DXF para escopos aplicáveis.
+- **Refino tipográfico e descrição fiel do vínculo de fotos no PDF (`#6`).** Ajustada a legenda da tabela `Medidas` (`O desvio (Δ) corresponde à medida coletada...`, eliminando colagem `Δé` na extração textual), protegido `<span class="nowrap">(coord.)</span>` contra quebra de linha em células estreitas e diferenciada na seção `Fotos` a presença de vistas gerais sem amarração individual versus fotos efetivamente vinculadas às etapas.
+- Android `arm64-v8a`, `versionCode 20119` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

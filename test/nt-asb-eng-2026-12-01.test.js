@@ -37,12 +37,24 @@ import {
   exportHumanReport,
   exportCadBimJson,
   exportCadBimText,
+  exportCutListText,
+  exportDxfR12,
   buildIllustratedReportHtml,
+  buildSurveyPackText,
+  isHorizontalFloorPlanDispensed,
 } from '../js/domain/export.js';
 import {
   buildTechnicalDiagnostics,
   buildAiDiagnosticsPromptPayload,
+  attachAiDiagnosticsToSession,
+  deterministicHashHex,
+  TECHNICAL_DIAGNOSTICS_RULE_VERSION,
 } from '../js/domain/technicalDiagnostics.js';
+import {
+  approveSessionForFabrication,
+  buildGeometricIntelligenceReport,
+} from '../js/domain/geometricIntelligence.js';
+import { CANONICAL_MEASUREMENT_RULE_VERSION } from '../js/domain/validationEngine.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RAW_FIXTURE = JSON.parse(
@@ -637,5 +649,283 @@ describe('NT-ASB-HOTFIX-2026-12-02 — Critérios de Aceite A1 a A6 na sessão s
       /\.metrological-annex-table th:nth-child\(6\),\s*\.metrological-annex-table td:nth-child\(6\)\s*\{[^}]*min-width:\s*118px;\s*white-space:\s*nowrap/
     );
     assert.match(html, /<td>D9 Pro \(laser\)<\/td>/);
+  });
+});
+
+describe('NT-ASB-ENG-2026-12-03 — Consistência Transversal do Pacote Aprovado (#1–#6)', () => {
+  const SAMPLE_TINY_PNG =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+  function buildApprovedPackageSession() {
+    let preSession = buildReferenceSessionWithDiagonals();
+    preSession = {
+      ...preSession,
+      settings: {
+        ...(preSession.settings || {}),
+        edgeBandMm: 0.4,
+        materialThicknessMm: 18,
+      },
+    };
+    const steps = projectSteps(preSession);
+    const preDiag = buildTechnicalDiagnostics(preSession, steps);
+    preSession = attachAiDiagnosticsToSession(preSession, preDiag, {
+      executiveSummary:
+        'Painel TV Suíte com envelope conservador de 2420 × 2617 mm e desaprumo de 26 mm tratado por tarugo regulável.',
+      fieldActionItems: ['Confirmar função dos pontos elétricos antes da usinagem final'],
+      fabricationGuidance: 'Adotar cota conservadora 2420 × 2617 mm e fita de borda 0,4 mm.',
+      limitationsNote: 'Diagonais opcionais retidas apenas para consulta.',
+      model: 'grok-4.7',
+    });
+    const approval = approveSessionForFabrication(preSession, {
+      responsible: 'Eng. Daniel',
+      justification:
+        'Levantamento executivo conferido; desaprumo e rodapé absorvidos no detalhamento.',
+    });
+    assert.equal(approval.ok, true);
+    return { preSession, approvedSession: approval.session, steps };
+  }
+
+  it('#1 — Propagação integral da aprovação técnica em cad-bim.json, relatorio.txt, conferencia e PDF (preservando 2420 × 2617 mm e invalidação ao editar)', () => {
+    const { approvedSession, steps } = buildApprovedPackageSession();
+    const cadJson = exportCadBimJson(approvedSession, steps);
+    const humanTxt = exportHumanReport(approvedSession, steps);
+    const packTxt = buildSurveyPackText(approvedSession, steps);
+    const html = buildIllustratedReportHtml(approvedSession, steps, {
+      includeFloorPlan: true,
+      includePhoto: true,
+      includeCutList: true,
+      includeInstallSheets: true,
+      signature: {
+        dataUrl: SAMPLE_TINY_PNG,
+        signerName: 'Cliente Obra 2304',
+      },
+    });
+
+    // Envelope conservador permanece intacto (2420 × 2617 mm)
+    assert.equal(
+      cadJson.geometric_intelligence.envelopes.conservativeDesign.suggestedWidthMm,
+      2420
+    );
+    assert.equal(
+      cadJson.geometric_intelligence.envelopes.conservativeDesign.suggestedHeightMm,
+      2617
+    );
+
+    // Flags sincronizadas em cad-bim.json
+    assert.equal(cadJson.technically_verified, true);
+    assert.equal(cadJson.fabrication_ready, true);
+    assert.equal(cadJson.validation.process.technicallyVerified, true);
+    assert.equal(cadJson.validation.process.fabricationReady, true);
+    assert.equal(cadJson.validation.process.document, 'frozen');
+    assert.equal(cadJson.validation.publication.verified, true);
+    assert.equal(cadJson.validation.publication.fabricationReady, true);
+    assert.deepEqual(cadJson.validation.publication.labels, [
+      'revisão técnica aprovada',
+      'aprovada para fabricação',
+    ]);
+    assert.equal(cadJson.geometric_intelligence.completeness.technicalReviewPendenciesCount, 0);
+
+    // relatorio.txt e conferencia-do-levantamento.txt sem "documento rascunho" nem "Isto não libera fabricação"
+    for (const txt of [humanTxt, packTxt]) {
+      assert.match(txt, /documento congelado \(revisão técnica aprovada\)/);
+      assert.doesNotMatch(txt, /documento rascunho/);
+      assert.doesNotMatch(txt, /Isto não libera fabricação/);
+    }
+    assert.match(humanTxt, /Publicação: revisão técnica aprovada · aprovada para fabricação/);
+    assert.match(humanTxt, /liberação formal para fabricação emitida nesta revisão/);
+
+    // PDF Confirmação do cliente sincronizado
+    assert.match(
+      html,
+      /Revisão técnica interna \(concluída\) e liberação para fabricação \(APROVADA PARA FABRICAÇÃO\)/
+    );
+    assert.doesNotMatch(html, /Revisão técnica interna \(pendente\)/);
+
+    // Invalidação automática ao alterar qualquer leitura
+    const p = activeSurveyProject(approvedSession);
+    const edited = recordTripleMeasure(
+      approvedSession,
+      projectMeasureId(p, 'width_1'),
+      2428,
+      2428,
+      2428
+    ).session;
+    const editedJson = exportCadBimJson(edited, steps);
+    assert.equal(editedJson.technically_verified, false);
+    assert.equal(editedJson.validation.process.technicallyVerified, false);
+    assert.equal(editedJson.validation.process.document, 'draft');
+    assert.equal(editedJson.geometric_intelligence.completeness.technicalReviewPendenciesCount, 1);
+    assert.equal(editedJson.technical_diagnostics.ai_synthesis, null);
+  });
+
+  it('#2 — Preservação de sub-milímetro (0,4 mm) na lista de corte textual e no PDF', () => {
+    const { approvedSession, steps } = buildApprovedPackageSession();
+    const cutTxt = exportCutListText(approvedSession);
+    const humanTxt = exportHumanReport(approvedSession, steps);
+
+    assert.match(humanTxt, /fita de borda: 0,4 mm/i);
+    assert.match(cutTxt, /Fita de borda \(ref\.\): 0,4 mm/);
+    assert.doesNotMatch(cutTxt, /Fita de borda \(ref\.\): 0 mm/);
+    assert.match(cutTxt, /Espessura de chapa: 18 mm/);
+  });
+
+  it('#3 — Interferências estruturadas presentes e etiqueta [opcional] uniforme em conferencia-do-levantamento.txt', () => {
+    const { approvedSession, steps } = buildApprovedPackageSession();
+    const cadJson = exportCadBimJson(approvedSession, steps);
+    const packTxt = buildSurveyPackText(approvedSession, steps);
+
+    const jsonInterferences =
+      cadJson.geometric_intelligence.electricalAndObstacles.interferences || [];
+    assert.equal(jsonInterferences.length, 3);
+    assert.doesNotMatch(packTxt, /\(nenhuma interferência registrada\)/);
+    for (const inter of jsonInterferences) {
+      assert.ok(
+        packTxt.includes(inter.descriptionPtBr),
+        `Esperava interferência "${inter.descriptionPtBr}" em conferencia-do-levantamento.txt`
+      );
+    }
+
+    const tradeBlock = packTxt
+      .split('— Conferência de ofício —')[1]
+      ?.split('— Interferências —')[0];
+    assert.ok(tradeBlock);
+    assert.match(tradeBlock, /- \[opcional\]/);
+    assert.doesNotMatch(tradeBlock, /\[Opcional\]/);
+  });
+
+  it('#4 — Síntese executiva assistida (ai_synthesis) preservada após aprovação formal e recuperada de hash legado v2.1.18', () => {
+    const { preSession, approvedSession, steps } = buildApprovedPackageSession();
+    const cadJson = exportCadBimJson(approvedSession, steps);
+    const html = buildIllustratedReportHtml(approvedSession, steps, {
+      includeFloorPlan: true,
+      includePhoto: false,
+    });
+
+    assert.ok(cadJson.technical_diagnostics.ai_synthesis);
+    assert.equal(
+      cadJson.technical_diagnostics.ai_synthesis.inputHash,
+      cadJson.technical_diagnostics.input_hash
+    );
+    assert.match(
+      cadJson.technical_diagnostics.ai_synthesis.executiveSummary,
+      /envelope conservador de 2420 × 2617 mm/
+    );
+    assert.match(html, /<h3>Síntese executiva assistida<\/h3>/);
+    assert.match(html, /Adotar cota conservadora 2420 × 2617 mm e fita de borda 0,4 mm\./);
+
+    // Simula sessão salva em v2.1.18 cujo inputHash de aiDiagnostics foi gerado com o payload pré-aprovação legado
+    const preGeo = buildGeometricIntelligenceReport(preSession, steps);
+    const preResolved = resolveAllCanonicalMeasurements(preSession, steps);
+    const preDiagCurrent = buildTechnicalDiagnostics(preSession, steps);
+    const legacyPreHash = deterministicHashHex(
+      JSON.stringify({
+        ruleVersion: TECHNICAL_DIAGNOSTICS_RULE_VERSION,
+        interpVersion: CANONICAL_MEASUREMENT_RULE_VERSION,
+        surveyRevision: preSession.surveyRevision ?? 1,
+        surveyType: preSession.surveyType || null,
+        projectId: activeSurveyProject(preSession)?.id || 'whole',
+        completeness: preGeo.completeness,
+        readinessStatus: preGeo.readiness.status,
+        envelopes: preGeo.envelopes,
+        measures: preResolved.map((m) => [
+          m.measurementId,
+          m.observations,
+          m.representative,
+          m.statuses,
+          m.conformityReference.nominalMm,
+        ]),
+        findings: preDiagCurrent.findings.map((f) => ({
+          id: f.finding_id,
+          sev: f.severity,
+          desc: f.description,
+          action: f.recommended_action,
+          src: f.source_measurements,
+        })),
+      })
+    );
+    const approvedWithLegacyCache = {
+      ...approvedSession,
+      aiDiagnostics: {
+        ...approvedSession.aiDiagnostics,
+        inputHash: legacyPreHash,
+      },
+    };
+    const recoveredJson = exportCadBimJson(approvedWithLegacyCache, steps);
+    assert.ok(
+      recoveredJson.technical_diagnostics.ai_synthesis,
+      'Deve recuperar ai_synthesis de sessão aprovada cujo hash veio do formato pré-aprovação v2.1.18'
+    );
+    assert.equal(
+      recoveredJson.technical_diagnostics.ai_synthesis.inputHash,
+      recoveredJson.technical_diagnostics.input_hash
+    );
+  });
+
+  it('#5 — Sufixo OPTIONAL_RETAINED em cad-bim.txt para diagonais opcionais e dispensa coerente de planta.dxf em escopo sobreposto', () => {
+    const { approvedSession, steps } = buildApprovedPackageSession();
+    const cadTxt = exportCadBimText(approvedSession, steps);
+
+    assert.match(cadTxt, /diagonal_a[^\n]*OPTIONAL_RETAINED/);
+    assert.match(cadTxt, /diagonal_b[^\n]*OPTIONAL_RETAINED/);
+    assert.doesNotMatch(cadTxt, /diagonal_a[^\n]*RECOLLECT/);
+    assert.doesNotMatch(cadTxt, /diagonal_b[^\n]*RECOLLECT/);
+
+    // Em escopo sobreposto sem profundidade de cavidade, a planta horizontal 2D é dispensada
+    assert.equal(isHorizontalFloorPlanDispensed(approvedSession), true);
+
+    // Quando exportDxfR12 é invocado diretamente em escopos aplicáveis, declara codepage explícito
+    const dxf = exportDxfR12(approvedSession, steps);
+    assert.match(dxf, /\$DWGCODEPAGE\n3\nANSI_1252/);
+  });
+
+  it('#6 — Tipografia PDF "(Δ) corresponde", "<span class=\\"nowrap\\">(coord.)</span>" e descrição honesta de fotos sem amarração vs vinculadas', () => {
+    const { approvedSession, steps } = buildApprovedPackageSession();
+    // Garante que apenas foto ampla sem stepId está presente (como na sessão real)
+    const unboundSession = {
+      ...approvedSession,
+      clarifiedPhotos: [],
+      widePhotos: [
+        {
+          id: 'ph_wide_1',
+          dataUrl: SAMPLE_TINY_PNG,
+          fileName: 'vista_geral.png',
+          addedAt: '2026-11-30T08:50:00.000Z',
+        },
+      ],
+    };
+    const htmlUnbound = buildIllustratedReportHtml(unboundSession, steps, {
+      includeFloorPlan: true,
+      includePhoto: true,
+    });
+
+    assert.match(
+      htmlUnbound,
+      /O desvio \(Δ\) corresponde à medida coletada menos a cota de projeto/
+    );
+    assert.doesNotMatch(htmlUnbound, /Δ\s*é a medida coletada/);
+    assert.match(htmlUnbound, /510 mm <span class="nowrap">\(coord\.\)<\/span>/);
+    assert.doesNotMatch(htmlUnbound, /\(coord\)\./);
+    assert.match(
+      htmlUnbound,
+      /Evidências visuais deduplicadas de vista geral do escopo \(sem vínculo individual por etapa\)/
+    );
+    assert.doesNotMatch(htmlUnbound, /Evidências visuais deduplicadas e vinculadas às etapas/);
+
+    // Quando a foto está vinculada a uma etapa específica, declara vínculo às etapas
+    const p = activeSurveyProject(approvedSession);
+    const boundSession = {
+      ...unboundSession,
+      widePhotos: [
+        {
+          ...unboundSession.widePhotos[0],
+          stepId: projectMeasureId(p, 'width_1'),
+        },
+      ],
+    };
+    const htmlBound = buildIllustratedReportHtml(boundSession, steps, {
+      includeFloorPlan: true,
+      includePhoto: true,
+    });
+    assert.match(htmlBound, /Evidências visuais deduplicadas e vinculadas às etapas/);
   });
 });
