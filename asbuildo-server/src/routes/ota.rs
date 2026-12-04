@@ -262,11 +262,7 @@ pub async fn get_apk_info(
     let (_file, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
-        &[
-            "apk-info.json",
-            "asbuildo-arm64.manifest.json",
-            "output-metadata.json",
-        ],
+        &["apk-info.json", "asbuildo-arm64.manifest.json"],
         "/apk",
     )
     .await?;
@@ -299,11 +295,7 @@ pub async fn download_apk(
     let (file, verified) = resolve_verified_artifact(
         &dirs,
         &["asbuildo-arm64.apk", "asbuildo.apk", "app-release.apk"],
-        &[
-            "apk-info.json",
-            "asbuildo-arm64.manifest.json",
-            "output-metadata.json",
-        ],
+        &["apk-info.json", "asbuildo-arm64.manifest.json"],
         "/apk",
     )
     .await?;

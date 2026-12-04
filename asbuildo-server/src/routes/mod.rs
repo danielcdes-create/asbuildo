@@ -7,11 +7,12 @@ use crate::{
     config::{read_tuya_recon_credentials, AppConfig},
     error::AppError,
     security::{
-        apply_security_headers, generate_session_token, is_allowed_general_peer, is_https_request,
-        is_loopback_http_host, is_loopback_ip, is_same_origin_request,
-        is_trusted_tailscale_user_request, session_cookie_value, AiConcurrencyGate, RateLimiter,
-        AI_BODY_MAX_BYTES, AI_BODY_TIMEOUT_MS, AI_MAX_CONCURRENT_DEFAULT, AI_RATE_LIMIT_DEFAULT,
-        AI_RATE_WINDOW_SECS, AI_UPSTREAM_TIMEOUT_MS,
+        apply_security_headers, generate_session_token, is_allowed_general_peer,
+        is_allowed_http_host, is_https_request, is_loopback_http_host, is_loopback_ip,
+        is_same_origin_method_request, is_trusted_tailscale_user_request_with_policy,
+        session_cookie_value, AiConcurrencyGate, RateLimiter, AI_BODY_MAX_BYTES,
+        AI_BODY_TIMEOUT_MS, AI_MAX_CONCURRENT_DEFAULT, AI_RATE_LIMIT_DEFAULT, AI_RATE_WINDOW_SECS,
+        AI_UPSTREAM_TIMEOUT_MS,
     },
     services::{photo_jobs::MeasurementPhotoJobs, xai::XaiClient},
     store::SyncBackend,
@@ -241,7 +242,16 @@ async fn security_gate_middleware(
         attach_headers(&mut res);
         return res;
     }
-    if !is_same_origin_request(req.headers()) {
+    let host_header = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok());
+    if !is_allowed_http_host(host_header, state.config.sync_lan_mode, &state.config.host) {
+        let mut res = AppError::forbidden("Host não permitido.").into_response();
+        attach_headers(&mut res);
+        return res;
+    }
+    if !is_same_origin_method_request(req.method(), req.headers()) {
         let mut res = AppError::forbidden("Origem não permitida.").into_response();
         attach_headers(&mut res);
         return res;
@@ -310,7 +320,12 @@ async fn handle_health(
     let peer_ip = extract_peer_ip(&req);
     let sync_auth_required = state.config.sync_enabled
         && !state.config.lan_mode
-        && !is_trusted_tailscale_user_request(peer_ip, req.headers());
+        && !is_trusted_tailscale_user_request_with_policy(
+            peer_ip,
+            req.headers(),
+            state.config.tailscale_host.as_deref(),
+            &state.config.tailscale_allowed_users,
+        );
     let payload = build_health_payload(APP_VERSION, Some(sync_auth_required));
     let bytes = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
     let disk_fallback = state.config.mongo_uri.is_some() && store_kind == "disk";

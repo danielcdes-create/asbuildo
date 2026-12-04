@@ -47,6 +47,8 @@ fn test_config(sync_dir: PathBuf, sync_token: &str, lan_mode: bool) -> AppConfig
         sync_dir,
         apk_dir: None,
         tailscale_serve: false,
+        tailscale_host: None,
+        tailscale_allowed_users: Vec::new(),
         mongo_uri: None,
         mongo_direct_uri: None,
         mongo_db: "asbuildo_test".to_string(),
@@ -1504,5 +1506,236 @@ async fn aud15_aud16_aud18_aud24_jobs_recovery_bounded_reads_catalog_and_disk_he
     assert!(
         reads_delta <= 12,
         "AUD-24: expected O(1) file reads independent of 160 historical jobs, got {reads_delta}"
+    );
+}
+
+#[tokio::test]
+async fn audit_2026_12_04_commit1_dns_rebinding_tailscale_ratelimit_and_ota_sha() {
+    // 1. AUDIT-03: DNS Rebinding Host header must be rejected with 403 even when Origin == Host and lan_mode=true
+    let dir = tempdir().unwrap();
+    let token = "0123456789abcdef0123456789abcdef";
+    let cfg = test_config(dir.path().to_path_buf(), token, true);
+    let ota_dir = dir.path().join("ota");
+    std::fs::create_dir_all(&ota_dir).unwrap();
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("sess_valid_fixed_token".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            rate_limit: 4,
+            ota_dir: Some(ota_dir.clone()),
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state);
+
+    let rebind_res = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/session")
+                .header(header::HOST, "evil-rebind.attacker.example:5173")
+                .header(header::ORIGIN, "http://evil-rebind.attacker.example:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        rebind_res.status(),
+        StatusCode::FORBIDDEN,
+        "AUDIT-03: DNS rebinding Host must be rejected with 403"
+    );
+
+    // AUDIT-03: Cross-site POST with Sec-Fetch-Mode: navigate must be rejected with 403
+    let cross_post_nav = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/ai/analyze")
+                .header(header::HOST, "127.0.0.1:5173")
+                .header("sec-fetch-site", "cross-site")
+                .header("sec-fetch-mode", "navigate")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from("{}"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        cross_post_nav.status(),
+        StatusCode::FORBIDDEN,
+        "AUDIT-03: Cross-site POST navigate must be rejected with 403"
+    );
+
+    // Private LAN literal IP Host is allowed when lan_mode=true
+    let mut lan_req = Request::builder()
+        .method(Method::GET)
+        .uri("/api/health")
+        .header(header::HOST, "192.168.1.50:5173")
+        .header(header::ORIGIN, "http://192.168.1.50:5173")
+        .body(Body::empty())
+        .unwrap();
+    lan_req
+        .extensions_mut()
+        .insert(TestPeerIp(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 20))));
+    let lan_ok = app.clone().oneshot(lan_req).await.unwrap();
+    assert_eq!(lan_ok.status(), StatusCode::OK);
+
+    // 2. AUDIT-04: Malformed Tailscale Host and external X-Forwarded-For must be rejected
+    let dir2 = tempdir().unwrap();
+    let cfg2 = test_config(dir2.path().to_path_buf(), token, false);
+    let state2 = AppState::new(
+        cfg2,
+        AppStateOptions {
+            session_token: Some("sess_valid_ts".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir2.path()))),
+            rate_limit: 5,
+            ..AppStateOptions::default()
+        },
+    );
+    let app2 = build_router(state2);
+
+    for bad_ts_host in [".ts.net", "..ts.net", "singlelabel.ts.net"] {
+        let res = app2
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/status")
+                    .header(header::HOST, bad_ts_host)
+                    .header("tailscale-user-login", "daniel@example.com")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(
+                res.status(),
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+            ),
+            "AUDIT-04: malformed Tailscale host {bad_ts_host} must not authenticate"
+        );
+    }
+
+    let xff_spoof = app2
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/sync/status")
+                .header(header::HOST, "vps.tailnet.ts.net")
+                .header("tailscale-user-login", "daniel@example.com")
+                .header("x-forwarded-for", "203.0.113.42")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        xff_spoof.status(),
+        StatusCode::UNAUTHORIZED,
+        "AUDIT-04: external X-Forwarded-For must prevent Tailscale implicit auth"
+    );
+
+    // 3. AUDIT-11: Multi-cookie nonce prefix must NOT bypass RateLimiter
+    let mut saw_429 = false;
+    for i in 0..8 {
+        let cookie_val = format!(
+            "{SESSION_COOKIE_NAME}=nonce_{i}; {SESSION_COOKIE_NAME}=sess_valid_fixed_token"
+        );
+        let r = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/ai/status")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, cookie_val)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        if r.status() == StatusCode::TOO_MANY_REQUESTS {
+            saw_429 = true;
+            break;
+        }
+    }
+    assert!(
+        saw_429,
+        "AUDIT-11: multi-cookie nonce prefix must not bypass RateLimiter"
+    );
+
+    // AUDIT-11: Repeated 401 sync auth failures must be rate-limited (429)
+    let mut saw_sync_429 = false;
+    for _ in 0..40 {
+        let r = app2
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/sync/library")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header("x-asbuildo-sync-token", "wrong-token-value-123456")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        if r.status() == StatusCode::TOO_MANY_REQUESTS {
+            saw_sync_429 = true;
+            break;
+        }
+    }
+    assert!(
+        saw_sync_429,
+        "AUDIT-11: brute-force 401 on /api/sync/* must hit 429 rate limit"
+    );
+
+    // 4. AUDIT-18: Public domains starting with fc/fd allowed; IPv6 shorthand loopback blocked; OTA without sha256 rejected
+    assert!(!asbuildo_core::ai::is_private_or_local_hostname(
+        "fcloud.example.com"
+    ));
+    assert!(!asbuildo_core::ai::is_private_or_local_hostname(
+        "fdroid.org"
+    ));
+    assert!(asbuildo_core::ai::is_private_or_local_hostname("0::1"));
+    assert!(asbuildo_core::ai::is_private_or_local_hostname("fd00::1"));
+
+    std::fs::write(
+        ota_dir.join("asbuildo-arm64.apk"),
+        b"PK\x03\x04unsigned-ota",
+    )
+    .unwrap();
+    std::fs::write(
+        ota_dir.join("apk-info.json"),
+        json!({
+            "version_code": 20200,
+            "version_name": "2.2.0",
+            "size_bytes": 17
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let ota_no_sha = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/apk/info")
+                .header(header::HOST, "127.0.0.1:5173")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ota_no_sha.status(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "AUDIT-18: OTA manifest missing sha256 must be rejected with 503"
     );
 }

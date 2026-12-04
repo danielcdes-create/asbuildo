@@ -1,7 +1,7 @@
 use crate::{
     error::AppError,
     routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
-    security::{resolve_sync_authorization, SyncAuthMode, AI_BODY_TIMEOUT_MS},
+    security::{resolve_sync_authorization_with_policy, SyncAuthMode, AI_BODY_TIMEOUT_MS},
     store::{PutSessionOpts, SyncBackend, SYNC_BODY_MAX_BYTES, SYNC_BODY_MAX_BYTES_MEDIA},
 };
 use asbuildo_core::{
@@ -33,6 +33,20 @@ impl SyncQuery {
     }
 }
 
+fn enforce_sync_unauth_rate_limit(
+    state: &AppState,
+    peer_ip: std::net::IpAddr,
+) -> Result<(), AppError> {
+    let key = format!("sync_unauth:{peer_ip}");
+    if let Err(retry_secs) = state.rate_limiter.check(&key, false) {
+        return Err(AppError::rate_limited(
+            retry_secs,
+            "Muitas tentativas de autenticação de sync. Aguarde e tente novamente.",
+        ));
+    }
+    Ok(())
+}
+
 fn require_sync_store_and_auth<'a>(
     state: &'a AppState,
     peer_ip: std::net::IpAddr,
@@ -48,13 +62,16 @@ fn require_sync_store_and_auth<'a>(
             "Sync desligado. Defina ASBUILDO_SYNC_TOKEN (≥ 16 caracteres) no .env.",
         ));
     };
-    let Some(mode) = resolve_sync_authorization(
+    let Some(mode) = resolve_sync_authorization_with_policy(
         peer_ip,
         headers,
         &state.config.sync_token,
         state.config.lan_mode,
         &state.session_token,
+        state.config.tailscale_host.as_deref(),
+        &state.config.tailscale_allowed_users,
     ) else {
+        enforce_sync_unauth_rate_limit(state, peer_ip)?;
         return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
     };
     Ok((store, mode))
@@ -81,13 +98,16 @@ pub async fn get_sync_status(
         ));
     }
 
-    let Some(mode) = resolve_sync_authorization(
+    let Some(mode) = resolve_sync_authorization_with_policy(
         peer_ip,
         headers,
         &state.config.sync_token,
         state.config.lan_mode,
         &state.session_token,
+        state.config.tailscale_host.as_deref(),
+        &state.config.tailscale_allowed_users,
     ) else {
+        enforce_sync_unauth_rate_limit(&state, peer_ip)?;
         return Err(AppError::unauthorized("Token de sync ausente ou inválido."));
     };
 
@@ -372,13 +392,16 @@ pub async fn get_sync_tuya_credentials(
     }
     let peer_ip = extract_peer_ip(&req);
     let headers = req.headers();
-    let Some(mode) = resolve_sync_authorization(
+    let Some(mode) = resolve_sync_authorization_with_policy(
         peer_ip,
         headers,
         &state.config.sync_token,
         false, // nunca autoriza por cookie de LAN aberta; exige Tailscale Serve autenticado ou Token de Sync
         &state.session_token,
+        state.config.tailscale_host.as_deref(),
+        &state.config.tailscale_allowed_users,
     ) else {
+        enforce_sync_unauth_rate_limit(&state, peer_ip)?;
         return Err(AppError::unauthorized(
             "Token de sync ou identidade Tailscale ausente.",
         ));

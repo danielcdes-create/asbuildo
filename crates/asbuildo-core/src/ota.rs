@@ -165,13 +165,16 @@ pub fn verify_binary_digest_against_manifest(
     if actual_size == 0 {
         return Err("Binário OTA está vazio.".to_string());
     }
+    if manifest.sha256.len() != 64 || !manifest.sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Manifesto OTA sem checksum SHA-256 obrigatório.".to_string());
+    }
     if manifest.size_bytes > 0 && manifest.size_bytes != actual_size {
         return Err(format!(
             "Divergência de tamanho OTA: manifesto declara {} bytes, arquivo tem {} bytes.",
             manifest.size_bytes, actual_size
         ));
     }
-    if !manifest.sha256.is_empty() && manifest.sha256 != actual_sha {
+    if manifest.sha256 != actual_sha {
         return Err(
             "Divergência criptográfica SHA-256 entre o binário e o manifesto OTA.".to_string(),
         );

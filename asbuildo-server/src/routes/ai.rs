@@ -2,8 +2,9 @@ use crate::{
     error::AppError,
     routes::{extract_peer_ip, no_store_json, read_json_body, AppState},
     security::{
-        is_allowed_general_peer, is_loopback_http_host, is_trusted_tailscale_user_request,
-        session_cookie_ok, sync_token_from_headers, sync_token_matches,
+        is_allowed_general_peer, is_loopback_http_host,
+        is_trusted_tailscale_user_request_with_policy, session_cookie_ok, sync_token_from_headers,
+        sync_token_matches,
     },
     services::xai::XaiError,
 };
@@ -46,7 +47,12 @@ pub fn enforce_ai_or_session_network_gate(
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     if !state.config.lan_mode
         && !is_loopback_http_host(host)
-        && !is_trusted_tailscale_user_request(peer_ip, headers)
+        && !is_trusted_tailscale_user_request_with_policy(
+            peer_ip,
+            headers,
+            state.config.tailscale_host.as_deref(),
+            &state.config.tailscale_allowed_users,
+        )
         && !sync_token_matches(&sync_token_from_headers(headers), &state.config.sync_token)
     {
         return Err(AppError::forbidden(
@@ -68,7 +74,13 @@ fn enforce_ai_session_and_rate_limit(
             "Sessão local ausente ou expirada. Reabra o Asbuildo.",
         ));
     }
-    let subject = crate::security::rate_limit_subject_key(peer_ip, headers);
+    let subject = crate::security::rate_limit_subject_key_verified(
+        peer_ip,
+        headers,
+        &state.session_token,
+        state.config.tailscale_host.as_deref(),
+        &state.config.tailscale_allowed_users,
+    );
     let bucket_key = format!("{subject}:{}", if is_job_poll { "poll" } else { "main" });
     if let Err(retry_secs) = state.rate_limiter.check(&bucket_key, is_job_poll) {
         return Err(AppError::rate_limited(
