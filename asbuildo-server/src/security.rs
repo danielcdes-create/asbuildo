@@ -260,10 +260,7 @@ pub fn is_trusted_tailscale_user_request_with_policy(
     else {
         return false;
     };
-    if !allowed_users.is_empty() && !allowed_users.iter().any(|u| u.eq_ignore_ascii_case(login)) {
-        return false;
-    }
-    true
+    allowed_users.is_empty() || allowed_users.iter().any(|u| u.eq_ignore_ascii_case(login))
 }
 
 pub fn is_trusted_tailscale_user_request(peer_ip: IpAddr, headers: &HeaderMap) -> bool {
