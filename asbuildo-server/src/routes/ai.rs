@@ -433,15 +433,19 @@ pub async fn create_measurement_photo_job(
     enforce_ai_session_and_rate_limit(&state, peer_ip, &headers, false)?;
     require_json_content_type_prefix(&headers)?;
 
-    let body = read_json_body(
-        req.into_body(),
-        &headers,
-        crate::routes::sync::ASSET_UPLOAD_MAX_BYTES,
-        Duration::from_millis(state.body_timeout_ms),
-    )
-    .await?;
-
-    let mut job = state.photo_jobs.create(&body, &state.config.xai).await?;
+    let (body, mut job) = {
+        let _upload_permit = state.media_upload_gate.lock().await;
+        let body = read_json_body(
+            req.into_body(),
+            &headers,
+            crate::routes::sync::ASSET_UPLOAD_MAX_BYTES,
+            Duration::from_millis(state.body_timeout_ms),
+        )
+        .await?;
+        let job = state.photo_jobs.create(&body, &state.config.xai).await?;
+        (body, job)
+    };
+    let _ = body;
     if let Some(obj) = job.as_object_mut() {
         obj.insert("ok".into(), json!(true));
     }

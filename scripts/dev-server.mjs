@@ -810,11 +810,16 @@ async function handleApi(req, res, opts = {}) {
           sendJson(res, 415, { ok: false, error: 'Use application/json.' });
           return;
         }
-        const body = await readJsonBody(req, {
-          maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
-          timeoutMs: AI_BODY_TIMEOUT_MS,
+        const gate =
+          typeof opts.withMediaUploadGate === 'function' ? opts.withMediaUploadGate : (fn) => fn();
+        const created = await gate(async () => {
+          const body = await readJsonBody(req, {
+            maxBytes: Math.ceil((16 * 1024 * 1024) / 3) * 4 + 16384,
+            timeoutMs: AI_BODY_TIMEOUT_MS,
+          });
+          return measurementPhotoJobs.create(body, clientOpts);
         });
-        sendJson(res, 202, { ok: true, ...(await measurementPhotoJobs.create(body, clientOpts)) });
+        sendJson(res, 202, { ok: true, ...created });
         return;
       }
       const match = url.match(/^\/api\/ai\/measurement-photo-jobs\/([^/]+)(\/result)?$/);
@@ -922,8 +927,12 @@ async function handleApi(req, res, opts = {}) {
 
   let body;
   try {
+    const routeMaxBytes =
+      url === '/api/ai/diagnostics'
+        ? Math.min(Number(opts.bodyMaxBytes) || 256 * 1024, 256 * 1024)
+        : opts.bodyMaxBytes;
     body = await readJsonBody(req, {
-      maxBytes: opts.bodyMaxBytes,
+      maxBytes: routeMaxBytes,
       timeoutMs: opts.bodyTimeoutMs,
     });
   } catch (error) {
@@ -1814,7 +1823,7 @@ export function createAsbuildoServer(opts = {}) {
         }
         if (isAiPost) activeAiRequests += 1;
         try {
-          await handleApi(req, res, { ...opts, measurementPhotoJobs });
+          await handleApi(req, res, { ...opts, measurementPhotoJobs, withMediaUploadGate });
         } finally {
           if (isAiPost) activeAiRequests = Math.max(0, activeAiRequests - 1);
         }

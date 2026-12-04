@@ -130,9 +130,23 @@ struct ActiveJobIndexEntry {
     request_id: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadyJobIndexEntry {
+    session_id: String,
+    request_id: String,
+    updated_at_epoch: i64,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ActiveJobsIndexFile {
+    #[serde(default)]
     entries: Vec<ActiveJobIndexEntry>,
+    #[serde(default)]
+    has_ready_index: bool,
+    #[serde(default)]
+    ready: Vec<ReadyJobIndexEntry>,
 }
 
 #[derive(Default)]
@@ -280,8 +294,21 @@ impl MeasurementPhotoJobs {
                 request_id: rid.clone(),
             })
             .collect();
-        let serialized = serde_json::to_vec(&ActiveJobsIndexFile { entries })
-            .map_err(|_| AppError::service_unavailable("Falha ao serializar índice de jobs."))?;
+        let ready: Vec<ReadyJobIndexEntry> = idx
+            .ready_deadlines
+            .iter()
+            .map(|((sid, rid), &ts)| ReadyJobIndexEntry {
+                session_id: sid.clone(),
+                request_id: rid.clone(),
+                updated_at_epoch: ts,
+            })
+            .collect();
+        let serialized = serde_json::to_vec(&ActiveJobsIndexFile {
+            entries,
+            has_ready_index: true,
+            ready,
+        })
+        .map_err(|_| AppError::service_unavailable("Falha ao serializar índice de jobs."))?;
         let file = self.active_index_path();
         let temp = self
             .inner
@@ -295,28 +322,32 @@ impl MeasurementPhotoJobs {
     async fn sync_job_index(&self, idx: &mut JobsIndexState, job: &JobRecord) {
         let pkey = (job.session_id.clone(), job.photo_id.clone());
         let rkey = (job.session_id.clone(), job.request_id.clone());
-        let mut active_changed = false;
+        let mut index_changed = false;
         if matches!(job.state.as_str(), "queued" | "sending") {
             if idx.active_by_photo.get(&pkey) != Some(&job.request_id) {
                 idx.active_by_photo.insert(pkey, job.request_id.clone());
-                active_changed = true;
+                index_changed = true;
             }
-            idx.ready_deadlines.remove(&rkey);
+            if idx.ready_deadlines.remove(&rkey).is_some() {
+                index_changed = true;
+            }
         } else {
             if idx.active_by_photo.get(&pkey) == Some(&job.request_id) {
                 idx.active_by_photo.remove(&pkey);
-                active_changed = true;
+                index_changed = true;
             }
             if job.state == "ready" {
                 let ts = DateTime::parse_from_rfc3339(&job.updated_at)
                     .map(|dt| dt.timestamp())
                     .unwrap_or_else(|_| Utc::now().timestamp());
-                idx.ready_deadlines.insert(rkey, ts);
-            } else {
-                idx.ready_deadlines.remove(&rkey);
+                if idx.ready_deadlines.insert(rkey, ts) != Some(ts) {
+                    index_changed = true;
+                }
+            } else if idx.ready_deadlines.remove(&rkey).is_some() {
+                index_changed = true;
             }
         }
-        if active_changed {
+        if index_changed {
             let _ = self.persist_active_index(idx).await;
         }
     }
@@ -330,14 +361,97 @@ impl MeasurementPhotoJobs {
         match self.tracked_fs_read(&self.active_index_path()).await {
             Ok(bytes) => {
                 if let Ok(parsed) = serde_json::from_slice::<ActiveJobsIndexFile>(&bytes) {
+                    let mut dirty = false;
                     for e in parsed.entries {
-                        if is_safe_session_id(&e.session_id)
-                            && is_photo_id(&e.photo_id)
-                            && is_photo_id(&e.request_id)
+                        if !is_safe_session_id(&e.session_id)
+                            || !is_photo_id(&e.photo_id)
+                            || !is_photo_id(&e.request_id)
                         {
-                            idx.active_by_photo
-                                .insert((e.session_id, e.photo_id), e.request_id);
+                            dirty = true;
+                            continue;
                         }
+                        if let Ok(Some(mut j)) =
+                            self.read_record(idx, &e.session_id, &e.request_id).await
+                        {
+                            let job_key = format!("{}:{}", j.session_id, j.request_id);
+                            if j.state == "sending" && !self.is_running(&job_key) {
+                                j.state = "outcome_unknown".to_string();
+                                j.updated_at = now_rfc3339_millis_z();
+                                let _ = self.write_record_raw(&j).await;
+                                let _ = self
+                                    .remove_rasters(&j.session_id, &j.request_id, &["source"])
+                                    .await;
+                                dirty = true;
+                            } else if j.state == "queued" {
+                                idx.active_by_photo
+                                    .insert((e.session_id, e.photo_id), e.request_id);
+                            } else {
+                                dirty = true;
+                                if j.state == "ready" {
+                                    let ts = DateTime::parse_from_rfc3339(&j.updated_at)
+                                        .map(|dt| dt.timestamp())
+                                        .unwrap_or_else(|_| Utc::now().timestamp());
+                                    idx.ready_deadlines.insert((j.session_id, j.request_id), ts);
+                                }
+                            }
+                        } else {
+                            dirty = true;
+                        }
+                    }
+
+                    if parsed.has_ready_index {
+                        for r in parsed.ready {
+                            if is_safe_session_id(&r.session_id) && is_photo_id(&r.request_id) {
+                                idx.ready_deadlines
+                                    .insert((r.session_id, r.request_id), r.updated_at_epoch);
+                            } else {
+                                dirty = true;
+                            }
+                        }
+                    } else {
+                        // Legacy v1 active-jobs.json without `hasReadyIndex`: discover live `.result` rasters once
+                        dirty = true;
+                        let mut scan_dirs = vec![self.inner.root_dir.clone()];
+                        if let Ok(mut sroot) =
+                            tokio::fs::read_dir(self.inner.root_dir.join("sessions")).await
+                        {
+                            while let Ok(Some(entry)) = sroot.next_entry().await {
+                                if entry.file_type().await.is_ok_and(|t| t.is_dir()) {
+                                    scan_dirs.push(entry.path());
+                                }
+                            }
+                        }
+                        for dir_path in scan_dirs {
+                            let Ok(mut rd) = tokio::fs::read_dir(&dir_path).await else {
+                                continue;
+                            };
+                            while let Ok(Some(entry)) = rd.next_entry().await {
+                                let fname = entry.file_name().to_string_lossy().to_string();
+                                if !fname.ends_with(".result") {
+                                    continue;
+                                }
+                                let json_path = entry.path().with_extension("json");
+                                let Ok(jbytes) = self.tracked_fs_read(&json_path).await else {
+                                    continue;
+                                };
+                                let Ok(j) = serde_json::from_slice::<JobRecord>(&jbytes) else {
+                                    continue;
+                                };
+                                if j.state == "ready"
+                                    && is_safe_session_id(&j.session_id)
+                                    && is_photo_id(&j.request_id)
+                                {
+                                    let ts = DateTime::parse_from_rfc3339(&j.updated_at)
+                                        .map(|dt| dt.timestamp())
+                                        .unwrap_or_else(|_| Utc::now().timestamp());
+                                    idx.ready_deadlines.insert((j.session_id, j.request_id), ts);
+                                }
+                            }
+                        }
+                    }
+
+                    if dirty {
+                        let _ = self.persist_active_index(idx).await;
                     }
                     return Ok(());
                 }
@@ -613,6 +727,11 @@ impl MeasurementPhotoJobs {
         self.inner.runtime.lock().unwrap().running.len()
     }
 
+    fn running_plus_queued_count(&self) -> usize {
+        let rt = self.inner.runtime.lock().unwrap();
+        rt.running.len() + rt.queued_map.len()
+    }
+
     fn maybe_spawn(&self, job: JobRecord, cfg: XaiConfig) {
         let key = format!("{}:{}", job.session_id, job.request_id);
         {
@@ -753,18 +872,26 @@ impl MeasurementPhotoJobs {
                 }
                 if let Ok(sdir) = self.session_dir(&job.session_id) {
                     let _ = tokio::fs::create_dir_all(&sdir).await;
-                }
-                if let Ok(res_path) = self.job_path(&job.session_id, &job.request_id, "result") {
-                    if tokio::fs::write(&res_path, &bytes).await.is_ok() {
-                        job.state = "ready".to_string();
-                        job.result_mime = Some(result_mime);
-                        job.model_requested = Some(model_req);
-                        job.model_returned = model_ret;
-                        job.updated_at = now_rfc3339_millis_z();
-                        let _ = self.write_record(&mut idx, &job).await;
-                        let _ = self
-                            .remove_rasters(&job.session_id, &job.request_id, &["source"])
-                            .await;
+                    if let Ok(res_path) = self.job_path(&job.session_id, &job.request_id, "result")
+                    {
+                        let rid_stem = safe_request_file_stem(&job.request_id);
+                        let tmp_res =
+                            sdir.join(format!("{rid_stem}.result.{}.tmp", Uuid::new_v4()));
+                        if tokio::fs::write(&tmp_res, &bytes).await.is_ok()
+                            && tokio::fs::rename(&tmp_res, &res_path).await.is_ok()
+                        {
+                            job.state = "ready".to_string();
+                            job.result_mime = Some(result_mime);
+                            job.model_requested = Some(model_req);
+                            job.model_returned = model_ret;
+                            job.updated_at = now_rfc3339_millis_z();
+                            let _ = self.write_record(&mut idx, &job).await;
+                            let _ = self
+                                .remove_rasters(&job.session_id, &job.request_id, &["source"])
+                                .await;
+                        } else {
+                            let _ = tokio::fs::remove_file(&tmp_res).await;
+                        }
                     }
                 }
             }
@@ -923,7 +1050,7 @@ impl MeasurementPhotoJobs {
         if let Some(active_rid) = idx.active_by_photo.get(&photo_key).cloned() {
             if active_rid != request_id {
                 match self
-                    .status_locked(&mut idx, &session_id, &active_rid, None)
+                    .status_locked(&mut idx, &session_id, &active_rid, Some(cfg))
                     .await
                 {
                     Ok(active_rec) if matches!(active_rec.state.as_str(), "queued" | "sending") => {
@@ -940,7 +1067,9 @@ impl MeasurementPhotoJobs {
             }
         }
 
-        if self.running_count() >= self.inner.max_concurrent {
+        if self.running_count() >= self.inner.max_concurrent
+            || self.running_plus_queued_count() >= self.inner.max_concurrent.saturating_mul(2)
+        {
             return Err(AppError::rate_limited(1, "Aguarde a geração em andamento."));
         }
 

@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: 'e7239d532355f08d',
+  version: 'd0e65b9b01648d9a',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -326,7 +326,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app/shell/surveyProjectUi.js": "0c78aa448b92e48f81338e5be62a60edfe46eaf44a7d157a7e599b25302ffae6",
     "./js/app/shell/toast.js": "98aef672dd4f627e3fcbf9e59841e54f76d40fd461c3a04d4a14bb1d349a8f9e",
     "./js/app/store.js": "dbb69667854c56e8a770b82350135bd8430ea93295d4871f4aa2415b48c6c4e2",
-    "./js/domain/aiConfig.js": "9e0a8a7b48f592794f806dc55dd4ee84272995b1c87e7af97f22ecbc6a777250",
+    "./js/domain/aiConfig.js": "fe38937fb42916b3687ce9538f06e2340287929cca5af9ebbb3ce2f9c6353e1c",
     "./js/domain/aiPrompts.js": "019f44b47789b0ef5f1a3d9d80f4a9776bd62809362183e8a55f6dcb2ff2d89b",
     "./js/domain/aiScope.js": "a96d82039c75acf61de94a69c3ac51645b5e95eeb2c131c635407f91cc7e6140",
     "./js/domain/appVersion.js": "02b70583a619f5f1539d850f2bc1671d237d5992b97226d381a9fa2fae686fec",

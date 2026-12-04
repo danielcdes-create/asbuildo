@@ -1739,3 +1739,360 @@ async fn audit_2026_12_04_commit1_dns_rebinding_tailscale_ratelimit_and_ota_sha(
         "AUDIT-18: OTA manifest missing sha256 must be rejected with 503"
     );
 }
+
+fn png_with_secret_text_chunk(secret: &str) -> Vec<u8> {
+    use base64::Engine as _;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(TINY_PNG_B64)
+        .unwrap();
+    // Insert a PNG `tEXt` chunk right before `IEND` (last 12 bytes)
+    let iend_offset = raw.len() - 12;
+    let mut payload = b"Comment\0".to_vec();
+    payload.extend_from_slice(secret.as_bytes());
+    let mut out = Vec::from(&raw[..iend_offset]);
+    out.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    out.extend_from_slice(b"tEXt");
+    out.extend_from_slice(&payload);
+    out.extend_from_slice(&0u32.to_be_bytes()); // CRC not checked by stripper
+    out.extend_from_slice(&raw[iend_offset..]);
+    out
+}
+
+#[tokio::test]
+async fn audit_2026_12_04_commit2_jobs_restart_queue_cap_exif_and_diagnostics_parity() {
+    use base64::Engine as _;
+    use std::sync::{Arc, Mutex};
+
+    let captured_diag_bodies: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_edit_urls: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+    let diag_cap = captured_diag_bodies.clone();
+    let edit_cap = captured_edit_urls.clone();
+    let mock_xai = Router::new()
+        .route(
+            "/responses",
+            post(move |Json(body): Json<Value>| {
+                let cap = diag_cap.clone();
+                async move {
+                    cap.lock().unwrap().push(body);
+                    let items: Vec<String> = (0..20)
+                        .map(|i| {
+                            if i == 0 {
+                                "   ".to_string()
+                            } else {
+                                format!(" Item {i} ")
+                            }
+                        })
+                        .collect();
+                    let out_json = json!({
+                        "executiveSummary": " Levantamento consistente aguardando assinatura. ",
+                        "fieldActionItems": items,
+                        "fabricationGuidance": " Seguir folga técnica. ",
+                        "limitationsNote": " Sem restrições adicionais. "
+                    });
+                    Json(json!({
+                        "model": "grok-4.7",
+                        "output": [{
+                            "type": "message",
+                            "content": [{ "type": "output_text", "text": out_json.to_string() }]
+                        }]
+                    }))
+                }
+            }),
+        )
+        .route(
+            "/images/edits",
+            post(move |Json(body): Json<Value>| {
+                let cap = edit_cap.clone();
+                async move {
+                    if let Some(u) = body
+                        .get("image")
+                        .and_then(|i| i.get("url"))
+                        .and_then(Value::as_str)
+                    {
+                        cap.lock().unwrap().push(u.to_string());
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                    Json(json!({
+                        "model": "grok-imagine-image-2.0",
+                        "data": [{ "b64_json": TINY_PNG_B64 }]
+                    }))
+                }
+            }),
+        );
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_xai).await.unwrap();
+    });
+    let xai_client = XaiClient::with_test_base_url(format!("http://{mock_addr}"));
+
+    // Pre-seed crash state BEFORE constructing AppState (`AUDIT-06`)
+    let dir = tempdir().unwrap();
+    let jobs_root = dir.path().join("measurement-photo-jobs");
+    let sid = "sess_restart_01";
+    let sid_hash = {
+        let mut h = Sha256::new();
+        h.update(sid.as_bytes());
+        format!("{:x}", h.finalize())
+    };
+    let sdir = jobs_root
+        .join("sessions")
+        .join(format!("{sid}_{}", &sid_hash[..32]));
+    std::fs::create_dir_all(&sdir).unwrap();
+
+    let png_with_secret = png_with_secret_text_chunk("GPS_SECRET_23_5505S");
+    let png_secret_b64 = base64::engine::general_purpose::STANDARD.encode(&png_with_secret);
+    let png_secret_durl = format!("data:image/png;base64,{png_secret_b64}");
+    let png_secret_sha = {
+        let mut h = Sha256::new();
+        h.update(&png_with_secret);
+        format!("{:x}", h.finalize())
+    };
+
+    // 1) Orphan `sending` job with `.source`
+    std::fs::write(sdir.join("req_orphan_send.source"), &png_with_secret).unwrap();
+    std::fs::write(
+        sdir.join("req_orphan_send.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_orphan_send",
+            "photoId": "mp_send",
+            "sourceAssetId": "ma_send",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_send",
+            "mime": "image/png",
+            "state": "sending",
+            "updatedAt": "2026-12-01T00:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // 2) Expired `ready` job from 48h ago with `.result` (while `active-jobs.json` ALREADY exists!)
+    std::fs::write(sdir.join("req_stale_ready.result"), b"stale_result_bytes").unwrap();
+    std::fs::write(
+        sdir.join("req_stale_ready.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_stale_ready",
+            "photoId": "mp_ready",
+            "sourceAssetId": "ma_ready",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_ready",
+            "mime": "image/png",
+            "resultMime": "image/png",
+            "state": "ready",
+            "updatedAt": "2020-01-01T00:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // 3) Pre-restart `queued` job listed in `active-jobs.json`
+    std::fs::write(sdir.join("req_stuck_queued.source"), &png_with_secret).unwrap();
+    std::fs::write(
+        sdir.join("req_stuck_queued.json"),
+        json!({
+            "sessionId": sid,
+            "requestId": "req_stuck_queued",
+            "photoId": "mp_stuck",
+            "sourceAssetId": "ma_stuck",
+            "sourceSha256": png_secret_sha,
+            "parameterHash": "ph_stuck",
+            "mime": "image/png",
+            "state": "queued",
+            "updatedAt": "2026-12-04T12:00:00.000Z"
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        jobs_root.join("active-jobs.json"),
+        json!({
+            "entries": [
+                { "sessionId": sid, "photoId": "mp_send", "requestId": "req_orphan_send" },
+                { "sessionId": sid, "photoId": "mp_stuck", "requestId": "req_stuck_queued" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    let cfg = test_config(
+        dir.path().to_path_buf(),
+        "0123456789abcdef0123456789abcdef",
+        false,
+    );
+    let state = AppState::new(
+        cfg,
+        AppStateOptions {
+            session_token: Some("tok_commit2".to_string()),
+            sync_store: Some(SyncBackend::Disk(DiskStore::new(dir.path()))),
+            xai_client: Some(xai_client),
+            max_concurrent: 1,
+            rate_limit: 60,
+            ..AppStateOptions::default()
+        },
+    );
+    let app = build_router(state.clone());
+    let cookie_hdr = format!("{SESSION_COOKIE_NAME}=tok_commit2");
+
+    // Trigger create on a DIFFERENT requestId for `mp_stuck`: previously left `req_stuck_queued` deadlocked in `queued` forever!
+    let (conflict_st, _) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/measurement-photo-jobs")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "sessionId": sid,
+                            "requestId": "req_new_after_restart",
+                            "photoId": "mp_stuck",
+                            "sourceAssetId": "ma_stuck",
+                            "sourceSha256": png_secret_sha,
+                            "sourceDataUrl": png_secret_durl,
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    // Wait briefly for resumed `req_stuck_queued` WITHOUT polling GET /req_stuck_queued (proving create() itself resumed it!)
+    let mut stuck_finished = false;
+    for _ in 0..40 {
+        if let Ok(raw_j) = std::fs::read_to_string(sdir.join("req_stuck_queued.json")) {
+            let jb: Value = serde_json::from_str(&raw_j).unwrap_or_default();
+            if jb["state"] == "ready" {
+                stuck_finished = true;
+                break;
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert!(
+        conflict_st == StatusCode::CONFLICT && stuck_finished,
+        "AUDIT-06: pre-restart queued job must resume and finish instead of deadlocking"
+    );
+
+    // Verify `req_orphan_send` was reconciled on boot without even polling it, and `.source` removed!
+    assert!(
+        !sdir.join("req_orphan_send.source").exists(),
+        "AUDIT-06: orphan sending .source raster must be cleaned on index init"
+    );
+    // Sweep expired batch and verify `req_stale_ready.result` was cleaned even when `active-jobs.json` existed!
+    let _ = state.photo_jobs.sweep_expired_batch(16).await;
+    assert!(
+        !sdir.join("req_stale_ready.result").exists(),
+        "AUDIT-06: pre-restart expired ready .result raster must be cleaned"
+    );
+
+    // AUDIT-12: Verify EXIF/tEXt secret chunk was stripped before sending to xAI `/images/edits`
+    {
+        let urls = captured_edit_urls.lock().unwrap();
+        assert!(!urls.is_empty(), "mock Imagine should have received image");
+        for u in urls.iter() {
+            let b64_part = u.split(',').nth(1).unwrap_or("");
+            let sent_bytes = base64::engine::general_purpose::STANDARD
+                .decode(b64_part)
+                .unwrap_or_default();
+            let sent_lossy = String::from_utf8_lossy(&sent_bytes);
+            assert!(
+                !sent_lossy.contains("GPS_SECRET_23_5505S"),
+                "AUDIT-12: tEXt/EXIF metadata must be stripped before sending to xAI Imagine"
+            );
+        }
+    }
+
+    // AUDIT-05: Hold the single `ai_gate` permit and verify bounded queue cap returns 429
+    let held_permit = state.ai_gate.try_acquire_owned().expect("acquire ai_gate");
+    let mut saw_queue_429 = false;
+    for i in 0..5 {
+        let (st, _) = read_json(
+            app.clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/api/ai/measurement-photo-jobs")
+                        .header(header::HOST, "127.0.0.1:5173")
+                        .header(header::COOKIE, &cookie_hdr)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            json!({
+                                "sessionId": sid,
+                                "requestId": format!("req_qcap_{i}"),
+                                "photoId": format!("mp_qcap_{i}"),
+                                "sourceAssetId": format!("ma_qcap_{i}"),
+                                "sourceSha256": png_secret_sha,
+                                "sourceDataUrl": png_secret_durl,
+                            })
+                            .to_string(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap(),
+        )
+        .await;
+        if st == StatusCode::TOO_MANY_REQUESTS {
+            saw_queue_429 = true;
+            break;
+        }
+    }
+    drop(held_permit);
+    assert!(
+        saw_queue_429,
+        "AUDIT-05: unbounded photo job queue when ai_gate is busy must reject with 429"
+    );
+
+    // AUDIT-08: POST /api/ai/diagnostics must include Rule (5) (`pending_approval`), untrusted-input guard, and normalize fieldActionItems
+    let (diag_st, diag_body) = read_json(
+        app.clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/ai/diagnostics")
+                    .header(header::HOST, "127.0.0.1:5173")
+                    .header(header::COOKIE, &cookie_hdr)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "diagnostics": {
+                                "fabricationReadiness": {
+                                    "status": "pending_approval",
+                                    "labelPtBr": "APTA TECNICAMENTE (aguardando assinatura)"
+                                }
+                            }
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(diag_st, StatusCode::OK);
+    let items_out = diag_body["fieldActionItems"].as_array().unwrap();
+    assert!(
+        items_out.len() <= 12
+            && items_out
+                .iter()
+                .all(|v| !v.as_str().unwrap_or("").trim().is_empty()),
+        "AUDIT-08: fieldActionItems must be trimmed, non-empty, and capped at 12 items"
+    );
+    let sent_diag = captured_diag_bodies.lock().unwrap();
+    let sys_prompt = sent_diag[0]["input"][0]["content"].as_str().unwrap_or("");
+    assert!(
+        sys_prompt.contains("pending_approval") && sys_prompt.contains("NÃO APTA"),
+        "AUDIT-08: Rust system prompt must include Rule (5) for pending_approval"
+    );
+}
