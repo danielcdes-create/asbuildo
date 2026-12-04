@@ -2,6 +2,7 @@
 name = "asbuildo-core"
 version.workspace = true
 edition.workspace = true
+publish = false
 description = "Núcleo de domínio puro do Asbuildo (hidratação v10, geometria, mídia, perfis e escopo IA)"
 
 [lints]

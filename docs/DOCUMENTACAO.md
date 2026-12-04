@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.19 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.2.0 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -935,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.19 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.2.0 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -953,7 +953,7 @@ asbuildo/
 │   │   ├── adapters/              #   fronteira de I/O (10 arquivos)
 │   │   ├── controllers/           #   lógica de app testável sem DOM (12 arquivos)
 │   │   └── shell/                 #   DOM e roteamento (13 arquivos)
-│   ├── ui/                        # Camada ui — views puras, sem storage/fetch (§9.4, 35 arquivos)
+│   ├── ui/                        # Camada ui — views puras, sem storage/fetch (§9.4, 36 arquivos)
 │   └── domain/                    # Camada domain — puro, 0 DOM/storage/fetch, 101 módulos (§9.2)
 │
 ├── assets/
@@ -1140,6 +1140,15 @@ asbuildo/
 - **Marcador `OPTIONAL_RETAINED` em `cad-bim.txt` e dispensa coerente de `planta.dxf` (`#5`).** Etapas opcionais retidas por dispersão (como diagonais consultivas) exportam `OPTIONAL_RETAINED` em `cad-bim.txt` (reservando `RECOLLECT` às medidas obrigatórias/condicionais); quando a planta horizontal 2D está explicitamente dispensada na tipologia ativa (ex.: parede/painel sobreposto sem profundidade de cavidade), `isHorizontalFloorPlanDispensed` omite `planta.dxf` do pacote ZIP e desabilita a opção individual no seletor de exportação, mantendo `$DWGCODEPAGE` (`ANSI_1252`) explícito no DXF para escopos aplicáveis.
 - **Refino tipográfico e descrição fiel do vínculo de fotos no PDF (`#6`).** Ajustada a legenda da tabela `Medidas` (`O desvio (Δ) corresponde à medida coletada...`, eliminando colagem `Δé` na extração textual), protegido `<span class="nowrap">(coord.)</span>` contra quebra de linha em células estreitas e diferenciada na seção `Fotos` a presença de vistas gerais sem amarração individual versus fotos efetivamente vinculadas às etapas.
 - Android `arm64-v8a`, `versionCode 20119` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 56. Auditoria adversarial autônoma full-stack, endurecimento de segurança/sync/IA e release v2.2.0 (04/12/2026)
+
+- **Segurança HTTP, Tailscale Serve e Rate Limiting (`AUDIT-03`, `AUDIT-04`, `AUDIT-11`, `AUDIT-18`).** Adicionada validação global do header `Host` contra *DNS rebinding* (`loopback`, IP RFC 1918 literal em modo LAN ou FQDN `.ts.net` válido com `>= 4` rótulos RFC 1123), restrição de `Sec-Fetch-Mode: navigate` cross-site exclusivamente a `GET`/`HEAD`, recusa de `X-Forwarded-For` externo em conexões Tailscale Serve, suporte a pinning via `ASBUILDO_TAILSCALE_HOST` e `ASBUILDO_TAILSCALE_ALLOWED_USERS`, correção de evasão por múltiplos cookies em `RateLimiter` (com teto de `2048` buckets), limitação `429` sobre falhas `401` em `/api/sync/*`, parsing `IpAddr` real em `is_private_or_local_hostname` e exigência de `sha256` hexadecimal em manifestos OTA.
+- **Preservação de fotos em conflitos `409` e fila durável de IA (`AUDIT-01`, `AUDIT-02`, `AUDIT-05`, `AUDIT-06`, `AUDIT-08`, `AUDIT-12`).** Em `putSyncSession`, conflitos `409 VERSION_CONFLICT` passam a buscar `?includePhoto=1` sob `withSessionCookieRefresh` com `mediaSyncMode: 'merge'` no retry, eliminando poda acidental de fotos remotas e preservando `syncBases`. No cliente, `measurementPhotoController.resumePending()` respeita estados terminais (`failed`) sem loops de re-upload e bloqueia fotos `syncExcluded`; no servidor, `POST /api/ai/measurement-photo-jobs` opera sob `media_upload_gate` e limite de fila pendente (`mem_limit: 192m`), reconcilia jobs pré-restart (`sending`, `ready` e `queued` sem deadlock `409`), grava `.result` atomicamente e remove metadados EXIF/tEXt antes do upload à xAI. `reviewUi.js`, `xaiClient.js` e `xai.rs` alinham anonimização de `workName` sem consentimento prévio de fotos, `loadSyncToken()`, Regra `(5)` (`pending_approval`), fronteira anti-*prompt-injection*, tratamento de `refusal` e truncamento pós-parse.
+- **Integridade MongoDB Atlas, paridade Disk/NTFS e guardas de estado/mobile (`AUDIT-07`, `AUDIT-09`, `AUDIT-10`, `AUDIT-13`..`AUDIT-21`).** Corrigido o fallback de exclusão em `projects` de `"rooms.id"` para `"rooms.sessionId"` com índice dedicado (`projects_room_sessionId`), criados `snapshots_active_saved` e TTL `guard_updatedAt_ttl` em `sessionMutationGuards`, limitada a coleção `catalog` (`<= 200` perfis / `256 KiB`), bloqueada colisão case-insensitive NTFS em disco, removidos rasters de snapshots em disco e corrigidas 3 fatias UTF-8 em Rust. Nos apps nativos e na UI: `android:allowBackup="false"`, regra ProGuard para `AsbuildoAndroidBridge`, hidratação `camelCase` de `syncToken`, geração monotônica `wipe_generation` em `NativeLocalStore` + `wipeEpoch` em Sync/timers, teto de `32 MiB` em `NativeHttpBridge`, CSP no relatório HTML e em `tauri.conf.json`, contraste WCAG AA no Modo Sol (`var(--warn)` / `var(--danger)`), alvos táteis `>= 44px`, `aria-labelledby` em `promptDialog`, GitHub Actions pinadas por SHA e nova suíte documental (`LICENSE`, `CHANGELOG.md`, `docs/architecture.md`, `docs/runbook.md`, `docs/adr/0001..0004`, `docs/audit/2026-12-04.md`).
+- Android `arm64-v8a`, `versionCode 20200` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

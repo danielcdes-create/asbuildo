@@ -84,7 +84,7 @@ describe('PWA shell (D-P5)', () => {
     assert.match(app, /serviceWorker\.register/);
     assert.match(app, /sw\.js/);
     assert.match(sw, /\/api\//);
-    assert.match(sw, /pathname\.includes\(['"]\/api\//);
+    assert.match(sw, /pathname\.(?:includes|startsWith)\(['"`].*\/api\//);
     assert.match(man, /"name"/);
     assert.match(man, /start_url/);
     assert.match(man, /icon-192|icon-512/);

@@ -1,6 +1,6 @@
 # Documentação Asbuildo
 
-Índice canônico da documentação viva e das notas técnicas preservadas (`v2.1.19` — 04/12/2026).
+Índice canônico da documentação viva e das notas técnicas preservadas (`v2.2.0` — 04/12/2026).
 
 ## Referência do produto e contratos vigentes
 
@@ -8,6 +8,8 @@
 | --- | --- |
 | **[GUIA-DE-CAMPO.md](./GUIA-DE-CAMPO.md)** · **[GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf)** | **Guia de obra** (Markdown + PDF gerado por `npm run gen:guia-campo-pdf`) — ritual de campo (§2), hierarquia, escopo em duas faixas, fotos cotadas, cobertura na revisão e checklist de visita |
 | **[DOCUMENTACAO.md](./DOCUMENTACAO.md)** | Manual completo do produto, fluxos, persistência, arquitetura em camadas, servidor Rust/Tauri, exportações, testes e histórico de evolução |
+| **[architecture.md](./architecture.md)** | Diagramas Mermaid de componentes, pipeline IA/fila durável xAI, sincronização ACID no Atlas e máquinas de estado |
+| **[runbook.md](./runbook.md)** · **[adr/](./adr/0001-offline-first-canonical-domain.md)** | Runbook operacional SRE (deploy VPS, OTA, rollback, incidentes) e Architecture Decision Records (`0001`–`0004`) |
 | **[CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md)** | Matriz normativa vigente: schema 10, ciclo de vida de projetos, níveis de coleta, acesso IA/BLE, MongoDB DDL 7 ACID, concorrência multi-aba/remota, referência conservadora, privacidade, PWA e geometria |
 | **[HIERARQUIA-PROJETOS.md](./HIERARQUIA-PROJETOS.md)** | Contrato detalhado da navegação e ciclo de vida `Obra → Cômodo/local → Projeto`, duplicação, transferência e tombstones |
 | **[MODELO-DADOS-MONGODB.md](./MODELO-DADOS-MONGODB.md)** | Modelo do database `asbuildo` no MongoDB Atlas (DDL 7, nove coleções, transações ACID, `mediaChunks` e auditoria) |
@@ -30,6 +32,7 @@
 | **[ENSAIO-D9-XAI-2026-09-13.md](./ENSAIO-D9-XAI-2026-09-13.md)** | Relatório de ensaio físico com hardware real (Mileseey D9 Pro BLE + Grok Imagine xAI) e evidências em `artifacts/ensaio-d9-xai/` |
 | **[AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md](./AVALIACAO-NOTA-LEVANTAMENTO-DIMENSIONAL.md)** | Avaliação comparativa do protocolo dimensional de alta precisão contra o domínio implementado |
 | **[../nota_tecnica_deploy_vps.md](../nota_tecnica_deploy_vps.md)** | Arquitetura de produção e runbook operacional na VPS Linux (`alpine:3.21` + `musl` + Tailscale Serve + canal OTA SHA-256) |
+| **[audit/2026-12-04.md](./audit/2026-12-04.md)** | Relatório da auditoria adversarial autônoma full-stack (`AUDIT-01`..`AUDIT-22`), plano de remediação e evidências de smoke real (`v2.2.0`) |
 | `Asbuildo_Nota_Tecnica_Checklist_Adaptativo_Grok_Build_v1.docx` | Documento de referência original do checklist adaptativo por intervenção |
 
 ## Como interpretar documentos datados

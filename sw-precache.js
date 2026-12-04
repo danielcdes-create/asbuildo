@@ -1,6 +1,6 @@
 /* Arquivo gerado por scripts/build-pwa.mjs. Não edite manualmente. */
 self.__ASBUILDO_PRECACHE = Object.freeze({
-  version: '147de042a6db3fdb',
+  version: '227d345aed3567c4',
   assets: Object.freeze([
     "./assets/guide/baseboard_height.svg",
     "./assets/guide/baseboard_note.svg",
@@ -286,7 +286,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./assets/ui/empty-home.svg": "bd964f5a1e830d4af22baf317cd984202cac296da14080581268e67de1950ef8",
     "./assets/vendor/heic-to.js": "c189220a7a1e87559758a48ab4700e55629fb23a4cb57489e1e8970be1b9d018",
     "./css/styles.css": "420377e1fc24422f6b08d5151f67df481ebc2cc9efa03d0177e448a0f6d7fa2b",
-    "./index.html": "be12e52e57fde9cd87e656d30754944d6def216911fb2c4208b78bb5b43ba4a0",
+    "./index.html": "f8f2b45418ccb51637fdbec89b34724eab8cc6767ab68a8cd5e1462c3f94ad0d",
     "./js/app.js": "171daeba15f780e8752f9a83a586c886ba90a18abf39049bd21651f62592b619",
     "./js/app/adapters/customProfilesAdapter.js": "0349e7a3090799955d7e7699a1e3e9e7e9c79611725150c67a4371f6d12ab56d",
     "./js/app/adapters/fileAdapter.js": "7239c747b6477fb96e820ba69660df00106469e4d896ba09f1c197d1bc6e6ca6",
@@ -320,7 +320,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/app/shell/libraryUi.js": "52117dff4eea2a694df040a8351cb7a4b73fd189d8f5b55d593a31da942e3102",
     "./js/app/shell/photoGalleries.js": "5f930dea570338c8e2165ec7f277898483069b8c94f0dc9c6bfbeb1d62afd5f7",
     "./js/app/shell/pwa.js": "1a105556242c297d6b0019bb7242a94bc65e9c9afbd290886de7f3c514771b0a",
-    "./js/app/shell/reviewUi.js": "b7f42d157700fcad9ee755d0ec6b0d5993126fba1092ff5088028962cc3f35ef",
+    "./js/app/shell/reviewUi.js": "c2f13d64d52596208803e86a49093be1bf7ac4d71f793c685ac7fca9ce82c284",
     "./js/app/shell/scopeControls.js": "46e08d95fe1d51a4a0c0db33b57accb2ac0552619416f326c4cc4ea9e38eaf4b",
     "./js/app/shell/scopeFunnelUi.js": "489fe62eb38883e6ed094c79235c6d06657ca750b5745f002e2ab79b93daad5e",
     "./js/app/shell/surveyProjectUi.js": "888e94ca41d1a131fa00bbfc8215f3eb155896bad5ac57c5962ad559a5e52f6f",
@@ -329,7 +329,7 @@ self.__ASBUILDO_PRECACHE = Object.freeze({
     "./js/domain/aiConfig.js": "fe38937fb42916b3687ce9538f06e2340287929cca5af9ebbb3ce2f9c6353e1c",
     "./js/domain/aiPrompts.js": "019f44b47789b0ef5f1a3d9d80f4a9776bd62809362183e8a55f6dcb2ff2d89b",
     "./js/domain/aiScope.js": "a96d82039c75acf61de94a69c3ac51645b5e95eeb2c131c635407f91cc7e6140",
-    "./js/domain/appVersion.js": "02b70583a619f5f1539d850f2bc1671d237d5992b97226d381a9fa2fae686fec",
+    "./js/domain/appVersion.js": "dcb9b866fe47c518509b553aedfc6bd62eb066bc9373627e67bcac6be6cfb5c9",
     "./js/domain/audit.js": "04bc8fcd4b90d643486248ecaa907bb05f19cce651fe1ccf57b07f602fd13f39",
     "./js/domain/consensus.js": "1f8207eadfeaa7aa3fdc51b74cf66375da13ab20919c703c68d663d5c1d647e9",
     "./js/domain/coordinateAxes.js": "270028d68e426584154c49ac8b647395fbb92b49c070efd52b358945dbbe5968",

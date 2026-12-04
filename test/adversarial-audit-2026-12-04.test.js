@@ -776,10 +776,12 @@ describe('Adversarial Audit 2026-12-04 — Commit 4 (409 Photo Preservation, Job
     Object.defineProperty(globalThis, 'navigator', {
       value: { onLine: true },
       configurable: true,
+      writable: true,
     });
     Object.defineProperty(globalThis, 'localStorage', {
       value: fakeLs,
       configurable: true,
+      writable: true,
     });
     try {
       const ctrl = createMeasurementPhotoController({
@@ -821,11 +823,17 @@ describe('Adversarial Audit 2026-12-04 — Commit 4 (409 Photo Preservation, Job
       Object.defineProperty(globalThis, 'navigator', {
         value: prevNav,
         configurable: true,
+        writable: true,
       });
-      Object.defineProperty(globalThis, 'localStorage', {
-        value: prevLs,
-        configurable: true,
-      });
+      if (prevLs === undefined) {
+        delete (/** @type {any} */ (globalThis).localStorage);
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', {
+          value: prevLs,
+          configurable: true,
+          writable: true,
+        });
+      }
     }
   });
 
@@ -954,6 +962,7 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
     Object.defineProperty(globalThis, 'localStorage', {
       value: fakeLs,
       configurable: true,
+      writable: true,
     });
     Object.defineProperty(globalThis, 'window', {
       value: {
@@ -976,6 +985,7 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
         },
       },
       configurable: true,
+      writable: true,
     });
     try {
       await bootstrapTauriNativeRuntime();
@@ -986,8 +996,24 @@ describe('Adversarial Audit 2026-12-04 — Commit 5 (Android/Tauri Hardening, Su
       );
     } finally {
       resetTauriBridgeStateForTests();
-      Object.defineProperty(globalThis, 'window', { value: prevWindow, configurable: true });
-      Object.defineProperty(globalThis, 'localStorage', { value: prevLs, configurable: true });
+      if (prevWindow === undefined) {
+        delete (/** @type {any} */ (globalThis).window);
+      } else {
+        Object.defineProperty(globalThis, 'window', {
+          value: prevWindow,
+          configurable: true,
+          writable: true,
+        });
+      }
+      if (prevLs === undefined) {
+        delete (/** @type {any} */ (globalThis).localStorage);
+      } else {
+        Object.defineProperty(globalThis, 'localStorage', {
+          value: prevLs,
+          configurable: true,
+          writable: true,
+        });
+      }
     }
   });
 
