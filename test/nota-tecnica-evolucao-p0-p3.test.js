@@ -166,11 +166,11 @@ describe('PARTE I & VIII (§3, §4, §31) — Caso real Painel TV Suíte (2304 �
     assert.match(html, /71 mm \(máx\. obs\.\)/);
     assert.doesNotMatch(html, /<td>69 mm<\/td>/);
 
-    // 3. Projeção do rodapé = 11,5 mm exata + 12 mm quantizada para cima
+    // 3. Projeção do rodapé = 11,5 mm exata + 12 mm quantizada para cima (teto 12 mm, sem seta Unicode invisível no PDF — HF-04)
     const bbDId = projectMeasureId(p, 'baseboard_depth');
     assert.equal(byId[bbDId].geometric_role, 'obstacle_extent');
     assert.equal(byId[bbDId].conservative_reference_mm, '11.5');
-    assert.match(html, /11,5 mm \(12 mm ↑\)/);
+    assert.match(html, /11,5 mm \(teto 12 mm\)/);
 
     // 4. Desvio de prumo = maior magnitude observada 26 mm (NUNCA 23 mm!), fora da referência
     const plumbId = projectMeasureId(p, 'plumb');

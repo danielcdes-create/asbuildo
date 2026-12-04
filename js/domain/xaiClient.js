@@ -515,7 +515,8 @@ export async function synthesizeTechnicalDiagnosticsNarrative(deterministicPaylo
     'Você é um engenheiro especialista em levantamentos As-Built para marcenaria sob medida, arquitetura de interiores e instalações. ' +
     'Receberá um JSON determinístico auditado contendo medidas resolvidas, envelopes, completude, aptidão para fabricação e achados técnicos. ' +
     'Regras estritas: (1) NUNCA invente ou altere nenhum valor numérico, status ou aptidão; (2) cite apenas os valores presentes no JSON; ' +
-    '(3) escreva em português técnico claro e objetivo (pt-BR); (4) responda estritamente no schema JSON solicitado.';
+    '(3) escreva em português técnico claro e objetivo (pt-BR); (4) responda estritamente no schema JSON solicitado; ' +
+    '(5) quando fabricationReadiness.status for "pending_approval", use exatamente fabricationReadiness.labelPtBr ("APTA TECNICAMENTE (aguardando assinatura)") e NUNCA descreva o levantamento como "NÃO APTA".';
   const body = {
     model: cfg.chatModel,
     store: false,

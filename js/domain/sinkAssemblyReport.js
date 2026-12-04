@@ -76,10 +76,10 @@ export function sinkAssembliesReportHtml(session, e, fmt) {
         })
         .join('');
       const pending = [...report.pending, ...report.unmeasured];
-      return `<section class="sink-report"><h3>Pia ${opening.order} · coleta ${status}</h3><p>${e(report.reference)}</p><p>${report.counts.measured} de ${report.counts.total} registros medidos/documentados · ${report.counts.unmeasured} não medidos · ${report.counts.presencePending} presenças a verificar.</p><details><summary>Ficha de campo por componente</summary><div class="table-wrap"><table><thead><tr><th>Peça / medida</th><th>Registro</th><th>Condição / motivo</th><th>Evidência</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+      return `<section class="sink-report card review-collapsible"><details class="review-collapsible-details" data-review-section="sink-report-${opening.order}"><summary class="review-collapsible-summary"><h3>Pia ${opening.order} · coleta ${status}</h3> <span class="free-guide-section-count">(${report.counts.measured}/${report.counts.total})</span></summary><div class="review-collapsible-body"><p>${e(report.reference)}</p><p>${report.counts.measured} de ${report.counts.total} registros medidos/documentados · ${report.counts.unmeasured} não medidos · ${report.counts.presencePending} presenças a verificar.</p><details><summary>Ficha de campo por componente</summary><div class="table-wrap"><table><thead><tr><th>Peça / medida</th><th>Registro</th><th>Condição / motivo</th><th>Evidência</th></tr></thead><tbody>${rows}</tbody></table></div></details>
     ${report.issues.length ? `<ul>${report.issues.map((i) => `<li>${e(i.title)}: ${e(i.message)}</li>`).join('')}</ul>` : ''}
     ${report.observations?.length ? `<p>${e(report.observations.map((o) => (typeof o === 'string' ? o : o.message)).join(' · '))}</p>` : ''}
-    ${pending.length ? `<details><summary>O que falta medir ou documentar (${pending.length})</summary><ul>${pending.map((f) => `<li><strong>${e(f.title)}</strong>: ${e(f.reason || f.issue || 'Sem registro concluído.')}<br>${e(steps.find((s) => s.id === f.id)?.how || '')}</li>`).join('')}</ul></details>` : ''}</section>`;
+    ${pending.length ? `<details><summary>O que falta medir ou documentar (${pending.length})</summary><ul>${pending.map((f) => `<li><strong>${e(f.title)}</strong>: ${e(f.reason || f.issue || 'Sem registro concluído.')}<br>${e(steps.find((s) => s.id === f.id)?.how || '')}</li>`).join('')}</ul></details>` : ''}</div></details></section>`;
     })
     .join('');
 }

@@ -482,6 +482,10 @@ export function createPhotoGalleries(api, opts = {}) {
     }
     const stripR = $('session-photos-strip-review');
     if (stripR) stripR.classList.toggle('hidden', !hasWide && !hasClar);
+    const stripCountR = $('review-photos-strip-count');
+    if (stripCountR) {
+      stripCountR.textContent = `(${listWidePhotos(session).length + listClarifiedPhotos(session).length})`;
+    }
     fillWideGalleryCompact('review-wide-gallery');
     fillClarifiedGallery('review-clarified-gallery', {
       emptyHtml: hasWide

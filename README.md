@@ -10,7 +10,7 @@ Guia web de **as-built** para **leigos**, focado em **marcenaria de precisão** 
 
 **Obra › Cômodo › Projeto:** navegação progressiva em três níveis (`#/projects` → `#/projects/work/:workId` → `#/projects/work/:workId/room/:roomId`), permitindo criar obras vazias, gerenciar cômodos (editar nome/tipologia/abrangência, mover entre obras, exportar, arquivar/restaurar e excluir) e administrar projetos de coleta com escopo, medições, duplicação explícita, transferência com proveniência, conclusão/reabertura, arquivamento, exclusão com tombstone e exportação individual. [Fluxo e contrato de dados](docs/HIERARQUIA-PROJETOS.md).
 
-Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026) · [Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15](docs/DOCUMENTACAO.md#51-exclusão-definitiva-do-levantamento-completo-e-tombstones-de-sincronização-na-v2115-29112026) · [Auditoria profunda de higiene, código morto e endurecimento estático na v2.1.16](docs/DOCUMENTACAO.md#52-auditoria-profunda-de-higiene-código-morto-e-endurecimento-estático-na-v2116-01122026) · [Opcionalidade geométrica, plausibilidade de diagonais e paridade metrológica na v2.1.17](docs/DOCUMENTACAO.md#53-opcionalidade-geométrica-plausibilidade-de-diagonais-e-paridade-metrológica-na-v2117-03122026).
+Na revisão, informe as cotas nominais na coluna **Projeto** para comparar com o as-built em **Δ**. Em **Exportação avançada**, baixe o ZIP do levantamento ou escolha um formato individual. [Revisão e exportação na v2.1.12](docs/DOCUMENTACAO.md#48-revisão-das-medidas-e-exportação-na-v2112-28112026) · [Remediação integral da Auditoria Técnica (`AUD-01`..`AUD-26`) na v2.1.13](docs/DOCUMENTACAO.md#49-remediação-integral-da-auditoria-técnica-aud-01aud-26-na-v2113-29112026) · [Hierarquia progressiva, gerenciamento completo e UX/UI na v2.1.14](docs/DOCUMENTACAO.md#50-refatoração-da-hierarquia-gerenciamento-de-entidades-e-uxui-na-v2114-29112026) · [Exclusão definitiva do Levantamento completo e tombstones de sincronização na v2.1.15](docs/DOCUMENTACAO.md#51-exclusão-definitiva-do-levantamento-completo-e-tombstones-de-sincronização-na-v2115-29112026) · [Auditoria profunda de higiene, código morto e endurecimento estático na v2.1.16](docs/DOCUMENTACAO.md#52-auditoria-profunda-de-higiene-código-morto-e-endurecimento-estático-na-v2116-01122026) · [Opcionalidade geométrica, plausibilidade de diagonais e paridade metrológica na v2.1.17](docs/DOCUMENTACAO.md#53-opcionalidade-geométrica-plausibilidade-de-diagonais-e-paridade-metrológica-na-v2117-03122026) · [Padronização de seções recolhíveis na aba 3 · Revisar e hotfix documental na v2.1.18](docs/DOCUMENTACAO.md#54-padronização-de-seções-recolhíveis-na-aba-3--revisar-e-hotfix-documental-na-v2118-04122026).
 
 A biblioteca de ambientes mantém cada levantamento salvo; as fotos são otimizadas no aparelho para reduzir armazenamento e transferência.
 
@@ -69,7 +69,7 @@ O endpoint padrão é `https://api.x.ai/v1`. Uma base diferente exige HTTPS e
 > `start-asbuildo.bat` ou o atalho **Asbuildo** na área de trabalho (janela
 > **visível** com os logs; não feche enquanto o celular sincroniza).
 
-### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.17`)
+### Aplicativos Nativos Desktop e Mobile (Tauri v2 · Zero Chrome · `v2.1.18`)
 
 Além do servidor PWA/Web, o Asbuildo possui aplicativos nativos independentes construídos em **Tauri v2 + Rust (`asbuildo-core`)**, eliminando completamente abas, barra de endereço e dependência de Web Bluetooth do Google Chrome:
 
@@ -194,7 +194,7 @@ npm run pwa:check
 
 E2E real (sem fallback): `security-privacy-e2e`, `recovery-e2e`, `a11y-lightbox-e2e`, `a11y-guide-progress`, `i18n-screens` e correlatos exigem Playwright no CI. Falhas de contrato ficam visíveis, sem `skip`, `todo` ou inversão de expectativas.
 
-O launcher Windows (`start-asbuildo.bat` `v2.1.17`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
+O launcher Windows (`start-asbuildo.bat` `v2.1.18`) abre automaticamente o executável nativo `asbuildo-windows-x64.exe` quando presente; caso contrário, estabelece o túnel seguro SSH (`scripts/proxy_to_vps.py` ➔ VPS, evitando *split-brain* no Atlas) ou inicia o `asbuildo-server` local com `--local`. Porta ocupada por outro processo é rejeitada (`/api/health`).
 
 ---
 
@@ -273,14 +273,14 @@ storage/fetch)    sem storage)       roda igual em Node)
 
 ```
 asbuildo/
-├── Cargo.toml            # Workspace Rust v2.1.17 (LTO + strip + unused_qualifications)
+├── Cargo.toml            # Workspace Rust v2.1.18 (LTO + strip + unused_qualifications)
 ├── crates/asbuildo-core/ # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/      # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo, OTA SHA-256, xAI, PWA)
 ├── src-tauri/            # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
 ├── index.html            # HTML único da SPA / Shell nativo e PWA offline-first
 ├── js/app.js             # Composition root (~96 linhas)
 ├── js/app/               # store · adapters (tauriNativeBridge, storage, rede, arquivo, BLE) · controllers · shell
-├── js/ui/                # 35 views puras — intake/guia/revisão + hierarquia + appModal + lightbox + overlay + recuperação
+├── js/ui/                # 36 views puras — intake/guia/revisão + seções recolhíveis + hierarquia + appModal + lightbox + overlay + recuperação
 ├── js/domain/            # 101 módulos de lógica pura (sessão, geometria, catálogo, IA, trena, i18n…)
 ├── assets/guide/         # 48 ilustrações SVG do guia
 ├── scripts/              # build-windows.ps1, build-android.ps1, stage-tauri-dist.mjs, build-vps-package.py e gates

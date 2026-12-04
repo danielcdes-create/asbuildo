@@ -437,6 +437,7 @@ describe(
         assert.equal(domain.technicalApproved, false);
         await page.click('#badge-review');
         await page.waitForSelector('#panel-review:not(.hidden)');
+        await page.click('#trade-completeness > details > summary');
         const checkText = await page.locator('#panel-review').innerText();
         await page.click('#review-tab-measures');
         const measureText = await page.locator('#panel-review').innerText();

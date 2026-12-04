@@ -56,6 +56,11 @@ import { createSignaturePad } from '../../ui/signaturePad.js';
 import { pickMaxDeltaHeightPair } from '../../domain/slope.js';
 import { renderReviewStage } from '../../ui/reviewView.js';
 import { wireReviewGroupNav } from '../../ui/reviewGroups.js';
+import {
+  collapseAllReviewSections,
+  syncAllReviewInfoPanelSlots,
+  wireReviewCollapsibles,
+} from '../../ui/reviewCollapsible.js';
 import { renderPlanningZonesPanel, emptyPlanningZoneDraft } from '../../ui/planningZonesView.js';
 import { renderSpatialLayoutPanel } from '../../ui/spatialLayoutView.js';
 import {
@@ -90,6 +95,7 @@ export function createReviewUi(api) {
   let planningZoneDraft = emptyPlanningZoneDraft();
   store.subscribe((state, previous) => {
     if (state.session.id === previous.session.id) return;
+    collapseAllReviewSections($('panel-review'));
     resetPlanningZoneDraft();
     resetIllustratedReportState();
     reviewTableFilter = 'all';
@@ -186,7 +192,11 @@ export function createReviewUi(api) {
       if (!criteria) {
         criteria = doc.createElement('section');
         criteria.id = 'technical-criteria-review';
-        wrap.append(criteria);
+        const bodyHost =
+          typeof wrap.querySelector === 'function'
+            ? wrap.querySelector('.review-collapsible-body') || wrap
+            : wrap;
+        bodyHost.append(criteria);
       }
       const loc = session.settings?.locale;
       const rules = evaluateSession(session).rules.filter(
@@ -290,8 +300,10 @@ export function createReviewUi(api) {
   function renderInterferences() {
     const tbody = $('interference-tbody');
     const empty = $('interference-empty');
+    const countEl = $('interference-count');
     if (!tbody) return;
     const rows = listInterferences(getSession());
+    if (countEl) countEl.textContent = `(${rows.length})`;
     tbody.innerHTML = rows
       .map(
         (row) =>
@@ -304,10 +316,12 @@ export function createReviewUi(api) {
   function renderOpeningSquareProofs() {
     const tbody = $('opening-square-tbody');
     const empty = $('opening-square-empty');
+    const countEl = $('opening-square-count');
     if (!tbody) return;
     const session = getSession();
     const loc = session?.settings?.locale;
     const rows = listOpeningSquareProofs(session);
+    if (countEl) countEl.textContent = `(${rows.length})`;
     tbody.innerHTML = rows
       .map((row) => {
         let verdict = t('openingSquare.partial', loc);
@@ -874,6 +888,26 @@ export function createReviewUi(api) {
     const audited = runSessionAudit(getSession());
     store.setState({ session: audited.session });
     if (audited.fixedCount > 0) api.persist();
+    const warnErrCount = (audited.findings || []).filter(
+      (f) => f.severity === 'error' || f.severity === 'warn'
+    ).length;
+    const auditSummary = $('audit-summary');
+    if (auditSummary) {
+      auditSummary.textContent =
+        warnErrCount > 0
+          ? uiText(
+              `${warnErrCount} ${warnErrCount === 1 ? 'atenção' : 'atenções'} · ${audited.fixedCount || 0} ${audited.fixedCount === 1 ? 'correção' : 'correções'}`,
+              `${warnErrCount} ${warnErrCount === 1 ? 'warning' : 'warnings'} · ${audited.fixedCount || 0} ${audited.fixedCount === 1 ? 'fix' : 'fixes'}`,
+              loc()
+            )
+          : audited.fixedCount > 0
+            ? uiText(
+                `${audited.fixedCount} ${audited.fixedCount === 1 ? 'correção automática' : 'correções automáticas'}`,
+                `${audited.fixedCount} auto-${audited.fixedCount === 1 ? 'fix' : 'fixes'}`,
+                loc()
+              )
+            : systemText('Auditoria OK.', loc());
+    }
     const lines = (audited.findings || []).map((f) => {
       const cls =
         f.severity === 'error' ? 'audit-err' : f.severity === 'warn' ? 'audit-warn' : 'audit-ok';
@@ -914,8 +948,10 @@ export function createReviewUi(api) {
       }
     }
     const list = $('slope-list');
-    if (!list) return;
     const slopes = session.slopes || [];
+    const slopeCountEl = $('ceiling-slope-count');
+    if (slopeCountEl) slopeCountEl.textContent = `(${slopes.length})`;
+    if (!list) return;
     if (slopes.length === 0) {
       list.innerHTML = markup`<p style="color:var(--muted);font-size:0.9rem">Nenhuma inclinação registrada ainda.</p>`;
       return;
@@ -1122,6 +1158,7 @@ export function createReviewUi(api) {
   wireReviewGroupNav($('panel-review'), () => {
     api.syncHashFromState?.();
   });
+  wireReviewCollapsibles($('panel-review'));
   wireReviewTableToolbar();
 
   function wireDiagnosticsAndDrawingNav() {
@@ -1348,6 +1385,8 @@ export function createReviewUi(api) {
     renderOpeningSquareProofs();
     renderMeasureConflicts();
     wireDiagnosticsAndDrawingNav();
+    wireReviewCollapsibles($('panel-review'));
+    syncAllReviewInfoPanelSlots($('panel-review'));
     wireReviewTableToolbar();
     applyReviewTableFilters();
   }

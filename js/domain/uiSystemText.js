@@ -497,6 +497,9 @@ const EN = {
   'Ordem em planta (ambiente)': 'Floor plan order (room)',
   'Espessura de chapa (lista de corte, mm)': 'Board thickness (cut list, mm)',
   'Espessura da fita de borda (mm)': 'Edge banding thickness (mm)',
+  'Salvar ou reabrir JSON': 'Save or reopen JSON',
+  'Capa, planta, fotos e assinatura': 'Cover, floor plan, photos & sign-off',
+  '7 formatos + pacote ZIP': '7 formats + ZIP package',
 };
 
 /** Translates a known product message. User-authored values remain separate from this function. */

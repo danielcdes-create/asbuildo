@@ -39,6 +39,10 @@ import {
   exportCadBimText,
   buildIllustratedReportHtml,
 } from '../js/domain/export.js';
+import {
+  buildTechnicalDiagnostics,
+  buildAiDiagnosticsPromptPayload,
+} from '../js/domain/technicalDiagnostics.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RAW_FIXTURE = JSON.parse(
@@ -419,5 +423,219 @@ describe('NT-ASB-ENG-2026-12-01 (Rev. 2) — Critérios T1 a T8 na fixture sess_
       STYLES_CSS,
       /\.review-pendencies-list\s+\.pend-kind\s*\{[^}]*white-space:\s*nowrap/s
     );
+  });
+});
+
+describe('NT-ASB-HOTFIX-2026-12-02 — Critérios de Aceite A1 a A6 na sessão sess_1795354942748_twvtc4v', () => {
+  it('A1 (Sem "(undefined)"): JSON, TXT, CSV e HTML/PDF não contêm "(undefined)" nem "undefined", e stationWarnings exibem nome/campo', () => {
+    const session = buildReferenceSessionWithDiagonals();
+    const steps = projectSteps(session);
+    const cadJson = exportCadBimJson(session, steps);
+    const csv = exportMeasuresCsv(session, steps);
+    const humanTxt = exportHumanReport(session, steps);
+    const html = buildIllustratedReportHtml(session, steps, {
+      includeFloorPlan: true,
+      includePhoto: false,
+    });
+
+    const jsonStr = JSON.stringify(cadJson);
+    for (const artifact of [jsonStr, csv, humanTxt, html]) {
+      assert.ok(!artifact.includes('(undefined)'), 'Não pode conter "(undefined)"');
+      assert.ok(!artifact.includes('undefined'), 'Não pode conter literal "undefined"');
+    }
+
+    const warnings = cadJson.geometric_intelligence.correlation.stationWarnings;
+    const hWarn = warnings.find((w) => w.code === 'height_center_station_out_of_band');
+    const wWarn = warnings.find((w) => w.code === 'width_station_exceeds_height');
+    assert.ok(hWarn);
+    assert.ok(wWarn);
+    assert.match(hWarn.messagePtBr, /Estação central de altura \(centro \/ height_2\)/);
+    assert.match(hWarn.messagePtBr, /605–1824,8 mm/);
+    assert.match(
+      wWarn.messagePtBr,
+      /Estação de largura \(alto \/ width_3\) com altura de referência 2619 mm superior à altura mínima medida \(2617 mm\)\./
+    );
+  });
+
+  it('A2 (Status Coerente Capa ↔ JSON ↔ Diagnósticos): readiness = "pending_approval", publication limpa, fab_gate_pending_signature info e sem contradição na capa', () => {
+    const session = buildReferenceSessionWithDiagonals();
+    const steps = projectSteps(session);
+    const cadJson = exportCadBimJson(session, steps);
+    const diag = buildTechnicalDiagnostics(session, steps);
+    const aiPayload = buildAiDiagnosticsPromptPayload(diag, session);
+    const html = buildIllustratedReportHtml(session, steps, {
+      includeFloorPlan: true,
+      includePhoto: false,
+    });
+
+    assert.equal(cadJson.geometric_intelligence.readiness.status, 'pending_approval');
+    assert.equal(cadJson.geometric_intelligence.readiness.aptForFabrication, false);
+    assert.equal(
+      cadJson.geometric_intelligence.readiness.labelPtBr,
+      'APTA TECNICAMENTE (aguardando assinatura)'
+    );
+    assert.deepEqual(cadJson.validation.publication.labels, [
+      'coleta obrigatória concluída',
+      'aguardando assinatura técnica',
+    ]);
+
+    assert.ok(
+      !cadJson.technical_diagnostics.findings.some((f) => f.finding_id === 'fab_gate_blocked'),
+      'Não deve emitir fab_gate_blocked quando restar apenas assinatura técnica'
+    );
+    const pendingSig = cadJson.technical_diagnostics.findings.find(
+      (f) => f.finding_id === 'fab_gate_pending_signature'
+    );
+    assert.ok(pendingSig);
+    assert.equal(pendingSig.severity, 'info');
+    assert.equal(
+      pendingSig.title,
+      'Aguardando assinatura técnica para liberação formal de fabricação'
+    );
+
+    assert.equal(aiPayload.fabricationReadiness.status, 'pending_approval');
+    assert.equal(
+      aiPayload.fabricationReadiness.labelPtBr,
+      'APTA TECNICAMENTE (aguardando assinatura)'
+    );
+
+    assert.match(
+      html,
+      /Aptidão para fabricação: APTA PARA FABRICAÇÃO \(aguardando assinatura técnica\)/
+    );
+    assert.doesNotMatch(html, /Não apto para liberação de fabricação/);
+  });
+
+  it('A3 (Pendências Limpas): validation.pendencies = [], withPendencies = false, recollection_needed = 0 e rótulos opcionais retidos suavizados', () => {
+    const session = buildReferenceSessionWithDiagonals();
+    const steps = projectSteps(session);
+    const p = activeSurveyProject(session);
+    const cadJson = exportCadBimJson(session, steps);
+    const csv = exportMeasuresCsv(session, steps);
+    const humanTxt = exportHumanReport(session, steps);
+    const html = buildIllustratedReportHtml(session, steps, {
+      includeFloorPlan: true,
+      includePhoto: false,
+    });
+
+    assert.equal(cadJson.validation.pendencies.length, 0);
+    assert.equal(cadJson.validation.publication.withPendencies, false);
+    assert.equal(cadJson.validation.process.verification, 'ok_with_advisories');
+    assert.ok(Array.isArray(cadJson.validation.advisories));
+    assert.ok(cadJson.validation.advisories.length >= 3);
+
+    const comp = cadJson.geometric_intelligence.completeness;
+    assert.equal(comp.recollectionPendenciesCount, 0);
+    assert.equal(comp.missingBreakdown.recollection_needed, 0);
+    assert.equal(comp.missingBreakdown.optional_advisory_recollect, 2);
+
+    assert.match(humanTxt, /Pendências obrigatórias de verificação: nenhuma/);
+    assert.match(humanTxt, /Alertas informativos \(opcionais\):/);
+
+    for (const field of ['diagonal_a', 'diagonal_b']) {
+      const id = projectMeasureId(p, field);
+      assert.equal(cadJson.measures[id].technical_review_status, 'advisory');
+      assert.equal(cadJson.measures[id].consolidated_label, 'Opcional · retida (dispersão)');
+      assert.match(
+        csv,
+        new RegExp(
+          `${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*,advisory,not_evaluated,"?Opcional · retida \\(dispersão\\)"?`
+        )
+      );
+    }
+
+    assert.match(html, /<td>Retida \(opcional\)<\/td>/);
+    assert.doesNotMatch(html, /<td>Recoleta<\/td>/);
+  });
+
+  it('A4 (Regras de Sanidade Coerentes): nenhum item em validation.rules com severity === "warn" possui status === "pass"', () => {
+    const session = buildReferenceSessionWithDiagonals();
+    const steps = projectSteps(session);
+    const cadJson = exportCadBimJson(session, steps);
+
+    const sanityRules = cadJson.validation.rules.filter((r) => r.ruleId === 'station_coord_sanity');
+    assert.equal(sanityRules.length, 2);
+    for (const sr of sanityRules) {
+      assert.equal(sr.status, 'warn');
+      assert.equal(sr.severity, 'warn');
+    }
+    for (const r of cadJson.validation.rules) {
+      if (r.severity === 'warn') {
+        assert.notEqual(
+          r.status,
+          'pass',
+          `Regra ${r.ruleId} com severity === "warn" não pode ter status === "pass"`
+        );
+      }
+    }
+  });
+
+  it('A5 (Higiene pt-BR e Ciclo de Vida): hierarchy.status !== "in_progress" (mesmo sem collectionStatus explícito quando stage=review/completedAt) e interferences usa "11,5 mm"', () => {
+    const sessionClosed = buildReferenceSessionWithDiagonals();
+    const rawStageReviewOnly = globalThis.structuredClone(RAW_FIXTURE);
+    delete rawStageReviewOnly.collectionStatus;
+    rawStageReviewOnly.surveyProjects = rawStageReviewOnly.surveyProjects.map((sp) =>
+      sp.id === rawStageReviewOnly.activeProjectId
+        ? { ...sp, status: 'in_progress', completedAt: '2026-11-30T08:54:53.591Z' }
+        : sp
+    );
+    const sessionStageReview = hydrateSession(rawStageReviewOnly);
+
+    for (const s of [sessionClosed, sessionStageReview]) {
+      const json = exportCadBimJson(s, projectSteps(s));
+      assert.equal(json.validation.process.collection, 'closed');
+      assert.notEqual(json.hierarchy.status, 'in_progress');
+      assert.equal(json.hierarchy.status, 'completed');
+
+      const interferences = json.geometric_intelligence.electricalAndObstacles.interferences;
+      assert.ok(interferences.length >= 1);
+      assert.match(interferences[0].descriptionPtBr, /11,5 mm/);
+      assert.doesNotMatch(interferences[0].descriptionPtBr, /11\.5 mm/);
+    }
+  });
+
+  it('A6 (Integridade Visual PDF): viewBox do SVG lateral comporta "(H efetivo não informado)" com folga >= 16px, sem glifos ↓/↑ invisíveis e coluna Instrumento nowrap >= 118px', () => {
+    const session = buildReferenceSessionWithDiagonals();
+    const steps = projectSteps(session);
+    const html = buildIllustratedReportHtml(session, steps, {
+      includeFloorPlan: true,
+      includePhoto: false,
+    });
+
+    // 1. SVG lateral Y×Z: viewBox >= 480 e nota esquemática cabe com folga >= 16px na borda direita
+    const profileSvgMatch = html.match(
+      /<svg[^>]*data-schematic-z-profile="1"[^>]*viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"[^>]*>([\s\S]*?)<\/svg>/
+    );
+    assert.ok(profileSvgMatch, 'SVG lateral esquemático deve estar presente');
+    const viewBoxW = Number(profileSvgMatch[1]);
+    const svgInner = profileSvgMatch[3];
+    const noteTagMatch = svgInner.match(
+      /<text x="(\d+(?:\.\d+)?)"[^>]*font-size="(\d+(?:\.\d+)?)"[^>]*>(Representação esquemática sem escala vertical de vão \(H efetivo não informado\))<\/text>/
+    );
+    assert.ok(noteTagMatch, 'Frase "(H efetivo não informado)" deve estar íntegra no SVG');
+    const noteX = Number(noteTagMatch[1]);
+    const fontSize = Number(noteTagMatch[2]);
+    const noteText = noteTagMatch[3];
+    const estimatedTextWidthPx = noteText.length * fontSize * 0.52;
+    assert.ok(
+      viewBoxW - (noteX + estimatedTextWidthPx) >= 16,
+      `Margem direita do SVG (${(viewBoxW - (noteX + estimatedTextWidthPx)).toFixed(1)}px) deve ser >= 16px`
+    );
+
+    // 2. Sem setas ↓ / ↑ na legenda de quantização nem nas células da tabela (evita parênteses vazios na fonte PDF)
+    assert.match(html, /arredondam para baixo \(piso inteiro\)/);
+    assert.match(html, /obstáculos\/desvios para cima \(teto inteiro\)/);
+    assert.match(html, /11,5 mm \(teto 12 mm\)/);
+    assert.doesNotMatch(html, /\(\s*\)/);
+    assert.doesNotMatch(html, /12 mm\s+\)/);
+    assert.doesNotMatch(html, /[↓↑⌈⌊]/);
+
+    // 3. Coluna Instrumento no Anexo Metrológico com largura dedicada e white-space: nowrap
+    assert.match(html, /class="metrological-annex-table"/);
+    assert.match(
+      html,
+      /\.metrological-annex-table th:nth-child\(6\),\s*\.metrological-annex-table td:nth-child\(6\)\s*\{[^}]*min-width:\s*118px;\s*white-space:\s*nowrap/
+    );
+    assert.match(html, /<td>D9 Pro \(laser\)<\/td>/);
   });
 });

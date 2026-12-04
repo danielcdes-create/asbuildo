@@ -30,7 +30,7 @@
           data-i18n-attr="aria-label"
           aria-label="Obras e cômodos — abrir lista"
         >
-          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.17</span>
+          Asbuildo <span id="topbar-app-version" class="app-topbar-version">v2.1.18</span>
         </button>
         <button type="button" id="btn-open-home-context" class="app-topbar-context">
           <span id="topbar-project-name" class="app-topbar-project"
@@ -2131,34 +2131,64 @@
           <!-- Pendências primeiro (Fase 2/3) -->
           <section
             id="review-pendencies"
-            class="review-pendencies card"
+            class="review-pendencies card review-collapsible"
             aria-labelledby="review-pendencies-heading"
           >
-            <h3 id="review-pendencies-heading" data-i18n="review.pendencies">Pendências</h3>
-            <p id="review-pendencies-summary" class="help-rule" role="status">0 pendências</p>
-            <ul id="review-pendencies-list" class="review-pendencies-list"></ul>
+            <details class="review-collapsible-details" data-review-section="review-pendencies">
+              <summary class="review-collapsible-summary">
+                <h3 id="review-pendencies-heading" data-i18n="review.pendencies">Pendências</h3>
+                <span id="review-pendencies-count" class="free-guide-section-count">(0)</span>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="review-pendencies-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                  >0 pendências</span
+                >
+              </summary>
+              <div class="review-collapsible-body">
+                <ul id="review-pendencies-list" class="review-pendencies-list"></ul>
+                <p id="review-pendencies-empty" class="help-rule" hidden></p>
+              </div>
+            </details>
           </section>
           <section
             id="photo-evidence-coverage"
-            class="photo-evidence-coverage card"
+            class="photo-evidence-coverage card review-collapsible"
             aria-labelledby="photo-evidence-heading"
           >
-            <div class="heading-with-info">
-              <h3 id="photo-evidence-heading" data-i18n="heading.review.photoEvidence">
-                Cobertura fotográfica
-              </h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-photo-evidence"
-                data-i18n="help.photoEvidence"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Cobertura fotográfica"
-              >
-                i
-              </button>
-            </div>
+            <details
+              class="review-collapsible-details"
+              data-review-section="photo-evidence-coverage"
+            >
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 id="photo-evidence-heading" data-i18n="heading.review.photoEvidence">
+                  Cobertura fotográfica
+                </h3>
+                <span id="photo-evidence-count" class="free-guide-section-count">(0)</span>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="photo-evidence-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                ></span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="photo-evidence-groups" class="photo-evidence-groups"></div>
+                <p id="photo-evidence-empty" class="help-rule" hidden></p>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-photo-evidence"
+              data-i18n="help.photoEvidence"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Cobertura fotográfica"
+            >
+              i
+            </button>
             <div
               id="info-photo-evidence"
               class="info-tip-panel help-rule hidden"
@@ -2169,66 +2199,77 @@
               evidências para revisão: fotos e cotas visuais não validam nem substituem as três
               leituras de campo. Toque numa linha para voltar à etapa.
             </div>
-            <p id="photo-evidence-summary" class="help-rule" role="status"></p>
-            <div id="photo-evidence-groups" class="photo-evidence-groups"></div>
-            <p id="photo-evidence-empty" class="help-rule" hidden></p>
           </section>
-          <div id="missing-checklist" class="missing-checklist">
-            <div class="heading-with-info">
-              <h3 style="margin-top: 0" data-i18n="heading.review.checklist">
-                O que falta (checklist)
-              </h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-missing"
-                data-i18n="help.missingChecklist"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Checklist do que falta"
-              >
-                i
-              </button>
-            </div>
+          <div id="missing-checklist" class="missing-checklist review-collapsible">
+            <details class="review-collapsible-details" data-review-section="missing-checklist">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.checklist">O que falta (checklist)</h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="missing-checklist-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                ></span>
+              </summary>
+              <div class="review-collapsible-body">
+                <ul id="missing-checklist-list" class="missing-checklist-list"></ul>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-missing"
+              data-i18n="help.missingChecklist"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Checklist do que falta"
+            >
+              i
+            </button>
             <div id="info-missing" class="info-tip-panel help-rule hidden" hidden>
               Prioridade: recoletas (leituras divergentes), depois parciais, depois pendentes. N/A
               conta como resolvido. Clique num item para abrir no guia.
             </div>
-            <p
-              id="missing-checklist-summary"
-              class="help-rule"
-              role="status"
-              style="margin-top: 0.25rem"
-            ></p>
-            <ul id="missing-checklist-list" class="missing-checklist-list"></ul>
           </div>
-          <div id="trade-completeness" class="missing-checklist trade-completeness">
-            <div class="heading-with-info">
-              <h3 data-i18n="heading.review.tradeCompleteness">
-                O que falta para planejar (ofício)
-              </h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-trade-completeness"
-                data-i18n="help.tradeCompleteness"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Completude de ofício"
-              >
-                i
-              </button>
-            </div>
+          <div
+            id="trade-completeness"
+            class="missing-checklist trade-completeness review-collapsible"
+          >
+            <details class="review-collapsible-details" data-review-section="trade-completeness">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.tradeCompleteness">
+                  O que falta para planejar (ofício)
+                </h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="trade-completeness-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                ></span>
+              </summary>
+              <div class="review-collapsible-body">
+                <ul id="trade-completeness-list" class="missing-checklist-list"></ul>
+                <p id="surveyor-warning" class="alert hidden" role="status"></p>
+                <button type="button" class="secondary" id="btn-survey-revision">
+                  <span data-i18n="review.newRevision">Nova versão do levantamento</span>
+                </button>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-trade-completeness"
+              data-i18n="help.tradeCompleteness"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Completude de ofício"
+            >
+              i
+            </button>
             <div id="info-trade-completeness" class="info-tip-panel help-rule hidden" hidden>
               Distinto do checklist de etapas do perfil. Origem, tipo de visita, estado da obra e
               evidência amarrada — o que um projetista precisa para não voltar à obra.
             </div>
-            <p id="trade-completeness-summary" class="help-rule" role="status"></p>
-            <ul id="trade-completeness-list" class="missing-checklist-list"></ul>
-            <p id="surveyor-warning" class="alert hidden" role="status"></p>
-            <button type="button" class="secondary" id="btn-survey-revision">
-              <span data-i18n="review.newRevision">Nova versão do levantamento</span>
-            </button>
           </div>
           <div id="storage-quota-banner-review" class="alert hidden" role="status"></div>
           <!-- Lembrete de backup (F4.2) — não-bloqueante, some ao baixar backup. -->
@@ -2324,11 +2365,19 @@
             data-review-drawing="profile"
           ></div>
 
-          <div class="heading-with-info" style="margin-top: 0.75rem">
-            <h3 data-i18n="heading.review.spatialLayout">Área do cômodo, trecho e forro</h3>
+          <section id="spatial-layout-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="spatial-layout">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.spatialLayout">Área do cômodo, trecho e forro</h3>
+                <span id="spatial-layout-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="spatial-layout-panel"></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-spatial-layout"
               data-i18n="help.spatialLayout"
@@ -2337,20 +2386,27 @@
             >
               i
             </button>
-          </div>
-          <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
-            Área do cômodo (Cozinha / Área de Serviço), trecho no meio da parede e pano de gesso em
-            planta. O ambiente continua um só; nomes com “+” não viram área sozinhos.
-          </div>
-          <div id="spatial-layout-panel" class="card" style="margin-bottom: 1rem"></div>
+            <div id="info-spatial-layout" class="info-tip-panel help-rule hidden" hidden>
+              Área do cômodo (Cozinha / Área de Serviço), trecho no meio da parede e pano de gesso
+              em planta. O ambiente continua um só; nomes com “+” não viram área sozinhos.
+            </div>
+          </section>
 
-          <div class="heading-with-info">
-            <h3 data-i18n="heading.review.interventions">
-              Intervenções (armário, rebaixo, cortina)
-            </h3>
+          <section id="planning-zones-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="planning-zones">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.interventions">
+                  Intervenções (armário, rebaixo, cortina)
+                </h3>
+                <span id="planning-zones-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="planning-zones-panel"></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-planning-zones"
               data-i18n="help.planningZones"
@@ -2359,14 +2415,13 @@
             >
               i
             </button>
-          </div>
-          <div id="info-planning-zones" class="info-tip-panel help-rule hidden" hidden>
-            Amarre medidas já coletadas a uma intervenção (armário, cortina, rebaixo). O app calcula
-            vão controlante (mínimo seguro), calço de piso, desconto de prumo e avisos — sem coletar
-            dado novo aqui. Âncora em uma ou mais paredes/vãos ou num pano de forro — não cria outro
-            cômodo.
-          </div>
-          <div id="planning-zones-panel" class="card" style="margin-bottom: 1rem"></div>
+            <div id="info-planning-zones" class="info-tip-panel help-rule hidden" hidden>
+              Amarre medidas já coletadas a uma intervenção (armário, cortina, rebaixo). O app
+              calcula vão controlante (mínimo seguro), calço de piso, desconto de prumo e avisos —
+              sem coletar dado novo aqui. Âncora em uma ou mais paredes/vãos ou num pano de forro —
+              não cria outro cômodo.
+            </div>
+          </section>
         </div>
         <div
           id="review-group-measures"
@@ -2376,104 +2431,230 @@
           aria-labelledby="review-tab-measures"
           hidden
         >
-          <div id="session-photos-strip-review" class="session-photos-strip hidden">
-            <div class="session-photos-strip-head">
-              <div class="label-with-info">
+          <div
+            id="session-photos-strip-review"
+            class="session-photos-strip card review-collapsible hidden"
+          >
+            <details class="review-collapsible-details" data-review-section="session-photos-review">
+              <summary class="review-collapsible-summary has-info-btn">
                 <strong><span data-system-text="Fotos do ambiente">Fotos do ambiente</span></strong>
-                <button
-                  type="button"
-                  class="info-tip-btn"
-                  aria-expanded="false"
-                  aria-controls="info-photos-review"
-                  data-i18n="help.photosReview"
-                  data-i18n-attr="aria-label"
-                  aria-label="Ajuda: Fotos do ambiente"
-                >
-                  i
-                </button>
+                <span id="review-photos-strip-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body session-photos-strip-body">
+                <div class="session-photos-group">
+                  <span class="session-photos-label">Originais</span>
+                  <div id="review-wide-gallery" class="wide-photo-gallery compact"></div>
+                </div>
+                <div class="session-photos-group" id="review-clarified-group">
+                  <span class="session-photos-label">Croquis Imagine</span>
+                  <div id="review-clarified-gallery" class="ai-clarified-gallery compact"></div>
+                </div>
               </div>
-              <div id="info-photos-review" class="info-tip-panel help-rule hidden" hidden>
-                Originais e croquis pós-Imagine. Clique numa miniatura para abrir em tela cheia.
-              </div>
-            </div>
-            <div class="session-photos-strip-body">
-              <div class="session-photos-group">
-                <span class="session-photos-label">Originais</span>
-                <div id="review-wide-gallery" class="wide-photo-gallery compact"></div>
-              </div>
-              <div class="session-photos-group" id="review-clarified-group">
-                <span class="session-photos-label">Croquis Imagine</span>
-                <div id="review-clarified-gallery" class="ai-clarified-gallery compact"></div>
-              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-photos-review"
+              data-i18n="help.photosReview"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Fotos do ambiente"
+            >
+              i
+            </button>
+            <div id="info-photos-review" class="info-tip-panel help-rule hidden" hidden>
+              Originais e croquis pós-Imagine. Clique numa miniatura para abrir em tela cheia.
             </div>
           </div>
           <div id="sink-review-report"></div>
 
-          <div id="interference-panel" class="interference-panel">
-            <h3 data-i18n="heading.review.interferences">Interferências</h3>
-            <p id="interference-empty" class="help-rule hidden">
-              <span data-system-text="Nenhuma interferência cotada ainda."
-                >Nenhuma interferência cotada ainda.</span
-              >
-            </p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th data-i18n="table.interference.type">Tipo</th>
-                    <th data-i18n="table.interference.wall">Parede</th>
-                    <th data-i18n="table.interference.asBuilt">As-built</th>
-                    <th data-i18n="table.interference.photos">Fotos</th>
-                  </tr>
-                </thead>
-                <tbody id="interference-tbody"></tbody>
-              </table>
-            </div>
-          </div>
-          <div id="opening-square-panel" class="opening-square-panel">
-            <div class="heading-with-info">
-              <h3 data-i18n="heading.review.openingSquare">Esquadro dos vãos</h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-opening-square"
-                data-i18n="help.openingSquare"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Esquadro dos vãos"
-              >
-                i
-              </button>
-            </div>
+          <section id="interference-panel" class="interference-panel card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="interference-panel">
+              <summary class="review-collapsible-summary">
+                <h3 data-i18n="heading.review.interferences">Interferências</h3>
+                <span id="interference-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <p id="interference-empty" class="help-rule hidden">
+                  <span data-system-text="Nenhuma interferência cotada ainda."
+                    >Nenhuma interferência cotada ainda.</span
+                  >
+                </p>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-i18n="table.interference.type">Tipo</th>
+                        <th data-i18n="table.interference.wall">Parede</th>
+                        <th data-i18n="table.interference.asBuilt">As-built</th>
+                        <th data-i18n="table.interference.photos">Fotos</th>
+                      </tr>
+                    </thead>
+                    <tbody id="interference-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+          </section>
+          <section id="opening-square-panel" class="opening-square-panel card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="opening-square-panel">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.openingSquare">Esquadro dos vãos</h3>
+                <span id="opening-square-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <p
+                  id="opening-square-empty"
+                  class="help-rule hidden"
+                  data-i18n="openingSquare.empty"
+                >
+                  Nenhuma prova de esquadro de vão ainda (opcional no guia: diagonal 1 e 2 da
+                  porta/janela/corrida).
+                </p>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th data-i18n="table.openingSquare.opening">Vão</th>
+                        <th data-i18n="table.openingSquare.d1">Diagonal 1</th>
+                        <th data-i18n="table.openingSquare.d2">Diagonal 2</th>
+                        <th data-i18n="table.openingSquare.spread">Δ</th>
+                        <th data-i18n="table.openingSquare.square">Esquadro</th>
+                      </tr>
+                    </thead>
+                    <tbody id="opening-square-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-opening-square"
+              data-i18n="help.openingSquare"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Esquadro dos vãos"
+            >
+              i
+            </button>
             <div id="info-opening-square" class="info-tip-panel help-rule hidden" hidden>
               Diagonais da porta, janela ou corrida de armário — prova de esquadro do vão. Não
               substitui as diagonais do ambiente. Aviso se |D1 − D2| &gt; 15 mm.
             </div>
-            <p id="opening-square-empty" class="help-rule hidden" data-i18n="openingSquare.empty">
-              Nenhuma prova de esquadro de vão ainda (opcional no guia: diagonal 1 e 2 da
-              porta/janela/corrida).
-            </p>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th data-i18n="table.openingSquare.opening">Vão</th>
-                    <th data-i18n="table.openingSquare.d1">Diagonal 1</th>
-                    <th data-i18n="table.openingSquare.d2">Diagonal 2</th>
-                    <th data-i18n="table.openingSquare.spread">Δ</th>
-                    <th data-i18n="table.openingSquare.square">Esquadro</th>
-                  </tr>
-                </thead>
-                <tbody id="opening-square-tbody"></tbody>
-              </table>
-            </div>
-          </div>
+          </section>
 
-          <div class="heading-with-info">
-            <h3 data-i18n="heading.review.table">Tabela de medidas (as-built + seguro)</h3>
+          <section id="review-measures-section" class="card review-collapsible">
+            <details
+              class="review-collapsible-details"
+              data-review-section="review-measures-section"
+            >
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.table">Tabela de medidas (as-built + seguro)</h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="review-measures-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                ></span>
+              </summary>
+              <div class="review-collapsible-body">
+                <button type="button" class="secondary btn-compact" id="btn-review-synthesis">
+                  <span data-system-text="Atualizar síntese executiva (IA)"
+                    >Atualizar síntese executiva (IA)</span
+                  >
+                </button>
+                <div id="review-table-toolbar" class="review-table-toolbar">
+                  <div
+                    class="review-filter-pills"
+                    role="group"
+                    data-i18n="aria.reviewFilterStatus"
+                    data-i18n-attr="aria-label"
+                    aria-label="Filtrar medidas por situação"
+                  >
+                    <button
+                      type="button"
+                      class="review-filter-pill is-active"
+                      data-review-filter="all"
+                      aria-pressed="true"
+                    >
+                      <span data-system-text="Todas">Todas</span>
+                      <span class="review-filter-count" data-filter-count>0</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="review-filter-pill"
+                      data-review-filter="collected"
+                      aria-pressed="false"
+                    >
+                      <span data-system-text="Coletadas">Coletadas</span>
+                      <span class="review-filter-count" data-filter-count>0</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="review-filter-pill"
+                      data-review-filter="pending"
+                      aria-pressed="false"
+                    >
+                      <span data-system-text="Pendentes">Pendentes</span>
+                      <span class="review-filter-count" data-filter-count>0</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="review-filter-pill"
+                      data-review-filter="alert"
+                      aria-pressed="false"
+                    >
+                      <span data-system-text="Com alerta">Com alerta</span>
+                      <span class="review-filter-count" data-filter-count>0</span>
+                    </button>
+                  </div>
+                  <div class="review-table-search-row">
+                    <select
+                      id="review-table-wall-filter"
+                      class="review-table-wall-select"
+                      data-i18n="aria.reviewFilterWall"
+                      data-i18n-attr="aria-label"
+                      aria-label="Filtrar por parede"
+                      hidden
+                    >
+                      <option value="">Todas as paredes</option>
+                    </select>
+                    <input
+                      type="search"
+                      id="review-table-search"
+                      class="review-table-search-input"
+                      placeholder="Buscar medida ou parede…"
+                      data-i18n="aria.reviewSearchMeasures"
+                      data-i18n-attr="aria-label"
+                      aria-label="Buscar na tabela de medidas"
+                    />
+                  </div>
+                </div>
+                <div class="table-wrap review-measures-table-wrap">
+                  <table id="review-measures-table">
+                    <thead>
+                      <tr>
+                        <th data-i18n="table.review.pointLabel">Ponto / rótulo</th>
+                        <th data-i18n="table.review.design">Projeto</th>
+                        <th data-i18n="table.review.asBuilt">As-built</th>
+                        <th data-i18n="table.review.delta">Δ</th>
+                        <th data-i18n="table.review.readings">Leituras (1·2·3)</th>
+                        <th data-i18n="table.review.spread">Spread</th>
+                        <th data-i18n="table.review.safe">Seguro (mín)</th>
+                        <th data-i18n="table.review.stats">Média · mín–máx</th>
+                        <th data-i18n="table.review.instrument">Instrumento</th>
+                        <th data-i18n="table.review.status">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody id="review-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-review-table"
               data-i18n="help.reviewTable"
@@ -2482,111 +2663,44 @@
             >
               i
             </button>
-          </div>
-          <div id="info-review-table" class="info-tip-panel help-rule hidden" hidden>
-            As-built = média (mediana se outlier). Mínimo legado = menor das 3 leituras. Em ocupação
-            (obstáculo), a referência conservadora é o máximo observado, ao lado desse mínimo. Δ =
-            as-built − projeto, quando houver cota de projeto.
-            <p id="unit-legend-review" style="margin: 0.55rem 0 0"></p>
-          </div>
-          <button type="button" class="secondary btn-compact" id="btn-review-synthesis">
-            <span data-system-text="Atualizar síntese executiva (IA)">Atualizar síntese executiva (IA)</span>
-          </button>
-          <div id="review-table-toolbar" class="review-table-toolbar">
-            <div
-              class="review-filter-pills"
-              role="group"
-              data-i18n="aria.reviewFilterStatus"
-              data-i18n-attr="aria-label"
-              aria-label="Filtrar medidas por situação"
-            >
-              <button
-                type="button"
-                class="review-filter-pill is-active"
-                data-review-filter="all"
-                aria-pressed="true"
-              >
-                <span data-system-text="Todas">Todas</span>
-                <span class="review-filter-count" data-filter-count>0</span>
-              </button>
-              <button
-                type="button"
-                class="review-filter-pill"
-                data-review-filter="collected"
-                aria-pressed="false"
-              >
-                <span data-system-text="Coletadas">Coletadas</span>
-                <span class="review-filter-count" data-filter-count>0</span>
-              </button>
-              <button
-                type="button"
-                class="review-filter-pill"
-                data-review-filter="pending"
-                aria-pressed="false"
-              >
-                <span data-system-text="Pendentes">Pendentes</span>
-                <span class="review-filter-count" data-filter-count>0</span>
-              </button>
-              <button
-                type="button"
-                class="review-filter-pill"
-                data-review-filter="alert"
-                aria-pressed="false"
-              >
-                <span data-system-text="Com alerta">Com alerta</span>
-                <span class="review-filter-count" data-filter-count>0</span>
-              </button>
+            <div id="info-review-table" class="info-tip-panel help-rule hidden" hidden>
+              As-built = média (mediana se outlier). Mínimo legado = menor das 3 leituras. Em
+              ocupação (obstáculo), a referência conservadora é o máximo observado, ao lado desse
+              mínimo. Δ = as-built − projeto, quando houver cota de projeto.
+              <p id="unit-legend-review" style="margin: 0.55rem 0 0"></p>
             </div>
-            <div class="review-table-search-row">
-              <select
-                id="review-table-wall-filter"
-                class="review-table-wall-select"
-                data-i18n="aria.reviewFilterWall"
-                data-i18n-attr="aria-label"
-                aria-label="Filtrar por parede"
-                hidden
-              >
-                <option value="">Todas as paredes</option>
-              </select>
-              <input
-                type="search"
-                id="review-table-search"
-                class="review-table-search-input"
-                placeholder="Buscar medida ou parede…"
-                data-i18n="aria.reviewSearchMeasures"
-                data-i18n-attr="aria-label"
-                aria-label="Buscar na tabela de medidas"
-              />
-            </div>
-          </div>
-          <div class="table-wrap review-measures-table-wrap">
-            <table id="review-measures-table">
-              <thead>
-                <tr>
-                  <th data-i18n="table.review.pointLabel">Ponto / rótulo</th>
-                  <th data-i18n="table.review.design">Projeto</th>
-                  <th data-i18n="table.review.asBuilt">As-built</th>
-                  <th data-i18n="table.review.delta">Δ</th>
-                  <th data-i18n="table.review.readings">Leituras (1·2·3)</th>
-                  <th data-i18n="table.review.spread">Spread</th>
-                  <th data-i18n="table.review.safe">Seguro (mín)</th>
-                  <th data-i18n="table.review.stats">Média · mín–máx</th>
-                  <th data-i18n="table.review.instrument">Instrumento</th>
-                  <th data-i18n="table.review.status">Status</th>
-                </tr>
-              </thead>
-              <tbody id="review-body"></tbody>
-            </table>
-          </div>
+          </section>
 
-          <h3 data-i18n="heading.review.elements">Elementos (L × P × A)</h3>
-          <div id="element-boxes" class="table-wrap"></div>
+          <section id="element-boxes-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="element-boxes-section">
+              <summary class="review-collapsible-summary">
+                <h3 data-i18n="heading.review.elements">Elementos (L × P × A)</h3>
+                <span id="element-boxes-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="element-boxes" class="table-wrap"></div>
+              </div>
+            </details>
+          </section>
 
-          <div class="heading-with-info">
-            <h3 data-i18n="heading.review.audit">Auditoria da sessão</h3>
+          <section id="audit-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="audit-section">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.audit">Auditoria da sessão</h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  id="audit-summary"
+                  class="help-rule review-collapsible-meta"
+                  role="status"
+                ></span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="audit-panel" class="audit-panel"></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-audit"
               data-i18n="help.audit"
@@ -2595,65 +2709,186 @@
             >
               i
             </button>
-          </div>
-          <div id="info-audit" class="info-tip-panel help-rule hidden" hidden>
-            Ao abrir a revisão, o app confere IDs, faces Int/Ext, N/A, escopo e pares incompletos —
-            e corrige o que for seguro (aliases, faces padrão, limpeza de N/A com número). “✓” =
-            corrigido sozinho; “⚠” = atenção.
-          </div>
-          <div id="audit-panel" class="audit-panel"></div>
-
-          <div id="floor-level-section">
-            <div class="heading-with-info">
-              <h3 data-i18n="heading.review.floorLevel">Desnível de piso (se o chão “anda”)</h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-floor-level"
-                data-i18n="help.floorLevel"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Desnível de piso"
-              >
-                i
-              </button>
+            <div id="info-audit" class="info-tip-panel help-rule hidden" hidden>
+              Ao abrir a revisão, o app confere IDs, faces Int/Ext, N/A, escopo e pares incompletos
+              — e corrige o que for seguro (aliases, faces padrão, limpeza de N/A com número). “✓” =
+              corrigido sozinho; “⚠” = atenção.
             </div>
+          </section>
+
+          <section id="floor-level-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="floor-level-section">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.floorLevel">Desnível de piso (se o chão “anda”)</h3>
+                <span id="floor-level-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="floor-level-panel" class="table-wrap"></div>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-floor-level"
+              data-i18n="help.floorLevel"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Desnível de piso"
+            >
+              i
+            </button>
             <div id="info-floor-level" class="info-tip-panel help-rule hidden" hidden>
               Cada <strong>par no piso</strong> = ponto A + ponto B + distância L no chão. O app
               mostra quanto o piso sobe/desce (Δh, <strong>i%</strong>, razão, graus) e alertas
               (práticas NBR&nbsp;9050).
             </div>
-            <div id="floor-level-panel" class="table-wrap" style="margin-bottom: 1rem"></div>
-          </div>
+          </section>
 
-          <div id="wall-plumb-section">
-            <div class="heading-with-info">
-              <h3 data-i18n="heading.review.wallPlumb">Prumo da parede (se a parede “cai”)</h3>
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-wall-plumb"
-                data-i18n="help.wallPlumb"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Prumo da parede"
-              >
-                i
-              </button>
-            </div>
+          <section id="wall-plumb-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="wall-plumb-section">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.wallPlumb">Prumo da parede (se a parede “cai”)</h3>
+                <span id="wall-plumb-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div id="wall-plumb-panel" class="table-wrap"></div>
+              </div>
+            </details>
+            <button
+              type="button"
+              class="info-tip-btn review-collapsible-info-btn"
+              aria-expanded="false"
+              aria-controls="info-wall-plumb"
+              data-i18n="help.wallPlumb"
+              data-i18n-attr="aria-label"
+              aria-label="Ajuda: Prumo da parede"
+            >
+              i
+            </button>
             <div id="info-wall-plumb" class="info-tip-panel help-rule hidden" hidden>
               Cada trecho medido: afastamento da vertical (<strong>Δx</strong>) + altura
               (<strong>H</strong>). Mostra mm/m e se passa de ~2&nbsp;mm/m. Não é “pano de prato” —
               é trecho de parede (desaprumo).
             </div>
-            <div id="wall-plumb-panel" class="table-wrap" style="margin-bottom: 1rem"></div>
-          </div>
+          </section>
 
-          <div class="heading-with-info">
-            <h3 data-i18n="heading.review.ceilingSlope">Inclinação do pé-direito</h3>
+          <section id="ceiling-slope-section" class="card review-collapsible">
+            <details class="review-collapsible-details" data-review-section="ceiling-slope-section">
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.ceilingSlope">Inclinação do pé-direito</h3>
+                <span id="ceiling-slope-count" class="free-guide-section-count">(0)</span>
+              </summary>
+              <div class="review-collapsible-body">
+                <div class="label-with-info">
+                  <label for="slope-p1"
+                    ><span data-system-text="Ponto 1 — altura h1 (NPA → teto)"
+                      >Ponto 1 — altura h1 (NPA → teto)</span
+                    ></label
+                  >
+                  <button
+                    type="button"
+                    class="info-tip-btn"
+                    aria-expanded="false"
+                    aria-controls="info-lbl-slope-p1"
+                    data-i18n="help.slopeP1"
+                    data-i18n-attr="aria-label"
+                    aria-label="Ajuda: Ponto 1 — altura h1 (NPA → teto)"
+                  >
+                    i
+                  </button>
+                </div>
+                <div id="info-lbl-slope-p1" class="info-tip-panel help-rule hidden" hidden>
+                  Escolha um pé-direito já medido no guia (ex.: canto 1). Esse valor vira h1 no
+                  cálculo de inclinação do teto.
+                </div>
+                <select id="slope-p1"></select>
+                <div class="label-with-info">
+                  <label for="slope-p2"
+                    ><span data-system-text="Ponto 2 — altura h2 (NPA → teto)"
+                      >Ponto 2 — altura h2 (NPA → teto)</span
+                    ></label
+                  >
+                  <button
+                    type="button"
+                    class="info-tip-btn"
+                    aria-expanded="false"
+                    aria-controls="info-lbl-slope-p2"
+                    data-i18n="help.slopeP2"
+                    data-i18n-attr="aria-label"
+                    aria-label="Ajuda: Ponto 2 — altura h2 (NPA → teto)"
+                  >
+                    i
+                  </button>
+                </div>
+                <div id="info-lbl-slope-p2" class="info-tip-panel help-rule hidden" hidden>
+                  Segundo pé-direito já medido (ex.: canto oposto ou o mais baixo). Prefira o par com
+                  maior diferença de altura.
+                </div>
+                <select id="slope-p2"></select>
+                <div id="suggest-l-slope" class="help-rule" style="margin: 0.35rem 0"></div>
+                <div class="label-with-info">
+                  <label for="slope-L" id="label-slope-L"
+                    >Distância horizontal L entre os pontos</label
+                  >
+                  <button
+                    type="button"
+                    class="info-tip-btn"
+                    aria-expanded="false"
+                    aria-controls="info-lbl-slope-L"
+                    data-i18n="help.slopeL"
+                    data-i18n-attr="aria-label"
+                    aria-label="Ajuda: Distância horizontal L entre os pontos"
+                  >
+                    i
+                  </button>
+                </div>
+                <div id="info-lbl-slope-L" class="info-tip-panel help-rule hidden" hidden>
+                  Distância no PISO entre o ponto 1 e o 2 (linha reta horizontal). Não é a diagonal
+                  no ar nem a altura.
+                </div>
+                <input id="slope-L" type="text" inputmode="decimal" placeholder="Ex.: 3000 ou 3 m" />
+                <div class="label-with-info">
+                  <label for="slope-dir"
+                    ><span data-system-text="Direção da inclinação (croqui)"
+                      >Direção da inclinação (croqui)</span
+                    ></label
+                  >
+                  <button
+                    type="button"
+                    class="info-tip-btn"
+                    aria-expanded="false"
+                    aria-controls="info-lbl-slope-dir"
+                    data-i18n="help.slopeDir"
+                    data-i18n-attr="aria-label"
+                    aria-label="Ajuda: Direção da inclinação (croqui)"
+                  >
+                    i
+                  </button>
+                </div>
+                <div id="info-lbl-slope-dir" class="info-tip-panel help-rule hidden" hidden>
+                  Em palavras: para onde o teto desce (ex.: “desce em direção à janela”). Ajuda quem
+                  for montar o móvel a ler o croqui.
+                </div>
+                <input
+                  id="slope-dir"
+                  type="text"
+                  placeholder="Ex.: desce de oeste para leste / em direção à janela"
+                />
+                <button type="button" id="btn-add-slope">
+                  <span data-system-text="Calcular e registrar inclinação"
+                    >Calcular e registrar inclinação</span
+                  >
+                </button>
+                <button type="button" class="secondary" id="btn-suggest-extremes">
+                  <span data-system-text="Sugerir par máx/mín">Sugerir par máx/mín</span>
+                </button>
+                <div id="slope-msg" class="alert hidden" role="status"></div>
+                <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-ceiling-slope"
               data-i18n="help.ceilingSlope"
@@ -2662,115 +2897,12 @@
             >
               i
             </button>
-          </div>
-          <div id="info-ceiling-slope" class="info-tip-panel help-rule hidden" hidden>
-            Dois pontos de pé-direito + distância horizontal <strong>L</strong> no piso (na unidade
-            do projeto). Calcula Δh, <strong>i%</strong>, razão <strong>1:X</strong> e
-            <strong>θ°</strong>. Prefira o par máx/mín.
-          </div>
-          <div class="label-with-info">
-            <label for="slope-p1"
-              ><span data-system-text="Ponto 1 — altura h1 (NPA → teto)"
-                >Ponto 1 — altura h1 (NPA → teto)</span
-              ></label
-            >
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-lbl-slope-p1"
-              data-i18n="help.slopeP1"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Ponto 1 — altura h1 (NPA → teto)"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-lbl-slope-p1" class="info-tip-panel help-rule hidden" hidden>
-            Escolha um pé-direito já medido no guia (ex.: canto 1). Esse valor vira h1 no cálculo de
-            inclinação do teto.
-          </div>
-          <select id="slope-p1"></select>
-          <div class="label-with-info">
-            <label for="slope-p2"
-              ><span data-system-text="Ponto 2 — altura h2 (NPA → teto)"
-                >Ponto 2 — altura h2 (NPA → teto)</span
-              ></label
-            >
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-lbl-slope-p2"
-              data-i18n="help.slopeP2"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Ponto 2 — altura h2 (NPA → teto)"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-lbl-slope-p2" class="info-tip-panel help-rule hidden" hidden>
-            Segundo pé-direito já medido (ex.: canto oposto ou o mais baixo). Prefira o par com
-            maior diferença de altura.
-          </div>
-          <select id="slope-p2"></select>
-          <div id="suggest-l-slope" class="help-rule" style="margin: 0.35rem 0"></div>
-          <div class="label-with-info">
-            <label for="slope-L" id="label-slope-L">Distância horizontal L entre os pontos</label>
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-lbl-slope-L"
-              data-i18n="help.slopeL"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Distância horizontal L entre os pontos"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-lbl-slope-L" class="info-tip-panel help-rule hidden" hidden>
-            Distância no PISO entre o ponto 1 e o 2 (linha reta horizontal). Não é a diagonal no ar
-            nem a altura.
-          </div>
-          <input id="slope-L" type="text" inputmode="decimal" placeholder="Ex.: 3000 ou 3 m" />
-          <div class="label-with-info">
-            <label for="slope-dir"
-              ><span data-system-text="Direção da inclinação (croqui)"
-                >Direção da inclinação (croqui)</span
-              ></label
-            >
-            <button
-              type="button"
-              class="info-tip-btn"
-              aria-expanded="false"
-              aria-controls="info-lbl-slope-dir"
-              data-i18n="help.slopeDir"
-              data-i18n-attr="aria-label"
-              aria-label="Ajuda: Direção da inclinação (croqui)"
-            >
-              i
-            </button>
-          </div>
-          <div id="info-lbl-slope-dir" class="info-tip-panel help-rule hidden" hidden>
-            Em palavras: para onde o teto desce (ex.: “desce em direção à janela”). Ajuda quem for
-            montar o móvel a ler o croqui.
-          </div>
-          <input
-            id="slope-dir"
-            type="text"
-            placeholder="Ex.: desce de oeste para leste / em direção à janela"
-          />
-          <button type="button" id="btn-add-slope">
-            <span data-system-text="Calcular e registrar inclinação"
-              >Calcular e registrar inclinação</span
-            >
-          </button>
-          <button type="button" class="secondary" id="btn-suggest-extremes">
-            <span data-system-text="Sugerir par máx/mín">Sugerir par máx/mín</span>
-          </button>
-          <div id="slope-msg" class="alert hidden" role="status"></div>
-          <div id="slope-list" class="table-wrap" style="margin-top: 0.75rem"></div>
+            <div id="info-ceiling-slope" class="info-tip-panel help-rule hidden" hidden>
+              Dois pontos de pé-direito + distância horizontal <strong>L</strong> no piso (na
+              unidade do projeto). Calcula Δh, <strong>i%</strong>, razão <strong>1:X</strong> e
+              <strong>θ°</strong>. Prefira o par máx/mín.
+            </div>
+          </section>
         </div>
         <div
           id="review-group-export"
@@ -2780,11 +2912,83 @@
           aria-labelledby="review-tab-export"
           hidden
         >
-          <div class="heading-with-info">
-            <h3 data-i18n="heading.review.sessionFile">Arquivo de sessão</h3>
+          <section id="review-export-session-section" class="card review-collapsible">
+            <details
+              class="review-collapsible-details"
+              data-review-section="review-export-session-section"
+            >
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.sessionFile">Arquivo de sessão</h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  class="help-rule review-collapsible-meta"
+                  data-system-text="Salvar ou reabrir JSON"
+                  >Salvar ou reabrir JSON</span
+                >
+              </summary>
+              <div class="review-collapsible-body">
+                <div class="session-file-bar">
+                  <div class="export-menu">
+                    <button
+                      type="button"
+                      class="secondary export-menu-btn"
+                      id="btn-export-session-toggle"
+                      aria-haspopup="true"
+                      aria-expanded="false"
+                      aria-controls="export-session-menu"
+                    >
+                      Exportar sessão ▾
+                    </button>
+                    <div id="export-session-menu" class="export-menu-list hidden" hidden>
+                      <button type="button" id="btn-download-session">
+                        <span data-i18n="library.downloadNoMedia"
+                          >Baixar sessão sem mídia (padrão)</span
+                        >
+                      </button>
+                      <button type="button" id="btn-download-session-with-media">
+                        <span data-i18n="library.downloadWithMedia">Baixar sessão com mídia…</span>
+                      </button>
+                    </div>
+                  </div>
+                  <label class="secondary-btn-label">
+                    <input
+                      type="file"
+                      id="session-file-input"
+                      accept="application/json,.json"
+                      class="sr-only"
+                    />
+                    <span class="btn-like secondary">Abrir arquivo de sessão…</span>
+                  </label>
+                </div>
+                <div class="module-check" style="margin: 0.5rem 0 0">
+                  <label for="import-mode-review"
+                    ><strong
+                      ><span data-i18n="form.label.importMode">Modo da importação</span></strong
+                    ></label
+                  >
+                  <select id="import-mode-review">
+                    <option value="new" selected data-i18n="form.importMode.new">
+                      Criar um ambiente novo
+                    </option>
+                    <option value="replace" data-i18n="form.importMode.replace">
+                      Substituir o ambiente aberto do mesmo ID (sem merge)
+                    </option>
+                    <option value="merge" data-i18n="form.importMode.merge">
+                      Mesclar no ambiente aberto (mostrar resumo)
+                    </option>
+                  </select>
+                </div>
+                <div
+                  id="session-file-msg"
+                  class="alert hidden"
+                  role="status"
+                  style="margin-top: 0.65rem"
+                ></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-session-file"
               data-i18n="help.sessionFile"
@@ -2793,78 +2997,140 @@
             >
               i
             </button>
-          </div>
-          <div id="info-session-file" class="info-tip-panel help-rule hidden" hidden>
-            Diferente do relatório CAD/BIM: o <strong>arquivo de sessão</strong> guarda medidas,
-            Int/Ext, módulos e inclinações para continuar depois. Por privacidade, o download padrão
-            <strong>não inclui mídia</strong>; inclua fotos/croquis somente pela opção explícita. A
-            sessão também fica no <strong>localStorage</strong>.
-          </div>
-          <div class="session-file-bar">
-            <div class="export-menu">
-              <button
-                type="button"
-                class="secondary export-menu-btn"
-                id="btn-export-session-toggle"
-                aria-haspopup="true"
-                aria-expanded="false"
-                aria-controls="export-session-menu"
-              >
-                Exportar sessão ▾
-              </button>
-              <div id="export-session-menu" class="export-menu-list hidden" hidden>
-                <button type="button" id="btn-download-session">
-                  <span data-i18n="library.downloadNoMedia">Baixar sessão sem mídia (padrão)</span>
-                </button>
-                <button type="button" id="btn-download-session-with-media">
-                  <span data-i18n="library.downloadWithMedia">Baixar sessão com mídia…</span>
-                </button>
-              </div>
+            <div id="info-session-file" class="info-tip-panel help-rule hidden" hidden>
+              Diferente do relatório CAD/BIM: o <strong>arquivo de sessão</strong> guarda medidas,
+              Int/Ext, módulos e inclinações para continuar depois. Por privacidade, o download
+              padrão <strong>não inclui mídia</strong>; inclua fotos/croquis somente pela opção
+              explícita. A sessão também fica no <strong>localStorage</strong>.
             </div>
-            <label class="secondary-btn-label">
-              <input
-                type="file"
-                id="session-file-input"
-                accept="application/json,.json"
-                class="sr-only"
-              />
-              <span class="btn-like secondary">Abrir arquivo de sessão…</span>
-            </label>
-          </div>
-          <div class="module-check" style="margin: 0.5rem 0 0">
-            <label for="import-mode-review"
-              ><strong
-                ><span data-i18n="form.label.importMode">Modo da importação</span></strong
-              ></label
-            >
-            <select id="import-mode-review">
-              <option value="new" selected data-i18n="form.importMode.new">
-                Criar um ambiente novo
-              </option>
-              <option value="replace" data-i18n="form.importMode.replace">
-                Substituir o ambiente aberto do mesmo ID (sem merge)
-              </option>
-              <option value="merge" data-i18n="form.importMode.merge">
-                Mesclar no ambiente aberto (mostrar resumo)
-              </option>
-            </select>
-          </div>
-          <div
-            id="session-file-msg"
-            class="alert hidden"
-            role="status"
-            style="margin-top: 0.65rem"
-          ></div>
+          </section>
 
           <!-- Achado #12 da auditoria de fluidez: o relatório ilustrado (o que a
            maioria entrega pro cliente) vem ANTES do bloco técnico CAD/BIM —
            esse fica melhor lido como "exportação avançada", não como mais
            uma opção igual às outras. -->
-          <div class="heading-with-info">
-            <h3><span data-system-text="Relatório ilustrado (PDF)">Relatório ilustrado (PDF)</span></h3>
+          <section id="review-export-pdf-section" class="card review-collapsible">
+            <details
+              class="review-collapsible-details"
+              data-review-section="review-export-pdf-section"
+            >
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3>
+                  <span data-system-text="Relatório ilustrado (PDF)"
+                    >Relatório ilustrado (PDF)</span
+                  >
+                </h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  class="help-rule review-collapsible-meta"
+                  data-system-text="Capa, planta, fotos e assinatura"
+                  >Capa, planta, fotos e assinatura</span
+                >
+              </summary>
+              <div class="review-collapsible-body">
+                <div class="module-check" style="margin: 0.5rem 0 0">
+                  <label
+                    style="display: flex; align-items: center; min-height: 2.5rem; gap: 0.5rem"
+                    ><input type="checkbox" id="report-include-photos" /> Incluir fotos amplas no
+                    relatório</label
+                  >
+                  <label
+                    style="
+                      display: flex;
+                      align-items: center;
+                      min-height: 2.5rem;
+                      gap: 0.5rem;
+                      margin-top: 0.35rem;
+                    "
+                    ><input type="checkbox" id="report-include-floorplan" checked /> Incluir planta
+                    à escala (se disponível)</label
+                  >
+                  <label
+                    style="
+                      display: flex;
+                      align-items: center;
+                      min-height: 2.5rem;
+                      gap: 0.5rem;
+                      margin-top: 0.35rem;
+                    "
+                    ><input type="checkbox" id="report-include-cutlist" /> Incluir lista de corte
+                    (intervenções)</label
+                  >
+                  <label
+                    style="
+                      display: flex;
+                      align-items: center;
+                      min-height: 2.5rem;
+                      gap: 0.5rem;
+                      margin-top: 0.35rem;
+                    "
+                    ><input type="checkbox" id="report-include-install" /> Incluir fichas de
+                    instalação (por intervenção)</label
+                  >
+                </div>
+                <fieldset class="card" style="margin-top: 0.75rem">
+                  <legend class="label-with-info">
+                    Assinatura informal do cliente (opcional)
+                    <button
+                      type="button"
+                      class="info-tip-btn"
+                      aria-expanded="false"
+                      aria-controls="info-signature"
+                      data-i18n="help.signature"
+                      data-i18n-attr="aria-label"
+                      aria-label="Ajuda: Assinatura informal"
+                    >
+                      i
+                    </button>
+                  </legend>
+                  <div id="info-signature" class="info-tip-panel help-rule hidden" hidden>
+                    Não é uma assinatura digital certificada — apenas confirma visualmente que o
+                    cliente validou estas medidas.
+                  </div>
+                  <canvas
+                    id="signature-pad-canvas"
+                    width="600"
+                    height="200"
+                    style="
+                      width: 100%;
+                      max-width: 480px;
+                      aspect-ratio: 3/1;
+                      background: #fff;
+                      border-radius: 8px;
+                      touch-action: none;
+                      cursor: crosshair;
+                      display: block;
+                    "
+                  ></canvas>
+                  <div style="margin-top: 0.5rem">
+                    <button type="button" class="secondary" id="btn-signature-clear">
+                      Limpar assinatura
+                    </button>
+                  </div>
+                  <label for="signature-signer-name" style="display: block; margin-top: 0.5rem"
+                    >Nome de quem assina</label
+                  >
+                  <input
+                    type="text"
+                    id="signature-signer-name"
+                    maxlength="120"
+                    placeholder="Nome do cliente/responsável"
+                  />
+                </fieldset>
+                <button type="button" id="btn-download-report-pdf" style="margin-top: 0.75rem">
+                  Baixar relatório ilustrado (PDF)
+                </button>
+                <div
+                  id="report-pdf-msg"
+                  class="alert hidden"
+                  role="status"
+                  style="margin-top: 0.5rem"
+                ></div>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-illustrated-report"
               data-i18n="help.illustratedReport"
@@ -2873,118 +3139,88 @@
             >
               i
             </button>
-          </div>
-          <div id="info-illustrated-report" class="info-tip-panel help-rule hidden" hidden>
-            Gera uma página formatada (capa, medidas, planta e fotos opcionais) e abre a janela de
-            impressão do navegador — escolha "Salvar como PDF" no destino. Não usa serviço externo;
-            tudo roda localmente, como o resto do Asbuildo. A assinatura abaixo (se preenchida) é
-            uma
-            <strong>confirmação informal</strong> do cliente, não uma assinatura digital
-            certificada.
-          </div>
-          <div class="module-check" style="margin: 0.5rem 0 0">
-            <label style="display: flex; align-items: center; min-height: 2.5rem; gap: 0.5rem"
-              ><input type="checkbox" id="report-include-photos" /> Incluir fotos amplas no
-              relatório</label
-            >
-            <label
-              style="
-                display: flex;
-                align-items: center;
-                min-height: 2.5rem;
-                gap: 0.5rem;
-                margin-top: 0.35rem;
-              "
-              ><input type="checkbox" id="report-include-floorplan" checked /> Incluir planta à
-              escala (se disponível)</label
-            >
-            <label
-              style="
-                display: flex;
-                align-items: center;
-                min-height: 2.5rem;
-                gap: 0.5rem;
-                margin-top: 0.35rem;
-              "
-              ><input type="checkbox" id="report-include-cutlist" /> Incluir lista de corte
-              (intervenções)</label
-            >
-            <label
-              style="
-                display: flex;
-                align-items: center;
-                min-height: 2.5rem;
-                gap: 0.5rem;
-                margin-top: 0.35rem;
-              "
-              ><input type="checkbox" id="report-include-install" /> Incluir fichas de instalação
-              (por intervenção)</label
-            >
-          </div>
-          <fieldset class="card" style="margin-top: 0.75rem">
-            <legend class="label-with-info">
-              Assinatura informal do cliente (opcional)
-              <button
-                type="button"
-                class="info-tip-btn"
-                aria-expanded="false"
-                aria-controls="info-signature"
-                data-i18n="help.signature"
-                data-i18n-attr="aria-label"
-                aria-label="Ajuda: Assinatura informal"
-              >
-                i
-              </button>
-            </legend>
-            <div id="info-signature" class="info-tip-panel help-rule hidden" hidden>
-              Não é uma assinatura digital certificada — apenas confirma visualmente que o cliente
-              validou estas medidas.
+            <div id="info-illustrated-report" class="info-tip-panel help-rule hidden" hidden>
+              Gera uma página formatada (capa, medidas, planta e fotos opcionais) e abre a janela de
+              impressão do navegador — escolha "Salvar como PDF" no destino. Não usa serviço
+              externo; tudo roda localmente, como o resto do Asbuildo. A assinatura abaixo (se
+              preenchida) é uma
+              <strong>confirmação informal</strong> do cliente, não uma assinatura digital
+              certificada.
             </div>
-            <canvas
-              id="signature-pad-canvas"
-              width="600"
-              height="200"
-              style="
-                width: 100%;
-                max-width: 480px;
-                aspect-ratio: 3/1;
-                background: #fff;
-                border-radius: 8px;
-                touch-action: none;
-                cursor: crosshair;
-                display: block;
-              "
-            ></canvas>
-            <div style="margin-top: 0.5rem">
-              <button type="button" class="secondary" id="btn-signature-clear">
-                Limpar assinatura
-              </button>
-            </div>
-            <label for="signature-signer-name" style="display: block; margin-top: 0.5rem"
-              >Nome de quem assina</label
-            >
-            <input
-              type="text"
-              id="signature-signer-name"
-              maxlength="120"
-              placeholder="Nome do cliente/responsável"
-            />
-          </fieldset>
-          <button type="button" id="btn-download-report-pdf" style="margin-top: 0.75rem">
-            Baixar relatório ilustrado (PDF)
-          </button>
-          <div
-            id="report-pdf-msg"
-            class="alert hidden"
-            role="status"
-            style="margin-top: 0.5rem"
-          ></div>
+          </section>
 
-          <div class="heading-with-info" style="margin-top: 1.25rem">
-            <h3 data-i18n="heading.review.export">Exportação avançada (CAD/BIM/CSV)</h3>
+          <section id="review-export-advanced-section" class="card review-collapsible">
+            <details
+              class="review-collapsible-details"
+              data-review-section="review-export-advanced-section"
+            >
+              <summary class="review-collapsible-summary has-info-btn">
+                <h3 data-i18n="heading.review.export">Exportação avançada (CAD/BIM/CSV)</h3>
+                <span class="review-collapsible-sep" aria-hidden="true">·</span>
+                <span
+                  class="help-rule review-collapsible-meta"
+                  data-system-text="7 formatos + pacote ZIP"
+                  >7 formatos + pacote ZIP</span
+                >
+              </summary>
+              <div class="review-collapsible-body">
+                <label for="export-mode"><span data-system-text="Formato">Formato</span></label>
+                <select id="export-mode">
+                  <option
+                    value="human"
+                    selected
+                    data-system-text="Relatório legível (pt-BR / locale do projeto)"
+                  >
+                    Relatório legível (pt-BR / locale do projeto)
+                  </option>
+                  <option value="csv" data-system-text="CSV de medidas (Excel / planilha, mm)">
+                    CSV de medidas (Excel / planilha, mm)
+                  </option>
+                  <option value="dxf" data-system-text="DXF R12 (planta LINE + cotas TEXT, mm)">
+                    DXF R12 (planta LINE + cotas TEXT, mm)
+                  </option>
+                  <option
+                    value="cad"
+                    data-system-text="CAD/BIM texto (preferência mm, labels explícitos)"
+                  >
+                    CAD/BIM texto (preferência mm, labels explícitos)
+                  </option>
+                  <option value="json" data-system-text="JSON estruturado (CAD/BIM — não é sessão)">
+                    JSON estruturado (CAD/BIM — não é sessão)
+                  </option>
+                  <option
+                    value="cutlist"
+                    data-system-text="Lista de corte (peças + material, intervenções)"
+                  >
+                    Lista de corte (peças + material, intervenções)
+                  </option>
+                  <option value="install" data-system-text="Fichas de instalação (por intervenção)">
+                    Fichas de instalação (por intervenção)
+                  </option>
+                </select>
+                <textarea id="export-text" rows="14" readonly></textarea>
+                <button type="button" id="btn-copy-export">
+                  <span data-system-text="Copiar exportação">Copiar exportação</span>
+                </button>
+                <button type="button" class="secondary" id="btn-refresh-export">
+                  <span data-system-text="Atualizar texto">Atualizar texto</span>
+                </button>
+                <button type="button" class="secondary" id="btn-download-export">
+                  <span data-system-text="Baixar formato selecionado"
+                    >Baixar formato selecionado</span
+                  >
+                </button>
+                <button type="button" class="secondary" id="btn-survey-pack">
+                  <span data-system-text="Baixar pacote do levantamento (ZIP)"
+                    >Baixar pacote do levantamento (ZIP)</span
+                  >
+                </button>
+                <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
+              </div>
+            </details>
             <button
               type="button"
-              class="info-tip-btn"
+              class="info-tip-btn review-collapsible-info-btn"
               aria-expanded="false"
               aria-controls="info-export"
               data-i18n="help.exportFormats"
@@ -2993,30 +3229,12 @@
             >
               i
             </button>
-          </div>
-          <div id="info-export" class="info-tip-panel help-rule hidden" hidden>
-            Relatório legível = leitura humana. CAD/BIM = lista técnica em mm. CSV = planilha. DXF =
-            planta LINE em mm mais lista TEXT de cotas. JSON CAD = dados de medidas (não reabre o
-            levantamento — use o arquivo de sessão para isso).
-          </div>
-          <label for="export-mode"><span data-system-text="Formato">Formato</span></label>
-          <select id="export-mode">
-            <option value="human" selected data-system-text="Relatório legível (pt-BR / locale do projeto)">Relatório legível (pt-BR / locale do projeto)</option>
-            <option value="csv" data-system-text="CSV de medidas (Excel / planilha, mm)">CSV de medidas (Excel / planilha, mm)</option>
-            <option value="dxf" data-system-text="DXF R12 (planta LINE + cotas TEXT, mm)">DXF R12 (planta LINE + cotas TEXT, mm)</option>
-            <option value="cad" data-system-text="CAD/BIM texto (preferência mm, labels explícitos)">CAD/BIM texto (preferência mm, labels explícitos)</option>
-            <option value="json" data-system-text="JSON estruturado (CAD/BIM — não é sessão)">JSON estruturado (CAD/BIM — não é sessão)</option>
-            <option value="cutlist" data-system-text="Lista de corte (peças + material, intervenções)">Lista de corte (peças + material, intervenções)</option>
-            <option value="install" data-system-text="Fichas de instalação (por intervenção)">Fichas de instalação (por intervenção)</option>
-          </select>
-          <textarea id="export-text" rows="14" readonly></textarea>
-          <button type="button" id="btn-copy-export"><span data-system-text="Copiar exportação">Copiar exportação</span></button>
-          <button type="button" class="secondary" id="btn-refresh-export"><span data-system-text="Atualizar texto">Atualizar texto</span></button>
-          <button type="button" class="secondary" id="btn-download-export"><span data-system-text="Baixar formato selecionado">Baixar formato selecionado</span></button>
-          <button type="button" class="secondary" id="btn-survey-pack">
-            <span data-system-text="Baixar pacote do levantamento (ZIP)">Baixar pacote do levantamento (ZIP)</span>
-          </button>
-          <span id="copy-msg" role="status" style="color: var(--ok); font-size: 0.85rem"></span>
+            <div id="info-export" class="info-tip-panel help-rule hidden" hidden>
+              Relatório legível = leitura humana. CAD/BIM = lista técnica em mm. CSV = planilha. DXF
+              = planta LINE em mm mais lista TEXT de cotas. JSON CAD = dados de medidas (não reabre
+              o levantamento — use o arquivo de sessão para isso).
+            </div>
+          </section>
         </div>
 
         <div class="review-footer-actions">
@@ -3052,7 +3270,7 @@
           </button>
           <h2 id="settings-heading" data-i18n="settings.heading">Ajustes</h2>
         </div>
-        <p id="settings-app-version" class="app-version-meta">Versão v2.1.17</p>
+        <p id="settings-app-version" class="app-version-meta">Versão v2.1.18</p>
 
         <section
           id="settings-native-ota"
@@ -3250,7 +3468,7 @@
             </div>
           </details>
           <div id="sync-msg" class="alert hidden" role="status"></div>
-          <p id="sync-app-version" class="app-version-meta">Versão v2.1.17</p>
+          <p id="sync-app-version" class="app-version-meta">Versão v2.1.18</p>
         </section>
 
         <h3 data-i18n="settings.measurement" style="margin-top: 1.25rem">Padrões de medição</h3>
@@ -4080,7 +4298,7 @@
       </div>
     </div>
 
-    <footer class="app-footer">Asbuildo v2.1.17</footer>
+    <footer class="app-footer">Asbuildo v2.1.18</footer>
 
     <script type="module" src="js/app.js"></script>
   </body>

@@ -510,24 +510,41 @@ export function buildTechnicalDiagnostics(session, steps = null) {
     }
   }
 
-  // 11. Restrição de liberação para fabricação (§19)
+  // 11. Restrição de liberação para fabricação (§19 / HF-01)
   if (!geo.readiness.aptForFabrication) {
-    push({
-      finding_id: 'fab_gate_blocked',
-      category: 'fabrication_restriction',
-      severity: 'high',
-      title: `Não apto para liberação de fabricação (${geo.readiness.blockers.length} bloqueio(s))`,
-      description: `Situação atual: ${geo.readiness.labelPtBr}. Bloqueios: ${geo.readiness.blockers.map((b) => b.message).join(' | ')}`,
-      source_measurements: geo.readiness.blockers
-        .map((b) => b.stepId)
-        .filter(/** @returns {s is string} */ (s) => Boolean(s)),
-      target_step_id: geo.readiness.blockers.find((b) => b.stepId)?.stepId || null,
-      potential_impact:
-        'A usinagem/corte definitivo nesta etapa apresenta risco elevado de retrabalho, fresta excessiva ou interferência em obra.',
-      recommended_action:
-        'Concluir os controles de projeto/revisão listados nos bloqueios antes de liberar corte definitivo.',
-      limitations: `Tipo de levantamento atual: ${surveyTypeLabelPt(session?.surveyType)}.`,
-    });
+    if (geo.readiness.status === 'pending_approval') {
+      push({
+        finding_id: 'fab_gate_pending_signature',
+        category: 'fabrication_restriction',
+        severity: 'info',
+        title: 'Aguardando assinatura técnica para liberação formal de fabricação',
+        description: `Situação atual: ${geo.readiness.labelPtBr}. Todas as medidas obrigatórias foram aprovadas sem pendências bloqueantes; resta apenas o registro formal da assinatura/aprovação técnica.`,
+        source_measurements: [],
+        target_step_id: null,
+        potential_impact:
+          'Controle administrativo pendente: a fabricação aguarda apenas a emissão formal da revisão e liberação técnica rastreável.',
+        recommended_action:
+          'Emitir a aprovação formal de revisão técnica para liberar o corte definitivo com rastreabilidade.',
+        limitations: `Tipo de levantamento atual: ${surveyTypeLabelPt(session?.surveyType)}.`,
+      });
+    } else {
+      push({
+        finding_id: 'fab_gate_blocked',
+        category: 'fabrication_restriction',
+        severity: 'high',
+        title: `Não apto para liberação de fabricação (${geo.readiness.blockers.length} bloqueio(s))`,
+        description: `Situação atual: ${geo.readiness.labelPtBr}. Bloqueios: ${geo.readiness.blockers.map((b) => b.message).join(' | ')}`,
+        source_measurements: geo.readiness.blockers
+          .map((b) => b.stepId)
+          .filter(/** @returns {s is string} */ (s) => Boolean(s)),
+        target_step_id: geo.readiness.blockers.find((b) => b.stepId)?.stepId || null,
+        potential_impact:
+          'A usinagem/corte definitivo nesta etapa apresenta risco elevado de retrabalho, fresta excessiva ou interferência em obra.',
+        recommended_action:
+          'Concluir os controles de projeto/revisão listados nos bloqueios antes de liberar corte definitivo.',
+        limitations: `Tipo de levantamento atual: ${surveyTypeLabelPt(session?.surveyType)}.`,
+      });
+    }
   }
 
   // 12. Oportunidade de simplificação do plano de coleta (§17 / §24.2 / FIX-B1)
@@ -671,6 +688,7 @@ export function buildAiDiagnosticsPromptPayload(diagnostics, session) {
     completeness: diagnostics.geometricIntelligence.completeness,
     fabricationReadiness: {
       status: diagnostics.geometricIntelligence.readiness.status,
+      labelPtBr: diagnostics.geometricIntelligence.readiness.labelPtBr,
       label: diagnostics.geometricIntelligence.readiness.labelPtBr,
       blockers: diagnostics.geometricIntelligence.readiness.blockers.map((b) => b.message),
     },

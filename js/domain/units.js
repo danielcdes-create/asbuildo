@@ -456,7 +456,7 @@ export function roundingPolicySummary(settings = {}) {
   if (locale === 'en-US') {
     return `Canonical storage: 0.1 mm. Display grid: ${prec} mm (${unit}). Conservative integer quantization: available spaces round down (floor), obstacles/deviations round up (ceil), coordinates round nearest.`;
   }
-  return `Armazenamento canônico: 0,1 mm (sem arredondar cálculos intermediários). Grade de apresentação: ${prec} mm (${unit}). Quantização conservadora: espaços disponíveis arredondam para baixo (↓), obstáculos/desvios para cima (↑) e coordenadas pelo critério convencional.`;
+  return `Armazenamento canônico: 0,1 mm (sem arredondar cálculos intermediários). Grade de apresentação: ${prec} mm (${unit}). Quantização conservadora: espaços disponíveis arredondam para baixo (piso inteiro), obstáculos/desvios para cima (teto inteiro) e coordenadas pelo critério convencional.`;
 }
 
 /**

@@ -864,7 +864,9 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
     };
   }
 
-  // FIX-A4: Sanity warnings não-bloqueantes para station_mm de larguras e alturas
+  // FIX-A4 / HF-02: Sanity warnings não-bloqueantes para station_mm de larguras e alturas
+  const fmtStationLabel = (/** @type {any} */ st) =>
+    st?.name ? `${st.name} / ${st.field}` : (st?.field ?? st?.measureId ?? '');
   const stationWarnings = [];
   if (widths && heights) {
     const lMin = widths.minObservedMm;
@@ -881,7 +883,7 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
         measureId: h2.measureId,
         stationMm: h2.stationCoordMm,
         expectedBandMm: [roundMm(0.25 * lMin), roundMm(0.75 * lMax)],
-        messagePtBr: `Estação central de altura (height_2) com coordenada horizontal ${fmtPt(h2.stationCoordMm)} mm fora da faixa central esperada (${fmtPt(roundMm(0.25 * lMin))}–${fmtPt(roundMm(0.75 * lMax))} mm).`,
+        messagePtBr: `Estação central de altura (${fmtStationLabel(h2)}) com coordenada horizontal ${fmtPt(h2.stationCoordMm)} mm fora da faixa central esperada (${fmtPt(roundMm(0.25 * lMin))}–${fmtPt(roundMm(0.75 * lMax))} mm).`,
       });
     }
     for (const wst of widths.stations) {
@@ -897,7 +899,7 @@ export function correlateWidthsHeightsAndDiagonals(session, projectOverride = nu
           stationMm: wst.stationCoordMm,
           minHeightMm: hMin,
           maxHeightMm: hMax,
-          messagePtBr: `Estação de largura (${wst.positionLabel}) com altura de referência ${fmtPt(wst.stationCoordMm)} mm superior à altura mínima medida (${fmtPt(hMin)} mm).`,
+          messagePtBr: `Estação de largura (${fmtStationLabel(wst)}) com altura de referência ${fmtPt(wst.stationCoordMm)} mm superior à altura mínima medida (${fmtPt(hMin)} mm).`,
         });
       }
     }
@@ -1206,7 +1208,7 @@ export function analyzeElectricalAndObstacles(session, projectOverride = null) {
       kind: 'baseboard_interference',
       severity: 'medium',
       entities: ['baseboard', 'main_component'],
-      descriptionPtBr: `Rodapé mantido com altura conservadora de ${baseboardObstacle.conservativeHeightMm ?? '—'} mm e projeção de ${baseboardObstacle.conservativeProjectionMm ?? '—'} mm interfere no apoio/face inferior do projeto.`,
+      descriptionPtBr: `Rodapé mantido com altura conservadora de ${baseboardObstacle.conservativeHeightMm != null ? fmtPt(baseboardObstacle.conservativeHeightMm) : '—'} mm e projeção de ${baseboardObstacle.conservativeProjectionMm != null ? fmtPt(baseboardObstacle.conservativeProjectionMm) : '—'} mm interfere no apoio/face inferior do projeto.`,
       sourceMeasureIds: [bbHId, bbDId],
     });
   }
@@ -1222,7 +1224,7 @@ export function analyzeElectricalAndObstacles(session, projectOverride = null) {
         kind: 'electrical_baseboard_overlap',
         severity: 'high',
         entities: [pt.id, 'baseboard'],
-        descriptionPtBr: `${pt.label} (borda inferior Y = ${pt.bounds.yMinMm} mm) invade a faixa conservadora do rodapé (${baseboardObstacle.conservativeHeightMm} mm).`,
+        descriptionPtBr: `${pt.label} (borda inferior Y = ${fmtPt(pt.bounds.yMinMm)} mm) invade a faixa conservadora do rodapé (${fmtPt(baseboardObstacle.conservativeHeightMm)} mm).`,
         sourceMeasureIds: [...pt.sourceMeasureIds, bbHId],
       });
     }
@@ -1236,7 +1238,7 @@ export function analyzeElectricalAndObstacles(session, projectOverride = null) {
         kind: 'electrical_outside_wall_bounds',
         severity: 'high',
         entities: [pt.id, 'wall_bounds'],
-        descriptionPtBr: `${pt.label} (X = ${pt.bounds.xMinMm}..${pt.bounds.xMaxMm} mm) excede os limites horizontais observados (${minWallWidth} mm).`,
+        descriptionPtBr: `${pt.label} (X = ${fmtPt(pt.bounds.xMinMm)}..${fmtPt(pt.bounds.xMaxMm)} mm) excede os limites horizontais observados (${fmtPt(minWallWidth)} mm).`,
         sourceMeasureIds: pt.sourceMeasureIds,
       });
     }
@@ -1246,7 +1248,7 @@ export function analyzeElectricalAndObstacles(session, projectOverride = null) {
         kind: 'panel_electrical_interface',
         severity: pt.functionConfirmed ? 'info' : 'medium',
         entities: [pt.id, 'panel'],
-        descriptionPtBr: `${pt.label} centrado em (${pt.centerXMm}; ${pt.centerYMm}) mm${pt.bounds ? `, ocupando X [${pt.bounds.xMinMm}..${pt.bounds.xMaxMm}] e Y [${pt.bounds.yMinMm}..${pt.bounds.yMaxMm}] mm` : ''}: prever usinagem/acesso compatível com ${pt.functionConfirmed ? pt.functionValue : 'função ainda pendente de confirmação'}.`,
+        descriptionPtBr: `${pt.label} centrado em (${fmtPt(pt.centerXMm)}; ${fmtPt(pt.centerYMm)}) mm${pt.bounds ? `, ocupando X [${fmtPt(pt.bounds.xMinMm)}..${fmtPt(pt.bounds.xMaxMm)}] e Y [${fmtPt(pt.bounds.yMinMm)}..${fmtPt(pt.bounds.yMaxMm)}] mm` : ''}: prever usinagem/acesso compatível com ${pt.functionConfirmed ? pt.functionValue : 'função ainda pendente de confirmação'}.`,
         sourceMeasureIds: pt.sourceMeasureIds,
       });
     }
@@ -1634,6 +1636,7 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
     temporarily_inaccessible: 0,
     invalid_measurement: 0,
     recollection_needed: 0,
+    optional_advisory_recollect: 0,
     unknown_information: 0,
   };
 
@@ -1700,7 +1703,9 @@ export function evaluateSurveyCompleteness(session, stepsOverride = null) {
     }
 
     const ms = r.statuses.missing_state;
-    if (ms && Object.prototype.hasOwnProperty.call(missingBreakdown, ms)) {
+    if (ms === 'recollection_needed' && cls === 'optional') {
+      missingBreakdown.optional_advisory_recollect += 1;
+    } else if (ms && Object.prototype.hasOwnProperty.call(missingBreakdown, ms)) {
       missingBreakdown[ms] += 1;
     }
   }
@@ -1890,9 +1895,19 @@ export function evaluateFabricationReadiness(session, stepsOverride = null) {
   }
 
   const isApt = blockers.length === 0;
+  const isPendingApprovalOnly =
+    !isApt &&
+    blockers.length === 1 &&
+    blockers[0].code === 'technical_review_approval_missing' &&
+    ev.process.blockingPendencies.length === 0 &&
+    ev.process.canApprove === true;
   return {
-    status: isApt ? 'apt' : 'not_apt',
-    labelPtBr: isApt ? 'APTA PARA FABRICAÇÃO' : 'NÃO APTA',
+    status: isApt ? 'apt' : isPendingApprovalOnly ? 'pending_approval' : 'not_apt',
+    labelPtBr: isApt
+      ? 'APTA PARA FABRICAÇÃO'
+      : isPendingApprovalOnly
+        ? 'APTA TECNICAMENTE (aguardando assinatura)'
+        : 'NÃO APTA',
     aptForFabrication: isApt,
     aptForInstallation: isApt && Boolean(project?.installationVerified),
     surveyType: session?.surveyType || 'preliminary',

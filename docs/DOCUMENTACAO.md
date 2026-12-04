@@ -1,6 +1,6 @@
 # Asbuildo — Documentação completa
 
-**Versão do produto:** 2.1.17 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
+**Versão do produto:** 2.1.18 (PWA offline-first + `asbuildo-server` em Rust `axum`/`tokio`/`mongodb` + aplicativos nativos Tauri v2 Windows `.exe` / Android `.apk`)
 **Público:** marceneiros, projetistas de cozinha, designers e arquitetos de interiores, e auxiliares em campo  
 **Stack:** Rust 2021 (`crates/asbuildo-core` + `asbuildo-server`, binário estático `musl` em `alpine:3.21` + `src-tauri/` Tauri v2) + HTML + CSS + JavaScript ESM (`npm start` = `cargo run --release -p asbuildo-server`)  
 **Contratos operacionais vigentes:** [CONTRATOS-OPERACIONAIS.md](./CONTRATOS-OPERACIONAIS.md) (schema 10, projetos com situação persistida, sync, conflitos, referência conservadora por papel geométrico, estados independentes, privacidade, navegação). NT-ASB-VALIDACAO-001: [NT-ASB-VALIDACAO-001.md](./NT-ASB-VALIDACAO-001.md). Notas técnicas datadas descrevem o estado observado na data; não substituem essa matriz.
@@ -755,7 +755,7 @@ js/app/shell/                 — única camada que toca o DOM de verdade (13 ar
 
 **O padrão `ShellApi`:** os 6 módulos de `shell/*Ui|Handlers.js` recebem e mutam o **mesmo objeto `api`** — cada um lê métodos que os módulos anteriores já anexaram e devolve os seus próprios. É um DI leve por bag mutável, tipado de verdade desde 2026-07-26 por um `@typedef {object} ShellApi` (~65 propriedades) em `domShell.js`, referenciado por `@param {import('./domShell.js').ShellApi} api` nos 6 módulos — `npm run typecheck` cobre os 7 arquivos. O acoplamento em si (objeto mutável em vez de import estático entre os 6 módulos) é uma dívida estrutural conhecida e deliberadamente não resolvida (acordo baixo, sem bug ativo — ver §12).
 
-### 9.4 Camada `js/ui/` — views puras (35 arquivos)
+### 9.4 Camada `js/ui/` — views puras (36 arquivos)
 
 Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `js/app/shell/`) e devolvem o que mudou (ex.: `{ session }`). Não leem `localStorage`/`fetch` diretamente — só `js/app/` faz isso.
 
@@ -768,7 +768,8 @@ Recebem um `ctx` (elementos DOM já resolvidos + estado + callbacks vindos de `j
 | `guideView.js` | Render do estágio guia de medidas (D-P6) |
 | `reviewView.js` | Render do estágio revisão/export (D-P6) |
 | `recoveryView.js` | Central de recuperação — listagem de snapshots e ações (DATA-04) |
-| `reviewPanels.js` | Painéis auxiliares da revisão: cota de storage + perímetro |
+| `reviewPanels.js` | Painéis auxiliares da revisão: cota de storage + perímetro + diagnóstico técnico |
+| `reviewCollapsible.js` | Componente e helpers reutilizáveis (`<details>`/`<summary>`) das seções recolhíveis da aba `3 · Revisar`, preservação de estado por sessão/projeto e isolamento de painéis `i` |
 | `glossary.js` | Glossário fixo NPA/Int/Ext (D-C2), reutilizado em guia e revisão |
 | `infoTips.js` | Ajuda clicável "i" (painéis, sem `title=` nativo) |
 | `lightboxController.js` | Lightbox acessível (A11Y): foco, trap, Escape, setas; **Anotar** e **Excluir** (`onAnnotate` / `onRemove`); `#photo-annotator` fora do `inert` |
@@ -902,7 +903,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 |------|----------|
 | **D-S5** — Backend / sync multi-dispositivo | **Consolidado** — [D-S5-SYNC-LAN.md](./D-S5-SYNC-LAN.md). `asbuildo-server` Rust + Atlas `asbuildo` DDL 7 ACID + Tailscale Serve / **⚙ Ajustes → Sincronização** |
 | **Aplicativos Nativos Tauri v2** | **Consolidado** — Windows `.exe` (WinRT BLE nativo) e Android `.apk` (`BluetoothGatt` BLE nativo, Full Screen imersivo, OTA SHA-256) |
-| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `35 arquivos` em `js/ui/`, `111 arquivos` `@ts-check` |
+| **Split arquitetural `session.js` / `domShell.js` / `js/ui/`** | **Consolidado** — `101 módulos` em `js/domain/`, `36 arquivos` em `js/ui/`, `112 arquivos` `@ts-check` |
 | **Validação leitor de tela / móvel (gates)** | **Consolidado** — checklist humano complementar: [VALIDACAO-CAMPO-A11Y.md](./VALIDACAO-CAMPO-A11Y.md) |
 
 ### Explicitamente fora de escopo (não planejar como bug)
@@ -934,7 +935,7 @@ A matriz normativa consolidada está em **[CONTRATOS-OPERACIONAIS.md](./CONTRATO
 
 ```
 asbuildo/
-├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.17 (asbuildo-core + asbuildo-server)
+├── Cargo.toml / Cargo.lock        # Workspace Rust v2.1.18 (asbuildo-core + asbuildo-server)
 ├── crates/asbuildo-core/          # Domínio puro Rust (sessão, geometria, tuya_ble, local_store, ota, mídia, IA)
 ├── asbuildo-server/               # Servidor HTTP Axum/Tokio estático (Sync Disco/Mongo ACID, OTA SHA-256, xAI, PWA)
 ├── src-tauri/                     # App nativo Tauri v2 (.exe Windows WinRT BLE + .apk Android GATT/OTA/FullScreen)
@@ -1114,6 +1115,19 @@ asbuildo/
 - **Consistência lógica e geométrica no motor (`FIX-A1`..`FIX-A7` e `FIX-B1`).** `correlation.diagonals.state` distingue `'unmeasured'`, `'inconclusive'` e `'valid'`, suprimindo `data_missing_diagonals`; `evaluateRectangleDiagonalHypothesis` detecta `geometric_mismatch` (`severity: 'warn'`) quando ambas as diagonais divergem `> 35 mm` na mesma direção da hipotenusa esperada $\sqrt{\bar{L}^2 + \bar{H}^2}$ (`geo_diagonal_mismatch`, ex.: trena/laser sobre rodapé ou referência invertida); `floorVsCeilingAttributionKnown` exige nivelamento real de piso (`floor_level_pairs` ou `support_level` com referência contínua); `station_coord_sanity` avisa sobre coordenadas de estação fora de faixa (`height_2` fora de $[25\%, 75\%]$ da largura ou `width_*` acima da altura medida) e o formulário limpa/persiste `#station-mm` sem deslocamento entre etapas; `projectReportContext` sincroniza `status: 'completed'` quando `collectionStatus === 'closed'` e `completedAt` existe; `cleanScopeQuantitiesForExport` zera quantidades órfãs de módulos desativados e `reportedQuantities` reflete os elementos efetivamente coletados; diagnósticos de pontos elétricos (`interf_electrical_*`) e profundidade sobreposta (`simp_overlay_wall_depth`) usam redação condicional honesta.
 - **Revisão (`3 · Revisar`), paridade JSON/CSV/TXT/PDF e localização `pt-BR` (`FIX-C1`..`FIX-C4`).** A aba `3 · Revisar` separa estritamente `Pendências` obrigatórias (`listReviewPendencies` em paridade 1:1 com o KPI `PENDENTES`) do novo painel `Alertas (N)` (`listReviewAlerts` em paridade com `COM ALERTA`, oferecendo `Manter referência`, `Descartar leitura` via `discardMeasureReadings` com revisão monotônica e `Recoletar`), esclarece a nota de fotos gerais da sessão em `#photo-evidence-summary` e impede quebra interna de linha em badges (`white-space: nowrap`). `exportCadBimJson` expõe `instrument`, `std_dev_mm` (desvio-padrão amostral de Bessel para `n >= 2`), `adoption_method` e `adoption_reason` em paridade com o CSV e preserva `0,1 mm` em `display`; o Anexo Metrológico do PDF lista todas as medidas com leituras numéricas (incluindo `recollect`); todos os textos e relatórios em `pt-BR` usam vírgula decimal (`0,1 mm`, `0,4 mm`), datas `DD/MM/AAAA HH:mm UTC`, notação ortogonal `(Δz/H)` e enums traduzidos (`registrada`, `executivo`, `Parede ou trecho`). Nos desenhos SVG, pontos elétricos usam prefixo `E1`, `E2` (distinto de paredes `P1`, `P2`) e o perfil lateral indica explicitamente quando o vão vertical `H` é esquemático.
 - Android `arm64-v8a`, `versionCode 20117` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
+
+---
+
+### 54. Padronização de seções recolhíveis na aba 3 · Revisar e hotfix documental na v2.1.18 (04/12/2026)
+
+- **Progressive Disclosure padronizado em toda a aba `3 · Revisar` (`js/ui/reviewCollapsible.js`).** Centralizado em componente/helper único (`renderReviewCollapsibleHtml`, `readReviewSectionOpen`, `stampReviewNavKey`, `syncReviewInfoPanelSlot`, `collapseAllReviewSections` e `wireReviewCollapsibles`) o padrão `<details>`/`<summary>` nativo com setas `▶`/`▼`, tema escuro/modo sol e navegação por teclado (`Enter`/`Space`), sem botão global de expandir/recolher tudo. Todas as seções com listas, subcards ou conteúdo extenso das quatro sub-abas iniciam **recolhidas por padrão** ao carregar ou reentrar na aba `3 · Revisar`, exibindo cabeçalho informativo com título + contador/resumo quando recolhidas e preservando a barra lateral de destaque em `Pendências` e `Alertas`:
+  - **Conferência:** `Pendências (N)`, `Alertas (N)`, `Cobertura fotográfica (N)` (bloco externo recolhível mantendo os subgrupos internos `details[data-evidence-group]` recolhíveis), `Envelopes geométricos e suficiência`, `Achados e recomendações técnicas (N)`, `O que falta (checklist)` e `O que falta para planejar (ofício)`.
+  - **Desenhos:** `Área do cômodo, trecho e forro (N)` (eliminada a abertura automática prévia quando havia itens cadastrados) e `Intervenções (armário, rebaixo, cortina) (N)`.
+  - **Medidas:** `Fotos do ambiente (N)`, `Pia N · coleta` (`sinkAssemblyReport.js`), `Interferências (N)`, `Esquadro dos vãos (N)`, `Tabela de medidas (as-built + seguro)`, `Elementos (L × P × A) (N)`, `Auditoria da sessão`, `Desnível de piso (N)`, `Prumo da parede (N)` e `Inclinação do pé-direito (N)`.
+  - **Exportar:** `Arquivo de sessão`, `Relatório ilustrado (PDF)` e `Exportação avançada (CAD/BIM/CSV)`.
+- **Isolamento de botões `i` e preservação de estado em ações internas.** Todos os botões `.review-collapsible-info-btn` operam fora de `<summary>`/`<details>`, exibindo a ajuda logo abaixo do cabeçalho tanto recolhido quanto expandido sem disparar toggle acidental; ações internas (`Manter referência`, `Descartar leitura`, `Recoletar`, `Abrir etapa →`, `Gerar/Atualizar síntese executiva (IA)`, `Nova versão do levantamento`, edição de cota de projeto e cálculo de inclinação) preservam a seção aberta na sessão/projeto ativos.
+- **Integridade documental e metrológica (`NT-ASB-HOTFIX-2026-12-02`, `A1`..`A6`).** Eliminados literais `(undefined)` em avisos de estação (`stationWarnings`), alinhado o status `pending_approval` (`APTA TECNICAMENTE (aguardando assinatura)`) entre capa PDF, JSON e diagnóstico sem emitir `fab_gate_blocked` espúrio, zeradas pendências em itens opcionais retidos, garantida coerência `severity: 'warn'` ↔ `status: 'warn'` em `station_coord_sanity`, sincronizado `hierarchy.status: 'completed'` em sessões encerradas e ampliado o `viewBox` do perfil lateral esquemático no PDF com substituição de setas Unicode por notação explícita `(piso ...)` / `(teto ...)` e coluna `Instrumento` sem quebra.
+- Android `arm64-v8a`, `versionCode 20118` (certificado oficial `SHA-256: 6622465EDC3FA762CE71A854BEE64735D5913190D55C3055AE784A121D59900B`).
 
 ---
 

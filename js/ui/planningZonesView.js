@@ -127,6 +127,8 @@ export function renderPlanningZonesPanel(panel, ctx) {
   const tr = (text) => systemText(text, session.settings?.locale);
 
   const zones = Array.isArray(session.planningZones) ? session.planningZones : [];
+  const zonesCountEl = panel.ownerDocument?.getElementById?.('planning-zones-count');
+  if (zonesCountEl) zonesCountEl.textContent = `(${zones.length})`;
   const collectable = listCollectableMeasures(session, measureSteps);
 
   const kindOptions = [

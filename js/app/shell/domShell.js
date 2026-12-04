@@ -20,6 +20,7 @@ import { wireSessionNotices } from '../../ui/sessionNotices.js';
 import { createDialogController } from '../../ui/dialogController.js';
 import { closePhotoLightbox, wirePhotoLightbox } from '../../ui/lightboxController.js';
 import { setActiveReviewGroup } from '../../ui/reviewGroups.js';
+import { collapseAllReviewSections } from '../../ui/reviewCollapsible.js';
 import { createHashRouter } from './hashRouter.js';
 import { applyChromeI18n, t } from '../../domain/i18n.js';
 import { systemError, uiText } from '../../domain/uiSystemText.js';
@@ -614,7 +615,12 @@ export function createDomShell(ctx) {
         fieldBar.setAttribute('hidden', '');
       }
     }
-    if (showSurvey && stage === 'review') api.renderReview();
+    const nextPageKey = getSession().id + '|' + document.body.dataset.view;
+    const enteringPage = nextPageKey !== lastPageKey;
+    if (showSurvey && stage === 'review') {
+      if (enteringPage) collapseAllReviewSections($('panel-review'));
+      api.renderReview();
+    }
     api.syncWakeLockForStage?.();
     api.updateAppChrome?.();
     hashRouter.syncHashFromState();

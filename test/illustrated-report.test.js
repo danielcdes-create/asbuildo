@@ -457,7 +457,7 @@ describe('buildIllustratedReportHtml — assinatura/confirmação do cliente', (
     assert.ok(!html.includes('1.000 mm'), 'Nunca deve publicar 997 mm como 1.000 mm');
     assert.ok(html.includes('997 mm / 997 mm / 997 mm'), 'Anexo conserva as 3 leituras de 997 mm');
     assert.ok(
-      html.includes('997 mm (grade: 990 mm ↓)'),
+      html.includes('997 mm (piso 990 mm)'),
       'Referência conservadora mostra observação 997 mm e quantização conservadora 990 mm'
     );
   });

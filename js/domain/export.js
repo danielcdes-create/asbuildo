@@ -412,6 +412,10 @@ export function exportHumanReport(session, steps) {
     const title = p.inputIds.length === 1 ? verificationTitles.get(p.inputIds[0]) : null;
     return title ? `${title} — ${p.message}` : p.message;
   });
+  const advisoryNotes = (evaluation.advisories || []).map((a) => {
+    const title = a.inputIds.length === 1 ? verificationTitles.get(a.inputIds[0]) : null;
+    return title ? `${title} — ${a.message}` : a.message;
+  });
   lines.push(
     t('report.title', loc),
     `Obra: ${session.workName || 'Avulso'} · ${project.locationKind === 'work' ? 'Coleta geral do imóvel' : 'Cômodo'}: ${session.roomName || '—'} · Projeto: ${project.projectName}`,
@@ -439,7 +443,10 @@ export function exportHumanReport(session, steps) {
     `Publicação: ${evaluation.publication.labels.join(' · ')}`,
     evaluation.pendencies.length
       ? `Pendências de verificação: ${verificationNotes.join(' | ')}`
-      : 'Pendências de verificação: nenhuma nas regras executadas',
+      : 'Pendências obrigatórias de verificação: nenhuma',
+    ...(advisoryNotes.length
+      ? [`Alertas informativos (opcionais): ${advisoryNotes.join(' | ')}`]
+      : []),
     `${t('report.description', loc)}: ${session.basicDescription}`,
     `${t('report.profile', loc)}: ${tProfileLabel(scope.profileId, scope.profileId, loc)}`,
     `${t('report.modulesActive', loc)}: ${modList}`,
@@ -516,7 +523,11 @@ export function exportHumanReport(session, steps) {
         m.minMm != null
           ? ` ${t('report.interval', loc)} ${formatLinear(m.minMm, s)} – ${formatLinear(m.maxMm, s)}`
           : '';
-      lines.push(`- ${title}: ${t('report.recollect', loc)}${band}`);
+      const recolLabel =
+        resolved.applicability.classification === 'optional'
+          ? resolved.consolidatedStatus.labelPtBr
+          : t('report.recollect', loc);
+      lines.push(`- ${title}: ${recolLabel}${band}`);
       const geoRole = m.geometricRole || geometricRoleForMeasureId(step.id);
       const cons = conservativeReferenceMm(m, geoRole);
       if (cons.kind === 'max_observed') {
@@ -1274,6 +1285,7 @@ export function exportCadBimJson(session, steps) {
     const collectionFields = {
       status: exportedMeasureStatus(rm, m),
       collection_status: rm.statuses.collection_status,
+      technical_review_status: rm.statuses.technical_review_status,
       applicability_class: rm.applicability.classification,
       consolidated_label: rm.consolidatedStatus.labelPtBr,
       not_applicable: rm.statuses.collection_status === 'not_applicable',
@@ -1497,6 +1509,7 @@ export function exportCadBimJson(session, steps) {
       process: evaluation.process,
       publication: evaluation.publication,
       pendencies: evaluation.pendencies,
+      advisories: evaluation.advisories,
       quantities_confirmed: Object.fromEntries(
         Object.entries(evaluation.quantities).map(([k, v]) => [k, v.confirmed])
       ),
@@ -2251,21 +2264,21 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
         );
         const quantHint =
           fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
-            ? ` (grade: ${fc.quantizedText} ↓)`
+            ? ` (piso ${fc.quantizedText})`
             : '';
         conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
       } else if (rm.conservative.kind === 'max_observed' && rm.conservative.valueMm != null) {
         const fc = formatConservativeLinear(rm.conservative.valueMm, 'obstacle_extent', s);
         const quantHint =
           fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
-            ? ` (${fc.quantizedText} ↑)`
+            ? ` (teto ${fc.quantizedText})`
             : ' (máx. obs.)';
         conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
       } else if (rm.conservative.kind === 'max_magnitude' && rm.conservative.valueMm != null) {
         const fc = formatConservativeLinear(rm.conservative.valueMm, 'geometric_deviation', s);
         const quantHint =
           fc.quantizedMm != null && Math.abs(fc.quantizedMm - rm.conservative.valueMm) > 1e-6
-            ? ` (${fc.quantizedText} ↑ · maior mag.)`
+            ? ` (teto ${fc.quantizedText} · maior mag.)`
             : ' (maior mag.)';
         conservativeCell = escapeHtml(`${fc.exactText}${quantHint}`);
       } else if (rm.conservative.kind === 'semantic') {
@@ -2319,7 +2332,8 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
       statusLabel = 'Medir depois';
     } else if (m.needsRecollect || m.status === 'recollect') {
       collectionCell = 'Parcial / divergente';
-      statusLabel = 'Recoleta';
+      statusLabel =
+        rm.applicability.classification === 'optional' ? 'Retida (opcional)' : 'Recoleta';
       rowClass = ' class="warn"';
       if (m.minMm != null) {
         asBuiltCell = `${escapeHtml(formatObserved(m.minMm))} – ${escapeHtml(formatObserved(m.maxMm))}`;
@@ -2410,7 +2424,16 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
     ? `
     <div class="section">
       <h2>Anexo metrológico e incerteza</h2>
-      <table>
+      <table class="metrological-annex-table">
+        <colgroup>
+          <col style="width: 23%">
+          <col style="width: 18%">
+          <col style="width: 10%">
+          <col style="width: 10%">
+          <col style="width: 10%">
+          <col style="width: 18%">
+          <col style="width: 11%">
+        </colgroup>
         <thead>
           <tr><th>Medida</th><th>Leituras (L1 / L2 / L3)</th><th>Média</th><th>Mediana</th><th>Desvio-padrão (s)</th><th>Instrumento</th><th>Incerteza est. (U95)</th></tr>
         </thead>
@@ -2744,6 +2767,9 @@ export function buildIllustratedReportHtml(session, steps, opts = {}) {
   table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; }
   th, td { border: 1px solid #ccc; padding: 0.38rem 0.45rem; text-align: left; font-size: 0.82rem; }
   th { background: #f2f2f2; }
+  .metrological-annex-table { table-layout: fixed; width: 100%; }
+  .metrological-annex-table th, .metrological-annex-table td { overflow-wrap: break-word; }
+  .metrological-annex-table th:nth-child(6), .metrological-annex-table td:nth-child(6) { min-width: 118px; white-space: nowrap; }
   tr { page-break-inside: avoid; }
   tr.warn td { background: #fff3cd; }
   .card { border: 1px solid #ccc; border-radius: 8px; padding: 0.7rem; margin: 0.45rem 0; page-break-inside: avoid; }

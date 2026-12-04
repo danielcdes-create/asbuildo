@@ -199,66 +199,61 @@ export function renderSpatialLayoutPanel(panel, ctx) {
     )
     .join('');
 
-  const wasOpen = Boolean(
-    /** @type {HTMLDetailsElement|null} */ (panel.querySelector?.('.review-builder-details'))?.open
+  const totalSegments = walls.reduce(
+    (sum, w) => sum + normalizeWallSegments(w.segments, w.order).length,
+    0
   );
-  const hasSpatialItems =
-    wasOpen ||
-    sectors.length > 0 ||
-    panels.length > 0 ||
-    walls.some((w) => normalizeWallSegments(w.segments, w.order).length > 0);
-  const summaryLabel = tr('Configurar áreas, trechos e panos de forro');
+  const totalSpatialItems = sectors.length + totalSegments + panels.length;
+  const countBadge = panel.ownerDocument?.getElementById?.('spatial-layout-count');
+  if (countBadge) countBadge.textContent = `(${totalSpatialItems})`;
 
   panel.innerHTML = html`
-    <details class="review-builder-details" ${hasSpatialItems ? 'open' : ''}>
-      <summary>${escapeHtml(summaryLabel)}</summary>
-      <div class="review-builder-body">
-        <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
-          <strong>Áreas do cômodo</strong>
-          <ul style="margin:0.35rem 0">
-            ${sectorRows}
-          </ul>
-          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
-            <input
-              id="spatial-sector-label"
-              type="text"
-              maxlength="80"
-              placeholder="Ex.: Cozinha"
-              style="min-height:44px;flex:1"
-            />
-            <button type="button" id="spatial-add-sector" style="min-height:44px">
-              Adicionar área
-            </button>
-          </div>
-        </div>
-        <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
-          <strong>Trechos de parede</strong>
-          ${wallRows || html`<p style="color:var(--muted)">Insira paredes no Profissional para fatiar um trecho.</p>`}
-        </div>
-        <div class="card" style="padding:0.75rem">
-          <strong>Planta de forro (panos)</strong>
-          ${panelRows}
-          <div style="margin-top:0.5rem">
-            <input
-              id="spatial-panel-label"
-              type="text"
-              maxlength="80"
-              placeholder="Ex.: Rebaixo sobre a bancada"
-              style="min-height:44px;width:100%"
-            />
-            <fieldset
-              style="border:1px solid var(--border,#ccc);border-radius:6px;margin-top:0.35rem"
-            >
-              <legend style="font-size:0.85rem">Paredes que o pano toca</legend>
-              ${faceChecks || html`<p style="color:var(--muted);padding:0.4rem">Sem paredes ainda.</p>`}
-            </fieldset>
-            <button type="button" id="spatial-add-panel" style="min-height:44px;margin-top:0.4rem">
-              Adicionar pano de forro
-            </button>
-          </div>
+    <div class="spatial-layout-cards">
+      <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
+        <strong>Áreas do cômodo</strong>
+        <ul style="margin:0.35rem 0">
+          ${sectorRows}
+        </ul>
+        <div style="display:flex;flex-wrap:wrap;gap:0.4rem;align-items:center">
+          <input
+            id="spatial-sector-label"
+            type="text"
+            maxlength="80"
+            placeholder="Ex.: Cozinha"
+            style="min-height:44px;flex:1"
+          />
+          <button type="button" id="spatial-add-sector" style="min-height:44px">
+            Adicionar área
+          </button>
         </div>
       </div>
-    </details>
+      <div class="card" style="padding:0.75rem;margin-bottom:0.75rem">
+        <strong>Trechos de parede</strong>
+        ${wallRows || html`<p style="color:var(--muted)">Insira paredes no Profissional para fatiar um trecho.</p>`}
+      </div>
+      <div class="card" style="padding:0.75rem">
+        <strong>Planta de forro (panos)</strong>
+        ${panelRows}
+        <div style="margin-top:0.5rem">
+          <input
+            id="spatial-panel-label"
+            type="text"
+            maxlength="80"
+            placeholder="Ex.: Rebaixo sobre a bancada"
+            style="min-height:44px;width:100%"
+          />
+          <fieldset
+            style="border:1px solid var(--border,#ccc);border-radius:6px;margin-top:0.35rem"
+          >
+            <legend style="font-size:0.85rem">Paredes que o pano toca</legend>
+            ${faceChecks || html`<p style="color:var(--muted);padding:0.4rem">Sem paredes ainda.</p>`}
+          </fieldset>
+          <button type="button" id="spatial-add-panel" style="min-height:44px;margin-top:0.4rem">
+            Adicionar pano de forro
+          </button>
+        </div>
+      </div>
+    </div>
   `;
 
   panel.querySelectorAll('.del-sector').forEach((btn) => {

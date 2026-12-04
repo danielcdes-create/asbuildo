@@ -1,5 +1,11 @@
 import { drawingLegendHtml } from './drawingLegend.js';
 import { infoTipPair } from './infoTips.js';
+import {
+  readReviewSectionOpen,
+  renderReviewCollapsibleHtml,
+  reviewNavigationKey,
+  stampReviewNavKey,
+} from './reviewCollapsible.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
 import { isFocusedProject, listFocusedProjectFrontElements } from '../domain/surveyProjects.js';
 import { buildSpatialElements } from '../domain/spatialElements.js';
@@ -92,14 +98,10 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
         )
       : uiText('NÃO APTO PARA FABRICAÇÃO', 'NOT READY FOR FABRICATION', loc);
 
-  const wasSameSession = host.dataset.sessionId === session.id;
-  const wasFindingsOpen =
-    wasSameSession &&
-    Boolean(
-      /** @type {HTMLDetailsElement|null} */ (host.querySelector('details.diag-findings-details'))
-        ?.open
-    );
-  host.dataset.sessionId = session.id;
+  const navKey = reviewNavigationKey(session);
+  const wasEnvelopesOpen = readReviewSectionOpen(host, 'diag-envelopes', navKey);
+  const wasFindingsOpen = readReviewSectionOpen(host, 'diag-findings', navKey);
+  stampReviewNavKey(host, navKey);
 
   const blockerItems = readiness.blockers
     .map((b) => {
@@ -122,15 +124,29 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
   const usableRect = envs.reconstructedGeometric?.largestUsableRectangle;
   const fmtPct = (/** @type {number} */ v) =>
     loc === 'en-US' ? `${v}%` : `${String(v).replace('.', ',')}%`;
-  const envSummaryHtml =
+  const envGridHtml =
     obsDim && (obsDim.minWidthMm != null || obsDim.minHeightMm != null)
-      ? `<div class="diag-envelopes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.5rem;margin:0.65rem 0;font-size:0.84rem">
+      ? `<div class="diag-envelopes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.5rem;margin:0;font-size:0.84rem">
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope mínimo observado', 'Observed minimum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.minWidthMm))} × A ${esc(fmt(obsDim.minHeightMm))}${obsDim.minCavityDepthMm != null ? ` × P ${esc(fmt(obsDim.minCavityDepthMm))}` : ''}</div></div>
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Envelope máximo observado', 'Observed maximum envelope', loc))}</strong><div>L ${esc(fmt(obsDim.maxWidthMm))} × A ${esc(fmt(obsDim.maxHeightMm))}</div></div>
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Maior retângulo útil', 'Largest usable rectangle', loc))}</strong><div>${usableRect ? `L ${esc(fmt(usableRect.widthMm))} × A ${esc(fmt(usableRect.heightMm))}` : esc(uiText('Indeterminado (esquadro fino não verificado)', 'Underdetermined (fine squareness unverified)', loc))}</div></div>
           <div class="card" style="padding:0.55rem;margin:0"><strong>${esc(uiText('Suficiência do levantamento', 'Survey sufficiency', loc))}</strong><div>Obrig.: ${esc(fmtPct(comp.mandatoryCompletenessPct))} · Críticas: ${esc(fmtPct(comp.criticalVerificationsCompletenessPct))} · Índice: ${esc(fmtPct(comp.weightedCompletenessPct))}</div></div>
         </div>`
       : '';
+  const envSummaryHtml = envGridHtml
+    ? renderReviewCollapsibleHtml({
+        sectionKey: 'diag-envelopes',
+        detailsClass: 'diag-envelopes-details',
+        titleHtml: esc(
+          uiText('Envelopes geométricos e suficiência', 'Geometric envelopes & sufficiency', loc)
+        ),
+        metaHtml: `<span class="help-rule review-collapsible-meta">${esc(
+          `L ${fmt(obsDim?.minWidthMm)} × A ${fmt(obsDim?.minHeightMm)} · ${uiText('Obrig.', 'Mand.', loc)} ${fmtPct(comp.mandatoryCompletenessPct)}`
+        )}</span>`,
+        bodyHtml: envGridHtml,
+        open: wasEnvelopesOpen,
+      })
+    : '';
 
   const aiCached = diag.aiSynthesis;
   const aiBlock = aiCached
@@ -147,7 +163,7 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
   const aiAction = `<div style="margin:0.45rem 0"><button type="button" class="secondary btn-compact" data-action="synthesize-ai-diagnostics">${esc(aiActionLabel)}</button> <span id="ai-diagnostics-msg" role="status" class="help-rule"></span></div>`;
 
   const findingsHtml = diag.findings.length
-    ? `<ul class="diag-findings-list" style="list-style:none;padding:0;margin:0.5rem 0 0;display:grid;gap:0.45rem">
+    ? `<ul class="diag-findings-list" style="list-style:none;padding:0;margin:0;display:grid;gap:0.45rem">
         ${diag.findings
           .map((f) => {
             const sevLabel = DIAGNOSTIC_SEVERITY_LABELS[f.severity] || f.severity;
@@ -166,22 +182,33 @@ export function renderTechnicalDiagnosticsPanel($, session, measureSteps, opts) 
           })
           .join('')}
       </ul>`
-    : `<p class="help-rule">${esc(uiText('Nenhum alerta técnico relevante identificado até o momento.', 'No relevant technical alerts identified yet.', loc))}</p>`;
+    : `<p class="help-rule" style="margin:0">${esc(uiText('Nenhum alerta técnico relevante identificado até o momento.', 'No relevant technical alerts identified yet.', loc))}</p>`;
+
+  const findingsDetailsHtml = renderReviewCollapsibleHtml({
+    sectionKey: 'diag-findings',
+    detailsClass: 'diag-findings-details',
+    titleHtml: esc(
+      uiText(
+        `Achados e recomendações técnicas (${diag.findings.length})`,
+        `Technical findings & recommendations (${diag.findings.length})`,
+        loc
+      )
+    ),
+    bodyHtml: findingsHtml,
+    open: wasFindingsOpen,
+  });
 
   host.innerHTML = `
     <h3 style="margin-top:0">${esc(uiText('Diagnóstico técnico e aptidão para fabricação', 'Technical diagnostics & fabrication readiness', loc))}</h3>
     <div class="${gateClass}" role="status" data-fabrication-status="${esc(readiness.status)}">
-      <strong>${esc(gateBadge)}:</strong> ${esc(readiness.label)}
+      <strong>${esc(gateBadge)}:</strong> ${esc(readiness.labelPtBr)}
       ${blockerItems ? `<ul style="margin:0.35rem 0 0;padding-left:1.15rem;font-size:0.85rem">${blockerItems}</ul>` : ''}
       ${approveControls}
     </div>
-    ${envSummaryHtml}
     ${aiBlock}
     ${aiAction}
-    <details class="diag-findings-details"${wasFindingsOpen ? ' open' : ''}>
-      <summary style="cursor:pointer;font-weight:600;font-size:0.92rem">${esc(uiText(`Achados e recomendações técnicas (${diag.findings.length})`, `Technical findings & recommendations (${diag.findings.length})`, loc))}</summary>
-      ${findingsHtml}
-    </details>
+    ${envSummaryHtml}
+    ${findingsDetailsHtml}
   `;
 }
 

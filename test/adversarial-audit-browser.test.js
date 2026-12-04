@@ -70,6 +70,7 @@ test(
       );
       for (const key of ['Enter', 'Space']) {
         await page.click('#badge-review');
+        await page.click('#trade-completeness > details > summary');
         const link = page.locator('#trade-completeness-list [data-step-id="setup_datum"]');
         await link.focus();
         await page.keyboard.press(key);

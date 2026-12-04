@@ -1838,8 +1838,9 @@ export function listFocusedProjectFrontElements(session) {
 
 export function projectReportContext(session) {
   const p = activeSurveyProject(session);
+  const collectionClosed = session?.collectionStatus === 'closed' || session?.stage === 'review';
   const effectiveStatus =
-    session?.collectionStatus === 'closed' && Boolean(p.completedAt) && p.status === 'in_progress'
+    (collectionClosed || p.completedAt != null) && p.status === 'in_progress'
       ? 'completed'
       : p.status;
   return {

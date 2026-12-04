@@ -178,6 +178,7 @@ test('parede focada mantém o aviso técnico na revisão e permite voltar ao dat
 
     // Exportar -> Baixar pacote do levantamento via bridge Android
     await page.locator('#review-tab-export').click();
+    await page.locator('#review-export-advanced-section > details > summary').click();
     await page.locator('#btn-survey-pack').click();
     await page.waitForFunction(() => /** @type {any} */ (window).__ANDROID_CALLS__.length === 1);
     const calls = await page.evaluate(() => /** @type {any} */ (window).__ANDROID_CALLS__);
@@ -279,6 +280,10 @@ test('NT-ASB-ENG-2026-12-01 FIX-C1: Revisão sincroniza PENDENTES=0 com Pendênc
     assert.equal(await page.locator('#review-pendencies-list li').count(), 0);
     await page.waitForSelector('#review-alerts:not([hidden])');
     assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(3\)/);
+    const alertsDetails = page.locator('#review-alerts > details.review-collapsible-details');
+    assert.equal(await alertsDetails.evaluate((el) => el.open), false);
+    await alertsDetails.locator('> summary').click();
+    assert.equal(await alertsDetails.evaluate((el) => el.open), true);
     assert.equal(await page.locator('#review-alerts-list .review-alert-item').count(), 3);
 
     // Cobertura fotográfica explica foto geral da sessão quando 0 etapas individuais têm foto vinculada
@@ -305,7 +310,7 @@ test('NT-ASB-ENG-2026-12-01 FIX-C1: Revisão sincroniza PENDENTES=0 com Pendênc
       '3'
     );
 
-    // Ação rápida "Descartar leitura" reduz Alertas de 3 para 2
+    // Ação rápida "Descartar leitura" reduz Alertas de 3 para 2 preservando a seção aberta
     await page.locator('#review-tab-check').click();
     await page
       .locator(
@@ -313,6 +318,12 @@ test('NT-ASB-ENG-2026-12-01 FIX-C1: Revisão sincroniza PENDENTES=0 com Pendênc
       )
       .click();
     assert.match(await page.locator('#review-alerts-heading').innerText(), /Alertas \(2\)/);
+    assert.equal(
+      await page
+        .locator('#review-alerts > details.review-collapsible-details')
+        .evaluate((el) => el.open),
+      true
+    );
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));

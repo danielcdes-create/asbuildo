@@ -19,12 +19,18 @@ import {
   renderProfileElevationsPanel,
   renderTechnicalDiagnosticsPanel,
 } from './reviewPanels.js';
+import {
+  readReviewSectionOpen,
+  renderReviewCollapsibleHtml,
+  reviewNavigationKey,
+  stampReviewNavKey,
+} from './reviewCollapsible.js';
 import { renderRoomBoxPanel } from './intakeView.js';
 import { suggestHorizontalLFromWalls } from '../domain/geometryHints.js';
 import { formatWorkUnitInput } from '../domain/units.js';
 import { listReviewPendencies, listReviewAlerts } from '../domain/measureField.js';
 import { buildPhotoEvidenceCoverage } from '../domain/photoEvidenceCoverage.js';
-import { activeSurveyProject, projectReportContext } from '../domain/surveyProjects.js';
+import { projectReportContext } from '../domain/surveyProjects.js';
 import { t, tMeasureLabel } from '../domain/i18n.js';
 import { systemText, uiText } from '../domain/uiSystemText.js';
 import { resolveCanonicalMeasurement } from '../domain/validationEngine.js';
@@ -56,9 +62,11 @@ function photoStepSectionLabel(step, english) {
 export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {}) {
   const host = $('photo-evidence-groups');
   const summary = $('photo-evidence-summary');
+  const countBadge = $('photo-evidence-count');
   const empty = $('photo-evidence-empty');
   if (!host) return;
   const report = buildPhotoEvidenceCoverage(session, measureSteps);
+  if (countBadge) countBadge.textContent = `(${report.rows.length})`;
   const english = session?.settings?.locale === 'en-US';
   const widePhotoCount = Array.isArray(session?.widePhotos)
     ? session.widePhotos.length
@@ -118,7 +126,7 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
     return li;
   };
 
-  const navigationKey = `${session.id}|${activeSurveyProject(session).id}`;
+  const navigationKey = reviewNavigationKey(session);
   const prevOpen =
     host.dataset.navigationKey === navigationKey
       ? new Set(
@@ -183,17 +191,39 @@ export function renderPhotoEvidenceCoverage($, session, measureSteps, opts = {})
  * @param {{ escapeHtml: (s: string) => string, openGuideAtStepId?: (id: string) => void, displayMeasureTitle?: Function }} opts
  */
 export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
+  const navKey = reviewNavigationKey(session);
   const sinkReport = $('sink-review-report');
-  if (sinkReport)
+  if (sinkReport) {
+    const openSinkKeys =
+      sinkReport.dataset?.reviewNavKey === navKey &&
+      typeof sinkReport.querySelectorAll === 'function'
+        ? new Set(
+            [...sinkReport.querySelectorAll('details[data-review-section][open]')].map((el) =>
+              el.getAttribute('data-review-section')
+            )
+          )
+        : new Set();
     sinkReport.innerHTML = sinkAssembliesReportHtml(
       session,
       opts.escapeHtml,
       (mm) => String(mm) + ' mm'
     );
+    if (openSinkKeys.size > 0 && typeof sinkReport.querySelectorAll === 'function') {
+      sinkReport.querySelectorAll('details[data-review-section]').forEach((el) => {
+        if (openSinkKeys.has(el.getAttribute('data-review-section'))) {
+          /** @type {HTMLDetailsElement} */ (el).open = true;
+        }
+      });
+    }
+    stampReviewNavKey(sinkReport, navKey);
+  }
   const list = $('review-pendencies-list');
   const summary = $('review-pendencies-summary');
+  const countEl = $('review-pendencies-count');
+  const emptyEl = $('review-pendencies-empty');
   if (!list) return;
   const pend = listReviewPendencies(session, measureSteps);
+  if (countEl) countEl.textContent = `(${pend.length})`;
   const locale = session.settings?.locale;
   const emptyCollection = !Object.values(session.measures || {}).some(
     (entry) => entry?.asBuiltMm != null || entry?.notApplicable || entry?.status === 'absent'
@@ -221,6 +251,15 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
               ? ` · ${sinkIncomplete} INCOMPLETE sink assembly(s)`
               : ` · ${sinkIncomplete} conjunto(s) de pia INCOMPLETO(S)`
             : '');
+  }
+  if (emptyEl) {
+    emptyEl.hidden = pend.length > 0;
+    emptyEl.textContent =
+      pend.length > 0
+        ? ''
+        : emptyCollection
+          ? t('review.emptyCollection', locale)
+          : t('review.completeCollection', locale);
   }
   list.innerHTML = '';
   const kindLabel =
@@ -265,7 +304,12 @@ export function renderReviewPendenciesPanel($, session, measureSteps, opts) {
     btn.className = 'review-pendencies-see-all';
     btn.textContent = t('review.seeAllPending', locale, { count: String(pend.length) });
     btn.addEventListener('click', () => {
-      document.getElementById('missing-checklist')?.scrollIntoView({ block: 'start' });
+      const mc = document.getElementById('missing-checklist');
+      const mcDetails = /** @type {HTMLDetailsElement|null} */ (
+        mc?.querySelector?.('details.review-collapsible-details')
+      );
+      if (mcDetails) mcDetails.open = true;
+      mc?.scrollIntoView({ block: 'start' });
     });
     li.appendChild(btn);
     list.appendChild(li);
@@ -295,17 +339,22 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
   if (!section && anchor && typeof anchor.after === 'function' && doc?.createElement) {
     section = doc.createElement('section');
     section.id = 'review-alerts';
-    section.className = 'review-alerts card';
+    section.className = 'review-alerts card review-collapsible';
     section.setAttribute('aria-labelledby', 'review-alerts-heading');
     anchor.after(section);
   }
   if (!section) return;
+  section.className = 'review-alerts card review-collapsible';
   const alerts = listReviewAlerts(session, measureSteps);
   if (!alerts.length) {
     section.hidden = true;
     section.innerHTML = '';
+    stampReviewNavKey(section, '');
     return;
   }
+  const navKey = reviewNavigationKey(session);
+  const wasOpen = readReviewSectionOpen(section, 'review-alerts', navKey);
+  stampReviewNavKey(section, navKey);
   section.hidden = false;
   const locale = session?.settings?.locale;
   const english = locale === 'en-US';
@@ -327,10 +376,17 @@ export function renderReviewAlertsPanel($, session, measureSteps, opts) {
         out_of_reference: 'Fora da referência',
       };
   const headingText = english ? `Alerts (${alerts.length})` : `Alertas (${alerts.length})`;
+  const metaText = english ? 'Optional · non-blocking' : 'Informativos · não bloqueantes';
   const subtitleText = english
     ? 'Technical/metrological warnings (optional items do not block approval or fabrication).'
     : 'Avisos técnicos/metrológicos (itens opcionais são informativos e não bloqueiam aprovação nem fabricação).';
-  section.innerHTML = `<h3 id="review-alerts-heading">${opts.escapeHtml(headingText)}</h3><p class="help-rule">${opts.escapeHtml(subtitleText)}</p><ul id="review-alerts-list" class="review-alerts-list"></ul>`;
+  section.innerHTML = renderReviewCollapsibleHtml({
+    sectionKey: 'review-alerts',
+    titleHtml: `<h3 id="review-alerts-heading">${opts.escapeHtml(headingText)}</h3>`,
+    metaHtml: `<span class="help-rule review-collapsible-meta">${opts.escapeHtml(metaText)}</span>`,
+    bodyHtml: `<p class="help-rule" style="margin-top:0">${opts.escapeHtml(subtitleText)}</p><ul id="review-alerts-list" class="review-alerts-list"></ul>`,
+    open: wasOpen,
+  });
   const ul = section.querySelector('#review-alerts-list');
   if (!ul || !doc?.createElement) return;
   for (const item of alerts) {
@@ -751,6 +807,15 @@ export function renderReviewStage(ctx) {
   kpiPending = listReviewPendencies(session, allMeasureSteps).length;
   kpiAlert = listReviewAlerts(session, allMeasureSteps).length;
 
+  const measuresSummary = $('review-measures-summary');
+  if (measuresSummary) {
+    measuresSummary.textContent = uiText(
+      `${kpiCollected}/${kpiApplicable} coletadas`,
+      `${kpiCollected}/${kpiApplicable} collected`,
+      s.locale
+    );
+  }
+
   const kpiStrip = $('review-kpi-strip');
   if (kpiStrip) {
     const wideCount = Array.isArray(session.widePhotos)
@@ -802,6 +867,8 @@ export function renderReviewStage(ctx) {
       allowedMeasureIds: new Set(ms.map((m) => m.id)),
       enabledModules: enabledModuleSet(session.surveyScope),
     });
+    const boxesCount = $('element-boxes-count');
+    if (boxesCount) boxesCount.textContent = `(${groups.length})`;
     if (!groups.length) {
       boxes.innerHTML = `<p style="color:var(--muted);font-size:0.9rem">${escapeHtml(systemText('Nenhum elemento com dimensões no escopo atual ainda.', s.locale))}</p>`;
     } else {
@@ -860,8 +927,8 @@ export function renderReviewStage(ctx) {
     !session.surveyScope?.modules?.floor_levelness
   );
   $('wall-plumb-section')?.classList.toggle('hidden', !wallPlumbSectionShouldShow(session));
-  renderFloorLevelPanelDom($('floor-level-panel'), session, fmt, escapeHtml);
-  renderWallPlumbPanelDom($('wall-plumb-panel'), session, fmt, escapeHtml);
+  renderFloorLevelPanelDom($('floor-level-panel'), session, fmt, escapeHtml, $);
+  renderWallPlumbPanelDom($('wall-plumb-panel'), session, fmt, escapeHtml, $);
   ctx.renderSlopeUi();
   const exportEl = /** @type {HTMLTextAreaElement|null} */ ($('export-text'));
   if (exportEl) exportEl.value = ctx.buildExportText();
@@ -876,11 +943,14 @@ export function renderReviewStage(ctx) {
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
  */
-function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml) {
+function renderFloorLevelPanelDom(panel, session, fmt, escapeHtml, $) {
   if (!panel) return;
   const qty = session.surveyScope?.quantities?.floor_pair || 1;
   const rows = listFloorLevelResults(session.measures || {}, qty);
   const complete = rows.filter((r) => r.complete);
+  const countEl =
+    $?.('floor-level-count') || panel.ownerDocument?.getElementById?.('floor-level-count');
+  if (countEl) countEl.textContent = `(${complete.length})`;
   if (!session.surveyScope?.modules?.floor_levelness) {
     panel.innerHTML =
       '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de piso desligado neste levantamento.</p>';
@@ -928,13 +998,16 @@ function wallPlumbSectionShouldShow(session) {
  * @param {(mm: number) => string} fmt
  * @param {(s: string) => string} escapeHtml
  */
-function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml) {
+function renderWallPlumbPanelDom(panel, session, fmt, escapeHtml, $) {
   if (!panel) return;
   const qty = session.surveyScope?.quantities?.wall_plumb || 1;
   const rows = listWallPlumbResults(session.measures || {}, qty);
   const complete = rows.filter(
     (r) => r.complete && (session.surveyScope?.modules?.wall_plumb || r.source === 'pro')
   );
+  const countEl =
+    $?.('wall-plumb-count') || panel.ownerDocument?.getElementById?.('wall-plumb-count');
+  if (countEl) countEl.textContent = `(${complete.length})`;
   if (!session.surveyScope?.modules?.wall_plumb && !complete.some((r) => r.source === 'pro')) {
     panel.innerHTML =
       '<p style="color:var(--muted);font-size:0.9rem">Módulo Desnível de parede (desaprumo) desligado neste levantamento.</p>';

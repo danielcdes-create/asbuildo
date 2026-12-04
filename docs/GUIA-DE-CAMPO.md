@@ -3,7 +3,7 @@
 **Para quem:** quem está na obra com celular + trena (Mileseey D9 Pro e/ou trena de 5 m) — marcenaria, gesso, cortinas/persianas e interiores.  
 **Manual técnico completo:** [DOCUMENTACAO.md](./DOCUMENTACAO.md).  
 **PDF imprimível:** [GUIA-DE-CAMPO.pdf](./GUIA-DE-CAMPO.pdf) — gere com `npm run gen:guia-campo-pdf` (`python scripts/gen-guia-campo-pdf.py`).  
-**Atualizado:** 2026-12-03 (`v2.1.17`). A coleta usa o fluxo profissional unificado (percurso de paredes no cômodo ou lista focalizada no alvo). Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
+**Atualizado:** 2026-12-04 (`v2.1.18`). A coleta usa o fluxo profissional unificado (percurso de paredes no cômodo ou lista focalizada no alvo). Aquisição e verificação têm critérios separados; dados conflitantes ficam pendentes; atualização do app preserva rascunhos em todas as abas. M02, M03 e M04 históricos preservados.
 
 ---
 
@@ -145,7 +145,7 @@ O croqui da convenção P1…N é um exemplo da numeração. A planta usa as par
 
 Quatro grupos: **Conferência**, **Desenhos**, **Medidas**, **Exportar**. Só o grupo aberto é o conteúdo principal.
 
-Comece por **Pendências** e **Cobertura fotográfica** (Conferência). A cobertura abre recolhida por padrão e permite agrupar por estado (restrições sem prova, vistas recomendadas e etapas cobertas) ou por grupo do levantamento, além de recolher tudo num toque; toque uma linha para voltar à coleta. Os **Achados e recomendações técnicas** também abrem recolhidos por padrão, e os atalhos **Ir à medida →** dos bloqueios levam direto à etapa correspondente (inclusive datum em projetos focados). Ela organiza evidências e não valida a geometria.
+Comece por **Pendências**, **Alertas** e **Cobertura fotográfica** (Conferência). Todas as seções da aba **3 · Revisar** (**Pendências**, **Alertas**, **Cobertura fotográfica** e seus subgrupos, **Envelopes geométricos e suficiência**, **Achados e recomendações técnicas**, **O que falta (checklist)**, **O que falta para planejar (ofício)**, bem como os blocos de **Desenhos**, **Medidas** e **Exportar**) abrem recolhidas por padrão exibindo contador e resumo no cabeçalho; toque no título para abrir ou recolher, no botão **i** para ver a ajuda sem abrir a seção e numa linha para voltar à coleta. Os atalhos **Ir à medida →** dos bloqueios levam direto à etapa correspondente (inclusive datum em projetos focados). A cobertura organiza evidências e não valida a geometria.
 
 Na completude de ofício, **Falta** (vermelho) é só o obrigatório; **Atenção** (amarelo) é recomendável no catálogo do cômodo. Em parede ou nicho, o recomendável vazio — diagonais de esquadro e a terceira estação de amostragem — aparece como **Recomendável**. Recomendações não bloqueiam a coleta de campo.
 

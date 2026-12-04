@@ -713,9 +713,9 @@ export function generateCatalogWallElevationSvg(slot, heightMm, opts = {}) {
     : 'Origem convencionada (datum n/reg.)';
   const datumSvg = `<g class="pev-datum" transform="translate(${p00.x.toFixed(1)}, ${p00.y.toFixed(1)})">
     <circle r="3.5" fill="${pal.plumb}"/>
-    <path d="M0,-20 V0 H20" fill="none" stroke="${pal.plumb}" stroke-width="1.5"/>
-    <text x="4" y="-12" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">Y↑</text>
-    <text x="14" y="-3" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">X→</text>
+    <path d="M0,-20 V0 H20 M-2.5,-16.5 L0,-20 L2.5,-16.5 M16.5,-2.5 L20,0 L16.5,2.5" fill="none" stroke="${pal.plumb}" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="4" y="-12" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+Y</text>
+    <text x="14" y="-3" fill="${pal.plumb}" font-size="8.5" font-weight="700" font-family="Segoe UI,system-ui,sans-serif">+X</text>
     <title>${escapeXml(datumOriginLabel)}</title>
   </g>`;
 
@@ -1006,7 +1006,7 @@ export function generateWallInterferenceProfileSvg(session, opts = {}) {
     return null;
   }
 
-  const W = safeDim(opts.width, 390);
+  const W = safeDim(opts.width, 480);
   const H = safeDim(opts.height, 275);
   const theme = safeTheme(opts.theme);
   const pal = PALETTES[theme];
@@ -1054,7 +1054,7 @@ export function generateWallInterferenceProfileSvg(session, opts = {}) {
     );
     if (els?.plumb?.effectiveHeightMm == null) {
       parts.push(
-        `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 25}" fill="${pal.plumbLabel}" font-size="8.5" font-style="italic" font-family="Segoe UI,system-ui,sans-serif">Representação esquemática sem escala vertical de vão (H efetivo não informado)</text>`
+        `<text x="${(Math.max(wallX, leanX) + 6).toFixed(1)}" y="${topY + 25}" fill="${pal.plumbLabel}" font-size="7.8" font-style="italic" font-family="Segoe UI,system-ui,sans-serif">Representação esquemática sem escala vertical de vão (H efetivo não informado)</text>`
       );
     }
   }

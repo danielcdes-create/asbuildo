@@ -46,10 +46,10 @@ export const CANONICAL_MEASUREMENT_RULE_VERSION = 'NT-ASB-GEO-2.0';
 export const LEGACY_REPEAT_CRITERION_MM = DEFAULT_TOLERANCE_MM;
 
 /** @typedef {'clearance'|'obstacle_extent'|'geometric_deviation'|'position'|'qualitative'|'other'} GeometricRole */
-/** @typedef {'pass'|'fail'|'insufficient_data'|'not_applicable'|'geometric_mismatch'} RuleStatus */
+/** @typedef {'pass'|'fail'|'warn'|'insufficient_data'|'not_applicable'|'geometric_mismatch'} RuleStatus */
 /** @typedef {'in_progress'|'closed'} CollectionState */
 /** @typedef {'draft'|'frozen'|'superseded'} DocumentState */
-/** @typedef {'not_run'|'incomplete'|'inconsistencies'|'consistent_on_executed'} VerificationState */
+/** @typedef {'not_run'|'incomplete'|'inconsistencies'|'consistent_on_executed'|'ok_with_advisories'|'ok'} VerificationState */
 /** @typedef {'not_done'|'reviewed_with_restrictions'|'approved_for_declared_purpose'} TechnicalReviewState */
 /** @typedef {'mean'|'median'|'justified_selection'|'unknown'|'summary_only'} AdoptionMethod */
 /** @typedef {'not_evaluated'|'evaluated'} UncertaintyStatus */
@@ -1295,12 +1295,17 @@ function isOptionalNonBlockingRule(r) {
  */
 export function evaluateProcessStates(session, rules) {
   const evaluated = rules || collectRuleResults(session);
-  const fails = evaluated.filter((r) => r.status === 'fail');
   const mandatoryFails = evaluated.filter(
     (r) => r.status === 'fail' && !isOptionalNonBlockingRule(r)
   );
+  const confirmedDiagonalFail = evaluated.some(
+    (r) => r.ruleId === 'rectangle_diagonal_hypothesis' && r.status === 'fail'
+  );
   const mandatoryInsuff = evaluated.filter(
     (r) => r.status === 'insufficient_data' && !isOptionalNonBlockingRule(r)
+  );
+  const hasOptionalAdvisories = evaluated.some(
+    (r) => isOptionalNonBlockingRule(r) && r.status !== 'pass'
   );
   const collectionClosed = session?.collectionStatus === 'closed' || session?.stage === 'review';
   /** @type {CollectionState} */
@@ -1312,9 +1317,10 @@ export function evaluateProcessStates(session, rules) {
   /** @type {VerificationState} */
   let verification = 'not_run';
   if (evaluated.length) {
-    if (fails.length) verification = 'inconsistencies';
+    if (mandatoryFails.length || confirmedDiagonalFail) verification = 'inconsistencies';
     else if (mandatoryInsuff.length) verification = 'incomplete';
-    else verification = 'consistent_on_executed';
+    else if (hasOptionalAdvisories) verification = 'ok_with_advisories';
+    else verification = 'ok';
   }
   const declaredPurpose =
     typeof session?.technicalReviewPurpose === 'string' ? session.technicalReviewPurpose : null;
@@ -1548,7 +1554,7 @@ export function collectRuleResults(session) {
             ruleId: 'station_coord_sanity',
             inputIds: [h2Step.id],
             assumptions: ['estacao_central_altura'],
-            status: 'pass',
+            status: 'warn',
             severity: 'warn',
             criterion: 'station_mm de height_2 dentro de [0,25·L_min, 0,75·L_max]',
             criterionSource: 'NT-ASB-ENG-2026-12-01 FIX-A4',
@@ -1568,11 +1574,11 @@ export function collectRuleResults(session) {
               ruleId: 'station_coord_sanity',
               inputIds: [wStep.id],
               assumptions: ['estacao_vertical_largura'],
-              status: 'pass',
+              status: 'warn',
               severity: 'warn',
               criterion: 'station_mm de width_* compatível com as alturas medidas',
               criterionSource: 'NT-ASB-ENG-2026-12-01 FIX-A4',
-              message: `Altura da estação ${wStep.title} (${String(wStation).replace('.', ',')} mm) excede a altura mínima medida (${String(hMin).replace('.', ',')} mm) sem nota explicativa.`,
+              message: `Altura da estação ${wStep.title || wStep.id} (${String(wStation).replace('.', ',')} mm) excede a altura mínima medida (${String(hMin).replace('.', ',')} mm) sem nota explicativa.`,
               nextAction: 'conferir_coordenada_estacao_largura',
             }),
             applicabilityClass: 'optional',
@@ -1998,11 +2004,13 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
       ? conformity.status
       : 'not_evaluated';
 
-  // 4. Dimensão Revisão Técnica (§6.2): pending | reviewed | approved | rejected
-  /** @type {'pending'|'reviewed'|'approved'|'rejected'} */
+  // 4. Dimensão Revisão Técnica (§6.2 / HF-03): pending | reviewed | approved | rejected | advisory
+  /** @type {'pending'|'reviewed'|'approved'|'rejected'|'advisory'} */
   let technicalReviewStatus = 'pending';
-  if (conflict || metrologicalStatus === 'requires_recollection') {
+  if (conflict) {
     technicalReviewStatus = 'rejected';
+  } else if (metrologicalStatus === 'requires_recollection') {
+    technicalReviewStatus = applicabilityClass === 'optional' ? 'advisory' : 'rejected';
   } else if (session?.technicalReviewStatus === 'approved_for_declared_purpose') {
     technicalReviewStatus = 'approved';
   } else if (session?.technicalReviewStatus === 'reviewed_with_restrictions') {
@@ -2120,11 +2128,17 @@ export function resolveCanonicalMeasurement(session, measureId, step = null) {
     tone = 'warn';
   } else if (metrologicalStatus === 'requires_recollection') {
     consolidatedCode = 'recollect';
-    consolidatedLabelPtBr = stale ? 'Desatualizada (recoletar)' : 'Recoleta necessária';
-    technicalEvalLabelPtBr = stale
-      ? 'Referência alterada após a medição'
-      : 'Dispersão acima da tolerância ou evidência inválida';
-    tone = 'err';
+    if (applicabilityClass === 'optional' && !stale) {
+      consolidatedLabelPtBr = 'Opcional · retida (dispersão)';
+      technicalEvalLabelPtBr = 'Medida opcional retida por dispersão (informativa, não bloqueante)';
+      tone = 'warn';
+    } else {
+      consolidatedLabelPtBr = stale ? 'Desatualizada (recoletar)' : 'Recoleta necessária';
+      technicalEvalLabelPtBr = stale
+        ? 'Referência alterada após a medição'
+        : 'Dispersão acima da tolerância ou evidência inválida';
+      tone = 'err';
+    }
   } else if (role === 'qualitative') {
     if (collectionStatus === 'collected') {
       consolidatedCode = 'ok';
@@ -2303,10 +2317,24 @@ export function evaluateSession(session) {
     session?.evaluationRevisionId ||
     `eval_${session?.id || 'session'}_${session?.surveyRevision || 1}`;
   const pendencies = rules
-    .filter((r) => r.status === 'fail' || r.status === 'insufficient_data')
+    .filter(
+      (r) =>
+        !isOptionalNonBlockingRule(r) &&
+        (r.status === 'fail' || r.status === 'insufficient_data' || r.status === 'warn')
+    )
     .map((r) => ({
       ruleId: r.ruleId,
       status: r.status,
+      message: r.message,
+      nextAction: r.nextAction,
+      inputIds: r.inputIds || [],
+    }));
+  const advisories = rules
+    .filter((r) => isOptionalNonBlockingRule(r) && r.status !== 'pass')
+    .map((r) => ({
+      ruleId: r.ruleId,
+      status: r.status,
+      severity: r.severity,
       message: r.message,
       nextAction: r.nextAction,
       inputIds: r.inputIds || [],
@@ -2319,15 +2347,46 @@ export function evaluateSession(session) {
     rawSession?.technicalReviewPurpose === 'fabrication'
   );
   process.fabricationReady = hasValidFabricationSignoff;
+  const projectStepList = (projectSteps(rawSession) || []).filter(
+    (st) => !st.kind || st.kind === 'measure'
+  );
+  const mandatoryStepsComplete =
+    projectStepList.length > 0 &&
+    projectStepList.every((st) => {
+      const rm = resolvedMeasures[st.id];
+      if (!rm) return true;
+      const cls = rm.applicability.classification;
+      if (cls !== 'mandatory' && cls !== 'conditional') return true;
+      return (
+        (rm.statuses.collection_status === 'collected' ||
+          rm.statuses.collection_status === 'not_applicable') &&
+        rm.statuses.metrological_status !== 'requires_recollection' &&
+        rm.statuses.metrological_status !== 'inconsistent'
+      );
+    });
+  const isPendingSignatureOnly =
+    pendencies.length === 0 &&
+    process.blockingPendencies.length === 0 &&
+    process.canApprove === true &&
+    mandatoryStepsComplete &&
+    !hasValidFabricationSignoff &&
+    process.technicalReview !== 'approved_for_declared_purpose';
   const publicationLabels = [];
-  if (pendencies.length) publicationLabels.push('verificações técnicas em aberto');
-  if (process.surveyType === 'final')
-    publicationLabels.push('tipo de visita: final (não implica verificado)');
-  if (!process.canApprove || process.technicalReview !== 'approved_for_declared_purpose') {
-    publicationLabels.push('não tecnicamente verificada');
-  }
-  if (!hasValidFabricationSignoff) {
-    publicationLabels.push('não apta para fabricação');
+  if (isPendingSignatureOnly) {
+    publicationLabels.push('coleta obrigatória concluída', 'aguardando assinatura técnica');
+    if (process.surveyType === 'final') {
+      publicationLabels.push('tipo de visita: final (não implica verificado)');
+    }
+  } else {
+    if (pendencies.length) publicationLabels.push('verificações técnicas em aberto');
+    if (process.surveyType === 'final')
+      publicationLabels.push('tipo de visita: final (não implica verificado)');
+    if (!process.canApprove || process.technicalReview !== 'approved_for_declared_purpose') {
+      publicationLabels.push('não tecnicamente verificada');
+    }
+    if (!hasValidFabricationSignoff) {
+      publicationLabels.push('não apta para fabricação');
+    }
   }
   return {
     rulesetId: VALIDATION_RULESET_ID,
@@ -2353,6 +2412,7 @@ export function evaluateSession(session) {
       evaluation: evaluateInterference(e),
     })),
     pendencies,
+    advisories,
     diagnostic: DIAGNOSTIC_MAP,
   };
 }

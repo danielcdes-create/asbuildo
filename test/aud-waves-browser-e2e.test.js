@@ -60,6 +60,7 @@ describe('Ondas 1–5 (AUD-06, AUD-10, AUD-11, AUD-17, AUD-24) — fluxos críti
       await page.click('#badge-review');
       await page.waitForSelector('#panel-review:not(.hidden)');
       await page.click('[data-review-group-tab="export"]');
+      await page.click('#review-export-pdf-section > details > summary');
       await page.waitForSelector('#btn-download-report-pdf:visible');
 
       const popupPromise = context.waitForEvent('page');

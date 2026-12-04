@@ -2062,6 +2062,90 @@ body.sun-mode .pro-chip-edit {
   border-left: 3px solid var(--state-warn);
 }
 
+/* —— Seções recolhíveis padronizadas da Revisão (3 · Revisar) —— */
+.review-collapsible {
+  position: relative;
+  margin: 0.75rem 0;
+}
+
+.card.review-collapsible,
+.missing-checklist.review-collapsible {
+  padding: 0.55rem 0.85rem;
+}
+
+.review-collapsible-details {
+  margin: 0;
+}
+
+.review-collapsible-details.diag-envelopes-details,
+.review-collapsible-details.diag-findings-details {
+  margin-top: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface2, rgba(255, 255, 255, 0.02));
+}
+
+.review-collapsible-summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0.25rem 0;
+  font-weight: 600;
+  font-size: 0.94rem;
+  line-height: 1.4;
+  color: var(--text);
+  align-content: center;
+}
+
+.review-collapsible-summary.has-info-btn {
+  padding-right: 2.35rem;
+}
+
+.review-collapsible-summary h3,
+.review-collapsible-summary strong {
+  display: inline;
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.review-collapsible-summary .free-guide-section-count {
+  margin-left: 0.28rem;
+  white-space: nowrap;
+}
+
+.review-collapsible-sep {
+  margin: 0 0.35rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.review-collapsible-meta {
+  display: inline;
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.review-collapsible-body {
+  margin-top: 0.45rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+button.info-tip-btn.review-collapsible-info-btn {
+  position: absolute;
+  top: 0.72rem;
+  right: 0.75rem;
+  z-index: 2;
+}
+
+.review-collapsible > .info-tip-panel {
+  margin: 0.35rem 0 0.2rem;
+}
+
 .review-pendencies-list {
   list-style: none;
   margin: 0.35rem 0 0;

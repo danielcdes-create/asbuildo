@@ -43,14 +43,19 @@ test('revisão mostra cobertura fotográfica legível e retorna à etapa', async
     const panel = page.locator('#photo-evidence-coverage');
     await panel.scrollIntoViewIfNeeded();
     assert.match(await panel.innerText(), /1 restrição sem foto/);
+    const outerDetails = panel.locator('> details.review-collapsible-details');
     const blocked = panel.locator('details[data-evidence-group="Condições e apoios"]');
     const doors = panel.locator('details[data-evidence-group="Portas e janelas"]');
     assert.equal(await panel.locator('details[open]').count(), 0);
-    assert.equal(await panel.locator('summary').count(), 2);
+    assert.equal(await outerDetails.evaluate((el) => el.open), false);
+    assert.equal(await panel.locator('#photo-evidence-groups summary').count(), 2);
     assert.equal(
       await panel.getByRole('button', { name: /Por situação|Por seção|Recolher grupos/ }).count(),
       0
     );
+    await outerDetails.locator('> summary').click();
+    assert.equal(await outerDetails.evaluate((el) => el.open), true);
+    assert.equal(await panel.locator('#photo-evidence-groups details[open]').count(), 0);
     assert.deepEqual(await panel.locator('details.has-pendency > summary').allTextContents(), [
       'Condições e apoios (1)',
     ]);

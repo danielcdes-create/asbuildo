@@ -142,6 +142,12 @@ test('E2E & Visual: Revisão orientada à ação, elevação cotada, tooltip 5-p
     await page.locator('#review-tab-measures').click();
     const kpiText = await page.locator('#review-kpi-strip').innerText();
     assert.match(kpiText, /20\/33/);
+    const measuresDetails = page.locator(
+      '#review-measures-section > details.review-collapsible-details'
+    );
+    assert.equal(await measuresDetails.evaluate((el) => el.open), false);
+    await measuresDetails.locator('> summary').click();
+    assert.equal(await measuresDetails.evaluate((el) => el.open), true);
     const widthRow = measureRows.filter({ hasText: 'Largura disponível — baixo' });
     await widthRow.locator('.review-design-input').fill('2400');
     await widthRow.locator('.review-design-input').press('Enter');
